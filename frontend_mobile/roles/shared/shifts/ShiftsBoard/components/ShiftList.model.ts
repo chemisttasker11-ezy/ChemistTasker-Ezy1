@@ -39,7 +39,7 @@ export type ShiftListProps = {
     processedShifts: Shift[];
     clearAllFilters: () => void;
     /** Words and next step for an empty list; defaults to "No shifts found" with Reset filters. */
-    emptyState?: { title: string; description?: string; actionLabel?: string; onAction?: () => void };
+    emptyState?: { title: string; description?: string; actionLabel?: string; onAction?: () => void; secondaryAction?: { label: string; onAction: () => void } };
     hideCounterOffer?: boolean;
     onSubmitCounterOffer?: (payload: ShiftCounterOfferPayload, key?: string) => Promise<{ id: number }> | { id: number };
     onRejectShift?: (shift: Shift) => Promise<void> | void;

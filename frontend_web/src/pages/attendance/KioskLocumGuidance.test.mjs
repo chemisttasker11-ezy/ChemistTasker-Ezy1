@@ -110,9 +110,16 @@ async function kiosk({ desktop = false } = {}) {
   return {
     calls,
     pinPanel() {
-      // Scope guidance to the PIN entry card, excluding QR/settings/setup dialogs.
-      const panel = nodes(tree, 'Paper').find(node => nodes(node, 'TextField').some(field => /Staff Email or ID/i.test(field.props.placeholder || '')));
+      // The regular PIN workflow remains immediately available.
+      const panel = nodes(tree, 'Box').find(node => node.props['aria-label'] === 'Staff PIN'
+        && nodes(node, 'TextField').some(field => /Staff Email or ID/i.test(field.props.placeholder || '')));
       assert.ok(panel, 'The paired kiosk must show PIN entry without extra interaction'); return panel;
+    },
+    guidancePanel() {
+      const panel = nodes(tree, "Box").find(node => node.props.component === "details"
+        && nodes(node, "summary").some(summary => /Help for locums and new staff/i.test(text(summary))));
+      assert.ok(panel, "The paired kiosk must offer a labelled QR guidance disclosure");
+      return panel;
     },
     async submit() {
       const field = nodes(tree, 'TextField').find(node => /Staff Email or ID/i.test(node.props.placeholder || ''));
@@ -125,9 +132,9 @@ async function kiosk({ desktop = false } = {}) {
 }
 
 for (const desktop of [false, true]) {
-  test(`${desktop ? 'desktop' : 'web'} kiosk PIN guidance tells pending members to accept invitations in the app`, async () => {
-    const ui = await kiosk({ desktop }); const panel = ui.pinPanel(); const copy = text(panel);
-    assert.match(copy, /pending[^.!?]*invit/i);
+  test(`${desktop ? 'desktop' : 'web'} kiosk guidance tells pending members to accept invitations in the app`, async () => {
+    const ui = await kiosk({ desktop }); const panel = ui.guidancePanel(); const copy = text(panel);
+    assert.match(copy, /new staff[^.!?]*invit/i);
     assert.match(copy, /accept[^.!?]*invit|invit[^.!?]*accept/i);
     assert.match(copy, /(?:app[^.!?]*invit|invit[^.!?]*app)/i);
     for (const type of ['Button', 'Link', 'a']) {
@@ -136,22 +143,24 @@ for (const desktop of [false, true]) {
     assert.equal(ui.calls.length, 0, 'Invitation guidance must not submit attendance');
   });
 
-  test(`${desktop ? 'desktop' : 'web'} kiosk PIN entry directs booked locums without staff membership to mobile QR`, async () => {
-    const ui = await kiosk({ desktop }); const copy = text(ui.pinPanel());
-    assert.match(copy, /booked locums/i); assert.match(copy, /(?:without|no|not have|don't have).*staff membership/i);
+  test(`${desktop ? 'desktop' : 'web'} kiosk guidance directs booked locums without staff membership to mobile QR`, async () => {
+    const ui = await kiosk({ desktop }); const copy = text(ui.guidancePanel());
+    assert.match(copy, /booked locums/i); assert.match(copy, /(?:without|no|not have|don[’']t have).*staff membership/i);
     assert.match(copy, /mobile app/i); assert.match(copy, /scan\w*/i); assert.match(copy, /QR/i);
     assert.equal(ui.calls.length, 0, 'Reading locum guidance must not submit attendance');
   });
 }
 
-test('kiosk PIN entry explains that a booking alone gives no kiosk PIN', async () => {
-  const ui = await kiosk(); const copy = text(ui.pinPanel());
+test('kiosk guidance explains that a booking alone gives no kiosk PIN', async () => {
+  const ui = await kiosk(); const copy = text(ui.guidancePanel());
   assert.match(copy, /booking alone/i);
   assert.match(copy, /(?:no|not|doesn.t|won.t|cannot|can.t)[^.!?]{0,70}kiosk PIN|kiosk PIN[^.!?]{0,70}(?:not|unavailable)/i);
 });
 
 test('kiosk PIN entry still submits an eligible worker without a guidance acknowledgement', async () => {
-  const ui = await kiosk(); ui.pinPanel(); await ui.submit();
+  const ui = await kiosk(); const panel = ui.pinPanel();
+  assert.doesNotMatch(text(panel), /booking alone/i);
+  await ui.submit();
   assert.equal(ui.calls.length, 1);
   assert.equal(ui.calls[0].body.identifier, 'casey@example.test'); assert.equal(ui.calls[0].body.pin, '1357');
   assert.ok(ui.calls[0].body.request_id); assert.notEqual(ui.calls[0].body.confirm_opposite, true);
@@ -160,7 +169,7 @@ test('kiosk PIN entry still submits an eligible worker without a guidance acknow
 
 for (const desktop of [false, true]) {
   test(`${desktop ? 'desktop' : 'web'} kiosk guides unbooked verified pharmacists to scan pharmacy QR in the ChemistTasker app`, async () => {
-    const ui = await kiosk({ desktop }); const copy = text(ui.pinPanel());
+    const ui = await kiosk({ desktop }); const copy = text(ui.guidancePanel());
     assert.match(copy, /unbooked|no booking/i);
     assert.match(copy, /verified\s+pharmacist/i);
     assert.match(copy, /scan/i); assert.match(copy, /pharmacy[^.!?]*QR|QR[^.!?]*pharmacy/i);
@@ -169,7 +178,7 @@ for (const desktop of [false, true]) {
   });
 
   test(`${desktop ? 'desktop' : 'web'} kiosk explains manager approval before unbooked locum cover is paid`, async () => {
-    const ui = await kiosk({ desktop }); const copy = text(ui.pinPanel());
+    const ui = await kiosk({ desktop }); const copy = text(ui.guidancePanel());
     assert.match(copy, /manager[^.!?]*approve|approve[^.!?]*manager/i);
     assert.match(copy, /before[^.!?]*(?:paid|payable)/i);
     assert.equal(ui.calls.length, 0);

@@ -46,7 +46,7 @@ const {
 
 const plain = (val) => JSON.parse(JSON.stringify(val));
 
-test('resolveWorkerShiftOffer prefers direct offerId match over shift fallback and guards shift mismatch', () => {
+test('resolveWorkerShiftOffer fences explicit IDs and only falls back on plain shift links', () => {
   const offers = [
     { id: 101, shift: 12, status: 'PENDING' },
     { id: 102, shift: 12, status: 'PENDING' },
@@ -58,13 +58,15 @@ test('resolveWorkerShiftOffer prefers direct offerId match over shift fallback a
   const direct = resolveWorkerShiftOffer({ offers, offerId: 102, shiftId: 12 });
   assert.equal(direct?.id, 102);
 
-  // If offerId belongs to a different shift (201 is for shift 99), falls back to shift 12's pending offer (101)
+  // A different shift cannot be used as proof of the addressed decision.
   const wrongShiftOffer = resolveWorkerShiftOffer({ offers, offerId: 201, shiftId: 12 });
-  assert.equal(wrongShiftOffer?.id, 101);
+  assert.equal(wrongShiftOffer, null);
 
-  // Non-pending offerId (103 is DECLINED) is ignored and falls back to pending shift offer (101)
+  // A closed, missing or malformed explicit ID does not move the decision to another offer.
   const declinedOffer = resolveWorkerShiftOffer({ offers, offerId: 103, shiftId: 12 });
-  assert.equal(declinedOffer?.id, 101);
+  assert.equal(declinedOffer, null);
+  assert.equal(resolveWorkerShiftOffer({ offers, offerId: 999, shiftId: 12 }), null);
+  assert.equal(resolveWorkerShiftOffer({ offers, offerId: Number.NaN, shiftId: 12 }), null);
 
   // Fallback to shift match when offerId not specified
   const fallback = resolveWorkerShiftOffer({ offers, offerId: null, shiftId: 12 });

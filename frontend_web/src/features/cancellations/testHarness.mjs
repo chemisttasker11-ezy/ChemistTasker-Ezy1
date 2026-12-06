@@ -28,6 +28,7 @@ export function page(file, { name = 'default', props = {}, ...overrides } = {}) 
     copied: [], navigations: [], ...overrides,
   };
   const hooks = {
+    useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot(); },
     useState(initial) {
       const i = cursor++;
       if (!(i in state)) state[i] = typeof initial === 'function' ? initial() : initial;
@@ -37,6 +38,7 @@ export function page(file, { name = 'default', props = {}, ...overrides } = {}) 
         if (!Object.is(state[i], next)) { state[i] = next; dirty = true; }
       }];
     },
+    useId() { return 'fixture-id-' + cursor++; },
     useRef(initial) { const i = cursor++; return state[i] ??= { current: initial }; },
     useEffect(effect, deps = []) {
       const i = cursor++, previous = state[i];
@@ -108,8 +110,10 @@ export function page(file, { name = 'default', props = {}, ...overrides } = {}) 
   };
   shared = load(source('../../../../shared-core/src/domains/shifts/cancellations.ts'));
   Object.assign(shared, load(source('../../../../shared-core/src/domains/shifts/remainingWork.ts')));
+  Object.assign(shared, load(source('../../../../shared-core/src/domains/shifts/postingWindow.ts')));
   Object.assign(shared, load(source('../../../../shared-core/src/utils/asyncScope.ts')));
   Object.assign(shared, load(source('../../../../shared-core/src/constants/capabilities.ts')));
+  Object.assign(shared, load(source('../../../../shared-core/src/transport/errors.ts')));
   const component = load(source(file))[name];
   const render = () => {
     for (let i = 0; i < 12; i++) {

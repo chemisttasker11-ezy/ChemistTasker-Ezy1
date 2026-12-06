@@ -15,7 +15,7 @@ import {
 } from '@mui/material';
 import { useAuth } from '../contexts/AuthContext';
 import dayjs from 'dayjs';
-import { getViewSharedShift, resolveSharedShiftDestination, sharedShiftDestinationPath, sharedShiftManagementContext, Shift } from '@chemisttasker/shared-core';
+import { ApiError, getViewSharedShift, resolveSharedShiftDestination, sharedShiftDestinationPath, sharedShiftManagementContext, sharedShiftReadRecovery, Shift } from '@chemisttasker/shared-core';
 import AuthLayout from '../layouts/AuthLayout';
 import { setCanonical, setJsonLd, setPageMeta, setSocialMeta, setRobotsMeta } from '../utils/seo';
 import ShiftsBoard from './dashboard/sidebar/ShiftsBoard';
@@ -31,6 +31,8 @@ const formatClockTime = (value?: string | null) => {
   return `${hour}:${minutes} ${suffix}`;
 };
 
+type LinkLoadError = { kind: 'sign-in' | 'unavailable' | 'temporary'; message: string };
+
 const SharedShiftLandingPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -39,9 +41,8 @@ const SharedShiftLandingPage: React.FC = () => {
 
   const [shift, setShift] = useState<Shift | null>(null);
   const [loading, setLoading] = useState(true); // This is for the local API call loading state
-  const [error, setError] = useState('');
+  const [error, setError] = useState<LinkLoadError | null>(null);
   const [loginDialogOpen, setLoginDialogOpen] = useState(false);
-  const [requiresLogin, setRequiresLogin] = useState(false);
   const [loadedScope, setLoadedScope] = useState('');
   const requestGeneration = useRef(0);
 
@@ -240,11 +241,13 @@ const SharedShiftLandingPage: React.FC = () => {
   const loadSharedShift = useCallback(async () => {
     const generation = ++requestGeneration.current;
     setShift(null);
-    setError('');
-    setRequiresLogin(false);
+    setError(null);
     setLoading(true);
     try {
-      if (!token) throw new Error('No shift specified. A link must contain a share token.');
+      if (!token) {
+        setError({ kind: 'unavailable', message: 'This link is incomplete. Ask the sender for a new link, or explore other shifts.' });
+        return;
+      }
       const response: any = await getViewSharedShift({ token });
       if (generation !== requestGeneration.current) return;
       const mappedShift = mapSharedShift(response?.data ?? response);
@@ -255,11 +258,21 @@ const SharedShiftLandingPage: React.FC = () => {
           targetPharmacyId: management?.pharmacyId, canManageShift: Boolean(management), managementPersona: management?.persona });
         if (destination) navigate(sharedShiftDestinationPath(destination, 'web'), { replace: true });
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (generation !== requestGeneration.current) return;
-      const detail = err?.payload ?? err?.response?.data;
-      setRequiresLogin(detail?.code === 'shared_shift_login_required');
-      setError(detail?.detail || err?.message || 'Could not load this shift.');
+      const kind = sharedShiftReadRecovery(err, { hasToken: Boolean(token), signedIn: Boolean(user) });
+      if (kind === 'sign-in') {
+        setError({ kind, message: 'We’ll check whether your account can open this shift.' });
+      } else if (kind === 'unavailable') {
+        const status = err instanceof ApiError ? err.status : undefined;
+        setError({
+          kind: 'unavailable',
+          message: status === 400 ? 'This link is invalid or has expired.'
+            : 'This link may have expired, or the shift may not be available to you.',
+        });
+      } else {
+        setError({ kind: 'temporary', message: 'Try again in a moment, or explore other shifts.' });
+      }
     } finally {
       if (generation === requestGeneration.current) {
         setLoading(false);
@@ -297,11 +310,14 @@ const SharedShiftLandingPage: React.FC = () => {
       return (
         <Box sx={{ maxWidth: 760, mx: 'auto', py: { xs: 2, md: 4 } }}>
           <Alert severity="error" sx={{ alignItems: 'flex-start', p: 2.5 }}>
-            <Typography variant="h5" sx={{ mb: .75 }}>This shared shift is unavailable</Typography>
-            <Typography variant="body2" sx={{ mb: 2 }}>{error}</Typography>
+            <Typography variant="h5" sx={{ mb: .75 }}>
+              {error.kind === 'temporary' ? 'We couldn’t load this shared shift'
+                : error.kind === 'sign-in' ? 'Sign in to check access' : 'This shared shift is unavailable'}
+            </Typography>
+            <Typography variant="body2" sx={{ mb: 2 }}>{error.message}</Typography>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
-              {requiresLogin && !user && <Button variant="contained" component={RouterLink} to={loginTo}>Sign in to view</Button>}
-              {token && <Button variant="contained" onClick={loadSharedShift}>Try again</Button>}
+              {error.kind === 'sign-in' && <Button variant="contained" component={RouterLink} to={loginTo}>Sign in</Button>}
+              {error.kind === 'temporary' && <Button variant="contained" onClick={loadSharedShift}>Try again</Button>}
               <Button variant="outlined" component={RouterLink} to="/shifts/public-board">Explore other shifts</Button>
             </Stack>
           </Alert>

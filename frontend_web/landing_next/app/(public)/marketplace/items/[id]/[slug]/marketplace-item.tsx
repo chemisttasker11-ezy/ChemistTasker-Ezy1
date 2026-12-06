@@ -117,7 +117,7 @@ function MarketplaceReport({id}:{id:string}){
  }
  const disclosureLocked=sending||closed||Boolean(reference);
  return <>
-  <button ref={trigger} className="button secondary marketplace-item-action" type="button" aria-expanded={open} aria-controls={panelId} disabled={disclosureLocked} onClick={toggle}>Report listing</button>
+  <button ref={trigger} className="marketplace-report-trigger" type="button" aria-expanded={open} aria-controls={panelId} disabled={disclosureLocked} onClick={toggle}>Report listing</button>
   <div id={panelId} hidden={!open} onKeyDown={event=>{
    if(event.key!=='Escape'||!canChangeDisclosure())return;
    event.preventDefault();event.stopPropagation();cancel();
@@ -140,25 +140,26 @@ export default function MarketplaceItem({id}:{id:string}){
  const [state,setState]=useState<'loading'|'ready'|'missing'|'error'>('loading');
  const [retry,setRetry]=useState(0);
  useEffect(()=>{let active=true;setState('loading');void chemistTaskerApi.marketplace.getListing(id).then(value=>{if(active){setListing(value as Listing);setState('ready');}}).catch(error=>{if(active)setState(error instanceof ApiError&&error.status===404?'missing':'error');});return()=>{active=false;};},[id,retry]);
- if(state==='loading')return <main className="container marketplace-item-page"><div className="marketplace-item-loading" role="status">Loading approved listing</div></main>;
- if(state==='missing')return <main className="container marketplace-item-page"><div className="marketplace-state"><PackageOpen size={32}/><h1>This listing is no longer public.</h1><p>It may have been withdrawn, completed or removed during review.</p><Link className="button primary" href="/marketplace">Browse marketplace</Link></div></main>;
- if(state==='error'||!listing)return <main className="container marketplace-item-page"><div className="marketplace-state marketplace-error" role="alert"><RefreshCw size={31}/><h1>The listing can&apos;t load right now.</h1><p>This is a service problem. Please retry or return to the public catalogue.</p><div className="marketplace-actions"><button className="button secondary" onClick={()=>setRetry(value=>value+1)}>Try again</button><Link className="marketplace-text-link" href="/marketplace">Back to marketplace</Link></div></div></main>;
+ if(state==='loading')return <div className="container marketplace-item-page"><div className="marketplace-item-loading" role="status">Loading approved listing</div></div>;
+ if(state==='missing')return <div className="container marketplace-item-page"><div className="marketplace-state"><PackageOpen size={32}/><h1>This listing is no longer public.</h1><p>It may have been withdrawn, completed or removed during review.</p><Link className="button primary" href="/marketplace">Browse marketplace</Link></div></div>;
+ if(state==='error'||!listing)return <div className="container marketplace-item-page"><div className="marketplace-state marketplace-error" role="alert"><RefreshCw size={31}/><h1>The listing can&apos;t load right now.</h1><p>This is a service problem. Please retry or return to the public catalogue.</p><div className="marketplace-actions"><button className="button secondary" onClick={()=>setRetry(value=>value+1)}>Try again</button><Link className="marketplace-text-link" href="/marketplace">Back to marketplace</Link></div></div></div>;
  const images=[...(listing.image_url?[{url:listing.image_url,alt:listing.title}]:[]),...(listing.images||[])].filter(image=>image.derivative_url||image.url);
- return <main className="container marketplace-item-page">
+ return <article className={images.length?"container marketplace-item-page":"container marketplace-item-page marketplace-item-page--text-only"}>
   <Link className="marketplace-back-link" href="/marketplace"><ArrowLeft size={17}/> Back to marketplace</Link>
   <div className="marketplace-item-grid">
-   <div className="marketplace-item-gallery">{images.length?<>{images.slice(0,4).map((image,index)=><figure className={index===0?'marketplace-item-primary':''} key={(image.derivative_url||image.url)+String(index)}><img src={marketplaceImageUrl(image.derivative_url||image.url)} alt={image.alt||listing.title}/></figure>)}</>:<div className="marketplace-item-placeholder"><PackageOpen size={38}/> No photo available</div>}</div>
-   <aside className="marketplace-item-summary">
+   {images.length>0&&<div className="marketplace-item-gallery">{images.slice(0,4).map((image,index)=><figure className={index===0?'marketplace-item-primary':''} key={(image.derivative_url||image.url)+String(index)}><img src={marketplaceImageUrl(image.derivative_url||image.url)} alt={image.alt||listing.title}/></figure>)}</div>}
+   <section className="marketplace-item-summary" aria-labelledby="marketplace-item-title">
     <span className="marketplace-item-category">{textCategory(listing)}</span>
-    <h1>{listing.title}</h1>
+    <h1 id="marketplace-item-title">{listing.title}</h1>
     <strong className="marketplace-item-price">{price(listing)}</strong>
     <p>{listing.description||listing.summary||'Full listing details are available to browse here. Contact remains permission-gated.'}</p>
     <dl><div><dt>Condition</dt><dd>{listing.condition||'See description'}</dd></div><div><dt>Listed by</dt><dd>{listing.seller_role_label||'Verified member'}</dd></div>{listing.coarse_location&&<div><dt>Area</dt><dd><MapPin size={15}/>{listing.coarse_location}</dd></div>}</dl>
+    {images.length===0&&<p className="marketplace-item-photo-note"><PackageOpen size={16} aria-hidden="true"/> No photo available</p>}
     <MarketplaceEnquiry key={`${id}:${session.user?.id??'anonymous'}:${getSessionGeneration()}`} id={id}/>
     <MarketplaceReport key={`report:${id}:${session.user?.id??'anonymous'}:${getSessionGeneration()}`} id={id}/>
-    <p className="marketplace-item-assurance"><ShieldCheck size={17}/> Trading actions require current identity, mobile and role checks.</p>
-   </aside>
+    <p className="marketplace-item-assurance"><ShieldCheck size={17} aria-hidden="true"/> We check your identity, mobile number and role before you can trade.</p>
+   </section>
   </div>
   <section className="marketplace-item-details" aria-labelledby="listing-details-title"><h2 id="listing-details-title">Listing details</h2><div>{listing.delivery_options?.length?<article><Truck/><h3>Delivery</h3><p>{listing.delivery_options.join(', ')}</p>{(listing.postage_payer||listing.postage_organiser)&&<small>Postage payer: {listing.postage_payer||'See agreement'}. Organiser: {listing.postage_organiser||'See agreement'}.</small>}</article>:<article><Truck/><h3>Delivery</h3><p>Pickup or postage terms appear when supplied by the seller.</p></article>}<article><ShieldCheck/><h3>Who can trade</h3><p>{listing.permitted_buyer_labels?.length?listing.permitted_buyer_labels.join(', '):'Eligibility is checked before contact.'}</p></article></div></section>
- </main>;
+ </article>;
 }

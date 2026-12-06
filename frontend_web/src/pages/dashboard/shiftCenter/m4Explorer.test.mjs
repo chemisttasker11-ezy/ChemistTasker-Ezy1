@@ -82,10 +82,13 @@ function createHost(apiOverrides = {}) {
     '@chemisttasker/shared-core': core, './shellModel': {},
     '../../../landing_next/shared/browser-session': {},
   });
+  const tabPanelProps = execute('../../../components/ui/SegmentTabs.tsx', {
+    'react/jsx-runtime': { jsx, jsxs: jsx }, '@mui/material': { Tab: 'Tab', Tabs: 'Tabs' },
+  }).tabPanelProps;
   const tabs = execute('./StaffShiftCentreTabs.tsx', {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-router-dom': router,
-    '../../../components/ui/SegmentTabs': { __esModule: true, default: 'SegmentTabs' },
+    '../../../components/ui/SegmentTabs': { __esModule: true, default: 'SegmentTabs', tabPanelProps },
     '../../../contexts/AuthContext': auth,
     '../../../layouts/dashboardShell/useDashboardWorkspaceScope': workerScope,
   });
@@ -97,6 +100,7 @@ function createHost(apiOverrides = {}) {
     '../../../contexts/WorkspaceContext': { useWorkspace: () => ({
       workspace: 'platform', selectedPharmacyId: null }) },
     './ShiftsBoard': { __esModule: true, default: 'ShiftsBoard' },
+    './ShiftsBoard/utils/workerBoardSettings': execute('../sidebar/ShiftsBoard/utils/workerBoardSettings.ts', {}),
     './ShiftsBoard/components/DatedWorkerOffers': { __esModule: true, default: 'DatedWorkerOffers' },
     './ShiftsBoard/utils/recurringWorkerOffers': execute('../sidebar/ShiftsBoard/utils/recurringWorkerOffers.ts', {
       '@chemisttasker/shared-core': core,
@@ -106,7 +110,7 @@ function createHost(apiOverrides = {}) {
     './ShiftsBoard/utils/submitCounterOffer': { submitCounterOfferDirect: async () => {} },
     './ShiftsBoard/components/ShiftEngagementTermsDialog': { __esModule: true, default: 'ShiftEngagementTermsDialog' },
     '../../../components/ui/PageHeader': { __esModule: true, default: 'PageHeader' },
-    '../../../components/ui/SegmentTabs': { __esModule: true, default: 'SegmentTabs' },
+    '../../../components/ui/SegmentTabs': { __esModule: true, default: 'SegmentTabs', tabPanelProps },
     '../shiftCenter/StaffShiftCentreTabs': tabs,
   };
   base['../../../../landing_next/shared/browser-session'] = { getSessionGeneration: () => session.generation, watchSession: () => () => {} };
@@ -365,6 +369,7 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action 
     '../../../utils/displayName': { dashboardGreetingName: () => 'Explorer' },
     '../../../utils/roleLabels': { dashboardTitleForRole: () => 'Explorer overview' },
     '../../../components/dashboard/DashboardOverviewTemplate': { __esModule: true, default: 'DashboardOverviewTemplate' },
+    './WorkerOverviewWorkspace': { __esModule: true, default: 'UnexpectedWorkerOverview' },
   }, display);
   const overviewChild = jsx(overview.default);
   const waiting = guard.default({ requiredRole: 'EXPLORER', children: overviewChild });

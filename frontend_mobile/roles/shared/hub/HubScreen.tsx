@@ -136,9 +136,6 @@ export default function HubScreen() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileMenuVisible, setProfileMenuVisible] = useState(false);
-  const defaultPharmacyCover = 'https://placehold.co/1200x400/4F46E5/FFFFFF?text=Pharmacy+Hub';
-  const defaultOrgCover = 'https://placehold.co/1200x400/0EA5E9/FFFFFF?text=Organization+Hub';
-  const defaultPlatformCover = 'https://placehold.co/1200x400/111827/FFFFFF?text=ChemistTasker+Hub';
   const imageMediaTypes = (ImagePicker as any).MediaType?.Images ?? ImagePicker.MediaTypeOptions.Images;
   const targetPostId = useMemo(() => {
     const raw = searchParams.post;
@@ -763,11 +760,9 @@ export default function HubScreen() {
 
     const cover =
       selection.type === 'pharmacy'
-        ? (selectedPharmacy as any)?.coverImageUrl || defaultPharmacyCover
+        ? selectedPharmacy?.coverImageUrl ?? null
         : selection.type === 'organization'
-          ? (selectedOrganization as any)?.coverImageUrl || defaultOrgCover
-          : selection.type === 'platform'
-            ? defaultPlatformCover
+          ? selectedOrganization?.coverImageUrl ?? null
           : null;
 
     const canEditProfile =

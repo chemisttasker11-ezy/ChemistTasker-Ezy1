@@ -145,6 +145,7 @@ export function useShiftSlotAttention({ userId, shifts, selectedLevelByShift, ta
             const offers = counterOffersByShift[shift.id] || [];
 
             slotIds.forEach((slotId) => {
+                if (currentTabData.memberSlotIssues?.[slotId]) return;
                 const signature =
                     levelKey === PUBLIC_LEVEL_KEY
                         ? buildPublicSlotSignature(slotId, currentTabData.interestsAll || [], offers)

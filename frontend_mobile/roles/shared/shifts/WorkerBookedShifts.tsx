@@ -371,7 +371,7 @@ const styles = StyleSheet.create({
   tile: { width: 44, height: 44, borderRadius: radius.nested, alignItems: 'center', justifyContent: 'center' },
   name: { fontSize: 18, fontWeight: '600', color: INK },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: space.xs },
-  pill: { paddingHorizontal: 10, minHeight: 26, borderRadius: radius.pill, justifyContent: 'center' },
+  pill: { paddingHorizontal: 10, minHeight: 26, maxWidth: '100%', flexShrink: 1, borderRadius: radius.pill, justifyContent: 'center' },
   pillText: { fontSize: 12, fontWeight: '600' },
   address: { flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, paddingVertical: space.xs },
   muted: { fontSize: 13.5, lineHeight: 20, color: MUTED, flexShrink: 1 },

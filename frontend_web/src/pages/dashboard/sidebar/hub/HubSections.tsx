@@ -189,7 +189,7 @@ export function ChemistTaskerHubContent({ hub, scope, targetPostId, onTargetPost
         canCreatePost
         audienceName={hub.label}
         emptyTitle="No posts yet"
-        emptyDescription={`Start the first conversation in ${hub.label}.`}
+        emptyDescription="New posts and polls will appear here."
         targetPostId={targetPostId}
         onTargetPostHandled={onTargetPostHandled}
       />

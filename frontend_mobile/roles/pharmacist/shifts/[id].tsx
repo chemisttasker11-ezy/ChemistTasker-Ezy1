@@ -55,6 +55,31 @@ import {
 
 const EMPTY_SHIFTS: Shift[] = [];
 const EMPTY_OFFERS: ShiftOffer[] = [];
+const offerDay = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const datedOfferLabel = (offer: ShiftOffer | null | undefined) => {
+    const day = offer?.offeredSlotDate;
+    if (!Number.isSafeInteger(offer?.slot) || !day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+    const date = new Date(`${day}T00:00:00Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day ? offerDay.format(date) : null;
+};
+const sameOfferedTerms = (a: ShiftOffer, b: ShiftOffer) =>
+    a.slot === b.slot && a.offeredSlotDate === b.offeredSlotDate
+    && a.slotDetail?.startTime === b.slotDetail?.startTime && a.slotDetail?.endTime === b.slotDetail?.endTime
+    && a.updatedAt === b.updatedAt
+    && a.engagementTermsPreview?.termsVersion === b.engagementTermsPreview?.termsVersion;
+
+// Read one offer independently of status so distinguished outcomes (declined / expired)
+// do not look like transport failures. The pending gate is itself still exact and fail-closed.
+const readPendingOffer = async (id: number) => {
+    try {
+        const rows = await fetchWorkerShiftOffersService({ offerIds: [id] });
+        return rows.filter(row => row.id === id && row.status === 'PENDING'
+            && (row.expiresAt == null || Date.parse(row.expiresAt) > Date.now()));
+    } catch (error) {
+        if (getErrorHttpStatus(error) === 404) return EMPTY_OFFERS;
+        throw error;
+    }
+};
 const keepEmpty = <T,>(next: T[]) => (prev: T[]) => (prev.length === 0 && next.length === 0 ? prev : next);
 
 const getErrorMessage = (error: unknown, fallback: string) => {
@@ -108,6 +133,9 @@ export default function WorkerShiftDetailPage() {
 function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; offerParam?: string; surface: ReturnType<typeof useShiftSurface> }) {
     const router = useRouter();
     const { user } = useAuth();
+    const targetOfferId = offerParam === undefined ? undefined : typeof offerParam === 'string' && /^[1-9]\d*$/.test(offerParam)
+        ? Number(offerParam) : Number.NaN;
+    const exactOfferRequested = targetOfferId !== undefined;
     const requestGen = useRef(0);
     const [shift, setShift] = useState<Shift | null>(null);
     const latestShift = useRef<Shift | null>(null);
@@ -117,15 +145,18 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
     const [offers, setOffers] = useState<ShiftOffer[]>([]);
     const [termsState, setTermsState] = useState<TermsAcceptanceState>(() => createTermsAcceptanceState());
     const review = useOfferReviewScope([user?.id, surface.scopeKey, id, offerParam].join(':'));
+    const [loadedOfferScope, setLoadedOfferScope] = useState<typeof review.current | null>(null);
     const ownerOfTerms = useRef<typeof review.current | null>(null);
     const latestTerms = useRef(termsState);
     latestTerms.current = termsState;
     const policyPosting = useRef(false);
     const [confirmAcceptOffer, setConfirmAcceptOffer] = useState<ShiftOffer | null>(null);
     const [termsAcceptOpen, setTermsAcceptOpen] = useState(false);
-    const [confirmDeclineOpen, setConfirmDeclineOpen] = useState(false);
+    const [declineOffer, setDeclineOffer] = useState<ShiftOffer | null>(null);
     const [offerActionBusy, setOfferActionBusy] = useState(false);
     const [offerActionError, setOfferActionError] = useState<string | null>(null);
+    const [offerReceipt, setOfferReceipt] = useState<{ scope: typeof review.current; title: string; detail: string } | null>(null);
+    const receipt = offerReceipt?.scope === review.current ? offerReceipt : null;
     const offerMutationTracker = useRef(createOfferMutationTracker());
     const pendingOfferReview = useRef<AbortController | null>(null);
 
@@ -165,19 +196,22 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
                 fetchWorkerShiftDetailService(shiftId),
                 fetchShiftInterests({ userId: user.id }),
                 fetchShiftRejections({ userId: user.id }),
-                fetchWorkerShiftOffersService({ status: 'PENDING' }),
-                reviewedOfferId == null ? [] : fetchWorkerShiftOffersService({
+                exactOfferRequested
+                    ? targetOfferId !== undefined && Number.isSafeInteger(targetOfferId) ? readPendingOffer(targetOfferId) : []
+                    : fetchWorkerShiftOffersService({ status: 'PENDING' }),
+                exactOfferRequested || reviewedOfferId == null ? [] : fetchWorkerShiftOffersService({
                     status: 'PENDING', offerIds: [reviewedOfferId],
                 }),
             ]);
             if (!review.owns() || req !== requestGen.current) return;
 
             const pendingList = (pendingOffers || []).filter((offer) =>
-                String(offer.status ?? '').toUpperCase() === 'PENDING' && offer.id !== reviewedOfferId
+                String(offer.status ?? '').toUpperCase() === 'PENDING' && (exactOfferRequested || offer.id !== reviewedOfferId)
             ).concat(reviewedOffers);
             latestShift.current = detail as Shift;
             setShift(detail as Shift);
             setOffers(keepEmpty(pendingList));
+            if (exactOfferRequested) setLoadedOfferScope(review.current);
             setTermsState((prev) => transitionReloadSuccess(prev, pendingList));
 
             const nextAppliedSlots = new Set<number>();
@@ -226,17 +260,17 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
         } finally {
             if (review.owns() && req === requestGen.current) setLoading(false);
         }
-    }, [id, review.current, surface, user]);
+    }, [exactOfferRequested, id, review.current, surface, targetOfferId, user]);
 
     useEffect(() => {
         void loadShift();
     }, [loadShift]);
 
     const shifts = useMemo(() => (shift ? [shift] : EMPTY_SHIFTS), [shift]);
-    const targetOfferId = Number(offerParam);
     const activeOffer = useMemo(
-        () => (shift ? resolveWorkerShiftOffer({ offers, offerId: Number.isFinite(targetOfferId) ? targetOfferId : undefined, shiftId: shift.id }) : null),
-        [offers, shift, targetOfferId],
+        () => shift && (!exactOfferRequested || loadedOfferScope === review.current)
+            ? resolveWorkerShiftOffer({ offers, offerId: targetOfferId, shiftId: shift.id }) : null,
+        [exactOfferRequested, loadedOfferScope, offers, review.current, shift, targetOfferId],
     );
     const activeOfferRate = useMemo(
         () =>
@@ -437,6 +471,16 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
             latestTerms.current = createTermsAcceptanceState();
             setTermsState(latestTerms.current);
             const feedback = resolveOfferAcceptanceResult(result);
+            if (exactOfferRequested) {
+                const confirmed = result != null && typeof result === 'object' && 'status' in result && result.status === 'ACCEPTED';
+                setOfferReceipt({
+                    scope: review.current,
+                    title: 'You accepted this offer',
+                    detail: feedback.isAwaitingPayment
+                        ? 'The pharmacy still needs to confirm. This shift isn’t booked yet.'
+                        : confirmed ? 'Your booking is confirmed.' : 'Check your bookings for the latest status.',
+                });
+            }
             setSnackbar({ open: true, message: feedback.message });
             await loadShift();
         } catch (err) {
@@ -463,18 +507,35 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
     };
 
     const executeDeclineOffer = async () => {
-        if (!activeOffer) return;
+        if (!declineOffer || !activeOffer || !shift || declineOffer.id !== activeOffer.id || !review.owns()
+            || offerMutationTracker.current.busy) return;
         const mutation = beginOfferMutation(offerMutationTracker.current);
         setOfferActionBusy(true);
         setOfferActionError(null);
         try {
-            await declineWorkerShiftOfferService(activeOffer.id);
-            if (!mutation.isLatest()) return;
-            setConfirmDeclineOpen(false);
+            if (exactOfferRequested) {
+                const fresh = await readPendingOffer(declineOffer.id);
+                if (!review.owns() || !mutation.isLatest()) return;
+                const offered = resolveWorkerShiftOffer({ offers: fresh, offerId: declineOffer.id, shiftId: shift.id });
+                if (!offered || !sameOfferedTerms(declineOffer, offered)) {
+                    setDeclineOffer(null);
+                    await loadShift();
+                    if (review.owns() && mutation.isLatest()) setOfferActionError('This offer changed. Review the latest details before deciding.');
+                    return;
+                }
+            }
+            await declineWorkerShiftOfferService(declineOffer.id);
+            if (!review.owns() || !mutation.isLatest()) return;
+            setDeclineOffer(null);
+            if (exactOfferRequested) setOfferReceipt({
+                scope: review.current,
+                title: 'You declined this offer',
+                detail: 'Your other offers and confirmed bookings are unchanged.',
+            });
             setSnackbar({ open: true, message: 'Shift offer declined.' });
             await loadShift();
         } catch (err) {
-            if (!mutation.isLatest()) return;
+            if (!review.owns() || !mutation.isLatest()) return;
             const msg = getErrorMessage(err, 'Failed to decline shift offer.');
             setOfferActionError(msg);
             setSnackbar({ open: true, message: msg });
@@ -484,10 +545,19 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
         }
     };
 
+    const offersRoute = surface.persona === 'pharmacist' ? '/pharmacist/shifts'
+        : surface.persona === 'otherstaff' ? '/otherstaff/shifts' : null;
+    const offerReturn = offersRoute ? { label: 'View my offers', onAction: () => {
+        if (review.owns()) router.replace({ pathname: offersRoute, params: { tab: 'accepted' } });
+    } } : undefined;
+
     if (error) {
         return (
             <SafeAreaView style={styles.container} edges={['left', 'right']}>
-                <ContentState kind="error" title="Couldn't load shift" description={error} actionLabel="Try again" onAction={loadShift} style={styles.state} />
+                {exactOfferRequested ? <ContentState kind={receipt ? 'empty' : 'error'} title={receipt?.title ?? 'Couldn’t check this offer'}
+                    description={receipt ? `${receipt.detail} Couldn’t refresh the offer.` : 'Check your connection and refresh this offer, or return to your offers.'}
+                    actionLabel="Refresh offer" onAction={() => void loadShift()} secondaryAction={offerReturn} style={styles.state} />
+                    : <ContentState kind="error" title="Couldn't load shift" description={error} actionLabel="Try again" onAction={loadShift} style={styles.state} />}
             </SafeAreaView>
         );
     }
@@ -508,6 +578,22 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
         );
     }
 
+    if (exactOfferRequested && !activeOffer) {
+        return (
+            <SafeAreaView style={styles.container} edges={['left', 'right']}>
+                {loading ? <ContentState kind="loading" title="Checking this offer…" style={styles.state} />
+                    : <ContentState kind={receipt ? 'empty' : 'error'} title={receipt?.title ?? 'This offer is no longer available'}
+                        description={receipt?.detail ?? 'Check for an update before making a decision, or return to your offers.'}
+                        actionLabel={receipt && offerReturn ? offerReturn.label : 'Refresh offer'}
+                        onAction={receipt && offerReturn ? offerReturn.onAction : () => void loadShift()}
+                        secondaryAction={receipt && offerReturn ? { label: 'Refresh offer', onAction: () => void loadShift() } : offerReturn} style={styles.state} />}
+            </SafeAreaView>
+        );
+    }
+
+    const offeredDate = datedOfferLabel(activeOffer);
+    const declineDate = datedOfferLabel(declineOffer);
+    const acceptedDate = datedOfferLabel(confirmAcceptOffer);
     const workerPaymentPath = surface.persona === 'otherstaff' ? '/otherstaff/profile-payment' : '/pharmacist/profile-payment';
 
     return (
@@ -519,16 +605,16 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
                             <Sparkles size={20} color={colors.accentStrong} strokeWidth={2} />
                         </View>
                         <View style={styles.offerTextCol}>
-                            <Text style={styles.offerTitle}>You have a shift offer</Text>
-                            <Text style={styles.offerSubtitle}>
-                                {activeOfferRate ? `Offered at $${activeOfferRate}/hr` : 'Review terms and confirm to secure this booking.'}
-                            </Text>
+                            <Text accessibilityRole="header" style={styles.offerTitle}>You have a shift offer</Text>
+                            {offeredDate ? <Text style={styles.offerDate}>Offered date: {offeredDate}</Text> : null}
+                            {activeOfferRate ? <Text style={styles.offerSubtitle}>{`Offered at $${activeOfferRate}/hr`}</Text> : null}
+                            <Text style={styles.offerSubtitle}>Review the dates and terms before you decide.</Text>
                         </View>
                     </View>
-                    {offerActionError ? <Text style={styles.offerErrorText}>{offerActionError}</Text> : null}
+                    {offerActionError ? <Text accessibilityRole="alert" style={styles.offerErrorText}>{offerActionError}</Text> : null}
                     <View style={styles.offerActionsRow}>
                         <Button label="Accept offer" onPress={() => handleAcceptOffer(activeOffer)} disabled={offerActionBusy} haptic="light" style={styles.offerButton} />
-                        <Button label="Decline offer" variant="outlined" onPress={() => setConfirmDeclineOpen(true)} disabled={offerActionBusy} style={styles.offerButton} />
+                        <Button label="Decline offer" variant="outlined" onPress={() => setDeclineOffer(activeOffer)} disabled={offerActionBusy} style={styles.offerButton} />
                     </View>
                 </View>
             ) : null}
@@ -586,7 +672,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
             <ConfirmDialog
                 open={ownerOfTerms.current === review.current && Boolean(confirmAcceptOffer)}
                 title="Accept shift offer?"
-                body={`Accept this offer at ${shift ? getShiftPharmacyName(shift) : 'this pharmacy'}? If manager confirmation is required, this does not book the shift.`}
+                body={`Accept this offer${acceptedDate ? ` for ${acceptedDate}` : ''} at ${shift ? getShiftPharmacyName(shift) : 'this pharmacy'}? If the pharmacy needs to confirm, it isn’t booked until they do.`}
                 confirmLabel="Accept offer"
                 busyLabel="Accepting..."
                 busy={offerActionBusy}
@@ -595,15 +681,17 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
                 onClose={() => { if (review.owns()) { ownerOfTerms.current = null; setConfirmAcceptOffer(null); } }}
             />
             <ConfirmDialog
-                open={confirmDeclineOpen}
+                open={Boolean(declineOffer && declineOffer.id === activeOffer?.id)}
                 title="Decline shift offer?"
-                body="Are you sure you want to decline this shift offer? The shift will be released back to the pharmacy."
+                body={declineDate
+                    ? `This declines your offer for ${declineDate}. Your other offers and confirmed bookings stay in place.`
+                    : 'This declines the whole offer, including every date it covers. It does not cancel a confirmed booking.'}
                 confirmLabel="Decline offer"
                 busyLabel="Declining..."
                 busy={offerActionBusy}
                 destructive
                 onConfirm={executeDeclineOffer}
-                onClose={() => setConfirmDeclineOpen(false)}
+                onClose={() => setDeclineOffer(null)}
             />
             <Snackbar
                 visible={snackbar.open}
@@ -627,16 +715,17 @@ const styles = StyleSheet.create({
         borderRadius: radius.card,
         borderCurve: 'continuous',
         borderWidth: 1,
-        borderColor: colors.accentStrong,
+        borderColor: colors.border,
         backgroundColor: colors.surfaceBg,
         gap: space.md,
     },
     offerHeader: { flexDirection: 'row', alignItems: 'center', gap: space.md },
     offerIconTile: { width: 44, height: 44, borderRadius: radius.control, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.tone.violet.bg },
-    offerTextCol: { flex: 1, gap: space.xxs },
+    offerTextCol: { flex: 1, minWidth: 0, gap: space.xxs },
     offerTitle: { fontFamily: font.outfit.medium, fontSize: type.titleMedium.fontSize, lineHeight: type.titleMedium.lineHeight, color: colors.textPrimary },
+    offerDate: { fontFamily: font.inter.semiBold, fontSize: type.bodyMedium.fontSize, lineHeight: type.bodyMedium.lineHeight, color: colors.textPrimary },
     offerSubtitle: { fontFamily: font.inter.regular, fontSize: type.bodySmall.fontSize, lineHeight: type.bodySmall.lineHeight, color: colors.textSecondary, fontVariant: ['tabular-nums'] },
     offerErrorText: { fontFamily: font.inter.regular, fontSize: type.bodySmall.fontSize, lineHeight: type.bodySmall.lineHeight, color: colors.status.red.fg },
-    offerActionsRow: { flexDirection: 'row', gap: space.sm },
-    offerButton: { flex: 1 },
+    offerActionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+    offerButton: { flexGrow: 1, flexBasis: 112 },
 });

@@ -211,6 +211,8 @@ function createMarketplace(shared = {}) {
     return value;
   }
   const api = {
+    listListings: async query => { calls.push({ step: 'listings', owner: env.user?.id, query }); return take('listings', { results: [], count: 0, next: null }); },
+    listCategories: async () => take('categories', []),
     lookupCatalogue: async query => { calls.push({ step: 'lookup', owner: env.user?.id, query }); return take('lookup', { results: [] }); },
     getListingOptions: async () => ({
       can_trade_personally: true, can_trade_for_pharmacy: true, blockers: [],
@@ -299,14 +301,19 @@ function createMarketplace(shared = {}) {
     '@chemisttasker/shared-core': sharedCore,
     'expo-file-system': fileSystem,
     './ParityUI': widgets,
+    '@/components/ui/ContentState': { ContentState: 'ContentState' },
     './utils': utils,
     './marketplaceDraft': draftModule,
     './marketplaceBrowseModel': model,
     './MarketplaceAccessResolution': { MarketplaceAccessResolution: 'MarketplaceAccessResolution' },
   }, { fetch: mockedFetch, FormData: HarnessFormData, crypto: globalThis.crypto });
+  const mineRoute = load('frontend_mobile/app/marketplace/mine/index.tsx', {
+    react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    '@/features/parity/marketplace': module,
+  }).default;
   // Native stack screens remain mounted after another route is pushed.
   function Stack() { return env.stack.map(screen => jsx(module.MarketplaceParityScreen, { screen }, screen)); }
-  const component = () => env.stack ? Stack : module.MarketplaceParityScreen;
+  const component = () => env.stack ? Stack : env.screen === 'mine' ? mineRoute : module.MarketplaceParityScreen;
   async function render() { return scheduler.settled(component(), { screen: env.screen }); }
   const currentNodes = () => scheduler.render(component(), { screen: env.screen });
   function button(label) {

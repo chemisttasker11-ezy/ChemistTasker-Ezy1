@@ -1,0 +1,30 @@
+    .ct-payment-review .ct-table,
+    .ct-payment-review .ct-table caption,
+    .ct-payment-review .ct-table tbody { display: block; }
+    .ct-payment-review .ct-table thead {
+      position: absolute;
+      overflow: hidden;
+      width: 1px;
+      height: 1px;
+      clip-path: inset(50%);
+    }
+    .ct-payment-review .ct-table tbody tr {
+      display: grid;
+      padding: .5rem .65rem;
+      border: 1px solid var(--hairline-color);
+      border-radius: 4px;
+      margin: .65rem 0;
+    }
+    .ct-payment-review .ct-table tbody :is(td, th) {
+      display: block;
+      padding: .4rem 0;
+      border: 0;
+    }
+    .ct-payment-review .ct-table tbody td {
+      display: grid;
+      grid-template-columns: minmax(5rem, 40%) minmax(0, 1fr);
+      gap: .5rem;
+    }
+    .ct-payment-review .ct-table tbody .ct-target { padding-inline-start: 0; }
+    .ct-payment-review .ct-cell-label { display: inline; font-weight: 600; }
+    .ct-payment-review .ct-facts { grid-template-columns: minmax(5.5rem, 38%) minmax(0, 1fr); }

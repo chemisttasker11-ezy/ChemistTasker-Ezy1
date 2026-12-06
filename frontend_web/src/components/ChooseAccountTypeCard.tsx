@@ -61,19 +61,20 @@ export default function ChooseAccountTypeCard({ pharmacyId }: { pharmacyId: numb
   return (
     <Card variant="outlined" sx={{ mb: 3, borderRadius: 3 }}>
       <CardContent>
-        <Typography variant="h6" fontWeight={700} gutterBottom>
+        <Typography variant="h6" component="h2" fontWeight={700} gutterBottom>
           Personal profile is optional
         </Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          This account can stay permanently as a pharmacy-admin account with full delegated management access. No action
-          is required. Only choose a worker type below if this email belongs to you personally and you want this
-          pharmacy's CONTACT membership converted into your own workforce membership.
+          This can stay permanently as a pharmacy-admin account. No action is needed to keep your existing pharmacy
+          duties. Choose a worker type only if this is your personal email and you want to turn this pharmacy
+          membership into a personal staff membership.
         </Typography>
         <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
           {ACCOUNT_TYPES.map((item) => (
             <Button
               key={`${item.role}:${item.staffRole}`}
               variant="outlined"
+              sx={{ minHeight: 44 }}
               disabled={saving != null}
               onClick={() => choose(item)}
             >

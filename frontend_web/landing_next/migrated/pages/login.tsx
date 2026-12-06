@@ -3,6 +3,7 @@ import {useSession} from '../../shared/session-provider';
 import {returnDestination, rememberDestination, finishDestination, announceSession} from '../../shared/browser-session';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, Link as RouterLink, useLocation } from '@/public/navigation';
+import { authStepHref } from '@/public/auth-continuation';
 import {
   Typography,
   TextField,
@@ -239,7 +240,7 @@ export default function Login() {
           (msg && msg.toLowerCase().includes("verify your email"))
         ) {
           if (data?.correction_token) rememberRegistrationCorrection(email, data.correction_token);
-          navigate("/otp-verify", { state: { email: email.toLowerCase() } });
+          navigate(authStepHref("/otp-verify", location.search), { state: { email: email.toLowerCase() } });
         }
 
       } else {
@@ -343,14 +344,14 @@ export default function Login() {
         </form>
 
         {!challenge && <><Box mt={2} textAlign="center">
-          <Link component={RouterLink} to="/password-reset" color="#5222B8">
+          <Link component={RouterLink} to={authStepHref("/password-reset", location.search)} color="#5222B8">
             Forgot Password?
           </Link>
         </Box>
 
         <Typography variant="body2" mt={3} textAlign="center">
           Don&apos;t have an account?{' '}
-          <Link component={RouterLink} to="/register" fontWeight="bold" color="#5222B8">
+          <Link component={RouterLink} to={authStepHref("/register", location.search)} fontWeight="bold" color="#5222B8">
             Register
           </Link>
         </Typography>

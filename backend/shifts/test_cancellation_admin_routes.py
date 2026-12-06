@@ -54,6 +54,24 @@ class CancellationAdministrationRouteTests(CancellationFixture, TestCase):
         self.assertNotIn('invoice_id', row.after)
         self.assertNotIn('replacement_worker_id', row.after)
 
+    def test_unavailable_no_show_decision_links_to_current_case_without_submitting_again(self):
+        assignment = self.book(self.now - timedelta(minutes=15))
+        self.case = self.cancel(actor=self.owner, assignment=assignment, kind='no_show')
+        self.url = reverse('otpadmin:shifts_bookingcancellation_resolve', args=[self.case.pk])
+        case_url = reverse('otpadmin:shifts_bookingcancellation_change', args=[self.case.pk])
+        client = self.client_for()
+        before = self.case.actions.count()
+        response = client.post(self.url, self.data(client))
+        self.assertContains(response, 'The worker must receive the full 48-hour no-show response window.')
+        self.assertContains(response, f'<a href="{case_url}">Review the latest case and decisions</a>', html=True)
+        self.assertContains(response, 'Opening the case history does not submit this form.')
+        self.assertContains(response, 'Reviewed both parties without private evidence disclosure.')
+        self.assertEqual(client.get(case_url).status_code, 200)
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.state, 'response_due')
+        self.assertEqual(self.case.actions.count(), before)
+        self.assertFalse(DomainAction.objects.filter(operation='resolution_uphold').exists())
+
     def test_first_review_uses_protected_post_without_deciding_or_sending(self):
         client = self.client_for()
         self.assertContains(client.get(self.url), 'Record first support review without deciding the case')

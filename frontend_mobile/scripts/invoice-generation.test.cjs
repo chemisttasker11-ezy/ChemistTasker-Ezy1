@@ -65,8 +65,9 @@ function text(node) {
 
 // Execute the real screen and its adjacent helper. Native controls are a small
 // inert host; API responses are server contract fixtures, never a JS tax calculator.
-async function mount({ onboarding, source, preview, sharedSuperRate = SUPER_GUARANTEE_PERCENT } = {}) {
-  const slots = [], calls = { preview: [], saved: [], routes: [] }, timers = new Map();
+async function mount({ onboarding, source, preview, sharedSuperRate = SUPER_GUARANTEE_PERCENT, params = {},
+  basePath = '/pharmacist/invoice', role = 'PHARMACIST', list, session = { value: 0 } } = {}) {
+  const slots = [], calls = { preview: [], saved: [], routes: [], list: [], source: [], onboarding: [] }, timers = new Map();
   let cursor = 0, dirty = true, tree, effects = [], timerId = 0;
   const equal = (a, b) => a && b && a.length === b.length && a.every((value, index) => Object.is(value, b[index]));
   const hooks = {
@@ -85,6 +86,7 @@ async function mount({ onboarding, source, preview, sharedSuperRate = SUPER_GUAR
       return slots[index].value;
     },
     useCallback(fn, deps) { return hooks.useMemo(() => fn, deps); },
+    useSyncExternalStore(_watch, read) { return read(); },
     useEffect(fn, deps) {
       const index = cursor++;
       if (!slots[index] || !equal(slots[index].deps, deps)) {
@@ -94,16 +96,16 @@ async function mount({ onboarding, source, preview, sharedSuperRate = SUPER_GUAR
       }
     },
   };
-  const user = { id: 17, role: 'PHARMACIST', email: 'sarah@example.invalid' };
+  const user = { id: 17, role, email: 'sarah@example.invalid' };
   const shifts = [11, 12].map(id => ({ id, pharmacy_detail: { id: 9, name: `Pharmacy ${id}` }, created_by_email: 'owner@example.invalid' }));
   const Card = Object.assign('Card', { Content: 'Card.Content' });
   const Menu = Object.assign('Menu', { Item: 'Menu.Item' });
   const native = { View: 'View', ScrollView: 'ScrollView', Alert: { alert() {} }, StyleSheet: { create: value => value } };
   const api = {
     SUPER_GUARANTEE_PERCENT: sharedSuperRate,
-    getOnboarding: async () => onboarding ? onboarding() : profile,
-    getMyHistoryShifts: async () => shifts,
-    previewInvoice: async id => source ? source(id) : [{ ...accepted, shiftId: id }],
+    getOnboarding: async () => { calls.onboarding.push(role); return onboarding ? onboarding() : profile; },
+    getMyHistoryShifts: async input => { calls.list.push(structuredClone(input)); return list ? list(input) : shifts; },
+    previewInvoice: async id => { calls.source.push(id); return source ? source(id) : [{ ...accepted, shiftId: id }]; },
     previewGeneratedInvoice: async input => {
       calls.preview.push(structuredClone(input));
       return preview ? preview(input) : structuredClone(noContribution);
@@ -113,12 +115,16 @@ async function mount({ onboarding, source, preview, sharedSuperRate = SUPER_GUAR
   const imports = {
     react: hooks,
     '@/components/ui/ResponsiveSegmentedButtons': { ResponsiveSegmentedButtons: 'ResponsiveSegmentedButtons' },
-    'react/jsx-runtime': { jsx: (type, props) => ({ type: String(type), props }), jsxs: (type, props) => ({ type: String(type), props }) },
+    'react/jsx-runtime': { jsx: (type, props) => ({ type: typeof type === 'function' ? type : String(type), props }),
+      jsxs: (type, props) => ({ type: typeof type === 'function' ? type : String(type), props }) },
     'react-native': native,
     'react-native-paper': { ...Object.fromEntries(['ActivityIndicator', 'Button', 'Chip', 'HelperText', 'IconButton', 'SegmentedButtons', 'Snackbar', 'Switch', 'Text', 'TextInput'].map(name => [name, name])), Card, Menu },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
-    'expo-router': { useSegments: () => ['pharmacist'], useRouter: () => ({ back() {}, replace: value => calls.routes.push(value) }) },
-    '@/context/AuthContext': { useAuth: () => ({ user }) },
+    'expo-router': { useSegments: () => ['pharmacist'], useLocalSearchParams: () => params,
+      useRouter: () => ({ back() {}, replace: value => calls.routes.push(value) }) },
+    '@/context/AuthContext': { useAuth: () => ({ user, identityGeneration: 0, isLoading: false }) },
+    '@/utils/authSession': { getSessionGeneration: () => session.value, watchSessionGeneration: () => () => {} },
+    '@/constants/tokens': { colors: { tone: { violet: {} } }, space: {}, touch: { min: 44 } },
     '@chemisttasker/shared-core': api,
   };
   function load(filename) {
@@ -131,6 +137,7 @@ async function mount({ onboarding, source, preview, sharedSuperRate = SUPER_GUAR
       require(name) {
         if (name === '@/components/ui/BrandActivityIndicator') return { BrandActivityIndicator: 'ActivityIndicator' };
         if (name === './invoiceGeneration') return load('invoiceGeneration.ts');
+        if (name === './bookingInvoiceHandoff') return load('bookingInvoiceHandoff.ts');
         assert.ok(name in imports, `Unmocked screen dependency: ${name}`);
         return imports[name];
       },
@@ -141,7 +148,8 @@ async function mount({ onboarding, source, preview, sharedSuperRate = SUPER_GUAR
   async function flush() {
     for (let count = 0; count < 40; count++) {
       if (dirty) {
-        dirty = false; cursor = 0; tree = Component({ basePath: '/pharmacist/invoice' });
+        dirty = false; cursor = 0; tree = Component({ basePath });
+        if (typeof tree?.type === 'function') tree = tree.type(tree.props);
         const pending = effects; effects = []; pending.forEach(fn => fn());
       }
       await new Promise(setImmediate);
@@ -373,4 +381,96 @@ test('invalid monetary text reaches validation without becoming zero and cannot 
   assert.equal(ui.button('Generate invoice').props.disabled, true);
   await ui.button('Generate invoice').props.onPress();
   assert.equal(ui.calls.saved.length, 0);
+});
+
+test('linked ABN booking selects exact shift and pharmacy from later pages without making an invoice', async () => {
+  const ui = await mount({ params: { shiftId: '11', pharmacyId: '9' }, list(input) {
+    return input.page === 1 ? { results: [{ id: 99, pharmacy_detail: { id: 8, name: 'Unrelated' } }], next: 'ignored-url' }
+      : { results: [{ id: 11, pharmacy_detail: { id: 9, name: 'Linked Pharmacy' } }], next: null };
+  } });
+  assert.deepEqual(ui.calls.list, [{ payment_preference: 'ABN', page: 1 }, { payment_preference: 'ABN', page: 2 }]);
+  assert.deepEqual(ui.calls.source, [11]);
+  assert.match(text(ui.tree), /Linked Pharmacy/);
+  assert.doesNotMatch(text(ui.tree), /Unrelated/);
+  assert.deepEqual(ui.calls.saved, []);
+  assert.equal(ui.button('Generate invoice').props.disabled, false);
+});
+
+test('linked lookup distinguishes a partial outage from a missing booking and retries the exact selection', async () => {
+  let page2 = 0;
+  const ui = await mount({ params: { shiftId: '11', pharmacyId: '9' }, list(input) {
+    if (input.page === 1) return { results: [], next: 'fixture' };
+    if (++page2 === 1) throw { status: 503, message: 'fixture internal diagnostic' };
+    return { results: [{ id: 11, pharmacy_detail: { id: 9, name: 'Linked Pharmacy' } }], next: null };
+  } });
+  assert.match(text(ui.tree), /Couldn’t check this shift/);
+  assert.doesNotMatch(text(ui.tree), /No completed shifts|internal diagnostic/);
+  assert.deepEqual(ui.calls.source, []);
+  await ui.press(ui.button('Try again'));
+  assert.deepEqual(ui.calls.list.map(item => item.page), [1, 2, 1, 2]);
+  assert.deepEqual(ui.calls.source, [11]);
+  assert.deepEqual(ui.calls.saved, []);
+});
+
+test('linked wrong pharmacy or access denial cannot fall back to a different workplace', async () => {
+  for (const fixture of [
+    () => [{ id: 11, pharmacy_detail: { id: 42, name: 'Other pharmacy' } }],
+    () => { throw { status: 403, message: 'Sensitive decline' }; },
+  ]) {
+    const ui = await mount({ params: { shiftId: '11', pharmacyId: '9' },
+      basePath: '/otherstaff/invoice', role: 'OTHER_STAFF', list: fixture });
+    assert.match(text(ui.tree), /This shift can’t be used here/);
+    assert.doesNotMatch(text(ui.tree), /Other pharmacy|Sensitive decline/);
+    assert.ok(!ui.all('Button').some(node => text(node).trim() === 'Generate invoice' && !node.props.disabled));
+    await ui.press(ui.button('Shift history'));
+    assert.deepEqual(ui.calls.routes, ['/otherstaff/shifts?section=history']);
+    assert.deepEqual(ui.calls.source, []);
+    assert.deepEqual(ui.calls.saved, []);
+  }
+});
+
+test('malformed and wrong-role invoice links start no finance or history reads', async () => {
+  for (const config of [
+    { params: { shiftId: ['11', '12'], pharmacyId: '9' } },
+    { params: { shiftId: '11', pharmacyId: '' } },
+    { params: { shiftId: '11', pharmacyId: '9' }, role: 'OWNER' },
+  ]) {
+    const ui = await mount(config);
+    assert.match(text(ui.tree), /Invoice link unavailable/);
+    assert.deepEqual(ui.calls.list, []);
+    assert.deepEqual(ui.calls.onboarding, []);
+    assert.deepEqual(ui.calls.preview, []);
+  }
+});
+
+test('terms retry after transient failure remains on the linked shift and does not reload unrelated sources', async () => {
+  let attempt = 0;
+  const ui = await mount({ params: { shiftId: '11', pharmacyId: '9' },
+    source() { if (++attempt === 1) throw { status: 503 }; return [accepted]; } });
+  assert.ok(!ui.all('Button').some(node => text(node).trim() === 'Generate invoice' && !node.props.disabled));
+  await ui.press(ui.button('Retry terms'));
+  assert.deepEqual(ui.calls.source, [11, 11]);
+  assert.equal(ui.calls.list.length, 1);
+  assert.equal(ui.button('Generate invoice').props.disabled, false);
+  assert.deepEqual(ui.calls.saved, []);
+});
+
+test('changing account while scanning a linked booking prevents additional reads and previews', async () => {
+  const pending = deferred();
+  const session = { value: 0 };
+  const ui = await mount({ params: { shiftId: '11', pharmacyId: '9' }, list: () => pending.promise, session });
+  session.value = 1;
+  pending.resolve({ results: [], next: 'fixture' });
+  await ui.flush();
+  assert.deepEqual(ui.calls.source, []);
+  assert.equal(ui.calls.list.length, 1);
+  assert.deepEqual(ui.calls.saved, []);
+});
+
+test('linked terms from the wrong shift cannot unlock the invoice or reach financial preview', async () => {
+  const ui = await mount({ params: { shiftId: '11', pharmacyId: '9' }, source: () => [{ ...accepted, shiftId: 12 }] });
+  assert.match(text(ui.tree), /Couldn’t load the invoice terms for this shift/);
+  assert.equal(ui.all('Button').some(node => text(node).trim() === 'Generate invoice'), false);
+  assert.deepEqual(ui.calls.preview, []);
+  assert.deepEqual(ui.calls.saved, []);
 });

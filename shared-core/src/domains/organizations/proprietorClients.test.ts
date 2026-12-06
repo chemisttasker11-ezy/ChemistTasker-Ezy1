@@ -30,25 +30,27 @@ function mount(platform: string, initial?: any) {
   const dependencies: Record<string, any> = {
     react: hooks.react, '@mui/material': new Proxy({}, { get: (_, key) => key }),
     'expo-router': { useIsFocused: () => true },
-    'react-native': { View: 'View', AppState: { addEventListener: () => ({ remove() {} }) } },
+    'react-native': { View: 'View', Platform: { OS: 'ios' }, StyleSheet: { create: (value: any) => value }, AppState: { addEventListener: () => ({ remove() {} }) } },
     'react-native-paper': { Text: 'Text', Button: 'Button', TextInput: 'TextInput', ActivityIndicator: 'ActivityIndicator', HelperText: 'HelperText', Checkbox: { Item: 'CheckboxItem' } },
     '@/context/AuthContext': { useAuth: () => ({ user: { id: 77 } }) },
     '@react-native-community/netinfo': { useNetInfo: () => ({ isConnected: online, isInternetReachable: online }) },
+    '@/components/ui': { Button: 'TaskButton' },
+    '@/constants/tokens': { colors: { border: '#aaa', surfaceBg: '#fff', status: { red: { fg: '#a00' } } }, radius: { card: 12 }, space: { lg: 16, md: 12 }, touch: { min: 44 } },
     '@chemisttasker/shared-core': {
       proprietorRequestIsCurrent() { const value = generation; return () => value === generation; },
-      getPharmacyById(id: number) { loads.push(id); return Promise.resolve(initial ?? { can_edit: true, proprietor: { ...record } }); },
+      getPharmacyById(id: number) { loads.push(id); return Promise.resolve(initial ?? { id, can_edit: true, proprietor: { ...record } }); },
       confirmPharmacyProprietor(...args: any[]) { calls.push(args); return new Promise((resolve, reject) => { resolveWrite = resolve; rejectWrite = reject; }); },
     },
   };
-  new Function('exports', 'require', 'navigator', output)(exports, (name: string) => {
+  new Function('exports', 'require', 'navigator', 'document', output)(exports, (name: string) => {
     if (name === 'react/jsx-runtime') return { jsx: (type: any, props: any) => ({ type, props }), jsxs: (type: any, props: any) => ({ type, props }) };
     if (name in dependencies) return dependencies[name];
     throw new Error('Unexpected dependency ' + name);
-  }, { get onLine() { return online; } });
+  }, { get onLine() { return online; } }, { activeElement: null });
   const component = platform === 'web' ? exports.ProprietorVerification : exports.ProprietorVerification({ pharmacyId: 3 }).type;
   let pharmacyId = 3;
   const render = () => hooks.render(component, { pharmacyId });
-  const press = (tree: any, label: string) => { const button = nodes(tree, 'Button').find(row => row.children === label); expect(button, label).toBeDefined(); return (button.onClick || button.onPress)(); };
+  const press = (tree: any, label: string) => { const button = nodes(tree, 'Button').find(row => row.children === label); expect(button, label).toBeDefined(); return (button.onClick || button.onPress)({ currentTarget: {} }); };
   return { render, press, calls, loads, unmount: hooks.unmount, changePharmacy(id: number) { pharmacyId = id; },
     resolve(value: any) { resolveWrite(value); }, reject(error: any) { rejectWrite(error); },
     sessionChanged() { generation++; }, offline() { online = false; } };

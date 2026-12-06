@@ -1,6 +1,6 @@
 import React, { useRef, useState, useCallback, useEffect } from 'react';
-import { View, StyleSheet, FlatList, Pressable, RefreshControl, DeviceEventEmitter, AppState } from 'react-native';
-import { Text, Surface, Icon, IconButton, Badge, Button, Switch } from 'react-native-paper';
+import { View, StyleSheet, FlatList, Pressable, RefreshControl, DeviceEventEmitter, AppState, Platform } from 'react-native';
+import { Text, Surface, Icon, IconButton, Button, Switch } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertEventPreference, updateAlertPreferences, getOrganizationMembership } from '@chemisttasker/shared-core';
@@ -38,6 +38,18 @@ type Notification = {
   payload?: Record<string, any>;
 };
 
+type ReadTarget = number | 'all';
+type NotificationAction = { kind: 'verified' } | { kind: 'route'; route: string } | { kind: 'read' };
+const notificationFocusId = (id: number) => `inbox-notification-${id}`;
+type WebReadFocus = { control: Element; row: HTMLElement };
+const focusedReadControl = (id: number): WebReadFocus | null => {
+  if (Platform.OS !== 'web' || typeof document === 'undefined') return null;
+  const control = document.activeElement;
+  const row = document.getElementById(notificationFocusId(id));
+  // Pointer use must not move focus; keyboard users should continue at their row.
+  return control?.matches(':focus-visible') && row?.contains(control) ? { control, row } : null;
+};
+
 export default function NotificationsScreen() {
   const router = useRouter();
   const { user, hasCapability } = useAuth();
@@ -54,7 +66,8 @@ export default function NotificationsScreen() {
   const persona = shiftPersonaFromPath(pathname);
   const adminCan = useAdminCan();
   const accountId = String(user?.id ?? 'signed-out');
-  const visibleAccount = useRef(accountId);
+  const inboxScope = `${accountId}:${notificationSession}`;
+  const visibleInboxScope = useRef(inboxScope);
   const preferenceScope = settingsView && user?.id != null ? `${accountId}:${notificationSession}` : null;
   const renderedPreferenceScope = useRef(preferenceScope);
   renderedPreferenceScope.current = preferenceScope;
@@ -66,48 +79,54 @@ export default function NotificationsScreen() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [loadError, setLoadError] = useState('');
-  const [readError, setReadError] = useState('');
+  const [loadError, setLoadError] = useState(false);
+  const [failedRead, setFailedRead] = useState<ReadTarget | null>(null);
+  const [pendingReads, setPendingReads] = useState<ReadonlySet<ReadTarget>>(() => new Set());
+  const readRequests = useRef(new Set<ReadTarget>());
   const [navigationError, setNavigationError] = useState('');
-  const [olderError, setOlderError] = useState('');
+  const [olderError, setOlderError] = useState(false);
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const moreLoadingRef = useRef(false);
   const locallyReadIds = useRef(new Set<number>());
+  const readFocus = useRef<(WebReadFocus & { id: number; scope: string; path: string }) | null>(null);
 
   // Only the newest list response may set rows: an older one would restore rows from before a mark-read.
   const generation = useRef(0);
   const refreshGeneration = useRef(0);
-  const renderedAccount = useRef(accountId);
-  if (renderedAccount.current !== accountId) {
-    renderedAccount.current = accountId;
+  const renderedInboxScope = useRef(inboxScope);
+  if (renderedInboxScope.current !== inboxScope) {
+    renderedInboxScope.current = inboxScope;
     generation.current += 1;
     refreshGeneration.current += 1;
   }
-  const currentAccount = () => visibleAccount.current === accountId && renderedAccount.current === accountId;
+  const currentAccount = () => notificationMounted.current && visibleInboxScope.current === inboxScope
+    && renderedInboxScope.current === inboxScope && notificationSession === getSessionGeneration();
 
-  // Load on every focus (the first one included) and mark any unread as read.
+  // Load on every focus (including initial entry) without marking alerts read.
   useFocusEffect(
     useCallback(() => {
       // A focus change is not an identity change. Keep previously loaded rows
       // and confirmed local receipts if only this same account returns.
-      const changedAccount = visibleAccount.current !== accountId;
+      const changedAccount = visibleInboxScope.current !== inboxScope;
       generation.current += 1;
       refreshGeneration.current += 1;
       if (changedAccount) {
-        visibleAccount.current = accountId;
+        visibleInboxScope.current = inboxScope;
         locallyReadIds.current.clear();
         setNotifications([]);
         setNextPage(null);
-        setReadError('');
+        readRequests.current = new Set();
+        setFailedRead(null);
+        setPendingReads(new Set());
         setNavigationError('');
-        setLoadError('');
-        setOlderError('');
+        setLoadError(false);
+        setOlderError(false);
       }
       moreLoadingRef.current = false;
       setLoadingMore(false);
       setRefreshing(false);
-      if (user?.id != null) void fetchNotifications(false, 1);
+      if (user?.id != null) void fetchNotifications();
       else { setNotifications([]); setLoading(false); }
       return () => {
         generation.current += 1;
@@ -116,7 +135,7 @@ export default function NotificationsScreen() {
         setLoadingMore(false);
         setRefreshing(false);
       };
-    }, [accountId])
+    }, [inboxScope])
   );
 
   const normalizeNotification = (raw: any): Notification => ({
@@ -130,14 +149,14 @@ export default function NotificationsScreen() {
     payload: raw.payload ?? {},
   });
 
-  const fetchNotifications = async (markVisibleRead = false, page = 1) => {
+  const fetchNotifications = async (page = 1) => {
     const first = page === 1;
     if (!first && moreLoadingRef.current) return;
     const request = first ? ++generation.current : generation.current;
     if (first) {
       setLoading(true);
-      setLoadError('');
-      setOlderError('');
+      setLoadError(false);
+      setOlderError(false);
       // Keep existing page and next-page information until a successful refresh;
       // only a real account change may invalidate those cached rows.
       moreLoadingRef.current = false;
@@ -145,7 +164,7 @@ export default function NotificationsScreen() {
     } else {
       moreLoadingRef.current = true;
       setLoadingMore(true);
-      setOlderError('');
+      setOlderError(false);
     }
     try {
       const response = await getAlerts(page);
@@ -162,29 +181,10 @@ export default function NotificationsScreen() {
         ...normalized.filter((n: Notification) => !previous.some(row => row.id === n.id)),
       ]);
       setNextPage(!Array.isArray(response) && response.next ? page + 1 : null);
-      if (markVisibleRead) {
-        const unreadIds = normalized.filter((n: Notification) => !n.readAt).map((n: Notification) => n.id);
-        if (unreadIds.length) {
-          // Do not tell the shell or the user that a read was recorded until
-          // the server actually confirms the mutation.
-          try {
-            await markAlertsRead(unreadIds);
-            if (request !== generation.current || !currentAccount()) return;
-            unreadIds.forEach(id => locallyReadIds.current.add(id));
-            setNotifications(previous => previous.map(row =>
-              locallyReadIds.current.has(row.id) ? { ...row, readAt: row.readAt || new Date().toISOString() } : row
-            ));
-            setReadError('');
-            DeviceEventEmitter.emit(NOTIFICATIONS_READ_EVENT);
-          } catch (failure: any) {
-            if (request === generation.current && currentAccount()) setReadError(failure?.message || 'Notifications could not be marked as read.');
-          }
-        }
-      }
-    } catch (failure: any) {
+    } catch {
       if (request !== generation.current || !currentAccount()) return;
-      if (first) setLoadError(failure?.message || 'Unable to load notifications.');
-      else setOlderError(failure?.message || 'Unable to load older notifications.');
+      if (first) setLoadError(true);
+      else setOlderError(true);
     } finally {
       if (request === generation.current && currentAccount()) {
         if (first) setLoading(false);
@@ -205,11 +205,11 @@ export default function NotificationsScreen() {
       const wsBase = (base.endsWith('/api') ? base.slice(0, -4) : base).replace(/^http/, 'ws').replace(/\/$/, '');
       try {
         socket = new WebSocket(`${wsBase}/ws/notifications/?ticket=${encodeURIComponent(ticket)}`);
-        socket.onopen = () => { if (active) void fetchNotifications(false, 1); };
+        socket.onopen = () => { if (active) void fetchNotifications(); };
         socket.onmessage = event => {
           try {
             const data = JSON.parse(event.data);
-            if (active && ['notification.created', 'notification.updated', 'notification.counter'].includes(data.type)) void fetchNotifications(false, 1);
+            if (active && ['notification.created', 'notification.updated', 'notification.counter'].includes(data.type)) void fetchNotifications();
           } catch { /* Ignore malformed transport events. */ }
         };
         socket.onclose = () => { if (active) retry = setTimeout(connect, 5000); };
@@ -217,64 +217,73 @@ export default function NotificationsScreen() {
     };
     if (user?.id != null) void connect();
     return () => { active = false; if (retry) clearTimeout(retry); socket?.close(); };
-  }, [accountId]);
+  }, [inboxScope]);
 
   // Refresh while visible, and immediately on resume. Push or socket delivery is
   // advisory; durable server state remains authoritative.
   useEffect(() => {
     const sub = AppState.addEventListener('change', state => {
-      if (state === 'active' && currentAccount()) void fetchNotifications(false, 1);
+      if (state === 'active' && currentAccount()) void fetchNotifications();
     });
     const timer = setInterval(() => {
-      if (AppState.currentState === 'active' && currentAccount()) void fetchNotifications(false, 1);
+      if (AppState.currentState === 'active' && currentAccount()) void fetchNotifications();
     }, 15000);
     return () => { sub.remove(); clearInterval(timer); };
-  }, [accountId]);
+  }, [inboxScope]);
 
-  const markAll = async () => {
+  const submitRead = async (target: ReadTarget, focusSource?: WebReadFocus | null) => {
+    const requests = readRequests.current;
+    if (!currentAccount() || requests.has(target)) return;
+    requests.add(target);
+    setPendingReads(new Set(requests));
+    const isCurrentRead = () => currentAccount() && readRequests.current === requests;
     try {
-      await markAlertsRead();
-      if (!currentAccount()) return;
-      locallyReadIds.current.clear();
-      await fetchNotifications(false, 1);
+      await markAlertsRead(target === 'all' ? undefined : [target]);
+      if (!isCurrentRead()) return;
+      if (target !== 'all') {
+        if (focusSource?.control.isConnected && typeof document !== 'undefined' && document.activeElement === focusSource.control) {
+          readFocus.current = { ...focusSource, id: target, scope: inboxScope, path: pathname };
+        }
+        locallyReadIds.current.add(target);
+        setNotifications(previous => previous.map(row =>
+          row.id === target ? { ...row, readAt: row.readAt || new Date().toISOString() } : row
+        ));
+      } else {
+        void fetchNotifications();
+      }
+      setFailedRead(previous => target === 'all' || previous === target ? null : previous);
       DeviceEventEmitter.emit(NOTIFICATIONS_READ_EVENT);
-    } catch (failure: any) {
-      if (currentAccount()) setReadError(failure?.message || 'Unable to mark alerts as read.');
+    } catch {
+      if (isCurrentRead()) setFailedRead(target);
+    } finally {
+      if (isCurrentRead()) {
+        requests.delete(target);
+        setPendingReads(new Set(requests));
+      }
     }
   };
+  useEffect(() => {
+    const pending = readFocus.current;
+    if (!pending) return;
+    readFocus.current = null;
+    if (!currentAccount() || pending.scope !== inboxScope || pending.path !== pathname
+      || pending.control.isConnected || !pending.row.isConnected || typeof document === 'undefined'
+      || document.activeElement !== document.body || !notifications.some(row => row.id === pending.id && row.readAt)) return;
+    pending.row.focus();
+  }, [notifications, inboxScope, pathname]);
   const onRefresh = async () => {
     const token = ++refreshGeneration.current;
     const owner = accountId;
     setRefreshing(true);
-    await fetchNotifications(false, 1);
+    await fetchNotifications();
     if (currentAccount() && owner === accountId && token === refreshGeneration.current) {
       setRefreshing(false);
     }
   };
 
-  const markAsRead = async (id: number) => {
-    const request = generation.current;
-    const owner = accountId;
-    if (!currentAccount()) return;
-    try {
-      await markAlertsRead([id]);
-      if (request !== generation.current || owner !== accountId || !currentAccount()) return;
-      locallyReadIds.current.add(id);
-      setNotifications(previous =>
-        previous.map(row => row.id === id ? { ...row, readAt: row.readAt || new Date().toISOString() } : row)
-      );
-      setReadError('');
-      DeviceEventEmitter.emit(NOTIFICATIONS_READ_EVENT);
-    } catch (failure: any) {
-      if (request === generation.current && owner === accountId && currentAccount()) {
-        setReadError(failure?.message || 'Unable to mark the notification as read.');
-      }
-    }
-  };
-
   const loadOlder = () => {
-    if (nextPage == null || moreLoadingRef.current || loading || refreshing) return;
-    void fetchNotifications(false, nextPage);
+    if (!currentAccount() || nextPage == null || moreLoadingRef.current || loading || refreshing) return;
+    void fetchNotifications(nextPage);
   };
 
   const getIconForType = (type: string) => {
@@ -290,11 +299,95 @@ export default function NotificationsScreen() {
     }
   };
 
-  const handleNotificationPress = (item: Notification) => {
-    if (!notificationMounted.current || !currentAccount() || notificationSession !== getSessionGeneration()) return;
+  // Use the same authorized destination decision for the row semantics and
+  // activation. A missing action URL alone does not make a payload-only alert passive.
+  const notificationAction = (item: Notification): NotificationAction | null => {
     const marketplaceRoute = resolveVerifiedAccountNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload, userRole: user?.role });
     if (marketplaceRoute !== undefined) {
-      if (!marketplaceRoute || !user?.id || !Number.isSafeInteger(item.id) || item.id <= 0) return;
+      // A denied sensitive receipt must not fall into another route or a row
+      // activation. The separate explicit unread check remains available.
+      return marketplaceRoute && user?.id && Number.isSafeInteger(item.id) && item.id > 0 ? { kind: 'verified' } : null;
+    }
+    const readOnly = item.readAt ? null : { kind: 'read' } as const;
+    const ratingRoute = resolveRatingNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload, userRole: user?.role });
+    if (ratingRoute !== undefined) {
+      return ratingRoute ? { kind: 'route', route: ratingRoute } : readOnly;
+    }
+    const billingRoute = resolveBillingNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload,
+      userRole: user?.role, organizationRole: getOrganizationMembership(user)?.role });
+    if (billingRoute !== undefined) {
+      return billingRoute ? { kind: 'route', route: billingRoute } : readOnly;
+    }
+    if (item.payload?.kind === 'roster_published' || item.payload?.kind === 'roster_republished') {
+      return { kind: 'route', route: '/my-roster' };
+    }
+    const kioskRoute = String(item.actionUrl || '');
+    if (kioskRoute === '/kiosk-link?source=kiosk' || /^\/kiosk-link\?source=kiosk&authorization_id=\d+$/.test(kioskRoute) || kioskRoute === '/attendance-pin?show_setup_code=1') {
+      return { kind: 'route', route: kioskRoute };
+    }
+    const roomId = resolveChatNotificationRoomId({
+      actionUrl: item.actionUrl,
+      payload: item.payload,
+    });
+    if (roomId) {
+      return { kind: 'route', route: getMessageDetailRoute(user?.role, roomId, persona) };
+    }
+    const route = resolveShiftNotificationRoute({
+      actionUrl: item.actionUrl,
+      payload: item.payload,
+      userRole: user?.role ?? null,
+      persona,
+      adminCan,
+    });
+    if (route) {
+      return { kind: 'route', route };
+    }
+    const workforceRoute = resolveWorkforceNotificationRoute({
+      actionUrl: item.actionUrl,
+      payload: item.payload,
+      canManageRoster: (pharmacyId) => hasCapability('MANAGE_ROSTER', pharmacyId),
+    });
+    if (workforceRoute !== undefined) {
+      return workforceRoute ? { kind: 'route', route: workforceRoute } : readOnly;
+    }
+    const calendarRoute = resolveCalendarNotificationRoute({
+      actionUrl: item.actionUrl,
+      payload: item.payload,
+      userRole: user?.role ?? null,
+      persona,
+      adminCan,
+    });
+    if (calendarRoute) {
+      return { kind: 'route', route: calendarRoute };
+    }
+    const hubRoute = resolveHubNotificationRoute({
+      actionUrl: item.actionUrl,
+      payload: item.payload,
+      userRole: user?.role ?? null,
+      persona,
+      adminCan,
+    });
+    if (hubRoute) {
+      return { kind: 'route', route: hubRoute };
+    }
+    const membershipRoute = resolveMembershipNotificationRoute({
+      actionUrl: item.actionUrl,
+      payload: item.payload,
+      userRole: user?.role ?? null,
+      persona,
+      adminCan,
+    });
+    if (membershipRoute) {
+      return { kind: 'route', route: membershipRoute };
+    }
+    return readOnly;
+  };
+
+  const handleNotificationPress = (item: Notification) => {
+    if (!notificationMounted.current || !currentAccount() || notificationSession !== getSessionGeneration()) return;
+    const action = notificationAction(item);
+    if (!action) return;
+    if (action.kind === 'verified') {
       const listRequest = generation.current;
       const current = () => notificationMounted.current && currentAccount() && notificationSession === getSessionGeneration()
         && listRequest === generation.current && navigationScope.current.user === user && navigationScope.current.pathname === pathname;
@@ -311,7 +404,7 @@ export default function NotificationsScreen() {
           if (!destination || !sameFamily) { setNavigationError('This alert no longer has an available destination. Refresh alerts.'); return; }
           const navigate = () => {
             if (!current()) return;
-            if (!item.readAt) void markAsRead(item.id);
+            if (!item.readAt) void submitRead(item.id);
             router.push(destination as any);
           };
           if (navigationRegistry) await navigationRegistry.requestNavigation(navigate);
@@ -321,144 +414,74 @@ export default function NotificationsScreen() {
       })();
       return;
     }
-    if (!item.readAt) {
-      void markAsRead(item.id);
-    }
-    const ratingRoute = resolveRatingNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload, userRole: user?.role });
-    if (ratingRoute !== undefined) {
-      if (ratingRoute) router.push(ratingRoute as any);
-      return;
-    }
-    const billingRoute = resolveBillingNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload,
-      userRole: user?.role, organizationRole: getOrganizationMembership(user)?.role });
-    if (billingRoute !== undefined) {
-      if (billingRoute) router.push(billingRoute as any);
-      return;
-    }
-    if (item.payload?.kind === 'roster_published' || item.payload?.kind === 'roster_republished') {
-      router.push('/my-roster' as any);
-      return;
-    }
-    const kioskRoute = String(item.actionUrl || '');
-    if (kioskRoute === '/kiosk-link?source=kiosk' || /^\/kiosk-link\?source=kiosk&authorization_id=\d+$/.test(kioskRoute) || kioskRoute === '/attendance-pin?show_setup_code=1') {
-      router.push(kioskRoute as any);
-      return;
-    }
-    const roomId = resolveChatNotificationRoomId({
-      actionUrl: item.actionUrl,
-      payload: item.payload,
-    });
-    if (roomId) {
-      router.push(getMessageDetailRoute(user?.role, roomId, persona) as any);
-      return;
-    }
-    const route = resolveShiftNotificationRoute({
-      actionUrl: item.actionUrl,
-      payload: item.payload,
-      userRole: user?.role ?? null,
-      persona,
-      adminCan,
-    });
-    if (route) {
-      router.push(route as any);
-      return;
-    }
-    const workforceRoute = resolveWorkforceNotificationRoute({
-      actionUrl: item.actionUrl,
-      payload: item.payload,
-      canManageRoster: (pharmacyId) => hasCapability('MANAGE_ROSTER', pharmacyId),
-    });
-    if (workforceRoute !== undefined) {
-      if (workforceRoute) router.push(workforceRoute as any);
-      return;
-    }
-    const calendarRoute = resolveCalendarNotificationRoute({
-      actionUrl: item.actionUrl,
-      payload: item.payload,
-      userRole: user?.role ?? null,
-      persona,
-      adminCan,
-    });
-    if (calendarRoute) {
-      router.push(calendarRoute as any);
-      return;
-    }
-    const hubRoute = resolveHubNotificationRoute({
-      actionUrl: item.actionUrl,
-      payload: item.payload,
-      userRole: user?.role ?? null,
-      persona,
-      adminCan,
-    });
-    if (hubRoute) {
-      router.push(hubRoute as any);
-      return;
-    }
-    const membershipRoute = resolveMembershipNotificationRoute({
-      actionUrl: item.actionUrl,
-      payload: item.payload,
-      userRole: user?.role ?? null,
-      persona,
-      adminCan,
-    });
-    if (membershipRoute) {
-      router.push(membershipRoute as any);
-      return;
-    }
+    if (!item.readAt) void submitRead(item.id, action.kind === 'read' ? focusedReadControl(item.id) : null);
+    if (action.kind === 'route') router.push(action.route as any);
   };
 
   const shownNotifications = currentAccount() ? notifications : [];
-  const renderItem = ({ item }: { item: Notification }) => (
-    <Surface
-      style={[styles.notificationItem, !item.readAt && styles.unreadItem]}
-      elevation={1}
-    >
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={`${item.title}. ${item.body}`}
-        style={styles.notificationAction}
-        onPress={() => handleNotificationPress(item)}
-      >
-        <View style={styles.iconContainer} importantForAccessibility="no-hide-descendants">
-          <Surface style={styles.iconSurface} elevation={0}>
-            <Icon source={getIconForType(item.type)} size={24} color={colors.primary} />
-          </Surface>
-          {!item.readAt && <Badge size={8} style={styles.unreadDot} />}
-        </View>
+  const canReturnFromSettings = settingsView && router.canGoBack();
+  const renderItem = ({ item }: { item: Notification }) => {
+    const unread = !item.readAt;
+    const pendingRead = pendingReads.has(item.id);
+    const webPendingRead = Platform.OS === 'web' && pendingRead;
+    const important = item.payload?.important === true;
+    const date = item.createdAt ? new Date(item.createdAt).toLocaleDateString() : '';
+    const description = [unread && 'Unread', important && 'Important', item.title, item.body, date].filter(Boolean).join('. ');
+    const action = notificationAction(item);
+    const contents = <>
+      <View style={styles.iconSurface} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        <Icon source={getIconForType(item.type)} size={20} color={colors.primary} />
+      </View>
+      <View style={styles.contentContainer}>
+        {(unread || important) ? <Text variant="labelSmall" style={styles.eyebrow}>
+          {unread && important ? 'Unread · Important' : unread ? 'Unread' : 'Important'}
+        </Text> : null}
+        <Text variant="titleSmall" style={styles.title}>{item.title}</Text>
+        <Text variant="bodyMedium" style={styles.message}>{item.body}</Text>
+        {date ? <Text variant="bodySmall" style={styles.time}>{date}</Text> : null}
+      </View>
+    </>;
+    return (
+      <Surface nativeID={notificationFocusId(item.id)} tabIndex={Platform.OS === 'web' ? -1 : undefined}
+        style={[styles.notificationItem, unread && styles.unreadItem]} elevation={0}>
+        {action ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={description}
+            style={({ pressed }) => [styles.notificationContent, pressed && styles.actionPressed]}
+            onPress={() => handleNotificationPress(item)}
+          >
+            {contents}
+          </Pressable>
+        ) : <View style={styles.notificationContent}>{contents}</View>}
 
-        <View style={styles.contentContainer}>
-          <View style={styles.headerRow}>
-            <Text variant="titleSmall" style={styles.title}>
-              {item.title}{item.payload?.important === true ? ' · Important' : ''}
-            </Text>
-            <Text variant="bodySmall" style={styles.time}>
-              {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ''}
-            </Text>
-          </View>
-          <Text variant="bodyMedium" style={styles.message} numberOfLines={2}>
-            {item.body}
-          </Text>
-        </View>
-      </Pressable>
-
-      {!item.readAt && (
-        <IconButton
-          icon="check"
-          size={20}
-          onPress={() => markAsRead(item.id)}
-          iconColor={colors.textSecondary}
-          accessibilityLabel="Mark notification as read"
-          accessibilityRole="button"
-        />
-      )}
-    </Surface>
-  );
+        {unread ? (
+          <IconButton
+            icon="check"
+            size={20}
+            style={styles.markRead}
+            // Native keeps its disabled pending control. On Web a disabled
+            // button drops keyboard focus; busy plus submitRead's pending guard
+            // prevents duplicate commands without losing the active element.
+            disabled={pendingRead && !webPendingRead}
+            {...(webPendingRead ? { loading: true, accessibilityState: { busy: true } } : {})}
+            onPress={() => void submitRead(item.id, focusedReadControl(item.id))}
+            iconColor={colors.textSecondary}
+            accessibilityLabel="Mark notification as read"
+            accessibilityHint={item.title}
+            accessibilityRole="button"
+          />
+        ) : null}
+      </Surface>
+    );
+  };
 
   return (
     <SafeAreaView style={styles.container}>
       {!currentAccount() || (!settingsView && loading && shownNotifications.length === 0 && !loadError) ? (
         <View style={styles.centerContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
+          <Text variant="bodyMedium" style={styles.message} accessibilityLiveRegion="polite">Loading alerts…</Text>
         </View>
       ) : (
         <FlatList
@@ -467,34 +490,58 @@ export default function NotificationsScreen() {
           keyExtractor={(item) => item.id.toString()}
           contentContainerStyle={styles.listContent}
           onEndReachedThreshold={0.5}
-          onEndReached={settingsView ? undefined : loadOlder}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+          onEndReached={settingsView || loadError || olderError ? undefined : loadOlder}
+          refreshControl={!settingsView ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} /> : undefined}
           ListHeaderComponent={<>
-            <Button onPress={() => settingsView ? router.back() : router.push("/alert-settings" as any)}>
-              {settingsView ? "Back to alerts" : "Alert settings"}
-            </Button>
-            {!settingsView && <Button onPress={() => void markAll()}>Mark all as read</Button>}
+            <View style={styles.pageHeader}>
+              {settingsView ? <Button icon="arrow-left" style={styles.headerAction}
+                contentStyle={styles.retryTouch} onPress={() => {
+                  if (router.canGoBack()) router.back();
+                  else router.replace('/notifications');
+                }}>{canReturnFromSettings ? 'Go back' : 'Go to alerts'}</Button> : null}
+              <Text accessibilityRole="header" variant="headlineMedium" style={styles.pageTitle}>
+                {settingsView ? 'Alert settings' : 'Alerts'}
+              </Text>
+              <Text variant="bodyMedium" style={styles.message}>
+                {settingsView ? 'Choose how ChemistTasker keeps you up to date.' : 'Updates about your shifts, messages and account.'}
+              </Text>
+              {!settingsView && <View style={styles.headerActions}>
+                <Button mode="outlined" icon="cog-outline" style={styles.headerAction}
+                  contentStyle={styles.retryTouch} onPress={() => router.push("/alert-settings" as any)}>Alert settings</Button>
+                {shownNotifications.some((item) => !item.readAt) || nextPage != null ? (
+                  <Button style={styles.headerAction} contentStyle={styles.retryTouch}
+                    disabled={pendingReads.has('all')} onPress={() => void submitRead('all')}>Mark all as read</Button>
+                ) : null}
+              </View>}
+            </View>
             {preferenceScope !== null && <AlertPreferencesSection key={preferenceScope} isCurrentScope={currentPreferenceScope} />}
-            {loadError || readError || navigationError ? <Surface elevation={0} style={styles.errorCard}>
+            {!settingsView && (loadError || failedRead !== null || navigationError) ? <Surface elevation={0} style={styles.errorCard}>
               {loadError ? <>
                 <Text accessibilityRole="alert" style={styles.errorTitle}>Could not load notifications</Text>
-                <Text style={styles.errorBody}>{loadError}</Text>
-                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void fetchNotifications(false, 1)}>Try again</Button>
+                <Text style={styles.errorBody}>{shownNotifications.length
+                  ? 'You can still see the alerts that were already loaded.'
+                  : 'Try again to see your latest alerts.'}</Text>
+                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void fetchNotifications()}>Try again</Button>
               </> : null}
               {navigationError ? <>
                 <Text accessibilityRole="alert" style={styles.errorTitle}>Alert unavailable</Text>
                 <Text style={styles.errorBody}>{navigationError}</Text>
-                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => { setNavigationError(''); void fetchNotifications(false, 1); }}>Refresh alerts</Button>
+                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => { setNavigationError(''); void fetchNotifications(); }}>Refresh alerts</Button>
               </> : null}
-              {readError ? <>
-                <Text accessibilityRole="alert" style={styles.errorTitle}>Read status could not be saved</Text>
-                <Text style={styles.errorBody}>{readError}</Text>
-                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void fetchNotifications(false, 1)}>Retry read status</Button>
+              {failedRead !== null ? <>
+                <Text accessibilityRole="alert" style={styles.errorTitle}>Read status not saved</Text>
+                <Text style={styles.errorBody}>{failedRead === 'all'
+                  ? 'We couldn’t mark all alerts as read.'
+                  : 'We couldn’t mark this alert as read.'}</Text>
+                <Button mode="outlined" contentStyle={styles.retryTouch} disabled={pendingReads.has(failedRead)}
+                  loading={pendingReads.has(failedRead)} onPress={() => void submitRead(failedRead)}>
+                  {failedRead === 'all' ? 'Retry mark all as read' : 'Retry marking as read'}
+                </Button>
               </> : null}
             </Surface> : null}
           </>}
           ListFooterComponent={!settingsView && (nextPage != null || olderError || loadingMore) ? <View style={styles.footer}>
-            {olderError ? <Text accessibilityRole="alert" style={styles.errorBody}>{olderError}</Text> : null}
+            {olderError ? <Text accessibilityRole="alert" style={styles.errorBody}>Could not load older notifications.</Text> : null}
             <Button mode="outlined" contentStyle={styles.retryTouch} loading={loadingMore}
               disabled={loadingMore || nextPage == null} onPress={loadOlder}>
               {olderError ? 'Retry older notifications' : 'Load older notifications'}
@@ -502,11 +549,12 @@ export default function NotificationsScreen() {
           </View> : undefined}
           ListEmptyComponent={loadError || settingsView ? undefined : (
             <View style={styles.emptyState}>
-              <Text variant="titleMedium" style={styles.emptyTitle}>
-                No notifications
-              </Text>
+              <View style={styles.iconSurface} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <Icon source="bell-outline" size={22} color={colors.primary} />
+              </View>
+              <Text accessibilityRole="header" variant="titleLarge" style={styles.emptyTitle}>No notifications</Text>
               <Text variant="bodyMedium" style={styles.emptyText}>
-                You&apos;re all caught up!
+                You’re all caught up. New alerts will appear here.
               </Text>
             </View>
           )}
@@ -518,6 +566,12 @@ export default function NotificationsScreen() {
 
 type AlertPreferences = Awaited<ReturnType<typeof getAlertPreferences>>;
 type AlertChannel = keyof Parameters<typeof updateAlertEventPreference>[1];
+
+function alertCategoryLabel(category: string, hubLabel = 'Hub tags') {
+  if (category === 'hub_tags') return hubLabel;
+  const words = category.replace(/[_-]+/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
 
 function AlertPreferencesSection({ isCurrentScope }: { isCurrentScope: () => boolean }) {
   const active = useRef(false);
@@ -586,42 +640,69 @@ function AlertPreferencesSection({ isCurrentScope }: { isCurrentScope: () => boo
   const selectedEvent = preferences?.events?.[selectedKind];
   const disabled = busy || Boolean(error);
   return <>
-    <Text variant="titleMedium">Alert preferences</Text>
-    <Text>Confirmations, money and security alerts are mandatory.</Text>
-    {error ? <>
-      <Text accessibilityRole="alert">{error}</Text>
-      <Button disabled={busy} onPress={() => void reload()}>Retry preferences</Button>
-    </> : null}
-    {busy && !preferences && !error ? <Text accessibilityLiveRegion="polite">Loading alert settings…</Text> : null}
-    {preferences && Object.entries(preferences.categories).map(([category, value]) => (
-      <View key={category}>
-        <Text variant="titleSmall">{category === 'hub_tags' ? 'Hub tag emails' : category}</Text>
-        {category === 'hub_tags' ? <Text>In-app mentions stay on.</Text> : (
-          <View style={styles.preferenceRow}>
-            <Text>In app</Text>
-            <Switch disabled={disabled} accessibilityLabel={`${category} in app`} value={value.app_enabled}
-              onValueChange={next => change(category, 'app_enabled', next)} />
-          </View>
-        )}
-        <View style={styles.preferenceRow}>
-          <Text>Email</Text>
-          <Switch disabled={disabled} accessibilityLabel={`${category} email`} value={value.email_enabled}
-            onValueChange={next => change(category, 'email_enabled', next)} />
-        </View>
+    <View style={styles.preferenceNotice}>
+      <Text variant="titleSmall" style={styles.title}>Essential alerts stay on</Text>
+      <Text variant="bodyMedium" style={styles.message}>You’ll still receive required confirmations, payment and security alerts.</Text>
+    </View>
+    {error ? <Surface elevation={0} style={styles.errorCard}>
+      <Text accessibilityRole="alert" style={styles.errorTitle}>{error}</Text>
+      <Button mode="outlined" contentStyle={styles.retryTouch} disabled={busy}
+        onPress={() => void reload()}>Retry preferences</Button>
+    </Surface> : null}
+    {busy ? <View style={styles.statusCard}>
+      <ActivityIndicator size="small" color={colors.primary} />
+      <Text variant="bodyMedium" style={styles.flexMessage} accessibilityLiveRegion="polite">
+        {error ? 'Reloading alert settings…' : preferences ? 'Confirming your change…' : 'Loading alert settings…'}
+      </Text>
+    </View> : null}
+    {preferences && Object.keys(preferences.categories).length > 0 ? <View style={styles.preferenceSection}>
+      <View style={styles.sectionHeading}>
+        <Text accessibilityRole="header" variant="titleLarge" style={styles.sectionTitle}>Category defaults</Text>
+        <Text variant="bodyMedium" style={styles.message}>Set how alerts in each category are delivered.</Text>
       </View>
-    ))}
-    {categories.length > 0 ? <View style={styles.individualPreferences}>
-      <Text variant="titleMedium">Individual alerts</Text>
-      <Text>Change an alert without changing its category setting.</Text>
+      {Object.entries(preferences.categories).map(([category, value]) => (
+        <View key={category} style={styles.preferenceCard}>
+          <Text accessibilityRole="header" variant="titleMedium" style={styles.title}>{alertCategoryLabel(category, 'Hub tag emails')}</Text>
+          {category === 'hub_tags' ? <Text variant="bodyMedium" style={styles.message}>In-app mentions stay on.</Text> : (
+            <View style={styles.preferenceRow}>
+              <Text variant="bodyMedium" style={styles.preferenceRowLabel}>In app</Text>
+              <Switch disabled={disabled} accessibilityLabel={`${category} in app`} value={value.app_enabled}
+                onValueChange={next => change(category, 'app_enabled', next)} />
+            </View>
+          )}
+          <View style={styles.preferenceRow}>
+            <Text variant="bodyMedium" style={styles.preferenceRowLabel}>Email</Text>
+            <Switch disabled={disabled} accessibilityLabel={`${category} email`} value={value.email_enabled}
+              onValueChange={next => change(category, 'email_enabled', next)} />
+          </View>
+        </View>
+      ))}
+    </View> : null}
+    {preferences && Object.keys(preferences.categories).length === 0 && categories.length === 0 && !error ? (
+      <View style={styles.preferenceCard}>
+        <Text accessibilityRole="header" variant="titleMedium" style={styles.title}>No optional alert settings</Text>
+        <Text variant="bodyMedium" style={styles.message}>There are no optional alerts to change for this account.</Text>
+      </View>
+    ) : null}
+    {categories.length > 0 ? <View style={styles.preferenceSection}>
+      <View style={styles.sectionHeading}>
+        <Text accessibilityRole="header" variant="titleLarge" style={styles.sectionTitle}>Individual alerts</Text>
+        <Text variant="bodyMedium" style={styles.message}>Override a single alert without changing its category default.</Text>
+      </View>
       {categories.map(category => {
         const open = selectedCategory === category;
-        const label = category === 'hub_tags' ? 'Hub tags' : category.charAt(0).toUpperCase() + category.slice(1);
-        return <View key={category}>
+        const label = alertCategoryLabel(category);
+        return <View key={category} style={styles.preferenceCard}>
           <Pressable accessibilityRole="button" accessibilityLabel={`Individual alerts: ${label}`}
             accessibilityState={{ expanded: open, disabled }} disabled={disabled} style={styles.preferenceChoice}
             onPress={() => { setSelectedCategory(open ? '' : category); setSelectedKind(''); }}>
-            <Text variant="titleSmall">{label}</Text>
-            <Text>{open ? 'Hide' : 'Choose an alert'}</Text>
+            <View style={styles.contentContainer}>
+              <Text variant="titleSmall" style={styles.title}>{label}</Text>
+              <Text variant="bodySmall" style={styles.message}>{open ? 'Hide alerts' : 'Choose an alert'}</Text>
+            </View>
+            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <Icon source={open ? 'chevron-up' : 'chevron-down'} size={20} color={colors.textSecondary} />
+            </View>
           </Pressable>
           {open ? entries.filter(([, event]) => event.category === category).map(([kind, event]) => {
             const expanded = kind === selectedKind;
@@ -629,7 +710,10 @@ function AlertPreferencesSection({ isCurrentScope }: { isCurrentScope: () => boo
               <Pressable accessibilityRole="button" accessibilityLabel={`Settings for: ${event.label}`}
                 accessibilityState={{ expanded, disabled }} disabled={disabled} style={styles.preferenceChoice}
                 onPress={() => setSelectedKind(expanded ? '' : kind)}>
-                <Text variant="bodyMedium">{event.label}</Text>
+                <Text variant="bodyMedium" style={styles.preferenceRowLabel}>{event.label}</Text>
+                <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                  <Icon source={expanded ? 'chevron-up' : 'chevron-down'} size={18} color={colors.textSecondary} />
+                </View>
               </Pressable>
               {expanded && selectedEvent ? (['app_enabled', 'email_enabled'] as const).map(channel => {
                 const value = selectedEvent.channels[channel];
@@ -641,15 +725,16 @@ function AlertPreferencesSection({ isCurrentScope }: { isCurrentScope: () => boo
                   { value: true, label: 'On' },
                   { value: false, label: 'Off' },
                 ];
-                return <View key={channel} accessibilityRole="radiogroup" accessibilityLabel={channelLabel}>
-                  <Text variant="titleSmall">{channelLabel}</Text>
+                return <View key={channel} style={styles.channelGroup} accessibilityRole="radiogroup" accessibilityLabel={channelLabel}>
+                  <Text variant="titleSmall" style={styles.title}>{channelLabel}</Text>
                   {options.map(option => <Pressable key={option.label} accessibilityRole="radio"
                     accessibilityLabel={`${channelLabel}: ${option.label}`}
                     accessibilityState={{ checked: value === option.value, disabled }} disabled={disabled}
-                    style={styles.preferenceChoice} onPress={() => {
+                    style={[styles.preferenceOption, value === option.value && styles.selectedOption]} onPress={() => {
                       if (value !== option.value) changeEvent(kind, channel, option.value);
                     }}>
-                    <Text>{value === option.value ? '✓ ' : ''}{option.label}</Text>
+                    <Text style={[styles.optionIndicator, value === option.value && styles.eyebrow]}>{value === option.value ? '●' : '○'}</Text>
+                    <Text variant="bodyMedium" style={styles.preferenceRowLabel}>{option.label}</Text>
                   </Pressable>)}
                 </View>;
               }) : null}
@@ -662,94 +747,57 @@ function AlertPreferencesSection({ isCurrentScope }: { isCurrentScope: () => boo
 }
 
 const styles = StyleSheet.create({
-  individualPreferences: { marginTop: space.lg, gap: space.sm },
-  preferenceChoice: { minHeight: touch.min, paddingVertical: space.sm, justifyContent: 'center' },
-  eventPreference: { paddingLeft: space.md, paddingBottom: space.sm },
-  preferenceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
   container: { flex: 1, backgroundColor: colors.pageBg },
-  centerContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  listContent: {
-    padding: space.lg,
-  },
+  centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: space.md, padding: space.lg },
+  listContent: { width: '100%', maxWidth: 720, alignSelf: 'center', padding: space.lg, paddingBottom: space['3xl'] },
+  pageHeader: { gap: space.sm, marginBottom: space.xl },
+  pageTitle: { fontFamily: font.outfit.medium, color: colors.textPrimary },
+  headerActions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.sm },
+  headerAction: { alignSelf: 'flex-start', maxWidth: '100%' },
   notificationItem: {
-    flexDirection: 'row',
-    marginBottom: space.md,
-    borderRadius: radius.card,
-    backgroundColor: colors.surfaceBg,
-    alignItems: 'center',
-    overflow: 'hidden',
+    flexDirection: 'row', marginBottom: space.md, borderRadius: radius.card, borderWidth: 1,
+    borderColor: colors.border, backgroundColor: colors.surfaceBg, alignItems: 'flex-start', overflow: 'hidden',
   },
-  notificationAction: {
-    flex: 1,
-    minHeight: touch.min + 20,
-    padding: space.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  unreadItem: {
-    backgroundColor: colors.tone.violet.bg,
-    borderLeftWidth: 4,
-    borderLeftColor: colors.primary,
-  },
-  iconContainer: {
-    position: 'relative',
-    marginRight: 12,
-  },
+  unreadItem: { borderColor: colors.tone.violet.border },
+  notificationContent: { flex: 1, minWidth: 0, minHeight: touch.min, padding: space.lg, flexDirection: 'row', gap: space.md },
+  actionPressed: { backgroundColor: colors.pressBg },
+  markRead: { width: touch.min, height: touch.min, margin: space.sm, marginLeft: 0 },
   iconSurface: {
-    backgroundColor: colors.tone.violet.bg,
-    borderRadius: radius.card,
+    backgroundColor: colors.tone.violet.bg, borderRadius: radius.control, width: 38, height: 38,
+    alignItems: 'center', justifyContent: 'center',
   },
-  unreadDot: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    backgroundColor: colors.status.red.solid,
-  },
-  contentContainer: {
-    flex: 1,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 4,
-  },
-  title: {
-    fontFamily: font.inter.semiBold,
-    color: colors.textPrimary,
-    flex: 1,
-    marginRight: 8,
-  },
+  contentContainer: { flex: 1, minWidth: 0, gap: space.xs },
+  title: { fontFamily: font.inter.semiBold, color: colors.textPrimary },
+  eyebrow: { color: colors.primary, fontFamily: font.inter.semiBold },
   time: { color: colors.textSecondary },
   message: { color: colors.textSecondary },
+  flexMessage: { color: colors.textSecondary, flex: 1, minWidth: 0 },
   emptyState: {
-    alignItems: 'center',
-    paddingVertical: 60,
+    alignItems: 'center', gap: space.sm, paddingHorizontal: space.xl, paddingVertical: space['3xl'],
+    borderRadius: radius.card, borderColor: colors.border, borderWidth: 1, backgroundColor: colors.surfaceBg,
   },
-  emptyTitle: {
-    fontFamily: font.outfit.medium,
-    marginBottom: space.sm,
-    color: colors.textPrimary,
-  },
-  emptyText: { color: colors.textSecondary },
+  emptyTitle: { fontFamily: font.outfit.medium, color: colors.textPrimary, textAlign: 'center' },
+  emptyText: { color: colors.textSecondary, textAlign: 'center' },
   footer: { paddingVertical: space.lg, alignItems: 'center', gap: space.sm },
   errorCard: { borderRadius: radius.card, padding: space.lg, backgroundColor: colors.status.red.bg, borderColor: colors.status.red.fg, borderWidth: 1, marginBottom: space.md, gap: space.sm },
   errorTitle: { color: colors.status.red.fg, fontFamily: font.inter.semiBold },
   errorBody: { color: colors.textPrimary },
   retryTouch: { minHeight: touch.min },
+  preferenceNotice: { borderRadius: radius.card, padding: space.lg, gap: space.xs, backgroundColor: colors.tone.violet.bg, marginBottom: space.lg },
+  statusCard: { borderRadius: radius.nested, padding: space.lg, marginBottom: space.lg, backgroundColor: colors.surfaceBg, flexDirection: 'row', alignItems: 'center', gap: space.md },
+  preferenceSection: { marginBottom: space.xl, gap: space.md },
+  sectionHeading: { gap: space.xs },
+  sectionTitle: { color: colors.textPrimary, fontFamily: font.outfit.medium },
+  preferenceCard: {
+    padding: space.lg, borderWidth: 1, borderColor: colors.border, borderRadius: radius.card, backgroundColor: colors.surfaceBg,
+    gap: space.xs,
+  },
+  preferenceChoice: { minHeight: touch.min, paddingVertical: space.sm, flexDirection: 'row', alignItems: 'center', gap: space.md },
+  eventPreference: { borderTopWidth: 1, borderColor: colors.border },
+  channelGroup: { padding: space.md, gap: space.xs, backgroundColor: colors.subtleBg, borderRadius: radius.nested, marginTop: space.xs },
+  preferenceOption: { minHeight: touch.min, flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.sm, paddingVertical: space.xs, borderRadius: radius.control },
+  selectedOption: { backgroundColor: colors.tone.violet.bg },
+  optionIndicator: { color: colors.textSecondary },
+  preferenceRow: { minHeight: touch.min, flexDirection: 'row', alignItems: 'center', gap: space.md },
+  preferenceRowLabel: { flex: 1, minWidth: 0, color: colors.textPrimary },
 });
-
-
-
-
-
-
-
-

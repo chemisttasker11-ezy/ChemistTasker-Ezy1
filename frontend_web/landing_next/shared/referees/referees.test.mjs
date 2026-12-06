@@ -167,3 +167,35 @@ test('next: an encoded UUID still requires the invited account before any reques
   assert.deepEqual(h.navigations, [`/login?next=${encodeURIComponent(`/referee/questionnaire/${uuid}`)}`]);
   h.engine.unmount();
 });
+
+test('Next public referee recovery offers a fresh invitation or token-free contact for unavailable links', async () => {
+  for (const [mode, status] of [['decline', 403], ['questionnaire', 403], ['decline', 404], ['questionnaire', 404]]) {
+    const h = harness('next', { mode, user: null });
+    await h.settle();
+    assert.equal(h.calls.length, 1);
+    await h.resolve(0, {detail:'Private server diagnostic'}, status);
+    assert.match(h.text, /Ask the person who invited you to send a fresh link/);
+    assert.doesNotMatch(h.text, /Private server diagnostic|Retry request|Confirm decline|Send reference|Synthetic Candidate/);
+    const contact = h.button('Contact support');
+    assert.equal(contact.props.href, '/contact');
+    assert.equal(contact.props.referrerPolicy, 'no-referrer');
+    assert.equal(posts(h).length, 0);
+    h.engine.unmount();
+  }
+});
+
+test('Next account-bound refusal keeps account recovery; Vite does not adopt the Next-only CTA', async () => {
+  const next = harness('next', { token: uuid });
+  await next.settle();
+  await next.resolve(0, { detail: 'Private server diagnostic' }, 403);
+  assert.match(next.text, /Sign out and use invited account/);
+  assert.doesNotMatch(next.text, /Contact support|Private server diagnostic/);
+  next.engine.unmount();
+
+  const vite = harness('vite', { user: null });
+  await vite.settle();
+  await vite.resolve(0, { detail: 'Private server diagnostic' }, 403);
+  assert.match(vite.text, /Retry request/);
+  assert.doesNotMatch(vite.text, /Contact support|Private server diagnostic/);
+  vite.engine.unmount();
+});

@@ -35,7 +35,7 @@ function mount(initial = {}) {
   h.react.useLayoutEffect = h.react.useEffect;
   const state = { account: 11, generation: 1, site: null, canManage: true, adminSite: 31, activeAdminSite: 31,
     persona: 'staff', role: 'PHARMACIST', workspace: 'platform', search: '?workspace=platform', ...initial };
-  const reads = [], nav = [], sessions = new Set();
+  const reads = [], shiftReads = [], nav = [], sessions = new Set();
   const session = {
     getSessionGeneration: () => state.generation,
     watchSession(fn) { sessions.add(fn); return () => sessions.delete(fn); },
@@ -54,7 +54,14 @@ function mount(initial = {}) {
   const workspace = { useWorkspace: () => ({ selectedPharmacyId: state.site, workspace: state.workspace }) };
   const core = {
     fetchBookingHistoryOutcomes(options) { const req = deferred(); reads.push({ ...req, options: JSON.parse(JSON.stringify(options)), owner: state.account }); return req.promise; },
-    fetchMyHistoryShifts: async () => [], fetchHistoryShifts: async () => [],
+    fetchMyHistoryShifts() {
+      if (!state.controlPastShifts) return Promise.resolve([]);
+      const request = deferred();
+      shiftReads.push({ ...request, search: state.search, owner: state.account });
+      return request.promise;
+    },
+    fetchRatingsSummaryService: async () => ({ count: 0 }),
+    fetchHistoryShifts: async () => [],
   };
   const mocks = {
     react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
@@ -70,6 +77,7 @@ function mount(initial = {}) {
   const sharedHost = { ...mocks, '../shiftCenter/BookingOutcomes': panel };
   const worker = run('../sidebar/MyHistoryShiftsPage.tsx', {
     ...sharedHost, '../../../components/ui/PageHeader': 'PageHeader',
+    '../../../components/dashboard/DashboardContentState': 'Feedback',
     '../shiftCenter/StaffShiftCentreTabs': { STAFF_SECTION_COPY: { history: 'History' }, StaffShiftCentreTabs: 'StaffShiftCentreTabs' },
     '../shiftCenter/WorkerBookedShifts': { ACTION_ICONS: {}, PharmacyDetailsDialog: 'DetailsDialog', WorkerBookedShiftBoard: 'WorkerBoard' },
     '../shiftCenter/ShiftCentreParts': { RowAction: 'RowAction' },
@@ -85,7 +93,7 @@ function mount(initial = {}) {
     '../sidebar/HistoryShiftsPage': manager,
   });
   const screens = { worker, manager, admin };
-  return { state, reads, nav, h, render(screen = 'worker') { return h.settle(() => jsx(screens[screen].default, {})); },
+  return { state, reads, shiftReads, nav, h, render(screen = 'worker') { return h.settle(() => jsx(screens[screen].default, {})); },
     rotate() { state.generation++; for (const listener of sessions) listener('login', true); } };
 }
 
@@ -253,5 +261,78 @@ test('delegated Admin must match the verified active assignment; empty, failure 
     [11, { side: 'pharmacy', pharmacyId: 31 }],
     [22, { side: 'pharmacy', pharmacyId: 31 }],
   ]);
+  a.h.unmount();
+});
+
+const pastShiftFailure = tree => tree.find(node => node.type === 'Feedback' && node.props.title === 'Couldn’t load your past shifts');
+const workerBoard = tree => tree.find(node => node.type === 'WorkerBoard');
+
+test('personal Platform History retries only its past-shift GET; success-empty is independent of booking outcomes', async () => {
+  const a = mount({ controlPastShifts: true });
+  assert.equal(workerBoard(await a.render()).props.loading, true);
+  a.reads[0].resolve(page([fixture('expired', 'offer_expired')]));
+  a.shiftReads[0].reject(new Error('503'));
+  let tree = await a.render();
+  assert.ok(pastShiftFailure(tree));
+  assert.match(plain(tree), /Offer expired · No booking confirmed/);
+  assert.equal(workerBoard(tree), undefined);
+  const staleRetry = pastShiftFailure(tree).props.onAction;
+  staleRetry();
+  staleRetry();
+  tree = await a.render();
+  assert.equal(workerBoard(tree).props.loading, true);
+  assert.equal(a.reads.length, 1, 'the independent worker Outcomes GET was not repeated');
+  assert.deepEqual(a.shiftReads.map(read => [read.owner, read.search]), [[11, '?workspace=platform'], [11, '?workspace=platform']]);
+  a.shiftReads[1].resolve([]);
+  tree = await a.render();
+  assert.equal(workerBoard(tree).props.loading, false);
+  assert.equal(workerBoard(tree).props.shifts.length, 0);
+  assert.equal(pastShiftFailure(tree), undefined);
+  assert.match(plain(tree), /Offer expired · No booking confirmed/);
+  a.h.unmount();
+});
+
+test('past-shift retry and data cannot cross changed route scope, even if it returns to the same URL', async () => {
+  const a = mount({ controlPastShifts: true });
+  await a.render();
+  a.shiftReads[0].reject(new Error('503'));
+  const retry = pastShiftFailure(await a.render()).props.onAction;
+  retry();
+  await a.render();
+  a.state.search = '?workspace=internal&pharmacy_id=31';
+  a.state.workspace = 'internal'; a.state.site = 31;
+  await a.render();
+  a.state.search = '?workspace=platform';
+  a.state.workspace = 'platform'; a.state.site = null;
+  await a.render();
+  const reads = a.shiftReads.length;
+  retry();
+  a.shiftReads[1].resolve([{ id: 500, pharmacyDetail: { name: 'STALE CARD' } }]);
+  a.shiftReads[2].reject(new Error('STALE SCOPE ERROR'));
+  let tree = await a.render();
+  assert.equal(a.shiftReads.length, reads);
+  assert.equal(workerBoard(tree).props.loading, true);
+  assert.doesNotMatch(plain(tree), /STALE CARD|STALE SCOPE ERROR|Couldn’t load your past shifts/);
+  a.shiftReads.at(-1).resolve([{ id: 501, pharmacyDetail: { name: 'CURRENT CARD' } }]);
+  tree = await a.render();
+  assert.equal(workerBoard(tree).props.shifts[0].id, 501);
+  a.h.unmount();
+});
+
+test('past-shift retry fails closed across account or session invalidation', async () => {
+  const a = mount({ controlPastShifts: true });
+  await a.render();
+  a.shiftReads[0].reject(new Error('503'));
+  const retry = pastShiftFailure(await a.render()).props.onAction;
+  retry();
+  await a.render();
+  a.rotate();
+  retry();
+  a.shiftReads[1].resolve([{ id: 500, pharmacyDetail: { name: 'PREVIOUS SIGN-IN CARD' } }]);
+  const tree = await a.render();
+  assert.equal(a.shiftReads.length, 2);
+  assert.ok(tree.some(node => node.type === 'Feedback' && node.props.title === 'Your sign-in changed'));
+  assert.equal(pastShiftFailure(tree), undefined);
+  assert.doesNotMatch(plain(tree), /PREVIOUS SIGN-IN CARD/);
   a.h.unmount();
 });

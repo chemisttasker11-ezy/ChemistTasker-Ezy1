@@ -1,5 +1,5 @@
 /// <reference path="../../src/react-big-calendar.d.ts" />
-import type { CSSProperties, Dispatch, SetStateAction } from 'react';
+import type { CSSProperties, Dispatch, RefObject, SetStateAction } from 'react';
 import {
   Alert,
   Box,
@@ -53,6 +53,9 @@ type CalendarPropResult = {
 type Props = {
   isDarkMode: boolean;
   isEmbedded: boolean;
+  dateEditorHeading: RefObject<HTMLHeadingElement | null>;
+  editedOriginal?: SlotEntry;
+  onKeepOriginalDate?: () => void;
   flexibleTiming: boolean;
   setFlexibleTiming: Setter<boolean>;
   slotDate: string;
@@ -109,6 +112,9 @@ type Props = {
 export default function PostShiftTimetableStep({
   isDarkMode,
   isEmbedded,
+  dateEditorHeading,
+  editedOriginal,
+  onKeepOriginalDate,
   flexibleTiming,
   setFlexibleTiming,
   slotDate,
@@ -211,9 +217,20 @@ export default function PostShiftTimetableStep({
                   }}
                 >
                   <Stack spacing={2}>
-                    <Typography variant="subtitle1" fontWeight={600}>
-                      Add a date
+                    <Typography component="h3" variant="subtitle1" ref={dateEditorHeading} tabIndex={-1}
+                      sx={{
+                        fontFamily: 'var(--ct-font-display)', fontWeight: 600, fontSize: 19,
+                        scrollMarginTop: { xs: '125px', sm: '104px' },
+                        '&:focus-visible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 4, borderRadius: 1 },
+                      }}>
+                      {editedOriginal ? 'Edit date' : 'Add a date'}
                     </Typography>
+                    {editedOriginal && <Stack spacing={0.5} alignItems="flex-start">
+                      <Typography variant="body2" color="text.secondary">
+                        Originally {formatSlotDisplayDate(editedOriginal.date)}, {formatSlotTime(editedOriginal.startTime)}–{formatSlotTime(editedOriginal.endTime)}
+                      </Typography>
+                      <Button size="small" onClick={onKeepOriginalDate} sx={{ minHeight: 44 }}>Keep original date</Button>
+                    </Stack>}
                     <Grid container rowSpacing={2} columnSpacing={2}>
                       <Grid size={{ xs: 12 }}>
                         <LocalizationProvider dateAdapter={AdapterDayjs}>
@@ -372,17 +389,17 @@ export default function PostShiftTimetableStep({
                         <Typography variant="subtitle2" fontWeight={600}>
                           Dates picked on the calendar
                         </Typography>
-                        <Stack direction="row" spacing={1}>
+                        <Stack direction="row" gap={0.5} sx={{ flexShrink: 0 }}>
                           <Button
                             size="small"
                             variant="contained"
                             startIcon={<AddIcon />}
                             onClick={handleAddAllSelectedDates}
-                            sx={{ borderRadius: 999 }}
+                            sx={{ minHeight: 44 }}
                           >
                             Add all
                           </Button>
-                          <Button size="small" onClick={() => { setSelectedDates([]); setSelectedDateTimes({}); }}>
+                          <Button size="small" sx={{ minHeight: 44 }} onClick={() => { setSelectedDates([]); setSelectedDateTimes({}); }}>
                             Clear
                           </Button>
                         </Stack>
@@ -395,82 +412,78 @@ export default function PostShiftTimetableStep({
                             <Box
                               key={date}
                               sx={{
-                                display: 'flex',
-                                flexWrap: 'nowrap',
-                                gap: 1,
-                                alignItems: 'center',
-                                border: '1px solid',
-                                borderColor: 'grey.200',
-                                borderRadius: 1,
-                                p: 1,
-                                overflowX: 'auto',
+                                display: 'grid',
+                                gap: 1.25,
+                                border: '1px solid var(--ct-border-color)',
+                                borderRadius: '12px',
+                                minWidth: 0,
+                                p: 1.25,
                               }}
                             >
-                              <Chip
-                                label={formatSlotDate(date)}
-                                onDelete={() => {
-                                  setSelectedDates((prev) => prev.filter((d) => d !== date));
-                                  setSelectedDateTimes((prev) => {
-                                    const next = { ...prev };
-                                    delete next[date];
-                                    return next;
-                                  });
-                                }}
-                              />
-                              {hours.closed && (
+                              <Stack direction="row" gap={0.75} flexWrap="wrap" alignItems="center">
                                 <Chip
-                                  icon={<BlockIcon />}
-                                  color="error"
-                                  variant="outlined"
-                                  label={`Closed ${hours.label}`}
-                                  sx={{ flexShrink: 0 }}
+                                  label={formatSlotDate(date)}
+                                  onDelete={() => {
+                                    setSelectedDates((prev) => prev.filter((d) => d !== date));
+                                    setSelectedDateTimes((prev) => {
+                                      const next = { ...prev };
+                                      delete next[date];
+                                      return next;
+                                    });
+                                  }}
                                 />
-                              )}
-                              <TextField
-                                label="Start"
-                                type="time"
-                                value={times.startTime}
-                                onChange={(e) =>
-                                  setSelectedDateTimes((prev) => ({
-                                    ...prev,
-                                    [date]: { startTime: e.target.value, endTime: times.endTime },
-                                  }))
-                                }
-                                size="small"
-                                sx={{ width: 140 }}
-                                InputLabelProps={{ shrink: true }}
-                              />
-                              <TextField
-                                label="End"
-                                type="time"
-                                value={times.endTime}
-                                onChange={(e) =>
-                                  setSelectedDateTimes((prev) => ({
-                                    ...prev,
-                                    [date]: { startTime: times.startTime, endTime: e.target.value },
-                                  }))
-                                }
-                                size="small"
-                                sx={{ width: 140 }}
-                                InputLabelProps={{ shrink: true }}
-                              />
-                              <IconButton
+                                {hours.closed && (
+                                  <Chip
+                                    icon={<BlockIcon />}
+                                    color="error"
+                                    variant="outlined"
+                                    label={`Closed ${hours.label}`}
+                                    sx={{ flexShrink: 0 }}
+                                  />
+                                )}
+                              </Stack>
+                              <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 120px), 1fr))', gap: 1 }}>
+                                <TextField
+                                  label="Start"
+                                  type="time"
+                                  value={times.startTime}
+                                  onChange={(e) =>
+                                    setSelectedDateTimes((prev) => ({
+                                      ...prev,
+                                      [date]: { startTime: e.target.value, endTime: times.endTime },
+                                    }))
+                                  }
+                                  size="small"
+                                  fullWidth
+                                  InputLabelProps={{ shrink: true }}
+                                />
+                                <TextField
+                                  label="End"
+                                  type="time"
+                                  value={times.endTime}
+                                  onChange={(e) =>
+                                    setSelectedDateTimes((prev) => ({
+                                      ...prev,
+                                      [date]: { startTime: times.startTime, endTime: e.target.value },
+                                    }))
+                                  }
+                                  size="small"
+                                  fullWidth
+                                  InputLabelProps={{ shrink: true }}
+                                />
+                              </Box>
+                              <Button variant="outlined" size="small" startIcon={<AddIcon />}
                                 aria-label={`Add ${formatSlotDate(date)}`}
                                 onClick={() => handleAddSelectedDate(date)}
-                                sx={{
-                                  bgcolor: 'primary.main',
-                                  color: 'common.white',
-                                  '&:hover': { bgcolor: 'primary.dark' },
-                                }}
-                              >
-                                <AddIcon />
-                              </IconButton>
+                                sx={{ width: 'fit-content', minHeight: 44 }}>
+                                Add date
+                              </Button>
                             </Box>
                           );
                         })}
                       </Stack>
                       <Typography variant="caption" color="text.secondary">
-                        Change the times for any day, then add one day with + or all of them with Add all.
+                        Check the times for each date. Add dates individually, or choose Add all.
                       </Typography>
                     </Stack>
                   </Paper>
@@ -536,7 +549,7 @@ export default function PostShiftTimetableStep({
                             </Box>
                             <Stack direction="row" spacing={0.5} alignItems="center">
                               <Tooltip title="Edit date">
-                                <IconButton edge="end" aria-label="Edit date" onClick={() => handleEditSlot(index)} color="primary">
+                                <IconButton edge="end" aria-label="Edit date" disabled={Boolean(editedOriginal)} onClick={() => handleEditSlot(index)} color="primary">
                                   <EditIcon />
                                 </IconButton>
                               </Tooltip>
@@ -567,23 +580,38 @@ export default function PostShiftTimetableStep({
                   flexDirection: 'column',
                   boxShadow: isEmbedded ? 'none' : undefined,
                   '& .rbc-calendar': {
-                    fontFamily: "'Inter', sans-serif",
+                    fontFamily: 'var(--ct-font-body)',
+                    color: 'var(--ct-text-primary)',
+                    '& .rbc-off-range-bg': { bgcolor: 'var(--ct-subtle-bg)' },
+                    '& .rbc-off-range': { color: 'var(--ct-text-secondary)' },
+                    '& .rbc-today': { bgcolor: 'var(--ct-tone-blue-bg)' },
+                    '& .rbc-now': { color: 'var(--ct-tone-blue-fg)' },
+                    '& .rbc-month-view, & .rbc-month-row, & .rbc-day-bg, & .rbc-time-view, & .rbc-header, & .rbc-time-content, & .rbc-time-header-content, & .rbc-timeslot-group, & .rbc-time-slot, & .rbc-day-slot': {
+                      borderColor: 'var(--ct-border-color)',
+                    },
+                    '& button:focus-visible, & [tabindex]:focus-visible': {
+                      outline: '2px solid var(--ct-accent-strong)', outlineOffset: -2,
+                    },
                   },
-                  '& .rbc-toolbar': {
-                    gap: 0.75,
-                    mb: isEmbedded ? 1 : undefined,
-                  },
+                  '& .rbc-toolbar': { gap: 0.75, mb: 1 },
                   '& .rbc-toolbar button': {
-                    px: isEmbedded ? 1 : undefined,
-                    py: isEmbedded ? 0.5 : undefined,
+                    minHeight: 44,
+                    px: { xs: 1, sm: 1.5 },
+                    fontSize: { xs: 12, sm: 14 },
+                    color: 'var(--ct-text-primary)',
+                    bgcolor: 'var(--ct-surface-bg)',
+                    borderColor: 'var(--ct-border-color)',
+                    '&:hover': { bgcolor: 'var(--ct-hover-bg)', color: 'var(--ct-text-primary)' },
+                    '&.rbc-active, &.rbc-active:hover': {
+                      bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)', boxShadow: 'none',
+                    },
                   },
                   '& .rbc-toolbar-label': {
+                    fontFamily: 'var(--ct-font-display)',
                     fontWeight: 600,
-                    fontSize: isEmbedded ? '0.95rem' : undefined,
+                    fontSize: '1rem',
                   },
-                  '& .rbc-event': {
-                    fontSize: '0.75rem',
-                  },
+                  '& .rbc-event': { fontSize: '0.75rem' },
                 }}
               >
                 <Stack spacing={1.5} sx={{ height: '100%' }}>
@@ -650,20 +678,20 @@ export default function PostShiftTimetableStep({
                           });
                           return;
                         }
-                        setSlotStartTime(startMoment.format('HH:mm'));
                         let endCandidate = endMoment;
                         if (!endMoment.isAfter(startMoment)) {
                           endCandidate = startMoment.add(1, 'hour');
                         }
                         const endVal = endCandidate.format('HH:mm');
-                        setSlotEndTime(endVal);
                         mergeSelectedDates([dateStr], {
                           startTime: startMoment.format('HH:mm'),
                           endTime: endVal,
                         });
-                        setIsRecurring(false);
-                        setRecurringDays([]);
-                        setRecurringEndDate('');
+                        if (!editedOriginal) {
+                          setIsRecurring(false);
+                          setRecurringDays([]);
+                          setRecurringEndDate('');
+                        }
                         return;
                       }
 
@@ -704,21 +732,23 @@ export default function PostShiftTimetableStep({
                         return next;
                       });
                       const latestSelected = uniqueDates.find((date) => !selectedDateSet.has(date));
-                      if (latestSelected) {
-                        const hours = getDefaultTimesForDate(latestSelected);
-                        setSlotDate(latestSelected);
-                        setSlotStartTime(hours.startTime);
-                        setSlotEndTime(hours.endTime);
+                      if (!editedOriginal) {
+                        if (latestSelected) {
+                          const hours = getDefaultTimesForDate(latestSelected);
+                          setSlotDate(latestSelected);
+                          setSlotStartTime(hours.startTime);
+                          setSlotEndTime(hours.endTime);
+                        }
+                        setIsRecurring(false);
+                        setRecurringDays([]);
+                        setRecurringEndDate('');
                       }
-                      setIsRecurring(false);
-                      setRecurringDays([]);
-                      setRecurringEndDate('');
                     }}
                     onSelectEvent={(event: CalendarEvent) => {
                       const resource = event.resource;
                       if (resource?.slotIndex !== undefined) {
                         const slot = slots[resource.slotIndex];
-                        if (slot) {
+                        if (slot && !editedOriginal) {
                           setSlotDate(slot.date);
                           setSlotStartTime(slot.startTime);
                           setSlotEndTime(slot.endTime);

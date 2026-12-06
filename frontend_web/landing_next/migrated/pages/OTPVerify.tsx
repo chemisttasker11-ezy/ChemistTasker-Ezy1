@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate, Link as RouterLink, useLocation } from '@/public/navigation';
+import { authStepHref } from '@/public/auth-continuation';
 import {
   TextField,
   Button,
@@ -17,9 +18,11 @@ import AuthLayout from '../layouts/AuthLayout'; // Import the new layout
 export default function OTPVerify() {
   const navigate = useNavigate();
   const location = useLocation();
-  // --- All logic is unchanged ---
+  const loginHref = authStepHref('/login', location.search);
   const emailFromState = location.state?.email || '';
   const [email, setEmail] = useState(emailFromState);
+  const emailInput = useRef<HTMLInputElement>(null);
+  const [resendEmailError, setResendEmailError] = useState('');
   const [otp, setOtp] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [correcting, setCorrecting] = useState(false);
@@ -43,7 +46,7 @@ export default function OTPVerify() {
       await browserVerifyEmailOtp({ baseUrl: API_BASE_URL }, email, otp);
       clearRegistrationCorrection();
       setStatus('Verification successful! Redirecting...');
-      setTimeout(() => navigate('/login', { state: { email } }), 800);
+      setTimeout(() => navigate(loginHref, { replace: true, state: { email } }), 800);
 
     } catch (err) {
       if (err && typeof err === 'object' && 'status' in err) {
@@ -71,33 +74,56 @@ export default function OTPVerify() {
   };
 
   const handleResend = async () => {
+    if (loading || resendCooldown > 0) return;
     setError('');
     setStatus('');
+    const input = emailInput.current;
+    if (!input || !input.validity.valid) {
+      setResendEmailError(input?.validity.typeMismatch
+        ? 'Enter a valid email address.'
+        : 'Enter the email address you used to sign up.');
+      input?.focus();
+      return;
+    }
+    setResendEmailError('');
     setLoading(true);
     try {
       await browserResendEmailOtp({ baseUrl: API_BASE_URL }, email);
-      setStatus('A new code has been sent to your email.');
+      setStatus('If this email still needs verification, look for a new code in your inbox or junk folder.');
       setResendCooldown(30);
     } catch (err) {
-      setError('Could not resend code. Please try again later.');
+      setError('We couldn’t request another code. Try again in a moment.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-      <AuthLayout title="Email Verification">
+      <AuthLayout title="Verify your email">
         <Box sx={{ mb: 2.5 }}>
           <Typography variant="body1" sx={{ color: '#243451', lineHeight: 1.55 }}>
-            Enter the code sent to your email address to continue.
+            Enter the verification code from your inbox to continue. If you don’t have a code, you can request another below.
           </Typography>
         </Box>
 
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-        {status && <Alert severity="success" sx={{ mb: 2 }}>{status}</Alert>}
+        {status && <Alert severity="success" role="status" sx={{ mb: 2 }}>{status}</Alert>}
         <form onSubmit={handleVerify}>
           <Stack spacing={1.5}>
-            <TextField fullWidth margin="normal" label="Email" type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="email" />
+            <TextField
+              fullWidth
+              margin="normal"
+              label="Email"
+              type="email"
+              value={email}
+              onChange={e => { setEmail(e.target.value); setResendEmailError(''); setStatus(''); }}
+              inputRef={emailInput}
+              required
+              autoComplete="email"
+              error={Boolean(resendEmailError)}
+              helperText={resendEmailError || 'Use the email address you signed up with.'}
+              slotProps={{ formHelperText: { role: resendEmailError ? 'alert' : undefined } }}
+            />
             <TextField fullWidth margin="normal" label="Verification code" value={otp} onChange={e => setOtp(e.target.value)} required autoComplete="one-time-code" inputProps={{ inputMode: 'numeric' }} />
           </Stack>
           <Box mt={3}>
@@ -107,9 +133,9 @@ export default function OTPVerify() {
           </Box>
         </form>
         <Box mt={2} textAlign="center">
-          <Link component="button" onClick={handleResend} disabled={loading || resendCooldown > 0} color="primary.main">
+          <Button type="button" variant="outlined" onClick={handleResend} disabled={loading || resendCooldown > 0} sx={{ minHeight: 44 }}>
             {resendCooldown > 0 ? `Resend available in ${resendCooldown}s` : 'Resend code'}
-          </Link>
+          </Button>
         </Box>
         {getRegistrationCorrection(email) && (
           <Box mt={2}>
@@ -122,7 +148,7 @@ export default function OTPVerify() {
         )}
         <Typography variant="body2" mt={3} textAlign="center">
           Back to{' '}
-          <Link component={RouterLink} to="/login" fontWeight="bold" color="#5222B8">
+          <Link component={RouterLink} to={loginHref} fontWeight="bold" color="#5222B8">
             Login
           </Link>
         </Typography>

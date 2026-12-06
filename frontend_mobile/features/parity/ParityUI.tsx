@@ -60,6 +60,7 @@ export function ParityPage({
   onRefresh,
   refreshing = false,
   right,
+  headerContent,
   backDisabled = false,
 }: {
   title: string;
@@ -71,6 +72,8 @@ export function ParityPage({
   onRefresh?: () => void;
   refreshing?: boolean;
   right?: ReactNode;
+  /** Optional in-scroll header; the compact title and Back still belong to the page shell. */
+  headerContent?: ReactNode;
   backDisabled?: boolean;
 }) {
   const scrollY = useSharedValue(0);
@@ -130,7 +133,7 @@ export function ParityPage({
           ) : undefined
         }
       >
-        <PageHeader title={title} subtitle={subtitle} actions={inShell ? right : undefined} style={styles.headerCopy} />
+        {headerContent ?? <PageHeader title={title} subtitle={subtitle} actions={inShell ? right : undefined} style={styles.headerCopy} />}
         {error ? (
           <ContentState kind="error" compact title="Unable to load" description={error} onAction={onRetry} style={styles.errorCard} />
         ) : null}
@@ -209,11 +212,13 @@ function Row({
   onPress,
   trailing,
   control,
+  wrapText,
 }: {
   title: string;
   subtitle?: string;
   onPress?: () => void;
   trailing?: ReactNode;
+  wrapText?: boolean;
   /** An interactive control at the row's end; kept outside the pressable so screen readers reach it. */
   control?: ReactNode;
 }) {
@@ -223,8 +228,8 @@ function Row({
   const copy = (
     <>
       <View style={styles.rowCopy}>
-        <Text numberOfLines={2} style={styles.rowTitle}>{title}</Text>
-        {subtitle ? <Text numberOfLines={3} style={styles.rowSubtitle}>{subtitle}</Text> : null}
+        <Text numberOfLines={wrapText ? undefined : 2} style={styles.rowTitle}>{title}</Text>
+        {subtitle ? <Text numberOfLines={wrapText ? undefined : 3} style={styles.rowSubtitle}>{subtitle}</Text> : null}
       </View>
       {trailing}
     </>
@@ -265,18 +270,22 @@ export function DataRow({
   status,
   onPress,
   right,
+  wrapText,
 }: {
   title: string;
   subtitle?: string;
   status?: string;
   onPress?: () => void;
   right?: ReactNode;
+  /** Let decision-critical titles and detail strings wrap instead of truncating. */
+  wrapText?: boolean;
 }) {
   return (
     <Row
       title={title}
       subtitle={subtitle}
       onPress={onPress}
+      wrapText={wrapText}
       trailing={
         <>
           {status ? <Pill label={status} tone={statusToneFor(status)} style={styles.status} /> : null}

@@ -67,10 +67,12 @@ type Props = { basePath?: string };
 
 export default function InvoiceList({ basePath }: Props) {
   const segments = useSegments();
-  const managerWorkspace = ['owner', 'organization', 'admin'].includes(String(segments[0] || '').toLowerCase());
+  const persona = String(segments[0] || '').toLowerCase();
+  const managerWorkspace = ['owner', 'organization', 'admin'].includes(persona);
   return (
     <FinanceWorkspace
       receivedMode={managerWorkspace}
+      receivedPersona={managerWorkspace ? persona : undefined}
       existingTools={(header) => <LegacyInvoiceList basePath={basePath} header={header} />}
     />
   );

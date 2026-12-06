@@ -101,14 +101,14 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
     const isDarkMode = outerTheme.palette.mode === 'dark';
     const { user, activePersona, activeAdminPharmacyId } = useAuth();
     const { workspace, selectedPharmacyId } = useWorkspace();
-    const [, setSessionGeneration] = useState(getSessionGeneration);
+    const [sessionGeneration, setSessionGeneration] = useState(getSessionGeneration);
     React.useEffect(() => watchSession(() => setSessionGeneration(getSessionGeneration())), []);
     const scopedPharmacyId =
         activePersona === 'admin' && typeof activeAdminPharmacyId === 'number'
             ? activeAdminPharmacyId
             : null;
     const routeParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
-    const routeShiftId = toFiniteNumber(routeParams.get('shift_id')) ?? shiftId;
+    const routeShiftId = shiftId ?? toFiniteNumber(routeParams.get('shift_id'));
     const checkoutId = routeParams.get('checkout_id');
     const checkoutReturn = ['success', 'cancel', 'cancelled'].includes(routeParams.get('payment') ?? '');
     const routeSlotId = toFiniteNumber(routeParams.get('slot_id'));
@@ -142,7 +142,11 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
     }, []);
     // Data hooks
     const { shifts, setShifts, loading: shiftsLoading, error: shiftsError, loadShifts } = useShiftsData({ shiftId: routeShiftId });
-    const { tabData, setTabData, loadTabDataForShift } = useTabData(shifts, selectedLevelByShift, getTabKey);
+    const candidateScope = useMemo(() => user?.id && scopedPharmacyId && workspace === 'internal'
+        && location.pathname.replace(/\/$/, '') === `/dashboard/admin/${scopedPharmacyId}/shifts/active`
+        ? { pharmacyId: scopedPharmacyId, session: sessionGeneration, readSession: getSessionGeneration } : null,
+    [user?.id, scopedPharmacyId, selectedPharmacyId, workspace, location.pathname, location.search, sessionGeneration]);
+    const { tabData, setTabData, loadTabDataForShift, retryMemberSlot } = useTabData(shifts, selectedLevelByShift, getTabKey, candidateScope, selectedSlotByShift);
     const lastNotificationNavigationRef = React.useRef<string | null>(null);
 
     React.useEffect(() => {
@@ -178,6 +182,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
             }
         }
 
+        if (shiftId != null) return; // Standalone details already start at the posting.
         const timeout = window.setTimeout(() => {
             document.getElementById(`active-shift-card-${routeShiftId}`)?.scrollIntoView({
                 behavior: 'smooth',
@@ -185,7 +190,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
             });
         }, 120);
         return () => window.clearTimeout(timeout);
-    }, [routeShiftId, routeSlotId, shifts]);
+    }, [routeShiftId, routeSlotId, shiftId, shifts]);
     const { pillPayingShiftId, paymentSlotSelection, setPaymentSlotSelection,
         handlePayWithPills, handlePayWithStripe, checkoutConflict, setCheckoutConflict, checkoutRecovering, recoverCheckout,
         bookingConfirmation, confirmingBooking, confirmBooking, cancelBookingConfirmation, paymentSessionChanged } = useShiftPaymentActions(
@@ -297,7 +302,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
                 </Alert>}
 
                 <ActiveShiftsList shifts={shifts} shiftsLoading={shiftsLoading} shiftsError={shiftsError}
-                    loadShifts={loadShifts} handlePostShift={handlePostShift} isDarkMode={isDarkMode}
+                    loadShifts={loadShifts} handlePostShift={handlePostShift} isDarkMode={isDarkMode} detailMode={shiftId != null}
                                     data={{
                                         tabData,
                                         counterOffersByShift,
@@ -335,6 +340,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
                                         handleReviewOffer,
                                         handleBuzzWorker,
                                         handleReviewCandidate,
+                                        retryMemberSlot: candidateScope ? retryMemberSlot : undefined,
                                     }}
                 />
 
@@ -358,59 +364,78 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
                     open={Boolean(bookingConfirmation)}
                     title={pillsReview ? 'Review payment with Pills'
                         : bookingConfirmation?.quote && !bookingConfirmation.quote.free ? 'Review the platform fee' : 'Confirm booking without a platform fee?'}
-                    body={<>
-                        {confirmationOptions.some(option => option.occurrences.length > 0) && <>
-                            <Typography component="h3" fontWeight={700}>Dates this will book</Typography>
-                            <Box component="ul" sx={{ my: 0.5, pl: 3 }}>
+                    body={<Box sx={{ display: 'grid', gap: 2.5, overflowWrap: 'anywhere',
+                        '& h3, & h4': { color: 'var(--ct-text-primary)' } }}>
+                        <Box sx={{ display: 'grid', gap: .5, p: 1.5, borderRadius: '12px',
+                            bgcolor: 'var(--ct-subtle-bg)', border: '1px solid var(--ct-border-color)' }}>
+                            <Typography component="h3" variant="h6" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                                {pillsReview ? 'Pay the platform fee with Pills'
+                                    : bookingConfirmation?.quote && !bookingConfirmation.quote.free
+                                        ? `ChemistTasker platform fee: AUD $${(bookingConfirmation.quote.amountCents / 100).toFixed(2)}`
+                                        : 'No platform fee'}
+                            </Typography>
+                            <Typography variant="body2">
+                                {pillsReview ? 'Worker pay is separate.'
+                                    : bookingConfirmation?.quote && !bookingConfirmation.quote.free
+                                        ? 'Worker pay is separate. Your booking is confirmed once payment succeeds.'
+                                        : 'Agreed worker pay still applies. We check eligibility before confirming the booking.'}
+                            </Typography>
+                            {bookingConfirmation && <SelectedBookingPaymentCountdown options={currentPaymentOptions}
+                                offerIds={bookingConfirmation.offerIds} quote={bookingConfirmation.quote} />}
+                        </Box>
+                        {confirmationOptions.some(option => option.occurrences.length > 0) && <Box sx={{ display: 'grid', gap: 1 }}>
+                            <Typography component="h3" variant="h6">Dates this will book</Typography>
+                            <Box component="ul" role="list" sx={{ m: 0, p: 0, listStyle: 'none', display: 'grid', gap: 1.5 }}>
                                 {confirmationOptions.filter(option => option.occurrences.length > 0).map((option) => (
-                                    <li key={option.offerId}>
-                                        <strong>{option.candidateName}{option.reducedDateProposal ? ' · Original accepted dates' : ''}</strong>
-                                        {option.occurrences.map((row) => {
-                                            const rate = frozenBookingRate(row.agreedRate);
-                                            return <div key={row.occurrenceId}>{formatAuSlotDateTime(row)}
-                                                {rate && ` · Agreed hourly pay: ${rate} AUD`}
-                                            </div>;
-                                        })}
-                                        {option.reducedDateProposal && option.reducedDateProposal.occurrences.length > 0 && <div>
-                                            <Typography variant="body2" component="p">Proposed dates, not booked by this confirmation:</Typography>
-                                            <ul>{option.reducedDateProposal.occurrences.map((row, index) => (
+                                    <Box component="li" key={option.offerId} sx={{ display: 'grid', gap: .75 }}>
+                                        <Typography component="h4" variant="subtitle2">{option.candidateName}{option.reducedDateProposal ? ' · Original accepted dates' : ''}</Typography>
+                                        <Box component="ul" role="list" sx={{ m: 0, px: 1.25, listStyle: 'none', borderRadius: '10px', border: '1px solid var(--ct-border-color)' }}>
+                                            {option.occurrences.map((row) => {
+                                                const rate = frozenBookingRate(row.agreedRate);
+                                                return <Box component="li" key={row.occurrenceId} sx={{
+                                                    py: .85, fontVariantNumeric: 'tabular-nums',
+                                                    '& + &': { borderTop: '1px solid var(--ct-border-color)' },
+                                                }}>
+                                                    <Typography component="div" variant="body2">{formatAuSlotDateTime(row)}{rate && ` · Agreed hourly pay: ${rate} AUD`}</Typography>
+                                                </Box>;
+                                            })}
+                                        </Box>
+                                        {option.reducedDateProposal && option.reducedDateProposal.occurrences.length > 0 && <Box sx={{
+                                            p: 1.25, borderRadius: '10px', bgcolor: 'var(--ct-status-amber-bg)', color: 'var(--ct-status-amber-fg)',
+                                        }}>
+                                            <Typography variant="subtitle2" component="p" color="inherit">Proposed schedule (not applied)</Typography>
+                                            <Box component="ul" sx={{ my: .5, pl: 2 }}>{option.reducedDateProposal.occurrences.map((row, index) => (
                                                 <li key={index}>{formatAuSlotDateTime(row)}</li>
-                                            ))}</ul>
-                                        </div>}
-                                    </li>
+                                            ))}</Box>
+                                        </Box>}
+                                    </Box>
                                 ))}
                             </Box>
-                            {confirmingOriginalDates && <Typography variant="body2" sx={{ mt: 0.5 }}>
-                                The reduced-date proposal is still awaiting worker agreement. This confirmation books the original accepted dates, not the proposal.
+                            {confirmingOriginalDates && <Typography variant="body2">
+                                The proposed reduction still needs the worker’s agreement. This confirmation books the original dates and hours above.
                             </Typography>}
-                        </>}
-                        {pillsReview ? 'Use Pills to pay the platform fee for the selected accepted dates. Worker pay is separate.'
-                            : bookingConfirmation?.quote && !bookingConfirmation.quote.free
-                            ? `ChemistTasker platform fee: AUD $${(bookingConfirmation.quote.amountCents / 100).toFixed(2)} for the selected accepted dates. Worker pay is separate. The booking is confirmed after payment succeeds.`
-                            : 'This confirms the selected accepted dates. The agreed worker pay still applies. ChemistTasker will check the booking and any trial allowance before confirming.'}
-                        {bookingConfirmation && <SelectedBookingPaymentCountdown options={currentPaymentOptions}
-                            offerIds={bookingConfirmation.offerIds} quote={bookingConfirmation.quote} />}
-                        {bookingAgreement && <>
-                            <Typography component="h3" fontWeight={700}>Booking payment terms</Typography>
-                            <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', mb: 2 }}>{bookingAgreement.documents.bookingPayment.text}</Typography>
-                            <Typography component="h3" fontWeight={700}>Cancellation terms</Typography>
-                            <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{bookingAgreement.documents.cancellation.text}</Typography>
-                        </>}
-                        {cancellationAgreement && <div>
-                            <Typography component="h3" fontWeight={700}>Cancellation pay</Typography>
-                            <Typography>If your pharmacy cancels a confirmed shift and cancellation pay applies, it is based on the worker’s agreed pay for the cancelled work, not the platform fee.</Typography>
-                            <ul>
+                        </Box>}
+                        {bookingAgreement && <Box sx={{ display: 'grid', gap: 1, pt: 1.5, borderTop: '1px solid var(--ct-border-color)' }}>
+                            <Typography component="h3" variant="h6">Booking payment terms</Typography>
+                            <Typography sx={{ whiteSpace: 'pre-wrap' }}>{bookingAgreement.documents.bookingPayment.text}</Typography>
+                            <Typography component="h3" variant="h6">Cancellation terms</Typography>
+                            <Typography sx={{ whiteSpace: 'pre-wrap' }}>{bookingAgreement.documents.cancellation.text}</Typography>
+                        </Box>}
+                        {cancellationAgreement && <Box sx={{ display: 'grid', gap: .75 }}>
+                            <Typography component="h3" variant="h6">Cancellation pay</Typography>
+                            <Typography variant="body2">If your pharmacy cancels a confirmed shift and cancellation pay applies, it is based on the worker’s agreed pay for the cancelled work, not the platform fee.</Typography>
+                            <Box component="ul" sx={{ m: 0, pl: 2.25 }}>
                                 {cancellationAgreement.policy.noticeBands.map((band, index, bands) => <li key={band.minimumNoticeHours}>
                                     {index === 0 ? `${band.minimumNoticeHours} hours or more before start`
                                         : `${band.minimumNoticeHours} to under ${bands[index - 1].minimumNoticeHours} hours before start`}: {band.percent}%
                                 </li>)}
                                 <li>Under {cancellationAgreement.policy.noticeBands[cancellationAgreement.policy.noticeBands.length - 1]?.minimumNoticeHours} hours before start: {cancellationAgreement.policy.beforeStartPercent}%</li>
                                 <li>At or after start: {cancellationAgreement.policy.atOrAfterStartPercent}%</li>
-                            </ul>
+                            </Box>
                             {cancellationAgreement.status === 'worker_review_required'
                                 && <Alert severity="info">The worker still needs to review the cancellation policy. Close this review and check the booking again after they’ve agreed.</Alert>}
-                        </div>}
-                    </>}
+                        </Box>}
+                    </Box>}
                     reviewLayout
                     acknowledgement={cancellationAgreement?.status !== 'worker_review_required'
                         && (bookingAgreement || cancellationAgreement?.status === 'ready') && (
@@ -435,10 +460,10 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
                     <DialogContent><DialogContentText>
                         This work has an existing card checkout. Continue that checkout, or expire it before starting a replacement for your current selection. A paid or uncertain payment must be reconciled first.
                     </DialogContentText></DialogContent>
-                    <DialogActions>
-                        <Button disabled={checkoutRecovering} onClick={() => setCheckoutConflict(null)}>Cancel</Button>
-                        <Button disabled={checkoutRecovering} onClick={() => void recoverCheckout('expire')}>Expire unpaid and replace</Button>
-                        <Button disabled={checkoutRecovering} onClick={() => void recoverCheckout('resume')}>Continue existing checkout</Button>
+                    <DialogActions sx={{ flexWrap: 'wrap', gap: 1 }}>
+                        <Button sx={{ minHeight: 44 }} disabled={checkoutRecovering} onClick={() => setCheckoutConflict(null)}>Cancel</Button>
+                        <Button variant="outlined" sx={{ minHeight: 44 }} disabled={checkoutRecovering} onClick={() => void recoverCheckout('expire')}>Expire unpaid and replace</Button>
+                        <Button variant="contained" sx={{ minHeight: 44 }} disabled={checkoutRecovering} onClick={() => void recoverCheckout('resume')}>Continue existing checkout</Button>
                     </DialogActions>
                 </Dialog>
             </Container>

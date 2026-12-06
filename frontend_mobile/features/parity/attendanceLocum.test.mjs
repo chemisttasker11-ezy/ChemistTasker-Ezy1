@@ -44,7 +44,7 @@ function load(relative, imports) {
   return exports;
 }
 
-async function attendanceScreen({ screen = 'reviews', rows = [locum], status = provisional } = {}) {
+async function attendanceScreen({ screen = 'reviews', rows = [locum], status = provisional, identityGeneration = 1 } = {}) {
   const instances = new Map(), calls = [], fallbacks = [], routes = [];
   const manager = ['reviews', 'review-detail', 'review-decision', 'exception'].includes(screen);
   const detail = manager && screen !== 'reviews';
@@ -58,6 +58,10 @@ async function attendanceScreen({ screen = 'reviews', rows = [locum], status = p
         const next = typeof value === 'function' ? value(host.slots[index]) : value;
         if (!Object.is(next, host.slots[index])) { host.slots[index] = next; dirty = true; }
       }];
+    },
+    useSyncExternalStore(subscribe, getSnapshot) {
+      hooks.useEffect(() => subscribe(() => { dirty = true; }), [subscribe]);
+      return getSnapshot();
     },
     useRef(initial) { const index = active.cursor++; return active.slots[index] ??= { current: initial }; },
     useMemo(fn, deps) {
@@ -87,9 +91,9 @@ async function attendanceScreen({ screen = 'reviews', rows = [locum], status = p
       // Each case visits one focused route; run the actual review focus effect.
       useFocusEffect: effect => hooks.useEffect(effect, [effect]),
     },
-    '@/utils/authSession': { getSessionGeneration: () => 1 },
+    '@/utils/authSession': { getSessionGeneration: () => 1, watchSessionGeneration: () => () => {} },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: 9 }) },
-    '@/context/AuthContext': { useAuth: () => ({ user: { id: 90, role: manager ? 'OWNER' : 'PHARMACIST' }, hasCapability: () => manager }) },
+    '@/context/AuthContext': { useAuth: () => ({ identityGeneration, isLoading: false, user: { id: 90, role: manager ? 'OWNER' : 'PHARMACIST' }, hasCapability: () => manager }) },
     '@chemisttasker/shared-core': {
       attendance: {
         async getWorkerCoverTerms() { return []; },
@@ -122,6 +126,11 @@ async function attendanceScreen({ screen = 'reviews', rows = [locum], status = p
     }
     await new Promise(setImmediate);
     if (!dirty && !effects.length) {
+      if (screen === 'clock' && identityGeneration !== 1) {
+        assert.deepEqual(calls, [], 'No attendance request while the authenticated identity is transitioning');
+        assert.equal(tree.props.loading, true);
+        return { tree, fallbacks, routes };
+      }
       assert.deepEqual(calls, manager ? [['pending', 9], ...(detail ? [['timeline', locum.session_id]] : [])] : [['status']], 'Render the public screen through its real data load');
       assert.equal(tree.props.loading, false);
       assert.equal(tree.props.error, '');
@@ -145,6 +154,11 @@ test('mobile null-source pending locum keeps the review link without null or und
   assert.ok(row); assert.equal(row.props.status, 'PENDING');
   assert.doesNotMatch(text(ui.tree), /\b(?:undefined|null)\b/i);
   row.props.onPress(); assert.deepEqual(ui.routes, ['/attendance/reviews/71']);
+});
+
+test('mobile clock hides old attendance while its account identity is transitioning', async () => {
+  const ui = await attendanceScreen({ screen: 'clock', identityGeneration: 0 });
+  assert.doesNotMatch(text(ui.tree), /Cover Pharmacy|payable/i);
 });
 
 for (const screen of ['home', 'clock']) {

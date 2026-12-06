@@ -13,6 +13,8 @@ const membership = {
 const staffMember = {
   id: 702,
   membership_id: 702,
+  is_active: true,
+  pharmacy_id: 101,
   pharmacyId: 101,
   role: 'PHARMACIST',
   user: { full_name: 'Test Pharmacist' },

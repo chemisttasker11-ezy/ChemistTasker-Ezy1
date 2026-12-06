@@ -1,6 +1,9 @@
 // src/pages/onboarding_explorer/IdentityV2.tsx
 import * as React from 'react';
-import { Box, Button, Link, TextField, Typography, MenuItem, Alert, Snackbar } from '@mui/material';
+import { Box, Button, Link, TextField, Typography, MenuItem, Alert, Snackbar, Stack } from '@mui/material';
+import { Link as RouterLink } from 'react-router-dom';
+import { useAuth } from '../../../contexts/AuthContext';
+import { getSessionGeneration, watchSession } from '../../../../landing_next/shared/browser-session';
 import { API_BASE_URL } from '../../../constants/api';
 import { getOnboardingDetail, updateOnboardingForm } from '@chemisttasker/shared-core';
 import { useUnsavedChangesGuard } from '../../../hooks/useUnsavedChangesGuard';
@@ -38,9 +41,24 @@ const COUNTRIES = [
   "Afghanistan","Albania","Algeria","Andorra","Angola","Antigua and Barbuda","Argentina","Armenia","Australia","Austria","Azerbaijan","Bahamas","Bahrain","Bangladesh","Barbados","Belarus","Belgium","Belize","Benin","Bhutan","Bolivia","Bosnia and Herzegovina","Botswana","Brazil","Brunei","Bulgaria","Burkina Faso","Burundi","Cabo Verde","Cambodia","Cameroon","Canada","Central African Republic","Chad","Chile","China","Colombia","Comoros","Congo (Congo-Brazzaville)","Costa Rica","Croatia","Cuba","Cyprus","Czechia","Democratic Republic of the Congo","Denmark","Djibouti","Dominica","Dominican Republic","Ecuador","Egypt","El Salvador","Equatorial Guinea","Eritrea","Estonia","Eswatini","Ethiopia","Fiji","Finland","France","Gabon","Gambia","Georgia","Germany","Ghana","Greece","Grenada","Guatemala","Guinea","Guinea-Bissau","Guyana","Haiti","Honduras","Hungary","Iceland","India","Indonesia","Iran","Iraq","Ireland","Israel","Italy","Jamaica","Japan","Jordan","Kazakhstan","Kenya","Kiribati","Kuwait","Kyrgyzstan","Laos","Latvia","Lebanon","Lesotho","Liberia","Libya","Liechtenstein","Lithuania","Luxembourg","Madagascar","Malawi","Malaysia","Maldives","Mali","Malta","Marshall Islands","Mauritania","Mauritius","Mexico","Micronesia","Moldova","Monaco","Mongolia","Montenegro","Morocco","Mozambique","Myanmar","Namibia","Nauru","Nepal","Netherlands","New Zealand","Nicaragua","Niger","Nigeria","North Korea","North Macedonia","Norway","Oman","Pakistan","Palau","Panama","Papua New Guinea","Paraguay","Peru","Philippines","Poland","Portugal","Qatar","Romania","Russia","Rwanda","Saint Kitts and Nevis","Saint Lucia","Saint Vincent and the Grenadines","Samoa","San Marino","Sao Tome and Principe","Saudi Arabia","Senegal","Serbia","Seychelles","Sierra Leone","Singapore","Slovakia","Slovenia","Solomon Islands","Somalia","South Africa","South Korea","South Sudan","Spain","Sri Lanka","Sudan","Suriname","Sweden","Switzerland","Syria","Taiwan","Tajikistan","Tanzania","Thailand","Timor-Leste","Togo","Tonga","Trinidad and Tobago","Tunisia","Turkey","Turkmenistan","Tuvalu","Uganda","Ukraine","United Arab Emirates","United Kingdom","United States","Uruguay","Uzbekistan","Vanuatu","Vatican City","Venezuela","Vietnam","Yemen","Zambia","Zimbabwe"
 ];
 
+type PhotoRead = 'loading' | 'retry' | 'unavailable' | 'ready';
+const recoveryAction = {
+  minHeight: 44,
+  alignSelf: 'flex-start',
+  '&.Mui-focusVisible': { outline: '2px solid var(--ct-accent-strong, #5222b8)', outlineOffset: 2 },
+} as const;
+
 export default function IdentityV2() {
+  const { user } = useAuth();
+  const session = React.useSyncExternalStore(watchSession, getSessionGeneration);
+  return user ? <ExplorerIdentityForSession key={JSON.stringify([user.id, user.role, session])} session={session} /> : null;
+}
+
+function ExplorerIdentityForSession({ session }: { session: number }) {
   const [data, setData] = React.useState<ApiData>({});
-  const [loading, setLoading] = React.useState(true);
+  const [read, setRead] = React.useState<PhotoRead>('loading');
+  const activeRead = React.useRef<object | null>(null);
+  const section = React.useRef<HTMLElement | null>(null);
   const [saving, setSaving] = React.useState(false);
   const [file, setFile] = React.useState<File | null>(null);
   const [snack, setSnack] = React.useState('');
@@ -48,34 +66,45 @@ export default function IdentityV2() {
   const [secondaryFile, setSecondaryFile] = React.useState<File | null>(null);
   const [meta, setMeta] = React.useState<Record<string, string>>({});
   const unsaved = useUnsavedChangesGuard({
-    disabled: loading || saving,
+    disabled: read !== 'ready' || saving,
     value: { data, file, meta, secondaryFile },
   });
 
   const getFileUrl = (path?: string | null) =>
     path ? (path.startsWith('http') ? path : `${API_BASE_URL}${path}`) : '';
 
-  React.useEffect(() => {
-    let mounted = true;
-    (async () => {
-      setLoading(true);
-      setError('');
-      try {
-        const res = await getOnboardingDetail('explorer');
-        if (!mounted) return;
-        const nextData = res as any;
-        const nextMeta = (nextData.identity_meta as Record<string, string> | null) || {};
-        setData(nextData);
-        setMeta(nextMeta);
-        unsaved.markClean({ data: nextData, file: null, meta: nextMeta, secondaryFile: null });
-      } catch (e: any) {
-        setError(e?.message || 'Failed to load');
-      } finally {
-        setLoading(false);
+  const markClean = unsaved.markClean;
+  const load = React.useCallback(async () => {
+    if (activeRead.current || session !== getSessionGeneration()) return;
+    const attempt = {};
+    activeRead.current = attempt;
+    const current = () => activeRead.current === attempt && session === getSessionGeneration();
+    setRead('loading');
+    try {
+      const nextData = await getOnboardingDetail('explorer') as ApiData;
+      if (!current()) return;
+      if (!nextData || typeof nextData !== 'object' || Array.isArray(nextData)) {
+        setRead('retry');
+        return;
       }
-    })();
-    return () => { mounted = false; };
-  }, []);
+      const nextMeta = (nextData.identity_meta as Record<string, string> | null) || {};
+      setData(nextData);
+      setMeta(nextMeta);
+      markClean({ data: nextData, file: null, meta: nextMeta, secondaryFile: null });
+      setRead('ready');
+    } catch (failure: unknown) {
+      if (!current()) return;
+      const status = (failure as { status?: number } | null)?.status;
+      setRead(status === 401 || status === 403 || status === 404 ? 'unavailable' : 'retry');
+    } finally {
+      if (activeRead.current === attempt) activeRead.current = null;
+    }
+  }, [session, markClean]);
+
+  React.useEffect(() => {
+    void load();
+    return () => { activeRead.current = null; };
+  }, [load]);
 
   const setField = (name: keyof ApiData, value: any) =>
     setData(prev => ({ ...prev, [name]: value }));
@@ -119,7 +148,30 @@ export default function IdentityV2() {
     }
   };
 
-  if (loading) return <Typography>Loading...</Typography>;
+  const region = { component: 'section' as const, 'aria-label': 'Photo ID details', ref: section, tabIndex: -1 };
+  const regionStyle = { width: '100%', '&:focus': { outline: 'none' } };
+  if (read !== 'ready') {
+    if (read === 'loading') return <Box {...region} sx={regionStyle}>
+      <Typography role="status">Loading your saved Photo ID details…</Typography>
+    </Box>;
+
+    const canRetry = read === 'retry';
+    return <Box {...region} sx={regionStyle}><Stack spacing={1.5}>
+      <Alert severity={canRetry ? 'error' : 'info'}>
+        <Typography component="h3" fontWeight={650}>
+          {canRetry ? 'Couldn’t load your Photo ID details' : 'Photo ID details unavailable'}
+        </Typography>
+        <Typography variant="body2">{canRetry
+          ? 'Retry to check your saved details. This won’t upload anything or submit verification.'
+          : 'These details aren’t available to your account right now.'}</Typography>
+      </Alert>
+      {canRetry ? <Button variant="outlined" disableFocusRipple sx={recoveryAction} onClick={() => {
+        section.current?.focus({ preventScroll: true });
+        void load();
+      }}>Retry Photo ID details</Button>
+      : <Button component={RouterLink} to="/dashboard/explorer" sx={recoveryAction}>Go to Explorer dashboard</Button>}
+    </Stack></Box>;
+  }
 
   // Optional evidence: an upload is "check pending" until the document check records a result.
   const idState: EvidenceState = data.gov_id_verified ? 'verified'
@@ -128,7 +180,7 @@ export default function IdentityV2() {
 
 
   return (
-    <Box sx={{ width: '100%' }}>
+    <Box {...region} sx={regionStyle}>
 
       {error && (
         <Alert severity="error" sx={{ mb: 2, whiteSpace: 'pre-line' }}>

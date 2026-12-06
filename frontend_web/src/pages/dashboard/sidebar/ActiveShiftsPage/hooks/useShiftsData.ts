@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback } from 'react';
-import { Shift, fetchActiveShifts, fetchPosterShiftDetailService } from '@chemisttasker/shared-core';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { ApiError, type Shift, fetchActiveShifts, fetchPosterShiftDetailService } from '@chemisttasker/shared-core';
 
 interface UseShiftsDataParams {
     shiftId?: number | null;
@@ -7,31 +7,39 @@ interface UseShiftsDataParams {
 
 export function useShiftsData({ shiftId }: UseShiftsDataParams) {
     const [shifts, setShifts] = useState<Shift[]>([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<'unavailable' | 'retryable' | null>(null);
+    const readVersion = useRef(0);
 
     const loadShifts = useCallback(async () => {
+        const version = ++readVersion.current;
         setLoading(true);
         setError(null);
         try {
             if (shiftId != null) {
                 const detail = await fetchPosterShiftDetailService(shiftId);
-                setShifts(detail ? [detail] : []);
+                if (version !== readVersion.current) return;
+                // Do not substitute a different posting for the one in the URL.
+                if (detail?.id !== shiftId) throw new Error('Unexpected shift details');
+                setShifts([detail]);
             } else {
                 const data = await fetchActiveShifts();
-                setShifts(data || []);
+                if (version === readVersion.current) setShifts(data || []);
             }
         } catch (error) {
-            console.error('Failed to load active shifts', error);
+            if (version !== readVersion.current) return;
             setShifts([]);
-            setError('We could not load your active shifts.');
+            // 404 can also conceal a protected record. Give both responses the same exit.
+            const unavailable = shiftId != null && error instanceof ApiError && (error.status === 403 || error.status === 404);
+            setError(unavailable ? 'unavailable' : 'retryable');
         } finally {
-            setLoading(false);
+            if (version === readVersion.current) setLoading(false);
         }
     }, [shiftId]);
 
     useEffect(() => {
-        loadShifts();
+        void loadShifts();
+        return () => { readVersion.current++; };
     }, [loadShifts]);
 
     return {

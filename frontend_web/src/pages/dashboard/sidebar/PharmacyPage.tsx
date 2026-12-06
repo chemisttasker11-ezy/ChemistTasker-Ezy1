@@ -311,6 +311,7 @@ function PharmacyPageContent({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState('');
   const [proprietor, setProprietor] = useState(emptyProprietorInput);
+  const [focusProprietor, setFocusProprietor] = useState(false);
   const [streetAddress, setStreetAddress] = useState("");
   const [suburb, setSuburb] = useState("");
   const [postcode, setPostcode] = useState("");
@@ -701,8 +702,8 @@ function PharmacyPageContent({
           <TextField label="Pharmacy Name" fullWidth margin="normal" value={name} onChange={(e) => setName(e.target.value)} />
           <TextField label="Pharmacy Email" type="email" fullWidth margin="normal" value={email} onChange={(e) => setEmail(e.target.value)} />
           <TextField label="Pharmacy business phone" type="tel" fullWidth margin="normal" value={phone} onChange={(e) => setPhone(e.target.value)} />
-          <ProprietorFields value={proprietor} onChange={setProprietor} disabled={isSaving} />
-          {editing?.id && !proprietorInputChanged(proprietor, editing.proprietor) && <ProprietorVerification key={editing.id} pharmacyId={editing.id} />}
+          <ProprietorFields value={proprietor} onChange={setProprietor} disabled={isSaving} focusOnMount={focusProprietor} />
+          {editing?.id && !proprietorInputChanged(proprietor, editing.proprietor) && <ProprietorVerification key={editing.id} pharmacyId={editing.id} inEditor />}
         </Box>
       )}
 
@@ -1575,7 +1576,8 @@ function PharmacyPageContent({
     setError("");
   }, [applyAbnMeta]);
 
-  const openDialog = useCallback((pharmacy?: Pharmacy) => {
+  const openDialog = useCallback((pharmacy?: Pharmacy, focusNomination = false) => {
+    setFocusProprietor(focusNomination);
     createIdempotencyKeyRef.current = null;
     resetDialogState();
     if (pharmacy) {
@@ -2540,7 +2542,9 @@ function PharmacyPageContent({
         />
       ) : activePharmacy ? (
         <>
-        {activePharmacy.can_edit !== false && <ProprietorVerification key={activePharmacy.id} pharmacyId={activePharmacy.id} />}
+        {activePharmacy.can_edit !== false && <ProprietorVerification key={activePharmacy.id} pharmacyId={activePharmacy.id}
+          onEditProprietor={activePharmacy.can_edit === true && freshPharmaciesKey === pharmaciesKey
+            ? () => openDialog(activePharmacy, true) : undefined} />}
         <OwnerPharmacyDetailPage
           pharmacy={toOwnerPharmacyDTO(activePharmacy)}
           profile={activePharmacy as any}

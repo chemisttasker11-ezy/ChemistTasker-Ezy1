@@ -20,9 +20,14 @@ export type DashboardContentStateProps = {
   description?: string;
   actionLabel?: string;
   onAction?: () => void;
+  /** Opt the centered card into the stable keyboard ring. Inline already has a stable ring. */
+  stableActionFocus?: boolean;
+  secondaryAction?: { label: string; onAction: () => void };
   /** Use a different existing MUI icon when appropriate to the state. */
   icon?: ReactNode;
   compact?: boolean;
+  /** Inline feedback inside an existing workspace panel; centered card remains the default. Loading keeps its existing skeleton. */
+  presentation?: "card" | "inline";
 };
 
 /**
@@ -37,8 +42,11 @@ export default function DashboardContentState({
   description,
   actionLabel,
   onAction,
+  stableActionFocus,
+  secondaryAction,
   icon,
   compact = false,
+  presentation = "card",
 }: DashboardContentStateProps) {
   if (kind === "loading") {
     return (
@@ -84,6 +92,20 @@ export default function DashboardContentState({
   }
 
   const isError = kind === "error";
+  if (presentation === "inline") {
+    return (
+      <InlineDashboardContentState
+        kind={kind}
+        title={title}
+        description={description}
+        action={actionLabel && onAction ? { label: actionLabel, onAction } : undefined}
+        secondaryAction={secondaryAction}
+        icon={icon}
+        compact={compact}
+      />
+    );
+  }
+
   return (
     <Paper
       variant="outlined"
@@ -133,12 +155,123 @@ export default function DashboardContentState({
             variant={isError ? "outlined" : "contained"}
             color={isError ? "error" : "primary"}
             onClick={onAction}
-            sx={{ mt: 1, minHeight: 44, px: 2.5 }}
+            disableFocusRipple={stableActionFocus}
+            sx={{
+              mt: 1, minHeight: 44, px: 2.5,
+              ...(stableActionFocus && {
+                "&.Mui-focusVisible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: 2 },
+              }),
+            }}
           >
             {actionLabel}
           </Button>
         )}
+        {secondaryAction && (
+          <Button type="button" variant="text" onClick={secondaryAction.onAction} sx={{ minHeight: 44, px: 2.5 }}>
+            {secondaryAction.label}
+          </Button>
+        )}
       </Stack>
+    </Paper>
+  );
+}
+
+type ContentAction = { label: string; onAction: () => void };
+
+const inlineActionSx = {
+  minHeight: 44,
+  minWidth: 44,
+  maxWidth: "100%",
+  px: 1.75,
+  py: 0.75,
+  fontSize: "0.875rem",
+  lineHeight: 1.35,
+  whiteSpace: "normal",
+  overflowWrap: "anywhere",
+  "&.Mui-focusVisible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: 2 },
+  "@media (prefers-reduced-motion: reduce)": { transition: "none" },
+} as const;
+
+function InlineDashboardContentState({
+  kind,
+  title,
+  description,
+  action,
+  secondaryAction,
+  icon,
+  compact,
+}: {
+  kind: Exclude<DashboardContentStateKind, "loading">;
+  title: string;
+  description?: string;
+  action?: ContentAction;
+  secondaryAction?: ContentAction;
+  icon?: ReactNode;
+  compact: boolean;
+}) {
+  const isError = kind === "error";
+  const detail = description || (isError ? "The request could not be completed." : undefined);
+  const tone = isError ? "--ct-status-red" : "--ct-tone-violet";
+
+  return (
+    <Paper
+      variant="outlined"
+      data-ct-state={kind}
+      sx={{
+        width: "100%",
+        minWidth: 0,
+        borderRadius: "var(--ct-card-radius)",
+        bgcolor: "var(--ct-surface-bg)",
+        borderColor: "var(--ct-border-color)",
+        p: compact ? 2 : { xs: 2, md: 2.5 },
+      }}
+    >
+      <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, alignItems: "flex-start" }}>
+        <Box
+          aria-hidden="true"
+          sx={{
+            width: 40, height: 40, flexShrink: 0, borderRadius: "12px", display: "grid", placeItems: "center",
+            bgcolor: `var(${tone}-bg)`, color: `var(${tone}-fg)`,
+            "& svg": { fontSize: 22, width: 22, height: 22 },
+          }}
+        >
+          {icon ?? (isError ? <ErrorOutlineIcon /> : action ? <SearchOffOutlinedIcon /> : <InboxOutlinedIcon />)}
+        </Box>
+        <Box role={isError ? "alert" : "status"} sx={{ flex: "1 1 12rem", minWidth: 0, overflowWrap: "anywhere", maxWidth: "66ch" }}>
+          <Typography component="h3" sx={{ fontFamily: "var(--ct-font-display)", fontWeight: 500, fontSize: "1.1875rem", lineHeight: 1.3, color: "var(--ct-text-primary)" }}>
+            {title}
+          </Typography>
+          {detail && (
+            <Typography sx={{ color: "var(--ct-text-secondary)", fontSize: "0.875rem", lineHeight: 1.55, mt: 0.5 }}>
+              {detail}
+            </Typography>
+          )}
+        </Box>
+      </Box>
+      {(action || secondaryAction) && (
+        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1.25, mt: 1.75 }}>
+          {action && (
+            <Button
+              type="button"
+              variant={isError ? "outlined" : "contained"}
+              color={isError ? "error" : "primary"}
+              disableRipple
+              onClick={action.onAction}
+              sx={{
+                ...inlineActionSx,
+                ...(isError && { color: "var(--ct-status-red-fg)", borderColor: "currentColor" }),
+              }}
+            >
+              {action.label}
+            </Button>
+          )}
+          {secondaryAction && (
+            <Button type="button" variant="text" disableRipple onClick={secondaryAction.onAction} sx={inlineActionSx}>
+              {secondaryAction.label}
+            </Button>
+          )}
+        </Box>
+      )}
     </Paper>
   );
 }

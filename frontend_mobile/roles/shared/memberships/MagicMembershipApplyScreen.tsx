@@ -16,13 +16,17 @@ import {
 } from './magicApply';
 
 export default function MagicMembershipApplyScreen() {
-  const router = useRouter();
   const { token: tokenParam } = useLocalSearchParams<{token:string}>();
   const token = typeof tokenParam === 'string' ? tokenParam : '';
+  return <MembershipApplication key={token} token={token} />;
+}
+
+function MembershipApplication({ token }: { token: string }) {
+  const router = useRouter();
   const { user, isLoading: authLoading } = useAuth();
   const [info, setInfo] = useState<MagicMembershipInfo | null>(null);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState('');
+  const [loadError, setLoadError] = useState<{ message: string; retryable: boolean } | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [form, setForm] = useState<MagicMembershipForm>(newMagicMembershipForm);
   const [dobOpen, setDobOpen] = useState(false);
@@ -40,11 +44,11 @@ export default function MagicMembershipApplyScreen() {
   useEffect(() => {
     let current = true;
     setLoading(true);
-    setLoadError('');
+    setLoadError(null);
     setInfo(null);
     if (!token) {
       setLoading(false);
-      setLoadError('The membership invitation link is missing its token.');
+      setLoadError({ message: 'This invitation is missing its link. Ask the pharmacy for a new invitation.', retryable: false });
       return () => { current = false; };
     }
     void browserMagicMembershipInfo<MagicMembershipInfo>(options, token)
@@ -54,11 +58,13 @@ export default function MagicMembershipApplyScreen() {
       .catch((error: any) => {
         if (!current) return;
         const status = error?.status ?? error?.response?.status;
-        setLoadError(status === 410
-          ? 'This invitation has expired. Ask the pharmacy for a new link.'
-          : status === 404
-            ? 'This invitation is invalid.'
-            : 'Could not load your invitation. Check the connection and retry.');
+        if (status === 410) {
+          setLoadError({ message: 'This invitation has expired. Ask the pharmacy for a new link.', retryable: false });
+        } else if (status === 404) {
+          setLoadError({ message: 'This invitation is invalid. Ask the pharmacy for a new link.', retryable: false });
+        } else {
+          setLoadError({ message: "Couldn't load your invitation. Try again to stay with this invitation.", retryable: true });
+        }
       })
       .finally(() => {
         if (current) setLoading(false);
@@ -115,8 +121,16 @@ export default function MagicMembershipApplyScreen() {
   if (loadError || !info) {
     return <SafeAreaView edges={['top','bottom','left','right']} style={styles.screen}>
       <ContentState kind="error" title="Invitation unavailable"
-        description={loadError || 'Could not load this invitation.'}
-        actionLabel="Try again" onAction={() => setReloadKey((value) => value + 1)} />
+        description={loadError?.message || "Couldn't load this invitation."}
+        actionLabel={loadError?.retryable === false ? 'Back to ChemistTasker' : 'Retry invitation'}
+        onAction={() => {
+          if (loadError?.retryable === false) {
+            router.replace('/');
+            return;
+          }
+          setLoading(true);
+          setReloadKey((value) => value + 1);
+        }} />
     </SafeAreaView>;
   }
 

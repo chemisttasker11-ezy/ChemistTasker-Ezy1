@@ -1,0 +1,253 @@
+import { Alert, Box, Button, ButtonBase, Chip, Skeleton, Stack, Typography } from "@mui/material";
+import { ArrowRight, Briefcase, CalendarDays, Clock, ReceiptText } from "lucide-react";
+import { useRef } from "react";
+import type { DashboardActivity, DashboardShiftPreview } from "../../../components/dashboard/DashboardOverviewTemplate";
+import ActivityList from "../../../components/ui/ActivityList";
+import SectionCard, { ViewAllLink } from "../../../components/ui/SectionCard";
+import { formatShiftDate, formatShiftTimeRange } from "../../../utils/shiftDisplay";
+
+// The worker's masthead echoes the original ChemistTasker indigo/blue hero, but
+// keeps the schedule in sight. The drawn contour is not a control or status.
+const workerMasthead = [
+  "radial-gradient(ellipse at 103% 134%, #06658E 0%, transparent 61%)",
+  "linear-gradient(113deg, #111D54 4%, #29217D 61%, #292882 100%)",
+].join(", ");
+
+function WorkerMastheadArt() {
+  return (
+    <Box aria-hidden="true" sx={{
+      position: "absolute", insetBlock: 0, right: 0, width: { xs: 124, md: 234 },
+      pointerEvents: "none", "& svg": { width: "100%", height: "100%", display: "block" },
+    }}>
+      <svg viewBox="0 0 224 112" preserveAspectRatio="xMaxYMid slice" fill="none" focusable="false">
+        <path d="M72 116c9-52 39-87 92-108 30-12 64-15 83-12v120Z" fill="#67DBEC" opacity=".12" />
+        <path d="M20 116C47 59 83 41 127 40c34-1 62-15 98-48" stroke="#B9A5F5" strokeOpacity=".62" strokeWidth="1.1" />
+        <path d="M52 118c35-36 69-50 104-50 35 0 54-9 75-30" stroke="#76E3E9" strokeOpacity=".64" strokeWidth="1.1" />
+        <path d="M140 15h-10v10h-10v10h10v10h10V35h10V25h-10V15Z" fill="#B9A5F5" fillOpacity=".24" stroke="#DDD3FA" strokeOpacity=".62" />
+        <circle cx="185" cy="77" r="4" fill="#76E3E9" />
+        <circle cx="185" cy="77" r="9" stroke="#76E3E9" strokeOpacity=".58" />
+        <circle cx="201" cy="18" r="2" fill="#DDD3FA" />
+      </svg>
+    </Box>
+  );
+}
+
+function KnownCount({ label, value }: { label: string; value?: number }) {
+  const known = typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+  return (
+    <Box sx={{ minWidth: 0 }}>
+      <Typography component="dt" variant="body2" sx={{ color: "var(--ct-text-secondary)" }}>{label}</Typography>
+      <Typography component="dd" sx={{ m: 0, mt: 0.3, fontSize: known ? 20 : 14, fontWeight: known ? 600 : 400, fontVariantNumeric: "tabular-nums" }}>
+        {known ? value : "Not available"}
+      </Typography>
+    </Box>
+  );
+}
+
+function WorkRows({ shifts, open, recommendations = false, featured = false }: {
+  shifts: DashboardShiftPreview[];
+  open: (shift: DashboardShiftPreview) => void;
+  recommendations?: boolean;
+  featured?: boolean;
+}) {
+  return (
+    <Stack component="ul" sx={{ p: 0, m: 0, listStyle: "none" }}>
+      {shifts.map((shift, index) => {
+        const status = shift.status || "In progress";
+        const booked = status === "Confirmed";
+        const when = [formatShiftDate(shift.date), formatShiftTimeRange(shift.start_time, shift.end_time), shift.suburb].filter(Boolean).join(" · ");
+        return (
+          <Box component="li" key={shift.id} sx={{ borderTop: index > 0 ? "1px solid var(--ct-border-color)" : undefined }}>
+            <ButtonBase
+              onClick={() => open(shift)}
+              sx={{ width: "100%", minHeight: 44, px: featured ? 1.15 : 0.5, py: { xs: 1, sm: 1.25 }, gap: 1,
+                display: "flex", justifyContent: "space-between", textAlign: "left", borderRadius: 1,
+                "&:hover": { bgcolor: "var(--ct-hover-bg)" },
+                "&:focus-visible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: 2 } }}
+            >
+              <Box component="span" sx={{ minWidth: 0, display: "block" }}>
+                <Stack component="span" direction="row" useFlexGap flexWrap="wrap" alignItems="center" gap={0.65}>
+                  <Typography component="span" sx={{ color: "var(--ct-text-primary)", fontWeight: featured ? 680 : 600, overflowWrap: "anywhere" }}>
+                    {shift.pharmacy_name || "Pharmacy shift"}
+                  </Typography>
+                  {!recommendations && <Chip component="span" label={status} size="small" sx={{
+                    height: 22, fontWeight: 600, fontSize: 11.5, bgcolor: booked ? "var(--ct-tone-cyan-bg)" : "var(--ct-tone-violet-bg)",
+                    color: booked ? "var(--ct-tone-cyan-fg)" : "var(--ct-tone-violet-fg)",
+                  }} />}
+                </Stack>
+                {when && <Typography component="span" variant="body2" sx={{ display: "block", color: "var(--ct-text-secondary)", mt: 0.3 }}>{when}</Typography>}
+                {shift.reason && <Typography component="span" variant="body2" sx={{ display: "block", color: "var(--ct-text-secondary)", mt: 0.3 }}>{shift.reason}</Typography>}
+              </Box>
+              <Box component="span" aria-hidden="true" sx={{ display: "inline-flex", color: featured ? "var(--ct-tone-cyan-fg)" : "var(--ct-accent-strong)", flexShrink: 0 }}><ArrowRight size={18} /></Box>
+            </ButtonBase>
+          </Box>
+        );
+      })}
+    </Stack>
+  );
+}
+
+const muted = { color: "var(--ct-text-secondary)" } as const;
+
+export default function WorkerOverviewWorkspace({
+  context, firstName, internal, canChooseWorkspace, state, data, retry, browse, updateAvailability, publishAvailability, openShift, openConfirmed, openRoster, openInvoices, openActivity,
+}: {
+  context: string;
+  firstName?: string;
+  internal: boolean;
+  canChooseWorkspace: boolean;
+  state: "loading" | "ready" | "error" | "denied";
+  data: {
+    shifts?: DashboardShiftPreview[];
+    recommendedShifts?: DashboardShiftPreview[];
+    activeCount?: number;
+    confirmedCount?: number;
+    matchedCount?: number;
+    upcoming?: { today?: number; week?: number; month?: number };
+    invoices?: { count?: number; totalUnpaid?: string; totalBilled?: string };
+    activity?: DashboardActivity[];
+  } | null;
+  retry: () => void;
+  browse: () => void;
+  updateAvailability: () => void;
+  publishAvailability: () => void;
+  openShift: (shift: DashboardShiftPreview) => void;
+  openConfirmed: () => void;
+  openRoster?: () => void;
+  openInvoices?: () => void;
+  openActivity: (path: string) => void;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const shifts = data?.shifts;
+  // Preserve the server's ordering within each group. Applied/committed are not confirmed.
+  const confirmed = shifts?.filter(shift => shift.status === "Confirmed") ?? [];
+  const inProgress = shifts?.filter(shift => shift.status !== "Confirmed") ?? [];
+  const recommendations = data?.recommendedShifts;
+  const hasPeriodCounts = data?.upcoming && Object.values(data.upcoming).some(value => value !== undefined);
+  const browseLabel = internal ? "Browse community shifts" : "Browse public shifts";
+  return (
+    <Box data-worker-overview sx={{ width: "100%", maxWidth: 1440, mx: "auto", minWidth: 0 }}>
+      <Box
+        component="header"
+        data-worker-masthead
+        sx={{ mb: { xs: 1.5, md: 2 }, position: "relative", overflow: "hidden", isolation: "isolate",
+          px: { xs: 1.75, md: 2.4 }, py: { xs: 1.2, md: 1.35 }, pr: { xs: 1.75, md: 20 },
+          bgcolor: "#111D54", backgroundImage: workerMasthead, color: "#FFFFFF",
+          borderRadius: "14px", border: "1px solid #5545A0", boxShadow: "0 7px 18px rgba(20, 23, 72, .22)" }}
+      >
+        <WorkerMastheadArt />
+        <Box sx={{ position: "relative", minWidth: 0 }}>
+          <Typography ref={heading} tabIndex={-1} component="h1" sx={{
+            fontFamily: "var(--ct-font-display)", fontSize: { xs: 29, md: 36 }, fontWeight: 600,
+            letterSpacing: "-.025em", lineHeight: 1.12,
+            "&:focus-visible": { outline: "2px solid #A2EDF2", outlineOffset: 3, borderRadius: 1 },
+          }}>
+            My work
+          </Typography>
+          <Stack direction={{ xs: "row", md: "column" }} useFlexGap flexWrap="wrap"
+            alignItems={{ xs: "baseline", md: "flex-start" }} columnGap={1.5} rowGap={{ xs: 0.25, md: 0.35 }} sx={{ mt: 0.4 }}>
+            {state === "ready" && firstName && <Typography variant="body2" sx={{ color: "#E6E0FF", overflowWrap: "anywhere" }}>
+              Welcome back, {firstName}.
+            </Typography>}
+            <Typography component="p" sx={{ color: "#D4F5FC", fontSize: 12.5, fontWeight: 600, lineHeight: 1.4, m: 0, overflowWrap: "anywhere" }}>
+              {context}
+            </Typography>
+          </Stack>
+        </Box>
+      </Box>
+      {state === "loading" ? (
+        <Box role="status" aria-label="Loading your overview">
+          <Skeleton variant="rounded" height={170} sx={{ borderRadius: "var(--ct-card-radius)" }} />
+        </Box>
+      ) : state !== "ready" ? (
+        <Alert severity={state === "denied" ? "info" : "error"}>
+          <Typography fontWeight={600}>{state === "denied" ? "This workspace’s overview isn’t available to your account." : "We couldn’t load your overview."}</Typography>
+          {state === "denied" ? (
+            canChooseWorkspace
+              ? <Typography variant="body2">Use the workspace selector to choose another workspace.</Typography>
+              : <Button color="inherit" variant="outlined" onClick={browse} sx={{ mt: 1, minHeight: 44 }}>{browseLabel}</Button>
+          ) : (
+            <Button color="inherit" variant="outlined" onClick={() => { heading.current?.focus(); retry(); }} sx={{ mt: 1, minHeight: 44 }}>Reload overview</Button>
+          )}
+        </Alert>
+      ) : (
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1.55fr) minmax(0, 1fr)" }, gap: 2, alignItems: "start" }}>
+          <Stack spacing={{ xs: 1.5, md: 2 }} sx={{ minWidth: 0 }}>
+            <SectionCard title="My shifts" icon={<CalendarDays />} dense>
+              {!shifts ? <Typography variant="body2" sx={muted}>Shift details aren’t available right now.</Typography>
+                : shifts.length === 0 ? <Typography variant="body2" sx={muted}>You don’t have any upcoming applications, offers or bookings in this workspace.</Typography>
+                  : (
+                    <Stack spacing={0.75}>
+                      {confirmed.length > 0 && <Box
+                        data-worker-confirmed-tray
+                        sx={{
+                          borderRadius: 1.5, border: "1px solid var(--ct-border-color)", pt: 0.6,
+                          backgroundImage: "linear-gradient(110deg, var(--ct-tone-cyan-bg), var(--ct-soft-primary))",
+                        }}
+                      >
+                        <Stack direction="row" alignItems="center" gap={0.65} sx={{ px: 1.15 }}>
+                          <Box aria-hidden="true" sx={{ display: "inline-flex", color: "var(--ct-tone-cyan-fg)" }}><CalendarDays size={14} /></Box>
+                          <Typography component="h3" variant="body2" fontWeight={700}>Confirmed work</Typography>
+                        </Stack>
+                        <WorkRows shifts={confirmed.slice(0, 4)} open={openShift} featured />
+                      </Box>}
+                      {inProgress.length > 0 && confirmed.length < 4 && <Box sx={{ mt: confirmed.length ? 0.5 : 0 }}>
+                        <Typography component="h3" variant="body2" fontWeight={700}>Other shift activity</Typography>
+                        <WorkRows shifts={inProgress.slice(0, 4 - confirmed.length)} open={openShift} />
+                      </Box>}
+                    </Stack>
+                  )}
+              <Stack direction="row" columnGap={1.5} rowGap={{ xs: 0.5, md: 1.5 }} useFlexGap flexWrap="wrap" sx={{ mt: 0.75 }}>
+                <ViewAllLink onClick={openConfirmed}>View confirmed shifts</ViewAllLink>
+                {openRoster && <ViewAllLink onClick={openRoster}>Open my roster</ViewAllLink>}
+              </Stack>
+            </SectionCard>
+            <SectionCard title="Find work" icon={<Briefcase />} dense>
+              {!recommendations ? <Typography variant="body2" sx={muted}>We don’t have your shift matches right now. You can still browse available work.</Typography>
+                : recommendations.length === 0 ? <Typography variant="body2" sx={muted}>No shifts currently match your availability and travel preferences.</Typography>
+                  : <WorkRows shifts={recommendations.slice(0, 4)} open={openShift} recommendations />}
+              <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" useFlexGap sx={{ mt: 1.25 }}>
+                <Button variant="contained" onClick={browse} sx={{ minHeight: 44 }}>{browseLabel}</Button>
+                <Button onClick={updateAvailability} sx={{ minHeight: 44 }}>Update availability</Button>
+                <Button onClick={publishAvailability} sx={{ minHeight: 44 }}>Publish availability</Button>
+              </Stack>
+            </SectionCard>
+          </Stack>
+          <Stack spacing={2} sx={{ minWidth: 0 }}>
+            <SectionCard title="Work summary" icon={<Clock />} dense>
+              <Box component="dl" sx={{ m: 0, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 115px), 1fr))", gap: 1.5 }}>
+                <KnownCount label="Active shifts" value={data?.activeCount} />
+                <KnownCount label="Confirmed shifts" value={data?.confirmedCount} />
+                <KnownCount label="Matching shifts" value={data?.matchedCount} />
+              </Box>
+              {hasPeriodCounts && <Box component="dl" sx={{ m: 0, mt: 1.5, pt: 1.5, borderTop: "1px solid var(--ct-border-color)", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 105px), 1fr))", gap: 1.5 }}>
+                <KnownCount label="Today" value={data?.upcoming?.today} />
+                <KnownCount label="This week" value={data?.upcoming?.week} />
+                <KnownCount label="This month" value={data?.upcoming?.month} />
+              </Box>}
+            </SectionCard>
+            {openInvoices && <SectionCard title="Invoices" icon={<ReceiptText />} dense>
+              <Box component="dl" sx={{ m: 0, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 118px), 1fr))", gap: 1.5 }}>
+                <KnownCount label="Unpaid invoices" value={data?.invoices?.count} />
+                <Box>
+                  <Typography component="dt" variant="body2" sx={muted}>Unpaid total</Typography>
+                  <Typography component="dd" sx={{ m: 0, mt: 0.3, fontWeight: 600, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>{data?.invoices?.totalUnpaid || "Not available"}</Typography>
+                </Box>
+              </Box>
+              {data?.invoices?.totalBilled && <Typography variant="body2" sx={{ ...muted, mt: 1.5 }}>Total billed: {data.invoices.totalBilled}</Typography>}
+              <Box sx={{ mt: 0.75 }}><ViewAllLink onClick={openInvoices}>Open invoices</ViewAllLink></Box>
+            </SectionCard>}
+            <SectionCard title="Recent activity" dense>
+              {!data?.activity ? <Typography variant="body2" sx={muted}>Recent activity isn’t available right now.</Typography>
+                : data.activity.length === 0 ? <Typography variant="body2" sx={muted}>No recent activity yet.</Typography>
+                  : <ActivityList entries={data.activity.map(event => {
+                    const path = event.actionUrl || event.action_url;
+                    return { title: event.title, description: event.description, time: event.time, kind: event.kind, onOpen: path ? () => openActivity(path) : undefined };
+                  })} />}
+            </SectionCard>
+          </Stack>
+        </Box>
+      )}
+    </Box>
+  );
+}

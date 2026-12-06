@@ -1,5 +1,6 @@
 export const staffPersonas = [
   {
+    signupRole: 'OWNER',
     label: 'Pharmacy Owner', image: '/assets/personas/pharmacy-owner.webp', accent: '#06214A', group: 'owner',
     short: 'People, rosters and cover.', heading: 'See the gap. Keep the pharmacy moving.',
     detail: 'Bring staffing, rosters and shift cover into one view, whether you run one pharmacy or several.',
@@ -10,6 +11,7 @@ export const staffPersonas = [
     secondary: 'Find talent', secondaryPath: '/talent/public-board',
   },
   {
+    signupRole: null,
     label: 'Pharmacy Manager', image: '/assets/personas/retail-manager.webp', accent: '#0878B7', group: 'owner',
     short: 'The working day in view.', heading: 'Make each shift easier to coordinate.',
     detail: 'Keep the day-to-day picture of staffing, availability and team communication close to the roster.',
@@ -20,6 +22,7 @@ export const staffPersonas = [
     secondary: 'Find talent', secondaryPath: '/talent/public-board',
   },
   {
+    signupRole: 'PHARMACIST',
     label: 'Pharmacist', image: '/assets/personas/pharmacist-photo.jpg', accent: '#5222B8', group: 'pharmacist',
     short: 'Shifts and availability.', heading: 'Keep your next shift within reach.',
     detail: 'Find pharmacy work, show when you are available and keep confirmed work organised in one professional space.',
@@ -30,6 +33,7 @@ export const staffPersonas = [
     secondary: 'Find a shift', secondaryPath: '/shifts/public-board',
   },
   {
+    signupRole: 'PHARMACIST',
     label: 'Locum Pharmacist', image: '/assets/personas/locum-pharmacist-photo.jpg', accent: '#6845BF', group: 'pharmacist',
     short: 'Flexible work, less admin.', heading: 'Move from opportunity to invoice.',
     detail: 'Find flexible pharmacy work and keep availability, confirmed shifts and invoicing connected.',
@@ -40,6 +44,7 @@ export const staffPersonas = [
     secondary: 'Find a shift', secondaryPath: '/shifts/public-board',
   },
   {
+    signupRole: 'OTHER_STAFF',
     label: 'Pharmacy Assistant', image: '/assets/personas/pharmacy-assistant-photo.jpg', accent: '#BB129E', group: 'other-staff',
     short: 'Roster and team context.', heading: 'Know what your day looks like.',
     detail: 'See your roster, share availability and follow the pharmacy updates that matter to your team.',
@@ -50,6 +55,7 @@ export const staffPersonas = [
     secondary: 'Explore community', secondaryPath: '/hubs',
   },
   {
+    signupRole: 'OTHER_STAFF',
     label: 'Dispensary Technician', image: '/assets/personas/dispensary-technician-photo.jpg', accent: '#C019A8', group: 'other-staff',
     short: 'The team plan, clearly.', heading: 'Stay close to the team plan.',
     detail: 'Keep rostered work, availability and pharmacy communication together in a role-aware workspace.',
@@ -60,6 +66,7 @@ export const staffPersonas = [
     secondary: 'Explore community', secondaryPath: '/hubs',
   },
   {
+    signupRole: 'OTHER_STAFF',
     label: 'Intern Pharmacist', image: '/assets/personas/intern-photo.jpg', accent: '#008F9E', group: 'explorer',
     short: 'Work, learning and progress.', heading: 'Grow your experience with a clear next step.',
     detail: 'Explore opportunities while keeping your work, learning and developing professional profile connected.',
@@ -70,6 +77,7 @@ export const staffPersonas = [
     secondary: 'Open learning', secondaryPath: '/learning',
   },
   {
+    signupRole: 'OTHER_STAFF',
     label: 'Pharmacy Student', image: '/assets/personas/pharmacy-student-photo.jpg', accent: '#008F9E', group: 'explorer',
     short: 'Explore, learn, connect.', heading: 'Find a starting point in pharmacy.',
     detail: 'Explore public opportunities, learning and community while building a profile for the path ahead.',
@@ -80,6 +88,7 @@ export const staffPersonas = [
     secondary: 'Open learning', secondaryPath: '/learning',
   },
   {
+    signupRole: 'OTHER_STAFF',
     label: 'Junior Pharmacy Staff', image: '/assets/personas/junior-staff.png', accent: '#008F9E', group: 'explorer',
     short: 'Start with the essentials.', heading: 'Start the day knowing what comes next.',
     detail: 'Keep rostered work, availability and team updates easy to find as you build pharmacy experience.',

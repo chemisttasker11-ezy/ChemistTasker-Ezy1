@@ -8,6 +8,12 @@ import { fetchRosterWorkspace } from './api';
 import type { RosterWorkspaceResponse } from './types';
 import MemberWorkReview from './MemberWorkReview';
 
+const statusAppearance = {
+  DRAFT: { label: 'Draft', bgcolor: '#FFF2D8', color: '#7B4800' },
+  PUBLISHED: { label: 'Published', bgcolor: '#E9F7EF', color: '#075B43' },
+  ARCHIVED: { label: 'Archived', bgcolor: '#F4F6FA', color: '#445474' },
+} satisfies Record<RosterWorkspaceResponse['status'], { label: string; bgcolor: string; color: string }>;
+
 export default function RosterCoveragePanel({ pharmacyId, calendarDate, refreshKey = 0 }: { pharmacyId: number | null; calendarDate: Date; refreshKey?: number }) {
   const [data, setData] = useState<RosterWorkspaceResponse | null>(null);
   const [loading, setLoading] = useState(false);
@@ -49,6 +55,12 @@ export default function RosterCoveragePanel({ pharmacyId, calendarDate, refreshK
   const gaps = data?.summary.coverage_shortfalls ?? 0;
   const hasRules = Boolean(data?.coverage_view.length);
   const requiresAttention = errorCount > 0 || warningCount > 0 || gaps > 0;
+  const statusBadge = data && statusAppearance[data.status];
+  const guidance = error ? 'Unable to verify this week.'
+    : !data ? 'Checking the current roster…'
+    : requiresAttention ? (data.status === 'DRAFT' ? 'Review issues before publishing.' : 'Review the flagged coverage checks for this week.')
+    : hasRules ? 'No flagged issues under configured coverage rules.'
+    : 'No coverage rules have been configured.';
 
   return (
     <Paper component="section" aria-label="Weekly coverage and validation" variant="outlined" sx={{
@@ -64,16 +76,20 @@ export default function RosterCoveragePanel({ pharmacyId, calendarDate, refreshK
             {loading && <CircularProgress size={18} aria-label="Loading coverage checks" />}
           </Stack>
           <Typography sx={{ mt: 0.4, fontSize: 13.5, lineHeight: 1.5, color: '#445474' }}>
-            {error ? 'Unable to verify this week.' : !data ? 'Checking the current roster…' : requiresAttention ? 'Review issues before publishing.' : hasRules ? 'No flagged issues under configured coverage rules.' : 'No coverage rules have been configured.'}
+            {guidance}
           </Typography>
         </Box>
         <Stack direction="row" gap={1} alignItems="center" flexWrap="wrap">
-          {data && (
-            <Chip size="small" label={data.status === 'PUBLISHED' ? 'Published' : 'Draft'} sx={{ bgcolor: data.status === 'PUBLISHED' ? '#E9F7EF' : '#FFF2D8', color: data.status === 'PUBLISHED' ? '#075B43' : '#7B4800', fontWeight: 800 }} />
+          {statusBadge && (
+            <Chip size="small" label={statusBadge.label} sx={{ bgcolor: statusBadge.bgcolor, color: statusBadge.color, fontWeight: 800 }} />
           )}
-          <Button onClick={() => setExpanded((value) => !value)} disabled={!data} endIcon={expanded ? <ExpandLessRoundedIcon /> : <ExpandMoreRoundedIcon />}
+          <Button disableFocusRipple onClick={() => setExpanded((value) => !value)} disabled={!data} endIcon={expanded ? <ExpandLessRoundedIcon /> : <ExpandMoreRoundedIcon />}
             aria-expanded={expanded} aria-controls="roster-coverage-details"
-            sx={{ color: '#5222B8', textTransform: 'none', fontWeight: 800, minHeight: 44 }}>
+            sx={{
+              color: 'var(--ct-accent-strong)', textTransform: 'none', fontWeight: 800, minHeight: 44,
+              '&:hover, &.Mui-focusVisible': { bgcolor: 'var(--ct-tone-violet-bg)' },
+              '&.Mui-focusVisible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2 },
+            }}>
             {expanded ? 'Hide details' : 'View checks'}
           </Button>
         </Stack>
@@ -83,7 +99,7 @@ export default function RosterCoveragePanel({ pharmacyId, calendarDate, refreshK
           <Chip size="small" label={errorCount + ' validation errors'} sx={{ bgcolor: errorCount ? '#FCE8E9' : '#EFF7F2', color: errorCount ? '#9E2838' : '#075B43', fontWeight: 800 }} />
           <Chip size="small" label={warningCount + ' warnings'} sx={{ bgcolor: warningCount ? '#FFF3DF' : '#F4F6FA', color: warningCount ? '#7B4800' : '#445474', fontWeight: 800 }} />
           <Chip size="small" label={gaps + ' coverage shortfalls'} sx={{ bgcolor: gaps ? '#FFF3DF' : '#F4F6FA', color: gaps ? '#7B4800' : '#445474', fontWeight: 800 }} />
-          <Chip size="small" variant="outlined" label={'Draft r' + data.draft_revision + ' · published r' + data.published_revision} sx={{ color: '#445474', borderColor: '#DDE5F1' }} />
+          <Chip size="small" variant="outlined" label={'Draft r' + data.draft_revision + ' · published r' + data.published_revision} sx={{ color: 'var(--ct-text-secondary)', borderColor: 'var(--ct-border-color)' }} />
         </Stack>
       )}
       {error && (
@@ -106,13 +122,13 @@ export default function RosterCoveragePanel({ pharmacyId, calendarDate, refreshK
           {hasRules ? (
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0,1fr)', md: 'repeat(2,minmax(0,1fr))', xl: 'repeat(3,minmax(0,1fr))' }, gap: 1.25 }}>
               {data!.coverage_view.map((row) => (
-                <Box key={row.requirement_id + '-' + row.date} sx={{
-                  border: '1px solid ' + (row.is_covered ? '#CFE7DA' : '#F1D7A9'),
-                  borderRadius: '10px', p: 1.75, bgcolor: row.is_covered ? '#F6FBF8' : '#FFF9ED',
+                <Box key={row.requirement_id + '-' + row.date} data-ct-tokens="" sx={{
+                  border: '1px solid', borderColor: 'var(--ct-border-color)', borderRadius: '10px', p: 1.75,
+                  bgcolor: row.is_covered ? 'var(--ct-status-green-bg)' : 'var(--ct-status-amber-bg)',
                 }}>
-                  <Typography sx={{ fontSize: 12.5, fontWeight: 700, color: '#445474' }}>{dayjs(row.date).format('ddd D MMM')} · {row.start_time}–{row.end_time}</Typography>
-                  <Typography sx={{ mt: 0.5, color: '#06123A', fontSize: 15, fontWeight: 800 }}>{row.role.replaceAll('_', ' ')}</Typography>
-                  <Typography sx={{ mt: 0.4, color: '#344563', fontSize: 13.5 }}>
+                  <Typography sx={{ fontSize: 12.5, fontWeight: 700, color: 'var(--ct-text-secondary)' }}>{dayjs(row.date).format('ddd D MMM')} · {row.start_time}–{row.end_time}</Typography>
+                  <Typography sx={{ mt: 0.5, color: 'var(--ct-text-primary)', fontSize: 15, fontWeight: 800 }}>{row.role.replaceAll('_', ' ')}</Typography>
+                  <Typography sx={{ mt: 0.4, color: row.is_covered ? 'var(--ct-status-green-fg)' : 'var(--ct-status-amber-fg)', fontSize: 13.5 }}>
                     {row.scheduled_staff} scheduled / {row.minimum_staff} required
                     {row.shortfall > 0 ? ' · ' + row.shortfall + ' short' : ' · covered'}
                   </Typography>

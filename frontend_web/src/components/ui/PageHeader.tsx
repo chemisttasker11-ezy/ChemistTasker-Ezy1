@@ -23,29 +23,30 @@ export default function PageHeader({
         direction={{ xs: "column", sm: "row" }}
         alignItems={{ xs: "stretch", sm: "flex-start" }}
         justifyContent="space-between"
-        spacing={{ xs: 1.75, sm: 3 }}
+        gap={{ xs: 1.75, sm: 2.5 }}
+        flexWrap={{ xs: "nowrap", sm: "wrap" }}
       >
-        <Box sx={{ minWidth: 0 }}>
+        <Box sx={{ flex: { sm: "1 1 18rem" }, minWidth: 0 }}>
           <Typography
             component="h1"
             sx={{
               color: "var(--ct-text-primary)",
               fontFamily: "var(--ct-font-display)",
               fontWeight: 500,
-              fontSize: { xs: 26, md: 32 },
+              fontSize: { xs: 27, md: 33 },
               lineHeight: 1.15,
-              letterSpacing: "-0.025em",
+              letterSpacing: "-0.03em",
               overflowWrap: "anywhere",
             }}
           >
             {title}
           </Typography>
           {subtitle && (
-            <Typography sx={{ color: "var(--ct-text-secondary)", fontSize: 15, lineHeight: 1.55, mt: 0.75, maxWidth: 720 }}>{subtitle}</Typography>
+            <Typography sx={{ color: "var(--ct-text-secondary)", fontSize: 15, lineHeight: 1.55, mt: 1, maxWidth: "64ch", overflowWrap: "anywhere" }}>{subtitle}</Typography>
           )}
         </Box>
         {actions && (
-          <Stack direction="row" spacing={1.25} flexWrap="wrap" useFlexGap sx={{ flexShrink: 0, alignItems: "center" }}>
+          <Stack direction="row" spacing={1.25} flexWrap="wrap" useFlexGap sx={{ minWidth: 0, maxWidth: "100%", alignItems: "center" }}>
             {actions}
           </Stack>
         )}

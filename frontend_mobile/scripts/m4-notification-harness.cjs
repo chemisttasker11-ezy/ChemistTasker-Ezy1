@@ -168,7 +168,7 @@ function organizationPolicy() {
   });
 }
 
-function createInbox() {
+function createInbox({ entry } = {}) {
   const engine = createHookScheduler();
   const scope = { user: { id: 1001, role: 'PHARMACIST' }, pathname: '/pharmacist/notifications' };
   const events = [], routes = [], calls = [], pages = new Map(), marks = [], alerts = new Map();
@@ -239,7 +239,7 @@ function createInbox() {
   };
   const screen = load('features/notifications/NotificationsScreen.tsx', {
     react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-native': {
+    'react-native': { Platform: { OS: 'ios' },
       View: 'View', FlatList: 'FlatList', Pressable: 'Pressable',
       RefreshControl: 'RefreshControl', DeviceEventEmitter: {
         emit: (name, ...args) => events.push([name, ...args]),
@@ -253,7 +253,12 @@ function createInbox() {
     '@chemisttasker/shared-core': network,
     'expo-router': { useFocusEffect: engine.useFocusEffect,
       usePathname: () => scope.pathname,
-      useRouter: () => ({ push: value => routes.push(value) }) },
+      useRouter: () => ({
+        push: value => routes.push(value),
+        canGoBack: () => scope.hasNavigationHistory ?? true,
+        back: () => routes.push('BACK'),
+        replace: value => routes.push(value),
+      }) },
     '@/context/AuthContext': { useAuth: () => ({ user: scope.user, hasCapability: () => false }) },
     '@/context/AdminWorkspaceContext': { useAdminCan: () => () => false },
     '@/roles/shared/forms/UnsavedChangesRegistryProvider': { useUnsavedChangesRegistry: () => scope.registry || null },
@@ -269,7 +274,9 @@ function createInbox() {
     // have their own transport tests and must not race a queued page response.
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
   });
-  const component = screen.default;
+  const component = entry
+    ? load(entry, { '@/features/notifications/NotificationsScreen': screen }).default
+    : screen.default;
   const rows = nodes => {
     const list = nodes.find(node => node.type === 'FlatList');
     return list?.props.data || [];

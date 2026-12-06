@@ -67,7 +67,7 @@ export default function ActiveShiftsDialogs({ shifts, review, decisions, deleteC
                     onAssign={(userId, slotId) => handleAssignCandidate(userId, reviewOfferDialog.shiftId, slotId)}
                     onBuzz={(offerId) => void handleBuzzWorker(offerId)}
                     buzzLoadingOfferId={buzzLoadingOfferId}
-                    onPageChange={(_, value) => {
+                    onPageChange={(value) => {
                         if (reviewOfferDialog.candidate) {
                             // Re-load ratings for the new page
                             const userId = (reviewOfferDialog.offer?.user as any)?.id ?? reviewOfferDialog.candidate?.userId;

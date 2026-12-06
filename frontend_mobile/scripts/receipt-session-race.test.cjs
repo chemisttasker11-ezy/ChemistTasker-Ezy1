@@ -67,25 +67,35 @@ for (const switched of [false, true]) test(`finance PDF after deferred download,
   assert.equal(shares, switched ? 0 : 1);
 });
 
-for (const switched of [false, true]) test(`chat attachment after deferred download, session switched: ${switched}`, async () => {
-  let generation = 1, resolveDownload, shares = 0;
+for (const mode of ['verified', 'session-switched', 'unverified']) test(`chat attachment download: ${mode}`, async () => {
+  let generation = 1, resolveDownload, shares = 0, reads = 0, startedDownload;
+  const began = new Promise(resolve => { startedDownload = resolve; });
   const pending = new Promise(resolve => { resolveDownload = resolve; });
   const source = fs.readFileSync(path.join(__dirname, '../roles/shared/messages/[id].tsx'), 'utf8');
   const start = source.indexOf('        const openAttachment = async () => {');
   const end = source.indexOf('        return (', start);
   const code = ts.transpileModule(source.slice(start, end) + '\nopenAttachment;', { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
   const open = vm.runInNewContext(code, {
+    isRoomVerified: () => mode !== 'unverified',
     attachmentAvailable: true, user: { id: 1 }, item: { id: 3 }, parseRoomId: () => 4,
     roomGenerationRef: { current: 1 }, accountRef: { current: 1 }, getSessionGeneration: () => generation,
     Sharing: { isAvailableAsync: async () => true, shareAsync: async () => { shares++; } },
-    downloadChatAttachment: () => pending, nativeFileBytes: async () => new Uint8Array([1]),
+    downloadChatAttachment: () => { reads++; startedDownload(); return pending; }, nativeFileBytes: async () => new Uint8Array([1]),
     File: class { constructor() { this.uri = 'file://chat'; } create() {} write() {} delete() {} },
     Paths: { cache: 'cache' }, setSnackbar() {}, Date, Number, String,
   });
   const result = open();
-  await Promise.resolve();
-  if (switched) generation++;
+  if (mode === 'unverified') {
+    resolveDownload({ type: 'application/pdf' });
+    await result;
+    assert.equal(reads, 0);
+    assert.equal(shares, 0);
+    return;
+  }
+  await began;
+  if (mode === 'session-switched') generation++;
   resolveDownload({ type: 'application/pdf' });
   await result;
-  assert.equal(shares, switched ? 0 : 1);
+  assert.equal(reads, 1);
+  assert.equal(shares, mode === 'verified' ? 1 : 0);
 });

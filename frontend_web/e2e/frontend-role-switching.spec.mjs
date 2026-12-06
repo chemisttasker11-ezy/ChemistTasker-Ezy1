@@ -2,8 +2,8 @@ import { test, expect } from '@playwright/test';
 import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
 
 for (const personal of [
-  { mode: 'platform', site: null, label: 'Review shifts, availability and pharmacy opportunities' },
-  { mode: 'internal', site: '101', label: 'Working inside Smoke Pharmacy' },
+  { mode: 'platform', site: null, context: 'Public platform', browse: 'Browse public shifts' },
+  { mode: 'internal', site: '101', context: 'Smoke Pharmacy', browse: 'Browse community shifts' },
 ]) {
   test(`a pharmacist returns from delegated management to their own ${personal.mode} workspace through the profile menu`, async ({ page, baseURL }) => {
     await page.setViewportSize({ width: 390, height: 960 });
@@ -50,9 +50,18 @@ for (const personal of [
       await expect(menu.getByText('Switch role', { exact: true })).toBeVisible();
     };
 
+    const expectPersonalWorkspace = async () => {
+      await expect.poll(pathname).toBe(pharmacist);
+      await expect.poll(activePersona).toBe('ROLE:PHARMACIST');
+      const overview = page.locator('[data-worker-overview]');
+      await expect(overview.getByRole('heading', { name: 'My work', exact: true, level: 1 })).toBeVisible();
+      await expect(overview.getByText(personal.context, { exact: true })).toBeVisible();
+      await expect(overview.getByRole('button', { name: personal.browse, exact: true })).toBeVisible();
+    };
+
     await page.goto(pharmacist + '?workspace=' + personal.mode + (personal.site ? '&pharmacy_id=' + personal.site : ''));
-    await expect.poll(activePersona).toBe('ROLE:PHARMACIST');
-    await expect(page.getByText(personal.label, { exact: true })).toBeVisible();
+    await expectPersonalWorkspace();
+    await expect.poll(() => personalDashboardReads).toContainEqual({ workspace: personal.mode, site: personal.site });
     expect(personalDashboardReads.some(read => read.site === '144')).toBe(false);
     await openMenu();
     await expect(original).toHaveClass(/Mui-selected/);
@@ -69,11 +78,10 @@ for (const personal of [
     const returningReadIndex = personalDashboardReads.length;
     await original.click();
 
-    await expect.poll(pathname).toBe(pharmacist);
+    await expectPersonalWorkspace();
     await expect.poll(() => scope('pharmacy_id')).not.toBe('144');
-    await expect.poll(activePersona).toBe('ROLE:PHARMACIST');
-    await expect(page.getByText(/Working inside Pharmacy #144/)).toHaveCount(0);
-    await expect(page.getByText(personal.label, { exact: true })).toBeVisible();
+    await expect(page.locator('[data-worker-overview]')).not.toContainText('Second Fictional Pharmacy');
+    await expect(page.locator('[data-worker-overview]')).not.toContainText('Pharmacy #144');
     await expect.poll(() => personalDashboardReads.slice(returningReadIndex)).toContainEqual({
       workspace: personal.mode, site: personal.site,
     });

@@ -13,10 +13,19 @@ import {
 } from '@mui/material';
 import { useAuth } from '../contexts/AuthContext';
 import dayjs from 'dayjs';
-import { getViewSharedShift, resolveSharedShiftDestination, sharedShiftDestinationPath, sharedShiftManagementContext, Shift } from '@chemisttasker/shared-core';
+import { getViewSharedShift, resolveSharedShiftDestination, sharedShiftDestinationPath, sharedShiftManagementContext, sharedShiftReadRecovery, Shift } from '@chemisttasker/shared-core';
 import AuthLayout from '../layouts/AuthLayout';
 import { setCanonical, setJsonLd, setPageMeta, setSocialMeta, setRobotsMeta } from '../utils/seo';
 import ShiftsBoard from './dashboard/sidebar/ShiftsBoard';
+
+type LinkLoadError = ReturnType<typeof sharedShiftReadRecovery>;
+
+const errorCopy: Record<LinkLoadError, { title: string; message: string }> = {
+  'sign-in': { title: 'Sign in to check access', message: 'We’ll check whether your account can open this shift.' },
+  unavailable: { title: 'This shared shift is unavailable', message: 'This link may have expired, or the shift may not be available to you.' },
+  temporary: { title: 'We couldn’t load this shared shift', message: 'Try again in a moment, or explore other shifts.' },
+};
+const recoveryActionSx = { mt: 2, minHeight: 44 } as const;
 
 const formatClockTime = (value?: string | null) => {
   if (!value) return '';
@@ -37,9 +46,8 @@ const SharedShiftLandingPage: React.FC = () => {
 
   const [shift, setShift] = useState<Shift | null>(null);
   const [loading, setLoading] = useState(true); // This is for the local API call loading state
-  const [error, setError] = useState('');
+  const [error, setError] = useState<LinkLoadError | null>(null);
   const [loginDialogOpen, setLoginDialogOpen] = useState(false);
-  const [requiresLogin, setRequiresLogin] = useState(false);
   const [loadedScope, setLoadedScope] = useState('');
   const requestGeneration = useRef(0);
 
@@ -238,11 +246,13 @@ const SharedShiftLandingPage: React.FC = () => {
   const loadSharedShift = useCallback(async () => {
     const generation = ++requestGeneration.current;
     setShift(null);
-    setError('');
-    setRequiresLogin(false);
+    setError(null);
     setLoading(true);
     try {
-      if (!token) throw new Error('No shift specified. A link must contain a share token.');
+      if (!token) {
+        setError('unavailable');
+        return;
+      }
       const response: any = await getViewSharedShift({ token });
       if (generation !== requestGeneration.current) return;
       const mappedShift = mapSharedShift(response?.data ?? response);
@@ -253,11 +263,9 @@ const SharedShiftLandingPage: React.FC = () => {
           targetPharmacyId: management?.pharmacyId, canManageShift: Boolean(management), managementPersona: management?.persona });
         if (destination) navigate(sharedShiftDestinationPath(destination, 'web'), { replace: true });
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (generation !== requestGeneration.current) return;
-      const detail = err?.payload ?? err?.response?.data;
-      setRequiresLogin(detail?.code === 'shared_shift_login_required');
-      setError(detail?.detail || err?.message || 'Could not load this shift.');
+      setError(sharedShiftReadRecovery(err, { hasToken: true, signedIn: Boolean(user) }));
     } finally {
       if (generation === requestGeneration.current) {
         setLoading(false);
@@ -294,14 +302,17 @@ const SharedShiftLandingPage: React.FC = () => {
     if (error) {
       return (
         <Card sx={{ borderRadius: 3, boxShadow: 6 }}>
-          <CardContent sx={{ textAlign: 'center' }}>
-            <Typography variant="h5" color="error" gutterBottom>
-              {error}
+          <CardContent role="alert" sx={{ textAlign: 'center' }}>
+            <Typography component="h2" variant="h5" color="error" gutterBottom>
+              {errorCopy[error].title}
             </Typography>
-            {requiresLogin && !user && <Button sx={{ mt: 2, mr: 1 }} variant="contained" component={RouterLink} to={loginTo}>Sign in to view</Button>}
-            {token && <Button sx={{ mt: 2, mr: 1 }} variant="outlined" onClick={loadSharedShift}>Try again</Button>}
-            <Button sx={{ mt: 2 }} variant="contained" component={RouterLink} to="/shifts/public-board">
-              Explore Other Shifts
+            <Typography variant="body2" color="text.secondary">
+              {token ? errorCopy[error].message : 'This link is incomplete. Ask the sender for a new link, or explore other shifts.'}
+            </Typography>
+            {error === 'sign-in' && <Button sx={{ ...recoveryActionSx, mx: 0.5 }} variant="contained" component={RouterLink} to={loginTo}>Sign in</Button>}
+            {error === 'temporary' && <Button sx={{ ...recoveryActionSx, mx: 0.5 }} variant="contained" onClick={loadSharedShift}>Try again</Button>}
+            <Button sx={{ ...recoveryActionSx, mx: 0.5 }} variant={error === 'unavailable' ? 'contained' : 'outlined'} component={RouterLink} to="/shifts/public-board">
+              Explore other shifts
             </Button>
           </CardContent>
         </Card>

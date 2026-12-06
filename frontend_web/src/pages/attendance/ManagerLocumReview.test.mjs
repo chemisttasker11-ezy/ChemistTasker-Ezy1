@@ -29,7 +29,7 @@ function text(node) {
   return [node.props?.label, text(node.props?.children)].filter(value => value != null).join(' ');
 }
 
-async function review(rows = [locum], multi = false, actions = {}) {
+async function review(rows = [locum], multi = false, actions = {}, resolvedTimezone = undefined) {
   const state = [], deps = [], memo = [], calls = [], fallbacks = [];
   let cursor = 0, dirty = true, effects = [], tree, sessionGeneration = 0, reloads = 0;
   const watchers = new Set();
@@ -58,13 +58,14 @@ async function review(rows = [locum], multi = false, actions = {}) {
   const names = new Proxy({}, { get: (_, name) => String(name) });
   const imports = {
     react: hooks, 'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
+    'react-router-dom': { Link: 'Link' },
     '@mui/material': names, 'lucide-react': names,
     '@chemisttasker/shared-core': {
       attendance: {
         async getManagerPending(id) { calls.push(['load', id]); return typeof rows === 'function' ? rows(id) : structuredClone(rows); },
         ...actions,
       },
-      fetchPharmaciesService: async () => [{ id: 9, name: 'Cover Pharmacy' }, ...(multi ? [{ id: 10, name: 'Second Pharmacy' }] : [])],
+      fetchPharmaciesService: async () => [{ id: 9, name: 'Cover Pharmacy', resolvedTimezone }, ...(multi ? [{ id: 10, name: 'Second Pharmacy' }] : [])],
       formatAttendanceMinutes: minutes => `${Math.floor(minutes / 60)}h ${minutes % 60}m`,
     },
     '../../../landing_next/shared/browser-session': {
@@ -90,6 +91,8 @@ async function review(rows = [locum], multi = false, actions = {}) {
   }
   const { humanizeEnum } = load('../../utils/labels.ts');
   imports['../../utils/labels'] = { humanizeEnum(value) { fallbacks.push(value); return humanizeEnum(value); } };
+  imports['@chemisttasker/shared-core'].formatPharmacyShiftInstant =
+    load('../../../../shared-core/src/domains/shifts/postingWindow.ts').formatPharmacyShiftInstant;
   imports['./correctionTimestamp'] = load('./correctionTimestamp.ts');
   const { default: Component } = load('./ManagerAttendanceReviewPage.tsx');
   async function flush() {
@@ -160,6 +163,59 @@ test('an open locum session cannot be approved; chronology and rejection remain 
   assert.equal(nodes(ui.tree, 'Dialog').length, 0);
   assert.deepEqual(writes, []);
   await ui.open('Reject');
+});
+
+test('authoritative pharmacy time retains overnight local dates; invalid history is not an open clock', async () => {
+  const overnight = { ...locum, started_at: '2026-12-03T11:00:00Z', ended_at: '2026-12-03T18:00:00Z' };
+  const ui = await review([overnight], false, {}, 'Australia/Sydney');
+  assert.match(text(ui.tree), /Pharmacy local time/);
+  assert.match(text(ui.tree), /3 Dec 2026.*10:00 pm AEDT.*4 Dec 2026.*5:00 am AEDT/i);
+  assert.match(text(ui.tree), /Ready to review/);
+  assert.doesNotMatch(text(ui.tree), /Australia\/Sydney/);
+  const unavailable = await review([{ ...overnight, ended_at: '2026-12-03T10:00:00Z' }], false, {}, null);
+  assert.match(text(unavailable.tree), /Pharmacy time zone unavailable.*shown in UTC/);
+  assert.match(text(unavailable.tree), /Time unavailable/);
+  assert.doesNotMatch(text(unavailable.tree), /In progress|Ready to review/);
+  const legacy = await review([{ ...overnight, ended_at: 'invalid' }]);
+  assert.match(text(legacy.tree), /Clock-out time unavailable.*Time unavailable/);
+  assert.doesNotMatch(text(legacy.tree), /In progress|Needs clock-out/);
+});
+
+test('an uncertain write offers only readback and invalidates its held confirmation', async () => {
+  const writes = [];
+  const ui = await review([locum], false, { approve: async (...args) => {
+    writes.push(args); throw new Error('Synthetic internal transport');
+  } });
+  await ui.open('Approve');
+  const submit = nodes(ui.tree, 'Button').find(n => text(n).trim() === 'Approve hours').props.onClick;
+  await submit(); await ui.flush();
+  assert.match(text(ui.tree), /Refresh this pharmacy.s list/);
+  assert.doesNotMatch(text(ui.tree), /Synthetic internal transport|Approve hours/);
+  await submit(); await ui.flush();
+  assert.equal(writes.length, 1);
+  const refresh = nodes(ui.tree, 'Button').find(n => text(n).trim() === 'Refresh review list');
+  refresh.props.onClick(); await ui.flush();
+  assert.deepEqual(ui.calls, [['load', 9], ['load', 9]]);
+  await submit(); await ui.flush();
+  assert.equal(writes.length, 1);
+});
+
+test('a lost pharmacy grant removes retained worker details and rejects held decisions', async () => {
+  let granted = true;
+  const writes = [];
+  const ui = await review(() => {
+    if (!granted) throw { status: 403, message: 'Synthetic internal permission details' };
+    return [locum];
+  }, false, { reject: async (...args) => writes.push(args) });
+  await ui.open('Reject');
+  const oldReject = nodes(ui.tree, 'Button').find(n => text(n).trim() === 'Reject hours');
+  granted = false;
+  nodes(ui.tree, 'Button').find(n => text(n).trim() === 'Refresh').props.onClick();
+  await ui.flush();
+  await oldReject.props.onClick(); await ui.flush();
+  assert.deepEqual(writes, []);
+  assert.doesNotMatch(text(ui.tree), /Verified Locum|Synthetic internal permission details|Reject hours/);
+  assert.ok(nodes(ui.tree, 'DashboardContentState').some(n => n.props.title === 'Attendance access is unavailable'));
 });
 
 test('a held confirmation cannot approve a session refreshed as still open', async () => {

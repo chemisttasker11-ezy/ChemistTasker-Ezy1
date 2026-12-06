@@ -41,6 +41,7 @@ import { FilterConfig, RatePreference, ShiftsBoardProps, SlotFilterMode, SortKey
 import FiltersSidebar from './components/FiltersSidebar';
 import CounterOfferDialog from './components/CounterOfferDialog';
 import ShiftList from './components/ShiftList';
+import PublicBoardResultState from './components/PublicBoardResultState';
 import ReviewCounterOfferDialog from './components/ReviewCounterOfferDialog';
 import { useCounterOffers } from './hooks/useCounterOffers';
 import { useFilterSort } from './hooks/useFilterSort';
@@ -52,6 +53,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
   shifts,
   publicPresentation = false,
   loading,
+  publicResultsError,
   onApplyAll,
   onApplySlot,
   onApplySlots,
@@ -92,6 +94,21 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
   disableSlotActions,
   disableActionGuards,
 }) => {
+  const publicSearchRef = useRef<HTMLInputElement>(null);
+  const publicHeadingRef = useRef<HTMLHeadingElement>(null);
+  const lastPublicFocus = useRef<HTMLElement | null>(null);
+  const hasInvalidPublicScope = publicPresentation && publicResultsError === 'invalid-organization';
+
+  useEffect(() => {
+    if (!hasInvalidPublicScope) return;
+    // When a request proves the scope invalid, the unavailable filter controls
+    // disappear. Only restore focus if it was on a control that disappeared.
+    const previous = lastPublicFocus.current;
+    if (previous && !previous.isConnected && document.activeElement === document.body) {
+      publicHeadingRef.current?.focus();
+    }
+  }, [hasInvalidPublicScope]);
+
   const slotFilterMode: SlotFilterMode = slotFilterModeProp ?? 'all';
   const auth = useAuth();
   const currentUserId = (auth as any)?.user?.id ?? null;
@@ -566,8 +583,22 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
     />
   );
 
+  const isPublicResultsError = publicPresentation && Boolean(publicResultsError);
+  const showPublicResultState = publicPresentation && (loading || isPublicResultsError || displayShifts.length === 0);
+  const publicResultCount = totalCount ?? displayShifts.length;
+
   return (
-    <Box sx={{ px: publicPresentation ? 0 : { xs: 0, lg: 2 }, py: publicPresentation ? 0 : 2, maxWidth: publicPresentation ? 1240 : undefined, mx: publicPresentation ? "auto" : undefined, width: "100%", minWidth: 0, boxSizing: "border-box" }}>
+    <Box
+      onFocusCapture={publicPresentation ? (event) => {
+        lastPublicFocus.current = event.target;
+      } : undefined}
+      onBlurCapture={publicPresentation ? (event) => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+          lastPublicFocus.current = null;
+        }
+      } : undefined}
+      sx={{ px: publicPresentation ? 0 : { xs: 0, lg: 2 }, py: publicPresentation ? 0 : 2, maxWidth: publicPresentation ? 1240 : undefined, mx: publicPresentation ? "auto" : undefined, width: "100%", minWidth: 0, boxSizing: "border-box" }}
+    >
       <GlobalStyles styles={{ '.pac-container': { zIndex: 1400 } }} />
       <CounterOfferDialog
         open={counterOfferOpen}
@@ -638,30 +669,33 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
       {publicPresentation && !hideFiltersAndSort && (
         <Stack direction={{ xs: 'column', lg: 'row' }} justifyContent='space-between' alignItems={{ lg: 'flex-end' }} spacing={2} sx={{ mb: 2.5, width: '100%', minWidth: 0 }}>
           <Box sx={{ minWidth: 0, flex: '1 1 auto' }}>
-            <Typography component='h2' sx={{ fontFamily: 'Outfit, sans-serif', fontWeight: 700, fontSize: { xs: 25, md: 29 }, color: '#06123A', lineHeight: 1.2, overflowWrap: 'break-word' }}>Find your next pharmacy shift</Typography>
+            <Typography component='h2' ref={publicHeadingRef} tabIndex={-1} sx={{ scrollMarginTop: 96, '&:focus-visible': { outline: '2px solid var(--public-purple)', outlineOffset: 4 }, fontFamily: 'Outfit, sans-serif', fontWeight: 700, fontSize: { xs: 25, md: 29 }, color: '#06123A', lineHeight: 1.2, overflowWrap: 'break-word' }}>Browse shifts</Typography>
             <Typography aria-live='polite' sx={{ mt: 0.45, fontSize: 14, color: '#445474' }}>
-              {loading ? 'Finding current opportunities…' : `${typeof totalCount === 'number' ? totalCount : displayShifts.length} ${typeof totalCount === 'number' ? totalCount === 1 ? 'opportunity' : 'opportunities' : displayShifts.length === 1 ? 'opportunity' : 'opportunities'} available`}
+              {!showPublicResultState && publicResultCount > 0
+                ? `${publicResultCount} ${publicResultCount === 1 ? 'listing' : 'listings'}`
+                : null}
             </Typography>
           </Box>
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ width: { xs: '100%', lg: 'auto' }, minWidth: 0, flexShrink: 0 }}>
+          {!hasInvalidPublicScope && <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ width: { xs: '100%', lg: 'auto' }, minWidth: 0, flexShrink: 0 }}>
             <TextField
               size='small'
               label='Search shifts'
+              inputRef={publicSearchRef}
               placeholder='Role, pharmacy or suburb'
               value={filterConfig.search}
               onChange={(event) => updateFilterConfig((prev) => ({ ...prev, search: event.target.value }))}
-              sx={{ width: { xs: '100%', sm: 315 }, maxWidth: '100%', '& .MuiOutlinedInput-root': { minHeight: 48, bgcolor: '#FFFFFF' } }}
+              sx={{ width: { xs: '100%', sm: 315 }, maxWidth: '100%', '& .MuiOutlinedInput-root': { minHeight: 48, bgcolor: '#FFFFFF' }, '& input::placeholder': { color: 'var(--public-muted)', opacity: 1 } }}
               InputProps={{ startAdornment: <InputAdornment position='start'><SearchIcon sx={{ color: '#52617C' }} /></InputAdornment> }}
             />
             <Button variant='outlined' startIcon={<TuneIcon />} onClick={() => setIsSidebarOpen(true)} sx={{ display: isMobile ? 'inline-flex' : 'none', minHeight: 48, fontWeight: 800, textTransform: 'none', color: '#5222B8', borderColor: '#C8B8E5', flexShrink: 0 }}>
               Filters{activeFilterCount > 0 ? ' (' + activeFilterCount + ')' : ''}
             </Button>
-          </Stack>
+          </Stack>}
         </Stack>
       )}
 
       <Box sx={{ display: 'flex', gap: publicPresentation ? 2.5 : 3, width: '100%', minWidth: 0, alignItems: 'flex-start' }}>
-        {!isMobile && !hideFiltersAndSort && (
+        {!isMobile && !hideFiltersAndSort && !hasInvalidPublicScope && (
           <Paper
             component="aside"
             aria-label="Shift filters"
@@ -685,7 +719,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
         )}
 
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          {!hideFiltersAndSort && activeFilterCount > 0 && (
+          {!hideFiltersAndSort && activeFilterCount > 0 && !showPublicResultState && (
             <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ mb: 2 }}>
               {filterConfig.next24Hours && (
                 <Chip label="Starts within 24 hours" onDelete={() => toggleBooleanFilter('next24Hours')} size="small" />
@@ -764,7 +798,20 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
             </Stack>
           )}
 
-          <ShiftList
+          {showPublicResultState ? (
+            <PublicBoardResultState
+              kind={publicResultsError ?? (activeFilterCount > 0 ? 'filtered' : 'empty')}
+              loading={Boolean(loading)}
+              onReload={() => {
+                publicHeadingRef.current?.focus();
+                void refreshShifts();
+              }}
+              onClearFilters={() => {
+                clearAllFilters();
+                publicSearchRef.current?.focus();
+              }}
+            />
+          ) : <ShiftList
             publicPresentation={publicPresentation}
             loading={loading}
             processedShifts={displayShifts}
@@ -805,14 +852,14 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
             applyLabel={applyLabel}
             disableSlotActions={disableSlotActions}
             disableActionGuards={disableActionGuards}
-          />
-          {publicPresentation && useServerFiltering && slotFilterMode === 'all' && typeof totalCount === 'number' && pageSize && onPageChange && totalCount > pageSize && (
+          />}
+          {publicPresentation && !isPublicResultsError && !loading && useServerFiltering && slotFilterMode === 'all' && typeof totalCount === 'number' && pageSize && onPageChange && totalCount > pageSize && (
             <Stack alignItems='center' sx={{ mt: 2.5, mb: 1 }}><Pagination count={Math.ceil(totalCount / pageSize)} page={page ?? 1} onChange={(_: React.ChangeEvent<unknown>, value: number) => onPageChange(value)} aria-label='Shift result pages' /></Stack>
           )}
         </Box>
       </Box>
 
-      {!hideFiltersAndSort && (
+      {!hideFiltersAndSort && !hasInvalidPublicScope && (
         <Drawer
           anchor={publicPresentation ? 'right' : 'left'}
           open={isSidebarOpen}
