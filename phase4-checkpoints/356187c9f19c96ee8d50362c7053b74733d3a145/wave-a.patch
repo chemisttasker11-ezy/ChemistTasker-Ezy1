@@ -1,0 +1,181 @@
+diff --git a/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs b/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs
+index 31b3eca6bf5a87c0cc344425447f4a3b997422cd..2277b178df8518fae72e06aa619ec983925dfd7f 100644
+--- a/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs
++++ b/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs
+@@ -11,6 +11,13 @@ const qrCode = {
+   pharmacy_timezone: 'Australia/Brisbane',
+ };
+ 
++async function scanToPin(page, identifier) {
++  const goToPin = page.getByRole('button', { name: 'Go to staff PIN', exact: true });
++  await goToPin.press('Enter');
++  await expect(identifier).toBeFocused();
++  await expect(identifier).toBeInViewport({ ratio: 1 });
++}
++
+ test('kiosk browser QR failure offers retry and an offline kiosk hides its previous code', async ({ page }, testInfo) => {
+   await page.setViewportSize({ width: 390, height: 960 });
+   await page.addInitScript((name) => {
+@@ -47,7 +54,7 @@ test('kiosk browser QR failure offers retry and an offline kiosk hides its previ
+   await expect(code).toHaveCount(0);
+   await expect(page.getByText('Code refreshes in')).toHaveCount(0);
+   const identifier = page.getByRole('textbox', { name: 'Staff email or ID' });
+-  await expect(identifier).toBeInViewport({ ratio: 1 });
++  await scanToPin(page, identifier);
+   const help = page.locator('summary', { hasText: 'Help for locums and new staff' });
+   await expect(help).toBeVisible();
+   await expect(page.getByText('A booking alone gives no kiosk PIN.', { exact: false })).not.toBeVisible();
+diff --git a/frontend_web/e2e/frontend-kiosk-transient-qr.spec.mjs b/frontend_web/e2e/frontend-kiosk-transient-qr.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..6f960a0c2959dcab5fcc871a0131db2fd1121f17
+--- /dev/null
++++ b/frontend_web/e2e/frontend-kiosk-transient-qr.spec.mjs
+@@ -0,0 +1,105 @@
++import { test, expect } from '@playwright/test';
++
++const path = process.env.PLAYWRIGHT_KIOSK_ENTRY || '/kiosk';
++const pharmacy = 'Banksia Commons Community Pharmacy';
++
++for (const { width, height, text } of [
++  { width: 320, height: 900, text: '150%' },
++  { width: 1280, height: 900, text: '100%' },
++]) {
++  test(`paired kiosk gives staff and locums distinct ways forward when its online QR is unavailable at ${width}px`, async ({ page, baseURL }, info) => {
++    await page.setViewportSize({ width, height });
++    await page.clock.setFixedTime('2026-12-04T06:00:00Z');
++    const unexpectedNetwork = [];
++    const origin = new URL(baseURL).origin;
++    await page.route('**/*', route => {
++      const url = new URL(route.request().url());
++      if (url.origin === origin && route.request().method() === 'GET' && !url.pathname.startsWith('/api/')) return route.continue();
++      unexpectedNetwork.push(url.pathname);
++      return route.abort();
++    });
++    await page.routeWebSocket('**/*', ws => ws.close());
++    await page.addInitScript(({ pharmacy, text }) => {
++      document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = text; });
++      window.terminalCalls = [];
++      window.qrReady = true;
++      window.__TAURI_INTERNALS__ = { invoke: async command => {
++        window.terminalCalls.push(command);
++        if (command === 'kiosk_status') return {
++          paired: true, installation_id: 'synthetic-paired-terminal', pharmacy_name: pharmacy,
++          pharmacy_id: 101, pharmacy_timezone: 'Australia/Brisbane',
++        };
++        if (command === 'fetch_online_qr') {
++          if (!window.qrReady) throw 'Synthetic temporary QR interruption';
++          return {
++            qr_token: 'synthetic-staff-recovery-qr', expires_at: new Date(Date.now() + 45000).toISOString(),
++            refresh_interval_seconds: 45, pharmacy_id: 101, pharmacy_name: pharmacy,
++          };
++        }
++        if (command === 'pending_count') return 0;
++        throw new Error('Unexpected synthetic bridge call: ' + command);
++      } };
++    }, { pharmacy, text });
++
++    const scan = page.getByRole('region', { name: 'Scan in the ChemistTasker app' });
++    const qr = scan.locator('svg title').filter({ hasText: 'Attendance QR code' });
++    const retry = scan.getByRole('button', { name: 'Retry QR code' });
++    const jump = scan.getByRole('button', { name: 'Go to staff PIN' });
++    const help = scan.locator('summary');
++    const staff = page.getByRole('textbox', { name: 'Staff email or ID' });
++    const captures = process.env.CT_KIOSK_QR_CAPTURE;
++    const screenshot = async name => {
++      if (captures) {
++        await page.evaluate(() => document.fonts.ready);
++        await page.screenshot({ path: info.outputPath(name + '.png'), fullPage: true, animations: 'disabled' });
++      }
++    };
++
++    await page.goto(path);
++    await expect(page.getByRole('heading', { name: pharmacy })).toBeVisible();
++    await expect(qr).toHaveCount(1);
++    await expect(jump).toHaveCount(0);
++    await expect(retry).toHaveCount(0);
++    await screenshot('online-ready');
++
++    // New page start with the same paired terminal and a temporary QR-only fault.
++    // No staff credentials, simulated attendance or pairing requests are sent.
++    await page.addInitScript(() => {
++      document.addEventListener('DOMContentLoaded', () => { window.qrReady = false; });
++    });
++    await page.reload();
++    await expect(scan.getByRole('heading', { name: 'Code unavailable' })).toBeVisible();
++    await expect(qr).toHaveCount(0);
++    await expect(retry).toBeEnabled();
++    await help.click();
++    await screenshot('online-no-code');
++    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
++
++    await expect(jump).toBeVisible();
++    await expect(scan.getByText('If you don’t have a staff membership here, try the QR code when it returns or tell your manager.', { exact: false })).toBeVisible();
++    await expect(scan.getByText('try the QR code when it returns or tell your manager.', { exact: false }).last()).toContainText('Your manager must approve your work before you’re paid.');
++    await expect(scan.getByText('Synthetic temporary QR interruption', { exact: false })).toHaveCount(0);
++    if (process.env.CT_KIOSK_AXE_JS) {
++      await page.addScriptTag({ path: process.env.CT_KIOSK_AXE_JS });
++      const violations = await scan.evaluate(async node => (await window.axe.run(node, {
++        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
++      })).violations.map(({ id, nodes }) => ({ id, targets: nodes.map(n => n.target) })));
++      await info.attach('one-scan-region-axe', { body: JSON.stringify(violations), contentType: 'application/json' });
++      expect(violations).toEqual([]);
++    }
++    await jump.focus();
++    await page.keyboard.press('Enter');
++    await expect(staff).toBeFocused();
++    expect(await page.evaluate(() => window.terminalCalls)).toEqual(['kiosk_status', 'fetch_online_qr']);
++    await page.evaluate(() => { window.qrReady = true; });
++    await retry.press('Enter');
++    await expect(qr).toHaveCount(1);
++    await expect(jump).toHaveCount(0);
++    await expect(scan.getByText('If you don’t have a staff membership here, scan the QR code in the mobile app.', { exact: false })).toBeVisible();
++    const invokes = await page.evaluate(() => window.terminalCalls);
++    // Successful QR reads refresh the desktop pharmacy clock through a status read.
++    expect(invokes).toEqual(['kiosk_status', 'fetch_online_qr', 'fetch_online_qr', 'kiosk_status']);
++    expect(unexpectedNetwork).toEqual([]);
++    await info.attach('synthetic-scope', { body: JSON.stringify({ invokes, unexpectedNetwork, width, text }), contentType: 'application/json' });
++  });
++}
+diff --git a/frontend_web/src/pages/attendance/KioskPage.tsx b/frontend_web/src/pages/attendance/KioskPage.tsx
+index b71be92987d4301523c7a28e573f8d7c6792d5cd..9d62e186eed495ebaedb75494368195633458af1 100644
+--- a/frontend_web/src/pages/attendance/KioskPage.tsx
++++ b/frontend_web/src/pages/attendance/KioskPage.tsx
+@@ -1265,6 +1265,7 @@ export default function KioskPage() {
+   const showStaffPin = !qrRevoked && !browserCannotRecord;
+   const managerNeeded = qrRevoked || browserCannotRecord;
+   const desktopOffline = desktopRuntime && !online && !qrRevoked;
++  const canJumpToStaffPin = showStaffPin && setupStep === "IDLE" && (desktopOffline || !!qrError);
+   const scanMessage = qrRevoked ? "Kiosk needs a manager"
+     : !online ? "This kiosk is offline"
+     : qrLoading || !qrError ? "Preparing your code"
+@@ -1458,7 +1459,7 @@ export default function KioskPage() {
+                               : "The code will appear here."}
+                     </Typography>
+                   </Box>
+-                  {desktopOffline && setupStep === "IDLE" && (
++                  {canJumpToStaffPin && (
+                     <Button variant="outlined" onClick={() => staffIdentifierInput.current?.focus()} sx={counterAction}>
+                       Go to staff PIN
+                     </Button>
+@@ -1496,7 +1497,9 @@ export default function KioskPage() {
+                     <Typography variant="body2">
+                       <strong>Booked locums:</strong> A booking alone gives no kiosk PIN. {desktopOffline
+                         ? "If you don’t have a staff membership here, tell your manager while the code is unavailable."
+-                        : "If you don’t have a staff membership here, scan the QR code in the mobile app."}
++                        : readyQrToken
++                          ? "If you don’t have a staff membership here, scan the QR code in the mobile app."
++                          : "If you don’t have a staff membership here, try the QR code when it returns or tell your manager."}
+                     </Typography>
+                     <Typography variant="body2">
+                       <strong>New staff:</strong> Accept your staff invitation in the app before setting up a PIN.
+@@ -1504,7 +1507,9 @@ export default function KioskPage() {
+                     <Typography variant="body2">
+                       <strong>Unbooked cover:</strong> If you’re a verified pharmacist with no booking here, {desktopOffline
+                         ? "wait until this pharmacy’s QR code returns, or tell your manager."
+-                        : "scan this pharmacy’s QR code in the ChemistTasker app."} Your manager must approve your work before you’re paid.
++                        : readyQrToken
++                          ? "scan this pharmacy’s QR code in the ChemistTasker app."
++                          : "try the QR code when it returns or tell your manager."} Your manager must approve your work before you’re paid.
+                     </Typography>
+                     {desktopRuntime && (
+                       <Typography variant="body2">

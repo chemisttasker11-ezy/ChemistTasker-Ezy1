@@ -96,3 +96,6 @@ One verified exact Vite route. Its manager scope, dates and next steps survive c
 
 ## Web invoice detail recovery
 Two exact actor routes verified. The unavailable, temporary outage, and sign-in paths stay distinct while keeping invoice actions and paid presentation unchanged.
+
+## Kiosk QR interruption
+Verified staff can jump to the existing PIN form during a QR-only interruption. Locum guidance no longer assumes an absent code works, and manager authorization stays intact.

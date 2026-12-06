@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**131 of 546 routes have scoped checks.** Finance: unavailable invoice links lead back to the right invoice list; brief outages offer read-only retry.
+**131 of 546 routes have scoped checks.** Unavailable invoice links return to the right list; kiosk staff can reach their PIN when the QR code is down.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -50,3 +50,4 @@ Recovery and evidence, in replay order:
 31. [Wave A Expo attendance hub legibility and status](phase4-checkpoints/14ad6c07e291dc133b3995c56883886d53c092e5/README.md) and [route evidence](phase4-checkpoints/14ad6c07e291dc133b3995c56883886d53c092e5/route-evidence-delta.csv): 1 new scoped keys.
 32. [Wave A organization attendance wrapper and access heading](phase4-checkpoints/5277267e236bbe4013f2df3838e9c97067399f5d/README.md) and [route evidence](phase4-checkpoints/5277267e236bbe4013f2df3838e9c97067399f5d/route-evidence-delta.csv): 1 new scoped keys.
 33. [Wave A scoped Web invoice recovery](phase4-checkpoints/dacc611ed8ea3a0e4d0f6cbe605227943e51c0b2/README.md) and [route evidence](phase4-checkpoints/dacc611ed8ea3a0e4d0f6cbe605227943e51c0b2/route-evidence-delta.csv): 2 new scoped keys.
+34. [Wave A kiosk staff PIN recovery](phase4-checkpoints/356187c9f19c96ee8d50362c7053b74733d3a145/README.md) and [route evidence](phase4-checkpoints/356187c9f19c96ee8d50362c7053b74733d3a145/route-evidence-delta.csv): 0 new scoped keys.
