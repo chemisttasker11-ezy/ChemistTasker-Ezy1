@@ -231,3 +231,6 @@ Two newly scoped keys. When an evidence read fails, show a truthful recovery and
 
 ## Adopt current main
 Main `bd8c3526` is now an ancestor of the existing Phase 4 candidate. All frontend work is preserved; no additional route credit.
+
+## Recovery and deployment readiness
+Extend the existing five-lane Phase 4 checklist with coordinated edge recovery, independent visual and role/device acceptance, and exact staging rollout/rollback safeguards. Keep #295 infrastructure and any shared Nginx maintenance separate.
