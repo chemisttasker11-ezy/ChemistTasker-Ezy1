@@ -15,7 +15,7 @@ const periods = [
 ];
 
 const timesheet = periodId => ({
-  id: periodId + 100,
+  id: periodId + 100, period_id: periodId,
   worker: { id: periodId + 10, name: periodId === 501 ? 'Earlier Period Worker' : 'Selected Period Worker' },
   pharmacy, status: 'NEEDS_REVIEW',
   worked_minutes: 420, rostered_minutes: 450, reviewed_minutes: 0, contracted_minutes: null,
@@ -60,7 +60,7 @@ for (const width of [320, 1440]) {
       if (summaryMatch) {
         const periodId = Number(summaryMatch[1]);
         reads.push(['summary', periodId]);
-        return json(route, { period_id: periodId, total_timesheets: Number(periodId !== 503), blocking_timesheets: 0,
+        return json(route, { period_id: periodId, pharmacy_id: 101, total_timesheets: Number(periodId !== 503), blocking_timesheets: 0,
           warning_checks: 0, pending_leave_requests: 0, open_sessions: 0, ready_timesheets: 0 });
       }
       if (path === timesheetsURL) {

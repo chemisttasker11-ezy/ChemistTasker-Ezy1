@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useNavigate } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -27,6 +28,9 @@ import PageHeader from '../../components/ui/PageHeader';
 import DashboardContentState from '../../components/dashboard/DashboardContentState';
 import { InitialsAvatar } from '../../components/ui/InitialsAvatar';
 import { Pill } from '../../components/ui/Pill';
+import { useAuth } from '../../contexts/AuthContext';
+import { resolveDashboardPath } from '../../utils/dashboardPath';
+import { getSessionGeneration, watchSession } from '../../../landing_next/shared/browser-session';
 import {
   fetchTimesheetSummary,
   listTimesheetPeriods,
@@ -43,6 +47,8 @@ import { PERIOD_STATUS, TIMESHEET_STATUS, formatHours, plural, timesheetStatus }
 import type { TimesheetPeriod, TimesheetRow, TimesheetStatus, TimesheetSummary } from './types';
 
 type Busy = '' | 'open' | 'recalculate' | 'lock' | 'correct';
+type ScopedRows = { key: string; status: 'ready'; data: TimesheetRow[] } | { key: string; status: 'error' };
+const losesScope = (cause: unknown) => [401, 403, 404, 410].includes((cause as { status?: number } | null)?.status ?? 0);
 
 const errorText = (err: any, fallback: string) => {
   const payload = err?.response?.data;
@@ -107,6 +113,9 @@ function TimesheetCard({ row, onOpen }: { row: TimesheetRow; onOpen: () => void 
 }
 
 export default function TimesheetsPage() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const openDashboard = () => navigate(resolveDashboardPath(user?.role));
   const params = useMemo(() => new URLSearchParams(window.location.search), []);
   const initialPharmacy = Number(params.get('pharmacy_id') || params.get('pharmacy') || '') || null;
   const initialTimesheet = Number(params.get('timesheet') || '') || null;
@@ -117,10 +126,8 @@ export default function TimesheetsPage() {
   const [periodsLoading, setPeriodsLoading] = useState(false);
   const [periodsFailed, setPeriodsFailed] = useState(false);
   const [periodId, setPeriodId] = useState<number | null>(null);
-  const [summary, setSummary] = useState<TimesheetSummary | null>(null);
-  const [rows, setRows] = useState<TimesheetRow[]>([]);
-  const [rowsLoading, setRowsLoading] = useState(false);
-  const [rowsFailed, setRowsFailed] = useState(false);
+  const [summaryRead, setSummaryRead] = useState<{ key: string; data: TimesheetSummary } | null>(null);
+  const [rowsRead, setRowsRead] = useState<ScopedRows | null>(null);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedTimesheetId, setSelectedTimesheetId] = useState<number | null>(initialTimesheet);
@@ -131,119 +138,240 @@ export default function TimesheetsPage() {
   const [correctOpen, setCorrectOpen] = useState(false);
   const [correctReason, setCorrectReason] = useState('');
 
-  const loadPharmacies = useCallback(() => {
-    setPharmaciesState('loading');
-    fetchPharmaciesService({}).then((data: any[]) => {
-      const mapped = (data || []).map((row: any) => ({ id: Number(row.id), name: row.name || `Pharmacy #${row.id}` }));
-      setPharmacies(mapped);
-      setPharmacyId((current) => current ?? mapped[0]?.id ?? null);
-      setPharmaciesState('ready');
-    }).catch(() => setPharmaciesState('error'));
+  const [session] = useState(getSessionGeneration);
+  const [sessionChanged, setSessionChanged] = useState(false);
+  const mounted = useRef(false);
+  const mutating = useRef(false);
+  const requests = useRef({ pharmacies: 0, periods: 0, period: 0 });
+  const selection = useRef({ pharmacyId: initialPharmacy, periodId: null as number | null, search: '', status: '' });
+  const sessionCurrent = useCallback(() => mounted.current && session === getSessionGeneration(), [session]);
+
+  const choosePeriod = useCallback((next: number | null, closeDetails: boolean) => {
+    if (selection.current.periodId === next) return;
+    selection.current.periodId = next;
+    requests.current.period++;
+    setPeriodId(next);
+    setSummaryRead(null);
+    setRowsRead(null);
+    setLockOpen(false); setCorrectOpen(false); setCorrectReason('');
+    setError(''); setFeedback('');
+    if (closeDetails) setSelectedTimesheetId(null);
   }, []);
 
-  useEffect(() => { loadPharmacies(); }, [loadPharmacies]);
+  const choosePharmacy = useCallback((next: number | null) => {
+    if (selection.current.pharmacyId === next) return;
+    selection.current.pharmacyId = next;
+    requests.current.periods++;
+    choosePeriod(null, true);
+    setSelectedTimesheetId(null);
+    setError(''); setFeedback('');
+    setPharmacyId(next);
+    setPeriods([]);
+    setPeriodsFailed(false);
+    setPeriodsLoading(Boolean(next));
+  }, [choosePeriod]);
 
-  const loadPeriods = useCallback(async () => {
-    if (!pharmacyId) return;
+  const changeFilters = (nextSearch: string, nextStatus: string) => {
+    if (selection.current.search.trim() !== nextSearch.trim() || selection.current.status !== nextStatus) {
+      requests.current.period++;
+      setRowsRead(null);
+    }
+    selection.current.search = nextSearch;
+    selection.current.status = nextStatus;
+    setSearch(nextSearch);
+    setStatusFilter(nextStatus);
+  };
+
+  const loadPharmacies = useCallback(async () => {
+    if (!sessionCurrent()) return;
+    setPharmaciesState('loading');
+    const request = ++requests.current.pharmacies;
+    const current = () => sessionCurrent() && request === requests.current.pharmacies;
+    try {
+      const data = await fetchPharmaciesService({});
+      if (!current()) return;
+      setPharmacies(data);
+      if (selection.current.pharmacyId === null) {
+        selection.current.pharmacyId = data[0]?.id ?? null;
+        setPharmacyId(selection.current.pharmacyId);
+      }
+      setPeriodsLoading(data.some(row => row.id === selection.current.pharmacyId));
+      setPharmaciesState('ready');
+    } catch {
+      if (current()) setPharmaciesState('error');
+    }
+  }, [sessionCurrent]);
+
+  useEffect(() => {
+    mounted.current = true;
+    const stop = watchSession(() => {
+      if (!sessionCurrent()) setSessionChanged(true);
+    });
+    void loadPharmacies();
+    return () => {
+      stop();
+      mounted.current = false;
+      requests.current.pharmacies++;
+      requests.current.periods++;
+      requests.current.period++;
+    };
+  }, [loadPharmacies, sessionCurrent]);
+
+  const pharmacyKnown = pharmaciesState === 'ready' && pharmacies.some(row => row.id === pharmacyId);
+
+  const loadPeriods = useCallback(async (preferredId?: number) => {
+    if (!pharmacyKnown || !pharmacyId || !sessionCurrent() || selection.current.pharmacyId !== pharmacyId) return;
+    const request = ++requests.current.periods;
+    const current = () => sessionCurrent() && request === requests.current.periods && selection.current.pharmacyId === pharmacyId;
     setPeriodsLoading(true);
     setPeriodsFailed(false);
     try {
       const next = await listTimesheetPeriods(pharmacyId);
+      if (!current()) return;
+      if (!Array.isArray(next) || next.some(row => row?.pharmacy_id !== pharmacyId)) throw new Error();
       setPeriods(next);
-      setPeriodId((current) => current && next.some((row: TimesheetPeriod) => row.id === current) ? current : (next[0]?.id ?? null));
-    } catch {
+      const prior = selection.current.periodId;
+      const candidate = preferredId ?? prior;
+      choosePeriod(candidate && next.some(row => row.id === candidate) ? candidate : (next[0]?.id ?? null), prior !== null);
+    } catch (failure) {
+      if (!current()) return;
+      if (losesScope(failure)) {
+        choosePeriod(null, true);
+        setPeriods([]);
+      }
       setPeriodsFailed(true);
     } finally {
-      setPeriodsLoading(false);
+      if (current()) setPeriodsLoading(false);
     }
-  }, [pharmacyId]);
+  }, [choosePeriod, pharmacyId, pharmacyKnown, sessionCurrent]);
 
   useEffect(() => { void loadPeriods(); }, [loadPeriods]);
 
+  const periodKey = pharmacyId != null && periodId != null ? `${pharmacyId}:${periodId}` : null;
+  const searchQuery = search.trim();
+  const rowsKey = periodKey ? JSON.stringify([periodKey, searchQuery, statusFilter]) : null;
+  const summary = summaryRead?.key === periodKey ? summaryRead.data : null;
+  const visibleRows = rowsRead?.key === rowsKey ? rowsRead : null;
+  const rows = visibleRows?.status === 'ready' ? visibleRows.data : [];
+  const rowsLoading = Boolean(rowsKey) && visibleRows === null;
+  const rowsFailed = visibleRows?.status === 'error';
+
   const loadPeriod = useCallback(async () => {
-    if (!periodId) {
-      setSummary(null);
-      setRows([]);
-      return;
-    }
-    setRowsLoading(true);
-    setRowsFailed(false);
+    if (!pharmacyKnown || !pharmacyId || !periodId || !periodKey || !rowsKey || !sessionCurrent()) return;
+    const currentSelection = () => selection.current.pharmacyId === pharmacyId && selection.current.periodId === periodId
+      && selection.current.search.trim() === searchQuery && selection.current.status === statusFilter;
+    if (!currentSelection()) return;
+    const request = ++requests.current.period;
+    const current = () => sessionCurrent() && request === requests.current.period && currentSelection();
+    setRowsRead(null);
+    const observeScopeLoss = (failure: unknown): never => {
+      // Either leg can reject after the other has already failed. A late
+      // denial for the current request must still remove its trusted summary.
+      if (current() && losesScope(failure)) {
+        setSummaryRead(null);
+        setSelectedTimesheetId(null);
+      }
+      throw failure;
+    };
     try {
       const [nextSummary, nextRows] = await Promise.all([
-        fetchTimesheetSummary(periodId),
-        listTimesheets(periodId, { status: statusFilter || undefined, search: search.trim() || undefined }),
+        fetchTimesheetSummary(periodId).catch(observeScopeLoss),
+        listTimesheets(periodId, { status: statusFilter || undefined, search: searchQuery || undefined }).catch(observeScopeLoss),
       ]);
-      setSummary(nextSummary);
-      setRows(nextRows);
+      if (!current()) return;
+      if (nextSummary?.period_id !== periodId || nextSummary.pharmacy_id !== pharmacyId ||
+          !Array.isArray(nextRows) || nextRows.some(row => row?.period_id !== periodId)) {
+        setSummaryRead(null);
+        setRowsRead({ key: rowsKey, status: 'error' });
+        return;
+      }
+      setSummaryRead({ key: periodKey, data: nextSummary });
+      setRowsRead({ key: rowsKey, status: 'ready', data: nextRows });
     } catch {
-      setRowsFailed(true);
-    } finally {
-      setRowsLoading(false);
+      if (!current()) return;
+      // The period summary doesn't depend on the worker filters. A
+      // transient filter failure doesn't erase that same-period result.
+      setRowsRead({ key: rowsKey, status: 'error' });
     }
-  }, [periodId, search, statusFilter]);
+  }, [pharmacyKnown, pharmacyId, periodId, periodKey, rowsKey, searchQuery, statusFilter, sessionCurrent]);
 
   useEffect(() => {
     const handle = window.setTimeout(() => { void loadPeriod(); }, 180);
     return () => window.clearTimeout(handle);
   }, [loadPeriod]);
 
-  const runAction = async (kind: Busy, action: () => Promise<void>, fallback: string) => {
+  const runAction = async (kind: Busy, action: (current: () => boolean) => Promise<void>, fallback: string) => {
+    if (mutating.current || !sessionCurrent() || !pharmacyKnown) return;
+    const actionPharmacy = selection.current.pharmacyId, actionPeriod = selection.current.periodId;
+    const current = () => sessionCurrent() && selection.current.pharmacyId === actionPharmacy && selection.current.periodId === actionPeriod;
+    mutating.current = true;
     setBusy(kind);
     setError('');
     setFeedback('');
     try {
-      await action();
+      await action(current);
     } catch (err: any) {
-      setError(errorText(err, fallback));
+      if (current()) setError(errorText(err, fallback));
     } finally {
-      setBusy('');
+      mutating.current = false;
+      if (sessionCurrent()) setBusy('');
     }
   };
 
   const createCurrentFortnight = () => {
-    if (!pharmacyId) return;
+    if (!pharmacyId || selection.current.pharmacyId !== pharmacyId) return;
     const today = dayjs();
     const monday = today.startOf('week').add(1, 'day');
     const start = today.day() === 0 ? monday.subtract(7, 'day') : monday;
     const end = start.add(13, 'day');
-    void runAction('open', async () => {
+    void runAction('open', async (current) => {
       const opened = await openTimesheetPeriod(pharmacyId, start.format('YYYY-MM-DD'), end.format('YYYY-MM-DD'));
-      await loadPeriods();
-      setPeriodId(opened.id);
-      setFeedback(opened.created ? 'Timesheet period opened.' : 'This fortnight was already open, so it is now selected.');
+      if (!current()) return;
+      await loadPeriods(opened.id);
+      if (sessionCurrent() && selection.current.pharmacyId === pharmacyId) {
+        setFeedback(opened.created ? 'Timesheet period opened.' : selection.current.periodId === opened.id
+          ? 'This fortnight was already open, so it is now selected.' : 'This fortnight was already open.');
+      }
     }, "We couldn't open the period.");
   };
 
+  const periodActionReady = Boolean(summary && !periodsLoading && !periodsFailed);
   const recalculate = () => {
-    if (!periodId) return;
-    void runAction('recalculate', async () => {
+    if (!periodId || selection.current.periodId !== periodId || !periodActionReady) return;
+    void runAction('recalculate', async (current) => {
       await recalculateTimesheetPeriod(periodId, true);
+      if (!current()) return;
+      setSummaryRead(null);
       setFeedback('Timesheets recalculated from attendance already received, roster, corrections and leave. Sync offline kiosks at the terminal to include pending events.');
       await loadPeriod();
     }, "We couldn't recalculate the timesheets.");
   };
 
   const lock = () => {
-    if (!periodId) return;
-    void runAction('lock', async () => {
+    if (!periodId || selection.current.periodId !== periodId || !periodActionReady) return;
+    void runAction('lock', async (current) => {
       const result = await lockTimesheetPeriod(periodId) as { manifest_hash?: string };
+      if (!current()) return;
       setLockOpen(false);
+      setSummaryRead(null);
       const ref = String(result.manifest_hash || '').slice(0, 12);
       setFeedback(ref ? `Period locked. Record ${ref}… saved for audit.` : 'Period locked.');
       await loadPeriods();
-      await loadPeriod();
+      if (current()) await loadPeriod();
     }, "We couldn't lock the period.");
   };
 
   const correct = () => {
-    if (!periodId || !correctReason.trim()) return;
-    void runAction('correct', async () => {
+    if (!periodId || selection.current.periodId !== periodId || !correctReason.trim() || !periodActionReady) return;
+    void runAction('correct', async (current) => {
       await correctTimesheetPeriod(periodId, correctReason.trim());
+      if (!current()) return;
       setCorrectOpen(false);
       setCorrectReason('');
+      setSummaryRead(null);
       setFeedback('Period reopened for correction. Fix the affected timesheets, approve them and lock the period again.');
       await loadPeriods();
-      await loadPeriod();
+      if (current()) await loadPeriod();
     }, "We couldn't reopen the period.");
   };
 
@@ -260,12 +388,17 @@ export default function TimesheetsPage() {
         labelId="timesheets-pharmacy"
         value={pharmacyId ?? ''}
         label="Pharmacy"
-        onChange={(event) => { setPharmacyId(Number(event.target.value)); setPeriodId(null); setPeriods([]); }}
+        disabled={working}
+        onChange={(event) => { if (!mutating.current) choosePharmacy(Number(event.target.value)); }}
       >
         {pharmacies.map((row) => <MenuItem key={row.id} value={row.id}>{row.name}</MenuItem>)}
       </Select>
     </FormControl>
   ) : null;
+
+  if (sessionChanged || getSessionGeneration() !== session) return <DashboardContentState kind="error"
+    title="Your session changed" description="Reload to check timesheets in your current session."
+    actionLabel="Reload" onAction={() => window.location.reload()} />;
 
   let content: ReactElement;
   if (pharmaciesState === 'loading') {
@@ -278,6 +411,10 @@ export default function TimesheetsPage() {
     content = (
       <DashboardContentState kind="empty" icon={<ClipboardList size={26} />} title="No pharmacies to manage" description="Timesheets appear here for pharmacies where you manage the roster." />
     );
+  } else if (!pharmacyKnown) {
+    content = <DashboardContentState kind="error" title="Timesheets aren’t available for this pharmacy"
+      description="Choose a pharmacy you currently manage, or return to your dashboard."
+      actionLabel="Open dashboard" onAction={openDashboard} />;
   } else if (periodsLoading && periods.length === 0) {
     content = <DashboardContentState kind="loading" title="Loading timesheet periods" />;
   } else if (periodsFailed) {
@@ -299,15 +436,15 @@ export default function TimesheetsPage() {
     let list: ReactElement;
     if (rowsFailed) {
       list = <DashboardContentState compact presentation="inline" kind="error" title="We couldn't load these timesheets" description="Check your connection, then try this period again." actionLabel="Try again" onAction={() => void loadPeriod()} />;
-    } else if (rowsLoading && rows.length === 0) {
+    } else if (rowsLoading) {
       list = <DashboardContentState compact kind="loading" title="Loading timesheets" />;
     } else if (rows.length === 0 && filtersActive) {
-      list = <DashboardContentState compact presentation="inline" kind="empty" icon={<Search size={24} />} title="No timesheets match" description="Try another name or status." actionLabel="Clear filters" onAction={() => { setSearch(''); setStatusFilter(''); }} />;
+      list = <DashboardContentState compact presentation="inline" kind="empty" icon={<Search size={24} />} title="No timesheets match" description="Try another name or status." actionLabel="Clear filters" onAction={() => changeFilters('', '')} />;
     } else if (rows.length === 0) {
       list = <DashboardContentState compact kind="empty" icon={<ClipboardList size={24} />} title="No timesheets in this period yet" description="They appear when you recalculate after roster or attendance data exists for these dates." />;
     } else {
       list = (
-        <Stack spacing={1.25} aria-busy={rowsLoading}>
+        <Stack spacing={1.25}>
           {rows.map((row) => <TimesheetCard key={row.id} row={row} onOpen={() => setSelectedTimesheetId(row.id)} />)}
         </Stack>
       );
@@ -325,8 +462,9 @@ export default function TimesheetsPage() {
                   labelId="timesheets-period"
                   value={periodId ?? ''}
                   label="Period"
+                  disabled={working}
                   renderValue={(value) => { const match = periods.find((row) => row.id === value); return match ? periodRange(match) : ''; }}
-                  onChange={(event) => setPeriodId(Number(event.target.value))}>
+                  onChange={(event) => { if (!mutating.current) choosePeriod(Number(event.target.value), true); }}>
                   {periods.map((row) => <MenuItem key={row.id} value={row.id}>{periodRange(row)} · {PERIOD_STATUS[row.status]?.label ?? row.status}</MenuItem>)}
                 </Select>
               </FormControl>
@@ -334,14 +472,14 @@ export default function TimesheetsPage() {
             </Stack>
             <Box sx={{ flex: 1, display: { xs: 'none', md: 'block' } }} />
             <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
-              {isLocked && periodId && <PayrollExportButton key={`${pharmacyId}:${periodId}`} periodId={periodId} pharmacyId={pharmacyId} disabled={working} />}
-              <Button variant="text" onClick={createCurrentFortnight} disabled={working} startIcon={spinner('open', <CalendarPlus size={16} />)} sx={{ minHeight: 40 }}>
+              {isLocked && periodId && <PayrollExportButton key={`${pharmacyId}:${periodId}`} periodId={periodId} pharmacyId={pharmacyId} disabled={working || !periodActionReady} />}
+              <Button variant="text" onClick={createCurrentFortnight} disabled={working || periodsLoading} startIcon={spinner('open', <CalendarPlus size={16} />)} sx={{ minHeight: 40 }}>
                 Open current fortnight
               </Button>
               {isLocked ? (
                 <Tooltip title="Reopen this locked period to fix a mistake. The locked record is kept for audit.">
                   <span>
-                    <Button variant="outlined" color="error" onClick={() => setCorrectOpen(true)} disabled={working} startIcon={<Undo2 size={16} />} sx={{ minHeight: 40 }}>
+                    <Button variant="outlined" color="error" onClick={() => setCorrectOpen(true)} disabled={working || !periodActionReady} startIcon={<Undo2 size={16} />} sx={{ minHeight: 40 }}>
                       Correct period
                     </Button>
                   </span>
@@ -350,14 +488,14 @@ export default function TimesheetsPage() {
                 <>
                   <Tooltip title="Rebuild from attendance received, the roster, corrections and approved leave.">
                     <span>
-                      <Button variant="outlined" onClick={recalculate} disabled={!periodId || working} startIcon={spinner('recalculate', <RefreshCw size={16} />)} sx={{ minHeight: 40 }}>
+                      <Button variant="outlined" onClick={recalculate} disabled={!periodId || working || !periodActionReady} startIcon={spinner('recalculate', <RefreshCw size={16} />)} sx={{ minHeight: 40 }}>
                         Recalculate
                       </Button>
                     </span>
                   </Tooltip>
                   <Tooltip title="Freeze reviewed time for payroll once every timesheet is approved.">
                     <span>
-                      <Button variant="contained" onClick={() => setLockOpen(true)} disabled={!periodId || working} startIcon={<Lock size={16} />} sx={{ minHeight: 40 }}>
+                      <Button variant="contained" onClick={() => setLockOpen(true)} disabled={!periodId || working || !periodActionReady} startIcon={<Lock size={16} />} sx={{ minHeight: 40 }}>
                         Lock period
                       </Button>
                     </span>
@@ -374,20 +512,20 @@ export default function TimesheetsPage() {
             <Stack direction="row" spacing={1} alignItems="center">
               <Typography id="timesheets-workers" component="h2" sx={sectionTitleSx}>Workers</Typography>
               {summary && summary.total_timesheets > 0 && <Pill tone="neutral" label={plural(summary.total_timesheets, 'timesheet')} />}
-              {rowsLoading && rows.length > 0 && <CircularProgress size={16} aria-label="Updating" />}
             </Stack>
             <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1}>
               <TextField
                 size="small"
                 label="Search worker"
                 value={search}
-                onChange={(e) => setSearch(e.target.value)}
+                onChange={(e) => changeFilters(e.target.value, statusFilter)}
+                disabled={working}
                 sx={{ minWidth: { sm: 240 } }}
                 InputProps={{ startAdornment: <InputAdornment position="start"><Search size={16} /></InputAdornment> }}
               />
               <FormControl size="small" sx={{ minWidth: { sm: 200 } }}>
                 <InputLabel id="timesheets-status">Status</InputLabel>
-                <Select labelId="timesheets-status" value={statusFilter} label="Status" onChange={(e) => setStatusFilter(String(e.target.value))}>
+                <Select labelId="timesheets-status" value={statusFilter} label="Status" disabled={working} onChange={(e) => changeFilters(search, String(e.target.value))}>
                   <MenuItem value="">All statuses</MenuItem>
                   {(Object.keys(TIMESHEET_STATUS) as TimesheetStatus[]).map((value) => (
                     <MenuItem key={value} value={value}>{TIMESHEET_STATUS[value].label}</MenuItem>
