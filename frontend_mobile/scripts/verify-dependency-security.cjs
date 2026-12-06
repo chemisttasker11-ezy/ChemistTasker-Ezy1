@@ -42,7 +42,7 @@ function verifyInstalled() {
   assert.equal(lock.packages['node_modules/node-forge'].version, '1.4.4');
   // Verify the actual runtime and build-time copies without flattening the two ws majors.
   const compatibleSecurityVersions = {
-    terser: ['5.51.3'], 'websocket-driver': ['0.8.2'], ws: ['7.5.14', '8.23.0'],
+    terser: ['5.51.3'], 'websocket-driver': ['0.8.3'], ws: ['7.5.14', '8.23.0'],
   };
   for (const [name, versions] of Object.entries(compatibleSecurityVersions)) {
     const locked = Object.entries(lock.packages)
@@ -61,9 +61,9 @@ function verifyInstalled() {
     const consumerRequire = createRequire(mobileRequire.resolve(`${consumer}/package.json`));
     const globRequire = createRequire(consumerRequire.resolve('glob/package.json'));
     assert.equal(consumerRequire('glob/package.json').version, '14.0.6');
-    assert.equal(globRequire('minimatch/package.json').version, '11.0.8');
+    assert.equal(globRequire('minimatch/package.json').version, '11.0.10');
     assert.equal(lock.packages[`node_modules/${consumer}/node_modules/glob`].version, '14.0.6');
-    assert.equal(lock.packages[`node_modules/${consumer}/node_modules/minimatch`].version, '11.0.8');
+    assert.equal(lock.packages[`node_modules/${consumer}/node_modules/minimatch`].version, '11.0.10');
   }
   const globCopies = Object.entries(lock.packages).filter(([entry]) => entry.endsWith('node_modules/glob'));
   assert.deepEqual(globCopies.map(([entry, meta]) => [entry, meta.version]), [
@@ -173,7 +173,7 @@ function assertNoStaleCopies(dir = root) {
     ...staleCopies.filter(relative => {
       const location = path.join(dir, relative);
       if (!existsSync(location)) return false;
-      try { return JSON.parse(readFileSync(path.join(location, 'package.json'), 'utf8')).version !== '11.0.8'; }
+      try { return JSON.parse(readFileSync(path.join(location, 'package.json'), 'utf8')).version !== '11.0.10'; }
       catch { return true; }
     }),
     ...findInstalledCopies(['deepmerge'], dir).filter(entry => entry !== path.join(dir, 'node_modules/deepmerge')),
