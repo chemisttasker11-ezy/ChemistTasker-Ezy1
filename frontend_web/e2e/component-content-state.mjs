@@ -111,13 +111,13 @@ async function checkContrast(state) {
   }
 }
 
-async function verifyActions(page, state, error, long = false, name) {
+async function verifyActions(page, state, error, long = false, name, { secondaryName, verifySecondaryFocus = false } = {}) {
   const status = state.getByRole(error ? "alert" : "status");
   assert.equal(await status.count(), 1);
   assert.equal(await status.getByRole("button").count(), 0, "Live copy should not announce the controls");
   await assertGeometry(state);
   const primary = state.getByRole("button", { name: long ? /^Clear the currently/ : error ? "Try again" : "Clear filters" });
-  const secondary = state.getByRole("button", { name: long ? /^Open the timesheets/ : "Open timesheet history" });
+  const secondary = state.getByRole("button", { name: secondaryName ?? (long ? /^Open the timesheets/ : "Open timesheet history") });
   assert.equal(await primary.count(), 1);
   assert.equal(await secondary.count(), 1);
   await page.keyboard.press("Tab");
@@ -132,6 +132,12 @@ async function verifyActions(page, state, error, long = false, name) {
   assert.equal(await page.locator("output").getAttribute("data-activations"), "PRIMARY");
   await page.keyboard.press("Tab");
   assert.equal(await secondary.evaluate(button => button === document.activeElement), true);
+  if (verifySecondaryFocus) {
+    assert.deepEqual(await secondary.evaluate(button => {
+      const css = getComputedStyle(button);
+      return [css.outlineStyle, css.outlineWidth, css.transitionDuration];
+    }), ["solid", "2px", "0s"]);
+  }
   await page.keyboard.press("Space");
   assert.equal(await page.locator("output").getAttribute("data-activations"), "PRIMARY,SECONDARY");
   await state.evaluate(() => document.activeElement?.blur());
@@ -180,6 +186,18 @@ try {
     }
   }
   if (!baseline) {
+    for (const theme of ["light", "dark"]) {
+      await withCase("inline-attendance-320-large-" + theme, { width: 320, height: 800 },
+        { treatment: "inline", state: "error", attendance: "", large: "", theme },
+        async (page, state, name) => {
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+          await verifyActions(page, state, true, false, name, { secondaryName: "Open rostered timesheets", verifySecondaryFocus: true });
+          const stacked = await state.getByRole("button").evaluateAll(([retry, timesheets]) => {
+            return timesheets.getBoundingClientRect().top >= retry.getBoundingClientRect().bottom;
+          });
+          assert.equal(stacked, true, "Separate recovery actions must remain fully visible when enlarged");
+        });
+    }
     await withCase("inline-touch-empty", { width: 390, height: 760 }, { treatment: "inline" },
       async (page, state) => {
         await assertGeometry(state);

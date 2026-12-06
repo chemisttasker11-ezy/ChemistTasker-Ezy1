@@ -134,7 +134,8 @@ const actionLabel: Record<AttendanceAction, string> = {
   BREAK_END: "Break end",
 };
 
-const unconfirmedAttendance = "This kiosk couldn’t confirm the result. Ask your manager to check attendance before entering it again.";
+const unconfirmedAttendanceGuidance = "Ask your manager to check attendance before entering it again.";
+const unconfirmedAttendance = `This kiosk couldn’t confirm the result. ${unconfirmedAttendanceGuidance}`;
 
 function desktopAttendanceError(error: unknown): string {
   const message = String(error);
@@ -272,6 +273,8 @@ export default function KioskPage() {
   const pinRetry = useRef<{ requestId: string; identifier: string; pin: string; deviceToken: string | null } | null>(null);
   const [pinError, setPinError] = useState<string | null>(null);
   const [pinLocked, setPinLocked] = useState<boolean>(false);
+  const counterPinFeedback = useRef<HTMLDivElement>(null);
+  const pinResultUnconfirmed = pinError === unconfirmedAttendance;
   const [requestedPinAction, setRequestedPinAction] = useState<
     "CLOCK_IN" | "CLOCK_OUT" | "BREAK_START" | "BREAK_END"
   >("CLOCK_IN");
@@ -296,6 +299,12 @@ export default function KioskPage() {
 
   // First-time PIN setup state
   const [setupStep, setSetupStep] = useState<"IDLE" | "SETUP_REQUIRED">("IDLE");
+  // On a compact counter the keypad can scroll. Keep the response in view
+  // without moving keyboard focus or interrupting the existing live alert.
+  useEffect(() => {
+    if (pinError && setupStep === "IDLE")
+      counterPinFeedback.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
+  }, [pinError, setupStep]);
   const [setupWorkerName, setSetupWorkerName] = useState<string>("");
   const [setupMaskedEmail, setSetupMaskedEmail] = useState<string>("");
   const [setupOtp, setSetupOtp] = useState<string>("");
@@ -1915,16 +1924,6 @@ export default function KioskPage() {
                       Use your staff PIN
                     </Typography>
                   </Stack>
-                  {pinError && (
-                    <Alert
-                      severity="error"
-                      icon={pinLocked ? <LockOutlinedIcon /> : <WarningAmberIcon />}
-                      sx={{ mb: 1, borderRadius: 2 }}
-                    >
-                      {pinError}
-                    </Alert>
-                  )}
-
                   <TextField
                     label="Staff email or ID"
                     inputRef={staffIdentifierInput}
@@ -2148,51 +2147,85 @@ export default function KioskPage() {
                     </Grid>
                   </Grid>
 
-                  <Button
-                    variant="contained"
-                    size="large"
-                    onClick={handlePinSubmit}
-                    disabled={pinLocked || pinSubmitting || !identifier.trim() || pin.length < 4}
-                    sx={{
-                      minHeight: 48,
-                      fontWeight: 650,
-                      fontSize: 16,
-                      bgcolor: "#183e65",
-                      color: "#fff",
-                      textTransform: "none",
-                      borderRadius: 2,
-                      boxShadow: "none",
-                      "&:hover": { bgcolor: "#255581", boxShadow: "none" },
-                      "&.Mui-focusVisible": { outline: `2px solid ${counter.focus}`, outlineOffset: 2 },
-                      "&.Mui-disabled": {
-                        bgcolor: "#e3ebf4",
-                        color: counter.muted,
-                        border: `1px solid ${counter.line}`,
-                      },
-                    }}
-                  >
-                    {pinSubmitting
-                      ? <CircularProgress size={24} sx={{ color: "#ffffff" }} />
-                      : desktopRuntime
-                        ? `Confirm ${requestedPinAction === "CLOCK_IN"
-                          ? "Clock In"
-                          : requestedPinAction === "CLOCK_OUT"
-                            ? "Clock Out"
-                            : requestedPinAction === "BREAK_START"
-                              ? "Start Break"
-                              : "End Break"}`
-                        : "Confirm Clock In / Out"}
-                  </Button>
+                  <Stack spacing={1.15} ref={counterPinFeedback} sx={{ scrollMarginBlock: 8 }}>
+                    {pinError && (
+                      <Alert
+                        id="counter-pin-feedback"
+                        severity={pinResultUnconfirmed ? "warning" : "error"}
+                        icon={pinLocked ? <LockOutlinedIcon /> : <WarningAmberIcon />}
+                        sx={{
+                          border: "1px solid",
+                          borderColor: pinResultUnconfirmed ? "#dbb17d" : "#dcaaac",
+                          bgcolor: pinResultUnconfirmed ? "#fff7ea" : "#fff1f1",
+                          color: pinResultUnconfirmed ? "#613a12" : "#762e31",
+                          borderRadius: "14px",
+                          alignItems: "flex-start",
+                          "& .MuiAlert-icon": {
+                            color: pinResultUnconfirmed ? "#8f5318" : "#8b3739",
+                            opacity: 1,
+                          },
+                          "& .MuiAlert-message": { minWidth: 0, overflowWrap: "anywhere" },
+                        }}
+                      >
+                        {pinResultUnconfirmed ? (
+                          <>
+                            <Typography component="p" variant="inherit" sx={{ fontWeight: 700 }}>
+                              Attendance not confirmed
+                            </Typography>
+                            {unconfirmedAttendanceGuidance}
+                          </>
+                        ) : pinError}
+                      </Alert>
+                    )}
+                    <Button
+                      variant="contained"
+                      size="large"
+                      onClick={handlePinSubmit}
+                      aria-describedby={pinError ? "counter-pin-feedback" : undefined}
+                      disabled={pinLocked || pinSubmitting || !identifier.trim() || pin.length < 4}
+                      sx={{
+                        minHeight: 48,
+                        fontWeight: 650,
+                        fontSize: 16,
+                        bgcolor: "#183e65",
+                        color: "#fff",
+                        textTransform: "none",
+                        borderRadius: 2,
+                        boxShadow: "none",
+                        "&:hover": { bgcolor: "#255581", boxShadow: "none" },
+                        "&.Mui-focusVisible": { outline: `2px solid ${counter.focus}`, outlineOffset: 2 },
+                        "&.Mui-disabled": {
+                          bgcolor: "#e3ebf4",
+                          color: counter.muted,
+                          border: `1px solid ${counter.line}`,
+                        },
+                      }}
+                    >
+                      {pinSubmitting
+                        ? <CircularProgress size={24} sx={{ color: "#ffffff" }} />
+                        : desktopRuntime
+                          ? `Confirm ${requestedPinAction === "CLOCK_IN"
+                            ? "Clock In"
+                            : requestedPinAction === "CLOCK_OUT"
+                              ? "Clock Out"
+                              : requestedPinAction === "BREAK_START"
+                                ? "Start Break"
+                                : "End Break"}`
+                          : "Confirm Clock In / Out"}
+                    </Button>
+                  </Stack>
 
                   <Stack direction="row" alignItems="center" flexWrap="wrap" spacing={0.5}>
                     <Typography component="span" sx={{ color: counter.muted, fontSize: 13, mr: 0.5 }}>
                       Need help with your PIN?
                     </Typography>
                     <Button onClick={() => handleCheckOrTriggerSetup(false)} disabled={setupLoading}
+                      aria-describedby={pinError ? "counter-pin-feedback" : undefined}
                       sx={{ ...counterAction, px: 1 }}>
                       {setupLoading ? <CircularProgress size={14} /> : "Set up PIN"}
                     </Button>
                     <Button onClick={() => handleCheckOrTriggerSetup(true)} disabled={setupLoading}
+                      aria-describedby={pinError ? "counter-pin-feedback" : undefined}
                       sx={{ ...counterAction, px: 1 }}>
                       Reset PIN
                     </Button>

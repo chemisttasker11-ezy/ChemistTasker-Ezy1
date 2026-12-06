@@ -141,3 +141,55 @@ for (const [width, height, zoom] of [[1280, 800, '100%'], [640, 640, '150%']]) {
     expect(blocked).toEqual([]);
   });
 }
+
+for (const [width, height, rootText] of [[1280, 800, '100%'], [640, 640, '150%']]) {
+  test(`an unconfirmed PIN clock shows a visible response beside Confirm at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    const { blocked, browserWrites } = await syntheticKioskReceipt(page, new URL(testInfo.project.use.baseURL).origin, [
+      { error: 'Synthetic internal delivery interruption' },
+    ]);
+    await page.goto(entry);
+    await page.addStyleTag({ content: `html { font-size: ${rootText} }` });
+    const form = page.getByRole('region', { name: 'Staff PIN', exact: true });
+    const confirm = form.getByRole('button', { name: 'Confirm Clock In', exact: true });
+    await expect(form.getByRole('heading', { name: 'Use your staff PIN' })).toBeVisible();
+    await expect(confirm).toBeDisabled();
+    await confirm.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: testInfo.outputPath(`counter-ready-${width}.png`), animations: 'disabled' });
+    await form.getByLabel('Staff email or ID').fill('synthetic.staff@example.test');
+    for (const digit of '1234') await form.getByRole('button', { name: digit, exact: true }).click();
+    await confirm.scrollIntoViewIfNeeded();
+    await confirm.press('Enter');
+    const alert = form.getByRole('alert');
+    await expect(alert).toContainText('Ask your manager to check attendance before entering it again.');
+    await expect(form.getByText('Synthetic internal delivery interruption')).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Clock-in saved on this kiosk' })).toHaveCount(0);
+    await expect(form.getByLabel('Masked attendance PIN')).toHaveValue('••••');
+    await expect(confirm).toBeEnabled();
+    const bounds = await alert.boundingBox();
+    const action = await confirm.boundingBox();
+    const metrics = { responseTop: Math.round(bounds.y), responseBottom: Math.round(bounds.y + bounds.height), confirmBottom: Math.round(action.y + action.height), gapFromConfirm: Math.round(action.y - bounds.y - bounds.height), viewportHeight: height };
+    console.log(`PIN response at ${width}px:`, JSON.stringify(metrics));
+    await page.screenshot({ path: testInfo.outputPath(`counter-error-${width}.png`), animations: 'disabled' });
+    expect(await page.evaluate(() => window.syntheticReceiptAudit)).toEqual([
+      { command: 'prepare', action: 'CLOCK_IN' },
+      { command: 'capture', action: 'CLOCK_IN', breakKind: null },
+    ]);
+    expect(browserWrites).toEqual([]);
+    expect(blocked).toEqual([]);
+    expect(metrics.responseTop).toBeGreaterThanOrEqual(0);
+    expect(metrics.responseBottom).toBeLessThanOrEqual(height);
+    expect(metrics.gapFromConfirm).toBeGreaterThanOrEqual(0);
+    expect(metrics.gapFromConfirm).toBeLessThanOrEqual(24);
+    expect(metrics.confirmBottom).toBeLessThanOrEqual(height);
+    await expect(confirm).toHaveAccessibleDescription(/Ask your manager to check attendance/);
+    if (process.env.CT_KIOSK_AXE_JS) {
+      await page.addScriptTag({ path: process.env.CT_KIOSK_AXE_JS });
+      const findings = await alert.evaluate(async node => (await window.axe.run(node, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
+      })).violations.map(({ id }) => id));
+      expect(findings).toEqual([]);
+    }
+  });
+}
