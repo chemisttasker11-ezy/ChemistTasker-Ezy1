@@ -300,3 +300,6 @@ Seven new scoped keys verified on actual mounted routes. Kiosk regression deepen
 
 ## Connected frontend continuity
 Proof now follows the same synthetic leave request across worker and approver, and retains the original shift destination across login. Focus and names are clearer without a visual redesign. Device, real provider, staging and full journey acceptance remain separate.
+
+## Connected recovery, not more page counting
+The same leave approval can be followed to explicit cover preparation, the Board distinguishes scoped empty filters from an outage, and an expired reset link has a verified route back to sign in. The kiosk clears an unattended receipt without dropping pending work. Full release/installed acceptance remains open.

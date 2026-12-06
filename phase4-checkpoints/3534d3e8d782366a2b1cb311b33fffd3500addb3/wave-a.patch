@@ -1,0 +1,650 @@
+diff --git a/frontend_mobile/roles/shared/shifts/AnonymousShiftBoardScreen.tsx b/frontend_mobile/roles/shared/shifts/AnonymousShiftBoardScreen.tsx
+index 7720547bf450e821f21bc3091ee6e726001e186c..b441e822379d9ee4048301900a101420c91bc9b0 100644
+--- a/frontend_mobile/roles/shared/shifts/AnonymousShiftBoardScreen.tsx
++++ b/frontend_mobile/roles/shared/shifts/AnonymousShiftBoardScreen.tsx
+@@ -3,7 +3,7 @@ import { FlatList, StyleSheet, Text, TextInput, useWindowDimensions, View } from
+ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+ import { useLocalSearchParams, useRouter } from 'expo-router';
+ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+-import { ArrowLeft, LogIn, Search, UserPlus, X } from 'lucide-react-native';
++import { ArrowLeft, Inbox, LogIn, Search, UserPlus, X } from 'lucide-react-native';
+ import { getPublicJobBoard, type Shift } from '@chemisttasker/shared-core';
+ import { useAuth } from '@/context/AuthContext';
+ import { getSessionGeneration } from '@/utils/authSession';
+@@ -82,18 +82,28 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
+   const [selectedShift, setSelectedShift] = useState<Shift | null>(null);
+   const requestGenRef = useRef(0);
+   const searchTerm = search.trim();
++  const hasFilters = Boolean(searchTerm) || selectedRole !== 'ALL';
+   const queryKey = JSON.stringify([searchTerm, selectedRole, validOrganizationId]);
+   const currentQuery = useRef(queryKey);
+   currentQuery.current = queryKey;
+   const [settledQuery, setSettledQuery] = useState<string | null>(null);
+   const hasCurrentResults = settledQuery === queryKey;
+-  const searching = !hasCurrentResults || (loading && !refreshing);
++  const searching = !hasCurrentResults || (loading && !refreshing) || (refreshing && shifts.length === 0);
+   const accountScope = `${user?.id || ''}:${user?.role || ''}`;
+   const accountScopeRef = useRef(accountScope);
+   accountScopeRef.current = accountScope;
+   const handoffGeneration = useRef(0);
+   useEffect(() => { setSelectedShift(null); return () => { handoffGeneration.current++; }; }, [accountScope]);
+ 
++  const updateFilters = (nextSearch: string, nextRole: string) => {
++    if (nextSearch.trim() !== searchTerm || nextRole !== selectedRole) {
++      requestGenRef.current++;
++      setSettledQuery(null);
++    }
++    setSearch(nextSearch);
++    setSelectedRole(nextRole);
++  };
++
+   const loadShifts = useCallback(async (isRefresh = false) => {
+     if (currentQuery.current !== queryKey || getSessionGeneration() !== sessionGeneration) return;
+     const gen = ++requestGenRef.current;
+@@ -113,7 +123,8 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
+       const response: any = await getPublicJobBoard(payload, { viewerEligibility });
+       if (!isCurrent()) return;
+ 
+-      const list = Array.isArray(response?.results) ? response.results : Array.isArray(response) ? response : [];
++      const list = Array.isArray(response) ? response : response?.results;
++      if (!Array.isArray(list)) throw new TypeError('Invalid public shift list');
+       const mapped = list.map(mapPublicShift);
+       setShifts(mapped);
+ 
+@@ -121,12 +132,12 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
+       setTotalCount(count);
+       const nextNum = parseNextPage(response?.next) ?? (response?.next ? 2 : null);
+       setNextPage(nextNum);
+-    } catch (err: any) {
++    } catch {
+       if (!isCurrent()) return;
+       setShifts([]);
+       setNextPage(null);
+       setTotalCount(null);
+-      setError(err?.message || 'Failed to load public shifts.');
++      setError('Try again to check for available shifts.');
+     } finally {
+       if (isCurrent()) {
+         setSettledQuery(queryKey);
+@@ -228,16 +239,16 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
+       <View style={styles.filterSection}>
+         <View style={styles.searchRow}>
+           <Search color={colors.textMuted} size={18} style={styles.searchIcon} />
+-          <TextInput accessibilityLabel="Search shifts" autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" onChangeText={setSearch} placeholder="Search suburb, city, or pharmacy..." placeholderTextColor={colors.textMuted} style={styles.searchInput} value={search} />
++          <TextInput accessibilityLabel="Search shifts" autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" onChangeText={(value) => updateFilters(value, selectedRole)} placeholder="Search suburb, city, or pharmacy..." placeholderTextColor={colors.textMuted} style={styles.searchInput} value={search} />
+           {search ? (
+-            <ScalePressable accessibilityLabel="Clear search" accessibilityRole="button" onPress={() => setSearch('')} style={styles.clearSearchButton}>
++            <ScalePressable accessibilityLabel="Clear search" accessibilityRole="button" onPress={() => updateFilters('', selectedRole)} style={styles.clearSearchButton}>
+               <X color={colors.textMuted} size={16} />
+             </ScalePressable>
+           ) : null}
+         </View>
+         <ResponsiveSegmentedButtons
+           value={selectedRole}
+-          onValueChange={setSelectedRole}
++          onValueChange={(role) => updateFilters(search, role)}
+           buttons={ROLE_OPTIONS.map((option) => ({ value: option.key, label: option.label }))}
+         />
+       </View>
+@@ -275,7 +286,13 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
+           ) : error ? (
+             <View style={styles.contentWrap}><ContentState actionLabel="Try again" description={error} kind="error" onAction={() => void loadShifts(false)} title="Could not load shifts" /></View>
+           ) : (
+-            <View style={styles.contentWrap}><ContentState actionLabel={search || selectedRole !== 'ALL' ? 'Clear filters' : undefined} description="No open shifts match your search criteria. Try removing filters or checking back soon." kind="empty" onAction={() => { setSearch(''); setSelectedRole('ALL'); }} title="No shifts found" /></View>
++            <View style={styles.contentWrap}>
++              {hasFilters ? (
++                <ContentState actionLabel="Clear filters" description="Clear your search and role filters to see more shifts." kind="empty" onAction={() => updateFilters('', 'ALL')} title="No shifts match your filters" />
++              ) : (
++                <ContentState actionLabel="Refresh" description="Refresh to check if any new shifts have been posted." icon={<Inbox />} kind="empty" onAction={() => void loadShifts(false)} title={validOrganizationId ? 'No open shifts here right now' : 'No open shifts right now'} />
++              )}
++            </View>
+           )}
+           ListFooterComponent={hasCurrentResults && !error && shifts.length > 0 ? (
+             loadingMore ? (
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/README.md b/frontend_mobile/scripts/fixtures/shift-signin-route/README.md
+index 3cfdd53a43ebdbaf1ce89a7a1202a7d40519ef7b..e84768cff1a74dc6b7d8fa726928bc472d25990a 100644
+--- a/frontend_mobile/scripts/fixtures/shift-signin-route/README.md
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/README.md
+@@ -7,3 +7,5 @@ CT_CHROMIUM_PATH=/path/to/chromium CT_SHIFT_SIGNIN_EVIDENCE=/tmp/shift-signin no
+ ```
+ 
+ The browser mounts the actual Expo shared link, Login, pharmacist shift detail, and Public Shift Board modules on React Native Web. Lightweight navigation only consumes application-requested route changes; it does not decide where to send the user. The sandbox supplies in-memory credential completion for a verified pharmacist and a real Shared Core facade over synthetic GET responses. All external browser requests fail the run. Vite supplies the fixture-native seams and imports the original PNGs rather than substituting artwork. No physical device, real session/provider/credential, Expo root/router integration, biometric/OTP/CAPTCHA, writes or application submission are covered.
++
++The board cases also check a confirmed empty list, exact Refresh and Retry reads, malformed and unavailable responses, and clearing search and role together without dropping the selected organisation. A held earlier response verifies it cannot replace the latest results.
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/check.mjs b/frontend_mobile/scripts/fixtures/shift-signin-route/check.mjs
+index 3b556f4f886c52598a3c2def9ac1cf60125c6f21..43b9774f077f9e20ba15ad8fb3aa49c2d21c0bf6 100644
+--- a/frontend_mobile/scripts/fixtures/shift-signin-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/check.mjs
+@@ -12,6 +12,7 @@ const exactLink = '/shifts/link?token=' + token;
+ const evidence = process.env.CT_SHIFT_SIGNIN_EVIDENCE;
+ const sharedEndpoint = '/api/v1/view-shared-shift/';
+ const detailEndpoint = '/api/v1/shifts/314/';
++const boardEndpoint = '/api/v1/public-job-board/';
+ let logs = '', browser;
+ const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
+ for (const out of [server.stdout, server.stderr]) out.on('data', chunk => { logs = (logs + chunk).slice(-7500); });
+@@ -63,7 +64,9 @@ try {
+       await capture('denied-signed-in');
+       await keyPress(button('Browse available shifts'));
+       await page.waitForURL(url => url.pathname === '/shifts/public-board');
+-      await byText('No shifts found').waitFor();
++      await byText('No open shifts right now').waitFor();
++      await button('Refresh').waitFor();
++      assert.equal(await button('Clear filters').count(), 0);
+       await capture('denied-board-recovery');
+     }
+     const receipt = await page.evaluate(() => ({ calls: window.calls, unexpected: window.unexpected,
+@@ -85,6 +88,90 @@ try {
+     console.log('PASS', scenario, width, JSON.stringify({calls:receipt.calls.map(({method,path,auth})=>[method,path,auth]), destinations:receipt.navigation.map(([,path])=>path)}));
+     await page.close();
+   }
++  for (const [scenario, width] of [['board-default', 390], ['board-filtered', 320]]) {
++    const page = await browser.newPage({ viewport: {width, height:900}, reducedMotion:'reduce' });
++    page.setDefaultTimeout(20000);
++    const errors = [], remote = [];
++    page.on('pageerror', error => errors.push(error.message));
++    await page.route('**/*', request => new URL(request.request().url()).origin === origin
++      ? request.continue() : (remote.push(request.request().url()), request.abort()));
++    const scoped = scenario === 'board-filtered';
++    await page.goto(origin + '/shifts/public-board?scenario=' + scenario + (scoped ? '&organization=42' : ''), {waitUntil:'domcontentloaded'});
++    const heading = name => page.getByRole('heading', {name, exact:true});
++    const button = name => page.getByRole('button', {name, exact:true});
++    const search = page.getByRole('textbox', {name:'Search shifts', exact:true});
++    const keyPress = async locator => { await locator.focus(); await page.keyboard.press('Enter'); };
++    const capture = async name => {
++      if (!evidence) return;
++      await page.evaluate(() => document.fonts.ready);
++      await page.screenshot({path:resolve(evidence, name + '.png'), animations:'disabled'});
++    };
++    const assertNoOverflow = async () => assert.equal(await page.evaluate(() =>
++      document.documentElement.scrollWidth <= window.innerWidth), true);
++    if (scoped) {
++      await button('Apply for shift').waitFor();
++      await capture('board-scoped-healthy');
++      await keyPress(page.getByRole('button', { name:/^Options, All roles,/ }));
++      await page.getByRole('radio', {name:'Assistant', exact:true}).click();
++      await heading('No shifts match your filters').waitFor();
++      await search.fill('stale');
++      await page.waitForFunction(() => typeof window.finishStaleBoardSearch === 'function');
++      await page.getByText('Searching available shifts...').waitFor();
++      assert.equal(await button('Clear filters').count(), 0, 'Do not show old empty result during a changed query');
++      await search.fill('current');
++      await heading('No shifts match your filters').waitFor();
++      await page.evaluate(async () => {
++        window.finishStaleBoardSearch();
++        // Let the old transport response decode and the browser commit any late render.
++        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
++      });
++      assert.equal(await button('Apply for shift').count(), 0, 'Late matching shift must not replace the current empty result');
++      assert.equal(await button('Refresh').count(), 0);
++      await assertNoOverflow();
++      await capture('board-scoped-filtered-empty');
++      await keyPress(button('Clear filters'));
++      await button('Apply for shift').waitFor();
++      assert.equal(await search.inputValue(), '');
++      await page.getByRole('button', { name:/^Options, All roles,/ }).waitFor();
++      await capture('board-scoped-cleared');
++    } else {
++      await heading('No open shifts right now').waitFor();
++      assert.equal(await button('Clear filters').count(), 0);
++      await capture('board-default-empty');
++      await search.fill('   ');
++      assert.equal(await button('Refresh').count(), 1, 'Whitespace is not an applied filter');
++      await keyPress(button('Refresh'));
++      await page.waitForFunction(() => typeof window.finishBoardRefresh === 'function');
++      await page.getByText('Searching available shifts...').waitFor();
++      assert.equal(await heading('No open shifts right now').count(), 0);
++      await page.evaluate(() => window.finishBoardRefresh());
++      await heading('Could not load shifts').waitFor();
++      assert.equal(await heading('No open shifts right now').count(), 0);
++      assert.equal(await page.getByText('Request failed with status 503', {exact:true}).count(), 0);
++      await capture('board-default-unavailable');
++      await keyPress(button('Try again'));
++      await page.waitForFunction(() => window.calls.length === 3);
++      await heading('Could not load shifts').waitFor();
++      assert.equal(await button('Refresh').count(), 0, 'Malformed data is a load failure, not a confirmed empty board');
++      await keyPress(button('Try again'));
++      await button('Apply for shift').waitFor();
++      await assertNoOverflow();
++      await capture('board-default-recovered');
++    }
++    const receipt = await page.evaluate(() => ({ calls:window.calls, unexpected:window.unexpected, navigation:window.navigationReceipts }));
++    assert.deepEqual(receipt.unexpected, []);
++    assert.deepEqual(receipt.navigation, []);
++    assert.deepEqual(errors, []);
++    assert.deepEqual(remote, []);
++    const scope = scoped ? { page:'1', organization:'42' } : { page:'1' };
++    const expected = scoped ? [
++      scope, {...scope, roles:'ASSISTANT'}, {...scope, roles:'ASSISTANT', search:'stale'},
++      {...scope, roles:'ASSISTANT', search:'current'}, scope,
++    ] : [scope, scope, scope, scope];
++    assert.deepEqual(receipt.calls, expected.map(query => ({ method:'GET', path:boardEndpoint, query, auth:false })));
++    console.log('PASS', scenario, width, JSON.stringify(receipt.calls));
++    await page.close();
++  }
+ } catch (error) {
+   console.error(logs);
+   throw error;
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/rn.mjs b/frontend_mobile/scripts/fixtures/shift-signin-route/rn.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f9a7111755a6df1e3b9c445f9a25bcaa741dd818
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/rn.mjs
+@@ -0,0 +1,10 @@
++import { AccessibilityInfo as webAccessibilityInfo } from 'react-native-web';
++export * from '../post-shift-route/rn.mjs';
++
++// Native controls restore focus via a native handle. In this browser-only
++// fixture, restore DOM focus through the corresponding RNW host element.
++export const findNodeHandle = element => element;
++export const AccessibilityInfo = {
++  ...webAccessibilityInfo,
++  setAccessibilityFocus: element => element?.focus?.(),
++};
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/server.mjs b/frontend_mobile/scripts/fixtures/shift-signin-route/server.mjs
+index 02f313d8428ce77774055ae53a9a33bebf9ba9b7..855bcbb11b5bee40f5ba20cd1d3b6109d519815a 100644
+--- a/frontend_mobile/scripts/fixtures/shift-signin-route/server.mjs
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/server.mjs
+@@ -47,7 +47,7 @@ const server=await createServer({
+       {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
+       {find:/^@expo\/vector-icons$/,replacement:seams},
+       {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
+-      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:/^react-native$/,replacement:resolve(here,'rn.mjs')},
+       {find:'@',replacement:mobile},
+     ]},
+   optimizeDeps:{noDiscovery:true,include:['react-native-paper','lucide-react-native','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/transport.mjs b/frontend_mobile/scripts/fixtures/shift-signin-route/transport.mjs
+index 672d8d3d4e834743b76c707ebab9134f9563fc8a..50ca19564b5237670d71462bc70ee611ae4fc154 100644
+--- a/frontend_mobile/scripts/fixtures/shift-signin-route/transport.mjs
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/transport.mjs
+@@ -42,6 +42,33 @@ const shift = { id: 314, visibility: 'PLATFORM', role_needed: 'PHARMACIST', role
+   slots: [{ id: 758, date: '2099-01-02', start_time: '15:00:00', end_time: '20:00:00', rate: 70 }],
+   can_apply: true, status: 'OPEN' };
+ const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
++const emptyBoard = { results: [], count: 0, next: null };
++const openBoard = { results: [shift], count: 1, next: null };
++let boardReads = 0;
++function publicBoard(url) {
++  boardReads++;
++  const search = url.searchParams.get('search');
++  if (scenario === 'board-default') {
++    if (boardReads === 2) {
++      return new Promise(resolve => {
++        window.finishBoardRefresh = () => resolve(json(503, { detail: 'Try again in a moment.' }));
++      });
++    }
++    if (boardReads === 3) return json(200, { unexpected: 'not a shift list' });
++    if (boardReads > 3) return json(200, openBoard);
++  }
++  if (scenario === 'board-filtered') {
++    if (search === 'stale') {
++      return new Promise(resolve => {
++        window.finishStaleBoardSearch = () => resolve(json(200, { ...openBoard, results: [
++          { ...shift, id: 997, pharmacy_detail: { ...shift.pharmacy_detail, name: 'Outdated Fixture Pharmacy' } },
++        ] }));
++      });
++    }
++    return json(200, search || url.searchParams.has('roles') ? emptyBoard : openBoard);
++  }
++  return json(200, emptyBoard);
++}
+ window.calls = []; window.unexpected = []; window.loginAttempts = 0;
+ const transport = async (input, options = {}) => {
+   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
+@@ -52,7 +79,7 @@ const transport = async (input, options = {}) => {
+       if (!auth && scenario === 'denied') return json(403, { code: 'shared_shift_login_required', detail: 'Fixture private diagnostic' });
+       return scenario === 'denied' ? json(404, { detail: 'Fixture private diagnostic' }) : json(200, shift);
+     }
+-    if (url.pathname === '/api/v1/public-job-board/' && !auth) return json(200, { results: [], count: 0, next: null });
++    if (url.pathname === '/api/v1/public-job-board/' && !auth) return publicBoard(url);
+     if (auth && url.pathname === '/api/v1/shifts/314/') return json(200, shift);
+     if (auth && ['/api/v1/dashboard/pharmacist/', '/api/v1/pharmacist/onboarding/me/', '/api/v1/shifts/counter-offers-batch/'].includes(url.pathname)) return json(200, {});
+     if (auth && ['/api/v1/shift-interests/', '/api/v1/shift-rejections/', '/api/v1/shift-offers/'].includes(url.pathname)) return json(200, []);
+diff --git a/frontend_web/e2e/frontend-kiosk-connected-offline.spec.mjs b/frontend_web/e2e/frontend-kiosk-connected-offline.spec.mjs
+index fe1b638668a4012dbc29f3ad022e9acd16198675..2ae7f9cedaffb039cb150dd1311b91dfec9d02ea 100644
+--- a/frontend_web/e2e/frontend-kiosk-connected-offline.spec.mjs
++++ b/frontend_web/e2e/frontend-kiosk-connected-offline.spec.mjs
+@@ -8,10 +8,10 @@ const standaloneOrigin = process.env.PLAYWRIGHT_KIOSK_ORIGIN;
+ test.skip(!standaloneOrigin, 'Requires the isolated standalone kiosk acceptance build');
+ 
+ for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']]) {
+-  test(`paired kiosk keeps capture and upload evidence distinct across an outage at ${width}px`, async ({ page }, info) => {
++  test(`paired kiosk clears an unattended receipt without losing its offline upload at ${width}px`, async ({ page }, info) => {
+     await page.setViewportSize({ width, height });
+     await page.emulateMedia({ reducedMotion: 'reduce' });
+-    await page.clock.setFixedTime(new Date('2026-12-04T06:00:00Z'));
++    await page.clock.install({ time: new Date('2026-12-04T06:00:00Z') });
+     const kioskUrl = new URL('/kiosk.html', standaloneOrigin);
+     expect(kioskUrl.protocol).toBe('http:');
+     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(kioskUrl.hostname);
+@@ -79,7 +79,7 @@ for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']
+             audit.attempts.push([args.requestedAction, args.localRequestId, args.breakKind ?? null, navigator.onLine]);
+             if (args.requestedAction === 'CLOCK_IN' && navigator.onLine && !workerReady) {
+               workerReady = true;
+-              authorityUntil = Date.now() + 10000;
++              authorityUntil = Date.now() + 60 * 60 * 1000;
+             } else if (args.requestedAction === 'BREAK_START' && !navigator.onLine && workerReady && !onBreak &&
+                      args.breakKind === 'PAID' && Date.now() < authorityUntil) onBreak = true;
+             else if (args.requestedAction === 'BREAK_END' && workerReady && onBreak) {
+@@ -162,7 +162,8 @@ for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']
+     }
+     await start.screenshot({ path: info.outputPath('offline-queued-receipt.png'), animations: 'disabled' });
+ 
+-    await page.clock.setFixedTime(new Date('2026-12-04T06:00:11Z'));
++    await page.clock.setSystemTime(new Date('2026-12-04T08:00:00Z'));
++    await page.clock.runFor(1000); // Let the renderer retire the QR that expired during the outage.
+     await breaks.getByRole('button', { name: 'End Break', exact: true }).click();
+     await submitSyntheticKioskPin(page, 'Confirm End Break');
+     const pin = page.getByRole('region', { name: 'Staff PIN', exact: true });
+@@ -179,6 +180,7 @@ for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']
+       ['request-CLOCK_IN', 'event-CLOCK_IN'], ['request-BREAK_START', 'event-BREAK_START'],
+     ]);
+     await page.context().setOffline(false);
++    await page.getByRole('button', { name: 'Retry QR code', exact: true }).press('Enter');
+     await expect(qr).toBeVisible();
+ 
+     // In this fixture the manager's local check established no break-end
+@@ -187,7 +189,25 @@ for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']
+     await submitSyntheticKioskPin(page, 'Confirm End Break');
+     const end = page.getByRole('region', { name: 'Break end saved on this kiosk' });
+     await expect(end).toContainText('Waiting to send to ChemistTasker. Don’t enter it again.');
+-    await end.getByRole('button', { name: 'Dismiss attendance receipt' }).click();
++    await expect(end).toContainText(worker);
++    await expect(end).toBeFocused();
++
++    // Nobody dismisses this receipt. The next visitor should get a clean
++    // staff form, but the two queued records still belong to the first visit.
++    await page.clock.fastForward(6100);
++    await expect(end).toHaveCount(0);
++    await expect(page.getByText(worker, { exact: true })).toHaveCount(0);
++    await expect(pin.getByRole('textbox', { name: 'Staff email or ID' })).toBeFocused();
++    await expect(pin.getByRole('textbox', { name: 'Staff email or ID' })).toHaveValue('');
++    await expect(pin.getByLabel('Masked attendance PIN')).toHaveValue('');
++    await expect(pin.getByRole('button', { name: 'Confirm End Break', exact: true })).toBeDisabled();
++    await pin.getByRole('button', { name: 'Clock In', exact: true }).press('Enter');
++    await expect(pin.getByRole('button', { name: 'Confirm Clock In', exact: true })).toBeDisabled();
++    expect(await page.evaluate(() => window.connectedKioskAudit.attempts)).toHaveLength(4);
++    expect(await page.evaluate(() => window.connectedKioskAudit.batches)).toEqual([]);
++    await page.evaluate(() => document.fonts.ready);
++    await page.screenshot({ path: info.outputPath('ready-after-unattended-receipt.png'), animations: 'disabled' });
++
+     await page.getByRole('button', { name: 'Kiosk settings', exact: true }).press('Enter');
+     const gate = page.getByRole('dialog', { name: 'Manager Access' });
+     await gate.getByLabel('Dashboard PIN').fill('901234');
+diff --git a/frontend_web/e2e/frontend-leave-connected-journey.spec.mjs b/frontend_web/e2e/frontend-leave-connected-journey.spec.mjs
+index 6f4546b091062060337713db9ebb633e9af19296..01b15816604ca0da9558a30fc9a0a46ba66c28a7 100644
+--- a/frontend_web/e2e/frontend-leave-connected-journey.spec.mjs
++++ b/frontend_web/e2e/frontend-leave-connected-journey.spec.mjs
+@@ -3,6 +3,8 @@ import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
+ 
+ const requestsPath = '/api/v1/workforce/leave/';
+ const balancesPath = '/api/v1/workforce/leave-balances/';
++const openCoverPath = '/api/v1/attendance/roster/manager/open-cover/';
++const rosterPath = '/dashboard/owner/manage-pharmacies/roster?workspace=internal&pharmacy=101&pharmacy_id=101';
+ const workerPath = '/dashboard/my-leave';
+ const managerPath = '/dashboard/workforce/leave?pharmacy_id=101';
+ const start = '2030-01-07T01:00:00.000Z';
+@@ -13,8 +15,15 @@ const managerNote = 'Fixture: confirmed';
+ const estimateToken = 'synthetic-connected-estimate';
+ 
+ test.describe.configure({ retries: 0 });
+-test('the same synthetic leave request moves from worker submission to manager review and back to the worker', async ({ browser, baseURL }, info) => {
+-  test.setTimeout(60_000);
++for (const action of ['KEEP', 'NEEDS_COVER']) {
++  test(`the same leave request moves from worker to manager and back: ${action}`, async ({ browser, baseURL }, info) => {
++    test.setTimeout(60_000);
++    await verifyConnectedLeave({ browser, baseURL }, info, action);
++  });
++}
++
++async function verifyConnectedLeave({ browser, baseURL }, info, action) {
++  const needsCover = action === 'NEEDS_COVER';
+   expect(new URL(baseURL).hostname).toBe('127.0.0.1');
+   const workerContext = await browser.newContext({
+     baseURL, viewport: { width: 390, height: 920 }, locale: 'en-AU',
+@@ -22,11 +31,15 @@ test('the same synthetic leave request moves from worker submission to manager r
+   });
+   const managerContext = await browser.newContext({
+     baseURL, viewport: { width: 1440, height: 920 }, locale: 'en-AU',
+-    timezoneId: 'Australia/Brisbane', reducedMotion: 'reduce',
++    timezoneId: 'Australia/Perth', reducedMotion: 'reduce',
+   });
+   try {
+     const [worker, manager] = await Promise.all([workerContext.newPage(), managerContext.newPage()]);
+     const origin = new URL(baseURL).origin;
++    await Promise.all([worker, manager].map(page => page.clock.setFixedTime(new Date('2030-01-07T00:00:00Z'))));
++    const pharmacy = { id: 101, name: 'Smoke Pharmacy', timezone: 'Australia/Brisbane', payroll_enabled: false };
++    const otherPharmacy = { id: 102, name: 'Other fixture pharmacy', timezone: 'Australia/Perth', payroll_enabled: false };
++    const owner = { ...roleUsers.owner, pharmacies: [otherPharmacy, pharmacy] };
+     const account = {
+       account_id: 13, membership_id: 702, pharmacy_id: 101, pharmacy_name: 'Smoke Pharmacy',
+       worker_id: 4, worker_name: 'Connected fixture worker', account_code: 'ANNUAL', unit: 'hours',
+@@ -36,9 +49,13 @@ test('the same synthetic leave request moves from worker submission to manager r
+     const committedAccount = { ...account, revision: 2, approved_commitments: '2', available: '6' };
+     const assignment = {
+       assignment_id: 901, start_at: start, end_at: end, timezone: 'Australia/Brisbane',
+-      can_request_cover: false, role: 'PHARMACIST',
++      can_request_cover: needsCover, role: 'PHARMACIST',
++      ...(needsCover ? { cover_audiences: ['LOCUM_CASUAL'] } : {}),
+     };
+-    let leave;
++    const coverCommand = { assignment_id: 901, expected_start_at: start, expected_end_at: end,
++      visibility: 'LOCUM_CASUAL', fixed_rate: '75.00' };
++    let leave, vacancy;
++    const rosterReads = [];
+     const allowedWrites = [];
+     const unexpected = [];
+     const install = async (page, role) => {
+@@ -47,10 +64,10 @@ test('the same synthetic leave request moves from worker submission to manager r
+         return actual.origin === origin ? route.continue() : route.abort();
+       });
+       await page.routeWebSocket('**/*', ws => ws.close());
+-      await installApiFixture(page, roleUsers[role], async (route, { method, path, url }) => {
++      await installApiFixture(page, role === 'owner' ? owner : roleUsers[role], async (route, { method, path, url }) => {
+         if (url.origin !== origin) return route.abort();
+         if (path.endsWith('/pharmacies/') && method === 'GET') {
+-          return json(route, [{ id: 101, name: 'Smoke Pharmacy', payroll_enabled: false }]);
++          return json(route, role === 'owner' ? [otherPharmacy, pharmacy] : [pharmacy]);
+         }
+         if (method === 'GET' && [requestsPath, balancesPath].includes(path)) {
+           const scope = url.searchParams.getAll('pharmacy_id');
+@@ -86,7 +103,42 @@ test('the same synthetic leave request moves from worker submission to manager r
+           };
+           return json(route, { id: leaveId, status: leave.status });
+         }
+-        if (method !== 'GET' && path.startsWith('/api/v1/workforce/')) {
++        if (role === 'owner' && method === 'POST' && path === openCoverPath
++          && leave?.status === 'APPROVED' && !vacancy
++          && leave.staffing_decisions.some(choice => choice.assignment_id === assignment.assignment_id && choice.action === 'NEEDS_COVER')) {
++          const body = route.request().postDataJSON();
++          allowedWrites.push([role, path, body]);
++          if (Object.keys(coverCommand).length !== Object.keys(body ?? {}).length
++            || Object.entries(coverCommand).some(([key, value]) => body[key] !== value)) {
++            return json(route, { detail: 'The fixture requires the exact reviewed assignment, window, audience and rate.' }, 400);
++          }
++          vacancy = { id: 501, shift_id: 926, slot_id: 77, assignment_id: 901, work_date: '2030-01-07',
++            status: 'OPEN', audience: 'LOCUM_CASUAL', filled_assignment_id: null, requires_republish: true };
++          leave = { ...leave, affected_assignments: [{ ...assignment, can_request_cover: false, cover_vacancy: vacancy }] };
++          return json(route, vacancy);
++        }
++        if (role === 'owner' && method === 'GET' && path === '/api/v1/roster-owner/') {
++          const query = Object.fromEntries(url.searchParams);
++          rosterReads.push(query);
++          const results = query.pharmacy === '101' && vacancy
++            && query.start_date <= vacancy.work_date && query.end_date >= vacancy.work_date ? [{
++            id: assignment.assignment_id, shift: vacancy.shift_id, slot: vacancy.slot_id, slot_date: vacancy.work_date, user: 4,
++            slot_start_time: '11:00:00', slot_end_time: '13:00:00', is_rostered: true,
++            is_published_roster: true, is_unpublished: true,
++            slot_detail: { id: vacancy.slot_id, date: vacancy.work_date, start_time: '11:00:00', end_time: '13:00:00',
++              is_published_roster: true, is_unpublished: true },
++            shift_detail: { id: vacancy.shift_id, pharmacy_name: pharmacy.name, role_needed: 'PHARMACIST', visibility: vacancy.audience },
++            user_detail: { id: 4, first_name: 'Connected fixture', last_name: 'worker' },
++            leave_request: { id: leaveId, status: 'APPROVED', leave_type: 'ANNUAL', requester_name: 'Connected fixture worker' },
++          }] : [];
++          return json(route, { results, count: results.length, next: null, previous: null });
++        }
++        if (role === 'owner' && method === 'GET' && path === '/api/v1/attendance/roster/period/') {
++          return json(route, { period_id: 501, draft_revision: 2, published_revision: 1, status: 'PUBLISHED',
++            staff_view: [], stacked_view: [], vacant_slots: [] });
++        }
++        if (method !== 'GET' && path.startsWith('/api/v1/')
++          && !/\/users\/(token\/refresh|ws-ticket)\/$/.test(path)) {
+           unexpected.push([role, method, path, url.search]);
+           return json(route, {}, 418);
+         }
+@@ -117,11 +169,56 @@ test('the same synthetic leave request moves from worker submission to manager r
+     const approve = review.getByRole('button', { name: 'Approve leave', exact: true });
+     await expect(approve).toBeDisabled();
+     await review.getByRole('combobox').click();
+-    await manager.getByRole('option', { name: /Keep marked as leave/ }).click();
++    await manager.getByRole('option', { name: needsCover ? 'Mark as needing cover' : /Keep marked as leave/ }).click();
+     await review.getByRole('textbox', { name: /manager note/i }).fill(managerNote);
+     await approve.press('Enter');
+     await expect(manager.getByText('Leave approved. Staffing choices have been recorded.', { exact: true })).toBeVisible();
+     await expect(manager.getByRole('button', { name: 'Review approval', exact: true })).toHaveCount(0);
++    expect(allowedWrites.map(([, path]) => path)).toEqual([requestsPath, `${requestsPath}${leaveId}/decision/`]);
++    expect(vacancy).toBeUndefined();
++    await manager.getByRole('combobox', { name: 'Status', exact: true }).click();
++    await manager.getByRole('option', { name: 'Approved', exact: true }).click();
++    const approvedRow = manager.getByRole('article').filter({ has: manager.getByRole('heading', { name: 'Connected fixture worker', exact: true }) });
++    await expect(approvedRow.getByText('Approved', { exact: true })).toBeVisible();
++    const openOutside = approvedRow.getByRole('button', { name: 'Open outside cover', exact: true });
++    if (needsCover) {
++      await expect(approvedRow.getByText('Needs cover', { exact: true })).toBeVisible();
++      await expect(approvedRow.getByText('Cover open', { exact: true })).toHaveCount(0);
++      await openOutside.press('Enter');
++      const cover = manager.getByRole('dialog', { name: 'Open outside cover', exact: true });
++      await expect(cover.getByRole('heading', { level: 3 })).toHaveText(/11:00 am to 1:00 pm AEST/i);
++      const open = cover.getByRole('button', { name: 'Open cover', exact: true });
++      await expect(open).toBeDisabled();
++      await cover.getByRole('combobox', { name: /Cover audience/ }).click();
++      await manager.getByRole('option', { name: 'Favourite locums and casuals', exact: true }).click();
++      await expect(open).toBeDisabled();
++      await cover.getByRole('spinbutton', { name: /Outside hourly rate/ }).fill('75.00');
++      await open.press('Enter');
++      await expect(cover).toHaveCount(0);
++      await expect(manager.getByText('Cover is prepared, but not shared yet. Publish the roster change to share it.', { exact: true })).toBeVisible();
++      await expect(approvedRow.getByText('Cover open', { exact: true })).toBeVisible();
++      await expect(openOutside).toHaveCount(0);
++      const roster = approvedRow.getByRole('link', { name: 'Review in roster', exact: true });
++      await expect(roster).toHaveAttribute('href', rosterPath);
++      if (process.env.CT_LEAVE_JOURNEY_CAPTURE === '1') {
++        await manager.screenshot({ path: info.outputPath('manager-prepared.png'), animations: 'disabled' });
++      }
++      await roster.press('Enter');
++      await expect(manager.getByRole('heading', { name: 'Workforce roster', level: 1 })).toBeVisible();
++      await expect(manager.getByRole('tab', { name: pharmacy.name, exact: true })).toHaveAttribute('aria-selected', 'true');
++      await manager.getByRole('group', { name: 'Roster view', exact: true }).getByRole('button', { name: 'Calendar', exact: true }).click();
++      const slot = manager.getByRole('button', { name: /Connected fixture worker.*Manage shift/i });
++      await expect(slot).toBeVisible();
++      await slot.press('Enter');
++      const rosterReview = manager.getByRole('dialog');
++      await expect(rosterReview.getByText('UNPUBLISHED · HIDDEN FROM WORKERS')).toBeVisible();
++      await expect(rosterReview.getByRole('button', { name: 'Republish shift', exact: true })).toBeEnabled();
++      expect(rosterReads).not.toHaveLength(0);
++      expect(rosterReads.every(query => query.pharmacy === '101')).toBe(true);
++      expect(rosterReads.some(query => query.start_date <= vacancy.work_date && query.end_date >= vacancy.work_date)).toBe(true);
++    } else {
++      await expect(openOutside).toHaveCount(0);
++    }
+ 
+     await expect(worker.getByText('PENDING', { exact: true })).toBeVisible();
+     await worker.getByRole('button', { name: 'Refresh leave balances', exact: true }).press('Enter');
+@@ -135,16 +232,17 @@ test('the same synthetic leave request moves from worker submission to manager r
+       ['pharmacist', requestsPath, { membership_id: 702, leave_type: 'ANNUAL', start_at: start, end_at: end, note }],
+       ['owner', `${requestsPath}${leaveId}/decision/`, {
+         decision: 'APPROVED', manager_note: managerNote, staffing_decisions: [{
+-          assignment_id: 901, start_at: start, end_at: end, action: 'KEEP',
++          assignment_id: 901, start_at: start, end_at: end, action,
+         }], balance_token: estimateToken,
+       }],
++      ...(needsCover ? [['owner', openCoverPath, coverCommand]] : []),
+     ]);
+     expect(unexpected).toEqual([]);
+     if (process.env.CT_LEAVE_JOURNEY_CAPTURE === '1') {
+       await worker.screenshot({ path: info.outputPath('worker-approved.png'), animations: 'disabled' });
+-      await manager.screenshot({ path: info.outputPath('manager-confirmed.png'), animations: 'disabled' });
++      await manager.screenshot({ path: info.outputPath(needsCover ? 'manager-unpublished-roster.png' : 'manager-confirmed.png'), animations: 'disabled' });
+     }
+   } finally {
+     await Promise.all([workerContext.close(), managerContext.close()]);
+   }
+-});
++}
+diff --git a/frontend_web/e2e/frontend-reset-link-gate.spec.mjs b/frontend_web/e2e/frontend-reset-link-gate.spec.mjs
+index 91bcdf4f609b8ebf5481ac2c2cd95c7f6b7a3b1b..658a14051d91da294c2a3583344740cf63e8ade3 100644
+--- a/frontend_web/e2e/frontend-reset-link-gate.spec.mjs
++++ b/frontend_web/e2e/frontend-reset-link-gate.spec.mjs
+@@ -15,7 +15,8 @@ const token = 'synthetic-review-link';
+ const link = `/reset-password/${uid}/${token}/`;
+ const checkPath = '/users/password-reset-link-check/';
+ const confirmPath = '/users/password-reset-confirm/';
+-const state = { checks: [], submissions: [], replies: [], confirmations: [] };
++const requestPath = '/users/password-reset/';
++const state = { checks: [], submissions: [], replies: [], confirmations: [], requests: [], requestReplies: [] };
+ let stub;
+ 
+ function clearFixtures() {
+@@ -32,6 +33,10 @@ function fixture(path, method, headers, body) {
+     state.submissions.push({ body });
+     return state.confirmations.shift() ?? json(200, { detail: 'Password has been reset.' });
+   }
++  if (path.endsWith(requestPath) && method === 'POST') {
++    state.requests.push({ body, headers });
++    return state.requestReplies.shift() ?? json(200, { detail: 'Synthetic generic acknowledgement.' });
++  }
+   if (path.endsWith('/users/logout/') && method === 'POST') return json(200, {});
+   return json(401, { detail: 'Synthetic anonymous request.' });
+ }
+@@ -138,3 +143,50 @@ for (const [site, origin] of [['Vite', vite], ['Next', next]]) {
+     expect(state.submissions).toHaveLength(1);
+   });
+ }
++
++test('Next follows an expired reset link through a fresh request and back to sign in', async ({ page }) => {
++  const email = 'reset-journey@example.invalid';
++  state.replies.push({ status: 200, value: { valid: false } });
++  state.requestReplies.push({ status: 503, value: { detail: 'Synthetic temporary failure.' } });
++  await page.setViewportSize({ width: 320, height: 850 });
++  await page.emulateMedia({ reducedMotion: 'reduce' });
++  await isolate(page, next);
++  await page.goto(next + link);
++  await expect(page.getByText('This link is no longer available.')).toBeVisible();
++  const newLink = page.getByRole('link', { name: 'Request a new reset link' });
++  const requestPage = page.waitForRequest(request =>
++    request.isNavigationRequest() && request.url() === next + '/password-reset');
++  await newLink.focus();
++  await page.keyboard.press('Enter');
++  expect((await (await requestPage).allHeaders()).referer).toBeUndefined();
++  await expect(page).toHaveURL(next + '/password-reset');
++  await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible();
++
++  const emailField = page.getByRole('textbox', { name: 'Email' });
++  const send = page.getByRole('button', { name: 'Send Reset Link' });
++  await emailField.fill(email);
++  await send.click();
++  await expect(page.getByText('We couldn’t request a reset link. Try again in a moment.')).toBeVisible();
++  await expect(emailField).toHaveValue(email);
++  expect(state.requests.map(request => request.body)).toEqual([{ email }]);
++
++  await send.click();
++  await expect(page.getByRole('status')).toContainText('If this email is registered, check your inbox or junk folder for a reset link.');
++  expect(state.requests.map(request => request.body)).toEqual([{ email }, { email }]);
++  for (const request of state.requests) {
++    const referer = request.headers.referer ?? '';
++    expect(referer).not.toContain(uid);
++    expect(referer).not.toContain(token);
++    expect(request.headers.authorization).toBeUndefined();
++  }
++  const horizontalOverflow = await page.evaluate(() =>
++    document.documentElement.scrollWidth > window.innerWidth);
++  expect(horizontalOverflow).toBe(false);
++  const back = page.getByRole('link', { name: 'Back to sign in' });
++  await back.focus();
++  await page.keyboard.press('Enter');
++  await expect(page).toHaveURL(next + '/login');
++  await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible();
++  expect(state.checks.map(check => check.body)).toEqual([{ uid, token }]);
++  expect(state.submissions).toHaveLength(0);
++});
