@@ -30,3 +30,6 @@ Manager entry now connects to the existing protected pharmacy invitations view, 
 
 ## Narrow signed-in public header
 Fixed the known 390 px signed-in overflow without hiding page overflow or removing actions. Exact Home and Pricing shape and keyboard disclosure states checked; only Pricing adds a scoped route key. Desktop control appearance retained.
+
+## Kiosk shared-counter privacy follow-up
+Unattended receipt expiry now has terminal and enlarged-text regression proof. Same route; no new coverage key, product change or Windows install.

@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**114 of 546 routes have scoped checks.** The signed-in public header now fits narrow phones and enlarged text, keeps its wordmark and account actions, and returns keyboard focus after closing either menu. The exact Public Pricing route adds one scoped header check; pricing content and installed acceptance remain separate.
+**114 of 546 routes have scoped checks.** The kiosk receipt privacy timeout is now covered by regression checks at terminal size and enlarged text. This deepens evidence on the same kiosk renderer route; no new route or installed acceptance.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -28,3 +28,4 @@ Recovery and evidence, in replay order:
 9. [Wave A mobile My Hours access and recovery](phase4-checkpoints/70b082f5670f8af6f226bfa21255ca019071cd39/README.md) and [route evidence](phase4-checkpoints/70b082f5670f8af6f226bfa21255ca019071cd39/route-evidence-delta.csv): 1 new scoped keys.
 10. [Wave A public Manager invitation handoff](phase4-checkpoints/03f63f7ae103f13e92536750321cd4cac4e446e1/README.md) and [route evidence](phase4-checkpoints/03f63f7ae103f13e92536750321cd4cac4e446e1/route-evidence-delta.csv): 1 new scoped keys.
 11. [Wave A narrow public account navigation](phase4-checkpoints/47c20980fa1486e0a1f0743120e19a1be3bb2bad/README.md) and [route evidence](phase4-checkpoints/47c20980fa1486e0a1f0743120e19a1be3bb2bad/route-evidence-delta.csv): 1 new scoped keys.
+12. [Wave A kiosk receipt privacy and focus](phase4-checkpoints/c5e12118e09fee28cf78c00bfa0088ffe0bffcfa/README.md) and [route evidence](phase4-checkpoints/c5e12118e09fee28cf78c00bfa0088ffe0bffcfa/route-evidence-delta.csv): 0 new scoped keys.
