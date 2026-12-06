@@ -90,3 +90,6 @@ One new exact J02 route. Definitive unavailability now leads to a real safe next
 
 ## Expo Attendance hub compact metrics
 One new exact route. High text scale no longer hides the pharmacy name or mislabels an unconfirmed shift; original controls and attendance rules preserved.
+
+## Organization attendance review and access recovery
+One verified exact Vite route. Its manager scope, dates and next steps survive compact, dark and desktop views; only the loss-of-access heading semantics needed refinement.
