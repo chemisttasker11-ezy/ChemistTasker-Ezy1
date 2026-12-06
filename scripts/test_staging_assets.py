@@ -11,6 +11,31 @@ import unittest
 import uuid
 
 
+class StagingGatewayConfigurationTests(unittest.TestCase):
+    def test_error_surfaces_and_redirects(self):
+        config = (Path(__file__).resolve().parents[1] / 'nginx/staging.conf').read_text()
+        self.assertIn('absolute_redirect off;', config)
+        self.assertIn('server_tokens off;', config)
+        self.assertIn('error_page 413 @payload_too_large;', config)
+        payload = config.split('location @payload_too_large {', 1)[1].split('}', 1)[0]
+        self.assertIn('default_type application/json;', payload)
+        self.assertIn('return 413', payload)
+        self.assertIn('"code":"payload_too_large"', payload)
+        self.assertIn('~^/(api|ws|health|media)/ 0;', config)
+        self.assertIn('~*^1:.*text/html 1;', config)
+        self.assertIn('text/html; charset=utf-8', config)
+        self.assertIn('add_header Retry-After $unavailable_retry_after always;', config)
+        self.assertIn('if ($unavailable_html)', config)
+        # A location-level add_header would drop the server-level security headers.
+        page = config.split('location = /__ct_unavailable {', 1)[1].split('return 503', 1)[0]
+        self.assertIn('internal;', page)
+        self.assertNotIn('add_header', page)
+        self.assertNotIn('add_header', config.split('location @service_unavailable {', 1)[1].split('location =', 1)[0])
+        self.assertIn('ChemistTasker is updating', config)
+        self.assertIn('Try again</a>', config)
+        self.assertIn('"code":"service_unavailable"', config)
+
+
 class StagingAssetProxyTests(unittest.TestCase):
     def test_gateway_negotiates_gzip_for_vite_javascript(self):
         root=Path(__file__).resolve().parents[1]
