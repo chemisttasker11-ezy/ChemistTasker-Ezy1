@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**138 of 546 routes have scoped checks.** The recovery candidate inherits reviewed main, including PR #291, without discarding Phase 4 frontend changes.
+**139 of 546 routes have scoped checks.** Shift dates now have distinct screen-reader labels, and the exact one-date application and reload path was verified.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 56 / 304 |
-| Vite | 56 / 193 |
+| Vite | 57 / 193 |
 | Next | 25 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -62,3 +62,4 @@ Recovery and evidence, in replay order:
 43. [Wave B Expo worker shift detail recovery](phase4-checkpoints/3c78570b1cb3e9003a109ce0beb65695e7fd8928/README.md) and [route evidence](phase4-checkpoints/3c78570b1cb3e9003a109ce0beb65695e7fd8928/route-evidence-delta.csv): 1 new scoped keys.
 44. [Wave B kiosk PIN setup keyboard focus](phase4-checkpoints/df2afca4e41e00c743ba597dcdc67fd866ea78b9/README.md) and [route evidence](phase4-checkpoints/df2afca4e41e00c743ba597dcdc67fd866ea78b9/route-evidence-delta.csv): 0 new scoped keys.
 45. [Reconcile Phase 4 with reviewed main](phase4-checkpoints/5b0816b50cd260dcb9a393baac9d30c43f89f44e/README.md) and [route evidence](phase4-checkpoints/5b0816b50cd260dcb9a393baac9d30c43f89f44e/route-evidence-delta.csv): 0 new scoped keys.
+46. [Web selected-shift application and accessibility](phase4-checkpoints/f56a3b6171fea6085f577aeda8ae4bfd1028af86/README.md) and [route evidence](phase4-checkpoints/f56a3b6171fea6085f577aeda8ae4bfd1028af86/route-evidence-delta.csv): 1 new scoped keys.
