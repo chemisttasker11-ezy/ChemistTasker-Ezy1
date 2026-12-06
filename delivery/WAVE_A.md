@@ -117,3 +117,6 @@ Scoped receipts now cover all 11 inventory entries in Public-J01. That is not co
 
 ## Kiosk break-list recovery
 The browser kiosk offers a real next step if staff cannot be checked for breaks and never falsely claims no staff are clocked in. Ready and Windows/Tauri renderer control layouts are unchanged.
+
+## Wave B worker shift details
+Two exact role entries checked; unavailable links offer a safe destination without changing applications, role rules, or any approved Job/Talent Board visual.

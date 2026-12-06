@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**135 of 546 routes have scoped checks.** The kiosk no longer mistakes a failed break-list check for an empty pharmacy; invoice, receipt and dashboard recovery are verified.
+**137 of 546 routes have scoped checks.** Expired or unavailable worker shift links now lead to public shifts, while temporary outages offer a same-shift retry.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 55 / 304 |
-| Vite | 54 / 193 |
+| Vite | 56 / 193 |
 | Next | 25 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -57,3 +57,4 @@ Recovery and evidence, in replay order:
 38. [Wave A Expo expense receipt recovery](phase4-checkpoints/80720ab0b91513ff9683875f05a6f8e5ec1d0fab/README.md) and [route evidence](phase4-checkpoints/80720ab0b91513ff9683875f05a6f8e5ec1d0fab/route-evidence-delta.csv): 1 new scoped keys.
 39. [Wave A Public dashboard handoff](phase4-checkpoints/e8d90528f7356ab8f14e9f3c8f8846da565575fa/README.md) and [route evidence](phase4-checkpoints/e8d90528f7356ab8f14e9f3c8f8846da565575fa/route-evidence-delta.csv): 1 new scoped keys.
 40. [Wave A kiosk break-list recovery](phase4-checkpoints/a64fa612766ca3b95cacab6671db816ed86c7ab6/README.md) and [route evidence](phase4-checkpoints/a64fa612766ca3b95cacab6671db816ed86c7ab6/route-evidence-delta.csv): 0 new scoped keys.
+41. [Wave B Web worker shift detail recovery](phase4-checkpoints/d41b73ad426bfe31f695be11a620af8dac09b261/README.md) and [route evidence](phase4-checkpoints/d41b73ad426bfe31f695be11a620af8dac09b261/route-evidence-delta.csv): 2 new scoped keys.
