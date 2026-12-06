@@ -201,3 +201,6 @@ Repair obsolete selectors to test the same two user jobs with stronger real navi
 
 ## Attendance workspace picker preflight fixture
 The acceptance case now checks the actual keyboard site switch and confirms the late first-site response remains excluded.
+
+## Phase 4 creative direction
+Genjutsu leads the visual review while existing behaviour and acceptance requirements remain unchanged. Documentation only.

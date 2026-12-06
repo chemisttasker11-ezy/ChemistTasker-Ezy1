@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**159 of 546 routes have scoped checks.** The attendance browser check now uses the live workspace chooser and still verifies late responses cannot change the selected pharmacy.
+**159 of 546 routes have scoped checks.** Phase 4 now has a shared Genjutsu-led visual review standard that protects ChemistTasker’s brand without changing acceptance.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -85,3 +85,4 @@ Recovery and evidence, in replay order:
 66. [Public verification preserves the route when confirmation is uncertain](phase4-checkpoints/7dad882671008f1b0fec28cd90f2ccc23d9f3309/README.md) and [route evidence](phase4-checkpoints/7dad882671008f1b0fec28cd90f2ccc23d9f3309/route-evidence-delta.csv): 0 new scoped keys.
 67. [Restore worker dashboard journey acceptance locators](phase4-checkpoints/2896955c4b7e5fe5138b7b3b1c5ded2a236c1bc8/README.md) and [route evidence](phase4-checkpoints/2896955c4b7e5fe5138b7b3b1c5ded2a236c1bc8/route-evidence-delta.csv): 0 new scoped keys.
 68. [Verify attendance review context through the current workspace picker](phase4-checkpoints/216a8a4ae224620b49cc5109f5f05b16ad89b8bb/README.md) and [route evidence](phase4-checkpoints/216a8a4ae224620b49cc5109f5f05b16ad89b8bb/route-evidence-delta.csv): 0 new scoped keys.
+69. [Set Genjutsu as the Phase 4 creative direction standard](phase4-checkpoints/c64ccfa9e46cc1f3cd8e6ce1cedb2c1305798e15/README.md) and [route evidence](phase4-checkpoints/c64ccfa9e46cc1f3cd8e6ce1cedb2c1305798e15/route-evidence-delta.csv): 0 new scoped keys.
