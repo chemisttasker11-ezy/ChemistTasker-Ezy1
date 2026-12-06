@@ -1,0 +1,210 @@
+diff --git a/frontend_mobile/roles/pharmacist/shifts/[id].tsx b/frontend_mobile/roles/pharmacist/shifts/[id].tsx
+index 540002ce8b301629c0519ede1aa01012bb30d55c..bec4a3fd6cff222da4b1831eb4b0e4b44c9f1153 100644
+--- a/frontend_mobile/roles/pharmacist/shifts/[id].tsx
++++ b/frontend_mobile/roles/pharmacist/shifts/[id].tsx
+@@ -53,6 +53,10 @@ import {
+     transitionTermsChanged,
+ } from '@/roles/shared/shifts/workerShiftDetailLogic';
+ 
++class ShiftDetailReadFailure {
++    constructor(readonly reason: unknown) {}
++}
++
+ const EMPTY_SHIFTS: Shift[] = [];
+ const EMPTY_OFFERS: ShiftOffer[] = [];
+ const offerDay = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+@@ -142,6 +146,8 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
+     const [loading, setLoading] = useState(true);
+     const [error, setError] = useState<string | null>(null);
+     const [restrictedStatus, setRestrictedStatus] = useState<number | null>(null);
++    const [shiftUnavailable, setShiftUnavailable] = useState(false);
++    const retryingDetail = useRef(false);
+     const [offers, setOffers] = useState<ShiftOffer[]>([]);
+     const [termsState, setTermsState] = useState<TermsAcceptanceState>(() => createTermsAcceptanceState());
+     const review = useOfferReviewScope([user?.id, surface.scopeKey, id, offerParam].join(':'));
+@@ -181,8 +187,9 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
+             setLoading(false);
+             return;
+         }
+-        const shiftId = Number(id);
+-        if (!Number.isFinite(shiftId)) {
++        const shiftId = typeof id === 'string' && /^[1-9]\d*$/.test(id) ? Number(id) : Number.NaN;
++        if (!Number.isSafeInteger(shiftId)) {
++            if (!exactOfferRequested) setShiftUnavailable(true);
+             setError('Invalid shift identifier.');
+             setLoading(false);
+             return;
+@@ -190,10 +197,11 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
+         setLoading(true);
+         setError(null);
+         setRestrictedStatus(null);
++        setShiftUnavailable(false);
+         setTermsState((prev) => transitionReloadStart(prev));
+         try {
+             const [detail, interests, rejections, pendingOffers, reviewedOffers] = await Promise.all([
+-                fetchWorkerShiftDetailService(shiftId),
++                fetchWorkerShiftDetailService(shiftId).catch(reason => { throw new ShiftDetailReadFailure(reason); }),
+                 fetchShiftInterests({ userId: user.id }),
+                 fetchShiftRejections({ userId: user.id }),
+                 exactOfferRequested
+@@ -248,11 +256,15 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
+             setRejectedShiftIds(keepEmpty(Array.from(nextRejectedShifts)));
+         } catch (err) {
+             if (!review.owns() || req !== requestGen.current) return;
+-            const status = getErrorHttpStatus(err);
++            const detailFailed = err instanceof ShiftDetailReadFailure;
++            const reason = detailFailed ? err.reason : err;
++            const status = getErrorHttpStatus(reason);
+             if (isExplorerShiftRestricted(null, surface, status)) {
+                 setRestrictedStatus(status);
++            } else if (!exactOfferRequested && detailFailed && (status === 403 || status === 404 || status === 410)) {
++                setShiftUnavailable(true);
+             } else {
+-                setError(getErrorMessage(err, 'Failed to load shift details. It may no longer be available.'));
++                setError(getErrorMessage(reason, 'Failed to load shift details.'));
+             }
+             setTermsState((prev) =>
+                 transitionReloadFailure(prev, 'Shift engagement terms have changed. Failed to refresh terms. Please retry.')
+@@ -551,13 +563,39 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
+         if (review.owns()) router.replace({ pathname: offersRoute, params: { tab: 'accepted' } });
+     } } : undefined;
+ 
++    const boardRoute = offersRoute ?? (surface.persona === 'explorer' ? '/explorer/shifts' : null);
++    const boardReturn = boardRoute ? { label: 'Back to shifts', onAction: () => {
++        if (review.owns()) router.replace(boardRoute);
++    } } : undefined;
++    const retryShiftDetail = async () => {
++        if (retryingDetail.current) return;
++        retryingDetail.current = true;
++        try {
++            await loadShift();
++        } finally {
++            retryingDetail.current = false;
++        }
++    };
++
++    if (shiftUnavailable) {
++        return (
++            <SafeAreaView style={styles.container} edges={['left', 'right']}>
++                <ContentState kind="empty" title="This shift is unavailable"
++                    description="Go back to shifts to see what’s available to your account."
++                    actionLabel={boardReturn?.label} onAction={boardReturn?.onAction} style={styles.state} />
++            </SafeAreaView>
++        );
++    }
++
+     if (error) {
+         return (
+             <SafeAreaView style={styles.container} edges={['left', 'right']}>
+                 {exactOfferRequested ? <ContentState kind={receipt ? 'empty' : 'error'} title={receipt?.title ?? 'Couldn’t check this offer'}
+                     description={receipt ? `${receipt.detail} Couldn’t refresh the offer.` : 'Check your connection and refresh this offer, or return to your offers.'}
+                     actionLabel="Refresh offer" onAction={() => void loadShift()} secondaryAction={offerReturn} style={styles.state} />
+-                    : <ContentState kind="error" title="Couldn't load shift" description={error} actionLabel="Try again" onAction={loadShift} style={styles.state} />}
++                    : <ContentState kind="error" title="Couldn’t load this shift"
++                        description="Try loading this shift again, or return to shifts."
++                        actionLabel="Reload shift" onAction={() => void retryShiftDetail()} secondaryAction={boardReturn} style={styles.state} />}
+             </SafeAreaView>
+         );
+     }
+@@ -706,7 +744,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
+ 
+ const styles = StyleSheet.create({
+     container: { flex: 1, backgroundColor: colors.pageBg },
+-    state: { margin: space.lg },
++    state: { width: 'auto', alignSelf: 'stretch', margin: space.lg },
+     offerCard: {
+         marginHorizontal: space.lg,
+         marginTop: space.md,
+diff --git a/frontend_mobile/scripts/public-shift-eligibility.test.cjs b/frontend_mobile/scripts/public-shift-eligibility.test.cjs
+index 94b45ea5cabc4a1f817a5cf12ca33fbc6cf3315e..2879ec23ede2535db3f95675b572d92870f141ce 100644
+--- a/frontend_mobile/scripts/public-shift-eligibility.test.cjs
++++ b/frontend_mobile/scripts/public-shift-eligibility.test.cjs
+@@ -14,8 +14,8 @@ const button = (nodes, label) => nodes.find(n => n.type === 'Button' && n.props.
+ 
+ const { cancellationReviewDependencies } = require('./cancellation-review-harness.cjs');
+ 
+-function mountBoard(tab = 'browse', { detail = false, worker = false, projectedTerms = {}, personalOffer = false, routeOfferId, sourcedOffers, allowPartial = true, slotCount = 2 } = {}) {
+-  const engine = createHookScheduler(), writes = [], opened = [], offerReads = [], routes = [];
++function mountBoard(tab = 'browse', { detail = false, worker = false, projectedTerms = {}, personalOffer = false, routeOfferId, sourcedOffers, allowPartial = true, slotCount = 2, shiftId = '71', detailReadStatuses = [], ancillaryReadStatus } = {}) {
++  const engine = createHookScheduler(), writes = [], opened = [], offerReads = [], routes = [], detailReads = [];
+   const user = { id: 9, role: worker ? 'PHARMACIST' : 'EXPLORER' };
+   const slots = [81, 82].slice(0, slotCount).map(id => ({ id, date: '2031-01-10', startTime: '09:00', endTime: '16:00' }));
+   const serialization = load('../shared-core/src/utils/serialization.ts', {
+@@ -72,7 +72,7 @@ function mountBoard(tab = 'browse', { detail = false, worker = false, projectedT
+       ? jsx('BottomSheet', { title, children: [children, footer] }) : null, Button: 'Button', Pill: 'Pill', ScalePressable: 'ScalePressable' },
+   }).default : 'TermsDialog';
+   const Screen = load(detail ? 'roles/pharmacist/shifts/[id].tsx' : path + 'PublicShiftsView.tsx', {
+-    ...common, 'expo-router': { useRouter: () => ({ replace: route => routes.push(JSON.parse(JSON.stringify(route))) }), useLocalSearchParams: () => ({ id: '71', ...(routeOfferId !== undefined ? { offer_id: String(routeOfferId) } : {}) }) }, 'react-native-paper': kit,
++    ...common, 'expo-router': { useRouter: () => ({ replace: route => routes.push(JSON.parse(JSON.stringify(route))) }), useLocalSearchParams: () => ({ id: shiftId, ...(routeOfferId !== undefined ? { offer_id: String(routeOfferId) } : {}) }) }, 'react-native-paper': kit,
+     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+     '@/components/ui/ScalePressable': { triggerHaptic() {} },
+     '@/context/AuthContext': { useAuth: () => ({ user }) },
+@@ -90,8 +90,16 @@ function mountBoard(tab = 'browse', { detail = false, worker = false, projectedT
+     '@/roles/shared/shifts/ShiftsBoard/utils/shift': { getShiftPharmacyName: () => 'Fictional pharmacy' },
+     '@chemisttasker/shared-core': {
+       fetchPublicShifts: async () => ({ results: [{ ...shift }], count: 1 }),
+-      fetchShiftInterests: async () => [], fetchSavedShifts: async () => [], fetchShiftRejections: async () => [],
+-      fetchWorkerShiftDetailService: async () => ({ ...shift }),
++      fetchShiftInterests: async () => {
++        if (ancillaryReadStatus) throw { status: ancillaryReadStatus, message: 'Unrelated diagnostic' };
++        return [];
++      }, fetchSavedShifts: async () => [], fetchShiftRejections: async () => [],
++      fetchWorkerShiftDetailService: async id => {
++        detailReads.push(id);
++        const status = detailReadStatuses[detailReads.length - 1];
++        if (status) throw { status, message: 'Private diagnostic' };
++        return { ...shift };
++      },
+       fetchShiftOffersService: async ({ status, offerIds }) => {
+         if (personalOffer) {
+           if (offerIds) {
+@@ -111,7 +119,7 @@ function mountBoard(tab = 'browse', { detail = false, worker = false, projectedT
+       saveShift: async id => { writes.push(['save', id]); return { id: 13 }; },
+     },
+   }, { setTimeout: () => 1, clearTimeout() {}, AbortController }).default;
+-  return { engine, replaceOffers: offers => { pendingOffers = offers; }, failOfferRead: error => { exactReadError = error; }, shift, slots, writes, routes, opened, offerReads, board: () => board, settle: () => engine.settle(() => jsx(Screen, { activeTabOverride: tab })) };
++  return { engine, replaceOffers: offers => { pendingOffers = offers; }, failOfferRead: error => { exactReadError = error; }, shift, slots, writes, routes, opened, offerReads, detailReads, board: () => board, settle: () => engine.settle(() => jsx(Screen, { activeTabOverride: tab })) };
+ }
+ 
+ for (const details of [false, true]) {
+@@ -399,3 +407,40 @@ test('Expo exact decline does not post when a pending record is already past its
+   assert.equal(button(nodes, 'Decline offer'), undefined);
+   assert.ok(nodes.some(node => node.props.title === 'This offer is no longer available'));
+ });
++
++test('direct shift recovery sends terminal read outcomes and malformed IDs back to the same worker board', async () => {
++  for (const config of [{ detailReadStatuses: [403] }, { detailReadStatuses: [404] },
++    { detailReadStatuses: [410] }, { shiftId: 'unsafe' }]) {
++    const app = mountBoard('browse', { detail: true, worker: true, ...config });
++    const nodes = await app.settle();
++    const state = nodes.find(n => n.type === 'ContentState' && n.props.title === 'This shift is unavailable');
++    assert.ok(state);
++    assert.equal(state.props.actionLabel, 'Back to shifts');
++    assert.doesNotMatch(state.props.description, /Private diagnostic/);
++    state.props.onAction();
++    assert.deepEqual(app.routes, ['/pharmacist/shifts']);
++    assert.deepEqual(app.detailReads, config.shiftId ? [] : [71]);
++    assert.deepEqual(app.writes, []);
++    app.engine.unmount();
++  }
++});
++
++test('direct shift outage gets one same-ID retry without duplicate dispatch or unrelated error classification', async () => {
++  const app = mountBoard('browse', { detail: true, worker: true, detailReadStatuses: [503] });
++  const initial = await app.settle();
++  const state = initial.find(n => n.type === 'ContentState' && n.props.title === 'Couldn’t load this shift');
++  assert.ok(state);
++  assert.equal(state.props.actionLabel, 'Reload shift');
++  state.props.onAction(); state.props.onAction();
++  await app.settle();
++  assert.deepEqual(app.detailReads, [71, 71]);
++  assert.equal(app.board().shifts[0].id, 71);
++  assert.deepEqual(app.writes, []);
++  app.engine.unmount();
++
++  const aux = mountBoard('browse', { detail: true, worker: true, ancillaryReadStatus: 404 });
++  const nodes = await aux.settle();
++  assert.ok(nodes.some(n => n.type === 'ContentState' && n.props.actionLabel === 'Reload shift'));
++  assert.equal(nodes.some(n => n.props.title === 'This shift is unavailable'), false);
++  aux.engine.unmount();
++});

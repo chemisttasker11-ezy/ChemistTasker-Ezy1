@@ -123,3 +123,6 @@ Two exact role entries checked; unavailable links offer a safe destination witho
 
 ## Connected public sign-in to pharmacist workspace
 A bounded real Next-to-Vite handoff is now reproducible. It verifies one synthetic pharmacist and signed-out guard; do not promote full onboarding or installed acceptance.
+
+## Expo worker shift details
+One new exact Expo route. Missing and temporarily unreachable shifts now have different next steps; the wider Job Board and real booking actions were not changed.
