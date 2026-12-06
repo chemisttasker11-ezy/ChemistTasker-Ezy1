@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/,Synthetic signed-in public visitor,"Signed-in header and disclosures stay within 320 enlarged/390, keyboard Escape returns focus and actions stay reachable; desktop control unchanged.",Built Chromium with scoped axe,no
+next,/pricing,Synthetic signed-in public visitor,"Exact pricing entry: long-account header fits 320/200% and 390; disclosures open and close with 44px controls and keyboard focus return. Header only, not pricing content.",Built Chromium with scoped axe,yes

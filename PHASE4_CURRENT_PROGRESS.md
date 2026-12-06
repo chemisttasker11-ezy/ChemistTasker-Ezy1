@@ -1,12 +1,12 @@
 # ChemistTasker Phase 4 progress
 
-**113 of 546 routes have scoped checks.** The public Manager entry now reaches the existing protected invitation list instead of dropping invitees on a generic dashboard. The signed-in home also exposes Pharmacy invitations and signed-out Manager guidance explains what to do without an invite. One exact Vite destination added to scoped coverage; this does not grant a role or accept an invitation.
+**114 of 546 routes have scoped checks.** The signed-in public header now fits narrow phones and enlarged text, keeps its wordmark and account actions, and returns keyboard focus after closing either menu. The exact Public Pricing route adds one scoped header check; pricing content and installed acceptance remain separate.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 48 / 304 |
 | Vite | 48 / 193 |
-| Next | 16 / 48 |
+| Next | 17 / 48 |
 | Kiosk | 1 / 1 |
 
 The count is the distinct union of platform and canonical route, not a completion percentage. Kiosk has scoped renderer evidence, not installed acceptance. Full end-to-end journeys and installed Android, iOS and Windows testing remain open.
@@ -27,3 +27,4 @@ Recovery and evidence, in replay order:
 8. [Wave A mobile booking-to-invoice handoff](phase4-checkpoints/8ed4779bf31fc27c20a7c6d8976810e6d9a9e07f/README.md) and [route evidence](phase4-checkpoints/8ed4779bf31fc27c20a7c6d8976810e6d9a9e07f/route-evidence-delta.csv): 2 new scoped keys.
 9. [Wave A mobile My Hours access and recovery](phase4-checkpoints/70b082f5670f8af6f226bfa21255ca019071cd39/README.md) and [route evidence](phase4-checkpoints/70b082f5670f8af6f226bfa21255ca019071cd39/route-evidence-delta.csv): 1 new scoped keys.
 10. [Wave A public Manager invitation handoff](phase4-checkpoints/03f63f7ae103f13e92536750321cd4cac4e446e1/README.md) and [route evidence](phase4-checkpoints/03f63f7ae103f13e92536750321cd4cac4e446e1/route-evidence-delta.csv): 1 new scoped keys.
+11. [Wave A narrow public account navigation](phase4-checkpoints/47c20980fa1486e0a1f0743120e19a1be3bb2bad/README.md) and [route evidence](phase4-checkpoints/47c20980fa1486e0a1f0743120e19a1be3bb2bad/route-evidence-delta.csv): 1 new scoped keys.

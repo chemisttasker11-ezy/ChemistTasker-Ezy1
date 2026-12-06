@@ -27,3 +27,6 @@ The owned work-hours list distinguishes read failures from access loss, keeps th
 
 ## Public Manager invitations
 Manager entry now connects to the existing protected pharmacy invitations view, including a safe sign-in handoff and useful no-invite instructions. One new scoped Vite route; public home and login evidence deepened. Existing signed-in public header overflow on narrow devices remains a separate follow-up.
+
+## Narrow signed-in public header
+Fixed the known 390 px signed-in overflow without hiding page overflow or removing actions. Exact Home and Pricing shape and keyboard disclosure states checked; only Pricing adds a scoped route key. Desktop control appearance retained.
