@@ -2,6 +2,8 @@
 
 Owner direction (6 December 2026): Dot keeps working independently on Phase 4. Claude finalises the Phase 4 frontend as a premium product that keeps the ChemistTasker brand, adds visual richness and avoids an "AI look". The two streams are combined in this PR line, on top of PR #291 (or `main` once #291 is merged).
 
+**Both streams follow [`FRONTEND_GOLDEN_RULES.md`](FRONTEND_GOLDEN_RULES.md)** (humanised copy, NA01 no dead ends, ST01–ST12, S01–S10, premium visual preservation, and its 15-point Definition of Done). Every batch states which checklist items it verified.
+
 ## Split by layer, not by route
 
 | | Dot | Claude |
