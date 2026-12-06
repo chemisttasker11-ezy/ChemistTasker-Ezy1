@@ -58,6 +58,21 @@ class TalentDiscoveryTests(TestCase):
         pages = [self.get(page_size=1, page=page)['results'][0]['id'] for page in (1, 2, 3)]
         self.assertEqual(len(set(pages)), 3)
 
+    def test_distance_membership_uses_grid_cell_on_both_feeds(self):
+        same_cell = self.post('Same cell', latitude='-33.832', longitude='151.18')
+        sydney_ids = {self.target.pk, same_cell.pk}
+        cases = (
+            (-33.8688, 151.2093, 1, set()),
+            (-33.85, 151.20, 1, sydney_ids),
+            (-33.8688, 151.2093, 20, sydney_ids),
+            (-37.8136, 144.9631, 20, {self.far.pk}),
+        )
+        for public in (False, True):
+            for lat, lng, radius, expected_ids in cases:
+                with self.subTest(public=public, origin=(lat, lng), radius=radius):
+                    data = self.get(public=public, origin_latitude=lat, origin_longitude=lng, max_distance_km=radius)
+                    self.assertEqual({row['id'] for row in data['results']}, expected_ids)
+
     def test_distance_and_weekday_preference_use_saved_profile_not_post_claims(self):
         params = {'origin_latitude': '-33.8688', 'origin_longitude': '151.2093', 'max_distance_km': '20',
                   'min_hourly_rate': '60', 'max_hourly_rate': '70'}
