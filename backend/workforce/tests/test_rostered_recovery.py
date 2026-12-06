@@ -1,4 +1,5 @@
 """Manager-attested roster recovery uses real attendance and keeps payroll review atomic."""
+import csv
 from datetime import datetime, time, timedelta
 from queue import Queue
 from threading import Barrier, Event, Thread
@@ -17,9 +18,11 @@ from organizations.models import PharmacyAdmin
 from shifts.models import Shift, ShiftSlot, ShiftSlotAssignment
 from users.models import OrganizationMembership
 from workforce.models import ManagerAttendanceEventAudit, RosterPeriod, Timesheet, TimesheetPeriod, WorkforceLeaveRequest
+from workforce.payroll_export import payroll_csv
 from workforce.rostered_recovery import TimesheetRosteredRecoveryView, recover_rostered_times
 from workforce.tests.test_rostered_corrections import WorkforceRosteredCorrectionFixture
 from workforce.timesheet_builder import build_timesheet
+from workforce.timesheet_transitions import approve_timesheet, lock_period
 
 
 class RecoveryFixture(WorkforceRosteredCorrectionFixture):
@@ -67,7 +70,21 @@ class RecoveryFixture(WorkforceRosteredCorrectionFixture):
 
 
 class RosteredRecoveryContracts(RecoveryFixture, TestCase):
+    def enable_target_payroll(self):
+        self.pharmacy.use_chemisttasker_payroll = True
+        self.pharmacy.save(update_fields=["use_chemisttasker_payroll"])
+        ShiftSlotAssignment.objects.filter(pk=self.target.pk).update(settlement_channel="PAYROLL")
+
+    def locked_payroll_minutes(self, revision_number):
+        self.timesheet.refresh_from_db()
+        approve_timesheet(self.timesheet, self.owner, revision_number)
+        lock_period(self.period, self.owner)
+        content, _, _ = payroll_csv(self.period.pk, self.owner)
+        return [(row["assignment_id"], row["worked_minutes"]) for row in csv.DictReader(content.splitlines())]
+
     def test_missing_session_creates_two_attributed_punches_and_recalculates_without_inventing_breaks(self):
+        self.enable_target_payroll()
+        self.revision = build_timesheet(self.timesheet.pk, actor=self.owner)
         before_sessions = AttendanceSession.objects.count()
         response = self.post()
         self.assertEqual(response.status_code, 200, response.data)
@@ -94,6 +111,52 @@ class RosteredRecoveryContracts(RecoveryFixture, TestCase):
         self.assertIn("BREAK_DIFFERS_FROM_PLAN", [check["code"] for check in response.data["checks"]])
         self.clock_in.refresh_from_db()
         self.assertEqual(self.clock_in.source, "QR_KIOSK")
+        self.assertEqual(self.locked_payroll_minutes(response.data["revision_number"]), [(str(self.target.pk), "480")])
+
+    def test_released_assignment_without_attendance_refuses_recovery_and_exports_no_hours(self):
+        self.enable_target_payroll()
+        self.revision = build_timesheet(self.timesheet.pk, actor=self.owner)
+        # Retain the pre-release revision to exercise the live assignment guard.
+        ShiftSlotAssignment.objects.filter(pk=self.target.pk).update(cover_released_at=self.target_moment(7))
+        reviewed = self.post()
+        self.assertEqual(reviewed.status_code, 403, reviewed.data)
+
+        self.revision = build_timesheet(self.timesheet.pk, actor=self.owner)
+        current = self.post()
+        self.assertEqual(current.status_code, 409, current.data)
+        self.assertEqual(current.data["error"], "This attendance row no longer matches the reviewed timesheet.")
+        self.assertNotIn(self.target.pk, [row["assignment_id"] for row in self.revision.snapshot["roster"]])
+        self.assertFalse(AttendanceSession.objects.filter(assignment=self.target).exists())
+        self.assertFalse(ManagerAttendanceEventAudit.objects.exists())
+        self.assertEqual(self.locked_payroll_minutes(self.revision.revision_number), [])
+
+    def test_audited_missing_clock_in_on_released_linked_session_exports_confirmed_minutes(self):
+        self.enable_target_payroll()
+        clock_out = self.target_moment(11, 15)
+        ShiftSlotAssignment.objects.filter(pk=self.target.pk).update(cover_released_at=clock_out)
+        session = AttendanceSession.objects.create(
+            pharmacy=self.pharmacy, user=self.worker, assignment=self.target, source_membership=self.membership,
+            started_at=self.target_moment(8), ended_at=clock_out,
+        )
+        AttendanceEvent.objects.create(session=session, event_type="CLOCK_OUT", occurred_at=clock_out, source="QR_KIOSK")
+        revision = build_timesheet(self.timesheet.pk, actor=self.owner)
+        self.assertTrue(revision.checks.filter(code="MISSING_CLOCK_IN").exists())
+
+        approved_start = self.target_moment(9, 45)
+        reason = "Confirmed the actual start with the worker"
+        response = client_for(self.owner).post(
+            f"/api/v1/workforce/timesheets/{self.timesheet.pk}/missing-punch/",
+            {"session_id": session.pk, "event_type": "CLOCK_IN", "occurred_at": approved_start.isoformat(), "reason": reason},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 201, response.data)
+        event = session.events.get(pk=response.data["created_event_id"])
+        self.assertEqual((event.source, event.occurred_at), ("MANAGER", approved_start))
+        audit = event.manager_creation_audit
+        self.assertEqual((audit.created_by_id, audit.reason), (self.owner.pk, reason))
+        self.assertEqual(
+            self.locked_payroll_minutes(response.data["timesheet"]["revision_number"]), [(str(self.target.pk), "90")],
+        )
 
     def test_retry_of_consumed_revision_is_conflict_and_cannot_create_duplicate_work(self):
         first = self.post()
