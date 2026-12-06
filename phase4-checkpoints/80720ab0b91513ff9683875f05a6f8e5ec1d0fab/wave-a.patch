@@ -1,0 +1,240 @@
+diff --git a/frontend_mobile/features/parity/finance.tsx b/frontend_mobile/features/parity/finance.tsx
+index 222d87530df966bfaa5aed0714d9841f402aeb7d..5c717eba2b7fb8b4f07ce80d333b0eba6fc6b8e0 100644
+--- a/frontend_mobile/features/parity/finance.tsx
++++ b/frontend_mobile/features/parity/finance.tsx
+@@ -1,6 +1,8 @@
+-import React, { useCallback, useEffect, useRef, useState } from 'react';
++import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+ import { useAuth } from '@/context/AuthContext';
+-import { getSessionGeneration } from '@/utils/authSession';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
++import { ContentState } from '@/components/ui';
++import { useWindowDimensions } from 'react-native';
+ import { ReceiptShareSession } from './receiptShare';
+ import { Button, Chip, IconButton } from 'react-native-paper';
+ import { useLocalSearchParams, useRouter } from 'expo-router';
+@@ -45,6 +47,7 @@ const titles: Record<FinanceScreen,string> = {
+ 
+ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
+   if(screen==='home') return <FinanceWorkspace/>;
++  if(screen==='expense-receipt') return <ExpenseReceiptRoute/>;
+   const router=useRouter();
+   const params=useLocalSearchParams<{id?:string}>();
+   const id=toNumber(params.id);
+@@ -62,7 +65,7 @@ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
+     try{
+       if(screen==='customers'||screen==='customer-new') setCustomers(await finance.customers());
+       if(screen==='items'||screen==='item-new') setItems(await finance.items());
+-      if(screen==='expenses'||screen==='expense-new'||screen==='expense-receipt'||screen==='receipt') setExpenses(await finance.expenses());
++      if(screen==='expenses'||screen==='expense-new'||screen==='receipt') setExpenses(await finance.expenses());
+       if(screen==='received-detail') setReceived(await finance.receivedInvoices());
+     }catch(e){setError(errorMessage(e,'Unable to load finance records.'));}
+     finally{setLoading(false);setRefreshing(false);}
+@@ -74,7 +77,6 @@ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
+   if(screen==='item-new') return <ItemEditor item={items.find(x=>Number(x.id)===id)} loading={loading} error={error} onSaved={load}/>;
+   if(screen==='expense-new') return <ExpenseEditor expense={expenses.find(x=>Number(x.id)===id)} loading={loading} error={error} onSaved={load}/>;
+   if(screen==='bas') return <BasScreen/>;
+-  if(screen==='expense-receipt') return <ExpenseReceipt expense={expenses.find(x=>Number(x.id)===id)} loading={loading} error={error} onReload={load}/>;
+   if(screen==='receipt') return <ReceiptScreen receiptId={id} loading={loading} error={error}/>;
+   if(screen==='received-detail') return <ReceivedDetail invoice={received.find(x=>Number(x.id)===id)} loading={loading} error={error} onReload={load}/>;
+ 
+@@ -208,9 +210,82 @@ function ExpenseEditor({expense,loading,error,onSaved}:{expense?:FinanceExpense;
+   </ParityPage>;
+ }
+ 
+-function ExpenseReceipt({expense,loading,error,onReload}:{expense?:FinanceExpense;loading:boolean;error:string;onReload:()=>Promise<void>}) {
++const expenseReceiptTitle = 'Expense receipt';
++const expenseReceiptSubtitle = 'Capture or attach evidence to this expense.';
++
++type ExpenseReceiptState =
++  | { kind: 'loading' | 'failed' | 'unavailable' | 'denied' }
++  | { kind: 'ready'; expense: FinanceExpense };
++
++function ExpenseReceiptRoute() {
++  const { user, isLoading, identityGeneration } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  const { id: rawId } = useLocalSearchParams<{ id?: string }>();
++  const id = Number(rawId);
++  if (isLoading || (user && identityGeneration !== generation)) {
++    return <ParityPage title={expenseReceiptTitle} subtitle={expenseReceiptSubtitle} loading>{null}</ParityPage>;
++  }
++  if (!user || String(user.role).toUpperCase() === 'EXPLORER') return null;
++  return <ScopedExpenseReceipt key={`${user.id}:${generation}:${id}`} id={id} generation={generation} />;
++}
++
++function ScopedExpenseReceipt({ id, generation }: { id: number; generation: number }) {
++  const router = useRouter();
++  const validId = Number.isSafeInteger(id) && id > 0;
++  const pending = useRef(false);
++  const attempt = useRef(0);
++  const [state, setState] = useState<ExpenseReceiptState>({ kind: validId ? 'loading' : 'unavailable' });
++
++  const load = useCallback(async () => {
++    if (!validId || pending.current || generation !== getSessionGeneration()) return;
++    pending.current = true;
++    const token = ++attempt.current;
++    const isCurrent = () => token === attempt.current && generation === getSessionGeneration();
++    setState(previous => previous.kind === 'ready' ? previous : { kind: 'loading' });
++    try {
++      const expenses = await finance.expenses();
++      if (!isCurrent()) return;
++      const expense = expenses.find(item => Number(item.id) === id);
++      setState(expense ? { kind: 'ready', expense } : { kind: 'unavailable' });
++    } catch (error) {
++      if (!isCurrent()) return;
++      const failure = error as { status?: number; response?: { status?: number } } | null;
++      const status = failure?.status ?? failure?.response?.status;
++      setState({ kind: status === 401 || status === 403 ? 'denied' : 'failed' });
++    } finally {
++      if (isCurrent()) pending.current = false;
++    }
++  }, [generation, id, validId]);
++
++  useEffect(() => {
++    void load();
++    return () => { ++attempt.current; pending.current = false; };
++  }, [load]);
++
++  if (state.kind === 'ready') return <ExpenseReceipt expense={state.expense} onReload={load} />;
++  return (
++    <ParityPage title={expenseReceiptTitle} subtitle={expenseReceiptSubtitle} loading={state.kind === 'loading'}>
++      {state.kind === 'failed' ? <ContentState kind="error" compact
++        title="This expense couldn’t load"
++        description="Try loading this expense again."
++        actionLabel="Reload expense" onAction={() => void load()} /> : null}
++      {state.kind === 'unavailable' ? <ContentState kind="empty" compact
++        title="Expense unavailable"
++        description="Open Expenses to find the records available to this account."
++        actionLabel="Open Expenses" onAction={() => router.replace('/finance/expenses' as any)} /> : null}
++      {state.kind === 'denied' ? <ContentState kind="forbidden" compact
++        title="Expense access unavailable"
++        description="This account cannot open this expense."
++        actionLabel="Open Finance" onAction={() => router.replace('/finance' as any)} /> : null}
++    </ParityPage>
++  );
++}
++
++function ExpenseReceipt({expense,onReload}:{expense:FinanceExpense;onReload:()=>Promise<void>}) {
+   const router=useRouter();
+   const [busy,setBusy]=useState(false),[localError,setLocalError]=useState('');
++  const { width, fontScale } = useWindowDimensions();
++  const reflow = width < 360 || fontScale > 1.2;
+   const uploadInFlight=useRef(false);
+   const upload=async()=>{
+     if(!expense || uploadInFlight.current)return;uploadInFlight.current=true;setBusy(true);setLocalError('');
+@@ -239,13 +314,13 @@ function ExpenseReceipt({expense,loading,error,onReload}:{expense?:FinanceExpens
+       await onReload();
+     }catch(e){if(generation===getSessionGeneration())setLocalError(errorMessage(e,'Unable to upload receipt.'));}finally{if(assetUri?.startsWith('file://')){try{new File(assetUri).delete();}catch{}}uploadInFlight.current=false;if(generation===getSessionGeneration())setBusy(false);}
+   };
+-  return <ParityPage title="Expense receipt" subtitle="Capture or attach evidence to this expense." loading={loading} error={error||localError}>
+-    {!expense?<EmptyState title="Expense not found" body="The requested expense is unavailable."/>:<>
+-      <DataRow title={expense.supplier} subtitle={`${expense.description} · ${money(expense.amount)}`} status={expense.evidence_confirmed?'Evidence confirmed':'Evidence pending'}/>
++  return <ParityPage title={expenseReceiptTitle} subtitle={expenseReceiptSubtitle} error={localError}>
++    <>
++      <DataRow title={expense.supplier} subtitle={`${expense.description} · ${money(expense.amount)}`} status={expense.evidence_confirmed?'Evidence confirmed':'Evidence pending'} wrapText={reflow} statusBelow={reflow}/>
+       <Button mode="contained" icon="camera" loading={busy} disabled={busy} onPress={()=>void upload()}>Capture / add receipt</Button>
+-      <Button mode="outlined" accessibilityLabel="Attach receipt file" contentStyle={{minHeight:44}} disabled={busy} onPress={()=>void attachFile()}>Attach PDF or image</Button>
+-      <Section title="Receipts">{expense.receipts?.length?expense.receipts.map(r=><DataRow key={r.id} title={r.filename} subtitle={`${Math.ceil(r.size/1024)} KB · ${dateLabel(r.created_at)}`} onPress={()=>router.push(`/finance/receipts/${r.id}` as any)}/>):<EmptyState title="No receipts" body="Add at least one receipt when evidence is required."/>}</Section>
+-    </>}
++      <Button mode="outlined" contentStyle={{minHeight:44}} disabled={busy} onPress={()=>void attachFile()}>Attach PDF or image</Button>
++      <Section title="Receipts">{expense.receipts?.length?expense.receipts.map(r=><DataRow key={r.id} title={r.filename} subtitle={`${Math.ceil(r.size/1024)} KB · ${dateLabel(r.created_at)}`} wrapText={reflow} onPress={()=>router.push(`/finance/receipts/${r.id}` as any)}/>):<EmptyState title="No receipts" body="Add at least one receipt when evidence is required."/>}</Section>
++    </>
+   </ParityPage>;
+ }
+ 
+diff --git a/frontend_mobile/scripts/m4-finance.test.cjs b/frontend_mobile/scripts/m4-finance.test.cjs
+index bdd25bdd4e50a1af8b03f217b0bd249d3e3caf11..53760024ff0192bd1fea0efe36c0679ef4b529fd 100644
+--- a/frontend_mobile/scripts/m4-finance.test.cjs
++++ b/frontend_mobile/scripts/m4-finance.test.cjs
+@@ -37,6 +37,8 @@ function compile(relative, modules) {
+     module, exports: module.exports, Date, URL, URLSearchParams, Blob, console,
+     TextEncoder, Uint8Array, setTimeout, clearTimeout, process, fetch: async () => ({ blob: async () => new Blob(["receipt"]) }),
+     require(name) {
++      if (name === '@/components/ui' && !Object.prototype.hasOwnProperty.call(modules, name)) return { ContentState: 'ContentState' };
++      if (name === 'react-native' && !Object.prototype.hasOwnProperty.call(modules, name)) return { useWindowDimensions: () => ({ width: 390, fontScale: 1 }) };
+       if (name === '@/utils/authSession' && !Object.prototype.hasOwnProperty.call(modules, name)) return { getSessionGeneration: () => 0 };
+       if (!Object.prototype.hasOwnProperty.call(modules, name)) {
+         throw Error('Unmocked finance import: ' + name + ' from ' + relative);
+@@ -1210,8 +1212,8 @@ for (const second of ['camera', 'attach']) test(`receipt upload serializes attac
+     const h = createHooks(), pending = later(), uploads = [], deleted = [];
+     const widgets = Object.fromEntries(['ActionButtons','ChoiceChips','DataRow','EmptyState','Field','InfoNote','MetricGrid','ParityPage','Section'].map(n => [n,n]));
+     const mod = compile('frontend_mobile/features/parity/finance.tsx', {
+-      '@/utils/authSession': { getSessionGeneration: () => 0 }, react: h.react, 'react/jsx-runtime': {jsx,jsxs:jsx},
+-      '@/context/AuthContext': {useAuth: () => ({user:{id:1}})}, './receiptShare': {ReceiptShareSession:class{}},
++      '@/utils/authSession': { getSessionGeneration: () => 0, watchSessionGeneration: () => () => {} }, react: h.react, 'react/jsx-runtime': {jsx,jsxs:jsx},
++      '@/context/AuthContext': {useAuth: () => ({user:{id:1},identityGeneration:0})}, './receiptShare': {ReceiptShareSession:class{}},
+       'react-native-paper': {Button:'Button',Chip:'Chip',IconButton:'IconButton'},
+       'expo-router': {useLocalSearchParams:()=>({id:'1'}),useRouter:()=>({})},
+       'expo-image-picker': {requestCameraPermissionsAsync:async()=>({granted:true}),launchCameraAsync:async()=>({canceled:false,assets:[{uri:'file://camera'}]})},
+@@ -1229,6 +1231,71 @@ for (const second of ['camera', 'attach']) test(`receipt upload serializes attac
+     assert.equal(uploads.length,1,second); assert.deepEqual(deleted,['file://receipt']);
+ });
+ 
++function expenseReceiptRoute({ id = '42', responses, role = 'OWNER' }) {
++  const h = createHooks(), calls = [], routes = [];
++  const router = { replace: route => routes.push(route), push: route => routes.push(route) };
++  const auth = { user: { id: 31, role }, identityGeneration: 0, isLoading: false };
++  const modules = {
++    react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
++    'expo-router': { useRouter: () => router, useLocalSearchParams: () => ({ id }) },
++    '@/context/AuthContext': { useAuth: () => auth },
++  };
++  const finance = compile('frontend_mobile/features/parity/finance.tsx', {
++    ...modules,
++    '@/utils/authSession': { getSessionGeneration: () => 0, watchSessionGeneration: () => () => {} },
++    './receiptShare': { ReceiptShareSession: class {} },
++    'react-native-paper': { Button: 'Button', Chip: 'Chip', IconButton: 'IconButton' },
++    'expo-image-picker': {}, 'expo-document-picker': {}, 'expo-sharing': {}, 'expo-file-system': {},
++    './nativeFileBytes': {}, '@/roles/shared/invoices/FinanceWorkspace': { default: 'FinanceWorkspace' },
++    '@chemisttasker/shared-core': { finance: { expenses: () => {
++      const next = responses[calls.length];
++      calls.push('expenses');
++      if (next && !Array.isArray(next)) return Promise.reject(next);
++      return Promise.resolve(next);
++    } } },
++    './ParityUI': Object.fromEntries(['ActionButtons','ChoiceChips','DataRow','EmptyState','Field','InfoNote','MetricGrid','ParityPage','Section'].map(n => [n,n])),
++    './utils': { toNumber: Number, money: String, dateLabel: String, errorMessage: e => e.message },
++  });
++  const route = compile('frontend_mobile/app/finance/expenses/[id]/receipt.tsx', {
++    ...modules, '@/features/parity/finance': finance,
++  });
++  return { render: () => h.settled(route.default, {}), calls, routes, unmount: h.unmount };
++}
++const expenseState = (nodes, kind) => nodes.find(n => n.type === 'ContentState' && n.props.kind === kind);
++
++test('expense receipt read outage is not missing and its one scoped retry recovers the exact expense', async () => {
++  const entry = { ...expense(42), supplier: 'Relevant Expense' };
++  const h = expenseReceiptRoute({ responses: [refusal(503), [expense(77), entry]] });
++  const failed = await h.render();
++  const notice = expenseState(failed, 'error');
++  assert.equal(notice.props.title, 'This expense couldn’t load');
++  assert.equal(expenseState(failed, 'empty'), undefined);
++  assert.equal(button(failed, 'Capture / add receipt'), undefined);
++  notice.props.onAction(); notice.props.onAction();
++  const ready = await h.render();
++  assert.equal(ready.find(n => n.type === 'DataRow').props.title, 'Relevant Expense');
++  assert.ok(button(ready, 'Attach PDF or image'));
++  assert.deepEqual(h.calls, ['expenses', 'expenses']);
++  assert.deepEqual(h.routes, []);
++  h.unmount();
++});
++
++for (const fixture of [
++  { label: 'confirmed missing', responses: [[expense(77)]], kind: 'empty', path: '/finance/expenses', read: 1 },
++  { label: 'access denied', responses: [refusal(403)], kind: 'forbidden', path: '/finance', read: 1 },
++  { label: 'invalid reference', id: 'invalid', responses: [], kind: 'empty', path: '/finance/expenses', read: 0 },
++]) test(`expense receipt ${fixture.label} offers its contextual destination without exposing records`, async () => {
++  const h = expenseReceiptRoute(fixture);
++  const nodes = await h.render();
++  const notice = expenseState(nodes, fixture.kind);
++  assert.ok(notice);
++  assert.equal(nodes.find(n => n.type === 'DataRow'), undefined);
++  notice.props.onAction();
++  assert.deepEqual(h.routes, [fixture.path]);
++  assert.equal(h.calls.length, fixture.read);
++  h.unmount();
++});
++
+ function invoiceEditor({ defaults, sources, initial } = {}) {
+   const hooks = createHooks(), calls = { defaults: 0, sources: 0 };
+   const native = { Platform: { OS: 'android' }, KeyboardAvoidingView: 'KeyboardAvoidingView',

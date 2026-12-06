@@ -108,3 +108,6 @@ One exact Expo route verified. A brief outage does not look like an empty accoun
 
 ## Web invoice date fields at larger text
 Resolved verified pre-existing clipping, without redesigning the existing document panel or changing native date semantics.
+
+## Expo expense receipt recovery
+One exact Expo entry scoped. Temporary load failure, unavailable record and access denial are distinguishable and have their own working next step.

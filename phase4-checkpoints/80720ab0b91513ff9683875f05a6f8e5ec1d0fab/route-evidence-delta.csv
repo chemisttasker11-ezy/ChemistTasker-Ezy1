@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/finance/expenses/:id/receipt,Synthetic signed-in pharmacy owner,"Exact local mounted RNW entry with failed collection, read-only retry, verified missing/denial, guard and stale account handling; healthy attachment and receipt display.","RNW, mounted suite and scoped Axe",yes
