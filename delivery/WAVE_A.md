@@ -150,3 +150,6 @@ One new exact route. Clear unconfirmed state, exact replay, and readable compact
 
 ## Compact shift-date badge
 Supplemental visual evidence only. The badge fits without shrinking text, changing colors or altering how workers select shifts.
+
+## Kiosk attendance VM regression suite
+Restored six previously stale fixture or assertion paths and added three scope checks, 94/94. No Windows installation, physical kiosk or new route coverage.
