@@ -279,3 +279,6 @@ Both Public route keys gain malformed-link evidence and matched visual controls.
 
 ## Expo Marketplace confirmation recovery
 Two scoped route keys, including the exact unavailable-to-list destination. No whole J11, physical-device or release acceptance.
+
+## Web booking return and safe pharmacy navigation
+Four new Web route keys and deeper owner Active fallback proof. No whole J05, hosted branch approval, settlement or release acceptance.

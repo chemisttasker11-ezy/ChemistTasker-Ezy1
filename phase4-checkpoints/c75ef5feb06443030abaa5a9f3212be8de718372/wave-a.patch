@@ -1,0 +1,383 @@
+diff --git a/frontend_web/e2e/frontend-booking-return.spec.mjs b/frontend_web/e2e/frontend-booking-return.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..663ce4076be5c095894a5b77f3caae2ab2e9002a
+--- /dev/null
++++ b/frontend_web/e2e/frontend-booking-return.spec.mjs
+@@ -0,0 +1,131 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const ref = '294906de-b072-429e-af08-c8f2842a315f';
++const shiftId = 51;
++const ownerPath = `/dashboard/owner/shifts/${shiftId}`;
++const adminPath = `/dashboard/admin/101/shifts/${shiftId}`;
++const exactStatusPath = `/api/v1/billing/charge-fulfillment/${shiftId}/checkouts/${ref}/status/`;
++const confirmedMessage = 'Booking confirmed for the selected dates.';
++
++const pharmacy = { id: 101, name: 'Fixture Pharmacy', timezone: 'Australia/Brisbane' };
++const otherPharmacy = { id: 102, name: 'Second Fixture Pharmacy', timezone: 'Australia/Brisbane' };
++async function fixtures(page, user, onStatus, { sites = [pharmacy], activeDetails = true } = {}) {
++    const billing = [];
++    await installApiFixture(page, user, (route, { path, method }) => {
++        if (path.includes('/billing/charge-fulfillment/')) {
++            billing.push({ path, method, body: route.request().postData() });
++            if (path === exactStatusPath && method === 'GET') return onStatus(route, billing.length);
++            return json(route, { detail: 'Unexpected billing request' }, 500);
++        }
++        if (method === 'GET' && path.endsWith(`/shifts/active/${shiftId}/`)) {
++            if (!activeDetails) return json(route, { detail: 'No longer active.' }, 404);
++            return json(route, {
++                id: shiftId, pharmacy: pharmacy.id, pharmacy_detail: pharmacy,
++                role_needed: 'PHARMACIST', employment_type: 'LOCUM', visibility: 'PLATFORM',
++                allowed_escalation_levels: ['PLATFORM'], single_user_only: true, slots: [], payment_options: [],
++            });
++        }
++        if (path.endsWith('/pharmacies/')) return json(route, sites);
++        if (path.endsWith('/shifts/confirmed/')) return json(route, []);
++    });
++    // No provider browser calls in the synthetic acceptance.
++    await page.route(url => url.hostname !== '127.0.0.1' && url.hostname !== 'localhost', route => route.abort());
++    return billing;
++}
++
++const exactRead = { path: exactStatusPath, method: 'GET', body: null };
++
++test('owner verifies one exact recorded outcome, then opens confirmed shifts without replaying a payment', async ({ page }) => {
++    await page.setViewportSize({ width: 390, height: 844 });
++    let release;
++    const held = new Promise(resolve => { release = resolve; });
++    const billing = await fixtures(page, roleUsers.owner, async (route, requestNumber) => {
++        if (requestNumber === 1) return json(route, { detail: 'Temporary check outage.' }, 503);
++        await held;
++        return json(route, { status: 'booked', message: confirmedMessage });
++    }, { activeDetails: false });
++    const check = page.getByRole('button', { name: 'Check booking status', exact: true });
++    const view = page.getByRole('link', { name: 'View confirmed shifts' });
++    await page.goto(`${ownerPath}?payment=success&checkout_id=${ref}&shift_id=88&shift_id=99`);
++    await expect(page.getByText('We couldn’t check this booking. Check its status before paying again.')).toBeVisible();
++    await expect(page.getByText(confirmedMessage)).toHaveCount(0);
++    await expect(view).toHaveCount(0);
++    await check.focus();
++    try {
++        await page.keyboard.press('Enter');
++        await expect(check).toHaveAttribute('aria-disabled', 'true');
++        await expect(page.getByText('Checking recorded booking status…')).toBeVisible();
++        await page.keyboard.press('Enter');
++        await expect.poll(() => billing).toEqual([exactRead, exactRead]);
++        await expect(page.getByText(confirmedMessage)).toHaveCount(0);
++    } finally { release(); }
++    await expect(page.getByText(confirmedMessage)).toBeVisible();
++    await expect(view).toHaveAttribute('href', /^\/dashboard\/owner\/shift-center\/confirmed(?:\?|$)/);
++    await view.click();
++    await expect(page).toHaveURL(url => url.pathname === '/dashboard/owner/shift-center/confirmed' && !url.searchParams.has('checkout_id'));
++    await expect(page.getByRole('tab', { name: 'Confirmed' })).toHaveAttribute('aria-selected', 'true');
++    expect(billing).toEqual([exactRead, exactRead]);
++});
++
++test('delegated admin with unavailable payment details can review shifts only in the same pharmacy', async ({ page }) => {
++    const billing = await fixtures(page, roleUsers.admin, route => json(route, { detail: 'Private checkout details' }, 403));
++    await page.goto(`${adminPath}?payment=cancel&checkout_id=${ref}`);
++    await expect(page.getByText('This checkout can’t be verified here. Review your confirmed shifts before paying again.')).toBeVisible();
++    await expect(page.getByText('Private checkout details')).toHaveCount(0);
++    await expect(page.getByRole('button', { name: 'Check booking status' })).toHaveCount(0);
++    const view = page.getByRole('link', { name: 'View confirmed shifts' });
++    await expect(view).toHaveAttribute('href', /^\/dashboard\/admin\/101\/shift-center\/confirmed(?:\?|$)/);
++    await view.click();
++    await expect(page).toHaveURL(url => url.pathname === '/dashboard/admin/101/shift-center/confirmed' && !url.searchParams.has('checkout_id'));
++    await expect(page.getByRole('tab', { name: 'Confirmed' })).toHaveAttribute('aria-selected', 'true');
++    await expect(page.getByText('Shifts show here once a worker is booked and confirmed.')).toBeVisible();
++    expect(billing).toEqual([exactRead]);
++});
++
++for (const query of ['payment=success', 'payment=success&checkout_id=not-a-reference', `payment=success&checkout_id=${ref}&checkout_id=${ref}`]) {
++    test(`an unavailable checkout opens a relevant destination without a guess: ${query.slice(0, 51)}`, async ({ page }) => {
++        const billing = await fixtures(page, roleUsers.organization, route => json(route, { status: 'booked', message: confirmedMessage }));
++        await page.goto(`/dashboard/organization/shifts/${shiftId}?${query}`);
++        await expect(page.getByRole('link', { name: 'View confirmed shifts' }))
++            .toHaveAttribute('href', /^\/dashboard\/organization\/shift-center\/confirmed(?:\?|$)/);
++        await expect(page.getByRole('button', { name: 'Check booking status' })).toHaveCount(0);
++        await expect(page.getByText(confirmedMessage)).toHaveCount(0);
++        expect(billing).toEqual([]);
++    });
++}
++
++test('switching pharmacies while the original read is held discards that result without a replacement read', async ({ page }) => {
++    const owner = { ...roleUsers.owner,
++        memberships: [...roleUsers.owner.memberships, { ...roleUsers.owner.memberships[0],
++            id: 1015, pharmacy_id: 102, pharmacy_name: otherPharmacy.name }],
++        pharmacies: [pharmacy, otherPharmacy],
++    };
++    let release;
++    const held = new Promise(resolve => { release = resolve; });
++    const billing = await fixtures(page, owner, async route => {
++        await held;
++        return json(route, { status: 'booked', message: confirmedMessage });
++    }, { sites: owner.pharmacies });
++    const settled = page.waitForResponse(response => new URL(response.url()).pathname === exactStatusPath);
++    try {
++        await page.goto(`${ownerPath}?payment=success&checkout_id=${ref}&workspace=internal&pharmacy_id=101`);
++        await expect.poll(() => billing).toEqual([exactRead]);
++        await page.getByRole('button', { name: /Select pharmacy workspace/ }).click();
++        await page.getByRole('menuitem', { name: /Second Fixture Pharmacy/ }).click();
++        await expect(page).toHaveURL(url => url.searchParams.get('pharmacy_id') === '102');
++        await expect(page.getByRole('link', { name: 'View confirmed shifts' }))
++            .toHaveAttribute('href', '/dashboard/owner/shift-center/confirmed?workspace=internal&pharmacy_id=102');
++    } finally { release(); }
++    await settled;
++    await expect(page.getByText(confirmedMessage)).toHaveCount(0);
++    expect(billing).toEqual([exactRead]);
++});
++
++test('an ambiguous fallback shift selection never reads a checkout for the first guessed shift', async ({ page }) => {
++    const billing = await fixtures(page, roleUsers.owner, route => json(route, { status: 'booked', message: confirmedMessage }));
++    await page.goto(`/dashboard/owner/shift-center/active?payment=success&checkout_id=${ref}&shift_id=51&shift_id=88`);
++    await expect(page.getByRole('link', { name: 'View confirmed shifts' })).toBeVisible();
++    await expect(page.getByText(confirmedMessage)).toHaveCount(0);
++    expect(billing).toEqual([]);
++});
+diff --git a/frontend_web/e2e/frontend-original-date-booking.spec.mjs b/frontend_web/e2e/frontend-original-date-booking.spec.mjs
+index ec77c4977a89c89d3cb20d4e3c09b8b0398ed1d1..902ca0b234cab92fb67e75a68fbcde1fcfb5178f 100644
+--- a/frontend_web/e2e/frontend-original-date-booking.spec.mjs
++++ b/frontend_web/e2e/frontend-original-date-booking.spec.mjs
+@@ -34,6 +34,8 @@ test('one phone-sized review books both original dates during a pending reductio
+   await page.setViewportSize({ width: 390, height: 844 });
+   await page.clock.setFixedTime(new Date('2026-12-04T05:00:00Z'));
+   const previews = [], checkoutAttempts = [], checkoutNavigations = [];
++  let releaseCheckout;
++  const heldCheckout = new Promise(resolve => { releaseCheckout = resolve; });
+   await installApiFixture(page, roleUsers.owner, async (route, { path, method }) => {
+     if (method === 'GET' && path.endsWith('/pharmacies/')) return json(route, [shift.pharmacy_detail]);
+     if (method === 'GET' && path.endsWith('/shifts/active/')) return json(route, [shift]);
+@@ -56,9 +58,11 @@ test('one phone-sized review books both original dates during a pending reductio
+     }
+     if (path === chargePath) {
+       checkoutAttempts.push({ method, body: route.request().postDataJSON() });
++      await heldCheckout;
+       return json(route, { url: syntheticCheckout, checkout_id: 'fixture-checkout-attempt' });
+     }
+   });
++  await page.route(url => !['127.0.0.1', 'localhost', 'booking-checkout.example.test'].includes(url.hostname), route => route.abort());
+   await page.route(syntheticCheckout, async route => {
+     checkoutNavigations.push(route.request().method());
+     await route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Fixture checkout only</h1>' });
+@@ -90,7 +94,13 @@ test('one phone-sized review books both original dates during a pending reductio
+   expect(checkoutAttempts).toEqual([]);
+   await acknowledgement.check();
+   await expect(continueToPayment).toBeEnabled();
+-  await continueToPayment.click();
++  try {
++    await continueToPayment.click();
++    await expect(review.getByRole('button', { name: 'Confirming…', exact: true })).toBeDisabled();
++    await page.keyboard.press('Enter');
++    await expect.poll(() => checkoutAttempts.length).toBe(1);
++    expect(checkoutNavigations).toEqual([]);
++  } finally { releaseCheckout(); }
+   await expect(page.getByRole('heading', { name: 'Fixture checkout only' })).toBeVisible();
+   expect(checkoutNavigations).toEqual(['GET']);
+   expect(checkoutAttempts).toEqual([{ method: 'POST', body: {
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/CheckoutReturnNotice.tsx b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/CheckoutReturnNotice.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..7e2f3449b1bf5ee93e742b7aab549fddda988ec6
+--- /dev/null
++++ b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/CheckoutReturnNotice.tsx
+@@ -0,0 +1,80 @@
++import { useEffect, useRef, useState } from 'react';
++import { Alert, Button } from '@mui/material';
++import { Link } from 'react-router-dom';
++import { ApiError, getFulfillmentCheckoutStatus } from '@chemisttasker/shared-core';
++import { getSessionGeneration } from '../../../../../landing_next/shared/browser-session';
++
++type Outcome = Awaited<ReturnType<typeof getFulfillmentCheckoutStatus>>['status'];
++type Notice = { state: Outcome | 'checking' | 'retryable' | 'unavailable'; text: string };
++const checking: Notice = { state: 'checking', text: 'Checking recorded booking status…' };
++const retryable: Notice = { state: 'retryable', text: 'We couldn’t check this booking. Check its status before paying again.' };
++const unavailable: Notice = { state: 'unavailable', text: 'This checkout can’t be verified here. Review your confirmed shifts before paying again.' };
++const checkoutReference = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
++const knownOutcomes: ReadonlySet<string> = new Set(['pending', 'booked', 'expired', 'refunded', 'reconciliation']);
++
++export default function CheckoutReturnNotice({ shiftId, checkoutId, centrePath, centreSearch, scope, ready, matchesKnownSite }: {
++    shiftId: number | null;
++    checkoutId: string | null;
++    centrePath: string;
++    centreSearch: string;
++    scope: string;
++    ready: boolean;
++    matchesKnownSite: boolean;
++}) {
++    const exact = shiftId != null && Number.isSafeInteger(shiftId) && shiftId > 0
++        && checkoutId != null && checkoutReference.test(checkoutId);
++    const [notice, setNotice] = useState(exact ? checking : unavailable);
++    const [revision, setRevision] = useState(0);
++    const inFlight = useRef(false);
++    const originScope = useRef<string | null>(null);
++    const sameScope = matchesKnownSite && (originScope.current == null || originScope.current === scope);
++
++    useEffect(() => {
++        if (!exact || !ready || !sameScope) return;
++        originScope.current = scope;
++        let active = true;
++        const generation = getSessionGeneration();
++        const settle = (next: Notice) => {
++            if (!active || generation !== getSessionGeneration()) return;
++            inFlight.current = false;
++            setNotice(next);
++        };
++        inFlight.current = true;
++        setNotice(checking);
++        getFulfillmentCheckoutStatus(shiftId, checkoutId).then(result => {
++            settle(result && knownOutcomes.has(result.status) && typeof result.message === 'string' && result.message.trim()
++                ? { state: result.status, text: result.message }
++                : retryable);
++        }).catch((error: unknown) => {
++            const unavailableStatus = error instanceof ApiError && (error.status === 403 || error.status === 404);
++            settle(unavailableStatus ? unavailable : retryable);
++        });
++        return () => { active = false; };
++    }, [exact, shiftId, checkoutId, revision, ready, sameScope, scope]);
++
++    const refresh = () => {
++        if (!ready || !sameScope || !exact || inFlight.current) return;
++        inFlight.current = true;
++        setNotice(checking);
++        setRevision(previous => previous + 1);
++    };
++    const { state, text } = !exact || !sameScope ? unavailable : !ready ? checking : notice;
++    const checkAgain = state === 'checking' || state === 'retryable' || state === 'pending' || state === 'reconciliation';
++    const reviewBookings = state === 'booked' || state === 'refunded' || state === 'unavailable';
++    const severity = state === 'booked' ? 'success'
++        : state === 'reconciliation' || state === 'retryable' || state === 'unavailable' ? 'warning' : 'info';
++
++    return <Alert severity={severity} role="status" sx={{
++        mb: 2, display: 'grid', alignItems: 'start',
++        gridTemplateColumns: { xs: 'auto minmax(0, 1fr)', sm: 'auto minmax(0, 1fr) auto' },
++        '& .MuiAlert-message': { minWidth: 0, overflowWrap: 'anywhere' },
++        '& .MuiAlert-action': { gridColumn: { xs: 2, sm: 3 }, justifySelf: 'end', p: 0, m: 0 },
++    }} action={checkAgain ? <Button color="inherit" size="small" sx={{ minHeight: 44 }}
++        aria-disabled={state === 'checking'} onClick={refresh}>Check booking status</Button>
++        : reviewBookings ? <Button color="inherit" size="small" sx={{ minHeight: 44 }}
++            component={Link} to={{ pathname: `${centrePath}/confirmed`, search: centreSearch }}>View confirmed shifts</Button>
++        : <Button color="inherit" size="small" sx={{ minHeight: 44 }}
++            component={Link} to={{ pathname: `${centrePath}/active`, search: centreSearch }}>Review active shifts</Button>}>
++        {text}
++    </Alert>;
++}
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx
+index 1871a3b8be37a24bb8167edd55e506fffbf9a9e1..55c40cc6eb90cd31fdaaa73a22edf0ee03369879 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/index.tsx
+@@ -16,7 +16,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
+ import {
+     Shift,
+     EscalationLevelKey,
+-    getFulfillmentCheckoutStatus,
+ } from '@chemisttasker/shared-core';
+ import { useAuth } from '../../../../contexts/AuthContext';
+ import { useWorkspace } from '../../../../contexts/WorkspaceContext';
+@@ -26,6 +25,7 @@ import { ConfirmDialog } from '../../../../components/ui/ConfirmDialog';
+ 
+ // Hooks
+ import ActiveShiftsList from './ActiveShiftsList';
++import CheckoutReturnNotice from './CheckoutReturnNotice';
+ import ActiveShiftsDialogs from './ActiveShiftsDialogs';
+ import { useShiftSlotAttention } from './hooks/useShiftSlotAttention';
+ import { useOfferDecisions } from './hooks/useOfferDecisions';
+@@ -58,29 +58,6 @@ import {
+     resolveSlotId,
+ } from './utils/activeShiftRuntime';
+ 
+-function CheckoutReturnNotice({ shiftId, checkoutId }: { shiftId: number | null; checkoutId: string | null }) {
+-    const [revision, setRevision] = useState(0);
+-    const [notice, setNotice] = useState({ severity: 'info' as 'info' | 'warning' | 'success', text: 'Checking recorded booking status…' });
+-    React.useEffect(() => {
+-        let current = true;
+-        if (!shiftId || !checkoutId) {
+-            setNotice({ severity: 'warning', text: 'Checkout returned without a reference. Review confirmed bookings before taking further payment action.' });
+-            return;
+-        }
+-        setNotice({ severity: 'info', text: 'Checking recorded booking status…' });
+-        getFulfillmentCheckoutStatus(shiftId, checkoutId).then(result => {
+-            if (current) setNotice({ severity: result.status === 'booked' ? 'success' : result.status === 'reconciliation' ? 'warning' : 'info', text: result.message });
+-        }).catch(() => {
+-            if (current) setNotice({ severity: 'warning', text: 'Unable to verify this checkout. Refresh its status before paying again.' });
+-        });
+-        return () => { current = false; };
+-    }, [shiftId, checkoutId, revision]);
+-    return <Alert sx={{ mb: 2 }} severity={notice.severity} role="status"
+-        action={shiftId && checkoutId ? <Button color="inherit" size="small" onClick={() => setRevision(v => v + 1)}>Refresh status</Button> : undefined}>
+-        {notice.text}
+-    </Alert>;
+-}
+-
+ const bookingRateFormat = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' });
+ 
+ function frozenBookingRate(value: string | null | undefined) {
+@@ -108,9 +85,14 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
+             ? activeAdminPharmacyId
+             : null;
+     const routeParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
+-    const routeShiftId = shiftId ?? toFiniteNumber(routeParams.get('shift_id'));
+-    const checkoutId = routeParams.get('checkout_id');
+     const checkoutReturn = ['success', 'cancel', 'cancelled'].includes(routeParams.get('payment') ?? '');
++    const shiftReferences = routeParams.getAll('shift_id');
++    const returnedQueryShiftId = shiftReferences.length === 1 && /^[1-9]\d*$/.test(shiftReferences[0]) ? Number(shiftReferences[0]) : null;
++    const routeShiftId = shiftId ?? (checkoutReturn
++        ? (Number.isSafeInteger(returnedQueryShiftId) ? returnedQueryShiftId : null)
++        : toFiniteNumber(routeParams.get('shift_id')));
++    const checkoutReferences = routeParams.getAll('checkout_id');
++    const checkoutId = checkoutReferences.length === 1 ? checkoutReferences[0] : null;
+     const routeSlotId = toFiniteNumber(routeParams.get('slot_id'));
+     const routeNotificationId = routeParams.get('notification_id') ?? routeParams.get('_ntf');
+ 
+@@ -271,12 +253,21 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
+         markSlotSeen(shiftId, slotId);
+     }, [markSlotSeen]);
+ 
+-    const postShiftRoute =
+-        scopedPharmacyId != null
+-            ? `/dashboard/admin/${scopedPharmacyId}/post-shift`
+-            : user?.role?.startsWith('ORG_')
+-                ? '/dashboard/organization/post-shift'
+-                : '/dashboard/owner/post-shift';
++    const dashboardPath = scopedPharmacyId != null ? `/dashboard/admin/${scopedPharmacyId}`
++        : user?.role?.startsWith('ORG_') ? '/dashboard/organization' : '/dashboard/owner';
++    const postShiftRoute = `${dashboardPath}/post-shift`;
++    const centreSearch = new URLSearchParams();
++    if (workspace === 'internal') {
++        centreSearch.set('workspace', workspace);
++        if (selectedPharmacyId != null) centreSearch.set('pharmacy_id', String(selectedPharmacyId));
++    }
++    const currentSite = scopedPharmacyId ?? (workspace === 'internal' ? selectedPharmacyId : null);
++    const returnedShift = checkoutReturn ? shifts.find(shift => shift.id === routeShiftId) : undefined;
++    const returnedSite = returnedShift?.managementContext?.pharmacyId ?? returnedShift?.pharmacy
++        ?? returnedShift?.pharmacyId ?? returnedShift?.pharmacyDetail?.id;
++    // A completely booked shift can disappear from Active, so an absent active record
++    // does not invalidate the exact server checkout. A known different site does.
++    const checkoutMatchesSite = currentSite == null || returnedSite == null || currentSite === returnedSite;
+ 
+     const handleEditShift = useCallback((shiftId: number) => {
+         navigate(`${postShiftRoute}?edit=${shiftId}`);
+@@ -295,7 +286,11 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
+             <Container maxWidth={false} disableGutters sx={{ overflowX: 'hidden' }}>
+                 {/* The Shift Centre tabs already name this section; the heading stays for screen readers. */}
+                 <Typography component="h2" sx={visuallyHidden}>{title}</Typography>
+-                {checkoutReturn && <CheckoutReturnNotice key={`${user?.id}:${activePersona}:${scopedPharmacyId}:${routeShiftId}:${checkoutId}`} shiftId={routeShiftId} checkoutId={checkoutId} />}
++                {checkoutReturn && !paymentSessionChanged && <CheckoutReturnNotice
++                    key={`${user?.id}:${activePersona}:${scopedPharmacyId}:${sessionGeneration}:${routeShiftId}:${checkoutId}`}
++                    shiftId={routeShiftId} checkoutId={checkoutId} centrePath={`${dashboardPath}/shift-center`}
++                    centreSearch={centreSearch.toString()} scope={`${workspace}:${currentSite ?? 'all'}`}
++                    ready={!shiftsLoading} matchesKnownSite={checkoutMatchesSite} />}
+                 {paymentSessionChanged && <Alert severity="info" sx={{ mb: 2 }}
+                     action={<Button onClick={() => window.location.reload()}>Reload page</Button>}>
+                     Your sign-in changed. Reload this page to continue reviewing bookings.
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/utils/m5Audience.test.mjs b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/utils/m5Audience.test.mjs
+index 9f43531636dc7de25ec83609f8fe48a0ed346402..30e5c2e9d1b3e17517250872213db89a98a31b3d 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/utils/m5Audience.test.mjs
++++ b/frontend_web/src/pages/dashboard/sidebar/ActiveShiftsPage/utils/m5Audience.test.mjs
+@@ -388,6 +388,7 @@ test(`Vite presents one unchecked choice for ${separateProof ? 'two distinct pro
+     '../BookingPaymentCountdown': { BookingPaymentClock: 'Clock', SelectedBookingPaymentCountdown: 'Countdown' },
+     '../../../../components/ui/ConfirmDialog': { ConfirmDialog },
+     './ActiveShiftsList': { __esModule: true, default: 'ActiveShiftsList' },
++    './CheckoutReturnNotice': { __esModule: true, default: 'CheckoutReturnNotice' },
+     './ActiveShiftsDialogs': { __esModule: true, default: 'ActiveShiftsDialogs' },
+     './hooks/useShiftSlotAttention': { useShiftSlotAttention: () => stub },
+     './hooks/useOfferDecisions': { useOfferDecisions: () => stub },

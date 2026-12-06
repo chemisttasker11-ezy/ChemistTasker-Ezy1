@@ -1,0 +1,6 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/owner/shifts/:id,Synthetic signed-in pharmacy owner,Exact persisted checkout read survives the shift leaving Active; authoritative detail ID takes precedence over stray duplicate query IDs and links to owner Confirmed shifts.,Connected production Vite Chromium,yes
+vite,/dashboard/admin/:pharmacyId/shifts/:id,Synthetic delegated pharmacy administrator,"Confirmed 403 ends status retry and gives the exact delegated pharmacy's Confirmed shift destination, retaining pharmacy context.",Connected production Vite Chromium,yes
+vite,/dashboard/organization/shifts/:id,Synthetic organisation operator,"Missing, malformed and repeated checkout references read no checkout and render a role-appropriate recovery link; destination not claimed.",Production Vite Chromium,yes
+vite,/dashboard/admin/:pharmacyId/shift-center/:section,Synthetic delegated pharmacy administrator,The checkout recovery link opens the correct pharmacy's actual selected Confirmed tab and loaded list; this proof is limited to Confirmed.,Connected production Vite Chromium,yes
+vite,/dashboard/owner/shift-center/:section,Synthetic signed-in pharmacy owner,Active section fallback does not read a checkout when shift IDs are ambiguous.,Production Vite Chromium,no
