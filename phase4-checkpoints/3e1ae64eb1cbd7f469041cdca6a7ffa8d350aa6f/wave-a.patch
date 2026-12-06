@@ -1,0 +1,120 @@
+diff --git a/frontend_mobile/features/parity/attendance.tsx b/frontend_mobile/features/parity/attendance.tsx
+index 937529fc19ae3d119fb3c3441a19d8cb80a2e4ae..fcf8fde614506f6d61236597af8a585220054c1a 100644
+--- a/frontend_mobile/features/parity/attendance.tsx
++++ b/frontend_mobile/features/parity/attendance.tsx
+@@ -35,6 +35,7 @@ const titles: Record<AttendanceScreen,string> = {
+ };
+ 
+ const isReviewScreen=(screen:AttendanceScreen)=>screen==='reviews'||screen==='review-detail'||screen==='review-decision'||screen==='exception';
++const reviewBackTarget={minHeight:44};
+ type ReviewDecision='approve'|'reject';
+ 
+ export function AttendanceParityScreen({screen}:{screen:AttendanceScreen}) {
+@@ -192,7 +193,9 @@ function AttendanceParityContent({
+         ? 'Try again to load your timesheets.'
+         : screen==='kiosk-status'&&!canManageKiosk
+           ? 'Try again to check your pharmacy PINs.'
+-          : errorMessage(e,'Unable to load attendance data.'));
++          : screen==='reviews'
++            ? 'Try again to check the attendance reviews for this pharmacy.'
++            : errorMessage(e,'Unable to load attendance data.'));
+     }finally{
+       if(isCurrent()){setLoading(false);setRefreshing(false);}
+     }
+@@ -248,6 +251,10 @@ function AttendanceParityContent({
+       return <ParityPage title={titles[screen]} subtitle="Select a pharmacy before reviewing attendance"><PharmacyRequired onOpen={()=>router.push('/my-hours' as any)}/></ParityPage>;
+     }
+     if(!manager) {
++      if(screen==='reviews') return <ParityPage title={titles[screen]} subtitle="Only people who manage the roster can review attendance for this pharmacy.">
++        <InfoNote title="No attendance management access" tone="warning">Your current pharmacy access doesn’t include attendance reviews.</InfoNote>
++        <Button mode="outlined" contentStyle={reviewBackTarget} onPress={()=>router.push('/attendance' as any)}>Back to attendance</Button>
++      </ParityPage>;
+       return <ParityPage title={titles[screen]} subtitle="Roster management is not authorised for this pharmacy">
+         <InfoNote title="No attendance management access" tone="warning">Select a pharmacy where you have MANAGE_ROSTER authority. An assignment at another pharmacy does not grant access here.</InfoNote>
+       </ParityPage>;
+@@ -270,12 +277,17 @@ function AttendanceParityContent({
+   const refreshReview=()=>{if(ownsReviewFocus(reviewFocus)&&activeDecision.current===null){setRefreshing(true);reloadReview();}};
+ 
+   if(screen==='reviews'){
+-    return <ParityPage title={titles[screen]} subtitle="Review provisional and cross-site attendance before it becomes rostered history." loading={loading} error={error} onRetry={reloadReview} onRefresh={refreshReview} refreshing={refreshing}>
+-      <MetricGrid items={[{label:'Pending',value:pending.length,tone:pending.length?'warning':'success'}]}/>
+-      <Section title="Pending provisional shifts">
++    return <ParityPage title={titles[screen]} subtitle="Choose a shift to check its recorded hours." loading={loading} error={error} onRetry={reloadReview} onRefresh={refreshReview} refreshing={refreshing}>
++      {loading||error?null:pending.length?<>
++        <Section title={pending.length===1?'1 shift to review':`${pending.length} shifts to review`}>
++          {pending.map((row:any)=><DataRow key={row.provisional_id} wrapText statusBelow title={row.worker_name||row.worker_email||'Worker'}
++            subtitle={`${row.cover_type==='CROSS_SITE_COVER'?'Cross-site cover':coverInfo(row.cover_type).label} · ${dateLabel(row.started_at)}`}
++            status={row.status==='PENDING'||!row.status?'Pending':replaceUnderscore(row.status)}
++            onPress={()=>router.push(`/attendance/reviews/${row.provisional_id}` as any)} />)}
++        </Section>
+         {pending.some((row:any)=>coverInfo(row.cover_type).hint)?<InfoNote title="Unbooked locum cover" tone="warning">{UNBOOKED_HINT}</InfoNote>:null}
+-        {pending.length?pending.map((row:any)=><DataRow key={row.provisional_id} title={row.worker_name||row.worker_email||'Worker'} subtitle={`${coverInfo(row.cover_type).label} · ${dateLabel(row.started_at)}`} status={row.status||'PENDING'} onPress={()=>router.push(`/attendance/reviews/${row.provisional_id}` as any)}/>):<EmptyState title="Nothing to review" body="No provisional attendance is waiting for a manager decision."/>}
+-      </Section>
++      </>:<EmptyState title="No attendance to review" body="No shifts at this pharmacy are waiting for a decision."
++        actionLabel="Back to attendance" onAction={()=>router.push('/attendance' as any)} />}
+     </ParityPage>;
+   }
+ 
+diff --git a/frontend_mobile/scripts/m4-attendance.test.cjs b/frontend_mobile/scripts/m4-attendance.test.cjs
+index e606ddfc248c1eafccc14dfd8ecf5b865d074ea4..da55e24ec8d00448d8fdfeee4ec3ee77b93367f1 100644
+--- a/frontend_mobile/scripts/m4-attendance.test.cjs
++++ b/frontend_mobile/scripts/m4-attendance.test.cjs
+@@ -247,6 +247,58 @@ test('R assignment at A cannot call attendance manager endpoints while B is sele
+     (n.type === 'ParityPage' && /not authorised|not allowed/i.test(String(n.props.subtitle)))));
+ });
+ 
++test('attendance review queue does not present stale rows, a false empty state or a raw error during a failed refresh', async () => {
++  const h = screenHarness();
++  const row = { provisional_id: 83, session_id: 48, worker_name: 'Synthetic worker',
++    cover_type: 'CROSS_SITE_COVER', started_at: '2026-07-10T00:00:00Z', status: 'PENDING' };
++  h.io.pendingRows = [row];
++  await h.render();
++  let view = await h.render();
++  const original = h.find(view, 'DataRow');
++  assert.match(original.props.subtitle, /^Cross-site cover · /);
++  assert.equal(original.props.status, 'Pending');
++  assert.equal(original.props.wrapText, true);
++  assert.equal(original.props.statusBelow, true);
++  original.props.onPress();
++  assert.deepEqual(h.io.navigations, ['/attendance/reviews/83']);
++
++  const refresh = deferred();
++  h.io.pendingReplies.push(refresh);
++  h.find(view, 'ParityPage').props.onRefresh();
++  view = await h.render();
++  assert.equal(h.find(view, 'ParityPage').props.loading, true);
++  assert.ok(!view.some(n => n.type === 'EmptyState' || n.type === 'DataRow' || n.type === 'MetricGrid'));
++  refresh.reject(new Error('Private response details'));
++  await h.engine.settle();
++  view = await h.render();
++  assert.equal(h.find(view, 'ParityPage').props.error, 'Try again to check the attendance reviews for this pharmacy.');
++  assert.ok(!view.some(n => n.type === 'EmptyState' || n.type === 'DataRow' || n.type === 'MetricGrid'));
++
++  h.io.pendingRows = [];
++  h.find(view, 'ParityPage').props.onRetry();
++  await h.render(); view = await h.render();
++  const empty = h.find(view, 'EmptyState');
++  assert.equal(empty.props.title, 'No attendance to review');
++  assert.equal(h.find(view, 'ParityPage').props.error, '');
++  empty.props.onAction();
++  assert.deepEqual(h.io.navigations, ['/attendance/reviews/83', '/attendance']);
++  assert.deepEqual(h.io.pending, [11, 11, 11]);
++  assert.deepEqual([...h.io.timeline, ...h.io.approve, ...h.io.reject, ...h.io.correct], []);
++});
++
++test('attendance review queue names denied access plainly and keeps a working exit without any manager read', async () => {
++  const h = screenHarness();
++  h.env.pharmacy = 12;
++  await h.render();
++  const view = await h.render();
++  assert.match(h.find(view, 'ParityPage').props.subtitle, /Only people who manage the roster/);
++  const button = h.find(view, 'Button');
++  assert.equal(button.props.children, 'Back to attendance');
++  button.props.onPress();
++  assert.deepEqual(h.io.navigations, ['/attendance']);
++  assert.deepEqual([...h.io.pending, ...h.io.timeline, ...h.io.approve, ...h.io.reject], []);
++});
++
+ test('R Grace region coverage is scoped to A, and account changes cannot retain A reads', async () => {
+   const h = screenHarness();
+   h.env.user = { id: 18, role: 'REGION_ADMIN', memberships: [{

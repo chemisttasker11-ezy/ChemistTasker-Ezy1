@@ -78,3 +78,6 @@ Verified the existing server transition and adjacent role gates without changing
 
 ## Attendance PIN recovery
 Verified helpful next steps when a Web PIN list cannot load and when the physical counter is offline in the renderer fixture. One new Web route; existing kiosk renderer evidence deepened.
+
+## Expo attendance review queue
+Managers see the real work first and have actionable, accurate failure and access states. One new scoped Expo route. Adjacent Attendance hub still needs independent visual work.

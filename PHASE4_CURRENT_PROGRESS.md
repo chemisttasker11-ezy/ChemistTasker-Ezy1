@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**125 of 546 routes have scoped checks.** Web owner attendance and the kiosk both give staff a direct next step when PIN information is unavailable. Enlarged kiosk text no longer buries the offline guidance.
+**126 of 546 routes have scoped checks.** Expo managers now see their attendance queue before supporting guidance. A read failure no longer looks like an empty queue; readable labels and contextual retry or return actions stay tied to the correct pharmacy.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 51 / 304 |
+| Expo | 52 / 304 |
 | Vite | 51 / 193 |
 | Next | 22 / 48 |
 | Kiosk | 1 / 1 |
@@ -44,3 +44,4 @@ Recovery and evidence, in replay order:
 25. [Phase 4 sync with verified staging fix](phase4-checkpoints/870013abf49f46b93fb34ffec8ee33ef64a8bb3a/README.md) and [route evidence](phase4-checkpoints/870013abf49f46b93fb34ffec8ee33ef64a8bb3a/route-evidence-delta.csv): 0 new scoped keys.
 26. [Wave A exact Public Community sign-in handoff](phase4-checkpoints/1f2d18f061a9aa4a19a6ea7b4bb2b185373bc523/README.md) and [route evidence](phase4-checkpoints/1f2d18f061a9aa4a19a6ea7b4bb2b185373bc523/route-evidence-delta.csv): 1 new scoped keys.
 27. [Wave A attendance PIN recovery on Web and kiosk](phase4-checkpoints/877115a9e89324f0428e671f7c78d1f86fee4ddf/README.md) and [route evidence](phase4-checkpoints/877115a9e89324f0428e671f7c78d1f86fee4ddf/route-evidence-delta.csv): 1 new scoped keys.
+28. [Wave A Expo attendance review queue clarity](phase4-checkpoints/3e1ae64eb1cbd7f469041cdca6a7ffa8d350aa6f/README.md) and [route evidence](phase4-checkpoints/3e1ae64eb1cbd7f469041cdca6a7ffa8d350aa6f/route-evidence-delta.csv): 1 new scoped keys.
