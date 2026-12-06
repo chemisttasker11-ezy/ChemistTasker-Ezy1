@@ -21,3 +21,6 @@ A selected period never shows an older period’s totals or actions if the new r
 
 ## Mobile booking-to-invoice follow-up
 The pharmacist and other-staff Shift History action opens the selected eligible worked shift at the correct pharmacy. Linked read failure and unavailable history now differ, and no unrelated shift appears selected. This batch adds two exact Expo route keys; it is not an installed or entire finance journey sign-off.
+
+## My Hours follow-through
+The owned work-hours list distinguishes read failures from access loss, keeps the selected earlier-page cursor and rechecks an opened timesheet on return. One scoped route added. This is local synthetic and renderer evidence only.

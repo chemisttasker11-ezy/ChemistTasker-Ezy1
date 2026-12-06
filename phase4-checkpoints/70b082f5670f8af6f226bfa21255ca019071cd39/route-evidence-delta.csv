@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/my-hours,Synthetic signed-in worker on owned timesheets,Paging and refresh distinguish temporary failure from revoked access; stale cards/actions clear when denied; exact cursor retry; refocus rechecks exact owned same-pharmacy timesheet without list reset.,"Focused mounted + RNW Chromium, Expo TypeScript",yes
