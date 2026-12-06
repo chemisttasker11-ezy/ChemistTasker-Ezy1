@@ -1,12 +1,12 @@
 # ChemistTasker Phase 4 progress
 
-**126 of 546 routes have scoped checks.** The recovered Phase 4 checkpoint is exact. Kiosk managers now see separately what was accepted, needs review, was rejected, is still unconfirmed or awaits upload, with a readable keyboard-scrollable results area.
+**127 of 546 routes have scoped checks.** An unavailable publishing invitation now gives the invitee a useful next step, without exposing any invitation information. Valid invitation and sign-in behavior and brand are preserved.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 52 / 304 |
 | Vite | 51 / 193 |
-| Next | 22 / 48 |
+| Next | 23 / 48 |
 | Kiosk | 1 / 1 |
 
 The count is the distinct union of platform and canonical route, not a completion percentage. Kiosk has scoped renderer evidence, not installed acceptance. Full end-to-end journeys and installed Android, iOS and Windows testing remain open.
@@ -46,3 +46,4 @@ Recovery and evidence, in replay order:
 27. [Wave A attendance PIN recovery on Web and kiosk](phase4-checkpoints/877115a9e89324f0428e671f7c78d1f86fee4ddf/README.md) and [route evidence](phase4-checkpoints/877115a9e89324f0428e671f7c78d1f86fee4ddf/route-evidence-delta.csv): 1 new scoped keys.
 28. [Wave A Expo attendance review queue clarity](phase4-checkpoints/3e1ae64eb1cbd7f469041cdca6a7ffa8d350aa6f/README.md) and [route evidence](phase4-checkpoints/3e1ae64eb1cbd7f469041cdca6a7ffa8d350aa6f/route-evidence-delta.csv): 1 new scoped keys.
 29. [Wave A kiosk mixed attendance sync outcomes](phase4-checkpoints/80324ca202651a37941111a7cadb03ac27e32bbc/README.md) and [route evidence](phase4-checkpoints/80324ca202651a37941111a7cadb03ac27e32bbc/route-evidence-delta.csv): 0 new scoped keys.
+30. [Wave A Public publishing invitation recovery](phase4-checkpoints/82459e43847dde8921ed44d9ff9b4d8555bd732a/README.md) and [route evidence](phase4-checkpoints/82459e43847dde8921ed44d9ff9b4d8555bd732a/route-evidence-delta.csv): 1 new scoped keys.

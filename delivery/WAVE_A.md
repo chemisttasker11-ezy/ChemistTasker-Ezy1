@@ -84,3 +84,6 @@ Managers see the real work first and have actionable, accurate failure and acces
 
 ## Kiosk mixed attendance sync result
 Exact recovered base verified. Managers can distinguish mixed outcomes at larger text without changing capture, storage or synchronization authority.
+
+## Public publishing invitation recovery
+One new exact J02 route. Definitive unavailability now leads to a real safe next step; existing account and dispatch behavior preserved.

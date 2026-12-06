@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/content/invite/:token,Synthetic invitee signed out or appropriately authenticated,"Exact publishing invitation: terminal 404 has no futile Accept, offers actual token-free Contact support with no Referer; valid acceptance and wrong-account/reconnect behavior unchanged, keyboard and paired viewports checked.",Built Chromium and scoped axe,yes
