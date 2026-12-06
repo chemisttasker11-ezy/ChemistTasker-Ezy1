@@ -105,3 +105,6 @@ One exact Public route verified. An app return link is not payment confirmation,
 
 ## Expo received invoices
 One exact Expo route verified. A brief outage does not look like an empty account; enlarged text fits the complete invoice details. Invoices are read-only while status is uncertain, and the healthy list preserves its visual presentation.
+
+## Web invoice date fields at larger text
+Resolved verified pre-existing clipping, without redesigning the existing document panel or changing native date semantics.

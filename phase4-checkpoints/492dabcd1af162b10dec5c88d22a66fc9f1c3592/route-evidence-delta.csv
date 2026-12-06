@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/pharmacist/invoice/:id,Synthetic pharmacist invoice issuer,"Existing scoped route now also verifies complete native date input segments, keyboard, picker separation at 320/175% and matched unchanged controls.","Built Chromium, native shadow geometry and scoped Axe",no

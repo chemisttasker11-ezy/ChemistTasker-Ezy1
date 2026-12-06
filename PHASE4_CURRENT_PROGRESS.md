@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**133 of 546 routes have scoped checks.** Received invoices no longer mistake an outage for an empty list, and larger text shows the full invoice number, amount and status.
+**133 of 546 routes have scoped checks.** Invoice and due dates stay fully readable with enlarged text, without changing native input behavior.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -53,3 +53,4 @@ Recovery and evidence, in replay order:
 34. [Wave A kiosk staff PIN recovery](phase4-checkpoints/356187c9f19c96ee8d50362c7053b74733d3a145/README.md) and [route evidence](phase4-checkpoints/356187c9f19c96ee8d50362c7053b74733d3a145/route-evidence-delta.csv): 0 new scoped keys.
 35. [Wave A Public checkout return clarity](phase4-checkpoints/200002a820899ff4049a2ce360f4cadc164b8fae/README.md) and [route evidence](phase4-checkpoints/200002a820899ff4049a2ce360f4cadc164b8fae/route-evidence-delta.csv): 1 new scoped keys.
 36. [Wave A Expo received invoice states](phase4-checkpoints/8a2ef943db72dc300859d581fd9f2ed0212fe929/README.md) and [route evidence](phase4-checkpoints/8a2ef943db72dc300859d581fd9f2ed0212fe929/route-evidence-delta.csv): 1 new scoped keys.
+37. [Wave A compact native invoice dates](phase4-checkpoints/492dabcd1af162b10dec5c88d22a66fc9f1c3592/README.md) and [route evidence](phase4-checkpoints/492dabcd1af162b10dec5c88d22a66fc9f1c3592/route-evidence-delta.csv): 0 new scoped keys.
