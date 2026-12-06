@@ -210,3 +210,6 @@ A stale heading locator was updated; the visual typography contract and checks a
 
 ## Dated offers test preflight
 Verified both existing affected cases after semantic locator updates without weakening occurrence, rate, and intent safeguards.
+
+## Genjutsu roster metric fit
+Same existing route, no credit change. Reflow improves readability without shrinking type or losing the brand’s violet/green status treatment.

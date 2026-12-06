@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**159 of 546 routes have scoped checks.** The dated-offer browser checks cover the current controls while still blocking actions on an unverified date or rate.
+**159 of 546 routes have scoped checks.** The existing violet and green roster metrics reflow at small sizes without splitting status and labels mid-word.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -88,3 +88,4 @@ Recovery and evidence, in replay order:
 69. [Set Genjutsu as the Phase 4 creative direction standard](phase4-checkpoints/c64ccfa9e46cc1f3cd8e6ce1cedb2c1305798e15/README.md) and [route evidence](phase4-checkpoints/c64ccfa9e46cc1f3cd8e6ce1cedb2c1305798e15/route-evidence-delta.csv): 0 new scoped keys.
 70. [Keep the Owner typography check on the approved heading](phase4-checkpoints/f44f2283ea779b918c2a6f78d43b330e40271b87/README.md) and [route evidence](phase4-checkpoints/f44f2283ea779b918c2a6f78d43b330e40271b87/route-evidence-delta.csv): 0 new scoped keys.
 71. [Keep dated offer checks aligned with current accessible controls](phase4-checkpoints/258234223545895ebb0eb98c1c0a456f0c2cea2a/README.md) and [route evidence](phase4-checkpoints/258234223545895ebb0eb98c1c0a456f0c2cea2a/route-evidence-delta.csv): 0 new scoped keys.
+72. [Keep the Expo roster’s branded status and metrics readable](phase4-checkpoints/c8029ec88312c0eb669daaba6294c6889c568232/README.md) and [route evidence](phase4-checkpoints/c8029ec88312c0eb669daaba6294c6889c568232/route-evidence-delta.csv): 0 new scoped keys.

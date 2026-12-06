@@ -1,0 +1,63 @@
+diff --git a/frontend_mobile/features/parity/ParityUI.tsx b/frontend_mobile/features/parity/ParityUI.tsx
+index c27b28253759c4805d08213eb34732c3301c558a..c6bdb121f4e0bca4f3690ce3207fa7414cc37a4f 100644
+--- a/frontend_mobile/features/parity/ParityUI.tsx
++++ b/frontend_mobile/features/parity/ParityUI.tsx
+@@ -180,12 +180,14 @@ export function MetricGrid({ items, minItemWidth = 88, reflowText = false }: {
+   /** Let complete values wrap at the preferred text size and prioritise the first tile on compact screens. */
+   reflowText?: boolean;
+ }) {
+-  return reflowText ? <ResponsiveMetrics items={items} /> : <MetricTiles items={items} minItemWidth={minItemWidth} />;
++  return reflowText
++    ? <ResponsiveMetrics items={items} minTileWidth={minItemWidth} />
++    : <MetricTiles items={items} minItemWidth={minItemWidth} />;
+ }
+ 
+-function ResponsiveMetrics({ items }: { items: MetricItems }) {
++function ResponsiveMetrics({ items, minTileWidth }: { items: MetricItems; minTileWidth: number }) {
+   const { width, fontScale } = useWindowDimensions();
+-  const minItemWidth = Math.ceil(108 * Math.max(1, fontScale));
++  const minItemWidth = Math.ceil(Math.max(108, minTileWidth) * Math.max(1, fontScale));
+   const rowWidth = items.length * minItemWidth + (items.length - 1) * space.sm + 2 * space.lg;
+   const stack = fontScale >= 1.4 && width < 440;
+   return <MetricTiles items={items} wrapValues leadFullWidth={width < rowWidth} minItemWidth={minItemWidth} stack={stack} />;
+diff --git a/frontend_mobile/features/parity/roster.tsx b/frontend_mobile/features/parity/roster.tsx
+index a1e25fb187b82b293cc81ff77d314c63ff85f7e1..39fec467b13f4042bb2d0d73e391a7822258ea98 100644
+--- a/frontend_mobile/features/parity/roster.tsx
++++ b/frontend_mobile/features/parity/roster.tsx
+@@ -522,7 +522,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+           inputMode="start"
+         />
+       </View>
+-      <MetricGrid items={[
++      <MetricGrid reflowText={screen === 'workspace'} minItemWidth={screen === 'workspace' ? 134 : undefined} items={[
+         { label:'Status',value:period?.status || 'DRAFT' },
+         { label:'Assignments',value:period?.total_assignments ?? assignments.length },
+         { label:'Vacancies',value:vacant.length,tone:vacant.length?'warning':'success' },
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/check.mjs b/frontend_mobile/scripts/fixtures/manager-roster-route/check.mjs
+index faa260cf566c07e79ca73d1cfc82f647767a764f..34e06277ec33231026114d7af3b517708d860a4d 100644
+--- a/frontend_mobile/scripts/fixtures/manager-roster-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/check.mjs
+@@ -56,6 +56,23 @@ try {
+       await page.getByText(marker,{exact:true}).first().waitFor();
+       await page.getByText('Taylor Fixture',{exact:true}).first().waitFor();
+       await page.getByText(/09:15.*12:45/).first().waitFor();
++      if (label === 'planner' && !baseline) {
++        await page.evaluate(() => document.fonts.ready);
++        for (const text of ['PUBLISHED', 'Assignments', 'Vacancies']) {
++          const geometry = await page.getByText(text, {exact:true}).evaluate(node => {
++            const range = document.createRange();
++            range.selectNodeContents(node);
++            const lines = Array.from(range.getClientRects()).filter(rect => rect.width > 0);
++            const tile = node.closest('[aria-label]')?.getBoundingClientRect();
++            return {
++              rows: new Set(lines.map(rect => Math.round(rect.top))).size,
++              fits: Boolean(tile) && lines.every(rect => rect.left >= tile.left && rect.right <= tile.right
++                && rect.left >= 0 && rect.right <= document.documentElement.clientWidth),
++            };
++          });
++          assert.deepEqual(geometry, {rows:1,fits:true}, `${width}px: ${text} remains readable on one line`);
++        }
++      }
+       await frame(page,label+'-'+width+'-healthy');
+       if (label === 'planner' && width === 390) {
+         await page.getByText('Roster operations',{exact:true}).click();
