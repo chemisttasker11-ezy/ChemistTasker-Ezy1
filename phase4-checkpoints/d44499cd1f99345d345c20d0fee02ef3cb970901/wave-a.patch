@@ -1,0 +1,598 @@
+diff --git a/frontend_mobile/app/ratings.tsx b/frontend_mobile/app/ratings.tsx
+index d5652fa947b786324243855fd3202b9f97aee29c..b5a6a018e9fa1ed5b09870fb3fa00128fd4804d3 100644
+--- a/frontend_mobile/app/ratings.tsx
++++ b/frontend_mobile/app/ratings.tsx
+@@ -1,5 +1,5 @@
+-import React, { useCallback, useRef, useState } from 'react';
+-import { ScrollView, StyleSheet, View } from 'react-native';
++import React, { useCallback, useEffect, useRef, useState } from 'react';
++import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+ import { Button, Card, Text } from 'react-native-paper';
+ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+ import { fetchReceivedRatingsService, type ReceivedRatingsPage } from '@chemisttasker/shared-core';
+@@ -29,39 +29,80 @@ function RatingsContent({ accountId, pharmacyId }: { accountId: number; pharmacy
+   const [loading, setLoading] = useState(true);
+   const [error, setError] = useState('');
+   const [denied, setDenied] = useState(false);
++  const [pageUnavailable, setPageUnavailable] = useState(false);
++  const blockedPage = useRef<number | null>(null);
++  const pendingPage = useRef<number | null>(null);
++  const transferKeyboardFocus = useRef(false);
++  const recoveryRegion = useRef<React.ComponentRef<typeof View>>(null);
++  const focusHeading = useRef<React.ComponentRef<typeof View>>(null);
+   const generation = useRef(0);
+   const focused = useRef(false);
+   const session = useRef(getSessionGeneration()).current;
+   const load = useCallback(async () => {
++    if (!focused.current || session !== getSessionGeneration() || pendingPage.current === page || blockedPage.current === page) return;
+     const request = ++generation.current;
+     const current = () => focused.current && request === generation.current && session === getSessionGeneration();
+-    if (!current()) return;
+-    setLoading(true); setData(null); setError(''); setDenied(false);
++    pendingPage.current = page;
++    setLoading(true); setData(null); setError(''); setDenied(false); setPageUnavailable(false);
+     try {
+       const result = await fetchReceivedRatingsService({ pharmacyId, page });
+       if (!current()) return;
+       if (result.targetType !== (pharmacyId ? 'pharmacy' : 'worker') || result.targetId !== (pharmacyId ?? accountId)) {
+         throw new Error('The rating inbox could not be verified.');
+       }
++      if (page === 1) blockedPage.current = null;
+       setData(result);
+     } catch (failure: any) {
+       if (!current()) return;
+       if (failure?.status === 403) setDenied(true);
+-      else setError('Ratings could not be loaded. Please try again.');
+-    } finally { if (current()) setLoading(false); }
++      // Django reauthorizes before pagination. Only DRF’s exact invalid-page response
++      // means the requested page disappeared. An arbitrary 404 can still be retried.
++      else if (page > 1 && failure?.status === 404 && failure.payload?.detail === 'Invalid page.') {
++        blockedPage.current = page;
++        setPageUnavailable(true);
++      } else setError('Ratings could not be loaded. Please try again.');
++    } finally { if (current()) { pendingPage.current = null; setLoading(false); } }
+   }, [accountId, pharmacyId, page, session]);
+   useFocusEffect(useCallback(() => {
+     focused.current = true; void load();
+-    return () => { focused.current = false; generation.current++; setData(null); };
++    return () => { focused.current = false; generation.current++; pendingPage.current = null; setData(null); };
+   }, [load]));
++  useEffect(() => {
++    if (loading || !transferKeyboardFocus.current) return;
++    transferKeyboardFocus.current = false;
++    // An async result must not pull focus away from a control the reader chose meanwhile.
++    if (Platform.OS !== 'web' || document.activeElement !== document.body) return;
++    if (pageUnavailable || error || denied) {
++      // On React Native Web this View is the DOM host for the Paper action.
++      const region = recoveryRegion.current as unknown as HTMLElement | null;
++      region?.querySelector<HTMLElement>('button, [role="button"]')?.focus();
++    } else focusHeading.current?.focus();
++  }, [loading, pageUnavailable, error, denied]);
++  const trackKeyboardFocus = () => {
++    transferKeyboardFocus.current = Platform.OS === 'web' && !!document.activeElement?.matches(':focus-visible');
++  };
++  const moveToPage = (target: number) => {
++    if (!focused.current || session !== getSessionGeneration() || loading || target === page) return;
++    trackKeyboardFocus();
++    setPage(target);
++  };
++  const refresh = () => { trackKeyboardFocus(); void load(); };
+   return <View style={styles.root}><RootPageHeader title="Ratings received" />
+     <ScrollView contentContainerStyle={styles.content}>
+-      <Text variant="headlineSmall">{pharmacyId ? 'Pharmacy ratings received' : 'My ratings received'}</Text>
++      <View ref={focusHeading} {...(Platform.OS === 'web' ? { tabIndex: -1 as const } : {})}>
++        <Text variant="headlineSmall" accessibilityRole="header">{pharmacyId ? 'Pharmacy ratings received' : 'My ratings received'}</Text>
++      </View>
+       <Text>{pharmacyId ? 'Feedback received for this pharmacy. Access is checked whenever you open or refresh this page.' : 'Feedback received for your work, including updates to earlier reviews.'}</Text>
+-      <Button disabled={loading} onPress={() => void load()}>Refresh</Button>
++      {pageUnavailable || error || denied ? null : <Button disabled={loading} onPress={refresh}>Refresh</Button>}
+       {loading && <ActivityIndicator accessibilityLabel="Loading ratings" />}
++      {denied || error || pageUnavailable ? <View ref={recoveryRegion}>
+       {denied ? <Card><Card.Content><Text accessibilityRole="alert">Your account cannot view this pharmacy rating inbox.</Text><Button onPress={() => router.replace(accessDeniedRoute('/ratings', 'permission') as any)}>Review access</Button></Card.Content></Card> : null}
+-      {error ? <Card><Card.Content><Text accessibilityRole="alert">{error}</Text><Button onPress={() => void load()}>Retry</Button></Card.Content></Card> : null}
++      {error ? <Card><Card.Content><Text accessibilityRole="alert">{error}</Text><Button onPress={refresh}>Retry</Button></Card.Content></Card> : null}
++      {pageUnavailable ? <Card><Card.Content style={styles.recovery}>
++        <Text accessibilityRole="alert" variant="titleMedium">That ratings page is no longer available.</Text>
++        <Button mode="contained" contentStyle={styles.recoveryTarget} onPress={() => moveToPage(1)}>Back to first page</Button>
++      </Card.Content></Card> : null}
++      </View> : null}
+       {data ? <>
+         <Card><Card.Content><Text variant="titleLarge">{data.summary.count ? `${data.summary.average.toFixed(1)} out of 5` : 'No ratings yet'}</Text>
+           <Text>{data.summary.count} {data.summary.count === 1 ? 'review' : 'reviews'}</Text>
+@@ -79,11 +120,11 @@ function RatingsContent({ accountId, pharmacyId }: { accountId: number; pharmacy
+           <Text>{row.comment || 'No written comment.'}</Text>
+           <Text variant="bodySmall">Updated {new Date(row.updatedAt).toLocaleDateString('en-AU')}</Text>
+         </Card.Content></Card>)}
+-        <View style={styles.pages}><Button disabled={!data.previous || loading} onPress={() => setPage(value => Math.max(1, value - 1))}>Previous</Button>
+-          <Text>Page {page}</Text><Button disabled={!data.next || loading} onPress={() => setPage(value => value + 1)}>Next</Button></View>
++        <View style={styles.pages}><Button disabled={!data.previous || loading} onPress={() => moveToPage(Math.max(1, page - 1))}>Previous</Button>
++          <Text>Page {page}</Text><Button disabled={!data.next || loading} onPress={() => moveToPage(page + 1)}>Next</Button></View>
+       </> : null}
+     </ScrollView>
+   </View>;
+ }
+ 
+-const styles = StyleSheet.create({ root: { flex: 1, backgroundColor: colors.pageBg }, content: { padding: space.lg, gap: space.lg, paddingBottom: space['3xl'] }, pages: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' } });
++const styles = StyleSheet.create({ root: { flex: 1, backgroundColor: colors.pageBg }, content: { padding: space.lg, gap: space.lg, paddingBottom: space['3xl'] }, pages: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, recovery: { gap: space.lg }, recoveryTarget: { minHeight: 48 } });
+diff --git a/frontend_mobile/app/shift-reviews.tsx b/frontend_mobile/app/shift-reviews.tsx
+index e5cd7824947bb0eb7e26974e3ae0f2dd1ec0a4f8..9d7e3d9d33980038d8d738afd0d52ceab5d5248b 100644
+--- a/frontend_mobile/app/shift-reviews.tsx
++++ b/frontend_mobile/app/shift-reviews.tsx
+@@ -1,8 +1,9 @@
+ import React, { useCallback, useEffect, useRef, useState } from 'react';
+ import { View } from 'react-native';
+ import { Button, RadioButton, Surface, Text, TextInput } from 'react-native-paper';
+-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
++import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+ import { getShiftCompletionReviews, recordShiftCompletionReview, type ShiftCompletionReview, type ShiftCompletionReviewsPage, type ShiftCompletionReviewInput } from '@chemisttasker/shared-core';
++import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
+ import { useAuth } from '@/context/AuthContext';
+ import { getSessionGeneration } from '@/utils/authSession';
+ import { ParityPage } from '@/features/parity/ParityUI';
+@@ -10,43 +11,61 @@ import { useUnsavedChangesGuard } from '@/roles/shared/forms/useUnsavedChangesGu
+ 
+ export default function ShiftReviewsScreen() {
+   const { user } = useAuth();
+-  const params = useLocalSearchParams<{ pharmacy_id?: string }>();
++  const router = useRouter();
++  const params = useLocalSearchParams<{ pharmacy_id?: string | string[] }>();
+   const pharmacyId = typeof params.pharmacy_id === 'string' && /^[1-9]\d*$/.test(params.pharmacy_id) ? Number(params.pharmacy_id) : 0;
+   if (!user) return null;
+-  if (!Number.isSafeInteger(pharmacyId) || pharmacyId < 1) return <ParityPage title="Completed shift reviews"><Text>Open shift reviews from a pharmacy notification.</Text></ParityPage>;
++  if (!Number.isSafeInteger(pharmacyId) || pharmacyId < 1) return <ParityPage title="Completed shift reviews">
++    <Text>Open shift reviews from a pharmacy notification.</Text>
++    <Button onPress={() => router.replace('/notifications')}>Open notifications</Button>
++  </ParityPage>;
+   const authority = JSON.stringify([user.role, user.memberships, user.admin_assignments]);
+   return <Reviews key={`${user.id}:${getSessionGeneration()}:${authority}:${pharmacyId}`} accountId={Number(user.id)} pharmacyId={pharmacyId} />;
+ }
+ 
+ function Reviews({ accountId, pharmacyId }: { accountId: number; pharmacyId: number }) {
++  const router = useRouter();
+   const [data, setData] = useState<ShiftCompletionReviewsPage | null>(null);
+   const [page, setPage] = useState(1), [busy, setBusy] = useState(true), [error, setError] = useState('');
++  const [denied, setDenied] = useState(false);
++  const pendingRead = useRef<number | null>(null);
+   const [dirty, setDirty] = useState<Record<number, boolean>>({});
+   const dirtyRef = useRef(false); dirtyRef.current = Object.values(dirty).some(Boolean);
+   const focused = useRef(false), generation = useRef(0), session = useRef(getSessionGeneration()).current;
+   const current = useCallback(() => focused.current && session === getSessionGeneration(), [session]);
+   const load = useCallback(async () => {
+-    if (!current()) return;
++    if (!current() || pendingRead.current === page) return;
+     const request = ++generation.current;
+-    setBusy(true); setError(''); if (!dirtyRef.current) setData(null);
++    pendingRead.current = page;
++    setBusy(true); setError(''); setDenied(false); if (!dirtyRef.current) setData(null);
+     try {
+       const result = await getShiftCompletionReviews(pharmacyId, page);
+       if (!current() || request !== generation.current) return;
+       if (result.account_id !== accountId || result.pharmacy_id !== pharmacyId) throw new Error('Wrong scope');
+       setData(result);
+-    } catch { if (current() && request === generation.current) { setData(null); setError('These shift reviews are unavailable. Refresh to recheck your pharmacy access.'); } }
+-    finally { if (current() && request === generation.current) setBusy(false); }
++    } catch (failure: any) {
++      if (current() && request === generation.current) {
++        setData(null);
++        if (failure?.status === 403) setDenied(true);
++        else setError('Couldn’t load the completed shift reviews.');
++      }
++    } finally { if (current() && request === generation.current) { pendingRead.current = null; setBusy(false); } }
+   }, [accountId, pharmacyId, page, current]);
+   useFocusEffect(useCallback(() => {
+     focused.current = true; void load();
+-    return () => { focused.current = false; generation.current++; };
++    return () => { focused.current = false; generation.current++; pendingRead.current = null; };
+   }, [load]));
+   const changed = useCallback((id: number, value: boolean) => setDirty(old => old[id] === value ? old : { ...old, [id]: value }), []);
+   const saved = (row: ShiftCompletionReview) => { if (current()) setData(old => old && ({ ...old, results: old.results.map(item => item.assignment_id === row.assignment_id ? row : item) })); };
+   return <ParityPage title="Completed shift reviews" subtitle={data?.pharmacy_name || 'Review completed posted work for this pharmacy.'}>
+     <Text>Confirm whether the worker filled the shift and leave a short private note. This review does not change attendance, payroll, invoices or public ratings.</Text>
+-    {error ? <Text accessibilityRole="alert">{error}</Text> : null}
+-    <Button disabled={busy} onPress={() => void load()}>Refresh reviews</Button>
++    {denied ? <>
++      <Text accessibilityRole="alert">You don’t have access to these shift reviews.</Text>
++      <Button mode="contained" contentStyle={{ minHeight: 48 }} onPress={() => router.replace(accessDeniedRoute('/shift-reviews', 'permission'))}>Review access</Button>
++    </> : error ? <>
++      <Text accessibilityRole="alert">{error}</Text>
++      <Button mode="contained" contentStyle={{ minHeight: 48 }} onPress={() => void load()}>Retry</Button>
++    </> : <Button disabled={busy} onPress={() => void load()}>Refresh reviews</Button>}
+     {busy ? <Text>Loading completed shifts…</Text> : null}
+     {data?.results.map(row => <CompletionCard key={`${row.assignment_id}:${row.version}`} row={row} pharmacyId={pharmacyId} current={current} onSaved={saved} onDirty={changed} onDenied={() => { setData(null); setError('Your pharmacy access could not be confirmed. Refresh before continuing.'); }} />)}
+     {data?.results.length === 0 ? <Text>No completed confirmed posted shifts are available.</Text> : null}
+diff --git a/frontend_mobile/scripts/fixtures/feedback-route/README.md b/frontend_mobile/scripts/fixtures/feedback-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..87fd20fe1fdd88e63f9243233bd07f59e4f77621
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/feedback-route/README.md
+@@ -0,0 +1,24 @@
++# Expo feedback route checks
++
++From the repository root, after the normal frontend dependency installation and
++Shared Core build, run `node frontend_mobile/scripts/fixtures/feedback-route/check.mjs`.
++Set `CT_CHROMIUM_PATH` to an installed Playwright-compatible Chromium binary if
++needed; set `CT_FEEDBACK_EVIDENCE` to capture screenshots, and `CT_AXE_SCRIPT`
++to enable checks of the changed recovery controls. The Vite runner binds only
++to loopback, port 4444 by default (override with `CT_FEEDBACK_FIXTURE_PORT`).
++Local worktrees reusing installed modules can set `CT_FEEDBACK_FIXTURE_WORKSPACE`
++to the directory owning those modules. No CI registration or production access.
++
++Actual Expo file routes `/ratings` and `/shift-reviews` are rendered under React
++Native Web with the real Paper theme, Inter/Outfit font faces and Shared Core request
++adapter. Native stack/navigation, storage and device animation have test seams.
++Navigation assertions end at the requested destination. The strict synthetic
++transport permits only scoped GETs to the expected endpoint, rejects all writes
++and never opens an internet connection. Browser requests outside loopback are
++blocked.
++
++Covers healthy feedback, real empty, target-scoped permission refusal, exact
++missing ratings page versus transient/unknown 404 retry, and recovery without an
++extra private request. `--baseline` is a characterization mode for the original
++source with this fixture copied in; it asserts the earlier dead-end and ambiguous
++review responses instead of accepting them as candidate behavior.
+diff --git a/frontend_mobile/scripts/fixtures/feedback-route/check.mjs b/frontend_mobile/scripts/fixtures/feedback-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..885d2e0ece867f0da097d88461a6f179b96ba704
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/feedback-route/check.mjs
+@@ -0,0 +1,170 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++const port = process.env.CT_FEEDBACK_FIXTURE_PORT ?? '4444';
++const origin = 'http://127.0.0.1:' + port;
++const evidence = process.env.CT_FEEDBACK_EVIDENCE ? resolve(process.env.CT_FEEDBACK_EVIDENCE) : undefined;
++const baseline = process.argv.includes('--baseline');
++const axe = process.env.CT_AXE_SCRIPT;
++let logs = '';
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++for (const output of [server.stdout, server.stderr]) output.on('data', text => { logs = (logs + text).slice(-12000); });
++let browser;
++try {
++  for (let attempt = 0; ; attempt++) {
++    assert.equal(server.exitCode, null, logs);
++    if (await fetch(origin).then(res => res.ok).catch(() => false)) break;
++    if (attempt >= 100) throw Error('Local fixture did not start: ' + logs);
++    await delay(100);
++  }
++  if (evidence) await mkdir(evidence, { recursive: true });
++  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH || undefined, headless: true });
++  async function open(path, search, width) {
++    const page = await browser.newPage({ viewport: { width, height: 920 }, reducedMotion: 'reduce' });
++    const errors = [], remote = [];
++    page.on('pageerror', error => { errors.push(error.message); console.error(error.stack); });
++    await page.route('**/*', route => {
++      if (new URL(route.request().url()).origin === origin) return route.continue();
++      remote.push(route.request().url());
++      return route.abort();
++    });
++    await page.goto(origin + path + '?scale=' + (width === 320 ? '1.5' : '1') + '&' + search,
++      { timeout: 60000, waitUntil: 'domcontentloaded' });
++    page.setDefaultTimeout(12000);
++    return { page, async finish(expected) {
++      assert.deepEqual(errors, []);
++      assert.deepEqual(remote, []);
++      assert.deepEqual(await page.evaluate(() => window.unexpected), []);
++      assert.deepEqual(await page.evaluate(() => window.calls.map(r => [r.method,r.params.page,r.params.pharmacy_id ?? null])), expected);
++      await page.close();
++    } };
++  }
++  const visible = (page, text) => page.getByText(text, { exact: true }).waitFor();
++  const button = (page, name) => page.getByRole('button', { name, exact: true });
++  const capture = async (page, name) => {
++    await page.evaluate(() => document.fonts.ready);
++    if (evidence) await page.screenshot({ path: resolve(evidence, name + '.png') });
++  };
++  async function checkAction(page, action, name) {
++    await action.waitFor();
++    const box = await action.boundingBox();
++    assert.ok(box.x >= 8 && box.x + box.width <= 312 && box.height >= 44);
++    assert.ok(await action.evaluate(element => {
++      const body = element.getBoundingClientRect();
++      const label = [...element.querySelectorAll('*')].find(child => child.textContent === element.textContent && !child.children.length);
++      if (!label || label.scrollWidth > label.clientWidth + 1) return false;
++      const text = label.getBoundingClientRect();
++      return text.width <= body.width && text.x >= body.x && text.right <= body.right;
++    }));
++    if (axe) {
++      await page.addScriptTag({ path: axe });
++      const violations = await action.evaluate(async element => (await window.axe.run(element,
++        { runOnly: { type: 'tag', values: ['wcag2a','wcag2aa','wcag21a','wcag21aa'] } })).violations.map(({ id }) => id));
++      assert.deepEqual(violations, []);
++      console.log('PASS scoped Axe', name);
++    }
++  }
++  const scope = (pages, pharmacy = null) => pages.map(page => ['GET', String(page), pharmacy]);
++  for (const [width, query, pharmacy, title] of [[320, '', null, 'My ratings received'], [390, 'pharmacy_id=7', '7', 'Pharmacy ratings received']]) {
++    const { page, finish } = await open('/ratings', query, width);
++    await visible(page, title);
++    await visible(page, 'Clear handover and a helpful team.');
++    await capture(page, 'healthy-ratings-' + width);
++    await finish(scope([1], pharmacy));
++    console.log('PASS ratings healthy', width, query || 'self');
++  }
++  {
++    const { page, finish } = await open('/ratings', 'scenario=missing', 320);
++    await button(page, 'Next').press('Enter');
++    if (baseline) {
++      await button(page, 'Retry').waitFor();
++      assert.equal(await button(page, 'Back to first page').count(), 0);
++      await capture(page, 'missing-ratings');
++      await finish(scope([1,2]));
++      console.log('BASELINE confirmed missing action');
++    } else {
++      await visible(page, 'That ratings page is no longer available.');
++      const recover = button(page, 'Back to first page');
++      await recover.waitFor();
++      assert.equal(await button(page, 'Refresh').count(), 0);
++      await page.waitForFunction(() => document.activeElement?.textContent?.includes('Back to first page'));
++      await checkAction(page, recover, 'ratings first-page recovery action');
++      await capture(page, 'missing-ratings');
++      await page.keyboard.press('Enter');
++      await visible(page, 'Clear handover and a helpful team.');
++      await finish(scope([1,2,1]));
++      console.log('PASS exact missing page → keyboard recovery → first page');
++    }
++  }
++  if (!baseline) for (const scenario of ['transient','other-404','denied','empty','duplicate']) {
++    const { page, finish } = await open('/ratings', (scenario === 'duplicate' ? 'pharmacy_id=7&pharmacy_id=8' : 'pharmacy_id=7') + '&scenario=' + scenario, 320);
++    if (scenario === 'duplicate') {
++      await visible(page, 'Choose a valid pharmacy rating inbox.');
++      await finish(scope([]));
++    } else if (scenario === 'denied') {
++      await visible(page, 'Your account cannot view this pharmacy rating inbox.');
++      await button(page, 'Review access').press('Enter');
++      assert.equal(await page.evaluate(() => window.fixtureRoutes[0]?.pathname), '/access-denied');
++      await finish(scope([1], '7'));
++    } else if (scenario === 'empty') {
++      await visible(page, 'No ratings yet');
++      await finish(scope([1], '7'));
++    } else {
++      await button(page, 'Next').press('Enter');
++      assert.equal(await button(page, 'Back to first page').count(), 0);
++      await button(page, 'Retry').press('Enter');
++      await visible(page, 'Older feedback from this inbox.');
++      await finish(scope([1,2,2], '7'));
++    }
++    console.log('PASS ratings', scenario);
++  }
++  if (!process.argv.includes('--ratings-only')) for (const [width, scenario] of [[320,'healthy'],[390,'healthy'],[320,'denied'],[320,'empty'],[320,'transient']]) {
++    const { page, finish } = await open('/shift-reviews', 'pharmacy_id=7&scenario=' + scenario, width);
++    const expected = [1];
++    if (scenario === 'denied') {
++      await visible(page, baseline ? 'These shift reviews are unavailable. Refresh to recheck your pharmacy access.' : 'You don’t have access to these shift reviews.');
++      if (!baseline) {
++        const action = button(page, 'Review access');
++        await checkAction(page, action, 'shift-reviews denied action');
++        await capture(page, 'denied-shift-reviews-320');
++        await action.press('Enter');
++        assert.equal(await page.evaluate(() => window.fixtureRoutes[0]?.pathname), '/access-denied');
++      }
++    } else if (scenario === 'empty') await visible(page, 'No completed confirmed posted shifts are available.');
++    else {
++      if (scenario === 'transient') {
++        const label = baseline ? 'Refresh reviews' : 'Retry';
++        await visible(page, baseline ? 'These shift reviews are unavailable. Refresh to recheck your pharmacy access.' : 'Couldn’t load the completed shift reviews.');
++        if (!baseline) {
++          await checkAction(page, button(page, label), 'shift-reviews transient action');
++          await capture(page, 'transient-shift-reviews-320');
++        }
++        await button(page, label).press('Enter');
++        expected.push(1);
++      }
++      await visible(page, 'Sample private shift note');
++      if (scenario === 'healthy') await capture(page, 'healthy-shift-reviews-' + width);
++    }
++    await finish(scope(expected, '7'));
++    console.log('PASS shift-reviews', scenario, width);
++  }
++  if (!baseline && !process.argv.includes('--ratings-only')) {
++    const { page, finish } = await open('/shift-reviews', 'scenario=invalid', 320);
++    await visible(page, 'Open shift reviews from a pharmacy notification.');
++    const action = button(page, 'Open notifications');
++    await action.press('Enter');
++    assert.deepEqual(await page.evaluate(() => window.fixtureRoutes), ['/notifications']);
++    await finish(scope([]));
++    console.log('PASS shift-reviews unscoped link → notifications, no read');
++  }
++} catch (error) {
++  if (logs) console.error(logs);
++  throw error;
++} finally {
++  await browser?.close();
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/feedback-route/guard.jsx b/frontend_mobile/scripts/fixtures/feedback-route/guard.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..6d9f839fdbaab0adcd88c3509c13cf4109a3b0e7
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/feedback-route/guard.jsx
+@@ -0,0 +1 @@
++export const useGuardedNavigation = () => run => run();
+diff --git a/frontend_mobile/scripts/fixtures/feedback-route/index.html b/frontend_mobile/scripts/fixtures/feedback-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..6f90d76dc1d6089630b78462889d8b273dcd4946
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/feedback-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Feedback route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/feedback-route/mount.jsx b/frontend_mobile/scripts/fixtures/feedback-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..ce5c11de7dbe752d0dbe1be956af6c58cb3275b0
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/feedback-route/mount.jsx
+@@ -0,0 +1,18 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { theme } from "../../../constants/theme";
++import Ratings from '../../../app/ratings';
++import Reviews from '../../../app/shift-reviews';
++import './session';
++const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = brandFonts.map(([file, url]) => {
++    const family = file.split('/').at(-1)?.replace('.ttf', '');
++    return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
++}).join('');
++document.head.append(style);
++const routes = { '/ratings': Ratings, '/shift-reviews': Reviews };
++const Screen = routes[location.pathname];
++if (!Screen)
++    throw Error('Unknown feedback fixture route');
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Screen /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/feedback-route/navigation.jsx b/frontend_mobile/scripts/fixtures/feedback-route/navigation.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..c92250113820b9c90c0fb93ac0490e39f4fba545
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/feedback-route/navigation.jsx
+@@ -0,0 +1,9 @@
++export { useFocusEffect } from '../post-shift-route/platform';
++const search = new URLSearchParams(location.search);
++const params = Object.fromEntries(search);
++if (search.getAll('pharmacy_id').length > 1) params.pharmacy_id = search.getAll('pharmacy_id');
++export const useLocalSearchParams = () => params;
++window.fixtureRoutes = [];
++const router = { canGoBack: () => false, replace: destination => window.fixtureRoutes.push(destination) };
++export const useRouter = () => router;
++export const Stack = { Screen: () => null };
+diff --git a/frontend_mobile/scripts/fixtures/feedback-route/server.mjs b/frontend_mobile/scripts/fixtures/feedback-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5d351b78ecb700c5bb5a12c9ad3072c389236266
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/feedback-route/server.mjs
+@@ -0,0 +1,39 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const stub=(name)=>resolve(here,name+'.jsx');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const session=resolve(here,'session.mjs');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/context/AuthContext',replacement:session},
++      {find:'@/utils/authSession',replacement:session},
++      {find:/.*useUnsavedChangesGuard$/,replacement:platform},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:'@/roles/shared/forms/UnsavedChangesRegistryProvider',replacement:stub('guard')},
++      {find:'expo-router',replacement:stub('navigation')},
++      {find:'expo-haptics',replacement:platform},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_FEEDBACK_FIXTURE_PORT??4444),strictPort:true,
++    fs:{allow:[repo,...(process.env.CT_FEEDBACK_FIXTURE_WORKSPACE?[process.env.CT_FEEDBACK_FIXTURE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/feedback-route/session.mjs b/frontend_mobile/scripts/fixtures/feedback-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..107ffb0d5bedd192d977238fe6f3b3ff1f550c33
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/feedback-route/session.mjs
+@@ -0,0 +1,52 @@
++import { configureApi } from '@chemisttasker/shared-core';
++const query = new URLSearchParams(location.search);
++const user = { id: 47, role: query.has('pharmacy_id') ? 'OWNER' : 'PHARMACIST', memberships: [] };
++export const useAuth = () => ({ user });
++export const getSessionGeneration = () => 1;
++export const watchSessionGeneration = () => () => {};
++const response = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
++window.calls = [];
++window.unexpected = [];
++let failOnce = true;
++const transport = async (input, options = {}) => {
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const params = Object.fromEntries(url.searchParams);
++  const method = options.method ?? 'GET';
++  const reviews = location.pathname === '/shift-reviews';
++  const allowedPath = reviews ? '/api/v1/ratings/completed-shifts/' : '/api/v1/ratings/received/';
++  window.calls.push({ method, path: url.pathname, params });
++  if (url.origin !== 'https://fixture.invalid' || url.pathname !== allowedPath || method !== 'GET' ||
++      (params.pharmacy_id ?? null) !== query.get('pharmacy_id') || !['1','2'].includes(params.page) ||
++      Object.keys(params).some(key => !['pharmacy_id','page'].includes(key))) {
++    window.unexpected.push({ method, path: url.pathname, params });
++    return response(500, {});
++  }
++  const scenario = query.get('scenario');
++  if (scenario === 'denied') return response(403, { detail: 'Denied' });
++  if (params.page === '2' && scenario === 'missing') return response(404, { detail: 'Invalid page.' });
++  if ((params.page === '2' || reviews) && ['transient','other-404'].includes(scenario) && failOnce) {
++    failOnce = false;
++    return scenario === 'transient' ? response(503, { detail: 'Service unavailable' }) : response(404, { detail: 'Not found.' });
++  }
++  const empty = scenario === 'empty';
++  if (reviews) return response(200, {
++    account_id: 47, pharmacy_id: Number(params.pharmacy_id), pharmacy_name: 'Sample pharmacy',
++    count: empty ? 0 : 1, previous: null, next: null,
++    results: empty ? [] : [{
++      assignment_id: 4, version: 'fixture-version', worker_id: 88, worker_name: 'Sample worker', date: '2026-11-30',
++      ended_at: '2026-11-30T08:00:00Z', timezone: 'Australia/Brisbane', expect_invoice: false,
++      review: { confirmed_worked: true, note: 'Sample private shift note', recorded_at: '2026-11-30T08:30:00Z' },
++    }],
++  });
++  return response(200, {
++    target_type: params.pharmacy_id ? 'pharmacy' : 'worker', target_id: Number(params.pharmacy_id ?? 47),
++    count: empty ? 0 : 2, next: empty || params.page === '2' ? null : '?page=2', previous: params.page === '2' ? '?page=1' : null,
++    summary: { average: empty ? 0 : 4.5, count: empty ? 0 : 2 },
++    results: empty ? [] : [{ id: Number(params.page), stars: params.page === '2' ? 4 : 5,
++      comment: params.page === '2' ? 'Older feedback from this inbox.' : 'Clear handover and a helpful team.',
++      created_at: '2026-11-30T08:00:00Z', updated_at: '2026-11-30T08:00:00Z',
++    }],
++  });
++};
++Object.defineProperty(window, 'fetch', { value: transport });
++configureApi({ baseURL: 'https://fixture.invalid/api/v1', getSessionGeneration, getToken: async () => 'synthetic-only', fetchImpl: transport });
+diff --git a/frontend_mobile/scripts/received-ratings.test.cjs b/frontend_mobile/scripts/received-ratings.test.cjs
+index f214ce6ccbae8b0d7699f4ad0a5b0d4704b13a66..8d829ac8372fce4dc549053b4d6a248c3e82cc1e 100644
+--- a/frontend_mobile/scripts/received-ratings.test.cjs
++++ b/frontend_mobile/scripts/received-ratings.test.cjs
+@@ -45,7 +45,7 @@ function screen() {
+   const scope = { user: { id: 4, role: 'PHARMACIST', memberships: [] }, params: {}, session: 0 };
+   const component = load('app/ratings.tsx', {
+     react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+-    'react-native': { ScrollView: 'ScrollView', View: 'View', StyleSheet: { create: value => value } },
++    'react-native': { Platform: { OS: 'ios' }, ScrollView: 'ScrollView', View: 'View', StyleSheet: { create: value => value } },
+     'react-native-paper': { Button: 'Button', Card: Object.assign('Card', { Content: 'Card.Content' }), Text: 'Text' },
+     'expo-router': { useFocusEffect: engine.useFocusEffect, useLocalSearchParams: () => scope.params, useRouter: () => ({ replace: route => routes.push(route) }) },
+     '@chemisttasker/shared-core': { fetchReceivedRatingsService: params => { const next = deferred(); calls.push({ params: plain(params), ...next }); return next.promise; } },
+diff --git a/frontend_web/src/features/ratings/ShiftCompletionReviewsPage.test.mjs b/frontend_web/src/features/ratings/ShiftCompletionReviewsPage.test.mjs
+index 1aafd871c931dae7d2efa8949fc5dff8dc197a67..bb008460090297caf86d63a149977d1c86a56839 100644
+--- a/frontend_web/src/features/ratings/ShiftCompletionReviewsPage.test.mjs
++++ b/frontend_web/src/features/ratings/ShiftCompletionReviewsPage.test.mjs
+@@ -24,7 +24,7 @@ function mount(platform, target, api = {}, overrides = {}) {
+     'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
+     '@mui/material': ui, 'react-native': ui, 'react-native-paper': ui,
+     'react-router-dom': { useSearchParams: () => [new URLSearchParams('pharmacy_id=11')] },
+-    'expo-router': { useLocalSearchParams: () => ({ pharmacy_id: '11' }), useFocusEffect: fn => { events.focus = fn; hooks.useEffect(fn, [fn]); } },
++    'expo-router': { useRouter: () => ({ replace() {} }), useLocalSearchParams: () => ({ pharmacy_id: '11' }), useFocusEffect: fn => { events.focus = fn; hooks.useEffect(fn, [fn]); } },
+     '@/features/parity/ParityUI': { ParityPage: 'ParityPage' },
+     '@chemisttasker/shared-core': {
+       getShiftCompletionReviews: api.get || (async () => page),
+@@ -37,6 +37,7 @@ function mount(platform, target, api = {}, overrides = {}) {
+   } }).outputText;
+   const exports = {};
+   new Function('exports', 'require', 'window', code)(exports, name => {
++    if (name.includes('accessDeniedRoute')) return { accessDeniedRoute: () => ({ pathname: '/access-denied' }) };
+     if (name.includes('AuthContext')) return { useAuth: () => ({ user: { id: 7 } }) };
+     if (name.includes('browser-session') || name.includes('authSession')) return { getSessionGeneration: () => session };
+     if (name.includes('useUnsavedChangesGuard')) return { useUnsavedChangesGuard: () => ({ markClean(value) { assert.ok(value && Object.hasOwn(value, 'confirmed') && Object.hasOwn(value, 'note')); } }) };

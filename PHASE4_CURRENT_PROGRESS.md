@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**150 of 546 routes have scoped checks.** Learning keeps keyboard focus through retry and gives readers a direct journal route during an outage or when no resources are published.
+**152 of 546 routes have scoped checks.** Expo ratings return to page one when a later page is gone, and shift reviews distinguish denied access from a temporary connection problem.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 59 / 304 |
+| Expo | 61 / 304 |
 | Vite | 58 / 193 |
 | Next | 32 / 48 |
 | Kiosk | 1 / 1 |
@@ -70,3 +70,4 @@ Recovery and evidence, in replay order:
 51. [Compact Shift Breakdown visual reflow](phase4-checkpoints/85a756fa19590fa1be7b0afa10985d3224c0aa6f/README.md) and [route evidence](phase4-checkpoints/85a756fa19590fa1be7b0afa10985d3224c0aa6f/route-evidence-delta.csv): 0 new scoped keys.
 52. [Restore kiosk attendance VM verification](phase4-checkpoints/7fb2b05ce4e447540debaa17976621a9fdb02e70/README.md) and [route evidence](phase4-checkpoints/7fb2b05ce4e447540debaa17976621a9fdb02e70/route-evidence-delta.csv): 0 new scoped keys.
 53. [Public learning recovery and resource routes](phase4-checkpoints/8501cc2204693a0bdd1fc63643d0db720f2711cb/README.md) and [route evidence](phase4-checkpoints/8501cc2204693a0bdd1fc63643d0db720f2711cb/route-evidence-delta.csv): 3 new scoped keys.
+54. [Expo feedback route recovery and parity](phase4-checkpoints/d44499cd1f99345d345c20d0fee02ef3cb970901/README.md) and [route evidence](phase4-checkpoints/d44499cd1f99345d345c20d0fee02ef3cb970901/route-evidence-delta.csv): 2 new scoped keys.

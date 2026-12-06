@@ -156,3 +156,6 @@ Restored six previously stale fixture or assertion paths and added three scope c
 
 ## Public resource routes
 One recovery fix and two existing entries verified, three scoped routes. No form submission or clinical calculator acceptance.
+
+## Expo feedback routes
+Two newly scoped routes, no installed claim. Ratings has a usable return when a result page is gone. Shift-review access errors get guidance rather than a futile refresh.
