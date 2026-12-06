@@ -1,0 +1,309 @@
+diff --git a/frontend_web/e2e/phase4-invoice-detail-recovery.spec.mjs b/frontend_web/e2e/phase4-invoice-detail-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..05c00bc23f616a556b0295421fcb9898b4e0de67
+--- /dev/null
++++ b/frontend_web/e2e/phase4-invoice-detail-recovery.spec.mjs
+@@ -0,0 +1,137 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++import { financeApi } from './support/financeFixture.mjs';
++import { reviewApi } from './support/reviewFixture.mjs';
++
++const id = 48;
++const raw = 'Fixture diagnostic must never render';
++const baseline = process.env.CT_FINANCE_BASELINE === '1';
++const axe = process.env.CT_AXE_PATH;
++const legacy = {
++  id, external: true, status: 'paid', issuer_first_name: 'Avery',
++  issuer_last_name: 'Test', invoice_date: '2026-12-01', due_date: '2026-12-15',
++  custom_bill_to_name: 'Fixture Clinic', line_items: [{
++    id: 1, description: 'Locum shift', quantity: '1.00', unit_price: '125.00', total: '125.00',
++  }],
++};
++const contexts = [
++  { actor: 'pharmacist', segment: 'pharmacist', kind: 'invoices', width: 320, theme: 'light', font: 175 },
++  { actor: 'organization', segment: 'organization', kind: 'received-invoices', width: 1440, theme: 'dark', font: 100 },
++];
++
++async function wire(page, baseURL, c, { managed, older }) {
++  const reads = [], writes = [];
++  let managedCount = 0, legacyCount = 0;
++  const fallback = c.actor === 'pharmacist' ? financeApi() : reviewApi();
++  await page.setViewportSize({ width: c.width, height: 960 });
++  await page.emulateMedia({ colorScheme: c.theme, reducedMotion: 'reduce' });
++  await page.addInitScript(theme => localStorage.setItem('ct-theme-mode', theme), c.theme);
++  await page.route('**/*', r => new URL(r.request().url()).origin === new URL(baseURL).origin ? r.continue() : r.abort());
++  await installApiFixture(page, roleUsers[c.actor], async (route, ctx) => {
++    if (ctx.method === 'POST' && ctx.path.endsWith('/users/ws-ticket/')) return json(route, {}, 503);
++    if (ctx.method !== 'GET' && !ctx.path.endsWith('/users/token/refresh/')) {
++      writes.push([ctx.method, ctx.path]);
++      return json(route, { detail: 'Unexpected mutation' }, 400);
++    }
++    const managedPath = ctx.path.match(/\/finance\/(invoices|received-invoices)\/(\d+)\/$/);
++    if (managedPath) {
++      reads.push([managedPath[1], Number(managedPath[2])]);
++      expect(managedPath.slice(1)).toEqual([c.kind, String(id)]);
++      const status = managed[Math.min(managedCount++, managed.length - 1)];
++      return json(route, { detail: raw }, status);
++    }
++    const legacyPath = ctx.path.match(/^\/api\/v1\/invoices\/(\d+)\/$/);
++    if (legacyPath) {
++      reads.push(['legacy', Number(legacyPath[1])]);
++      expect(legacyPath[1]).toBe(String(id));
++      const status = older[Math.min(legacyCount++, older.length - 1)];
++      return json(route, status === 200 ? legacy : { detail: raw }, status);
++    }
++    return fallback(route, ctx);
++  });
++  return { reads, writes };
++}
++
++async function open(page, c) {
++  const scope = c.actor === 'organization' ? '?workspace=internal&pharmacy_id=101' : '';
++  await page.goto(`/dashboard/${c.segment}/invoice/${id}${scope}`);
++  await page.addStyleTag({ content: `html { font-size: ${c.font}% !important; }` });
++}
++
++async function capture(page, info, label, { target, accessibility = true } = {}) {
++  if (target && accessibility && axe) {
++    if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ path: axe });
++    const scope = await target.evaluate(node => window.axe.run(node)
++      .then(result => result.violations.map(v => [v.id, v.nodes.map(n => n.target)])));
++    expect(scope).toEqual([]);
++  }
++  await page.evaluate(() => document.fonts.ready);
++  await page.screenshot({ path: info.outputPath(label + '.png'), animations: 'disabled' });
++}
++
++for (const c of contexts) {
++  test(`${c.actor} unavailable invoice returns to the same list without repeating the read`, async ({ page, baseURL }, info) => {
++    const direct = c.actor === 'pharmacist';
++    const audit = await wire(page, baseURL, c, { managed: [direct ? 403 : 404], older: [410] });
++    await open(page, c);
++    const alert = page.locator('[data-ct-state="error"]');
++    await expect(alert).toBeVisible();
++    await expect(alert.getByRole('heading')).toHaveText(baseline ? /can't load right now/ : 'Invoice unavailable');
++    await expect(page.getByText(raw)).toHaveCount(0);
++    await capture(page, info, 'terminal', { target: alert, accessibility: !baseline });
++    if (!baseline) await expect(alert.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
++    const back = baseline ? page.getByRole('main').getByRole('button', { name: 'Invoices', exact: true })
++      : alert.getByRole('button', { name: 'Back to invoices', exact: true });
++    if (!baseline) expect((await back.boundingBox()).height).toBeGreaterThanOrEqual(44);
++    await back.press('Enter');
++    await expect(page).toHaveURL(new RegExp(`/dashboard/${c.segment}/invoice(?:[?#].*)?$`));
++    await expect(page.getByRole('heading', { name: direct ? 'Your invoices' : 'Received invoices', exact: true })).toBeVisible();
++    if (!baseline && !direct) expect(new URL(page.url()).searchParams.get('pharmacy_id')).toBe('101');
++    expect(audit.reads).toEqual(direct ? [[c.kind, id]] : [[c.kind, id], ['legacy', id]]);
++    expect(audit.writes).toEqual([]);
++  });
++
++  test(`${c.actor} temporary failure retries only the same invoice and shows the unchanged paid design`, async ({ page, baseURL }, info) => {
++    const direct = c.actor === 'pharmacist';
++    const audit = await wire(page, baseURL, c, {
++      managed: direct ? [503, 404] : [404], older: direct ? [200] : [503, 200],
++    });
++    await open(page, c);
++    const alert = page.locator('[data-ct-state="error"]');
++    await expect(alert.getByRole('heading')).toHaveText(baseline ? /can't load right now/ : 'This invoice didn’t load');
++    await expect(page.getByText(raw)).toHaveCount(0);
++    await capture(page, info, 'transient', { target: alert, accessibility: !baseline });
++    const retry = alert.getByRole('button', { name: 'Try again', exact: true });
++    expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
++    await retry.press('Enter');
++    await expect(page.getByRole('heading', { name: /Invoice #48/ })).toBeVisible();
++    await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible();
++    if (direct) await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue('Locum shift');
++    else await expect(page.getByText('Locum shift', { exact: true })).toBeVisible();
++    // Compare the healthy design without the intentional recovery focus change.
++    await page.evaluate(() => document.activeElement?.blur());
++    await capture(page, info, 'healthy');
++    expect(audit.reads).toEqual(direct
++      ? [[c.kind, id], [c.kind, id], ['legacy', id]]
++      : [[c.kind, id], ['legacy', id], [c.kind, id], ['legacy', id]]);
++    expect(audit.writes).toEqual([]);
++  });
++}
++
++for (const c of contexts) {
++  test(`${c.actor} expired session returns to sign-in with the exact invoice destination`, async ({ page, baseURL }) => {
++    const audit = await wire(page, baseURL, c, { managed: [401], older: [] });
++    await open(page, c);
++    await expect(page).toHaveURL(/\/login\?/);
++    const login = new URL(page.url());
++    const originalScope = c.actor === 'organization' ? '?workspace=internal&pharmacy_id=101' : '';
++    expect(login.searchParams.get('next')).toBe(`/dashboard/${c.segment}/invoice/${id}${originalScope}`);
++    expect(login.searchParams.get('sessionEnded')).toBe('1');
++    await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
++    await expect(page.getByText(raw)).toHaveCount(0);
++    // The shared client replays the exact GET once after existing cookie refresh,
++    // then runs the normal expired-session flow. It never tries the legacy read.
++    expect(audit.reads).toEqual([[c.kind, id], [c.kind, id]]);
++    expect(audit.writes).toEqual([]);
++  });
++}
+diff --git a/frontend_web/src/pages/dashboard/sidebar/InvoiceDetailPage.tsx b/frontend_web/src/pages/dashboard/sidebar/InvoiceDetailPage.tsx
+index fe6ff5a304f7161cc9b9dbfb0d1e5c05141faa3f..5e1f3e0cd15bb33063b64e44c6ddd475e04766fb 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/InvoiceDetailPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/InvoiceDetailPage.tsx
+@@ -34,6 +34,14 @@ const dashboardRoleSegment = (role?: string | null) => {
+   return normalized.toLowerCase();
+ };
+ 
++const invoiceReadStatus = (error: unknown): number | undefined => {
++  const failure = error as { response?: { status?: number }; status?: number } | null | undefined;
++  return failure?.response?.status ?? failure?.status;
++};
++
++const unavailableInvoice = (status: number | undefined) =>
++  status === 401 || status === 403 || status === 404 || status === 410;
++
+ export default function InvoiceDetailPage() {
+   const { id } = useParams<{ id: string }>();
+   const navigate = useNavigate();
+@@ -47,6 +55,8 @@ export default function InvoiceDetailPage() {
+   const [snackbar, setSnackbar] = useState({ open: false, msg: '' });
+   const [invoice, setInvoice] = useState<any | null>(null);
+   const [loadAttempt, setLoadAttempt] = useState(0);
++  const [readUnavailable, setReadUnavailable] = useState(false);
++  const backLinkRef = useRef<HTMLButtonElement>(null);
+   const [actionError, setActionError] = useState('');
+   const [notice, setNotice] = useState('');
+   const [reportOpen, setReportOpen] = useState(false);
+@@ -150,6 +160,7 @@ export default function InvoiceDetailPage() {
+     if (!id) return;
+     setLoading(true);
+     setInvoice(null);
++    setReadUnavailable(false);
+     let cancelled = false;
+     // Invoices managed by the finance workspace open there (issuer: composer, recipient: review history);
+     // this page stays for legacy invoices the workspace doesn't manage.
+@@ -160,13 +171,13 @@ export default function InvoiceDetailPage() {
+         if (cancelled) return;
+         navigate(`${listBase}?invoice=${id}`, { replace: true });
+       })
+-      .catch((managedError: any) => {
++      .catch((managedError: unknown) => {
+         if (cancelled) return;
+-        const status = managedError?.response?.status ?? managedError?.status;
++        const status = invoiceReadStatus(managedError);
+         if (status === 404) {
+           loadLegacy();
+         } else {
+-          setInvoice(null);
++          setReadUnavailable(unavailableInvoice(status));
+           setLoading(false);
+         }
+       });
+@@ -222,8 +233,8 @@ export default function InvoiceDetailPage() {
+           })
+         );
+       })
+-      .catch(() => {
+-        if (!cancelled) setInvoice(null);
++      .catch((legacyError: unknown) => {
++        if (!cancelled) setReadUnavailable(unavailableInvoice(invoiceReadStatus(legacyError)));
+       })
+       .finally(() => { if (!cancelled) setLoading(false); });
+     }
+@@ -447,7 +458,7 @@ export default function InvoiceDetailPage() {
+   const billToName = external ? customBillToName : `${billToFirstName} ${billToLastName}`.trim();
+   const listPath = location.pathname.replace(/\/[^/]+\/?$/, '') || `/dashboard/${dashboardRoleSegment(user?.role)}/invoice`;
+   const backLink = (
+-    <Button startIcon={<ArrowLeft size={16} />} onClick={() => navigate(listPath)} sx={{ minHeight: 36, ml: -1.25, mb: 1, color: 'var(--ct-text-secondary)', fontWeight: 600 }}>
++    <Button ref={backLinkRef} startIcon={<ArrowLeft size={16} />} onClick={() => navigate(listPath)} sx={{ minHeight: 36, ml: -1.25, mb: 1, color: 'var(--ct-text-secondary)', fontWeight: 600 }}>
+       Invoices
+     </Button>
+   );
+@@ -456,8 +467,8 @@ export default function InvoiceDetailPage() {
+     return (
+       <Box data-ct-tokens="" sx={pageSx} role="status" aria-busy="true" aria-label="Loading invoice">
+         {backLink}
+-        <Skeleton width={260} height={44} />
+-        <Skeleton width={340} />
++        <Skeleton width={260} height={44} sx={{ maxWidth: '100%' }} />
++        <Skeleton width={340} sx={{ maxWidth: '100%' }} />
+         <Stack spacing={2} sx={{ mt: 3 }}>
+           {[160, 220, 280].map((h) => <Skeleton key={h} variant="rounded" height={h} sx={{ borderRadius: 'var(--ct-card-radius)' }} />)}
+         </Stack>
+@@ -466,15 +477,28 @@ export default function InvoiceDetailPage() {
+   }
+ 
+   if (!invoice) {
++    const currentQuery = new URLSearchParams(location.search);
++    const invoiceListScope = new URLSearchParams();
++    for (const key of ['workspace', 'pharmacy_id', 'pharmacy', 'pharmacyId']) {
++      const value = currentQuery.get(key);
++      if (value !== null) invoiceListScope.set(key, value);
++    }
++    const scopedListPath = invoiceListScope.size ? `${listPath}?${invoiceListScope}` : listPath;
+     return (
+       <Box data-ct-tokens="" sx={pageSx}>
+         {backLink}
+         <DashboardContentState
+           kind="error"
+-          title={`Invoice #${id} can't load right now`}
+-          description="This is a connection problem, or the invoice is no longer available to you. Nothing has been changed."
+-          actionLabel="Try again"
+-          onAction={() => setLoadAttempt((n) => n + 1)}
++          title={readUnavailable ? 'Invoice unavailable' : 'This invoice didn’t load'}
++          description={readUnavailable
++            ? 'This invoice isn’t available in this workspace. You can return to your invoices.'
++            : 'You can try opening this invoice again. Nothing has been changed.'}
++          actionLabel={readUnavailable ? 'Back to invoices' : 'Try again'}
++          onAction={readUnavailable ? () => navigate(scopedListPath) : () => {
++            backLinkRef.current?.focus();
++            setLoadAttempt((n) => n + 1);
++          }}
++          stableActionFocus
+         />
+       </Box>
+     );
+diff --git a/frontend_web/src/pages/finance/m4Finance.test.mjs b/frontend_web/src/pages/finance/m4Finance.test.mjs
+index 17ba53bb863eea8cad4d16889dce4402dffb28a5..76668d45e5ab6f1d56f96e878998a3c01050fb60 100644
+--- a/frontend_web/src/pages/finance/m4Finance.test.mjs
++++ b/frontend_web/src/pages/finance/m4Finance.test.mjs
+@@ -19,7 +19,7 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes,
+ 
+ function invoiceUi(options = {}) {
+   const request = { id: '48', role: 'PHARMACIST', pathname: '/dashboard/pharmacist/invoice/48',
+-    userId: 7 };
++    userId: 7, search: options.search ?? '' };
+   const effects = [], slots = [], calls = [], destinations = [];
+   let cursor = 0, mounted = true;
+   const same = (a, b) => a && b && a.length === b.length && a.every((x, i) => x === b[i]);
+@@ -91,7 +91,7 @@ function invoiceUi(options = {}) {
+     'react-router-dom': {
+       useParams: () => ({ id: request.id }),
+       useNavigate: () => (to, opts) => destinations.push([to, opts]),
+-      useLocation: () => ({ pathname: request.pathname, search: '' }),
++      useLocation: () => ({ pathname: request.pathname, search: request.search }),
+     },
+     '../../../contexts/AuthContext': { useAuth: () => ({ user: { id: request.userId, role: request.role } }) },
+     '@react-google-maps/api': { useJsApiLoader: () => ({ isLoaded: false }), Autocomplete: 'Autocomplete' },
+@@ -102,7 +102,7 @@ function invoiceUi(options = {}) {
+   const module = { exports: {} };
+   vm.runInNewContext(output, {
+     module, exports: module.exports, __VITE_ENV: { VITE_Maps_API_KEY: '' },
+-    URL, Blob, console, window: { setTimeout() {} },
++    URL, URLSearchParams, Blob, console, window: { setTimeout() {} },
+     require(name) {
+       if (!(name in modules)) throw Error('Unmocked invoice import ' + name);
+       return modules[name];
+@@ -199,3 +199,17 @@ test('C: web missing managed and legacy invoices exposes failure without navigat
+     (node.type === 'Alert' && /invoice/i.test(String(node.props.children)))));
+   ui.unmount();
+ });
++
++test('terminal invoice recovery keeps list scope only and never makes a fresh invoice request', async () => {
++  const ui = invoiceUi({
++    managed: async () => { throw refusal(403); },
++    search: '?workspace=internal&pharmacy_id=101&invoice=48&extra=unrelated',
++  });
++  const nodes = await ui.settle();
++  const state = nodes.find(node => node.type === 'DashboardContentState');
++  assert.equal(state.props.actionLabel, 'Back to invoices');
++  state.props.onAction();
++  assert.deepEqual(ui.destinations, [['/dashboard/pharmacist/invoice?workspace=internal&pharmacy_id=101', undefined]]);
++  assert.deepEqual(ui.calls, [['managed', 48, 7]]);
++  ui.unmount();
++});

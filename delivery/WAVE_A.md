@@ -93,3 +93,6 @@ One new exact route. High text scale no longer hides the pharmacy name or mislab
 
 ## Organization attendance review and access recovery
 One verified exact Vite route. Its manager scope, dates and next steps survive compact, dark and desktop views; only the loss-of-access heading semantics needed refinement.
+
+## Web invoice detail recovery
+Two exact actor routes verified. The unavailable, temporary outage, and sign-in paths stay distinct while keeping invoice actions and paid presentation unchanged.

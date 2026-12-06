@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/pharmacist/invoice/:id,Synthetic pharmacist invoice issuer,Confirmed 403 returns to own invoice list; 503 retries exact invoice with normal 404 legacy fallback; expired session keeps destination; healthy paid control.,Built Chromium and scoped Axe,yes
+vite,/dashboard/organization/invoice/:id,Synthetic organization invoice recipient,Managed 404 then legacy 410 gives an invoice-list action retaining pharmacy scope; legacy 503 exact retry; expired session retains destination; paid control.,Built Chromium and scoped Axe,yes

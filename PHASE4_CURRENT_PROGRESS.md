@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**129 of 546 routes have scoped checks.** Organization managers can enter their exact pharmacy attendance review, distinguish a genuine empty queue from lost access and take a useful next step. The loss-of-access heading is now accessible without changing layout or authority.
+**131 of 546 routes have scoped checks.** Finance: unavailable invoice links lead back to the right invoice list; brief outages offer read-only retry.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 53 / 304 |
-| Vite | 52 / 193 |
+| Vite | 54 / 193 |
 | Next | 23 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -49,3 +49,4 @@ Recovery and evidence, in replay order:
 30. [Wave A Public publishing invitation recovery](phase4-checkpoints/82459e43847dde8921ed44d9ff9b4d8555bd732a/README.md) and [route evidence](phase4-checkpoints/82459e43847dde8921ed44d9ff9b4d8555bd732a/route-evidence-delta.csv): 1 new scoped keys.
 31. [Wave A Expo attendance hub legibility and status](phase4-checkpoints/14ad6c07e291dc133b3995c56883886d53c092e5/README.md) and [route evidence](phase4-checkpoints/14ad6c07e291dc133b3995c56883886d53c092e5/route-evidence-delta.csv): 1 new scoped keys.
 32. [Wave A organization attendance wrapper and access heading](phase4-checkpoints/5277267e236bbe4013f2df3838e9c97067399f5d/README.md) and [route evidence](phase4-checkpoints/5277267e236bbe4013f2df3838e9c97067399f5d/route-evidence-delta.csv): 1 new scoped keys.
+33. [Wave A scoped Web invoice recovery](phase4-checkpoints/dacc611ed8ea3a0e4d0f6cbe605227943e51c0b2/README.md) and [route evidence](phase4-checkpoints/dacc611ed8ea3a0e4d0f6cbe605227943e51c0b2/route-evidence-delta.csv): 2 new scoped keys.
