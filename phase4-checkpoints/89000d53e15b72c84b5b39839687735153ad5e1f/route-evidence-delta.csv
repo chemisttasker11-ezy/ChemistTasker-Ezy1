@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/organization/post-shift,Synthetic organization roster manager across two pharmacies,Built Web 320 enlarged and 1440 dark: save/reload/resume within the selected pharmacy; no other site's list leakage; one exact unconfirmed-draft retry preserves newer edits; visible full role labels.,Production Vite Chromium and scoped Axe,yes

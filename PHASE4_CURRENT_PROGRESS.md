@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**146 of 546 routes have scoped checks.** Owner, organization and delegated posting routes have scoped private-draft verification, with honest retry and workspace loading states.
+**147 of 546 routes have scoped checks.** An organization can retry an unconfirmed private draft safely; all role choices fit at compact enlarged widths.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 59 / 304 |
-| Vite | 57 / 193 |
+| Vite | 58 / 193 |
 | Next | 29 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -66,3 +66,4 @@ Recovery and evidence, in replay order:
 47. [Desktop kiosk pairing recovery](phase4-checkpoints/de40763af8c3b0b1e4815512bf0c2016a67ba30a/README.md) and [route evidence](phase4-checkpoints/de40763af8c3b0b1e4815512bf0c2016a67ba30a/route-evidence-delta.csv): 0 new scoped keys.
 48. [Public journal and news recovery](phase4-checkpoints/6daf1635cecd4016f24383ea8d83e95b27adde89/README.md) and [route evidence](phase4-checkpoints/6daf1635cecd4016f24383ea8d83e95b27adde89/route-evidence-delta.csv): 4 new scoped keys.
 49. [Expo posting workspace and private draft recovery](phase4-checkpoints/f0b322ddc16f4c1f6f57c74496f9348232261486/README.md) and [route evidence](phase4-checkpoints/f0b322ddc16f4c1f6f57c74496f9348232261486/route-evidence-delta.csv): 3 new scoped keys.
+50. [Organization shift draft recovery and compact role choices](phase4-checkpoints/89000d53e15b72c84b5b39839687735153ad5e1f/README.md) and [route evidence](phase4-checkpoints/89000d53e15b72c84b5b39839687735153ad5e1f/route-evidence-delta.csv): 1 new scoped keys.
