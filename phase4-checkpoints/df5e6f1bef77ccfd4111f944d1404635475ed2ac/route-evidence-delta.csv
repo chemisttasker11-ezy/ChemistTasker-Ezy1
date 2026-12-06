@@ -1,0 +1,8 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/organization/manage-pharmacies/attendance-reviews,Synthetic organisation operator,Selected pharmacy is restored on Back from Timesheets if still in the current directory; a removed site cannot silently switch to another queue.,Production Web Chromium,yes
+vite,/dashboard/owner/manage-pharmacies/attendance-reviews,Synthetic pharmacy owner,Actual nested route preserves the explicit allowed pharmacy pin through the connected Timesheets return; existing behaviour control.,Production Web Chromium,yes
+expo,/explorer/profile,Synthetic Explorer,Actual Profile opens Basic Info and is a working keyboard destination after editing access is denied.,"Actual Expo Router modules and Shared Core, local RNW",yes
+expo,/explorer/profile-basic-info,Synthetic Explorer,"Temporary read failure cannot expose a blank editor: one scoped retry restores verified values, and an old-account result cannot populate a new account.","Actual Expo Router modules and Shared Core, local RNW",yes
+next,/shifts/public-board,Synthetic signed-in visitor,A failed personal status read no longer hides public listings; application actions stay closed until verified.,Production Next Chromium,no
+kiosk,/kiosk.html,Synthetic kiosk manager,Temporary local PIN check failure is distinct from an incorrect PIN. A keyboard retry verifies once before opening settings.,Standalone production-mode browser renderer only,no
+expo,/rewards/pills,Synthetic signed-in visitor,Pill metric text at compact enlarged font settings reflows without losing the established default-size treatment.,Actual Expo route with local RNW visual fixture,no

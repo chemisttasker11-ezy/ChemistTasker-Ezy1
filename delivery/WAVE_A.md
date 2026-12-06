@@ -291,3 +291,6 @@ Four newly scoped covered route keys. Web invoice scenarios attach to existing t
 
 ## Bounded delegated and public recovery
 Seven new scoped keys. Includes actual existing rewards and confirmed-empty received-invoice destinations, not entire J12/J14 or all Marketplace states. No installed or release acceptance.
+
+## Connected recovery and legibility
+Four new scoped route keys; three already-scoped surfaces get deeper evidence. No full journey, installed, deployed, or release-acceptance credit.

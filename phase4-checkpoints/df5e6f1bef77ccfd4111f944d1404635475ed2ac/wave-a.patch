@@ -1,0 +1,1452 @@
+diff --git a/frontend_mobile/features/parity/trustRewards.tsx b/frontend_mobile/features/parity/trustRewards.tsx
+index 95d68ad3aaf720effc99b40c543f96573a06af11..390a8135aefa9aeb3e5060af172c823527e0149d 100644
+--- a/frontend_mobile/features/parity/trustRewards.tsx
++++ b/frontend_mobile/features/parity/trustRewards.tsx
+@@ -1,5 +1,6 @@
+ import React,{useCallback,useEffect,useMemo,useState}from'react';
+ import{useRouter}from'expo-router';
++import{useWindowDimensions}from'react-native';
+ import{fetchRatingsSummaryService,fetchRatingsPageService,fetchPillBalanceService,fetchPillHistoryService,fetchPillReferralCodeService,fetchPillReferralsService}from'@chemisttasker/shared-core';
+ import{useAuth}from'@/context/AuthContext';
+ import{DataRow,EmptyState,InfoNote,MetricGrid,ParityPage,ScreenLink,Section}from'./ParityUI';
+@@ -9,6 +10,8 @@ type TrustScreen='ratings'|'pills';
+ 
+ export function TrustRewardsScreen({screen}:{screen:TrustScreen}){
+  const router=useRouter();const{user}=useAuth();
++ // Keep the compact summary at standard sizes; let the existing grid reflow for larger text.
++ const reflowPillMetrics=useWindowDimensions().fontScale>=1.4;
+  const[summary,setSummary]=useState<any>(null),[ratings,setRatings]=useState<any[]>([]),[balance,setBalance]=useState<any>(null),[history,setHistory]=useState<any[]>([]),[referral,setReferral]=useState<any>(null),[referrals,setReferrals]=useState<any[]>([]),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[error,setError]=useState('');
+  const load=useCallback(async()=>{setError('');try{
+    if(screen==='ratings'&&user?.id){const[s,p]=await Promise.all([fetchRatingsSummaryService({targetType:'worker',targetId:user.id}),fetchRatingsPageService({targetType:'worker',targetId:user.id,page:1})]);setSummary(s);setRatings(asArray((p as any)?.results??p));}
+@@ -24,7 +27,7 @@ export function TrustRewardsScreen({screen}:{screen:TrustScreen}){
+  const awardedReferrals=useMemo(()=>referrals.filter((event:any)=>String(event.status||'').toUpperCase()==='AWARDED'),[referrals]);
+  const latestSharedLink=sharedReferralLinks[0];
+  if(screen==='pills')return <ParityPage title="Pill rewards" subtitle="Track every pill earned from referrals and every pill spent on eligible actions." loading={loading} error={error} onRetry={load} onRefresh={()=>{setRefreshing(true);void load();}} refreshing={refreshing}>
+-   <MetricGrid items={[
++   <MetricGrid reflowText={reflowPillMetrics} items={[
+      {label:'Balance',value:balance?.balance??0,tone:'success'},
+      {label:'Earned',value:earned,tone:'success'},
+      {label:'Spent',value:spent},
+@@ -32,7 +35,7 @@ export function TrustRewardsScreen({screen}:{screen:TrustScreen}){
+    ]}/>
+    {referral?.referral_code?<InfoNote title="Referral code">{referral.referral_code}</InfoNote>:null}
+    <Section title="Referral pipeline" description="Shared links, registered referrals awaiting verification, and completed rewards.">
+-     <MetricGrid items={[
++     <MetricGrid reflowText={reflowPillMetrics} items={[
+        {label:'Shift links shared',value:sharedShiftLinks.length},
+        {label:'Friend links shared',value:sharedFriendLinks.length},
+        {label:'Waiting verification',value:pendingReferrals.length},
+diff --git a/frontend_mobile/roles/explorer/profile-tabs/BasicInfoScreen.tsx b/frontend_mobile/roles/explorer/profile-tabs/BasicInfoScreen.tsx
+index 4c76dbfa4cb9b388cae29ca79c68ca1be04b9961..53d34a2a325587d6cad88b5a4b030940f00fc07c 100644
+--- a/frontend_mobile/roles/explorer/profile-tabs/BasicInfoScreen.tsx
++++ b/frontend_mobile/roles/explorer/profile-tabs/BasicInfoScreen.tsx
+@@ -1,5 +1,6 @@
+-import React, { useEffect, useRef, useState } from 'react';
++import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+ import { Alert, ScrollView, StyleSheet, View } from 'react-native';
++import { useRouter } from 'expo-router';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { Button, HelperText, Menu, Text, TextInput } from 'react-native-paper';
+ import { NEWCOMER_TYPES, getOnboarding, updateOnboarding } from '@chemisttasker/shared-core';
+@@ -7,13 +8,14 @@ import GooglePlacesInput from '../../shared/pharmacies/GooglePlacesInput';
+ import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
+ import { useAuth } from '../../../context/AuthContext';
+ import { WorkRightsMenu } from '../../shared/forms/WorkRightsMenu';
+-import { BrandLoader } from '@/components/ui';
++import { BrandLoader, ContentState } from '@/components/ui';
++import { getSessionGeneration } from '@/utils/authSession';
+ 
+ type ExplorerRole = typeof NEWCOMER_TYPES[number]['value'] | '';
+ type ApiData = {
+   username?: string;
+-  first_name?: string;
+-  last_name?: string;
++  first_name?: string | null;
++  last_name?: string | null;
+   phone_number?: string;
+   date_of_birth?: string | null;
+   work_rights?: string | null;
+@@ -38,42 +40,78 @@ const GENDER_OPTIONS = [
+ 
+ const roleKey = 'explorer';
+ 
++type LoadState = 'loading' | 'ready' | 'unavailable' | 'failed';
++
+ export default function ExplorerBasicInfoScreen() {
+-  const [loading, setLoading] = useState(true);
++  const { user, identityGeneration } = useAuth();
++  if (user?.role !== 'EXPLORER' || identityGeneration == null) return null;
++  // An account change must replace the form, including its unsaved draft and name locks.
++  return <ExplorerBasicInfoForm key={`${identityGeneration}:${user.id}`} generation={identityGeneration} />;
++}
++
++function ExplorerBasicInfoForm({ generation }: { generation: number }) {
++  const router = useRouter();
++  const { refreshUser, user } = useAuth();
++  const [loadState, setLoadState] = useState<LoadState>('loading');
++  const [attempt, setAttempt] = useState(0);
+   const [saving, setSaving] = useState(false);
+   const [error, setError] = useState('');
+   const [roleMenuVisible, setRoleMenuVisible] = useState(false);
+   const [genderMenuVisible, setGenderMenuVisible] = useState(false);
+   const [form, setForm] = useState<ApiData>({});
+   const [lockedNames, setLockedNames] = useState({ first: false, last: false });
++  const retrying = useRef(false);
++  const submitting = useRef(false);
++  const mounted = useRef(false);
+   const saveRef = useRef<(() => Promise<boolean | void>) | null>(null);
+-  const unsaved = useUnsavedChangesGuard(form, { enabled: !loading, onSave: () => saveRef.current?.(), saving });
+-  const { refreshUser, user } = useAuth();
++  const unsaved = useUnsavedChangesGuard(form, { enabled: loadState === 'ready', onSave: () => saveRef.current?.(), saving });
++  const markClean = useRef(unsaved.markClean);
++
++  useLayoutEffect(() => {
++    mounted.current = true;
++    return () => { mounted.current = false; };
++  }, []);
++  useLayoutEffect(() => {
++    markClean.current = unsaved.markClean;
++  }, [unsaved.markClean]);
+ 
+   useEffect(() => {
+-    let mounted = true;
++    let active = true;
++    const current = () => active && getSessionGeneration() === generation;
+     const load = async () => {
++      if (!current()) return;
+       try {
+-        const data: any = await getOnboarding(roleKey as any);
+-        if (!mounted) return;
+-        setForm(data || {});
++        const data = await getOnboarding(roleKey);
++        if (!current()) return;
++        if (!data || typeof data !== 'object' || Array.isArray(data)) {
++          setLoadState('failed');
++          return;
++        }
++        setForm(data);
+         setLockedNames({
+-          first: Boolean(data?.first_name),
+-          last: Boolean(data?.last_name),
++          first: Boolean(data.first_name),
++          last: Boolean(data.last_name),
+         });
+-        unsaved.markClean(data || {});
+-      } catch (err: any) {
+-        if (!mounted) return;
+-        setError(err?.response?.data?.detail || err?.message || 'Unable to load basic info.');
++        markClean.current(data);
++        setLoadState('ready');
++      } catch (err) {
++        if (!current()) return;
++        const status = err && typeof err === 'object' && 'status' in err ? err.status : null;
++        setLoadState(status === 401 || status === 403 || status === 404 ? 'unavailable' : 'failed');
+       } finally {
+-        if (mounted) setLoading(false);
++        if (current()) retrying.current = false;
+       }
+     };
+     void load();
+-    return () => {
+-      mounted = false;
+-    };
+-  }, []);
++    return () => { active = false; };
++  }, [attempt, generation]);
++
++  const retry = () => {
++    if (loadState !== 'failed' || retrying.current || getSessionGeneration() !== generation) return;
++    retrying.current = true;
++    setLoadState('loading');
++    setAttempt((value) => value + 1);
++  };
+ 
+   const setField = (k: keyof ApiData, v: any) => setForm((p) => ({ ...p, [k]: v }));
+   const roleLabel = NEWCOMER_TYPES.find((r) => r.value === form.role_type)?.label || 'Which describes you?';
+@@ -101,6 +139,9 @@ export default function ExplorerBasicInfoScreen() {
+   };
+ 
+   const save = async (submitForVerification: boolean) => {
++    const current = () => mounted.current && getSessionGeneration() === generation;
++    if (loadState !== 'ready' || submitting.current || !current()) return false;
++    submitting.current = true;
+     setSaving(true);
+     setError('');
+     try {
+@@ -122,16 +163,19 @@ export default function ExplorerBasicInfoScreen() {
+         const v = form[k];
+         if (v != null && v !== '') fd.append(k, String(v));
+       });
+-      const res: any = await updateOnboarding(roleKey as any, fd as any);
++      const res: any = await updateOnboarding(roleKey, fd);
++      if (!current()) return false;
+       setForm(res || {});
+       setLockedNames({
+         first: Boolean(res?.first_name),
+         last: Boolean(res?.last_name),
+       });
+       await refreshUser();
++      if (!current()) return false;
+       unsaved.markClean(res || {});
+       Alert.alert('Saved', submitForVerification ? 'Submitted for verification.' : 'Basic info saved.');
+     } catch (err: any) {
++      if (!current()) return false;
+       const resp = err?.response?.data;
+       if (resp && typeof resp === 'object') {
+         setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
+@@ -140,7 +184,8 @@ export default function ExplorerBasicInfoScreen() {
+       }
+       return false;
+     } finally {
+-      setSaving(false);
++      submitting.current = false;
++      if (current()) setSaving(false);
+     }
+   };
+ 
+@@ -148,7 +193,7 @@ export default function ExplorerBasicInfoScreen() {
+     saveRef.current = () => save(false);
+   });
+ 
+-  if (loading) {
++  if (loadState === 'loading') {
+     return (
+       <SafeAreaView style={styles.container} edges={['left', 'right']}>
+         <View style={styles.loader}><BrandLoader size={44} accessibilityLabel="Loading basic info…" /></View>
+@@ -156,6 +201,27 @@ export default function ExplorerBasicInfoScreen() {
+     );
+   }
+ 
++  if (loadState !== 'ready') {
++    const unavailable = loadState === 'unavailable';
++    const goToProfile = () => router.replace('/explorer/profile');
++    return (
++      <SafeAreaView style={styles.container} edges={['left', 'right']}>
++        <ScrollView contentContainerStyle={styles.content}>
++          <ContentState
++            kind={unavailable ? 'forbidden' : 'error'}
++            title={unavailable ? 'Basic info unavailable' : 'Could not load basic info'}
++            description={unavailable
++              ? 'You can go back to your profile.'
++              : 'Try again to open your saved details.'}
++            actionLabel={unavailable ? 'Back to profile' : 'Try again'}
++            onAction={unavailable ? goToProfile : retry}
++            secondaryAction={unavailable ? undefined : { label: 'Back to profile', onAction: goToProfile }}
++          />
++        </ScrollView>
++      </SafeAreaView>
++    );
++  }
++
+   return (
+     <SafeAreaView style={styles.container} edges={['left', 'right']}>
+       <ScrollView contentContainerStyle={styles.content}>
+diff --git a/frontend_mobile/scripts/fixtures/explorer-basic-info-route/README.md b/frontend_mobile/scripts/fixtures/explorer-basic-info-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..60d530dbde5e2e08d00232fe9de486ffad4f2610
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/explorer-basic-info-route/README.md
+@@ -0,0 +1,7 @@
++# Explorer Profile / Basic Info route fixture
++
++Run `CT_CHROMIUM_PATH=/path/to/chromium node frontend_mobile/scripts/fixtures/explorer-basic-info-route/check.mjs` from the repository root with the existing Expo, Vite and Playwright dependencies installed. Optional `CT_EXPLORER_BASIC_EVIDENCE` saves screenshots; `CT_EXPLORER_BASIC_CASE` selects a single scenario.
++
++Mounts the actual two Expo route exports and the existing Shared Core transport on React Native Web. The local navigator, auth, native runtime/asset adapters, Places input and unrelated account-lifecycle section use fixture seams; no external request or client write is permitted. Covers profile-to-editor, exact read-only retry, denied-to-profile, verified empty record, malformed response and a deliberately held read during account replacement. This is not coverage of the Expo shell, Places, saves, identity verification, the account lifecycle or installed devices.
++
++For an exact before/after comparison, copy the earlier Basic Info source into a temporary file adjacent to the current source (relative imports must be preserved), pass its absolute path via `CT_EXPLORER_BASIC_SOURCE`, and run with `--baseline`. Remove that file after the comparison.
+diff --git a/frontend_mobile/scripts/fixtures/explorer-basic-info-route/check.mjs b/frontend_mobile/scripts/fixtures/explorer-basic-info-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..adf070f79afd2b217fe81adc5fa33ae831310bf0
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/explorer-basic-info-route/check.mjs
+@@ -0,0 +1,113 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const baseline = process.argv.includes('--baseline');
++const base = 'http://127.0.0.1:' + (process.env.CT_EXPLORER_BASIC_PORT ?? '4615');
++const evidence = process.env.CT_EXPLORER_BASIC_EVIDENCE;
++let logs = '', browser;
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++for (const out of [server.stdout, server.stderr]) out.on('data', chunk => { logs = (logs + chunk).slice(-16000); });
++try {
++  if (evidence) await mkdir(evidence, { recursive: true });
++  for (let count = 0; ; count++) {
++    assert.equal(server.exitCode, null, logs);
++    if (await fetch(base).then(r => r.ok).catch(() => false)) break;
++    if (count > 120) throw Error(logs);
++    await delay(100);
++  }
++  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH });
++  const cases = [['temporary', 320, 2], ['healthy', 390, 1], ...(baseline ? [] : [['denied', 320, 2], ['switch', 390, 1], ['empty', 390, 1], ['invalid', 390, 1]])];
++  for (const [scenario, width, scale] of cases.filter(row => !process.env.CT_EXPLORER_BASIC_CASE || row[0] === process.env.CT_EXPLORER_BASIC_CASE)) {
++    const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
++    const errors = [], remote = [];
++    page.setDefaultTimeout(24000);
++    page.on('pageerror', error => errors.push(error.message));
++    await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : (remote.push(route.request().url()), route.abort()));
++    const startsOnProfile = scenario === 'healthy';
++    await page.goto(base + '/explorer/' + (startsOnProfile ? 'profile' : 'profile-basic-info') + '?scenario=' + scenario + '&scale=' + scale, { waitUntil: 'domcontentloaded', timeout: 45000 });
++    const frame = async name => {
++      if (!evidence) return;
++      await page.evaluate(() => document.fonts.ready);
++      await page.screenshot({ path: resolve(evidence, scenario + '-' + name + '.png'), animations: 'disabled' });
++    };
++    const reads = () => page.evaluate(() => window.calls.filter(c => c.route === '/explorer/profile-basic-info'));
++    const waitReads = n => page.waitForFunction(n => window.calls.filter(c => c.route === '/explorer/profile-basic-info').length === n, n);
++    const save = page.getByRole('button', { name: 'Save', exact: true });
++    const verify = page.getByRole('button', { name: 'Submit & Verify Basic' });
++    const displayedValue = value => page.locator('input').evaluateAll((els, value) => els.some(el => el.value === value), value);
++    const waitValue = value => page.waitForFunction(value => [...document.querySelectorAll('input')].some(el => el.value === value), value);
++    const press = async locator => { await locator.focus(); await page.keyboard.press('Enter'); };
++    const fits = async locator => {
++      const box = await locator.boundingBox();
++      assert.ok(box && box.x >= 0 && box.x + box.width <= width && box.height >= 44, JSON.stringify(box));
++      assert.equal(await locator.evaluate(el => el.scrollWidth <= el.clientWidth), true);
++    };
++    const noForm = async () => {
++      assert.equal(await save.count(), 0);
++      assert.equal(await verify.count(), 0);
++      assert.equal(await page.locator('input').count(), 0);
++    };
++    if (scenario === 'healthy') {
++      await page.getByText('First explorer', { exact: true }).waitFor();
++      await page.getByText('Basic Info', { exact: true }).waitFor();
++      await page.getByText('Checking verification', { exact: true }).waitFor({ state: 'hidden' });
++      await frame('profile');
++      await page.getByText('Basic Info', { exact: true }).click();
++      await waitValue('verified-first');
++      assert.equal(await page.locator('input').evaluateAll(els => els.find(el => el.value === 'First')?.readOnly), true);
++      await save.waitFor(); await verify.waitFor(); await frame('form');
++    } else if (scenario === 'temporary' && baseline) {
++      await save.waitFor(); await verify.waitFor();
++      assert.ok(await page.getByText('Request failed with status 503').isVisible());
++      assert.equal(await displayedValue('verified-first'), false);
++      await frame('false-editable');
++    } else if (scenario === 'temporary' || scenario === 'invalid') {
++      const retry = page.getByRole('button', { name: 'Try again', exact: true });
++      const exit = page.getByRole('button', { name: 'Back to profile', exact: true });
++      await retry.waitFor(); await noForm();
++      assert.equal(await page.getByText('Synthetic private server detail').count(), 0);
++      await fits(retry); await fits(exit); await frame('recover');
++      await press(retry);
++      if (scenario === 'temporary') {
++        await page.keyboard.press('Enter'); await waitReads(2); await noForm();
++        await page.evaluate(() => window.releaseRetry());
++      }
++      await waitValue('verified-first'); await save.waitFor();
++      assert.deepEqual((await reads()).map(c => c.id), [77, 77]);
++    } else if (scenario === 'denied') {
++      const exit = page.getByRole('button', { name: 'Back to profile', exact: true });
++      await exit.waitFor(); await noForm(); await fits(exit);
++      assert.equal(await page.getByRole('button', { name: 'Try again', exact: true }).count(), 0);
++      assert.equal(await page.getByText('Synthetic private server detail').count(), 0);
++      await frame('unavailable');
++      await press(exit);
++      await page.waitForURL('**/explorer/profile');
++      await page.getByText('First explorer', { exact: true }).waitFor();
++      await page.getByText('Basic Info', { exact: true }).waitFor();
++      assert.equal((await reads()).length, 1);
++    } else if (scenario === 'switch') {
++      await waitReads(1); await noForm();
++      await page.evaluate(() => window.switchExplorer()); await waitValue('verified-second');
++      await page.evaluate(() => window.releaseOld());
++      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
++      assert.equal(await displayedValue('verified-first'), false);
++      assert.equal(await displayedValue('verified-second'), true);
++      assert.deepEqual((await reads()).map(c => c.id), [77, 88]);
++    } else {
++      await save.waitFor();
++      assert.equal(await page.locator('input').evaluateAll(els => els.some(el => !el.readOnly)), true);
++      assert.equal((await reads()).length, 1);
++    }
++    const calls = await page.evaluate(() => window.calls);
++    assert.ok(calls.every(x => x.method === 'GET' && x.authorised && x.path === '/api/v1/explorer/onboarding/me/'));
++    assert.deepEqual(await page.evaluate(() => window.unexpected), []);
++    assert.deepEqual(remote, []); assert.deepEqual(errors, []);
++    console.log('PASS', baseline ? 'baseline' : 'candidate', scenario, width, scale);
++    await page.close();
++  }
++} catch (error) { console.error(logs); throw error; } finally { await browser?.close(); server.kill(); }
+diff --git a/frontend_mobile/scripts/fixtures/explorer-basic-info-route/index.html b/frontend_mobile/scripts/fixtures/explorer-basic-info-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..d0e587ab6196f71e341d5cdacc8ecf467193aaf1
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/explorer-basic-info-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Explorer profile recovery route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/explorer-basic-info-route/mount.jsx b/frontend_mobile/scripts/fixtures/explorer-basic-info-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9cc1dbdb1583a74b9a0da5c782bb27b0bd5928df
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/explorer-basic-info-route/mount.jsx
+@@ -0,0 +1,18 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import Profile from '../../../app/explorer/profile';
++import BasicInfo from '../../../app/explorer/profile-basic-info';
++import './session';
++const routes = { '/explorer/profile': Profile, '/explorer/profile-basic-info': BasicInfo };
++const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = fonts.map(([path, url]) => `@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf', '')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++function Route() {
++  const Screen = routes[usePathname()];
++  if (!Screen) throw new Error('Unexpected profile fixture navigation');
++  return <Screen/>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/explorer-basic-info-route/seams.jsx b/frontend_mobile/scripts/fixtures/explorer-basic-info-route/seams.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..89c1548127eaf659ce74b4f2053dca0981f56a32
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/explorer-basic-info-route/seams.jsx
+@@ -0,0 +1,17 @@
++import { View } from 'react-native';
++import { TextInput } from 'react-native-paper';
++export const noop = () => {};
++export const usePreventRemove = noop;
++export const openBrowserAsync = noop;
++export const MediaTypeOptions = { Images: 'images' };
++export const expoConfig = { version: 'fixture' };
++function NativeFixture({ label, value }) {
++  return label ? <TextInput label={label} value={value} editable={false} /> : null;
++}
++NativeFixture.expoConfig = expoConfig;
++export default NativeFixture;
++export const LinearGradient = ({ colors, locations, start, end, style, ...props }) => (
++  <View style={[style, { backgroundImage: `linear-gradient(130deg, ${colors.map((color, i) => `${color} ${Math.round((locations?.[i] ?? i / (colors.length - 1)) * 100)}%`).join(', ')})` }]} {...props} />
++);
++export { default as MaterialCommunityIcons } from '../post-shift-route/papericons.jsx';
++export const BADGE_SYMBOLS = {};
+diff --git a/frontend_mobile/scripts/fixtures/explorer-basic-info-route/server.mjs b/frontend_mobile/scripts/fixtures/explorer-basic-info-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d285cbf71a1e4dae16e6a66004526feb64ae913d
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/explorer-basic-info-route/server.mjs
+@@ -0,0 +1,46 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const route=resolve(here,'../manager-roster-route/navigation.jsx');
++const session=resolve(here,'session.mjs');
++const seams=resolve(here,'seams.jsx');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      ...(process.env.CT_EXPLORER_BASIC_SOURCE ? [{find:"@/roles/explorer/profile-tabs/BasicInfoScreen",replacement:process.env.CT_EXPLORER_BASIC_SOURCE}] : []),
++      {find:'@/utils/authSession',replacement:session},
++      {find:/^.*context\/AuthContext$/,replacement:session},
++      {find:'expo-router/react-navigation',replacement:seams},
++      {find:'expo-constants',replacement:seams},
++      {find:'expo-image-picker',replacement:seams},
++      {find:'expo-web-browser',replacement:seams},
++      {find:/^.*\/GooglePlacesInput$/,replacement:seams},
++      {find:/^.*\/AccountLifecyclePanel$/,replacement:seams},
++      {find:/^.*\/assets\/skill-symbols$/,replacement:seams},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'expo-router',replacement:route},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:seams},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^@expo\/vector-icons$/,replacement:seams},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','lucide-react-native','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite-'+(process.env.CT_EXPLORER_BASIC_PORT??4615)),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_EXPLORER_BASIC_PORT??4615),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_EXPLORER_BASIC_WORKSPACE?[process.env.CT_EXPLORER_BASIC_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/explorer-basic-info-route/session.mjs b/frontend_mobile/scripts/fixtures/explorer-basic-info-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f220a629ffb757041f08ece24e66d2ee254c6965
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/explorer-basic-info-route/session.mjs
+@@ -0,0 +1,46 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++const scenario = new URLSearchParams(location.search).get('scenario') ?? 'healthy';
++let scope = { user: { id: 77, role: 'EXPLORER', username: 'First explorer', email: 'first@example.invalid' }, identityGeneration: 1 };
++const listeners = new Set();
++const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); };
++const snapshot = () => scope;
++export const useAuth = () => useSyncExternalStore(subscribe, snapshot);
++export const getSessionGeneration = () => scope.identityGeneration;
++window.switchExplorer = () => {
++  scope = { user: { id: 88, role: 'EXPLORER', username: 'Second explorer' }, identityGeneration: 2 };
++  listeners.forEach(fn => fn());
++};
++const baseURL = 'https://fixture.invalid/api/v1';
++const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
++window.calls = []; window.unexpected = [];
++let formReads = 0;
++let releaseOld, releaseRetry;
++const heldOld = new Promise(resolve => { releaseOld = resolve; });
++const heldRetry = new Promise(resolve => { releaseRetry = resolve; });
++window.releaseOld = releaseOld;
++window.releaseRetry = releaseRetry;
++const transport = async (input, options = {}) => {
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const method = options.method ?? 'GET', id = scope.user.id, route = location.pathname;
++  const authorised = new Headers(options.headers).get('Authorization') === 'Bearer synthetic-' + id;
++  window.calls.push({ method, path: url.pathname, route, id, authorised });
++  if (url.origin === 'https://fixture.invalid' && method === 'GET' && authorised && url.pathname === '/api/v1/explorer/onboarding/me/') {
++    if (route === '/explorer/profile-basic-info') {
++      formReads++;
++      if (scenario === 'denied') return json(403, { detail: 'Synthetic private server detail' });
++      if (scenario === 'temporary' && formReads === 1) return json(503, { detail: 'Synthetic private server detail' });
++      if (scenario === 'invalid' && formReads === 1) return json(200, null);
++      if (scenario === 'switch' && id === 77) await heldOld;
++      if (scenario === 'temporary' && formReads === 2) await heldRetry;
++    }
++    return json(200, scenario === 'empty' ? {} : {
++      username: id === 77 ? 'verified-first' : 'verified-second', first_name: id === 77 ? 'First' : 'Second',
++      last_name: 'Explorer', date_of_birth: '1990-05-05', suburb: 'Sampletown',
++    });
++  }
++  window.unexpected.push({ method, path: url.pathname, id });
++  return json(500, { detail: 'Unexpected fixture request' });
++};
++Object.defineProperty(window, 'fetch', { value: transport });
++configureApi({ baseURL, fetchImpl: transport, getToken: async () => 'synthetic-' + scope.user.id, getSessionGeneration });
+diff --git a/frontend_mobile/scripts/fixtures/notification-receipt-route/check-pill-metric-reflow.mjs b/frontend_mobile/scripts/fixtures/notification-receipt-route/check-pill-metric-reflow.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..78750282957d65a27545d4c3ce2e8fb73d10a3bb
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/notification-receipt-route/check-pill-metric-reflow.mjs
+@@ -0,0 +1,129 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const baseline = process.argv.includes('--baseline');
++const port = process.env.CT_NOTIFICATION_RECEIPT_PORT ?? '4679';
++const base = 'http://127.0.0.1:' + port;
++const evidence = process.env.CT_PILL_REFLOW_EVIDENCE;
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], {
++  env: { ...process.env, CT_NOTIFICATION_RECEIPT_PORT: port },
++  stdio: ['ignore', 'pipe', 'pipe'],
++});
++let browser, logs = '';
++for (const out of [server.stdout, server.stderr]) out.on('data', chunk => { logs = (logs + chunk).slice(-10000); });
++
++const metrics = [
++  ['Balance', 17], ['Earned', 0], ['Spent', 0], ['Shift post cost', 2],
++  ['Shift links shared', 0], ['Friend links shared', 0], ['Waiting verification', 0], ['Rewards awarded', 0],
++];
++
++try {
++  if (evidence) await mkdir(evidence, { recursive: true });
++  for (let count = 0; ; count++) {
++    assert.equal(server.exitCode, null, logs);
++    if (await fetch(base).then(r => r.ok).catch(() => false)) break;
++    if (count > 150) throw new Error(logs);
++    await delay(100);
++  }
++  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, headless: true });
++  for (const [width, scale] of [[320, 2], [390, 1]]) {
++    const page = await browser.newPage({ viewport: { width, height: 950 }, reducedMotion: 'reduce' });
++    const errors = [], remote = [];
++    let dimensionsBridged = false;
++    page.on('pageerror', error => errors.push(error.message));
++    await page.route('**/*', async route => {
++      const url = new URL(route.request().url());
++      if (url.origin !== base) {
++        remote.push(url.href);
++        return route.abort();
++      }
++      const response = await fetch(url);
++      const contentType = response.headers.get('content-type') ?? 'application/octet-stream';
++      // The inherited fixture scales Text. Bridge that same synthetic setting into
++      // the RNW dimensions hook so it also exercises the product's native reflow.
++      if (url.pathname.endsWith('/post-shift-route/rn.mjs')) {
++        dimensionsBridged = true;
++        assert.equal(response.status, 200);
++        const body = await response.text() + '\nexport const useWindowDimensions = () => ({width:innerWidth,height:innerHeight,scale:devicePixelRatio,fontScale:Number(new URLSearchParams(location.search).get("scale")??1)});\n';
++        return route.fulfill({ contentType, body });
++      }
++      return route.fulfill({ status: response.status, contentType, body: Buffer.from(await response.arrayBuffer()) });
++    });
++    await page.goto(base + '/rewards/pills?scale=' + scale);
++    await page.getByRole('heading', { name: 'Pill rewards', exact: true }).waitFor();
++    await page.getByText('synthetic-code', { exact: true }).waitFor();
++    await page.evaluate(() => document.fonts.ready);
++    assert.ok(dimensionsBridged);
++    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
++    const results = [];
++    for (const [label, value] of metrics) {
++      const tile = page.getByLabel(label + ', ' + value, { exact: true });
++      const caption = tile.getByText(label, { exact: true });
++      const result = await caption.evaluate((element, viewport) => {
++        const text = element.firstChild;
++        const tile = element.parentElement.getBoundingClientRect();
++        const bounds = element.getBoundingClientRect();
++        const textRange = document.createRange();
++        const broken = [];
++        for (const word of text.textContent.matchAll(/\S+/g)) {
++          textRange.setStart(text, word.index);
++          textRange.setEnd(text, word.index + word[0].length);
++          const fragments = [...textRange.getClientRects()];
++          if (fragments.length !== 1 ||
++             fragments.some(rect => rect.x < bounds.x - 0.5 || rect.right > bounds.right + 0.5)) {
++            broken.push(word[0]);
++          }
++        }
++        return {
++          left: tile.x, top: tile.y, width: tile.width,
++          fits: tile.x >= 0 && tile.right <= viewport,
++          broken,
++          color: getComputedStyle(element).color,
++          tint: getComputedStyle(element.parentElement).backgroundColor,
++        };
++      }, width);
++      assert.ok(result.fits, label + ' must fit the viewport');
++      results.push({ label, ...result });
++    }
++    if (scale === 2) {
++      if (baseline) assert.ok(results.slice(0, 3).some(tile => tile.broken.length), 'Baseline must reproduce a split summary word');
++      else {
++        assert.deepEqual(results.flatMap(tile => tile.broken), []);
++        assert.ok(results.every((tile, index) => index === 0 || tile.top > results[index - 1].top), 'Large-text tiles stack in reading order');
++      }
++    } else {
++      assert.equal(results[0].top, results[1].top, 'Standard summary stays compact');
++      assert.equal(results[4].top, results[5].top, 'Standard referral metrics stay compact');
++    }
++    assert.deepEqual((await page.evaluate(() => window.calls))
++      .filter(call => call.path.startsWith('/api/v1/pill-rewards/'))
++      .map(call => [call.method, call.path, call.scope, call.authorised]).sort(), [
++      ['GET', '/api/v1/pill-rewards/balance/', 77, true],
++      ['GET', '/api/v1/pill-rewards/history/', 77, true],
++      ['GET', '/api/v1/pill-rewards/referral-code/', 77, true],
++      ['GET', '/api/v1/pill-rewards/referrals/', 77, true],
++    ]);
++    assert.deepEqual(await page.evaluate(() => window.unexpected), []);
++    assert.deepEqual(remote, []);
++    assert.deepEqual(errors, []);
++    if (evidence) {
++      const prefix = resolve(evidence, 'pill-reflow-' + width);
++      await page.screenshot({ path: prefix + '-summary.png', animations: 'disabled' });
++      await page.getByRole('heading', { name: 'Referral pipeline', exact: true }).evaluate(el => el.scrollIntoView({ block: 'start' }));
++      await page.screenshot({ path: prefix + '-referrals.png', animations: 'disabled' });
++    }
++    console.log('PASS', baseline ? 'baseline' : 'candidate', width, scale, JSON.stringify(results));
++    await page.close();
++  }
++} catch (error) {
++  console.error(logs);
++  throw error;
++} finally {
++  await browser?.close();
++  server.kill();
++}
+diff --git a/frontend_web/e2e/frontend-attendance-picker-return.spec.mjs b/frontend_web/e2e/frontend-attendance-picker-return.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ad0205047c1c4b90000cc2770aee101df215b6c2
+--- /dev/null
++++ b/frontend_web/e2e/frontend-attendance-picker-return.spec.mjs
+@@ -0,0 +1,139 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const harbour = { id: 101, name: 'Harbour Night Pharmacy', state: 'NSW', organization: 301, resolved_timezone: 'Australia/Sydney' };
++const river = { id: 102, name: 'River Day Pharmacy', state: 'QLD', organization: 301, resolved_timezone: 'Australia/Brisbane' };
++const row = {
++  provisional_id: 72, session_id: 82, worker_id: 18, worker_name: 'Harbour Cover Worker',
++  worker_email: 'cover@example.test', source_pharmacy_name: null,
++  started_at: '2026-12-03T11:00:00Z', ended_at: '2026-12-03T14:30:00Z',
++  cover_type: 'UNROSTERED_LOCAL', status: 'PENDING',
++};
++const routeFor = role => `/dashboard/${role}/manage-pharmacies/attendance-reviews`;
++const roleFor = role => {
++  const user = roleUsers[role];
++  return { ...user, pharmacies: [harbour, river], memberships: user.memberships.map(membership => ({
++    ...membership, capabilities: ['manage_roster', 'manage_staff'], pharmacies: [harbour, river],
++  })) };
++};
++const picker = page => page.getByRole('combobox', { name: 'Pharmacy', exact: true });
++const timesheetLink = page => page.getByRole('link', { name: 'Open rostered timesheets', exact: true });
++const choosePharmacy = async (page, name) => {
++  await picker(page).press('Enter');
++  await page.getByRole('option', { name, exact: true }).press('Enter');
++};
++async function fixture(page, baseURL, role, available = () => [harbour, river]) {
++  const queueReads = [], periodReads = [], writes = [];
++  await page.route('**/*', route => new URL(route.request().url()).origin === new URL(baseURL).origin
++    ? route.continue() : route.abort());
++  await installApiFixture(page, roleFor(role), (route, { method, path, url }) => {
++    if (path.endsWith('/users/ws-ticket/')) return json(route, {}, 503);
++    if (method !== 'GET' && /\/(attendance|workforce)\//.test(path)) {
++      writes.push([method, path]);
++      return json(route, { detail: 'Read-only fixture' }, 405);
++    }
++    if (path.endsWith('/pharmacies/')) return json(route, available());
++    if (path.endsWith('/attendance/manager/pending/')) {
++      const pharmacy = url.searchParams.get('pharmacy_id');
++      queueReads.push(pharmacy);
++      if (pharmacy === '101') return json(route, [row]);
++      if (pharmacy === '102') return json(route, []);
++      return json(route, { detail: 'Unexpected scope' }, 422);
++    }
++    if (path.endsWith('/workforce/timesheet-periods/')) {
++      periodReads.push(url.searchParams.get('pharmacy_id'));
++      return json(route, []);
++    }
++  });
++  return { queueReads, periodReads, writes };
++}
++async function walkToTimesheets(page, path, onSelected) {
++  await page.goto(path);
++  await expect(page.getByRole('article', { name: row.worker_name })).toBeVisible();
++  await choosePharmacy(page, river.name);
++  await expect(page.getByRole('heading', { name: 'Nothing to approve' })).toBeVisible();
++  await expect(timesheetLink(page)).toHaveAttribute('href', '/dashboard/workforce/timesheets?pharmacy_id=102');
++  await onSelected?.();
++  await timesheetLink(page).press('Enter');
++  await expect(page).toHaveURL(/\/dashboard\/workforce\/timesheets\?pharmacy_id=102$/);
++  await expect(page.getByRole('heading', { name: 'Timesheets', level: 1 })).toBeVisible();
++}
++test.use({ timezoneId: 'Australia/Brisbane', locale: 'en-AU', reducedMotion: 'reduce' });
++
++for (const [width, scheme] of [[390, 'light'], [1440, 'dark']]) {
++  const role = 'organization';
++  test(`${role} returns from the selected pharmacy's rostered timesheets to its same queue at ${width}px`, async ({ page, baseURL }, info) => {
++    await page.setViewportSize({ width, height: 950 });
++    await page.emulateMedia({ colorScheme: scheme });
++    const path = routeFor(role);
++    const { queueReads, periodReads, writes } = await fixture(page, baseURL, role);
++    await walkToTimesheets(page, path, async () => {
++      if (process.env.CT_ATTENDANCE_RETURN_SHOTS) {
++        await page.evaluate(() => document.fonts.ready);
++        await page.screenshot({ path: info.outputPath(`${role}-selected-before-${width}.png`), animations: 'disabled' });
++      }
++    });
++    await expect.poll(() => periodReads).toEqual(['102']);
++    await page.goBack();
++    await expect(page).toHaveURL(`${baseURL}${path}?workspace=internal`);
++    await expect(picker(page)).toContainText(river.name);
++    await expect(page.getByRole('heading', { name: 'Nothing to approve' })).toBeVisible();
++    await expect(page.getByRole('article', { name: row.worker_name })).toHaveCount(0);
++    await expect(timesheetLink(page)).toHaveAttribute('href', '/dashboard/workforce/timesheets?pharmacy_id=102');
++    expect(queueReads).toEqual(['101', '102', '102']);
++    expect(writes).toEqual([]);
++    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1);
++    if (process.env.CT_ATTENDANCE_RETURN_SHOTS) {
++      await page.evaluate(() => document.fonts.ready);
++      await page.screenshot({ path: info.outputPath(`${role}-selected-${width}.png`), animations: 'disabled' });
++    }
++    // Returning to the same site doesn't turn a user's picker selection into a deep link.
++    await choosePharmacy(page, harbour.name);
++    await expect(page.getByRole('article', { name: row.worker_name })).toBeVisible();
++    expect(queueReads).toEqual(['101', '102', '102', '101']);
++    expect(writes).toEqual([]);
++  });
++}
++
++test('a returned selection removed from the workspace does not open another queue automatically', async ({ page, baseURL }) => {
++  let available = [harbour, river];
++  const { queueReads, writes } = await fixture(page, baseURL, 'organization', () => available);
++  await walkToTimesheets(page, routeFor('organization'));
++  available = [harbour];
++  await page.goBack();
++  await expect(page.getByRole('heading', { name: 'Attendance access is unavailable' })).toBeVisible();
++  await expect(page.getByRole('article', { name: row.worker_name })).toHaveCount(0);
++  await expect(timesheetLink(page)).toHaveCount(0);
++  expect(queueReads).toEqual(['101', '102']);
++  await choosePharmacy(page, harbour.name);
++  await expect(page.getByRole('article', { name: row.worker_name })).toBeVisible();
++  expect(queueReads).toEqual(['101', '102', '101']);
++  expect(writes).toEqual([]);
++});
++
++test('owner preserves the explicit pharmacy selection from the shell through Timesheets and Back', async ({ page, baseURL }, info) => {
++  await page.setViewportSize({ width: 390, height: 950 });
++  const path = routeFor('owner');
++  const { queueReads, periodReads, writes } = await fixture(page, baseURL, 'owner');
++  await page.goto(`${path}?workspace=internal&pharmacy_id=101`);
++  await expect(page.getByRole('article', { name: row.worker_name })).toBeVisible();
++  await page.getByRole('button', { name: /Select pharmacy workspace.*Harbour Night Pharmacy/ }).click();
++  await page.getByRole('menuitem', { name: /River Day Pharmacy/ }).click();
++  const selectedPath = `${path}?workspace=internal&pharmacy_id=102`;
++  await expect(page).toHaveURL(`${baseURL}${selectedPath}`);
++  await expect(page.getByRole('heading', { name: 'Nothing to approve' })).toBeVisible();
++  await expect(picker(page)).toHaveCount(0);
++  await timesheetLink(page).press('Enter');
++  await expect(page).toHaveURL(/\/dashboard\/workforce\/timesheets\?pharmacy_id=102$/);
++  await expect.poll(() => periodReads).toEqual(['102']);
++  await page.goBack();
++  await expect(page).toHaveURL(`${baseURL}${selectedPath}`);
++  await expect(page.getByRole('heading', { name: 'Nothing to approve' })).toBeVisible();
++  await expect(picker(page)).toHaveCount(0);
++  expect(queueReads).toEqual(['101', '102', '102']);
++  expect(writes).toEqual([]);
++  if (process.env.CT_ATTENDANCE_RETURN_SHOTS) {
++    await page.evaluate(() => document.fonts.ready);
++    await page.screenshot({ path: info.outputPath('owner-pinned-return-390.png'), animations: 'disabled' });
++  }
++});
+diff --git a/frontend_web/e2e/frontend-kiosk-manager-unlock.spec.mjs b/frontend_web/e2e/frontend-kiosk-manager-unlock.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..078e107715e5db7bf3bf11dad75dce22dee11597
+--- /dev/null
++++ b/frontend_web/e2e/frontend-kiosk-manager-unlock.spec.mjs
+@@ -0,0 +1,102 @@
++import { expect, test } from '@playwright/test';
++import { resolve, sep } from 'node:path';
++
++const origin = process.env.PLAYWRIGHT_KIOSK_ORIGIN;
++const dist = process.env.CT_KIOSK_STATIC_DIRECTORY;
++test.skip(!origin || !dist, 'Requires the isolated standalone kiosk acceptance build');
++
++for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
++  test(`manager access can recover from an unavailable PIN check at ${width}px`, async ({ page }, info) => {
++    const base = new URL(origin);
++    expect(base.origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
++    const blocked = [], runtimeErrors = [];
++    page.on('pageerror', error => runtimeErrors.push(error.message));
++    await page.setViewportSize({ width, height: 850 });
++    await page.emulateMedia({ reducedMotion: 'reduce' });
++    await page.clock.setFixedTime('2026-12-04T06:00:00Z');
++    await page.routeWebSocket('**/*', socket => socket.close());
++    await page.route('**/*', route => {
++      const req = route.request(), url = new URL(req.url());
++      const file = resolve(dist, `.${url.pathname}`);
++      if (url.origin === base.origin && req.method() === 'GET' && !url.pathname.startsWith('/api/') &&
++        file.startsWith(resolve(dist) + sep)) return route.fulfill({ path: file });
++      blocked.push([req.method(), url.pathname]);
++      return route.abort();
++    });
++    await page.addInitScript(({ textSize }) => {
++      document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = textSize; });
++      const status = { paired: true, public_signing_key: 'synthetic-pair', installation_id: 'synthetic-terminal',
++        pharmacy_id: 101, pharmacy_name: 'Banksia Commons Community Pharmacy', pharmacy_timezone: 'Australia/Brisbane' };
++      window.managerSetupCalls = [];
++      window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
++        switch (command) {
++          case 'kiosk_status': return status;
++          case 'fetch_online_qr': return { ...status, qr_token: 'synthetic-qr', expires_at: new Date(Date.now() + 45000).toISOString(), refresh_interval_seconds: 45 };
++          case 'verify_dashboard_pin': {
++            window.managerSetupCalls.push('verify');
++            if (args.pin === '111111') return false;
++            if (args.pin !== '123456') throw Error('Unexpected fixture PIN');
++            if (window.managerSetupCalls.length === 2) {
++              await new Promise(resolve => { window.releasePinCheck = resolve; });
++              throw Error('synthetic native diagnostic');
++            }
++            return true;
++          }
++          case 'pending_count': window.managerSetupCalls.push('count'); return 0;
++          default: window.managerSetupCalls.push(command); throw Error('Unexpected fixture command');
++        }
++      } };
++    }, { textSize });
++
++    await page.goto(new URL('/kiosk.html', origin).href);
++    await page.getByRole('button', { name: 'Kiosk settings' }).click();
++    const dialog = page.getByRole('dialog', { name: 'Manager Access' });
++    const pin = dialog.getByLabel('Dashboard PIN', { exact: true });
++    const unlock = dialog.getByRole('button', { name: 'Unlock Settings', exact: true });
++    const settings = page.getByRole('dialog', { name: 'Kiosk Terminal Settings' });
++    await expect(pin).toBeFocused();
++    await page.screenshot({ path: info.outputPath('healthy-unlock.png'), animations: 'disabled' });
++    await pin.fill('111111');
++    await pin.press('Enter');
++    await expect(dialog.getByRole('alert')).toHaveText('Dashboard PIN is incorrect.');
++    await expect(pin).toHaveAttribute('aria-invalid', 'true');
++    await expect(settings).toHaveCount(0);
++
++    await pin.fill('123456');
++    await pin.press('Enter');
++    await expect.poll(() => page.evaluate(() => window.managerSetupCalls)).toEqual(['verify', 'verify']);
++    await expect(pin).toBeDisabled();
++    await expect(settings).toHaveCount(0);
++    await page.evaluate(() => window.releasePinCheck());
++    const error = dialog.getByRole('alert');
++    if (process.env.CT_KIOSK_CHARACTERIZE_BASELINE === '1') {
++      await expect(error).toContainText('synthetic native diagnostic');
++      return;
++    }
++    await expect(error).toHaveText('Kiosk settings couldn’t be checked. Try unlocking again.');
++    await expect(pin).not.toHaveAttribute('aria-invalid', 'true');
++    await expect(pin).toHaveValue('123456');
++    await expect(unlock).toBeEnabled();
++    await expect(settings).toHaveCount(0);
++    const box = await unlock.boundingBox();
++    expect(box.height).toBeGreaterThanOrEqual(44);
++    await expect(unlock).toBeInViewport({ ratio: 1 });
++    await page.screenshot({ path: info.outputPath('unavailable-unlock.png'), animations: 'disabled' });
++    if (process.env.CT_KIOSK_AXE_JS) {
++      await page.addScriptTag({ path: process.env.CT_KIOSK_AXE_JS });
++      expect(await dialog.evaluate(async node => (await window.axe.run(node, {
++        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
++      })).violations.map(({ id }) => id))).toEqual([]);
++    }
++    await pin.focus();
++    await pin.press('Tab'); // Cancel.
++    await page.keyboard.press('Tab'); // Retry.
++    await expect(unlock).toBeFocused();
++    await unlock.press('Enter');
++    await expect(settings).toBeVisible();
++    await expect(settings.getByRole('status')).toContainText('No attendance events waiting to upload.');
++    expect(await page.evaluate(() => window.managerSetupCalls)).toEqual(['verify', 'verify', 'verify', 'count']);
++    expect(blocked).toEqual([]);
++    expect(runtimeErrors).toEqual([]);
++  });
++}
+diff --git a/frontend_web/e2e/frontend-public-shift-application-status.spec.mjs b/frontend_web/e2e/frontend-public-shift-application-status.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c2b59da651603f17de3519dd3ebfd5b3e50f0a91
+--- /dev/null
++++ b/frontend_web/e2e/frontend-public-shift-application-status.spec.mjs
+@@ -0,0 +1,130 @@
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++test.skip(process.env.CT_RUN_PUBLIC_SHIFT_APPLICATION_STATUS !== '1', 'Run against the local production Next public site');
++
++const origin = process.env.CT_PUBLIC_SHIFT_RECOVERY_ORIGIN;
++const visualDir = process.env.CT_PUBLIC_SHIFT_APPLICATION_VISUAL;
++const board = '/shifts/public-board?organization=301';
++const listed = {
++  id: 701, role_needed: 'PHARMACIST', employment_type: 'LOCUM',
++  rate_type: 'FIXED', fixed_rate: 65, visibility: 'PLATFORM', can_apply: true,
++  flexible_timing: true, single_user_only: true,
++  pharmacy_detail: { id: 710, name: 'Fictional Moreton Bay Pharmacy', suburb: 'Redcliffe', state: 'QLD' },
++  slots: [{ id: 711, date: '2099-02-15', start_time: '09:00:00', end_time: '17:00:00', rate: 65 }],
++};
++const user = { ...roleUsers.pharmacist, memberships: [], verified: true };
++
++async function openBoard(page, interestResponse) {
++  const reads = [];
++  const interests = [];
++  const mutations = [];
++  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.fallback() : route.abort());
++  await installApiFixture(page, user, async (route, { path, method, url }) => {
++    // Public uses the existing cookie-session bootstrap. Mock that separately
++    // from business actions, which the audit intentionally rejects.
++    if (path.endsWith('/users/token/refresh/')) return json(route, { access: 'fixture-access' });
++    if (method !== 'GET' && method !== 'HEAD') {
++      mutations.push({ path, method });
++      await route.abort();
++      return true;
++    }
++    if (path.endsWith('/public-job-board/')) {
++      reads.push(url.searchParams.toString());
++      return json(route, { count: 1, results: [listed] });
++    }
++    if (path.endsWith('/shift-interests/')) {
++      interests.push(url.searchParams.toString());
++      return interestResponse(route);
++    }
++  });
++  await page.goto(board);
++  return { reads, interests, mutations };
++}
++
++const listingHeading = page => page.getByRole('heading', { name: listed.pharmacy_detail.name });
++const recovery = page => page.getByRole('button', { name: 'Check application status again' });
++const apply = page => page.getByRole('button', { name: 'Apply Now', exact: true });
++
++for (const width of [320, 1440]) {
++  test(`signed-in public listings remain readable during an application status outage at ${width}px`, async ({ page }) => {
++    await page.setViewportSize({ width, height: width === 320 ? 844 : 1000 });
++    let state = 'unavailable';
++    let release;
++    const pending = new Promise(resolve => { release = resolve; });
++    const audit = await openBoard(page, async route => {
++      if (state === 'unavailable') return json(route, { detail: 'Synthetic unavailable application status' }, 503);
++      await pending;
++      return json(route, { results: [{ id: 1001, shift: listed.id, user: user.id }], count: 1, next: null });
++    });
++    await expect(listingHeading(page)).toBeVisible();
++    await expect(apply(page)).toBeDisabled();
++    await expect(page.getByRole('button', { name: 'Counter Offer' })).toHaveCount(0);
++    await expect(page.getByText('Synthetic unavailable application status')).toHaveCount(0);
++    await expect(recovery(page)).toBeVisible();
++    expect((await recovery(page).boundingBox()).height).toBeGreaterThanOrEqual(44);
++    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
++
++    if (visualDir) await page.screenshot({ path: `${visualDir}/unavailable-${width}.png`, animations: 'disabled' });
++    const search = page.getByRole('textbox', { name: 'Search shifts' });
++    await search.fill('Redcliffe');
++    await expect.poll(() => audit.interests.length).toBe(2);
++    await expect(listingHeading(page)).toBeVisible();
++    await expect(apply(page)).toBeDisabled();
++    await expect(recovery(page)).toBeEnabled();
++
++    state = 'available';
++    await recovery(page).press('Enter');
++    try {
++      await expect(page.getByRole('group', { name: 'Shift listings' })).toBeFocused();
++      await expect.poll(() => audit.interests.length).toBe(3);
++      await expect(apply(page).and(page.locator(':enabled'))).toHaveCount(0);
++      await expect(page.getByRole('button', { name: 'Counter Offer' })).toHaveCount(0);
++    } finally {
++      release();
++    }
++
++    await expect(listingHeading(page)).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Applied', exact: true })).toBeDisabled();
++    await expect(recovery(page)).toHaveCount(0);
++    await expect(search).toHaveValue('Redcliffe');
++    expect(audit.reads).toEqual([
++      'organization=301&search=&page=1&page_size=10',
++      'organization=301&search=Redcliffe&page=1&page_size=10',
++      'organization=301&search=Redcliffe&page=1&page_size=10',
++    ]);
++    expect(audit.interests.every(criteria => new URLSearchParams(criteria).get('user') === String(user.id))).toBe(true);
++    expect(audit.mutations).toEqual([]);
++  });
++}
++
++for (const width of [320, 1440]) {
++  test(`known-empty application history keeps signed-in Apply available at ${width}px`, async ({ page }) => {
++    await page.setViewportSize({ width, height: width === 320 ? 844 : 1000 });
++    const audit = await openBoard(page, route => json(route, { results: [], count: 0, next: null }));
++    await expect(listingHeading(page)).toBeVisible();
++    await expect(apply(page)).toBeEnabled();
++    await expect(recovery(page)).toHaveCount(0);
++    if (visualDir) {
++      await page.evaluate(() => document.fonts.ready);
++      await page.screenshot({ path: `${visualDir}/healthy-${width}.png`, animations: 'disabled' });
++    }
++    expect(audit.mutations).toEqual([]);
++  });
++}
++
++test('sign-out clears the previous account’s application label on the same public board', async ({ page }) => {
++  const audit = await openBoard(page, route => json(route, { results: [{ id: 1001, shift: listed.id, user: user.id }], count: 1, next: null }));
++  const applied = page.getByRole('button', { name: 'Applied', exact: true });
++  await expect(applied).toBeDisabled();
++  // Exercise the mounted board's existing browser-session-cleared notification
++  // without contacting a live account or changing the shared Auth provider.
++  await page.evaluate(() => window.dispatchEvent(new Event('auth:tokens-cleared')));
++  await expect(applied).toHaveCount(0);
++  await expect(apply(page)).toBeEnabled();
++  await apply(page).click();
++  await expect(page.getByRole('dialog').getByRole('link', { name: 'Log in' }))
++    .toHaveAttribute('href', '/login?next=' + encodeURIComponent(board));
++  expect(audit.interests).toHaveLength(1);
++  expect(audit.mutations).toEqual([]);
++});
+diff --git a/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx b/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx
+index 806ca6facd8a8e271fd2fc30333efde609016ff8..4121c7b4022aebd7fd1ca786b31951336749b2c9 100644
+--- a/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx
++++ b/frontend_web/landing_next/migrated/pages/PublicJobBoardPage.tsx
+@@ -8,6 +8,7 @@ import {
+   DialogActions,
+   DialogContent,
+   DialogTitle,
++  Paper,
+   Snackbar,
+   Stack,
+   Typography,
+@@ -18,7 +19,6 @@ import {
+   ApiError,
+   Shift,
+   ShiftCounterOfferPayload,
+-  ShiftInterest,
+   expressInterestInPublicShiftService,
+   fetchShiftInterests,
+   getOnboardingDetail,
+@@ -65,6 +65,7 @@ const DEFAULT_FILTERS: FilterConfig = {
+ 
+ // Include every public role even before the first matching post is published.
+ const PUBLIC_ROLE_OPTIONS = [...PUBLIC_JOB_ROLE_LABELS];
++const NO_APPLIED_IDS: number[] = [];
+ 
+ export default function PublicJobBoardPage() {
+   const { user } = useAuth();
+@@ -82,8 +83,17 @@ export default function PublicJobBoardPage() {
+   const [loginDialogOpen, setLoginDialogOpen] = useState(false);
+   const [appliedShiftIds, setAppliedShiftIds] = useState<number[]>([]);
+   const [appliedSlotIds, setAppliedSlotIds] = useState<number[]>([]);
+-  const [isVerified, setIsVerified] = useState(false);
++  const [verification, setVerification] = useState<{ userId: number; verified: boolean }>();
++  const [applicationStatus, setApplicationStatus] = useState<{ userId: number; available: boolean }>();
+   const latestResultsRequest = useRef(0);
++  const listingsRef = useRef<HTMLDivElement>(null);
++  const hasCurrentApplicationStatus = Boolean(
++    user?.id && applicationStatus?.userId === user.id && applicationStatus.available
++  );
++  const applicationsBlocked = Boolean(user && !hasCurrentApplicationStatus);
++  const applicationStatusUnavailable = Boolean(user && (
++    applicationStatus?.userId === user.id && applicationStatus?.available === false
++  ));
+ 
+   const coerceVerified = (value: any) => {
+     if (value === true || value === 'true' || value === 'True') return true;
+@@ -209,7 +219,8 @@ export default function PublicJobBoardPage() {
+ 
+         const [publicShifts, interests] = await Promise.all([
+           getPublicJobBoard(payload),
+-          user?.id ? fetchShiftInterests({ userId: user.id }) : Promise.resolve([]),
++          // Personal application status is needed to apply, not to browse public listings.
++          user?.id ? fetchShiftInterests({ userId: user.id }).catch(() => null) : Promise.resolve([]),
+         ]);
+         // Only the latest search/page request may replace the visible list.
+         if (requestId !== latestResultsRequest.current) return;
+@@ -224,7 +235,8 @@ export default function PublicJobBoardPage() {
+ 
+         const nextShiftIds = new Set<number>();
+         const nextSlotIds = new Set<number>();
+-        (interests as ShiftInterest[]).forEach((interest) => {
++        setApplicationStatus(user?.id ? { userId: user.id, available: interests !== null } : undefined);
++        (interests ?? []).forEach((interest) => {
+           if (interest.slotId != null) {
+             nextSlotIds.add(interest.slotId);
+           } else if (typeof interest.shift === 'number') {
+@@ -264,17 +276,15 @@ export default function PublicJobBoardPage() {
+   const requireLogin = () => setLoginDialogOpen(true);
+ 
+   useEffect(() => {
++    const userId = user?.id;
++    if (!user || !userId) return;
++    let current = true;
+     const fetchVerification = async () => {
+-      if (!user) {
+-        setIsVerified(false);
+-        return;
+-      }
+-
+       const initialVerified =
+         coerceVerified((user as any)?.verified) ||
+         coerceVerified((user as any)?.pharmacist_profile?.verified) ||
+         coerceVerified((user as any)?.other_staff_profile?.verified);
+-      setIsVerified(initialVerified);
++      setVerification({ userId, verified: initialVerified });
+ 
+       const roleKey =
+         user.role === 'PHARMACIST' ? 'pharmacist' :
+@@ -290,13 +300,14 @@ export default function PublicJobBoardPage() {
+           onboarding?.verified ??
+           onboarding?.data?.verified ??
+           (roleKey === 'pharmacist' ? onboarding?.ahpra_verified : undefined);
+-        setIsVerified(coerceVerified(verifiedFlag));
++        if (current) setVerification({ userId, verified: coerceVerified(verifiedFlag) });
+       } catch (err) {
+         console.warn('Failed to fetch onboarding verification', err);
+       }
+     };
+ 
+     void fetchVerification();
++    return () => { current = false; };
+   }, [user]);
+ 
+   const requireVerified = () => {
+@@ -304,7 +315,10 @@ export default function PublicJobBoardPage() {
+       requireLogin();
+       throw new Error('Login required.');
+     }
+-    if (!isVerified) {
++    // The cards and mutation handlers both keep submissions closed until the
++    // current account's prior applications have been checked.
++    if (applicationsBlocked) throw new Error('Application status unavailable.');
++    if (verification?.userId !== user.id || !verification?.verified) {
+       const msg = 'Verify your profile (email and mobile, plus AHPRA for pharmacists and interns) before applying for public shifts.';
+       showError(msg);
+       throw new Error(msg);
+@@ -382,8 +396,38 @@ export default function PublicJobBoardPage() {
+   return (
+     <AuthLayout title="Public Job Board" maxWidth={false} noCard showTitle={false}>
+       <Box sx={{ px: { xs: 0, md: 1 }, py: { xs: 1.5, md: 2.5 } }}>
+-        <Box sx={{ minWidth: 0, width: '100%' }}>
++        {applicationStatusUnavailable && !resultsError && (
++          <Paper variant="outlined" sx={{ p: { xs: 2.25, md: 3 }, mb: 2, borderRadius: '14px', borderColor: 'var(--public-line)' }}>
++            <div role="status">
++              <Typography component="h2" sx={{ fontSize: 21, color: 'var(--public-ink)' }}>
++                We couldn’t check your application status
++              </Typography>
++              <Typography variant="body2" sx={{ mt: 0.75, color: 'var(--public-muted)' }}>
++                You can still browse shifts. Check again before applying or sending a counter offer.
++              </Typography>
++            </div>
++            <Button
++              variant="outlined"
++              disabled={loading || filters !== debouncedFilters}
++              onClick={() => {
++                listingsRef.current?.focus();
++                void loadShifts(debouncedFilters, page);
++              }}
++              sx={{ mt: 1.75, minHeight: 44, '&:focus-visible': { outline: '2px solid var(--public-purple)', outlineOffset: 3 } }}
++            >
++              Check application status again
++            </Button>
++          </Paper>
++        )}
++        <Box
++          ref={listingsRef}
++          tabIndex={-1}
++          role="group"
++          aria-label="Shift listings"
++          sx={{ minWidth: 0, width: '100%', '&:focus-visible': { outline: '2px solid var(--public-purple)', outlineOffset: 3 } }}
++        >
+           <ShiftsBoard
++            key={user ? 'account-' + user.id : 'public'}
+             title="Public Job Board"
+             publicPresentation
+             shifts={shifts}
+@@ -401,15 +445,17 @@ export default function PublicJobBoardPage() {
+             readOnlyActions={!user}
+             disableLocalPersistence
+             roleOptionsOverride={PUBLIC_ROLE_OPTIONS}
+-            initialAppliedShiftIds={appliedShiftIds}
+-            initialAppliedSlotIds={appliedSlotIds}
++            initialAppliedShiftIds={hasCurrentApplicationStatus ? appliedShiftIds : NO_APPLIED_IDS}
++            initialAppliedSlotIds={hasCurrentApplicationStatus ? appliedSlotIds : NO_APPLIED_IDS}
+             initialRejectedShiftIds={[]}
+             initialRejectedSlotIds={[]}
+             onApplyAll={handleApplyAll}
+             onApplySlot={handleApplySlot}
+             onApplySlots={handleApplySlots}
+             onSubmitCounterOffer={handleSubmitCounterOffer}
+-            hideCounterOffer={!user}
++            actionDisabledGuard={applicationsBlocked ? () => true : undefined}
++            disableSlotActions={applicationsBlocked}
++            hideCounterOffer={!user || applicationsBlocked}
+             onRefresh={() => loadShifts(debouncedFilters, page)}
+           />
+         </Box>
+diff --git a/frontend_web/src/pages/attendance/KioskEvidenceReview.test.mjs b/frontend_web/src/pages/attendance/KioskEvidenceReview.test.mjs
+index d6403ce08cbb319c152feb4625363eb71307d712..8e54899a163bbb5505312ed524763c1d6230f132 100644
+--- a/frontend_web/src/pages/attendance/KioskEvidenceReview.test.mjs
++++ b/frontend_web/src/pages/attendance/KioskEvidenceReview.test.mjs
+@@ -108,6 +108,7 @@ async function review({ rows = [evidence], load, decide, page = false, loadPins,
+     '../../../landing_next/shared/browser-session': { getSessionGeneration: () => 0, watchSession: () => () => {} },
+     '../../contexts/AuthContext': { useAuth: () => ({ user: { id: 41, role: 'PHARMACY_MANAGER' } }) },
+     'react-router-dom': {
++      useLocation: () => ({ state: null }),
+       Link: 'Link',
+       useNavigate: () => (path) => navigation.push(path),
+       useParams: () => routeParams,
+diff --git a/frontend_web/src/pages/attendance/KioskPage.tsx b/frontend_web/src/pages/attendance/KioskPage.tsx
+index cd29239b2fba6413340a56badccb6251ff818953..abaffc489da37282a21312fa1c9e884238cdc999 100644
+--- a/frontend_web/src/pages/attendance/KioskPage.tsx
++++ b/frontend_web/src/pages/attendance/KioskPage.tsx
+@@ -250,6 +250,7 @@ export default function KioskPage() {
+   const [settingsBusy, setSettingsBusy] = useState(false);
+   const [pendingDisconnectCount, setPendingDisconnectCount] = useState<number | null>(null);
+   const settingsPrimaryInFlight = useRef(false);
++  const settingsUnlockInFlight = useRef(false);
+ 
+   // 6-digit Mobile Pairing Code state
+   const [pairingCode, setPairingCode] = useState("");
+@@ -669,10 +670,12 @@ export default function KioskPage() {
+   };
+ 
+   const unlockKioskSettings = async () => {
++    if (settingsUnlockInFlight.current) return;
+     if (!/^\d{6}$/.test(settingsPin)) {
+       setSettingsError("Enter the six-digit dashboard PIN.");
+       return;
+     }
++    settingsUnlockInFlight.current = true;
+     setSettingsBusy(true);
+     setSettingsError(null);
+     try {
+@@ -684,9 +687,10 @@ export default function KioskPage() {
+       setPendingDisconnectCount(await readWaitingAttendance());
+       setShowSettingsUnlock(false);
+       setShowDeactivateDialog(true);
+-    } catch (error) {
+-      setSettingsError(String(error));
++    } catch {
++      setSettingsError("Kiosk settings couldn’t be checked. Try unlocking again.");
+     } finally {
++      settingsUnlockInFlight.current = false;
+       setSettingsBusy(false);
+     }
+   };
+@@ -2513,7 +2517,7 @@ export default function KioskPage() {
+             disabled={settingsBusy || !/^\d{6}$/.test(settingsPin)}
+             onClick={() => void unlockKioskSettings()}
+           >
+-            {settingsBusy ? <CircularProgress size={20} color="inherit" /> : "Unlock Settings"}
++            {settingsBusy ? <CircularProgress size={20} color="inherit" aria-label="Checking dashboard PIN" /> : "Unlock Settings"}
+           </Button>
+         </DialogActions>
+       </Dialog>
+diff --git a/frontend_web/src/pages/attendance/ManagerAttendanceReviewPage.tsx b/frontend_web/src/pages/attendance/ManagerAttendanceReviewPage.tsx
+index e97fea64fab776a0ec421fb187019cbaf3c0970e..85bb599bbcc5d6cf5dd280026122e039f96308fc 100644
+--- a/frontend_web/src/pages/attendance/ManagerAttendanceReviewPage.tsx
++++ b/frontend_web/src/pages/attendance/ManagerAttendanceReviewPage.tsx
+@@ -4,7 +4,7 @@ import { resolveDashboardPath } from "../../utils/dashboardPath";
+ import dayjs from "dayjs";
+ import utc from "dayjs/plugin/utc";
+ import timezone from "dayjs/plugin/timezone";
+-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
++import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+ import {
+   Alert,
+   Box,
+@@ -144,15 +144,44 @@ export default function ManagerAttendanceReviewPage() {
+   ));
+   const { user } = useAuth();
+   const navigate = useNavigate();
++  const location = useLocation();
++  const remembered = location.state?.attendanceSelection;
++  const sessionGeneration = getSessionGeneration();
++  const rememberedPharmacyId = user?.id != null && remembered?.userId === user.id
++    && remembered.role === user.role && remembered.sessionGeneration === sessionGeneration
++    && Number.isSafeInteger(remembered.pharmacyId) && remembered.pharmacyId > 0
++    ? remembered.pharmacyId as number : null;
++  const rememberPharmacy = (id: number) => {
++    if (user?.id == null) return;
++    // Keep selection on this history entry so Back works without pinning the picker to a URL.
++    const { pathname, search, hash, state } = location;
++    navigate({ pathname, search, hash }, {
++      replace: true,
++      state: { ...state, attendanceSelection: { userId: user.id, role: user.role, sessionGeneration, pharmacyId: id } },
++    });
++  };
+   const openDashboard = () => navigate(resolveDashboardPath(user?.role));
+   if (invalid) return <DashboardContentState kind="error" title="Attendance link is unavailable"
+     description="This link doesn’t identify one pharmacy. Open attendance from your workspace."
+     actionLabel="Open dashboard" onAction={openDashboard} />;
+   const pinnedPharmacyId = exact == null ? null : Number(exact);
+-  return <ManagerAttendanceReview key={pinnedPharmacyId ?? "workspace"} pinnedPharmacyId={pinnedPharmacyId} onExit={openDashboard} />;
++  return <ManagerAttendanceReview
++    key={pinnedPharmacyId ?? "workspace"}
++    pinnedPharmacyId={pinnedPharmacyId}
++    rememberedPharmacyId={rememberedPharmacyId}
++    onRememberPharmacy={rememberPharmacy}
++    onExit={openDashboard}
++  />;
+ }
+ 
+-function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyId: number | null; onExit: () => void }) {
++function ManagerAttendanceReview({ pinnedPharmacyId, rememberedPharmacyId, onRememberPharmacy, onExit }: {
++  pinnedPharmacyId: number | null;
++  rememberedPharmacyId: number | null;
++  onRememberPharmacy: (id: number) => void;
++  onExit: () => void;
++}) {
++  // Only seed the selection when mounting; a picker change already clears the old queue.
++  const [preferredPharmacyId] = useState(rememberedPharmacyId);
+   const [pharmacies, setPharmacies] = useState<AttendancePharmacy[]>([]);
+   const [selection, setSelection] = useState<{ pharmacyId: number | ""; epoch: number }>({ pharmacyId: "", epoch: 0 });
+   const { pharmacyId: selectedPharmacyId, epoch: scopeEpoch } = selection;
+@@ -225,7 +254,7 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
+   }, []);
+ 
+   const selectPharmacy = useCallback((pharmacyId: number | "") => {
+-    if (!sessionIsCurrent() || writeInFlight.current || selectedRef.current.pharmacyId === pharmacyId) return;
++    if (!sessionIsCurrent() || writeInFlight.current || selectedRef.current.pharmacyId === pharmacyId) return false;
+     const next = { pharmacyId, epoch: selectedRef.current.epoch + 1 };
+     selectedRef.current = next;
+     pendingRequest.current++;
+@@ -242,6 +271,7 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
+     setRejectingItem(null);
+     setRejectionReason("");
+     clearTimeline();
++    return true;
+   }, [clearTimeline, sessionIsCurrent]);
+ 
+   // Fetch pharmacies managed by this user.
+@@ -258,14 +288,15 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
+       if (pinnedPharmacyId !== null) {
+         selectPharmacy(list.some(({ id }) => id === pinnedPharmacyId) ? pinnedPharmacyId : "");
+       } else if (!list.some(({ id }) => id === selectedRef.current.pharmacyId)) {
+-        selectPharmacy(list[0]?.id ?? "");
++        selectPharmacy(preferredPharmacyId === null ? list[0]?.id ?? ""
++          : list.some(({ id }) => id === preferredPharmacyId) ? preferredPharmacyId : "");
+       }
+     } catch {
+       if (mayApply()) setPharmaciesFailed(true);
+     } finally {
+       if (mayApply()) setPharmaciesLoading(false);
+     }
+-  }, [pinnedPharmacyId, selectPharmacy, sessionIsCurrent]);
++  }, [pinnedPharmacyId, preferredPharmacyId, selectPharmacy, sessionIsCurrent]);
+ 
+   useEffect(() => {
+     mounted.current = true;
+@@ -464,10 +495,14 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
+     />;
+   }
+ 
+-  const pharmacyPicker = pinnedPharmacyId === null && pharmacies.length > 1 ? (
++  const selectionUnavailable = preferredPharmacyId !== null && !selectedPharmacyId;
++  const pharmacyPicker = pinnedPharmacyId === null && (pharmacies.length > 1 || (selectionUnavailable && pharmacies.length > 0)) ? (
+     <FormControl sx={{ minWidth: { xs: 0, sm: 240 }, width: { xs: "100%", sm: "auto" } }} size="small">
+       <InputLabel>Pharmacy</InputLabel>
+-      <Select value={selectedPharmacyId} label="Pharmacy" inputProps={{ "aria-label": "Pharmacy" }} disabled={isApproving || isRejecting || submittingCorrection} onChange={(e) => selectPharmacy(Number(e.target.value))}>
++      <Select value={selectedPharmacyId} label="Pharmacy" inputProps={{ "aria-label": "Pharmacy" }} disabled={isApproving || isRejecting || submittingCorrection} onChange={(e) => {
++        const id = Number(e.target.value);
++        if (pharmacies.some(pharmacy => pharmacy.id === id) && selectPharmacy(id)) onRememberPharmacy(id);
++      }}>
+         {pharmacies.map((p) => (
+           <MenuItem key={p.id} value={p.id}>
+             {p.name}
+@@ -508,9 +543,11 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
+       />
+     );
+   } else if (!selectedPharmacyId) {
+-    body = pinnedPharmacyId !== null
++    body = pinnedPharmacyId !== null || selectionUnavailable
+       ? <DashboardContentState kind="error" title="Attendance access is unavailable"
+-          description="This pharmacy isn’t in your current workspace. Open attendance for a pharmacy you manage."
++          description={selectionUnavailable && pinnedPharmacyId === null && pharmacies.length > 0
++            ? "This pharmacy isn’t in your current workspace. Choose another pharmacy above or open your dashboard."
++            : "This pharmacy isn’t in your current workspace. Open attendance for a pharmacy you manage."}
+           actionLabel="Open dashboard" onAction={onExit} />
+       : <DashboardContentState kind="empty" icon={<ClipboardCheck size={26} />} title="No pharmacies to review"
+           description="Attendance approvals appear here for pharmacies you manage."
+diff --git a/frontend_web/src/pages/attendance/ManagerLocumReview.test.mjs b/frontend_web/src/pages/attendance/ManagerLocumReview.test.mjs
+index fac0665e58eec881368f10109a84a5506b95c16e..e29c3fe2a0dee7050a5a03104ecd9913c9670147 100644
+--- a/frontend_web/src/pages/attendance/ManagerLocumReview.test.mjs
++++ b/frontend_web/src/pages/attendance/ManagerLocumReview.test.mjs
+@@ -59,7 +59,14 @@ async function review(rows = [locum], multi = false, actions = {}, resolvedTimez
+   const imports = {
+     react: hooks, 'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
+     'react-router-dom': {
+-      Link: 'Link', useNavigate: () => () => assert.fail('Unexpected manager navigation'),
++      useLocation: () => ({ pathname: '/dashboard/organization/manage-pharmacies/attendance-reviews', search: '', hash: '', state: null }),
++      Link: 'Link', useNavigate: () => (target, options) => {
++        assert.equal(target.pathname, '/dashboard/organization/manage-pharmacies/attendance-reviews', 'Unexpected manager navigation');
++        assert.equal(target.search, '');
++        assert.equal(target.hash, '');
++        assert.equal(options.replace, true);
++        assert.equal(options.state.attendanceSelection.userId, 41);
++      },
+       useParams: () => ({}), useSearchParams: () => [new URLSearchParams()],
+     },
+     '../../contexts/AuthContext': { useAuth: () => ({ user: { id: 41, role: 'PHARMACY_MANAGER' } }) },
+diff --git a/frontend_web/src/pages/attendance/m4Correction.test.mjs b/frontend_web/src/pages/attendance/m4Correction.test.mjs
+index 5adeaad6bab9961306cbc732cd7ba9e25549879e..f644cb2e6c08155d3a797b48952a05150b84ec86 100644
+--- a/frontend_web/src/pages/attendance/m4Correction.test.mjs
++++ b/frontend_web/src/pages/attendance/m4Correction.test.mjs
+@@ -115,6 +115,7 @@ function mount() {
+   const page = compile('./ManagerAttendanceReviewPage.tsx', {
+     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+     'react-router-dom': {
++      useLocation: () => ({ state: null }),
+       Link: 'Link', useNavigate: () => () => assert.fail('Unexpected manager navigation'),
+       useParams: () => ({ pharmacyId: '23' }), useSearchParams: () => [new URLSearchParams()],
+     },
