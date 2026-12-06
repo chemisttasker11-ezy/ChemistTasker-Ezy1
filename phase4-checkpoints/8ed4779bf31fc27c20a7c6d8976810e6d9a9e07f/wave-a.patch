@@ -1,0 +1,723 @@
+diff --git a/frontend_mobile/roles/shared/invoices/InvoiceGenerate.tsx b/frontend_mobile/roles/shared/invoices/InvoiceGenerate.tsx
+index 02856d94b9cc30df61a6664180f5a7396fa22827..3eb23e8fc6e332b4a9b3f7382ec182138f701c5c 100644
+--- a/frontend_mobile/roles/shared/invoices/InvoiceGenerate.tsx
++++ b/frontend_mobile/roles/shared/invoices/InvoiceGenerate.tsx
+@@ -1,5 +1,5 @@
+ import { ResponsiveSegmentedButtons as SegmentedButtons } from '@/components/ui/ResponsiveSegmentedButtons';
+-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+ import {
+   Alert,
+   ScrollView,
+@@ -20,7 +20,7 @@ import {
+ } from 'react-native-paper';
+ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+-import { useRouter, useSegments } from 'expo-router';
++import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
+ import {
+   generateInvoice,
+   getMyHistoryShifts,
+@@ -31,6 +31,9 @@ import {
+   type InvoiceGenerationPreview,
+ } from '@chemisttasker/shared-core';
+ import { useAuth } from '@/context/AuthContext';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
++import { colors, space, touch } from '@/constants/tokens';
++import { bookingInvoiceLink, bookingLinkUnavailable, findLinkedInvoiceBooking, type LinkedBooking } from './bookingInvoiceHandoff';
+ import {
+   acceptedGenerationLines,
+   customGenerationLine,
+@@ -62,8 +65,43 @@ export default function InvoiceGenerate({ basePath }: Props) {
+   const segments = useSegments();
+   const role = (segments[0] as string) || 'pharmacist';
+   const resolvedBase = basePath || `/${role}/invoice`;
+-  const { user } = useAuth();
++  const { shiftId, pharmacyId } = useLocalSearchParams<{ shiftId?: string; pharmacyId?: string }>();
++  const { user, isLoading, identityGeneration } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  const link = useMemo(() => bookingInvoiceLink(shiftId, pharmacyId), [pharmacyId, shiftId]);
++  const roleCode = String(user?.role ?? '').toUpperCase();
++  const historyRoute = roleCode === 'PHARMACIST' && resolvedBase === '/pharmacist/invoice'
++    ? '/pharmacist/shifts?section=history'
++    : roleCode === 'OTHER_STAFF' && resolvedBase === '/otherstaff/invoice' ? '/otherstaff/shifts?section=history' : null;
++
++  if (isLoading || !user || identityGeneration !== generation) return null;
++  if (link.kind !== 'manual' && (!historyRoute || link.kind === 'invalid')) {
++    return <SafeAreaView style={styles.container}><ScrollView contentContainerStyle={styles.content}>
++      <Card style={styles.card}><Card.Content style={styles.linkedBody}>
++        <Text accessibilityRole="header" variant="titleLarge">Invoice link unavailable</Text>
++        <Text>Open this booking from your worked shift history to start an invoice.</Text>
++        <Button mode="outlined" contentStyle={{ minHeight: touch.min }}
++          onPress={() => historyRoute ? router.replace(historyRoute as any) : router.back()}>
++          {historyRoute ? 'Shift history' : 'Go back'}
++        </Button>
++      </Card.Content></Card>
++    </ScrollView></SafeAreaView>;
++  }
++  return <InvoiceGeneratorPanel key={JSON.stringify([user.id, roleCode, generation, resolvedBase, link])}
++    resolvedBase={resolvedBase} linked={link.kind === 'linked' ? link : null}
++    session={generation} historyRoute={historyRoute} />;
++}
+ 
++function InvoiceGeneratorPanel({ resolvedBase, linked, session, historyRoute }: {
++  resolvedBase: string; linked: LinkedBooking | null; session: number; historyRoute: string | null;
++}) {
++  const router = useRouter();
++  const { user } = useAuth();
++  const mounted = useRef(false);
++  const listRequest = useRef(0);
++  const readingList = useRef(false);
++  const isCurrent = useCallback(() => mounted.current && getSessionGeneration() === session, [session]);
++  const returnToHistory = () => { if (isCurrent() && historyRoute) router.replace(historyRoute as any); };
+   const today = new Date().toISOString().slice(0, 10);
+   const [mode, setMode] = useState<'internal' | 'external'>('internal');
+   const [loading, setLoading] = useState(false);
+@@ -73,7 +111,10 @@ export default function InvoiceGenerate({ basePath }: Props) {
+   // Shifts and preview
+   const [shifts, setShifts] = useState<Shift[]>([]);
+   const [selectedShiftId, setSelectedShiftId] = useState<number | null>(null);
+-  const [loadingShifts, setLoadingShifts] = useState(false);
++  const [loadingShifts, setLoadingShifts] = useState(true);
++  const [shiftRead, setShiftRead] = useState<'ready' | 'connection' | 'unavailable' | null>(null);
++  const [retryTerms, setRetryTerms] = useState(0);
++  const [termsUnavailable, setTermsUnavailable] = useState(false);
+   const [sourceLoading, setSourceLoading] = useState(false);
+   const [sourceError, setSourceError] = useState('');
+   const [loadedShiftId, setLoadedShiftId] = useState<number | null>(null);
+@@ -96,6 +137,8 @@ export default function InvoiceGenerate({ basePath }: Props) {
+   const [issuerLastName, setIssuerLastName] = useState('');
+   const [issuerAbn, setIssuerAbn] = useState('');
+   const issuerEmail = user?.email ?? '';
++  const accountId = user?.id;
++  const onboardingRole = String(user?.role || 'pharmacist').toLowerCase();
+   const [superRateSnapshot, setSuperRateSnapshot] = useState(String(SUPER_GUARANTEE_PERCENT));
+   const [superFundName, setSuperFundName] = useState('');
+   const [superUsi, setSuperUsi] = useState('');
+@@ -120,11 +163,11 @@ export default function InvoiceGenerate({ basePath }: Props) {
+   const [lineItems, setLineItems] = useState<GeneratorLine[]>([]);
+ 
+   useEffect(() => {
+-    if (!user) return;
++    if (accountId == null) return;
+     let active = true;
+     setLoading(true);
+-    getOnboarding((user.role || 'pharmacist').toLowerCase()).then(onboarding => {
+-      if (!active) return;
++    getOnboarding(onboardingRole).then(onboarding => {
++      if (!active || !isCurrent()) return;
+       const apply = (key: string, value: unknown, setter: (value: string) => void) => {
+         if (value != null && !editedDefaults.current.has(key)) setter(String(value));
+       };
+@@ -141,10 +184,10 @@ export default function InvoiceGenerate({ basePath }: Props) {
+       if (onboarding?.gst_registered !== undefined && !editedDefaults.current.has('gst_registered'))
+         setGstRegistered(!!onboarding.gst_registered);
+     }).catch((err: any) => {
+-      if (active) setSnackbar(err?.message || 'Failed to load onboarding');
+-    }).finally(() => { if (active) setLoading(false); });
++      if (active && isCurrent()) setSnackbar(err?.message || 'Failed to load onboarding');
++    }).finally(() => { if (active && isCurrent()) setLoading(false); });
+     return () => { active = false; };
+-  }, [user]);
++  }, [accountId, isCurrent, onboardingRole]);
+ 
+   const editDefault = (key: string, setter: (value: string) => void, value: string) => {
+     editedDefaults.current.add(key);
+@@ -152,21 +195,42 @@ export default function InvoiceGenerate({ basePath }: Props) {
+   };
+ 
+   const loadShifts = useCallback(async () => {
+-    if (mode !== 'internal') return;
++    if (mode !== 'internal' || !isCurrent() || readingList.current) return;
++    readingList.current = true;
++    const attempt = ++listRequest.current;
++    const owns = () => isCurrent() && listRequest.current === attempt;
+     setLoadingShifts(true);
++    setShiftRead(null);
+     try {
+-      const res = await getMyHistoryShifts({ payment_preference: 'ABN' });
+-      const arr = Array.isArray(res?.results) ? res.results : Array.isArray(res) ? res : [];
+-      setShifts(arr);
+-    } catch (err: any) {
+-      setSnackbar(err?.message || 'Failed to load shifts');
++      if (linked) {
++        const row = await findLinkedInvoiceBooking<Shift>(linked,
++          page => getMyHistoryShifts({ payment_preference: 'ABN', page }), owns);
++        if (!owns()) return;
++        setShifts(row ? [row] : []);
++        setSelectedShiftId(row?.id ?? null);
++        setShiftRead(row ? 'ready' : 'unavailable');
++      } else {
++        const res = await getMyHistoryShifts({ payment_preference: 'ABN' });
++        if (!owns()) return;
++        const rows = Array.isArray(res) ? res : res?.results;
++        if (!Array.isArray(rows)) throw new Error();
++        setShifts(rows);
++        setShiftRead('ready');
++      }
++    } catch (error) {
++      if (!owns()) return;
++      setShifts([]);
++      setSelectedShiftId(null);
++      setShiftRead(bookingLinkUnavailable(error) ? 'unavailable' : 'connection');
+     } finally {
+-      setLoadingShifts(false);
++      if (owns()) { readingList.current = false; setLoadingShifts(false); }
+     }
+-  }, [mode]);
++  }, [isCurrent, linked, mode]);
+ 
+   useEffect(() => {
++    mounted.current = true;
+     void loadShifts();
++    return () => { mounted.current = false; listRequest.current += 1; readingList.current = false; };
+   }, [loadShifts]);
+ 
+   const selectedShift = useMemo(
+@@ -178,21 +242,29 @@ export default function InvoiceGenerate({ basePath }: Props) {
+     let active = true;
+     setLoadedShiftId(null);
+     setSourceError('');
++    setTermsUnavailable(false);
+     setLineItems(mode === 'external' ? [customGenerationLine(`custom-${++nextLineId.current}`, mode)] : []);
+-    if (mode !== 'internal' || !selectedShiftId) {
++    if (mode !== 'internal' || !selectedShiftId || (linked && (shiftRead !== 'ready' ||
++      selectedShiftId !== linked.shiftId || selectedShift?.pharmacy_detail?.id !== linked.pharmacyId))) {
+       setSourceLoading(false);
+       return () => { active = false; };
+     }
+     setSourceLoading(true);
+     previewInvoice(selectedShiftId).then(rows => {
+-      if (!active) return;
++      if (!active || !isCurrent()) return;
++      if (linked && (!Array.isArray(rows) || rows.length === 0 || rows.some(row => row?.shiftId !== linked.shiftId))) {
++        throw new Error('The linked shift’s accepted terms could not be confirmed.');
++      }
+       setLineItems(acceptedGenerationLines(rows));
+       setLoadedShiftId(selectedShiftId);
+     }).catch((err: any) => {
+-      if (active) setSourceError(err?.message || 'Failed to load accepted shift terms');
+-    }).finally(() => { if (active) setSourceLoading(false); });
++      if (!active || !isCurrent()) return;
++      const unavailable = bookingLinkUnavailable(err) || err?.status === 400;
++      setTermsUnavailable(unavailable);
++      setSourceError(unavailable ? 'This shift’s invoice terms are unavailable.' : 'Couldn’t load the invoice terms for this shift.');
++    }).finally(() => { if (active && isCurrent()) setSourceLoading(false); });
+     return () => { active = false; };
+-  }, [mode, selectedShiftId]);
++  }, [isCurrent, linked, mode, retryTerms, selectedShift?.pharmacy_detail?.id, selectedShiftId, shiftRead]);
+ 
+   useEffect(() => {
+     if (mode === 'internal' && selectedShift) {
+@@ -218,7 +290,8 @@ export default function InvoiceGenerate({ basePath }: Props) {
+   }), [mode, selectedShift, selectedShiftId, lineItems, gstRegistered, superRateSnapshot]);
+   const previewKey = JSON.stringify(financialInput);
+   const canPreview = mode === 'external' ? financialInput.line_items.length > 0
+-    : Boolean(selectedShiftId && selectedShift?.pharmacy_detail?.id && loadedShiftId === selectedShiftId);
++    : Boolean(shiftRead === 'ready' && !loadingShifts && selectedShiftId && selectedShift?.pharmacy_detail?.id
++      && loadedShiftId === selectedShiftId);
+   const currentPreview = canPreview && financialPreview?.key === previewKey ? financialPreview.result ?? null : null;
+   const previewError = canPreview && financialPreview?.key === previewKey ? financialPreview.error : '';
+ 
+@@ -228,13 +301,13 @@ export default function InvoiceGenerate({ basePath }: Props) {
+     if (!canPreview) return () => { active = false; };
+     const timer = setTimeout(() => {
+       previewGeneratedInvoice(financialInput).then(result => {
+-        if (active) setFinancialPreview({ key: previewKey, result });
++        if (active && isCurrent()) setFinancialPreview({ key: previewKey, result });
+       }).catch((err: any) => {
+-        if (active) setFinancialPreview({ key: previewKey, error: err?.message || 'Unable to calculate this invoice' });
++        if (active && isCurrent()) setFinancialPreview({ key: previewKey, error: err?.message || 'Unable to calculate this invoice' });
+       });
+     }, 300);
+     return () => { active = false; clearTimeout(timer); };
+-  }, [canPreview, financialInput, previewKey]);
++  }, [canPreview, financialInput, isCurrent, previewKey]);
+ 
+   const displayLineItems = generationDisplayLines(lineItems, mode, currentPreview);
+   const updateRow = (lineId: string, field: Parameters<typeof editGenerationLine>[1], value: string) =>
+@@ -263,7 +336,7 @@ export default function InvoiceGenerate({ basePath }: Props) {
+   };
+ 
+   const handleSubmit = async () => {
+-    if (!currentPreview || sourceLoading || loading || saving.current) return;
++    if (!isCurrent() || !currentPreview || sourceLoading || loading || saving.current) return;
+     if (!validate()) return;
+     saving.current = true;
+     setSubmitting(true);
+@@ -306,20 +379,81 @@ export default function InvoiceGenerate({ basePath }: Props) {
+       fd.append('line_items', JSON.stringify(financialInput.line_items));
+ 
+       await generateInvoice(fd as any);
++      if (!isCurrent()) return;
+       setSnackbar('Invoice generated');
+       router.replace(resolvedBase as any);
+     } catch (err: any) {
+-      setSnackbar(err?.message || 'Failed to generate invoice');
++      if (isCurrent()) setSnackbar(err?.message || 'Failed to generate invoice');
+     } finally {
+       saving.current = false;
+-      setSubmitting(false);
++      if (isCurrent()) setSubmitting(false);
+     }
+   };
+ 
++  const shiftPanel = mode === 'internal' && (
++    <Card style={styles.card}>
++      <Card.Content>
++        <Text variant="titleMedium" style={styles.sectionTitle}>
++          {linked ? 'Linked shift' : 'Select shift'}
++        </Text>
++        {loadingShifts || shiftRead === null ? (
++          <ActivityIndicator accessibilityLabel="Checking completed shifts" style={{ marginTop: 12 }} />
++        ) : shiftRead !== 'ready' ? <View style={styles.linkedBody} accessibilityLiveRegion="polite">
++          <Text variant="titleSmall" accessibilityRole="alert">{shiftRead === 'connection'
++            ? (linked ? 'Couldn’t check this shift' : 'Couldn’t load completed shifts')
++            : (linked ? 'This shift can’t be used here' : 'Completed shifts are unavailable')}</Text>
++          <Text variant="bodyMedium">{shiftRead === 'connection' ? 'Try loading the same history again.'
++            : linked ? 'We couldn’t match this booking to an eligible shift at this pharmacy.' : 'Your account couldn’t open this history.'}</Text>
++          {shiftRead === 'connection' ? <Button mode="outlined" contentStyle={{ minHeight: touch.min }}
++            onPress={() => void loadShifts()}>Try again</Button> : null}
++          {linked ? <Button mode="text" contentStyle={{ minHeight: touch.min }} onPress={returnToHistory}>Shift history</Button> : null}
++        </View> : linked && selectedShift ? (
++          <View style={styles.linkedBooking}>
++            <Text variant="titleMedium" style={styles.linkedHeading}>{selectedShift.pharmacy_detail?.name || 'Pharmacy'}</Text>
++            <Text variant="bodyMedium" style={styles.subdued}>Shift #{selectedShift.id}</Text>
++          </View>
++        ) : (
++          <View style={{ gap: 8, marginTop: 8 }}>
++            {shifts.map(s => (
++              <Chip
++                key={s.id}
++                mode={selectedShiftId === s.id ? 'flat' : 'outlined'}
++                selected={selectedShiftId === s.id}
++                onPress={() => setSelectedShiftId(s.id)}
++              >
++                {s.pharmacy_detail?.name || 'Shift'} #{s.id}
++              </Chip>
++            ))}
++            {!shifts.length && (
++              <Text variant="bodyMedium" style={styles.subdued}>
++                No completed shifts found.
++              </Text>
++            )}
++          </View>
++        )}
++        {sourceLoading && (
++          <View style={{ marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
++            <ActivityIndicator />
++            <Text>Loading invoice terms…</Text>
++          </View>
++        )}
++        {sourceError ? <View style={styles.linkedBody} accessibilityLiveRegion="polite">
++          <Text variant="bodyMedium" accessibilityRole="alert">{sourceError}</Text>
++          {!termsUnavailable ? <Button mode="outlined" contentStyle={{ minHeight: touch.min }}
++            onPress={() => setRetryTerms(value => value + 1)}>Retry terms</Button> : null}
++          {linked && termsUnavailable ? <Button mode="text" contentStyle={{ minHeight: touch.min }}
++            onPress={returnToHistory}>Shift history</Button> : null}
++        </View> : null}
++      </Card.Content>
++    </Card>
++  );
++  const readyForForm = !linked || (shiftRead === 'ready' && selectedShift != null && loadedShiftId === linked.shiftId);
++
+   return (
+     <SafeAreaView style={styles.container} edges={['left', 'right']}>
+       <View style={styles.header}>
+-        <IconButton icon="arrow-left" onPress={() => router.back()} />
++        <IconButton icon="arrow-left" accessibilityLabel={linked ? "Back to shift history" : "Go back"}
++          onPress={() => linked ? returnToHistory() : router.back()} />
+         <Text variant="titleLarge" style={styles.headerTitle}>
+           Generate Invoice
+         </Text>
+@@ -327,12 +461,14 @@ export default function InvoiceGenerate({ basePath }: Props) {
+       </View>
+ 
+       <ScrollView contentContainerStyle={styles.content} pointerEvents={submitting ? 'none' : 'auto'}>
++        {linked ? shiftPanel : null}
++        {readyForForm ? <>
+         <Card style={styles.card}>
+           <Card.Content>
+             <Text variant="titleMedium" style={styles.sectionTitle}>
+               Invoice Type
+             </Text>
+-            <SegmentedButtons
++            {linked ? <Text variant="bodyMedium" style={styles.subdued}>Internal invoice for a completed shift.</Text> : <SegmentedButtons
+               value={mode}
+               onValueChange={value => setMode(value as 'internal' | 'external')}
+               buttons={[
+@@ -340,7 +476,7 @@ export default function InvoiceGenerate({ basePath }: Props) {
+                 { value: 'external', label: 'External' },
+               ]}
+               style={{ marginTop: 8 }}
+-            />
++            />}
+           </Card.Content>
+         </Card>
+ 
+@@ -366,43 +502,7 @@ export default function InvoiceGenerate({ basePath }: Props) {
+           </Card.Content>
+         </Card>
+ 
+-        {mode === 'internal' && (
+-          <Card style={styles.card}>
+-            <Card.Content>
+-              <Text variant="titleMedium" style={styles.sectionTitle}>
+-                Select shift
+-              </Text>
+-              {loadingShifts ? (
+-                <ActivityIndicator style={{ marginTop: 12 }} />
+-              ) : (
+-                <View style={{ gap: 8, marginTop: 8 }}>
+-                  {shifts.map(s => (
+-                    <Chip
+-                      key={s.id}
+-                      mode={selectedShiftId === s.id ? 'flat' : 'outlined'}
+-                      selected={selectedShiftId === s.id}
+-                      onPress={() => setSelectedShiftId(s.id)}
+-                    >
+-                      {s.pharmacy_detail?.name || 'Shift'} #{s.id}
+-                    </Chip>
+-                  ))}
+-                  {!shifts.length && (
+-                    <Text variant="bodyMedium" style={styles.subdued}>
+-                      No completed shifts found.
+-                    </Text>
+-                  )}
+-                </View>
+-              )}
+-              {sourceLoading && (
+-                <View style={{ marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+-                  <ActivityIndicator />
+-                  <Text>Loading preview...</Text>
+-                </View>
+-              )}
+-              {!!sourceError && <HelperText type="error" visible>{sourceError}</HelperText>}
+-            </Card.Content>
+-          </Card>
+-        )}
++        {!linked ? shiftPanel : null}
+ 
+         {mode === 'external' && (
+           <Card style={styles.card}>
+@@ -760,6 +860,7 @@ export default function InvoiceGenerate({ basePath }: Props) {
+         >
+           Generate invoice
+         </Button>
++        </> : null}
+       </ScrollView>
+ 
+       <Snackbar visible={!!snackbar} onDismiss={() => setSnackbar('')} duration={2500}>
+@@ -782,6 +883,9 @@ const styles = StyleSheet.create({
+   card: { borderRadius: 14, backgroundColor: '#FFFFFF' },
+   sectionTitle: { fontWeight: '700' },
+   input: { marginTop: 8 },
++  linkedBody: { gap: space.sm, marginTop: space.sm },
++  linkedBooking: { backgroundColor: colors.tone.violet.bg, padding: space.md, gap: space.xs, borderRadius: 12, marginTop: space.sm },
++  linkedHeading: { color: colors.tone.violet.fg },
+   switchRow: {
+     marginTop: 12,
+     flexDirection: 'row',
+diff --git a/frontend_mobile/roles/shared/invoices/bookingInvoiceHandoff.ts b/frontend_mobile/roles/shared/invoices/bookingInvoiceHandoff.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4d52c789c87ed19b91074f0093828b26f54ef040
+--- /dev/null
++++ b/frontend_mobile/roles/shared/invoices/bookingInvoiceHandoff.ts
+@@ -0,0 +1,50 @@
++export type LinkedBooking = { shiftId: number; pharmacyId: number };
++type BookingLink = { kind: 'manual' } | { kind: 'invalid' } | ({ kind: 'linked' } & LinkedBooking);
++
++function readId(value: unknown): number | null {
++  if (typeof value !== 'string' || !/^[1-9]\d*$/.test(value)) return null;
++  const id = Number(value);
++  return Number.isSafeInteger(id) ? id : null;
++}
++
++export function bookingInvoiceLink(shiftId: unknown, pharmacyId: unknown): BookingLink {
++  if (shiftId === undefined && pharmacyId === undefined) return { kind: 'manual' };
++  const shift = readId(shiftId);
++  const pharmacy = readId(pharmacyId);
++  return shift !== null && pharmacy !== null
++    ? { kind: 'linked', shiftId: shift, pharmacyId: pharmacy } : { kind: 'invalid' };
++}
++
++type BookingRow = { id: number; pharmacy_detail?: { id: number } | null };
++
++export async function findLinkedInvoiceBooking<T extends BookingRow>(
++  linked: LinkedBooking,
++  readPage: (page: number) => Promise<readonly T[] | { results?: readonly T[]; next?: string | null }>,
++  isCurrent: () => boolean,
++): Promise<T | null> {
++  const seenNext = new Set<string>();
++  for (let page = 1; page <= 100 && isCurrent(); page += 1) {
++    const result = await readPage(page);
++    if (!isCurrent()) return null;
++    const paged = Array.isArray(result) ? null : result as { results?: readonly T[]; next?: string | null };
++    const rows = paged ? paged.results : result;
++    if (!Array.isArray(rows)) throw new Error('Unexpected completed-shift response.');
++    const matched = rows.find(row => row?.id === linked.shiftId) as T | undefined;
++    if (matched) return matched.pharmacy_detail?.id === linked.pharmacyId ? matched : null;
++    if (!paged || paged.next === null) return null;
++    if (typeof paged.next !== 'string' || !paged.next || seenNext.has(paged.next)) {
++      throw new Error('Unexpected completed-shift pagination.');
++    }
++    // Only increment a numeric page on the existing owned endpoint; never follow
++    // a URL from the response. Stop as soon as the exact historical booking is found.
++    seenNext.add(paged.next);
++  }
++  if (!isCurrent()) return null;
++  throw new Error('The linked completed shift could not be checked.');
++}
++
++export function bookingLinkUnavailable(error: unknown) {
++  const value = error as { status?: number; response?: { status?: number } } | null;
++  const status = value?.response?.status ?? value?.status;
++  return status === 401 || status === 403 || status === 404;
++}
+diff --git a/frontend_mobile/roles/shared/shifts/WorkerHistoryShiftsView.tsx b/frontend_mobile/roles/shared/shifts/WorkerHistoryShiftsView.tsx
+index d64557825a8926b70d7360d64c62591a668f019f..cd71b56d30811a4a4c9cc9540aa4790ec23cc83b 100644
+--- a/frontend_mobile/roles/shared/shifts/WorkerHistoryShiftsView.tsx
++++ b/frontend_mobile/roles/shared/shifts/WorkerHistoryShiftsView.tsx
+@@ -36,9 +36,9 @@ export function buildWorkerInvoicePath(
+   shiftId: number,
+   pharmacyId?: number | null,
+ ): string | null {
+-  if (!invoiceRoute) return null;
+-  const pId = pharmacyId != null ? String(pharmacyId) : '';
+-  return `${invoiceRoute}?shiftId=${shiftId}&pharmacyId=${pId}`;
++  if (!invoiceRoute || !Number.isSafeInteger(shiftId) || shiftId <= 0
++    || pharmacyId == null || !Number.isSafeInteger(pharmacyId) || pharmacyId <= 0) return null;
++  return `${invoiceRoute}?shiftId=${shiftId}&pharmacyId=${pharmacyId}`;
+ }
+ 
+ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute?: string }) {
+diff --git a/frontend_mobile/roles/shared/shifts/confirmedHistory.test.mjs b/frontend_mobile/roles/shared/shifts/confirmedHistory.test.mjs
+index fe440539a059c349de9bd221822a1e2d16a8815e..79dacf46070deeb0177cbe5abb675f20144bfb2b 100644
+--- a/frontend_mobile/roles/shared/shifts/confirmedHistory.test.mjs
++++ b/frontend_mobile/roles/shared/shifts/confirmedHistory.test.mjs
+@@ -260,10 +260,10 @@ test('buildWorkerInvoicePath creates valid invoice route only when route is prov
+     buildWorkerInvoicePath('/pharmacist/invoice/new', 42, 10),
+     '/pharmacist/invoice/new?shiftId=42&pharmacyId=10',
+   );
+-  assert.equal(
+-    buildWorkerInvoicePath('/otherstaff/invoice/new', 55, null),
+-    '/otherstaff/invoice/new?shiftId=55&pharmacyId=',
+-  );
++  assert.equal(buildWorkerInvoicePath('/otherstaff/invoice/new', 55, 17), '/otherstaff/invoice/new?shiftId=55&pharmacyId=17');
++  assert.equal(buildWorkerInvoicePath('/otherstaff/invoice/new', 55, null), null);
++  assert.equal(buildWorkerInvoicePath('/otherstaff/invoice/new', Number.NaN, 17), null);
++  assert.equal(buildWorkerInvoicePath('/otherstaff/invoice/new', 55, -1), null);
+   // Explorer has no invoiceRoute -> returns null, button is omitted
+   assert.equal(buildWorkerInvoicePath(undefined, 42, 10), null);
+   assert.equal(buildWorkerInvoicePath('', 42, 10), null);
+diff --git a/frontend_mobile/scripts/booking-history-outcomes.test.cjs b/frontend_mobile/scripts/booking-history-outcomes.test.cjs
+index d1a6c6a88857cf06a7d0ddf7edfd49f5f4e1f055..2684fa601818a49c0b133b4296ac5021e2c051c3 100644
+--- a/frontend_mobile/scripts/booking-history-outcomes.test.cjs
++++ b/frontend_mobile/scripts/booking-history-outcomes.test.cjs
+@@ -70,7 +70,8 @@ function mount(side) {
+   common['./BookingHistoryOutcomes'] = load(root + 'BookingHistoryOutcomes.tsx', common);
+   common['./HistoryShiftsView'] = load(root + 'HistoryShiftsView.tsx', common);
+   const Screen = worker ? load(root + 'WorkerHistoryShiftsView.tsx', common).default : common['./HistoryShiftsView'].default;
+-  const render = () => jsx(Screen, worker ? { invoiceRoute: '/invoice-route' } : {});
++  const render = () => jsx(Screen, worker
++    ? { invoiceRoute: scope.user.role === 'OTHER_STAFF' ? '/otherstaff/invoice/new' : '/pharmacist/invoice/new' } : {});
+   const settle = () => hooks.settle(render);
+   const focus = async () => { await settle(); hooks.focus(); return settle(); };
+   const select = async (value = 'outcomes') => {
+@@ -288,3 +289,17 @@ test('outcome cards identify the kind and distinct valid dates without turning a
+   assert.doesNotMatch(copy(rows), /PRIVATE EXPIRED|bad date/);
+   assert.equal(buttons(rows, 'View booking case').length, 1);
+ });
++
++test('worked history hands the selected shift and pharmacy to the worker invoice route, never an outcome', async () => {
++  for (const [role, base] of [['PHARMACIST', 'pharmacist'], ['OTHER_STAFF', 'otherstaff']]) {
++    const h = mount('worker');
++    h.scope.user.role = role;
++    const worked = await h.focus();
++    press(worked, 'Create invoice');
++    assert.deepEqual(h.routes, [`/${base}/invoice/new?shiftId=55&pharmacyId=42`]);
++    h.responses.push(page([receipt('cancelled', { caseId })]));
++    assert.equal(buttons(await h.select(), 'Create invoice').length, 0);
++    assert.deepEqual(h.requests, [{ side: 'worker' }]);
++    h.unmount();
++  }
++});
+diff --git a/frontend_mobile/scripts/invoice-generation.test.cjs b/frontend_mobile/scripts/invoice-generation.test.cjs
+index d4907c6843e583341a472f1e0ed07fac8cdf63be..3592069ee3b5f86349af615ef4c1fc29b232cbd5 100644
+--- a/frontend_mobile/scripts/invoice-generation.test.cjs
++++ b/frontend_mobile/scripts/invoice-generation.test.cjs
+@@ -65,8 +65,9 @@ function text(node) {
+ 
+ // Execute the real screen and its adjacent helper. Native controls are a small
+ // inert host; API responses are server contract fixtures, never a JS tax calculator.
+-async function mount({ onboarding, source, preview, sharedSuperRate = SUPER_GUARANTEE_PERCENT } = {}) {
+-  const slots = [], calls = { preview: [], saved: [], routes: [] }, timers = new Map();
++async function mount({ onboarding, source, preview, sharedSuperRate = SUPER_GUARANTEE_PERCENT, params = {},
++  basePath = '/pharmacist/invoice', role = 'PHARMACIST', list, session = { value: 0 } } = {}) {
++  const slots = [], calls = { preview: [], saved: [], routes: [], list: [], source: [], onboarding: [] }, timers = new Map();
+   let cursor = 0, dirty = true, tree, effects = [], timerId = 0;
+   const equal = (a, b) => a && b && a.length === b.length && a.every((value, index) => Object.is(value, b[index]));
+   const hooks = {
+@@ -85,6 +86,7 @@ async function mount({ onboarding, source, preview, sharedSuperRate = SUPER_GUAR
+       return slots[index].value;
+     },
+     useCallback(fn, deps) { return hooks.useMemo(() => fn, deps); },
++    useSyncExternalStore(_watch, read) { return read(); },
+     useEffect(fn, deps) {
+       const index = cursor++;
+       if (!slots[index] || !equal(slots[index].deps, deps)) {
+@@ -94,16 +96,16 @@ async function mount({ onboarding, source, preview, sharedSuperRate = SUPER_GUAR
+       }
+     },
+   };
+-  const user = { id: 17, role: 'PHARMACIST', email: 'sarah@example.invalid' };
++  const user = { id: 17, role, email: 'sarah@example.invalid' };
+   const shifts = [11, 12].map(id => ({ id, pharmacy_detail: { id: 9, name: `Pharmacy ${id}` }, created_by_email: 'owner@example.invalid' }));
+   const Card = Object.assign('Card', { Content: 'Card.Content' });
+   const Menu = Object.assign('Menu', { Item: 'Menu.Item' });
+   const native = { View: 'View', ScrollView: 'ScrollView', Alert: { alert() {} }, StyleSheet: { create: value => value } };
+   const api = {
+     SUPER_GUARANTEE_PERCENT: sharedSuperRate,
+-    getOnboarding: async () => onboarding ? onboarding() : profile,
+-    getMyHistoryShifts: async () => shifts,
+-    previewInvoice: async id => source ? source(id) : [{ ...accepted, shiftId: id }],
++    getOnboarding: async () => { calls.onboarding.push(role); return onboarding ? onboarding() : profile; },
++    getMyHistoryShifts: async input => { calls.list.push(structuredClone(input)); return list ? list(input) : shifts; },
++    previewInvoice: async id => { calls.source.push(id); return source ? source(id) : [{ ...accepted, shiftId: id }]; },
+     previewGeneratedInvoice: async input => {
+       calls.preview.push(structuredClone(input));
+       return preview ? preview(input) : structuredClone(noContribution);
+@@ -113,12 +115,16 @@ async function mount({ onboarding, source, preview, sharedSuperRate = SUPER_GUAR
+   const imports = {
+     react: hooks,
+     '@/components/ui/ResponsiveSegmentedButtons': { ResponsiveSegmentedButtons: 'ResponsiveSegmentedButtons' },
+-    'react/jsx-runtime': { jsx: (type, props) => ({ type: String(type), props }), jsxs: (type, props) => ({ type: String(type), props }) },
++    'react/jsx-runtime': { jsx: (type, props) => ({ type: typeof type === 'function' ? type : String(type), props }),
++      jsxs: (type, props) => ({ type: typeof type === 'function' ? type : String(type), props }) },
+     'react-native': native,
+     'react-native-paper': { ...Object.fromEntries(['ActivityIndicator', 'Button', 'Chip', 'HelperText', 'IconButton', 'SegmentedButtons', 'Snackbar', 'Switch', 'Text', 'TextInput'].map(name => [name, name])), Card, Menu },
+     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+-    'expo-router': { useSegments: () => ['pharmacist'], useRouter: () => ({ back() {}, replace: value => calls.routes.push(value) }) },
+-    '@/context/AuthContext': { useAuth: () => ({ user }) },
++    'expo-router': { useSegments: () => ['pharmacist'], useLocalSearchParams: () => params,
++      useRouter: () => ({ back() {}, replace: value => calls.routes.push(value) }) },
++    '@/context/AuthContext': { useAuth: () => ({ user, identityGeneration: 0, isLoading: false }) },
++    '@/utils/authSession': { getSessionGeneration: () => session.value, watchSessionGeneration: () => () => {} },
++    '@/constants/tokens': { colors: { tone: { violet: {} } }, space: {}, touch: { min: 44 } },
+     '@chemisttasker/shared-core': api,
+   };
+   function load(filename) {
+@@ -131,6 +137,7 @@ async function mount({ onboarding, source, preview, sharedSuperRate = SUPER_GUAR
+       require(name) {
+         if (name === '@/components/ui/BrandActivityIndicator') return { BrandActivityIndicator: 'ActivityIndicator' };
+         if (name === './invoiceGeneration') return load('invoiceGeneration.ts');
++        if (name === './bookingInvoiceHandoff') return load('bookingInvoiceHandoff.ts');
+         assert.ok(name in imports, `Unmocked screen dependency: ${name}`);
+         return imports[name];
+       },
+@@ -141,7 +148,8 @@ async function mount({ onboarding, source, preview, sharedSuperRate = SUPER_GUAR
+   async function flush() {
+     for (let count = 0; count < 40; count++) {
+       if (dirty) {
+-        dirty = false; cursor = 0; tree = Component({ basePath: '/pharmacist/invoice' });
++        dirty = false; cursor = 0; tree = Component({ basePath });
++        if (typeof tree?.type === 'function') tree = tree.type(tree.props);
+         const pending = effects; effects = []; pending.forEach(fn => fn());
+       }
+       await new Promise(setImmediate);
+@@ -374,3 +382,95 @@ test('invalid monetary text reaches validation without becoming zero and cannot
+   await ui.button('Generate invoice').props.onPress();
+   assert.equal(ui.calls.saved.length, 0);
+ });
++
++test('linked ABN booking selects exact shift and pharmacy from later pages without making an invoice', async () => {
++  const ui = await mount({ params: { shiftId: '11', pharmacyId: '9' }, list(input) {
++    return input.page === 1 ? { results: [{ id: 99, pharmacy_detail: { id: 8, name: 'Unrelated' } }], next: 'ignored-url' }
++      : { results: [{ id: 11, pharmacy_detail: { id: 9, name: 'Linked Pharmacy' } }], next: null };
++  } });
++  assert.deepEqual(ui.calls.list, [{ payment_preference: 'ABN', page: 1 }, { payment_preference: 'ABN', page: 2 }]);
++  assert.deepEqual(ui.calls.source, [11]);
++  assert.match(text(ui.tree), /Linked Pharmacy/);
++  assert.doesNotMatch(text(ui.tree), /Unrelated/);
++  assert.deepEqual(ui.calls.saved, []);
++  assert.equal(ui.button('Generate invoice').props.disabled, false);
++});
++
++test('linked lookup distinguishes a partial outage from a missing booking and retries the exact selection', async () => {
++  let page2 = 0;
++  const ui = await mount({ params: { shiftId: '11', pharmacyId: '9' }, list(input) {
++    if (input.page === 1) return { results: [], next: 'fixture' };
++    if (++page2 === 1) throw { status: 503, message: 'fixture internal diagnostic' };
++    return { results: [{ id: 11, pharmacy_detail: { id: 9, name: 'Linked Pharmacy' } }], next: null };
++  } });
++  assert.match(text(ui.tree), /Couldn’t check this shift/);
++  assert.doesNotMatch(text(ui.tree), /No completed shifts|internal diagnostic/);
++  assert.deepEqual(ui.calls.source, []);
++  await ui.press(ui.button('Try again'));
++  assert.deepEqual(ui.calls.list.map(item => item.page), [1, 2, 1, 2]);
++  assert.deepEqual(ui.calls.source, [11]);
++  assert.deepEqual(ui.calls.saved, []);
++});
++
++test('linked wrong pharmacy or access denial cannot fall back to a different workplace', async () => {
++  for (const fixture of [
++    () => [{ id: 11, pharmacy_detail: { id: 42, name: 'Other pharmacy' } }],
++    () => { throw { status: 403, message: 'Sensitive decline' }; },
++  ]) {
++    const ui = await mount({ params: { shiftId: '11', pharmacyId: '9' },
++      basePath: '/otherstaff/invoice', role: 'OTHER_STAFF', list: fixture });
++    assert.match(text(ui.tree), /This shift can’t be used here/);
++    assert.doesNotMatch(text(ui.tree), /Other pharmacy|Sensitive decline/);
++    assert.ok(!ui.all('Button').some(node => text(node).trim() === 'Generate invoice' && !node.props.disabled));
++    await ui.press(ui.button('Shift history'));
++    assert.deepEqual(ui.calls.routes, ['/otherstaff/shifts?section=history']);
++    assert.deepEqual(ui.calls.source, []);
++    assert.deepEqual(ui.calls.saved, []);
++  }
++});
++
++test('malformed and wrong-role invoice links start no finance or history reads', async () => {
++  for (const config of [
++    { params: { shiftId: ['11', '12'], pharmacyId: '9' } },
++    { params: { shiftId: '11', pharmacyId: '' } },
++    { params: { shiftId: '11', pharmacyId: '9' }, role: 'OWNER' },
++  ]) {
++    const ui = await mount(config);
++    assert.match(text(ui.tree), /Invoice link unavailable/);
++    assert.deepEqual(ui.calls.list, []);
++    assert.deepEqual(ui.calls.onboarding, []);
++    assert.deepEqual(ui.calls.preview, []);
++  }
++});
++
++test('terms retry after transient failure remains on the linked shift and does not reload unrelated sources', async () => {
++  let attempt = 0;
++  const ui = await mount({ params: { shiftId: '11', pharmacyId: '9' },
++    source() { if (++attempt === 1) throw { status: 503 }; return [accepted]; } });
++  assert.ok(!ui.all('Button').some(node => text(node).trim() === 'Generate invoice' && !node.props.disabled));
++  await ui.press(ui.button('Retry terms'));
++  assert.deepEqual(ui.calls.source, [11, 11]);
++  assert.equal(ui.calls.list.length, 1);
++  assert.equal(ui.button('Generate invoice').props.disabled, false);
++  assert.deepEqual(ui.calls.saved, []);
++});
++
++test('changing account while scanning a linked booking prevents additional reads and previews', async () => {
++  const pending = deferred();
++  const session = { value: 0 };
++  const ui = await mount({ params: { shiftId: '11', pharmacyId: '9' }, list: () => pending.promise, session });
++  session.value = 1;
++  pending.resolve({ results: [], next: 'fixture' });
++  await ui.flush();
++  assert.deepEqual(ui.calls.source, []);
++  assert.equal(ui.calls.list.length, 1);
++  assert.deepEqual(ui.calls.saved, []);
++});
++
++test('linked terms from the wrong shift cannot unlock the invoice or reach financial preview', async () => {
++  const ui = await mount({ params: { shiftId: '11', pharmacyId: '9' }, source: () => [{ ...accepted, shiftId: 12 }] });
++  assert.match(text(ui.tree), /Couldn’t load the invoice terms for this shift/);
++  assert.equal(ui.all('Button').some(node => text(node).trim() === 'Generate invoice'), false);
++  assert.deepEqual(ui.calls.preview, []);
++  assert.deepEqual(ui.calls.saved, []);
++});

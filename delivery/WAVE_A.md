@@ -18,3 +18,6 @@ All five lanes delivered reviewed source in the first verified batch, with six n
 
 ## Web scope follow-up
 A selected period never shows an older period’s totals or actions if the new read fails. Same-period filter recovery keeps confirmed current health; access loss clears it. This verifies additional states on a route already counted.
+
+## Mobile booking-to-invoice follow-up
+The pharmacist and other-staff Shift History action opens the selected eligible worked shift at the correct pharmacy. Linked read failure and unavailable history now differ, and no unrelated shift appears selected. This batch adds two exact Expo route keys; it is not an installed or entire finance journey sign-off.

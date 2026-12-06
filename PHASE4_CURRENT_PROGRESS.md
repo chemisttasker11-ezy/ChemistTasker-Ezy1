@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**109 of 546 routes have scoped checks.** The latest Web batch prevents previous-pharmacy or period totals, workers and actions from appearing under a new selection. A failed load offers a read-only retry for the same period; a confirmed loss of access clears the view. This deepens a previously checked route and does not increase the count.
+**111 of 546 routes have scoped checks.** From Shift History, pharmacists and other staff now land on the exact eligible worked shift and pharmacy when opening the invoice form. A temporary read failure offers a same-link retry; an unavailable or out-of-scope booking never falls back to another shift. Two scoped Expo routes were added. No financial generation or payment rules changed.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 45 / 304 |
+| Expo | 47 / 304 |
 | Vite | 47 / 193 |
 | Next | 16 / 48 |
 | Kiosk | 1 / 1 |
@@ -24,3 +24,4 @@ Recovery and evidence, in replay order:
 5. [Exact worker roster entries](phase4-checkpoints/eb1b87a363e16001b387bda667ff3230021df1ff/README.md) and [route evidence](phase4-checkpoints/eb1b87a363e16001b387bda667ff3230021df1ff/route-evidence-delta.csv): two new mounted Expo route keys; no installed claim.
 6. [First integrated Wave A delivery](phase4-checkpoints/1c619a1aeb33f31bb0f9003b352ce55dabafb536/README.md) and [route evidence](phase4-checkpoints/1c619a1aeb33f31bb0f9003b352ce55dabafb536/route-evidence-delta.csv): 6 new scoped keys.
 7. [Wave A timesheet period scope follow-up](phase4-checkpoints/18175f0d7fe041d8c7c1e3a537577fa4f53e3fcd/README.md) and [route evidence](phase4-checkpoints/18175f0d7fe041d8c7c1e3a537577fa4f53e3fcd/route-evidence-delta.csv): 0 new scoped keys.
+8. [Wave A mobile booking-to-invoice handoff](phase4-checkpoints/8ed4779bf31fc27c20a7c6d8976810e6d9a9e07f/README.md) and [route evidence](phase4-checkpoints/8ed4779bf31fc27c20a7c6d8976810e6d9a9e07f/route-evidence-delta.csv): 2 new scoped keys.

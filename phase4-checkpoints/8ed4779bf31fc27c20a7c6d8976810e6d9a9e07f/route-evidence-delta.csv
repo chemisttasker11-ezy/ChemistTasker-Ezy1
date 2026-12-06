@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/pharmacist/invoice/new,Synthetic signed-in pharmacist with an eligible worked shift,"Mounted Shift History sender; exact shift and pharmacy match in owned eligible ABN history, including later page; scoped read/terms retry, out-of-scope returns safely and no financial write.",Mounted + synthetic RNW at 320 enlarged/390,yes
+expo,/otherstaff/invoice/new,Synthetic signed-in other staff worker with an eligible worked shift,"Mounted Shift History sender; exact role and shift/pharmacy match, safe denied/malformed and same-target retry. J08 history-to-invoice evidence; original primary route inventory mapping retained.",Mounted + synthetic RNW at 320 enlarged/390,yes
