@@ -1,12 +1,12 @@
 # ChemistTasker Phase 4 progress
 
-**147 of 546 routes have scoped checks.** The scoped kiosk attendance regression suite is green again, including new manager pharmacy-link checks.
+**150 of 546 routes have scoped checks.** Learning keeps keyboard focus through retry and gives readers a direct journal route during an outage or when no resources are published.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 59 / 304 |
 | Vite | 58 / 193 |
-| Next | 29 / 48 |
+| Next | 32 / 48 |
 | Kiosk | 1 / 1 |
 
 The count is the distinct union of platform and canonical route, not a completion percentage. Kiosk has scoped renderer evidence, not installed acceptance. Full end-to-end journeys and installed Android, iOS and Windows testing remain open.
@@ -69,3 +69,4 @@ Recovery and evidence, in replay order:
 50. [Organization shift draft recovery and compact role choices](phase4-checkpoints/89000d53e15b72c84b5b39839687735153ad5e1f/README.md) and [route evidence](phase4-checkpoints/89000d53e15b72c84b5b39839687735153ad5e1f/route-evidence-delta.csv): 1 new scoped keys.
 51. [Compact Shift Breakdown visual reflow](phase4-checkpoints/85a756fa19590fa1be7b0afa10985d3224c0aa6f/README.md) and [route evidence](phase4-checkpoints/85a756fa19590fa1be7b0afa10985d3224c0aa6f/route-evidence-delta.csv): 0 new scoped keys.
 52. [Restore kiosk attendance VM verification](phase4-checkpoints/7fb2b05ce4e447540debaa17976621a9fdb02e70/README.md) and [route evidence](phase4-checkpoints/7fb2b05ce4e447540debaa17976621a9fdb02e70/route-evidence-delta.csv): 0 new scoped keys.
+53. [Public learning recovery and resource routes](phase4-checkpoints/8501cc2204693a0bdd1fc63643d0db720f2711cb/README.md) and [route evidence](phase4-checkpoints/8501cc2204693a0bdd1fc63643d0db720f2711cb/route-evidence-delta.csv): 3 new scoped keys.

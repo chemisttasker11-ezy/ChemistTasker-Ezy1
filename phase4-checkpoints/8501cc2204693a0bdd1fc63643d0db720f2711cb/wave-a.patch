@@ -1,0 +1,323 @@
+diff --git a/frontend_web/e2e/frontend-public-resources.README.md b/frontend_web/e2e/frontend-public-resources.README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..67b8d495f243f2f0522a5633db050573f0b92410
+--- /dev/null
++++ b/frontend_web/e2e/frontend-public-resources.README.md
+@@ -0,0 +1,22 @@
++# Public resource route checks
++
++These checks use a production build on loopback. They cover the signed-out
++learning page, the legacy Contact URL, and navigation in the clinical-tool
++preview. No contact form submission, real account, provider call, patient
++input, clinical calculation, dosing advice or clinical validation is tested.
++
++1. Install the normal landing and e2e dependencies. In
++   `frontend_web/landing_next` build and start the app with
++   `HUB_API_URL=http://127.0.0.1:4994 PLATFORM_API_URL=http://127.0.0.1:4994 NEXT_TELEMETRY_DISABLED=1`
++   and bind the local server to `127.0.0.1:4993`. For a standalone build,
++   copy `.next/static` and `public` into the matching standalone app.
++2. From `frontend_web/e2e`, run
++   `CT_RUN_PUBLIC_RESOURCES=1 npx playwright test frontend-public-resources.spec.mjs --workers=1`.
++3. Optionally set `CT_AXE_SCRIPT` to a local axe-core script and
++   `CT_PUBLIC_RESOURCES_EVIDENCE` to a local screenshot directory.
++   To use different loopback ports, set `CT_PUBLIC_RESOURCES_ORIGIN` and
++   `CT_PUBLIC_RESOURCES_API_PORT` and match the server's fixture API origin.
++
++The public editorial fixture accepts only reads, supplies one fictional article
++and illustration, and leaves the browser's real routing and page render intact.
++Outage and confirmed empty have distinct visible states; only outage can retry.
+diff --git a/frontend_web/e2e/frontend-public-resources.spec.mjs b/frontend_web/e2e/frontend-public-resources.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..7771f668f4ece801b9fa112260ee82ac5780e741
+--- /dev/null
++++ b/frontend_web/e2e/frontend-public-resources.spec.mjs
+@@ -0,0 +1,186 @@
++import { createServer } from 'node:http';
++import { mkdir } from 'node:fs/promises';
++import { join } from 'node:path';
++import { test, expect } from '@playwright/test';
++
++const origin = new URL(process.env.CT_PUBLIC_RESOURCES_ORIGIN ?? 'http://127.0.0.1:4993');
++const fixturePort = Number(process.env.CT_PUBLIC_RESOURCES_API_PORT ?? 4994);
++const axepath = process.env.CT_AXE_SCRIPT;
++const evidence = process.env.CT_PUBLIC_RESOURCES_EVIDENCE;
++const article = {
++  id: 42, title: 'A better first week in community pharmacy', slug: 'resource-fixture', kind: 'blog',
++  topic: 'career', excerpt: 'A fictional learning article used for the local route check.', body: 'A fictional article.',
++  read_minutes: 3, published_at: '2026-01-10T03:00:00Z', author_name: 'ChemistTasker Editorial',
++  updated_at: '2026-01-10T03:00:00Z', featured: true, comments_open: false, comment_count: 0,
++  cover_url: '/public-resources-fixture.svg', cover_alt: 'Violet and gold journal illustration',
++  source_name: '', source_url: '', seo_title: '', seo_description: '', reactions: { counts: {}, mine: null },
++};
++const pageData = rows => ({ results: rows, count: rows.length, next: null, previous: null });
++let server;
++let learning;
++let careerReads;
++let unsettled;
++let mutations;
++test.skip(process.env.CT_RUN_PUBLIC_RESOURCES !== '1', 'Requires a loopback production Next app');
++test.describe.configure({ mode: 'default' });
++
++test.beforeAll(async () => {
++  expect(origin.hostname).toBe('127.0.0.1');
++  expect(origin.protocol).toBe('http:');
++  server = createServer((req, res) => {
++    const url = new URL(req.url, 'http://127.0.0.1');
++    let status = 404, data = {};
++    if (!['GET', 'HEAD'].includes(req.method)) {
++      mutations.push(req.method);
++      status = 405;
++    } else if (url.pathname === '/api/v1/public-hub/articles/') {
++      status = 200;
++      data = pageData([article]);
++    } else if (url.pathname === '/api/v1/public-hub/articles/resource-fixture/') {
++      status = 200;
++      data = article;
++    }
++    res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
++    res.end(JSON.stringify(data));
++  });
++  await new Promise((resolve, reject) => server.listen(fixturePort, '127.0.0.1', resolve).once('error', reject));
++});
++test.afterAll(async () => {
++  if (server) await new Promise(resolve => { server.close(resolve); server.closeAllConnections(); });
++});
++test.beforeEach(async ({ page }) => {
++  learning = 'ready'; careerReads = []; mutations = []; unsettled = undefined;
++  await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
++  await page.route('**/*', async route => {
++    const url = new URL(route.request().url());
++    if (url.origin !== origin.origin) return route.abort();
++    if (!['GET', 'HEAD'].includes(route.request().method())) {
++      mutations.push(route.request().method());
++      return route.abort();
++    }
++    if (url.pathname === '/public-resources-fixture.svg') return route.fulfill({
++      contentType: 'image/svg+xml',
++      body: '<svg xmlns="http://www.w3.org/2000/svg" width="960" height="480"><rect width="960" height="480" fill="#2c1568"/><circle cx="650" cy="250" r="110" fill="#f7bc70"/><path d="m0 460 340-310 260 330" fill="#6f44b8"/></svg>',
++    });
++    if (url.pathname === '/api/platform/public-hub/articles/' && url.searchParams.get('topic') === 'career') {
++      careerReads.push(url.search);
++      if (learning === 'held') await new Promise(resolve => { unsettled = resolve; });
++      if (learning === 'outage') return route.fulfill({ status: 503, json: {} });
++      return route.fulfill({ json: pageData(learning === 'empty' ? [] : [article]) });
++    }
++    if (url.pathname.includes('/comments/')) return route.fulfill({json: pageData([])});
++    return route.continue();
++  });
++  await page.routeWebSocket('**/*', socket => socket.close());
++});
++test.afterEach(() => expect(mutations).toEqual([]));
++
++async function sizing(page, width) {
++  await page.setViewportSize({ width, height: 930 });
++  await page.emulateMedia({ reducedMotion: 'reduce' });
++  await page.addInitScript(size => {
++    if (size === 320) document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '140%'; });
++  }, width);
++}
++async function snapshot(page, name, region) {
++  await page.evaluate(async () => {
++    await document.fonts.ready;
++    await Promise.all([...document.images].filter(i => i.complete).map(i => i.decode().catch(() => {})));
++  });
++  if (!evidence) return;
++  await mkdir(evidence, { recursive: true });
++  const props = { path: join(evidence, name + '.png'), animations: 'disabled' };
++  if (region) await region.screenshot(props);
++  else await page.screenshot({ ...props, fullPage: true });
++}
++
++for (const width of [320, 1440]) test(`healthy learning article and visual control at ${width}`, async ({ page }) => {
++  await sizing(page, width);
++  await page.goto(origin + 'learning');
++  const item = page.getByRole('link', { name: /A better first week in community pharmacy/ });
++  await expect(item.getByRole('img')).toBeVisible();
++  await expect.poll(() => item.getByRole('img').evaluate(img => img.complete && img.naturalWidth > 0)).toBeTruthy();
++  await snapshot(page, `learning-healthy-${width}`);
++  await expect.poll(() => careerReads).toEqual(['?topic=career']);
++  await item.click();
++  await expect(page).toHaveURL(/\/blog\/resource-fixture$/);
++  await expect(page.getByRole('heading', { name: article.title })).toBeVisible();
++});
++
++test('learning outage offers a visible alternate; keyboard retry retains focus and reads the same topic', async ({ page }) => {
++  await sizing(page, 320);
++  learning = 'outage';
++  await page.goto(origin + 'learning');
++  const card = page.getByRole('region', { name: /We couldn.t load learning resources./ });
++  await expect(card).toBeVisible();
++  const retry = card.getByRole('button', { name: 'Try again' });
++  const escape = card.getByRole('link', { name: 'Browse the journal' });
++  await expect(escape).toBeVisible();
++  await expect(page.getByText('No learning resources are published yet.')).toHaveCount(0);
++  await retry.focus();
++  await page.keyboard.press('Tab');
++  await expect(escape).toBeFocused();
++  for (const control of [retry, escape]) {
++    const box = await control.boundingBox();
++    expect(box.height).toBeGreaterThanOrEqual(44);
++    expect(box.x + box.width).toBeLessThanOrEqual(320);
++  }
++  if (axepath) {
++    await page.addScriptTag({ path: axepath });
++    const violations = await card.evaluate(async el => (await window.axe.run(el, {
++      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
++    })).violations.map(v => v.id));
++    expect(violations).toEqual([]);
++  }
++  await snapshot(page, 'learning-outage-320', card);
++  await page.keyboard.press('Shift+Tab');
++  await expect(retry).toBeFocused();
++  learning = 'held';
++  await page.keyboard.press('Enter');
++  const heading = page.getByRole('heading', { name: 'Learning resources', exact: true });
++  await expect(heading).toBeFocused();
++  await expect.poll(() => careerReads).toEqual(['?topic=career', '?topic=career']);
++  await expect(page.getByRole('status', { name: 'Loading learning resources' })).toBeVisible();
++  learning = 'ready';
++  unsettled();
++  await expect(page.getByRole('heading', { name: article.title })).toBeVisible();
++  await expect(heading).toBeFocused();
++});
++
++for (const state of ['empty', 'outage']) test(`learning ${state} offers a working journal destination`, async ({ page }) => {
++  learning = state;
++  await page.goto(origin + 'learning');
++  if (state === 'empty') {
++    await expect(page.getByRole('heading', { name: 'No learning resources are published yet.' })).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
++  }
++  await page.getByRole('link', { name: 'Browse the journal' }).click();
++  await expect(page).toHaveURL(/\/blog$/);
++  await expect(page.getByRole('heading', { name: article.title })).toBeVisible();
++});
++
++test('contact-us issues the existing server redirect and opens the canonical contact entry', async ({ page, request }) => {
++  await sizing(page, 320);
++  const result = await request.get(origin + 'contact-us', { maxRedirects: 0 });
++  expect(result.status()).toBe(307);
++  expect(new URL(result.headers().location, origin).pathname).toBe('/contact');
++  await page.goto(origin + 'contact-us');
++  await expect(page).toHaveURL(/\/contact$/);
++  await expect(page.getByRole('heading', { name: "Let's talk pharmacy." })).toBeVisible();
++  await expect(page.getByRole('textbox', { name: 'Full name' })).toBeVisible();
++  await snapshot(page, 'contact-redirect-320');
++});
++
++test('calculator preview communicates validation pending and opens its local scope without changing inputs', async ({ page }) => {
++  await sizing(page, 320);
++  await page.goto(origin + 'calculator');
++  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex.*nofollow/);
++  await expect(page.getByRole('status', { name: 'Clinical validation status: pending' })).toBeVisible();
++  await expect(page.getByText('This preview does not assess treatment suitability.', { exact: false })).toBeVisible();
++  await page.getByRole('button', { name: 'Sources & scope', exact: true }).click();
++  await expect(page.getByRole('heading', { name: 'Sources, scope & limitations' })).toBeVisible();
++  await page.getByRole('button', { name: 'Dose calculator' }).click();
++  await expect(page.getByRole('button', { name: 'Dose calculator' })).toHaveAttribute('aria-current', 'page');
++  await page.getByRole('banner').getByRole('link', { name: 'ChemistTasker home' }).click();
++  await expect(page).toHaveURL(new RegExp('^' + origin.href + '$'));
++});
+diff --git a/frontend_web/landing_next/app/(public)/learning/learning.module.css b/frontend_web/landing_next/app/(public)/learning/learning.module.css
+index 62338726d138addd6efab95f6eb92f2904cb78cf..293876e9008aaeb4f43bc819d2ec0dfeefc497e2 100644
+--- a/frontend_web/landing_next/app/(public)/learning/learning.module.css
++++ b/frontend_web/landing_next/app/(public)/learning/learning.module.css
+@@ -8,7 +8,7 @@
+ .links{display:flex;gap:10px;flex-wrap:wrap;margin:28px 0}
+ .links a{display:flex;gap:7px;align-items:center;min-height:44px;padding:9px 13px;border-radius:999px;border:1px solid #dbe3f2;font-weight:800;color:#273754;background:#fff}
+ .links a:hover{border-color:#c7b4eb;color:#5222b8;background:#faf8ff}
+-.links a:focus-visible,.card:focus-visible,.empty button:focus-visible{outline:3px solid #00bdd2;outline-offset:3px}
++.links a:focus-visible,.card:focus-visible{outline:3px solid #00bdd2;outline-offset:3px}
+ .heading{margin:38px 0 20px;max-width:700px}.heading h2{font-size:clamp(30px,4vw,43px)}.heading p{margin-top:8px;color:#5e6b8d;line-height:1.7}
+ .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+ .card{border:1px solid #e5ecf7;border-radius:20px;background:#fff;color:#06123a;display:flex;flex-direction:column;overflow:hidden;transition:transform .2s ease,box-shadow .2s ease;text-decoration:none;box-shadow:0 8px 24px rgba(6,18,58,.04)}
+@@ -16,10 +16,14 @@
+ .cardImage{width:100%;height:190px;overflow:hidden;background:#f1f5f9}.cardImage img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .3s ease}.card:hover .cardImage img{transform:scale(1.025)}
+ .cardBody{padding:18px}.cardMeta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:9px;font-size:12px;font-weight:800;text-transform:uppercase;color:#6d28d9}.authorBadge{font-size:12px;font-weight:600;color:#445474;text-transform:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:180px}
+ .card h3{font-size:18px;font-weight:700;line-height:1.35;margin:4px 0 8px;color:#06123a}.card p{color:#445474;font-size:14px;line-height:1.58;margin:0}
+-.empty{padding:42px;border:1px dashed #cbd5e1;border-radius:20px;text-align:center;background:#fbfcfe}.empty svg{color:#5222b8}.empty h3{margin:12px 0 6px}.empty p{color:#64748b;margin-bottom:16px}.empty button{display:inline-flex;gap:8px;align-items:center}
++.empty{padding:42px;border:1px dashed #cbd5e1;border-radius:20px;text-align:center;background:#fbfcfe}.empty svg{color:#5222b8}.empty h3{margin:12px 0 6px}.empty p{color:#64748b;margin-bottom:16px}
+ .error{border-style:solid;border-color:#f0c8cf;background:#fff8f9}.error svg{color:#b4233c}
+ .skeleton{height:290px;border-radius:20px;background:linear-gradient(90deg,#f1f4f8 25%,#f8fafc 37%,#f1f4f8 63%);background-size:400% 100%;animation:pulse 1.4s ease infinite}
+ @keyframes pulse{0%{background-position:100% 0}100%{background-position:0 0}}
+ @media(max-width:960px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+ @media(max-width:640px){.hero{padding:38px 0 34px}.grid{grid-template-columns:1fr}.heading{margin-top:30px}.cardImage{height:210px}}
+ @media(prefers-reduced-motion:reduce){.skeleton{animation:none}.card,.cardImage img{transition:none}}
++
++.actions{display:flex;flex-wrap:wrap;justify-content:center;gap:12px}
++.actions :global(.button){min-height:44px;max-width:100%;white-space:normal}
++.actions :global(.button):focus-visible,.heading h2:focus-visible{outline:3px solid #061b54;outline-offset:3px}
+diff --git a/frontend_web/landing_next/app/(public)/learning/page.tsx b/frontend_web/landing_next/app/(public)/learning/page.tsx
+index 9b5dee1186883c44a89172602f98995811671cab..51374eacd3c743cfda3d8dd4272276f40f19f315 100644
+--- a/frontend_web/landing_next/app/(public)/learning/page.tsx
++++ b/frontend_web/landing_next/app/(public)/learning/page.tsx
+@@ -1,7 +1,7 @@
+ 'use client';
+ 
+ import Link from 'next/link';
+-import { useCallback, useEffect, useState } from 'react';
++import { useCallback, useEffect, useRef, useState } from 'react';
+ import { BookOpenCheck, GraduationCap, Newspaper, RefreshCw, Users } from 'lucide-react';
+ import { useSession } from '@/shared/session-provider';
+ import { chemistTaskerApi } from '@/lib/chemisttasker-api';
+@@ -39,6 +39,7 @@ export default function LearningPage() {
+   const session = useSession();
+   const [articles, setArticles] = useState<Article[]>([]);
+   const [options, setOptions] = useState<Options>();
++  const headingRef = useRef<HTMLHeadingElement>(null);
+   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
+ 
+   const loadArticles = useCallback(async () => {
+@@ -94,25 +95,31 @@ export default function LearningPage() {
+ 
+         <div className={styles.heading}>
+           <div>
+-            <h2>Learning resources</h2>
++            <h2 ref={headingRef} tabIndex={-1}>Learning resources</h2>
+             <p>Editorial resources tagged for learning are shown here.</p>
+           </div>
+         </div>
+ 
+         {state === 'loading' && (
+-          <div className={styles.grid} aria-label="Loading learning resources">
++          <div className={styles.grid} role="status" aria-label="Loading learning resources">
+             {Array.from({ length: 3 }, (_, index) => <div key={index} className={styles.skeleton} />)}
+           </div>
+         )}
+ 
+         {state === 'error' && (
+-          <section className={[styles.empty, styles.error].join(' ')} role="alert">
+-            <RefreshCw />
+-            <h3>Learning resources can&apos;t load right now.</h3>
+-            <p>This is a service problem rather than an empty learning library.</p>
+-            <button className="button secondary" type="button" onClick={() => void loadArticles()}>
+-              <RefreshCw size={16} /> Try again
+-            </button>
++          <section className={[styles.empty, styles.error].join(' ')} aria-labelledby="learning-recovery-title">
++            <RefreshCw aria-hidden="true" />
++            <div role="alert">
++              <h3 id="learning-recovery-title">We couldn&apos;t load learning resources.</h3>
++              <p>Try again, or keep reading in the journal.</p>
++            </div>
++            <div className={styles.actions}>
++              <button className="button primary" type="button" onClick={() => {
++                headingRef.current?.focus();
++                void loadArticles();
++              }}>Try again</button>
++              <Link className="button secondary" href="/blog">Browse the journal</Link>
++            </div>
+           </section>
+         )}
+ 
+@@ -145,7 +152,10 @@ export default function LearningPage() {
+           <section className={styles.empty}>
+             <BookOpenCheck />
+             <h3>No learning resources are published yet.</h3>
+-            <p>Published resources tagged with the learning topic will appear here.</p>
++            <p>In the meantime, find the latest stories in the journal.</p>
++            <div className={styles.actions}>
++              <Link className="button primary" href="/blog">Browse the journal</Link>
++            </div>
+           </section>
+         )}
+       </section>

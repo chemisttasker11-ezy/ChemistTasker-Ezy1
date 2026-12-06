@@ -153,3 +153,6 @@ Supplemental visual evidence only. The badge fits without shrinking text, changi
 
 ## Kiosk attendance VM regression suite
 Restored six previously stale fixture or assertion paths and added three scope checks, 94/94. No Windows installation, physical kiosk or new route coverage.
+
+## Public resource routes
+One recovery fix and two existing entries verified, three scoped routes. No form submission or clinical calculator acceptance.
