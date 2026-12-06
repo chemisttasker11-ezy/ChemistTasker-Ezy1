@@ -54,3 +54,6 @@ Timesheets first, readable enlarged names and one accurate retry. Worker selecti
 
 ## Kiosk visibility and shared design regressions
 When this kiosk cannot confirm attendance, staff see guidance beside Confirm even at enlarged text. The independent Design lane also proved the two-action shared recovery pattern under light/dark enlarged text. No new route count.
+
+## Public mobile verification visual polish
+Existing code and account behavior preserved in a clearer two-step branded flow. One new exact Next route.

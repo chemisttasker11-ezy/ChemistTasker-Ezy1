@@ -1,12 +1,12 @@
 # ChemistTasker Phase 4 progress
 
-**119 of 546 routes have scoped checks.** Kiosk uncertainty feedback now sits by the action rather than off-screen. Light and dark shared attendance controls also have visual and keyboard evidence at 200% enlarged text. These deepen existing checks without adding route keys.
+**120 of 546 routes have scoped checks.** Public mobile verification now gives each step a clear place, keeps expired-code feedback by the code and makes Resend easier to tap. Existing session flow, look and exact success destination are preserved.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 50 / 304 |
 | Vite | 49 / 193 |
-| Next | 19 / 48 |
+| Next | 20 / 48 |
 | Kiosk | 1 / 1 |
 
 The count is the distinct union of platform and canonical route, not a completion percentage. Kiosk has scoped renderer evidence, not installed acceptance. Full end-to-end journeys and installed Android, iOS and Windows testing remain open.
@@ -36,3 +36,4 @@ Recovery and evidence, in replay order:
 17. [Phase 4 sync with approved mobile dependency patch](phase4-checkpoints/265a260fc2fbecb1ac37907c0562ebf71d935280/README.md) and [route evidence](phase4-checkpoints/265a260fc2fbecb1ac37907c0562ebf71d935280/route-evidence-delta.csv): 0 new scoped keys.
 18. [Wave A Expo worker attendance correction polish](phase4-checkpoints/f21f2f5db1476b20f513d10c824375ca7006121f/README.md) and [route evidence](phase4-checkpoints/f21f2f5db1476b20f513d10c824375ca7006121f/route-evidence-delta.csv): 1 new scoped keys.
 19. [Wave A kiosk feedback and shared attendance design QA](phase4-checkpoints/8f5989f99dadec87dcfb968060a16519a08d436d/README.md) and [route evidence](phase4-checkpoints/8f5989f99dadec87dcfb968060a16519a08d436d/route-evidence-delta.csv): 0 new scoped keys.
+20. [Wave A public mobile verification visual polish](phase4-checkpoints/ab6417a3a4ebe17c5d7b6deb811a14d7282fe804/README.md) and [route evidence](phase4-checkpoints/ab6417a3a4ebe17c5d7b6deb811a14d7282fe804/route-evidence-delta.csv): 1 new scoped keys.

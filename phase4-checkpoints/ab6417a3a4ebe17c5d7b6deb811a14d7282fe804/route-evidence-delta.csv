@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/mobile-verify,Synthetic signed-in mobile verification user,"Exact route and cold login handoff; clear two-step layout, inline expired-code recovery, larger resend target, original success/overseas destinations. Built at 320 enlarged, 390, 1440 with unchanged branded header.",Built Chromium with paired captures and scoped axe,yes
