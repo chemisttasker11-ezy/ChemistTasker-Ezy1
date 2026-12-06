@@ -39,3 +39,6 @@ Both exact public reference entries now distinguish transient retry from unavail
 
 ## Expo worker booked shifts
 Confirmed and History recover from temporary list failures without displaying unavailable data as empty. Definite denied access clears earlier private rows. One new exact Other Staff route; extends the Pharmacist route.
+
+## Web cancellation invoice recovery
+Historical links preserve issued/received intent, recover without replacing the invoice, and return to real cancellation cases. Kept finance permissions and dirty-draft consent intact. One new scoped route.

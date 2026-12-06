@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**117 of 546 routes have scoped checks.** Confirmed and past shifts now distinguish a temporary refresh problem from lost access. Workers can retry the same list; a confirmed denial clears cached private bookings. This adds one scoped Other Staff route, not native or full journey acceptance.
+**118 of 546 routes have scoped checks.** Cancellation invoice links now preserve the requested issued or received invoice and give people a direct return to their cancellation cases. Missing or unavailable invoices stay distinct from a temporary outage; edited drafts retain explicit discard protection.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 49 / 304 |
-| Vite | 48 / 193 |
+| Vite | 49 / 193 |
 | Next | 19 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -31,3 +31,4 @@ Recovery and evidence, in replay order:
 12. [Wave A kiosk receipt privacy and focus](phase4-checkpoints/c5e12118e09fee28cf78c00bfa0088ffe0bffcfa/README.md) and [route evidence](phase4-checkpoints/c5e12118e09fee28cf78c00bfa0088ffe0bffcfa/route-evidence-delta.csv): 0 new scoped keys.
 13. [Wave A public reference link recovery](phase4-checkpoints/237deb802153718bc4dfcd12e3d958248f16079d/README.md) and [route evidence](phase4-checkpoints/237deb802153718bc4dfcd12e3d958248f16079d/route-evidence-delta.csv): 2 new scoped keys.
 14. [Wave A Expo worker booking recovery](phase4-checkpoints/c4e57ccc8ce2ae4bace36cf3c4b3ed12f33040fc/README.md) and [route evidence](phase4-checkpoints/c4e57ccc8ce2ae4bace36cf3c4b3ed12f33040fc/route-evidence-delta.csv): 1 new scoped keys.
+15. [Wave A Web cancellation invoice recovery](phase4-checkpoints/69e2dfe9f4a85e91246b3dc165c8824a2030f09a/README.md) and [route evidence](phase4-checkpoints/69e2dfe9f4a85e91246b3dc165c8824a2030f09a/route-evidence-delta.csv): 1 new scoped keys.

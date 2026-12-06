@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/booking-cancellation-invoice,Synthetic signed-in pharmacist and pharmacy owner,"Exact issued/received cancellation invoice with current scope; no substitute invoice on unavailable/denied, same-link outage retry and keyboard return to cases with explicit dirty-draft discard.",Built Chromium and scoped axe,yes
+vite,/dashboard/booking-cancellations,Synthetic signed-in pharmacist and pharmacy owner,"Verified existing historical cases board as the return destination; no refund, invoice or cancellation change implied.",Built Chromium,no

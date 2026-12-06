@@ -1,0 +1,439 @@
+diff --git a/frontend_web/e2e/frontend-cancellation-invoice-return.spec.mjs b/frontend_web/e2e/frontend-cancellation-invoice-return.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d297d1fe60bb4771a4a7ab6099e0c879abb6958a
+--- /dev/null
++++ b/frontend_web/e2e/frontend-cancellation-invoice-return.spec.mjs
+@@ -0,0 +1,154 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++import { financeApi } from './support/financeFixture.mjs';
++import { reviewApi, reviewInvoice } from './support/reviewFixture.mjs';
++
++const invoiceRoute = '/dashboard/booking-cancellation-invoice';
++const casesRoute = '/dashboard/booking-cancellations';
++const returnLabel = 'Return to cancellation cases';
++const receivedList = rows => ({ results: rows, count: rows.length, next: null, previous: null });
++
++async function wire(page, persona, override) {
++  const fallback = persona === 'owner' ? reviewApi() : financeApi();
++  const calls = [];
++  await page.route('**/*', route => {
++    const { hostname } = new URL(route.request().url());
++    return hostname === '127.0.0.1' || hostname === 'localhost' ? route.continue() : route.abort();
++  });
++  await installApiFixture(page, roleUsers[persona], async (route, ctx) => {
++    if (/\/(finance|booking-cancellations)\//.test(ctx.path)) {
++      calls.push([ctx.method, ctx.path]);
++      // The composer may request a read-only calculation. Block every mutation.
++      if (ctx.method !== 'GET' && !ctx.path.endsWith('/invoices/preview/')) {
++        await route.abort();
++        return true;
++      }
++    }
++    if (ctx.path.endsWith('/booking-cancellations/')) return json(route, {
++      bookings: [], cases: [], reliability: { qualifying_incidents: 0, warning_active: false, pending_reviews: 0 },
++    });
++    return await override?.(route, ctx) ?? fallback(route, ctx);
++  });
++  return calls;
++}
++
++async function checkReturned(page) {
++  await expect(page).toHaveURL(url => url.pathname === casesRoute && !url.searchParams.has('invoice'));
++  await expect(page.getByRole('heading', { name: 'Cancellations and incidents' })).toBeVisible();
++  await expect(page.getByText('Choose a valid cancellation invoice.')).toHaveCount(0);
++}
++function noWrites(calls) {
++  expect(calls.filter(([method, path]) => method !== 'GET' && !path.endsWith('/invoices/preview/'))).toEqual([]);
++}
++async function capture(page, info, label) {
++  await page.screenshot({ path: info.outputPath(label), animations: 'disabled' });
++}
++
++test('issued invoice can return to historical cases without removing its target from the invoice page', async ({ page }, info) => {
++  await page.setViewportSize({ width: 390, height: 900 });
++  const calls = await wire(page, 'pharmacist');
++  await page.goto(invoiceRoute + '?invoice=41&workspace=issued');
++  const heading = page.getByRole('heading', { level: 1, name: 'Invoice INV-0041' });
++  await expect(heading).toBeVisible();
++  await capture(page, info, 'issued-open.png');
++  // Use the old label on the baseline to capture the actual broken destination.
++  const back = page.getByRole('button', { name: /^(Return to cancellation cases|Back to invoices)$/ });
++  await back.press('Enter');
++  await expect(page.getByText('Choose a valid cancellation invoice.').or(page.getByRole('heading', { name: 'Cancellations and incidents' }))).toBeVisible();
++  await capture(page, info, 'issued-return.png');
++  await checkReturned(page);
++  noWrites(calls);
++});
++
++test('an unavailable received revision keeps its link and offers a real return to cases', async ({ page }, info) => {
++  await page.setViewportSize({ width: 390, height: 900 });
++  const calls = await wire(page, 'owner');
++  await page.goto(invoiceRoute + '?invoice=88&workspace=received');
++  const notice = page.getByText(/Cancellation invoice isn’t available|Choose a valid cancellation invoice/);
++  await expect(notice).toBeVisible();
++  await capture(page, info, 'missing-received.png');
++  await expect(page).toHaveURL(/invoice=88/);
++  const recovery = page.getByRole('region', { name: 'Cancellation invoice link' });
++  await expect(recovery.getByRole('heading')).toHaveText('Cancellation invoice isn’t available');
++  await expect(page.getByRole('dialog')).toHaveCount(0);
++  await expect(page.getByRole('button', { name: /Review INV-0041/ })).toHaveCount(0);
++  const returnButton = recovery.getByRole('button', { name: returnLabel });
++  expect((await returnButton.boundingBox()).height).toBeGreaterThanOrEqual(44);
++  if (process.env.CT_AXE_PATH) {
++    await page.addScriptTag({ path: process.env.CT_AXE_PATH });
++    const report = await page.evaluate(() => window.axe.run('section[aria-label="Cancellation invoice link"]'));
++    expect(report.violations.map(violation => violation.id)).toEqual([]);
++  }
++  await returnButton.press('Enter');
++  await checkReturned(page);
++  expect(calls.filter(([, path]) => path.includes('/finance/'))).toEqual([['GET', '/api/v1/finance/received-invoices/']]);
++  noWrites(calls);
++});
++
++test('authorized received cancellation invoice closes to cases rather than an invalid invoice link', async ({ page }, info) => {
++  await page.setViewportSize({ width: 1440, height: 900 });
++  const calls = await wire(page, 'owner');
++  await page.goto(invoiceRoute + '?invoice=41&workspace=received&pharmacy_id=101');
++  const review = page.getByRole('dialog', { name: 'INV-0041', exact: true });
++  await expect(review).toBeVisible();
++  await capture(page, info, 'received-open.png');
++  await review.getByRole('button', { name: 'Close', exact: true }).press('Enter');
++  await checkReturned(page);
++  await capture(page, info, 'received-return.png');
++  expect(new URL(page.url()).searchParams.get('pharmacy_id')).toBe('101');
++  noWrites(calls);
++});
++
++test('received cancellation link stays put through an outage and only opens the requested revision', async ({ page }) => {
++  let reads = 0;
++  const calls = await wire(page, 'owner', (route, ctx) => {
++    if (!ctx.path.endsWith('/finance/received-invoices/')) return;
++    if (++reads === 1) return json(route, { detail: 'Synthetic diagnostic' }, 503);
++    return json(route, receivedList([{ ...reviewInvoice, id: 42, invoice_id: 42, number: 'INV-0042' }, reviewInvoice]));
++  });
++  await page.goto(invoiceRoute + '?invoice=41&workspace=received');
++  await expect(page.getByRole('heading', { name: "Received invoices didn't load" })).toBeVisible();
++  await expect(page.getByText('Cancellation invoice isn’t available')).toHaveCount(0);
++  await expect(page).toHaveURL(/invoice=41/);
++  await page.getByRole('button', { name: 'Reload received invoices' }).press('Enter');
++  await expect(page.getByRole('dialog', { name: 'INV-0041', exact: true })).toBeVisible();
++  await expect(page.getByRole('dialog', { name: 'INV-0042', exact: true })).toHaveCount(0);
++  expect(reads).toBe(2);
++  noWrites(calls);
++});
++
++test('denial and malformed cancellation link never show a substitute invoice or attempt an invalid read', async ({ page }) => {
++  const calls = await wire(page, 'owner', (route, ctx) => ctx.path.endsWith('/finance/received-invoices/')
++    ? json(route, { detail: 'Synthetic private diagnostic' }, 403) : undefined);
++  await page.goto(invoiceRoute + '?invoice=41&workspace=received');
++  await expect(page.getByRole('heading', { name: 'You can’t access these invoices' })).toBeVisible();
++  await expect(page.getByText('Synthetic private diagnostic')).toHaveCount(0);
++  await expect(page.getByText('Cancellation invoice isn’t available')).toHaveCount(0);
++  await expect(page.getByRole('dialog')).toHaveCount(0);
++  for (const query of ['invoice=41&invoice=42&workspace=received', 'invoice=41&workspace=issued&workspace=received', 'invoice=41&workspace=internal']) {
++    await page.goto(invoiceRoute + '?' + query);
++    await expect(page.getByText('Choose a valid cancellation invoice.')).toBeVisible();
++  }
++  expect(calls).toEqual([['GET', '/api/v1/finance/received-invoices/']]);
++});
++
++
++test('return from an edited cancellation invoice requires explicit discard without a second unguarded exit', async ({ page }) => {
++  const calls = await wire(page, 'pharmacist');
++  await page.goto(invoiceRoute + '?invoice=41&workspace=issued');
++  await expect(page.getByRole('heading', { level: 1, name: 'Invoice INV-0041' })).toBeVisible();
++  await expect(page.getByRole('link', { name: /Return to cancellation/ })).toHaveCount(0);
++  const notes = page.getByRole('textbox', { name: 'Notes to customer' });
++  await notes.fill('Not saved to the fixture');
++  const back = page.getByRole('button', { name: returnLabel });
++  await back.press('Enter');
++  const discard = page.getByRole('dialog', { name: 'Discard your changes?' });
++  await expect(discard).toBeVisible();
++  await discard.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
++  await expect(notes).toHaveValue('Not saved to the fixture');
++  await expect(page).toHaveURL(/invoice=41/);
++  await back.press('Enter');
++  await discard.getByRole('button', { name: 'Discard changes' }).press('Enter');
++  await checkReturned(page);
++  noWrites(calls);
++});
+diff --git a/frontend_web/src/features/cancellations/CancellationInvoicePage.tsx b/frontend_web/src/features/cancellations/CancellationInvoicePage.tsx
+index 98fa0feb3cde7119bb3510b73b1006570e951d6e..7420afa79c18595f7f38d76029e7a99dfd134c54 100644
+--- a/frontend_web/src/features/cancellations/CancellationInvoicePage.tsx
++++ b/frontend_web/src/features/cancellations/CancellationInvoicePage.tsx
+@@ -1,21 +1,28 @@
+ import { Alert, Button, Container } from '@mui/material';
+-import { Link, useSearchParams } from 'react-router-dom';
++import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+ import { useAuth } from '../../contexts/AuthContext';
+ import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
+ import FinanceWorkspace from '../../pages/finance/FinanceWorkspace';
+ import FinanceTheme from '../../pages/finance/FinanceTheme';
+-import { positiveId } from './links';
++import { cancellationBoardPath, cancellationFilters, positiveId } from './links';
+ 
+ /** Reuse the canonical finance workspace; its service verifies current invoice authority. */
+ export default function CancellationInvoicePage() {
+   const { user } = useAuth();
++  const navigate = useNavigate();
+   const [params] = useSearchParams();
++  const casesPath = cancellationBoardPath({ pharmacy_id: cancellationFilters(params)?.pharmacy_id });
+   const ids = params.getAll('invoice');
+   const workspaces = params.getAll('workspace');
+   const workspace = workspaces.length === 0 ? 'issued' : workspaces[0];
+   if (!user) return <Container sx={{ py: 3 }}><Alert severity="info">Sign in to review this cancellation invoice.</Alert></Container>;
+-  if (ids.length !== 1 || !/^[1-9]\d*$/.test(ids[0]) || !positiveId(Number(ids[0])) || workspaces.length > 1 || !['issued', 'received'].includes(workspace)) return <Container sx={{ py: 3 }}><Alert severity="error">Choose a valid cancellation invoice.</Alert><Button component={Link} to="/dashboard/booking-cancellations">Review my cases</Button></Container>;
+-  return <FinanceTheme><Container sx={{ pt: 2 }}><Button component={Link} to="/dashboard/booking-cancellations">Return to cancellations and incidents</Button></Container>
+-    <FinanceWorkspace key={`${user.id}:${getSessionGeneration()}:${ids[0]}:${workspace}`} receivedMode={workspace === 'received'} />
++  if (ids.length !== 1 || !/^[1-9]\d*$/.test(ids[0]) || !positiveId(Number(ids[0])) || workspaces.length > 1 || !['issued', 'received'].includes(workspace)) return <Container sx={{ py: 3 }}><Alert severity="error">Choose a valid cancellation invoice.</Alert><Button component={Link} to={casesPath}>Review my cases</Button></Container>;
++  return <FinanceTheme>
++    <FinanceWorkspace key={`${user.id}:${getSessionGeneration()}:${ids[0]}:${workspace}`} receivedMode={workspace === 'received'}
++      linkedInvoiceExit={{
++        label: 'Return to cancellation cases',
++        onExit: () => navigate(casesPath, { replace: true }),
++        navigation: <Container sx={{ pt: 2 }}><Button sx={{ minHeight: 44 }} component={Link} to={casesPath}>Return to cancellation cases</Button></Container>,
++      }} />
+   </FinanceTheme>;
+ }
+diff --git a/frontend_web/src/features/cancellations/cancellations.test.mjs b/frontend_web/src/features/cancellations/cancellations.test.mjs
+index ecf09af2f9c9db3bd0bc803556abcd151eb96776..4b5ed6400ff439c820c5a02ac31a26d608b31c55 100644
+--- a/frontend_web/src/features/cancellations/cancellations.test.mjs
++++ b/frontend_web/src/features/cancellations/cancellations.test.mjs
+@@ -337,9 +337,9 @@ test('replacement offline and slow paths recover by explicit refresh without imp
+ test('cancellation invoice reuses the authorized issued or received workspace and remounts on session or mode change', () => {
+   const ui = page('./CancellationInvoicePage.tsx', { auth: { user: { id: 11, role: 'PHARMACIST' } }, params: new URLSearchParams('invoice=44&workspace=issued') });
+   assert.equal(ui.nodes('FinanceWorkspace')[0].receivedMode, false);
+-  const before = ui.tree.props.children[1].key; ui.env.generation++; ui.render(); assert.notEqual(ui.tree.props.children[1].key, before);
+-  const issued = ui.tree.props.children[1].key; ui.env.params.set('workspace', 'received'); ui.render();
+-  assert.notEqual(ui.tree.props.children[1].key, issued); assert.equal(ui.nodes('FinanceWorkspace')[0].receivedMode, true);
++  const before = ui.tree.props.children.key; ui.env.generation++; ui.render(); assert.notEqual(ui.tree.props.children.key, before);
++  const issued = ui.tree.props.children.key; ui.env.params.set('workspace', 'received'); ui.render();
++  assert.notEqual(ui.tree.props.children.key, issued); assert.equal(ui.nodes('FinanceWorkspace')[0].receivedMode, true);
+   const pharmacy = page('./CancellationInvoicePage.tsx', { auth: { user: { id: 30, role: 'OWNER' } }, params: new URLSearchParams('invoice=44&workspace=received') });
+   assert.equal(pharmacy.nodes('FinanceWorkspace')[0].receivedMode, true);
+   const legacy = page('./CancellationInvoicePage.tsx', { params: new URLSearchParams('invoice=44') });
+diff --git a/frontend_web/src/layouts/dashboardRouteScope.ts b/frontend_web/src/layouts/dashboardRouteScope.ts
+index a42b2759f24e9ad6afec3e1a3e581d7a3c605e9e..57e5506b4a17fe4d13c503bb694a84d8f0e69dd2 100644
+--- a/frontend_web/src/layouts/dashboardRouteScope.ts
++++ b/frontend_web/src/layouts/dashboardRouteScope.ts
+@@ -1,3 +1,8 @@
++// Existing cancellation links use "workspace" to distinguish issued from received invoices.
++export function isCancellationInvoiceRoute(pathname: string) {
++  return /^\/dashboard\/booking-cancellation-invoice\/?$/i.test(pathname);
++}
++
+ export function addDashboardScopeParams(path: string, selectedPharmacyId: number | null) {
+   if (!selectedPharmacyId) return path;
+   const [pathname, query = ""] = path.split("?");
+@@ -7,7 +12,7 @@ export function addDashboardScopeParams(path: string, selectedPharmacyId: number
+   const isPostShift = pathname.endsWith("/post-shift");
+   const isMyPharmacies = pathname.includes("/manage-pharmacies/my-pharmacies");
+ 
+-  params.set("workspace", "internal");
++  if (!isCancellationInvoiceRoute(pathname)) params.set("workspace", "internal");
+   params.set("pharmacy_id", String(selectedPharmacyId));
+ 
+   if (isCalendar || isPostShift || isRoster) {
+diff --git a/frontend_web/src/layouts/dashboardShell/publicWorkspaceLink.test.mjs b/frontend_web/src/layouts/dashboardShell/publicWorkspaceLink.test.mjs
+index cd3ca7e9d7655d0d382fa1861499fde49f11af71..29f14c714a5e29da63a028fc1b041b1ec1579b9f 100644
+--- a/frontend_web/src/layouts/dashboardShell/publicWorkspaceLink.test.mjs
++++ b/frontend_web/src/layouts/dashboardShell/publicWorkspaceLink.test.mjs
+@@ -33,7 +33,7 @@ function mount({ path = '/dashboard/pharmacist/shifts/public', query = 'workspac
+     '../../contexts/AuthContext': { useAuth: () => ({ user: env.user, activePersona: env.persona,
+       activeAdminPharmacyId: env.activeAdminPharmacyId, adminAssignments: [] }) },
+     '../../contexts/WorkspaceContext': { useWorkspace: () => ({ workspace: env.workspace, setWorkspace, selectedPharmacyId: selected, setSelectedPharmacyId, canUseInternal: true }) },
+-    '../dashboardRouteScope': { addDashboardScopeParams: (path, id) => `${path}?workspace=internal&pharmacy_id=${id}` },
++    '../dashboardRouteScope': { isCancellationInvoiceRoute: pathname => pathname === '/dashboard/booking-cancellation-invoice', addDashboardScopeParams: (path, id) => `${path}?workspace=internal&pharmacy_id=${id}` },
+     '../../../landing_next/shared/browser-session': {
+       getSessionGeneration: () => env.generation,
+       watchSession(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+diff --git a/frontend_web/src/layouts/dashboardShell/useDashboardWorkspaceScope.ts b/frontend_web/src/layouts/dashboardShell/useDashboardWorkspaceScope.ts
+index 98cac58a6e54b2b3590af5f6baab447c9712edc1..71ea344178048907f2d39da786f6f8c6baeef83c 100644
+--- a/frontend_web/src/layouts/dashboardShell/useDashboardWorkspaceScope.ts
++++ b/frontend_web/src/layouts/dashboardShell/useDashboardWorkspaceScope.ts
+@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
+ import { useLocation, useMatch, useNavigate, useSearchParams } from "react-router-dom";
+ import { useAuth } from "../../contexts/AuthContext";
+ import { useWorkspace } from "../../contexts/WorkspaceContext";
+-import { addDashboardScopeParams } from "../dashboardRouteScope";
++import { addDashboardScopeParams, isCancellationInvoiceRoute } from "../dashboardRouteScope";
+ import { fetchAccessibleOrganizationPharmacies, getOnboardingDetail, getOrganizationMembership, hasFavoriteStaffMembership, hasOrganizationAccess, hasVerifiedWorkerProfile, isAdminPersonaAssignment, isInternalPharmacyMembership, fetchPharmaciesService } from "@chemisttasker/shared-core";
+ import { collectPharmacies, type PharmacyOption } from "./shellModel";
+ import { getSessionGeneration, watchSession } from "../../../landing_next/shared/browser-session";
+@@ -50,6 +50,7 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
+   const navigate = useNavigate();
+   const location = useLocation();
+   const [searchParams, setSearchParams] = useSearchParams();
++  const retainsInvoiceMode = isCancellationInvoiceRoute(location.pathname);
+   const navigationScope = JSON.stringify([location.key, location.pathname, location.search]);
+   const navigationScopeRef = useRef(navigationScope);
+   navigationScopeRef.current = navigationScope;
+@@ -294,7 +295,7 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
+     setWorkspacePharmacyId(fallbackPharmacyId);
+     setSearchParams((current) => {
+       const nextParams = new URLSearchParams(current);
+-      nextParams.set("workspace", "internal");
++      if (!retainsInvoiceMode) nextParams.set("workspace", "internal");
+       // Leave explicit values, including invalid or duplicate ones, for the page to validate.
+       // Keep page-level params: roster/calendar/post-shift read `pharmacy`, the pharmacy page reads `pharmacyId`.
+       if (!nextParams.has("pharmacy_id") && fallbackPharmacyId != null) {
+@@ -319,6 +320,7 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
+     platformWorker,
+     sessionIsCurrent,
+     workerVerificationStatus,
++    retainsInvoiceMode,
+   ]);
+ 
+   useEffect(() => {
+@@ -369,7 +371,7 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
+     }
+     setSearchParams((current) => {
+       const nextParams = new URLSearchParams(current);
+-      nextParams.set("workspace", "platform");
++      if (!retainsInvoiceMode) nextParams.set("workspace", "platform");
+       nextParams.delete("pharmacy_id");
+       nextParams.delete("pharmacy");
+       nextParams.delete("pharmacyId");
+@@ -412,7 +414,7 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
+     setWorkspacePharmacyId(null);
+     setSearchParams((current) => {
+       const nextParams = new URLSearchParams(current);
+-      nextParams.set("workspace", "internal");
++      if (!retainsInvoiceMode) nextParams.set("workspace", "internal");
+       nextParams.delete("pharmacy_id");
+       nextParams.delete("pharmacy");
+       nextParams.delete("pharmacyId");
+diff --git a/frontend_web/src/pages/finance/FinanceWorkspace.tsx b/frontend_web/src/pages/finance/FinanceWorkspace.tsx
+index 8729c45208b7b6a3d7c31f8475e24943c6091bbf..91a0820ac2b380b77024024ef7968ee070756fc2 100644
+--- a/frontend_web/src/pages/finance/FinanceWorkspace.tsx
++++ b/frontend_web/src/pages/finance/FinanceWorkspace.tsx
+@@ -44,9 +44,13 @@ type Confirmation = { title: string; body: string; confirmLabel: string; busyLab
+ const workerTools = ['invoices', 'customers', 'items', 'expenses', 'bas'] as const;
+ const ownerTools = ['received'] as const;
+ const labels: Record<string, string> = { invoices: 'Invoices', received: 'Received invoices', customers: 'Customers', items: 'Saved items', expenses: 'Expenses', bas: 'GST worksheet' };
++const matchesLinkInvoice = (invoice: FinanceInvoice, id: string) => String(invoice.id) === id || String(invoice.invoice_id) === id;
+ const timeframeLabel = (value: InvoiceTimeframe) => ({ '30d': 'Last 30 days', '90d': 'Last 90 days', this_year: 'This year', all: 'All time' }[value]);
+ 
+-export default function FinanceWorkspace({ receivedMode = false }: { receivedMode?: boolean }) {
++export default function FinanceWorkspace({ receivedMode = false, linkedInvoiceExit }: {
++  receivedMode?: boolean;
++  linkedInvoiceExit?: { label: string; onExit: () => void; navigation: ReactNode };
++}) {
+   const [params, setParams] = useSearchParams();
+   const availableTools = receivedMode ? ownerTools : workerTools;
+   const requested = params.get('tool');
+@@ -63,6 +67,9 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+   const receivedPanel = useRef<HTMLDivElement>(null);
+   const reloadOrigin = useRef<HTMLElement | null>(null);
+   const receivedBlocked = Boolean(receivedMode && receivedFailure);
++  const cancellationInvoiceUnavailable = Boolean(linkedInvoiceExit && receivedMode && linkInvoice
++    && !loading && !loadFailed && !receivedBlocked
++    && !receivedInvoices.some(invoice => matchesLinkInvoice(invoice, linkInvoice)));
+   const [invoiceStatus, setInvoiceStatus] = useState<StatusKey>('all');
+   const receivedSearch = useRef<HTMLInputElement>(null);
+   const [receivedFilter, setReceivedFilter] = useState<ReceivedKey>('all');
+@@ -144,6 +151,8 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+       return next;
+     }, { replace: !opening });
+   };
++  // The dedicated case link requires an invoice ID: closing it must leave the route.
++  const closeInvoiceLink = () => linkedInvoiceExit ? linkedInvoiceExit.onExit() : setLink(null);
+   useEffect(() => {
+     const request = ++linkRequest.current;
+     const session = getSessionGeneration();
+@@ -155,11 +164,12 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+       return;
+     }
+     if (loading || loadFailed || receivedBlocked) return; // Kept in the URL; handled once the list has loaded.
+-    const matches = (invoice: FinanceInvoice) => String(invoice.id) === linkInvoice || String(invoice.invoice_id) === linkInvoice;
++    const matches = (invoice: FinanceInvoice) => linkInvoice != null && matchesLinkInvoice(invoice, linkInvoice);
+     if (receivedMode) {
+       if (!linkInvoice) return;
+       const found = receivedInvoices.find(matches);
+       if (found) { setHistoryInvoice(found); setHistoryDocument(null); }
++      else if (linkedInvoiceExit) { setHistoryInvoice(null); setHistoryDocument(null); }
+       else { setError(`Invoice ${linkInvoice} isn't in your received invoices. It may have been replaced by a newer revision.`); setLink(null); }
+       return;
+     }
+@@ -197,7 +207,7 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+   const ask = (confirm: Confirmation) => { setError(''); setMenu(null); setConfirmation(confirm); };
+   // Pharmacy side: the review panel follows ?invoice= like the issuer's composer. The issuer's history panel is local.
+   const openHistory = (invoice: FinanceInvoice) => { setMenu(null); if (receivedMode) setLink({ invoice: invoice.id }); else { setHistoryInvoice(invoice); setHistoryDocument(null); } };
+-  const closeHistory = () => { if (busy) return; if (receivedMode) setLink(null); else { setHistoryInvoice(null); setHistoryDocument(null); } };
++  const closeHistory = () => { if (busy) return; if (receivedMode) closeInvoiceLink(); else { setHistoryInvoice(null); setHistoryDocument(null); } };
+   const openRevision = (invoice: FinanceInvoice, version: number) => {
+     const scope = historyScope.current;
+     if (historyInvoice?.id !== invoice.id) return;
+@@ -261,13 +271,28 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+   const invoiceCsv = () => downloadCsv('workspace-invoices.csv', invoiceCsvRows(visibleInvoices));
+   const expenseCsv = () => downloadCsv('workspace-expenses.csv', expenseCsvRows(expenses));
+ 
+-  if (editor?.kind === 'invoice' && editor.linkKey === linkKey && !issuedFeedback) return <Box data-ct-tokens="" sx={{ maxWidth: 1600, mx: 'auto' }}><InvoiceComposer key={linkKey} initial={editor.value} prefillShiftId={editor.prefillShiftId} previous={serviceInvoices[0]} customers={customers} items={items} onClose={() => setLink(null)} onSaved={refreshAfterSave} /></Box>;
++  if (editor?.kind === 'invoice' && editor.linkKey === linkKey && !issuedFeedback) return <Box data-ct-tokens="" sx={{ maxWidth: 1600, mx: 'auto' }}><InvoiceComposer key={linkKey} initial={editor.value} prefillShiftId={editor.prefillShiftId} previous={serviceInvoices[0]} customers={customers} items={items} onClose={closeInvoiceLink} closeLabel={linkedInvoiceExit?.label} onSaved={refreshAfterSave} /></Box>;
++
++  if (cancellationInvoiceUnavailable) return <Box data-ct-tokens="" sx={{ maxWidth: 1600, mx: 'auto' }}>
++    <PageHeader title="Cancellation invoice" />
++    <Box component="section" aria-label="Cancellation invoice link" sx={{ mt: 2, maxWidth: 680 }}>
++      <Alert severity="warning" sx={{ alignItems: 'flex-start', '& .MuiAlert-message': { minWidth: 0 } }}>
++        <Stack spacing={1} alignItems="flex-start">
++          <Typography component="h2" sx={{ fontSize: 16, fontWeight: 700 }}>Cancellation invoice isn’t available</Typography>
++          <Typography variant="body2">This invoice isn’t in your current received list. Check the case for the latest invoice link.</Typography>
++          <Button variant="outlined" sx={{ minHeight: 44 }} onClick={closeInvoiceLink}>{linkedInvoiceExit?.label}</Button>
++        </Stack>
++      </Alert>
++    </Box>
++  </Box>;
+ 
+   const headerPills = receivedMode
+     ? (!receivedBlocked && toReview ? <Pill tone="amber" label={`${toReview} to review`} title="Invoices waiting for you to approve or ask for changes" /> : null)
+     : <>{overdueCount ? <Pill tone="red" label={`${overdueCount} overdue`} title="Past their due date and not paid" /> : null}{needsChanges ? <Pill tone="amber" label={`${needsChanges} need changes`} title="The pharmacy asked for a corrected invoice" /> : null}</>;
+ 
+-  return <Box data-ct-tokens="" sx={{ maxWidth: 1600, mx: 'auto' }}>
++  return <>
++    {!issuedFeedback && linkedInvoiceExit?.navigation}
++    <Box data-ct-tokens="" sx={{ maxWidth: 1600, mx: 'auto' }}>
+     <PageHeader
+       title={worksheetSelected ? "GST worksheet" : "Invoices"}
+       subtitle={worksheetSelected ? "Estimate GST from your recorded sales and expenses." : receivedMode
+@@ -313,7 +338,7 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+                   }}>
+                   Try again
+                 </Button>}
+-              <Button variant="outlined" sx={{ minHeight: 44 }} onClick={() => setLink(null)}>Back to invoices</Button>
++              <Button variant="outlined" sx={{ minHeight: 44 }} onClick={closeInvoiceLink}>{linkedInvoiceExit?.label ?? 'Back to invoices'}</Button>
+             </Stack>
+           </Stack>
+         </Alert>
+@@ -513,5 +538,6 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
+       onConfirm={() => void run(async () => { await confirmation?.action(); setConfirmation(null); })} />
+ 
+     <Snackbar open={Boolean(toast)} autoHideDuration={3000} onClose={() => setToast('')} message={toast} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} />
+-  </Box>;
++    </Box>
++  </>;
+ }
+diff --git a/frontend_web/src/pages/finance/InvoiceComposer.tsx b/frontend_web/src/pages/finance/InvoiceComposer.tsx
+index 31a02df10c724cf840fc76ebad413f79d836acb6..fb15aa5102746bd5e66a60db2d5f8e915c6d3834 100644
+--- a/frontend_web/src/pages/finance/InvoiceComposer.tsx
++++ b/frontend_web/src/pages/finance/InvoiceComposer.tsx
+@@ -16,8 +16,8 @@ const muted = { color: 'var(--ct-text-secondary)', fontSize: 13.5 } as const;
+ const accordion = { border: '1px solid var(--ct-border-color)', bgcolor: 'var(--ct-surface-bg)', borderRadius: 'var(--ct-card-radius) !important', boxShadow: 'none' } as const;
+ const categoryName = (category: string) => category.replace(/([A-Z])/g, ' $1').trim();
+ 
+-export default function InvoiceComposer({ initial, prefillShiftId, previous, customers, items, onClose, onSaved }: {
+-  initial?: FinanceInvoice; prefillShiftId?: number; previous?: FinanceInvoice; customers: FinanceCustomer[]; items: FinanceItem[]; onClose: () => void; onSaved: () => Promise<void>;
++export default function InvoiceComposer({ initial, prefillShiftId, previous, customers, items, onClose, closeLabel = 'Back to invoices', onSaved }: {
++  initial?: FinanceInvoice; prefillShiftId?: number; previous?: FinanceInvoice; customers: FinanceCustomer[]; items: FinanceItem[]; onClose: () => void; closeLabel?: string; onSaved: () => Promise<void>;
+ }) {
+   const [value, setValue] = useState<FinanceDraft>(() => initial ? { ...initial.payload, version: initial.version, request_key: initial.request_key } : createFinanceDraft(crypto.randomUUID(), previous));
+   const original = useRef(JSON.stringify(value));
+@@ -152,7 +152,7 @@ export default function InvoiceComposer({ initial, prefillShiftId, previous, cus
+     <PageHeader
+       title={initial ? `Invoice ${initial.number}` : 'New invoice'}
+       subtitle={initial ? `Revision ${initial.version}. Saving keeps a copy of every revision.` : 'Nothing is saved until you press Save invoice.'}
+-      actions={<Button variant="outlined" startIcon={<ArrowLeft size={16} />} onClick={close} disabled={busy} sx={{ minHeight: 44 }}>Back to invoices</Button>}
++      actions={<Button variant="outlined" startIcon={<ArrowLeft size={16} />} onClick={close} disabled={busy} sx={{ minHeight: 44 }}>{closeLabel}</Button>}
+     >
+       <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
+         {initial ? <FinanceStatusPill invoice={initial} /> : <Pill label="Not saved yet" tone="neutral" />}
