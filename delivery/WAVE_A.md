@@ -168,3 +168,6 @@ One newly scoped route. Public J15 has scoped evidence for all 12 inventory entr
 
 ## Web shift posting review
 Two existing route scopes deepened, zero new keys. Compact time fields and temporary fee recovery improved without modifying rates, authorization or publish behavior.
+
+## Expo date-to-review workflow
+Three existing route scopes extended; no new entry. Small-screen scheduling and read-only preview confirmed. Nothing posted, booked or charged.

@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**153 of 546 routes have scoped checks.** Web posting times remain readable on small screens and a temporary fee-estimate error gives a stable keyboard retry without changing the shift.
+**153 of 546 routes have scoped checks.** Posting validation is visible above Next, compact dates fit, and the existing expanded preview shows the full date and time.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -74,3 +74,4 @@ Recovery and evidence, in replay order:
 55. [Restore manager attendance and local-time test fixtures](phase4-checkpoints/913594414cfa2fdb1eee9927d3126f26449c8cca/README.md) and [route evidence](phase4-checkpoints/913594414cfa2fdb1eee9927d3126f26449c8cca/route-evidence-delta.csv): 0 new scoped keys.
 56. [Recover the public publishing workspace without changing access](phase4-checkpoints/c4f5e613c4081c1a08e1ca5081a3359dc974f6a4/README.md) and [route evidence](phase4-checkpoints/c4f5e613c4081c1a08e1ca5081a3359dc974f6a4/route-evidence-delta.csv): 1 new scoped keys.
 57. [Web shift review: full compact times and fee retry focus](phase4-checkpoints/c93a676952caa3eff4a2a4157010c6eb200c6583/README.md) and [route evidence](phase4-checkpoints/c93a676952caa3eff4a2a4157010c6eb200c6583/route-evidence-delta.csv): 0 new scoped keys.
+58. [Expo posting dates stay readable from entry to preview](phase4-checkpoints/0c26006777cc8739f23d657441dcef8f1ab81f2b/README.md) and [route evidence](phase4-checkpoints/0c26006777cc8739f23d657441dcef8f1ab81f2b/route-evidence-delta.csv): 0 new scoped keys.

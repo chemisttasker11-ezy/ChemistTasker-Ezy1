@@ -1,0 +1,328 @@
+diff --git a/frontend_mobile/roles/shared/shifts/NativeShiftBoardPreview.tsx b/frontend_mobile/roles/shared/shifts/NativeShiftBoardPreview.tsx
+index 51dea0ab77aaf7e38b030a15268cb9a2686c1bd4..a74852c66e26c156f53f553615f314a11fafce74 100644
+--- a/frontend_mobile/roles/shared/shifts/NativeShiftBoardPreview.tsx
++++ b/frontend_mobile/roles/shared/shifts/NativeShiftBoardPreview.tsx
+@@ -18,7 +18,7 @@ export default function NativeShiftBoardPreview({ shift }: { shift: Shift }) {
+         <Text style={s.title} accessibilityRole="header">Candidate board preview</Text>
+         <Text style={s.subtitle}>How workers see this shift on the board, including hourly rates, dates, and money terms.</Text>
+       </View>
+-      <ShiftList processedShifts={[shift]} clearAllFilters={noop} hideCounterOffer hideSaveToggle disableSlotActions
++      <ShiftList processedShifts={[shift]} clearAllFilters={noop} hideCounterOffer hideSaveToggle disableSlotActions showReadOnlyDates
+         handleApplyAll={noop} handleApplySlot={noop} handleApplySlots={noop} handleRejectShift={noop}
+         handleRejectSlot={noop} handleRejectSlots={noop} toggleExpandedCard={id => setExpanded(previous => ({...previous,[id]:!previous[id]}))}
+         expandedCards={expandedCards} selectedSlotIds={{}} toggleSlotSelection={noop} clearSelection={noop}
+diff --git a/frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx b/frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx
+index 468faec26b2cb9d0c1546a50f5943a68e6eba6b0..4454a298bd674b97db6f467fb4fd0a5506d9f6ab 100644
+--- a/frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx
++++ b/frontend_mobile/roles/shared/shifts/PostShiftScreen.tsx
+@@ -2808,10 +2808,16 @@ export default function PostShiftScreen() {
+                 )}
+                 {renderStep(activeStep)}
+ 
+-                {error ? <HelperText type="error" accessibilityLiveRegion="polite" style={{ fontSize: 14, fontWeight: '600' }}>{error}</HelperText> : null}
++                {error && activeStep !== 'timetable' ? <HelperText type="error" accessibilityLiveRegion="polite" style={{ fontSize: 14, fontWeight: '600' }}>{error}</HelperText> : null}
+ 
+             </ScrollView>
+ 
++                {error && activeStep === 'timetable' ? (
++                    <HelperText type="error" accessibilityRole="alert" accessibilityLiveRegion="polite"
++                        style={{ paddingHorizontal: space.lg, fontSize: 14, fontWeight: '600' }}>
++                        {error}
++                    </HelperText>
++                ) : null}
+                 <View style={[styles.navRow, styles.stickyFooter]}>
+                     <Button
+                         mode="outlined"
+diff --git a/frontend_mobile/roles/shared/shifts/PostShiftTimetableStep.tsx b/frontend_mobile/roles/shared/shifts/PostShiftTimetableStep.tsx
+index 2ad8ec3fa5938a488fbdf0b75acb169006e0cd6f..2f0095a3e3d75ed7072ae3f15ee924f06ca147a4 100644
+--- a/frontend_mobile/roles/shared/shifts/PostShiftTimetableStep.tsx
++++ b/frontend_mobile/roles/shared/shifts/PostShiftTimetableStep.tsx
+@@ -1,5 +1,5 @@
+ import type { Dispatch, SetStateAction } from 'react';
+-import { TouchableOpacity, View } from 'react-native';
++import { Platform, TouchableOpacity, useWindowDimensions, View } from 'react-native';
+ import {
+   Button,
+   Checkbox,
+@@ -120,6 +120,9 @@ export default function PostShiftTimetableStep({
+   const previousDisabled = currentMonth <= minMonth;
+   const nextDisabled = currentMonth >= maxMonth;
+ 
++  const { width, fontScale } = useWindowDimensions();
++  const dateOnOwnLine = width <= 360 || fontScale >= 1.3;
++
+   return (
+     <>
+       <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',minHeight:touch.min,paddingVertical:space.xs}}>
+@@ -141,7 +144,7 @@ export default function PostShiftTimetableStep({
+         </Button>
+       </View>
+ 
+-      <View style={styles.slotRow}>
++      <View style={[styles.slotRow, dateOnOwnLine && { flexWrap: 'wrap' }]}>
+         <TextInput
+           mode="outlined"
+           label="Date"
+@@ -150,11 +153,12 @@ export default function PostShiftTimetableStep({
+               ? `${selectedDates.length} dates selected`
+               : formatAuDate(slotDate)
+           }
+-          style={styles.slotInput}
++          style={[styles.slotInput, dateOnOwnLine && { flexBasis: '100%' }]}
+           placeholder="Select date(s)"
+           right={
+             <TextInput.Icon
+               icon="calendar"
++              accessibilityLabel="Open shift date picker"
+               onPress={() => setSlotDatePickerOpen(true)}
+             />
+           }
+@@ -247,7 +251,10 @@ export default function PostShiftTimetableStep({
+               <TouchableOpacity
+                 key={`${cell.iso}-${index}`}
+                 disabled={disabled}
+-                accessibilityState={{ disabled, selected: isSelected }}
++                accessibilityRole={Platform.OS === 'web' ? 'button' : 'checkbox'}
++                {...(Platform.OS === 'web' ? { 'aria-pressed': isSelected } : {})}
++                accessibilityLabel={formatLongSlotDate(cell.iso) + (hasSlot ? ', already added' : '')}
++                accessibilityState={Platform.OS === 'web' ? { disabled } : { disabled, checked: isSelected }}
+                 style={[
+                   styles.calendarCell,
+                   disabled && { opacity: 0.35 },
+diff --git a/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.model.ts b/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.model.ts
+index 511243f4d9284b95d5a0a1f3bb6a95c2214990b7..1ba4f04af141c6c8d321f79c387cc9aa696546fd 100644
+--- a/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.model.ts
++++ b/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.model.ts
+@@ -75,5 +75,7 @@ export type ShiftListProps = {
+     slotFilterMode?: SlotFilterMode;
+     applyLabel?: string;
+     disableSlotActions?: boolean;
++    /** Preview-only: expose even a single date in the expanded non-actionable details. */
++    showReadOnlyDates?: boolean;
+     disableActionGuards?: boolean;
+ };
+diff --git a/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.tsx b/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.tsx
+index 848d947a59c5d48bb777d371c02e21b512c28796..c059da650e490906f381efd139cd4b77b94f8d6e 100644
+--- a/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.tsx
++++ b/frontend_mobile/roles/shared/shifts/ShiftsBoard/components/ShiftList.tsx
+@@ -79,6 +79,7 @@ const ShiftList: React.FC<ShiftListProps> = ({
+     slotFilterMode,
+     applyLabel,
+     disableSlotActions,
++    showReadOnlyDates,
+     disableActionGuards,
+ }) => {
+     if (loading) {
+@@ -187,7 +188,7 @@ const ShiftList: React.FC<ShiftListProps> = ({
+                 const partialReject = !shift.singleUserOnly && allowPartial;
+                 const slotRejectAllowed = !disableSlotActions && !shift.singleUserOnly && Boolean(onRejectSlot) && rejectAllowed;
+                 // The date list with checkboxes and per-date actions, when there is something to pick or a per-date state.
+-                const showSlotPicker = slots.length > 0 && (isMulti || slotRejectAllowed || isOffersMode || hasSlotActions || isRejectedShift);
++                const showSlotPicker = slots.length > 0 && (showReadOnlyDates || isMulti || slotRejectAllowed || isOffersMode || hasSlotActions || isRejectedShift);
+                 const applyDisabled =
+                     applyBlocked || shiftActionsDisabled
+                     || (!shift.singleUserOnly && hasRejectedSlots)
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/README.md b/frontend_mobile/scripts/fixtures/post-shift-route/README.md
+index 9bb09f47e73006b31fe6e6971fde87b309a18bc5..20cb6ee3ae4cd286b4abd4ad4d81609d4afd51c1 100644
+--- a/frontend_mobile/scripts/fixtures/post-shift-route/README.md
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/README.md
+@@ -1,4 +1,4 @@
+-# Expo post-shift private draft route checks
++# Expo post-shift route checks
+ 
+ Run the app’s standard frontend dependency installs, including `frontend_web/e2e`, and build Shared Core as for normal mobile development. Install Playwright Chromium for the e2e workspace or set `CT_CHROMIUM_PATH` to an existing Chromium binary. From the repository root:
+ 
+@@ -8,6 +8,6 @@ node frontend_mobile/scripts/fixtures/post-shift-route/check.mjs
+ 
+ The runner starts and stops a local Vite renderer on loopback (override the port with `CT_POST_SHIFT_FIXTURE_PORT`). Set `CT_POST_SHIFT_EVIDENCE` to a local output directory for screenshots. A worktree that intentionally shares installed modules can set `CT_POST_SHIFT_FIXTURE_WORKSPACE` to the private directory holding those modules so Vite can serve them. This is an opt-in companion check, not automatically collected by CI.
+ 
+-The renderer mounts the exact Expo file-route exports for owner, organization and delegated admin. It uses the real posting wizard, scope rules, React Native Paper theme and Inter/Outfit faces, private draft component, and Shared Core request adapter. It supplies local contexts and substitutes native-only device, navigation and storage seams. The `.invalid` transport never connects to a server; the browser blocks non-loopback requests. The only accepted fixture write is an explicit private draft save.
++The renderer mounts the exact Expo file-route exports for owner, organization and delegated admin. It uses the real posting wizard, scope rules, React Native Paper theme and Inter/Outfit faces, private draft component, and Shared Core request adapter. It supplies local contexts and substitutes native-only device, navigation and storage seams. The `.invalid` transport never connects to a server; the browser blocks non-loopback requests. Draft mode accepts only an explicit private draft save. Review mode accepts only exact rate and fee estimate requests for the synthetic date and pharmacy (read-only previews using POST); any publishing, draft save or purchase request fails the fixture.
+ 
+-The scope is workspace readiness/access, a private save under each allowed pharmacy scope, and exact retry of an unconfirmed draft without quietly saving or discarding later edits. This does not accept the native shell, installed Android/iOS, complete role sign-in, review, purchase, live posting, notification delivery, or the full connected posting journey.
++Use `--draft` for the workspace readiness, scoped private save and exact unconfirmed draft retry checks; use `--review` for keyboard selection and recovery at a missing/invalid date, exact preview requests, the existing expanded read-only board date and Back preserving the slot. The normal invocation runs both. The fixture renders the actual board preview; it does not accept or exercise the worker board outside that preview, native date pickers, installed Android/iOS, complete role sign-in, purchase, live posting, notifications, or the full connected posting journey.
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/check.mjs b/frontend_mobile/scripts/fixtures/post-shift-route/check.mjs
+index 9957a1f606e8e6ed0b032155d457b0c971a84eeb..99c1cc3d156eb3ae1601a44ec23b1d0c7a8db067 100644
+--- a/frontend_mobile/scripts/fixtures/post-shift-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/check.mjs
+@@ -6,6 +6,8 @@ import { resolve } from 'node:path';
+ import { fileURLToPath } from 'node:url';
+ import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
+ 
++const modes = process.argv.slice(2);
++assert.ok(modes.length <= 1 && modes.every(m => ['--draft', '--review'].includes(m)), 'Use no option, --draft or --review');
+ const port = process.env.CT_POST_SHIFT_FIXTURE_PORT ?? '4429';
+ const base = 'http://127.0.0.1:' + port;
+ const evidence = process.env.CT_POST_SHIFT_EVIDENCE ? resolve(process.env.CT_POST_SHIFT_EVIDENCE) : undefined;
+@@ -32,6 +34,7 @@ try {
+       remote.push(route.request().url());
+       return route.abort();
+     });
++    if (scenario === 'review') await page.clock.setFixedTime(new Date('2027-01-15T00:20:00Z'));
+     await page.goto(`${base}/${route}?scale=${width===320?1.4:1}&scenario=${scenario}`, {timeout:60000,waitUntil:'domcontentloaded'});
+     page.setDefaultTimeout(25000);
+     return {page, async finish() {
+@@ -51,6 +54,7 @@ try {
+     await page.screenshot({path:resolve(evidence,name+'.png'),animations:'disabled'});
+   };
+ 
++  if (!modes.includes('--review')) {
+   for (const [who,site,width] of [['owner',7,390],['owner',7,320],['organization',8,390],['admin',9,390]]) {
+     const {page,finish} = await pageFor(who+'/post-shift',width,'normal');
+     await page.getByText('Pharmacy: Synthetic pharmacy '+site,{exact:true}).waitFor();
+@@ -126,6 +130,71 @@ try {
+     await finish();
+     console.log('PASS /owner/post-shift holds newer inputs, replays exact unconfirmed draft, then saves newer revision separately');
+   }
++  }
++  if (!modes.includes('--draft')) {
++    for (const [who, site, width] of [['owner', 7, 320], ['organization', 8, 390], ['admin', 9, 320]]) {
++      const {page,finish} = await pageFor(who+'/post-shift', width, 'review');
++      const next = page.getByRole('button', { name: 'Next', exact: true });
++      const back = page.getByRole('button', { name: 'Back', exact: true });
++      await page.getByText('Pharmacy: Synthetic pharmacy '+site,{exact:true}).waitFor();
++      await input(page).fill('Synthetic test shift '+who);
++      for (let i=0; i<3; i++) await next.click();
++      await page.getByText('Your dates',{exact:true}).waitFor();
++      await next.click();
++      await page.getByText('Add at least one date before you continue.',{exact:true}).waitFor();
++      assert.deepEqual(await getWrites(page), [], 'no rate estimate before an actual date is added');
++      const visibleAlert = async text => {
++        const alert = page.getByRole('alert').filter({hasText:text});
++        await alert.waitFor();
++        assert.ok(await alert.evaluate(node => {
++          const r = node.getBoundingClientRect();
++          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
++          return r.top >= 0 && r.bottom <= innerHeight && node.contains(hit);
++        }), 'date validation is visible without scrolling behind the sticky actions');
++      };
++      await visibleAlert('Add at least one date before you continue.');
++      const dateField = page.getByPlaceholder('Select date(s)', { exact:true });
++      const dateBounds = await dateField.boundingBox();
++      if (width === 320) {
++        const startBounds = await page.getByPlaceholder('09:00',{exact:true}).boundingBox();
++        assert.ok(dateBounds.width > width * .48 && dateBounds.y < startBounds.y, 'compact date has its own full row');
++      }
++      await frame(page, who+'-'+width+'-review-no-date');
++      const day = page.getByRole('button',{name:'Mon, 18th of January 2027', exact:true});
++      assert.equal(await day.getAttribute('aria-pressed'), 'false');
++      await day.press('Space');
++      assert.equal(await day.getAttribute('aria-pressed'), 'true');
++      await page.getByPlaceholder('09:00',{exact:true}).last().fill('09:15');
++      await page.getByPlaceholder('17:00',{exact:true}).last().fill('09:15');
++      await page.getByRole('button',{name:'Add all',exact:true}).click();
++      await visibleAlert('The start and finish times cannot be the same.');
++      assert.deepEqual(await getWrites(page), [], 'invalid times never trigger a synthetic estimate');
++      await page.getByPlaceholder('17:00',{exact:true}).last().fill('17:45');
++      await page.getByRole('button',{name:'Add all',exact:true}).click();
++      const slot = page.getByText(/18th of January 2027.*09:15 to 17:45/);
++      await slot.waitFor();
++      assert.equal(await slot.count(), 1);
++      await frame(page, who+'-'+width+'-review-dates');
++      await next.click(); // rates
++      await next.click(); // review (without posting)
++      await page.getByRole('heading',{name:'Candidate board preview',exact:true}).waitFor();
++      await page.getByText('Synthetic estimate for one selected day',{exact:true}).waitFor();
++      await page.getByRole('button',{name:'Post Shift',exact:true}).waitFor();
++      await frame(page, who+'-'+width+'-review');
++      await page.getByLabel('Shift details',{exact:true}).click();
++      await page.getByText('Monday, 18 January',{exact:true}).waitFor();
++      await page.getByText(/^09:15 - 17:45/).scrollIntoViewIfNeeded();
++      await frame(page, who+'-'+width+'-review-expanded');
++      assert.deepEqual((await getWrites(page)).map(call => call.path), [
++        '/api/v1/shifts/calculate-rates/', '/api/v1/billing/posting-fee-preview/'+site+'/'
++      ], 'only synthetic calculation and fee estimate, never publication, save or charge');
++      await back.click(); await back.click();
++      await slot.waitFor();
++      assert.equal(await slot.count(), 1, 'back preserves the exact selected slot');
++      await finish();
++      console.log('PASS /'+who+'/post-shift '+width+'px slot validation, exact preview, Back preserves date, no publication');
++    }
++  }
+ } finally {
+   await browser?.close();
+   server.kill();
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/inactive.mjs b/frontend_mobile/scripts/fixtures/post-shift-route/inactive.mjs
+deleted file mode 100644
+index 4a3e44d518f39293ee3348f9cf8ee7b90376f402..0000000000000000000000000000000000000000
+--- a/frontend_mobile/scripts/fixtures/post-shift-route/inactive.mjs
++++ /dev/null
+@@ -1 +0,0 @@
+-export default function InactivePreview() { return null; }
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/server.mjs b/frontend_mobile/scripts/fixtures/post-shift-route/server.mjs
+index 628b6f669b1df212f03208edd46816c0fbb39743..ca904f0a571da22360ea02be07e7c823b8572656 100644
+--- a/frontend_mobile/scripts/fixtures/post-shift-route/server.mjs
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/server.mjs
+@@ -20,7 +20,6 @@ const server=await createServer({
+       {find:/.*useUnsavedChangesGuard$/,replacement:platform},
+       {find:/.*\/components\/SkillIcon$/,replacement:platform},
+       {find:/^\.\/BrandLoader$/,replacement:platform},
+-      {find:/^\.\/NativeShiftBoardPreview$/,replacement:resolve(here,'inactive.mjs')},
+       {find:'@react-native-async-storage/async-storage',replacement:platform},
+       {find:'expo-router',replacement:platform},
+       {find:'expo-haptics',replacement:platform},
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/session.mjs b/frontend_mobile/scripts/fixtures/post-shift-route/session.mjs
+index fa274b840edc0f3d53343a6e55172dd43c01333c..4c632fdf08bc16b701fc9ca2b48834caaa8df6f6 100644
+--- a/frontend_mobile/scripts/fixtures/post-shift-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/session.mjs
+@@ -42,7 +42,16 @@ const transport = async (input, options = {}) => {
+         return response(200, []);
+     if (method === 'GET' && url.pathname === '/api/v1/shift-posting-purchases/capability/')
+         return response(200, { enabled: false });
+-    if (method === 'POST' && url.pathname === '/api/v1/shift-posting-drafts/') {
++    if (scenario === 'review' && method === 'POST' && url.pathname === '/api/v1/shifts/calculate-rates/'
++          && body.pharmacyId === id && body.role === 'PHARMACIST' && body.employmentType === 'LOCUM'
++          && Array.isArray(body.slots) && body.slots.length === 1
++          && body.slots[0].date === '2027-01-18' && body.slots[0].startTime === '09:15' && body.slots[0].endTime === '17:45')
++        return response(200, [{ date: '2027-01-18', rate: 78 }]);
++    if (scenario === 'review' && method === 'POST' && url.pathname === '/api/v1/billing/posting-fee-preview/' + id + '/'
++          && body.employment_type === 'LOCUM' && JSON.stringify(body.dates) === '["2027-01-18"]')
++        return response(200, { currency: 'AUD', price_basis: 'per_worker_days', amount_cents: 4800,
++            selected_day_count: 1, trial_days_remaining: 0, trial_covered_days: 0, lines: ['Synthetic estimate for one selected day'] });
++    if (scenario !== 'review' && method === 'POST' && url.pathname === '/api/v1/shift-posting-drafts/') {
+         writes++;
+         if (scenario === 'lost' && writes === 1) {
+             await new Promise(resolve => { fixture.releaseLostResponse = resolve; });
+diff --git a/frontend_mobile/scripts/m5-post-shift-components.test.cjs b/frontend_mobile/scripts/m5-post-shift-components.test.cjs
+index e1323688f840cf902977438b9fceb9ad3dce7883..a85b770159279342abca9dd14e8feff93a910b7f 100644
+--- a/frontend_mobile/scripts/m5-post-shift-components.test.cjs
++++ b/frontend_mobile/scripts/m5-post-shift-components.test.cjs
+@@ -141,7 +141,8 @@ for (const client of ['web', 'native']) {
+ const paper = { Button: 'Button', Checkbox: 'Checkbox', Chip: 'Chip', Surface: 'Surface',
+   Text: 'Text', TextInput: { Icon: 'Icon' }, Switch: 'Switch', Menu: 'Menu', Snackbar: 'Snackbar' };
+ const native = { TouchableOpacity: 'TouchableOpacity', View: 'View', ScrollView: 'ScrollView',
+-  KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: {}, Alert: {},
++  KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: { OS: 'ios' }, Alert: {},
++  useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1, scale: 2 }),
+   StyleSheet: { create: styles => styles } };
+ const purchaseApi = load('shared-core/src/domains/billing/postingPurchases.ts', {
+   '../../transport/application': { fetchApi() { throw Error('No network in posting wizard fixture'); } },
+@@ -201,20 +202,23 @@ const common = { '../talent-board/pendingPitch': { mobilePendingIntentStore: ()
+   './PostShiftScreen.helpers': { ...displayHelpers, formatAuDate: x => x, formatLongSlotDate: x => x } };
+ 
+ test('R window_range: timetable disables boundary arrows and out-of-window cells', () => {
+-  const screen = load('frontend_mobile/roles/shared/shifts/PostShiftTimetableStep.tsx', common).default;
++  const screen = load('frontend_mobile/roles/shared/shifts/PostShiftTimetableStep.tsx', {
++    ...common, './PostShiftScreen.helpers': displayHelpers,
++  }).default;
+   const props = { postingWindow: { minIso: '2026-11-07', maxIso: '2027-03-31' },
+     calendarMonthAnchor: new Date(2026, 10, 1), monthCalendarCells: [
+       { iso: '2026-11-06', day: 6, inMonth: true },
+       { iso: '2026-11-07', day: 7, inMonth: true } ],
+-    selectedDates: [], selectedDateSet: new Set(), slotDateSet: new Set(),
++    selectedDates: ['2026-11-07'], selectedDateSet: new Set(['2026-11-07']), slotDateSet: new Set(),
+     selectedDateTimes: {}, slotRecurringDays: [], closedSelectedDates: [], slots: [],
+     getDefaultTimesForDate: () => ({ startTime: '09:00', endTime: '17:00', closed: false }) };
+   let all = nodes(screen(props));
+   assert.equal(all.find(n => n.props.accessibilityLabel === 'Previous month').props.disabled, true);
+   assert.equal(all.find(n => n.props.accessibilityLabel === 'Next month').props.disabled, false);
+-  const cells = all.filter(n => n.type === 'TouchableOpacity' && !n.props.accessibilityLabel);
+-  assert.equal(cells[0].props.disabled, true);
+-  assert.equal(cells[1].props.disabled, false);
++  const cells = all.filter(n => n.type === 'TouchableOpacity' && n.props.accessibilityRole === 'checkbox');
++  assert.deepEqual(cells.map(n => n.props.accessibilityLabel), ['Fri, 6th of November 2026', 'Sat, 7th of November 2026']);
++  assert.deepEqual(cells.map(n => n.props.disabled), [true, false]);
++  assert.deepEqual(cells.map(n => n.props.accessibilityState.checked), [false, true]);
+   props.calendarMonthAnchor = new Date(2027, 2, 1);
+   all = nodes(screen(props));
+   assert.equal(all.find(n => n.props.accessibilityLabel === 'Next month').props.disabled, true);
