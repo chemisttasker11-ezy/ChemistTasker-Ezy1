@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**162 of 546 routes have scoped checks.** Confirmed attendance decisions return to the current pharmacy queue without waiting on an unnecessary detail refresh; uncertain outcomes never pretend success.
+**162 of 546 routes have scoped checks.** The existing master plan now includes all four post-Phase 4 milestones without expanding the current feature scope.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -101,3 +101,4 @@ Recovery and evidence, in replay order:
 82. [Give Public Next a branded route and root failure recovery](phase4-checkpoints/7c420c1cbd17295c04924b2e57dd81ad64108ed7/README.md) and [route evidence](phase4-checkpoints/7c420c1cbd17295c04924b2e57dd81ad64108ed7/route-evidence-delta.csv): 0 new scoped keys.
 83. [Verify the Explorer sign-in, mobile check and Web workspace journey](phase4-checkpoints/5f925f27d62f827a0deb04d20dc6eb329baa910c/README.md) and [route evidence](phase4-checkpoints/5f925f27d62f827a0deb04d20dc6eb329baa910c/route-evidence-delta.csv): 1 new scoped keys.
 84. [Return confirmed Expo attendance decisions to the fresh scoped review queue](phase4-checkpoints/2b0ef28d2b46372a2ac318ea123fa6d23c42f5a0/README.md) and [route evidence](phase4-checkpoints/2b0ef28d2b46372a2ac318ea123fa6d23c42f5a0/route-evidence-delta.csv): 0 new scoped keys.
+85. [Record the mandatory post-Phase 4 milestones in the master plan](phase4-checkpoints/1e00df5c8298ac41bf27bfe96f40a398e39fa319/README.md) and [route evidence](phase4-checkpoints/1e00df5c8298ac41bf27bfe96f40a398e39fa319/route-evidence-delta.csv): 0 new scoped keys.

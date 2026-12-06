@@ -1,0 +1,23 @@
+diff --git a/docs/frontend/PHASE4_DEPLOYMENT_RECOVERY.md b/docs/frontend/PHASE4_DEPLOYMENT_RECOVERY.md
+index 435edc0a670702ee57f44f3baaa36e5d7a9f4c40..e671606abf6296e1408945d36019e1723711233e 100644
+--- a/docs/frontend/PHASE4_DEPLOYMENT_RECOVERY.md
++++ b/docs/frontend/PHASE4_DEPLOYMENT_RECOVERY.md
+@@ -32,3 +32,18 @@ Use the existing Brand, [Genjutsu and frontend rules](IMPECCABLE_UI_UX_RULES.md)
+ 5. Use real connected journeys for organisation administrators, owners, managers, locums, employees, interns, assistants and Explorers, across multiple pharmacies, permission levels and signed-out states. Exercise kiosk and Expo on their actual acceptance targets.
+ 
+ Keep implementation, design feedback and independent acceptance distinct. The standing Phase 4 ownership and no-handoff instruction remain in place. No merge, deployment, production change or outside communication is granted by this plan.
++
++## Mandatory post-Phase 4 milestones
++
++The following milestones follow the in-scope Phase 4 implementation and polishing work. They do not add feature scope to the current pass or remove its focused regression checks and independent visual review. Final Senior Package Testing, installed-device acceptance and controlled staging acceptance are mandatory before launch. Reporting or recording a milestone does not authorise a merge, deployment or launch.
++
++1. **Optional tailored dashboard during onboarding.** Make it opt-in, role-appropriate and easy to skip. Keep the existing onboarding and role/permission rules.
++2. **Contextual first-time user navigator across pages and journeys.** Guide the next useful action where someone needs it. Make it dismissible, accessible and relevant to the current role and screen.
++3. **Final comprehensive Senior Package Testing and installed-device acceptance.** Freeze one exact integrated candidate. Verify the full connected persona, platform and state matrix, backend/shared-core regressions, independent visual quality, and physical Android, iPhone and installed Windows kiosk behavior. A browser, simulator or scoped route check is not final acceptance.
++4. **Controlled staging acceptance and launch readiness.** After approval for the rollout, verify the exact deployed release, database and attachment recovery, rollback, external smoke, affected production-like journeys and Watcher. Obtain explicit launch approval separately.
++
++### Current execution and coordination
++
++Keep the five established lanes (Web, Expo, Public, Windows Kiosk and independent Design/Visual QA). Assign larger coherent families where ownership is disjoint; test the representative routes and platform/permission variants, then close linked user journeys from entry to verified outcome. Use Genjutsu with the golden rules to preserve imagery, colour, depth, accessibility and each screen's purpose. Avoid new architecture and defer only refinements that do not affect product quality.
++
++Use a single Phase 4 integration owner. Reconcile Claude and Codex changes against the agreed exact candidate at batch boundaries: record role and file scope, candidate or PR SHA, meaningful proof, and overlaps before taking changes. Preserve their verified work; do not reimplement it or let parallel lanes overwrite a shared contract. Keep one concise tracker/receipt per meaningful batch and a replayable GitHub checkpoint. Focused batches continue while hosted CI runs; do not cancel a useful in-flight run just to post the next checkpoint or weaken acceptance criteria.

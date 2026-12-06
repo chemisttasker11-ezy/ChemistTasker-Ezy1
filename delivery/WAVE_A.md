@@ -249,3 +249,6 @@ Actual Next sign-in, mobile verification and persona handoff reach the linked Vi
 
 ## Expo J07 confirmed verdict return
 Verify the measured decision, same-pharmacy fresh queue and next exact review as a connected synthetic journey. Existing route keys only.
+
+## Mandatory post-Phase 4 milestones
+The existing master plan now records optional onboarding dashboard, contextual first-time navigator, final Senior Package and real device acceptance, and controlled staging acceptance and launch readiness.
