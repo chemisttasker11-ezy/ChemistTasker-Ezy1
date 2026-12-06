@@ -51,3 +51,6 @@ Both approved app main and prior Phase 4 source are preserved in the isolated ca
 
 ## Expo worker attendance correction selector
 Timesheets first, readable enlarged names and one accurate retry. Worker selection and review rules are unchanged. One new scoped Expo entry, not installed or full journey acceptance.
+
+## Kiosk visibility and shared design regressions
+When this kiosk cannot confirm attendance, staff see guidance beside Confirm even at enlarged text. The independent Design lane also proved the two-action shared recovery pattern under light/dark enlarged text. No new route count.

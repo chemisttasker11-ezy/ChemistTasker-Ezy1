@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**119 of 546 routes have scoped checks.** The Expo attendance correction picker now puts the timesheet choices first, gives transient failures a retry instead of a false empty screen, and keeps long names readable at larger text.
+**119 of 546 routes have scoped checks.** Kiosk uncertainty feedback now sits by the action rather than off-screen. Light and dark shared attendance controls also have visual and keyboard evidence at 200% enlarged text. These deepen existing checks without adding route keys.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -35,3 +35,4 @@ Recovery and evidence, in replay order:
 16. [Wave A Expo larger-text booking cards](phase4-checkpoints/875bd28dac6096594e6365e82e017ab720979bb6/README.md) and [route evidence](phase4-checkpoints/875bd28dac6096594e6365e82e017ab720979bb6/route-evidence-delta.csv): 0 new scoped keys.
 17. [Phase 4 sync with approved mobile dependency patch](phase4-checkpoints/265a260fc2fbecb1ac37907c0562ebf71d935280/README.md) and [route evidence](phase4-checkpoints/265a260fc2fbecb1ac37907c0562ebf71d935280/route-evidence-delta.csv): 0 new scoped keys.
 18. [Wave A Expo worker attendance correction polish](phase4-checkpoints/f21f2f5db1476b20f513d10c824375ca7006121f/README.md) and [route evidence](phase4-checkpoints/f21f2f5db1476b20f513d10c824375ca7006121f/route-evidence-delta.csv): 1 new scoped keys.
+19. [Wave A kiosk feedback and shared attendance design QA](phase4-checkpoints/8f5989f99dadec87dcfb968060a16519a08d436d/README.md) and [route evidence](phase4-checkpoints/8f5989f99dadec87dcfb968060a16519a08d436d/route-evidence-delta.csv): 0 new scoped keys.

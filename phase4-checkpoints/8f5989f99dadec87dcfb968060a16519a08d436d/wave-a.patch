@@ -1,0 +1,337 @@
+diff --git a/frontend_web/e2e/component-content-state.mjs b/frontend_web/e2e/component-content-state.mjs
+index 97ea18973c704d226d7c0dcefbaa199a95e18b0f..d7874d5e1b7220bf32f0f0321930b855c8ebd7e1 100644
+--- a/frontend_web/e2e/component-content-state.mjs
++++ b/frontend_web/e2e/component-content-state.mjs
+@@ -111,13 +111,13 @@ async function checkContrast(state) {
+   }
+ }
+ 
+-async function verifyActions(page, state, error, long = false, name) {
++async function verifyActions(page, state, error, long = false, name, { secondaryName, verifySecondaryFocus = false } = {}) {
+   const status = state.getByRole(error ? "alert" : "status");
+   assert.equal(await status.count(), 1);
+   assert.equal(await status.getByRole("button").count(), 0, "Live copy should not announce the controls");
+   await assertGeometry(state);
+   const primary = state.getByRole("button", { name: long ? /^Clear the currently/ : error ? "Try again" : "Clear filters" });
+-  const secondary = state.getByRole("button", { name: long ? /^Open the timesheets/ : "Open timesheet history" });
++  const secondary = state.getByRole("button", { name: secondaryName ?? (long ? /^Open the timesheets/ : "Open timesheet history") });
+   assert.equal(await primary.count(), 1);
+   assert.equal(await secondary.count(), 1);
+   await page.keyboard.press("Tab");
+@@ -132,6 +132,12 @@ async function verifyActions(page, state, error, long = false, name) {
+   assert.equal(await page.locator("output").getAttribute("data-activations"), "PRIMARY");
+   await page.keyboard.press("Tab");
+   assert.equal(await secondary.evaluate(button => button === document.activeElement), true);
++  if (verifySecondaryFocus) {
++    assert.deepEqual(await secondary.evaluate(button => {
++      const css = getComputedStyle(button);
++      return [css.outlineStyle, css.outlineWidth, css.transitionDuration];
++    }), ["solid", "2px", "0s"]);
++  }
+   await page.keyboard.press("Space");
+   assert.equal(await page.locator("output").getAttribute("data-activations"), "PRIMARY,SECONDARY");
+   await state.evaluate(() => document.activeElement?.blur());
+@@ -180,6 +186,18 @@ try {
+     }
+   }
+   if (!baseline) {
++    for (const theme of ["light", "dark"]) {
++      await withCase("inline-attendance-320-large-" + theme, { width: 320, height: 800 },
++        { treatment: "inline", state: "error", attendance: "", large: "", theme },
++        async (page, state, name) => {
++          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
++          await verifyActions(page, state, true, false, name, { secondaryName: "Open rostered timesheets", verifySecondaryFocus: true });
++          const stacked = await state.getByRole("button").evaluateAll(([retry, timesheets]) => {
++            return timesheets.getBoundingClientRect().top >= retry.getBoundingClientRect().bottom;
++          });
++          assert.equal(stacked, true, "Separate recovery actions must remain fully visible when enlarged");
++        });
++    }
+     await withCase("inline-touch-empty", { width: 390, height: 760 }, { treatment: "inline" },
+       async (page, state) => {
+         await assertGeometry(state);
+diff --git a/frontend_web/e2e/fixtures/content-state/main.tsx b/frontend_web/e2e/fixtures/content-state/main.tsx
+index 4a538bd3b37d4f86104cdd459e05f36a698b6e12..733398c4e101134924d6ddac7ad3799bd7ecae2a 100644
+--- a/frontend_web/e2e/fixtures/content-state/main.tsx
++++ b/frontend_web/e2e/fixtures/content-state/main.tsx
+@@ -13,6 +13,7 @@ const kind = options.get("state") === "error" ? "error" : options.get("state") =
+ const inline = options.get("treatment") === "inline";
+ const withheld = options.has("withheld");
+ const noCopy = options.has("noCopy");
++const attendance = options.has("attendance");
+ if (options.has("large")) document.documentElement.style.setProperty("font-size", "200%");
+ document.documentElement.dataset.ctTheme = dark ? "dark" : "light";
+ 
+@@ -20,17 +21,25 @@ function Fixture() {
+   const [actions, setActions] = useState<string[]>([]);
+   const long = options.has("long");
+   const isError = kind === "error";
+-  const title = kind === "loading" ? "Loading timesheets" : isError ? "Couldn’t load these timesheets" : "No timesheets match";
+-  const description = long
++  const title = attendance ? "Couldn’t load attendance to approve"
++    : kind === "loading" ? "Loading timesheets" : isError ? "Couldn’t load these timesheets" : "No timesheets match";
++  const description = attendance
++    ? "Your selected pharmacy hasn’t changed. Try checking attendance again, or open rostered timesheets for a rostered shift."
++    : long
+     ? "Your selected pharmacy and dates have not changed. This is an unusually long contextual note for narrow layouts. WorkspaceReferenceWithoutAnyBreaks012345678901234567890123456789."
+     : isError ? "Your pharmacy and dates are still selected. Try again to check this period." : "Try another name or approval status.";
+-  const actionLabel = long ? "Clear the currently selected shift status and staff filters" : isError ? "Try again" : "Clear filters";
++  const actionLabel = attendance ? "Try again" : long ? "Clear the currently selected shift status and staff filters" : isError ? "Try again" : "Clear filters";
++  const secondaryLabel = attendance ? "Open rostered timesheets"
++    : long ? "Open the timesheets from the previous approved period" : "Open timesheet history";
+ 
+   return (
+     <ThemeProvider theme={createSleekTheme(dark ? "dark" : "light")}>
+       <CssBaseline />
+       <Box component="main" data-ct-tokens="" sx={{ maxWidth: options.has("panel") ? 318 : 1024, mx: "auto", px: 2, pt: 3, pb: 4 }}>
+-        <Typography component="h1" variant="h4" gutterBottom>Timesheets</Typography>
++        <Typography component="h1" variant="h4" gutterBottom
++          sx={attendance ? { fontSize: "1.75rem", overflowWrap: "anywhere" } : undefined}>
++          {attendance ? "Attendance approvals" : "Timesheets"}
++        </Typography>
+         <Typography component="p" sx={{ mt: 0, mb: 2, color: "var(--ct-text-secondary)" }}>Current period · Demo pharmacy</Typography>
+         <form onSubmit={(event) => { event.preventDefault(); setActions(history => [...history, "FORM"]); }}>
+           <DashboardContentState
+@@ -40,7 +49,7 @@ function Fixture() {
+             actionLabel={actionLabel}
+             onAction={withheld ? undefined : () => setActions(history => [...history, "PRIMARY"])}
+             secondaryAction={withheld || noCopy ? undefined : {
+-              label: long ? "Open the timesheets from the previous approved period" : "Open timesheet history",
++              label: secondaryLabel,
+               onAction: () => setActions(history => [...history, "SECONDARY"]),
+             }}
+             presentation={inline ? "inline" : undefined}
+diff --git a/frontend_web/e2e/frontend-kiosk-capture-feedback.spec.mjs b/frontend_web/e2e/frontend-kiosk-capture-feedback.spec.mjs
+index 2785824c5ec1e83e34127a2b46437a072aed1f26..3e9e39d8cb5a1edf9a509a009ad824d52c36c331 100644
+--- a/frontend_web/e2e/frontend-kiosk-capture-feedback.spec.mjs
++++ b/frontend_web/e2e/frontend-kiosk-capture-feedback.spec.mjs
+@@ -141,3 +141,55 @@ for (const [width, height, zoom] of [[1280, 800, '100%'], [640, 640, '150%']]) {
+     expect(blocked).toEqual([]);
+   });
+ }
++
++for (const [width, height, rootText] of [[1280, 800, '100%'], [640, 640, '150%']]) {
++  test(`an unconfirmed PIN clock shows a visible response beside Confirm at ${width}px`, async ({ page }, testInfo) => {
++    await page.setViewportSize({ width, height });
++    await page.emulateMedia({ reducedMotion: 'reduce' });
++    const { blocked, browserWrites } = await syntheticKioskReceipt(page, new URL(testInfo.project.use.baseURL).origin, [
++      { error: 'Synthetic internal delivery interruption' },
++    ]);
++    await page.goto(entry);
++    await page.addStyleTag({ content: `html { font-size: ${rootText} }` });
++    const form = page.getByRole('region', { name: 'Staff PIN', exact: true });
++    const confirm = form.getByRole('button', { name: 'Confirm Clock In', exact: true });
++    await expect(form.getByRole('heading', { name: 'Use your staff PIN' })).toBeVisible();
++    await expect(confirm).toBeDisabled();
++    await confirm.scrollIntoViewIfNeeded();
++    await page.screenshot({ path: testInfo.outputPath(`counter-ready-${width}.png`), animations: 'disabled' });
++    await form.getByLabel('Staff email or ID').fill('synthetic.staff@example.test');
++    for (const digit of '1234') await form.getByRole('button', { name: digit, exact: true }).click();
++    await confirm.scrollIntoViewIfNeeded();
++    await confirm.press('Enter');
++    const alert = form.getByRole('alert');
++    await expect(alert).toContainText('Ask your manager to check attendance before entering it again.');
++    await expect(form.getByText('Synthetic internal delivery interruption')).toHaveCount(0);
++    await expect(page.getByRole('region', { name: 'Clock-in saved on this kiosk' })).toHaveCount(0);
++    await expect(form.getByLabel('Masked attendance PIN')).toHaveValue('••••');
++    await expect(confirm).toBeEnabled();
++    const bounds = await alert.boundingBox();
++    const action = await confirm.boundingBox();
++    const metrics = { responseTop: Math.round(bounds.y), responseBottom: Math.round(bounds.y + bounds.height), confirmBottom: Math.round(action.y + action.height), gapFromConfirm: Math.round(action.y - bounds.y - bounds.height), viewportHeight: height };
++    console.log(`PIN response at ${width}px:`, JSON.stringify(metrics));
++    await page.screenshot({ path: testInfo.outputPath(`counter-error-${width}.png`), animations: 'disabled' });
++    expect(await page.evaluate(() => window.syntheticReceiptAudit)).toEqual([
++      { command: 'prepare', action: 'CLOCK_IN' },
++      { command: 'capture', action: 'CLOCK_IN', breakKind: null },
++    ]);
++    expect(browserWrites).toEqual([]);
++    expect(blocked).toEqual([]);
++    expect(metrics.responseTop).toBeGreaterThanOrEqual(0);
++    expect(metrics.responseBottom).toBeLessThanOrEqual(height);
++    expect(metrics.gapFromConfirm).toBeGreaterThanOrEqual(0);
++    expect(metrics.gapFromConfirm).toBeLessThanOrEqual(24);
++    expect(metrics.confirmBottom).toBeLessThanOrEqual(height);
++    await expect(confirm).toHaveAccessibleDescription(/Ask your manager to check attendance/);
++    if (process.env.CT_KIOSK_AXE_JS) {
++      await page.addScriptTag({ path: process.env.CT_KIOSK_AXE_JS });
++      const findings = await alert.evaluate(async node => (await window.axe.run(node, {
++        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
++      })).violations.map(({ id }) => id));
++      expect(findings).toEqual([]);
++    }
++  });
++}
+diff --git a/frontend_web/src/pages/attendance/KioskPage.tsx b/frontend_web/src/pages/attendance/KioskPage.tsx
+index 655cdca982dc85647d37e4d5aa9463a35b111907..f2a441c850b696ac21876dc17493d8032048b50e 100644
+--- a/frontend_web/src/pages/attendance/KioskPage.tsx
++++ b/frontend_web/src/pages/attendance/KioskPage.tsx
+@@ -134,7 +134,8 @@ const actionLabel: Record<AttendanceAction, string> = {
+   BREAK_END: "Break end",
+ };
+ 
+-const unconfirmedAttendance = "This kiosk couldn’t confirm the result. Ask your manager to check attendance before entering it again.";
++const unconfirmedAttendanceGuidance = "Ask your manager to check attendance before entering it again.";
++const unconfirmedAttendance = `This kiosk couldn’t confirm the result. ${unconfirmedAttendanceGuidance}`;
+ 
+ function desktopAttendanceError(error: unknown): string {
+   const message = String(error);
+@@ -272,6 +273,8 @@ export default function KioskPage() {
+   const pinRetry = useRef<{ requestId: string; identifier: string; pin: string; deviceToken: string | null } | null>(null);
+   const [pinError, setPinError] = useState<string | null>(null);
+   const [pinLocked, setPinLocked] = useState<boolean>(false);
++  const counterPinFeedback = useRef<HTMLDivElement>(null);
++  const pinResultUnconfirmed = pinError === unconfirmedAttendance;
+   const [requestedPinAction, setRequestedPinAction] = useState<
+     "CLOCK_IN" | "CLOCK_OUT" | "BREAK_START" | "BREAK_END"
+   >("CLOCK_IN");
+@@ -296,6 +299,12 @@ export default function KioskPage() {
+ 
+   // First-time PIN setup state
+   const [setupStep, setSetupStep] = useState<"IDLE" | "SETUP_REQUIRED">("IDLE");
++  // On a compact counter the keypad can scroll. Keep the response in view
++  // without moving keyboard focus or interrupting the existing live alert.
++  useEffect(() => {
++    if (pinError && setupStep === "IDLE")
++      counterPinFeedback.current?.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "instant" });
++  }, [pinError, setupStep]);
+   const [setupWorkerName, setSetupWorkerName] = useState<string>("");
+   const [setupMaskedEmail, setSetupMaskedEmail] = useState<string>("");
+   const [setupOtp, setSetupOtp] = useState<string>("");
+@@ -1915,16 +1924,6 @@ export default function KioskPage() {
+                       Use your staff PIN
+                     </Typography>
+                   </Stack>
+-                  {pinError && (
+-                    <Alert
+-                      severity="error"
+-                      icon={pinLocked ? <LockOutlinedIcon /> : <WarningAmberIcon />}
+-                      sx={{ mb: 1, borderRadius: 2 }}
+-                    >
+-                      {pinError}
+-                    </Alert>
+-                  )}
+-
+                   <TextField
+                     label="Staff email or ID"
+                     inputRef={staffIdentifierInput}
+@@ -2148,51 +2147,85 @@ export default function KioskPage() {
+                     </Grid>
+                   </Grid>
+ 
+-                  <Button
+-                    variant="contained"
+-                    size="large"
+-                    onClick={handlePinSubmit}
+-                    disabled={pinLocked || pinSubmitting || !identifier.trim() || pin.length < 4}
+-                    sx={{
+-                      minHeight: 48,
+-                      fontWeight: 650,
+-                      fontSize: 16,
+-                      bgcolor: "#183e65",
+-                      color: "#fff",
+-                      textTransform: "none",
+-                      borderRadius: 2,
+-                      boxShadow: "none",
+-                      "&:hover": { bgcolor: "#255581", boxShadow: "none" },
+-                      "&.Mui-focusVisible": { outline: `2px solid ${counter.focus}`, outlineOffset: 2 },
+-                      "&.Mui-disabled": {
+-                        bgcolor: "#e3ebf4",
+-                        color: counter.muted,
+-                        border: `1px solid ${counter.line}`,
+-                      },
+-                    }}
+-                  >
+-                    {pinSubmitting
+-                      ? <CircularProgress size={24} sx={{ color: "#ffffff" }} />
+-                      : desktopRuntime
+-                        ? `Confirm ${requestedPinAction === "CLOCK_IN"
+-                          ? "Clock In"
+-                          : requestedPinAction === "CLOCK_OUT"
+-                            ? "Clock Out"
+-                            : requestedPinAction === "BREAK_START"
+-                              ? "Start Break"
+-                              : "End Break"}`
+-                        : "Confirm Clock In / Out"}
+-                  </Button>
++                  <Stack spacing={1.15} ref={counterPinFeedback} sx={{ scrollMarginBlock: 8 }}>
++                    {pinError && (
++                      <Alert
++                        id="counter-pin-feedback"
++                        severity={pinResultUnconfirmed ? "warning" : "error"}
++                        icon={pinLocked ? <LockOutlinedIcon /> : <WarningAmberIcon />}
++                        sx={{
++                          border: "1px solid",
++                          borderColor: pinResultUnconfirmed ? "#dbb17d" : "#dcaaac",
++                          bgcolor: pinResultUnconfirmed ? "#fff7ea" : "#fff1f1",
++                          color: pinResultUnconfirmed ? "#613a12" : "#762e31",
++                          borderRadius: "14px",
++                          alignItems: "flex-start",
++                          "& .MuiAlert-icon": {
++                            color: pinResultUnconfirmed ? "#8f5318" : "#8b3739",
++                            opacity: 1,
++                          },
++                          "& .MuiAlert-message": { minWidth: 0, overflowWrap: "anywhere" },
++                        }}
++                      >
++                        {pinResultUnconfirmed ? (
++                          <>
++                            <Typography component="p" variant="inherit" sx={{ fontWeight: 700 }}>
++                              Attendance not confirmed
++                            </Typography>
++                            {unconfirmedAttendanceGuidance}
++                          </>
++                        ) : pinError}
++                      </Alert>
++                    )}
++                    <Button
++                      variant="contained"
++                      size="large"
++                      onClick={handlePinSubmit}
++                      aria-describedby={pinError ? "counter-pin-feedback" : undefined}
++                      disabled={pinLocked || pinSubmitting || !identifier.trim() || pin.length < 4}
++                      sx={{
++                        minHeight: 48,
++                        fontWeight: 650,
++                        fontSize: 16,
++                        bgcolor: "#183e65",
++                        color: "#fff",
++                        textTransform: "none",
++                        borderRadius: 2,
++                        boxShadow: "none",
++                        "&:hover": { bgcolor: "#255581", boxShadow: "none" },
++                        "&.Mui-focusVisible": { outline: `2px solid ${counter.focus}`, outlineOffset: 2 },
++                        "&.Mui-disabled": {
++                          bgcolor: "#e3ebf4",
++                          color: counter.muted,
++                          border: `1px solid ${counter.line}`,
++                        },
++                      }}
++                    >
++                      {pinSubmitting
++                        ? <CircularProgress size={24} sx={{ color: "#ffffff" }} />
++                        : desktopRuntime
++                          ? `Confirm ${requestedPinAction === "CLOCK_IN"
++                            ? "Clock In"
++                            : requestedPinAction === "CLOCK_OUT"
++                              ? "Clock Out"
++                              : requestedPinAction === "BREAK_START"
++                                ? "Start Break"
++                                : "End Break"}`
++                          : "Confirm Clock In / Out"}
++                    </Button>
++                  </Stack>
+ 
+                   <Stack direction="row" alignItems="center" flexWrap="wrap" spacing={0.5}>
+                     <Typography component="span" sx={{ color: counter.muted, fontSize: 13, mr: 0.5 }}>
+                       Need help with your PIN?
+                     </Typography>
+                     <Button onClick={() => handleCheckOrTriggerSetup(false)} disabled={setupLoading}
++                      aria-describedby={pinError ? "counter-pin-feedback" : undefined}
+                       sx={{ ...counterAction, px: 1 }}>
+                       {setupLoading ? <CircularProgress size={14} /> : "Set up PIN"}
+                     </Button>
+                     <Button onClick={() => handleCheckOrTriggerSetup(true)} disabled={setupLoading}
++                      aria-describedby={pinError ? "counter-pin-feedback" : undefined}
+                       sx={{ ...counterAction, px: 1 }}>
+                       Reset PIN
+                     </Button>

@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+kiosk,/kiosk.html,Synthetic staff on simulated kiosk bridge,"At 1280/800 and 640/150%, ambiguous PIN response remains fully visible beside Confirm; manager guidance, focus and no automatic retry preserved. Healthy controls pixel-identical.",Built Chromium renderer with synthetic bridge and scoped axe,no
