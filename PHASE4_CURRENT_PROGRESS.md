@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**161 of 546 routes have scoped checks.** The approved recovery and deployment checklist is part of Phase 4. No stage changed and no new routes were credited.
+**161 of 546 routes have scoped checks.** Expo crash recovery keeps Try again and offers an explicit support action without exposing error or account details.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -96,3 +96,4 @@ Recovery and evidence, in replay order:
 77. [Keep Expo attendance decisions closed until scoped evidence is confirmed](phase4-checkpoints/3aef3b10ae08e61d536325c9cf69eb2ec0a80343/README.md) and [route evidence](phase4-checkpoints/3aef3b10ae08e61d536325c9cf69eb2ec0a80343/route-evidence-delta.csv): 2 new scoped keys.
 78. [Advance the Phase 4 baseline to staging-hardening main](phase4-checkpoints/122ae95b39a8fecb401140a4cc1033a1bbe0c841/README.md) and [route evidence](phase4-checkpoints/122ae95b39a8fecb401140a4cc1033a1bbe0c841/route-evidence-delta.csv): 0 new scoped keys.
 79. [Fold recovery and release safeguards into the existing Phase 4 plan](phase4-checkpoints/59ed5a1f97aa1b65aedcda1f6d2f2235ee546d7b/README.md) and [route evidence](phase4-checkpoints/59ed5a1f97aa1b65aedcda1f6d2f2235ee546d7b/route-evidence-delta.csv): 0 new scoped keys.
+80. [Give Expo root crash recovery a working support option](phase4-checkpoints/cd811ab5811b87927c48082498b985ce59483753/README.md) and [route evidence](phase4-checkpoints/cd811ab5811b87927c48082498b985ce59483753/route-evidence-delta.csv): 0 new scoped keys.

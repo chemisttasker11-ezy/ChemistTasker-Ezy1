@@ -1,0 +1,231 @@
+diff --git a/frontend_mobile/app/_layout.tsx b/frontend_mobile/app/_layout.tsx
+index 2f223cb60b422b7b265ef1304938e8190bc6a760..0b3c8c40c6b366b37e62f2921f21be4672d54109 100644
+--- a/frontend_mobile/app/_layout.tsx
++++ b/frontend_mobile/app/_layout.tsx
+@@ -6,7 +6,7 @@ import { useAhpra } from '../context/AhpraContext';
+ import AhpraStatus from '../components/AhpraStatus';
+ import { BrandLoader } from '../components/ui/BrandLoader';
+ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+-import { AppState, Linking, Platform, Pressable, StatusBar, StyleSheet, View } from 'react-native';
++import { AppState, Linking, Platform, Pressable, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
+ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+ import { Stack, useGlobalSearchParams, useLocalSearchParams, usePathname, useRouter, useSegments } from 'expo-router';
+ import { Button, Dialog, PaperProvider, Portal, Text } from 'react-native-paper';
+@@ -53,14 +53,17 @@ function hasAdminAccess(user: any) {
+   return Array.isArray(user?.admin_assignments) && user.admin_assignments.length > 0;
+ }
+ 
+-class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
++// Same public address as the contact page. No account, draft or exception data belongs in this hand-off.
++const crashSupportEmail = 'info@chemisttasker.com';
++
++class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean; supportUnavailable: boolean }> {
+   constructor(props: { children: React.ReactNode }) {
+     super(props);
+-    this.state = { hasError: false };
++    this.state = { hasError: false, supportUnavailable: false };
+   }
+ 
+   static getDerivedStateFromError() {
+-    return { hasError: true };
++    return { hasError: true, supportUnavailable: false };
+   }
+ 
+   componentDidCatch(error: unknown, info: unknown) {
+@@ -80,26 +83,51 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
+     }
+   }
+ 
++  openSupport = async () => {
++    this.setState({ supportUnavailable: false });
++    try {
++      await Linking.openURL(`mailto:${crashSupportEmail}`);
++    } catch {
++      this.setState({ supportUnavailable: true });
++    }
++  };
++
+   render() {
+     if (this.state.hasError) {
+       return (
+         <SafeAreaProvider>
+           <SafeAreaView style={crashRecoveryStyles.root} edges={['top', 'bottom', 'left', 'right']}>
+             <StatusBar barStyle="dark-content" />
+-            <View style={crashRecoveryStyles.card} accessibilityRole="alert">
+-              <Text style={crashRecoveryStyles.heading}>We could not open this screen</Text>
+-              <Text style={crashRecoveryStyles.description}>
+-                Your account information is safe. Try opening the app again. If the issue continues, contact ChemistTasker support.
+-              </Text>
+-              <Pressable
+-                accessibilityRole="button"
+-                accessibilityLabel="Try opening the app again"
+-                onPress={() => this.setState({ hasError: false })}
+-                style={crashRecoveryStyles.button}
+-              >
+-                <Text style={crashRecoveryStyles.buttonText}>Try again</Text>
+-              </Pressable>
+-            </View>
++            <ScrollView contentContainerStyle={crashRecoveryStyles.content}>
++              <View style={crashRecoveryStyles.card}>
++                <Text accessibilityRole="header" style={crashRecoveryStyles.heading}>This screen didn’t open</Text>
++                <Text style={crashRecoveryStyles.description}>
++                  Try again. If it keeps happening, email us.
++                </Text>
++                <Pressable
++                  accessibilityRole="button"
++                  accessibilityLabel="Try opening the app again"
++                  onPress={() => this.setState({ hasError: false, supportUnavailable: false })}
++                  style={crashRecoveryStyles.button}
++                >
++                  <Text style={crashRecoveryStyles.buttonText}>Try again</Text>
++                </Pressable>
++                <Pressable
++                  accessibilityRole="button"
++                  accessibilityLabel="Email ChemistTasker support"
++                  onPress={this.openSupport}
++                  style={[crashRecoveryStyles.button, crashRecoveryStyles.secondaryButton]}
++                >
++                  <Text style={[crashRecoveryStyles.buttonText, crashRecoveryStyles.secondaryText]}>Email support</Text>
++                </Pressable>
++                <Text selectable style={crashRecoveryStyles.description}>{crashSupportEmail}</Text>
++                {this.state.supportUnavailable && (
++                  <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={crashRecoveryStyles.description}>
++                    Couldn’t open an email app. Use the address above to email us.
++                  </Text>
++                )}
++              </View>
++            </ScrollView>
+           </SafeAreaView>
+         </SafeAreaProvider>
+       );
+@@ -112,6 +140,9 @@ const crashRecoveryStyles = StyleSheet.create({
+   root: {
+     flex: 1,
+     backgroundColor: colors.pageBg,
++  },
++  content: {
++    flexGrow: 1,
+     justifyContent: 'center',
+     padding: space.lg,
+   },
+@@ -148,6 +179,15 @@ const crashRecoveryStyles = StyleSheet.create({
+     color: colors.surfaceBg,
+     fontFamily: font.inter.semiBold,
+     fontSize: 16,
++    textAlign: 'center',
++  },
++  secondaryButton: {
++    backgroundColor: colors.surfaceBg,
++    borderColor: colors.primary,
++    borderWidth: 1,
++  },
++  secondaryText: {
++    color: colors.primary,
+   },
+ });
+ 
+diff --git a/frontend_mobile/scripts/root-crash-recovery.test.cjs b/frontend_mobile/scripts/root-crash-recovery.test.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..29f8f3bf8b2d444e4e89938b64ae1aebfeaf15d4
+--- /dev/null
++++ b/frontend_mobile/scripts/root-crash-recovery.test.cjs
+@@ -0,0 +1,99 @@
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const fs = require('node:fs');
++const path = require('node:path');
++const vm = require('node:vm');
++const ts = require('typescript');
++
++const appRoot = path.join(__dirname, '..');
++const layout = fs.readFileSync(path.join(appRoot, 'app/_layout.tsx'), 'utf8');
++const parsed = ts.createSourceFile('_layout.tsx', layout, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
++const boundary = parsed.statements.find(node => ts.isClassDeclaration(node) && node.name?.text === 'ErrorBoundary');
++const styles = parsed.statements.find(node => ts.isVariableStatement(node)
++  && node.declarationList.declarations[0]?.name.getText(parsed) === 'crashRecoveryStyles');
++assert.ok(boundary && styles, 'Execute the actual top-level crash boundary and its layout');
++
++function mount(openURL = async () => {}) {
++  const calls = [];
++  const jsx = (type, props) => ({ type, props });
++  const Component = class {
++    constructor(props) { this.props = props; }
++    setState(update) { this.state = { ...this.state, ...update }; }
++  };
++  const exports = {};
++  const tokens = {
++    colors: { pageBg: 'page', surfaceBg: 'surface', border: 'border', textPrimary: 'text', textSecondary: 'muted', primary: 'violet' },
++    font: { outfit: { medium: 'Outfit' }, inter: { regular: 'Inter', semiBold: 'Inter Bold' } },
++    radius: { card: 20, control: 10 }, space: { xl: 24, lg: 16, sm: 8 }, touch: { min: 44 },
++  };
++  const supportAddress = parsed.statements.find(node => ts.isVariableStatement(node)
++    && node.declarationList.declarations[0]?.name.getText(parsed) === 'crashSupportEmail');
++  const code = ts.transpileModule(
++    [supportAddress?.getText(parsed) ?? '', boundary.getText(parsed), styles.getText(parsed), 'exports.ErrorBoundary = ErrorBoundary;'].join('\n'),
++    { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } },
++  ).outputText;
++  vm.runInNewContext(code, {
++    ...tokens, exports, React: { Component }, require: id => {
++      assert.equal(id, 'react/jsx-runtime');
++      return { jsx, jsxs: jsx };
++    },
++    SafeAreaProvider: 'SafeAreaProvider', SafeAreaView: 'SafeAreaView', StatusBar: 'StatusBar',
++    View: 'View', Text: 'Text', Pressable: 'Pressable', ScrollView: 'ScrollView',
++    StyleSheet: { create: value => value },
++    Linking: { openURL: async url => { calls.push(url); return openURL(url); } },
++  });
++  const children = { type: 'ExistingApp' };
++  return { instance: new exports.ErrorBoundary({ children }), Boundary: exports.ErrorBoundary, calls, children };
++}
++
++function nodes(tree, result = []) {
++  if (Array.isArray(tree)) tree.forEach(child => nodes(child, result));
++  else if (tree && typeof tree === 'object') {
++    result.push(tree);
++    nodes(tree.props?.children, result);
++  }
++  return result;
++}
++const actions = instance => nodes(instance.render()).filter(node => node.type === 'Pressable');
++
++test('healthy screen does not render a fallback or hand off to another app', () => {
++  const { instance, calls, children } = mount();
++  assert.equal(instance.render(), children);
++  assert.deepEqual(calls, []);
++});
++
++test('a crashed root keeps retry primary and offers intentional support via the public address', async () => {
++  const { instance, Boundary, calls, children } = mount();
++  instance.setState(Boundary.getDerivedStateFromError(new Error('synthetic private detail')));
++  const [retry, support] = actions(instance);
++  assert.equal(retry?.props.accessibilityLabel, 'Try opening the app again');
++  assert.equal(support?.props.accessibilityLabel, 'Email ChemistTasker support');
++  assert.equal(support.props.accessibilityRole, 'button');
++  assert.equal(nodes(instance.render()).find(node => node.props?.selectable)?.props.children, 'info@chemisttasker.com');
++  assert.equal(JSON.stringify(instance.render()).includes('synthetic private detail'), false);
++  assert.deepEqual(calls, [], 'opening the crash screen must not launch email');
++  await support.props.onPress();
++  const publicContact = fs.readFileSync(path.join(appRoot, '../frontend_web/landing_next/migrated/components/PublicContactFormSection.tsx'), 'utf8');
++  assert.ok(publicContact.includes(`href="${calls[0]}"`));
++  assert.deepEqual(calls, ['mailto:info@chemisttasker.com'], 'use no query, account details, exception or draft data');
++  assert.equal(actions(instance).length, 2, 'email never replaces the crash recovery screen');
++  retry.props.onPress();
++  assert.equal(instance.render(), children);
++  assert.equal(calls.length, 1);
++});
++
++test('no mail app leaves a selectable support address and still allows a clean retry', async () => {
++  const { instance, Boundary, calls, children } = mount(async () => { throw Error('synthetic no mail handler'); });
++  instance.setState(Boundary.getDerivedStateFromError());
++  await actions(instance)[1].props.onPress();
++  const feedback = nodes(instance.render()).find(node => node.props?.accessibilityRole === 'alert');
++  assert.ok(feedback);
++  assert.match(feedback.props.children, /couldn’t open an email app/i);
++  assert.equal(nodes(instance.render()).find(node => node.props?.selectable)?.props.children, 'info@chemisttasker.com');
++  assert.equal(JSON.stringify(instance.render()).includes('synthetic no mail handler'), false);
++  assert.equal(calls.length, 1);
++  actions(instance)[0].props.onPress();
++  assert.equal(instance.render(), children);
++  instance.setState(Boundary.getDerivedStateFromError());
++  assert.equal(nodes(instance.render()).some(node => node.props?.accessibilityRole === 'alert'), false);
++});

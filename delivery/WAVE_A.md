@@ -234,3 +234,6 @@ Main `bd8c3526` is now an ancestor of the existing Phase 4 candidate. All fronte
 
 ## Recovery and deployment readiness
 Extend the existing five-lane Phase 4 checklist with coordinated edge recovery, independent visual and role/device acceptance, and exact staging rollout/rollback safeguards. Keep #295 infrastructure and any shared Nginx maintenance separate.
+
+## Expo root fallback
+Keep the real retry, add a direct support option with no prefilled private data, and retain a selectable address if no email app opens. Cross-route fallback: no new route credit.
