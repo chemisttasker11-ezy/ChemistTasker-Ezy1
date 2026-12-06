@@ -72,3 +72,6 @@ Improved enlarged-text decision layout without changing the verified worker/shif
 
 ## Verified staging fix reconciled
 The approved exact GitHub main backend patch is carried forward without changing frontend features or earlier evidence.
+
+## Public Community sign-in handoff
+Verified the existing server transition and adjacent role gates without changing product code or counting canonical login twice.

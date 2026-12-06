@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/community/sign-in,Synthetic signed-out and verified/unverified signed-in public visitor,"Exact server handoff keeps canonical branded login and valid return destination, preserves password recovery and sign-in gates. 320 enlarged/390/1440 login comparator.",Built Chromium paired,yes

@@ -1,12 +1,12 @@
 # ChemistTasker Phase 4 progress
 
-**123 of 546 routes have scoped checks.** The Phase 4 candidate was reconciled with the verified GitHub main staging fix. Earlier frontend implementation and checked route evidence were preserved without changes.
+**124 of 546 routes have scoped checks.** The exact Community sign-in entry is now verified against the real branded login and its continued verification gates. The existing login design and product code are unchanged.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 51 / 304 |
 | Vite | 50 / 193 |
-| Next | 21 / 48 |
+| Next | 22 / 48 |
 | Kiosk | 1 / 1 |
 
 The count is the distinct union of platform and canonical route, not a completion percentage. Kiosk has scoped renderer evidence, not installed acceptance. Full end-to-end journeys and installed Android, iOS and Windows testing remain open.
@@ -42,3 +42,4 @@ Recovery and evidence, in replay order:
 23. [Wave A worker PIN and kiosk manager access clarity](phase4-checkpoints/7772d302b52dc3f2cc5c9a17f786aba6eb1a8757/README.md) and [route evidence](phase4-checkpoints/7772d302b52dc3f2cc5c9a17f786aba6eb1a8757/route-evidence-delta.csv): 1 new scoped keys.
 24. [Wave A Web rostered recovery confirmation](phase4-checkpoints/88f2b9407df1249c724ba0bd20aeaf14f9fd5a02/README.md) and [route evidence](phase4-checkpoints/88f2b9407df1249c724ba0bd20aeaf14f9fd5a02/route-evidence-delta.csv): 0 new scoped keys.
 25. [Phase 4 sync with verified staging fix](phase4-checkpoints/870013abf49f46b93fb34ffec8ee33ef64a8bb3a/README.md) and [route evidence](phase4-checkpoints/870013abf49f46b93fb34ffec8ee33ef64a8bb3a/route-evidence-delta.csv): 0 new scoped keys.
+26. [Wave A exact Public Community sign-in handoff](phase4-checkpoints/1f2d18f061a9aa4a19a6ea7b4bb2b185373bc523/README.md) and [route evidence](phase4-checkpoints/1f2d18f061a9aa4a19a6ea7b4bb2b185373bc523/route-evidence-delta.csv): 1 new scoped keys.
