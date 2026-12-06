@@ -15,10 +15,8 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.response import Response
 
-from users.models import OrganizationMembership
-from users.org_roles import ORG_WIDE_ADMIN_ROLES
-
 from memberships.models import Membership
+from organizations.access import org_wide_admin_organization_ids
 from organizations.models import Pharmacy
 from team_calendar.models import CalendarEvent, WorkNote, WorkNoteAssignee, WorkNoteCompletion
 from team_calendar.serializers import CalendarEventSerializer, CalendarFeedSerializer, WorkNoteSerializer
@@ -142,16 +140,13 @@ class CalendarEventViewSet(
             if int(organization_id) not in accessible:
                 raise PermissionDenied("You don't have access to this organization.")
             # Only org admins can create org-level events
-            is_org_admin = OrganizationMembership.objects.filter(
-                user=self.request.user,
-                organization_id=organization_id,
-                role__in=ORG_WIDE_ADMIN_ROLES,
-            ).exists()
-            if not is_org_admin:
+            if int(organization_id) not in org_wide_admin_organization_ids(self.request.user):
                 raise PermissionDenied("Only organization admins can create organization-level events.")
         else:
             raise ValidationError({"pharmacy": "Either pharmacy or organization is required."})
-        
+
+        for name in ('date_from', 'date_to', 'occurrence_date'):
+            _query_date(self.request, name)
         row = serializer.save()
         record_change(row, actor=self.request.user, action='create', after=snapshot(row))
     
@@ -170,12 +165,7 @@ class CalendarEventViewSet(
             if not self.can_manage_calendar(self.request.user, event.pharmacy_id):
                 raise PermissionDenied("You don't have permission to edit this event.")
         elif event.organization_id:
-            is_org_admin = OrganizationMembership.objects.filter(
-                user=self.request.user,
-                organization_id=event.organization_id,
-                role__in=ORG_WIDE_ADMIN_ROLES,
-            ).exists()
-            if not is_org_admin:
+            if event.organization_id not in org_wide_admin_organization_ids(self.request.user):
                 raise PermissionDenied("Only organization admins can edit organization-level events.")
         
         dest_pharmacy = serializer.validated_data.get('pharmacy', event.pharmacy)
@@ -197,12 +187,7 @@ class CalendarEventViewSet(
             if not self.can_manage_calendar(self.request.user, instance.pharmacy_id):
                 raise PermissionDenied("You don't have permission to delete this event.")
         elif instance.organization_id:
-            is_org_admin = OrganizationMembership.objects.filter(
-                user=self.request.user,
-                organization_id=instance.organization_id,
-                role__in=ORG_WIDE_ADMIN_ROLES,
-            ).exists()
-            if not is_org_admin:
+            if instance.organization_id not in org_wide_admin_organization_ids(self.request.user):
                 raise PermissionDenied("Only organization admins can delete organization-level events.")
         
         record_change(instance, actor=self.request.user, action='delete', before=snapshot(instance))
