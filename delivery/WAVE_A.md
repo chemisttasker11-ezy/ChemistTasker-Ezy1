@@ -195,3 +195,6 @@ Existing lock behavior extends to the verification modal using the shared primit
 
 ## Connected public verification recovery
 Existing three route scopes deepen without new keys. A lost verification response now gives an honest retry or sign-in path.
+
+## Worker dashboard preflight fixture
+Repair obsolete selectors to test the same two user jobs with stronger real navigation evidence. No product modification.

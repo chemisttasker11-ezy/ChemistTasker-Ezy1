@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**159 of 546 routes have scoped checks.** Public email verification distinguishes service uncertainty from an invalid code and offers a direct route to sign-in if already verified.
+**159 of 546 routes have scoped checks.** The worker dashboard acceptance fixture now checks the existing semantic sections and activates the actual application route.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -83,3 +83,4 @@ Recovery and evidence, in replay order:
 64. [Restore Expo preflight regression fixtures](phase4-checkpoints/51ac8f314c3a1a377729b5e4e2d42e8008c7b53e/README.md) and [route evidence](phase4-checkpoints/51ac8f314c3a1a377729b5e4e2d42e8008c7b53e/route-evidence-delta.csv): 0 new scoped keys.
 65. [Apply existing app-lock guard to Expo sign-in verification](phase4-checkpoints/cf1988a132d466bbb9079ed9ccd4f83a4da2e5b7/README.md) and [route evidence](phase4-checkpoints/cf1988a132d466bbb9079ed9ccd4f83a4da2e5b7/route-evidence-delta.csv): 0 new scoped keys.
 66. [Public verification preserves the route when confirmation is uncertain](phase4-checkpoints/7dad882671008f1b0fec28cd90f2ccc23d9f3309/README.md) and [route evidence](phase4-checkpoints/7dad882671008f1b0fec28cd90f2ccc23d9f3309/route-evidence-delta.csv): 0 new scoped keys.
+67. [Restore worker dashboard journey acceptance locators](phase4-checkpoints/2896955c4b7e5fe5138b7b3b1c5ded2a236c1bc8/README.md) and [route evidence](phase4-checkpoints/2896955c4b7e5fe5138b7b3b1c5ded2a236c1bc8/route-evidence-delta.csv): 0 new scoped keys.
