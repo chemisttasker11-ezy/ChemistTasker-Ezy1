@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/reset-password/:uid/:token,Synthetic password reset user,"Exact reset route at 320 enlarged/390/1440; named password visibility, inline mismatch, unavailable link recovery without token disclosure, original login success. Retains branded shell.",Built Chromium visual and scoped axe,yes

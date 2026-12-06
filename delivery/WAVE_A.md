@@ -60,3 +60,6 @@ Existing code and account behavior preserved in a clearer two-step branded flow.
 
 ## Web manager attendance timeline
 Recorded and corrected times stay readable alongside the original correction action in the premium Web dashboard. One scoped manager route added.
+
+## Public password reset
+Clear, accessible fields and a token-free next step when a link is unavailable. One new exact Next route; existing auth logic unchanged.

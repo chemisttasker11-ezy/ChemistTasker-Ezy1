@@ -1,12 +1,12 @@
 # ChemistTasker Phase 4 progress
 
-**121 of 546 routes have scoped checks.** Manager attendance history now keeps recorded and corrected times and the correction action readable at narrow widths and enlarged text, without changing the approval or correction rules.
+**122 of 546 routes have scoped checks.** Public password reset keeps mismatch next to its field, gives unavailable links a real recovery destination, and makes masking controls clear at enlarged text. Existing reset and sign-in behavior is preserved.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 50 / 304 |
 | Vite | 50 / 193 |
-| Next | 20 / 48 |
+| Next | 21 / 48 |
 | Kiosk | 1 / 1 |
 
 The count is the distinct union of platform and canonical route, not a completion percentage. Kiosk has scoped renderer evidence, not installed acceptance. Full end-to-end journeys and installed Android, iOS and Windows testing remain open.
@@ -38,3 +38,4 @@ Recovery and evidence, in replay order:
 19. [Wave A kiosk feedback and shared attendance design QA](phase4-checkpoints/8f5989f99dadec87dcfb968060a16519a08d436d/README.md) and [route evidence](phase4-checkpoints/8f5989f99dadec87dcfb968060a16519a08d436d/route-evidence-delta.csv): 0 new scoped keys.
 20. [Wave A public mobile verification visual polish](phase4-checkpoints/ab6417a3a4ebe17c5d7b6deb811a14d7282fe804/README.md) and [route evidence](phase4-checkpoints/ab6417a3a4ebe17c5d7b6deb811a14d7282fe804/route-evidence-delta.csv): 1 new scoped keys.
 21. [Wave A Web attendance timeline visual polish](phase4-checkpoints/57aec10de9fbb54f2461fbd39daa40fdd904ab42/README.md) and [route evidence](phase4-checkpoints/57aec10de9fbb54f2461fbd39daa40fdd904ab42/route-evidence-delta.csv): 1 new scoped keys.
+22. [Wave A public password reset and expired-link recovery](phase4-checkpoints/e508b607de4ecb58a63ac47d172966acc2d5591d/README.md) and [route evidence](phase4-checkpoints/e508b607de4ecb58a63ac47d172966acc2d5591d/route-evidence-delta.csv): 1 new scoped keys.
