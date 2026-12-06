@@ -33,3 +33,6 @@ Fixed the known 390 px signed-in overflow without hiding page overflow or removi
 
 ## Kiosk shared-counter privacy follow-up
 Unattended receipt expiry now has terminal and enlarged-text regression proof. Same route; no new coverage key, product change or Windows install.
+
+## Public referee invitation recovery
+Both exact public reference entries now distinguish transient retry from unavailable links with a direct next step. Existing healthy forms, invited-account handoff, and brand unchanged.

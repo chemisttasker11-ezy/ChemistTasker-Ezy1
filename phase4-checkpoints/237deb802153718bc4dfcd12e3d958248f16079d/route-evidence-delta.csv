@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/referee/questionnaire/:token,Synthetic referee or invited account,"Exact questionnaire: signed read recovery, 503 same-link retry, private unavailable state and invited-account login handoff; healthy controls unchanged.",Built Chromium and scoped axe,yes
+next,/onboarding/referee-reject/:token,Synthetic referee or invited account,Exact decline surface: signed return to questionnaire; terminal unavailability offers fresh invitation guidance and token-free no-referrer Contact support; no response sent.,Built Chromium and scoped axe,yes
