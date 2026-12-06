@@ -216,3 +216,6 @@ Same existing route, no credit change. Reflow improves readability without shrin
 
 ## Community offer date recovery
 Existing route scope, zero new keys. A local single-offer read makes the promised recovery actionable without altering offer acceptance or design.
+
+## Invoice saved status and stale list fixture
+The acceptance case now verifies both actual user-visible states without relaxing the one-write guard.
