@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**161 of 546 routes have scoped checks.** Public Next now offers a working retry and home action instead of framework error content. The final acceptance obligations remain open.
+**162 of 546 routes have scoped checks.** The connected Explorer journey now has scoped evidence for its Web overview, after actual Next login, mobile check and role selection.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 65 / 304 |
-| Vite | 59 / 193 |
+| Vite | 60 / 193 |
 | Next | 36 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -99,3 +99,4 @@ Recovery and evidence, in replay order:
 80. [Give Expo root crash recovery a working support option](phase4-checkpoints/cd811ab5811b87927c48082498b985ce59483753/README.md) and [route evidence](phase4-checkpoints/cd811ab5811b87927c48082498b985ce59483753/route-evidence-delta.csv): 0 new scoped keys.
 81. [Make the Vite missing-page recovery follow the current workspace](phase4-checkpoints/35cf8fa0d96f60bf34fc0c82f672ee54fb8050d9/README.md) and [route evidence](phase4-checkpoints/35cf8fa0d96f60bf34fc0c82f672ee54fb8050d9/route-evidence-delta.csv): 0 new scoped keys.
 82. [Give Public Next a branded route and root failure recovery](phase4-checkpoints/7c420c1cbd17295c04924b2e57dd81ad64108ed7/README.md) and [route evidence](phase4-checkpoints/7c420c1cbd17295c04924b2e57dd81ad64108ed7/route-evidence-delta.csv): 0 new scoped keys.
+83. [Verify the Explorer sign-in, mobile check and Web workspace journey](phase4-checkpoints/5f925f27d62f827a0deb04d20dc6eb329baa910c/README.md) and [route evidence](phase4-checkpoints/5f925f27d62f827a0deb04d20dc6eb329baa910c/route-evidence-delta.csv): 1 new scoped keys.

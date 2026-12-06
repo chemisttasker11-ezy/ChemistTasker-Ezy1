@@ -243,3 +243,6 @@ Use the authorised workspace as a direct exit when signed in; otherwise offer si
 
 ## Public Next error recovery
 Route, public and root fallbacks offer a deliberate retry or direct home exit while preserving the existing shell where it is available. No new canonical route credit from synthetic fault fixtures.
+
+## J01 Explorer handoff
+Actual Next sign-in, mobile verification and persona handoff reach the linked Vite Explorer workspace, with no premature or duplicate operation. One new scoped route key, not full J01 or device acceptance.
