@@ -1,7 +1,7 @@
 // Builds ChemistTasker design tokens (DTCG JSON + theme.css) from the brand primitives.
 // Method: OKLCH ramps (brandkit skill), brand hexes kept exact, WCAG checked in light and dark.
 // Values follow docs/frontend/VISUAL_SYSTEM.md section 0.1 (senior design decisions, 6 Dec 2026):
-// logo-pixel brand colours (D1), violet action / navy identity (D2), violet scale anchored at #421CAD.
+// handbook-approved brand colours (D1), violet action / navy identity (D2).
 // Run: node design-tokens/build-tokens.mjs   (writes chemisttasker.tokens.json, theme.css, contrast-report.md)
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -45,9 +45,7 @@ const lum = hex => { const [r, g, b] = hexToRgb(hex).map(toLin); return 0.2126 *
 export const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 
 // ---------- primitives ----------
-const BRAND = { navy: '#021F4C', violet: '#421CAD', magenta: '#CD06BA', teal: '#01C2D9', blue: '#028DE0' }; // logo-pixel values (D1)
-// Violet scale anchored at the logo violet (600 = #421CAD), as derived in brand/figma/violet-scale.md. Used verbatim.
-const FIGMA_VIOLET = { 50: '#ECEAF3', 100: '#E2DDF4', 200: '#D2CAF2', 300: '#BDAEEB', 400: '#997AE0', 500: '#6C40C2', 600: '#421CAD', 700: '#320E85', 800: '#260965', 900: '#170445' };
+const BRAND = { navy: '#06214A', violet: '#5222B8', magenta: '#D600C8', cyan: '#00BDD2', blue: '#008DDB' }; // UX & Frontend Handbook 2026 token layer (D1)
 const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
 const L_TARGET = [0.97, 0.93, 0.86, 0.77, 0.67, 0.555, 0.48, 0.40, 0.32, 0.24, 0.15]; // 500 at 0.555 so non-brand 500s pass 4.5:1 as text
 
@@ -72,21 +70,21 @@ function neutralRamp() { // cool slate tinted toward navy's hue
   return out;
 }
 const ramps = Object.fromEntries(Object.entries(BRAND).map(([k, v]) => [k, ramp(v)]));
-{ const r = ramps.violet; for (const [k, v] of Object.entries(FIGMA_VIOLET)) r.scale[k] = v; r.anchor = 600; r.figma = true; }
+
 const neutral = neutralRamp();
 
 // ---------- semantic (designed, not inverted) ----------
 const light = { // VISUAL_SYSTEM D2-D9
   'surface.page': '#F7F9FC', 'surface.card': '#FFFFFF', 'surface.raised': '#FFFFFF', 'surface.subtle': '#F6F8FA', 'surface.selected': '#EAF0F7',
-  'text.heading': BRAND.navy, 'text.primary': '#16283F', 'text.secondary': '#475569', 'text.muted': '#64748B', 'text.link': '#0266B3', 'text.on-action': '#FFFFFF', 'text.on-navy': '#E6F2FF',
+  'text.heading': BRAND.navy, 'text.primary': '#16283F', 'text.secondary': '#475569', 'text.muted': '#64748B', 'text.link': '#0369A1', 'text.on-action': '#FFFFFF', 'text.on-navy': '#E6F2FF',
   'border.default': '#D9E2EC', 'border.strong': '#94A3B8', 'border.input': '#64748B',
-  'action.primary': BRAND.violet, 'action.primary-hover': '#320E85', 'action.primary-pressed': '#260965', 'action.secondary-border': BRAND.navy, 'action.destructive': '#B42318', 'action.destructive-hover': '#8F1B13', 'action.success': '#0F6B3A',
-  'focus.ring': '#0266B3', 'focus.ring-inner': '#FFFFFF',
-  'accent.pharmacist': BRAND.violet, 'accent.other-staff-text': '#C000B4', 'accent.explorer-text': '#007A8A', 'accent.organization-text': '#0266B3',
+  'action.primary': BRAND.violet, 'action.primary-hover': '#43199B', 'action.primary-pressed': '#370187', 'action.secondary-border': BRAND.navy, 'action.destructive': '#B42318', 'action.destructive-hover': '#8F1B13', 'action.success': '#0F6B3A',
+  'focus.ring': '#0369A1', 'focus.ring-inner': '#FFFFFF',
+  'accent.pharmacist': BRAND.violet, 'accent.other-staff-text': '#C000B4', 'accent.explorer-text': '#007486', 'accent.organization-text': '#0369A1',
   'feedback.success.fg': '#0F6B3A', 'feedback.success.bg': '#E6F4EA',
   'feedback.warning.fg': '#8A6D00', 'feedback.warning.bg': '#FEF6D8',
   'feedback.error.fg': '#B42318', 'feedback.error.bg': '#FDECEA',
-  'feedback.info.fg': '#0266B3', 'feedback.info.bg': '#EAF0F7',
+  'feedback.info.fg': '#0369A1', 'feedback.info.bg': '#EAF0F7',
   'feedback.available.fg': '#007A8A', 'feedback.available.bg': '#E6F7F8',
   'avatar.fg': '#FFFFFF', 'avatar.bg': BRAND.navy,
 };

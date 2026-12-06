@@ -9,9 +9,9 @@
 
 | Element | Value |
 |---------|-------|
-| Primary Color | #021F4C |
-| Secondary Color | #421CAD |
-| Accent Color | #CD06BA |
+| Primary Color | #06214A |
+| Secondary Color | #5222B8 |
+| Accent Color | #D600C8 |
 | Primary Font | Inter (text) with Outfit (display) |
 | Voice | Direct, Practical, Warm, Professional, Even-handed |
 
@@ -19,13 +19,13 @@
 
 ## 1. Color Palette
 
-Logo-pixel values (D1; the old code values #06214A / #5222B8 / #D600C8 / #00BDD2 / #008DDB are retired). Navy is identity; violet is the action colour (D2).
+Handbook-approved values (D1, UX & Frontend Handbook 2026). Navy is identity; violet is the action colour (D2). The logo artwork keeps its own pixel colours.
 
 ### Primary Colors
 
 | Name | Hex | RGB | Usage |
 |------|-----|-----|-------|
-| Navy | #021F4C | rgb(2,31,76) | Headings, logo, brand panels, app chrome, secondary-button outline |
+| Navy | #06214A | rgb(6,33,74) | Headings, logo, brand panels, app chrome, secondary-button outline |
 | Navy Dark | #011633 | rgb(1,22,51) | Deepest navy ground |
 | Navy Light | #EAF0F7 | rgb(234,240,247) | Selected option, active navigation ground |
 | Navy Hover | #0B2A5B | rgb(11,42,91) | Navy surface hover |
@@ -34,17 +34,17 @@ Logo-pixel values (D1; the old code values #06214A / #5222B8 / #D600C8 / #00BDD2
 
 | Name | Hex | RGB | Usage |
 |------|-----|-----|-------|
-| Violet | #421CAD | rgb(66,28,173) | Primary actions, selected controls, pharmacist accent, Rx R |
-| Violet Dark | #320E85 | rgb(50,14,133) | Primary button hover (#260965 pressed) |
-| Violet Light | #E2DDF4 | rgb(226,221,244) | Selected and soft violet fills |
+| Violet | #5222B8 | rgb(82,34,184) | Primary actions, selected controls, pharmacist accent, Rx R |
+| Violet Dark | #43199B | rgb(67,25,155) | Primary button hover (#370187 pressed) |
+| Violet Light | #F3EEFF | rgb(243,238,255) | Selected and soft violet fills |
 
 ### Accent Colors
 
 | Name | Hex | RGB | Usage |
 |------|-----|-----|-------|
-| Magenta | #CD06BA | rgb(205,6,186) | Logo quadrant, other-staff accent (text: #C000B4) |
-| Teal | #01C2D9 | rgb(1,194,217) | Logo quadrant, explorer accent, fills only (text: #007A8A) |
-| Blue | #028DE0 | rgb(2,141,224) | Logo quadrant, organisation accent, fills only (text: #0266B3) |
+| Magenta | #D600C8 | rgb(214,0,200) | Logo quadrant, other-staff accent (text: #C000B4) |
+| Cyan | #00BDD2 | rgb(0,189,210) | Logo quadrant, explorer accent, fills only (text: #007A8A) |
+| Blue | #008DDB | rgb(0,141,219) | Logo quadrant, organisation accent, fills only (text: #0369A1) |
 
 ### Neutral Palette
 
@@ -65,13 +65,13 @@ Logo-pixel values (D1; the old code values #06214A / #5222B8 / #D600C8 / #00BDD2
 | Success | #0F6B3A | Confirmed, completed (on #E6F4EA) |
 | Warning | #8A6D00 | Pending, attention (on #FEF6D8) |
 | Error | #B42318 | Errors, destructive (on #FDECEA) |
-| Info | #0266B3 | Links, booked state, focus ring |
+| Info | #0369A1 | Links, booked state, focus ring |
 
 ### Accessibility
 
 - Navy on white 16.12:1; ink on white well above AA; muted #475569 7.58:1; faint #64748B 4.76:1.
-- Links #0266B3 5.91:1 on white. Logo magenta #CD06BA 4.85:1 (passes body text); teal and blue are fills only.
-- Focus: double ring, 2 px white inner + 3 px #0266B3 outer.
+- Links #0369A1 5.91:1 on white. Magenta #D600C8 is 4.47:1, so magenta text uses #C000B4 (5.38:1); cyan and blue are fills, with text variants #007486 and #0369A1.
+- Focus: double ring, 2 px white inner + 3 px #0369A1 outer.
 - Every required pair is recomputed in `design-tokens/contrast-report.md` (light and dark).
 
 ---
@@ -213,9 +213,9 @@ At least the height of the bottle cap on every side.
 
 | Type | Background | Text | Border Radius |
 |------|------------|------|---------------|
-| Primary | #421CAD | #FFFFFF | 10px web / 12px mobile |
-| Secondary | #FFFFFF, 1.5px #021F4C | #021F4C | 10px web / 12px mobile |
-| Ghost | Transparent | #021F4C | 10px web / 12px mobile |
+| Primary | #5222B8 | #FFFFFF | 10px web / 12px mobile |
+| Secondary | #FFFFFF, 1.5px #06214A | #06214A | 10px web / 12px mobile |
+| Ghost | Transparent | #06214A | 10px web / 12px mobile |
 | Danger | #B42318 | #FFFFFF | 10px web / 12px mobile |
 
 Component anatomy: identity §8 as reference, with VISUAL_SYSTEM section 0.1 applied.
