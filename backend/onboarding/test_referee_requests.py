@@ -269,14 +269,31 @@ class RefereeRequestTests(TestCase):
         cancel.assert_called_once()
         self.assertEqual(RefereeResponse.objects.count(), 1)
 
-    def test_erasure_removes_private_contents_and_invalidates_links(self):
-        from onboarding.services.referees import erase_account_reference_requests
+    def test_erasure_removes_private_contents_and_allows_replacement(self):
+        from onboarding.services.referees import apply_referees_tab, erase_account_reference_requests
+
+        PharmacistOnboarding.objects.filter(pk=self.profile.pk).update(
+            referee2_name='Second Referee', referee2_email='second@example.test',
+            referee2_relation='manager', referee2_workplace='Other pharmacy', referee2_confirmed=True,
+        )
         with patch('onboarding.referee_requests.cancel_referee_reminder'):
-            client_for().post(self.url(), {'would_rehire': 'yes', 'additional_comments': 'Private referee statement'}, format='json')
+            response = client_for().post(self.url(), {'would_rehire': 'yes', 'additional_comments': 'Private referee statement'}, format='json')
+        self.assertEqual(response.status_code, 201)
         erase_account_reference_requests(self.referee)
         self.request.refresh_from_db()
         self.assertEqual((self.request.state, self.request.recipient_email, self.request.referee_id), ('REVOKED', '', None))
         self.assertFalse(RefereeResponse.objects.exists())
         self.assertEqual(client_for().get(self.url()).status_code, 403)
         self.profile.refresh_from_db()
-        self.assertTrue(self.profile.referee1_confirmed)
+        self.assertFalse(self.profile.referee1_email)
+
+        with patch('onboarding.emails.send_referee_emails') as send:
+            apply_referees_tab(self.profile, {
+                'referee1_name': 'Replacement Referee', 'referee1_email': 'replacement@example.test',
+                'referee1_relation': 'manager', 'referee1_workplace': 'Replacement pharmacy',
+            }, submit=True)
+        send.assert_called_once_with(self.profile, is_reminder=False)
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.referee1_email, 'replacement@example.test')
+        self.assertFalse(self.profile.referee1_confirmed)
+        self.assertTrue(self.profile.referee2_confirmed)

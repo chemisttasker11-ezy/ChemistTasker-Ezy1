@@ -371,8 +371,21 @@ ALERT_MANDATORY_CATEGORIES = ('confirmations', 'money', 'restrictions_security',
 def notification_is_authorized(notification, *, dispatch=False):
     if not get_user_model().objects.filter(pk=notification.user_id, is_active=True, deleted_at__isnull=True).exists():
         return False
+    payload = notification.payload or {}
+    if dispatch and notification.type == Notification.Type.MESSAGE and 'conversation_id' in payload:
+        from chat.realtime import authorized_participant
+
+        conversation_id = payload['conversation_id']
+        if type(conversation_id) is not int or conversation_id <= 0:
+            return False
+        try:
+            if authorized_participant(conversation_id, notification.user_id) is None:
+                return False
+        except Exception:
+            logger.exception('Notification %s current room access check unavailable', notification.pk)
+            return False
     event = AlertEvent.objects.filter(notification_id=notification.pk).first()
-    payload_kind = (notification.payload or {}).get('kind')
+    payload_kind = payload.get('kind')
     if payload_kind not in CURRENT_ACCESS_KINDS and (event is None or event.kind not in CURRENT_ACCESS_KINDS):
         return True
     if (event is None or event.kind != payload_kind or event.user_id != notification.user_id

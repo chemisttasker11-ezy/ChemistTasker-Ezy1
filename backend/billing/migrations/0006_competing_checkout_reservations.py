@@ -1,4 +1,5 @@
 from django.db import migrations, models
+from django.db.migrations.exceptions import IrreversibleError
 
 
 class Migration(migrations.Migration):
@@ -13,3 +14,6 @@ class Migration(migrations.Migration):
             index=models.Index(fields=['occurrence_key', 'active'], name='billing_reservation_occ_active'),
         ),
     ]
+
+    def unapply(self, project_state, schema_editor, collect_sql=False):
+        raise IrreversibleError('Cannot reverse billing.0006_competing_checkout_reservations because active checkout reservations can share an occurrence key.')
