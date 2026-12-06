@@ -2,7 +2,7 @@ import { AHPRA_UNREADABLE_MESSAGE, API_ENDPOINTS, NATIVE_IDENTITY_ROUTES, plainN
 // utils/apiClient.ts
 import axios from 'axios';
 import { Platform } from 'react-native';
-import { clearStoredSession, expireAuthSession, getSessionGeneration, getValidAccessToken, refreshAccessToken } from './authSession';
+import { clearStoredSession, expireAuthSession, getSessionGeneration, getValidAccessToken, isWebAccountDetached, refreshAccessToken } from './authSession';
 import { getBrowserCsrfToken } from './browserAuth';
 import { resolveApiBaseUrl } from './apiUrl';
 
@@ -35,6 +35,8 @@ const apiClient = axios.create({
 apiClient.interceptors.request.use(
     async (config) => {
         const generation = getSessionGeneration();
+        const publicAuthRequest = isPublicAuthRequest(config.url);
+        if (IS_WEB && isWebAccountDetached() && !publicAuthRequest) throw new axios.CanceledError();
         if ((config as any)._sessionGeneration != null && (config as any)._sessionGeneration !== generation) {
             throw new axios.CanceledError();
         }
@@ -47,7 +49,7 @@ apiClient.interceptors.request.use(
         if (generation !== getSessionGeneration()) throw new axios.CanceledError();
         // Signed-out auth calls need no token. Looking one up can refresh a dead session, and that refresh's
         // clearStoredSession() bumps the generation, which cancelled the sign-in itself ("canceled" on web).
-        if (isPublicAuthRequest(config.url)) {
+        if (publicAuthRequest) {
             delete config.headers.Authorization;
             return config;
         }

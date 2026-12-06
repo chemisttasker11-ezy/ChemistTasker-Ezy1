@@ -140,7 +140,8 @@ export function createOfflineActionQueue({
     return ordered(async () => {
       const currentEpoch = await epoch(scope);
       const rows = await read(scope, currentEpoch);
-      const duplicate = rows.find(row => row.action && (row.id === action.payload.request_id || intent(row.action) === intent(action)));
+      const duplicate = rows.find(row => row.action && (row.id === action.payload.request_id
+        || (!expired(row.action) && intent(row.action) === intent(action))));
       if (duplicate) {
         if (duplicate.id === action.payload.request_id && JSON.stringify(duplicate.action) !== JSON.stringify(action)) {
           throw new Error('This saved request already belongs to a different draft.');

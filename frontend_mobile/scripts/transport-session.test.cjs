@@ -329,6 +329,35 @@ test('queued Axios resend may retry only once even when its refreshed token is r
   }
 });
 
+test('a detached Expo web tab cannot send authenticated Axios requests with the shared cookie', async () => {
+  const axios = require('axios');
+  const clientModule = { exports: {} };
+  const source = fs.readFileSync(path.join(root, 'utils/apiClient.ts'), 'utf8');
+  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText;
+  const imports = {
+    axios, 'react-native': { Platform: { OS: 'web' } },
+    '@chemisttasker/shared-core': { ...sharedEndpoints, NATIVE_IDENTITY_ROUTES, reportAhpraError() {} },
+    './authSession': {
+      getSessionGeneration: () => 1,
+      isWebAccountDetached: () => true,
+      getValidAccessToken: async () => null,
+    },
+    './browserAuth': {},
+    './apiUrl': { resolveApiBaseUrl: () => 'https://example.test/api/v1' },
+  };
+  vm.runInNewContext(code, { module: clientModule, exports: clientModule.exports, console, require: id => imports[id] });
+  const client = clientModule.exports.default;
+  const sent = [];
+  client.defaults.adapter = async config => {
+    sent.push(config.url);
+    return { status: 200, data: {}, config, headers: {} };
+  };
+
+  await assert.rejects(client.get(NATIVE_IDENTITY_ROUTES.me), { code: 'ERR_CANCELED' });
+  await client.get(sharedEndpoints.API_ENDPOINTS.login);
+  assert.deepEqual(sent, [sharedEndpoints.API_ENDPOINTS.login]);
+});
+
 test('Axios 404s with DRF default text get the shared plain copy; other details are kept (O4 N5)', async () => {
   const axios = require('axios');
   const load = (file, imports) => {

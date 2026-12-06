@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
 import {
-  browserLogoutQueue, browserRefreshSession, browserSessionIsSignedOut, createLogoutQueue, isSessionRejection,
+  browserLogoutQueue, browserRefreshSession, browserSessionIsSignedOut, clearLeaveCommandSessions, createLogoutQueue, isSessionRejection,
   logoutSession, markBrowserSessionSignedOut, refreshNativeSession,
 } from '@chemisttasker/shared-core';
 import { secureGet, secureRemove, secureSet } from './secureStorage';
@@ -39,6 +39,9 @@ const nativeLogoutQueue = createLogoutQueue({
 let refreshPromise: Promise<string | null> | null = null;
 let nativeRotation: { generation: number; response: ReturnType<typeof refreshNativeSession> } | undefined;
 let inMemorySession: StoredUserSession | null = null;
+let ignoreStoredSession = false;
+let webAccountDetached = false;
+let webAccountChangeListener: (() => void) | undefined;
 let legacyMigrationPromise: Promise<StoredUserSession | null> | null = null;
 let sessionGeneration = 0;
 let storageWrite: Promise<void> = Promise.resolve();
@@ -109,8 +112,17 @@ export function watchSessionExpiry(listener: (returnTo?: string) => void): () =>
   return () => { if (expiryListener === listener) expiryListener = undefined; };
 }
 
+export function watchWebAccountChange(listener: () => void): () => void {
+  webAccountChangeListener = listener;
+  return () => { if (webAccountChangeListener === listener) webAccountChangeListener = undefined; };
+}
+
+export function isWebAccountDetached(): boolean {
+  return webAccountDetached;
+}
+
 export function expireAuthSession(refreshError?: unknown): Promise<void> | undefined {
-  if (!inMemorySession || (refreshError !== undefined && !isSessionRejection(refreshError))) return;
+  if (webAccountDetached || !inMemorySession || (refreshError !== undefined && !isSessionRejection(refreshError))) return;
   const owner = (inMemorySession.user as { id?: number } | undefined)?.id;
   let returnTo: string | undefined;
   try {
@@ -130,7 +142,7 @@ export function expireAuthSession(refreshError?: unknown): Promise<void> | undef
     // A form must never prevent the rejected session from ending.
   }
   if (Platform.OS === 'web') markBrowserSessionSignedOut();
-  const clearing = clearStoredSession(owner, true);
+  const clearing = clearStoredSession(owner, true, { preserveOfflineActions: true });
   expiryListener?.(returnTo);
   return clearing;
 }
@@ -143,16 +155,26 @@ export function retryQueuedLogout(): Promise<unknown> {
 export async function signOutStoredSession(
   baseUrl: string, userId?: number, deviceToken?: string | null | Promise<string | null>,
 ): Promise<boolean> {
+  if (webAccountDetached) return true;
   const refresh = normalizeRefreshToken(inMemorySession?.refresh ?? inMemorySession?.tokens?.refresh);
+  if (!refresh) {
+    const clearing = clearStoredSession(userId);
+    const revoked = Platform.OS === 'web' ? browserLogoutQueue.signOut(baseUrl) : Promise.resolve(true);
+    const [result] = await Promise.all([revoked.catch(() => false), clearing]);
+    return result;
+  }
+
   const rotation = nativeRotation?.generation === sessionGeneration ? nativeRotation.response : undefined;
-  const clearing = clearStoredSession(userId);
-  const revoked = Platform.OS === 'web'
-    ? browserLogoutQueue.signOut(baseUrl)
-    : refresh
-      ? (rotation?.catch(() => null) ?? Promise.resolve(null)).then(result =>
-        nativeLogoutQueue.enqueue(result?.refresh || refresh, true, async refreshToken => logoutSession({ refreshToken, deviceToken: await deviceToken, calendarDeviceId: await calendarDeviceId().catch(() => null) })))
-      : Promise.resolve(true);
-  const [result] = await Promise.all([revoked.catch(() => false), clearing]);
+  let markQueued!: () => void;
+  const queued = new Promise<boolean>(resolve => { markQueued = () => resolve(true); });
+  // The original token can revoke the same session even if the app exits during rotation.
+  const revoked = nativeLogoutQueue.enqueue(refresh, true, async (token, replaceEntry?: (next: string) => Promise<void>) => {
+    markQueued();
+    const rotated = (await rotation?.catch(() => null))?.refresh;
+    if (rotated && rotated !== token) await replaceEntry?.(rotated).catch(() => undefined);
+    return logoutSession({ refreshToken: rotated || token, deviceToken: await deviceToken, calendarDeviceId: await calendarDeviceId().catch(() => null) });
+  }).catch(() => false);
+  const [result] = await Promise.all([revoked, clearStoredSession(userId, false, { queuedLogout: Promise.race([queued, revoked]) })]);
   return result;
 }
 
@@ -160,12 +182,16 @@ export function getSessionGeneration(): number {
   return sessionGeneration;
 }
 
-export function invalidateSessionGeneration(): number {
+export function invalidateSessionGeneration({ localOnly = false } = {}): number {
   expiryClaimed = false;
   refreshPromise = null;
-  // The store fences synchronously; its ordered cleanup cannot erase a newer request.
-  void stopProfileQrSession().catch(() => undefined);
-  void stopLeavePendingSession().catch(() => undefined);
+  if (localOnly) {
+    clearLeaveCommandSessions();
+  } else {
+    // The store fences synchronously; its ordered cleanup cannot erase a newer request.
+    void stopProfileQrSession().catch(() => undefined);
+    void stopLeavePendingSession().catch(() => undefined);
+  }
   return ++sessionGeneration;
 }
 
@@ -207,14 +233,14 @@ function isJwtExpired(token: string): boolean {
   }
 }
 
-function accessTokenMatchesUser(token: string, userId: number): boolean {
+function accessTokenUserId(token: string): string | null {
   try {
     const [, payload] = token.split('.');
-    if (!payload) return false;
+    if (!payload) return null;
     const claim = JSON.parse(decodeBase64Url(payload))?.user_id;
-    return (typeof claim === 'string' || typeof claim === 'number') && String(claim) === String(userId);
+    return typeof claim === 'string' || typeof claim === 'number' ? String(claim) : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -251,13 +277,14 @@ async function removeLegacyAsyncSession(): Promise<void> {
   await AsyncStorage.removeItem(LEGACY_SESSION_STORAGE_KEY).catch(() => null);
 }
 
-async function persistSecureTokens(access: string | null, refresh: string | null): Promise<void> {
+async function persistSecureTokens(access: string | null, refresh: string | null, generation = sessionGeneration): Promise<void> {
   if (access) {
     await secureSet(ACCESS_STORAGE_KEY, access);
   } else {
     await secureRemove(ACCESS_STORAGE_KEY).catch(() => null);
   }
 
+  if (webAccountDetached && generation !== sessionGeneration) return;
   if (refresh) {
     await secureSet(REFRESH_STORAGE_KEY, refresh);
   } else {
@@ -329,8 +356,9 @@ async function migrateLegacySessionIfNeeded(): Promise<StoredUserSession | null>
 export async function readStoredSession(): Promise<StoredUserSession | null> {
   const generation = sessionGeneration;
   await storageWrite.catch(() => undefined);
+  if (webAccountDetached) return null;
   if (generation !== sessionGeneration) return inMemorySession;
-  if (inMemorySession) {
+  if (inMemorySession || ignoreStoredSession) {
     return inMemorySession;
   }
 
@@ -363,9 +391,11 @@ export async function readStoredSession(): Promise<StoredUserSession | null> {
   return inMemorySession;
 }
 
-export async function writeStoredSession(next: StoredUserSession, generation = sessionGeneration): Promise<boolean> {
+export async function writeStoredSession(
+  next: StoredUserSession, generation = sessionGeneration, { fromSignIn = false } = {},
+): Promise<boolean> {
   const current = (await readStoredSession()) || {};
-  if (generation !== sessionGeneration) return false;
+  if (generation !== sessionGeneration || (webAccountDetached && !fromSignIn)) return false;
   const access = normalizeToken(next.access ?? next.tokens?.access ?? current.access ?? current.tokens?.access);
   const refresh = normalizeRefreshToken(next.refresh ?? next.tokens?.refresh ?? current.refresh ?? current.tokens?.refresh);
   const merged: StoredUserSession = {
@@ -387,37 +417,49 @@ export async function writeStoredSession(next: StoredUserSession, generation = s
   inMemorySession = merged;
   storageWrite = storageWrite.catch(() => undefined).then(async () => {
     if (generation !== sessionGeneration) return;
-    await persistSecureTokens(access, refresh);
+    await persistSecureTokens(access, refresh, generation);
+    if (webAccountDetached && generation !== sessionGeneration) return;
     await persistStoredUser(merged.user ?? null);
+    if (webAccountDetached && generation !== sessionGeneration) return;
     await removeLegacyAsyncSession();
+    ignoreStoredSession = false;
+    if (fromSignIn && generation === sessionGeneration) webAccountDetached = false;
   });
   await storageWrite;
   return generation === sessionGeneration;
 }
 
-export async function clearStoredSession(userId = (inMemorySession?.user as { id?: number } | undefined)?.id, preserveExpiryForm = false): Promise<void> {
+export async function clearStoredSession(
+  userId = (inMemorySession?.user as { id?: number } | undefined)?.id,
+  preserveExpiryForm = false,
+  { preserveOfflineActions = false, queuedLogout }: { preserveOfflineActions?: boolean; queuedLogout?: Promise<boolean> } = {},
+): Promise<void> {
+  if (webAccountDetached) return;
   if (!preserveExpiryForm) clearExpiredForm();
   const calendarCleanup = userId == null ? undefined : stopCalendarSession(userId).catch(() => undefined);
   invalidateSessionGeneration();
   inMemorySession = null;
   storageWrite = storageWrite.catch(() => undefined).then(async () => {
     await expiryDisk?.settled();
+    const removeCredentials = queuedLogout ? await queuedLogout : !ignoreStoredSession;
+    ignoreStoredSession = !removeCredentials;
     await Promise.all([
-      secureRemove(ACCESS_STORAGE_KEY).catch(() => null),
-      secureRemove(REFRESH_STORAGE_KEY).catch(() => null),
-      AsyncStorage.removeItem(USER_STORAGE_KEY).catch(() => null),
-      removeLegacyAsyncSession(),
+      removeCredentials ? secureRemove(ACCESS_STORAGE_KEY).catch(() => null) : undefined,
+      removeCredentials ? secureRemove(REFRESH_STORAGE_KEY).catch(() => null) : undefined,
+      removeCredentials ? AsyncStorage.removeItem(USER_STORAGE_KEY).catch(() => null) : undefined,
+      removeCredentials ? removeLegacyAsyncSession() : undefined,
       calendarCleanup,
       userId == null ? undefined : clearConfirmedShiftSnapshot(userId).catch(() => undefined),
       userId == null ? undefined : clearShiftMarkers(userId).catch(() => undefined),
       userId == null ? undefined : clearPrivateInvitations(userId).catch(() => undefined),
-      userId == null ? undefined : clearOfflineActions(userId).catch(() => undefined),
+      userId == null || preserveOfflineActions ? undefined : clearOfflineActions(userId).catch(() => undefined),
     ]);
   });
   await storageWrite;
 }
 
 export async function refreshAccessToken(baseURL: string, reportFailure = false): Promise<string | null> {
+  if (webAccountDetached) return null;
   if (refreshPromise) return reportFailure ? refreshPromise : refreshPromise.catch(() => null);
   if (Platform.OS === 'web' && browserSessionIsSignedOut()) return null;
 
@@ -441,9 +483,21 @@ export async function refreshAccessToken(baseURL: string, reportFailure = false)
       }
 
       const userId = (session?.user as { id?: number } | undefined)?.id;
-      if (Platform.OS === 'web' && userId != null && !accessTokenMatchesUser(nextAccess, userId)) {
-        await expireAuthSession();
-        return null;
+      if (Platform.OS === 'web' && userId != null) {
+        const refreshedUserId = accessTokenUserId(nextAccess);
+        if (!refreshedUserId) {
+          await expireAuthSession();
+          return null;
+        }
+        if (refreshedUserId !== String(userId)) {
+          // The cookie now belongs to another sign-in. Discard only this tab's session.
+          webAccountDetached = true;
+          inMemorySession = null;
+          invalidateSessionGeneration({ localOnly: true });
+          clearExpiredForm();
+          webAccountChangeListener?.();
+          return null;
+        }
       }
 
       const saved = await writeStoredSession({
@@ -467,6 +521,7 @@ export async function refreshAccessToken(baseURL: string, reportFailure = false)
 }
 
 export async function getValidAccessToken(baseURL: string): Promise<string | null> {
+  if (webAccountDetached) return null;
   if (Platform.OS === 'web' && browserSessionIsSignedOut()) return null;
   const generation = sessionGeneration;
   const session = inMemorySession || (await readStoredSession());
