@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/marketplace/exchanges/:id,Synthetic signed-in Marketplace buyer and seller,"One completion attempt; exact same-scope readback, persistent fence, compact accessible check, and safe direct exit when access ends.",Actual Expo route + Core (local RNW Chromium),yes
+expo,/marketplace/exchanges,Synthetic signed-in Marketplace participant,"From an unavailable exchange, actual Expo list route makes its scoped list read and renders accessible true-empty; populated and failure states not covered.",Connected Expo route + Core (local RNW Chromium),yes

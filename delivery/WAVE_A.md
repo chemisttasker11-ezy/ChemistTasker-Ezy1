@@ -276,3 +276,6 @@ One new Web scoped route for case-to-invoice return. Expo and Public have deeper
 
 ## Public reference invitation recovery
 Both Public route keys gain malformed-link evidence and matched visual controls. No added route count or full J01, installed, hosted or release acceptance.
+
+## Expo Marketplace confirmation recovery
+Two scoped route keys, including the exact unavailable-to-list destination. No whole J11, physical-device or release acceptance.

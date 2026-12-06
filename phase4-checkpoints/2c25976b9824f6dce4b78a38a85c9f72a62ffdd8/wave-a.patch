@@ -1,0 +1,626 @@
+diff --git a/frontend_mobile/features/parity/marketplace.tsx b/frontend_mobile/features/parity/marketplace.tsx
+index d47b5846420a117c2b8432681240c86a00cb399b..37b02d9c5cdd973ec51db324bbf7c3671ebd579e 100644
+--- a/frontend_mobile/features/parity/marketplace.tsx
++++ b/frontend_mobile/features/parity/marketplace.tsx
+@@ -11,13 +11,20 @@ import{getSessionGeneration}from'@/utils/authSession';
+ import{marketplaceAgreementSummary,marketplaceTermsDraft,marketplaceTermsPayload,type MarketplaceAgreementTerms,type MarketplaceTermsDraft,NEW_LISTINGS_CLOSED,categoriesForSellerContext,clampMaximumAudience,nextMarketplaceAudience,permittedBuyerRolesForCategory,permittedModesForCategory,type MarketplaceCategory,type MarketplaceDashboardListing,type MarketplaceExchange,type MarketplaceListingOptions,type MarketplacePublicListing}from'@chemisttasker/shared-core';
+ import{ActionButtons,ChoiceChips,DataRow,EmptyState,Field,InfoNote,MetricGrid,ParityPage,Section,palette}from'./ParityUI';
+ import{asArray,dateLabel,errorMessage,idempotencyKey,money,replaceUnderscore,toNumber}from'./utils';
+-import{clearMarketplaceDraft,emptyMarketplaceDraft,loadMarketplaceDraft,loadSettledMarketplaceDraft,patchMarketplaceDraft,loadMarketplaceIntent,pendingMarketplaceIntent,saveMarketplaceIntent,releaseMarketplaceIntent,recoverMarketplaceIntent,UNREADABLE_INTENT,type MarketplaceMobileDraft,type MarketplacePendingIntent}from'./marketplaceDraft';
++import{clearMarketplaceCompletionCheck,loadMarketplaceCompletionCheck,reserveMarketplaceCompletionCheck,clearMarketplaceDraft,emptyMarketplaceDraft,loadMarketplaceDraft,loadSettledMarketplaceDraft,patchMarketplaceDraft,loadMarketplaceIntent,pendingMarketplaceIntent,saveMarketplaceIntent,releaseMarketplaceIntent,recoverMarketplaceIntent,UNREADABLE_INTENT,type MarketplaceMobileDraft,type MarketplacePendingIntent}from'./marketplaceDraft';
+ import{browseModes,browseQuery,categorySlug,normalizeBrowseMode,enquiryValidation,appendBrowsePage,nextBrowsePage,type BrowseMode}from'./marketplaceBrowseModel';
+ import { MarketplaceAccessResolution } from './MarketplaceAccessResolution';
+ import { ContentState } from '@/components/ui/ContentState';
+ 
+ type MarketplaceScreen='browse'|'filters'|'item'|'seller'|'category'|'details'|'photos'|'audience'|'review'|'mine'|'mine-detail'|'exchanges'|'exchange-detail'|'report';
+ const api=chemistTaskerApi.marketplace;
++const completionAction='confirm-completion';
++const exchangeUnavailable=(cause:unknown)=>[401,403,404,410].includes((cause as {status?:number}|null)?.status??0);
++const exchangeVersion=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0;
++function completionRejected(cause:unknown){
++ const error=cause as {status?:number;payload?:{code?:string}}|null;
++ return error?.status===409&&['STALE_VERSION','INVALID_TRANSITION'].includes(error.payload?.code??'');
++}
+ 
+ function sellerListingStatus(row: MarketplaceDashboardListing) {
+   const label = (value: string) => {
+@@ -78,7 +85,11 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
+      }
+    }
+    if(screen==='mine-detail'){const result=await api.getDashboard();if(request===requestRef.current)setMine(asArray(result));}
+-   if(screen==='exchanges'||screen==='exchange-detail'){const result=await api.listExchanges();if(request===requestRef.current)setExchanges(asArray(result));if(screen==='exchange-detail'&&id){const detail=await api.getExchange(id);if(request===requestRef.current)setExchange(detail);}}
++   if(screen==='exchanges'){const result=await api.listExchanges();if(sameSeller())setExchanges(asArray(result));}
++   if(screen==='exchange-detail'&&id){
++     const detail=await api.getExchange(id);
++     if(sameSeller())setExchange(detail?.id===id?detail:null);
++   }
+  }catch(e){
+    if(screen==='mine'){
+      if(sameSeller()){
+@@ -89,6 +100,11 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
+        setMineDenied(denied);
+        if(!denied)setError('We couldn’t check your listings right now.');
+      }
++   }else if(screen==='exchange-detail'){
++     if(sameSeller()){
++       setExchange(null);
++       if(!exchangeUnavailable(e))setError('We couldn’t check this exchange right now.');
++     }
+    }else if(request===requestRef.current){
+      if(screen==='browse'||screen==='filters'){setError('Marketplace listings could not load.');setListings([]);setListingCount(null);setBrowseResultKey(browseKey);}
+      else setError(errorMessage(e,'Unable to load Marketplace.'));
+@@ -124,7 +140,9 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
+  if(screen==='item')return <ListingDetail listing={listing} loading={loading} error={error}/>;
+  if(screen==='report')return <ReportListing listing={listing} loading={loading} error={error}/>;
+  if(screen==='mine-detail')return <MyListingDetail row={mine.find(x=>String(x.id)===id)} loading={loading} error={error} onReload={load}/>;
+- if(screen==='exchange-detail')return <ExchangeDetail row={exchange} loading={loading} error={error} onReload={load}/>;
++ if(screen==='exchange-detail')return <ExchangeDetail key={id} id={id} account={user?.id==null?'':String(user.id)}
++    row={exchange?.id===id?exchange:null} loading={loading} error={error} onReload={load}
++    onRead={fresh=>{requestRef.current+=1;setExchange(fresh);setError('');setLoading(false);}}/>;
+  if(screen==='filters')return <ParityPage title="Marketplace filters" subtitle="Narrow approved ordinary goods by category and exchange type." loading={loading} error={error} onRetry={load}><Searchbar value={query} onChangeText={setQuery} placeholder="Search Marketplace"/><Section title="Categories"><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><Chip selected={!categoryFilter} onPress={()=>setCategoryFilter('')}>All</Chip>{categories.map(category=><Chip key={category.id} selected={categoryFilter===categorySlug(category)} onPress={()=>setCategoryFilter(categorySlug(category))}>{category.name}</Chip>)}</View></Section><Section title="Exchange type"><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{browseModes.map(mode=><Chip key={mode.value||'all'} selected={modeFilter===mode.value} onPress={()=>setModeFilter(mode.value)}>{mode.label}</Chip>)}</View></Section><ActionButtons><Button mode="outlined" onPress={()=>{setQuery('');setCategoryFilter('');setModeFilter('');}}>Clear filters</Button><Button mode="contained" onPress={()=>router.replace({pathname:'/marketplace',params:browseQuery({search:query,category:categoryFilter,mode:modeFilter})} as any)}>Show results</Button></ActionButtons></ParityPage>;
+  if(screen==='mine'){
+    const browseListings=()=>router.replace('/marketplace' as any);
+@@ -706,22 +724,93 @@ function MyListingDetail({row,loading,error,onReload}:{row:MarketplaceDashboardL
+   </>}
+  </ParityPage>;
+ }
+-function ExchangeDetail({row,loading,error,onReload}:{row:MarketplaceExchange|null;loading:boolean;error:string;onReload:()=>Promise<void>}){
++type CompletionCheck = { version:number; minimum:number; outcome:'unknown'|'received'|'refused' };
++function ExchangeDetail({id,account,row,loading,error,onReload,onRead}:{
++ id:string;account:string;row:MarketplaceExchange|null;loading:boolean;error:string;
++ onReload:()=>Promise<void>;onRead:(row:MarketplaceExchange)=>void;
++}){
++ const router=useRouter();
+  const[message,setMessage]=useState(''),[messages,setMessages]=useState<any[]>([]),[busy,setBusy]=useState(false),[localError,setLocalError]=useState('');
++ const[check,setCheck]=useState<CompletionCheck|null>(null),[checkingStorage,setCheckingStorage]=useState(true);
++ const[storageError,setStorageError]=useState(false),[unavailable,setUnavailable]=useState(false),[verified,setVerified]=useState(false);
+  const sending=useRef(false),active=useRef(true),session=useRef(getSessionGeneration()).current;
+  const pending=useRef<{fingerprint:string;key:string}|null>(null);
+  const current=()=>active.current&&session===getSessionGeneration();
+  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
+- useEffect(()=>{let latest=true;if(row?.id)void api.listExchangeMessages(row.id).then(x=>{if(latest&&current())setMessages(asArray(x));}).catch(()=>null);return()=>{latest=false;};},[row?.id]);
++ const restoreCheck=async()=>{
++  setCheckingStorage(true);setStorageError(false);
++  try{
++   const version=account&&id?await loadMarketplaceCompletionCheck(account,id):null;
++   if(current())setCheck(version===null?null:{version,minimum:version+1,outcome:'unknown'});
++  }catch{if(current())setStorageError(true);}
++  finally{if(current())setCheckingStorage(false);}
++ };
++ useEffect(()=>{void restoreCheck();},[account,id]);
++ useEffect(()=>{let latest=true;if(row?.id&&!check&&!checkingStorage&&!unavailable)void api.listExchangeMessages(row.id).then(x=>{if(latest&&current())setMessages(asArray(x));}).catch(()=>null);return()=>{latest=false;};},[row?.id,Boolean(check),checkingStorage,unavailable]);
++ const backToExchanges=()=>router.replace('/marketplace/exchanges' as any);
++ const readCompletion=async(recovery:CompletionCheck)=>{
++  try{
++   const fresh=await api.getExchange(id);
++   if(!current())return;
++   if(!fresh||fresh.id!==id||(row&&(fresh.listing!==row.listing||fresh.buying_pharmacy!==row.buying_pharmacy))||
++      !exchangeVersion(fresh.version)||fresh.version<recovery.minimum||!Array.isArray(fresh.allowed_actions)||
++      !Array.isArray(fresh.messages)||(fresh.delivery_legs!=null&&!Array.isArray(fresh.delivery_legs))||
++      typeof fresh.state!=='string'||typeof fresh.listing_title!=='string'||typeof fresh.buyer_confirmed!=='boolean'||
++      typeof fresh.seller_confirmed!=='boolean')return;
++   // In an accepted exchange the server removes this action for the confirming
++   // participant. Another participant's update alone cannot clear the fence.
++   if(recovery.outcome!=='refused'&&(
++     fresh.allowed_actions.includes(completionAction)||
++     (!fresh.buyer_confirmed&&!fresh.seller_confirmed)||
++     !['ACCEPTED','AWAITING_COMPLETION','COMPLETED'].includes(fresh.state)))return;
++   await clearMarketplaceCompletionCheck(account,id,recovery.version);
++   if(current()){onRead(fresh);setMessages(fresh.messages);setCheck(null);setVerified(true);}
++  }catch(cause){if(current()&&exchangeUnavailable(cause))setUnavailable(true);}
++ };
++ const checkCompletion=async()=>{
++  if(!check||sending.current||!current()||unavailable)return;
++  sending.current=true;setBusy(true);
++  try{await readCompletion(check);}
++  finally{sending.current=false;if(current())setBusy(false);}
++ };
++ const submitCompletion=async(expected:MarketplaceExchange)=>{
++  if(!account||checkingStorage||storageError||check||sending.current||!current()||!exchangeVersion(expected.version))return;
++  sending.current=true;setBusy(true);setLocalError('');setVerified(false);
++  try{
++   const reserved=await reserveMarketplaceCompletionCheck(account,id,expected.version);
++   if(!current()){
++    // The route/account changed before a request left this device.
++    if(reserved.created)await clearMarketplaceCompletionCheck(account,id,reserved.version);
++    return;
++   }
++   let recovery:CompletionCheck={version:reserved.version,minimum:reserved.version+1,outcome:'unknown'};
++   setCheck(recovery);
++   if(reserved.created){
++    try{
++     const receipt=await api.confirmExchangeCompletion(id,{expected_version:expected.version,client_request_id:idempotencyKey('exchange-completion')});
++     if(receipt?.id===id&&exchangeVersion(receipt.version)&&receipt.version>=recovery.minimum){
++       recovery={...recovery,minimum:receipt.version,outcome:'received'};
++     }
++    }catch(cause){
++      if(!current())return;
++      if(exchangeUnavailable(cause)){setUnavailable(true);return;}
++      if(completionRejected(cause))recovery={...recovery,minimum:expected.version,outcome:'refused'};
++    }
++   }
++   if(current()){setCheck(recovery);await readCompletion(recovery);}
++  }catch{if(current())setStorageError(true);}
++  finally{sending.current=false;if(current())setBusy(false);}
++ };
+  const send=async()=>{
+-  if(!row||!message.trim()||sending.current||!current())return;
++  if(!row||!message.trim()||sending.current||!current()||check)return;
+   sending.current=true;setBusy(true);setLocalError('');
+   try{await api.sendExchangeMessage(row.id,message.trim());if(!current())return;setMessage('');const next=await api.listExchangeMessages(row.id);if(current())setMessages(asArray(next));}
+   catch{if(current())setLocalError('The message could not be sent. Check the conversation before retrying.');}
+   finally{sending.current=false;if(current())setBusy(false);}
+  };
+  const act=async(action:string,terms?:MarketplaceAgreementTerms)=>{
+-  if(!row||sending.current||!current()||action==='message'||!row.allowed_actions.includes(action))return;
++  if(!row||sending.current||!current()||check||action==='message'||!row.allowed_actions.includes(action))return;
++  if(action===completionAction){await submitCompletion(row);return;}
+   const fingerprint=`${row.id}:${row.version}:${action}:${JSON.stringify(terms??null)}`;
+   if(pending.current?.fingerprint!==fingerprint)pending.current={fingerprint,key:idempotencyKey('exchange-action')};
+   sending.current=true;setBusy(true);setLocalError('');
+@@ -731,16 +820,33 @@ function ExchangeDetail({row,loading,error,onReload}:{row:MarketplaceExchange|nu
+   catch{if(current())setLocalError('The exchange changed or the response was interrupted. Refresh its status or retry this action.');}
+   finally{sending.current=false;if(current())setBusy(false);}
+  };
+- const labels:Record<string,string>={cancel:'Cancel interest or offer',decline:'Decline offer',accept:'Accept terms','confirm-completion':'Confirm completion'};
+- return <ParityPage title="Exchange detail" subtitle="Negotiation, messages and state transitions." loading={loading} error={error||localError} onRetry={onReload}>
+-  {!row?<EmptyState title="Exchange not found" body="The exchange is unavailable."/>:<>
++ const labels:Record<string,string>={cancel:'Cancel interest or offer',decline:'Decline offer',accept:'Accept terms',[completionAction]:'Confirm completion'};
++ if(unavailable||(!loading&&!error&&!row))return <ParityPage title="Exchange detail">
++  <EmptyState title="This exchange is no longer available" body="We can’t show this exchange for your current account."
++    actionLabel="Back to my exchanges" onAction={backToExchanges}/>
++ </ParityPage>;
++ if(check||storageError)return <ParityPage title="Exchange detail">
++  <Section title="Status not yet verified">
++   <Text variant="bodyMedium" accessibilityLiveRegion="polite" role="status">{busy?'Checking this exchange…':storageError
++     ?'We couldn’t read the saved exchange status on this device.'
++     :check?.outcome==='received'?'Your confirmation was received. Check the exchange for the latest status.'
++     :check?.outcome==='refused'?'The confirmation wasn’t recorded. Check the exchange before taking another action.'
++     :'We couldn’t tell whether your confirmation was recorded. Check the exchange before taking another action.'}</Text>
++   <Button mode="contained" contentStyle={{minHeight:48}} loading={busy||checkingStorage} disabled={busy||checkingStorage}
++     onPress={()=>void (storageError?restoreCheck():checkCompletion())}>{storageError?'Check again':'Check status'}</Button>
++   <Button mode="text" contentStyle={{minHeight:48}} onPress={backToExchanges}>My exchanges</Button>
++  </Section>
++ </ParityPage>;
++ return <ParityPage title="Exchange detail" subtitle="Negotiation, messages and state transitions." loading={loading||checkingStorage}
++   error={error||localError} onRetry={onReload}>
++  {row?<>{verified?<Text accessibilityLiveRegion="polite" role="status">Exchange status updated.</Text>:null}
+    <MetricGrid items={[{label:'State',value:replaceUnderscore(row.state)},{label:'Quantity',value:row.quantity||'—'},{label:'Version',value:row.version}]}/>
+    <ExchangeAgreementTerms key={`${row.id}:${row.version}`} row={row} busy={busy} onPropose={terms=>act('propose-terms',terms)}/>
+    <Section title={row.listing_title||'Marketplace exchange'}>{messages.map(m=><DataRow key={m.id} title={m.author_label||'Member'} subtitle={m.body}/>)}</Section>
+    {row.allowed_actions.includes('message')?<><Field label="Message" value={message} multiline onChangeText={setMessage}/><Button mode="outlined" loading={busy} disabled={!message.trim()||busy} onPress={()=>void send()}>Send message</Button></>:null}
+-   <ActionButtons>{row.allowed_actions.filter(action=>action in labels).map(action=><Button key={action} mode="contained-tonal" disabled={busy} onPress={()=>void act(action)}>{labels[action]}</Button>)}</ActionButtons>
++   <ActionButtons>{row.allowed_actions.filter(action=>action in labels).map(action=><Button key={action} mode="contained-tonal" disabled={busy||(action===completionAction&&(checkingStorage||!account))} onPress={()=>void act(action)}>{labels[action]}</Button>)}</ActionButtons>
+    {['ACCEPTED','AWAITING_COMPLETION'].includes(row.state)?<InfoNote title="Accepted exchange">Cancelling an enquiry cannot release this exchange’s reserved goods.</InfoNote>:null}
+-  </>}
++  </>:null}
+  </ParityPage>;
+ }
+ function ExchangeAgreementTerms({row,busy,onPropose}:{row:MarketplaceExchange;busy:boolean;onPropose:(terms:MarketplaceAgreementTerms)=>Promise<void>}){
+diff --git a/frontend_mobile/features/parity/marketplaceDraft.ts b/frontend_mobile/features/parity/marketplaceDraft.ts
+index 5c763a7caed4206c245ca396672cb87b2743f8f0..9d1eb0e2c7be8c6615f4e9022e638305c572f82d 100644
+--- a/frontend_mobile/features/parity/marketplaceDraft.ts
++++ b/frontend_mobile/features/parity/marketplaceDraft.ts
+@@ -7,6 +7,32 @@ const LEGACY_KEY='@chemisttasker_marketplace_mobile_draft_v1';
+ 
+ function key(scope:string){return `${KEY_PREFIX}:${scope}`;}
+ 
++// A completion check stores only the submitted version, never a body or replay key.
++const exchangeCheckKey=(account:string,id:string)=>['@chemisttasker_exchange_confirmation_v1',getApiConfig().baseURL,account,id].map(encodeURIComponent).join(':');
++async function loadExchangeCheckAt(key:string):Promise<number|null>{
++  const value=await AsyncStorage.getItem(key);
++  if(value===null)return null;
++  const version=Number(value);
++  if(!/^\d+$/.test(value)||!Number.isSafeInteger(version)||version<0)throw new Error('Unreadable Marketplace completion check');
++  return version;
++}
++export const loadMarketplaceCompletionCheck=(account:string,id:string)=>loadExchangeCheckAt(exchangeCheckKey(account,id));
++export function reserveMarketplaceCompletionCheck(account:string,id:string,version:number){
++  const key=exchangeCheckKey(account,id);
++  return serial(key,async()=>{
++    const existing=await loadExchangeCheckAt(key);
++    if(existing!==null)return {version:existing,created:false};
++    await AsyncStorage.setItem(key,String(version));
++    return {version,created:true};
++  });
++}
++export function clearMarketplaceCompletionCheck(account:string,id:string,version:number){
++  const key=exchangeCheckKey(account,id);
++  return serial(key,async()=>{
++    if(await loadExchangeCheckAt(key)===version)await AsyncStorage.removeItem(key);
++  });
++}
++
+ export type MarketplaceMobileDraft = {
+   seller_context:'PERSONAL'|'PHARMACY'; pharmacy:number|null; category:number|null; category_name:string;
+   catalogue_product?:number|null;
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-completion-route/README.md b/frontend_mobile/scripts/fixtures/marketplace-completion-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..516a05058a29f13aafe070ea338b13a9cffefbb8
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-completion-route/README.md
+@@ -0,0 +1,4 @@
++# Expo Marketplace exchange completion recovery
++Run `node frontend_mobile/scripts/fixtures/marketplace-completion-route/check.mjs` with the mobile, Shared Core, frontend Vite and web E2E Playwright dependencies already installed. Set `CT_CHROMIUM_PATH` for an existing Chromium installation and `CT_MARKETPLACE_COMPLETION_EVIDENCE` to write screenshots. The port defaults to 4487 and is overridable with `CT_MARKETPLACE_COMPLETION_FIXTURE_PORT`.
++
++The fixture renders the actual Expo exchange detail and exchanges list in React Native Web and uses the shipped Shared Core API against a synthetic transport. It rejects other network calls and never makes a real Marketplace change. It covers buyer, seller and lost access, plus compact/enlarged type profiles; it is not installed-device acceptance. The `--baseline` option reproduces the stale completion action when the fixture files are separately run against the original source.
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-completion-route/check.mjs b/frontend_mobile/scripts/fixtures/marketplace-completion-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..340204d15706c03e680f28a695cad39deb340c5d
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-completion-route/check.mjs
+@@ -0,0 +1,71 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const baseline=process.argv.includes('--baseline');
++const base='http://127.0.0.1:'+(process.env.CT_MARKETPLACE_COMPLETION_FIXTURE_PORT??'4487');
++const evidence=process.env.CT_MARKETPLACE_COMPLETION_EVIDENCE;
++let logs='', browser;
++const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
++for(const out of [server.stdout,server.stderr])out.on('data',chunk=>{logs=(logs+chunk).slice(-10000);});
++try{
++ if(evidence)await mkdir(evidence,{recursive:true});
++ for(let count=0;;count++){
++  assert.equal(server.exitCode,null,logs);
++  if(await fetch(base).then(r=>r.ok).catch(()=>false))break;
++  if(count>120)throw Error(logs); await delay(100);
++ }
++ browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true});
++ for(const [width,scenario,scale=1] of baseline?[[390,'buyer']]:[[320,'buyer',1.4],[320,'buyer',2],[390,'buyer',1],[390,'seller',1],[390,'denied',1]]){
++  const page=await browser.newPage({viewport:{width,height:920},reducedMotion:'reduce'});
++  const errors=[], remote=[];
++  page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack);});
++  await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():(remote.push(route.request().url()),route.abort()));
++  await page.clock.setFixedTime(new Date('2027-01-13T00:00:00Z'));
++  const frame=async name=>{
++   if(evidence){await page.evaluate(()=>document.fonts.ready); await page.screenshot({path:resolve(evidence,width+'-'+scale+'-'+scenario+'-'+name+'.png'),animations:'disabled'});}
++  };
++  await page.goto(base+'/marketplace/exchanges/cabinet?id=cabinet&scenario='+scenario+'&scale='+scale+'&legacy='+(baseline?'1':'0'));
++  const submit=page.getByRole('button',{name:'Confirm completion',exact:true});
++  const check=page.getByRole('button',{name:'Check status',exact:true});
++  await submit.waitFor();await frame('before');
++  await submit.click();
++  const postCount=async()=>page.evaluate(()=>window.calls.filter(r=>r.method==='POST').length);
++  if(baseline){
++   await page.getByText('The exchange changed or the response was interrupted. Refresh its status or retry this action.',{exact:true}).waitFor();
++   assert.equal(await submit.isEnabled(),true);
++   assert.equal(await check.count(),0);await frame('baseline-lost');
++  }else{
++   await page.getByRole('status').getByText('Checking this exchange…',{exact:true}).waitFor();
++   assert.equal(await submit.count(),0);
++   assert.equal(await page.getByText('Private pickup details',{exact:true}).count(),0);
++   await page.evaluate(()=>window.releaseRead());
++   await page.getByRole('status').getByText(/couldn’t tell/).waitFor();
++   const box=await check.boundingBox();assert.ok(box.x>=0&&box.x+box.width<=width&&box.height>=44);
++   const fits=await check.getByText('Check status',{exact:true}).evaluate(node=>node.scrollWidth<=node.clientWidth);
++   assert.ok(fits,'Visible action must not truncate');
++   assert.equal(await page.evaluate(()=>window.calls.some(r=>r.path==='/api/v1/marketplace/me/exchanges/')),false);
++   await frame('unknown');
++   await check.focus();await page.keyboard.press('Enter');
++   if(scenario==='denied'){
++    await page.getByText('This exchange is no longer available',{exact:true}).waitFor();await frame('denied');
++    await page.getByRole('button',{name:'Back to my exchanges',exact:true}).click();
++    await page.waitForURL('**/marketplace/exchanges');
++    await page.getByText('No exchanges',{exact:true}).waitFor();
++   }else{
++    await page.getByRole('status').getByText('Exchange status updated.',{exact:true}).waitFor();
++    assert.equal(await page.getByText('Accepted exchange',{exact:true}).count(),scenario==='seller'?0:1);
++    assert.equal(await submit.count(),0);await frame('resolved');
++   }
++  }
++  assert.equal(await postCount(),1);
++  assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
++  assert.deepEqual(errors,[]); assert.deepEqual(remote,[]);
++  console.log('PASS',baseline?'baseline replay reproduction':scenario,width,scale);
++  await page.close();
++ }
++}catch(error){console.error(logs);throw error;}finally{await browser?.close();server.kill();}
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-completion-route/index.html b/frontend_mobile/scripts/fixtures/marketplace-completion-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..e7627f0104832f255c743e51807b8f9357267a3c
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-completion-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Marketplace completion route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-completion-route/mount.jsx b/frontend_mobile/scripts/fixtures/marketplace-completion-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..bca1661a8ead9c4d532d0d95d1ae6cf2d5a1af2b
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-completion-route/mount.jsx
+@@ -0,0 +1,21 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { theme } from "../../../constants/theme";
++import { usePathname } from '../manager-roster-route/navigation';
++import Exchange from '../../../app/marketplace/exchanges/[id]';
++import './session';
++const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = brandFonts.map(([file, url]) => {
++    const family = file.split('/').at(-1)?.replace('.ttf', '');
++    return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
++}).join('');
++document.head.append(style);
++import Exchanges from '../../../app/marketplace/exchanges/index';
++const routes = { '/marketplace/exchanges/cabinet': Exchange, '/marketplace/exchanges': Exchanges };
++function FixtureRoute() {
++    const pathname = usePathname();
++    const Screen = routes[pathname];
++    return Screen ? <Screen key={pathname} /> : <main>Fixture destination: {pathname}</main>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><FixtureRoute /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-completion-route/server.mjs b/frontend_mobile/scripts/fixtures/marketplace-completion-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..09f164b0cfa577c46e9eaeea30328d0609465bef
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-completion-route/server.mjs
+@@ -0,0 +1,44 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const stub=(name)=>resolve(here,name+'.jsx');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const session=resolve(here,'session.mjs');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/context/AuthContext',replacement:session},
++      {find:'@/config/api',replacement:session},
++      {find:'expo-image-picker',replacement:stub('unused-native')},
++      {find:'expo-file-system',replacement:stub('unused-native')},
++      {find:'@/context/WorkspaceContext',replacement:session},
++      {find:'@/components/security/GuardedModal',replacement:resolve(here,'../manager-roster-route/date-seam.jsx')},
++      {find:'@/utils/authSession',replacement:session},
++      {find:/.*useUnsavedChangesGuard$/,replacement:platform},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:'@/roles/shared/forms/UnsavedChangesRegistryProvider',replacement:resolve(here,'../manager-roster-route/guard.jsx')},
++      {find:'expo-router',replacement:resolve(here,'../manager-roster-route/navigation.jsx')},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_MARKETPLACE_COMPLETION_FIXTURE_PORT??4487),strictPort:true,
++    fs:{allow:[repo,...(process.env.CT_MARKETPLACE_COMPLETION_FIXTURE_WORKSPACE?[process.env.CT_MARKETPLACE_COMPLETION_FIXTURE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-completion-route/session.mjs b/frontend_mobile/scripts/fixtures/marketplace-completion-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c65b6c740f604d225d7370efffabed9de93b084f
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-completion-route/session.mjs
+@@ -0,0 +1,45 @@
++import { configureApi, createChemistTaskerApi } from '@chemisttasker/shared-core';
++const scenario = new URLSearchParams(location.search).get('scenario') ?? 'buyer';
++const user = { id: 77, role: 'PHARMACY_OWNER', is_mobile_verified: true };
++export const useAuth = () => ({user});
++export const useWorkspace = () => ({ workspace: 'internal' });
++export const getSessionGeneration = () => 1;
++const baseURL = 'https://fixture.invalid/api/v1';
++const current = { id:'cabinet', listing:'oak', quantity:1, listing_title:'Oak cabinet', state:'ACCEPTED', version:4,
++  buying_pharmacy:17, buyer_confirmed:scenario==='seller', seller_confirmed:false, listing_mode:'SELL',
++  proposed_terms:{mode:'SELL',quantity:1,amount:'20.00',delivery:{method:'PICKUP'}},
++  agreed_terms:{mode:'SELL',quantity:1,amount:'20.00',delivery:{method:'PICKUP'}},
++  delivery_legs:[{id:1,confirmed_by_buyer:scenario==='seller',confirmed_by_seller:false}],
++  messages:[{id:1,author_label:'Buyer',body:'Private pickup details'}],allowed_actions:['message','confirm-completion'] };
++window.calls=[]; window.unexpected=[];
++let state='before', release;
++window.releaseRead=()=>release?.();
++const response=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
++const transport=async(input, options={})=>{
++ const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
++ const method=options.method??'GET';
++ const call={method,path:url.pathname}; window.calls.push(call);
++ if(url.origin==='https://fixture.invalid'&&url.pathname==='/api/v1/marketplace/exchanges/cabinet/confirm-completion/'&&method==='POST'){
++  call.body=JSON.parse(options.body);
++  if(state==='before'&&call.body.expected_version===4&&/^[0-9a-f-]{36}$/i.test(call.body.client_request_id)){
++   state='lost';throw new TypeError('Synthetic interrupted confirmation');
++  }
++ }
++ if(url.origin==='https://fixture.invalid'&&method==='GET'){
++  if(location.pathname==='/marketplace/exchanges'&&url.pathname==='/api/v1/marketplace/me/exchanges/')return response(200,[]);
++  if(new URLSearchParams(location.search).get('legacy')==='1'&&url.pathname==='/api/v1/marketplace/me/exchanges/')return response(200,[current]);
++  if(url.pathname==='/api/v1/marketplace/exchanges/cabinet/messages/')return response(200,current.messages);
++  if(url.pathname==='/api/v1/marketplace/exchanges/cabinet/'){
++   if(state==='before')return response(200,current);
++   if(state==='lost'){state='reading';await new Promise(resolve=>{release=resolve;});state='manual';return response(200,current);}
++   if(scenario==='denied')return response(403,{detail:'Private controller diagnostic'});
++   return response(200,{...current,version:5,buyer_confirmed:true,seller_confirmed:scenario==='seller',
++    state:scenario==='seller'?'COMPLETED':'ACCEPTED',allowed_actions:['message'],
++    delivery_legs:[{id:1,confirmed_by_buyer:true,confirmed_by_seller:scenario==='seller'}]});
++  }
++ }
++ window.unexpected.push(call);return response(500,{detail:'Unexpected exchange fixture request'});
++};
++Object.defineProperty(window,'fetch',{value:transport});
++configureApi({baseURL,fetchImpl:transport,getToken:async()=> 'synthetic-only',getSessionGeneration});
++export const chemistTaskerApi=createChemistTaskerApi({baseUrl:baseURL,fetchImpl:transport,getAuthToken:async()=> 'synthetic-only',getSessionGeneration});
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-completion-route/unused-native.jsx b/frontend_mobile/scripts/fixtures/marketplace-completion-route/unused-native.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..e9b39e5901e2c7d23205d8504c10df366692df75
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-completion-route/unused-native.jsx
+@@ -0,0 +1,3 @@
++export const File = class { constructor(){throw Error('Unexpected file access in exchange fixture');} };
++export const Paths = {};
++export const launchImageLibraryAsync = () => {throw Error('Unexpected photo picker in exchange fixture');};
+diff --git a/frontend_mobile/scripts/m4-marketplace-harness.cjs b/frontend_mobile/scripts/m4-marketplace-harness.cjs
+index 12fd274ce0acd216a34993507209c5f98f9889fe..a8a6945fcebfc80107370f59cfd39c7927c47b7c 100644
+--- a/frontend_mobile/scripts/m4-marketplace-harness.cjs
++++ b/frontend_mobile/scripts/m4-marketplace-harness.cjs
+@@ -149,7 +149,7 @@ function createMarketplace(shared = {}) {
+   const pendingIntent = load('shared-core/src/domains/talent/pendingPitch.ts', { './api': {} }, { crypto: globalThis.crypto });
+   const { NEW_LISTINGS_CLOSED } = load('shared-core/src/transport/errors.ts', { '../domains/onboarding/ahpra': { reportAhpraError: () => null } });
+   const agreement = load('shared-core/src/marketplaceAgreement.ts', {});
+-  const sharedCore = { ...agreement, ...policy, ...pendingIntent, NEW_LISTINGS_CLOSED, getApiConfig: () => ({ baseURL: 'https://api.test/api/v1' }) };
++  const sharedCore = { ...agreement, ...policy, ...pendingIntent, NEW_LISTINGS_CLOSED, getApiConfig: () => ({ baseURL: env.baseURL ?? 'https://api.test/api/v1' }) };
+   const draftModule = load('frontend_mobile/features/parity/marketplaceDraft.ts', {
+     '@react-native-async-storage/async-storage': { __esModule: true, default: store },
+     '@chemisttasker/shared-core': sharedCore,
+@@ -311,9 +311,13 @@ function createMarketplace(shared = {}) {
+     react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+     '@/features/parity/marketplace': module,
+   }).default;
++  const exchangeRoute = load('frontend_mobile/app/marketplace/exchanges/[id].tsx', {
++    react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
++    '@/features/parity/marketplace': module,
++  }).default;
+   // Native stack screens remain mounted after another route is pushed.
+   function Stack() { return env.stack.map(screen => jsx(module.MarketplaceParityScreen, { screen }, screen)); }
+-  const component = () => env.stack ? Stack : env.screen === 'mine' ? mineRoute : module.MarketplaceParityScreen;
++  const component = () => env.stack ? Stack : env.screen === 'mine' ? mineRoute : env.screen === 'exchange-detail' ? exchangeRoute : module.MarketplaceParityScreen;
+   async function render() { return scheduler.settled(component(), { screen: env.screen }); }
+   const currentNodes = () => scheduler.render(component(), { screen: env.screen });
+   function button(label) {
+diff --git a/frontend_mobile/scripts/marketplace-completion-recovery.test.cjs b/frontend_mobile/scripts/marketplace-completion-recovery.test.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f35ebbbcbd19f3925c278068abc014c54f6989f6
+--- /dev/null
++++ b/frontend_mobile/scripts/marketplace-completion-recovery.test.cjs
+@@ -0,0 +1,125 @@
++const test = require('node:test');
++const assert = require('node:assert/strict');
++const {createMarketplace, deferred} = require('./m4-marketplace-harness.cjs');
++const id = 'cabinet-exchange';
++const control = {id, listing: 'cabinet', buying_pharmacy: 17, listing_title: 'Oak cabinet', version: 4,
++  state: 'ACCEPTED', allowed_actions: ['message', 'confirm-completion'], quantity: 1,
++  buyer_confirmed: false, seller_confirmed: false, messages: [{id: 1, author_label: 'Buyer', body: 'Private pickup details'}],
++  agreed_terms: {}, proposed_terms: {}};
++
++function setup(h = createMarketplace()){
++  const writes = [], reads = [], generic = [], messages = [];
++  let result = control;
++  let response = async () => {throw Error('lost response');};
++  h.env.screen = 'exchange-detail';h.env.params = {id};
++  h.api.listExchanges = async () => assert.fail('Read one exchange, not the entire list');
++  h.api.getExchange = async requested => {
++    reads.push(requested); if(result instanceof Error)throw result;
++    return result?.promise?result.promise:result;
++  };
++  h.api.listExchangeMessages = async requested => {messages.push(requested);return control.messages;};
++  h.api.actOnExchange = async (...args) => {generic.push(args);assert.fail('Completion must not use the replayable generic mutation');};
++  h.api.confirmExchangeCompletion = async (...args) => {
++    writes.push(args);
++    assert.ok([...h.storage.values()].includes('4'), 'The read-only fence is saved before writing');
++    return response();
++  };
++  return {...h,writes,reads,generic,messages,setResult: value => {result=value;},setResponse: value => {response=value;}};
++}
++const exists = (h,type,label)=>h.currentNodes().find(n=>n.type===type&&(n.props.children===label||n.props.title===label));
++const verifyPending = h => {
++  assert.ok(exists(h,'Section','Status not yet verified'));
++  assert.equal(exists(h,'Button','Confirm completion'),undefined);
++  assert.equal(exists(h,'Button','Send message'),undefined);
++  assert.equal(h.currentNodes().some(n=>n.type==='DataRow'&&n.props.subtitle==='Private pickup details'),false);
++};
++const run = async (h,label)=> {h.click(label); await h.flush(); await h.render();};
++const fresh = (extra={}) => ({...control, version: 5, buyer_confirmed: true, allowed_actions: ['message'], ...extra});
++const failure = (status,code)=>Object.assign(Error('Synthetic error'),{status,payload:{code}});
++
++test('buyer: lost response never repeats completion; unchanged, wrong scope and other-party reads cannot clear the fence', async () => {
++  const h=setup(); await h.render();
++  h.clickSameRender('Confirm completion'); await h.flush(); await h.render();
++  verifyPending(h);assert.equal(h.writes.length,1);assert.deepEqual(h.reads,[id,id]);
++  assert.equal(h.writes[0][0],id);assert.equal(h.writes[0][1].expected_version,4);
++  assert.match(h.writes[0][1].client_request_id,/^[0-9a-f-]{36}$/i);
++  assert.deepEqual(h.generic,[]);
++  h.setResult(fresh({buying_pharmacy: 99}));await run(h,'Check status');verifyPending(h);
++  h.setResult(fresh({id:'other'}));await run(h,'Check status');verifyPending(h);
++  h.setResult(fresh({buyer_confirmed:false,seller_confirmed:true,allowed_actions: control.allowed_actions}));await run(h,'Check status');verifyPending(h);
++  h.setResult(fresh());await run(h,'Check status');
++  assert.ok(exists(h,'Text','Exchange status updated.'));
++  assert.ok(exists(h,'InfoNote','Accepted exchange'), 'The other participant has not completed handover');
++  assert.equal(exists(h,'Button','Confirm completion'),undefined);
++  assert.equal(h.storage.size,0);assert.equal(h.writes.length,1);
++  assert.ok(h.reads.every(route => route===id));
++});
++
++test('seller: a receipt does not imply completion; restart restores the fence and only fresh evidence clears it', async () => {
++  const h=setup();h.setResponse(async()=>({id,version:5,state:'COMPLETED'}));await h.render();
++  h.setResult(failure(503));await run(h,'Confirm completion');verifyPending(h);
++  assert.ok(exists(h,'Text','Your confirmation was received. Check the exchange for the latest status.'));
++  const next=setup(h.restart());await next.render();verifyPending(next);
++  assert.ok(exists(next,'Button','My exchanges'));
++  const read=deferred();next.setResult(read);next.clickSameRender('Check status');await next.flush();
++  assert.equal(next.reads.length,2);verifyPending(next);
++  read.resolve(fresh({state:'COMPLETED',seller_confirmed:true}));await next.flush();await next.render();
++  assert.ok(exists(next,'Text','Exchange status updated.'));
++  assert.equal(exists(next,'InfoNote','Accepted exchange'),undefined);
++  assert.equal(next.writes.length,0);
++});
++
++test('definitively refused version: requires exact status read before a fresh user-selected action', async () => {
++  const h=setup();h.setResponse(async()=>{throw failure(409,'STALE_VERSION');});await h.render();
++  h.setResult(failure(503));await run(h,'Confirm completion');verifyPending(h);
++  assert.ok(exists(h,'Text','The confirmation wasn’t recorded. Check the exchange before taking another action.'));
++  h.setResult(fresh({buyer_confirmed:false,seller_confirmed:true,allowed_actions:control.allowed_actions}));
++  await run(h,'Check status');assert.ok(exists(h,'Button','Confirm completion'));assert.equal(h.writes.length,1);
++});
++
++test('lost authority removes the exchange and offers the direct exchanges destination', async () => {
++  const h=setup();await h.render();h.setResult(failure(403));await run(h,'Confirm completion');
++  const unavailable=exists(h,'EmptyState','This exchange is no longer available');
++  assert.ok(unavailable);assert.equal(unavailable.props.actionLabel,'Back to my exchanges');
++  unavailable.props.onAction();
++  assert.equal(h.nav.at(-1)?.[0],'replace');assert.equal(h.nav.at(-1)?.[1],'/marketplace/exchanges');
++  assert.equal(exists(h,'Button','Check status'),undefined);assert.equal(h.writes.length,1);
++});
++
++test('account change during completion cannot start a read under the next account', async () => {
++  const h=setup(), pending=deferred();h.setResponse(()=>pending.promise);await h.render();h.click('Confirm completion');await h.flush();
++  h.env.user={id:2002,role:'OWNER'};h.env.generation=1;h.setResult(failure(404));await h.render();
++  const reads=h.reads.length;pending.resolve({id,version:5,state:'ACCEPTED'});await h.flush();await h.render();
++  assert.equal(h.reads.length,reads);assert.ok(exists(h,'EmptyState','This exchange is no longer available'));
++  assert.equal(exists(h,'Section','Status not yet verified'),undefined);assert.equal(h.writes.length,1);
++});
++
++test('unreadable local status does not permit a completion request', async () => {
++  const h=setup();h.failReads('exchange_confirmation');await h.render();verifyPending(h);
++  assert.ok(exists(h,'Text','We couldn’t read the saved exchange status on this device.'));
++  assert.equal(h.writes.length,0);h.failingReads.delete('exchange_confirmation');await run(h,'Check again');
++  assert.ok(exists(h,'Button','Confirm completion'));
++});
++
++test('queued storage operations read and update the same captured environment and account key', async () => {
++  const h=setup();
++  const {reserveMarketplaceCompletionCheck:reserve,loadMarketplaceCompletionCheck:load,
++    clearMarketplaceCompletionCheck:clear}=h.draftModule;
++  h.env.baseURL='https://scope-a.invalid/api';
++  const barrier=h.pauseNextWrite(), first=reserve('1001',id,4), queued=reserve('1001',id,5), cleanup=clear('1001',id,4);
++  await h.flush();
++  h.env.baseURL='https://scope-b.invalid/api';
++  await reserve('1001',id,9);await reserve('2002',id,10);
++  barrier.resolve();
++  assert.equal((await first).created,true);
++  assert.equal((await queued).version,4);assert.equal((await queued).created,false);
++  await cleanup;
++  assert.equal(await load('1001',id),9);assert.equal(await load('2002',id),10);
++  h.env.baseURL='https://scope-a.invalid/api';assert.equal(await load('1001',id),null);
++});
++
++test('a completion POST denied by authority does not trigger any further participant read or a replay', async () => {
++  const h=setup();h.setResponse(async()=>{throw failure(401);});await h.render();await run(h,'Confirm completion');
++  assert.ok(exists(h,'EmptyState','This exchange is no longer available'));
++  assert.deepEqual(h.reads,[id]);assert.equal(h.writes.length,1);
++});

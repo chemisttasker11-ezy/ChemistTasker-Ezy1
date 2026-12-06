@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**166 of 546 routes have scoped checks.** Deeper verification on two previously scoped Public reference routes: invalid links offer a fresh invitation or direct support without exposing the invitation.
+**168 of 546 routes have scoped checks.** Mobile Marketplace checks an interrupted handover confirmation without repeating it and routes people back to their own exchanges if access is gone. Two newly scoped Expo routes.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 65 / 304 |
+| Expo | 67 / 304 |
 | Vite | 64 / 193 |
 | Next | 36 / 48 |
 | Kiosk | 1 / 1 |
@@ -110,3 +110,4 @@ Recovery and evidence, in replay order:
 91. [Verify password reset links before presenting the Web forms](phase4-checkpoints/a62a57e9ae2a171d53b159cc4d30b609c5d9c4bc/README.md) and [route evidence](phase4-checkpoints/a62a57e9ae2a171d53b159cc4d30b609c5d9c4bc/route-evidence-delta.csv): 1 new scoped keys.
 92. [Verify cancellation, roster publication and editorial recovery together](phase4-checkpoints/517d94ca99d3f9d440c6a7d0c16ee04aa05fe789/README.md) and [route evidence](phase4-checkpoints/517d94ca99d3f9d440c6a7d0c16ee04aa05fe789/route-evidence-delta.csv): 1 new scoped keys.
 93. [Offer next steps on malformed public reference invitations](phase4-checkpoints/2e9e7bfb20e05935d44802533ecbbc504cd46d2f/README.md) and [route evidence](phase4-checkpoints/2e9e7bfb20e05935d44802533ecbbc504cd46d2f/route-evidence-delta.csv): 0 new scoped keys.
+94. [Check interrupted Marketplace handovers before another action](phase4-checkpoints/2c25976b9824f6dce4b78a38a85c9f72a62ffdd8/README.md) and [route evidence](phase4-checkpoints/2c25976b9824f6dce4b78a38a85c9f72a62ffdd8/route-evidence-delta.csv): 2 new scoped keys.
