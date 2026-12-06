@@ -1,0 +1,44 @@
+diff --git a/frontend_web/e2e/phase4-worker-apply-journey.spec.mjs b/frontend_web/e2e/phase4-worker-apply-journey.spec.mjs
+index aba1c3cd71c1b6b1e11e558d886b01074e777b20..be6d3e29fb226db67c97f27f07e6b4ebbb46ca00 100644
+--- a/frontend_web/e2e/phase4-worker-apply-journey.spec.mjs
++++ b/frontend_web/e2e/phase4-worker-apply-journey.spec.mjs
+@@ -83,6 +83,26 @@ for (const c of cases) {
+       await expect(select(second, 1)).not.toBeChecked();
+       expect(submissions).toEqual([]);
+       await capture(page, select(name, 0), info, 'healthy-expanded');
++      const breakdownHeading = page.getByText('Shift Breakdown', { exact: true });
++      if (process.env.CT_APPLY_CAPTURE) {
++        await breakdownHeading.locator('..').screenshot({ path: info.outputPath('breakdown-heading.png'), animations: 'disabled' });
++      }
++      const breakdownLayout = await breakdownHeading.evaluate(heading => {
++        const row = heading.parentElement;
++        const box = row.getBoundingClientRect();
++        const elements = Array.from(row.children, item => item.getBoundingClientRect());
++        const badge = row.querySelector('.MuiChip-root');
++        const label = badge.querySelector('.MuiChip-label');
++        return {
++          borderOverflow: Math.max(...elements.map(rect => Math.max(box.left - rect.left, rect.right - box.right))),
++          hiddenLabel: label.scrollWidth > label.clientWidth,
++          pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
++        };
++      });
++      expect(breakdownLayout.borderOverflow, 'All Shift Breakdown items fit inside the header').toBeLessThanOrEqual(1);
++      expect(breakdownLayout.hiddenLabel, 'The shift-selection label is not clipped').toBe(false);
++      expect(breakdownLayout.pageOverflow, 'No horizontal page scrolling').toBeLessThanOrEqual(1);
++
+       if (process.env.CT_APPLY_AXE) {
+         await page.addScriptTag({ path: process.env.CT_APPLY_AXE });
+         const violations = await checks.first().evaluate(async elm => (await window.axe.run(elm, {
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.tsx b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.tsx
+index a098641ad79f16f33078b061f69e7f60639ff602..4829c65d80baeede269da8af75bd6c0730b46b13 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/components/ShiftList.tsx
+@@ -494,7 +494,7 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
+                 <Grid container spacing={2}>
+                   <Grid size={{ xs: 12, lg: 6 }}>
+                     <Stack spacing={1.5}>
+-                      <Stack direction="row" spacing={1} alignItems="center">
++                      <Stack direction="row" spacing={1} useFlexGap alignItems="center" flexWrap="wrap">
+                         <CalendarTodayIcon fontSize="small" />
+                         <Typography variant="subtitle2">Shift Breakdown</Typography>
+                         {isMulti && allowPartial && !disableSlotActions && (

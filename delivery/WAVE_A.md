@@ -147,3 +147,6 @@ Three newly scoped posting routes. Waiting and denied workspaces make no prematu
 
 ## Web organization posting draft
 One new exact route. Clear unconfirmed state, exact replay, and readable compact role choices. Existing templates, publishing and purchase rules were not changed.
+
+## Compact shift-date badge
+Supplemental visual evidence only. The badge fits without shrinking text, changing colors or altering how workers select shifts.
