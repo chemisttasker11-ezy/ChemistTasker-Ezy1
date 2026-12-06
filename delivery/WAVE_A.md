@@ -165,3 +165,6 @@ Two stale test fixtures repaired, direct tests now 22/22 and full 11-file adjace
 
 ## Public publishing workspace
 One newly scoped route. Public J15 has scoped evidence for all 12 inventory entries; connected journey acceptance remains open. No publication or real account actions.
+
+## Web shift posting review
+Two existing route scopes deepened, zero new keys. Compact time fields and temporary fee recovery improved without modifying rates, authorization or publish behavior.

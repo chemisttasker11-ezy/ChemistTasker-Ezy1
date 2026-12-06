@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**153 of 546 routes have scoped checks.** Publishing workspace outages offer a safe retry or a direct community exit instead of suggesting the account lacks access.
+**153 of 546 routes have scoped checks.** Web posting times remain readable on small screens and a temporary fee-estimate error gives a stable keyboard retry without changing the shift.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -73,3 +73,4 @@ Recovery and evidence, in replay order:
 54. [Expo feedback route recovery and parity](phase4-checkpoints/d44499cd1f99345d345c20d0fee02ef3cb970901/README.md) and [route evidence](phase4-checkpoints/d44499cd1f99345d345c20d0fee02ef3cb970901/route-evidence-delta.csv): 2 new scoped keys.
 55. [Restore manager attendance and local-time test fixtures](phase4-checkpoints/913594414cfa2fdb1eee9927d3126f26449c8cca/README.md) and [route evidence](phase4-checkpoints/913594414cfa2fdb1eee9927d3126f26449c8cca/route-evidence-delta.csv): 0 new scoped keys.
 56. [Recover the public publishing workspace without changing access](phase4-checkpoints/c4f5e613c4081c1a08e1ca5081a3359dc974f6a4/README.md) and [route evidence](phase4-checkpoints/c4f5e613c4081c1a08e1ca5081a3359dc974f6a4/route-evidence-delta.csv): 1 new scoped keys.
+57. [Web shift review: full compact times and fee retry focus](phase4-checkpoints/c93a676952caa3eff4a2a4157010c6eb200c6583/README.md) and [route evidence](phase4-checkpoints/c93a676952caa3eff4a2a4157010c6eb200c6583/route-evidence-delta.csv): 0 new scoped keys.
