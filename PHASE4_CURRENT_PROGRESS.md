@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**101 of 546 routes have scoped checks.** The latest checkpoint reconciles Phase 4 with GitHub main aa8c9cf in an isolated candidate without changing the frontend. Focused reconciliation tests passed. The approved plan now groups work into families and connected journeys.
+**101 of 546 routes have scoped checks.** The latest checkpoint reconciles Phase 4 with GitHub main aa8c9cf in an isolated candidate without changing the frontend. Focused reconciliation tests passed. Five Wave A workstreams are now active in separate local branches. The evidence scope and receipt links for 23 historical checks were recovered without counting new routes.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -12,6 +12,8 @@
 The count is the distinct union of platform and canonical route, not a completion percentage. Kiosk has scoped renderer evidence, not installed acceptance. Full end-to-end journeys and installed Android, iOS and Windows testing remain open.
 
 [Whole-project delivery tracker](PHASE4_DELIVERY_TRACKER.md) · [Accelerated plan](delivery/ChemistTasker-Phase-4-Accelerated-Plan.md)
+
+[Wave A lane ownership](delivery/WAVE_A.md) · [Recovered proof scopes](delivery/WAVE_A_BASELINE_EVIDENCE.csv)
 
 Recovery and evidence, in replay order:
 

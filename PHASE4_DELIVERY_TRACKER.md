@@ -6,6 +6,8 @@
 - [Download the full tracker with all 546 route entries](delivery/ChemistTasker-Phase-4-Progress-Tracker.xlsx)
 - [Current progress and checkpoint chain](PHASE4_CURRENT_PROGRESS.md)
 
+[Wave A workstreams and ownership](delivery/WAVE_A.md) · [23 enriched historical proof scopes](delivery/WAVE_A_BASELINE_EVIDENCE.csv)
+
 ## Platform delivery families and supplemental tracks
 
 | Family | Delivery group | Wave | Primary routes | Scoped | Current status |
