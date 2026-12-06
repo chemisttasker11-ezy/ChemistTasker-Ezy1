@@ -100,15 +100,19 @@ for (const [area, role, expectedTitle] of [
   const masthead = page.locator('[data-ct-dashboard-masthead]');
   const title = masthead.getByText(expectedTitle, { exact: true });
   const workspace = masthead.getByText('Internal Workspace', { exact: true });
-  const background = await masthead.evaluate(node => getComputedStyle(node).backgroundColor);
-  for (const [label, name] of [[title, 'title'], [workspace, 'workspace']]) {
-    await expect(label).toBeVisible();
-    const colour = await label.evaluate(node => getComputedStyle(node).color);
-    expect.soft(minimumHeaderContrast(colour, background), `${area} dark masthead ${name}`).toBeGreaterThanOrEqual(4.5);
-  }
   const back = page.getByRole('link', { name: 'Back to Shift Centre' });
   await expect(back).toHaveAttribute('href', `/dashboard/${area}/shift-center/active${site}`);
-
+  await expect(title).toBeVisible();
+  await expect(workspace).toBeVisible();
+  // The initial admin workspace shell can remount while its pharmacy resolves.
+  // Measure the settled labels and their own header in the same browser call.
+  for (const [label, name] of [[title, 'title'], [workspace, 'workspace']]) {
+    const { colour, background } = await label.evaluate(node => ({
+      colour: getComputedStyle(node).color,
+      background: getComputedStyle(node.closest('[data-ct-dashboard-masthead]')).backgroundColor,
+    }));
+    expect.soft(minimumHeaderContrast(colour, background), `${area} dark masthead ${name}`).toBeGreaterThanOrEqual(4.5);
+  }
   await page.setViewportSize({ width: 390, height: 920 });
   await expect(title).toBeHidden();
   await expect(workspace).toBeHidden();

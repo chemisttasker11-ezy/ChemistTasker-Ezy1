@@ -6,6 +6,11 @@ import { preview } from 'vite';
 const testRoot = dirname(fileURLToPath(import.meta.url));
 const projectRoot = process.env.PLAYWRIGHT_APP_ROOT ? resolve(process.env.PLAYWRIGHT_APP_ROOT) : resolve(testRoot, '..');
 const port = Number(process.env.PLAYWRIGHT_PORT || 4173);
+const kioskPort = process.env.PLAYWRIGHT_KIOSK_PORT ? Number(process.env.PLAYWRIGHT_KIOSK_PORT) : undefined;
+if (kioskPort !== undefined && (!Number.isInteger(kioskPort) || kioskPort <= 0 || kioskPort > 65535 || kioskPort === port)) {
+  throw new Error('PLAYWRIGHT_KIOSK_PORT must be a valid port distinct from PLAYWRIGHT_PORT');
+}
+const kioskOrigin = kioskPort === undefined ? '' : `http://127.0.0.1:${kioskPort}`;
 const viteBin = resolve(projectRoot, 'node_modules', 'vite', 'bin', 'vite.js');
 const playwrightCli = resolve(testRoot, 'node_modules', '@playwright', 'test', 'cli.js');
 
@@ -24,6 +29,7 @@ const env = {
   ...process.env,
   PLAYWRIGHT_PORT: String(port),
   PLAYWRIGHT_HERMETIC: '1',
+  PLAYWRIGHT_KIOSK_ORIGIN: kioskOrigin,
   VITE_API_URL: 'http://127.0.0.1:8000',
   VITE_API_BASE_URL: 'http://127.0.0.1:8000',
   // Exercise the actual cross-origin Next/Vite URL builder, not same-origin fallback.
@@ -38,10 +44,35 @@ const build = spawnSync(process.execPath, [viteBin, 'build'], {
 });
 if (build.status !== 0) process.exit(build.status ?? 1);
 
+if (kioskOrigin) {
+  // The dashboard /kiosk route is not the packaged renderer. Build it independently
+  // with the acceptance profile and same-origin API fixtures (never a hosted API).
+  const kioskBuild = spawnSync(process.execPath, ['scripts/build-kiosk-ui.mjs'], {
+    cwd: projectRoot,
+    env: { ...env, KIOSK_BUILD_PROFILE: 'acceptance', VITE_API_URL: `${kioskOrigin}/api/v1`, VITE_API_BASE_URL: kioskOrigin },
+    stdio: 'inherit',
+  });
+  if (kioskBuild.status !== 0) process.exit(kioskBuild.status ?? 1);
+}
+
 const server = await preview({
   root: projectRoot,
   preview: { host: '127.0.0.1', port, strictPort: true },
 });
+let kioskServer;
+try {
+  if (kioskOrigin) {
+    kioskServer = await preview({
+      root: projectRoot,
+      appType: 'mpa',
+      build: { outDir: 'dist-kiosk' },
+      preview: { host: '127.0.0.1', port: kioskPort, strictPort: true, proxy: {} },
+    });
+  }
+} catch (error) {
+  await server.close();
+  throw error;
+}
 
 const runner = spawn(process.execPath, [playwrightCli, 'test', '--config=playwright.config.mjs', ...process.argv.slice(2)], {
   cwd: testRoot,
@@ -54,7 +85,7 @@ const exitCode = await new Promise((resolveExit) => {
 });
 
 await Promise.race([
-  server.close(),
+  Promise.all([server.close(), kioskServer?.close()]),
   new Promise((resolveClose) => setTimeout(resolveClose, 2_000)),
 ]);
 process.exit(exitCode);

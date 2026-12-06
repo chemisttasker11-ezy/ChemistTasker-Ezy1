@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-const entry = process.env.PLAYWRIGHT_KIOSK_ENTRY || '/kiosk';
+import { standaloneKioskUrl } from './support/kioskEntry.mjs';
 const pharmacy = 'Banksia Commons Community Pharmacy';
 const caseData = {
   paired: { paired: true, public_signing_key: 'synthetic-key', installation_id: 'synthetic-installation',
@@ -10,8 +10,7 @@ const caseData = {
 };
 const syntheticError = 'Synthetic terminal-store error: local fixture I/O while checking registration.';
 
-async function mount(page, baseURL, { width, result, recovery = false }) {
-  const origin = new URL(baseURL).origin;
+async function mount(page, origin, { width, result, recovery = false }) {
   const network = [], pageErrors = [];
   await page.setViewportSize({ width, height: width === 390 ? 960 : 800 });
   await page.clock.setFixedTime(new Date('2026-12-04T06:00:00Z'));
@@ -97,10 +96,11 @@ async function capture(page, info, name, facts, scan = false) {
 for (const width of [390, 1280]) {
   test(`desktop startup checks status before pairing or staff actions at ${width}px`, async ({ page, baseURL }, info) => {
     const result = width === 390 ? 'unpaired' : 'paired';
-    const facts = await mount(page, baseURL, { width, result, recovery: true });
+    const { origin, href } = standaloneKioskUrl(baseURL);
+    const facts = await mount(page, origin, { width, result, recovery: true });
     const ui = actions(page);
     const invokes = () => page.evaluate(() => window.fixtureInvokes);
-    await page.goto(entry);
+    await page.goto(href);
     await expect(page.getByRole('heading', { name: 'Checking this terminal' })).toBeVisible();
     await expect(ui.retry).toHaveCount(0);
     await assertNoAccess(ui);
@@ -149,9 +149,10 @@ for (const width of [390, 1280]) {
 
   for (const result of ['unpaired', 'paired']) {
     test(`healthy desktop ${result} comparator at ${width}px`, async ({ page, baseURL }, info) => {
-      const facts = await mount(page, baseURL, { width, result });
+      const { origin, href } = standaloneKioskUrl(baseURL);
+      const facts = await mount(page, origin, { width, result });
       const ui = actions(page);
-      await page.goto(entry);
+      await page.goto(href);
       if (result === 'paired') {
         await expect(page.getByRole('heading', { level: 1, name: pharmacy })).toBeVisible();
         await expect(ui.staffQr).toHaveCount(1);

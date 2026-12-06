@@ -40,6 +40,9 @@ async function mount(page, baseURL, theme) {
     if (path.endsWith('/personal-calendar/busy/')) return json(request, { account_id: 4, busy: [] });
     if (path.endsWith('/personal-calendar/work/')) return json(request, { account_id: 4, work: [] });
   });
+  // Register after installApiFixture: its broad API pattern also matches
+  // Google's /maps/api/... scripts. This calendar coverage never calls Maps.
+  await page.route(/^https:\/\/maps\.(?:googleapis\.com|gstatic\.com)\//, route => route.abort('blockedbyclient'));
   return observations;
 }
 
@@ -178,7 +181,7 @@ for (const theme of ['light', 'dark']) for (const width of [320, 390, 1440]) {
     expect(facts.reads).toEqual([{ path: '/api/v1/user-availability/', method: 'GET', query: { page: '1' } }]);
     expect(facts.writes).toEqual([]);
     expect(facts.errors).toEqual([]);
-    expect([...new Set(facts.blocked)].filter(origin => origin !== 'https://maps.googleapis.com')).toEqual([]);
+    expect([...new Set(facts.blocked)]).toEqual([]);
     if (snapshots) await writeFile(testInfo.outputPath('facts.json'), JSON.stringify(facts, null, 2));
   });
 }

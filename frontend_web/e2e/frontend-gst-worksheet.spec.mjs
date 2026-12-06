@@ -69,6 +69,7 @@ for (const [width, mode] of [[390, 'dark'], [1440, 'light']]) {
 }
 
 test('worksheet is independent of an unavailable invoice list and recovers from its own read error', async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 960 });
   let calls = 0;
   const fx = await fixture(page, {
     listsFail: true,
@@ -160,6 +161,7 @@ test('a rejected or mismatched worksheet cannot expose an export', async ({ page
 });
 
 test('matched worksheet service outage', async ({ page }, info) => {
+  await page.setViewportSize({ width: 390, height: 960 });
   const fx = await fixture(page, {
     listsFail: false,
     reply: async route => json(route, { detail: 'Synthetic worksheet service outage' }, 503),

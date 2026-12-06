@@ -53,6 +53,8 @@ function createHost(apiOverrides = {}) {
       if (!(index in state)) state[index] = { current: initial };
       return state[index];
     },
+    createContext(defaultValue) { return { defaultValue }; },
+    useContext(context) { return context.defaultValue; },
     useMemo(fn) { stateIndex++; return fn(); },
     useCallback(fn) { stateIndex++; return fn; },
     useEffect(fn) { stateIndex++; effects.push(fn); },
@@ -110,6 +112,10 @@ function createHost(apiOverrides = {}) {
     './ShiftsBoard/utils/submitCounterOffer': { submitCounterOfferDirect: async () => {} },
     './ShiftsBoard/components/ShiftEngagementTermsDialog': { __esModule: true, default: 'ShiftEngagementTermsDialog' },
     '../../../components/ui/PageHeader': { __esModule: true, default: 'PageHeader' },
+    '../../../components/dashboard/DashboardContentState': { __esModule: true, default: 'DashboardContentState' },
+    '../../../layouts/dashboardShell/WorkerShiftRecoveryContext': execute(
+      '../../../layouts/dashboardShell/WorkerShiftRecoveryContext.ts', { react },
+    ),
     '../../../components/ui/SegmentTabs': { __esModule: true, default: 'SegmentTabs', tabPanelProps },
     '../shiftCenter/StaffShiftCentreTabs': tabs,
   };

@@ -43,7 +43,7 @@ test('offline review shows the recorded paid break type before manager approval'
 
 // Same real-handler hook/JSX host used by TimesheetAdjustTimesDialog.test.mjs.
 // T4 component contract: default export KioskEvidenceReview({ pharmacyId }).
-async function review({ rows = [evidence], load, decide, page = false, loadPins, managePin } = {}) {
+async function review({ rows = [evidence], load, decide, page = false, loadPins, managePin, routeParams = {}, routeQuery = '' } = {}) {
   assert.ok(existsSync(componentUrl), 'T4 is missing: implement the planned KioskEvidenceReview.tsx component');
   const instances = new Map();
   let active;
@@ -84,9 +84,14 @@ async function review({ rows = [evidence], load, decide, page = false, loadPins,
   const runtime = { Fragment: 'Fragment', jsx, jsxs: jsx };
   const names = new Proxy({}, { get: (_target, name) => name === '__esModule' ? false : String(name) });
   const calls = [];
+  const navigation = [];
+  const scopeReads = [];
   const attendance = {
-    async getManagerPending() { return []; },
-    async getManagerWorkerPins(id) { return loadPins ? loadPins(id) : { workers: [] }; },
+    async getManagerPending(id) { scopeReads.push(['provisional', id]); return []; },
+    async getManagerWorkerPins(id) {
+      scopeReads.push(['pins', id]);
+      return loadPins ? loadPins(id) : { workers: [] };
+    },
     async manageWorkerPin(id, action) { return managePin ? managePin(id, action) : {}; },
     async getManagerPendingKioskReviews(id) {
       calls.push(['load', id]);
@@ -101,12 +106,22 @@ async function review({ rows = [evidence], load, decide, page = false, loadPins,
   };
   const imports = {
     '../../../landing_next/shared/browser-session': { getSessionGeneration: () => 0, watchSession: () => () => {} },
+    '../../contexts/AuthContext': { useAuth: () => ({ user: { id: 41, role: 'PHARMACY_MANAGER' } }) },
+    'react-router-dom': {
+      Link: 'Link',
+      useNavigate: () => (path) => navigation.push(path),
+      useParams: () => routeParams,
+      useSearchParams: () => [new URLSearchParams(routeQuery)],
+    },
     react: hooks, 'react/jsx-runtime': runtime, '@mui/material': names,
     'lucide-react': names, '@mui/icons-material': names,
     '@chemisttasker/shared-core': {
       attendance,
       correctionTimestamp: (local, original) => original,
-      fetchPharmaciesService: async () => [{ id: 9, name: 'Old pharmacy' }, { id: 10, name: 'New pharmacy' }],
+      fetchPharmaciesService: async () => {
+        scopeReads.push(['authorized list']);
+        return [{ id: 9, name: 'Old pharmacy' }, { id: 10, name: 'New pharmacy' }];
+      },
     },
     '../../components/ui/PageHeader': { __esModule: true, default: 'PageHeader' },
     '../../components/dashboard/DashboardContentState': { __esModule: true, default: 'DashboardContentState' },
@@ -187,7 +202,7 @@ async function review({ rows = [evidence], load, decide, page = false, loadPins,
     return find('Button', (props) => new RegExp(action, 'i').test(text(props.children) || props['aria-label'] || ''), root);
   }
   const ui = {
-    calls, flush,
+    calls, flush, navigation, scopeReads,
     get dialogs() { return nodes(tree, 'Dialog').filter((props) => props.open); },
     async selectPharmacy(id) {
       find('Select', (props) => props.label === 'Pharmacy').onChange({ target: { value: id } });
@@ -196,6 +211,10 @@ async function review({ rows = [evidence], load, decide, page = false, loadPins,
     get text() { return text(tree); },
     get loading() { return nodes(tree, 'CircularProgress').length > 0 || /loading/i.test(text(tree)); },
     button,
+    async stateAction(label) {
+      find('DashboardContentState', (props) => props.actionLabel === label).onAction();
+      await flush();
+    },
     async open(action) { button(action).onClick(); await flush(); },
     async edit(label, value) {
       find('TextField', (props) => label.test(String(props.label))).onChange({ target: { value } });
@@ -213,6 +232,31 @@ test('manager page mounts flagged evidence separately with the selected pharmacy
   assert.ok(/<KioskEvidenceReview\b/.test(source), 'T4 must mount the evidence queue beside provisional reviews');
   assert.match(source, /pharmacyId=\{(?:Number\()?selectedPharmacyId/, 'Evidence queue must follow the pharmacy selection');
   assert.match(source, /attendance\.getManagerPending\(/, 'Existing provisional queue must remain available');
+});
+
+test('a pinned authorized attendance link loads only its exact pharmacy evidence and PINs', async () => {
+  const ui = await review({
+    page: true,
+    routeParams: { pharmacyId: '10' },
+    load: (id) => [{ ...evidence, worker_name: id === 10 ? 'Selected Pharmacy Worker' : 'Different Pharmacy Worker' }],
+  });
+  assert.deepEqual(ui.calls, [['load', 10]]);
+  assert.deepEqual(ui.scopeReads, [['authorized list'], ['provisional', 10], ['pins', 10]]);
+  assert.match(ui.text, /Selected Pharmacy Worker/);
+  assert.doesNotMatch(ui.text, /Different Pharmacy Worker/);
+});
+
+for (const [caseName, routeParams, routeQuery, scopeReads] of [
+  ['out-of-scope', { pharmacyId: '99' }, '', [['authorized list']]],
+  ['conflicting', { pharmacyId: '10' }, 'pharmacy_id=9', []],
+]) test(`attendance link with ${caseName} scope opens the manager destination without another site read`, async () => {
+  const ui = await review({ page: true, routeParams, routeQuery });
+  assert.deepEqual(ui.scopeReads, scopeReads);
+  assert.deepEqual(ui.calls, []);
+  await ui.stateAction('Open dashboard');
+  assert.deepEqual(ui.navigation, ['/dashboard/admin-invitations']);
+  assert.deepEqual(ui.scopeReads, scopeReads);
+  assert.deepEqual(ui.calls, []);
 });
 
 test('queue displays worker, device, flags and pharmacy timezone', async () => {

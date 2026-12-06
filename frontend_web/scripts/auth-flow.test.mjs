@@ -102,7 +102,8 @@ test('organization Invoices menu resolves the existing received workspace throug
   });
   const issuerPolicy = execute('../src/utils/invoiceIssuer.ts', {});
   const invoicePage = execute('../src/pages/dashboard/sidebar/Invoices/InvoiceManagePage.tsx', {
-    'react-router-dom': { useLocation: () => location },
+    'react-router-dom': { useLocation: () => location, useSearchParams: () => [new URLSearchParams()] },
+    '../../../../../landing_next/shared/browser-session': { getSessionGeneration: () => 1 },
     '../../../../contexts/AuthContext': auth, '../../../../utils/invoiceIssuer': issuerPolicy,
     '../../../finance/FinanceWorkspace': componentModule('FinanceWorkspace'),
     '../../../finance/FinanceTheme': componentModule('FinanceTheme'),
@@ -673,19 +674,30 @@ test('legacy invoice recipients follow the active dashboard, including worker ad
 test('cached chat activation refreshes missed messages before marking them read', async () => {
   const source = fs.readFileSync(new URL('../src/pages/dashboard/sidebar/chat/ChatPage.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const start = source.indexOf('  useEffect(() => {\n    if (!activeRoomId) return;');
-  const end = source.indexOf('  }, [activeRoomId]);', start) + '  }, [activeRoomId]);'.length;
+  const effectEnd = '  }, [activeRoomId, roomReadKey, sessionGeneration]);';
+  const foundEnd = source.indexOf(effectEnd, start);
+  assert.ok(start >= 0 && foundEnd > start, 'run the production scoped room-read effect');
+  const end = foundEnd + effectEnd.length;
   const output = ts.transpileModule(source.slice(start, end), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   const calls = [];
   let state = { 11: { messages: [{ id: 20, body: 'Seen', created_at: '2026-10-26T00:00:00Z' }], nextUrl: null, hasMore: false } };
-  const context = vm.createContext({ activeRoomId: 11, messagesMap: state, chatDomain,
-    useEffect: fn => fn(), setTypingState: () => {}, setIsLoadingMessages: () => {},
+  let confirmRoom;
+  const room = new Promise(resolve => { confirmRoom = resolve; });
+  const roomReadKey = '11:1';
+  const context = vm.createContext({ activeRoomId: 11, chatDomain, roomReadKey, sessionGeneration: 1,
+    getSessionGeneration: () => 1, readAuthority: { current: { key: roomReadKey, status: 'loading' } },
+    deniedRooms: { current: { ids: new Set() } }, lostRoomAccess: () => false,
+    useEffect: fn => fn(), setTypingState: () => {}, setIsLoadingMore: () => {}, setRoomRead: () => {},
     setMessagesMap: update => { state = update(state); calls.push('render'); },
     fetchRoomMessagesService: async () => { calls.push('fetch'); return { messages: [{ id: 21, body: 'Missed', created_at: '2026-10-26T00:01:00Z' }, ...state[11].messages], next: '/page2' }; },
-    fetchRoom: async () => ({ id: 11 }),
+    fetchRoom: () => room,
     markRoomAsReadService: async () => { calls.push('read'); return null; },
     setRooms: () => {}, refreshUnreadCount: () => {}, console,
   });
   vm.runInContext(output, context);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(calls, ['fetch'], 'cached history must not be acknowledged before the room scope is confirmed');
+  confirmRoom({ id: 11 });
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.deepEqual(calls, ['fetch', 'render', 'read']);
   assert.deepEqual(Array.from(state[11].messages, msg => msg.body), ['Seen', 'Missed']);

@@ -64,13 +64,16 @@ async function install(page, baseURL, { theme = 'light', role = 'pharmacist', on
     if (endpoint.endsWith('/personal-calendar/busy/')) return json(request, { account_id: user.id, busy: [] });
     if (endpoint.endsWith('/personal-calendar/work/')) return json(request, { account_id: user.id, work: [] });
   });
+  // Register after installApiFixture: its broad API pattern also matches
+  // Google's /maps/api/... scripts. This calendar coverage never calls Maps.
+  await page.route(/^https:\/\/maps\.(?:googleapis\.com|gstatic\.com)\//, route => route.abort('blockedbyclient'));
   return { reads, writes, unhandledWrites, blocked, errors };
 }
 
 function assertSandbox(facts) {
   expect(facts.unhandledWrites).toEqual([]);
   expect(facts.errors).toEqual([]);
-  expect([...new Set(facts.blocked)].filter(origin => origin !== 'https://maps.googleapis.com')).toEqual([]);
+  expect([...new Set(facts.blocked)]).toEqual([]);
   expect(facts.reads.length).toBeGreaterThan(0);
   expect(facts.reads.every(request => JSON.stringify(request) === JSON.stringify(read))).toBe(true);
 }

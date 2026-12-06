@@ -1,16 +1,15 @@
 import { test, expect } from '@playwright/test';
 import { syntheticKioskReceipt, submitSyntheticKioskPin } from './support/syntheticKioskReceipt.mjs';
-
-const entry = process.env.PLAYWRIGHT_KIOSK_ENTRY || '/kiosk';
+import { standaloneKioskUrl } from './support/kioskEntry.mjs';
 
 for (const [label, width, height] of [['terminal', 1280, 800], ['enlarged', 640, 640]]) {
-  test(`${label === 'enlarged' ? 'An' : 'A'} ${label} kiosk shows local clock and break receipts without claiming server approval`, async ({ page }, testInfo) => {
+  test(`${label === 'enlarged' ? 'An' : 'A'} ${label} kiosk shows local clock and break receipts without claiming server approval`, async ({ page, baseURL }, testInfo) => {
     await page.setViewportSize({ width, height });
-    const { worker, blocked } = await syntheticKioskReceipt(page, new URL(testInfo.project.use.baseURL).origin, [
+    const { worker, blocked } = await syntheticKioskReceipt(page, standaloneKioskUrl(baseURL).origin, [
       { action: 'CLOCKED_IN', queued: true, confirmError: true },
       { action: 'BREAK_START', queued: false, recovered: true },
     ]);
-    await page.goto(entry);
+    await page.goto(standaloneKioskUrl(baseURL).href);
     if (label === 'enlarged') await page.addStyleTag({ content: 'html { font-size: 150% }' });
     const staffInput = page.getByRole('textbox', { name: 'Staff email or ID' });
     await submitSyntheticKioskPin(page, 'Confirm Clock In');
@@ -66,12 +65,12 @@ for (const [label, width, height] of [['terminal', 1280, 800], ['enlarged', 640,
   });
 }
 
-test('unknown desktop capture does not display a stale receipt or automatically retry', async ({ page }, testInfo) => {
-  const { blocked } = await syntheticKioskReceipt(page, new URL(testInfo.project.use.baseURL).origin, [
+test('unknown desktop capture does not display a stale receipt or automatically retry', async ({ page, baseURL }) => {
+  const { blocked } = await syntheticKioskReceipt(page, standaloneKioskUrl(baseURL).origin, [
     { action: 'CLOCKED_IN', queued: true },
     { error: 'Internal disk write response interrupted' },
   ]);
-  await page.goto(entry);
+  await page.goto(standaloneKioskUrl(baseURL).href);
   await submitSyntheticKioskPin(page, 'Confirm Clock In');
   await expect(page.getByRole('region', { name: 'Clock-in saved on this kiosk' })).toBeVisible();
   await page.getByRole('group', { name: 'Staff breaks' }).getByRole('button', { name: 'Unpaid break (30 min)' }).click();
@@ -87,13 +86,13 @@ test('unknown desktop capture does not display a stale receipt or automatically 
   expect(blocked).toEqual([]);
 });
 
-test('server-backed browser clock distinguishes confirmed from provisional cover', async ({ page }, testInfo) => {
-  const { blocked, browserWrites } = await syntheticKioskReceipt(page, new URL(testInfo.project.use.baseURL).origin, [
+test('server-backed browser clock distinguishes confirmed from provisional cover', async ({ page, baseURL }) => {
+  const { blocked, browserWrites } = await syntheticKioskReceipt(page, standaloneKioskUrl(baseURL).origin, [
     { action: 'CLOCKED_IN', started_at: '2026-12-04T05:59:00Z', worker_name: 'Synthetic worker', is_provisional: true },
     { action: 'CLOCKED_OUT', ended_at: '2026-12-04T05:59:00Z', worker_name: 'Synthetic worker', is_provisional: false },
     { status: 503, error: 'Synthetic internal upstream error' },
   ], { desktop: false });
-  await page.goto(entry);
+  await page.goto(standaloneKioskUrl(baseURL).href);
   for (const label of ['Clock-in recorded for review', 'Clock-out confirmed']) {
     await submitSyntheticKioskPin(page, 'Confirm Clock In / Out');
     const receipt = page.getByRole('region', { name: label });
@@ -112,13 +111,13 @@ test('server-backed browser clock distinguishes confirmed from provisional cover
 });
 
 for (const [width, height, zoom] of [[1280, 800, '100%'], [640, 640, '150%']]) {
-  test(`an unattended kiosk receipt clears its staff name and returns focus at ${width}px`, async ({ page }, testInfo) => {
+  test(`an unattended kiosk receipt clears its staff name and returns focus at ${width}px`, async ({ page, baseURL }, testInfo) => {
     await page.setViewportSize({ width, height });
-    const { worker, blocked, browserWrites } = await syntheticKioskReceipt(page, new URL(testInfo.project.use.baseURL).origin, [
+    const { worker, blocked, browserWrites } = await syntheticKioskReceipt(page, standaloneKioskUrl(baseURL).origin, [
       { action: 'CLOCKED_IN', queued: true },
     ]);
     await page.clock.install({ time: new Date('2026-12-04T06:00:00Z') });
-    await page.goto(entry);
+    await page.goto(standaloneKioskUrl(baseURL).href);
     await page.addStyleTag({ content: `html { font-size: ${zoom} }` });
     await submitSyntheticKioskPin(page, 'Confirm Clock In');
     const receipt = page.getByRole('region', { name: 'Clock-in saved on this kiosk' });
@@ -143,13 +142,13 @@ for (const [width, height, zoom] of [[1280, 800, '100%'], [640, 640, '150%']]) {
 }
 
 for (const [width, height, rootText] of [[1280, 800, '100%'], [640, 640, '150%']]) {
-  test(`an unconfirmed PIN clock shows a visible response beside Confirm at ${width}px`, async ({ page }, testInfo) => {
+  test(`an unconfirmed PIN clock shows a visible response beside Confirm at ${width}px`, async ({ page, baseURL }, testInfo) => {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    const { blocked, browserWrites } = await syntheticKioskReceipt(page, new URL(testInfo.project.use.baseURL).origin, [
+    const { blocked, browserWrites } = await syntheticKioskReceipt(page, standaloneKioskUrl(baseURL).origin, [
       { error: 'Synthetic internal delivery interruption' },
     ]);
-    await page.goto(entry);
+    await page.goto(standaloneKioskUrl(baseURL).href);
     await page.addStyleTag({ content: `html { font-size: ${rootText} }` });
     const form = page.getByRole('region', { name: 'Staff PIN', exact: true });
     const confirm = form.getByRole('button', { name: 'Confirm Clock In', exact: true });

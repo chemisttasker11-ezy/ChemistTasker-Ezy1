@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { json } from './support/apiFixture.mjs';
+import { standaloneKioskUrl } from './support/kioskEntry.mjs';
 
 const pharmacy = 'Burleigh Waters Community Pharmacy and Wellness Centre';
-const kioskRoute = process.env.PLAYWRIGHT_KIOSK_ENTRY || '/kiosk';
 const qrCode = {
   qr_token: 'synthetic-attendance-qr',
   refresh_interval_seconds: 45,
@@ -30,7 +30,8 @@ test('kiosk browser QR failure offers retry and an offline kiosk hides its previ
     return json(route, { csrfToken: 'synthetic-request-token' });
   });
 
-  await page.goto(kioskRoute);
+  // Preserve the dashboard browser-route check even when desktop tests use the standalone build.
+  await page.goto(process.env.PLAYWRIGHT_KIOSK_ENTRY || '/kiosk');
   await expect(page.getByRole('heading', { level: 1, name: pharmacy })).toBeVisible();
   const settings = page.getByRole('button', { name: 'Kiosk settings' });
   await expect(settings).toBeVisible();
@@ -97,7 +98,7 @@ test('kiosk browser QR failure offers retry and an offline kiosk hides its previ
   await expect(retry).toHaveCount(0);
 });
 
-test('kiosk desktop frontend distinguishes a revoked terminal and opens manager settings', async ({ page }, testInfo) => {
+test('kiosk desktop frontend distinguishes a revoked terminal and opens manager settings', async ({ page, baseURL }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.addInitScript(({ pharmacy_id, pharmacy_name, pharmacy_timezone }) => {
     window.__TAURI_INTERNALS__ = {
@@ -109,7 +110,7 @@ test('kiosk desktop frontend distinguishes a revoked terminal and opens manager 
       },
     };
   }, qrCode);
-  await page.goto(kioskRoute);
+  await page.goto(standaloneKioskUrl(baseURL).href);
   await expect(page.getByRole('heading', { level: 1, name: pharmacy })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Kiosk needs a manager' })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('You can’t clock in or out here. Tell your manager.');
@@ -121,7 +122,7 @@ test('kiosk desktop frontend distinguishes a revoked terminal and opens manager 
   await expect(page.getByRole('dialog', { name: 'Manager Access' })).toBeVisible();
 });
 
-test('kiosk desktop ready shows the full PIN keypad and keeps every break action selectable', async ({ page }, testInfo) => {
+test('kiosk desktop ready shows the full PIN keypad and keeps every break action selectable', async ({ page, baseURL }, testInfo) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.clock.setFixedTime('2026-12-04T06:00:00Z');
   await page.addInitScript((qr) => {
@@ -134,7 +135,7 @@ test('kiosk desktop ready shows the full PIN keypad and keeps every break action
       },
     };
   }, qrCode);
-  await page.goto(kioskRoute);
+  await page.goto(standaloneKioskUrl(baseURL).href);
   await expect(page.locator('svg').filter({ has: page.locator('title', { hasText: 'Attendance QR code' }) })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Use your staff PIN' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Staff email or ID' })).toBeInViewport({ ratio: 1 });
@@ -153,7 +154,7 @@ test('kiosk desktop ready shows the full PIN keypad and keeps every break action
   await expect(page.getByRole('button', { name: 'Confirm Clock Out' })).toBeVisible();
 });
 
-test('kiosk hides an expired QR while a replacement is pending and does not imply a staff PIN is guaranteed', async ({ page }) => {
+test('kiosk hides an expired QR while a replacement is pending and does not imply a staff PIN is guaranteed', async ({ page, baseURL }) => {
   const issuedAt = new Date('2030-01-02T00:00:00.000Z');
   await page.setViewportSize({ width: 390, height: 960 });
   await page.clock.install({ time: issuedAt });
@@ -173,7 +174,7 @@ test('kiosk hides an expired QR while a replacement is pending and does not impl
       },
     };
   }, qrCode);
-  await page.goto(kioskRoute);
+  await page.goto(standaloneKioskUrl(baseURL).href);
 
   const code = page.locator('svg').filter({ has: page.locator('title', { hasText: 'Attendance QR code' }) });
   await expect(code).toBeVisible();
@@ -186,7 +187,7 @@ test('kiosk hides an expired QR while a replacement is pending and does not impl
   await expect(page.getByRole('textbox', { name: 'Staff email or ID' })).toBeVisible();
 });
 
-test('kiosk staff receipt claims a new entry is waiting only when the saved receipt is queued', async ({ page }) => {
+test('kiosk staff receipt claims a new entry is waiting only when the saved receipt is queued', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.addInitScript((qr) => {
     let captures = 0;
@@ -208,7 +209,7 @@ test('kiosk staff receipt claims a new entry is waiting only when the saved rece
       },
     };
   }, qrCode);
-  await page.goto(kioskRoute);
+  await page.goto(standaloneKioskUrl(baseURL).href);
   const id = page.getByRole('textbox', { name: 'Staff email or ID' });
   const confirm = page.getByRole('button', { name: 'Confirm Clock In', exact: true });
   const receipt = page.getByRole('status').filter({ hasText: 'Clock-in saved on this kiosk' });
@@ -225,10 +226,10 @@ test('kiosk staff receipt claims a new entry is waiting only when the saved rece
 });
 
 for (const [width, height] of [[1280, 800], [390, 960], [320, 850]]) {
-  test(`manager can safely retry an unconfirmed kiosk upload at ${width}px`, async ({ page }, testInfo) => {
+  test(`manager can safely retry an unconfirmed kiosk upload at ${width}px`, async ({ page, baseURL }, testInfo) => {
     await page.setViewportSize({ width, height });
     await page.clock.setFixedTime('2026-12-04T06:00:00Z');
-    const { origin } = new URL(testInfo.project.use.baseURL);
+    const { origin, href } = standaloneKioskUrl(baseURL);
     const blocked = [];
     await page.route('**/*', (route) => {
       const url = new URL(route.request().url());
@@ -266,7 +267,7 @@ for (const [width, height] of [[1280, 800], [390, 960], [320, 850]]) {
       };
     }, qrCode);
 
-    await page.goto(kioskRoute);
+    await page.goto(href);
     const trigger = page.getByRole('button', { name: 'Open manager settings' });
     await trigger.press('Enter');
     const gate = page.getByRole('dialog', { name: 'Manager Access' });
@@ -344,7 +345,7 @@ for (const [width, height] of [[1280, 800], [390, 960], [320, 850]]) {
   });
 }
 
-test('browser kiosk settings distinguish local removal without disconnecting', async ({ page }, testInfo) => {
+test('browser kiosk settings distinguish local removal without disconnecting', async ({ page, baseURL }, testInfo) => {
   await page.setViewportSize({ width: 320, height: 850 });
   await page.clock.setFixedTime('2026-12-04T06:00:00Z');
   await page.addInitScript((name) => {
@@ -352,7 +353,7 @@ test('browser kiosk settings distinguish local removal without disconnecting', a
     localStorage.setItem('ctk_kiosk_pharmacy_id', '101');
     localStorage.setItem('ctk_kiosk_pharmacy_name', name);
   }, pharmacy);
-  const { origin } = new URL(testInfo.project.use.baseURL);
+  const { origin, href } = standaloneKioskUrl(baseURL);
   const blocked = [];
   const requests = [];
   await page.route('**/*', (route) => {
@@ -370,7 +371,7 @@ test('browser kiosk settings distinguish local removal without disconnecting', a
     if (pathname.endsWith('/attendance/kiosk/active-staff/')) return json(route, { staff: [] });
     return json(route, { csrfToken: 'synthetic-request-token' });
   });
-  await page.goto(kioskRoute);
+  await page.goto(href);
   const trigger = page.getByRole('button', { name: 'Kiosk settings' });
   await trigger.press('Enter');
   const manager = page.getByRole('dialog').filter({ hasText: 'Kiosk Terminal Settings' });
