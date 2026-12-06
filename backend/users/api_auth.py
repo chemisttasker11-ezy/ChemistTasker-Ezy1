@@ -8,6 +8,7 @@ from rest_framework import serializers
 from rest_framework_simplejwt.views import TokenViewBase
 from rest_framework import viewsets, permissions, filters, generics, status
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from django.conf import settings
 from rest_framework.views import APIView
 from users.tasks import send_async_email
@@ -35,6 +36,8 @@ User = get_user_model()
 
 class MobileAppConfigView(APIView):
     permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'mobile_app_config'
 
     def get(self, request):
         payload = {
