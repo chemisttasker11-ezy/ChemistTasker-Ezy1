@@ -78,6 +78,41 @@
 @media(max-width:380px){.hero-calculator{padding:10px;gap:9px}.hero-calculator-copy strong{font-size:14px}.hero-calculator-icon{width:38px;height:40px}}
 .ct-account-controls{display:flex;align-items:center;gap:12px}.ct-account-menu{position:relative;font:500 14px Inter,sans-serif}.ct-account-menu summary{cursor:pointer;min-height:44px;display:flex;align-items:center;padding:8px 12px;color:#06214A;border:1px solid #E6EAF2;border-radius:10px}.ct-account-menu nav{position:absolute;right:0;top:100%;z-index:100;min-width:230px;padding:12px;background:white;border:1px solid #E6EAF2;border-radius:12px;box-shadow:0 12px 35px #06214A12;display:grid;gap:6px}.ct-account-menu nav>a,.ct-account-menu nav>button{padding:12px;color:#06214A;background:white;border:0;border-radius:8px;text-align:left;min-height:44px;font:500 14px Inter,sans-serif;text-decoration:none;cursor:pointer}.ct-account-menu nav>span{font-size:12px;color:#59677E;padding:8px;overflow-wrap:anywhere}.ct-account-menu nav>a:hover,.ct-account-menu nav>button:hover{background:#F5F8FC}.ct-account-menu p[role=alert]{font-size:13px;color:#922C32}.ct-account-status{font:400 13px Inter,sans-serif;color:#59677E}.mobile-nav .ct-account-controls{width:100%;flex-wrap:wrap}.mobile-nav .ct-account-menu{flex:1}.mobile-nav .ct-account-menu nav{position:static;box-shadow:none;margin-top:8px}.ct-account-menu :focus-visible{outline:3px solid #008DDB;outline-offset:2px}
 
+/* Compact navigation reserves the full menu target before sizing the account. */
+.public-site-header .menu-toggle{flex:0 0 44px;padding:0;align-items:center;justify-content:center}
+@media(min-width:1251px){.public-site-header .public-mobile-nav{display:none}}
+@media(max-width:1250px){
+  .public-site-header .menu-toggle{display:flex}
+  .public-site-header .public-account-actions,
+  .public-site-header .public-account-actions>.ct-account-controls,
+  .public-site-header .ct-account-menu{min-width:0}
+  .public-site-header .public-account-actions .ct-account-menu summary{min-width:44px}
+  .public-site-header .ct-account-menu summary>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .public-site-header .public-mobile-nav{
+    max-height:calc(100dvh - 85px);overflow-y:auto;overscroll-behavior:contain;background:var(--ct-surface);
+    border-top:1px solid var(--border);box-shadow:var(--shadow)
+  }
+  .public-site-header .public-mobile-nav a{min-height:44px;align-items:center;gap:8px;font-size:1rem;overflow-wrap:anywhere}
+}
+@media(max-width:760px){
+  .public-site-header .container.public-nav-shell{position:relative;gap:10px}
+  .public-site-header .public-account-actions .ct-account-menu{position:static}
+  .public-site-header .public-account-actions .ct-account-menu nav{
+    top:100%;right:18px;width:min(290px,calc(100% - 36px));min-width:0;
+    max-height:calc(100dvh - 85px);overflow-y:auto;overscroll-behavior:contain
+  }
+  .public-site-header .public-mobile-nav{max-height:calc(100dvh - 72px)}
+  .public-site-header .ct-account-menu,
+  .public-site-header .ct-account-menu nav>a,
+  .public-site-header .ct-account-menu nav>button{font-size:.875rem;overflow-wrap:anywhere}
+  .public-site-header .mobile-nav .ct-account-menu nav{min-width:0}
+  .public-site-header .public-mobile-account .ct-account-controls>.button{margin-block:6px}
+}
+@media(max-width:480px){
+  /* The same action remains in both disclosed menus; keep the wordmark and full menu target in the bar. */
+  .public-site-header .public-account-actions>.ct-account-controls>.button{display:none}
+}
+
 /* Shared public navigation across landing, boards and community. */
 .desktop-nav [aria-current="page"],.mobile-nav [aria-current="page"]{color:#5222B8;text-decoration:underline;text-underline-offset:6px}
 .ct-resources{position:relative;color:#06214A;font-size:14px}.ct-resources summary{cursor:pointer;white-space:nowrap;list-style:none}.ct-resources summary::-webkit-details-marker{display:none}.ct-resources nav{position:absolute;right:0;top:calc(100% + 16px);min-width:180px;padding:12px;background:#fff;border:1px solid #E6EAF2;border-radius:14px;box-shadow:0 12px 32px #06214a18;display:grid;gap:14px;z-index:60}

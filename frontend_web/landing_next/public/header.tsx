@@ -2,7 +2,7 @@
 import AccountControls from '@/shared/account-controls';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowUpRight, ChevronDown, Menu, PackagePlus, X } from 'lucide-react';
 import { publicRoutes } from './routes';
 
@@ -30,6 +30,7 @@ const resourceLinks = [
 export default function PublicHeader({ skipTarget = 'public-content' }: { skipTarget?: string }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const menuToggle = useRef<HTMLButtonElement>(null);
   const isFocusedExternalTask =
     pathname.startsWith('/referee/') ||
     pathname.startsWith('/onboarding/referee-reject/');
@@ -42,7 +43,19 @@ export default function PublicHeader({ skipTarget = 'public-content' }: { skipTa
   };
 
   return (
-    <header className="site-header public-site-header">
+    <header className="site-header public-site-header" onKeyDown={(event) => {
+      if (event.key !== 'Escape') return;
+      const disclosure = (event.target as HTMLElement).closest<HTMLDetailsElement>('.ct-account-menu[open]');
+      if (disclosure) {
+        event.preventDefault();
+        disclosure.open = false;
+        disclosure.querySelector('summary')?.focus();
+      } else if (open) {
+        event.preventDefault();
+        setOpen(false);
+        menuToggle.current?.focus();
+      }
+    }}>
       <a className="skip-link" href={'#' + skipTarget}>Skip to content</a>
       <div className="container nav-shell public-nav-shell">
         <Link className="logo" href={publicRoutes.home} aria-label="ChemistTasker home">
@@ -85,36 +98,44 @@ export default function PublicHeader({ skipTarget = 'public-content' }: { skipTa
           )}
         </div>
         {!isFocusedExternalTask && <button
+          ref={menuToggle}
           className="menu-toggle"
           type="button"
           aria-label={open ? 'Close menu' : 'Open menu'}
           aria-expanded={open}
           aria-controls="public-mobile-nav"
-          onClick={() => setOpen((value) => !value)}
+          onClick={(event) => {
+            // Opening navigation replaces the top-row account popover.
+            event.currentTarget.parentElement
+              ?.querySelector('.public-account-actions .ct-account-menu[open]')?.removeAttribute('open');
+            setOpen((value) => !value);
+          }}
         >
           {open ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
         </button>}
       </div>
 
-      {!isFocusedExternalTask && open && (
-        <nav id="public-mobile-nav" className="mobile-nav public-mobile-nav" aria-label="Mobile navigation">
-          <div className="public-mobile-group">
-            <span>Explore ChemistTasker</span>
-            {primaryLinks.map(([label, url]) => (
-              <Link key={url} href={url} aria-current={current(url) ? 'page' : undefined} onClick={() => setOpen(false)}>
-                {label}<ArrowUpRight size={16} aria-hidden="true" />
-              </Link>
-            ))}
-          </div>
-          <div className="public-mobile-group">
-            <span>Work, people & resources</span>
-            {resourceLinks.map(([label, url]) => (
-              <Link key={url} href={url} aria-current={current(url) ? 'page' : undefined} onClick={() => setOpen(false)}>
-                {label}<ArrowUpRight size={16} aria-hidden="true" />
-              </Link>
-            ))}
-          </div>
-          <div className="public-mobile-account"><AccountControls /></div>
+      {!isFocusedExternalTask && (
+        <nav id="public-mobile-nav" className="mobile-nav public-mobile-nav" aria-label="Mobile navigation" hidden={!open}>
+          {open && <>
+            <div className="public-mobile-group">
+              <span>Explore ChemistTasker</span>
+              {primaryLinks.map(([label, url]) => (
+                <Link key={url} href={url} aria-current={current(url) ? 'page' : undefined} onClick={() => setOpen(false)}>
+                  {label}<ArrowUpRight size={16} aria-hidden="true" />
+                </Link>
+              ))}
+            </div>
+            <div className="public-mobile-group">
+              <span>Work, people & resources</span>
+              {resourceLinks.map(([label, url]) => (
+                <Link key={url} href={url} aria-current={current(url) ? 'page' : undefined} onClick={() => setOpen(false)}>
+                  {label}<ArrowUpRight size={16} aria-hidden="true" />
+                </Link>
+              ))}
+            </div>
+            <div className="public-mobile-account"><AccountControls /></div>
+          </>}
         </nav>
       )}
     </header>
