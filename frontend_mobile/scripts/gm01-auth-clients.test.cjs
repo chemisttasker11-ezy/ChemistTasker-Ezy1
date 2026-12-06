@@ -478,7 +478,7 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
       if (offline) throw new Error('offline');
     },
   }, ['logoutSession']);
-  let finishRotation, holdLogoutWrite;
+  let finishRotation, holdLogoutWrite, failLogoutWrite;
   const calendarStops = [];
   let profileQrStops = 0;
   let leaveStops = 0;
@@ -492,6 +492,7 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
     SecureStore: {
       ...SecureStore,
       setItemAsync: async (key, value) => {
+        if (key === 'PENDING_LOGOUTS' && failLogoutWrite) throw new Error('secure storage write failed');
         if (key === 'PENDING_LOGOUTS' && holdLogoutWrite) await holdLogoutWrite;
         secure.setItem(key, value);
       },
@@ -510,7 +511,7 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
   await SecureStore.setItemAsync('ct.offline.safe.v1.7.0.header', 'private pending draft');
   await SecureStore.setItemAsync('ct.offline.safe.v1.7.0.0', 'private note');
   mobile.primeInMemorySession({ refresh: 'old-refresh', user: { id: 7 } });
-  assert.equal(await mobile.signOutStoredSession('https://example.test', 7, 'old-push'), false);
+  assert.equal(await mobile.signOutStoredSession('https://example.test', 7, 'old-push'), 'queued');
   assert.equal(await AsyncStorage.getItem('ct.offline.confirmed-shifts.v2.7'), null);
   assert.deepEqual(calendarStops, [7]);
   assert.equal(profileQrStops, 1, 'logout invalidates saved QR requests synchronously');
@@ -608,11 +609,46 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
       await Promise.all([refresh, logout]);
     }
     assert.equal(await refresh, null);
-    assert.equal(await logout, false);
+    assert.equal(await logout, 'queued');
     assert.deepEqual(JSON.parse(secure.getItem('PENDING_LOGOUTS')), ['rotated-refresh']);
     offline = false;
     await mobile.retryQueuedLogout();
     assert.deepEqual(sent.at(-1).body, { refresh: 'rotated-refresh' });
     assert.equal(secure.getItem('PENDING_LOGOUTS'), null);
   });
+
+  for (const serverRevokes of [true, false]) {
+    await t.test(`native logout clears disk when queue write fails and server revocation ${serverRevokes ? 'succeeds' : 'fails'}`, async () => {
+      const session = load('../utils/authSession.ts', mobileDependencies, mobileExports);
+      secure.setItem('ACCESS_KEY', 'saved-access');
+      secure.setItem('REFRESH_KEY', 'saved-refresh');
+      disk.setItem('AUTH_USER', JSON.stringify({ id: 23 }));
+      disk.setItem('user', JSON.stringify({ refresh: 'legacy-refresh', user: { id: 23 } }));
+      disk.setItem('ct.offline.confirmed-shifts.v2.23', 'private shifts');
+      secure.setItem('ct.offline.safe.v1.23.0.header', 'private draft header');
+      secure.setItem('ct.offline.safe.v1.23.0.0', 'private draft');
+      assert.equal((await session.readStoredSession()).refresh, 'saved-refresh');
+
+      failLogoutWrite = true;
+      offline = !serverRevokes;
+      const previousRequests = sent.length;
+      try {
+        assert.equal(await session.signOutStoredSession('https://example.test', 23, 'saved-push'), serverRevokes);
+      } finally {
+        failLogoutWrite = false;
+      }
+
+      assert.deepEqual(sent.slice(previousRequests).map(({ body }) => body), [
+        { refresh: 'saved-refresh', device_token: 'saved-push' },
+      ]);
+      for (const key of ['ACCESS_KEY', 'REFRESH_KEY', 'PENDING_LOGOUTS', 'ct.offline.safe.v1.23.0.header', 'ct.offline.safe.v1.23.0.0']) {
+        assert.equal(secure.getItem(key), null, key);
+      }
+      for (const key of ['AUTH_USER', 'user', 'ct.offline.confirmed-shifts.v2.23']) {
+        assert.equal(disk.getItem(key), null, key);
+      }
+      const restarted = load('../utils/authSession.ts', mobileDependencies, mobileExports);
+      assert.equal(await restarted.readStoredSession(), null);
+    });
+  }
 });

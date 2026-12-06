@@ -179,6 +179,8 @@ class KioskProtocolErrorPrivacyTests(KioskReviewFixture, TestCase):
             'identifier': worker.email, 'pin': '1357',
         }, format='json', HTTP_X_DEVICE_TOKEN='private-device-token')
         self.assertEqual(enrolled.status_code, 200, enrolled.data)
+        self.assertIs(enrolled.data['supports_signed_credential_generation'], True)
+        self.assertEqual(enrolled.data['credential_generation'], self.enrolled_generation(worker))
         manage_worker_pin(self.owner, membership, 'reset')
         event = self.signed_event(worker, 1, generation=enrolled.data['credential_generation'],
                                   occurred_at=timezone.now())
@@ -191,10 +193,35 @@ class KioskProtocolErrorPrivacyTests(KioskReviewFixture, TestCase):
         self.assertFalse(AttendanceSession.objects.filter(user=worker).exists())
 
         legacy = self.signed_event(worker, 2, previous_hash=event['event_hash'], generation='')
-        self.assertEqual(self.sync(legacy).data['results'][0]['result'], 'needs_review')
+        self.assertNotIn('credential_generation', canonical_event_payload(legacy))
+        legacy_receipt = self.sync(legacy).data
+        self.assertEqual(legacy_receipt['acknowledged_through'], 2)
+        self.assertEqual(legacy_receipt['results'][0]['result'], 'needs_review')
+        self.assertIn('PIN_GENERATION_MISSING', legacy_receipt['results'][0]['integrity_flags'])
+        self.assertFalse(AttendanceSession.objects.filter(user=worker).exists())
         set_worker_personal_code(self.owner, membership, '2468')
         fresh = self.signed_event(worker, 3, previous_hash=legacy['event_hash'])
         self.assertEqual(self.sync(fresh).data['results'][0]['result'], 'accepted')
+
+    def test_offline_punch_generation_is_covered_by_the_signature(self):
+        worker, _ = self.prepare_worker()
+        original = self.signed_event(worker, 1)
+        altered = dict(original, credential_generation='replaced')
+        removed = {key: value for key, value in original.items() if key != 'credential_generation'}
+        for tampered in (altered, removed):
+            with self.subTest(generation=tampered.get('credential_generation')):
+                receipt = self.sync(tampered).data
+                self.assertEqual(receipt['acknowledged_through'], 0)
+                self.assertEqual(receipt['results'][0]['result'], 'rejected')
+                self.assertEqual(receipt['results'][0]['reason'], 'Event hash does not match its canonical payload.')
+
+        altered['event_hash'] = calculate_event_hash(canonical_event_payload(altered))
+        receipt = self.sync(altered).data
+        self.assertEqual(receipt['acknowledged_through'], 0)
+        self.assertEqual(receipt['results'][0]['result'], 'rejected')
+        self.assertEqual(receipt['results'][0]['reason'], 'Event signature is invalid.')
+        self.assertFalse(KioskAttendanceEvent.objects.filter(event_id=original['event_id']).exists())
+        self.assertEqual(self.sync(original).data['results'][0]['result'], 'accepted')
 
     def legacy_rejection(self, worker, sequence, reason, *, previous_hash=""):
         raw = self.signed_event(worker, sequence, previous_hash=previous_hash)

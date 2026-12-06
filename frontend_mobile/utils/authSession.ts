@@ -39,7 +39,6 @@ const nativeLogoutQueue = createLogoutQueue({
 let refreshPromise: Promise<string | null> | null = null;
 let nativeRotation: { generation: number; response: ReturnType<typeof refreshNativeSession> } | undefined;
 let inMemorySession: StoredUserSession | null = null;
-let ignoreStoredSession = false;
 let webAccountDetached = false;
 let webAccountChangeListener: (() => void) | undefined;
 let legacyMigrationPromise: Promise<StoredUserSession | null> | null = null;
@@ -154,10 +153,10 @@ export function retryQueuedLogout(): Promise<unknown> {
 
 export async function signOutStoredSession(
   baseUrl: string, userId?: number, deviceToken?: string | null | Promise<string | null>,
-): Promise<boolean> {
+): Promise<boolean | 'queued'> {
   if (webAccountDetached) return true;
   const refresh = normalizeRefreshToken(inMemorySession?.refresh ?? inMemorySession?.tokens?.refresh);
-  if (!refresh) {
+  if (Platform.OS === 'web' || !refresh) {
     const clearing = clearStoredSession(userId);
     const revoked = Platform.OS === 'web' ? browserLogoutQueue.signOut(baseUrl) : Promise.resolve(true);
     const [result] = await Promise.all([revoked.catch(() => false), clearing]);
@@ -165,17 +164,28 @@ export async function signOutStoredSession(
   }
 
   const rotation = nativeRotation?.generation === sessionGeneration ? nativeRotation.response : undefined;
-  let markQueued!: () => void;
-  const queued = new Promise<boolean>(resolve => { markQueued = () => resolve(true); });
+  const send = async (refreshToken: string) => logoutSession({
+    refreshToken, deviceToken: await deviceToken, calendarDeviceId: await calendarDeviceId().catch(() => null),
+  });
+  let durablyQueued = false;
+  let allowClearing!: () => void;
+  const queueAttempt = new Promise<void>(resolve => { allowClearing = resolve; });
   // The original token can revoke the same session even if the app exits during rotation.
-  const revoked = nativeLogoutQueue.enqueue(refresh, true, async (token, replaceEntry?: (next: string) => Promise<void>) => {
-    markQueued();
+  const revoked = nativeLogoutQueue.enqueue(refresh, true, async (token, replaceEntry) => {
+    durablyQueued = true;
+    allowClearing();
     const rotated = (await rotation?.catch(() => null))?.refresh;
-    if (rotated && rotated !== token) await replaceEntry?.(rotated).catch(() => undefined);
-    return logoutSession({ refreshToken: rotated || token, deviceToken: await deviceToken, calendarDeviceId: await calendarDeviceId().catch(() => null) });
-  }).catch(() => false);
-  const [result] = await Promise.all([revoked, clearStoredSession(userId, false, { queuedLogout: Promise.race([queued, revoked]) })]);
-  return result;
+    if (rotated && rotated !== token) await replaceEntry(rotated).catch(() => undefined);
+    return send(rotated || token);
+  }).catch(() => {
+    // Once the entry was queued, only cleanup after a successful send can throw.
+    if (durablyQueued) return true;
+    const immediate = send(refresh);
+    allowClearing();
+    return immediate.then(() => true, () => false);
+  });
+  const [result] = await Promise.all([revoked, clearStoredSession(userId, false, { queueAttempt })]);
+  return result ? true : durablyQueued ? 'queued' : false;
 }
 
 export function getSessionGeneration(): number {
@@ -358,7 +368,7 @@ export async function readStoredSession(): Promise<StoredUserSession | null> {
   await storageWrite.catch(() => undefined);
   if (webAccountDetached) return null;
   if (generation !== sessionGeneration) return inMemorySession;
-  if (inMemorySession || ignoreStoredSession) {
+  if (inMemorySession) {
     return inMemorySession;
   }
 
@@ -422,7 +432,6 @@ export async function writeStoredSession(
     await persistStoredUser(merged.user ?? null);
     if (webAccountDetached && generation !== sessionGeneration) return;
     await removeLegacyAsyncSession();
-    ignoreStoredSession = false;
     if (fromSignIn && generation === sessionGeneration) webAccountDetached = false;
   });
   await storageWrite;
@@ -432,7 +441,7 @@ export async function writeStoredSession(
 export async function clearStoredSession(
   userId = (inMemorySession?.user as { id?: number } | undefined)?.id,
   preserveExpiryForm = false,
-  { preserveOfflineActions = false, queuedLogout }: { preserveOfflineActions?: boolean; queuedLogout?: Promise<boolean> } = {},
+  { preserveOfflineActions = false, queueAttempt }: { preserveOfflineActions?: boolean; queueAttempt?: Promise<void> } = {},
 ): Promise<void> {
   if (webAccountDetached) return;
   if (!preserveExpiryForm) clearExpiredForm();
@@ -441,13 +450,12 @@ export async function clearStoredSession(
   inMemorySession = null;
   storageWrite = storageWrite.catch(() => undefined).then(async () => {
     await expiryDisk?.settled();
-    const removeCredentials = queuedLogout ? await queuedLogout : !ignoreStoredSession;
-    ignoreStoredSession = !removeCredentials;
+    await queueAttempt;
     await Promise.all([
-      removeCredentials ? secureRemove(ACCESS_STORAGE_KEY).catch(() => null) : undefined,
-      removeCredentials ? secureRemove(REFRESH_STORAGE_KEY).catch(() => null) : undefined,
-      removeCredentials ? AsyncStorage.removeItem(USER_STORAGE_KEY).catch(() => null) : undefined,
-      removeCredentials ? removeLegacyAsyncSession() : undefined,
+      secureRemove(ACCESS_STORAGE_KEY).catch(() => null),
+      secureRemove(REFRESH_STORAGE_KEY).catch(() => null),
+      AsyncStorage.removeItem(USER_STORAGE_KEY).catch(() => null),
+      removeLegacyAsyncSession(),
       calendarCleanup,
       userId == null ? undefined : clearConfirmedShiftSnapshot(userId).catch(() => undefined),
       userId == null ? undefined : clearShiftMarkers(userId).catch(() => undefined),

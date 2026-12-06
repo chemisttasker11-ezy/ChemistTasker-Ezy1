@@ -649,10 +649,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
     clearExpiredSession();
     const revocation = signOutStoredSession(resolveApiBaseUrl() || '', user?.id, deviceToken);
     clearLocalAuthState();
-    if (!await revocation) {
-      if (Platform.OS === 'web') window.alert(LOGOUT_QUEUED_MESSAGE);
-      else Alert.alert('Sign out', LOGOUT_QUEUED_MESSAGE);
-    }
+    const result = await revocation;
+    if (Platform.OS === 'web' && !result) window.alert(LOGOUT_QUEUED_MESSAGE);
+    else if (result === 'queued') Alert.alert('Sign out', LOGOUT_QUEUED_MESSAGE);
+    else if (!result) Alert.alert('Sign out', 'Signed out on this device. We could not complete sign-out on the server.');
   };
 
   const hasCapability = useCallback((capability: string, pharmacyId?: number | string | null) => {

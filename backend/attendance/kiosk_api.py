@@ -480,6 +480,7 @@ class KioskWorkerEnrolView(APIView):
                 "verified_at": verified_at.isoformat(),
                 "offline_valid_until": (verified_at + timedelta(hours=max_offline_hours)).isoformat(),
                 "credential_generation": worker_pin_generation(membership.worker_pin),
+                "supports_signed_credential_generation": True,
                 "max_offline_hours": max_offline_hours,
                 **optional_worker_extension(device, verified_at, max_offline_hours),
             })
