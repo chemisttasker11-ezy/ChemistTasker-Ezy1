@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**124 of 546 routes have scoped checks.** The exact Community sign-in entry is now verified against the real branded login and its continued verification gates. The existing login design and product code are unchanged.
+**125 of 546 routes have scoped checks.** Web owner attendance and the kiosk both give staff a direct next step when PIN information is unavailable. Enlarged kiosk text no longer buries the offline guidance.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 51 / 304 |
-| Vite | 50 / 193 |
+| Vite | 51 / 193 |
 | Next | 22 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -43,3 +43,4 @@ Recovery and evidence, in replay order:
 24. [Wave A Web rostered recovery confirmation](phase4-checkpoints/88f2b9407df1249c724ba0bd20aeaf14f9fd5a02/README.md) and [route evidence](phase4-checkpoints/88f2b9407df1249c724ba0bd20aeaf14f9fd5a02/route-evidence-delta.csv): 0 new scoped keys.
 25. [Phase 4 sync with verified staging fix](phase4-checkpoints/870013abf49f46b93fb34ffec8ee33ef64a8bb3a/README.md) and [route evidence](phase4-checkpoints/870013abf49f46b93fb34ffec8ee33ef64a8bb3a/route-evidence-delta.csv): 0 new scoped keys.
 26. [Wave A exact Public Community sign-in handoff](phase4-checkpoints/1f2d18f061a9aa4a19a6ea7b4bb2b185373bc523/README.md) and [route evidence](phase4-checkpoints/1f2d18f061a9aa4a19a6ea7b4bb2b185373bc523/route-evidence-delta.csv): 1 new scoped keys.
+27. [Wave A attendance PIN recovery on Web and kiosk](phase4-checkpoints/877115a9e89324f0428e671f7c78d1f86fee4ddf/README.md) and [route evidence](phase4-checkpoints/877115a9e89324f0428e671f7c78d1f86fee4ddf/route-evidence-delta.csv): 1 new scoped keys.

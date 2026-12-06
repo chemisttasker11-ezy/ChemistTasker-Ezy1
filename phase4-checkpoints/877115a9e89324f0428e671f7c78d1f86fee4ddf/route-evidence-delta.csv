@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/owner/attendance,Synthetic owner with worker attendance PIN eligibility,"Exact guarded owner PIN dialog in 320 enlarged/390: failed or malformed read offers same-dialog read-only Retry; true empty keeps staff invitations, original save and Escape/focus rules unchanged. Healthy desktop pixels unchanged.",Built Chromium and scoped axe,yes
+kiosk,/kiosk.html,Synthetic paired and offline kiosk counter,"Exact kiosk renderer at 320/175% and 1280: full location heading and offline guidance visible, existing PIN focus jump with no submit; ready/reconnect and policy unchanged.",Built Chromium renderer and scoped axe,no

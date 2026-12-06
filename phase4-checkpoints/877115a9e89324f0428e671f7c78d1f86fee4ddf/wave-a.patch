@@ -1,0 +1,424 @@
+diff --git a/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs b/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs
+index c3f3af382bab7efea978e9e11366e30b65a66efc..7c7f0f4787c59b95a41718b292d3b0ae4215dbfd 100644
+--- a/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs
++++ b/frontend_web/e2e/frontend-kiosk-presentation.spec.mjs
+@@ -474,3 +474,91 @@ for (const [width, height, rootText] of [[1280, 800, '100%'], [320, 520, '175%']
+     expect(blocked).toEqual([]);
+   });
+ }
++
++for (const { width, height, font } of [{ width: 320, height: 740, font: '175%' }, { width: 1280, height: 800, font: '100%' }]) {
++  test(`paired kiosk offline guidance leads to the staff PIN at ${width}px without submitting`, async ({ page, baseURL }, testInfo) => {
++    await page.setViewportSize({ width, height });
++    await page.clock.setFixedTime('2026-12-04T06:00:00Z');
++    const blocked = [];
++    const origin = new URL(baseURL).origin;
++    await page.routeWebSocket('**/*', ws => ws.close());
++    await page.route('**/*', route => {
++      const url = new URL(route.request().url());
++      if (url.origin === origin && route.request().method() === 'GET' && !url.pathname.startsWith('/api/')) return route.continue();
++      blocked.push([route.request().method(), url.pathname]);
++      return route.abort();
++    });
++    await page.addInitScript(({ qr, fontSize }) => {
++      document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = fontSize; });
++      window.fixtureOfflineInvokes = [];
++      window.__TAURI_INTERNALS__ = {
++        invoke: async command => {
++          window.fixtureOfflineInvokes.push(command);
++          if (command === 'kiosk_status') return { ...qr, paired: true, installation_id: 'synthetic-offline-terminal' };
++          if (command === 'fetch_online_qr') return { ...qr, expires_at: new Date(Date.now() + 45000).toISOString() };
++          throw new Error(`Unexpected synthetic bridge operation: ${command}`);
++        },
++      };
++    }, { qr: qrCode, fontSize: font });
++
++    const qr = page.locator('svg').filter({ has: page.locator('title', { hasText: 'Attendance QR code' }) });
++    const scan = page.getByRole('heading', { name: 'Scan in the ChemistTasker app' });
++    const status = page.getByRole('heading', { name: 'This kiosk is offline' });
++    const jump = page.getByRole('button', { name: 'Go to staff PIN', exact: true });
++    const identifier = page.getByRole('textbox', { name: 'Staff email or ID' });
++    await page.goto(kioskRoute);
++    await expect(qr).toBeVisible();
++    await expect(scan).toBeVisible();
++    await expect(jump).toHaveCount(0);
++
++    const capture = async name => {
++      await page.evaluate(() => document.fonts.ready);
++      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
++      await page.screenshot({ path: testInfo.outputPath(name + '.png'), animations: 'disabled' });
++    };
++    await capture(`counter-ready-${width}`);
++    await page.context().setOffline(true);
++    await expect(status).toBeVisible();
++    await expect(qr).toHaveCount(0);
++    await expect(page.getByRole('status')).toContainText('If you normally use a staff PIN here');
++    await capture(`counter-offline-${width}`);
++
++    await expect(scan).toHaveCount(0);
++    await expect(jump).toBeVisible();
++    await expect(jump).toBeInViewport();
++    expect((await jump.boundingBox()).height).toBeGreaterThanOrEqual(44);
++    if (width === 320) {
++      expect((await page.getByRole('heading', { level: 1, name: pharmacy }).boundingBox()).width).toBeGreaterThan(200);
++    }
++    if (process.env.CT_KIOSK_AXE_JS) {
++      await page.addScriptTag({ path: process.env.CT_KIOSK_AXE_JS });
++      const violations = await page.evaluate(async () => (await window.axe.run('section[aria-labelledby="counter-scan-title"]', {
++        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
++      })).violations.map(({ id }) => id));
++      expect(violations).toEqual([]);
++    }
++    const reads = await page.evaluate(() => window.fixtureOfflineInvokes.slice());
++    await jump.focus();
++    await expect(jump).toHaveCSS('outline-width', '2px');
++    await page.keyboard.press('Enter');
++    await expect(identifier).toBeFocused();
++    await expect(identifier).toBeInViewport();
++    await expect(identifier).toHaveValue('');
++    expect(await page.evaluate(() => window.fixtureOfflineInvokes)).toEqual(reads);
++    expect(blocked).toEqual([]);
++
++    const help = page.locator('summary').filter({ hasText: 'Help for locums and new staff' });
++    await help.press('Enter');
++    await expect(page.getByText('wait until this pharmacy’s QR code returns, or tell your manager.', { exact: false })).toBeVisible();
++    await help.press('Enter');
++
++    await identifier.blur();
++    await page.evaluate(() => window.scrollTo(0, 0));
++    await page.context().setOffline(false);
++    await expect(scan).toBeVisible();
++    await expect(qr).toBeVisible();
++    await expect(jump).toHaveCount(0);
++    expect(blocked).toEqual([]);
++    await capture(`counter-reconnected-${width}`);
++  });
++}
+diff --git a/frontend_web/e2e/frontend-owner-attendance-pin-recovery.spec.mjs b/frontend_web/e2e/frontend-owner-attendance-pin-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..87040fb652d0ee4855049cc4d06458c2fe0ab9d9
+--- /dev/null
++++ b/frontend_web/e2e/frontend-owner-attendance-pin-recovery.spec.mjs
+@@ -0,0 +1,114 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const isBaseline = process.env.CT_OWNER_PIN_BASELINE === '1';
++const ownerAttendance = '/dashboard/owner/attendance';
++const pinPath = '/api/v1/attendance/worker/pin/update/';
++const pharmacies = [{ id: 101, name: 'Smoke Pharmacy' }];
++
++async function mockOwner(page, firstUnavailable = false, trueEmpty = false, malformed = false) {
++  const reads = [], writes = [];
++  await page.route('**/*', (route) => {
++    const url = new URL(route.request().url());
++    return url.hostname === '127.0.0.1' ? route.continue() : route.abort();
++  });
++  await installApiFixture(page, roleUsers.owner, async (route, { path, method }) => {
++    if (path !== pinPath) return;
++    if (method !== 'GET') { writes.push(method); return json(route, {}, 400); }
++    reads.push(path);
++    if (malformed && reads.length === 1) return json(route, { pharmacies: { unavailable: true } });
++    return firstUnavailable && reads.length === 1
++      ? json(route, { detail: 'Synthetic pharmacy list interruption' }, 503)
++      : json(route, { pharmacies: trueEmpty ? [] : pharmacies });
++  });
++  await page.goto(ownerAttendance);
++  await expect(page).toHaveURL(new RegExp(ownerAttendance + '$'));
++  await expect(page.getByRole('heading', { name: 'My attendance' })).toBeVisible();
++  const trigger = page.getByRole('button', { name: 'Change PIN' });
++  await trigger.click();
++  const dialog = page.getByRole('dialog', { name: 'Change kiosk PIN' });
++  return { reads, writes, dialog, trigger };
++}
++
++for (const [width, scale] of [[320, 175], [390, 100]]) {
++  test(`owner PIN read failure has a direct, read-only recovery at ${width}px`, async ({ page }, info) => {
++    await page.setViewportSize({ width, height: 750 });
++    const { reads, writes, dialog, trigger } = await mockOwner(page, true);
++    if (scale !== 100) await page.addStyleTag({ content: `html { font-size: ${scale}% !important; }` });
++    const alert = dialog.getByRole('alert');
++    await expect(alert).toContainText(isBaseline ? 'Unable to load your pharmacies.' : 'Unable to load the pharmacy list.');
++    await expect(alert).not.toContainText('Synthetic');
++    await expect(dialog.getByLabel(/New PIN/)).toHaveCount(0);
++    await expect(dialog.getByText(/accepted staff membership/)).toHaveCount(0);
++    const retry = dialog.getByRole('button', { name: 'Try again', exact: true });
++    await page.screenshot({ path: info.outputPath(`owner-pin-failed-${width}.png`), animations: 'disabled' });
++    if (isBaseline) {
++      await expect(retry).toHaveCount(0);
++      await expect(alert).toContainText('Close this dialog and try again.');
++    } else {
++      await expect(retry).toBeVisible();
++      await expect(retry).toBeInViewport({ ratio: 1 });
++      const bounds = await retry.boundingBox();
++      expect(bounds.height).toBeGreaterThanOrEqual(44);
++      expect(bounds.width).toBeGreaterThanOrEqual(44);
++      expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
++      expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
++      expect(await alert.locator('.MuiAlert-message').evaluate(el =>
++        el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1)).toBe(true);
++      if (process.env.CT_OWNER_PIN_AXE) {
++        await page.addScriptTag({ path: process.env.CT_OWNER_PIN_AXE });
++        const ids = await dialog.evaluate(async (el) => (await window.axe.run(el, {
++          runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
++        })).violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) })));
++        expect(ids).toEqual([]);
++      }
++      await retry.press('Enter');
++      await expect(dialog.getByText('Smoke Pharmacy', { exact: true })).toBeVisible();
++      await expect(dialog.getByLabel(/New PIN/)).toBeVisible();
++      await expect(dialog.getByRole('button', { name: 'Save PIN' })).toBeDisabled();
++    }
++    await page.keyboard.press('Escape');
++    await expect(dialog).toHaveCount(0);
++    await expect(trigger).toBeFocused();
++    expect(reads).toEqual(Array(isBaseline ? 1 : 2).fill(pinPath));
++    expect(writes).toEqual([]);
++  });
++}
++
++test('owner PIN genuine empty still leads to existing staff invitations', async ({ page }) => {
++  await page.setViewportSize({ width: 390, height: 844 });
++  const { reads, writes, dialog } = await mockOwner(page, false, true);
++  await expect(dialog.getByText(/accepted staff membership/)).toBeVisible();
++  await expect(dialog.getByRole('link', { name: 'invitations', exact: true })).toHaveAttribute('href', '/dashboard/admin-invitations');
++  await expect(dialog.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
++  await expect(dialog.getByRole('button', { name: 'Save PIN' })).toHaveCount(0);
++  expect(reads).toEqual([pinPath]);
++  expect(writes).toEqual([]);
++});
++
++test('owner PIN incomplete response never looks like a verified empty list', async ({ page }) => {
++  await page.setViewportSize({ width: 390, height: 844 });
++  const { reads, writes, dialog } = await mockOwner(page, false, false, true);
++  const invites = dialog.getByRole('link', { name: 'invitations', exact: true });
++  if (isBaseline) {
++    await expect(invites).toBeVisible();
++  } else {
++    await expect(dialog.getByRole('alert')).toContainText('Unable to load the pharmacy list.');
++    await expect(invites).toHaveCount(0);
++    await dialog.getByRole('button', { name: 'Try again' }).click();
++    await expect(dialog.getByText('Smoke Pharmacy', { exact: true })).toBeVisible();
++  }
++  expect(reads).toEqual(Array(isBaseline ? 1 : 2).fill(pinPath));
++  expect(writes).toEqual([]);
++});
++
++test('owner PIN successful desktop dialog preserves the existing control', async ({ page }, info) => {
++  await page.setViewportSize({ width: 1440, height: 900 });
++  const { reads, writes, dialog } = await mockOwner(page);
++  await expect(dialog.getByText('Smoke Pharmacy', { exact: true })).toBeVisible();
++  await expect(dialog.getByLabel(/New PIN/)).toBeVisible();
++  await expect(dialog.getByRole('button', { name: 'Save PIN' })).toBeDisabled();
++  await page.screenshot({ path: info.outputPath('owner-pin-ready-1440.png'), animations: 'disabled' });
++  expect(reads).toEqual([pinPath]);
++  expect(writes).toEqual([]);
++});
+diff --git a/frontend_web/src/pages/attendance/KioskPage.tsx b/frontend_web/src/pages/attendance/KioskPage.tsx
+index 6afa7616f805583d9926dfb93ea6170c2f9745b8..ba2714b8af0cdb9f6553fa79d344d06c51e827dd 100644
+--- a/frontend_web/src/pages/attendance/KioskPage.tsx
++++ b/frontend_web/src/pages/attendance/KioskPage.tsx
+@@ -1263,6 +1263,7 @@ export default function KioskPage() {
+   const browserCannotRecord = !desktopRuntime && !online;
+   const showStaffPin = !qrRevoked && !browserCannotRecord;
+   const managerNeeded = qrRevoked || browserCannotRecord;
++  const desktopOffline = desktopRuntime && !online && !qrRevoked;
+   const scanMessage = qrRevoked ? "Kiosk needs a manager"
+     : !online ? "This kiosk is offline"
+     : qrLoading || !qrError ? "Preparing your code"
+@@ -1284,9 +1285,21 @@ export default function KioskPage() {
+           justifyContent="space-between"
+           sx={{
+             maxWidth: 1160, mx: "auto", px: { xs: 2, sm: 3 }, py: { xs: 1.25, md: 1.5 }, gap: 2,
++            "@media (max-width: 400px)": {
++              display: "grid",
++              gridTemplateColumns: "minmax(0, 1fr) auto",
++              gridTemplateAreas: "'site settings' 'time time'",
++              alignItems: "start",
++              columnGap: 1,
++              rowGap: 0.75,
++              "& .counter-site": { gridArea: "site" },
++              "& .counter-meta": { display: "contents" },
++              "& .counter-time": { gridArea: "time", maxWidth: "none", textAlign: "left" },
++              "& .counter-settings": { gridArea: "settings" },
++            },
+           }}
+         >
+-          <Box sx={{ minWidth: 0 }}>
++          <Box className="counter-site" sx={{ minWidth: 0 }}>
+             <Typography sx={{ color: "#c3d3e4", fontSize: 12, fontWeight: 600 }}>
+               Attendance
+             </Typography>
+@@ -1298,8 +1311,8 @@ export default function KioskPage() {
+               {pharmacyName}
+             </Typography>
+           </Box>
+-          <Stack direction="row" alignItems="center" spacing={{ xs: 1, md: 2 }} sx={{ flexShrink: 0 }}>
+-            <Typography sx={{
++          <Stack className="counter-meta" direction="row" alignItems="center" spacing={{ xs: 1, md: 2 }} sx={{ flexShrink: 0 }}>
++            <Typography className="counter-time" sx={{
+               color: "#e2ebf4", textAlign: "right", fontWeight: 500, lineHeight: 1.25,
+               maxWidth: { xs: "12ch", sm: "28ch", md: "none" },
+               fontSize: currentTime ? { xs: "0.875rem", md: "1.05rem" } : "0.75rem",
+@@ -1308,6 +1321,7 @@ export default function KioskPage() {
+               {currentTime ?? "Pharmacy time unavailable"}
+             </Typography>
+             <IconButton
++              className="counter-settings"
+               aria-label="Kiosk settings"
+               onClick={() => void openKioskSettings()}
+               sx={{
+@@ -1391,12 +1405,14 @@ export default function KioskPage() {
+               borderBottom: showStaffPin ? { xs: `1px solid ${counter.line}`, md: 0 } : 0,
+             }}>
+               <Stack spacing={1} alignItems="center">
+-                <QrCode2Icon aria-hidden="true" sx={{ color: counter.accent, fontSize: 30 }} />
++                {desktopOffline
++                  ? <WarningAmberIcon aria-hidden="true" sx={{ color: "#8f5318", fontSize: 30 }} />
++                  : <QrCode2Icon aria-hidden="true" sx={{ color: counter.accent, fontSize: 30 }} />}
+                 <Typography id="counter-scan-title" component="h2" sx={{
+                   fontFamily: "'Outfit', sans-serif", fontWeight: 600,
+                   fontSize: { xs: "1.4rem", md: "1.9rem" }, lineHeight: 1.16,
+                 }}>
+-                  {managerNeeded ? scanMessage : "Scan in the ChemistTasker app"}
++                  {managerNeeded || desktopOffline ? scanMessage : "Scan in the ChemistTasker app"}
+                 </Typography>
+                 {readyQrToken ? (
+                   <Typography sx={{ color: counter.muted, fontSize: 15 }}>
+@@ -1416,13 +1432,20 @@ export default function KioskPage() {
+                 </Box>
+               ) : (
+                 <Stack spacing={1.5} alignItems="center" sx={{ mt: 2, mb: 1.5 }}>
+-                  <Box role="status" sx={{ maxWidth: "38ch" }}>
+-                    {!managerNeeded && (
++                  <Box role="status" sx={{
++                    maxWidth: "38ch",
++                    ...(desktopOffline ? { bgcolor: "#fff7ea", border: "1px solid #dbb17d", borderRadius: 2, px: 2, py: 1.5 } : {}),
++                  }}>
++                    {!managerNeeded && !desktopOffline && (
+                       <Typography component="h3" sx={{ color: counter.ink, fontWeight: 650 }}>
+                         {scanMessage}
+                       </Typography>
+                     )}
+-                    <Typography sx={{ color: counter.muted, fontSize: 15, mt: managerNeeded ? 0 : 0.5 }}>
++                    <Typography sx={{
++                      color: desktopOffline ? "#613a12" : counter.muted,
++                      fontSize: desktopOffline ? "0.9375rem" : 15,
++                      mt: managerNeeded || desktopOffline ? 0 : 0.5,
++                    }}>
+                       {qrRevoked
+                         ? "You can’t clock in or out here. Tell your manager."
+                         : browserCannotRecord
+@@ -1434,6 +1457,11 @@ export default function KioskPage() {
+                               : "The code will appear here."}
+                     </Typography>
+                   </Box>
++                  {desktopOffline && setupStep === "IDLE" && (
++                    <Button variant="outlined" onClick={() => staffIdentifierInput.current?.focus()} sx={counterAction}>
++                      Go to staff PIN
++                    </Button>
++                  )}
+                   {qrRevoked && desktopRuntime && (
+                     <Button variant="outlined" onClick={() => void openKioskSettings()} sx={counterAction}>
+                       Open manager settings
+@@ -1465,13 +1493,17 @@ export default function KioskPage() {
+                   <summary>Help for locums and new staff</summary>
+                   <Stack spacing={1}>
+                     <Typography variant="body2">
+-                      <strong>Booked locums:</strong> A booking alone gives no kiosk PIN. If you don’t have a staff membership here, scan the QR code in the mobile app.
++                      <strong>Booked locums:</strong> A booking alone gives no kiosk PIN. {desktopOffline
++                        ? "If you don’t have a staff membership here, tell your manager while the code is unavailable."
++                        : "If you don’t have a staff membership here, scan the QR code in the mobile app."}
+                     </Typography>
+                     <Typography variant="body2">
+                       <strong>New staff:</strong> Accept your staff invitation in the app before setting up a PIN.
+                     </Typography>
+                     <Typography variant="body2">
+-                      <strong>Unbooked cover:</strong> If you’re a verified pharmacist with no booking here, scan this pharmacy’s QR code in the ChemistTasker app. Your manager must approve your work before you’re paid.
++                      <strong>Unbooked cover:</strong> If you’re a verified pharmacist with no booking here, {desktopOffline
++                        ? "wait until this pharmacy’s QR code returns, or tell your manager."
++                        : "scan this pharmacy’s QR code in the ChemistTasker app."} Your manager must approve your work before you’re paid.
+                     </Typography>
+                     {desktopRuntime && (
+                       <Typography variant="body2">
+diff --git a/frontend_web/src/pages/attendance/WorkerAttendancePage.tsx b/frontend_web/src/pages/attendance/WorkerAttendancePage.tsx
+index 73bd88f9427581c2b5cb94f8aa1dde2e01672601..f333377d016fed69f4446003138bfc33c3f1896a 100644
+--- a/frontend_web/src/pages/attendance/WorkerAttendancePage.tsx
++++ b/frontend_web/src/pages/attendance/WorkerAttendancePage.tsx
+@@ -128,6 +128,7 @@ export default function WorkerAttendancePage() {
+   const [pinPharmaciesLoaded, setPinPharmaciesLoaded] = useState(false);
+   const [pinPharmacies, setPinPharmacies] = useState<Array<{ id: number; name: string }>>([]);
+   const [pinPharmacyId, setPinPharmacyId] = useState('');
++  const [pinReadAttempt, setPinReadAttempt] = useState(0);
+ 
+   useEffect(() => {
+     if (!pinModalOpen) return;
+@@ -140,20 +141,21 @@ export default function WorkerAttendancePage() {
+     setPinSaveError(null);
+     attendance.getPinPharmacies().then((data: any) => {
+       if (!active) return;
+-      const pharmacies = Array.isArray(data?.pharmacies) ? data.pharmacies : [];
++      const pharmacies = data?.pharmacies;
++      if (!Array.isArray(pharmacies)) throw new Error('Invalid pharmacy list');
+       setPinPharmacies(pharmacies);
+       setPinPharmaciesLoaded(true);
+       if (pharmacies.length === 1) setPinPharmacyId(String(pharmacies[0].id));
+     }).catch(() => {
+       if (active) {
+-        setPinLoadError('Unable to load your pharmacies. Close this dialog and try again.');
++        setPinLoadError('Unable to load the pharmacy list.');
+         setPinPharmaciesLoaded(false);
+       }
+     }).finally(() => {
+       if (active) setLoadingPinPharmacies(false);
+     });
+     return () => { active = false; };
+-  }, [pinModalOpen]);
++  }, [pinModalOpen, pinReadAttempt]);
+ 
+   // Published Roster Shifts state
+   const rosterGeneration = getSessionGeneration();
+@@ -934,14 +936,27 @@ export default function WorkerAttendancePage() {
+       {/* Change Kiosk PIN Modal */}
+       <Dialog open={pinModalOpen} onClose={submittingPin ? undefined : () => setPinModalOpen(false)} maxWidth="xs" fullWidth>
+         <DialogTitle>Change kiosk PIN</DialogTitle>
+-        <DialogContent>
+-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+-            Choose a 4–6 digit PIN for clocking in on this pharmacy's counter screen.
+-          </Typography>
++        <DialogContent tabIndex={pinLoadError ? 0 : undefined}
++          role={pinLoadError ? "region" : undefined}
++          aria-label={pinLoadError ? "Pharmacy list recovery" : undefined}>
++          {!pinLoadError && (
++            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
++              Choose a 4–6 digit PIN for clocking in on this pharmacy's counter screen.
++            </Typography>
++          )}
+           {pinLoadError && (
+-            <Alert severity="error" sx={{ mb: 2 }}>
+-              {pinLoadError}
+-            </Alert>
++            <Stack spacing={1} sx={{ mb: 2 }}>
++              <Alert severity="error" sx={{ "& .MuiAlert-message": {
++                minWidth: 0, overflowWrap: "anywhere", overflow: "visible",
++              } }}>{pinLoadError}</Alert>
++              <Button variant="outlined" sx={{ alignSelf: "flex-start", minHeight: 44 }} onClick={() => {
++                setLoadingPinPharmacies(true);
++                setPinLoadError(null);
++                setPinReadAttempt(attempt => attempt + 1);
++              }}>
++                Try again
++              </Button>
++            </Stack>
+           )}
+           {pinSaveError && (
+             <Alert severity="error" sx={{ mb: 2 }}>
+@@ -950,7 +965,7 @@ export default function WorkerAttendancePage() {
+           )}
+           {loadingPinPharmacies && (
+             <Box sx={{ display: "flex", justifyContent: "center", py: 3 }}>
+-              <CircularProgress size={24} />
++              <CircularProgress size={24} aria-label="Loading pharmacies" />
+             </Box>
+           )}
+           {!loadingPinPharmacies && pinPharmaciesLoaded && !pinLoadError && pinPharmacies.length === 0 && (

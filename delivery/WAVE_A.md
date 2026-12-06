@@ -75,3 +75,6 @@ The approved exact GitHub main backend patch is carried forward without changing
 
 ## Public Community sign-in handoff
 Verified the existing server transition and adjacent role gates without changing product code or counting canonical login twice.
+
+## Attendance PIN recovery
+Verified helpful next steps when a Web PIN list cannot load and when the physical counter is offline in the renderer fixture. One new Web route; existing kiosk renderer evidence deepened.
