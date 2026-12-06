@@ -1,0 +1,73 @@
+diff --git a/shared-core/src/domains/roster/teamCoverClients.test.ts b/shared-core/src/domains/roster/teamCoverClients.test.ts
+index ad90731f141a929ae5bb6695777db26da3f57ca6..4add5f1cd11694329646b8db565c67916cb406d6 100644
+--- a/shared-core/src/domains/roster/teamCoverClients.test.ts
++++ b/shared-core/src/domains/roster/teamCoverClients.test.ts
+@@ -20,9 +20,10 @@ const api = (overrides = {}) => ({ list: async () => board(), preview: async ()
+ 
+ function app(platform: string, transport: any, online = true) {
+   const state: any[] = [], effects: Array<() => void> = [], cleanups: Array<() => void> = [];
+-  let index = 0, refreshes = 0;
++  let index = 0, refreshes = 0, generation = 0;
++  const sessionListeners = new Set<() => void>();
+   const react = {
+-    useState(initial: any) { const id = index++; if (!(id in state)) state[id] = initial; return [state[id], (value: any) => { state[id] = typeof value === 'function' ? value(state[id]) : value; }]; },
++    useState(initial: any) { const id = index++; if (!(id in state)) state[id] = typeof initial === 'function' ? initial() : initial; return [state[id], (value: any) => { state[id] = typeof value === 'function' ? value(state[id]) : value; }]; },
+     useRef(initial: any) { return state[index++] ??= { current: initial }; },
+     useEffect(fn: () => any, deps: any[]) { const id = index++, old = state[id]; if (!old || deps.some((value, i) => value !== old[i])) effects.push(() => { cleanups[id]?.(); cleanups[id] = fn(); }); state[id] = deps; },
+   };
+@@ -37,6 +38,12 @@ function app(platform: string, transport: any, online = true) {
+     if (name === 'react/jsx-runtime') return { jsx: (type: any, props: any) => ({ type, props }), jsxs: (type: any, props: any) => ({ type, props }) };
+     if (['@mui/material', 'react-native', 'react-native-paper', '@/features/parity/ParityUI'].includes(name)) return ui;
+     if (name === '@react-native-community/netinfo') return { default: { fetch: async () => ({ isConnected: online }) } };
++    if (name === 'react-router-dom') return { Link: 'Link' };
++    if (name === '../../utils/dashboardPath') return { resolveDashboardPath: () => '/dashboard' };
++    if (name.endsWith('/browser-session')) return {
++      getSessionGeneration: () => generation,
++      watchSession: (listener: () => void) => { sessionListeners.add(listener); return () => sessionListeners.delete(listener); },
++    };
+     if (name === '@chemisttasker/shared-core') return { createAsyncScope, teamCover: transport, teamCoverTerms };
+     if (name.endsWith('AuthContext')) return { useAuth: () => ({ user: { id: 5 } }) };
+     throw new Error(`Unmocked component import: ${name}`);
+@@ -44,7 +51,7 @@ function app(platform: string, transport: any, online = true) {
+   const render = () => { index = 0; const tree = exports.TeamCoverPanel({ pharmacyId: 7, onChanged: () => { refreshes++; } }); while (effects.length) effects.shift()!(); return tree; };
+   const buttons = (label: string) => nodes(render(), 'Button').filter(row => row.children === label);
+   const button = (label: string) => { const row = buttons(label)[0]; if (!row) throw new Error(label); return row; };
+-  return { render, buttons, button, refreshes: () => refreshes, unmount() { cleanups.forEach(fn => fn?.()); },
++  return { render, buttons, button, refreshes: () => refreshes, changeSession() { generation++; sessionListeners.forEach(listener => listener()); }, unmount() { cleanups.forEach(fn => fn?.()); },
+     press(label: string) { const row = button(label); if (!row.disabled) (row.onClick || row.onPress)(); },
+   };
+ }
+@@ -97,10 +104,31 @@ describe('real Vite and Expo team-cover interactions', () => {
+   it.each(['web', 'mobile'])('%s cancels an older review on refresh and rejects mismatched pharmacy responses', async platform => {
+     let resolve: (value: unknown) => void = () => {};
+     const screen = app(platform, api({ preview: () => new Promise(done => { resolve = done; }) }));
+-    screen.render(); await tick(); screen.press('Review my cover terms'); screen.press('Refresh team cover'); await tick(); resolve(preview); await tick();
++    screen.render(); await tick();
++    const reloadBeforeReview = screen.button('Refresh team cover');
++    screen.press('Review my cover terms');
++    // Replay the earlier callback to model a refresh dispatched before the disabled render.
++    (reloadBeforeReview.onClick || reloadBeforeReview.onPress)();
++    await tick(); resolve(preview); await tick();
+     expect(screen.buttons('Accept cover and my terms')).toHaveLength(0);
+     const wrong = app(platform, api({ preview: async () => ({ ...preview, snapshot: { ...preview.snapshot, pharmacy_id: 99 } }) }));
+     wrong.render(); await tick(); wrong.press('Review my cover terms'); await tick(); expect(wrong.buttons('Accept cover and my terms')).toHaveLength(0);
+-    expect(JSON.stringify(wrong.render())).toContain('changed pharmacies');
++    expect(JSON.stringify(wrong.render())).toContain(platform === 'web'
++      ? 'Reload team cover and open the request again.' : 'changed pharmacies');
++  });
++  it('web invalidates a held review on session change and never renders its late result', async () => {
++    let finish: (value: unknown) => void = () => {};
++    const decisions: unknown[] = [];
++    const screen = app('web', api({ preview: () => new Promise(resolve => { finish = resolve; }),
++      respond: async (...args: unknown[]) => decisions.push(args) }));
++    screen.render(); await tick(); screen.press('Review my cover terms'); await tick();
++    screen.changeSession();
++    finish(preview); await tick();
++    const shown = JSON.stringify(screen.render());
++    expect(shown).toContain('Your session changed.');
++    expect(shown).not.toContain('Original Worker');
++    expect(screen.buttons('Accept cover and my terms')).toHaveLength(0);
++    expect(decisions).toEqual([]);
++    screen.unmount();
+   });
+ });

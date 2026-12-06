@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**156 of 546 routes have scoped checks.** Public community browsing stays within the community after missing links; outages retry the same page without losing its context.
+**156 of 546 routes have scoped checks.** Shared Core builds and all 1,245 tests pass after restoring the five blocked Web team-cover checks.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -76,3 +76,4 @@ Recovery and evidence, in replay order:
 57. [Web shift review: full compact times and fee retry focus](phase4-checkpoints/c93a676952caa3eff4a2a4157010c6eb200c6583/README.md) and [route evidence](phase4-checkpoints/c93a676952caa3eff4a2a4157010c6eb200c6583/route-evidence-delta.csv): 0 new scoped keys.
 58. [Expo posting dates stay readable from entry to preview](phase4-checkpoints/0c26006777cc8739f23d657441dcef8f1ab81f2b/README.md) and [route evidence](phase4-checkpoints/0c26006777cc8739f23d657441dcef8f1ab81f2b/route-evidence-delta.csv): 0 new scoped keys.
 59. [Public community navigation and contextual recovery](phase4-checkpoints/108b77856e0c54ec186cebe42676792ab89101b5/README.md) and [route evidence](phase4-checkpoints/108b77856e0c54ec186cebe42676792ab89101b5/route-evidence-delta.csv): 3 new scoped keys.
+60. [Restore Shared Core team-cover acceptance fixture](phase4-checkpoints/4da6b090883b3dfe460c816885b8609eee85ec37/README.md) and [route evidence](phase4-checkpoints/4da6b090883b3dfe460c816885b8609eee85ec37/route-evidence-delta.csv): 0 new scoped keys.

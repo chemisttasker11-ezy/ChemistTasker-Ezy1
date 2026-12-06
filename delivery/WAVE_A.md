@@ -174,3 +174,6 @@ Three existing route scopes extended; no new entry. Small-screen scheduling and 
 
 ## Public community read journey
 Three newly scoped routes. Known missing goes back to communities; temporary failure keeps exact route/query and retries a fresh read. No actual account or publishing.
+
+## Shared Core preflight
+Five blocked team-cover verification checks restored and one session-change regression added; 1,245/1,245 local Shared Core. No product change or route credit.
