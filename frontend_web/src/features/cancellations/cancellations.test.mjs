@@ -337,9 +337,9 @@ test('replacement offline and slow paths recover by explicit refresh without imp
 test('cancellation invoice reuses the authorized issued or received workspace and remounts on session or mode change', () => {
   const ui = page('./CancellationInvoicePage.tsx', { auth: { user: { id: 11, role: 'PHARMACIST' } }, params: new URLSearchParams('invoice=44&workspace=issued') });
   assert.equal(ui.nodes('FinanceWorkspace')[0].receivedMode, false);
-  const before = ui.tree.props.children[1].key; ui.env.generation++; ui.render(); assert.notEqual(ui.tree.props.children[1].key, before);
-  const issued = ui.tree.props.children[1].key; ui.env.params.set('workspace', 'received'); ui.render();
-  assert.notEqual(ui.tree.props.children[1].key, issued); assert.equal(ui.nodes('FinanceWorkspace')[0].receivedMode, true);
+  const before = ui.tree.props.children.key; ui.env.generation++; ui.render(); assert.notEqual(ui.tree.props.children.key, before);
+  const issued = ui.tree.props.children.key; ui.env.params.set('workspace', 'received'); ui.render();
+  assert.notEqual(ui.tree.props.children.key, issued); assert.equal(ui.nodes('FinanceWorkspace')[0].receivedMode, true);
   const pharmacy = page('./CancellationInvoicePage.tsx', { auth: { user: { id: 30, role: 'OWNER' } }, params: new URLSearchParams('invoice=44&workspace=received') });
   assert.equal(pharmacy.nodes('FinanceWorkspace')[0].receivedMode, true);
   const legacy = page('./CancellationInvoicePage.tsx', { params: new URLSearchParams('invoice=44') });

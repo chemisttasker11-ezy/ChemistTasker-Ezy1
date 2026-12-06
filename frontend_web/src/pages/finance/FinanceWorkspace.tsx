@@ -44,9 +44,13 @@ type Confirmation = { title: string; body: string; confirmLabel: string; busyLab
 const workerTools = ['invoices', 'customers', 'items', 'expenses', 'bas'] as const;
 const ownerTools = ['received'] as const;
 const labels: Record<string, string> = { invoices: 'Invoices', received: 'Received invoices', customers: 'Customers', items: 'Saved items', expenses: 'Expenses', bas: 'GST worksheet' };
+const matchesLinkInvoice = (invoice: FinanceInvoice, id: string) => String(invoice.id) === id || String(invoice.invoice_id) === id;
 const timeframeLabel = (value: InvoiceTimeframe) => ({ '30d': 'Last 30 days', '90d': 'Last 90 days', this_year: 'This year', all: 'All time' }[value]);
 
-export default function FinanceWorkspace({ receivedMode = false }: { receivedMode?: boolean }) {
+export default function FinanceWorkspace({ receivedMode = false, linkedInvoiceExit }: {
+  receivedMode?: boolean;
+  linkedInvoiceExit?: { label: string; onExit: () => void; navigation: ReactNode };
+}) {
   const [params, setParams] = useSearchParams();
   const availableTools = receivedMode ? ownerTools : workerTools;
   const requested = params.get('tool');
@@ -63,6 +67,9 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
   const receivedPanel = useRef<HTMLDivElement>(null);
   const reloadOrigin = useRef<HTMLElement | null>(null);
   const receivedBlocked = Boolean(receivedMode && receivedFailure);
+  const cancellationInvoiceUnavailable = Boolean(linkedInvoiceExit && receivedMode && linkInvoice
+    && !loading && !loadFailed && !receivedBlocked
+    && !receivedInvoices.some(invoice => matchesLinkInvoice(invoice, linkInvoice)));
   const [invoiceStatus, setInvoiceStatus] = useState<StatusKey>('all');
   const receivedSearch = useRef<HTMLInputElement>(null);
   const [receivedFilter, setReceivedFilter] = useState<ReceivedKey>('all');
@@ -144,6 +151,8 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
       return next;
     }, { replace: !opening });
   };
+  // The dedicated case link requires an invoice ID: closing it must leave the route.
+  const closeInvoiceLink = () => linkedInvoiceExit ? linkedInvoiceExit.onExit() : setLink(null);
   useEffect(() => {
     const request = ++linkRequest.current;
     const session = getSessionGeneration();
@@ -155,11 +164,12 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
       return;
     }
     if (loading || loadFailed || receivedBlocked) return; // Kept in the URL; handled once the list has loaded.
-    const matches = (invoice: FinanceInvoice) => String(invoice.id) === linkInvoice || String(invoice.invoice_id) === linkInvoice;
+    const matches = (invoice: FinanceInvoice) => linkInvoice != null && matchesLinkInvoice(invoice, linkInvoice);
     if (receivedMode) {
       if (!linkInvoice) return;
       const found = receivedInvoices.find(matches);
       if (found) { setHistoryInvoice(found); setHistoryDocument(null); }
+      else if (linkedInvoiceExit) { setHistoryInvoice(null); setHistoryDocument(null); }
       else { setError(`Invoice ${linkInvoice} isn't in your received invoices. It may have been replaced by a newer revision.`); setLink(null); }
       return;
     }
@@ -197,7 +207,7 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
   const ask = (confirm: Confirmation) => { setError(''); setMenu(null); setConfirmation(confirm); };
   // Pharmacy side: the review panel follows ?invoice= like the issuer's composer. The issuer's history panel is local.
   const openHistory = (invoice: FinanceInvoice) => { setMenu(null); if (receivedMode) setLink({ invoice: invoice.id }); else { setHistoryInvoice(invoice); setHistoryDocument(null); } };
-  const closeHistory = () => { if (busy) return; if (receivedMode) setLink(null); else { setHistoryInvoice(null); setHistoryDocument(null); } };
+  const closeHistory = () => { if (busy) return; if (receivedMode) closeInvoiceLink(); else { setHistoryInvoice(null); setHistoryDocument(null); } };
   const openRevision = (invoice: FinanceInvoice, version: number) => {
     const scope = historyScope.current;
     if (historyInvoice?.id !== invoice.id) return;
@@ -261,13 +271,28 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
   const invoiceCsv = () => downloadCsv('workspace-invoices.csv', invoiceCsvRows(visibleInvoices));
   const expenseCsv = () => downloadCsv('workspace-expenses.csv', expenseCsvRows(expenses));
 
-  if (editor?.kind === 'invoice' && editor.linkKey === linkKey && !issuedFeedback) return <Box data-ct-tokens="" sx={{ maxWidth: 1600, mx: 'auto' }}><InvoiceComposer key={linkKey} initial={editor.value} prefillShiftId={editor.prefillShiftId} previous={serviceInvoices[0]} customers={customers} items={items} onClose={() => setLink(null)} onSaved={refreshAfterSave} /></Box>;
+  if (editor?.kind === 'invoice' && editor.linkKey === linkKey && !issuedFeedback) return <Box data-ct-tokens="" sx={{ maxWidth: 1600, mx: 'auto' }}><InvoiceComposer key={linkKey} initial={editor.value} prefillShiftId={editor.prefillShiftId} previous={serviceInvoices[0]} customers={customers} items={items} onClose={closeInvoiceLink} closeLabel={linkedInvoiceExit?.label} onSaved={refreshAfterSave} /></Box>;
+
+  if (cancellationInvoiceUnavailable) return <Box data-ct-tokens="" sx={{ maxWidth: 1600, mx: 'auto' }}>
+    <PageHeader title="Cancellation invoice" />
+    <Box component="section" aria-label="Cancellation invoice link" sx={{ mt: 2, maxWidth: 680 }}>
+      <Alert severity="warning" sx={{ alignItems: 'flex-start', '& .MuiAlert-message': { minWidth: 0 } }}>
+        <Stack spacing={1} alignItems="flex-start">
+          <Typography component="h2" sx={{ fontSize: 16, fontWeight: 700 }}>Cancellation invoice isn’t available</Typography>
+          <Typography variant="body2">This invoice isn’t in your current received list. Check the case for the latest invoice link.</Typography>
+          <Button variant="outlined" sx={{ minHeight: 44 }} onClick={closeInvoiceLink}>{linkedInvoiceExit?.label}</Button>
+        </Stack>
+      </Alert>
+    </Box>
+  </Box>;
 
   const headerPills = receivedMode
     ? (!receivedBlocked && toReview ? <Pill tone="amber" label={`${toReview} to review`} title="Invoices waiting for you to approve or ask for changes" /> : null)
     : <>{overdueCount ? <Pill tone="red" label={`${overdueCount} overdue`} title="Past their due date and not paid" /> : null}{needsChanges ? <Pill tone="amber" label={`${needsChanges} need changes`} title="The pharmacy asked for a corrected invoice" /> : null}</>;
 
-  return <Box data-ct-tokens="" sx={{ maxWidth: 1600, mx: 'auto' }}>
+  return <>
+    {!issuedFeedback && linkedInvoiceExit?.navigation}
+    <Box data-ct-tokens="" sx={{ maxWidth: 1600, mx: 'auto' }}>
     <PageHeader
       title={worksheetSelected ? "GST worksheet" : "Invoices"}
       subtitle={worksheetSelected ? "Estimate GST from your recorded sales and expenses." : receivedMode
@@ -313,7 +338,7 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
                   }}>
                   Try again
                 </Button>}
-              <Button variant="outlined" sx={{ minHeight: 44 }} onClick={() => setLink(null)}>Back to invoices</Button>
+              <Button variant="outlined" sx={{ minHeight: 44 }} onClick={closeInvoiceLink}>{linkedInvoiceExit?.label ?? 'Back to invoices'}</Button>
             </Stack>
           </Stack>
         </Alert>
@@ -513,5 +538,6 @@ export default function FinanceWorkspace({ receivedMode = false }: { receivedMod
       onConfirm={() => void run(async () => { await confirmation?.action(); setConfirmation(null); })} />
 
     <Snackbar open={Boolean(toast)} autoHideDuration={3000} onClose={() => setToast('')} message={toast} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} />
-  </Box>;
+    </Box>
+  </>;
 }

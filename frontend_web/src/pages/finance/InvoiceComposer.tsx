@@ -16,8 +16,8 @@ const muted = { color: 'var(--ct-text-secondary)', fontSize: 13.5 } as const;
 const accordion = { border: '1px solid var(--ct-border-color)', bgcolor: 'var(--ct-surface-bg)', borderRadius: 'var(--ct-card-radius) !important', boxShadow: 'none' } as const;
 const categoryName = (category: string) => category.replace(/([A-Z])/g, ' $1').trim();
 
-export default function InvoiceComposer({ initial, prefillShiftId, previous, customers, items, onClose, onSaved }: {
-  initial?: FinanceInvoice; prefillShiftId?: number; previous?: FinanceInvoice; customers: FinanceCustomer[]; items: FinanceItem[]; onClose: () => void; onSaved: () => Promise<void>;
+export default function InvoiceComposer({ initial, prefillShiftId, previous, customers, items, onClose, closeLabel = 'Back to invoices', onSaved }: {
+  initial?: FinanceInvoice; prefillShiftId?: number; previous?: FinanceInvoice; customers: FinanceCustomer[]; items: FinanceItem[]; onClose: () => void; closeLabel?: string; onSaved: () => Promise<void>;
 }) {
   const [value, setValue] = useState<FinanceDraft>(() => initial ? { ...initial.payload, version: initial.version, request_key: initial.request_key } : createFinanceDraft(crypto.randomUUID(), previous));
   const original = useRef(JSON.stringify(value));
@@ -152,7 +152,7 @@ export default function InvoiceComposer({ initial, prefillShiftId, previous, cus
     <PageHeader
       title={initial ? `Invoice ${initial.number}` : 'New invoice'}
       subtitle={initial ? `Revision ${initial.version}. Saving keeps a copy of every revision.` : 'Nothing is saved until you press Save invoice.'}
-      actions={<Button variant="outlined" startIcon={<ArrowLeft size={16} />} onClick={close} disabled={busy} sx={{ minHeight: 44 }}>Back to invoices</Button>}
+      actions={<Button variant="outlined" startIcon={<ArrowLeft size={16} />} onClick={close} disabled={busy} sx={{ minHeight: 44 }}>{closeLabel}</Button>}
     >
       <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
         {initial ? <FinanceStatusPill invoice={initial} /> : <Pill label="Not saved yet" tone="neutral" />}

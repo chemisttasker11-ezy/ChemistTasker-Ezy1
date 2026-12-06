@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useMatch, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
-import { addDashboardScopeParams } from "../dashboardRouteScope";
+import { addDashboardScopeParams, isCancellationInvoiceRoute } from "../dashboardRouteScope";
 import { fetchAccessibleOrganizationPharmacies, getOnboardingDetail, getOrganizationMembership, hasFavoriteStaffMembership, hasOrganizationAccess, hasVerifiedWorkerProfile, isAdminPersonaAssignment, isInternalPharmacyMembership, fetchPharmaciesService } from "@chemisttasker/shared-core";
 import { collectPharmacies, type PharmacyOption } from "./shellModel";
 import { getSessionGeneration, watchSession } from "../../../landing_next/shared/browser-session";
@@ -50,6 +50,7 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const retainsInvoiceMode = isCancellationInvoiceRoute(location.pathname);
   const navigationScope = JSON.stringify([location.key, location.pathname, location.search]);
   const navigationScopeRef = useRef(navigationScope);
   navigationScopeRef.current = navigationScope;
@@ -294,7 +295,7 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
     setWorkspacePharmacyId(fallbackPharmacyId);
     setSearchParams((current) => {
       const nextParams = new URLSearchParams(current);
-      nextParams.set("workspace", "internal");
+      if (!retainsInvoiceMode) nextParams.set("workspace", "internal");
       // Leave explicit values, including invalid or duplicate ones, for the page to validate.
       // Keep page-level params: roster/calendar/post-shift read `pharmacy`, the pharmacy page reads `pharmacyId`.
       if (!nextParams.has("pharmacy_id") && fallbackPharmacyId != null) {
@@ -319,6 +320,7 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
     platformWorker,
     sessionIsCurrent,
     workerVerificationStatus,
+    retainsInvoiceMode,
   ]);
 
   useEffect(() => {
@@ -369,7 +371,7 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
     }
     setSearchParams((current) => {
       const nextParams = new URLSearchParams(current);
-      nextParams.set("workspace", "platform");
+      if (!retainsInvoiceMode) nextParams.set("workspace", "platform");
       nextParams.delete("pharmacy_id");
       nextParams.delete("pharmacy");
       nextParams.delete("pharmacyId");
@@ -412,7 +414,7 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
     setWorkspacePharmacyId(null);
     setSearchParams((current) => {
       const nextParams = new URLSearchParams(current);
-      nextParams.set("workspace", "internal");
+      if (!retainsInvoiceMode) nextParams.set("workspace", "internal");
       nextParams.delete("pharmacy_id");
       nextParams.delete("pharmacy");
       nextParams.delete("pharmacyId");
