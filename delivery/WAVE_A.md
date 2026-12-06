@@ -294,3 +294,6 @@ Seven new scoped keys. Includes actual existing rewards and confirmed-empty rece
 
 ## Connected recovery and legibility
 Four new scoped route keys; three already-scoped surfaces get deeper evidence. No full journey, installed, deployed, or release-acceptance credit.
+
+## Connected leave, editorial, and exchange recovery
+Seven new scoped keys verified on actual mounted routes. Kiosk regression deepens an existing route only. No device, full-journey, merge or deployment claim.

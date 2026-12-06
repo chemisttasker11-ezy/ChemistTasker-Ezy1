@@ -1,0 +1,9 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/my-leave,Synthetic eligible worker,"On a failed balance read, a plain status and one same-scope retry replace contradictory empty signals. Verified access loss removes previous records and offers a real dashboard exit.",Production Web Chromium,yes
+expo,/explore,Synthetic public visitor,Real Explore hub opens the actual editorial feed wrappers and is a working return destination from an unavailable article.,Actual Expo Router modules with local RNW fixtures,yes
+expo,/explore/news,Synthetic public visitor,One unfiltered read after clearing both text and topic on the real News route; no replay of the retired filtered search.,Actual Expo Router modules with local RNW fixtures,yes
+expo,/explore/learning,Synthetic public visitor,Initial interrupted Learning feed is distinct from empty and retries the exact existing career-topic read.,Actual Expo Router modules with local RNW fixtures,yes
+expo,/explore/blog,Synthetic public visitor,Verified current Blog page remains visible after pagination fails and retry keeps the same requested page.,Actual Expo Router modules with local RNW fixtures,yes
+expo,/explore/article/:slug,Synthetic public visitor,Exact existing article route distinguishes temporary from unavailable and keeps functional navigation and existing healthy brand.,Actual Expo Router modules with local RNW fixtures,yes
+next,/marketplace/exchanges,Synthetic signed-in ordinary goods visitor,"Pending, temporary failure, denied access, verified zero and populated exchanges remain distinct; one scoped retry and contextual Browse.",Production Next Chromium,yes
+kiosk,/kiosk.html,Synthetic kiosk worker and manager,Production-mode standalone renderer passes 52 scoped scenarios covering combined manager and staff recovery; native bridge substituted.,Standalone browser renderer,no

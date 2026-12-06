@@ -1,0 +1,1113 @@
+diff --git a/frontend_mobile/features/explore/ArticleDetail.tsx b/frontend_mobile/features/explore/ArticleDetail.tsx
+index be2693f899c0148473e10c460c929bb5c2bf7354..d74087fdd8f035103d613fabbd125500e75caba0 100644
+--- a/frontend_mobile/features/explore/ArticleDetail.tsx
++++ b/frontend_mobile/features/explore/ArticleDetail.tsx
+@@ -4,10 +4,11 @@ import { useRouter } from 'expo-router';
+ import { Button, Card, Text, TextInput } from 'react-native-paper';
+ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+ import { SafeAreaView } from 'react-native-safe-area-context';
++import { ApiError } from '@chemisttasker/shared-core';
+ import type { PublicArticleComment, PublicArticleDetail as Article } from '@chemisttasker/shared-core';
+ import { chemistTaskerApi } from '@/config/api';
+ import { useAuth } from '@/context/AuthContext';
+-import { colors, radius, space } from '@/constants/tokens';
++import { colors, radius, space, touch } from '@/constants/tokens';
+ import { RichContent } from './RichContent';
+ import { publicWebUrl, safePublicUrl } from './webLinks';
+ import {
+@@ -41,6 +42,7 @@ function ArticleDetailView({ slug, accountKey }: { slug: string; accountKey: str
+   const router = useRouter();
+   const { user } = useAuth();
+   const generation = useRef(0);
++  const readInFlight = useRef<number | null>(null);
+   const writeLock = useRef(createTokenLock());
+   const latestScopeRef = useRef<ActionScope>({ accountKey, routeKey: slug, generation: 0 });
+ 
+@@ -52,7 +54,7 @@ function ArticleDetailView({ slug, accountKey }: { slug: string; accountKey: str
+   const [internalBusy, setBusy] = useState(false);
+   const [paging, setPaging] = useState(false);
+   const busy = internalBusy || paging || Object.values(replyThreads).some(t => Boolean(t?.loading || t?.paging));
+-  const [error, setError] = useState('');
++  const [error, setError] = useState<'retry' | 'unavailable' | null>(null);
+   const [actionError, setActionError] = useState('');
+   const [message, setMessage] = useState('');
+   const [replyTo, setReplyTo] = useState<number | null>(null);
+@@ -61,14 +63,17 @@ function ArticleDetailView({ slug, accountKey }: { slug: string; accountKey: str
+   const [reason, setReason] = useState('');
+ 
+   const load = useCallback(async () => {
++    if (readInFlight.current === generation.current) return;
+     const ticket = ++generation.current;
++    readInFlight.current = ticket;
+     latestScopeRef.current.generation = ticket;
+-    setLoading(true); setError(''); setActionError(''); setBusy(false);
++    setLoading(true); setError(null); setActionError(''); setBusy(false);
+     writeLock.current.forceRelease();
+     setArticle(null); setComments([]); setReplyThreads({}); setPage(null); setPaging(false); setReplyTo(null); setReportId(null); setReason('');
+     try {
+       const result = await chemistTaskerApi.publicContent.getArticle(slug);
+       if (ticket !== generation.current) return;
++      if (!result) { setError('retry'); return; }
+       setArticle(result);
+       // Closed discussions remain readable; only new comments are blocked.
+       setCommentsLoading(true);
+@@ -76,10 +81,12 @@ function ArticleDetailView({ slug, accountKey }: { slug: string; accountKey: str
+         const discussion = await chemistTaskerApi.publicContent.listArticleComments(slug);
+         if (ticket === generation.current) { setComments(discussion.results || []); setPage(discussion.next ? 2 : null); }
+       } catch { if (ticket === generation.current) setActionError('Comments are unavailable. You can still read the article.'); }
+-    } catch (failure: any) {
+-      if (ticket === generation.current) setError(failure?.message || 'Article could not load.');
++    } catch (failure) {
++      if (ticket === generation.current) {
++        setError(failure instanceof ApiError && (failure.status === 404 || failure.status === 410) ? 'unavailable' : 'retry');
++      }
+     } finally {
+-      if (ticket === generation.current) { setLoading(false); setCommentsLoading(false); }
++      if (ticket === generation.current) { readInFlight.current = null; setLoading(false); setCommentsLoading(false); }
+     }
+   }, [slug]);
+ 
+@@ -368,9 +375,13 @@ function ArticleDetailView({ slug, accountKey }: { slug: string; accountKey: str
+   return <SafeAreaView style={styles.page} edges={['top','left','right','bottom']}>
+     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+       <Button mode="text" icon="arrow-left" onPress={() => router.canGoBack() ? router.back() : router.replace('/explore' as any)}>Back</Button>
+-      {loading ? <View style={styles.status}><ActivityIndicator /><Text>Loading article…</Text></View> : error ?
+-        <View style={styles.status}><Text style={styles.error} accessibilityRole="alert">{error}</Text><Button onPress={() => void load()}>Retry</Button></View> :
+-        !article ? <Text>Article not found.</Text> : <>
++      {loading ? <View style={styles.status}><ActivityIndicator /><Text>Loading article…</Text></View> : !article ?
++        <View style={styles.status}>
++          <Text style={styles.error} accessibilityRole="alert">{error === 'unavailable' ? 'This article is no longer available.' : 'This article couldn’t load.'}</Text>
++          {error === 'unavailable'
++            ? <Button mode="outlined" contentStyle={styles.recoveryAction} onPress={() => router.replace('/explore')}>Back to Explore</Button>
++            : <Button mode="outlined" contentStyle={styles.recoveryAction} onPress={() => void load()}>Try again</Button>}
++        </View> : <>
+           <Text variant="headlineMedium" style={styles.title}>{article.title}</Text>
+           <Text style={styles.subtitle}>{article.excerpt}</Text>
+           <Text style={styles.meta}>{article.author_name || 'ChemistTasker Editorial'} · {displayDate(article.published_at)} · {article.read_minutes} min read</Text>
+@@ -455,6 +466,7 @@ const styles = StyleSheet.create({
+   replyStatus: { marginVertical: space.xs },
+   replyError: { gap: space.xs, paddingVertical: space.xs },
+   status: { paddingVertical: space['2xl'], alignItems: 'center', gap: space.md },
++  recoveryAction: { minHeight: touch.min },
+   warning: { gap: space.sm },
+   error: { color: colors.status.red.fg },
+ });
+diff --git a/frontend_mobile/features/explore/ArticleFeed.tsx b/frontend_mobile/features/explore/ArticleFeed.tsx
+index 2b53e6f0cbce05158eb78f0e2998626b1aedbc4d..d6074d2f8f0acc554d4d0439291c7c73a8baeda4 100644
+--- a/frontend_mobile/features/explore/ArticleFeed.tsx
++++ b/frontend_mobile/features/explore/ArticleFeed.tsx
+@@ -24,6 +24,7 @@ function mergePage(existing: PublicArticle[], incoming: PublicArticle[]): Public
+ export default function ArticleFeed({ section }: { section: 'learning' | 'blog' | 'news' }) {
+   const router = useRouter();
+   const requestRef = useRef(0);
++  const firstPageRef = useRef<number | null>(null);
+   const pagingRef = useRef(false);
+   const [rows, setRows] = useState<PublicArticle[]>([]);
+   const [query, setQuery] = useState('');
+@@ -32,38 +33,44 @@ export default function ArticleFeed({ section }: { section: 'learning' | 'blog'
+   const [nextPage, setNextPage] = useState<number | null>(null);
+   const [loading, setLoading] = useState(true);
+   const [moreLoading, setMoreLoading] = useState(false);
+-  const [error, setError] = useState('');
+-  const [moreError, setMoreError] = useState('');
++  const [error, setError] = useState(false);
++  const [moreError, setMoreError] = useState(false);
+   const kind: PublicContentKind | undefined = section === 'learning' ? undefined : section;
+   // Learning is deliberately a separate feed query; public topics only apply
+   // to blog/news. Learning content is the 'career' topic ("Careers & learning"; there is no 'learning' topic).
+   const topic = section === 'learning' ? 'career'
+     : selectedTopic === 'all' ? undefined : selectedTopic;
+   const title = section === 'learning' ? 'Learning' : section === 'blog' ? 'Blog' : 'News';
++  const search = query.trim().slice(0, 200);
++  const searchPending = search !== appliedQuery;
++  const hasFilters = Boolean(appliedQuery) || (section !== 'learning' && selectedTopic !== 'all');
+ 
+   useEffect(() => {
+-    const timer = setTimeout(() => setAppliedQuery(query.trim().slice(0, 200)), 300);
++    const timer = setTimeout(() => setAppliedQuery(search), 300);
+     return () => clearTimeout(timer);
+-  }, [query]);
++  }, [search]);
+ 
+   const load = useCallback(async () => {
++    if (firstPageRef.current === requestRef.current) return;
+     const ticket = ++requestRef.current;
++    firstPageRef.current = ticket;
+     pagingRef.current = false;
+     setLoading(true);
+     setMoreLoading(false);
+-    setError('');
+-    setMoreError('');
++    setError(false);
++    setMoreError(false);
+     setRows([]);
+     setNextPage(null);
+     try {
+       const data = await chemistTaskerApi.publicContent.listArticles({ topic, kind, q: appliedQuery || undefined });
+       if (ticket !== requestRef.current) return;
+-      setRows(data.results || []);
++      if (!Array.isArray(data?.results)) { setError(true); return; }
++      setRows(data.results);
+       setNextPage(followingPage(data.next));
+-    } catch (failure: any) {
+-      if (ticket === requestRef.current) setError(failure?.message || 'Published articles could not load.');
++    } catch {
++      if (ticket === requestRef.current) setError(true);
+     } finally {
+-      if (ticket === requestRef.current) setLoading(false);
++      if (ticket === requestRef.current) { firstPageRef.current = null; setLoading(false); }
+     }
+   }, [topic, kind, appliedQuery]);
+ 
+@@ -75,18 +82,19 @@ export default function ArticleFeed({ section }: { section: 'learning' | 'blog'
+   }, [load]);
+ 
+   const loadMore = async () => {
+-    if (nextPage == null || pagingRef.current) return;
++    if (nextPage == null || pagingRef.current || searchPending) return;
+     const ticket = requestRef.current;
+     pagingRef.current = true;
+     setMoreLoading(true);
+-    setMoreError('');
++    setMoreError(false);
+     try {
+       const data = await chemistTaskerApi.publicContent.listArticles({ page: nextPage, topic, kind, q: appliedQuery || undefined });
+       if (ticket !== requestRef.current) return;
+-      setRows(existing => mergePage(existing, data.results || []));
++      if (!Array.isArray(data?.results)) { setMoreError(true); return; }
++      setRows(existing => mergePage(existing, data.results));
+       setNextPage(followingPage(data.next));
+-    } catch (failure: any) {
+-      if (ticket === requestRef.current) setMoreError(failure?.message || 'More articles could not load.');
++    } catch {
++      if (ticket === requestRef.current) setMoreError(true);
+     } finally {
+       if (ticket === requestRef.current) { pagingRef.current = false; setMoreLoading(false); }
+     }
+@@ -106,8 +114,8 @@ export default function ArticleFeed({ section }: { section: 'learning' | 'blog'
+           <Chip key={code} selected={selectedTopic === code} accessibilityLabel={'Topic ' + label}
+             onPress={() => setSelectedTopic(code)}>{label}</Chip>)}
+       </View> : null}
+-      {loading ? <View style={styles.status}><ActivityIndicator /><Text>Loading published articles…</Text></View> :
+-       error ? <View style={styles.status}><Text accessibilityRole="alert" style={styles.error}>{error}</Text><Button mode="outlined" onPress={() => void load()}>Retry</Button></View> :
++      {loading || searchPending ? <View style={styles.status}><ActivityIndicator /><Text>Loading published articles…</Text></View> :
++       error ? <View style={styles.status}><Text accessibilityRole="alert" style={styles.error}>Articles couldn’t load.</Text><Button mode="outlined" contentStyle={styles.button} onPress={() => void load()}>Try again</Button></View> :
+        rows.length ? rows.map(item => {
+           const cover = safePublicUrl(item.cover_url, true);
+           return <Card key={item.id} mode="outlined" style={styles.card} onPress={() => router.push({ pathname: '/explore/article/[slug]', params: { slug: item.slug } } as any)}>
+@@ -119,9 +127,15 @@ export default function ArticleFeed({ section }: { section: 'learning' | 'blog'
+               <Text style={styles.action}>Read article</Text>
+             </Card.Content>
+           </Card>;
+-       }) : <View style={styles.status}><Text>No published articles match these filters.</Text><Button onPress={() => { setQuery(''); void load(); }}>Refresh</Button></View>}
+-      {moreError ? <Text accessibilityRole="alert" style={styles.error}>{moreError}</Text> : null}
+-      {nextPage !== null && !loading && !error ? <Button mode="outlined" disabled={moreLoading} loading={moreLoading} onPress={() => void loadMore()} contentStyle={styles.button}>Load more articles</Button> : null}
++       }) : <View style={styles.status}>
++         <Text>{hasFilters ? 'No published articles match these filters.' : 'No articles have been published here yet.'}</Text>
++         <Button contentStyle={styles.button} onPress={hasFilters ? () => {
++           // The changed filters own the next read. Do not retry the old search first.
++           setQuery(''); setAppliedQuery(''); setSelectedTopic('all');
++         } : () => void load()}>{hasFilters ? 'Clear filters' : 'Refresh'}</Button>
++       </View>}
++      {moreError && !searchPending ? <Text accessibilityRole="alert" style={styles.error}>More articles could not load.</Text> : null}
++      {nextPage !== null && !loading && !error && !searchPending ? <Button mode="outlined" disabled={moreLoading} loading={moreLoading} onPress={() => void loadMore()} contentStyle={styles.button}>{moreError ? 'Retry more articles' : 'Load more articles'}</Button> : null}
+     </ScrollView>
+   </SafeAreaView>;
+ }
+diff --git a/frontend_mobile/scripts/fixtures/public-article-route/README.md b/frontend_mobile/scripts/fixtures/public-article-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..ddb62429a5971f73fde98b240322252edaa3b1ce
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/public-article-route/README.md
+@@ -0,0 +1,7 @@
++# Public article route fixture
++
++From the mobile package, with repository dependencies and Chromium already available, run `CT_CHROMIUM_PATH=/path/to/chromium node scripts/fixtures/public-article-route/check.mjs`. Use `CT_PUBLIC_ARTICLE_EVIDENCE=/path` for screenshots and `CT_PUBLIC_ARTICLE_CASE` for one scenario.
++
++The fixture mounts the actual Explore, Learning, Blog, News and Article wrappers with React Native Web, replacing native navigation chrome and the backend with loopback history and an in-memory Shared Core transport. It makes no writes and aborts requests outside the local fixture.
++
++For historical comparison, copy the original ArticleFeed and ArticleDetail modules to their respective `*.fixture-baseline.tsx` files beside them and pass `--baseline`. Do not commit the temporary comparator files.
+diff --git a/frontend_mobile/scripts/fixtures/public-article-route/check.mjs b/frontend_mobile/scripts/fixtures/public-article-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..6c40a3aed4f3472ac67c47b96cc411ec211e14ab
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/public-article-route/check.mjs
+@@ -0,0 +1,160 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const baseline = process.argv.includes('--baseline');
++const port = process.env.CT_PUBLIC_ARTICLE_PORT ?? '4669';
++const origin = 'http://127.0.0.1:' + port;
++const evidence = process.env.CT_PUBLIC_ARTICLE_EVIDENCE;
++const article = 'Pharmacy community stories';
++const target = '/explore/article/pharmacy-community';
++const root = '/api/v1/public-hub/articles/';
++let logs = '', browser;
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url)), ...(baseline ? ['--fixture-original'] : [])], { stdio: ['ignore', 'pipe', 'pipe'] });
++for (const out of [server.stdout, server.stderr]) out.on('data', chunk => { logs = (logs + chunk).slice(-7500); });
++try {
++  if (evidence) await mkdir(evidence, { recursive: true });
++  for (let count = 0; ; count++) {
++    assert.equal(server.exitCode, null, logs);
++    if (await fetch(origin).then(r => r.ok).catch(() => false)) break;
++    if (count > 120) throw Error(logs);
++    await delay(100);
++  }
++  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH,
++    args: ['--no-sandbox', '--renderer-process-limit=1', '--disable-gpu'] });
++  const scenarios = [
++    ['empty', '/explore/news', 390, 1], ['initial', '/explore/learning', 320, 2],
++    ['pagination', '/explore/blog', 390, 1], ['missing', target, 320, 2],
++    ['detail', target, 320, 2], ['healthy', '/explore', 390, 1],
++    ...(!baseline ? [['states', '/explore/learning', 320, 2]] : []),
++  ];
++  for (const [scenario, routePath, width, scale] of scenarios.filter(row => !process.env.CT_PUBLIC_ARTICLE_CASE || row[0] === process.env.CT_PUBLIC_ARTICLE_CASE)) {
++    const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
++    page.setDefaultTimeout(22000);
++    const errors = [], remote = [];
++    page.on('pageerror', error => errors.push(error.message));
++    await page.route('**/*', entry => new URL(entry.request().url()).origin === origin
++      ? entry.continue()
++      : (remote.push(entry.request().url()), entry.abort()));
++    await page.goto(origin + routePath + '?scenario=' + scenario + '&scale=' + scale, { waitUntil: 'domcontentloaded', timeout: 45000 });
++    const calls = () => page.evaluate(() => window.articleCalls);
++    const waitReads = n => page.waitForFunction(n => window.articleCalls.length === n, n);
++    const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
++    const button = name => page.getByRole('button', { name, exact: true });
++    const byText = name => page.getByText(name, { exact: true });
++    const keyboard = async locator => { await locator.focus(); await page.keyboard.press('Enter'); };
++    const actionFits = async locator => {
++      const box = await locator.boundingBox();
++      assert.ok(box && box.x >= 0 && box.x + box.width <= width && box.height >= 44, JSON.stringify(box));
++    };
++    const frame = async name => {
++      if (!evidence) return;
++      await page.evaluate(() => document.fonts.ready);
++      await page.evaluate(() => Promise.all(Array.from(document.images, img => img.decode().catch(() => {}))));
++      await page.screenshot({ path: resolve(evidence, scenario + '-' + name + '.png'), animations: 'disabled' });
++    };
++    const preciseRead = (path, query, route = routePath) => ({ route, path, query, method: 'GET', authorization: false });
++
++    if (scenario === 'empty') {
++      await byText(article).waitFor();
++      await button('Topic Industry').click();
++      await waitReads(2);
++      const search = page.getByPlaceholder('Search published articles');
++      await search.fill('no stories');
++      await byText('No published articles match these filters.').waitFor();
++      await frame('before-clear');
++      await keyboard(button(baseline ? 'Refresh' : 'Clear filters'));
++      await byText(article).waitFor();
++      assert.deepEqual((await calls()).map(c => c.query), [
++        { kind: 'news' }, { topic: 'industry', kind: 'news' }, { topic: 'industry', kind: 'news', q: 'no stories' },
++        ...(baseline ? [{ topic: 'industry', kind: 'news', q: 'no stories' }, { topic: 'industry', kind: 'news' }] : [{ kind: 'news' }]),
++      ]);
++      assert.equal(await search.inputValue(), '');
++    } else if (scenario === 'initial' || scenario === 'detail') {
++      const status = page.getByRole('alert');
++      await (baseline
++        ? status.filter({ hasText: 'Request failed with status 503' })
++        : byText(scenario === 'initial' ? 'Articles couldn’t load.' : 'This article couldn’t load.')).waitFor();
++      await frame('temporary');
++      const retry = button(baseline ? 'Retry' : 'Try again');
++      if (!baseline) await actionFits(retry);
++      await keyboard(retry);
++      await page.keyboard.press('Enter');
++      await waitReads(2);
++      await page.evaluate(() => window.releaseArticleRead());
++      await byText(article).waitFor();
++      const query = scenario === 'initial' ? { topic: 'career' } : {};
++      assert.deepEqual((await calls()).slice(0, 2), [
++        preciseRead(scenario === 'initial' ? root : root + 'pharmacy-community/', query),
++        preciseRead(scenario === 'initial' ? root : root + 'pharmacy-community/', query),
++      ]);
++      if (scenario === 'detail') assert.equal((await calls()).length, 3);
++      else assert.equal((await calls()).length, 2);
++    } else if (scenario === 'states') {
++      await byText('Articles couldn’t load.').waitFor();
++      assert.equal(await byText('No articles have been published here yet.').count(), 0);
++      await keyboard(button('Try again'));
++      await byText('No articles have been published here yet.').waitFor();
++      await actionFits(button('Refresh'));
++      assert.equal(await button('Clear filters').count(), 0);
++      assert.deepEqual(await calls(), [preciseRead(root, { topic: 'career' }), preciseRead(root, { topic: 'career' })]);
++    } else if (scenario === 'pagination') {
++      await byText(article).waitFor();
++      await keyboard(button('Load more articles'));
++      await (baseline
++        ? page.getByRole('alert').filter({ hasText: 'Request failed with status 503' })
++        : byText('More articles could not load.')).waitFor();
++      assert.ok(await byText(article).isVisible());
++      await frame('pagination');
++      await keyboard(button(baseline ? 'Load more articles' : 'Retry more articles'));
++      await byText('A second community story').waitFor();
++      assert.ok(await byText(article).isVisible());
++      assert.deepEqual((await calls()).map(c => c.query), [{ kind: 'blog' }, { page: '2', kind: 'blog' }, { page: '2', kind: 'blog' }]);
++    } else if (scenario === 'missing') {
++      if (baseline) {
++        await page.getByRole('alert').filter({ hasText: 'Synthetic internal article service diagnostic' }).waitFor();
++        assert.ok(await button('Retry').isVisible());
++        await frame('missing');
++      } else {
++        await byText('This article is no longer available.').waitFor();
++        assert.equal(await button('Try again').count(), 0);
++        const browse = button('Back to Explore');
++        await actionFits(browse); await frame('missing');
++        await keyboard(browse);
++        await page.waitForURL(origin + '/explore');
++        await byText('Explore ChemistTasker').waitFor();
++      }
++      assert.deepEqual((await calls()), [preciseRead(root + 'pharmacy-community/', {})]);
++    } else {
++      await byText('Explore ChemistTasker').waitFor();
++      await frame('explore');
++      await byText('Blog').click();
++      await page.waitForURL('**/explore/blog');
++      await byText(article).waitFor();
++      await frame('feed');
++      await byText(article).click();
++      await page.waitForURL('**' + target);
++      await byText('A welcoming team makes learning together easier.').waitFor();
++      await page.getByRole('img', { name: 'Synthetic editorial cover' }).waitFor();
++      await frame('article');
++      await keyboard(button('Back'));
++      await page.waitForURL('**/explore/blog');
++      await byText(article).waitFor();
++      assert.deepEqual((await calls()), [
++        preciseRead(root, { kind: 'blog' }, '/explore/blog'),
++        preciseRead(root + 'pharmacy-community/', {}, target),
++        preciseRead(root + 'pharmacy-community/comments/', {}, target),
++        preciseRead(root, { kind: 'blog' }, '/explore/blog'),
++      ]);
++    }
++    assert.equal(await noOverflow(), true);
++    assert.deepEqual(await page.evaluate(() => window.unexpectedArticleCalls), []);
++    assert.deepEqual(remote, []); assert.deepEqual(errors, []);
++    console.log('PASS', baseline ? 'baseline' : 'candidate', scenario, width, scale);
++    await page.close();
++  }
++} catch (error) { console.error(logs); throw error; } finally { await browser?.close(); server.kill(); }
+diff --git a/frontend_mobile/scripts/fixtures/public-article-route/fixture-cover.svg b/frontend_mobile/scripts/fixtures/public-article-route/fixture-cover.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..afc26579d77cc85d2d354f8ee984dd56f9580929
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/public-article-route/fixture-cover.svg
+@@ -0,0 +1,6 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="480" height="240" viewBox="0 0 480 240">
++  <path fill="#16395c" d="M0 0h480v240H0z"/>
++  <path fill="#47a1a8" d="M230 240 420 0h60v240Z"/>
++  <circle fill="#efe5ff" cx="139" cy="124" r="79"/>
++  <path fill="#4f2cac" d="M122 76h34v96h-34zM91 107h96v34H91z"/>
++</svg>
+diff --git a/frontend_mobile/scripts/fixtures/public-article-route/index.html b/frontend_mobile/scripts/fixtures/public-article-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..8971b0adf003aeadb1c87a8dd9b318a5c898f088
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/public-article-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Public article recovery route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/public-article-route/mount.jsx b/frontend_mobile/scripts/fixtures/public-article-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..00b6d3e53a1046bed27292227fdc66755360a686
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/public-article-route/mount.jsx
+@@ -0,0 +1,22 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import Explore from '../../../app/explore/index';
++import Learning from '../../../app/explore/learning';
++import Blog from '../../../app/explore/blog';
++import News from '../../../app/explore/news';
++import Article from '../../../app/explore/article/[slug]';
++
++const routes = { '/explore': Explore, '/explore/learning': Learning, '/explore/blog': Blog, '/explore/news': News };
++const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = fonts.map(([path, url]) => `@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf', '')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++function Route() {
++  const path = usePathname();
++  const Screen = path.startsWith('/explore/article/') ? Article : routes[path];
++  if (!Screen) throw new Error('Unexpected article fixture route');
++  return <Screen />;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/public-article-route/navigation.jsx b/frontend_mobile/scripts/fixtures/public-article-route/navigation.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..7e8edb619257dcccc3cb9b79555f51f530a89491
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/public-article-route/navigation.jsx
+@@ -0,0 +1,28 @@
++import { useSyncExternalStore } from 'react';
++
++const listeners = new Set();
++const read = () => location.pathname + location.search;
++const subscribe = listener => { listeners.add(listener); return () => listeners.delete(listener); };
++const notify = () => listeners.forEach(listener => listener());
++window.addEventListener('popstate', notify);
++
++function open(destination, method) {
++  let next = typeof destination === 'string' ? destination : destination.pathname;
++  if (typeof destination !== 'string' && next === '/explore/article/[slug]') {
++    next = next.replace('[slug]', encodeURIComponent(destination.params.slug));
++  }
++  const target = new URL(next, location.origin);
++  if (target.origin !== location.origin || !target.pathname.startsWith('/explore')) {
++    throw new Error('Unexpected navigation in the public article fixture');
++  }
++  history[method]({}, '', target.href);
++  notify();
++}
++const router = { push: path => open(path, 'pushState'), replace: path => open(path, 'replaceState'),
++  canGoBack: () => history.length > 1, back: () => history.back() };
++export const useRouter = () => router;
++export const usePathname = () => useSyncExternalStore(subscribe, read).split('?')[0];
++export function useLocalSearchParams() {
++  const path = usePathname();
++  return { slug: decodeURIComponent(path.split('/').at(-1)) };
++}
+diff --git a/frontend_mobile/scripts/fixtures/public-article-route/server.mjs b/frontend_mobile/scripts/fixtures/public-article-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..09168af4612da1ddc60a70a1f2f5aef3190dfa3a
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/public-article-route/server.mjs
+@@ -0,0 +1,44 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const route=resolve(here,'navigation.jsx');
++const session=resolve(here,'transport.mjs');
++const seams=resolve(here,'../explorer-basic-info-route/seams.jsx');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      ...(process.argv.includes('--fixture-original') ? ['ArticleFeed', 'ArticleDetail'].map(name => ({
++        find: '@/features/explore/' + name, replacement: resolve(mobile,'features/explore/' + name + '.fixture-baseline.tsx'),
++      })) : []),
++      {find:/^.*context\/AuthContext$/,replacement:session},
++      {find:'@/config/api',replacement:session},
++      {find:'expo-router/react-navigation',replacement:seams},
++      {find:'expo-constants',replacement:seams},
++      {find:'expo-web-browser',replacement:seams},
++      {find:'expo-router',replacement:route},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:seams},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^@expo\/vector-icons$/,replacement:seams},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','lucide-react-native','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite-'+(process.env.CT_PUBLIC_ARTICLE_PORT??4669)),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_PUBLIC_ARTICLE_PORT??4669),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_PUBLIC_ARTICLE_WORKSPACE?[process.env.CT_PUBLIC_ARTICLE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/public-article-route/transport.mjs b/frontend_mobile/scripts/fixtures/public-article-route/transport.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..9943cb36a6f8f4931af9e8931918e52c6ca6a95f
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/public-article-route/transport.mjs
+@@ -0,0 +1,57 @@
++import { createChemistTaskerApi } from '@chemisttasker/shared-core';
++
++const scenario = new URLSearchParams(location.search).get('scenario');
++const baseUrl = 'https://fixture.invalid/api/v1';
++const root = '/api/v1/public-hub/articles/';
++const article = {
++  id: 31, slug: 'pharmacy-community', title: 'Pharmacy community stories', kind: 'blog', topic: 'career',
++  excerpt: 'A local pharmacy’s story of building a welcoming team.', author_name: 'ChemistTasker Editorial',
++  read_minutes: 4, published_at: '2026-11-10T03:00:00Z', comments_open: false, reactions: { counts: {}, mine: null },
++  cover_url: location.origin + '/fixture-cover.svg', cover_alt: 'Synthetic editorial cover',
++  body: 'A welcoming team makes learning together easier.',
++};
++const nextArticle = { ...article, id: 32, title: 'A second community story', slug: 'another-story' };
++const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
++const failure = status => json(status, { detail: 'Synthetic internal article service diagnostic' });
++
++window.articleCalls = [];
++window.unexpectedArticleCalls = [];
++let release;
++const held = new Promise(resolve => { release = resolve; });
++window.releaseArticleRead = release;
++export const useAuth = () => ({ user: null });
++export const openBrowserAsync = async () => { throw new Error('External browser unavailable in fixture'); };
++export const chemistTaskerApi = createChemistTaskerApi({
++  baseUrl,
++  fetchImpl: async (input, options = {}) => {
++    const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++    const call = { route: location.pathname, path: url.pathname, query: Object.fromEntries(url.searchParams),
++      method: options.method ?? 'GET', authorization: new Headers(options.headers).has('Authorization') };
++    window.articleCalls.push(call);
++    if (url.origin === 'https://fixture.invalid' && call.method === 'GET' && !call.authorization) {
++      if (url.pathname === root) {
++        const count = window.articleCalls.filter(c => c.path === root && JSON.stringify(c.query) === JSON.stringify(call.query)).length;
++        if (scenario === 'initial' && count === 1) return failure(503);
++        if (scenario === 'initial' && count === 2) await held;
++        if (scenario === 'states') return json(200, count === 1 ? {} : { results: [], next: null });
++        if (scenario === 'empty' && call.query.q) return json(200, { results: [], next: null });
++        if (call.query.page === '2') {
++          if (scenario === 'pagination' && count === 1) return failure(503);
++          return json(200, { results: [nextArticle], next: null });
++        }
++        const first = call.query.kind === 'news' ? { ...article, kind: 'news' } : article;
++        return json(200, { results: [first], next: scenario === 'pagination' ? '?page=2' : null });
++      }
++      if (url.pathname === root + 'pharmacy-community/') {
++        const count = window.articleCalls.filter(c => c.path === url.pathname).length;
++        if (scenario === 'missing') return failure(404);
++        if (scenario === 'detail' && count === 1) return failure(503);
++        if (scenario === 'detail' && count === 2) await held;
++        return json(200, article);
++      }
++      if (url.pathname === root + 'pharmacy-community/comments/') return json(200, { results: [], next: null });
++    }
++    window.unexpectedArticleCalls.push(call);
++    return failure(500);
++  },
++});
+diff --git a/frontend_web/e2e/frontend-my-leave-read-recovery.spec.mjs b/frontend_web/e2e/frontend-my-leave-read-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a4dc6478cd88978f6223e7cc42a9bbdb574f7e1a
+--- /dev/null
++++ b/frontend_web/e2e/frontend-my-leave-read-recovery.spec.mjs
+@@ -0,0 +1,142 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++test.describe.configure({ retries: 0 });
++test.use({ locale: 'en-US', timezoneId: 'Australia/Sydney', reducedMotion: 'reduce' });
++
++const at = '2030-01-07T01:00:00Z';
++const balance = { account_id: 13, membership_id: 702, pharmacy_id: 101, pharmacy_name: 'Smoke Pharmacy',
++  worker_id: 4, worker_name: 'Synthetic worker', account_code: 'ANNUAL', unit: 'hours', revision: 3,
++  status: 'READY', as_of: at, opening_as_of: at, posted: '8.000000', approved_commitments: '0.000000', available: '8.000000', history: [] };
++const leave = { id: 31, pharmacy_name: 'Smoke Pharmacy', leave_type: 'ANNUAL',
++  start_at: at, end_at: '2030-01-07T03:07:30Z', timezone: 'Australia/Brisbane', status: 'PENDING' };
++const requestsPath = '/api/v1/workforce/leave/';
++const balancesPath = '/api/v1/workforce/leave-balances/';
++const notRecorded = 'An authoritative leave balance is not available yet. An unavailable balance does not mean zero entitlement.';
++const emptyRequests = 'No leave requests yet.';
++
++async function install(page, baseURL, reply) {
++  const unexpected = [];
++  const reads = [];
++  const origin = new URL(baseURL).origin;
++  await page.route('**/*', route => {
++    const request = route.request();
++    return new URL(request.url()).origin === origin ? route.continue() : route.abort();
++  });
++  await page.routeWebSocket('**/*', ws => ws.close());
++  await installApiFixture(page, roleUsers.pharmacist, async (route, { path, method, url }) => {
++    if (url.origin !== origin) return route.abort();
++    if (path.startsWith(requestsPath) || path.startsWith(balancesPath)) {
++      if (method !== 'GET' || ![requestsPath, balancesPath].includes(path) || url.search) {
++        unexpected.push([method, path, url.search]); return json(route, {}, 418);
++      }
++      reads.push(path);
++      return reply(route, path);
++    }
++  });
++  return { reads, unexpected };
++}
++
++async function capture(page, info, name) {
++  if (!process.env.CT_MY_LEAVE_CAPTURE) return;
++  await page.evaluate(() => document.fonts.ready);
++  await page.screenshot({ path: info.outputPath(name), animations: 'disabled' });
++}
++
++for (const width of [390, 1440]) {
++  test(`leave balance outage has a same-account retry without suggesting no requests at ${width}px`, async ({ page, baseURL }, info) => {
++    await page.setViewportSize({ width, height: 920 });
++    let balanceReads = 0;
++    let release;
++    const heldBalance = new Promise(resolve => { release = resolve; });
++    const audit = await install(page, baseURL, async (route, path) => {
++      if (path === requestsPath) return json(route, []);
++      balanceReads += 1;
++      if (balanceReads === 1) return json(route, { detail: 'Synthetic internal failure' }, 503);
++      await heldBalance;
++      return json(route, [balance]);
++    });
++    await page.goto('/dashboard/my-leave');
++    await expect(page.getByRole('heading', { name: 'My leave', exact: true })).toBeVisible();
++    if (process.env.CT_MY_LEAVE_BASELINE === '1') {
++      await expect(page.getByText(notRecorded, { exact: true })).toBeVisible();
++      await expect(page.getByText(/Request failed with status 503/)).toBeVisible();
++      await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeVisible();
++      await expect(page.getByRole('button', { name: 'Refresh leave balances', exact: true })).toBeVisible();
++      await capture(page, info, 'misleading-balance.png');
++      return;
++    }
++    const crisis = page.getByRole('alert').filter({ hasText: 'We couldn’t load your leave' });
++    await expect(crisis).toBeVisible();
++    await expect(page.getByText(notRecorded, { exact: true })).toHaveCount(0);
++    await expect(page.getByText(emptyRequests, { exact: true })).toHaveCount(0);
++    await expect(page.getByText(/status 503|Synthetic internal failure/)).toHaveCount(0);
++    expect(audit.reads.slice().sort()).toEqual([balancesPath, requestsPath]);
++    const retry = crisis.getByRole('button', { name: 'Try again', exact: true });
++    expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
++    await retry.focus();
++    await expect(retry).toBeFocused();
++    await capture(page, info, 'temporary-failure.png');
++    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
++    if (process.env.CT_MY_LEAVE_AXE_JS) {
++      await page.addScriptTag({ path: process.env.CT_MY_LEAVE_AXE_JS });
++      expect(await crisis.evaluate(async node => (await window.axe.run(node, {
++        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
++      })).violations.map(({ id }) => id))).toEqual([]);
++    }
++    await retry.press('Enter');
++    await expect(crisis.getByRole('button', { name: 'Checking leave…', exact: true })).toBeDisabled();
++    await expect.poll(() => audit.reads.length).toBe(4);
++    await page.keyboard.press('Enter');
++    await page.keyboard.press('Enter');
++    await expect(page.getByText(emptyRequests, { exact: true })).toHaveCount(0);
++    release();
++    await expect(page.getByText('Available: 8 hours', { exact: true })).toBeVisible();
++    await expect(page.getByText(emptyRequests, { exact: true })).toBeVisible();
++    expect(audit.reads.slice(2).sort()).toEqual([balancesPath, requestsPath]);
++    expect(audit.unexpected).toEqual([]);
++  });
++
++  test(`known leave and balance keep the existing view at ${width}px`, async ({ page, baseURL }, info) => {
++    await page.setViewportSize({ width, height: 920 });
++    const audit = await install(page, baseURL, (route, path) => json(route, path === requestsPath ? [leave] : [balance]));
++    await page.goto('/dashboard/my-leave');
++    await expect(page.getByText('Available: 8 hours', { exact: true })).toBeVisible();
++    await expect(page.getByText('Smoke Pharmacy · ANNUAL', { exact: true })).toHaveCount(2);
++    await expect(page.getByRole('button', { name: 'Cancel request', exact: true })).toBeEnabled();
++    await expect(page.getByRole('button', { name: 'Request leave', exact: true })).toBeEnabled();
++    await expect(page.getByText(emptyRequests, { exact: true })).toHaveCount(0);
++    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
++    await capture(page, info, 'healthy-leave.png');
++    expect(audit.unexpected).toEqual([]);
++  });
++}
++
++test('unauthorized balance refresh clears previous data and opens the actual worker dashboard', async ({ page, baseURL }, info) => {
++  test.skip(process.env.CT_MY_LEAVE_BASELINE === '1', 'Denial checks are specific to the candidate.');
++  let deny = false;
++  const audit = await install(page, baseURL, (route, path) => path === balancesPath && deny
++    ? json(route, { detail: 'Synthetic internal scope diagnosis' }, 403)
++    : json(route, path === requestsPath ? [leave] : [balance]));
++  await page.goto('/dashboard/my-leave');
++  await expect(page.getByText('Available: 8 hours', { exact: true })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Cancel request', exact: true })).toBeEnabled();
++  deny = true;
++  await page.getByRole('button', { name: 'Refresh leave balances', exact: true }).press('Enter');
++  const unavailable = page.getByRole('alert').filter({ hasText: 'Leave access is unavailable' });
++  await expect(unavailable).toBeVisible();
++  await expect(page.getByText('Available: 8 hours', { exact: true })).toHaveCount(0);
++  await expect(page.getByText('Smoke Pharmacy · ANNUAL', { exact: true })).toHaveCount(0);
++  await expect(page.getByText(/Synthetic internal scope diagnosis/)).toHaveCount(0);
++  await expect(page.getByText(notRecorded, { exact: true })).toHaveCount(0);
++  await expect(page.getByText(emptyRequests, { exact: true })).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Request leave', exact: true })).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Cancel request', exact: true })).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
++  await capture(page, info, 'denied-leave.png');
++  await unavailable.getByRole('link', { name: 'Open dashboard', exact: true }).press('Enter');
++  await expect(page).toHaveURL(/\/dashboard\/pharmacist\/overview(?:\?|$)/);
++  await expect(page.getByRole('heading', { name: 'My leave', exact: true })).toHaveCount(0);
++  expect(audit.reads.slice().sort()).toEqual([balancesPath, balancesPath, requestsPath, requestsPath]);
++  expect(audit.unexpected).toEqual([]);
++});
+diff --git a/frontend_web/e2e/frontend-public-goods-workspace-recovery.spec.mjs b/frontend_web/e2e/frontend-public-goods-workspace-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..092823a3e3f4947010cb24192990e3ba8db68432
+--- /dev/null
++++ b/frontend_web/e2e/frontend-public-goods-workspace-recovery.spec.mjs
+@@ -0,0 +1,205 @@
++import { expect, test } from '@playwright/test';
++import { mkdir } from 'node:fs/promises';
++import { join } from 'node:path';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const origin = process.env.CT_GOODS_WORKSPACE_ORIGIN;
++test.skip(!origin, 'Requires an isolated Next production build.');
++
++const route = '/marketplace/exchanges';
++const collection = '/api/platform/marketplace/me/exchanges/';
++const accessEndpoint = '/api/platform/marketplace/me/access/';
++const fixtureDiagnostic = 'Synthetic internal workspace diagnostic';
++const access = { role_code: 'PHARMACIST', role_label: 'Pharmacist', can_trade_personally: true, can_trade_for_pharmacy: false, blockers: [], eligible_pharmacies: [] };
++const title = 'Riverside display shelves';
++const row = { id: 'c32502b1-b269-494c-8e3a-dbc86db68608', listing: '6b3df3c0-5155-4acb-9735-506cc6c73c05',
++  listing_title: title, listing_mode: 'SWAP', buying_pharmacy: null, proposed_terms: null, agreed_terms: null, quantity: 1,
++  state: 'COMPLETED', version: 24, seller_confirmed: true, buyer_confirmed: true, created_at: '2026-12-02T00:00:00Z',
++  updated_at: '2026-12-04T00:00:00Z', messages: [], allowed_actions: [], terms_defaults: null, acceptance_blocker: null };
++const empty = page => page.getByRole('heading', { name: 'No exchanges yet.' });
++const recovered = page => page.getByRole('heading', { name: title });
++const retry = page => page.getByRole('button', {name: 'Try again', exact: true});
++const unavailable = page => page.getByRole('heading', {name: 'Couldn’t load your exchanges'});
++const waiting = page => page.getByRole('status').filter({hasText: 'Loading your exchanges…'});
++
++function deferred() {
++  let release;
++  const promise = new Promise(resolve => { release = resolve; });
++  return { promise, release };
++}
++
++async function setup(page, {width = 390, height = 960, accessRead, listRead} = {}) {
++  expect(new URL(origin).origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
++  await page.setViewportSize({width, height});
++  await page.clock.setFixedTime('2026-12-04T06:00:00Z');
++  const reads = [], writes = [], errors = [], outside = [];
++  page.on('pageerror', error => errors.push(error.message));
++  await page.routeWebSocket('**/*', ws => ws.close());
++  await page.route('**/*', req => {
++    const url = new URL(req.request().url());
++    if (url.origin === origin) return req.fallback();
++    outside.push(url.origin);
++    return req.abort();
++  });
++  let account = roleUsers.pharmacist;
++  await installApiFixture(page, account, async (req, {path, method}) => {
++    if (method !== 'GET') {
++      writes.push([method, path]);
++      return json(req, {}, 405);
++    }
++    if (path.endsWith('/users/me/')) return json(req, account);
++    if (path === accessEndpoint || path === collection) {
++      reads.push([path, new URL(req.request().url()).search, account.id]);
++      if (path === collection) return listRead?.(req, path, account) ?? json(req, [row]);
++      return accessRead?.(req, account) ?? json(req, access);
++    }
++  });
++  return {reads, writes, errors, outside, setAccount: value => { account = value; }};
++}
++
++const assertSafe = a => {
++  expect(a.writes).toEqual([]);
++  expect(a.errors).toEqual([]);
++  expect(a.outside).toEqual([]);
++  expect(a.reads.every(([,params]) => params === '')).toBe(true);
++};
++const capture = async (page, name) => {
++  const path = process.env.CT_GOODS_WORKSPACE_VISUAL;
++  if (!path) return;
++  await mkdir(path, {recursive: true});
++  await page.evaluate(() => document.fonts.ready);
++  await page.screenshot({path: join(path, name + '.png'), animations: 'disabled'});
++};
++
++for (const width of [320, 1440]) {
++  test(`ordinary exchanges distinguish held, interrupted and recovered reads at ${width}px`, async ({page}) => {
++    const first = deferred(), second = deferred();
++    let attempt = 0;
++    const audit = await setup(page, {width, listRead: async req => {
++      if (++attempt === 1) {
++        await first.promise;
++        return json(req, {detail: fixtureDiagnostic}, 503);
++      }
++      await second.promise;
++      return json(req, [row]);
++    }});
++    await page.goto(origin + route);
++    await expect.poll(() => attempt).toBe(1);
++    if (process.env.CT_GOODS_CHARACTERIZE_BASELINE === '1') {
++      await expect(empty(page)).toBeVisible();
++      first.release();
++      await expect(page.locator('main').getByRole('alert')).toContainText(/Request failed with status 503|Synthetic internal workspace diagnostic/);
++      await expect(empty(page)).toBeVisible();
++      return;
++    }
++    await expect(waiting(page)).toBeVisible();
++    await expect(empty(page)).toHaveCount(0);
++    first.release();
++    await expect(unavailable(page)).toBeVisible();
++    await expect(empty(page)).toHaveCount(0);
++    await expect(page.getByText(fixtureDiagnostic)).toHaveCount(0);
++    await expect(page.getByText(/Request failed with status/)).toHaveCount(0);
++    const box = await retry(page).boundingBox();
++    expect(box.width).toBeGreaterThanOrEqual(44);
++    expect(box.height).toBeGreaterThanOrEqual(44);
++    await expect(retry(page)).toBeInViewport({ratio: 1});
++    if (process.env.CT_GOODS_WORKSPACE_AXE) {
++      await page.addScriptTag({path: process.env.CT_GOODS_WORKSPACE_AXE});
++      const region = page.locator('.workspace-panel').filter({has: unavailable(page)});
++      const failures = await region.evaluate(async node => (await window.axe.run(node, {
++        runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']},
++      })).violations.map(({id}) => id));
++      expect(failures).toEqual([]);
++    }
++    await retry(page).focus();
++    await expect(retry(page)).toBeFocused();
++    await capture(page, `retry-${width}`);
++    await page.keyboard.press('Enter');
++    await expect(waiting(page)).toBeVisible();
++    await page.keyboard.press('Enter');
++    await expect.poll(() => attempt).toBe(2);
++    await expect(empty(page)).toHaveCount(0);
++    second.release();
++    await expect(recovered(page)).toBeVisible();
++    await expect(page).toHaveURL(origin + route);
++    expect(audit.reads.map(([path]) => path)).toEqual([accessEndpoint, collection, accessEndpoint, collection]);
++    expect(await page.locator('main.market-workspace').evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(width);
++    assertSafe(audit);
++  });
++
++  test(`ordinary exchange populated and known-empty controls at ${width}px`, async ({page}) => {
++    let records = [row];
++    const audit = await setup(page, {width, listRead: req => json(req, records)});
++    await page.goto(origin + route);
++    await expect(recovered(page)).toBeVisible();
++    await capture(page, `populated-${width}`);
++    records = [];
++    const knownEmptyRead = page.waitForResponse(response => response.url() === origin + collection && response.status() === 200);
++    await page.reload();
++    await knownEmptyRead;
++    await expect(empty(page)).toBeVisible();
++    await expect(page.getByRole('link', {name: 'Browse marketplace', exact: true})).toHaveAttribute('href', '/marketplace');
++    await capture(page, `empty-${width}`);
++    assertSafe(audit);
++  });
++}
++
++test('confirmed refusal retires the exchange collection and points to the live ordinary marketplace', async ({page}) => {
++  const audit = await setup(page, {listRead: req => json(req, {detail: fixtureDiagnostic}, 403)});
++  await page.goto(origin + route);
++  await expect(page.getByRole('heading', {name: 'Your exchanges are unavailable'})).toBeVisible();
++  await expect(empty(page)).toHaveCount(0);
++  await expect(retry(page)).toHaveCount(0);
++  await expect(page.getByText(fixtureDiagnostic)).toHaveCount(0);
++  await expect(page.getByText(/Request failed with status/)).toHaveCount(0);
++  const back = page.getByRole('link', {name: 'Browse marketplace', exact: true});
++  await back.focus();
++  await page.keyboard.press('Enter');
++  await expect(page).toHaveURL(origin + '/marketplace');
++  await expect(page.locator('main').getByRole('heading', {level: 1, name: 'Useful gear. Passed on.'})).toBeVisible();
++  expect(audit.reads.map(([endpoint]) => endpoint)).toEqual([accessEndpoint, collection]);
++  assertSafe(audit);
++});
++
++test('verified access steps do not open the private collection', async ({page}) => {
++  const audit = await setup(page, {accessRead: req => json(req, {...access, blockers: [{code: 'PROFILE_REQUIRED', message: 'Complete your profile first.'}]})});
++  await page.goto(origin + route);
++  await expect(page.getByRole('heading', {name: 'Complete these access steps'})).toBeVisible();
++  await expect(page.getByText('Complete your profile first.')).toBeVisible();
++  await expect(empty(page)).toHaveCount(0);
++  expect(audit.reads.map(([endpoint]) => endpoint)).toEqual([accessEndpoint]);
++  assertSafe(audit);
++});
++
++test('a held old-account collection cannot fill the new signed-in workspace', async ({page}) => {
++  const old = deferred();
++  const audit = await setup(page, {listRead: async (req, _, account) => {
++    if (account.id === roleUsers.pharmacist.id) {await old.promise;return json(req, [row]);}
++    return json(req, []);
++  }});
++  await page.goto(origin + route);
++  await expect.poll(() => audit.reads.filter(([path]) => path === collection)).toHaveLength(1);
++  audit.setAccount(roleUsers.owner);
++  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
++  await expect(empty(page)).toBeVisible();
++  const oldResponse = page.waitForResponse(response => response.url() === origin + collection && response.status() === 200);
++  old.release();
++  await oldResponse;
++  await expect(recovered(page)).toHaveCount(0);
++  await expect(empty(page)).toBeVisible();
++  expect(audit.reads.map(([, ,account]) => account)).toEqual([roleUsers.pharmacist.id, roleUsers.pharmacist.id, roleUsers.owner.id, roleUsers.owner.id]);
++  assertSafe(audit);
++});
++
++test('the ordinary marketplace opens the authorized exchange workspace by keyboard', async ({page}) => {
++  const audit = await setup(page);
++  await page.goto(origin + '/marketplace');
++  const link = page.locator('main').getByRole('link', {name: 'My exchanges', exact: true});
++  await expect(link).toHaveAttribute('href', route);
++  await link.focus();
++  await page.keyboard.press('Enter');
++  await expect(page).toHaveURL(origin + route);
++  await expect(recovered(page)).toBeVisible();
++  expect(audit.reads.map(([endpoint]) => endpoint)).toEqual([accessEndpoint, collection]);
++  assertSafe(audit);
++});
+diff --git a/frontend_web/landing_next/features/marketplace/workspace.tsx b/frontend_web/landing_next/features/marketplace/workspace.tsx
+index b4df401c88fb38f79a34e2ddb67bf473f03cdd96..a5612fd734cdf2b57af5fb5f1155cd9dd7b0b6ff 100644
+--- a/frontend_web/landing_next/features/marketplace/workspace.tsx
++++ b/frontend_web/landing_next/features/marketplace/workspace.tsx
+@@ -2,7 +2,7 @@
+ 
+ import Link from 'next/link';
+ import {ArrowRight,BookOpenCheck,Boxes,CheckCircle2,LockKeyhole,PackagePlus,Repeat2,ShieldCheck,TriangleAlert} from 'lucide-react';
+-import {FormEvent,useEffect,useState} from 'react';
++import {FormEvent,useEffect,useRef,useState} from 'react';
+ import {getSessionGeneration,loginHref} from '@/shared/browser-session';
+ import GoodsExchangeManager from './goods-exchange-manager';
+ import {useSession} from '@/shared/session-provider';
+@@ -12,16 +12,65 @@ function ErrorNote({text}:{text:string}){return <p className="workspace-alert" r
+ function Loading(){return <main className="market-workspace"><div className="container workspace-loading">Checking your secure marketplace access...</div></main>}
+ 
+ export function GoodsWorkspace({view}:{view:'mine'|'exchanges'}){
+- const {user}=useSession();
+- return <GoodsWorkspaceForAccount key={`${user?.id??'anonymous'}:${getSessionGeneration()}:${view}`} view={view}/>;
+-}
+-function GoodsWorkspaceForAccount({view}:{view:'mine'|'exchanges'}){
+- const session=useSession();const [access,setAccess]=useState<GoodsAccess|null>(null);const [data,setData]=useState<unknown[]>([]);const [error,setError]=useState('');
+- useEffect(()=>{if(session.status!=='authenticated')return;Promise.all([marketplaceApi.getAccess() as Promise<GoodsAccess>,view==='mine'?marketplaceApi.getMyListings():marketplaceApi.listExchanges()]).then(([nextAccess,nextData])=>{setAccess(nextAccess);setData(nextData as unknown[]);}).catch(e=>setError(e.message));},[session.status,view]);
++ const session=useSession();
+  if(session.status==='loading')return <Loading/>;
+  if(session.status==='unavailable')return <ReconnectCard retry={session.reload}/>;
+- if(session.status==='anonymous')return <AccessCard title="Sign in to open your marketplace workspace." body="Public browsing stays open. Sign in only when you want to list, save or trade." href={loginHref(`/marketplace/${view}`)} label="Sign in"/>;
+- return <main className="market-workspace"><div className="container"><WorkspaceHeader eyebrow="MY MARKETPLACE" title={view==='mine'?'Your listings.':'Your exchanges.'}/>{error&&<ErrorNote text={error}/>} {access?.blockers.length?<Blockers rows={access.blockers}/>:data.length?(view==='mine'?<GoodsListingManager initial={data}/>:<GoodsExchangeManager initial={data} accountId={session.user?.id}/>):<Empty title={view==='mine'?'No listings yet.':'No exchanges yet.'} body={view==='mine'?'Create a draft and review who can respond before submitting it.':'An eligible enquiry will appear here without creating a workplace membership.'} href={view==='mine'?'/marketplace/new':'/marketplace'} label={view==='mine'?'Create listing':'Browse marketplace'}/>}</div></main>;
++ if(session.status==='anonymous'||!session.user)return <AccessCard title="Sign in to open your marketplace workspace." body="Public browsing stays open. Sign in only when you want to list, save or trade." href={loginHref(`/marketplace/${view}`)} label="Sign in"/>;
++ const generation=getSessionGeneration();
++ return <GoodsWorkspaceForAccount key={`${session.user.id}:${generation}:${view}`} accountId={session.user.id} generation={generation} view={view}/>;
++}
++
++type GoodsRead =
++ | {state:'loading'|'failed'|'denied'|'signed-out'}
++ | {state:'ready'; access:GoodsAccess; rows:unknown[]};
++
++function GoodsWorkspaceForAccount({accountId,generation,view}:{accountId:number; generation:number; view:'mine'|'exchanges'}){
++ const [read,setRead]=useState<GoodsRead>({state:'loading'});
++ const [attempt,setAttempt]=useState(0);
++ const retryPending=useRef(false);
++ const contents=useRef<HTMLDivElement>(null);
++ const noun=view==='mine'?'listings':'exchanges';
++ useEffect(()=>{
++  let active=true;
++  const current=()=>active&&generation===getSessionGeneration();
++  async function readWorkspace(){
++   try{
++    const access=await marketplaceApi.getAccess();
++    if(!current())return;
++    if(!Array.isArray(access?.blockers)){setRead({state:'failed'});return;}
++    // Explicit access blockers are meaningful without fetching a private list.
++    const rows=access.blockers.length?[]:await(view==='mine'?marketplaceApi.getMyListings():marketplaceApi.listExchanges());
++    if(!current())return;
++    setRead(Array.isArray(rows)?{state:'ready',access,rows}:{state:'failed'});
++   }catch(error){
++    if(!current())return;
++    const status=(error as {status?:number}|null)?.status;
++    setRead({state:status===401?'signed-out':[403,404,410].includes(status??0)?'denied':'failed'});
++   }finally{if(current())retryPending.current=false;}
++  }
++  void readWorkspace();
++  return()=>{active=false;};
++ },[attempt,generation,view]);
++ function retry(){
++  if(retryPending.current||read.state!=='failed'||generation!==getSessionGeneration())return;
++  retryPending.current=true;
++  contents.current?.focus();
++  setRead({state:'loading'});
++  setAttempt(value=>value+1);
++ }
++ return <main className="market-workspace"><div className="container">
++  <WorkspaceHeader eyebrow="MY MARKETPLACE" title={`Your ${noun}.`}/>
++  <div ref={contents} role="group" aria-label={`Your ${noun}`} tabIndex={-1}>
++   {read.state==='loading'?<section className="workspace-panel" role="status"><p>Loading your {noun}…</p></section>
++    :read.state==='failed'?<section className="workspace-panel workspace-empty">
++      <h2>Couldn’t load your {noun}</h2><p role="alert">Try again to check your current {noun}.</p>
++      <button className="button secondary" type="button" onClick={retry}>Try again</button>
++     </section>
++    :read.state==='signed-out'?<Empty title="Sign in again to continue" body={`Sign in to check your ${noun}.`} href={loginHref(`/marketplace/${view}`)} label="Sign in"/>
++    :read.state==='denied'?<Empty title={`Your ${noun} are unavailable`} body={`We can’t show these ${noun} for your current account.`} href="/marketplace" label="Browse marketplace"/>
++    :read.state==='ready'?(read.access.blockers.length?<Blockers rows={read.access.blockers}/>:read.rows.length?(view==='mine'?<GoodsListingManager initial={read.rows}/>:<GoodsExchangeManager initial={read.rows} accountId={accountId}/>):<Empty title={`No ${noun} yet.`} body={view==='mine'?'Create a draft and review who can respond before submitting it.':'An eligible enquiry will appear here without creating a workplace membership.'} href={view==='mine'?'/marketplace/new':'/marketplace'} label={view==='mine'?'Create listing':'Browse marketplace'}/>):null}
++  </div>
++ </div></main>;
+ }
+ 
+ type GoodsListingRow={id:string;slug:string;title:string;publication_status:string;availability_status:string;version:number};
+diff --git a/frontend_web/src/features/workforce/MyLeavePage.tsx b/frontend_web/src/features/workforce/MyLeavePage.tsx
+index 8604d4c6d9950a1814fab1354565e45b9dfb1a61..99e9f67533d80efd9481427bf7d60362cfeb0627 100644
+--- a/frontend_web/src/features/workforce/MyLeavePage.tsx
++++ b/frontend_web/src/features/workforce/MyLeavePage.tsx
+@@ -1,7 +1,9 @@
+ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import { Link } from 'react-router-dom';
+ import { Alert, Box, Button, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, InputLabel, MenuItem, Paper, Select, Stack, TextField, Typography } from '@mui/material';
+-import { leaveRequestMemberships, WORKFORCE_LEAVE_TYPE_OPTIONS, type WorkforceLeaveBalanceAccount } from '@chemisttasker/shared-core';
++import { ApiError, leaveRequestMemberships, WORKFORCE_LEAVE_TYPE_OPTIONS, type WorkforceLeaveBalanceAccount } from '@chemisttasker/shared-core';
+ import { useAuth } from '../../contexts/AuthContext';
++import { resolveDashboardPath } from '../../utils/dashboardPath';
+ import { createWorkforceLeave, decideWorkforceLeave, listWorkforceLeave, listWorkforceLeaveBalances } from './api';
+ import LeavePayTreatment from './LeavePayTreatment';
+ import { LeaveBalanceAccounts, LeaveBalanceEstimate } from './LeaveBalanceSummary';
+@@ -17,6 +19,7 @@ function MyLeaveAccount({ accountKey, user }: { accountKey: string; user: any })
+   useEffect(() => { mounted.current = true; return () => { mounted.current = false; sequence.current += 1; }; }, []);
+   const [balances, setBalances] = useState<WorkforceLeaveBalanceAccount[]>([]);
+   const [loading, setLoading] = useState(true);
++  const [readFailure, setReadFailure] = useState<'unavailable' | 'denied' | null>(null);
+   const [rows,setRows]=useState<any[]>([]); const [open,setOpen]=useState(false); const [error,setError]=useState('');
+   const [form,setForm]=useState({membership_id:'',leave_type:'ANNUAL',start_at:'',end_at:'',note:''});
+   const load = useCallback(async () => {
+@@ -26,11 +29,17 @@ function MyLeaveAccount({ accountKey, user }: { accountKey: string; user: any })
+     setLoading(true); setError('');
+     try {
+       const [next, nextBalances] = await Promise.all([listWorkforceLeave(), listWorkforceLeaveBalances()]);
+-      if (!Array.isArray(next) || !Array.isArray(nextBalances)) throw new Error('Unable to read the current leave requests and balances. Refresh to try again.');
+-      if (mounted.current && request === sequence.current) { setRows(next); setBalances(nextBalances); }
+-    } catch (e: any) {
++      if (!Array.isArray(next) || !Array.isArray(nextBalances)) throw new Error('Invalid leave response.');
+       if (mounted.current && request === sequence.current) {
+-        setRows([]); setBalances([]); setError(e?.response?.data?.error || e?.payload?.error || e?.message || 'Unable to load leave requests and balances.');
++        setRows(next); setBalances(nextBalances); setReadFailure(null);
++      }
++    } catch (error) {
++      if (mounted.current && request === sequence.current) {
++        const denied = error instanceof ApiError && error.status === 403;
++        setRows([]);
++        setBalances([]);
++        setReadFailure(denied ? 'denied' : 'unavailable');
++        if (denied) setOpen(false);
+       }
+     } finally { if (mounted.current && request === sequence.current) setLoading(false); }
+   }, [accountKey]);
+@@ -45,5 +54,31 @@ function MyLeaveAccount({ accountKey, user }: { accountKey: string; user: any })
+   };
+   const submit = () => mutate(() => createWorkforceLeave({membership_id:Number(form.membership_id),leave_type:form.leave_type,start_at:new Date(form.start_at).toISOString(),end_at:new Date(form.end_at).toISOString(),note:form.note}),
+     () => { setOpen(false); setForm(f=>({...f,start_at:'',end_at:'',note:''})); });
+-  return <Container maxWidth="md" sx={{py:3}}><Stack spacing={2}><Stack direction="row" justifyContent="space-between" alignItems="center"><Box><Typography variant="h4" fontWeight={900} color="#06214A">My leave</Typography><Typography color="text.secondary">Request full-day or partial-day leave before or after a roster is created.</Typography></Box><Button variant="contained" onClick={()=>setOpen(true)}>Request leave</Button></Stack>{error&&<Alert severity="error" action={<Button disabled={loading || busy} onClick={()=>void load()}>Refresh</Button>} onClose={()=>setError('')}>{error}</Alert>}<LeaveBalanceAccounts accounts={balances} loading={loading} disabled={busy} onRefresh={()=>void load()} />{!loading&&!error&&!rows.length&&<Alert severity="info">No leave requests yet.</Alert>}{rows.map(row=><Paper key={row.id} variant="outlined" sx={{p:2,borderRadius:3}}><Stack direction={{xs:'column',sm:'row'}} spacing={1} alignItems={{sm:'center'}}><Box flex={1}><Typography fontWeight={900}>{row.pharmacy_name} · {row.leave_type}</Typography><Typography variant="body2">{new Date(row.start_at).toLocaleString()} – {new Date(row.end_at).toLocaleString()}</Typography><Typography variant="body2" color="text.secondary">{row.status}{row.manager_note?` · ${row.manager_note}`:''}</Typography></Box>{row.status==='PENDING'&&<Button color="warning" disabled={busy} onClick={()=>void mutate(()=>decideWorkforceLeave(row.id,'CANCELLED','Cancelled by worker'))}>Cancel request</Button>}</Stack><LeaveBalanceEstimate value={row.leave_balance}/>{row.status==='APPROVED'&&<LeavePayTreatment value={row.pay_treatment}/>}</Paper>)}</Stack><Dialog open={open} onClose={()=>setOpen(false)} maxWidth="sm" fullWidth><DialogTitle>Request leave</DialogTitle><DialogContent dividers><Stack spacing={2} pt={0.5}><FormControl><InputLabel>Pharmacy</InputLabel><Select label="Pharmacy" value={form.membership_id} onChange={e=>setForm(f=>({...f,membership_id:String(e.target.value)}))}>{memberships.map((m:any)=><MenuItem key={m.id} value={String(m.id)}>{m.pharmacy_name||m.pharmacy?.name||`Pharmacy #${m.pharmacy_id||m.pharmacy?.id}`}</MenuItem>)}</Select></FormControl><FormControl><InputLabel>Leave type</InputLabel><Select label="Leave type" value={form.leave_type} onChange={e=>setForm(f=>({...f,leave_type:String(e.target.value)}))}>{WORKFORCE_LEAVE_TYPE_OPTIONS.map(({ value, label })=><MenuItem key={value} value={value}>{label}</MenuItem>)}</Select></FormControl><TextField type="datetime-local" label="Start" InputLabelProps={{shrink:true}} value={form.start_at} onChange={e=>setForm(f=>({...f,start_at:e.target.value}))}/><TextField type="datetime-local" label="End" InputLabelProps={{shrink:true}} value={form.end_at} onChange={e=>setForm(f=>({...f,end_at:e.target.value}))}/><TextField multiline minRows={2} label="Note" value={form.note} onChange={e=>setForm(f=>({...f,note:e.target.value}))}/></Stack></DialogContent><DialogActions><Button onClick={()=>setOpen(false)}>Cancel</Button><Button variant="contained" disabled={busy||!form.membership_id||!form.start_at||!form.end_at} onClick={submit}>Submit</Button></DialogActions></Dialog></Container>;
++  return <Container maxWidth="md" sx={{ py: 3 }}>
++    <Stack spacing={2}>
++      <Stack direction="row" justifyContent="space-between" alignItems="center">
++        <Box>
++          <Typography variant="h4" fontWeight={900} color="#06214A">My leave</Typography>
++          <Typography color="text.secondary">Request full-day or partial-day leave before or after a roster is created.</Typography>
++        </Box>
++        {(readFailure === null || (readFailure === 'unavailable' && memberships.length > 0)) && (
++          <Button variant="contained" onClick={() => setOpen(true)}>Request leave</Button>
++        )}
++      </Stack>
++      {error && <Alert severity="error" action={<Button disabled={loading || busy} onClick={() => void load()}>Refresh</Button>} onClose={() => setError('')}>{error}</Alert>}
++      {readFailure ? (
++        <Alert severity={readFailure === 'denied' ? 'warning' : 'error'}>
++          <Typography fontWeight={700}>{readFailure === 'denied' ? 'Leave access is unavailable' : 'We couldn’t load your leave'}</Typography>
++          <Typography variant="body2">
++            {readFailure === 'denied'
++              ? 'Your leave requests and balances aren’t available in this workspace.'
++              : 'Try again to check your leave requests and balances.'}
++          </Typography>
++          {readFailure === 'denied'
++            ? <Button component={Link} to={resolveDashboardPath(user?.role)} sx={{ mt: 1, minHeight: 44 }}>Open dashboard</Button>
++            : <Button disabled={loading || busy} onClick={() => void load()} sx={{ mt: 1, minHeight: 44 }}>{loading ? 'Checking leave…' : 'Try again'}</Button>}
++        </Alert>
++      ) : <LeaveBalanceAccounts accounts={balances} loading={loading} disabled={busy} onRefresh={() => void load()} />}
++      {!loading && !readFailure && !error && !rows.length && <Alert severity="info">No leave requests yet.</Alert>}
++      {rows.map(row=><Paper key={row.id} variant="outlined" sx={{p:2,borderRadius:3}}><Stack direction={{xs:'column',sm:'row'}} spacing={1} alignItems={{sm:'center'}}><Box flex={1}><Typography fontWeight={900}>{row.pharmacy_name} · {row.leave_type}</Typography><Typography variant="body2">{new Date(row.start_at).toLocaleString()} – {new Date(row.end_at).toLocaleString()}</Typography><Typography variant="body2" color="text.secondary">{row.status}{row.manager_note?` · ${row.manager_note}`:''}</Typography></Box>{row.status==='PENDING'&&<Button color="warning" disabled={busy} onClick={()=>void mutate(()=>decideWorkforceLeave(row.id,'CANCELLED','Cancelled by worker'))}>Cancel request</Button>}</Stack><LeaveBalanceEstimate value={row.leave_balance}/>{row.status==='APPROVED'&&<LeavePayTreatment value={row.pay_treatment}/>}</Paper>)}</Stack><Dialog open={open} onClose={()=>setOpen(false)} maxWidth="sm" fullWidth><DialogTitle>Request leave</DialogTitle><DialogContent dividers><Stack spacing={2} pt={0.5}><FormControl><InputLabel>Pharmacy</InputLabel><Select label="Pharmacy" value={form.membership_id} onChange={e=>setForm(f=>({...f,membership_id:String(e.target.value)}))}>{memberships.map((m:any)=><MenuItem key={m.id} value={String(m.id)}>{m.pharmacy_name||m.pharmacy?.name||`Pharmacy #${m.pharmacy_id||m.pharmacy?.id}`}</MenuItem>)}</Select></FormControl><FormControl><InputLabel>Leave type</InputLabel><Select label="Leave type" value={form.leave_type} onChange={e=>setForm(f=>({...f,leave_type:String(e.target.value)}))}>{WORKFORCE_LEAVE_TYPE_OPTIONS.map(({ value, label })=><MenuItem key={value} value={value}>{label}</MenuItem>)}</Select></FormControl><TextField type="datetime-local" label="Start" InputLabelProps={{shrink:true}} value={form.start_at} onChange={e=>setForm(f=>({...f,start_at:e.target.value}))}/><TextField type="datetime-local" label="End" InputLabelProps={{shrink:true}} value={form.end_at} onChange={e=>setForm(f=>({...f,end_at:e.target.value}))}/><TextField multiline minRows={2} label="Note" value={form.note} onChange={e=>setForm(f=>({...f,note:e.target.value}))}/></Stack></DialogContent><DialogActions><Button onClick={()=>setOpen(false)}>Cancel</Button><Button variant="contained" disabled={busy||!form.membership_id||!form.start_at||!form.end_at} onClick={submit}>Submit</Button></DialogActions></Dialog></Container>;
+ }

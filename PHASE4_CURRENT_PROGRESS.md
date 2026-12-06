@@ -1,12 +1,12 @@
 # ChemistTasker Phase 4 progress
 
-**193 of 546 routes have scoped checks.** Four new scoped route keys via attendance and Explorer profile journeys; deeper checked states in the existing Public Job Board, Kiosk and Pill Rewards routes.
+**200 of 546 routes have scoped checks.** Seven new scoped route keys through Web My Leave, the grouped Expo Explore editorial routes, and the Public ordinary exchanges workspace.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 78 / 304 |
-| Vite | 77 / 193 |
-| Next | 37 / 48 |
+| Expo | 83 / 304 |
+| Vite | 78 / 193 |
+| Next | 38 / 48 |
 | Kiosk | 1 / 1 |
 
 The count is the distinct union of platform and canonical route, not a completion percentage. Kiosk has scoped renderer evidence, not installed acceptance. Full end-to-end journeys and installed Android, iOS and Windows testing remain open.
@@ -116,3 +116,4 @@ Recovery and evidence, in replay order:
 97. [Verify invoice recovery and closed shift alternatives](phase4-checkpoints/72dce22ecbbc13866b41b7de0586661cb0c2d2cc/README.md) and [route evidence](phase4-checkpoints/72dce22ecbbc13866b41b7de0586661cb0c2d2cc/route-evidence-delta.csv): 4 new scoped keys.
 98. [Verify delegated posting, alerts, admin activity and public Marketplace recovery](phase4-checkpoints/362ccd2601eef3c1ce2a3fb849fa66c8eea15429/README.md) and [route evidence](phase4-checkpoints/362ccd2601eef3c1ce2a3fb849fa66c8eea15429/route-evidence-delta.csv): 7 new scoped keys.
 99. [Verify attendance continuity, Explorer recovery and Job Board browsing](phase4-checkpoints/df5e6f1bef77ccfd4111f944d1404635475ed2ac/README.md) and [route evidence](phase4-checkpoints/df5e6f1bef77ccfd4111f944d1404635475ed2ac/route-evidence-delta.csv): 4 new scoped keys.
+100. [Verify leave, Expo Explore and ordinary exchange recovery](phase4-checkpoints/a67a727694983703886666ddc6d48c726b99a26d/README.md) and [route evidence](phase4-checkpoints/a67a727694983703886666ddc6d48c726b99a26d/route-evidence-delta.csv): 7 new scoped keys.
