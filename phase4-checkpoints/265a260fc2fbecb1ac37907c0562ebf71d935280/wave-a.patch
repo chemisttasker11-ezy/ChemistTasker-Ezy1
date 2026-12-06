@@ -1,0 +1,121 @@
+diff --git a/frontend_mobile/package-lock.json b/frontend_mobile/package-lock.json
+index 7de0f8b65b00e16fd72ea328bcf0dcb259494fa2..406333326c77c3f5951a9386ff129381fda1506f 100644
+--- a/frontend_mobile/package-lock.json
++++ b/frontend_mobile/package-lock.json
+@@ -1445,9 +1445,9 @@
+       }
+     },
+     "node_modules/@expo/cli/node_modules/minimatch": {
+-      "version": "11.0.8",
+-      "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.8.tgz",
+-      "integrity": "sha512-nFQuYSTVrGvysVBps5Ih+0BdnYFN/Cj3C816r6+p7yK+FHrVLGE4O4N9AFwykrlNlvM2HYt+Rad1Uiro6h88Ig==",
++      "version": "11.0.10",
++      "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.10.tgz",
++      "integrity": "sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==",
+       "license": "BlueOak-1.0.0",
+       "dependencies": {
+         "@isaacs/nonrecursive-glob-match": "^1.1.0",
+@@ -1715,9 +1715,9 @@
+       }
+     },
+     "node_modules/@expo/fingerprint/node_modules/minimatch": {
+-      "version": "11.0.8",
+-      "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.8.tgz",
+-      "integrity": "sha512-nFQuYSTVrGvysVBps5Ih+0BdnYFN/Cj3C816r6+p7yK+FHrVLGE4O4N9AFwykrlNlvM2HYt+Rad1Uiro6h88Ig==",
++      "version": "11.0.10",
++      "resolved": "https://registry.npmjs.org/minimatch/-/minimatch-11.0.10.tgz",
++      "integrity": "sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==",
+       "license": "BlueOak-1.0.0",
+       "dependencies": {
+         "@isaacs/nonrecursive-glob-match": "^1.1.0",
+@@ -14806,9 +14806,9 @@
+       "license": "BSD-2-Clause"
+     },
+     "node_modules/websocket-driver": {
+-      "version": "0.8.2",
+-      "resolved": "https://registry.npmjs.org/websocket-driver/-/websocket-driver-0.8.2.tgz",
+-      "integrity": "sha512-ibgpDbtuNYeh1AAm5iJvtGDMKMFGytmQ5wT7Ti6idUI/qbuITYxkyrHVEYNpl58VBbjvlGz3eNFKStiuZGuLNg==",
++      "version": "0.8.3",
++      "resolved": "https://registry.npmjs.org/websocket-driver/-/websocket-driver-0.8.3.tgz",
++      "integrity": "sha512-p8+UX0d2H+gKfbaHOhr201sNQ/+vmkCULSGqRJp5pOxzOG8KKGnbuzqDuhoPqnKNC/vgM1c0COdMKSTjasDNpA==",
+       "license": "Apache-2.0",
+       "dependencies": {
+         "http-parser-js": ">=0.5.1",
+diff --git a/frontend_mobile/package.json b/frontend_mobile/package.json
+index 15b1dc2ed88af421549d7df21d912ba293540eb5..4f3f784cc97241cc4150894a72981b38e596134d 100644
+--- a/frontend_mobile/package.json
++++ b/frontend_mobile/package.json
+@@ -115,7 +115,7 @@
+     "qs": "6.16.1",
+     "@expo/cli": {
+       "glob": "14.0.6",
+-      "minimatch": "11.0.8"
++      "minimatch": "11.0.10"
+     },
+     "@expo/config": {
+       "glob": "14.0.6"
+@@ -125,7 +125,7 @@
+     },
+     "@expo/fingerprint": {
+       "glob": "14.0.6",
+-      "minimatch": "11.0.8"
++      "minimatch": "11.0.10"
+     },
+     "@expo/metro-config": {
+       "glob": "14.0.6"
+@@ -136,7 +136,7 @@
+     "deepmerge": "4.3.1",
+     "terser": "5.51.3",
+     "faye-websocket": {
+-      "websocket-driver": "0.8.2"
++      "websocket-driver": "0.8.3"
+     },
+     "ws@^7": "7.5.14",
+     "ws@^8": "8.23.0"
+diff --git a/frontend_mobile/scripts/dependency-security.test.cjs b/frontend_mobile/scripts/dependency-security.test.cjs
+index 3362802b6ca6f368bf6ee0cf6c9137067ab42c1a..3fa8c76b52176ecc63369a653a4ee7db0e53b114 100644
+--- a/frontend_mobile/scripts/dependency-security.test.cjs
++++ b/frontend_mobile/scripts/dependency-security.test.cjs
+@@ -304,7 +304,7 @@ test('stale minimatch and nested deepmerge copies fail while allowed root copies
+     const cliMatcher = path.join(folder, 'node_modules', '@expo', 'cli', 'node_modules', 'minimatch', 'package.json');
+     writeFileSync(cliMatcher, '{"name":"minimatch","version":"11.0.1"}');
+     assert.throws(() => assertNoStaleCopies(folder), /Stale nested copies/);
+-    writeFileSync(cliMatcher, '{"name":"minimatch","version":"11.0.8"}');
++    writeFileSync(cliMatcher, '{"name":"minimatch","version":"11.0.10"}');
+     assertNoStaleCopies(folder);
+     rmSync(path.join(folder, 'node_modules', '@expo', 'cli'), { recursive: true });
+     assertNoStaleCopies(folder);
+diff --git a/frontend_mobile/scripts/verify-dependency-security.cjs b/frontend_mobile/scripts/verify-dependency-security.cjs
+index f1484edb6769c82d5a4ab8f2b7dda6e1d1711e1a..65ef16663e78bc0e0dcbc42b4faf52a191c64a30 100644
+--- a/frontend_mobile/scripts/verify-dependency-security.cjs
++++ b/frontend_mobile/scripts/verify-dependency-security.cjs
+@@ -42,7 +42,7 @@ function verifyInstalled() {
+   assert.equal(lock.packages['node_modules/node-forge'].version, '1.4.4');
+   // Verify the actual runtime and build-time copies without flattening the two ws majors.
+   const compatibleSecurityVersions = {
+-    terser: ['5.51.3'], 'websocket-driver': ['0.8.2'], ws: ['7.5.14', '8.23.0'],
++    terser: ['5.51.3'], 'websocket-driver': ['0.8.3'], ws: ['7.5.14', '8.23.0'],
+   };
+   for (const [name, versions] of Object.entries(compatibleSecurityVersions)) {
+     const locked = Object.entries(lock.packages)
+@@ -61,9 +61,9 @@ function verifyInstalled() {
+     const consumerRequire = createRequire(mobileRequire.resolve(`${consumer}/package.json`));
+     const globRequire = createRequire(consumerRequire.resolve('glob/package.json'));
+     assert.equal(consumerRequire('glob/package.json').version, '14.0.6');
+-    assert.equal(globRequire('minimatch/package.json').version, '11.0.8');
++    assert.equal(globRequire('minimatch/package.json').version, '11.0.10');
+     assert.equal(lock.packages[`node_modules/${consumer}/node_modules/glob`].version, '14.0.6');
+-    assert.equal(lock.packages[`node_modules/${consumer}/node_modules/minimatch`].version, '11.0.8');
++    assert.equal(lock.packages[`node_modules/${consumer}/node_modules/minimatch`].version, '11.0.10');
+   }
+   const globCopies = Object.entries(lock.packages).filter(([entry]) => entry.endsWith('node_modules/glob'));
+   assert.deepEqual(globCopies.map(([entry, meta]) => [entry, meta.version]), [
+@@ -173,7 +173,7 @@ function assertNoStaleCopies(dir = root) {
+     ...staleCopies.filter(relative => {
+       const location = path.join(dir, relative);
+       if (!existsSync(location)) return false;
+-      try { return JSON.parse(readFileSync(path.join(location, 'package.json'), 'utf8')).version !== '11.0.8'; }
++      try { return JSON.parse(readFileSync(path.join(location, 'package.json'), 'utf8')).version !== '11.0.10'; }
+       catch { return true; }
+     }),
+     ...findInstalledCopies(['deepmerge'], dir).filter(entry => entry !== path.join(dir, 'node_modules/deepmerge')),

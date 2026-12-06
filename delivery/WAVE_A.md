@@ -45,3 +45,6 @@ Historical links preserve issued/received intent, recover without replacing the 
 
 ## Expo large-text role labels
 Confirmed and History retain the full role title on narrow enlarged-text screens; existing color and normal-width controls are unchanged. Extends the same Other Staff route evidence.
+
+## Main dependency reconciliation
+Both approved app main and prior Phase 4 source are preserved in the isolated candidate. Only the exact four-file Expo dependency update was added; no route credit claimed.

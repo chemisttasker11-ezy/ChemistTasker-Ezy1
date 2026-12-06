@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**118 of 546 routes have scoped checks.** The current Wave A checkpoint includes Web cancellation invoice recovery, Expo Confirmed and History retries plus readable long roles at larger text, public referee-link recovery and unattended kiosk receipt privacy. Scoped evidence is not final or installed acceptance.
+**118 of 546 routes have scoped checks.** The Phase 4 candidate now includes the approved dependency-only update from GitHub main, without changing existing frontend features or scoped route coverage. The next attendance, public and kiosk work runs on this baseline.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -33,3 +33,4 @@ Recovery and evidence, in replay order:
 14. [Wave A Expo worker booking recovery](phase4-checkpoints/c4e57ccc8ce2ae4bace36cf3c4b3ed12f33040fc/README.md) and [route evidence](phase4-checkpoints/c4e57ccc8ce2ae4bace36cf3c4b3ed12f33040fc/route-evidence-delta.csv): 1 new scoped keys.
 15. [Wave A Web cancellation invoice recovery](phase4-checkpoints/69e2dfe9f4a85e91246b3dc165c8824a2030f09a/README.md) and [route evidence](phase4-checkpoints/69e2dfe9f4a85e91246b3dc165c8824a2030f09a/route-evidence-delta.csv): 1 new scoped keys.
 16. [Wave A Expo larger-text booking cards](phase4-checkpoints/875bd28dac6096594e6365e82e017ab720979bb6/README.md) and [route evidence](phase4-checkpoints/875bd28dac6096594e6365e82e017ab720979bb6/route-evidence-delta.csv): 0 new scoped keys.
+17. [Phase 4 sync with approved mobile dependency patch](phase4-checkpoints/265a260fc2fbecb1ac37907c0562ebf71d935280/README.md) and [route evidence](phase4-checkpoints/265a260fc2fbecb1ac37907c0562ebf71d935280/route-evidence-delta.csv): 0 new scoped keys.
