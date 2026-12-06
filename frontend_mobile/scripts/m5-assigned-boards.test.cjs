@@ -529,14 +529,21 @@ function shiftsScreenHarness(who) {
   const core = Object.fromEntries(['fetchAllConfirmedShifts', 'fetchDeferredPayrollOffersService', 'fetchHistoryShifts',
     'fetchMyConfirmedShifts', 'fetchMyHistoryShifts', 'fetchRatingsSummaryService', 'fetchMyRatingForTargetService', 'getRepeatWorkPrompt', 'submitRepeatWorkResponse',
     'createRatingService', 'viewAssignedShiftProfileService', 'activateShiftOfferPayrollService'].map(name => [name, count(name)]));
-  if (who.confirmedResponses) core.fetchMyConfirmedShifts = async () => {
-    const index = calls.fetchMyConfirmedShifts || 0;
-    calls.fetchMyConfirmedShifts = index + 1;
-    const response = who.confirmedResponses[index];
-    if (response instanceof Error) throw response;
-    return response ?? [];
-  };
-  const router = { push() {}, setParams() {} };
+  for (const [name, responses] of [
+    ['fetchMyConfirmedShifts', who.confirmedResponses],
+    ['fetchMyHistoryShifts', who.historyResponses],
+  ]) {
+    if (!responses) continue;
+    core[name] = async () => {
+      const index = calls[name] || 0;
+      calls[name] = index + 1;
+      const response = responses[index];
+      if (response instanceof Error) throw response;
+      return response ?? [];
+    };
+  }
+  const destinations = [];
+  const router = { push(path) { destinations.push(path); }, setParams() {} };
   const expo = { useRouter: () => router, usePathname: () => who.pathname,
     useFocusEffect: action => react.useEffect(action, [action]),
     useLocalSearchParams: () => ({ section: who.section }) };
@@ -577,7 +584,7 @@ function shiftsScreenHarness(who) {
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
     'lucide-react-native': roleIcons, './shiftsScreenLogic': logic, './shiftSurface': policy,
     './WorkerBookedShifts': { BookedShiftsState: 'BookedShiftsState', PharmacyDetailsDialog: 'PharmacyDetailsDialog',
-      WorkerBookedShiftCard: 'WorkerBookedShiftCard' },
+      WorkerBookedShiftCard: props => jsx('WorkerBookedShiftCard', { ...props, children: props.actions }) },
     './ShiftSectionTabs': { ShiftSectionTabs: 'ShiftSectionTabs', useShiftSection: sections =>
       [policy.pickShiftSection(sections, who.section), () => {}] },
   };
@@ -602,9 +609,13 @@ function shiftsScreenHarness(who) {
   Object.assign(common, { './ActiveShiftsPage': board('active'), './PublicShiftsView': board('public'),
     './CommunityShiftsView': board('community') });
   const screen = load('roles/shared/shifts/ShiftsScreen.tsx', common);
-  const rendered = who.pathname === '/pharmacist/shifts'
-    ? load('app/pharmacist/shifts/index.tsx', {
-        '@/roles/pharmacist/shifts/index': load('roles/pharmacist/shifts/index.tsx', {
+  const workerRoute = who.pathname.match(/^\/(pharmacist|otherstaff)\/shifts$/);
+  const persona = workerRoute?.[1];
+  const workerScreen = persona === 'pharmacist' ? 'pharmacist/shifts/index.tsx' : 'otherstaff/shifts.tsx';
+  const workerImport = persona === 'pharmacist' ? '@/roles/pharmacist/shifts/index' : '@/roles/otherstaff/shifts';
+  const rendered = persona
+    ? load(`app/${persona}/shifts/index.tsx`, {
+        [workerImport]: load(`roles/${workerScreen}`, {
           '@/roles/shared/shifts/ShiftsScreen': screen,
         }),
       })
@@ -624,7 +635,7 @@ function shiftsScreenHarness(who) {
     }
     return tree;
   }
-  return { calls, mounted, open, renderWorkerHistoryCard(shift) {
+  return { calls, mounted, destinations, open, renderWorkerHistoryCard(shift) {
     const card = common['./WorkerBookedShifts'].WorkerBookedShiftCard;
     return expand(jsx(card, { shift, mode: 'history', actions: jsx('Button', { children: 'Rate your shift' }) }));
   } };
@@ -747,6 +758,101 @@ test('worker confirmed shifts hide raw read errors, allow retry and retain the l
   assert.doesNotMatch(textOf(tree), /Showing the last loaded details/);
   assert.equal(find(tree, x => x.type === 'BookedShiftsState').length, 1);
   assert.deepEqual(h.calls, { fetchMyConfirmedShifts: 5 });
+});
+
+for (const [persona, role] of [['pharmacist', 'PHARMACIST'], ['otherstaff', 'OTHER_STAFF']]) {
+  const pathname = `/${persona}/shifts`;
+  const booked = { id: 109, pharmacy: 7, pharmacyDetail: { id: 7, name: 'Synthetic North Pharmacy' } };
+  const denied = Object.assign(new Error('Unexpected private payload'), { status: 403 });
+  const expired = Object.assign(new Error('Unexpected auth payload'), { response: { status: 401 } });
+  const failed = Object.assign(new Error('Unexpected transport payload'), { status: 503 });
+
+  test(`${pathname} Confirmed removes cached records and pharmacy details on confirmed access loss`, async () => {
+    const h = shiftsScreenHarness({ role, pathname, section: 'confirmed', confirmedResponses: [[booked], denied, []] });
+    let tree = await h.open();
+    buttons(tree, 'Pharmacy details')[0].props.onPress();
+    tree = await h.open();
+    assert.equal(find(tree, x => x.type === 'PharmacyDetailsDialog')[0].props.pharmacy.id, 7);
+    find(tree, x => x.type === 'ScrollView')[0].props.refreshControl.props.onRefresh();
+    tree = await h.open();
+    const state = find(tree, x => x.type === 'ContentState')[0];
+    assert.equal(state?.props.kind, 'forbidden');
+    assert.equal(state.props.actionLabel, 'Check access again');
+    assert.equal(find(tree, x => x.type === 'WorkerBookedShiftCard' || x.type === 'PharmacyDetailsDialog' || x.type === 'BookedShiftsState').length, 0);
+    state.props.onAction();
+    tree = await h.open();
+    assert.equal(find(tree, x => x.type === 'BookedShiftsState').length, 1);
+    assert.equal(find(tree, x => x.type === 'PharmacyDetailsDialog')[0].props.pharmacy, null);
+    assert.deepEqual(h.calls, { fetchMyConfirmedShifts: 3 });
+  });
+
+  test(`${pathname} History distinguishes temporary or malformed refresh, denied access and successful empty`, async () => {
+    const h = shiftsScreenHarness({ role, pathname, section: 'history',
+      historyResponses: [[booked], failed, { malformed: [] }, expired, []] });
+    let tree = await h.open();
+    buttons(tree, 'Create invoice')[0].props.onPress();
+    assert.deepEqual(h.destinations, [`/${persona}/invoice/new?shiftId=109&pharmacyId=7`]);
+    buttons(tree, 'Details')[0].props.onPress();
+    tree = await h.open();
+    assert.equal(find(tree, x => x.type === 'PharmacyDetailsDialog')[0].props.pharmacy.id, 7);
+    find(tree, x => x.type === 'ScrollView')[0].props.refreshControl.props.onRefresh();
+    tree = await h.open();
+    assert.match(textOf(tree), /Could not refresh shift history.*Showing the last loaded details/);
+    assert.ok(buttons(tree, 'Create invoice').length);
+    assert.doesNotMatch(JSON.stringify(tree), /Unexpected transport payload/);
+    buttons(tree, 'Refresh')[0].props.onPress();
+    tree = await h.open();
+    assert.match(textOf(tree), /Showing the last loaded details/);
+    assert.equal(find(tree, x => x.type === 'BookedShiftsState').length, 0);
+    buttons(tree, 'Refresh')[0].props.onPress();
+    tree = await h.open();
+    const state = find(tree, x => x.type === 'ContentState')[0];
+    assert.equal(state?.props.kind, 'forbidden');
+    assert.equal(state.props.actionLabel, 'Check access again');
+    assert.equal(find(tree, x => x.type === 'WorkerBookedShiftCard').length, 0);
+    assert.equal(find(tree, x => x.type === 'PharmacyDetailsDialog')[0].props.pharmacy, null);
+    assert.equal(buttons(tree, 'Create invoice').length, 0);
+    assert.doesNotMatch(JSON.stringify(tree), /Unexpected auth payload/);
+    state.props.onAction();
+    tree = await h.open();
+    assert.equal(find(tree, x => x.type === 'BookedShiftsState').length, 1);
+    assert.equal(h.calls.fetchMyHistoryShifts, 5);
+    assert.equal(h.calls.fetchRatingsSummaryService, 1);
+  });
+}
+
+for (const section of ['confirmed', 'history']) {
+  test(`worker ${section}: a slow earlier refresh cannot restore details after a newer denial`, async () => {
+    let finishEarlier;
+    const earlier = new Promise(resolve => { finishEarlier = resolve; });
+    const row = { id: 109, pharmacy: 7, pharmacyDetail: { id: 7, name: 'Last visible site' } };
+    const denial = Object.assign(new Error('Expected denial'), { status: 404 });
+    const h = shiftsScreenHarness({ role: 'OTHER_STAFF', pathname: '/otherstaff/shifts', section,
+      [`${section}Responses`]: [[row], earlier, denial] });
+    let tree = await h.open();
+    const refresh = find(tree, x => x.type === 'ScrollView')[0].props.refreshControl.props.onRefresh;
+    refresh();
+    refresh();
+    tree = await h.open();
+    assert.equal(find(tree, x => x.type === 'ContentState')[0]?.props.kind, 'forbidden');
+    finishEarlier([row]);
+    tree = await h.open();
+    assert.equal(find(tree, x => x.type === 'ContentState')[0]?.props.kind, 'forbidden');
+    assert.equal(find(tree, x => x.type === 'WorkerBookedShiftCard').length, 0);
+  });
+}
+
+test('worker History treats a malformed first result as unavailable, not as verified empty', async () => {
+  const h = shiftsScreenHarness({ role: 'OTHER_STAFF', pathname: '/otherstaff/shifts', section: 'history',
+    historyResponses: [{ malformed: [] }, []] });
+  let tree = await h.open();
+  const state = find(tree, x => x.type === 'ContentState')[0];
+  assert.equal(state?.props.kind, 'error');
+  assert.equal(state.props.title, 'Could not load shift history');
+  assert.equal(find(tree, x => x.type === 'BookedShiftsState').length, 0);
+  state.props.onAction();
+  tree = await h.open();
+  assert.equal(find(tree, x => x.type === 'BookedShiftsState').length, 1);
 });
 
 test('manager exposes booked-change controls only on confirmed board with the real assignment identity', () => {

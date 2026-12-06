@@ -24,6 +24,7 @@ import {
   createInitialRatingState,
   isRatingSaveDisabled,
   shouldApplyRatingResponse,
+  workerBookingReadFailure,
 } from './shiftsScreenLogic';
 import { useShiftSurface } from './useShiftSurface';
 import { BookedShiftsState, PharmacyDetailsDialog, WorkerBookedShiftCard } from './WorkerBookedShifts';
@@ -49,7 +50,7 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ReturnType<typeof workerBookingReadFailure> | null>(null);
   const [message, setMessage] = useState('');
   const [ratings, setRatings] = useState<Record<number, ShiftRatingSummary>>({});
   const [pharmacy, setPharmacy] = useState<Shift['pharmacyDetail'] | null>(null);
@@ -72,41 +73,51 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
       })
       .catch(() => undefined), []);
 
-  const loadShifts = useCallback(async (isRefresh = false) => {
-    const gen = ++loadGenRef.current;
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
-    setError(null);
-    try {
-      const data = await fetchMyHistoryShifts();
-      if (gen !== loadGenRef.current) return;
-      const list = Array.isArray(data) ? data : [];
-      setShifts((prev) => (prev.length === 0 && list.length === 0 ? prev : list));
-      new Set(list.map((shift) => shift.pharmacyDetail?.id).filter((id): id is number => typeof id === 'number'))
-        .forEach((id) => void loadRating(id, gen));
-    } catch (err: any) {
-      if (gen !== loadGenRef.current) return;
-      const msg = err?.response?.data?.detail || err?.message || 'We could not load your past shifts. Try again in a moment.';
-      setError(msg);
-      setMessage(msg);
-    } finally {
-      if (gen === loadGenRef.current) {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    }
-  }, [loadRating]);
-
-  useEffect(() => {
-    void loadShifts();
-  }, [loadShifts]);
-
   const closeRating = useCallback(() => {
     ratingGenRef.current++;
     saveGenRef.current++;
     rateTargetRef.current = null;
     setRatingState(createInitialRatingState<{ id: number; name: string }>(null));
   }, []);
+
+  const loadShifts = useCallback(async (isRefresh = false) => {
+    const gen = ++loadGenRef.current;
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    try {
+      const data = await fetchMyHistoryShifts();
+      if (gen !== loadGenRef.current) return;
+      if (!Array.isArray(data)) {
+        setError('connection');
+        return;
+      }
+      const list = data;
+      setError(null);
+      setShifts((prev) => (prev.length === 0 && list.length === 0 ? prev : list));
+      new Set(list.map((shift) => shift.pharmacyDetail?.id).filter((id): id is number => typeof id === 'number'))
+        .forEach((id) => void loadRating(id, gen));
+    } catch (err) {
+      if (gen !== loadGenRef.current) return;
+      const failure = workerBookingReadFailure(err);
+      if (failure === 'access') {
+        setShifts([]);
+        setRatings({});
+        setPharmacy(null);
+        setMessage('');
+        closeRating();
+      }
+      setError(failure);
+    } finally {
+      if (gen === loadGenRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    }
+  }, [closeRating, loadRating]);
+
+  useEffect(() => {
+    void loadShifts();
+  }, [loadShifts]);
 
   useEffect(() => {
     return () => {
@@ -182,7 +193,7 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
   const allowAccountOutcomes = surface.ready && (surface.persona === 'pharmacist' || surface.persona === 'otherstaff')
     && !(surface.workspace === 'internal' && selectedPharmacyId != null);
 
-  const shiftHistory = loading && shifts.length === 0 ? (
+  const shiftHistory = loading && displayedShifts.length === 0 ? (
         <ContentState kind="loading" />
       ) : displayedShifts.length === 0 ? (
         <BookedShiftsState mode="history" loading={false} />
@@ -191,6 +202,17 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
           contentContainerStyle={styles.list}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void loadShifts(true)} />}
         >
+          {error === 'connection' ? (
+            <View style={styles.refreshNotice}>
+              <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.refreshNoticeText}>
+                Could not refresh shift history. Showing the last loaded details.
+              </Text>
+              <Button mode="outlined" disabled={refreshing} loading={refreshing}
+                onPress={() => void loadShifts(true)} contentStyle={styles.actionBtn}>
+                Refresh
+              </Button>
+            </View>
+          ) : null}
           {displayedShifts.map((shift) => {
             const p = shift.pharmacyDetail;
             const invoicePath = buildWorkerInvoicePath(invoiceRoute, shift.id, p?.id);
@@ -241,9 +263,13 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
   return (
     <View style={{ flex: 1 }}>
       <BookingHistorySections side="worker" scopeKey={surface.scopeKey} enabled={allowAccountOutcomes}>
-        {!loading && error && shifts.length === 0 ? (
-          <ContentState kind="error" title="Could not load shift history" description={error}
-            onAction={() => void loadShifts()} />
+        {!loading && error === 'access' ? (
+          <ContentState kind="forbidden" title="Shift history is not available"
+            description="Check you're in the right account or workspace, then check access again."
+            actionLabel="Check access again" onAction={() => void loadShifts()} />
+        ) : !loading && error && displayedShifts.length === 0 ? (
+          <ContentState kind="error" title="Could not load shift history"
+            description="Try again to check the shifts you have worked." onAction={() => void loadShifts()} />
         ) : shiftHistory}
       </BookingHistorySections>
 
@@ -331,6 +357,8 @@ export default function WorkerHistoryShiftsView({ invoiceRoute }: { invoiceRoute
 
 const styles = StyleSheet.create({
   list: { padding: space.md, gap: space.md, paddingBottom: 40 },
+  refreshNotice: { gap: space.sm, padding: space.md, borderRadius: radius.card, backgroundColor: colors.status.amber.bg },
+  refreshNoticeText: { color: colors.status.amber.fg },
   muted: { fontSize: 13.5, lineHeight: 20, color: colors.textSecondary },
   stars: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   star: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },

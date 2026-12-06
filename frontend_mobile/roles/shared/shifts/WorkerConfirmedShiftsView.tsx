@@ -8,6 +8,7 @@ import { ContentState } from '@/components/ui';
 import { colors, radius, space } from '@/constants/tokens';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { filterWorkerShiftsByWorkspace } from './HistoryShiftsView';
+import { workerBookingReadFailure } from './shiftsScreenLogic';
 import { useShiftSurface } from './useShiftSurface';
 import { BookedShiftsState, PharmacyDetailsDialog, WorkerBookedShiftCard } from './WorkerBookedShifts';
 
@@ -17,7 +18,7 @@ export default function WorkerConfirmedShiftsView() {
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<ReturnType<typeof workerBookingReadFailure> | null>(null);
   const [pharmacy, setPharmacy] = useState<Shift['pharmacyDetail'] | null>(null);
   const loadGenRef = useRef(0);
 
@@ -29,14 +30,19 @@ export default function WorkerConfirmedShiftsView() {
       const data = await fetchMyConfirmedShifts();
       if (gen !== loadGenRef.current) return;
       if (!Array.isArray(data)) {
-        setError(true);
+        setError('connection');
         return;
       }
       setShifts((prev) => (prev.length === 0 && data.length === 0 ? prev : data));
-      setError(false);
-    } catch {
+      setError(null);
+    } catch (err) {
       if (gen !== loadGenRef.current) return;
-      setError(true);
+      const failure = workerBookingReadFailure(err);
+      if (failure === 'access') {
+        setShifts([]);
+        setPharmacy(null);
+      }
+      setError(failure);
     } finally {
       if (gen === loadGenRef.current) {
         setLoading(false);
@@ -56,6 +62,18 @@ export default function WorkerConfirmedShiftsView() {
   }, [loadShifts]);
 
   const displayedShifts = filterWorkerShiftsByWorkspace(shifts, surface.workspace, selectedPharmacyId);
+
+  if (!loading && error === 'access') {
+    return (
+      <ContentState
+        kind="forbidden"
+        title="Confirmed shifts are not available"
+        description="Check you're in the right account or workspace, then check access again."
+        actionLabel="Check access again"
+        onAction={() => void loadShifts()}
+      />
+    );
+  }
 
   if (!loading && error && displayedShifts.length === 0) {
     return (
