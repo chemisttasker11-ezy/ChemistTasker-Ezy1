@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/pharmacist/roster,Synthetic pharmacist,Exact shell entry; waits for workspace and retries same selected pharmacy and week; null site no read; zero writes,Mounted,yes
+expo,/otherstaff/roster,Synthetic other staff,Exact shell entry; waits for workspace and retries same selected pharmacy and week; null site no read; zero writes,Mounted,yes

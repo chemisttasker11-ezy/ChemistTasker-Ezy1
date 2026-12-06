@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**101 of 546 routes have scoped checks.** The latest checkpoint reconciles Phase 4 with GitHub main aa8c9cf in an isolated candidate without changing the frontend. Focused reconciliation tests passed. Five Wave A workstreams are now active in separate local branches. The evidence scope and receipt links for 23 historical checks were recovered without counting new routes.
+**103 of 546 routes have scoped checks.** The latest checkpoint reconciles Phase 4 with GitHub main aa8c9cf in an isolated candidate without changing the frontend. Focused reconciliation tests passed. Five Wave A workstreams are active. The first scoped check of the pharmacist and other-staff roster tabs confirms same-pharmacy, same-week recovery with no writes. The evidence scope and receipt links for 23 historical checks were recovered without counting new routes.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 42 / 304 |
+| Expo | 44 / 304 |
 | Vite | 45 / 193 |
 | Next | 13 / 48 |
 | Kiosk | 1 / 1 |
@@ -21,3 +21,4 @@ Recovery and evidence, in replay order:
 2. [Integrated source recovery checkpoint](phase4-checkpoints/771886db3a247aea825503e665f583fcd6486989/README.md) and [route evidence delta](phase4-checkpoints/771886db3a247aea825503e665f583fcd6486989/route-evidence-delta.csv): 32 additional keys, from 40 rows.
 3. [Employment history checkpoint](phase4-checkpoints/b2978093c56261547e494717f2c2f4700f23149c/README.md) and [state delta](phase4-checkpoints/b2978093c56261547e494717f2c2f4700f23149c/route-evidence-delta.csv): no new route key.
 4. [Isolated main reconciliation](phase4-checkpoints/ed483d8a060062a3773bfcbf0405c7b306105137/README.md): no new route key; verifies the existing patches also restore the exact new product tree over main aa8c9cf.
+5. [Exact worker roster entries](phase4-checkpoints/eb1b87a363e16001b387bda667ff3230021df1ff/README.md) and [route evidence](phase4-checkpoints/eb1b87a363e16001b387bda667ff3230021df1ff/route-evidence-delta.csv): two new mounted Expo route keys; no installed claim.

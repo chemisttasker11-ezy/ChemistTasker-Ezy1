@@ -1,0 +1,109 @@
+diff --git a/frontend_mobile/scripts/my-roster-global-scope.test.cjs b/frontend_mobile/scripts/my-roster-global-scope.test.cjs
+index 2208218b9468f31c73676802604bd1f15f84478b..147978e55938b95e30bb33bd50531f18365b9372 100644
+--- a/frontend_mobile/scripts/my-roster-global-scope.test.cjs
++++ b/frontend_mobile/scripts/my-roster-global-scope.test.cjs
+@@ -108,6 +108,7 @@ function createRosterHarness({
+ 
+   const rosterAssignmentCalls = [];
+   const coverCalls = [];
++  const writeCalls = [];
+   const pharmaciesCalls = [];
+   let pendingPharmaciesDeferred = null;
+   let pendingSaveDeferred = null;
+@@ -136,18 +137,20 @@ function createRosterHarness({
+     fetchCommunityShifts: async () => [],
+     fetchWorkerShiftRequestsService: async () => [],
+     createLeaveRequestService: async (body) => {
++      writeCalls.push('leave:create');
+       if (pendingSaveDeferred) return pendingSaveDeferred.promise;
+       return { id: 201, ...body };
+     },
+     updateLeaveRequestService: async (id, body) => {
++      writeCalls.push('leave:update');
+       if (pendingSaveDeferred) return pendingSaveDeferred.promise;
+       return { id, ...body };
+     },
+-    deleteLeaveRequestService: async () => {},
+-    createWorkerShiftRequestService: async (body) => { coverCalls.push(body); return { requestTiming: createdTiming }; },
+-    updateWorkerShiftRequestService: async () => {},
+-    deleteWorkerShiftRequestService: async () => {},
+-    claimShiftService: async () => {},
++    deleteLeaveRequestService: async () => { writeCalls.push('leave:delete'); },
++    createWorkerShiftRequestService: async (body) => { writeCalls.push('cover:create'); coverCalls.push(body); return { requestTiming: createdTiming }; },
++    updateWorkerShiftRequestService: async () => { writeCalls.push('cover:update'); },
++    deleteWorkerShiftRequestService: async () => { writeCalls.push('cover:delete'); },
++    claimShiftService: async () => { writeCalls.push('shift:claim'); },
+     WORKFORCE_LEAVE_TYPE_OPTIONS: [{ value: 'ANNUAL', label: 'Annual' }],
+     workerRequestTimingState: timingExports.workerRequestTimingState,
+   };
+@@ -267,6 +270,7 @@ function createRosterHarness({
+     rosterAssignmentCalls,
+     pharmaciesCalls,
+     coverCalls,
++    writeCalls,
+     setPendingPharmaciesDeferred: (d) => { pendingPharmaciesDeferred = d; },
+     setPendingSaveDeferred: (d) => { pendingSaveDeferred = d; },
+     setFailRosterRead: (flag) => { failRosterRead = flag; },
+@@ -642,11 +646,11 @@ test('my-roster: a same-day server response displays its warning even after an e
+ });
+ 
+ 
+-async function settleRoster(env, props = {}) {
++async function settleRoster(env, props = {}, entry = env.MyRosterScreen) {
+   let tree;
+   for (let phase = 0; phase < 3; phase += 1) {
+     env.harness.reset();
+-    tree = env.MyRosterScreen(props);
++    tree = entry(props);
+     env.harness.flush();
+     for (let i = 0; i < 15; i++) await Promise.resolve();
+   }
+@@ -701,3 +705,48 @@ test('my-roster: same-week recovery keeps independent pharmacy tools and never s
+   assert.ok(findTreeNodes(loaded, (n) => n.type === 'MetricGrid').length);
+   assert.equal(env.coverCalls.length, 0);
+ });
++
++for (const [persona, role] of [['pharmacist', 'PHARMACIST'], ['otherstaff', 'OTHER_STAFF']]) {
++  test(`exact /${persona}/roster shell entry waits for its own pharmacy and retries the same week without writes`, async () => {
++    const env = createRosterHarness({
++      initialUser: { id: 42, role },
++      initialSelectedPharmacyId: 10,
++      initialWorkspaceLoading: true,
++    });
++    const { load } = require('./m4-notification-harness.cjs');
++    const Entry = load(`app/${persona}/roster.tsx`, {
++      '../my-roster': { ShellRosterScreen: env.ShellRosterScreen },
++    }).default;
++    const waiting = await settleRoster(env, {}, Entry);
++    assert.ok(findContentState(waiting, 'loading'));
++    assert.equal(env.rosterAssignmentCalls.length, 0, 'hydration must not read the previous selection');
++
++    env.setSelectedPharmacyId(20);
++    env.setWorkspaceLoading(false);
++    env.setFailRosterRead(true);
++    const failed = await settleRoster(env, {}, Entry);
++    const recovery = findContentState(failed, 'error');
++    assert.equal(recovery.props.actionLabel, 'Reload this week');
++    assert.equal(findTreeNodes(failed, node => node.type === 'MetricGrid').length, 0);
++    assert.deepEqual(env.rosterAssignmentCalls.map(call => call.pharmacyId), [20]);
++
++    env.setFailRosterRead(false);
++    await recovery.props.onAction();
++    const loaded = await settleRoster(env, {}, Entry);
++    assert.equal(env.rosterAssignmentCalls.length, 2);
++    assert.deepEqual(env.rosterAssignmentCalls[0], env.rosterAssignmentCalls[1]);
++    assert.ok(findTreeNodes(loaded, node => node.type === 'MetricGrid').length);
++    assert.deepEqual(env.writeCalls, []);
++    env.harness.unmount();
++
++    const unselected = createRosterHarness({ initialUser: { id: 42, role }, initialSelectedPharmacyId: null });
++    const NoSite = load(`app/${persona}/roster.tsx`, {
++      '../my-roster': { ShellRosterScreen: unselected.ShellRosterScreen },
++    }).default;
++    const empty = await settleRoster(unselected, {}, NoSite);
++    assert.ok(findTreeNodes(empty, node => node.type === 'InfoNote' && node.props.title === 'Choose a pharmacy').length);
++    assert.equal(unselected.rosterAssignmentCalls.length, 0);
++    assert.deepEqual(unselected.writeCalls, []);
++    unselected.harness.unmount();
++  });
++}
