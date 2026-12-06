@@ -159,6 +159,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Apply the four reviewed Shift Centre empty-state references
         run: node scripts/apply-reviewed-shift-empty-appearance.mjs
+      - name: Apply the independently reviewed Phase 4 Windows references
+        run: node scripts/apply-reviewed-phase4-windows-appearance.mjs
       - name: Compare the existing mobile and desktop appearance
         id: appearance_compare
         working-directory: frontend_web/e2e
