@@ -110,3 +110,34 @@ test('server-backed browser clock distinguishes confirmed from provisional cover
   expect(browserWrites).toEqual(['POST', 'POST', 'POST']);
   expect(blocked).toEqual([]);
 });
+
+for (const [width, height, zoom] of [[1280, 800, '100%'], [640, 640, '150%']]) {
+  test(`an unattended kiosk receipt clears its staff name and returns focus at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    const { worker, blocked, browserWrites } = await syntheticKioskReceipt(page, new URL(testInfo.project.use.baseURL).origin, [
+      { action: 'CLOCKED_IN', queued: true },
+    ]);
+    await page.clock.install({ time: new Date('2026-12-04T06:00:00Z') });
+    await page.goto(entry);
+    await page.addStyleTag({ content: `html { font-size: ${zoom} }` });
+    await submitSyntheticKioskPin(page, 'Confirm Clock In');
+    const receipt = page.getByRole('region', { name: 'Clock-in saved on this kiosk' });
+    await expect(receipt).toBeFocused();
+    await expect(receipt).toContainText(worker);
+    await page.clock.fastForward(6100);
+    await expect(receipt).toHaveCount(0);
+    await expect(page.getByText(worker, { exact: true })).toHaveCount(0);
+    const staff = page.getByRole('textbox', { name: 'Staff email or ID' });
+    await expect(staff).toBeFocused();
+    await expect(staff).toHaveValue('');
+    await expect(page.getByRole('button', { name: 'Confirm Clock In', exact: true })).toBeDisabled();
+    await page.screenshot({ path: testInfo.outputPath(`kiosk-ready-after-privacy-timeout-${width}.png`), animations: 'disabled' });
+    expect(await page.evaluate(() => window.syntheticReceiptAudit)).toEqual([
+      { command: 'prepare', action: 'CLOCK_IN' },
+      { command: 'capture', action: 'CLOCK_IN', breakKind: null },
+      { command: 'confirm receipt' },
+    ]);
+    expect(browserWrites).toEqual([]);
+    expect(blocked).toEqual([]);
+  });
+}
