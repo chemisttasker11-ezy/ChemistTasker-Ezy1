@@ -237,3 +237,6 @@ Extend the existing five-lane Phase 4 checklist with coordinated edge recovery, 
 
 ## Expo root fallback
 Keep the real retry, add a direct support option with no prefilled private data, and retain a selectable address if no email app opens. Cross-route fallback: no new route credit.
+
+## Vite not-found recovery
+Use the authorised workspace as a direct exit when signed in; otherwise offer signed-out destinations. Independently verify legibility, focus and role/scope boundaries. No extra route credit.

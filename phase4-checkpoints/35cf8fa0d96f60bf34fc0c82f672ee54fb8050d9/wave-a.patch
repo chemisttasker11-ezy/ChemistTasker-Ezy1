@@ -1,0 +1,283 @@
+diff --git a/frontend_web/e2e/frontend-not-found-recovery.spec.mjs b/frontend_web/e2e/frontend-not-found-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ddd7448652bb2456eaeb67deeb6664c07fcb14a4
+--- /dev/null
++++ b/frontend_web/e2e/frontend-not-found-recovery.spec.mjs
+@@ -0,0 +1,137 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const missingPath = '/dashboard/phase4-missing-route?pharmacy_id=777&next=/dashboard/admin/777/overview';
++const heading = 'This page isn’t here.';
++const dashboardLabel = 'Back to my dashboard';
++
++async function prepare(page, user, extra) {
++  await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1'
++    ? route.fallback() : route.abort());
++  await installApiFixture(page, user, async (route, request) => {
++    const handled = await extra?.(route, request);
++    if (handled !== undefined) return handled;
++    if (!user && /\/users\/(me|token\/refresh)\/$/.test(request.path)) {
++      return json(route, { detail: 'Authentication required' }, 401);
++    }
++  });
++}
++
++test('signed-out missing route has a branded heading and usable public recovery at compact large text', async ({ page }) => {
++  await page.setViewportSize({ width: 320, height: 900 });
++  await prepare(page, null);
++  await page.goto(missingPath);
++  const state = page.getByRole('main', { name: heading });
++  await expect(state.getByRole('heading', { name: heading, level: 1 })).toBeFocused();
++  await expect(page).toHaveTitle('Page not found | ChemistTasker');
++  await expect(state.getByRole('link', { name: dashboardLabel })).toHaveCount(0);
++  await expect(state.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/');
++  await page.evaluate(() => { document.documentElement.style.fontSize = '32px'; });
++  const home = state.getByRole('link', { name: 'Back to home' });
++  const shifts = state.getByRole('link', { name: 'Find shifts' });
++  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
++  const contained = await state.evaluate(main => {
++    const container = main.getBoundingClientRect();
++    return [...main.querySelectorAll('h1,p,.MuiChip-label,a')].every(element => {
++      const range = document.createRange();
++      range.selectNodeContents(element);
++      return [...range.getClientRects()].every(rect => rect.left >= container.left - 1 && rect.right <= container.right + 1);
++    });
++  });
++  expect(contained).toBe(true);
++  await expect(shifts).toHaveAttribute('href', '/shifts/public-board');
++  expect((await home.boundingBox()).height).toBeGreaterThanOrEqual(44);
++  await page.keyboard.press('Tab');
++  await expect(home).toBeFocused();
++  await expect(home).toHaveCSS('outline-style', 'solid');
++  await expect(home).toHaveCSS('outline-width', '2px');
++  await page.keyboard.press('Tab');
++  await expect(shifts).toBeFocused();
++  await page.keyboard.press('Enter');
++  await expect(page).toHaveURL(/\/shifts\/public-board$/);
++  await expect(page.getByRole('heading', { name: heading })).toHaveCount(0);
++});
++
++for (const [name, user, destination] of [
++  ['owner', roleUsers.owner, '/dashboard/owner/overview'],
++  ['organisation administrator', roleUsers.organization, '/dashboard/organization/overview'],
++  ['pharmacist', roleUsers.pharmacist, '/dashboard/pharmacist/overview'],
++  ['other staff', roleUsers.otherstaff, '/dashboard/otherstaff/overview'],
++  ['Explorer', roleUsers.explorer, '/dashboard/explorer/overview'],
++]) {
++  test(`missing route returns the signed-in ${name} to their own workspace`, async ({ page }) => {
++    await prepare(page, user);
++    await page.goto(missingPath);
++    const action = page.getByRole('main', { name: heading }).getByRole('link', { name: dashboardLabel });
++    await expect(action).toHaveAttribute('href', destination);
++    await action.click();
++    await expect(page).toHaveURL(new RegExp(`${destination}$`));
++    await expect(page.getByRole('heading', { name: heading })).toHaveCount(0);
++  });
++}
++
++test('missing route uses current delegated assignment, not a stale pharmacy in the URL', async ({ page }) => {
++  await prepare(page, roleUsers.admin);
++  // Let the actual delegated dashboard prove the identity and select its scope.
++  await page.goto('/dashboard/admin/101/overview');
++  await expect.poll(() => page.evaluate(() => localStorage.getItem('ct-active-persona:2'))).toBe('ADMIN:201');
++  await page.goto(missingPath);
++  const action = page.getByRole('link', { name: dashboardLabel });
++  await expect(action).toHaveAttribute('href', '/dashboard/admin/101/overview');
++  await action.click();
++  await expect(page).toHaveURL(/\/dashboard\/admin\/101\/overview/);
++  await expect(page.getByRole('heading', { name: heading })).toHaveCount(0);
++});
++
++test('first-load account check does not guess a private return while still pending', async ({ page }) => {
++  let release;
++  const held = new Promise(resolve => { release = resolve; });
++  await prepare(page, roleUsers.owner, async (route, { path }) => {
++    if (path.endsWith('/users/me/')) {
++      await held;
++      return json(route, roleUsers.owner);
++    }
++  });
++  try {
++    await page.goto(missingPath, { waitUntil: 'domcontentloaded' });
++    await expect(page.getByText('Checking your session…').first()).toBeVisible();
++    await expect(page.getByRole('link', { name: dashboardLabel })).toHaveCount(0);
++    release();
++    await expect(page.getByRole('link', { name: dashboardLabel })).toHaveAttribute('href', '/dashboard/owner/overview');
++  } finally { release(); }
++});
++
++test('verified destination is not offered before required mobile verification', async ({ page }) => {
++  await prepare(page, { ...roleUsers.explorer, is_mobile_verified: false });
++  await page.goto(missingPath);
++  await expect(page.getByRole('link', { name: dashboardLabel })).toHaveCount(0);
++  await expect(page.getByRole('link', { name: 'Verify my mobile number' })).toHaveAttribute('href', '/mobile-verify');
++});
++
++test('manager without an active assignment can open the existing invitations page', async ({ page }) => {
++  await prepare(page, { ...roleUsers.admin, role: 'PHARMACY_MANAGER', admin_assignments: [] });
++  await page.goto(missingPath);
++  await expect(page.getByRole('link', { name: 'View my invitations' })).toHaveAttribute('href', '/dashboard/admin-invitations');
++  await expect(page.getByRole('link', { name: dashboardLabel })).toHaveCount(0);
++});
++
++test('an old stored admin persona cannot build a destination after the assignment is gone', async ({ page }) => {
++  const user = { ...roleUsers.admin, admin_assignments: [] };
++  await prepare(page, user);
++  await page.goto('/dashboard/pharmacist/overview');
++  await expect.poll(() => page.evaluate(() => localStorage.getItem('ct-active-persona:2'))).toBe('ROLE:PHARMACIST');
++  await page.evaluate(() => localStorage.setItem('ct-active-persona:2', 'ADMIN:201'));
++  await page.goto(missingPath);
++  await expect(page.getByRole('link', { name: dashboardLabel })).toHaveAttribute('href', '/dashboard/pharmacist/overview');
++  await expect(page.locator('a[href*="/dashboard/admin/"]')).toHaveCount(0);
++});
++
++test('embedded public organisation recovery remains public even for a signed-in owner', async ({ page }) => {
++  await prepare(page, roleUsers.owner, async (route, { path }) => {
++    if (path.endsWith('/organizations/public/missing-test-organisation/')) return json(route, { detail: 'Missing' }, 404);
++  });
++  await page.goto('/organization/missing-test-organisation');
++  await expect(page.getByRole('heading', { name: heading, level: 2 })).toBeVisible();
++  await expect(page.getByRole('link', { name: dashboardLabel })).toHaveCount(0);
++  await expect(page.getByRole('link', { name: 'Find shifts' })).toHaveAttribute('href', '/shifts/public-board');
++});
+diff --git a/frontend_web/src/pages/NotFoundPage.tsx b/frontend_web/src/pages/NotFoundPage.tsx
+index 1e978eb92575b6f628bd42a565346827422724cb..2d4a568440805be0f2bf301db35d777f0c5a309c 100644
+--- a/frontend_web/src/pages/NotFoundPage.tsx
++++ b/frontend_web/src/pages/NotFoundPage.tsx
+@@ -1,40 +1,87 @@
++import { useEffect, useRef } from 'react';
++import { Button, Chip, Stack, Typography } from '@mui/material';
++import { ArrowRight, Home, Search } from 'lucide-react';
++import { Link as RouterLink, useLocation } from 'react-router-dom';
++import { hasOrganizationAccess } from '@chemisttasker/shared-core';
++import { useAuth } from '../contexts/AuthContext';
++import AuthLayout from '../layouts/AuthLayout';
++import { resolveDashboardPath } from '../utils/dashboardPath';
+ 
+-import { Button, Typography, Box } from '@mui/material';
+-import { Link as RouterLink } from 'react-router-dom';
+-import AuthLayout from '../layouts/AuthLayout'; // Make sure this path is correct
++const buttonSx = {
++  minHeight: 44,
++  width: { xs: '100%', sm: 'auto' },
++  textTransform: 'none',
++  fontWeight: 700,
++  '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.dark', outlineOffset: 3 },
++};
+ 
+-export default function NotFoundPage() {
+-  return (
+-    <AuthLayout title="Oops!">
+-      <Box sx={{ textAlign: 'center' }}>
+-        <Typography 
+-          variant="h1" 
+-          component="div" 
+-          sx={{ 
+-            fontFamily: 'var(--ct-font-display)',
+-            fontWeight: 500,
+-            fontSize: { xs: '6rem', md: '8rem' },
+-            color: 'primary.main',
+-            lineHeight: 1,
+-          }}
+-        >
+-          404
+-        </Typography>
+-        <Typography variant="h5" sx={{ my: 2 }}>
+-          Page Not Found
+-        </Typography>
+-        <Typography color="text.secondary" sx={{ mb: 4 }}>
+-          Sorry, we couldn’t find the page you’re looking for. It might have been moved or deleted.
+-        </Typography>
+-        <Button
+-          component={RouterLink}
+-          to="/" // Links to the homepage. Change to "/login" if you prefer.
+-          variant="contained"
+-          sx={{ py: 1.5, px: 5 }}
+-        >
+-          Go Home
++export default function NotFoundPage({ embedded = false }: { embedded?: boolean }) {
++  const { user, isLoading, activeAdminAssignment, activePersona } = useAuth();
++  const { pathname } = useLocation();
++  const heading = useRef<HTMLHeadingElement>(null);
++  const title = 'Page not found | ChemistTasker';
++  useEffect(() => {
++    if (embedded) return;
++    const previousTitle = document.title;
++    document.title = title;
++    heading.current?.focus({ preventScroll: true });
++    return () => {
++      if (document.title === title) document.title = previousTitle;
++    };
++  }, [embedded, pathname]);
++
++  // Only current session state can choose a private destination. In particular,
++  // never copy a pharmacy id or a query parameter from the missing URL.
++  const roleHome = resolveDashboardPath(user?.role);
++  const pharmacyId = activeAdminAssignment?.pharmacy_id;
++  const adminHome = activePersona === 'admin' && typeof pharmacyId === 'number' && Number.isSafeInteger(pharmacyId) && pharmacyId > 0
++    ? `/dashboard/admin/${pharmacyId}/overview`
++    : null;
++  const needsMobileCheck = user && ['PHARMACIST', 'OTHER_STAFF', 'EXPLORER'].includes(user.role)
++    && !user.is_mobile_verified && !user.mobile_check_skipped;
++  const dashboard = !embedded && !isLoading && user
++    ? needsMobileCheck ? '/mobile-verify'
++      : adminHome ?? (roleHome === '/dashboard' && hasOrganizationAccess(user) ? resolveDashboardPath('ORGANIZATION') : roleHome)
++    : null;
++
++  const content = (
++    <Stack component={embedded ? 'section' : 'main'} aria-labelledby="missing-page-heading" spacing={2.5}
++      sx={{ alignItems: 'flex-start', overflowWrap: 'anywhere' }}>
++      <Chip label="404 · Page not found" color="primary" variant="outlined" sx={{
++        maxWidth: '100%', minHeight: 32, height: 'auto', fontWeight: 700,
++        '& .MuiChip-label': { whiteSpace: 'normal', overflowWrap: 'anywhere', py: 0.5 },
++      }} />
++      <Typography id="missing-page-heading" ref={heading} tabIndex={embedded ? undefined : -1} component={embedded ? 'h2' : 'h1'}
++        variant="h4" sx={{
++          textWrap: 'balance', fontSize: 'clamp(1.9rem, 6vw, 3rem)',
++          // This static heading is a programmatic announcement, not a tab stop.
++          '&:focus': { outline: 'none' },
++        }}>
++        This page isn’t here.
++      </Typography>
++      <Typography color="text.secondary" sx={{ maxWidth: '42ch', lineHeight: 1.65 }}>
++        The link may have changed or the page is no longer available.
++      </Typography>
++      {!embedded && isLoading && (
++        <Typography role="status" color="text.secondary">Checking your session…</Typography>
++      )}
++      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} useFlexGap flexWrap="wrap" sx={{ width: '100%' }}>
++        {dashboard && dashboard !== '/dashboard' ? (
++          <Button disableRipple component={RouterLink} to={dashboard} variant="contained" endIcon={<ArrowRight size={17} aria-hidden="true" />} sx={buttonSx}>
++            {needsMobileCheck ? 'Verify my mobile number'
++              : dashboard === '/dashboard/admin-invitations' ? 'View my invitations' : 'Back to my dashboard'}
++          </Button>
++        ) : (
++          <Button disableRipple component={RouterLink} to="/" variant="contained" startIcon={<Home size={17} aria-hidden="true" />} sx={buttonSx}>
++            Back to home
++          </Button>
++        )}
++        <Button disableRipple component={RouterLink} to="/shifts/public-board" variant="outlined" startIcon={<Search size={17} aria-hidden="true" />} sx={buttonSx}>
++          Find shifts
+         </Button>
+-      </Box>
+-    </AuthLayout>
++      </Stack>
++    </Stack>
+   );
++
++  return <AuthLayout title={title} showTitle={false}>{content}</AuthLayout>;
+ }
+diff --git a/frontend_web/src/pages/PublicOrganizationPage.tsx b/frontend_web/src/pages/PublicOrganizationPage.tsx
+index ee0f878a32e9855f7ee8e62efea4dabca99cb97b..5bb8bc31f49be7e568c1870d630b4933897c9a4f 100644
+--- a/frontend_web/src/pages/PublicOrganizationPage.tsx
++++ b/frontend_web/src/pages/PublicOrganizationPage.tsx
+@@ -126,7 +126,7 @@ export default function PublicOrganizationPage() {
+             <Skeleton variant="rectangular" height={180} sx={{ borderRadius: 3 }} />
+           </Stack>
+         ) : error ? (
+-          <NotFoundPage />
++          <NotFoundPage embedded />
+         ) : org ? (
+           <Stack spacing={3}>
+             <Box
