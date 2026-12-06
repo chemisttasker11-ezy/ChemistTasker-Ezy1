@@ -1,0 +1,3410 @@
+diff --git a/backend/.dockerignore b/backend/.dockerignore
+index 22bd03678c864649f4b4b5c9ac91c4be2ce97993..eba7751fe470f97e0b699778874f3587db0429d7 100644
+--- a/backend/.dockerignore
++++ b/backend/.dockerignore
+@@ -11,6 +11,7 @@ antenv
+ .python_packages
+ staticfiles
+ media
++private_chat_files
+ verification_outputs
+ *.log
+ *.tmp
+diff --git a/backend/attendance/credentials.py b/backend/attendance/credentials.py
+index 6c16fea480f17ca99c18e0790816747735cbf109..a18df1494330171edbf40fd30fe0dc84b3f508bb 100644
+--- a/backend/attendance/credentials.py
++++ b/backend/attendance/credentials.py
+@@ -688,6 +688,14 @@ def validate_worker_pin(raw_pin, worker):
+     return pin
+ 
+ 
++def worker_pin_generation(worker_pin):
++    return salted_hmac(
++        "chemisttasker.kiosk.worker_pin_generation",
++        f"{worker_pin.pk}:{int(worker_pin.is_enabled)}:{worker_pin.pin_hash}",
++        algorithm="sha256",
++    ).hexdigest()
++
++
+ def set_worker_personal_code(
+     user,
+     membership: Membership,
+@@ -874,6 +882,7 @@ def verify_kiosk_worker_pin(
+             worker_pin.failed_attempts = 0
+             worker_pin.locked_until = None
+             worker_pin.save(update_fields=["failed_attempts", "locked_until", "updated_at"])
++            membership.worker_pin = worker_pin
+             return True, membership, None
+         else:
+             # Failed attempt
+diff --git a/backend/attendance/kiosk_api.py b/backend/attendance/kiosk_api.py
+index cbd6d88d9d5aebef5f8c3ac2581521c4b1492689..5c0d2713bb0bbedc73e8411c69f61d6b6ca47eec 100644
+--- a/backend/attendance/kiosk_api.py
++++ b/backend/attendance/kiosk_api.py
+@@ -1,6 +1,5 @@
+ """Kiosk API: device activation, pairing, configuration, offline sync and revocation; worker
+ enrolment, the pharmacy QR, PIN clocking and PIN setup; the active staff list and break actions."""
+-import hashlib
+ from uuid import UUID
+ from datetime import timedelta
+ from django.conf import settings
+@@ -31,6 +30,7 @@ from attendance.credentials import (
+     send_worker_pin_setup_code,
+     setup_worker_kiosk_pin,
+     verify_kiosk_worker_pin,
++    worker_pin_generation,
+ )
+ from attendance.throttles import KioskPINRateThrottle, KioskQRRateThrottle
+ from attendance.transitions import (
+@@ -471,10 +471,6 @@ class KioskWorkerEnrolView(APIView):
+                 )
+             verified_at = timezone.now()
+             max_offline_hours = int(getattr(settings, "KIOSK_MAX_OFFLINE_HOURS", 24))
+-            worker_pin = membership.worker_pin
+-            credential_generation = hashlib.sha256(
+-                f"{worker_pin.pk}:{int(worker_pin.is_enabled)}:{worker_pin.pin_hash}".encode("utf-8")
+-            ).hexdigest()
+             return Response({
+                 "worker_id": worker.id,
+                 "worker_name": worker.get_full_name() or worker.username,
+@@ -483,7 +479,8 @@ class KioskWorkerEnrolView(APIView):
+                 "is_on_break": bool(active_session and active_session["is_on_break"]),
+                 "verified_at": verified_at.isoformat(),
+                 "offline_valid_until": (verified_at + timedelta(hours=max_offline_hours)).isoformat(),
+-                "credential_generation": credential_generation,
++                "credential_generation": worker_pin_generation(membership.worker_pin),
++                "supports_signed_credential_generation": True,
+                 "max_offline_hours": max_offline_hours,
+                 **optional_worker_extension(device, verified_at, max_offline_hours),
+             })
+diff --git a/backend/attendance/protocol.py b/backend/attendance/protocol.py
+index 0a65497da02e71f66ab5c42afc253c1604cf141f..eff13a8516559d41034febf592a2d1ed3db4d27f 100644
+--- a/backend/attendance/protocol.py
++++ b/backend/attendance/protocol.py
+@@ -15,7 +15,7 @@ from django.db.models import Q
+ from django.utils import timezone
+ from django.utils.dateparse import parse_datetime
+ 
+-from attendance.credentials import find_kiosk_pin_membership
++from attendance.credentials import find_kiosk_pin_membership, worker_pin_generation
+ from attendance.transitions import clock_in, clock_out, end_break, start_break
+ from attendance.eligibility import _find_matching_assignment
+ from attendance.models import AttendanceEvent, KioskAttendanceEvent, KioskDevice
+@@ -43,8 +43,9 @@ def canonical_event_payload(event):
+     """Return the exact object hashed and signed by every kiosk client."""
+     payload = {field: event.get(field) for field in SIGNED_EVENT_FIELDS}
+     # Optional v1 extension: omitted on old events, preserving their exact hash.
+-    if "break_kind" in event:
+-        payload["break_kind"] = event["break_kind"]
++    for field in ("break_kind", "credential_generation"):
++        if field in event:
++            payload[field] = event[field]
+     return payload
+ 
+ 
+@@ -258,10 +259,20 @@ def ingest_offline_event(device, raw_event):
+     )
+     if device.revoked_at or not device.is_active:
+         flags.append("DEVICE_REVOKED_DRAIN")
+-    # E12: a cached PIN whose membership became ineligible is kept as evidence for a manager, never applied live.
+-    # No WorkerPIN prerequisite: deleting the membership cascades the PIN row away.
+-    if employee is not None and find_kiosk_pin_membership(device, Q(user=employee), require_pin=False) is None:
+-        flags.append("PIN_MEMBERSHIP_INELIGIBLE")
++    stale_at_punch = False
++    if employee is not None:
++        pin_membership = find_kiosk_pin_membership(device, Q(user=employee))
++        if pin_membership is None and find_kiosk_pin_membership(device, Q(user=employee), require_pin=False) is None:
++            flags.append("PIN_MEMBERSHIP_INELIGIBLE")
++        elif "credential_generation" not in payload:
++            flags.append("PIN_GENERATION_MISSING")
++        else:
++            pin = pin_membership.worker_pin if pin_membership else None
++            if (pin is None or not pin.is_enabled or not pin.has_usable_pin
++                    or payload["credential_generation"] != worker_pin_generation(pin)):
++                flags.append("PIN_GENERATION_STALE")
++                # Older captures need review: the row tracks its latest write, not every reset.
++                stale_at_punch = pin is None or device_time >= pin.updated_at
+     attendance_event = None
+     rejection_reason = (
+         "Device was revoked; signed attendance evidence was retained for manager review."
+@@ -280,6 +291,9 @@ def ingest_offline_event(device, raw_event):
+     elif not employee.is_active:
+         processing_status = KioskAttendanceEvent.ProcessingStatus.REJECTED
+         rejection_reason = "Employee is inactive."
++    elif stale_at_punch and "DEVICE_REVOKED_DRAIN" not in flags:
++        processing_status = KioskAttendanceEvent.ProcessingStatus.REJECTED
++        rejection_reason = OFFLINE_RECORDING_FAILURE
+ 
+     # Every integrity flag requires a manager decision.  Never apply a live
+     # event while the signed evidence is marked NEEDS_REVIEW, including a
+diff --git a/backend/attendance/test_break_kind.py b/backend/attendance/test_break_kind.py
+index f6842eeb054b59c408b5da66956b0ed9124f1747..29c800d5272cac0e0cce8f4b6fdc6c588b17441e 100644
+--- a/backend/attendance/test_break_kind.py
++++ b/backend/attendance/test_break_kind.py
+@@ -22,6 +22,7 @@ class RecordedBreakKindTests(KioskReviewFixture, TestCase):
+             'device_timestamp': (self.now - timedelta(minutes=30) if needs_review else self.now).isoformat(),
+             'trusted_time_estimate': self.now.isoformat(), 'monotonic_elapsed_ms': 1000 * self.sequence,
+             'boot_session_id': 'typed-break', 'previous_event_hash': self.previous_hash,
++            'credential_generation': self.enrolled_generation(worker),
+         }
+         if kind is not None:
+             payload['break_kind'] = kind
+diff --git a/backend/attendance/test_clock_locking.py b/backend/attendance/test_clock_locking.py
+index 91ab21b06d5197ff00a7e63d1671fb53a7525189..84bfa43e4b593baefcfa10b3a1a4c6d72d0000b8 100644
+--- a/backend/attendance/test_clock_locking.py
++++ b/backend/attendance/test_clock_locking.py
+@@ -55,6 +55,7 @@ class ClockLockOrderPostgresTests(KioskReviewFixture, TransactionTestCase):
+             "device_timestamp": when.isoformat(), "trusted_time_estimate": when.isoformat(),
+             "monotonic_elapsed_ms": self.sequence * 1000, "boot_session_id": "review-boot",
+             "previous_event_hash": self.previous_hash,
++            "credential_generation": self.enrolled_generation(worker),
+         }
+         digest = calculate_event_hash(payload)
+         self.previous_hash = digest
+diff --git a/backend/attendance/test_kiosk_review.py b/backend/attendance/test_kiosk_review.py
+index 8418a963c339534c6e8ade5d4d917e5b4ea4aac8..1c7dfb480905921761bad82551d3cbcb238f6202 100644
+--- a/backend/attendance/test_kiosk_review.py
++++ b/backend/attendance/test_kiosk_review.py
+@@ -26,7 +26,7 @@ from attendance.models import (
+ )
+ from attendance.protocol import calculate_event_hash, canonical_event_payload, sync_offline_batch
+ from attendance import kiosk_review
+-from attendance.credentials import revoke_kiosk_device, set_worker_personal_code
++from attendance.credentials import manage_worker_pin, revoke_kiosk_device, set_worker_personal_code, worker_pin_generation
+ from attendance.transitions import clock_out, start_break
+ from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_user
+ from memberships.models import Membership
+@@ -84,6 +84,11 @@ class KioskReviewFixture:
+             )
+         return worker, session
+ 
++    def enrolled_generation(self, worker):
++        membership = Membership.objects.get(pharmacy=self.pharmacy, user=worker)
++        pin = getattr(membership, 'worker_pin', None) or set_worker_personal_code(self.owner, membership, '1357')
++        return worker_pin_generation(pin)
++
+     def queue(self, worker, event_type="CLOCK_IN", blocked_flag=None):
+         self.sequence += 1
+         payload = {
+@@ -139,8 +144,9 @@ class KioskReviewFixture:
+ class KioskProtocolErrorPrivacyTests(KioskReviewFixture, TestCase):
+     REJECTION = "Attendance could not be recorded. Contact the pharmacy manager."
+ 
+-    def signed_event(self, worker, sequence, *, previous_hash="", event_type="CLOCK_IN"):
+-        timestamp = (self.now + timedelta(seconds=sequence)).isoformat()
++    def signed_event(self, worker, sequence, *, previous_hash="", event_type="CLOCK_IN", generation=None,
++                     occurred_at=None):
++        timestamp = (occurred_at or self.now + timedelta(seconds=sequence)).isoformat()
+         payload = {
+             "protocol_version": 1, "event_id": str(uuid.uuid4()),
+             "device_id": str(self.device.installation_id), "device_seq": sequence,
+@@ -149,7 +155,11 @@ class KioskProtocolErrorPrivacyTests(KioskReviewFixture, TestCase):
+             "monotonic_elapsed_ms": sequence * 1000, "boot_session_id": "privacy-boot",
+             "previous_event_hash": previous_hash,
+         }
+-        digest = calculate_event_hash(payload)
++        if generation is None:
++            generation = self.enrolled_generation(worker)
++        if generation:
++            payload["credential_generation"] = generation
++        digest = calculate_event_hash(canonical_event_payload(payload))
+         return {
+             **payload, "event_hash": digest,
+             "signature": base64.b64encode(self.private_key.sign(digest.encode("ascii"))).decode("ascii"),
+@@ -161,6 +171,58 @@ class KioskProtocolErrorPrivacyTests(KioskReviewFixture, TestCase):
+             format="json", HTTP_X_DEVICE_TOKEN="private-device-token",
+         )
+ 
++    def test_offline_punch_with_reset_pin_is_not_applied(self):
++        worker, _ = self.prepare_worker()
++        membership = Membership.objects.get(user=worker, pharmacy=self.pharmacy)
++        set_worker_personal_code(self.owner, membership, "1357")
++        enrolled = client_for().post('/api/v1/attendance/kiosk/workers/enrol/', {
++            'identifier': worker.email, 'pin': '1357',
++        }, format='json', HTTP_X_DEVICE_TOKEN='private-device-token')
++        self.assertEqual(enrolled.status_code, 200, enrolled.data)
++        self.assertIs(enrolled.data['supports_signed_credential_generation'], True)
++        self.assertEqual(enrolled.data['credential_generation'], self.enrolled_generation(worker))
++        manage_worker_pin(self.owner, membership, 'reset')
++        event = self.signed_event(worker, 1, generation=enrolled.data['credential_generation'],
++                                  occurred_at=timezone.now())
++
++        response = self.sync(event)
++
++        self.assertEqual(response.status_code, 200, response.data)
++        self.assertEqual(response.data['acknowledged_through'], 1)
++        self.assertEqual(response.data['results'][0]['result'], 'rejected', response.data)
++        self.assertFalse(AttendanceSession.objects.filter(user=worker).exists())
++
++        legacy = self.signed_event(worker, 2, previous_hash=event['event_hash'], generation='')
++        self.assertNotIn('credential_generation', canonical_event_payload(legacy))
++        legacy_receipt = self.sync(legacy).data
++        self.assertEqual(legacy_receipt['acknowledged_through'], 2)
++        self.assertEqual(legacy_receipt['results'][0]['result'], 'needs_review')
++        self.assertIn('PIN_GENERATION_MISSING', legacy_receipt['results'][0]['integrity_flags'])
++        self.assertFalse(AttendanceSession.objects.filter(user=worker).exists())
++        set_worker_personal_code(self.owner, membership, '2468')
++        fresh = self.signed_event(worker, 3, previous_hash=legacy['event_hash'])
++        self.assertEqual(self.sync(fresh).data['results'][0]['result'], 'accepted')
++
++    def test_offline_punch_generation_is_covered_by_the_signature(self):
++        worker, _ = self.prepare_worker()
++        original = self.signed_event(worker, 1)
++        altered = dict(original, credential_generation='replaced')
++        removed = {key: value for key, value in original.items() if key != 'credential_generation'}
++        for tampered in (altered, removed):
++            with self.subTest(generation=tampered.get('credential_generation')):
++                receipt = self.sync(tampered).data
++                self.assertEqual(receipt['acknowledged_through'], 0)
++                self.assertEqual(receipt['results'][0]['result'], 'rejected')
++                self.assertEqual(receipt['results'][0]['reason'], 'Event hash does not match its canonical payload.')
++
++        altered['event_hash'] = calculate_event_hash(canonical_event_payload(altered))
++        receipt = self.sync(altered).data
++        self.assertEqual(receipt['acknowledged_through'], 0)
++        self.assertEqual(receipt['results'][0]['result'], 'rejected')
++        self.assertEqual(receipt['results'][0]['reason'], 'Event signature is invalid.')
++        self.assertFalse(KioskAttendanceEvent.objects.filter(event_id=original['event_id']).exists())
++        self.assertEqual(self.sync(original).data['results'][0]['result'], 'accepted')
++
+     def legacy_rejection(self, worker, sequence, reason, *, previous_hash=""):
+         raw = self.signed_event(worker, sequence, previous_hash=previous_hash)
+         evidence = KioskAttendanceEvent.objects.create(
+diff --git a/backend/attendance/test_pin_eligibility.py b/backend/attendance/test_pin_eligibility.py
+index c9d636109cfaed72ebfad6ef12232854e13e3e1b..c10d2e28afaa8dae907e25d573014062a6b87102 100644
+--- a/backend/attendance/test_pin_eligibility.py
++++ b/backend/attendance/test_pin_eligibility.py
+@@ -363,7 +363,7 @@ class PinEligibilityTests(KioskReviewFixture, TestCase):
+             format="json",
+         ), existing=True)
+ 
+-    def signed_event(self, worker, event_type):
++    def signed_event(self, worker, event_type, *, generation=None):
+         self.sequence += 1
+         payload = {
+             "protocol_version": 1, "event_id": str(uuid4()),
+@@ -373,6 +373,8 @@ class PinEligibilityTests(KioskReviewFixture, TestCase):
+             "monotonic_elapsed_ms": self.sequence * 1000, "boot_session_id": "pin-eligibility",
+             "previous_event_hash": self.previous_hash,
+         }
++        if generation is not None:
++            payload['credential_generation'] = generation
+         digest = calculate_event_hash(payload)
+         self.previous_hash = digest
+         return {
+@@ -589,9 +591,9 @@ class PinEligibilityTests(KioskReviewFixture, TestCase):
+         for site, employment_type in cases:
+             with self.subTest(site=site, employment_type=employment_type):
+                 membership = self.member(site, employment_type=employment_type)
+-                self.seed_pin(membership)
++                generation = credentials.worker_pin_generation(self.seed_pin(membership))
+                 for event_type in ("CLOCK_IN", "CLOCK_OUT"):
+-                    result = sync_offline_batch(self.device, [self.signed_event(membership.user, event_type)])
++                    result = sync_offline_batch(self.device, [self.signed_event(membership.user, event_type, generation=generation)])
+                     self.assertEqual(result["results"][0]["result"], "accepted", result)
+                 session = AttendanceSession.objects.get(user=membership.user)
+                 self.assertFalse(session.is_open)
+diff --git a/backend/attendance_tests/test_double_clock_guard.py b/backend/attendance_tests/test_double_clock_guard.py
+index 930e3fdd5dccbbb2e97e907854883cb8591c2e46..6e66c062a3fb59755b2601f78171d8998d34a594 100644
+--- a/backend/attendance_tests/test_double_clock_guard.py
++++ b/backend/attendance_tests/test_double_clock_guard.py
+@@ -346,6 +346,8 @@ class OfflineDoubleClockExemptionTests(DoubleClockFixture):
+             public_signing_key=base64.b64encode(public_key).decode("ascii"),
+         )
+         start = self.now
++        # A current kiosk signs the PIN credential generation it was enrolled with.
++        generation = credentials.worker_pin_generation(WorkerPIN.objects.get(membership=self.membership))
+         events, previous_hash = [], ""
+         for sequence, (kind, seconds) in enumerate((("CLOCK_IN", 0), ("CLOCK_OUT", 30), ("CLOCK_IN", 45)), 1):
+             payload = {
+@@ -354,7 +356,7 @@ class OfflineDoubleClockExemptionTests(DoubleClockFixture):
+                 "event_type": kind, "device_timestamp": (start + timedelta(seconds=seconds)).isoformat(),
+                 "trusted_time_estimate": (start + timedelta(seconds=seconds)).isoformat(),
+                 "monotonic_elapsed_ms": (seconds + 1) * 1000, "boot_session_id": "clock-test-boot",
+-                "previous_event_hash": previous_hash,
++                "previous_event_hash": previous_hash, "credential_generation": generation,
+             }
+             digest = calculate_event_hash(payload)
+             events.append({**payload, "event_hash": digest,
+diff --git a/backend/attendance_tests/test_kiosk_offline_protocol.py b/backend/attendance_tests/test_kiosk_offline_protocol.py
+index 73972c1e63650ad103750e1c3e666cf3e6d19120..a0662716700c042f719fde08aae21ee61898abe2 100644
+--- a/backend/attendance_tests/test_kiosk_offline_protocol.py
++++ b/backend/attendance_tests/test_kiosk_offline_protocol.py
+@@ -26,6 +26,7 @@ from attendance.credentials import (
+     generate_signed_pharmacy_qr,
+     revoke_kiosk_device,
+     set_worker_personal_code,
++    worker_pin_generation,
+ )
+ from attendance.transitions import clock_in
+ from attendance.protocol import calculate_event_hash, canonical_event_payload, sync_offline_batch
+@@ -74,6 +75,7 @@ class KioskOfflineProtocolTests(unittest.TestCase):
+             status=Membership.Status.ACCEPTED,
+             is_active=True,
+         )
++        self.generation = worker_pin_generation(set_worker_personal_code(self.owner, self.membership, '1357'))
+ 
+         self.private_key = Ed25519PrivateKey.generate()
+         public_bytes = self.private_key.public_key().public_bytes(
+@@ -108,6 +110,7 @@ class KioskOfflineProtocolTests(unittest.TestCase):
+             "monotonic_elapsed_ms": sequence * 1000,
+             "boot_session_id": "boot-a",
+             "previous_event_hash": previous_hash,
++            "credential_generation": self.generation,
+         }
+         event_hash = calculate_event_hash(event)
+         event["event_hash"] = event_hash
+diff --git a/backend/attendance_tests/test_pr201_b29_kiosk.py b/backend/attendance_tests/test_pr201_b29_kiosk.py
+index c60a204b5a92b3e04ba325b6fe010bbd7563e8e8..1d8df922f7e317029cddf02443f34003f35d218b 100644
+--- a/backend/attendance_tests/test_pr201_b29_kiosk.py
++++ b/backend/attendance_tests/test_pr201_b29_kiosk.py
+@@ -12,7 +12,7 @@ from attendance_tests import test_kiosk_offline_protocol as offline_protocol
+ from django.conf import settings
+ from django.db.models import QuerySet
+ from django.utils import timezone
+-from attendance.protocol import calculate_event_hash, sync_offline_batch
++from attendance.protocol import calculate_event_hash, canonical_event_payload, sync_offline_batch
+ from attendance.models import AttendanceEvent, AttendanceSession, KioskAttendanceEvent
+ 
+ 
+@@ -22,15 +22,7 @@ from attendance.models import AttendanceEvent, AttendanceSession, KioskAttendanc
+ )
+ class Phase6KioskClockIntegrity(offline_protocol.KioskOfflineProtocolTests):
+     def _resign(self, event):
+-        payload = {
+-            field: event[field]
+-            for field in (
+-                "protocol_version", "event_id", "device_id", "device_seq",
+-                "employee_id", "shift_id", "event_type", "device_timestamp",
+-                "trusted_time_estimate", "monotonic_elapsed_ms",
+-                "boot_session_id", "previous_event_hash",
+-            )
+-        }
++        payload = canonical_event_payload(event)
+         digest = calculate_event_hash(payload)
+         event["event_hash"] = digest
+         event["signature"] = base64.b64encode(
+diff --git a/backend/billing/cancellation_eligibility.py b/backend/billing/cancellation_eligibility.py
+index ecfda5474ace2b0f97f30fa26ec9305a5c8441c0..7af0314c63a52574eeb344ab72fcec7ce580c2c9 100644
+--- a/backend/billing/cancellation_eligibility.py
++++ b/backend/billing/cancellation_eligibility.py
+@@ -7,6 +7,7 @@ from django.utils import timezone
+ 
+ from billing.cancellation_payment_binding import complete_cancelled_payment
+ from billing.models import FulfillmentCheckout, LocumFeeConfirmation, ShiftPayment
++from billing.utils import user_can_pay_shift_charge_for_pharmacy
+ from shifts.cancellation_models import BookingCancellation, CancellationReplacementOccurrence
+ from shifts.models import ShiftSlotAssignment
+ 
+@@ -17,6 +18,16 @@ RETAINED_STANDARD_DAY_CENTS = 3000
+ APPROVED_STANDARD_BUNDLE_REFUND_CENTS = ORIGINAL_STANDARD_BUNDLE_CENTS - RETAINED_STANDARD_DAY_CENTS
+ 
+ 
++def visible_refund_payment_ids(actor, payment_ids):
++    payments = ShiftPayment.objects.filter(pk__in=payment_ids).select_related('shift__pharmacy__owner')
++    return {
++        payment.pk for payment in payments
++        if payment.owner_id == actor.pk or (
++            payment.shift_id and user_can_pay_shift_charge_for_pharmacy(actor, payment.shift.pharmacy)
++        )
++    }
++
++
+ def standard_two_to_one_refund_cents(*, paid_cents, original_day_count, surviving_day_count,
+                                     is_subscriber, prior_day_count, already_refunded_cents,
+                                     initiator, kind, notice):
+@@ -255,16 +266,20 @@ def credit_matches_replacement(credit, offers):
+         return False
+ 
+ 
++def lock_cancelled_payment_cases(payment):
++    offers = {offer_id for attempt in FulfillmentCheckout.objects.filter(payment=payment)
++              for offer_id in attempt.offer_ids}
++    ids = BookingCancellation.objects.filter(cancelled_at__isnull=False,
++        occurrences__snapshot__source_offer_id__in=offers).values_list('pk', flat=True).distinct()
++    return BookingCancellation.objects.select_for_update(of=('self',)).filter(pk__in=ids).order_by('pk')
++
++
+ def record_cancellation_reversal(payment, *, record_bundle_charge):
+     """The caller holds Shift then Payment locks; never release new work here."""
+     if not payment.refunded_amount_aud:
+         return
+ 
+-    offers = {offer_id for attempt in FulfillmentCheckout.objects.filter(payment=payment)
+-              for offer_id in attempt.offer_ids}
+-    ids = BookingCancellation.objects.filter(cancelled_at__isnull=False,
+-        occurrences__snapshot__source_offer_id__in=offers).values_list('pk', flat=True).distinct()
+-    for case in BookingCancellation.objects.select_for_update().filter(pk__in=ids).order_by('pk'):
++    for case in lock_cancelled_payment_cases(payment):
+         if record_bundle_charge(case, payment):
+             continue
+         from shifts.booking_cancellation import _action, audit_state
+diff --git a/backend/billing/cancellation_finance.py b/backend/billing/cancellation_finance.py
+index 8acabdad0fd10edd5ef4096ac9297d6244a236d6..d05d1e4e4f266878bfbdc4d2e81a148e8a3a64fa 100644
+--- a/backend/billing/cancellation_finance.py
++++ b/backend/billing/cancellation_finance.py
+@@ -15,7 +15,7 @@ from django.utils import timezone
+ from rest_framework.exceptions import PermissionDenied, ValidationError
+ 
+ from billing.models import BookingCancellationRefund, FulfillmentCheckout, ShiftPayment
+-from billing.payment_events import request_booking_refund, REFUND_RETRY_PENDING
++from billing.payment_events import BOOKING_REFUND_FAILED, REFUND_RETRY_PENDING, request_booking_refund
+ from billing.checkout_reservations import release_cancelled_paid_work
+ from billing.release_guards import get_stripe_mode
+ from billing.utils import user_can_pay_shift_charge_for_pharmacy
+@@ -181,8 +181,15 @@ def _retry_full_cancellation_refund(case_id):
+     else:
+         if payment.status == 'refunded':
+             case.platform_remedy = 'refund_confirmed'
+-        elif request_booking_refund(payment) != REFUND_RETRY_PENDING:
+-            case.platform_remedy = 'refund_submitted'
++        else:
++            result = request_booking_refund(payment)
++            if result == BOOKING_REFUND_FAILED:
++                from billing.cancellation_bundle_refunds import _case_state
++
++                _case_state(case, 'refund_review')
++                return case.platform_remedy
++            if result != REFUND_RETRY_PENDING:
++                case.platform_remedy = 'refund_submitted'
+     case.save(update_fields=['platform_remedy', 'updated_at'])
+     return case.platform_remedy
+ 
+diff --git a/backend/billing/payment_events.py b/backend/billing/payment_events.py
+index d70684e219842b9f65b6773df39463b653555c62..b12678605b22565be138e1d1ae26cf3d3ab73352 100644
+--- a/backend/billing/payment_events.py
++++ b/backend/billing/payment_events.py
+@@ -11,7 +11,7 @@ from .paid_fulfillment import finalize_paid_selection, PAYROLL_CORRECTION_PENDIN
+ from .models import ShiftPayment
+ from .stripe_support import _stripe_object_value, stripe
+ from .checkout_reservations import BOOKING_POLICY, bind_paid_checkout
+-from .platform_invoices import record_checkout_invoice
++from .platform_invoices import object_id, record_checkout_invoice
+ from .money_alerts import record_payment_notice, record_refund_notice
+ from .utils import user_can_pay_shift_charge_for_pharmacy
+ 
+@@ -19,6 +19,7 @@ from .utils import user_can_pay_shift_charge_for_pharmacy
+ logger = logging.getLogger(__name__)
+ 
+ REFUND_RETRY_PENDING = 'refund_retry_pending'
++BOOKING_REFUND_FAILED = 'booking_refund_failed'
+ AUTOMATIC_REFUND_REASONS = {
+     'duplicate_paid_checkout_intent', 'paid_work_unavailable', 'payment_deadline_passed',
+     'checkout_actor_no_longer_authorized',
+@@ -27,24 +28,64 @@ AUTOMATIC_REFUND_REASONS = {
+ 
+ def request_booking_refund(payment):
+     """A failed submission keeps the ledger and asks Stripe to retry this delivery."""
+-    if payment.stripe_refund_id or payment.status == 'refunded':
++    if payment.status == 'refunded':
+         return None
++    if payment.reconciliation_reason == BOOKING_REFUND_FAILED:
++        return BOOKING_REFUND_FAILED
+     try:
+-        result = stripe.Refund.create(
+-            payment_intent=payment.stripe_payment_intent_id,
+-            idempotency_key=f'shift-booking-refund:{payment.stripe_payment_intent_id}',
+-        )
++        if payment.stripe_refund_id:
++            result = stripe.Refund.retrieve(payment.stripe_refund_id)
++            if (_stripe_object_value(result, 'id') != payment.stripe_refund_id
++                    or object_id(_stripe_object_value(result, 'payment_intent')) != payment.stripe_payment_intent_id):
++                raise ValueError('Provider refund does not match the recorded payment.')
++        else:
++            result = stripe.Refund.create(
++                payment_intent=payment.stripe_payment_intent_id,
++                idempotency_key=f'shift-booking-refund:{payment.stripe_payment_intent_id}',
++            )
+         refund_id = _stripe_object_value(result, 'id')
+-        if not refund_id or _stripe_object_value(result, 'status') in ('failed', 'canceled'):
++        if not refund_id:
+             raise ValueError('Provider did not accept the refund.')
+     except Exception:
+         logger.exception('Could not submit the booking refund for payment %s.', payment.pk)
+         return REFUND_RETRY_PENDING
+-    payment.stripe_refund_id = refund_id
+-    payment.save(update_fields=['stripe_refund_id'])
++    if not payment.stripe_refund_id:
++        payment.stripe_refund_id = refund_id
++        payment.save(update_fields=['stripe_refund_id'])
++    if _stripe_object_value(result, 'status') in ('failed', 'canceled'):
++        payment.flag_for_reconciliation(BOOKING_REFUND_FAILED)
++        return BOOKING_REFUND_FAILED
+     return None
+ 
+ 
++def reconcile_booking_refund(refund):
++    from billing.cancellation_bundle_refunds import _case_state
++    from billing.cancellation_eligibility import lock_cancelled_payment_cases
++    from billing.cancellation_payment_binding import complete_cancelled_payment
++    from shifts.models import Shift
++
++    if _stripe_object_value(refund, 'status') not in ('failed', 'canceled'):
++        return
++    refund_id = _stripe_object_value(refund, 'id')
++    intent_id = object_id(_stripe_object_value(refund, 'payment_intent'))
++    if not refund_id or not intent_id:
++        return
++    payments = ShiftPayment.objects.filter(payment_type='fulfillment', payment_method='card',
++                                          stripe_payment_intent_id=intent_id, stripe_refund_id=refund_id)
++    # Use the same Shift -> Payment -> Case order as charge reconciliation.
++    shift_ids = payments.exclude(shift_id=None).values_list('shift_id', flat=True)
++    list(Shift.objects.select_for_update().filter(pk__in=shift_ids).order_by('pk'))
++    payment = payments.select_for_update().first()
++    if not payment or payment.status == 'refunded':
++        return
++    payment.flag_for_reconciliation(BOOKING_REFUND_FAILED)
++    for case in lock_cancelled_payment_cases(payment).filter(
++            platform_remedy__in=('refund_pending', 'refund_submitted'), bundle_refund__isnull=True):
++        complete = complete_cancelled_payment(case)
++        if complete and complete.pk == payment.pk:
++            _case_state(case, 'refund_review')
++
++
+ 
+ def handle_payment_checkout(session, metadata, *, completed_at=None):
+     result = _handle_payment_checkout(session, metadata, completed_at=completed_at)
+diff --git a/backend/billing/payment_reconciliation.py b/backend/billing/payment_reconciliation.py
+index 338f4ecb52002af08159dab8dad8109581b58033..ccda5dd66e006cf0815cb4957da7a02a278c090b 100644
+--- a/backend/billing/payment_reconciliation.py
++++ b/backend/billing/payment_reconciliation.py
+@@ -12,6 +12,7 @@ from django.db.models.functions import Cast, Length, RowNumber, Substr
+ from django.utils.crypto import constant_time_compare, salted_hmac
+ 
+ from billing.models import BookingCancellationRefund, PostingPublicationRefund, ShiftPayment
++from billing.payment_events import BOOKING_REFUND_FAILED
+ from shifts.support_deadlines import first_review_deadline
+ from support.admin_history import model_version, require_admin_permission
+ from support.domain_history import record_domain_action
+@@ -40,6 +41,7 @@ _REASON_LABELS = {
+     'invalid_checkout_identity': 'Booking identity could not be matched',
+     'checkout_amount_mismatch': 'Payment amount could not be matched',
+     'checkout_metadata_mismatch': 'Payment details could not be matched',
++    BOOKING_REFUND_FAILED: 'Booking refund failed',
+     'POSTING_PAID_AFTER_CONFIRMED_EXPIRY': 'Posting payment arrived after expiry',
+     'POSTING_MULTIPLE_PAYMENTS': 'Multiple posting payments',
+     'POSTING_REFUND_POLICY_REVIEW': 'Posting refund requires review',
+@@ -180,7 +182,7 @@ def _refund_state(payment):
+         return 'refund_confirmed'
+     if payment._support_refund_submitted:
+         return 'refund_submitted'
+-    if payment._support_refund_review:
++    if payment._support_refund_review or payment.reconciliation_reason == BOOKING_REFUND_FAILED:
+         return 'refund_in_review'
+     if payment.status == 'partially_refunded' or payment.refunded_amount_aud > 0:
+         return 'refund_partially_confirmed'
+diff --git a/backend/billing/test_cancellation_finance.py b/backend/billing/test_cancellation_finance.py
+index f6481e86ab09d021b501dbf124dbb8d6a4d5bdfd..672beb536989b4e33851de62b79637f356cc085a 100644
+--- a/backend/billing/test_cancellation_finance.py
++++ b/backend/billing/test_cancellation_finance.py
+@@ -481,6 +481,37 @@ class CancellationFinanceTests(CancellationFixture, TestCase):
+                 occurrence_key=f'{row.shift_id}:{row.slot_id}:{row.slot_date}')
+         return payment, attempt
+ 
++    @override_settings(BILLING_CANCELLATION_REFUNDS_ENABLED=True)
++    def test_failed_full_booking_refund_enters_review_from_webhook_or_retrieval(self):
++        from billing.payment_reconciliation import decision_details
++        from billing.tests import _StripeObject
++        from billing.webhooks import _process_stripe_event
++
++        for source in ('webhook', 'retrieval'):
++            with self.subTest(source=source), transaction.atomic():
++                payment, _ = self.paid()
++                case = self.cancel()
++                choose_platform_remedy(self.owner, case_id=case.pk, remedy='refund', request_key=uuid4())
++                refund = {'id': 're_synthetic_failed', 'payment_intent': payment.stripe_payment_intent_id}
++                with patch('billing.payment_events.stripe.Refund.create', return_value={**refund, 'status': 'pending'}) as create, patch(
++                        'billing.payment_events.stripe.Refund.retrieve', return_value={**refund, 'status': 'failed'}) as retrieve:
++                    self.assertEqual(retry_cancellation_refund(case.pk), 'refund_submitted')
++                    if source == 'webhook':
++                        event = _StripeObject(type='refund.failed', data=SimpleNamespace(object=retrieve.return_value))
++                        _process_stripe_event(event)
++                        retrieve.assert_not_called()
++                    else:
++                        self.assertEqual(retry_cancellation_refund(case.pk), 'refund_review')
++                        retrieve.assert_called_once_with(refund['id'])
++                    self.assertEqual(retry_cancellation_refund(case.pk), 'refund_review')
++                    create.assert_called_once()
++                payment.refresh_from_db()
++                self.assertEqual(payment.stripe_refund_id, refund['id'])
++                self.assertEqual((payment.status, payment.refunded_amount_aud), ('paid', 0))
++                self.assertTrue(payment.reconciliation_required)
++                self.assertEqual(decision_details(payment).refund_state, 'refund_in_review')
++                transaction.set_rollback(True)
++
+     def test_full_refund_persisted_before_provider_retry_and_not_claimed_settled_on_submission(self):
+         payment, attempt = self.paid()
+         case = self.cancel()
+@@ -493,7 +524,9 @@ class CancellationFinanceTests(CancellationFixture, TestCase):
+         self.assertFalse(attempt.reservations.filter(active=True).exists())
+         with override_settings(BILLING_CANCELLATION_REFUNDS_ENABLED=True), patch(
+                 'billing.payment_events.stripe.Refund.create', side_effect=[
+-                    RuntimeError('synthetic timeout'), SimpleNamespace(id='re_synthetic', status='pending')]) as provider:
++                    RuntimeError('synthetic timeout'), SimpleNamespace(id='re_synthetic', status='pending')]) as provider, patch(
++                'billing.payment_events.stripe.Refund.retrieve', return_value=SimpleNamespace(
++                    id='re_synthetic', payment_intent=payment.stripe_payment_intent_id, status='pending')):
+             self.assertEqual(retry_cancellation_refund(case.pk), 'refund_pending')
+             self.assertEqual(retry_cancellation_refund(case.pk), 'refund_submitted')
+             self.assertEqual(retry_cancellation_refund(case.pk), 'refund_submitted')
+diff --git a/backend/billing/test_posted_booking_policy.py b/backend/billing/test_posted_booking_policy.py
+index 76cfa400b82c34df9d992be5154a7c21b10b6e61..78a0e313a548cc55d0ed21487f377942cfe7686f 100644
+--- a/backend/billing/test_posted_booking_policy.py
++++ b/backend/billing/test_posted_booking_policy.py
+@@ -251,7 +251,9 @@ class PostedBookingPolicyTests(TestCase):
+         winner = self.competing_offer(self.slot)
+         older = self.checkout_for(self.offer, session_id='cs_older')
+         newer = self.checkout_for(winner, session_id='cs_newer')
+-        with patch('billing.stripe_support.stripe.Refund.create', return_value={'id': 're_lost', 'status': 'succeeded'}) as refund:
++        with patch('billing.stripe_support.stripe.Refund.create', return_value={'id': 're_lost', 'status': 'succeeded'}) as refund, patch(
++                'billing.stripe_support.stripe.Refund.retrieve',
++                return_value={'id': 're_lost', 'payment_intent': 'pi_lost', 'status': 'succeeded'}):
+             self.paid(newer, intent='pi_winner')
+             self.paid(newer, intent='pi_winner', event_id='evt_same_paid_intent_different_delivery')
+             refund.assert_not_called()
+@@ -338,7 +340,9 @@ class PostedBookingPolicyTests(TestCase):
+         # recheck it at fulfillment and reuse the existing reconciliation policy.
+         profile.gov_id_verified = False
+         profile.save(update_fields=['gov_id_verified'])
+-        with patch('billing.stripe_support.stripe.Refund.create', return_value={'id': 're_identity_changed'}) as refund:
++        with patch('billing.stripe_support.stripe.Refund.create', return_value={'id': 're_identity_changed'}) as refund, patch(
++                'billing.stripe_support.stripe.Refund.retrieve',
++                return_value={'id': 're_identity_changed', 'payment_intent': 'pi_identity_changed', 'status': 'pending'}):
+             self.paid(attempt, intent='pi_identity_changed')
+             self.paid(attempt, intent='pi_identity_changed', event_id='evt_identity_changed_replay')
+             refund.assert_called_once_with(payment_intent='pi_identity_changed',
+diff --git a/backend/billing/webhooks.py b/backend/billing/webhooks.py
+index ce0a74c8ef652d34850e392fdecc843c360f8214..8a413db267278c2ba1fedb43f4c4853be91a16f7 100644
+--- a/backend/billing/webhooks.py
++++ b/backend/billing/webhooks.py
+@@ -7,7 +7,7 @@ from django.http import HttpResponse
+ from django.utils import timezone
+ 
+ from .models import StripeWebhookEvent
+-from .payment_events import handle_charge_refunded, handle_payment_checkout, REFUND_RETRY_PENDING
++from .payment_events import handle_charge_refunded, handle_payment_checkout, reconcile_booking_refund, REFUND_RETRY_PENDING
+ from .paid_fulfillment import PAYROLL_CORRECTION_PENDING
+ from .stripe_support import stripe
+ from .platform_invoices import handle_platform_invoice_paid
+@@ -54,7 +54,8 @@ def _process_stripe_event(event):
+         if not reconcile_publication_refund(event.data.object):
+             from .cancellation_bundle_refunds import reconcile_bundle_refund
+ 
+-            reconcile_bundle_refund(event.data.object, webhook_livemode=event.get('livemode'))
++            if not reconcile_bundle_refund(event.data.object, webhook_livemode=event.get('livemode')):
++                reconcile_booking_refund(event.data.object)
+ 
+ 
+ 
+diff --git a/backend/chat/test_revocation_http.py b/backend/chat/test_revocation_http.py
+index f59b270f7e01bfc3d1566d77434ff4cc758de993..040021bc7adcf93706cc43c6d637fe52e47bbaeb 100644
+--- a/backend/chat/test_revocation_http.py
++++ b/backend/chat/test_revocation_http.py
+@@ -1,4 +1,6 @@
+ """Active versus revoked chat participants: HTTP API protection."""
++from unittest.mock import patch
++
+ from django.test import TestCase
+ from rest_framework.test import APIRequestFactory, force_authenticate
+ from client_profile.characterization_support import (
+@@ -7,7 +9,10 @@ from client_profile.characterization_support import (
+ from chat.models import Conversation, Participant, Message, MessageReaction
+ from chat.views import ChatParticipantView, MessageReactionView, MessageViewSet
+ from memberships.models import Membership
++from notifications.models import Notification
++from notifications.services import notify_users
+ from organizations.models import PharmacyAdmin
++from users.models import DeviceToken
+ 
+ 
+ class ChatHttpRevocationContracts(TestCase):
+@@ -50,6 +55,25 @@ class ChatHttpRevocationContracts(TestCase):
+         self.assertEqual(result.status_code, 200, result.data)
+         self.assertEqual(list(result.data['results']), [])
+ 
++    def test_revocation_after_recipient_selection_suppresses_chat_push_preview(self):
++        DeviceToken.objects.create(user=self.alice, platform='android', token='ExponentPushToken[revoked-chat]')
++
++        def remove_before_delivery(user_ids, **kwargs):
++            Participant.objects.filter(conversation=self.room, membership=self.alice_membership).delete()
++            return notify_users(user_ids, **kwargs)
++
++        with (
++            patch('chat.signals.notify_users', side_effect=remove_before_delivery) as selected,
++            patch('notifications.services._send_expo_push') as push,
++            self.captureOnCommitCallbacks(execute=True),
++        ):
++            message = Message.objects.create(conversation=self.room, sender=self.bob_membership, body='Private preview')
++
++        selected.assert_called_once()
++        self.assertEqual(selected.call_args.args[0], {self.alice.pk})
++        self.assertTrue(Notification.objects.filter(user=self.alice, payload__message_id=message.pk).exists())
++        push.assert_not_called()
++
+     def test_revoked_member_cannot_react_to_old_messages(self):
+         Membership.objects.filter(pk=self.alice_membership.pk).update(is_active=False)
+         response = self.request(
+diff --git a/backend/composition/foundation_services.py b/backend/composition/foundation_services.py
+index 9dbfbb2d06c7cd672e7373a56b14ef007edda1c4..f59ac68a8da8ff92e49c705664951c74118fb676 100644
+--- a/backend/composition/foundation_services.py
++++ b/backend/composition/foundation_services.py
+@@ -9,17 +9,17 @@ from functools import partial
+ from attendance import account_cleanup as attendance_account_cleanup
+ from billing import utils as billing_utils
+ from billing import subscription_grace, money_alerts
+-from billing import cancellation_finance
++from billing import cancellation_eligibility, cancellation_finance
+ from billing import checkout_reservations
+ from invoicing import events as invoice_events, payment_notifications
+ from marketplace import public_sitemap as marketplace_sitemap
+ from marketplace import notification_events as marketplace_notifications
+ from marketplace.notification_port import configure_marketplace_notifications
+ from notifications.receivers import receive_booking_alert, receive_current_recipient_alert, receive_current_booking_alert, receive_financial_alert
+-from notifications.delivery_port import configure_alert_delivery_policy, configure_email_delivery_policy
++from notifications.delivery_port import configure_alert_delivery_policy, configure_chat_delivery_policy, configure_email_delivery_policy
+ from notifications.content_port import configure_alert_content
+ from pharmacy_hub import tag_alerts
+-from chat import moderation
++from chat import moderation, realtime
+ from public_hub import permissions as content_permissions, sitemap_sources as content_sitemap
+ from rewards import registration, services as reward_services, alerts as reward_alerts
+ from rewards import cancellation as reward_cancellation
+@@ -115,6 +115,7 @@ def configure_foundation_services():
+         auto_prepare_pharmacy_bundle_refund=_live(cancellation_finance, 'auto_prepare_pharmacy_bundle_refund'),
+         pharmacy_bundle_refund_preview=_live(cancellation_finance, 'pharmacy_bundle_refund_preview'),
+         whole_post_checkout_review_scope=_live(cancellation_finance, 'whole_post_checkout_review_scope'),
++        visible_refund_payment_ids=_live(cancellation_eligibility, 'visible_refund_payment_ids'),
+         prepare_cancellation_invoice=_live(cancellation_invoices, 'prepare_cancellation_invoice'),
+         reliability_summary=_live(reliability, 'reliability_summary'),
+         cancellation_payer_ids=_live(reward_cancellation, 'cancellation_payer_ids'),
+@@ -184,6 +185,9 @@ def configure_foundation_services():
+         is_worker_blocked=_live(rating_private_blocks, 'is_worker_blocked'),
+     ))
+     configure_alert_delivery_policy('hub_tag', _live(tag_alerts, 'authorize_tag_alert'))
++    configure_chat_delivery_policy(
++        lambda conversation_id, user_id: realtime.authorized_participant(conversation_id, user_id) is not None,
++    )
+     configure_alert_delivery_policy('chat_report_created', _live(moderation, 'authorize_report_alert'))
+     configure_alert_delivery_policy('chat_report_assigned', _live(moderation, 'authorize_report_alert'))
+     configure_alert_delivery_policy('subscription_payment_failed', _live(subscription_grace, 'authorize_renewal_alert'))
+diff --git a/backend/marketplace/admin.py b/backend/marketplace/admin.py
+index 405042154d386065af0a4c4070269bbb24fc6087..92434af41db1db0a2deaadef7cc8826b139fbc03 100644
+--- a/backend/marketplace/admin.py
++++ b/backend/marketplace/admin.py
+@@ -15,9 +15,14 @@ class MarketplaceListingAdmin(admin.ModelAdmin):
+     @transaction.atomic
+     def save_model(self, request, obj, form, change):
+         if change:
+-            previous = MarketplaceListing.objects.select_for_update().get(pk=obj.pk)
+-            obj.version = previous.version + 1
+-        super().save_model(request, obj, form, change)
++            edits = {field: getattr(obj, field) for field in form.changed_data}
++            obj.refresh_from_db(from_queryset=MarketplaceListing.objects.select_for_update())
++            for field, value in edits.items():
++                setattr(obj, field, value)
++            obj.version += 1
++            obj.save(update_fields=(*edits, 'version', 'updated_at'))
++        else:
++            super().save_model(request, obj, form, change)
+         record_marketplace_update(event_type='listing_updated' if change else 'listing_created',
+                                   target_type='listing', target_id=obj.pk, version=obj.version)
+     @admin.action(description="Publish reviewed listings")
+diff --git a/backend/marketplace/agreement_terms.py b/backend/marketplace/agreement_terms.py
+index 327a63609b317913b28a2645c0c4af6439c0b35d..53c334161b8c1ca8d15e5ff965ba85456acf1cfc 100644
+--- a/backend/marketplace/agreement_terms.py
++++ b/backend/marketplace/agreement_terms.py
+@@ -4,7 +4,7 @@ from decimal import Decimal
+ from rest_framework import serializers
+ from rest_framework.exceptions import ValidationError
+ 
+-from .models import ListingDeliveryTerms, MarketplaceDeliveryLeg
++from .models import ListingDeliveryTerms, MarketplaceDeliveryLeg, MarketplaceExchange
+ 
+ 
+ class StrictTermsSerializer(serializers.Serializer):
+@@ -92,7 +92,16 @@ def listing_terms(listing, *, quantity=1):
+         return None
+ 
+ 
++def proposal_acceptance_blocker(exchange):
++    # Opening enquiries are buyer proposals. Older counterproposals have no recorded author.
++    if exchange.state == MarketplaceExchange.State.TERMS_PROPOSED and exchange.proposed_by_id != exchange.buyer_id:
++        return 'The buyer must submit the current terms before the seller can accept.'
++    return None
++
++
+ def acceptance_blocker(exchange):
++    if blocker := proposal_acceptance_blocker(exchange):
++        return blocker
+     try:
+         validate_terms(exchange.proposed_terms, exchange.listing, quantity=exchange.quantity, accepting=True)
+     except ValidationError:
+diff --git a/backend/marketplace/migrations/0004_marketplaceexchange_proposed_by.py b/backend/marketplace/migrations/0004_marketplaceexchange_proposed_by.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..ea0fb31c7b61a24e86258ae81ededc24bdfe9756
+--- /dev/null
++++ b/backend/marketplace/migrations/0004_marketplaceexchange_proposed_by.py
+@@ -0,0 +1,19 @@
++import django.db.models.deletion
++from django.conf import settings
++from django.db import migrations, models
++
++
++class Migration(migrations.Migration):
++    dependencies = [
++        ('marketplace', '0003_catalogue_proposals'),
++        migrations.swappable_dependency(settings.AUTH_USER_MODEL),
++    ]
++
++    operations = [
++        migrations.AddField(
++            model_name='marketplaceexchange',
++            name='proposed_by',
++            field=models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL,
++                                    related_name='+', to=settings.AUTH_USER_MODEL),
++        ),
++    ]
+diff --git a/backend/marketplace/models.py b/backend/marketplace/models.py
+index 84f2c54b9b60d8fb93e3fd2aca93adbc98f9bbc5..0f75934416bece0fed4931d0483f09f710c3ca75 100644
+--- a/backend/marketplace/models.py
++++ b/backend/marketplace/models.py
+@@ -231,6 +231,7 @@ class MarketplaceExchange(TimeStamped):
+     buyer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="marketplace_exchanges")
+     buying_pharmacy = models.ForeignKey("client_profile.Pharmacy", null=True, blank=True, on_delete=models.PROTECT, related_name="marketplace_purchases")
+     proposed_terms = models.JSONField(default=dict)
++    proposed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+     agreed_terms = models.JSONField(default=dict)
+     quantity = models.PositiveIntegerField(default=1)
+     seller_confirmed = models.BooleanField(default=False)
+diff --git a/backend/marketplace/policy.py b/backend/marketplace/policy.py
+index 8d6605c84a58763f922647deadf2eb31a6b13e71..9d0c7a112ec5cd1c5d84451182202c7ce1ff7960 100644
+--- a/backend/marketplace/policy.py
++++ b/backend/marketplace/policy.py
+@@ -8,6 +8,7 @@ from rest_framework.exceptions import PermissionDenied
+ from onboarding.models import ExplorerOnboarding, OtherStaffOnboarding, OwnerOnboarding, PharmacistOnboarding
+ from organizations.models import Pharmacy
+ from organizations.publication_scope import PublicationScopeChanged, lock_publication_rows
++from users.lifecycle_policy import current_account_can_participate
+ from .models import IdentityVerification, MarketplaceRestriction, MarketplaceTermsAcceptance
+ 
+ CURRENT_TERMS_VERSION = "2026-09"
+@@ -131,7 +132,7 @@ def evaluate_marketplace_access(user):
+     role = resolved_role(user)
+     profile = _onboarding(user)
+     blockers = []
+-    if not user.is_active or user.deleted_at:
++    if not current_account_can_participate(user.pk):
+         blockers.append({"code": "ACCOUNT_INACTIVE", "message": "This account cannot trade."})
+     if not user.is_otp_verified:
+         blockers.append({"code": "EMAIL_UNVERIFIED", "message": "Verify your email."})
+diff --git a/backend/marketplace/services.py b/backend/marketplace/services.py
+index ea3c580645da45a354d6bd5f9426e9092480222f..fe848a2108587d42b6de5c9ab16cd93ea39d8ae4 100644
+--- a/backend/marketplace/services.py
++++ b/backend/marketplace/services.py
+@@ -13,7 +13,7 @@ from .models import (
+ from .policy import (evaluate_marketplace_access, owns_pharmacy, pharmacy_trade_blocker,
+                      pharmacy_rereview_blocker, require_current_pharmacy_trade)
+ from .notification_port import record_marketplace_update
+-from .agreement_terms import acceptance_blocker, record_agreed_delivery, validate_terms
++from .agreement_terms import acceptance_blocker, proposal_acceptance_blocker, record_agreed_delivery, validate_terms
+ 
+ 
+ def can_read_listing(user, listing):
+@@ -212,6 +212,8 @@ def accept_exchange(exchange_id, user, expected_version, request_id, payload):
+     allowed, blocker = buyer_can_contact(exchange.buyer, listing, exchange.buying_pharmacy)
+     if not allowed:
+         raise PermissionDenied(blocker)
++    if blocker := proposal_acceptance_blocker(exchange):
++        raise ValidationError({"terms": blocker})
+     agreed = validate_terms(exchange.proposed_terms, listing, quantity=exchange.quantity, accepting=True)
+     MarketplaceReservation.objects.create(listing=listing, exchange=exchange)
+     listing.availability_status = MarketplaceListing.Availability.RESERVED
+diff --git a/backend/marketplace/test_agreement_terms.py b/backend/marketplace/test_agreement_terms.py
+index c38e1aad2ddd45011384d23dc00f2fec5626e21f..99fa272ede1b77ac89b5d1d64cc1d45f2c440fd1 100644
+--- a/backend/marketplace/test_agreement_terms.py
++++ b/backend/marketplace/test_agreement_terms.py
+@@ -79,6 +79,26 @@ class MarketplaceAgreementTests(AgreementFixture, TestCase):
+         self.assertFalse(MarketplaceRequestReceipt.objects.filter(action='EXCHANGE_PROPOSE_TERMS').exists())
+         self.assertFalse(MarketplaceNotificationOutbox.objects.filter(event_type='exchange_terms_proposed').exists())
+ 
++    def test_seller_cannot_accept_own_counterproposal(self):
++        exchange = self.enquiry(self.published())
++        terms = {**exchange.proposed_terms, 'notes': 'Seller counterproposal'}
++        counter = self.proposed(exchange, actor=self.tom, terms=terms)
++        self.assertEqual(counter.status_code, 200, counter.data)
++        exchange.refresh_from_db()
++
++        detail = self.client_for(self.tom).get(API + f'exchanges/{exchange.pk}/')
++        self.assertNotIn('accept', detail.data['allowed_actions'])
++        self.assertEqual(self.exchange_action(self.tom, exchange, 'accept').status_code, 409)
++        self.assertEqual(self.exchange_action(self.nadia, exchange, 'accept').status_code, 403)
++        self.assertFalse(MarketplaceReservation.objects.filter(exchange=exchange).exists())
++
++        endorsed = self.proposed(exchange, terms=terms)
++        self.assertEqual(endorsed.status_code, 200, endorsed.data)
++        exchange.refresh_from_db()
++        self.assertEqual(self.exchange_action(self.tom, exchange, 'accept').status_code, 200)
++        exchange.refresh_from_db()
++        self.assertEqual(exchange.agreed_terms, terms)
++
+     def test_quote_required_can_be_proposed_but_acceptance_requires_a_known_cost(self):
+         exchange = self.enquiry(self.published())
+         self.assertEqual(self.proposed(exchange, terms=self.postage(exchange, quote=True)).status_code, 200)
+diff --git a/backend/marketplace/test_current_trade_policy.py b/backend/marketplace/test_current_trade_policy.py
+index 5cd42ded88cdb1211ee0a03a955fed516f4024cf..bac0cf60ebcbe1324da2505a11b1667e47c98320 100644
+--- a/backend/marketplace/test_current_trade_policy.py
++++ b/backend/marketplace/test_current_trade_policy.py
+@@ -18,6 +18,7 @@ from marketplace.test_receiving_manager import TransferFixture
+ from marketplace.test_replay import API
+ from notifications.models import AlertEvent
+ from organizations.models import Pharmacy
++from users.models import AccountLifecycle
+ 
+ 
+ class RestrictionFixture:
+@@ -33,6 +34,18 @@ class RestrictionFixture:
+ @override_settings(MARKETPLACE_NEW_LISTINGS_ENABLED=True, MARKETPLACE_ALL_WRITES_ENABLED=True,
+                    MARKETPLACE_NEW_COMMITMENTS_ENABLED=True, MARKETPLACE_CONTACT_ENABLED=True, MARKETPLACE_READ_ENABLED=True)
+ class CurrentTradePolicyTests(RestrictionFixture, AgreementFixture, TestCase):
++    def test_paused_seller_cannot_publish_or_accept_but_can_read_existing_exchange(self):
++        draft_id = self.listing_for()
++        exchange = self.enquiry(self.published())
++        AccountLifecycle.objects.create(user=self.tom, state=AccountLifecycle.State.PAUSED)
++
++        access = self.client_for(self.tom).get(API + 'me/access/')
++        self.assertIn('ACCOUNT_INACTIVE', {row['code'] for row in access.data['blockers']})
++        self.assertEqual(self.submit(draft_id, uuid4()).status_code, 403)
++        self.assertEqual(self.exchange_action(self.tom, exchange, 'accept').status_code, 403)
++        self.assertFalse(MarketplaceReservation.objects.filter(exchange=exchange).exists())
++        self.assertEqual(self.client_for(self.tom).get(API + f'exchanges/{exchange.pk}/').status_code, 200)
++
+     def test_explicit_revocation_cannot_be_overridden_by_legacy_profile_verification(self):
+         self.tom_profile.gov_id_verified = True; self.tom_profile.save(update_fields=['gov_id_verified'])
+         for status in ('REVOKED', 'REJECTED'):
+@@ -347,6 +360,29 @@ class CurrentTransferPolicyTests(RestrictionFixture, TransferFixture, TestCase):
+         self.assertEqual(self.act(self.manager, row, 'authorise').status_code, 409)
+         self.assertEqual(self.act(self.tom, row, 'cancel').status_code, 200)
+ 
++    def test_source_owner_can_release_authorised_stock_when_restriction_blocks_dispatch(self):
++        authorised = self.act(self.manager, self.propose(), 'authorise')
++        self.assertEqual(authorised.status_code, 200, authorised.data)
++        row = authorised.data
++        self.assertEqual(self.act(self.tom, row, 'cancel').status_code, 409)
++        self.restrict(pharmacy=self.tom_site)
++
++        listing = MarketplaceListing.objects.get(pk=self.listing_id)
++        self.assertEqual(listing.availability_status, 'RESERVED')
++        self.assertEqual(self.act(self.tom, row, 'dispatch').status_code, 403)
++        detail = self.client_for(self.tom).get(API + f'internal-transfers/{row["id"]}/')
++        self.assertEqual(detail.data['allowed_actions'], ['cancel'])
++        self.assertEqual(self.act(self.manager, row, 'cancel').status_code, 404)
++        key = uuid4()
++        cancelled = self.act(self.tom, row, 'cancel', key=key)
++        self.assertEqual(cancelled.status_code, 200, cancelled.data)
++        self.assertEqual(cancelled.data['state'], 'CANCELLED')
++        self.assertEqual(self.act(self.tom, row, 'cancel', key=key).data, cancelled.data)
++        self.assertEqual(self.act(self.tom, cancelled.data, 'dispatch').status_code, 409)
++        version = listing.version
++        listing.refresh_from_db()
++        self.assertEqual((listing.availability_status, listing.version), ('AVAILABLE', version + 1))
++
+     def test_in_transit_receipt_can_complete_after_restriction_without_reopening_stock(self):
+         row = self.propose(); row = self.act(self.manager, row, 'authorise').data
+         row = self.act(self.tom, row, 'dispatch').data
+diff --git a/backend/marketplace/test_notification_producers.py b/backend/marketplace/test_notification_producers.py
+index f0bb5df0b77e80306040139a8664b121aeb871ee..0c29709ab048c844ebfed4ee892158e4c62d7a5a 100644
+--- a/backend/marketplace/test_notification_producers.py
++++ b/backend/marketplace/test_notification_producers.py
+@@ -10,6 +10,7 @@ from uuid import uuid4
+ from django.contrib import admin
+ from django.core.exceptions import PermissionDenied
+ from django.db import close_old_connections, connection
++from django.forms import modelform_factory
+ from django.test import TestCase, TransactionTestCase, override_settings
+ from django.utils import timezone
+ from rest_framework.test import APIClient
+@@ -288,6 +289,30 @@ class MarketplaceNotificationTests(NotificationAssertions, ReplayFixture, TestCa
+         forged = Notification.objects.create(user=self.tom, title='Forged', payload={'kind': 'marketplace_update'}, action_url='/marketplace')
+         self.assertEqual(self.client_for(self.tom).get(f'/api/v1/alerts/{forged.pk}/').status_code, 404)
+ 
++    def test_admin_title_edit_preserves_a_concurrent_hide_and_reservation(self):
++        from marketplace.admin import MarketplaceListingAdmin
++
++        listing_id = self.published()
++        listing = MarketplaceListing.objects.get(pk=listing_id)
++        moderator = User.objects.create_user(email='market-moderator@example.test', is_active=True, is_staff=True, is_superuser=True, role='OWNER')
++        request = SimpleNamespace(user=moderator)
++        listing_admin = MarketplaceListingAdmin(MarketplaceListing, admin.site)
++        form = modelform_factory(MarketplaceListing, fields=('title',))({'title': 'Updated title'}, instance=listing)
++        self.assertTrue(form.is_valid(), form.errors)
++        stale = form.save(commit=False)
++
++        listings = MarketplaceListing.objects.filter(pk=listing_id)
++        listing_admin.hide_selected(request, listings)
++        listings.update(availability_status='RESERVED')
++        hidden = listings.get()
++        listing_admin.save_model(request, stale, form, True)
++
++        saved = listings.get()
++        self.assertEqual(saved.title, 'Updated title')
++        self.assertEqual(saved.publication_status, 'HIDDEN')
++        self.assertEqual(saved.availability_status, 'RESERVED')
++        self.assertEqual(saved.version, hidden.version + 1)
++
+     def test_real_report_and_admin_moderation_actions_are_audited_and_idempotent(self):
+         from marketplace.admin import MarketplaceImageAdmin, MarketplaceListingAdmin, MarketplaceReportAdmin
+         listing_id = self.published()
+diff --git a/backend/marketplace/transfers.py b/backend/marketplace/transfers.py
+index ef37047b2fac000535d6252969d23f5d80ac5882..eee5560e5e573e325bd51b8576b7cc091c1f117a 100644
+--- a/backend/marketplace/transfers.py
++++ b/backend/marketplace/transfers.py
+@@ -70,8 +70,11 @@ def transfer_payload(user, row):
+             or pharmacy_rereview_blocker(row.destination_pharmacy) or pharmacy_trade_blocker(row.destination_pharmacy)
+             or user_restriction_blocker(user)):
+         actions.remove('authorise')
+-    if 'dispatch' in actions and not source_trade:
++    if 'dispatch' in actions and (not source_trade or not scope['destination']
++                                  or row.listing.availability_status != 'RESERVED'):
+         actions.remove('dispatch')
++        if row.listing.availability_status == 'RESERVED':
++            actions.append('cancel')
+     return {
+         'id': row.pk, 'listing_id': str(row.listing_id), 'listing_title': row.listing.title,
+         'source_pharmacy': {'id': row.source_pharmacy_id, 'label': row.source_pharmacy.name},
+@@ -120,6 +123,9 @@ def transition_transfer(*, actor, transfer_id, action, expected_version, idempot
+         raise NotFound()
+     if existing:
+         return existing.outcome
++    release = action == 'cancel' and row.state == 'AUTHORISED'
++    if release:
++        previous = 'AUTHORISED'
+     if row.state != previous or row.version != expected_version:
+         raise TransferConflict({'code': 'INVALID_OR_STALE_TRANSITION'})
+     if action == 'authorise':
+@@ -145,11 +151,13 @@ def transition_transfer(*, actor, transfer_id, action, expected_version, idempot
+         assert_listing_manager(actor, listing)
+         if not scope['destination'] or listing.availability_status != 'RESERVED':
+             raise TransferConflict({'code': 'TRANSFER_STOCK_OR_DESTINATION_CHANGED'})
+-    if action in ('authorise', 'receive'):
++    elif release:
++        if listing.availability_status != 'RESERVED' or (scope['destination'] and source_can_trade(row)):
++            raise TransferConflict({'code': 'INVALID_OR_STALE_TRANSITION'})
++        listing.availability_status = 'AVAILABLE'
++    if action in ('authorise', 'receive') or release:
+         listing.version += 1
+-        # This is an authorized stock/custody transition, not a new listing save.
+-        # In particular, receiving already committed goods must not trigger the
+-        # seller's new-listing pre-save policy after a later account restriction.
++        # Releasing or receiving already committed stock must work after a trade restriction.
+         MarketplaceListing.objects.filter(pk=listing.pk).update(
+             availability_status=listing.availability_status, version=listing.version, updated_at=timezone.now())
+     row.state, row.version = target, row.version + 1
+diff --git a/backend/marketplace/views.py b/backend/marketplace/views.py
+index a74fc81752677917d031de9b1998df3224f5ea6f..159c8b30676d420f265768cfaef88f8f50138abf 100644
+--- a/backend/marketplace/views.py
++++ b/backend/marketplace/views.py
+@@ -594,6 +594,7 @@ class ExchangeAction(APIView):
+             if action == "propose-terms":
+                 require_current_pharmacy_trade(exchange.listing.pharmacy_id, exchange.buying_pharmacy_id, actor=request.user)
+                 exchange.proposed_terms = validate_terms(request.data.get("terms"), exchange.listing, quantity=exchange.quantity)
++                exchange.proposed_by = request.user
+         elif action == "confirm-completion":
+             if exchange.state not in (
+                 MarketplaceExchange.State.ACCEPTED,
+diff --git a/backend/notifications/delivery_port.py b/backend/notifications/delivery_port.py
+index f397a43947e4d0e43d3f4670b1c9da842480ed11..988ceb0e07616994d41819232966a5cb40ad896c 100644
+--- a/backend/notifications/delivery_port.py
++++ b/backend/notifications/delivery_port.py
+@@ -20,6 +20,7 @@ CURRENT_ACCESS_KINDS = frozenset({'referee_request', 'referee_declined', 'bookin
+ GUARDED_EMAIL_TEMPLATES = frozenset({'emails/pharmacy_claim_request.html', 'emails/pharmacy_claim_response.html', 'emails/referee_declined_candidate.html', 'emails/referee_request.html', 'emails/referee_reminder.html', 'emails/shift_posted.html', 'emails/shift_availability_match.html', 'emails/shift_updated.html', 'emails/contact_us.html'})
+ 
+ _email_policies: dict[str, Callable] = {}
++_chat_delivery_policy: Callable[[int, int], bool] | None = None
+ 
+ 
+ def configure_alert_delivery_policy(kind, policy, *, dispatch_policy=None):
+@@ -39,6 +40,15 @@ def authorize_alert_delivery(event, *, dispatch=False):
+     return (dispatch_policy if dispatch else current_policy)(event) is True
+ 
+ 
++def configure_chat_delivery_policy(policy):
++    global _chat_delivery_policy
++    _chat_delivery_policy = policy
++
++
++def authorize_chat_delivery(conversation_id, user_id):
++    return _chat_delivery_policy is not None and _chat_delivery_policy(conversation_id, user_id) is True
++
++
+ def configure_email_delivery_policy(template_name, policy):
+     if template_name not in GUARDED_EMAIL_TEMPLATES or not callable(policy):
+         raise ValueError('A known guarded email template and callable are required')
+diff --git a/backend/notifications/services.py b/backend/notifications/services.py
+index 06e6a6dd92b2516d0ba08907a2cd620f13d80632..b3ef01da4a7028c24a7cbcc2efd924627c24b96a 100644
+--- a/backend/notifications/services.py
++++ b/backend/notifications/services.py
+@@ -19,7 +19,7 @@ from django.utils import timezone
+ from rest_framework.exceptions import ValidationError
+ 
+ from notifications.models import AlertEvent, AlertPreference, Notification, NotificationPushPreference
+-from notifications.delivery_port import CURRENT_ACCESS_KINDS, authorize_alert_delivery
++from notifications.delivery_port import CURRENT_ACCESS_KINDS, authorize_alert_delivery, authorize_chat_delivery
+ from users.models import DeviceToken, RevokedSession, UserSession
+ from notifications.recipient_lock import lock_notification_recipients, require_notification_recipient
+ 
+@@ -371,8 +371,19 @@ ALERT_MANDATORY_CATEGORIES = ('confirmations', 'money', 'restrictions_security',
+ def notification_is_authorized(notification, *, dispatch=False):
+     if not get_user_model().objects.filter(pk=notification.user_id, is_active=True, deleted_at__isnull=True).exists():
+         return False
++    payload = notification.payload or {}
++    if dispatch and notification.type == Notification.Type.MESSAGE and 'conversation_id' in payload:
++        conversation_id = payload['conversation_id']
++        if type(conversation_id) is not int or conversation_id <= 0:
++            return False
++        try:
++            if not authorize_chat_delivery(conversation_id, notification.user_id):
++                return False
++        except Exception:
++            logger.exception('Notification %s current room access check unavailable', notification.pk)
++            return False
+     event = AlertEvent.objects.filter(notification_id=notification.pk).first()
+-    payload_kind = (notification.payload or {}).get('kind')
++    payload_kind = payload.get('kind')
+     if payload_kind not in CURRENT_ACCESS_KINDS and (event is None or event.kind not in CURRENT_ACCESS_KINDS):
+         return True
+     if (event is None or event.kind != payload_kind or event.user_id != notification.user_id
+diff --git a/backend/onboarding/services/referees.py b/backend/onboarding/services/referees.py
+index b1f9df9bdd084317c64bfbc9e79587b02bac05e5..28246dc2c09d5b85a32b715de22dd3b570df5e97 100644
+--- a/backend/onboarding/services/referees.py
++++ b/backend/onboarding/services/referees.py
+@@ -8,7 +8,7 @@ from users.normalization import normalize_email as clean_email
+ def apply_referees_tab(instance, vdata: dict, submit: bool):
+     """
+     Two referees are required on submit.
+-    Required per referee: name, relation, workplace, email.
++    Required per unconfirmed referee: name, relation, workplace, email.
+     If referee is already confirmed -> ignore edits (lock).
+     On change for a pending referee -> reset confirmed/rejected + last_sent.
+     On submit -> send referee emails (no final-eval). Scheduling happens in utils.
+@@ -73,6 +73,8 @@ def apply_referees_tab(instance, vdata: dict, submit: bool):
+         errors = {}
+         for idx in [1, 2]:
+             prefix = f"referee{idx}_"
++            if getattr(instance, f"{prefix}confirmed", False):
++                continue
+             name = getattr(instance, f"{prefix}name")
+             relation = getattr(instance, f"{prefix}relation")
+             email = getattr(instance, f"{prefix}email")
+diff --git a/backend/onboarding/test_referee_requests.py b/backend/onboarding/test_referee_requests.py
+index f9ce39e740857c9bb739cec5556f6c0fec5827db..764af8a8c9f1b06998f37e4e3254f52b69037e3c 100644
+--- a/backend/onboarding/test_referee_requests.py
++++ b/backend/onboarding/test_referee_requests.py
+@@ -269,14 +269,37 @@ class RefereeRequestTests(TestCase):
+         cancel.assert_called_once()
+         self.assertEqual(RefereeResponse.objects.count(), 1)
+ 
+-    def test_erasure_removes_private_contents_and_invalidates_links(self):
++    def test_erasure_preserves_confirmation_and_allows_resubmission(self):
+         from onboarding.services.referees import erase_account_reference_requests
++
+         with patch('onboarding.referee_requests.cancel_referee_reminder'):
+-            client_for().post(self.url(), {'would_rehire': 'yes', 'additional_comments': 'Private referee statement'}, format='json')
++            response = client_for().post(self.url(), {'would_rehire': 'yes', 'additional_comments': 'Private referee statement'}, format='json')
++        self.assertEqual(response.status_code, 201)
+         erase_account_reference_requests(self.referee)
+         self.request.refresh_from_db()
+         self.assertEqual((self.request.state, self.request.recipient_email, self.request.referee_id), ('REVOKED', '', None))
+         self.assertFalse(RefereeResponse.objects.exists())
+         self.assertEqual(client_for().get(self.url()).status_code, 403)
++        with (
++            patch('onboarding.emails.async_task') as send,
++            patch('onboarding.verification.reminders.schedule_referee_reminder') as schedule,
++            self.captureOnCommitCallbacks(execute=True),
++        ):
++            response = client_for(self.candidate).patch(BASE + 'pharmacist/onboarding/me/', {
++                'tab': 'referees', 'submitted_for_verification': True,
++                'referee1_email': 'replacement@example.test',
++                'referee2_name': 'Second Referee', 'referee2_email': 'second@example.test',
++                'referee2_relation': 'manager', 'referee2_workplace': 'Other pharmacy',
++            }, format='json')
++        self.assertEqual(response.status_code, 200, response.data)
+         self.profile.refresh_from_db()
+         self.assertTrue(self.profile.referee1_confirmed)
++        for field in ('name', 'email', 'relation', 'workplace', 'last_sent'):
++            self.assertIsNone(getattr(self.profile, f'referee1_{field}'))
++        requests = RefereeRequest.objects.filter(candidate=self.candidate)
++        self.assertEqual(list(requests.filter(referee_index=1).values_list('pk', 'state')),
++                         [(self.request.pk, 'REVOKED')])
++        second_request = requests.get(referee_index=2, state='OPEN')
++        self.assertEqual(second_request.recipient_email, 'second@example.test')
++        send.assert_called_once_with('onboarding.tasks.deliver_referee_message', str(second_request.pk), reminder=False)
++        schedule.assert_called_once_with('pharmacistonboarding', self.profile.pk, 2)
+diff --git a/backend/shifts/cancellation_port.py b/backend/shifts/cancellation_port.py
+index f71e1de74c2666414a3e9825f38a7f9ff0ed0ce8..5c98422d6055330826f599abc00be8010735db40 100644
+--- a/backend/shifts/cancellation_port.py
++++ b/backend/shifts/cancellation_port.py
+@@ -21,6 +21,7 @@ class CancellationServices:
+     auto_prepare_pharmacy_bundle_refund: Callable = lambda case, *, actor: None
+     pharmacy_bundle_refund_preview: Callable = lambda case, *, actor: None
+     whole_post_checkout_review_scope: Callable = lambda shift: (set(), True)
++    visible_refund_payment_ids: Callable = lambda actor, payment_ids: set()
+ 
+ 
+ _services = None
+diff --git a/backend/shifts/cancellation_views.py b/backend/shifts/cancellation_views.py
+index 2a38deb1e35d175c692c4d448ebdcf7696268af0..6b4272812f43a6af9d329975541c5235685a7e55 100644
+--- a/backend/shifts/cancellation_views.py
++++ b/backend/shifts/cancellation_views.py
+@@ -17,6 +17,11 @@ from shifts.cancellation_policy import cancellable_posted_assignment, occurrence
+ from shifts.cancellation_port import cancellation_services
+ 
+ 
++def _refund_payment_id(facts):
++    refund = facts.get('platform_refund')
++    return refund.get('payment_id') if isinstance(refund, dict) else None
++
++
+ def case_projection(case, actor):
+     from shifts.cancellation_replacements import remaining_work_context, replacement_projection
+     from shifts.cancellation_referrals import referral_link, _replacement_fills_all_occurrences
+@@ -42,11 +47,23 @@ def case_projection(case, actor):
+     workspace = cancellation_services().invoice_workspace(case.invoice_id, actor) if case.invoice_id else None
+     pending_worker_request = case.kind == 'cancel' and case.initiator == 'worker' and case.state == 'awaiting_approval'
+     remaining = remaining_work_context(case, now=now)
++    actions = list(case.actions.participant_history())
++    facts = [case.snapshot] + [entry for action in actions for entry in (action.before, action.after)]
++    payment_ids = {pk for entry in facts if type(pk := _refund_payment_id(entry)) is int}
++    visible_ids = set()
++    if payment_ids and actor.pk != case.worker_id:
++        visible_ids = cancellation_services().visible_refund_payment_ids(actor, payment_ids)
++
++    def participant_facts(entry):
++        if 'platform_refund' in entry and (type(pk := _refund_payment_id(entry)) is not int or pk not in visible_ids):
++            return {key: value for key, value in entry.items() if key != 'platform_refund'}
++        return entry
++
+     return {'id': str(case.pk), 'shift_id': case.shift_id, 'pharmacy_id': case.pharmacy_id,
+             'worker_id': case.worker_id, 'pharmacy_name': case.pharmacy.name if case.pharmacy_id else 'Former pharmacy',
+             'worker_name': (case.worker.get_full_name().strip() or 'Booked worker') if case.worker_id else 'Former worker',
+             'kind': case.kind, 'state': case.state, 'reason': case.reason,
+-            'initiator': case.initiator, 'snapshot': case.snapshot,
++            'initiator': case.initiator, 'snapshot': participant_facts(case.snapshot),
+             'fee_amount': str(case.fee_amount), 'fee_state': 'review'
+                 if case.fee_amount > 0 and not service.approved_pharmacy_cancellation_pay(case) else case.fee_state,
+             'incident_state': case.incident_state, 'platform_remedy': case.platform_remedy,
+@@ -85,8 +102,8 @@ def case_projection(case, actor):
+                           (case.initiator == 'pharmacy' and actor.pk == case.worker_id)),
+             'actions': [{'id': action.pk, 'kind': action.kind,
+                          'summary': 'Support recorded an initial review.' if action.kind == 'support_first_review' else action.summary,
+-                         'before': action.before, 'after': action.after,
+-                         'created_at': action.created_at} for action in case.actions.participant_history()]}
++                         'before': participant_facts(action.before), 'after': participant_facts(action.after),
++                         'created_at': action.created_at} for action in actions]}
+ 
+ 
+ def controlled_pharmacy_ids(actor):
+diff --git a/backend/shifts/test_cancellation_replacements.py b/backend/shifts/test_cancellation_replacements.py
+index fc1fc2b3c439ccc89bd27d2ab834f8cb379ae1bc..915bf06f6fe9bac9f40cc7c2bd77170a65677242 100644
+--- a/backend/shifts/test_cancellation_replacements.py
++++ b/backend/shifts/test_cancellation_replacements.py
+@@ -21,8 +21,11 @@ from billing.cancellation_finance import retry_cancellation_refund, settle_due_r
+ from billing.models import FulfillmentCheckout, ShiftPayment
+ from billing.payment_events import handle_charge_refunded
+ from billing.posted_trial import _replacement_credits
++from billing.utils import user_can_pay_shift_charge_for_pharmacy
+ from client_profile.characterization_support import client_for, make_user
++from memberships.models import Membership
+ from onboarding.models import PharmacistOnboarding
++from organizations.models import PharmacyAdmin
+ from organizations.proprietor_test_support import verified_publication_proprietor
+ from shifts.booking_cancellation import choose_platform_remedy
+ from shifts.cancellation_models import BookingCancellation, CancellationReplacementOccurrence
+@@ -320,6 +323,43 @@ class RemainingWorkTests(RemainingFixture, TestCase):
+         self.case.refresh_from_db()
+         self.assertEqual(self.case.platform_remedy, 'refund_confirmed')
+ 
++    def test_pharmacy_payment_authority_controls_refund_billing_details_in_the_cancellation_api(self):
++        with transaction.atomic():
++            handle_charge_refunded(self.refund_event(1000))
++            handle_charge_refunded(self.refund_event())
++        manager = make_user('PHARMACY_MANAGER')
++        PharmacyAdmin.objects.create(user=manager, pharmacy=self.pharmacy, admin_level=PharmacyAdmin.AdminLevel.MANAGER)
++        # A worker with a second pharmacy role still reads this case as the booked worker.
++        PharmacyAdmin.objects.create(user=self.worker, pharmacy=self.pharmacy, admin_level=PharmacyAdmin.AdminLevel.ROSTER_MANAGER)
++        member = make_user('PHARMACIST')
++        Membership.objects.create(user=member, pharmacy=self.pharmacy, role='PHARMACIST',
++                                  employment_type='FULL_TIME', status=Membership.Status.ACCEPTED, is_active=True)
++        self.assertTrue(user_can_pay_shift_charge_for_pharmacy(manager, self.pharmacy))
++        self.assertTrue(user_can_pay_shift_charge_for_pharmacy(self.worker, self.pharmacy))
++        self.assertFalse(user_can_pay_shift_charge_for_pharmacy(member, self.pharmacy))
++
++        endpoint = f'/api/v1/booking-cancellations/{self.case.pk}/'
++        self.assertEqual(client_for(member).get(endpoint).status_code, 404)
++        refund = {
++            'payment_id': self.payment.pk, 'refunded_amount_aud': '45.00', 'payment_status': 'refunded',
++        }
++        for actor, can_read in ((self.owner, True), (manager, True), (self.worker, False)):
++            with self.subTest(actor=actor.pk):
++                response = client_for(actor).get(endpoint)
++                self.assertEqual(response.status_code, 200, response.data)
++                self.assertEqual(response.data['platform_remedy'], 'refund_confirmed')
++                actions = [row for row in response.data['actions'] if row['kind'] == 'provider_refund_recorded']
++                self.assertEqual(len(actions), 2)
++                if can_read:
++                    self.assertEqual(response.data['snapshot'].get('platform_refund'), refund)
++                    self.assertTrue(all('platform_refund' in action['after'] for action in actions))
++                    self.assertTrue(any('platform_refund' in action['before'] for action in actions))
++                else:
++                    self.assertNotIn('platform_refund', response.data['snapshot'])
++                    for action in actions:
++                        self.assertNotIn('platform_refund', action['before'])
++                        self.assertNotIn('platform_refund', action['after'])
++
+     def test_refund_after_confirmation_keeps_replacement_and_records_review(self):
+         self.repost()
+         _, offer = self.replacement_offer()
+diff --git a/backend/talent/discovery.py b/backend/talent/discovery.py
+index 777562e7bce89e5114cef31ecf565f6392d0ca19..1c83ab8f5d03b813768d6219d9dc8cf302e9a066 100644
+--- a/backend/talent/discovery.py
++++ b/backend/talent/discovery.py
+@@ -16,6 +16,9 @@ from talent.contact_privacy import mask_contact_details
+ from talent.booking_port import talent_booking_services
+ 
+ 
++DISTANCE_GRID_CELL_DEGREES = 0.05  # Roughly 5 km in Australia for suburb-scale matching.
++
++
+ class QueryList(serializers.ListField):
+     child = serializers.CharField(max_length=120)
+ 
+@@ -99,7 +102,9 @@ def _within_distance(profile, query):
+         lat, lng = float(profile.latitude), float(profile.longitude)
+         if not math.isfinite(lat) or not math.isfinite(lng) or abs(lat) > 90 or abs(lng) > 180:
+             return False
+-        return haversine_km(query['origin_latitude'], query['origin_longitude'], lat, lng) <= query['max_distance_km']
++        cell_lat = round(lat / DISTANCE_GRID_CELL_DEGREES) * DISTANCE_GRID_CELL_DEGREES
++        cell_lng = round(lng / DISTANCE_GRID_CELL_DEGREES) * DISTANCE_GRID_CELL_DEGREES
++        return haversine_km(query['origin_latitude'], query['origin_longitude'], cell_lat, cell_lng) <= query['max_distance_km']
+     except (AttributeError, TypeError, ValueError):
+         return False
+ 
+diff --git a/backend/talent/test_discovery_filters.py b/backend/talent/test_discovery_filters.py
+index b89a22f11bf8272fb43e2876a5b2618d88e2117e..bfac69ef1ec6f33a68f08f3236cd02d80ed5c9bc 100644
+--- a/backend/talent/test_discovery_filters.py
++++ b/backend/talent/test_discovery_filters.py
+@@ -58,6 +58,21 @@ class TalentDiscoveryTests(TestCase):
+         pages = [self.get(page_size=1, page=page)['results'][0]['id'] for page in (1, 2, 3)]
+         self.assertEqual(len(set(pages)), 3)
+ 
++    def test_distance_membership_uses_grid_cell_on_both_feeds(self):
++        same_cell = self.post('Same cell', latitude='-33.832', longitude='151.18')
++        sydney_ids = {self.target.pk, same_cell.pk}
++        cases = (
++            (-33.8688, 151.2093, 1, set()),
++            (-33.85, 151.20, 1, sydney_ids),
++            (-33.8688, 151.2093, 20, sydney_ids),
++            (-37.8136, 144.9631, 20, {self.far.pk}),
++        )
++        for public in (False, True):
++            for lat, lng, radius, expected_ids in cases:
++                with self.subTest(public=public, origin=(lat, lng), radius=radius):
++                    data = self.get(public=public, origin_latitude=lat, origin_longitude=lng, max_distance_km=radius)
++                    self.assertEqual({row['id'] for row in data['results']}, expected_ids)
++
+     def test_distance_and_weekday_preference_use_saved_profile_not_post_claims(self):
+         params = {'origin_latitude': '-33.8688', 'origin_longitude': '151.2093', 'max_distance_km': '20',
+                   'min_hourly_rate': '60', 'max_hourly_rate': '70'}
+diff --git a/backend/team_calendar/history.py b/backend/team_calendar/history.py
+index 97430c7a283db2b15706e5b6708b069cd42b8b12..0700c30b55a6f82f1c261e54d8ff3a507ef84426 100644
+--- a/backend/team_calendar/history.py
++++ b/backend/team_calendar/history.py
+@@ -4,10 +4,9 @@ from rest_framework.exceptions import PermissionDenied
+ from rest_framework.response import Response
+ from rest_framework.views import APIView
+ 
++from organizations.access import org_wide_admin_organization_ids
+ from team_calendar.models import CalendarChange
+ from team_calendar.scope import request_calendar_scope
+-from users.models import OrganizationMembership
+-from users.org_roles import ORG_WIDE_ADMIN_ROLES
+ 
+ 
+ class CalendarHistoryView(APIView):
+@@ -25,7 +24,7 @@ class CalendarHistoryView(APIView):
+             rows = CalendarChange.objects.filter(pharmacy_id=pharmacy_id)
+         elif request.query_params.get('organization_id'):
+             organization_id = positive.run_validation(request.query_params['organization_id'])
+-            if not OrganizationMembership.objects.filter(user=request.user, organization_id=organization_id, role__in=ORG_WIDE_ADMIN_ROLES).exists():
++            if organization_id not in org_wide_admin_organization_ids(request.user):
+                 raise PermissionDenied('Organization calendar history requires current organization administration.')
+             rows = CalendarChange.objects.filter(organization_id=organization_id, pharmacy__isnull=True)
+         else:
+diff --git a/backend/team_calendar/tasks.py b/backend/team_calendar/tasks.py
+index d90f3984bc07bd43de4533cc74d7c74d71d15d8f..841c39007bdc7b132ad7961fdd9e775274f3ece0 100644
+--- a/backend/team_calendar/tasks.py
++++ b/backend/team_calendar/tasks.py
+@@ -6,6 +6,7 @@ Calendar-related scheduled tasks.
+ from __future__ import annotations
+ 
+ import logging
++from calendar import isleap
+ from datetime import date, timedelta
+ 
+ from celery import shared_task
+@@ -23,6 +24,7 @@ from shifts.models import ShiftSlotAssignment
+ from notifications.models import Notification
+ from team_calendar.models import CalendarEvent, WorkNote, WorkNoteAssignee
+ from team_calendar.audit import record_change, snapshot
++from team_calendar.scope import CalendarScope
+ 
+ logger = logging.getLogger(__name__)
+ 
+@@ -55,7 +57,10 @@ def generate_birthday_events_for_pharmacy(pharmacy_id: int, target_date: date |
+         if not dob:
+             continue
+ 
+-        birthday_this_year = dob.replace(year=target_date.year)
++        if dob.month == 2 and dob.day == 29 and not isleap(target_date.year):
++            birthday_this_year = date(target_date.year, 2, 28)
++        else:
++            birthday_this_year = dob.replace(year=target_date.year)
+         days_until = (birthday_this_year - target_date).days
+         if days_until < 0 or days_until > 30:
+             continue
+@@ -296,6 +301,7 @@ def send_9am_work_note_fallback():
+     now_utc = timezone.now()
+     notifications_sent = 0
+ 
++    User = apps.get_model("users", "User")
+     pharmacies = Pharmacy.objects.in_bulk(list(Pharmacy.objects.values_list("id", flat=True)))
+ 
+     for pharmacy_id, pharmacy in pharmacies.items():
+@@ -312,6 +318,7 @@ def send_9am_work_note_fallback():
+                 notify_on_shift_start=True,
+             ).prefetch_related("assignees__membership__user")
+         )
++        calendar_scopes = {}
+ 
+         for note in work_notes:
+             recipient_user_ids = set()
+@@ -327,7 +334,13 @@ def send_9am_work_note_fallback():
+                 continue
+ 
+             already = _users_already_notified(note.id, recipient_user_ids, str(local_today))
+-            to_notify = recipient_user_ids - already
++            to_notify = set()
++            for user in User.objects.filter(pk__in=recipient_user_ids - already, is_active=True):
++                if user.pk not in calendar_scopes:
++                    calendar_scopes[user.pk] = CalendarScope(user)
++                scope = calendar_scopes[user.pk]
++                if pharmacy_id in scope.full or scope.days_for(note, local_today, local_today):
++                    to_notify.add(user.pk)
+             if not to_notify:
+                 continue
+ 
+diff --git a/backend/team_calendar/test_api.py b/backend/team_calendar/test_api.py
+index fc7e95fd700cf77844e874609abd4cbcbeae18e8..87b576ee23b95ec3df37303a51e12435ee846001 100644
+--- a/backend/team_calendar/test_api.py
++++ b/backend/team_calendar/test_api.py
+@@ -33,6 +33,24 @@ class CalendarBase(TestCase):
+ 
+ 
+ class BirthdayTaskPrivacyTests(CalendarBase):
++    def test_leap_day_birthday_keeps_the_pharmacy_batch_intact(self):
++        from onboarding.models import OtherStaffOnboarding
++        from team_calendar.tasks import generate_birthday_events_for_pharmacy
++
++        leap_staff, leap_membership = make_staff_member(self.pharmacy)
++        OtherStaffOnboarding.objects.filter(user=leap_staff).update(date_of_birth=date(1992, 2, 29))
++        OtherStaffOnboarding.objects.filter(user=self.staff).update(date_of_birth=date(1991, 3, 1))
++
++        for year, february_day in ((2026, 28), (2028, 29)):
++            with self.subTest(year=year):
++                target = date(year, 2, 27)
++                self.assertEqual(generate_birthday_events_for_pharmacy(self.pharmacy.pk, target), 2)
++                self.assertSetEqual(
++                    set(CalendarEvent.objects.filter(date__year=year).values_list('source_membership_id', 'date')),
++                    {(leap_membership.pk, date(year, 2, february_day)),
++                     (self.staff_membership.pk, date(year, 3, 1))},
++                )
++
+     def test_generated_birthday_is_idempotent_without_private_calendar_data_in_logs(self):
+         from onboarding.models import OtherStaffOnboarding
+         from team_calendar.models import CalendarChange
+@@ -306,6 +324,25 @@ class CalendarFeedTests(CalendarBase):
+ class CalendarQueryParameterTests(CalendarBase):
+     """The event and work-note lists parse the same parameters as the feed."""
+ 
++    def test_invalid_event_create_query_dates_leave_no_event_or_audit(self):
++        from team_calendar.models import CalendarChange
++
++        client = client_for(self.owner)
++        client.raise_request_exception = False
++        payload = {"pharmacy": self.pharmacy.pk, "title": "Stocktake", "date": "2026-03-10"}
++        for field in ("date_from", "date_to", "occurrence_date"):
++            with self.subTest(field=field):
++                response = client.post(f"{EVENTS}?{field}=2026-02-30", payload, format="json")
++                self.assertEqual(response.status_code, 400)
++                self.assertEqual(response.json(), {field: "Invalid date format. Use YYYY-MM-DD."})
++                self.assertFalse(CalendarEvent.objects.exists())
++                self.assertFalse(CalendarChange.objects.exists())
++
++        response = client.post(EVENTS + "?date_from=2026-3-1", payload, format="json")
++        self.assertEqual(response.status_code, 201, response.data)
++        self.assertEqual(CalendarEvent.objects.count(), 1)
++        self.assertEqual(CalendarChange.objects.count(), 1)
++
+     def test_malformed_dates_and_ids_are_rejected_by_both_lists(self):
+         c = client_for(self.owner)
+         for url in (EVENTS, NOTES):
+diff --git a/backend/team_calendar/test_closeout.py b/backend/team_calendar/test_closeout.py
+index 83a1b98e989e09340e01646c32855f21f328e1ef..5980c5adfdf6857a42b2b3883b81b35289631430 100644
+--- a/backend/team_calendar/test_closeout.py
++++ b/backend/team_calendar/test_closeout.py
+@@ -120,6 +120,25 @@ class WorkingDayCalendarTests(CalendarCloseoutBase):
+         self.assertEqual(self.client.post(BASE+'calendar-events/', {'pharmacy': self.pharmacy.pk, 'title': 'x', 'date': str(DAY)}, format='json').status_code, 403)
+         self.assertEqual(self.client.get(BASE+'calendar-history/', {'pharmacy_id': self.pharmacy.pk}).status_code, 403)
+ 
++    def test_fallback_general_note_recipients_require_calendar_access_that_day(self):
++        from team_calendar.tasks import send_9am_work_note_fallback
++
++        staff, _ = make_staff_member(self.pharmacy)
++        unbooked = make_user('PHARMACIST')
++        for worker in (self.worker, unbooked):
++            Membership.objects.create(user=worker, pharmacy=self.pharmacy, role='PHARMACIST',
++                                      employment_type='LOCUM', status='ACCEPTED')
++        self.confirmed()
++        WorkNote.objects.create(pharmacy=self.pharmacy, date=DAY, title='Team reminder',
++                                is_general=True, notify_on_shift_start=True)
++
++        at_nine = datetime.combine(DAY, time(9), ZoneInfo('Australia/Brisbane'))
++        with patch('team_calendar.tasks.timezone.now', return_value=at_nine), patch('team_calendar.tasks.notify_users') as notify:
++            send_9am_work_note_fallback()
++
++        self.assertCountEqual([call.kwargs['user_ids'][0] for call in notify.call_args_list],
++                              [staff.pk, self.worker.pk])
++
+     def test_organization_filter_does_not_reveal_sibling_pharmacy_events_or_birthdays(self):
+         org = Organization.objects.create(name='Calendar organization')
+         self.pharmacy.organization = org; self.pharmacy.save(update_fields=['organization'])
+@@ -160,6 +179,24 @@ class WorkingDayCalendarTests(CalendarCloseoutBase):
+ 
+ 
+ class CalendarHistoryTests(CalendarCloseoutBase):
++    def test_retained_org_admin_roles_require_account_eligibility(self):
++        org = Organization.objects.create(name='Calendar eligibility')
++        membership = OrganizationMembership.objects.create(user=self.worker, organization=org, role='ORG_ADMIN')
++        explorer = make_user('EXPLORER')
++        client = client_for(explorer)
++        payload = {'organization': org.pk, 'title': 'Test event', 'date': str(DAY)}
++        for role in ('ORG_ADMIN', 'CHIEF_ADMIN'):
++            OrganizationMembership.objects.filter(pk=membership.pk).update(user=explorer, role=role)
++            event = self.event(pharmacy=None, organization=org)
++            detail = f'{BASE}calendar-events/{event.pk}/'
++            with self.subTest(role=role):
++                self.assertEqual(client.get(BASE+'calendar-history/', {'organization_id': org.pk}).status_code, 403)
++                self.assertEqual(client.post(BASE+'calendar-events/', payload, format='json').status_code, 403)
++                self.assertEqual(client.patch(detail, {'title': 'Denied'}, format='json').status_code, 403)
++                self.assertEqual(client.delete(detail).status_code, 403)
++        self.assertEqual(CalendarEvent.objects.count(), 2)
++        self.assertFalse(CalendarChange.objects.exists())
++
+     def test_create_retime_edit_delete_retains_complete_actor_and_before_after(self):
+         client = client_for(self.owner)
+         created = client.post(BASE+'calendar-events/', {'pharmacy': self.pharmacy.pk, 'title': 'Original', 'date': str(DAY)}, format='json')
+diff --git a/backend/team_calendar/views.py b/backend/team_calendar/views.py
+index ca0cf6187c714c87d21daef6f60720fcd10b5c19..4bfdb3fe3a8485133f50e669942878382c79931e 100644
+--- a/backend/team_calendar/views.py
++++ b/backend/team_calendar/views.py
+@@ -15,10 +15,8 @@ from rest_framework.decorators import action
+ from rest_framework.exceptions import PermissionDenied, ValidationError
+ from rest_framework.response import Response
+ 
+-from users.models import OrganizationMembership
+-from users.org_roles import ORG_WIDE_ADMIN_ROLES
+-
+ from memberships.models import Membership
++from organizations.access import org_wide_admin_organization_ids
+ from organizations.models import Pharmacy
+ from team_calendar.models import CalendarEvent, WorkNote, WorkNoteAssignee, WorkNoteCompletion
+ from team_calendar.serializers import CalendarEventSerializer, CalendarFeedSerializer, WorkNoteSerializer
+@@ -142,16 +140,13 @@ class CalendarEventViewSet(
+             if int(organization_id) not in accessible:
+                 raise PermissionDenied("You don't have access to this organization.")
+             # Only org admins can create org-level events
+-            is_org_admin = OrganizationMembership.objects.filter(
+-                user=self.request.user,
+-                organization_id=organization_id,
+-                role__in=ORG_WIDE_ADMIN_ROLES,
+-            ).exists()
+-            if not is_org_admin:
++            if int(organization_id) not in org_wide_admin_organization_ids(self.request.user):
+                 raise PermissionDenied("Only organization admins can create organization-level events.")
+         else:
+             raise ValidationError({"pharmacy": "Either pharmacy or organization is required."})
+-        
++
++        for name in ('date_from', 'date_to', 'occurrence_date'):
++            _query_date(self.request, name)
+         row = serializer.save()
+         record_change(row, actor=self.request.user, action='create', after=snapshot(row))
+     
+@@ -170,12 +165,7 @@ class CalendarEventViewSet(
+             if not self.can_manage_calendar(self.request.user, event.pharmacy_id):
+                 raise PermissionDenied("You don't have permission to edit this event.")
+         elif event.organization_id:
+-            is_org_admin = OrganizationMembership.objects.filter(
+-                user=self.request.user,
+-                organization_id=event.organization_id,
+-                role__in=ORG_WIDE_ADMIN_ROLES,
+-            ).exists()
+-            if not is_org_admin:
++            if event.organization_id not in org_wide_admin_organization_ids(self.request.user):
+                 raise PermissionDenied("Only organization admins can edit organization-level events.")
+         
+         dest_pharmacy = serializer.validated_data.get('pharmacy', event.pharmacy)
+@@ -197,12 +187,7 @@ class CalendarEventViewSet(
+             if not self.can_manage_calendar(self.request.user, instance.pharmacy_id):
+                 raise PermissionDenied("You don't have permission to delete this event.")
+         elif instance.organization_id:
+-            is_org_admin = OrganizationMembership.objects.filter(
+-                user=self.request.user,
+-                organization_id=instance.organization_id,
+-                role__in=ORG_WIDE_ADMIN_ROLES,
+-            ).exists()
+-            if not is_org_admin:
++            if instance.organization_id not in org_wide_admin_organization_ids(self.request.user):
+                 raise PermissionDenied("Only organization admins can delete organization-level events.")
+         
+         record_change(instance, actor=self.request.user, action='delete', before=snapshot(instance))
+diff --git a/backend/workforce/tests/test_rostered_recovery.py b/backend/workforce/tests/test_rostered_recovery.py
+index e5368e7d19cf47392ef83807c753333f7751a419..f6a354f15c88b3db6bcc02b19a3a7e8678a8a178 100644
+--- a/backend/workforce/tests/test_rostered_recovery.py
++++ b/backend/workforce/tests/test_rostered_recovery.py
+@@ -1,4 +1,5 @@
+ """Manager-attested roster recovery uses real attendance and keeps payroll review atomic."""
++import csv
+ from datetime import datetime, time, timedelta
+ from queue import Queue
+ from threading import Barrier, Event, Thread
+@@ -17,9 +18,11 @@ from organizations.models import PharmacyAdmin
+ from shifts.models import Shift, ShiftSlot, ShiftSlotAssignment
+ from users.models import OrganizationMembership
+ from workforce.models import ManagerAttendanceEventAudit, RosterPeriod, Timesheet, TimesheetPeriod, WorkforceLeaveRequest
++from workforce.payroll_export import payroll_csv
+ from workforce.rostered_recovery import TimesheetRosteredRecoveryView, recover_rostered_times
+ from workforce.tests.test_rostered_corrections import WorkforceRosteredCorrectionFixture
+ from workforce.timesheet_builder import build_timesheet
++from workforce.timesheet_transitions import approve_timesheet, lock_period
+ 
+ 
+ class RecoveryFixture(WorkforceRosteredCorrectionFixture):
+@@ -67,7 +70,21 @@ class RecoveryFixture(WorkforceRosteredCorrectionFixture):
+ 
+ 
+ class RosteredRecoveryContracts(RecoveryFixture, TestCase):
++    def enable_target_payroll(self):
++        self.pharmacy.use_chemisttasker_payroll = True
++        self.pharmacy.save(update_fields=["use_chemisttasker_payroll"])
++        ShiftSlotAssignment.objects.filter(pk=self.target.pk).update(settlement_channel="PAYROLL")
++
++    def locked_payroll_minutes(self, revision_number):
++        self.timesheet.refresh_from_db()
++        approve_timesheet(self.timesheet, self.owner, revision_number)
++        lock_period(self.period, self.owner)
++        content, _, _ = payroll_csv(self.period.pk, self.owner)
++        return [(row["assignment_id"], row["worked_minutes"]) for row in csv.DictReader(content.splitlines())]
++
+     def test_missing_session_creates_two_attributed_punches_and_recalculates_without_inventing_breaks(self):
++        self.enable_target_payroll()
++        self.revision = build_timesheet(self.timesheet.pk, actor=self.owner)
+         before_sessions = AttendanceSession.objects.count()
+         response = self.post()
+         self.assertEqual(response.status_code, 200, response.data)
+@@ -94,6 +111,52 @@ class RosteredRecoveryContracts(RecoveryFixture, TestCase):
+         self.assertIn("BREAK_DIFFERS_FROM_PLAN", [check["code"] for check in response.data["checks"]])
+         self.clock_in.refresh_from_db()
+         self.assertEqual(self.clock_in.source, "QR_KIOSK")
++        self.assertEqual(self.locked_payroll_minutes(response.data["revision_number"]), [(str(self.target.pk), "480")])
++
++    def test_released_assignment_without_attendance_refuses_recovery_and_exports_no_hours(self):
++        self.enable_target_payroll()
++        self.revision = build_timesheet(self.timesheet.pk, actor=self.owner)
++        # Retain the pre-release revision to exercise the live assignment guard.
++        ShiftSlotAssignment.objects.filter(pk=self.target.pk).update(cover_released_at=self.target_moment(7))
++        reviewed = self.post()
++        self.assertEqual(reviewed.status_code, 403, reviewed.data)
++
++        self.revision = build_timesheet(self.timesheet.pk, actor=self.owner)
++        current = self.post()
++        self.assertEqual(current.status_code, 409, current.data)
++        self.assertEqual(current.data["error"], "This attendance row no longer matches the reviewed timesheet.")
++        self.assertNotIn(self.target.pk, [row["assignment_id"] for row in self.revision.snapshot["roster"]])
++        self.assertFalse(AttendanceSession.objects.filter(assignment=self.target).exists())
++        self.assertFalse(ManagerAttendanceEventAudit.objects.exists())
++        self.assertEqual(self.locked_payroll_minutes(self.revision.revision_number), [])
++
++    def test_audited_missing_clock_in_on_released_linked_session_exports_confirmed_minutes(self):
++        self.enable_target_payroll()
++        clock_out = self.target_moment(11, 15)
++        ShiftSlotAssignment.objects.filter(pk=self.target.pk).update(cover_released_at=clock_out)
++        session = AttendanceSession.objects.create(
++            pharmacy=self.pharmacy, user=self.worker, assignment=self.target, source_membership=self.membership,
++            started_at=self.target_moment(8), ended_at=clock_out,
++        )
++        AttendanceEvent.objects.create(session=session, event_type="CLOCK_OUT", occurred_at=clock_out, source="QR_KIOSK")
++        revision = build_timesheet(self.timesheet.pk, actor=self.owner)
++        self.assertTrue(revision.checks.filter(code="MISSING_CLOCK_IN").exists())
++
++        approved_start = self.target_moment(9, 45)
++        reason = "Confirmed the actual start with the worker"
++        response = client_for(self.owner).post(
++            f"/api/v1/workforce/timesheets/{self.timesheet.pk}/missing-punch/",
++            {"session_id": session.pk, "event_type": "CLOCK_IN", "occurred_at": approved_start.isoformat(), "reason": reason},
++            format="json",
++        )
++        self.assertEqual(response.status_code, 201, response.data)
++        event = session.events.get(pk=response.data["created_event_id"])
++        self.assertEqual((event.source, event.occurred_at), ("MANAGER", approved_start))
++        audit = event.manager_creation_audit
++        self.assertEqual((audit.created_by_id, audit.reason), (self.owner.pk, reason))
++        self.assertEqual(
++            self.locked_payroll_minutes(response.data["timesheet"]["revision_number"]), [(str(self.target.pk), "90")],
++        )
+ 
+     def test_retry_of_consumed_revision_is_conflict_and_cannot_create_duplicate_work(self):
+         first = self.post()
+diff --git a/backend/workforce/tests/test_timesheet_state_machine.py b/backend/workforce/tests/test_timesheet_state_machine.py
+index 4e8825febf9a3d00e0bdff055c823e3387695925..d1ca80d2dc6f4ee8400b4533c96bd5bd6139e1f3 100644
+--- a/backend/workforce/tests/test_timesheet_state_machine.py
++++ b/backend/workforce/tests/test_timesheet_state_machine.py
+@@ -3,6 +3,9 @@
+ Reuses the projection tests' fixture (a pharmacist rostered and clocked in a published roster week, with a timesheet
+ period). The transitions are called through workforce.timesheets, their historical import path.
+ """
++import csv
++from datetime import timedelta
++
+ from django.contrib.auth import get_user_model
+ from django.core.exceptions import PermissionDenied, ValidationError
+ from django.test import TestCase
+@@ -55,6 +58,45 @@ class TimesheetStateMachineTests(TestCase):
+         ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(settlement_channel="INVOICE")
+         self.assertEqual(lock_period(self.period, self.owner).manifest_hash, manifest.manifest_hash)
+ 
++    def test_released_assignment_exports_only_recorded_work(self):
++        from attendance.models import AttendanceEvent, AttendanceSession
++        from shifts.models import ShiftSlotAssignment
++        from workforce.payroll_export import payroll_csv
++
++        self.pharmacy.use_chemisttasker_payroll = True
++        self.pharmacy.save(update_fields=["use_chemisttasker_payroll"])
++        ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(
++            cover_released_at=self.session.ended_at, settlement_channel="PAYROLL",
++        )
++        ShiftSlotAssignment.objects.bulk_create([ShiftSlotAssignment(
++            shift_id=self.assignment.shift_id, slot_id=self.assignment.slot_id,
++            slot_date=self.work_date, user=self.worker, is_rostered=True,
++            cover_released_at=self.session.started_at, settlement_channel="PAYROLL",
++        )])
++        # An earlier unlinked session on the same day cannot inherit the released assignment.
++        unlinked_end = self.session.started_at - timedelta(minutes=30)
++        unlinked = AttendanceSession.objects.create(
++            pharmacy=self.pharmacy, user=self.worker, source_membership=self.membership,
++            started_at=unlinked_end - timedelta(minutes=30), ended_at=unlinked_end,
++        )
++        for event_type, occurred_at in (
++            (AttendanceEvent.EventType.CLOCK_IN, unlinked.started_at),
++            (AttendanceEvent.EventType.CLOCK_OUT, unlinked.ended_at),
++        ):
++            AttendanceEvent.objects.create(
++                session=unlinked, event_type=event_type, occurred_at=occurred_at, source=AttendanceEvent.Source.QR_KIOSK,
++            )
++
++        revision = self.built()
++        self.assertEqual(self.timesheet.worked_minutes, 471)
++        self.assertEqual([row["assignment_id"] for row in revision.snapshot["roster"]], [self.assignment.pk])
++        self.lock_all()
++        content, _, _ = payroll_csv(self.period.pk, self.owner)
++        self.assertEqual(
++            [(row["assignment_id"], row["worked_minutes"]) for row in csv.DictReader(content.splitlines())],
++            [(str(self.assignment.pk), "441")],
++        )
++
+     def test_invoice_assignments_stay_out_of_payroll_export(self):
+         from shifts.models import ShiftSlotAssignment
+ 
+diff --git a/backend/workforce/timesheet_builder.py b/backend/workforce/timesheet_builder.py
+index 08fde6d81a2a517117cbbc60e695b3d008cf9c87..745acbe1365bc63193d75e1d4a78251957546d73 100644
+--- a/backend/workforce/timesheet_builder.py
++++ b/backend/workforce/timesheet_builder.py
+@@ -54,7 +54,11 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
+     start_bound, end_bound, tz = _period_bounds(period)
+     tz_name = str(tz)
+     membership = _active_membership(timesheet.user_id, period.pharmacy_id)
+-    roster_rows = _roster_rows(timesheet.user_id, period, tz)
++    session_rows, segments, checks = _session_rows(timesheet.user_id, period, start_bound, end_bound, tz)
++    roster_rows = _roster_rows(
++        timesheet.user_id, period, tz,
++        attended_assignment_ids={session["assignment_id"] for session in session_rows if session["assignment_id"]},
++    )
+     modern_leave = _modern_leave(timesheet.user_id, period, start_bound, end_bound)
+     slot_linked_assignment_ids = {
+         leave.slot_assignment_id
+@@ -67,8 +71,9 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
+         if any(leave.start_at <= roster["start"] and leave.end_at >= roster["end"] for leave in modern_leave)
+     }
+     approved_leave_assignment_ids = slot_linked_assignment_ids | fully_leave_covered_assignment_ids
+-    session_rows, segments, checks = _session_rows(timesheet.user_id, period, start_bound, end_bound, tz)
+     day_rows, comparison_checks = _compare_roster_and_actual(session_rows, roster_rows, approved_leave_assignment_ids)
++    for roster in roster_rows:
++        del roster["requires_attendance_link"]
+     checks.extend(comparison_checks)
+ 
+     engagement_rows, missing_engagement_dates = _attach_employment_engagements(
+diff --git a/backend/workforce/timesheet_checks.py b/backend/workforce/timesheet_checks.py
+index 4b6c5ac5b73988c538f17438d21dc03fcc7d6fb0..e8880f655eb73da30531a0e11bb46bdd85d68f56 100644
+--- a/backend/workforce/timesheet_checks.py
++++ b/backend/workforce/timesheet_checks.py
+@@ -21,7 +21,11 @@ def _nearest_roster(session_row, roster_rows, used_assignment_ids):
+         for row in roster_rows:
+             if row["assignment_id"] == session_row["assignment_id"]:
+                 return row
+-    candidates = [r for r in roster_rows if r["date"] == session_row["date"] and r["assignment_id"] not in used_assignment_ids]
++    candidates = [
++        row for row in roster_rows
++        if row["date"] == session_row["date"] and row["assignment_id"] not in used_assignment_ids
++        and not row["requires_attendance_link"]
++    ]
+     if not candidates:
+         return None
+     return min(candidates, key=lambda r: abs((r["start"] - session_row["actual_start"]).total_seconds()))
+diff --git a/backend/workforce/timesheet_data.py b/backend/workforce/timesheet_data.py
+index eb64fe9c60eb7a5f89bffd3709c6b447e5cd0396..b6c18ff2dd6d8b313cab981145725b4b3a9d0c2a 100644
+--- a/backend/workforce/timesheet_data.py
++++ b/backend/workforce/timesheet_data.py
+@@ -128,7 +128,7 @@ def _attach_employment_engagements(day_rows, membership, period: TimesheetPeriod
+     return serialized, sorted(missing_dates)
+ 
+ 
+-def _roster_rows(user_id, period: TimesheetPeriod, tz):
++def _roster_rows(user_id, period: TimesheetPeriod, tz, *, attended_assignment_ids=()):
+     qs = (
+         ShiftSlotAssignment.objects.filter(
+             user_id=user_id,
+@@ -136,7 +136,9 @@ def _roster_rows(user_id, period: TimesheetPeriod, tz):
+             is_rostered=True,
+             slot_date__gte=period.start_date,
+             slot_date__lte=period.end_date,
+-        ).filter(Q(cover_released_at__isnull=True) | Q(cover_vacancy__leave__isnull=False))
++        )
++        .annotate(requires_attendance_link=Q(cover_released_at__isnull=False, cover_vacancy__leave__isnull=True))
++        .filter(Q(requires_attendance_link=False) | Q(pk__in=attended_assignment_ids))
+         .select_related("slot", "shift", "shift__pharmacy")
+         .order_by("slot_date", "slot__start_time", "pk")
+     )
+@@ -158,6 +160,7 @@ def _roster_rows(user_id, period: TimesheetPeriod, tz):
+         start, end = assignment_interval(assignment)
+         rows.append({
+             "assignment_id": assignment.pk,
++            "requires_attendance_link": assignment.requires_attendance_link,
+             "shift_id": assignment.shift_id,
+             "slot_id": assignment.slot_id,
+             "date": work_date,
+diff --git a/docker-compose.yml b/docker-compose.yml
+index cd2fd49f0108bed360fc976bfbe893b8b7ca548a..495931dacd1a2e3e84dd007e837ed08fb3df17c2 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -71,6 +71,13 @@ services:
+     volumes:
+       - static_volume:/app/staticfiles
+       - ./backend/media:/app/media
++      # Create the host directory with appuser's UID/GID and mode 0700 before rollout.
++      # Copy existing attachments from the old web container before recreating it.
++      - type: bind
++        source: ./backend/private_chat_files
++        target: /app/private_chat_files
++        bind:
++          create_host_path: false
+       - ./backend/verification_outputs:/app/verification_outputs
+     healthcheck:
+       test: ["CMD", "curl", "-fsSL", "-H", "X-Forwarded-Proto: https", "http://localhost:8000/health/"]
+@@ -118,6 +125,11 @@ services:
+       - shared_backend_network
+     volumes:
+       - ./backend/media:/app/media
++      - type: bind
++        source: ./backend/private_chat_files
++        target: /app/private_chat_files
++        bind:
++          create_host_path: false
+       - ./backend/verification_outputs:/app/verification_outputs
+     healthcheck:
+       test: ["CMD-SHELL", "celery -A core inspect ping -d celery@$$(hostname)"]
+diff --git a/docs/architecture/PRODUCTION_ACCEPTANCE_F07.md b/docs/architecture/PRODUCTION_ACCEPTANCE_F07.md
+index 8afc92ba9cf980968bf25aec0a10b498eab233f8..4ab4501e513553f2e1aad9fa8a4d893dcb61c599 100644
+--- a/docs/architecture/PRODUCTION_ACCEPTANCE_F07.md
++++ b/docs/architecture/PRODUCTION_ACCEPTANCE_F07.md
+@@ -34,6 +34,68 @@ is explicitly not a gate; controlled CI is the acceptance authority.
+    Existing repository security, CodeQL, backend, serializer, shared-core, Vite, Next, mobile and
+    kiosk workflows remain independently required before merge.
+ 
++## Production private chat attachment migration
++
++Complete this once on the production host, from the checkout used by Compose, before any
++`docker compose up` or recreation with the new mount. Run the commands in a privileged Bash shell.
++
++1. Identify the current `web` and `celery_worker` containers. Check `CHAT_PRIVATE_MEDIA_ROOT` in
++   the running services and in `env/backend.prod.env`. The default is `/app/private_chat_files`.
++   If overridden, copy from each service's actual root and align both new mount targets with the
++   rollout's configured root.
++
++   ```bash
++   set -euo pipefail
++   umask 077
++   web=$(docker compose ps -q web)
++   worker=$(docker compose ps -q celery_worker)
++   private_root=$(docker exec "$web" sh -c 'printf "%s\n" "${CHAT_PRIVATE_MEDIA_ROOT-/app/private_chat_files}"')
++   printf 'Web root: %s\nWorker root: ' "$private_root"
++   docker exec "$worker" sh -c 'printf "%s\n" "${CHAT_PRIVATE_MEDIA_ROOT-/app/private_chat_files}"'
++   app_uid=$(docker exec "$web" id -u)
++   app_gid=$(docker exec "$web" id -g)
++   host_dir=backend/private_chat_files
++   install -d -o "$app_uid" -g "$app_gid" -m 0700 "$host_dir"
++   ```
++
++2. Pause web traffic and task producers, including Celery beat, and drain active tasks. Leave the
++   current containers available for inspection and copy. Copy the web tree into a private host
++   backup and compare file counts and total file bytes. The `/.` copies the storage root's contents.
++
++   ```bash
++   file_totals() { awk '{ bytes += $1 } END { printf "%d files, %.0f bytes\n", NR, bytes }'; }
++   backup=$(mktemp -d /var/backups/chemisttasker-private-chat.XXXXXX)
++   mkdir "$backup/web"
++   expected=$(docker exec "$web" find "$private_root" -type f -printf '%s\n' | file_totals)
++   docker cp "$web:$private_root/." "$backup/web/"
++   actual=$(find "$backup/web" -type f -printf '%s\n' | file_totals)
++   printf 'Container: %s\nHost: %s\n' "$expected" "$actual"
++   test "$expected" = "$actual"
++   ```
++
++3. Check the old worker's root for files written by tasks. If present, copy its contents into
++   `$backup/worker`, verify counts and bytes the same way, and merge them into `$backup/web` at
++   their original relative paths. Compare contents at overlapping paths and resolve any differences
++   before merging. Copy the merged tree into the empty bind directory, then verify it again.
++
++   ```bash
++   test -z "$(find "$host_dir" -mindepth 1 -print -quit)"
++   cp -R "$backup/web/." "$host_dir/"
++   chown -R "$app_uid:$app_gid" "$host_dir"
++   chmod 0700 "$host_dir"
++   expected=$(find "$backup/web" -type f -printf '%s\n' | file_totals)
++   actual=$(find "$host_dir" -type f -printf '%s\n' | file_totals)
++   test "$expected" = "$actual"
++   ```
++
++4. Confirm the worker uses the same UID/GID, then recreate `web` and `celery_worker`. With an
++   authorized chat participant, download a known pre-deploy attachment and confirm it opens before
++   resuming normal traffic and task production.
++5. For rollback, keep the bind mount and its data available to the previous release. The old
++   containers hold their original files until removed. Keep them through copy verification and
++   defer manual removal or pruning until the download check passes. Compose can remove them during
++   recreation, so retain the verified backup for recovery.
++
+ ## Native harness repair — 2026-10-07
+ 
+ Run `37554644023`, head `7c89e1b`, failed on iOS before application login.
+diff --git a/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json b/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
+index 7c466479fd558899294183cae6d69a344eb61de0..2bcb2ef2de433059b0b3491ee8fde61d65101601 100644
+--- a/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
++++ b/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
+@@ -2,7 +2,7 @@
+   "schema": "chemisttasker-runtime-cycle-handover-v1",
+   "fixed_parent": "981c1942bef7370ffe3cbb884b0256cc4b0db1c1",
+   "source": "Generated by scripts/runtime_cycle_ledger.py from source; includes function-local imports.",
+-  "module_edge_count": 133,
++  "module_edge_count": 134,
+   "delayed_edge_count": 69,
+   "direct_mutual_pairs": [],
+   "direct_components": [],
+@@ -165,13 +165,13 @@
+         },
+         {
+           "path": "billing/cancellation_eligibility.py",
+-          "line": 10,
++          "line": 11,
+           "import": "shifts.cancellation_models",
+           "kind": "module"
+         },
+         {
+           "path": "billing/cancellation_eligibility.py",
+-          "line": 11,
++          "line": 12,
+           "import": "shifts.models",
+           "kind": "module"
+         },
+@@ -303,7 +303,7 @@
+         },
+         {
+           "path": "billing/payment_reconciliation.py",
+-          "line": 15,
++          "line": 16,
+           "import": "shifts.support_deadlines",
+           "kind": "module"
+         },
+@@ -399,37 +399,37 @@
+         },
+         {
+           "path": "billing/cancellation_eligibility.py",
+-          "line": 58,
++          "line": 69,
+           "import": "shifts.booking_cancellation",
+           "kind": "delayed"
+         },
+         {
+           "path": "billing/cancellation_eligibility.py",
+-          "line": 59,
++          "line": 70,
+           "import": "shifts.cancellation_policy",
+           "kind": "delayed"
+         },
+         {
+           "path": "billing/cancellation_eligibility.py",
+-          "line": 60,
++          "line": 71,
+           "import": "shifts.models",
+           "kind": "delayed"
+         },
+         {
+           "path": "billing/cancellation_eligibility.py",
+-          "line": 216,
++          "line": 227,
+           "import": "shifts.booking_cancellation",
+           "kind": "delayed"
+         },
+         {
+           "path": "billing/cancellation_eligibility.py",
+-          "line": 241,
++          "line": 252,
+           "import": "shifts.cancellation_replacements",
+           "kind": "delayed"
+         },
+         {
+           "path": "billing/cancellation_eligibility.py",
+-          "line": 270,
++          "line": 285,
+           "import": "shifts.booking_cancellation",
+           "kind": "delayed"
+         },
+@@ -441,25 +441,25 @@
+         },
+         {
+           "path": "billing/cancellation_finance.py",
+-          "line": 198,
++          "line": 205,
+           "import": "shifts.booking_cancellation",
+           "kind": "delayed"
+         },
+         {
+           "path": "billing/cancellation_finance.py",
+-          "line": 199,
++          "line": 206,
+           "import": "shifts.cancellation_models",
+           "kind": "delayed"
+         },
+         {
+           "path": "billing/cancellation_finance.py",
+-          "line": 200,
++          "line": 207,
+           "import": "shifts.cancellation_policy",
+           "kind": "delayed"
+         },
+         {
+           "path": "billing/cancellation_finance.py",
+-          "line": 201,
++          "line": 208,
+           "import": "shifts.cancellation_replacements",
+           "kind": "delayed"
+         },
+@@ -531,19 +531,25 @@
+         },
+         {
+           "path": "billing/payment_events.py",
+-          "line": 73,
++          "line": 65,
+           "import": "shifts.models",
+           "kind": "delayed"
+         },
+         {
+           "path": "billing/payment_events.py",
+-          "line": 159,
++          "line": 114,
++          "import": "shifts.models",
++          "kind": "delayed"
++        },
++        {
++          "path": "billing/payment_events.py",
++          "line": 200,
+           "import": "shifts.emails",
+           "kind": "delayed"
+         },
+         {
+           "path": "billing/payment_events.py",
+-          "line": 193,
++          "line": 234,
+           "import": "shifts.models",
+           "kind": "delayed"
+         },
+@@ -3159,7 +3165,7 @@
+         },
+         {
+           "path": "workforce/timesheet_data.py",
+-          "line": 157,
++          "line": 159,
+           "import": "shifts.breaks",
+           "kind": "delayed"
+         }
+diff --git a/frontend_mobile/context/AuthContext.tsx b/frontend_mobile/context/AuthContext.tsx
+index 905d6f300d2f056ab133c7d10681422928999df8..9306c1c645a965f703f4192306bf41b6c2de2ba6 100644
+--- a/frontend_mobile/context/AuthContext.tsx
++++ b/frontend_mobile/context/AuthContext.tsx
+@@ -19,7 +19,7 @@ import { getSessionReturnRoute } from '../utils/authReturnRoute';
+ import { resolveApiBaseUrl } from '../utils/apiUrl';
+ import { registerForPushNotificationsAsync, registerDeviceTokenWithBackend } from '../utils/pushNotifications';
+ import * as Device from 'expo-device';
+-import { claimExpiredPosting, clearStoredSession, getSessionGeneration, invalidateSessionGeneration, getValidAccessToken, primeInMemorySession, readStoredSession, retryQueuedLogout, signOutStoredSession, watchSessionExpiry, writeStoredSession } from '../utils/authSession';
++import { claimExpiredPosting, clearStoredSession, getSessionGeneration, invalidateSessionGeneration, getValidAccessToken, primeInMemorySession, readStoredSession, retryQueuedLogout, signOutStoredSession, watchSessionExpiry, watchWebAccountChange, writeStoredSession } from '../utils/authSession';
+ import {
+   addNetworkDiagnostic,
+   describeRequestError,
+@@ -289,6 +289,14 @@ export function AuthProvider({ children }: AuthProviderProps) {
+       setExpiredSession({ returnTo: returnTo ?? getSessionReturnRoute() });
+       clearLocalAuthState();
+     });
++    const stopWatchingAccountChange = Platform.OS === 'web' ? watchWebAccountChange(() => {
++      unverifiedGenerationRef.current = null;
++      pushRegistrationRef.current = null;
++      setIsRefreshingProfile(false);
++      setTriedPhotoRefresh(false);
++      clearExpiredSession();
++      clearLocalAuthState();
++    }) : undefined;
+     const stopBrowserLogoutRetry = Platform.OS === 'web' ? startBrowserLogoutRetry() : undefined;
+     if (!stopBrowserLogoutRetry) void retryQueuedLogout();
+     loadStoredAuth();
+@@ -306,11 +314,12 @@ export function AuthProvider({ children }: AuthProviderProps) {
+     });
+     return () => {
+       stopWatchingExpiry();
++      stopWatchingAccountChange?.();
+       stopBrowserLogoutRetry?.();
+       appStateSubscription.remove();
+       unsubscribeNetInfo();
+     };
+-  }, [clearLocalAuthState]);
++  }, [clearExpiredSession, clearLocalAuthState]);
+ 
+   useEffect(() => {
+     const generation = getSessionGeneration();
+@@ -367,7 +376,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
+       access: newAccess || null,
+       refresh: newRefresh || null,
+       user: baseUser,
+-    }, generation) || generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
++    }, generation, { fromSignIn: true }) || generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
+     const recoveryDestination = await claimExpiredPosting(baseUser.id, generation);
+     if (generation !== getSessionGeneration()) throw new Error('Sign-in was cancelled.');
+     if (recoveryDestination) setExpiredSession({ returnTo: recoveryDestination });
+@@ -649,10 +658,10 @@ export function AuthProvider({ children }: AuthProviderProps) {
+     clearExpiredSession();
+     const revocation = signOutStoredSession(resolveApiBaseUrl() || '', user?.id, deviceToken);
+     clearLocalAuthState();
+-    if (!await revocation) {
+-      if (Platform.OS === 'web') window.alert(LOGOUT_QUEUED_MESSAGE);
+-      else Alert.alert('Sign out', LOGOUT_QUEUED_MESSAGE);
+-    }
++    const result = await revocation;
++    if (Platform.OS === 'web' && !result) window.alert(LOGOUT_QUEUED_MESSAGE);
++    else if (result === 'queued') Alert.alert('Sign out', LOGOUT_QUEUED_MESSAGE);
++    else if (!result) Alert.alert('Sign out', 'Signed out on this device. We could not complete sign-out on the server.');
+   };
+ 
+   const hasCapability = useCallback((capability: string, pharmacyId?: number | string | null) => {
+diff --git a/frontend_mobile/features/nextShift/offlineActions.test.mjs b/frontend_mobile/features/nextShift/offlineActions.test.mjs
+index 1494b0ccb7bb51be1fb3199d05a59f81429da244..7fd06f5f951b6456d6a30a538d3d2fa0eb02e4b2 100644
+--- a/frontend_mobile/features/nextShift/offlineActions.test.mjs
++++ b/frontend_mobile/features/nextShift/offlineActions.test.mjs
+@@ -191,6 +191,22 @@ test('duplicate taps preserve the saved key while changed payload with the same
+   await Promise.all([h.queue.sync(h.scope), h.queue.sync(h.scope)]); assert.equal(h.sent.length, 1);
+ });
+ 
++test('an expired draft does not deduplicate a fresh action with the same intent', async () => {
++  const h = setup();
++  const old = note();
++  await h.queue.enqueue(h.scope, old);
++  const time = fixed + 15 * 86400000;
++  h.setTime(time);
++  const fresh = note();
++  fresh.payload.observed_at = stamp(time);
++  assert.equal(await h.queue.enqueue(h.scope, fresh), fresh.payload.request_id);
++  await h.queue.sync(h.scope);
++  assert.deepEqual(h.sent, [fresh]);
++  const [remaining] = await h.queue.list(h.scope);
++  assert.equal(remaining.id, old.payload.request_id);
++  assert.equal(remaining.state, 'needs-review');
++});
++
+ const evidence = load('./ShiftEvidenceActions.tsx', {
+   react: {}, 'react-native': { Platform: { OS: 'ios' } }, 'react-native-paper': {},
+   'expo-location': { Accuracy: { Balanced: 3 } }, '@chemisttasker/shared-core': {},
+diff --git a/frontend_mobile/features/nextShift/offlineActions.ts b/frontend_mobile/features/nextShift/offlineActions.ts
+index 96e7d694b039dd7500833ad20e0a16078d2b0f41..e00bae7e402f18281509aec12afd2738c5d775d9 100644
+--- a/frontend_mobile/features/nextShift/offlineActions.ts
++++ b/frontend_mobile/features/nextShift/offlineActions.ts
+@@ -140,7 +140,8 @@ export function createOfflineActionQueue({
+     return ordered(async () => {
+       const currentEpoch = await epoch(scope);
+       const rows = await read(scope, currentEpoch);
+-      const duplicate = rows.find(row => row.action && (row.id === action.payload.request_id || intent(row.action) === intent(action)));
++      const duplicate = rows.find(row => row.action && (row.id === action.payload.request_id
++        || (!expired(row.action) && intent(row.action) === intent(action))));
+       if (duplicate) {
+         if (duplicate.id === action.payload.request_id && JSON.stringify(duplicate.action) !== JSON.stringify(action)) {
+           throw new Error('This saved request already belongs to a different draft.');
+diff --git a/frontend_mobile/scripts/auth-startup.test.cjs b/frontend_mobile/scripts/auth-startup.test.cjs
+index d90c019b5db9e2e2864bfe72dfeaa9356fa08c0f..5c69ce5a987584240d6831cbcd1d07a37115a696 100644
+--- a/frontend_mobile/scripts/auth-startup.test.cjs
++++ b/frontend_mobile/scripts/auth-startup.test.cjs
+@@ -15,31 +15,37 @@ function loadModule(relativePath, modules, globals = {}) {
+   return exports;
+ }
+ 
+-async function bootstrap(currentUser, { baseURL = 'https://api.example.test', token = 'cached-access', refreshResponse, onBindSession, onReadStoredSession, onClearStoredSession, onWriteStoredSession, authTransport = {}, getOnboarding = async () => ({}), session } = {}) {
++async function bootstrap(currentUser, { platform = 'ios', baseURL = 'https://api.example.test', token = 'cached-access', refreshResponse, onBindSession, onReadStoredSession, onClearStoredSession, onWriteStoredSession, authTransport = {}, getOnboarding = async () => ({}), session } = {}) {
+   const states = [];
+   const effects = [];
+   const appStateListeners = [];
+   const netInfoListeners = [];
+-  let context;
++  let context, accountChangeListener, accountScopeKey;
++  let stateIndex = 0;
+   let generation = 0;
+   let stored = session || { access: 'cached-access', refresh: 'cached-refresh', user: { id: 7, username: 'cached', role: 'OWNER' } };
+   const react = {
+     createContext: () => ({ Provider: () => null }),
+     useState: (initial) => {
+-      const index = states.length;
+-      states.push(initial);
+-      return [initial, (value) => { states[index] = value; }];
++      const index = stateIndex++;
++      if (!(index in states)) states[index] = initial;
++      return [states[index], (value) => { states[index] = value; }];
+     },
+     useEffect: (effect) => effects.push(effect),
+     useRef: (current) => ({ current }),
+     useCallback: (fn) => fn,
+-    createElement: (_, props) => { if (props?.value) context = props.value; return null; },
++    createElement: (type, props) => {
++      if (props?.value) context = props.value;
++      if (type === 'AhpraProvider') accountScopeKey = props.key;
++      return null;
++    },
+   };
+   const modules = {
+     react,
+-    '@chemisttasker/shared-core': { getOnboarding, logoutSession: async () => {} },
++    './AhpraContext': { AhpraProvider: 'AhpraProvider' },
++    '@chemisttasker/shared-core': { getOnboarding, logoutSession: async () => {}, startBrowserLogoutRetry: () => () => {} },
+     'react-native': {
+-      Platform: { OS: 'ios' },
++      Platform: { OS: platform },
+       AppState: { addEventListener: (_, listener) => { appStateListeners.push(listener); return { remove() {} }; } },
+     },
+     '@react-native-community/netinfo': { addEventListener: (listener) => { netInfoListeners.push(listener); return () => {}; } },
+@@ -69,6 +75,7 @@ async function bootstrap(currentUser, { baseURL = 'https://api.example.test', to
+       getSessionGeneration: () => generation,
+       invalidateSessionGeneration: () => ++generation,
+       watchSessionExpiry: () => () => {},
++      watchWebAccountChange: listener => { accountChangeListener = listener; return () => {}; },
+       claimExpiredPosting: async () => null,
+       retryQueuedLogout: async () => {},
+       signOutStoredSession: async () => { generation++; stored = null; return true; },
+@@ -116,7 +123,12 @@ async function bootstrap(currentUser, { baseURL = 'https://api.example.test', to
+   }
+   if (onBindSession) onBindSession(modules['../utils/authSession']);
+   const exports = loadModule('../context/AuthContext.tsx', modules, { process: { env: {} } });
+-  exports.AuthProvider({ children: null });
++  const render = () => {
++    stateIndex = 0;
++    exports.AuthProvider({ children: null });
++    return { context, accountScopeKey };
++  };
++  render();
+   effects[0]();
+   await new Promise(setImmediate);
+   const emit = async (listeners, value) => {
+@@ -128,6 +140,8 @@ async function bootstrap(currentUser, { baseURL = 'https://api.example.test', to
+     states,
+     stored: refreshResponse ? modules['../utils/authSession'].readStoredSession : () => stored,
+     context,
++    render,
++    changeBrowserAccount: () => accountChangeListener(),
+     active: () => emit(appStateListeners, 'active'),
+     reconnect: () => emit(netInfoListeners, { isConnected: true }),
+   };
+@@ -178,6 +192,21 @@ for (const [label, refreshResponse] of [['503', async () => ({ status: 503, ok:
+   });
+ }
+ 
++test('the stale Expo web tab drops its user and remounts account-scoped providers', async () => {
++  const env = await bootstrap(serverSteps(roleChanged), { platform: 'web' });
++  assert.equal(env.render().context.user.id, 7);
++  assert.equal(env.render().accountScopeKey, '7:PHARMACIST');
++
++  env.changeBrowserAccount();
++  const { context, accountScopeKey } = env.render();
++  assert.equal(context.user, null);
++  assert.equal(context.access, null);
++  assert.equal(context.refresh, null);
++  assert.equal(context.isLoading, false);
++  assert.equal(context.expiredSession, null);
++  assert.equal(accountScopeKey, 'undefined:undefined');
++});
++
+ test('offline start re-verifies on the next active and applies the changed server role', async () => {
+   const currentUser = serverSteps(networkError(), roleChanged);
+   const env = await bootstrap(currentUser);
+diff --git a/frontend_mobile/scripts/gm01-auth-clients.test.cjs b/frontend_mobile/scripts/gm01-auth-clients.test.cjs
+index c342e0909a97ad802ea73f1265c185a810afd9cc..2e48808df09548e31cf2f11264a99e80f597e9b0 100644
+--- a/frontend_mobile/scripts/gm01-auth-clients.test.cjs
++++ b/frontend_mobile/scripts/gm01-auth-clients.test.cjs
+@@ -331,7 +331,126 @@ test('Expo saves the current path with its query and rejects unsafe return desti
+   }
+ });
+ 
+-test('Expo clears the offline shift snapshot on logout and expiry, and retries only the old refresh token', async () => {
++function expoWebSession() {
++  const env = browserEnvironment();
++  const accessToken = (id, signature = 'refreshed') =>
++    'header.' + Buffer.from(JSON.stringify({ user_id: String(id) })).toString('base64url') + '.' + signature;
++  const disk = browserStorage();
++  const AsyncStorage = {
++    getItem: async key => disk.getItem(key),
++    setItem: async (key, value) => disk.setItem(key, value),
++    removeItem: async key => disk.removeItem(key),
++  };
++  const noop = async () => {};
++  let cookieUserId = 7;
++  let revoked = 0;
++  let refreshes = 0;
++  const leaveCache = new Map([[7, 'pending leave command']]);
++  const browserLogoutQueue = env.createBrowserLogoutQueue(async () => { revoked++; cookieUserId = null; });
++  const mobile = load('../utils/authSession.ts', {
++    ...env, AsyncStorage, Platform: { OS: 'web' }, SecureStore: {}, EXPIRED_POSTING_TTL: 0,
++    secureGet: AsyncStorage.getItem, secureSet: AsyncStorage.setItem, secureRemove: AsyncStorage.removeItem,
++    stopCalendarSession: noop, stopProfileQrSession: noop, stopLeavePendingSession: noop,
++    clearConfirmedShiftSnapshot: noop, clearShiftMarkers: noop, clearOfflineActions: noop, clearPrivateInvitations: noop,
++    clearLeaveCommandSessions: () => leaveCache.clear(),
++    browserLogoutQueue,
++    browserRefreshSession: async () => {
++      refreshes++;
++      if (cookieUserId === null) throw Object.assign(new Error('revoked'), { status: 401 });
++      return { access: accessToken(cookieUserId) };
++    },
++  }, ['writeStoredSession', 'refreshAccessToken', 'readStoredSession', 'getValidAccessToken', 'getSessionGeneration',
++    'signOutStoredSession', 'watchSessionExpiry', 'watchWebAccountChange', 'watchSessionGeneration']);
++  return {
++    env, disk, mobile, accessToken, leaveCache, url: 'https://example.test',
++    setCookieUser: userId => { cookieUserId = userId; },
++    getCookieUser: () => cookieUserId,
++    revocations: () => revoked,
++    refreshes: () => refreshes,
++  };
++}
++
++test('Expo web detaches a stale tab without changing the newer shared session', async () => {
++  const { env, disk, mobile, url, accessToken, setCookieUser, getCookieUser, revocations, refreshes, leaveCache } = expoWebSession();
++  await mobile.writeStoredSession({ access: accessToken(7, 'old'), user: { id: 7 } });
++  const generation = mobile.getSessionGeneration();
++  let expiries = 0;
++  let accountChanges = 0;
++  const generations = [];
++  const stopWatching = mobile.watchSessionGeneration(() => generations.push(mobile.getSessionGeneration()));
++  mobile.watchSessionExpiry(() => expiries++);
++  mobile.watchWebAccountChange(() => accountChanges++);
++  setCookieUser(9);
++  disk.setItem('ACCESS_KEY', accessToken(9, 'newer'));
++  disk.setItem('AUTH_USER', JSON.stringify({ id: 9 }));
++  disk.setItem('REFRESH_KEY', 'legacy refresh record');
++  disk.setItem('user', 'legacy record');
++  env.localStorage.setItem('ct:cookie-session-version', 'newer');
++  const saved = { ...disk };
++  const markers = { ...env.localStorage };
++
++  assert.equal(await mobile.refreshAccessToken(url, true), null);
++  assert.equal(mobile.getSessionGeneration(), generation + 1);
++  assert.equal(accountChanges, 1);
++  assert.deepEqual(generations, [generation + 1]);
++  stopWatching();
++  assert.equal(expiries, 0);
++  assert.equal(leaveCache.size, 0);
++  assert.equal(await mobile.readStoredSession(), null);
++  assert.equal(await mobile.getValidAccessToken(url), null);
++  assert.equal(await mobile.refreshAccessToken(url, true), null);
++  assert.equal(await mobile.writeStoredSession({ access: accessToken(7, 'old'), user: { id: 7 } }, generation), false);
++  assert.equal(await mobile.writeStoredSession({ access: accessToken(7, 'old'), user: { id: 7 } }), false);
++  assert.equal(await mobile.signOutStoredSession(url, 7), true);
++  assert.deepEqual({ ...disk }, saved);
++  assert.deepEqual({ ...env.localStorage }, markers);
++  assert.equal(env.browserSessionIsSignedOut(), false);
++  assert.equal(getCookieUser(), 9);
++  assert.equal(revocations(), 0);
++  assert.equal(refreshes(), 1);
++
++  assert.equal(await mobile.writeStoredSession({ access: accessToken(9), user: { id: 9 } },
++    mobile.getSessionGeneration(), { fromSignIn: true }), true);
++  assert.equal(await mobile.getValidAccessToken(url), accessToken(9));
++});
++
++test('Expo web saves and returns a same-account refresh', async () => {
++  const { env, disk, mobile, url, accessToken } = expoWebSession();
++  await mobile.writeStoredSession({ access: accessToken(7, 'old'), user: { id: 7 } });
++  const generation = mobile.getSessionGeneration();
++  assert.equal(await mobile.refreshAccessToken(url, true), accessToken(7));
++  assert.equal(disk.getItem('ACCESS_KEY'), accessToken(7));
++  assert.equal((await mobile.readStoredSession()).user.id, 7);
++  assert.equal(mobile.getSessionGeneration(), generation);
++  assert.equal(env.browserSessionIsSignedOut(), false);
++});
++
++test('Expo web logout clears credentials and marks the browser signed out', async () => {
++  const { env, disk, mobile, url, accessToken, getCookieUser, revocations } = expoWebSession();
++  await mobile.writeStoredSession({ access: accessToken(7), user: { id: 7 } });
++  assert.equal(await mobile.signOutStoredSession(url, 7), true);
++  assert.equal(disk.getItem('ACCESS_KEY'), null);
++  assert.equal(disk.getItem('AUTH_USER'), null);
++  assert.equal(env.localStorage.getItem('ct:signed-out'), '1');
++  assert.equal(getCookieUser(), null);
++  assert.equal(revocations(), 1);
++});
++
++test('Expo web rejected refresh still expires the session and marks the browser signed out', async () => {
++  const { env, disk, mobile, url, accessToken, setCookieUser } = expoWebSession();
++  await mobile.writeStoredSession({ access: accessToken(7), user: { id: 7 } });
++  let expiries = 0;
++  mobile.watchSessionExpiry(() => expiries++);
++  setCookieUser(null);
++  assert.equal(await mobile.refreshAccessToken(url, true), null);
++  assert.equal(expiries, 1);
++  assert.equal(await mobile.readStoredSession(), null);
++  assert.equal(disk.getItem('ACCESS_KEY'), null);
++  assert.equal(disk.getItem('AUTH_USER'), null);
++  assert.equal(env.localStorage.getItem('ct:signed-out'), '1');
++});
++
++test('Expo clears the offline shift snapshot on logout and expiry, and retries only the old refresh token', async t => {
+   const secure = browserStorage();
+   const disk = browserStorage();
+   const AsyncStorage = {
+@@ -345,11 +464,16 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
+   const { clearShiftMarkers } = load('../features/nextShift/offlineShiftMarkers.ts', { AsyncStorage }, ['clearShiftMarkers']);
+   const SecureStore = { getItemAsync: key => secure.getItem(key), setItemAsync: (key, value) => secure.setItem(key, value),
+     deleteItemAsync: async key => secure.removeItem(key) };
+-  const { clearOfflineActions } = load('../features/nextShift/offlineActions.ts', {
+-    SecureStore, idempotencyKey: require('node:crypto').randomUUID,
+-    submitOfflineAvailabilityChange: async () => { throw Error('must not sync while clearing'); },
+-    recordWorkerShiftEvidence: async () => { throw Error('must not sync while clearing'); },
+-  }, ['clearOfflineActions']);
++  const { randomUUID } = require('node:crypto');
++  const synced = [];
++  const { clearOfflineActions, offlineActions } = load('../features/nextShift/offlineActions.ts', {
++    SecureStore, idempotencyKey: randomUUID,
++    submitOfflineAvailabilityChange: async () => { throw Error('unexpected availability sync'); },
++    recordWorkerShiftEvidence: async payload => {
++      synced.push(payload);
++      return { id: 1, request_id: payload.request_id, kind: payload.kind, status: 'recorded' };
++    },
++  }, ['clearOfflineActions', 'offlineActions']);
+   let offline = true;
+   const sent = [];
+   const { logoutSession } = load(`${core}/domains/auth/api.ts`, {
+@@ -358,7 +482,7 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
+       if (offline) throw new Error('offline');
+     },
+   }, ['logoutSession']);
+-  let finishRotation;
++  let finishRotation, holdLogoutWrite, failLogoutWrite;
+   const calendarStops = [];
+   let profileQrStops = 0;
+   let leaveStops = 0;
+@@ -369,21 +493,29 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
+     stopLeavePendingSession: async () => { leaveStops++; },
+     stopCalendarSession: async userId => { calendarStops.push(userId); }, calendarDeviceId: async () => null,
+     ...queue, AsyncStorage, clearConfirmedShiftSnapshot, clearShiftMarkers, clearOfflineActions, clearPrivateInvitations: async () => {}, Platform: { OS: 'android' },
+-    SecureStore: { getItemAsync: key => secure.getItem(key), setItemAsync: (key, value) => secure.setItem(key, value),
+-      deleteItemAsync: async key => secure.removeItem(key) },
++    SecureStore: {
++      ...SecureStore,
++      setItemAsync: async (key, value) => {
++        if (key === 'PENDING_LOGOUTS' && failLogoutWrite) throw new Error('secure storage write failed');
++        if (key === 'PENDING_LOGOUTS' && holdLogoutWrite) await holdLogoutWrite;
++        secure.setItem(key, value);
++      },
++    },
+     secureGet: key => secure.getItem(key), secureSet: (key, value) => secure.setItem(key, value),
+     secureRemove: async key => secure.removeItem(key),
+     logoutSession,
+-    refreshNativeSession: () => new Promise(resolve => { finishRotation = resolve; }),
++    refreshNativeSession: (_url, token) => token === 'rejected-refresh'
++      ? Promise.reject(Object.assign(new Error('revoked'), { status: 401 }))
++      : new Promise(resolve => { finishRotation = resolve; }),
+   };
+-  const mobileExports = ['primeInMemorySession', 'signOutStoredSession', 'retryQueuedLogout', 'expireAuthSession', 'watchSessionExpiry', 'readStoredSession', 'refreshAccessToken', 'watchExpiredForm', 'readExpiredForm', 'claimExpiredPosting', 'getExpiredPostingDestination', 'clearStoredSession'];
++  const mobileExports = ['getSessionGeneration', 'primeInMemorySession', 'signOutStoredSession', 'retryQueuedLogout', 'expireAuthSession', 'watchSessionExpiry', 'readStoredSession', 'refreshAccessToken', 'watchExpiredForm', 'readExpiredForm', 'claimExpiredPosting', 'getExpiredPostingDestination', 'clearStoredSession'];
+   const mobile = load('../utils/authSession.ts', mobileDependencies, mobileExports);
+   await AsyncStorage.setItem('ct.offline.confirmed-shifts.v2.7', 'private old shifts');
+   await AsyncStorage.setItem('saved_shift_ids:pharmacist:platform:all:7', '[11]');
+   await SecureStore.setItemAsync('ct.offline.safe.v1.7.0.header', 'private pending draft');
+   await SecureStore.setItemAsync('ct.offline.safe.v1.7.0.0', 'private note');
+   mobile.primeInMemorySession({ refresh: 'old-refresh', user: { id: 7 } });
+-  assert.equal(await mobile.signOutStoredSession('https://example.test', 7, 'old-push'), false);
++  assert.equal(await mobile.signOutStoredSession('https://example.test', 7, 'old-push'), 'queued');
+   assert.equal(await AsyncStorage.getItem('ct.offline.confirmed-shifts.v2.7'), null);
+   assert.deepEqual(calendarStops, [7]);
+   assert.equal(profileQrStops, 1, 'logout invalidates saved QR requests synchronously');
+@@ -435,13 +567,92 @@ test('Expo clears the offline shift snapshot on logout and expiry, and retries o
+   assert.equal(mobile.readExpiredForm(12, 'owner:posting'), undefined);
+   mobile.primeInMemorySession({ refresh: 'same-account', user: { id: 9 } });
+   assert.equal(mobile.readExpiredForm(9, 'owner:posting'), undefined, 'switching account erased the form');
+-  mobile.primeInMemorySession({ refresh: 'unrotated', user: { id: 12 } });
+-  const refresh = mobile.refreshAccessToken('https://example.test');
+-  await new Promise(setImmediate);
+-  const logout = mobile.signOutStoredSession('https://example.test', 12);
+-  assert.equal(await mobile.readStoredSession(), null);
+-  finishRotation({ access: 'rotated-access', refresh: 'rotated-refresh' });
+-  assert.equal(await refresh, null);
+-  assert.equal(await logout, true);
+-  assert.deepEqual(sent.at(-1).body, { refresh: 'rotated-refresh' });
++  await t.test('rejected refresh keeps an offline draft scoped to the original account', async () => {
++    mobile.primeInMemorySession({ refresh: 'rejected-refresh', user: { id: 21 } });
++    const generation = mobile.getSessionGeneration();
++    const originalScope = offlineActions.scope(21, () => mobile.getSessionGeneration() === generation);
++    const payload = {
++      kind: 'note', request_id: randomUUID(), assignment_id: 8, shift_id: 2, slot_id: 3,
++      work_date: '2026-12-06', expected_start: '2026-12-06T00:00:00Z', expected_end: '2026-12-06T08:00:00Z',
++      observed_at: new Date().toISOString(), note: 'Saved offline',
++    };
++    await offlineActions.enqueue(originalScope, { kind: 'note', payload });
++    assert.equal(await mobile.refreshAccessToken('https://example.test', true), null);
++    assert.equal(await mobile.readStoredSession(), null);
++    await assert.rejects(offlineActions.list(originalScope), /session changed/);
++
++    mobile.primeInMemorySession({ refresh: 'other-account', user: { id: 22 } });
++    await offlineActions.sync(offlineActions.scope(22, () => true));
++    assert.deepEqual(synced, []);
++    mobile.primeInMemorySession({ refresh: 'same-account', user: { id: 21 } });
++    await offlineActions.sync(offlineActions.scope(21, () => true));
++    assert.deepEqual(synced, [payload]);
++  });
++
++  await t.test('native logout durably queues revocation before removing credentials while refresh is pending', async () => {
++    mobile.primeInMemorySession({ refresh: 'unrotated', user: { id: 12 } });
++    secure.setItem('REFRESH_KEY', 'unrotated');
++    const refresh = mobile.refreshAccessToken('https://example.test');
++    await new Promise(setImmediate);
++    let releaseWrite;
++    holdLogoutWrite = new Promise(resolve => { releaseWrite = resolve; });
++    offline = true;
++    const logout = mobile.signOutStoredSession('https://example.test', 12);
++    try {
++      await new Promise(setImmediate);
++      assert.equal(secure.getItem('REFRESH_KEY'), 'unrotated');
++      releaseWrite();
++      await new Promise(setImmediate);
++      assert.deepEqual(JSON.parse(secure.getItem('PENDING_LOGOUTS')), ['unrotated']);
++      assert.equal(secure.getItem('REFRESH_KEY'), null);
++      assert.equal(await mobile.readStoredSession(), null);
++    } finally {
++      holdLogoutWrite = undefined;
++      releaseWrite();
++      finishRotation({ access: 'rotated-access', refresh: 'rotated-refresh' });
++      await Promise.all([refresh, logout]);
++    }
++    assert.equal(await refresh, null);
++    assert.equal(await logout, 'queued');
++    assert.deepEqual(JSON.parse(secure.getItem('PENDING_LOGOUTS')), ['rotated-refresh']);
++    offline = false;
++    await mobile.retryQueuedLogout();
++    assert.deepEqual(sent.at(-1).body, { refresh: 'rotated-refresh' });
++    assert.equal(secure.getItem('PENDING_LOGOUTS'), null);
++  });
++
++  for (const serverRevokes of [true, false]) {
++    await t.test(`native logout clears disk when queue write fails and server revocation ${serverRevokes ? 'succeeds' : 'fails'}`, async () => {
++      const session = load('../utils/authSession.ts', mobileDependencies, mobileExports);
++      secure.setItem('ACCESS_KEY', 'saved-access');
++      secure.setItem('REFRESH_KEY', 'saved-refresh');
++      disk.setItem('AUTH_USER', JSON.stringify({ id: 23 }));
++      disk.setItem('user', JSON.stringify({ refresh: 'legacy-refresh', user: { id: 23 } }));
++      disk.setItem('ct.offline.confirmed-shifts.v2.23', 'private shifts');
++      secure.setItem('ct.offline.safe.v1.23.0.header', 'private draft header');
++      secure.setItem('ct.offline.safe.v1.23.0.0', 'private draft');
++      assert.equal((await session.readStoredSession()).refresh, 'saved-refresh');
++
++      failLogoutWrite = true;
++      offline = !serverRevokes;
++      const previousRequests = sent.length;
++      try {
++        assert.equal(await session.signOutStoredSession('https://example.test', 23, 'saved-push'), serverRevokes);
++      } finally {
++        failLogoutWrite = false;
++      }
++
++      assert.deepEqual(sent.slice(previousRequests).map(({ body }) => body), [
++        { refresh: 'saved-refresh', device_token: 'saved-push' },
++      ]);
++      for (const key of ['ACCESS_KEY', 'REFRESH_KEY', 'PENDING_LOGOUTS', 'ct.offline.safe.v1.23.0.header', 'ct.offline.safe.v1.23.0.0']) {
++        assert.equal(secure.getItem(key), null, key);
++      }
++      for (const key of ['AUTH_USER', 'user', 'ct.offline.confirmed-shifts.v2.23']) {
++        assert.equal(disk.getItem(key), null, key);
++      }
++      const restarted = load('../utils/authSession.ts', mobileDependencies, mobileExports);
++      assert.equal(await restarted.readStoredSession(), null);
++    });
++  }
+ });
+diff --git a/frontend_mobile/scripts/leave-pay-treatment.test.cjs b/frontend_mobile/scripts/leave-pay-treatment.test.cjs
+index 48e6e78ded583ed250a1ccb3bf3fd1beb8eaaa3f..9b4eb2a48d69aab1564b9c08ce12b9e82021c0c4 100644
+--- a/frontend_mobile/scripts/leave-pay-treatment.test.cjs
++++ b/frontend_mobile/scripts/leave-pay-treatment.test.cjs
+@@ -134,7 +134,7 @@ for (const platform of ['web', 'native']) for (const caseName of ['worker', 'man
+   const engine = createHookScheduler(), view = components(engine);
+   const common = { react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx } };
+   let Component, Page;
+-  const managerMode = caseName === 'manager', calls = [];
++  const managerMode = caseName === 'manager', calls = [], replacements = [];
+   const response = caseName === 'foreign-worker' ? { ...detail, worker: { id: 10, name: 'Other private worker' } } : detail;
+   const getDetail = async (id, options) => { calls.push([id, options?.ownOnly]); return response; };
+   if (platform === 'web') {
+@@ -156,7 +156,7 @@ for (const platform of ['web', 'native']) for (const caseName of ['worker', 'man
+   } else {
+     Component = load('roles/shared/timesheets/TimesheetDetailScreen.tsx', {
+       ...common, 'react-native': { View: 'View', ScrollView: 'ScrollView', Alert: {}, StyleSheet: { create: value => value } },
+-      'react-native-paper': paper, 'expo-router': { useLocalSearchParams: () => ({ id: '31' }), useRouter: () => ({}), useFocusEffect: engine.useFocusEffect },
++      'react-native-paper': paper, 'expo-router': { useLocalSearchParams: () => ({ id: '31' }), useRouter: () => ({ replace: path => replacements.push(path) }), useFocusEffect: engine.useFocusEffect },
+       '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
+       '@chemisttasker/shared-core': { workforce: { getTimesheet: getDetail } },
+       '@/constants/tokens': load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'android' } } }),
+@@ -175,8 +175,17 @@ for (const platform of ['web', 'native']) for (const caseName of ['worker', 'man
+   assert.deepEqual(calls, [[31, managerMode ? undefined : true]]);
+   if (caseName === 'foreign-worker') {
+     assert.doesNotMatch(text, /Other private worker|Leave pay classification/);
+-    assert.ok(tree.some(node => (node.type === 'ContentState' || node.type === 'DashboardContentState') &&
+-      /not available in your own history/.test(node.props.description ?? '')));
++    if (platform === 'native') {
++      const unavailable = tree.find(node => node.type === 'ContentState' && node.props.kind === 'forbidden' &&
++        node.props.title === 'Timesheet unavailable' && node.props.actionLabel === 'Open My Hours');
++      assert.ok(unavailable);
++      unavailable.props.onAction();
++      assert.deepEqual(replacements, ['/my-hours']);
++      assert.deepEqual(calls, [[31, true]]);
++    } else {
++      assert.ok(tree.some(node => node.type === 'DashboardContentState' &&
++        /not available in your own history/.test(node.props.description ?? '')));
++    }
+     engine.unmount(); return;
+   }
+   assert.ok(text.includes('Leave pay classification: Paid.'));
+diff --git a/frontend_mobile/scripts/transport-session.test.cjs b/frontend_mobile/scripts/transport-session.test.cjs
+index 0ba7f08101ee487761b7ada0c1f71d00cad33484..dcde14e2c56afa056f2dd2502e78e4d329737e79 100644
+--- a/frontend_mobile/scripts/transport-session.test.cjs
++++ b/frontend_mobile/scripts/transport-session.test.cjs
+@@ -333,6 +333,35 @@ test('queued Axios resend may retry only once even when its refreshed token is r
+   }
+ });
+ 
++test('a detached Expo web tab cannot send authenticated Axios requests with the shared cookie', async () => {
++  const axios = require('axios');
++  const clientModule = { exports: {} };
++  const source = fs.readFileSync(path.join(root, 'utils/apiClient.ts'), 'utf8');
++  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText;
++  const imports = {
++    axios, 'react-native': { Platform: { OS: 'web' } },
++    '@chemisttasker/shared-core': { ...sharedEndpoints, NATIVE_IDENTITY_ROUTES, reportAhpraError() {} },
++    './authSession': {
++      getSessionGeneration: () => 1,
++      isWebAccountDetached: () => true,
++      getValidAccessToken: async () => null,
++    },
++    './browserAuth': {},
++    './apiUrl': { resolveApiBaseUrl: () => 'https://example.test/api/v1' },
++  };
++  vm.runInNewContext(code, { module: clientModule, exports: clientModule.exports, console, require: id => imports[id] });
++  const client = clientModule.exports.default;
++  const sent = [];
++  client.defaults.adapter = async config => {
++    sent.push(config.url);
++    return { status: 200, data: {}, config, headers: {} };
++  };
++
++  await assert.rejects(client.get(NATIVE_IDENTITY_ROUTES.me), { code: 'ERR_CANCELED' });
++  await client.get(sharedEndpoints.API_ENDPOINTS.login);
++  assert.deepEqual(sent, [sharedEndpoints.API_ENDPOINTS.login]);
++});
++
+ test('Axios 404s with DRF default text get the shared plain copy; other details are kept (O4 N5)', async () => {
+   const axios = require('axios');
+   const load = (file, imports) => {
+diff --git a/frontend_mobile/utils/apiClient.ts b/frontend_mobile/utils/apiClient.ts
+index 78f134b38d902d9339a8b004d4c826cbf83068b6..d40c047952543340bc3bfae9fea8876acb3746c2 100644
+--- a/frontend_mobile/utils/apiClient.ts
++++ b/frontend_mobile/utils/apiClient.ts
+@@ -2,7 +2,7 @@ import { AHPRA_UNREADABLE_MESSAGE, API_ENDPOINTS, NATIVE_IDENTITY_ROUTES, plainN
+ // utils/apiClient.ts
+ import axios from 'axios';
+ import { Platform } from 'react-native';
+-import { clearStoredSession, expireAuthSession, getSessionGeneration, getValidAccessToken, refreshAccessToken } from './authSession';
++import { clearStoredSession, expireAuthSession, getSessionGeneration, getValidAccessToken, isWebAccountDetached, refreshAccessToken } from './authSession';
+ import { getBrowserCsrfToken } from './browserAuth';
+ import { resolveApiBaseUrl } from './apiUrl';
+ 
+@@ -35,6 +35,8 @@ const apiClient = axios.create({
+ apiClient.interceptors.request.use(
+     async (config) => {
+         const generation = getSessionGeneration();
++        const publicAuthRequest = isPublicAuthRequest(config.url);
++        if (IS_WEB && isWebAccountDetached() && !publicAuthRequest) throw new axios.CanceledError();
+         if ((config as any)._sessionGeneration != null && (config as any)._sessionGeneration !== generation) {
+             throw new axios.CanceledError();
+         }
+@@ -47,7 +49,7 @@ apiClient.interceptors.request.use(
+         if (generation !== getSessionGeneration()) throw new axios.CanceledError();
+         // Signed-out auth calls need no token. Looking one up can refresh a dead session, and that refresh's
+         // clearStoredSession() bumps the generation, which cancelled the sign-in itself ("canceled" on web).
+-        if (isPublicAuthRequest(config.url)) {
++        if (publicAuthRequest) {
+             delete config.headers.Authorization;
+             return config;
+         }
+diff --git a/frontend_mobile/utils/authSession.ts b/frontend_mobile/utils/authSession.ts
+index 2c8abf11f5270c704685e365400da3b3d65d2786..1c7e6831bff5a07d0743d5e9a353625940e1980b 100644
+--- a/frontend_mobile/utils/authSession.ts
++++ b/frontend_mobile/utils/authSession.ts
+@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
+ import { Platform } from 'react-native';
+ import * as SecureStore from 'expo-secure-store';
+ import {
+-  browserLogoutQueue, browserRefreshSession, browserSessionIsSignedOut, createLogoutQueue, isSessionRejection,
++  browserLogoutQueue, browserRefreshSession, browserSessionIsSignedOut, clearLeaveCommandSessions, createLogoutQueue, isSessionRejection,
+   logoutSession, markBrowserSessionSignedOut, refreshNativeSession,
+ } from '@chemisttasker/shared-core';
+ import { secureGet, secureRemove, secureSet } from './secureStorage';
+@@ -39,6 +39,8 @@ const nativeLogoutQueue = createLogoutQueue({
+ let refreshPromise: Promise<string | null> | null = null;
+ let nativeRotation: { generation: number; response: ReturnType<typeof refreshNativeSession> } | undefined;
+ let inMemorySession: StoredUserSession | null = null;
++let webAccountDetached = false;
++let webAccountChangeListener: (() => void) | undefined;
+ let legacyMigrationPromise: Promise<StoredUserSession | null> | null = null;
+ let sessionGeneration = 0;
+ const sessionGenerationListeners = new Set<() => void>();
+@@ -110,8 +112,17 @@ export function watchSessionExpiry(listener: (returnTo?: string) => void): () =>
+   return () => { if (expiryListener === listener) expiryListener = undefined; };
+ }
+ 
++export function watchWebAccountChange(listener: () => void): () => void {
++  webAccountChangeListener = listener;
++  return () => { if (webAccountChangeListener === listener) webAccountChangeListener = undefined; };
++}
++
++export function isWebAccountDetached(): boolean {
++  return webAccountDetached;
++}
++
+ export function expireAuthSession(refreshError?: unknown): Promise<void> | undefined {
+-  if (!inMemorySession || (refreshError !== undefined && !isSessionRejection(refreshError))) return;
++  if (webAccountDetached || !inMemorySession || (refreshError !== undefined && !isSessionRejection(refreshError))) return;
+   const owner = (inMemorySession.user as { id?: number } | undefined)?.id;
+   let returnTo: string | undefined;
+   try {
+@@ -131,7 +142,7 @@ export function expireAuthSession(refreshError?: unknown): Promise<void> | undef
+     // A form must never prevent the rejected session from ending.
+   }
+   if (Platform.OS === 'web') markBrowserSessionSignedOut();
+-  const clearing = clearStoredSession(owner, true);
++  const clearing = clearStoredSession(owner, true, { preserveOfflineActions: true });
+   expiryListener?.(returnTo);
+   return clearing;
+ }
+@@ -143,18 +154,39 @@ export function retryQueuedLogout(): Promise<unknown> {
+ 
+ export async function signOutStoredSession(
+   baseUrl: string, userId?: number, deviceToken?: string | null | Promise<string | null>,
+-): Promise<boolean> {
++): Promise<boolean | 'queued'> {
++  if (webAccountDetached) return true;
+   const refresh = normalizeRefreshToken(inMemorySession?.refresh ?? inMemorySession?.tokens?.refresh);
++  if (Platform.OS === 'web' || !refresh) {
++    const clearing = clearStoredSession(userId);
++    const revoked = Platform.OS === 'web' ? browserLogoutQueue.signOut(baseUrl) : Promise.resolve(true);
++    const [result] = await Promise.all([revoked.catch(() => false), clearing]);
++    return result;
++  }
++
+   const rotation = nativeRotation?.generation === sessionGeneration ? nativeRotation.response : undefined;
+-  const clearing = clearStoredSession(userId);
+-  const revoked = Platform.OS === 'web'
+-    ? browserLogoutQueue.signOut(baseUrl)
+-    : refresh
+-      ? (rotation?.catch(() => null) ?? Promise.resolve(null)).then(result =>
+-        nativeLogoutQueue.enqueue(result?.refresh || refresh, true, async refreshToken => logoutSession({ refreshToken, deviceToken: await deviceToken, calendarDeviceId: await calendarDeviceId().catch(() => null) })))
+-      : Promise.resolve(true);
+-  const [result] = await Promise.all([revoked.catch(() => false), clearing]);
+-  return result;
++  const send = async (refreshToken: string) => logoutSession({
++    refreshToken, deviceToken: await deviceToken, calendarDeviceId: await calendarDeviceId().catch(() => null),
++  });
++  let durablyQueued = false;
++  let allowClearing!: () => void;
++  const queueAttempt = new Promise<void>(resolve => { allowClearing = resolve; });
++  // The original token can revoke the same session even if the app exits during rotation.
++  const revoked = nativeLogoutQueue.enqueue(refresh, true, async (token, replaceEntry) => {
++    durablyQueued = true;
++    allowClearing();
++    const rotated = (await rotation?.catch(() => null))?.refresh;
++    if (rotated && rotated !== token) await replaceEntry(rotated).catch(() => undefined);
++    return send(rotated || token);
++  }).catch(() => {
++    // Once the entry was queued, only cleanup after a successful send can throw.
++    if (durablyQueued) return true;
++    const immediate = send(refresh);
++    allowClearing();
++    return immediate.then(() => true, () => false);
++  });
++  const [result] = await Promise.all([revoked, clearStoredSession(userId, false, { queueAttempt })]);
++  return result ? true : durablyQueued ? 'queued' : false;
+ }
+ 
+ export function getSessionGeneration(): number {
+@@ -166,12 +198,16 @@ export function watchSessionGeneration(listener: () => void): () => void {
+   return () => { sessionGenerationListeners.delete(listener); };
+ }
+ 
+-export function invalidateSessionGeneration(): number {
++export function invalidateSessionGeneration({ localOnly = false } = {}): number {
+   expiryClaimed = false;
+   refreshPromise = null;
+-  // The store fences synchronously; its ordered cleanup cannot erase a newer request.
+-  void stopProfileQrSession().catch(() => undefined);
+-  void stopLeavePendingSession().catch(() => undefined);
++  if (localOnly) {
++    clearLeaveCommandSessions();
++  } else {
++    // The store fences synchronously; its ordered cleanup cannot erase a newer request.
++    void stopProfileQrSession().catch(() => undefined);
++    void stopLeavePendingSession().catch(() => undefined);
++  }
+   const generation = ++sessionGeneration;
+   for (const listener of sessionGenerationListeners) listener();
+   return generation;
+@@ -215,6 +251,17 @@ function isJwtExpired(token: string): boolean {
+   }
+ }
+ 
++function accessTokenUserId(token: string): string | null {
++  try {
++    const [, payload] = token.split('.');
++    if (!payload) return null;
++    const claim = JSON.parse(decodeBase64Url(payload))?.user_id;
++    return typeof claim === 'string' || typeof claim === 'number' ? String(claim) : null;
++  } catch {
++    return null;
++  }
++}
++
+ async function readLegacyAsyncSession(): Promise<StoredUserSession | null> {
+   try {
+     const raw = await AsyncStorage.getItem(LEGACY_SESSION_STORAGE_KEY);
+@@ -248,13 +295,14 @@ async function removeLegacyAsyncSession(): Promise<void> {
+   await AsyncStorage.removeItem(LEGACY_SESSION_STORAGE_KEY).catch(() => null);
+ }
+ 
+-async function persistSecureTokens(access: string | null, refresh: string | null): Promise<void> {
++async function persistSecureTokens(access: string | null, refresh: string | null, generation = sessionGeneration): Promise<void> {
+   if (access) {
+     await secureSet(ACCESS_STORAGE_KEY, access);
+   } else {
+     await secureRemove(ACCESS_STORAGE_KEY).catch(() => null);
+   }
+ 
++  if (webAccountDetached && generation !== sessionGeneration) return;
+   if (refresh) {
+     await secureSet(REFRESH_STORAGE_KEY, refresh);
+   } else {
+@@ -326,6 +374,7 @@ async function migrateLegacySessionIfNeeded(): Promise<StoredUserSession | null>
+ export async function readStoredSession(): Promise<StoredUserSession | null> {
+   const generation = sessionGeneration;
+   await storageWrite.catch(() => undefined);
++  if (webAccountDetached) return null;
+   if (generation !== sessionGeneration) return inMemorySession;
+   if (inMemorySession) {
+     return inMemorySession;
+@@ -360,9 +409,11 @@ export async function readStoredSession(): Promise<StoredUserSession | null> {
+   return inMemorySession;
+ }
+ 
+-export async function writeStoredSession(next: StoredUserSession, generation = sessionGeneration): Promise<boolean> {
++export async function writeStoredSession(
++  next: StoredUserSession, generation = sessionGeneration, { fromSignIn = false } = {},
++): Promise<boolean> {
+   const current = (await readStoredSession()) || {};
+-  if (generation !== sessionGeneration) return false;
++  if (generation !== sessionGeneration || (webAccountDetached && !fromSignIn)) return false;
+   const access = normalizeToken(next.access ?? next.tokens?.access ?? current.access ?? current.tokens?.access);
+   const refresh = normalizeRefreshToken(next.refresh ?? next.tokens?.refresh ?? current.refresh ?? current.tokens?.refresh);
+   const merged: StoredUserSession = {
+@@ -384,21 +435,30 @@ export async function writeStoredSession(next: StoredUserSession, generation = s
+   inMemorySession = merged;
+   storageWrite = storageWrite.catch(() => undefined).then(async () => {
+     if (generation !== sessionGeneration) return;
+-    await persistSecureTokens(access, refresh);
++    await persistSecureTokens(access, refresh, generation);
++    if (webAccountDetached && generation !== sessionGeneration) return;
+     await persistStoredUser(merged.user ?? null);
++    if (webAccountDetached && generation !== sessionGeneration) return;
+     await removeLegacyAsyncSession();
++    if (fromSignIn && generation === sessionGeneration) webAccountDetached = false;
+   });
+   await storageWrite;
+   return generation === sessionGeneration;
+ }
+ 
+-export async function clearStoredSession(userId = (inMemorySession?.user as { id?: number } | undefined)?.id, preserveExpiryForm = false): Promise<void> {
++export async function clearStoredSession(
++  userId = (inMemorySession?.user as { id?: number } | undefined)?.id,
++  preserveExpiryForm = false,
++  { preserveOfflineActions = false, queueAttempt }: { preserveOfflineActions?: boolean; queueAttempt?: Promise<void> } = {},
++): Promise<void> {
++  if (webAccountDetached) return;
+   if (!preserveExpiryForm) clearExpiredForm();
+   const calendarCleanup = userId == null ? undefined : stopCalendarSession(userId).catch(() => undefined);
+   invalidateSessionGeneration();
+   inMemorySession = null;
+   storageWrite = storageWrite.catch(() => undefined).then(async () => {
+     await expiryDisk?.settled();
++    await queueAttempt;
+     await Promise.all([
+       secureRemove(ACCESS_STORAGE_KEY).catch(() => null),
+       secureRemove(REFRESH_STORAGE_KEY).catch(() => null),
+@@ -408,13 +468,14 @@ export async function clearStoredSession(userId = (inMemorySession?.user as { id
+       userId == null ? undefined : clearConfirmedShiftSnapshot(userId).catch(() => undefined),
+       userId == null ? undefined : clearShiftMarkers(userId).catch(() => undefined),
+       userId == null ? undefined : clearPrivateInvitations(userId).catch(() => undefined),
+-      userId == null ? undefined : clearOfflineActions(userId).catch(() => undefined),
++      userId == null || preserveOfflineActions ? undefined : clearOfflineActions(userId).catch(() => undefined),
+     ]);
+   });
+   await storageWrite;
+ }
+ 
+ export async function refreshAccessToken(baseURL: string, reportFailure = false): Promise<string | null> {
++  if (webAccountDetached) return null;
+   if (refreshPromise) return reportFailure ? refreshPromise : refreshPromise.catch(() => null);
+   if (Platform.OS === 'web' && browserSessionIsSignedOut()) return null;
+ 
+@@ -437,6 +498,24 @@ export async function refreshAccessToken(baseURL: string, reportFailure = false)
+         throw new Error('Refresh response missing access token');
+       }
+ 
++      const userId = (session?.user as { id?: number } | undefined)?.id;
++      if (Platform.OS === 'web' && userId != null) {
++        const refreshedUserId = accessTokenUserId(nextAccess);
++        if (!refreshedUserId) {
++          await expireAuthSession();
++          return null;
++        }
++        if (refreshedUserId !== String(userId)) {
++          // The cookie now belongs to another sign-in. Discard only this tab's session.
++          webAccountDetached = true;
++          inMemorySession = null;
++          invalidateSessionGeneration({ localOnly: true });
++          clearExpiredForm();
++          webAccountChangeListener?.();
++          return null;
++        }
++      }
++
+       const saved = await writeStoredSession({
+         access: nextAccess,
+         refresh: nextRefresh,
+@@ -458,6 +537,7 @@ export async function refreshAccessToken(baseURL: string, reportFailure = false)
+ }
+ 
+ export async function getValidAccessToken(baseURL: string): Promise<string | null> {
++  if (webAccountDetached) return null;
+   if (Platform.OS === 'web' && browserSessionIsSignedOut()) return null;
+   const generation = sessionGeneration;
+   const session = inMemorySession || (await readStoredSession());
+diff --git a/frontend_web/shared/postShift/m4CalendarPreview.test.mjs b/frontend_web/shared/postShift/m4CalendarPreview.test.mjs
+index 9d7acf802235acb0fb9ae95115fb03f96907321b..dae3064b7ce083ce9a8e16ec6a67aacd1e20bab5 100644
+--- a/frontend_web/shared/postShift/m4CalendarPreview.test.mjs
++++ b/frontend_web/shared/postShift/m4CalendarPreview.test.mjs
+@@ -1765,6 +1765,25 @@ test('changing audience retains a provisional edit for a still-editable tier but
+   assert.equal(host.submitted[0].escalate_to_owner_chain, secondWidening);
+ });
+ 
++test('returning to a pharmacy after restoring its draft uses the pharmacy default rates', async () => {
++  const first = { ...manualSite, rate_weekday: '60' };
++  const second = { ...manualSite, id: 5, name: 'Other pharmacy', rate_weekday: '80' };
++  const host = realPostShiftHost('owner', { pharmacies: [first, second], realPricing: true });
++  let tree = await host.settle();
++  const draft = () => nodeType(tree, 'PrivatePostingDrafts').props;
++  assert.equal(draft().onRestore({ id: 'rate-draft', pharmacy_id: 4, revision: 1, payload: {
++    roleNeeded: 'PHARMACIST', employmentType: 'LOCUM', rateType: 'FIXED', rateWeekday: '70', slots: [],
++  } }), true);
++  tree = await host.settle();
++  assert.equal(draft().draft().rateWeekday, '70');
++  nodeType(tree, 'PostShiftDetailsStep').props.setPharmacyId(5);
++  tree = await host.settle();
++  assert.equal(draft().draft().rateWeekday, '80');
++  nodeType(tree, 'PostShiftDetailsStep').props.setPharmacyId(4);
++  tree = await host.settle();
++  assert.equal(draft().draft().rateWeekday, '60');
++});
++
+ test('changing pharmacy drops an unresolved edit but preserves already retained private-draft instants', async () => {
+   const otherSite = { ...manualSite, id: 5, name: 'Brisbane pharmacy', resolvedTimezone: 'Australia/Brisbane' };
+   const host = realPostShiftHost('owner', { pharmacies: [manualSite, otherSite], realPricing: true });
+diff --git a/frontend_web/shared/postShift/useShiftPricing.ts b/frontend_web/shared/postShift/useShiftPricing.ts
+index 8b49e87292f37a76effc1a5073f8b5b00ff9f556..0abd1899a9a0f75ec8739781d17ad6ac91f66918 100644
+--- a/frontend_web/shared/postShift/useShiftPricing.ts
++++ b/frontend_web/shared/postShift/useShiftPricing.ts
+@@ -32,6 +32,7 @@ export function useShiftPricing({ employmentType, pharmacyId, roleNeeded, expand
+   const [appliedPricingDefaults, setAppliedPricingDefaults] = useState<PharmacyOption>();
+   const pricingDefaultsReady = Boolean(editingShiftId || (selectedPharmacy && appliedPricingDefaults === selectedPharmacy));
+   useEffect(() => {
++    if (restoredPricingPharmacy.current !== pharmacyId) restoredPricingPharmacy.current = null;
+     if (!selectedPharmacy || editingShiftId) return;
+     setAppliedPricingDefaults(selectedPharmacy);
+     if (restoredPricingPharmacy.current === pharmacyId) return;
+@@ -46,7 +47,7 @@ export function useShiftPricing({ employmentType, pharmacyId, roleNeeded, expand
+     setRatePublicHoliday(normalize((selectedPharmacy as any).rate_public_holiday ?? (selectedPharmacy as any).ratePublicHoliday));
+     setRateEarlyMorning(normalize((selectedPharmacy as any).rate_early_morning ?? (selectedPharmacy as any).rateEarlyMorning));
+     setRateLateNight(normalize((selectedPharmacy as any).rate_late_night ?? (selectedPharmacy as any).rateLateNight));
+-  }, [selectedPharmacy, editingShiftId]);
++  }, [selectedPharmacy, editingShiftId, pharmacyId]);
+ 
+   const previousRateOccurrences = useRef<typeof expandedSlots>([]);
+   useEffect(() => {
+diff --git a/frontend_web/src-tauri/src/lib.rs b/frontend_web/src-tauri/src/lib.rs
+index 3363237dfbcf59f5ca860368908d0259e121e020..68ae31036f46e2bed272152e708af8daaac133cd 100644
+--- a/frontend_web/src-tauri/src/lib.rs
++++ b/frontend_web/src-tauri/src/lib.rs
+@@ -110,8 +110,11 @@ struct EnrollmentResponse {
+     is_on_break: bool,
+     verified_at: String,
+     offline_valid_until: String,
++    #[serde(default)]
+     credential_generation: String,
+     #[serde(default)]
++    supports_signed_credential_generation: bool,
++    #[serde(default)]
+     extended_offline_valid_until: Option<String>,
+ }
+ 
+@@ -408,6 +411,12 @@ fn open_database(app: &AppHandle) -> Result<Connection, String> {
+         "credential_generation",
+         "TEXT",
+     )?;
++    ensure_column(
++        &connection,
++        "worker_credential",
++        "supports_signed_credential_generation",
++        "INTEGER NOT NULL DEFAULT 0",
++    )?;
+     ensure_column(
+         &connection,
+         "worker_local_state",
+@@ -1469,6 +1478,12 @@ fn verify_extension_for_queue(
+                            grant_baseline.1.as_deref(), grant_baseline.2.as_deref(), now)
+ }
+ 
++fn add_signed_credential_generation(payload: &mut Value, generation: Option<&str>, supported: bool) {
++    if let Some(generation) = generation.filter(|value| supported && !value.is_empty()) {
++        payload["credential_generation"] = json!(generation);
++    }
++}
++
+ fn record_attendance_internal(
+     app: &AppHandle,
+     runtime: &RuntimeState,
+@@ -1477,7 +1492,9 @@ fn record_attendance_internal(
+     event_type: String,
+     local_request_id: String,
+     break_kind: Option<String>,
+-    extension: Option<(&KioskPairing, Option<&str>)>,
++    credential_generation: Option<&str>,
++    supports_signed_credential_generation: bool,
++    extension: Option<&KioskPairing>,
+ ) -> Result<LocalEventReceipt, String> {
+     if !["CLOCK_IN", "CLOCK_OUT", "BREAK_START", "BREAK_END"].contains(&event_type.as_str()) {
+         return Err("Unsupported attendance event type".to_string());
+@@ -1493,16 +1510,16 @@ fn record_attendance_internal(
+         _ => None,
+     };
+     let mut connection = open_database(app)?;
+-    let transaction = if let Some((pairing, _)) = extension {
++    let transaction = if let Some(pairing) = extension {
+         current_pairing_transaction(&mut connection, pairing)?
+     } else {
+         connection.transaction().map_err(|error| error.to_string())?
+     };
+-    let extension_capture_time = if let Some((pairing, generation)) = extension {
++    let extension_capture_time = if let Some(pairing) = extension {
+         // Recheck opt-out, revocation and grant at the actual queue write,
+         // under the same write reservation as the recorded file event.
+         let wall = Utc::now();
+-        verify_extension_for_queue(&transaction, runtime, pairing, employee_id, generation, wall)?;
++        verify_extension_for_queue(&transaction, runtime, pairing, employee_id, credential_generation, wall)?;
+         Some(wall)
+     } else {
+         None
+@@ -1592,6 +1609,7 @@ fn record_attendance_internal(
+     if let Some(kind) = break_kind {
+         payload["break_kind"] = json!(kind);
+     }
++    add_signed_credential_generation(&mut payload, credential_generation, supports_signed_credential_generation);
+     let canonical = canonical_json(payload.clone())?;
+     let event_hash = hex::encode(Sha256::digest(canonical.as_bytes()));
+     let signature = BASE64.encode(
+@@ -1712,6 +1730,7 @@ fn store_worker_credential(
+     server_verified_at: String,
+     offline_valid_until: String,
+     credential_generation: String,
++    supports_signed_credential_generation: bool,
+ ) -> Result<(), String> {
+     if identifier.trim().is_empty() || pin.len() < 4 {
+         return Err("A worker identifier and complete PIN are required".to_string());
+@@ -1735,8 +1754,8 @@ fn store_worker_credential(
+         .execute(
+             "INSERT OR REPLACE INTO worker_credential
+              (employee_id, identifier, display_name, pin_hash, failed_attempts, locked_until, enrolled_at,
+-              server_verified_at, offline_valid_until, credential_generation)
+-             VALUES (?1, ?2, ?3, ?4, 0, NULL, ?5, ?6, ?7, ?8)",
++              server_verified_at, offline_valid_until, credential_generation, supports_signed_credential_generation)
++             VALUES (?1, ?2, ?3, ?4, 0, NULL, ?5, ?6, ?7, ?8, ?9)",
+             params![
+                 employee_id,
+                 identifier.trim().to_lowercase(),
+@@ -1746,6 +1765,7 @@ fn store_worker_credential(
+                 server_verified_at,
+                 offline_valid_until,
+                 credential_generation,
++                supports_signed_credential_generation,
+             ],
+         )
+         .map_err(|error| error.to_string())?;
+@@ -2004,10 +2024,10 @@ fn record_offline_pin_attendance(
+         ensure_device_offline_authorized(&connection)?;
+         None
+     };
+-    let credential: (i64, String, String, i64, Option<String>, Option<String>, Option<String>, Option<String>) = connection
++    let credential: (i64, String, String, i64, Option<String>, Option<String>, Option<String>, Option<String>, bool) = connection
+         .query_row(
+             "SELECT employee_id, display_name, pin_hash, failed_attempts, locked_until,
+-                    offline_valid_until, server_verified_at, credential_generation
++                    offline_valid_until, server_verified_at, credential_generation, supports_signed_credential_generation
+              FROM worker_credential WHERE identifier = ?1",
+             [identifier.trim().to_lowercase()],
+             |row| {
+@@ -2020,6 +2040,7 @@ fn record_offline_pin_attendance(
+                     row.get(5)?,
+                     row.get(6)?,
+                     row.get(7)?,
++                    row.get(8)?,
+                 ))
+             },
+         )
+@@ -2190,7 +2211,9 @@ fn record_offline_pin_attendance(
+         requested_action.clone(),
+         local_request_id,
+         break_kind,
+-        unreachable_pairing.map(|pairing| (pairing, credential.7.as_deref())),
++        credential.7.as_deref(),
++        credential.8,
++        unreachable_pairing,
+     )?;
+     Ok(OfflinePinReceipt {
+         action: match requested_action.as_str() {
+@@ -2276,6 +2299,7 @@ async fn capture_pin_attendance(
+                 enrollment.verified_at,
+                 enrollment.offline_valid_until,
+                 enrollment.credential_generation,
++                enrollment.supports_signed_credential_generation,
+             )?;
+             transaction.commit().map_err(|error| error.to_string())?;
+             record_offline_pin_attendance(
+@@ -2371,6 +2395,13 @@ fn pending_events(connection: &Connection) -> Result<Vec<Value>, String> {
+     Ok(events)
+ }
+ 
++fn retryable_credential_generation_rejection(result: &Value, payload_json: &str) -> bool {
++    result.get("result").and_then(Value::as_str) == Some("rejected")
++        && matches!(result.get("reason").and_then(Value::as_str),
++            Some("Event hash does not match its canonical payload." | "Event signature is invalid."))
++        && serde_json::from_str::<Value>(payload_json).is_ok_and(|payload| payload.get("credential_generation").is_some())
++}
++
+ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncResponse, String> {
+     let _guard = runtime.sync_lock.lock().await;
+     let mut connection = open_database(app)?;
+@@ -2468,7 +2499,7 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
+             .await
+             .unwrap_or_else(|_| "Sync failed".to_string()));
+     }
+-    let receipt: SyncResponse = response.json().await.map_err(|error| error.to_string())?;
++    let mut receipt: SyncResponse = response.json().await.map_err(|error| error.to_string())?;
+     if !receipt.device_id.eq_ignore_ascii_case(&pairing.installation_id) {
+         return Err("Sync receipt belongs to a different kiosk installation".to_string());
+     }
+@@ -2496,7 +2527,7 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
+         remember_sync_extension_policy(&transaction, &pairing, &receipt)?;
+         transaction
+     };
+-    for result in &receipt.results {
++    for result in &mut receipt.results {
+         let sequence = result
+             .get("device_seq")
+             .and_then(Value::as_i64)
+@@ -2526,6 +2557,11 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
+         if local.0 != event_id || local.1 != event_hash {
+             return Err("Sync result does not match submitted local evidence".to_string());
+         }
++        if retryable_credential_generation_rejection(result, &local.2) {
++            // Preserve the original signature and every later event's hash link after rollback.
++            result["result"] = json!("retryable");
++            continue;
++        }
+         let delivery_status = if outcome == "rejected" {
+             "PERMANENT_REJECTION"
+         } else {
+@@ -2741,6 +2777,44 @@ mod tests {
+ 
+     use super::*;
+ 
++    #[test]
++    fn signing_a_pin_generation_requires_explicit_enrollment_support() {
++        let mut enrollment = json!({
++            "worker_id": 13, "worker_name": "Synthetic worker", "pharmacy_id": 1,
++            "is_clocked_in": false, "is_on_break": false, "verified_at": "2026-12-03T00:00:00Z",
++            "offline_valid_until": "2026-12-04T00:00:00Z", "credential_generation": "synthetic-gen",
++        });
++        let sign = |response| {
++            let enrolled: EnrollmentResponse = serde_json::from_value(response).unwrap();
++            let mut payload = json!({});
++            add_signed_credential_generation(
++                &mut payload, Some(&enrolled.credential_generation), enrolled.supports_signed_credential_generation,
++            );
++            payload
++        };
++        assert_eq!(sign(enrollment.clone()), json!({}));
++        enrollment["supports_signed_credential_generation"] = json!(true);
++        assert_eq!(sign(enrollment.clone()), json!({"credential_generation": "synthetic-gen"}));
++        enrollment.as_object_mut().unwrap().remove("credential_generation");
++        assert_eq!(sign(enrollment), json!({}));
++    }
++
++    #[test]
++    fn only_signed_generation_hash_or_signature_rejections_are_retryable() {
++        let signed = r#"{"credential_generation":"synthetic-gen"}"#;
++        for reason in ["Event hash does not match its canonical payload.", "Event signature is invalid."] {
++            let mismatch = json!({"result": "rejected", "reason": reason});
++            assert!(retryable_credential_generation_rejection(&mismatch, signed));
++            assert!(!retryable_credential_generation_rejection(&mismatch, "{}"));
++        }
++        let stale_pin = json!({
++            "result": "rejected", "reason": "Attendance could not be recorded. Contact the pharmacy manager.",
++            "integrity_flags": ["PIN_GENERATION_STALE"],
++        });
++        assert!(!retryable_credential_generation_rejection(&stale_pin, signed));
++        assert!(!retryable_credential_generation_rejection(&json!({"result": "accepted"}), signed));
++    }
++
+     #[test]
+     fn kiosk_api_urls_use_only_the_canonical_v1_root() {
+         assert_eq!(
+@@ -3212,6 +3286,7 @@ mod tests {
+             is_clocked_in: false, is_on_break: false, verified_at: "2026-12-03T00:00:00Z".to_string(),
+             offline_valid_until: "2026-12-04T00:00:00Z".to_string(),
+             credential_generation: "synthetic-gen".to_string(),
++            supports_signed_credential_generation: true,
+             extended_offline_valid_until: Some("2026-12-05T00:00:00Z".to_string()),
+         };
+         (connection, pairing, enrollment)
+@@ -3331,6 +3406,7 @@ mod tests {
+             worker_id: 13, worker_name: "Synthetic worker".to_string(), pharmacy_id: pairing.pharmacy_id,
+             is_clocked_in: false, is_on_break: false, verified_at: verified.to_string(),
+             offline_valid_until: baseline.to_string(), credential_generation: "synthetic-gen".to_string(),
++            supports_signed_credential_generation: true,
+             extended_offline_valid_until: Some(extended.to_string()),
+         };
+         let within = parse_expiry("2026-12-04T12:00:00Z").unwrap();
+@@ -3378,6 +3454,7 @@ mod tests {
+             worker_id: 22, worker_name: "Synthetic worker".to_string(), pharmacy_id: pairing.pharmacy_id,
+             is_clocked_in: false, is_on_break: false, verified_at: verified.clone(),
+             offline_valid_until: normal.clone(), credential_generation: "synthetic-worker-gen".to_string(),
++            supports_signed_credential_generation: true,
+             extended_offline_valid_until: Some(extended),
+         };
+         connection.execute(
+@@ -3410,6 +3487,7 @@ mod tests {
+             is_clocked_in: false, is_on_break: false, verified_at: "2026-12-03T00:00:00Z".to_string(),
+             offline_valid_until: "2026-12-04T00:00:00Z".to_string(),
+             credential_generation: "synthetic-gen".to_string(),
++            supports_signed_credential_generation: true,
+             extended_offline_valid_until: Some("2026-12-05T00:00:00Z".to_string()),
+         };
+         remember_worker_extension(&connection, &pairing, &enrollment).unwrap();
+diff --git a/scripts/audit-production-deployment.mjs b/scripts/audit-production-deployment.mjs
+index 4d1817e1e0b4cd3ff5bd607ae14857bb0b27f7bf..ac75fd413518207a5a91f6fa9c526e3e91b3b978 100644
+--- a/scripts/audit-production-deployment.mjs
++++ b/scripts/audit-production-deployment.mjs
+@@ -35,6 +35,19 @@ if ((compose.match(/RUN_MIGRATIONS: "0"/g) || []).length < 2) {
+   failures.push('Celery processes must not run migrations');
+ }
+ 
++const serviceSections = compose.replaceAll('\r\n', '\n').split(/^  (?=\w+:$)/m);
++const privateChatMount = [
++  '      - type: bind',
++  '        source: ./backend/private_chat_files',
++  '        target: /app/private_chat_files',
++  '        bind:',
++  '          create_host_path: false',
++].join('\n');
++for (const name of ['web', 'celery_worker']) {
++  const service = serviceSections.find((section) => section.startsWith(`${name}:\n`)) ?? '';
++  requireText(service, privateChatMount, `production ${name} must mount the pre-created private chat directory`);
++}
++
+ requireText(viteDocker, 'ARG VITE_API_URL=/api/v1', 'Vite production build must default to /api/v1');
+ requireText(nextConfig, "const api=canonicalApiRoot(process.env.PLATFORM_API_URL);", 'Next backend root must be normalized to /api/v1');
+ requireText(nextApiRoot, "export const DEFAULT_API_ROOT = 'http://127.0.0.1:8000/api/v1';", 'Next default backend root must be /api/v1');
+diff --git a/shared-core/src/domains/auth/logoutQueue.ts b/shared-core/src/domains/auth/logoutQueue.ts
+index 949345b8bb26febb393b4cbfd1d1a06c96220ff1..3076d4b11441cfb6fa2376fa7b633ace360c4218 100644
+--- a/shared-core/src/domains/auth/logoutQueue.ts
++++ b/shared-core/src/domains/auth/logoutQueue.ts
+@@ -37,12 +37,12 @@ export function createLogoutQueue<Entry>(
+     return remaining;
+   };
+   return {
+-    enqueue: (entry: Entry, attempt = true, sendFirst: (entry: Entry) => Promise<unknown> = send) =>
++    enqueue: (entry: Entry, attempt = true, sendFirst: (entry: Entry, replaceEntry: (next: Entry) => Promise<void>) => Promise<unknown> = send) =>
+       serialize(async () => {
+         const entries = await read();
+         await write([...entries, entry]);
+         if (!attempt) return false;
+-        try { await sendFirst(entry); }
++        try { await sendFirst(entry, next => write([...entries, next])); }
+         catch { return false; }
+         await write(entries);
+         return true;

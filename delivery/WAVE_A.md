@@ -129,3 +129,6 @@ One new exact Expo route. Missing and temporarily unreachable shifts now have di
 
 ## Kiosk PIN setup keyboard navigation
 Keyboard focus now follows the actual field, and long setup hints have room on compact terminals. No PIN was set and no installation is claimed.
+
+## Reconcile reviewed main
+This recovery checkpoint inherits upstream main `5695f0b0` and keeps the existing Phase 4 candidate intact. The one overlap in Expo keeps both session protections. No extra route credit.
