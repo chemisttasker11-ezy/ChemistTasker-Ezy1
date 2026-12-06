@@ -258,3 +258,6 @@ History to a verified unsaved invoice and compact Explorer overview after role h
 
 ## Verified cross-agent integration
 Take only the disjoint Finance panels and typed Marketplace client methods with checks. Preserve evolved linked-invoice recovery, account/scope fences and approved artwork; no duplicate route credit.
+
+## Original mark as the site icon
+Use the exact approved original symbol, small versioned SVG and a 16/32 fallback. Production-mode local response verification, no added routes or release action.

@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**164 of 546 routes have scoped checks.** The Phase 4 candidate preserves and integrates the verified Finance panel split and two Marketplace client contracts, without overwriting later work.
+**164 of 546 routes have scoped checks.** Web and Public now serve the exact original ChemistTasker mark as a small versioned tab icon; independent review confirmed the real healthy imagery and shell stayed intact.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -104,3 +104,4 @@ Recovery and evidence, in replay order:
 85. [Record the mandatory post-Phase 4 milestones in the master plan](phase4-checkpoints/1e00df5c8298ac41bf27bfe96f40a398e39fa319/README.md) and [route evidence](phase4-checkpoints/1e00df5c8298ac41bf27bfe96f40a398e39fa319/route-evidence-delta.csv): 0 new scoped keys.
 86. [Verify linked booking to invoice and polish compact Explorer metrics](phase4-checkpoints/c7f658767993503128994857938171e98c3564b3/README.md) and [route evidence](phase4-checkpoints/c7f658767993503128994857938171e98c3564b3/route-evidence-delta.csv): 2 new scoped keys.
 87. [Integrate verified Finance and Marketplace work without replaying the draft](phase4-checkpoints/1c66bb2b29cc03a8cd0b88d6f08470f54583db31/README.md) and [route evidence](phase4-checkpoints/1c66bb2b29cc03a8cd0b88d6f08470f54583db31/route-evidence-delta.csv): 0 new scoped keys.
+88. [Serve the approved original mark as the small, versioned site icon](phase4-checkpoints/5b961dd50627e4eb09560d58190e8aa914027017/README.md) and [route evidence](phase4-checkpoints/5b961dd50627e4eb09560d58190e8aa914027017/route-evidence-delta.csv): 0 new scoped keys.

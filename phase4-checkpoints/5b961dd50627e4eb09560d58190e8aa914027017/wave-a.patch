@@ -1,0 +1,336 @@
+diff --git a/frontend_web/e2e/frontend-served-brand-icon.README.md b/frontend_web/e2e/frontend-served-brand-icon.README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..7ce59d40a7ba3ea2357ed0cf3c67216f1bc986cb
+--- /dev/null
++++ b/frontend_web/e2e/frontend-served-brand-icon.README.md
+@@ -0,0 +1,35 @@
++# ChemistTasker tab icon: local production verification
++
++The browser-tab icon uses the existing bottle/check mark, not a new
++wordmark. The SVG bytes are identical to the checked original-art trace at
++`a10b580` in both apps (provenance documented by `43442cc`, traced from
++`public/assets/official-logo.png`). The ICO is that same SVG rasterized
++with the Next app's existing Sharp dependency and fit without stretching
++onto transparent 16px and 32px squares. No existing page artwork changed.
++
++Both applications serve identical icon bytes because a single-origin gateway
++can serve a Vite document while resolving public assets in Next. The primary
++URL includes a digest of the file contents; the linked ICO URL includes
++its own digest while allowing browsers to find conventional `/favicon.ico`.
++If replacing either asset, update both copies and its linked digest. This
++does not change cache rules for unrelated assets.
++
++1. Build Vite production from `frontend_web` with `VITE_API_URL=/api/v1`
++   and `VITE_PUBLIC_SITE_URL=http://127.0.0.1:5491`. Serve with
++   `vite preview --host 127.0.0.1 --port 5492 --strictPort`.
++2. Build Next from `frontend_web/landing_next` with
++   `DASHBOARD_INTERNAL_URL=http://127.0.0.1:5492`,
++   `DASHBOARD_PUBLIC_URL=http://127.0.0.1:5491`,
++   `PLATFORM_API_URL=http://127.0.0.1:5493` and `NEXT_TELEMETRY_DISABLED=1`.
++   Copy `.next/static` and `public` to the standalone app, and serve it
++   on `127.0.0.1:5491` using the same loopback configuration. No backend or
++   account is needed; the public visual fixture blocks API and remote calls.
++3. From `frontend_web/e2e`, run
++   `CT_RUN_SERVED_BRAND_ICON=1 npx playwright test frontend-served-brand-icon.spec.mjs --workers=1`.
++   Use `CT_BRAND_ICON_BASELINE=1` only on the old build to verify the
++   missing Next icon and the previously referenced larger Vite PNG.
++   Optionally set `CT_BRAND_ICON_EVIDENCE_DIR` for matched Home and Pricing
++   screenshots at both widths.
++
++These are built HTTP/metadata and browser checks, not live staging,
++production or native icon acceptance.
+diff --git a/frontend_web/e2e/frontend-served-brand-icon.spec.mjs b/frontend_web/e2e/frontend-served-brand-icon.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..489293f01c751a97cdc3384dfe70e842999db1de
+--- /dev/null
++++ b/frontend_web/e2e/frontend-served-brand-icon.spec.mjs
+@@ -0,0 +1,110 @@
++import { createHash } from 'node:crypto';
++import { mkdir } from 'node:fs/promises';
++import { join } from 'node:path';
++import { expect, test } from '@playwright/test';
++
++test.skip(process.env.CT_RUN_SERVED_BRAND_ICON !== '1', 'Requires isolated production Next and Vite builds');
++const baseline = process.env.CT_BRAND_ICON_BASELINE === '1';
++const next = 'http://127.0.0.1:5491';
++const vite = 'http://127.0.0.1:5492';
++const proofPath = '/dashboard/explorer/overview';
++const hash = '06a16252d195a2bbb588ecb81b4bc04727b7ebabddcc9443e71ebea4c2fb0c07';
++const asset = '/assets/brand/chemisttasker-symbol.06a16252.svg';
++const compat = '/favicon.ico?v=e7e493c6';
++const icoHash = 'e7e493c6b5bb48aed10da290ad451d9e71b42c32b1079c8fa14aa71023b49506';
++const oldViteIcon = '/images/ChatGPT Image Jan 18, 2026, 08_14_43 PM.png';
++const sha256 = body => createHash('sha256').update(body).digest('hex');
++
++async function links(page, html) {
++  return page.evaluate(source => [...new DOMParser().parseFromString(source, 'text/html').head.querySelectorAll('link[rel=icon]')]
++    .map(node => ({ href: node.getAttribute('href'), sizes: node.getAttribute('sizes'), type: node.getAttribute('type') })), html);
++}
++const expected = [
++  { href: compat, sizes: '16x16 32x32', type: 'image/x-icon' },
++  { href: asset, sizes: 'any', type: 'image/svg+xml' },
++];
++
++test('public Next documents advertise the compact original mark and serve the conventional fallback', async ({ page, request }) => {
++  for (const path of ['/', '/pricing', '/login']) {
++    const response = await request.get(next + path);
++    expect(response.status()).toBe(200);
++    expect(await links(page, await response.text())).toEqual(baseline ? [] : expected);
++  }
++  const legacy = await request.get(next + '/favicon.ico');
++  expect(legacy.status()).toBe(baseline ? 404 : 200);
++  if (!baseline) expect(sha256(await legacy.body())).toBe(icoHash);
++});
++
++test('the actual Vite document links the same mark directly and behind the real Next rewrite', async ({ page, request }) => {
++  for (const origin of [vite, next]) {
++    const response = await request.get(origin + proofPath);
++    expect(response.status()).toBe(200);
++    const html = await response.text();
++    expect(html).toContain('id="root"');
++    expect(await links(page, html)).toEqual(baseline
++      ? [{ href: oldViteIcon, sizes: null, type: 'image/png' }]
++      : expected);
++  }
++  if (baseline) {
++    const oldImage = await request.get(vite + new URL(oldViteIcon, vite).pathname);
++    expect(oldImage.status()).toBe(200);
++    expect(oldImage.headers()['content-type']).toMatch(/^image\/png/i);
++    expect((await oldImage.body()).byteLength).toBe(1390595);
++  }
++});
++
++test('both public asset paths serve identical original symbol bytes and real 16/32px ICO frames', async ({ request }) => {
++  test.skip(baseline, 'The new candidate assets do not exist at baseline');
++  for (const origin of [next, vite]) {
++    const svg = await request.get(origin + asset);
++    expect(svg.status()).toBe(200);
++    expect(svg.headers()['content-type']).toMatch(/^image\/svg\+xml/i);
++    const symbol = await svg.body();
++    expect(sha256(symbol)).toBe(hash);
++    expect(symbol.byteLength).toBe(1127);
++    const fallback = await request.get(origin + compat);
++    expect(fallback.status()).toBe(200);
++    expect(fallback.headers()['content-type']).toMatch(/^image\/(?:x-icon|vnd\.microsoft\.icon)/i);
++    const ico = await fallback.body();
++    expect(sha256(ico)).toBe(icoHash);
++    expect(ico.byteLength).toBe(2211);
++    expect(ico.readUInt16LE(2)).toBe(1);
++    expect(ico.readUInt16LE(4)).toBe(2);
++    expect([[ico[6], ico[7]], [ico[22], ico[23]]]).toEqual([[16, 16], [32, 32]]);
++  }
++});
++
++for (const width of [390, 1440]) {
++  test(`healthy public artwork and pricing remain visible at ${width}px`, async ({ page }) => {
++    await page.setViewportSize({ width, height: 960 });
++    await page.emulateMedia({ reducedMotion: 'reduce' });
++    await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
++    await page.route('**/*', route => {
++      const url = new URL(route.request().url());
++      return url.origin === next && !url.pathname.startsWith('/api/') && route.request().method() === 'GET'
++        ? route.continue() : route.abort();
++    });
++    await page.routeWebSocket('**/*', socket => socket.close());
++    for (const path of ['/', '/pricing']) {
++      const doc = await page.goto(next + path);
++      expect(doc.status()).toBe(200);
++      if (path === '/') {
++        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
++        const loaded = await page.locator('.hero-visual img').evaluateAll(async images => {
++          await Promise.all(images.map(img => { img.loading = 'eager'; return img.decode(); }));
++          return images.length === 2 && images.every(img => img.naturalWidth > 0);
++        });
++        expect(loaded).toBe(true);
++      } else {
++        await expect(page.getByRole('heading', { name: 'Pay as you go', exact: true })).toBeVisible();
++      }
++      await page.evaluate(() => document.fonts.ready);
++      const dir = process.env.CT_BRAND_ICON_EVIDENCE_DIR;
++      if (dir) {
++        await mkdir(dir, { recursive: true });
++        await page.screenshot({ path: join(dir, `${path === '/' ? 'home' : 'pricing'}-${width}.png`),
++          fullPage: path !== '/', animations: 'disabled' });
++      }
++    }
++  });
++}
+diff --git a/frontend_web/index.html b/frontend_web/index.html
+index 788edf8e92207aa4094964b7abbca9038c2f524b..5ae5013ca47a556543b5691ce520f29f0d97d8b1 100644
+--- a/frontend_web/index.html
++++ b/frontend_web/index.html
+@@ -5,7 +5,8 @@
+   <meta charset="UTF-8" />
+ 
+   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+-  <link rel="icon" type="image/png" href="%BASE_URL%images/ChatGPT Image Jan 18, 2026, 08_14_43 PM.png" />
++  <link rel="icon" type="image/x-icon" sizes="16x16 32x32" href="%BASE_URL%favicon.ico?v=e7e493c6" />
++  <link rel="icon" type="image/svg+xml" sizes="any" href="%BASE_URL%assets/brand/chemisttasker-symbol.06a16252.svg" />
+   <!-- Inter and Outfit are bundled locally, like the Next.js public app. -->
+   <link rel="preconnect" href="https://www.youtube.com" />
+   <link rel="preconnect" href="https://i.ytimg.com" />
+diff --git a/frontend_web/landing_next/app/layout.tsx b/frontend_web/landing_next/app/layout.tsx
+index a630b03652ca737fee06ec50f93e8fb9855c3ef0..c2b15d06a670221fd7bb0829a9a57019d8afdc1d 100644
+--- a/frontend_web/landing_next/app/layout.tsx
++++ b/frontend_web/landing_next/app/layout.tsx
+@@ -12,6 +12,12 @@ export const metadata: Metadata = {
+   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || 'https://chemisttasker.com.au'),
+   title: 'Locum pharmacist shifts & pharmacy staffing | ChemistTasker',
+   description: 'Find locum pharmacist shifts and pharmacy talent in Australia. Connect availability, hiring, team workspaces and public pharmacy communities with one ChemistTasker account.',
++  icons: {
++    icon: [
++      { url: '/favicon.ico?v=e7e493c6', sizes: '16x16 32x32', type: 'image/x-icon' },
++      { url: '/assets/brand/chemisttasker-symbol.06a16252.svg', sizes: 'any', type: 'image/svg+xml' },
++    ],
++  },
+ };
+ export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+   return <html lang="en-AU" data-scroll-behavior="smooth"><body><SessionProvider>{children}<AppInstallBanner /></SessionProvider></body></html>;
+diff --git a/frontend_web/landing_next/public/assets/brand/chemisttasker-symbol.06a16252.svg b/frontend_web/landing_next/public/assets/brand/chemisttasker-symbol.06a16252.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..d25e0cdd84fe6816f043d63ba7d078e194a6e6b7
+--- /dev/null
++++ b/frontend_web/landing_next/public/assets/brand/chemisttasker-symbol.06a16252.svg
+@@ -0,0 +1,16 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 324 443" role="img" aria-label="ChemistTasker symbol">
++  <title>ChemistTasker symbol</title>
++  <defs><clipPath id="ct-window"><rect x="31" y="131" width="262" height="281" rx="41"/></clipPath></defs>
++  <g id="ct-squares" clip-path="url(#ct-window)">
++    <rect x="31" y="131" width="131" height="143" fill="#CD06BA"/>
++    <rect x="162" y="131" width="131" height="143" fill="#421CAD"/>
++    <rect x="31" y="274" width="131" height="138" fill="#01C2D9"/>
++    <rect x="162" y="274" width="131" height="138" fill="#028DE0"/>
++  </g>
++  <g id="ct-bottle" fill="#021F4C">
++    <rect x="54" y="0" width="217" height="88" rx="15"/>
++    <rect x="79" y="80" width="167" height="32"/>
++    <path fill-rule="evenodd" d="M72 100H252A72 72 0 0 1 324 172V371A72 72 0 0 1 252 443H72A72 72 0 0 1 0 371V172A72 72 0 0 1 72 100Z M72 131A41 41 0 0 0 31 172V371A41 41 0 0 0 72 412H252A41 41 0 0 0 293 371V172A41 41 0 0 0 252 131Z"/>
++  </g>
++  <polyline id="ct-check" points="85 260 150 329 250 198" fill="none" stroke="#FFFFFF" stroke-width="39" stroke-linecap="round" stroke-linejoin="round"/>
++</svg>
+diff --git a/frontend_web/landing_next/public/favicon.ico b/frontend_web/landing_next/public/favicon.ico
+new file mode 100644
+index 0000000000000000000000000000000000000000..46b3bbdccaa8217e3de43bb4a2f9dcea82eacce3
+GIT binary patch
+literal 2211
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/frontend_web/public/assets/brand/chemisttasker-symbol.06a16252.svg b/frontend_web/public/assets/brand/chemisttasker-symbol.06a16252.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..d25e0cdd84fe6816f043d63ba7d078e194a6e6b7
+--- /dev/null
++++ b/frontend_web/public/assets/brand/chemisttasker-symbol.06a16252.svg
+@@ -0,0 +1,16 @@
++<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 324 443" role="img" aria-label="ChemistTasker symbol">
++  <title>ChemistTasker symbol</title>
++  <defs><clipPath id="ct-window"><rect x="31" y="131" width="262" height="281" rx="41"/></clipPath></defs>
++  <g id="ct-squares" clip-path="url(#ct-window)">
++    <rect x="31" y="131" width="131" height="143" fill="#CD06BA"/>
++    <rect x="162" y="131" width="131" height="143" fill="#421CAD"/>
++    <rect x="31" y="274" width="131" height="138" fill="#01C2D9"/>
++    <rect x="162" y="274" width="131" height="138" fill="#028DE0"/>
++  </g>
++  <g id="ct-bottle" fill="#021F4C">
++    <rect x="54" y="0" width="217" height="88" rx="15"/>
++    <rect x="79" y="80" width="167" height="32"/>
++    <path fill-rule="evenodd" d="M72 100H252A72 72 0 0 1 324 172V371A72 72 0 0 1 252 443H72A72 72 0 0 1 0 371V172A72 72 0 0 1 72 100Z M72 131A41 41 0 0 0 31 172V371A41 41 0 0 0 72 412H252A41 41 0 0 0 293 371V172A41 41 0 0 0 252 131Z"/>
++  </g>
++  <polyline id="ct-check" points="85 260 150 329 250 198" fill="none" stroke="#FFFFFF" stroke-width="39" stroke-linecap="round" stroke-linejoin="round"/>
++</svg>
+diff --git a/frontend_web/public/favicon.ico b/frontend_web/public/favicon.ico
+new file mode 100644
+index 0000000000000000000000000000000000000000..46b3bbdccaa8217e3de43bb4a2f9dcea82eacce3
+GIT binary patch
+literal 2211
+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
+
+literal 0
+HcmV?d00001
+
