@@ -7,14 +7,14 @@ import { browserGetRefereeRequest, browserSubmitReferee, browserRejectReferee, r
 import { fetchWithBrowserSession, getSessionGeneration, loginHref, watchSession } from '../browser-session';
 
 type Mode = 'questionnaire' | 'decline';
-type Phase = 'loading' | 'open' | 'error' | 'denied' | 'session' | 'submitted' | 'declined';
+type Phase = 'loading' | 'open' | 'error' | 'denied' | 'unavailable' | 'session' | 'submitted' | 'declined';
 type Props = { token: unknown; mode: Mode; baseUrl: string; accountId?: number | null; accountEmail?: string | null;
-  authLoading: boolean; navigate: (path: string) => void; signOut: () => Promise<unknown> };
+  authLoading: boolean; publicUnavailableRecovery?: boolean; navigate: (path: string) => void; signOut: () => Promise<unknown> };
 const recommendation = 'Would you re-employ or recommend this candidate? (required)';
 const destination = (token: string, mode: Mode) => `${mode === 'decline' ? '/onboarding/referee-reject/' : '/referee/questionnaire/'}${encodeURIComponent(token)}`;
 const parseToken = (value: unknown) => { try { return typeof value === 'string' ? refereePathToken(value) : null; } catch { return null; } };
 
-export function RefereeRequestContent({ token, mode, baseUrl, generation, navigate, signOut, accountId }: Omit<Props, 'token' | 'authLoading'> & { token: string; generation: number }) {
+export function RefereeRequestContent({ token, mode, baseUrl, generation, navigate, signOut, accountId, publicUnavailableRecovery }: Omit<Props, 'token' | 'authLoading'> & { token: string; generation: number }) {
   const mounted = useRef(true), focused = useRef(true), request = useRef(0), busyRef = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const onlineRef = useRef(typeof navigator === 'undefined' || navigator.onLine !== false);
@@ -47,7 +47,13 @@ export function RefereeRequestContent({ token, mode, baseUrl, generation, naviga
   const denied = (failure: unknown) => {
     const status = refereeFailureStatus(failure);
     if (status !== 401 && status !== 403 && status !== 404) return false;
-    setContext(null); eraseDraft(); setErrors({}); setPhase(status === 401 ? 'session' : 'denied');
+    setContext(null); eraseDraft(); setErrors({});
+    if (publicUnavailableRecovery && (status === 404 || (status === 403 && !refereeUsesAccount(token)))) {
+      setPhase('unavailable');
+      setMessage('This reference link is no longer available. Ask the person who invited you to send a fresh link.');
+      return true;
+    }
+    setPhase(status === 401 ? 'session' : 'denied');
     setMessage(status === 401 ? 'Sign in again to continue with this reference request.'
       : status === 404 ? 'No available reference request was found. The link may have expired or been withdrawn.'
       : 'This reference request is unavailable for the current account or link. Open the original email, or use the account that received the app request.');
@@ -73,7 +79,7 @@ export function RefereeRequestContent({ token, mode, baseUrl, generation, naviga
       if (!current() || request.current !== id) return;
       if (!denied(failure)) { setPhase('error'); setMessage('The reference request could not be loaded. Your draft stays on this screen while you retry.'); }
     } finally { finish(id); }
-  }, [token, generation, baseUrl]);
+  }, [token, generation, baseUrl, publicUnavailableRecovery]);
   useEffect(() => {
     mounted.current = true; focused.current = true; void load();
     const connectivity = () => { onlineRef.current = navigator.onLine !== false; if (mounted.current) setOnline(onlineRef.current); };
@@ -150,6 +156,7 @@ export function RefereeRequestContent({ token, mode, baseUrl, generation, naviga
     {busy && <Box role="status"><CircularProgress size={24} /> {phase === 'loading' ? 'Loading the current request…' : 'Recording your response…'}</Box>}
     {slow && <Alert severity="info">This is taking longer than expected. Please wait; do not send a second response.</Alert>}
     {message && <Alert severity="warning">{message}</Alert>}
+    {phase === 'unavailable' && <Button variant="outlined" href="/contact" referrerPolicy="no-referrer">Contact support</Button>}
     {(phase === 'session' || (phase === 'denied' && refereeUsesAccount(token))) && <Button disabled={busy} onClick={() => void signin()}>{accountId ? 'Sign out and use invited account' : 'Sign in to continue'}</Button>}
     {['error', 'denied', 'session'].includes(phase) && <Button disabled={busy || !online} onClick={() => void load()}>Retry request</Button>}
     {(phase === 'submitted' || phase === 'declined') && <Alert severity="success"><Typography variant="h6" component="h2">{phase === 'submitted' ? 'Reference submitted' : 'Reference declined'}</Typography>
