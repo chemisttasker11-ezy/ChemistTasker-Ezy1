@@ -1,0 +1,11 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/owner/manage-pharmacies,Synthetic pharmacy owner,Owner setup 503 retries the same setup read before loading the authorised pharmacy list.,Production Web Chromium,yes
+vite,/dashboard/owner/manage-pharmacies/my-pharmacies,Synthetic pharmacy owner,Actual route opens the exact owned site; confirmed empty reaches Add Pharmacy dialog without saving.,Production Web Chromium,yes
+vite,/dashboard/organization/manage-pharmacies,Synthetic regional administrator,Exact organisation list retries without owner setup and navigates through actual My Pharmacies.,Production Web Chromium,yes
+vite,/dashboard/organization/manage-pharmacies/my-pharmacies,Synthetic regional administrator,"Opens only the assigned site; definitive 403 offers direct organisation overview, no futile retry.",Production Web Chromium,yes
+expo,/pharmacist/availability,Synthetic pharmacist,Confirmed-empty review leads by keyboard to the actual Add dates composer at 320px with enlarged text; no mutation.,"Actual Expo route + Core, local RNW",yes
+expo,/explorer/availability,Synthetic Explorer,"Confirmed empty and recovered 503 lead to the existing scoped date composer, checked at 200% and 390px.","Actual Expo route + Core, local RNW",yes
+expo,/marketplace/exchanges/:id,Synthetic Marketplace buyer or seller,Status tile uses existing reflow to keep Accepted and metric labels whole at default and 200% text; checked alongside exact recovery.,"Actual Expo route + Core, local RNW",no
+next,/organization/:slug,Public visitor,"Decorative cover 404 falls back to the existing layout; healthy image, real missing and recoverable 503 remain distinct.",Production Web Chromium,no
+next,/shifts/public-board,Public visitor,"Actual keyboard landing from the organisation profile retains the scoped board query, or unfiltered for unavailable profile.",Production Web Chromium,no
+kiosk,/kiosk.html,Synthetic kiosk manager,"Reopened renderer preserves the confirmed status that attendance needs manager review through an auxiliary count failure; recheck is read-only, and disconnect stays blocked until the queue is verified empty.",Standalone production renderer Chromium,no

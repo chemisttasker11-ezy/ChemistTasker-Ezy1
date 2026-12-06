@@ -1,0 +1,1193 @@
+diff --git a/frontend_mobile/features/parity/marketplace.tsx b/frontend_mobile/features/parity/marketplace.tsx
+index 37b02d9c5cdd973ec51db324bbf7c3671ebd579e..41edfd802f41ca99b0080002d6823489106c633e 100644
+--- a/frontend_mobile/features/parity/marketplace.tsx
++++ b/frontend_mobile/features/parity/marketplace.tsx
+@@ -840,7 +840,7 @@ function ExchangeDetail({id,account,row,loading,error,onReload,onRead}:{
+  return <ParityPage title="Exchange detail" subtitle="Negotiation, messages and state transitions." loading={loading||checkingStorage}
+    error={error||localError} onRetry={onReload}>
+   {row?<>{verified?<Text accessibilityLiveRegion="polite" role="status">Exchange status updated.</Text>:null}
+-   <MetricGrid items={[{label:'State',value:replaceUnderscore(row.state)},{label:'Quantity',value:row.quantity||'—'},{label:'Version',value:row.version}]}/>
++   <MetricGrid reflowText items={[{label:'Status',value:replaceUnderscore(row.state).toLowerCase().replace(/^./, letter=>letter.toUpperCase())},{label:'Quantity',value:row.quantity||'—'},{label:'Version',value:row.version}]}/>
+    <ExchangeAgreementTerms key={`${row.id}:${row.version}`} row={row} busy={busy} onPropose={terms=>act('propose-terms',terms)}/>
+    <Section title={row.listing_title||'Marketplace exchange'}>{messages.map(m=><DataRow key={m.id} title={m.author_label||'Member'} subtitle={m.body}/>)}</Section>
+    {row.allowed_actions.includes('message')?<><Field label="Message" value={message} multiline onChangeText={setMessage}/><Button mode="outlined" loading={busy} disabled={!message.trim()||busy} onPress={()=>void send()}>Send message</Button></>:null}
+diff --git a/frontend_mobile/roles/shared/availability/AvailabilityReviewPanel.tsx b/frontend_mobile/roles/shared/availability/AvailabilityReviewPanel.tsx
+index 23739154faa4b1e2fd7ee2425b1aa5af117a14ef..932c715e722aaec5eae64fd121ebb2582c1e23e6 100644
+--- a/frontend_mobile/roles/shared/availability/AvailabilityReviewPanel.tsx
++++ b/frontend_mobile/roles/shared/availability/AvailabilityReviewPanel.tsx
+@@ -7,13 +7,13 @@ import { confirmAvailabilityReview, getAvailabilityReview, type AvailabilityRevi
+ import { useAuth } from '../../../context/AuthContext';
+ import { getSessionGeneration } from '@/utils/authSession';
+ 
+-export default function AvailabilityReviewPanel({ revision }: { revision: string }) {
++export default function AvailabilityReviewPanel({ revision, onAddDates }: { revision: string; onAddDates: () => void }) {
+   const { user } = useAuth();
+   if (!user) return null;
+-  return <Review key={`${user.id}:${getSessionGeneration()}:${revision}`} accountId={Number(user.id)} />;
++  return <Review key={`${user.id}:${getSessionGeneration()}:${revision}`} accountId={Number(user.id)} onAddDates={onAddDates} />;
+ }
+ 
+-function Review({ accountId }: { accountId: number }) {
++function Review({ accountId, onAddDates }: { accountId: number; onAddDates: () => void }) {
+   const [open, setOpen] = useState(false);
+   const [data, setData] = useState<AvailabilityReviewState | null>(null);
+   const [days, setDays] = useState<7 | 30 | 60 | null>(null);
+@@ -66,11 +66,16 @@ function Review({ accountId }: { accountId: number }) {
+         <Text>Dates last changed: {data.last_changed_at ? new Date(data.last_changed_at).toLocaleString('en-AU') : 'No saved availability'}</Text>
+         <Text>Last confirmed: {data.confirmed_at ? new Date(data.confirmed_at).toLocaleString('en-AU') : 'Not yet confirmed'}{data.confirmed_at && !data.is_current ? ' · dates changed since then' : ''}</Text>
+         {data.remind_at ? <Text>Reminder requested for {new Date(data.remind_at).toLocaleString('en-AU')}</Text> : null}
+-        <Text>Remind me after this review</Text>
+-        <RadioButton.Group value={String(days ?? 0)} onValueChange={value => { if (!busy && !pending.current) setDays((Number(value) || null) as 7 | 30 | 60 | null); }}>
+-          {[0, 7, 30, 60].map(value => <RadioButton.Item key={value} label={value ? `${value} days` : 'No reminder'} value={String(value)} disabled={busy || Boolean(pending.current)} />)}
+-        </RadioButton.Group>
+-        <Button disabled={busy || !data.count} onPress={() => void save()}>Confirm my availability is current</Button>
++        {data.count === 0 ? <View style={{ gap: 8 }}>
++          <Text>Add availability dates before confirming they’re up to date.</Text>
++          <Button mode="contained" onPress={onAddDates} contentStyle={{ minHeight: 48 }}>Add dates</Button>
++        </View> : <>
++          <Text>Remind me after this review</Text>
++          <RadioButton.Group value={String(days ?? 0)} onValueChange={value => { if (!busy && !pending.current) setDays((Number(value) || null) as 7 | 30 | 60 | null); }}>
++            {[0, 7, 30, 60].map(value => <RadioButton.Item key={value} label={value ? `${value} days` : 'No reminder'} value={String(value)} disabled={busy || Boolean(pending.current)} />)}
++          </RadioButton.Group>
++          <Button disabled={busy || !data.count} onPress={() => void save()}>Confirm my availability is current</Button>
++        </>}
+       </>}
+       <Button disabled={busy} onPress={() => void load()}>Refresh review</Button>
+       <Text variant="bodySmall">This review keeps your saved dates and public Talent post unchanged. Reminders follow your notification preferences.</Text>
+diff --git a/frontend_mobile/roles/shared/availability/SetAvailabilityScreen.tsx b/frontend_mobile/roles/shared/availability/SetAvailabilityScreen.tsx
+index eb7f4ed64cf67215b536f9cf79693595afa04d2a..5f6edac020ab6cb4839604880284274a454b13c9 100644
+--- a/frontend_mobile/roles/shared/availability/SetAvailabilityScreen.tsx
++++ b/frontend_mobile/roles/shared/availability/SetAvailabilityScreen.tsx
+@@ -1,5 +1,7 @@
+ import React, { useEffect, useMemo, useRef, useState } from 'react';
+ import {
++  AccessibilityInfo,
++  findNodeHandle,
+   LayoutAnimation,
+   LogBox,
+   Platform,
+@@ -7,6 +9,7 @@ import {
+   ScrollView,
+   StyleSheet,
+   UIManager,
++  useWindowDimensions,
+   View,
+ } from 'react-native';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+@@ -250,6 +253,8 @@ function AvailabilityWebLocationField({
+ 
+ export function SetAvailabilityInner() {
+   const { user } = useAuth();
++  const { width, fontScale } = useWindowDimensions();
++  const compactComposer = width < 360 || fontScale >= 1.3;
+   const offlineQueue = useOfflineActions();
+   const isOffline = Boolean(offlineQueue.scope && offlineQueue.offline);
+   const offlineSaving = useRef(false);
+@@ -882,6 +887,26 @@ export function SetAvailabilityInner() {
+     return cell?.inMonth ? cell.iso : null;
+   };
+ 
++  const availabilityScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
++  const addDatesHeadingRef = useRef<React.ComponentRef<typeof View>>(null);
++  const addDatesOffset = useRef(0);
++  const jumpToAddDates = () => {
++    const heading = addDatesHeadingRef.current;
++    if (!heading) return;
++    if (Platform.OS === 'web') {
++      if (heading instanceof HTMLElement) {
++        heading.focus({ preventScroll: true });
++        heading.scrollIntoView({ block: 'start', behavior: 'instant' });
++      }
++      return;
++    }
++    availabilityScrollRef.current?.scrollTo({ y: Math.max(0, addDatesOffset.current), animated: false });
++    requestAnimationFrame(() => {
++      if (addDatesHeadingRef.current !== heading) return;
++      const handle = findNodeHandle(heading);
++      if (handle != null) AccessibilityInfo.setAccessibilityFocus(handle);
++    });
++  };
+   const saveBlockedBySavedSlots = !isOffline && !editingEntry && (availabilityLoading || availabilityLoadError);
+   const renderSavedSlotsRecovery = (origin: RetryOrigin) => (
+     <View style={styles.readRecovery}>
+@@ -909,21 +934,25 @@ export function SetAvailabilityInner() {
+ 
+   return (
+     <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
++      <ScrollView ref={availabilityScrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+         <Text variant="headlineMedium" style={styles.title}>Set Your Availability</Text>
+         <Text style={styles.scopeDescription}>Availability dates are managed here; public Talent posts are published separately.</Text>
+-        <AvailabilityReviewPanel revision={JSON.stringify(availabilityEntries)} />
++        <AvailabilityReviewPanel revision={JSON.stringify(availabilityEntries)} onAddDates={jumpToAddDates} />
+         <PersonalCalendarLink />
+         <AvailabilityDatesOffPanel onChanged={() => setAvailabilityReloadKey(value => value + 1)} />
+-        <Surface style={styles.card} elevation={2}>
+-          <Text style={styles.sectionTitle}>Add dates</Text>
++        <Surface style={styles.card} elevation={2} onLayout={({ nativeEvent }) => { addDatesOffset.current = nativeEvent.layout.y; }}>
++          <View ref={addDatesHeadingRef} accessible accessibilityRole="header" accessibilityLabel="Add dates"
++            {...(Platform.OS === 'web' ? { tabIndex: -1 } : {})}>
++            <Text style={styles.sectionTitle}>Add dates</Text>
++          </View>
+ 
+-          <View style={styles.modeRow}>
++          <View style={[styles.modeRow, compactComposer && styles.modeRowStacked]}>
+             <Button
+               mode={!currentEntry.isRecurring ? 'contained' : 'outlined'}
+               disabled={loading}
+               onPress={() => setCurrentEntry((p) => ({ ...p, isRecurring: false, recurringDays: [], recurringEndDate: '' }))}
+-              style={styles.modeButton}
++              style={[styles.modeButton, compactComposer && styles.modeButtonStacked]}
++              contentStyle={compactComposer ? styles.modeButtonContent : undefined}
+             >
+               Specific dates
+             </Button>
+@@ -931,7 +960,8 @@ export function SetAvailabilityInner() {
+               mode={currentEntry.isRecurring ? 'contained' : 'outlined'}
+               disabled={loading}
+               onPress={() => setCurrentEntry((p) => ({ ...p, isRecurring: true, recurringDays: [], recurringEndDate: p.recurringEndDate || selectedDates[selectedDates.length - 1] || '' }))}
+-              style={styles.modeButton}
++              style={[styles.modeButton, compactComposer && styles.modeButtonStacked]}
++              contentStyle={compactComposer ? styles.modeButtonContent : undefined}
+             >
+               Repeating
+             </Button>
+@@ -948,7 +978,7 @@ export function SetAvailabilityInner() {
+               <Text style={styles.calendarTitle}>{monthLabel}</Text>
+               <IconButton icon="chevron-right" size={22} style={styles.iconButton44} disabled={loading} accessibilityLabel="Next month" onPress={() => setCalendarMonthAnchor((p) => new Date(p.getFullYear(), p.getMonth() + 1, 1))} />
+             </View>
+-            <View style={styles.calendarLegend}>
++            <View style={[styles.calendarLegend, compactComposer && styles.calendarLegendWrapped]}>
+               <View style={styles.legendItem}><View style={[styles.legendBox, styles.calendarCellSelected]} /><Text style={styles.legendText}>Selected</Text></View>
+               <View style={styles.legendItem}><View style={[styles.legendBox, styles.calendarCellSaved]} /><Text style={styles.legendText}>Saved</Text></View>
+               <View style={styles.legendItem}><View style={[styles.legendBox, styles.calendarCellRecurring]} /><Text style={styles.legendText}>Repeats</Text></View>
+@@ -1450,7 +1480,10 @@ const styles = StyleSheet.create({
+   notifyDescription: { color: DNA.muted, fontSize: 14, fontWeight: '400', paddingLeft: 42 },
+   row2: { flexDirection: 'row', gap: 8 },
+   modeRow: { flexDirection: 'row', gap: 8, justifyContent: 'center', alignSelf: 'center', maxWidth: 560 },
++  modeRowStacked: { flexDirection: 'column', alignSelf: 'stretch', width: '100%' },
+   modeButton: { flex: 1, borderRadius: 14 },
++  modeButtonStacked: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minHeight: 48 },
++  modeButtonContent: { minHeight: 48 },
+   modeDescription: { color: DNA.muted, fontSize: 14, fontWeight: '400', textAlign: 'center', alignSelf: 'center', maxWidth: 560 },
+   flex: { flex: 1 },
+   input: { backgroundColor: '#FFFFFF' },
+@@ -1536,6 +1569,7 @@ const styles = StyleSheet.create({
+   calendarHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
+   calendarTitle: { fontWeight: '800', color: DNA.ink },
+   calendarLegend: { flexDirection: 'row', justifyContent: 'center', gap: 16, paddingVertical: 4 },
++  calendarLegendWrapped: { flexWrap: 'wrap', columnGap: 12, rowGap: 6, paddingHorizontal: 4 },
+   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+   legendBox: { width: 14, height: 14, borderRadius: 4 },
+   legendText: { fontSize: 14, color: DNA.muted, fontWeight: '400' },
+diff --git a/frontend_mobile/scripts/availability-delete-confirmation.test.cjs b/frontend_mobile/scripts/availability-delete-confirmation.test.cjs
+index deae6c2d86a27faa60d78c4398211b8815332bc9..468c32a975558d7b877979f0c9407cc68ceeb8c4 100644
+--- a/frontend_mobile/scripts/availability-delete-confirmation.test.cjs
++++ b/frontend_mobile/scripts/availability-delete-confirmation.test.cjs
+@@ -178,6 +178,7 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, initi
+       LayoutAnimation: { configureNext: () => {}, Presets: { easeInEaseOut: {} } },
+       LogBox: { ignoreLogs: () => {} },
+       Platform: { OS: 'ios', select: (options) => options.ios ?? options.default },
++      useWindowDimensions: () => ({width: 390, fontScale: 1}),
+       Pressable: (props) => props,
+       ScrollView: (props) => props,
+       StyleSheet: { create: (s) => s },
+diff --git a/frontend_mobile/scripts/availability-unsaved-guard.test.cjs b/frontend_mobile/scripts/availability-unsaved-guard.test.cjs
+index ae3ee41e45f11cb0e1119eeafba3d4e91e9436b6..2030a5530967f63f96471adf808d06887922b060 100644
+--- a/frontend_mobile/scripts/availability-unsaved-guard.test.cjs
++++ b/frontend_mobile/scripts/availability-unsaved-guard.test.cjs
+@@ -204,6 +204,7 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, usePr
+       LayoutAnimation: { configureNext: () => {}, Presets: { easeInEaseOut: {} } },
+       LogBox: { ignoreLogs: () => {} },
+       Platform: { OS: 'ios', select: (options) => options.ios ?? options.default },
++      useWindowDimensions: () => ({width: 390, fontScale: 1}),
+       Pressable: (props) => props,
+       ScrollView: (props) => props,
+       StyleSheet: { create: (s) => s },
+diff --git a/frontend_mobile/scripts/fixtures/availability-review-route/README.md b/frontend_mobile/scripts/fixtures/availability-review-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..c99b4ea6eabe486d88d400b46579c518af2438af
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/availability-review-route/README.md
+@@ -0,0 +1,5 @@
++# Availability review → Add dates fixture
++
++Mounts the actual Expo pharmacist and Explorer availability route files and Shared Core transport in local Chromium. Native navigation, device services and external map assets are seamed; all synthetic reads are account-scoped, and unexpected requests or writes fail the check.
++
++Run `CT_CHROMIUM_PATH=/path/to/chromium node frontend_mobile/scripts/fixtures/availability-review-route/check.mjs` with the mobile, Shared Core and Web E2E dependencies installed. Optionally set `CT_AVAILABILITY_REVIEW_EVIDENCE` for PNGs. Use the same harness on the pre-change source with `--baseline` to reproduce the confirmed-empty dead end and compare normal healthy renders.
+diff --git a/frontend_mobile/scripts/fixtures/availability-review-route/check.mjs b/frontend_mobile/scripts/fixtures/availability-review-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..86e38fe955a640b8154ac1ef9e7c451035b476e5
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/availability-review-route/check.mjs
+@@ -0,0 +1,90 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const baseline=process.argv.includes('--baseline');
++const base='http://127.0.0.1:'+(process.env.CT_AVAILABILITY_REVIEW_FIXTURE_PORT??'4493');
++const evidence=process.env.CT_AVAILABILITY_REVIEW_EVIDENCE;
++let logs='',browser;
++const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
++for(const output of [server.stdout,server.stderr])output.on('data',chunk=>{logs=(logs+chunk).slice(-18000);});
++try{
++ if(evidence)await mkdir(evidence,{recursive:true});
++ for(let attempt=0;;attempt++){
++  assert.equal(server.exitCode,null,logs);
++  if(await fetch(base).then(r=>r.ok).catch(()=>false))break;
++  if(attempt>120)throw Error(logs);await delay(100);
++ }
++ browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true});
++ const samples=[['pharmacist','empty',320,1.4],['explorer','empty',320,2],['pharmacist','healthy',390,1],['explorer','healthy',390,1]];
++ if(!baseline)samples.push(['explorer','retry',390,1]);
++ for(const [role,scenario,width,scale] of samples){
++  const page=await browser.newPage({viewport:{width,height:920},reducedMotion:'reduce',timezoneId:'Australia/Brisbane'});
++  page.setDefaultTimeout(18000);
++  const errors=[],remote=[];
++  page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack);});
++  await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():(remote.push(route.request().url()),route.abort()));
++  await page.clock.setFixedTime(new Date('2026-12-07T04:00:00Z'));
++  const frame=async name=>{
++   if(evidence){await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:resolve(evidence,[role,scenario,width,scale,name].join('-')+'.png'),animations:'disabled'});}
++  };
++  await page.goto(base+'/'+role+'/availability?scenario='+scenario+'&scale='+scale,{waitUntil:'domcontentloaded'});
++  const open=page.getByRole('button',{name:'Last updated and reminders'});
++  await open.click();
++  const check=page.getByRole('button',{name:'Confirm my availability is current'});
++  const recovery=page.getByRole('button',{name:'Add dates',exact:true});
++  if(scenario==='retry'){
++   await page.getByRole('alert').getByText('Could not load your review. Please refresh.').waitFor();
++   assert.equal(await recovery.count(),0);
++   await page.getByRole('button',{name:'Refresh review'}).click();
++  }
++  if(scenario==='healthy'){
++   await check.waitFor();assert.equal(await check.isEnabled(),true);
++   assert.equal(await recovery.count(),0);await frame('panel');
++  }else if(baseline){
++   await check.waitFor();assert.equal(await check.isEnabled(),false);
++   assert.equal(await recovery.count(),0);await frame('panel');
++  }else{
++   await recovery.waitFor();assert.equal(await check.count(),0);
++   const button=await recovery.boundingBox();assert.ok(button.x>=0&&button.x+button.width<=width&&button.height>=44);
++   const fits=await recovery.getByText('Add dates',{exact:true}).evaluate(node=>node.scrollWidth<=node.clientWidth);
++   assert.ok(fits,'Visible Add dates action must not truncate');
++   await frame('panel');
++   await recovery.focus();await page.keyboard.press('Enter');
++   const heading=page.getByRole('heading',{name:'Add dates',exact:true});
++   await heading.waitFor();
++   assert.equal(await heading.evaluate(node=>node.isSameNode(document.activeElement)),true);
++   const position=await heading.boundingBox();assert.ok(position.y>=0&&position.y+position.height<=920);
++   await page.keyboard.press('Tab');
++   assert.equal(await page.getByRole('button',{name:'Specific dates',exact:true}).evaluate(node=>node.isSameNode(document.activeElement)),true);
++   if (width===320) {
++    let bottom=0;
++    for (const label of ['Specific dates','Repeating']) {
++     const mode=page.getByRole('button',{name:label,exact:true});
++     const modeBox=await mode.boundingBox();
++     assert.ok(modeBox.x>=0&&modeBox.x+modeBox.width<=width&&modeBox.height>=44);
++     assert.ok(modeBox.y>=bottom,'Stacked mode controls must not overlap');
++     bottom=modeBox.y+modeBox.height;
++     assert.ok(await mode.getByText(label,{exact:true}).evaluate(node=>node.scrollWidth<=node.clientWidth));
++    }
++    for (const label of ['Selected','Saved','Repeats']) {
++     const legend=await page.getByText(label,{exact:true}).boundingBox();
++     assert.ok(legend.x>=0&&legend.x+legend.width<=width,'Calendar legend must remain inside viewport');
++    }
++   }
++   assert.match(new URL(page.url()).pathname,new RegExp('^/'+role+'/availability$'));
++   await frame('destination');
++  }
++  const calls=await page.evaluate(()=>window.calls);
++  assert.equal(calls.filter(c=>c.path==='/api/v1/user-availability/review/').length,scenario==='retry'?2:1);
++  assert.ok(calls.every(call=>call.method==='GET'));
++  assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);assert.deepEqual(remote,[]);assert.deepEqual(errors,[]);
++  await page.close();
++  console.log(JSON.stringify({role,scenario,width,scale,reads:calls.length,writes:0}));
++ }
++}catch(error){ console.error(logs);throw error; }
++finally{await browser?.close();server.kill();}
+diff --git a/frontend_mobile/scripts/fixtures/availability-review-route/index.html b/frontend_mobile/scripts/fixtures/availability-review-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..2192952e1e950045d33f8c5e8d8df455009b1c09
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/availability-review-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Availability review route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/availability-review-route/mount.jsx b/frontend_mobile/scripts/fixtures/availability-review-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..0a9bcd84beb223b5721e18d5977b524d60117e28
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/availability-review-route/mount.jsx
+@@ -0,0 +1,14 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { theme } from '../../../constants/theme';
++import Pharmacist from '../../../app/pharmacist/availability';
++import Explorer from '../../../app/explorer/availability';
++import './session';
++const routes = {'/pharmacist/availability':Pharmacist,'/explorer/availability':Explorer};
++const Screen = routes[location.pathname];
++if (!Screen) throw new Error('Unexpected availability fixture route');
++const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',{ eager:true,query:'?url',import:'default' }));
++const style=document.createElement('style');
++style.textContent=brandFonts.map(([path,url])=>`@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf','')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Screen/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/availability-review-route/server.mjs b/frontend_mobile/scripts/fixtures/availability-review-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..eabf4374ec671a4950ec55805cd8bf01f9918922
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/availability-review-route/server.mjs
+@@ -0,0 +1,48 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const stub=(name)=>resolve(here,name+'.jsx');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const session=resolve(here,'session.mjs');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis',
++    ...Object.fromEntries(['WEB_PLACES','IOS_PLACES','ANDROID_PLACES','PLACES_KEY','MAPS_API_KEY','ENABLE_NATIVE_MAP_PREVIEW'].map(key=>['process.env.EXPO_PUBLIC_'+key,'""']))},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/context/AuthContext',replacement:session},
++      {find:'expo-image-picker',replacement:stub('unused-native')},
++      {find:'@/components/security/GuardedModal',replacement:resolve(here,'../manager-roster-route/date-seam.jsx')},
++      {find:new RegExp("^.*context/AuthContext$"),replacement:session},
++      {find:/.*GooglePlacesInput$/,replacement:stub('unused-native')},
++      {find:'@react-google-maps/api',replacement:stub('unused-native')},
++      {find:/.*AvailabilityRadiusMap$/,replacement:stub('unused-native')},
++      {find:/.*useOfflineActions$/,replacement:stub('unused-native')},
++      {find:/.*OfflineActionsPanel$/,replacement:stub('unused-native')},
++      {find:'@/utils/authSession',replacement:session},
++      {find:/.*useUnsavedChangesGuard$/,replacement:platform},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:'@/roles/shared/forms/UnsavedChangesRegistryProvider',replacement:resolve(here,'../manager-roster-route/guard.jsx')},
++      {find:'expo-router',replacement:resolve(here,'../manager-roster-route/navigation.jsx')},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_AVAILABILITY_REVIEW_FIXTURE_PORT??4493),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_AVAILABILITY_REVIEW_FIXTURE_WORKSPACE?[process.env.CT_AVAILABILITY_REVIEW_FIXTURE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/availability-review-route/session.mjs b/frontend_mobile/scripts/fixtures/availability-review-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c35b9fe04ed54e98e293f8e4824ad70bc851dede
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/availability-review-route/session.mjs
+@@ -0,0 +1,26 @@
++import { configureApi } from '@chemisttasker/shared-core';
++const scenario=new URLSearchParams(location.search).get('scenario')??'empty';
++const user={id:77,role:location.pathname.startsWith('/explorer')?'EXPLORER':'PHARMACIST'};
++export const useAuth=()=>({user});
++export const getSessionGeneration=()=>1;
++const baseURL='https://fixture.invalid/api/v1';
++let reviewReads=0;
++const row={id:100,date:'2026-12-11',start_time:'09:00:00',end_time:'12:00:00',is_recurring:false,is_all_day:false};
++const review={account_id:77,version:4,fingerprint:'synthetic-review',count:scenario==='healthy'?1:0,last_changed_at:scenario==='healthy'?'2026-12-02T12:00:00Z':null,confirmed_at:null,remind_at:null,is_current:false};
++window.calls=[]; window.unexpected=[];
++const response=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
++const transport=async(input, options={})=>{
++ const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
++ const call={method:options.method??'GET',path:url.pathname}; window.calls.push(call);
++ if (url.origin==='https://fixture.invalid'&&call.method==='GET') {
++  if(url.pathname==='/api/v1/user-availability/')return response(200,scenario==='healthy'?[row]:[]);
++  if(url.pathname==='/api/v1/user-availability/review/'){
++   if(scenario==='retry'&&++reviewReads===1)return response(503,{detail:'Synthetic outage'});
++   return response(200,review);
++  }
++  if(['/api/v1/pharmacist/onboarding/me/','/api/v1/explorer/onboarding/me/'].includes(url.pathname))return response(200,{});
++ }
++ window.unexpected.push(call);return response(500,{detail:'Unexpected availability fixture request'});
++};
++Object.defineProperty(window,'fetch',{value:transport});
++configureApi({baseURL,fetchImpl:transport,getToken:async()=> 'synthetic-only',getSessionGeneration});
+diff --git a/frontend_mobile/scripts/fixtures/availability-review-route/unused-native.jsx b/frontend_mobile/scripts/fixtures/availability-review-route/unused-native.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..42fd4d957c8a3a12de35778fd6d4c09c3444b421
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/availability-review-route/unused-native.jsx
+@@ -0,0 +1,7 @@
++export default function UnusedNative() { return null; }
++export const useOfflineActions = () => ({scope:null, offline:false, online:true, drafts:[]});
++export const useJsApiLoader = () => ({isLoaded:false});
++export const Autocomplete = UnusedNative;
++export const Circle = UnusedNative;
++export const GoogleMap = UnusedNative;
++export const Marker = UnusedNative;
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-completion-route/check.mjs b/frontend_mobile/scripts/fixtures/marketplace-completion-route/check.mjs
+index 340204d15706c03e680f28a695cad39deb340c5d..b531fcb89f5e1db17aa99e4f4149526361e9f0c8 100644
+--- a/frontend_mobile/scripts/fixtures/marketplace-completion-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/marketplace-completion-route/check.mjs
+@@ -32,7 +32,19 @@ try{
+   await page.goto(base+'/marketplace/exchanges/cabinet?id=cabinet&scenario='+scenario+'&scale='+scale+'&legacy='+(baseline?'1':'0'));
+   const submit=page.getByRole('button',{name:'Confirm completion',exact:true});
+   const check=page.getByRole('button',{name:'Check status',exact:true});
+-  await submit.waitFor();await frame('before');
++  await submit.waitFor();
++  if(!baseline){
++   const gridLabels=['Status','Accepted','Quantity','Version'];
++   for(const label of gridLabels){
++    const textNode=page.getByText(label,{exact:true});
++    assert.ok(await textNode.evaluate(node=>{
++     const range=document.createRange();range.selectNodeContents(node);
++     const boxes=Array.from(range.getClientRects());
++     return boxes.length>0&&new Set(boxes.map(box=>Math.round(box.top))).size===1&&boxes.every(box=>box.left>=0&&box.right<=innerWidth);
++    }),label+' must be fully readable on one line');
++   }
++  }
++  await frame('before');
+   await submit.click();
+   const postCount=async()=>page.evaluate(()=>window.calls.filter(r=>r.method==='POST').length);
+   if(baseline){
+diff --git a/frontend_web/e2e/frontend-kiosk-review-reopen.spec.mjs b/frontend_web/e2e/frontend-kiosk-review-reopen.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d7765ddc1149983bd41a7f7871551670df2b69a6
+--- /dev/null
++++ b/frontend_web/e2e/frontend-kiosk-review-reopen.spec.mjs
+@@ -0,0 +1,178 @@
++import { expect, test } from '@playwright/test';
++import { resolve, sep } from 'node:path';
++import { submitSyntheticKioskPin } from './support/syntheticKioskReceipt.mjs';
++
++const standaloneOrigin = process.env.PLAYWRIGHT_KIOSK_ORIGIN;
++const staticDirectory = process.env.CT_KIOSK_STATIC_DIRECTORY && resolve(process.env.CT_KIOSK_STATIC_DIRECTORY);
++test.skip(!standaloneOrigin, 'Requires the isolated standalone kiosk acceptance build');
++const pharmacy = 'Banksia Commons Community Pharmacy';
++const worker = 'Synthetic Night Shift Worker';
++const standardExpiry = '2026-12-04T06:00:05Z';
++const extendedExpiry = '2026-12-04T06:00:15Z';
++
++for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
++  test(`reopened renderer separates verified manager review from unreadable local queue at ${width}px`, async ({ page }, info) => {
++    const kioskUrl = new URL('/kiosk.html', standaloneOrigin);
++    expect(kioskUrl.protocol).toBe('http:');
++    expect(['127.0.0.1', 'localhost', '[::1]']).toContain(kioskUrl.hostname);
++    const origin = kioskUrl.origin;
++    const rejectedRequests = [];
++    const pageErrors = [];
++    page.on('pageerror', error => pageErrors.push(error.message));
++    await page.setViewportSize({ width, height: 850 });
++    await page.emulateMedia({ reducedMotion: 'reduce' });
++    await page.clock.setFixedTime('2026-12-04T06:00:00Z');
++    await page.routeWebSocket('**/*', socket => socket.close());
++    await page.route('**/*', route => {
++      const request = route.request();
++      const url = new URL(request.url());
++      if (url.origin === origin && request.method() === 'GET' && !url.pathname.startsWith('/api/')) {
++        if (!staticDirectory) return route.continue();
++        const asset = resolve(staticDirectory, `.${url.pathname}`);
++        if (asset.startsWith(staticDirectory + sep)) return route.fulfill({ path: asset });
++      }
++      rejectedRequests.push([request.method(), url.pathname]);
++      return route.abort();
++    });
++    await page.addInitScript(({ pharmacy, worker, standardExpiry, extendedExpiry, textSize }) => {
++      document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = textSize; });
++      const key = 'test-native-review-reopen';
++      const get = () => JSON.parse(sessionStorage.getItem(key) || '{"pending":0,"records":[],"commands":[],"unexpected":[]}');
++      const mark = edit => {
++        const state = get();
++        edit(state);
++        sessionStorage.setItem(key, JSON.stringify(state));
++        return state;
++      };
++      const rejectUnexpected = reason => {
++        mark(s => s.unexpected.push(reason));
++        throw new Error(reason);
++      };
++      const status = {
++        paired: true, public_signing_key: 'synthetic-signing-key', installation_id: 'synthetic-review-terminal',
++        pharmacy_id: 101, pharmacy_name: pharmacy, pharmacy_timezone: 'Australia/Brisbane',
++      };
++      window.kioskReviewAudit = get;
++      window.__TAURI_INTERNALS__ = { invoke: async (command, args = {}) => {
++        const state = mark(s => s.commands.push(command));
++        switch (command) {
++          case 'kiosk_status': return status;
++          case 'fetch_online_qr':
++            if (!navigator.onLine) throw 'Synthetic authority transport interrupted';
++            return { ...status, qr_token: 'synthetic-review-terminal-qr', expires_at: new Date(Date.now() + 45000).toISOString(), refresh_interval_seconds: 45 };
++          case 'prepare_capture_request':
++            if (args.identifier !== 'synthetic.staff@example.test') return rejectUnexpected('Capture used another worker');
++            return 'review-request-' + args.requestedAction;
++          case 'capture_pin_attendance': {
++            if (navigator.onLine || args.identifier !== 'synthetic.staff@example.test' || args.pin !== '1234' ||
++                args.localRequestId !== 'review-request-' + args.requestedAction) return rejectUnexpected('Unexpected capture authority');
++            if (Date.now() >= Date.parse(extendedExpiry) && args.requestedAction === 'BREAK_START') throw 'Synthetic transport failure after extension ended';
++            if (Date.now() < Date.parse(standardExpiry) || Date.now() >= Date.parse(extendedExpiry) ||
++                args.requestedAction !== 'CLOCK_IN' || state.records.length) return rejectUnexpected('Unexpected synthetic authority path');
++            mark(s => { s.pending = 1; s.records.push('synthetic-review-event'); });
++            return { action: 'CLOCKED_IN', worker_id: 201, worker_name: worker, recovered: false,
++              event: { event_id: 'synthetic-review-event', queued: true, captured_at: new Date().toISOString() } };
++          }
++          case 'confirm_capture_receipt':
++            if (args.requestId !== 'review-request-CLOCK_IN' || args.eventId !== 'synthetic-review-event') return rejectUnexpected('Unexpected receipt confirmation');
++            return;
++          case 'verify_dashboard_pin': return args.pin === '901234';
++          case 'pending_count':
++            if (state.commands.filter(cmd => cmd === 'sync_now').length === 0) return state.pending;
++            if (!window.queueReadRetry) {
++              window.queueReadRetry = true;
++              throw 'Synthetic local storage diagnostic';
++            }
++            return new Promise(resolve => { window.releaseQueueRead = () => resolve(get().pending); });
++          case 'sync_now':
++            if (!navigator.onLine || state.pending !== 1) return rejectUnexpected('Unexpected repeat upload');
++            mark(s => { s.pending = 0; });
++            return { results: [{ result: 'needs_review', event_id: 'synthetic-review-event', reason: 'fixture reason not for the UI' }] };
++          default: return rejectUnexpected('Unplanned bridge command: ' + command);
++        }
++      } };
++    }, { pharmacy, worker, standardExpiry, extendedExpiry, textSize });
++
++    await page.goto(kioskUrl.href);
++    const qr = page.locator('svg title').filter({ hasText: 'Attendance QR code' });
++    await expect(qr).toHaveCount(1);
++    await page.context().setOffline(true);
++    await expect(page.getByRole('heading', { name: 'This kiosk is offline' })).toBeVisible();
++    await page.clock.setFixedTime('2026-12-04T06:00:10Z');
++    await page.getByRole('button', { name: 'Go to staff PIN', exact: true }).press('Enter');
++    await submitSyntheticKioskPin(page, 'Confirm Clock In');
++    const localReceipt = page.getByRole('region', { name: 'Clock-in saved on this kiosk' });
++    await expect(localReceipt).toContainText('Waiting to send to ChemistTasker');
++    await expect(localReceipt).not.toContainText(/accepted by|manager review/i);
++    await localReceipt.getByRole('button', { name: 'Dismiss attendance receipt' }).press('Enter');
++
++    await page.clock.setFixedTime('2026-12-04T06:00:16Z');
++    await page.getByRole('button', { name: 'Go to staff PIN', exact: true }).press('Enter');
++    await page.getByRole('button', { name: 'Paid break (10 min)' }).click();
++    await submitSyntheticKioskPin(page, 'Confirm Start Break');
++    const pin = page.getByRole('region', { name: 'Staff PIN', exact: true });
++    await expect(pin.getByRole('alert')).toContainText('Ask your manager to check attendance before entering it again.');
++    await expect(pin).not.toContainText('Synthetic transport failure');
++    await expect(page.getByRole('region', { name: /break start saved|recorded for review/i })).toHaveCount(0);
++    await pin.getByRole('button', { name: 'Clear my details' }).click();
++
++    await page.context().setOffline(false);
++    await expect(qr).toHaveCount(1);
++    // Reopen the actual renderer. Only the external synthetic bridge's audit
++    // state survives; this test does not claim native storage/restart evidence.
++    await page.reload();
++    await expect(qr).toHaveCount(1);
++    await expect(page.getByText(worker, { exact: true })).toHaveCount(0);
++    await expect(page.getByLabel('Staff email or ID')).toHaveValue('');
++    await page.getByRole('button', { name: 'Kiosk settings' }).press('Enter');
++    const gate = page.getByRole('dialog', { name: 'Manager Access' });
++    await gate.getByLabel('Dashboard PIN').fill('901234');
++    await gate.getByRole('button', { name: 'Unlock Settings' }).press('Enter');
++    const settings = page.getByRole('dialog', { name: 'Kiosk Terminal Settings' });
++    const sync = settings.getByRole('button', { name: 'Sync Now' });
++    const disconnect = settings.getByRole('button', { name: 'Disconnect Device' });
++    const reviewCopy = '1 attendance event needs manager review and did not count as attendance yet.';
++    await expect(settings.getByRole('status')).toContainText('1 attendance event waiting to sync.');
++    await expect(disconnect).toBeDisabled();
++    await page.evaluate(() => document.fonts.ready);
++    await settings.screenshot({ path: info.outputPath('known-pending-before-sync.png'), animations: 'disabled' });
++    await sync.press('Enter');
++    await expect(settings).toContainText(reviewCopy);
++    await expect(settings.getByRole('status')).toContainText('Waiting attendance records couldn’t be checked.');
++    await expect(settings).not.toContainText(/attendance upload couldn’t be confirmed|accepted by ChemistTasker|synthetic local storage diagnostic|fixture reason/i);
++    await expect(settings).not.toContainText('No attendance events waiting to upload.');
++    await expect(disconnect).toBeDisabled();
++    await expect(sync).toHaveCount(0);
++    const check = settings.getByRole('button', { name: 'Check waiting records' });
++    await expect(check).toBeFocused();
++    expect((await check.boundingBox()).height).toBeGreaterThanOrEqual(44);
++    if (process.env.CT_KIOSK_AXE_JS) {
++      await page.addScriptTag({ path: process.env.CT_KIOSK_AXE_JS });
++      expect(await settings.evaluate(async node => (await window.axe.run(node, {
++        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
++      })).violations.map(({ id }) => id))).toEqual([]);
++    }
++    await settings.screenshot({ path: info.outputPath('review-known-queue-unknown.png'), animations: 'disabled' });
++    await check.press('Enter');
++    await expect(check).toBeDisabled();
++    await expect(disconnect).toBeDisabled();
++    await page.waitForFunction(() => typeof window.releaseQueueRead === 'function');
++    await page.keyboard.press('Enter');
++    expect(await page.evaluate(() => window.kioskReviewAudit().commands.filter(cmd => cmd === 'pending_count').length)).toBe(3);
++    await page.evaluate(() => window.releaseQueueRead());
++    await expect(settings.getByRole('status')).toContainText('No attendance events waiting to upload.');
++    await expect(settings).toContainText(reviewCopy);
++    await expect(disconnect).toBeEnabled();
++    await expect(sync).toBeFocused();
++    const audit = await page.evaluate(() => window.kioskReviewAudit());
++    expect(audit.records).toEqual(['synthetic-review-event']);
++    expect(audit.unexpected).toEqual([]);
++    expect(audit.commands.filter(cmd => ['verify_dashboard_pin', 'pending_count', 'sync_now', 'disconnect_device'].includes(cmd)))
++      .toEqual(['verify_dashboard_pin', 'pending_count', 'sync_now', 'pending_count', 'pending_count']);
++    expect(audit.commands.filter(cmd => cmd === 'capture_pin_attendance')).toHaveLength(2);
++    expect(audit.commands.filter(cmd => cmd === 'confirm_capture_receipt')).toHaveLength(1);
++    expect(pageErrors).toEqual([]);
++    expect(rejectedRequests).toEqual([]);
++    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
++  });
++}
+diff --git a/frontend_web/e2e/frontend-manage-pharmacies-recovery.spec.mjs b/frontend_web/e2e/frontend-manage-pharmacies-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c687d39e62dcea8651657250770eed9dd99a3909
+--- /dev/null
++++ b/frontend_web/e2e/frontend-manage-pharmacies-recovery.spec.mjs
+@@ -0,0 +1,126 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const ownerPath = '/dashboard/owner/manage-pharmacies';
++const organizationPath = '/dashboard/organization/manage-pharmacies';
++const pharmacy = { id: 101, name: 'Northbank Pharmacy', organization: 301,
++  street_address: '20 Test Road', suburb: 'Brisbane', state: 'QLD', postcode: '4000',
++  can_edit: false, can_manage_staff: false, timezone: 'Australia/Brisbane' };
++const account = { ...roleUsers.organization, role: 'REGION_ADMIN',
++  memberships: roleUsers.organization.memberships.map(row => ({ ...row, role: 'REGION_ADMIN', capabilities: ['manage_staff', 'manage_roster'] })) };
++
++async function setup(page, user, { ownerStatus = () => 200, listStatus = () => 200, rows = [pharmacy] } = {}) {
++  await page.routeWebSocket('**/*', ws => ws.close());
++  const trace = { onboarding: [], list: [], members: [], writes: [] };
++  await installApiFixture(page, user, (route, { method, path, url }) => {
++    if (path === '/api/v1/users/ws-ticket/') return json(route, { detail: 'No socket in this fixture' }, 403);
++    if (!['OPTIONS', 'GET'].includes(method) && !path.endsWith('/users/token/refresh/')) {
++      trace.writes.push(path);
++      return json(route, { detail: 'Synthetic read-only fixture' }, 405);
++    }
++    if (path === '/api/v1/owner/onboarding/me/' && method === 'GET') {
++      const status = ownerStatus();
++      trace.onboarding.push(status);
++      return json(route, status === 200 ? { id: 44, completed: true } : { detail: 'Synthetic setup read' }, status);
++    }
++    if (path === '/api/v1/pharmacies/' && method === 'GET' && url.searchParams.has('page')) {
++      const status = listStatus();
++      trace.list.push([status, url.searchParams.get('page')]);
++      return json(route, status === 200 ? rows : { detail: 'Synthetic pharmacy read' }, status);
++    }
++    if (method === 'GET' && /\/(?:memberships|pharmacy-admins)\/$/.test(path)) {
++      trace.members.push([path, url.searchParams.get('pharmacy') ?? url.searchParams.get('pharmacy_id')]);
++    }
++  });
++  await page.route(url => url.hostname !== '127.0.0.1', route => route.abort());
++  return trace;
++}
++
++async function openMyPharmacies(page) {
++  const navigation = page.getByRole('navigation', { name: 'Dashboard pages' });
++  const expand = navigation.getByRole('button', { name: 'Expand Manage Pharmacies subpages' });
++  if (await expand.isVisible()) await expand.click();
++  await navigation.getByRole('button', { name: 'My Pharmacies', exact: true }).click();
++}
++
++test('owner retry must recheck the failed setup read before opening the scoped pharmacy list', async ({ page }) => {
++  let setupStatus = 503;
++  const trace = await setup(page, roleUsers.owner, { ownerStatus: () => setupStatus });
++  await page.goto(ownerPath);
++  const retry = page.getByRole('button', { name: /retry/i });
++  await expect(retry).toBeVisible();
++  await expect(page.getByRole('heading', { name: 'My Pharmacies' })).toHaveCount(0);
++  const start = trace.onboarding.length;
++  expect(start).toBeGreaterThan(0);
++  const listsBeforeRetry = trace.list.length; // The dashboard shell can independently load its workspace picker.
++  await retry.focus();
++  await page.keyboard.press('Enter');
++  await expect.poll(() => trace.onboarding.slice(start)).toEqual([503]);
++  await expect(retry).toBeVisible();
++  expect(trace.list).toHaveLength(listsBeforeRetry);
++  setupStatus = 200;
++  await retry.focus();
++  await page.keyboard.press('Enter');
++  await expect(page.getByRole('heading', { name: 'My Pharmacies' })).toBeVisible();
++  expect(trace.onboarding.slice(start)).toEqual([503, 200]);
++  expect(trace.list.slice(listsBeforeRetry)).toEqual([[200, '1']]);
++  await expect(page.getByRole('button', { name: 'Open', exact: true })).toHaveCount(1);
++  await openMyPharmacies(page);
++  await expect(page).toHaveURL(new RegExp(ownerPath + '/my-pharmacies\\?.*view=detail.*pharmacyId=101'));
++  await expect(page.getByRole('main').getByText('Northbank Pharmacy', { exact: true }).first()).toBeVisible();
++  expect(trace.writes).toHaveLength(0);
++});
++
++test('organisation retries the same scoped list and can open only its assigned pharmacy', async ({ page }) => {
++  let listStatus = 503;
++  const trace = await setup(page, account, { listStatus: () => listStatus, rows: [
++    pharmacy, { ...pharmacy, id: 202, name: 'Outside Scope Pharmacy', organization: 302 },
++  ] });
++  await page.goto(organizationPath);
++  const retry = page.getByRole('button', { name: /retry/i });
++  await expect(retry).toBeVisible();
++  await expect(page.getByRole('main').getByText('Northbank Pharmacy', { exact: true })).toHaveCount(0);
++  const before = trace.list.length;
++  listStatus = 200;
++  await retry.focus();
++  await page.keyboard.press('Enter');
++  await openMyPharmacies(page);
++  await expect(page).toHaveURL(new RegExp(organizationPath + '/my-pharmacies$'));
++  await expect(page.getByRole('heading', { name: 'My Pharmacies' })).toBeVisible();
++  await expect(page.getByText('Outside Scope Pharmacy', { exact: true })).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Open', exact: true })).toHaveCount(1);
++  await page.getByRole('button', { name: 'Open', exact: true }).click();
++  await expect(page).toHaveURL(/view=detail.*pharmacyId=101/);
++  expect(trace.list.slice(before).every(([status, page]) => status === 200 && page === '1')).toBe(true);
++  expect(trace.list.length).toBeGreaterThan(before);
++  expect(trace.onboarding).toHaveLength(0);
++  expect(trace.members.some(([, pharmacyId]) => pharmacyId === '101')).toBe(true);
++  expect(trace.members.some(([, pharmacyId]) => pharmacyId === '202')).toBe(false);
++  expect(trace.writes).toHaveLength(0);
++});
++
++test('organisation permission refusal has a direct scoped workspace exit, not endless retry or owner setup', async ({ page }) => {
++  const trace = await setup(page, account, { listStatus: () => 403 });
++  await page.goto(organizationPath + '/my-pharmacies');
++  const exit = page.getByRole('link', { name: 'Back to overview' });
++  await expect(exit).toBeVisible();
++  await expect(page.getByRole('button', { name: /retry|go to onboarding/i })).toHaveCount(0);
++  await exit.focus();
++  await page.keyboard.press('Enter');
++  await expect(page).toHaveURL(/\/dashboard\/organization\/overview$/);
++  expect(trace.onboarding).toHaveLength(0);
++  expect(trace.writes).toHaveLength(0);
++});
++
++test('a confirmed empty owner list leaves a direct create path without saving', async ({ page }) => {
++  const trace = await setup(page, roleUsers.owner, { rows: [] });
++  await page.goto(ownerPath + '/my-pharmacies');
++  await expect(page.getByRole('heading', { name: 'My Pharmacies' })).toBeVisible();
++  await expect(page.getByRole('main').getByRole('button', { name: 'Open', exact: true })).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
++  const add = page.getByRole('button', { name: 'Add Pharmacy', exact: true });
++  await add.focus();
++  await page.keyboard.press('Enter');
++  await expect(page.getByRole('dialog').getByRole('heading', { name: 'Add Pharmacy', exact: true })).toBeVisible();
++  expect(trace.writes).toHaveLength(0);
++});
+diff --git a/frontend_web/e2e/frontend-public-organisation-recovery.spec.mjs b/frontend_web/e2e/frontend-public-organisation-recovery.spec.mjs
+index 4a2e98f81427fd16de06bd01d4bd497887ad7955..be7674af3de4f36eac50417b209cb994d72b8500 100644
+--- a/frontend_web/e2e/frontend-public-organisation-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-public-organisation-recovery.spec.mjs
+@@ -104,3 +104,38 @@ test('an invalid success body cannot generate a scoped application destination',
+   await expect(surface(page).getByRole('heading', {level:1})).toHaveText('We couldn’t load this profile');
+   await expect(surface(page).getByRole('link', {name:'View this organisation’s shifts'})).toHaveCount(0);
+ });
++
++for (const width of [320, 1440]) {
++  test(`a missing organisation cover falls back to the no-cover profile at ${width}px`, async ({ page }) => {
++    const mediaPath = '/media/fixture-missing-organisation-cover.jpg';
++    let failedCovers = 0;
++    await page.setViewportSize({width, height:900});
++    const {reads, boardReads} = await wire(page, [{status:200, json:{...profile, cover_image_url:origin + mediaPath}}]);
++    await page.route(origin + mediaPath, request => {
++      failedCovers += 1;
++      return request.fulfill({status:404, body:''});
++    });
++    await page.goto(origin + route);
++    const content = surface(page);
++    await expect(content.getByRole('heading',{name:profile.name, level:1})).toBeVisible();
++    await expect.poll(() => failedCovers).toBe(1);
++    await expect(content.locator('img')).toHaveCount(0);
++    const action = content.getByRole('link',{name:'View this organisation’s shifts'});
++    await action.focus();
++    await action.press('Enter');
++    await expect(page).toHaveURL(origin + '/shifts/public-board?organization=17');
++    await expect.poll(() => boardReads.some(read => read.organization === '17' && read.verb === 'GET')).toBeTruthy();
++    expect(reads).toEqual([{path:`/api/platform/organizations/public/${slug}/`,verb:'GET'}]);
++    expect(failedCovers).toBe(1);
++  });
++}
++
++test('a working organisation cover stays visible and decorative', async ({ page }) => {
++  const src = origin + '/assets/pharmacist-rahul.jpg';
++  await wire(page, [{status:200, json:{...profile, cover_image_url:src}}]);
++  await page.goto(origin + route);
++  const cover = surface(page).locator('img');
++  await expect(cover).toHaveAttribute('src',src);
++  await expect(cover).toHaveAttribute('alt','');
++  await expect.poll(() => cover.evaluate(image => image.complete && image.naturalWidth > 0)).toBeTruthy();
++});
+diff --git a/frontend_web/landing_next/migrated/pages/PublicOrganizationPage.tsx b/frontend_web/landing_next/migrated/pages/PublicOrganizationPage.tsx
+index 27fae938769095ef92a56f0654545df5d64cc547..9d4fe22424bdfc89d29d020f68b6b845c80882b9 100644
+--- a/frontend_web/landing_next/migrated/pages/PublicOrganizationPage.tsx
++++ b/frontend_web/landing_next/migrated/pages/PublicOrganizationPage.tsx
+@@ -39,6 +39,15 @@ function isPublicOrganization(data: unknown): data is PublicOrganization {
+     && (row.cover_image_url == null || typeof row.cover_image_url === "string");
+ }
+ 
++function OrganisationCover({ src }: { src: string }) {
++  const [failed, setFailed] = useState(false);
++  if (failed) return null;
++  return (
++    <Box component="img" src={src} alt="" decoding="async" onError={() => setFailed(true)}
++      sx={{ width: "100%", height: { xs: 120, sm: 175 }, display: "block", objectFit: "cover", bgcolor: "action.hover" }} />
++  );
++}
++
+ export default function PublicOrganizationPage() {
+   const { user } = useAuth();
+   const { slug } = useParams<{ slug: string }>();
+@@ -114,10 +123,7 @@ export default function PublicOrganizationPage() {
+   return (
+     <Container component="section" aria-labelledby="organisation-title" maxWidth="md" sx={{ py: { xs: 4, sm: 6, md: 8 } }}>
+       <Box sx={{ bgcolor: "background.paper", border: 1, borderColor: "divider", borderRadius: "var(--ct-radius-lg)", overflow: "hidden" }}>
+-        {org?.cover_image_url && (
+-          <Box component="img" src={org.cover_image_url} alt="" decoding="async"
+-            sx={{ width: "100%", height: { xs: 120, sm: 175 }, display: "block", objectFit: "cover", bgcolor: "action.hover" }} />
+-        )}
++        {org?.cover_image_url && <OrganisationCover key={org.cover_image_url} src={org.cover_image_url} />}
+         <Stack spacing={2} sx={{ p: { xs: 2.5, sm: 4, md: 5 }, alignItems: "flex-start" }}>
+           <Box aria-hidden="true" sx={{ color: "primary.main", lineHeight: 0 }}>
+             <Building2 size={24} strokeWidth={1.75} />
+diff --git a/frontend_web/src/pages/attendance/KioskDoubleClock.test.mjs b/frontend_web/src/pages/attendance/KioskDoubleClock.test.mjs
+index f8d1fa51d681a75e1c351a7301760c41953c4ac7..b8adee7b0a08cc42225c786e4ffd6b4dea8cb7d7 100644
+--- a/frontend_web/src/pages/attendance/KioskDoubleClock.test.mjs
++++ b/frontend_web/src/pages/attendance/KioskDoubleClock.test.mjs
+@@ -28,7 +28,7 @@ function text(node) {
+   return text(node.props?.children);
+ }
+ 
+-async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', reject = true, offline = false, timers, pairingReply = { message: "Pairing notification sent" }, desktopSync, pendingAfterSync = 0,
++async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', reject = true, offline = false, timers, pairingReply = { message: "Pairing notification sent" }, desktopSync, pendingAfterSync = 0, readPendingCount,
+   clockStart = '2026-10-28T00:00:00Z', initialQrZone, initialDesktopZone, pinReceipt, localCapturedAt, desktopStatus } = {}) {
+   let now = Date.parse(clockStart);
+   let qrZone = initialQrZone;
+@@ -134,7 +134,7 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN',
+       if (!serverReachable) throw new Error('Network unavailable');
+       return qr();
+     },
+-    getDesktopPendingCount: async () => syncCount > 0 ? pendingAfterSync : 0,
++    getDesktopPendingCount: async () => readPendingCount ? readPendingCount() : syncCount > 0 ? pendingAfterSync : 0,
+     verifyDesktopDashboardPin: async (pin) => pin === '135790',
+     syncDesktopNow: async () => { syncCount++; return desktopSync(); },
+     prepareDesktopCaptureRequest: async (identifier, action) => {
+@@ -237,6 +237,7 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN',
+     hangServer() { serverPending = true; },
+     get cachedQrToken() { return nodes(tree, 'QRCodeSVG')[0]?.value; },
+     get text() { return text(tree); },
++    get disconnectDisabled() { return button(/^Disconnect Device$/).disabled; },
+     advance(seconds) { now += seconds * 1000; timers?.tick(seconds * 1000); },
+     async enter(identifier = 'casey@example.test') {
+       const field = nodes(tree, 'TextField').find((props) => /Staff Email or ID/i.test(props.placeholder || ''));
+@@ -286,6 +287,7 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN',
+       assert.ok(queue, 'attendance queue is distinct from the last sync result');
+       return { level: feedback.severity, summary: text(feedback.children), queue: text(queue.children) };
+     },
++    async checkWaitingRecords() { await click(/^Check waiting records$/); },
+   };
+   await flush();
+   return ui;
+@@ -431,6 +433,26 @@ for (const [name, receipt, pending, severity, lines] of [
+   assert.doesNotMatch(ui.text, /Attendance on this kiosk is up to date|Attendance evidence is fully uploaded|INTERNAL SYNTHETIC RECEIPT DETAIL/);
+ });
+ 
++test('protected kiosk settings keep an unreadable first queue count distinct from empty', async () => {
++  let reads = 0;
++  const ui = await kiosk({ desktop: true, readPendingCount: () => {
++    reads++;
++    if (reads === 1) throw new Error('SYNTHETIC STORAGE DETAIL');
++    return reads === 2 ? '0' : 0;
++  }, desktopSync: () => assert.fail('Checking local records must never upload') });
++  await ui.openSettings();
++  assert.match(ui.text, /Waiting attendance records couldn’t be checked/);
++  assert.doesNotMatch(ui.text, /SYNTHETIC STORAGE DETAIL|No attendance events waiting to upload/);
++  assert.equal(ui.disconnectDisabled, true);
++  await ui.checkWaitingRecords();
++  assert.match(ui.text, /Waiting attendance records couldn’t be checked/);
++  assert.equal(ui.disconnectDisabled, true, 'A malformed zero is not an empty queue');
++  await ui.checkWaitingRecords();
++  assert.match(ui.text, /No attendance events waiting to upload/);
++  assert.equal(ui.disconnectDisabled, false);
++  assert.equal(reads, 3);
++});
++
+ test('unpaired browser kiosk requests a code bound to WEB_ONLINE from its real page handler', async () => {
+   const ui = await kiosk({ paired: false });
+   assert.ok(ui.activation);
+diff --git a/frontend_web/src/pages/attendance/KioskPage.tsx b/frontend_web/src/pages/attendance/KioskPage.tsx
+index 646bb5313039541b531971147574285475b6c86d..cd29239b2fba6413340a56badccb6251ff818953 100644
+--- a/frontend_web/src/pages/attendance/KioskPage.tsx
++++ b/frontend_web/src/pages/attendance/KioskPage.tsx
+@@ -156,7 +156,7 @@ function desktopAttendanceError(error: unknown): string {
+ 
+ type SyncFeedback = { severity: "info" | "success" | "warning"; lines: string[] };
+ 
+-function syncFeedback(receipt: unknown, pending: number): SyncFeedback {
++function syncFeedback(receipt: unknown, pending: number | null): SyncFeedback {
+   const results: unknown[] | null = receipt && typeof receipt === "object"
+     && "results" in receipt && Array.isArray(receipt.results) ? receipt.results : null;
+   const revoked = Boolean(receipt && typeof receipt === "object"
+@@ -248,7 +248,8 @@ export default function KioskPage() {
+   const [settingsMessage, setSettingsMessage] = useState<SyncFeedback | null>(null);
+   const settingsHaveMultipleOutcomes = (settingsMessage?.lines.length ?? 0) > 1;
+   const [settingsBusy, setSettingsBusy] = useState(false);
+-  const [pendingDisconnectCount, setPendingDisconnectCount] = useState(0);
++  const [pendingDisconnectCount, setPendingDisconnectCount] = useState<number | null>(null);
++  const settingsPrimaryInFlight = useRef(false);
+ 
+   // 6-digit Mobile Pairing Code state
+   const [pairingCode, setPairingCode] = useState("");
+@@ -658,6 +659,15 @@ export default function KioskPage() {
+     setShowSettingsUnlock(true);
+   };
+ 
++  const readWaitingAttendance = async () => {
++    try {
++      const count = await getDesktopPendingCount();
++      return Number.isSafeInteger(count) && count >= 0 ? count : null;
++    } catch {
++      return null;
++    }
++  };
++
+   const unlockKioskSettings = async () => {
+     if (!/^\d{6}$/.test(settingsPin)) {
+       setSettingsError("Enter the six-digit dashboard PIN.");
+@@ -671,7 +681,7 @@ export default function KioskPage() {
+         setSettingsError("Dashboard PIN is incorrect.");
+         return;
+       }
+-      setPendingDisconnectCount(await getDesktopPendingCount());
++      setPendingDisconnectCount(await readWaitingAttendance());
+       setShowSettingsUnlock(false);
+       setShowDeactivateDialog(true);
+     } catch (error) {
+@@ -690,7 +700,9 @@ export default function KioskPage() {
+       const scope = clockScope.current;
+       const receipt = await syncDesktopNow();
+       refreshNativePharmacyClock(scope);
+-      const remaining = await getDesktopPendingCount();
++      const remaining = await readWaitingAttendance();
++      // A failed local count cannot invalidate evidence already returned by
++      // this upload. Preserve the receipt and recheck the queue without uploading.
+       setPendingDisconnectCount(remaining);
+       setSettingsMessage(syncFeedback(receipt, remaining));
+     } catch {
+@@ -700,11 +712,22 @@ export default function KioskPage() {
+     }
+   };
+ 
++  const handleCheckWaitingRecords = async () => {
++    setSettingsBusy(true);
++    setSettingsError(null);
++    try {
++      setPendingDisconnectCount(await readWaitingAttendance());
++    } finally {
++      setSettingsBusy(false);
++    }
++  };
++
+   const handleDeactivate = async () => {
+     if (!desktopRuntime) {
+       clearBrowserKiosk();
+       return;
+     }
++    if (pendingDisconnectCount !== 0) return;
+     setSettingsBusy(true);
+     setSettingsError(null);
+     try {
+@@ -2556,7 +2579,7 @@ export default function KioskPage() {
+             {desktopRuntime && (
+               <Box component="section" aria-labelledby="kiosk-attendance-sync-heading" sx={{
+                 p: { xs: 1.5, sm: 2 }, borderRadius: 2.5, border: `1px solid ${managerSettings.edge}`,
+-                borderLeft: `3px solid ${pendingDisconnectCount > 0 ? managerSettings.caution : managerSettings.accent}`,
++                borderLeft: `3px solid ${pendingDisconnectCount !== 0 ? managerSettings.caution : managerSettings.accent}`,
+                 bgcolor: managerSettings.raised,
+               }}>
+                 <Typography component="h3" id="kiosk-attendance-sync-heading" sx={{ fontSize: 13, fontWeight: 800, color: managerSettings.muted, letterSpacing: ".06em", textTransform: "uppercase" }}>
+@@ -2564,15 +2587,17 @@ export default function KioskPage() {
+                 </Typography>
+                 <Typography role="status" sx={{
+                   mt: .55, fontSize: { xs: "1rem", sm: "1.13rem" }, lineHeight: 1.35, fontWeight: 760,
+-                  color: pendingDisconnectCount > 0 ? managerSettings.caution : managerSettings.ink,
++                  color: pendingDisconnectCount !== 0 ? managerSettings.caution : managerSettings.ink,
+                 }}>
+-                  {pendingDisconnectCount > 0
+-                    ? `${pendingDisconnectCount} attendance event${pendingDisconnectCount === 1 ? "" : "s"} waiting to sync.`
+-                    : "No attendance events waiting to upload."}
++                  {pendingDisconnectCount === null ? "Waiting attendance records couldn’t be checked."
++                    : pendingDisconnectCount === 0 ? "No attendance events waiting to upload."
++                    : `${pendingDisconnectCount} attendance event${pendingDisconnectCount === 1 ? "" : "s"} waiting to sync.`}
+                 </Typography>
+-                {pendingDisconnectCount > 0 && (
++                {pendingDisconnectCount !== 0 && (
+                   <Typography id="kiosk-disconnect-block" variant="body2" sx={{ mt: .55, color: managerSettings.muted, lineHeight: 1.48 }}>
+-                    Use Sync Now. Disconnect stays unavailable until ChemistTasker receives these records.
++                    {pendingDisconnectCount === null
++                      ? "Check this kiosk’s waiting records before disconnecting."
++                      : "Use Sync Now. Disconnect stays unavailable until ChemistTasker receives these records."}
+                   </Typography>
+                 )}
+               </Box>
+@@ -2636,12 +2661,21 @@ export default function KioskPage() {
+               sx={{
+                 ...managerAction, bgcolor: managerSettings.accent, color: "#102437",
+                 "&:hover": { bgcolor: "#a4f1f6" },
+-                "&.Mui-disabled": { bgcolor: "#2e485c", color: "#c3d2e1" },
++                '&[aria-disabled="true"], &[aria-disabled="true"]:hover': { bgcolor: "#2e485c", color: "#c3d2e1", cursor: "default" },
++              }}
++              aria-disabled={settingsBusy}
++              onClick={async () => {
++                if (settingsBusy || settingsPrimaryInFlight.current) return;
++                settingsPrimaryInFlight.current = true;
++                try {
++                  if (pendingDisconnectCount === null) await handleCheckWaitingRecords();
++                  else await handleSyncNow();
++                } finally {
++                  settingsPrimaryInFlight.current = false;
++                }
+               }}
+-              disabled={settingsBusy}
+-              onClick={() => void handleSyncNow()}
+             >
+-              Sync Now
++              {pendingDisconnectCount === null ? "Check waiting records" : "Sync Now"}
+             </Button>
+           )}
+           <Button
+@@ -2653,8 +2687,8 @@ export default function KioskPage() {
+               "&:hover": { bgcolor: "#372b39", borderColor: managerSettings.danger },
+               "&.Mui-disabled": { bgcolor: "#1c2c3e", color: "#a9bacb", borderColor: managerSettings.edge },
+             }}
+-            aria-describedby={desktopRuntime && pendingDisconnectCount > 0 ? "kiosk-disconnect-block" : undefined}
+-            disabled={settingsBusy || (desktopRuntime && pendingDisconnectCount > 0)}
++            aria-describedby={desktopRuntime && pendingDisconnectCount !== 0 ? "kiosk-disconnect-block" : undefined}
++            disabled={settingsBusy || (desktopRuntime && pendingDisconnectCount !== 0)}
+             onClick={() => void handleDeactivate()}
+           >
+             {settingsBusy ? <CircularProgress size={20} color="inherit" aria-hidden="true" /> : desktopRuntime ? "Disconnect Device" : "Remove Browser Kiosk"}
+diff --git a/frontend_web/src/pages/dashboard/sidebar/PharmacyPage.tsx b/frontend_web/src/pages/dashboard/sidebar/PharmacyPage.tsx
+index 42f866c079248f76feee3108336a8393af93c94b..5d18da1dea2ecfe12ef97cf4e688bf939cd73055 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/PharmacyPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/PharmacyPage.tsx
+@@ -40,7 +40,7 @@ import TaskAltRoundedIcon from "@mui/icons-material/TaskAltRounded";
+ import TopicRoundedIcon from "@mui/icons-material/TopicRounded";
+ import BlockRoundedIcon from "@mui/icons-material/BlockRounded";
+ import { AxiosError } from "axios";
+-import { useNavigate, useSearchParams } from "react-router-dom";
++import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+ import { useJsApiLoader, Autocomplete } from "@react-google-maps/api";
+ import { useAuth } from "../../../contexts/AuthContext";
+ import type { OrgMembership } from "../../../contexts/AuthContext";
+@@ -199,6 +199,7 @@ function PharmacyPageContent({
+ }: PharmacyPageProps) {
+   const navigate = useNavigate();
+   const [searchParams, setSearchParams] = useSearchParams();
++  const { pathname } = useLocation();
+   const { user, isAdminUser, activePersona, activeAdminPharmacyId, activeAdminAssignment } = useAuth();
+   const scopedPharmacyId =
+     activePersona === "admin" && typeof activeAdminPharmacyId === "number"
+@@ -275,7 +276,9 @@ function PharmacyPageContent({
+   // Only the latest pharmacies request may mark the list fresh; older responses are ignored.
+   const pharmaciesRequestRef = useRef(0);
+   const membersGenerationRef = useRef(0);
+-  const [pharmaciesAccessError, setPharmaciesAccessError] = useState(false);
++  const [pharmaciesAccessError, setPharmaciesAccessError] = useState<"retryable" | "unavailable" | null>(null);
++  // Retry the role’s original access flow, including the owner setup check.
++  const [accessCheckRevision, setAccessCheckRevision] = useState(0);
+   const [needsOnboarding, setNeedsOnboarding] = useState(false);
+   const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
+   const [membershipsByPharmacy, setMembershipsByPharmacy] = useState<Record<string, MembershipDTO[]>>({});
+@@ -1439,10 +1442,10 @@ function PharmacyPageContent({
+   }, [view, activePharmacyId, loadMembers]);
+ 
+   // A failed re-check never keeps displaying last-known pharmacy or personnel data.
+-  const failAccessCheck = useCallback(() => {
++  const failAccessCheck = useCallback((err: unknown) => {
+     membersGenerationRef.current += 1;
+     setFreshPharmaciesKey(null);
+-    setPharmaciesAccessError(true);
++    setPharmaciesAccessError(err instanceof ApiError && err.status === 403 ? "unavailable" : "retryable");
+     setPharmacies([]);
+     setMembershipsByPharmacy({});
+     setAdminAssignmentsByPharmacy({});
+@@ -1455,7 +1458,7 @@ function PharmacyPageContent({
+     membersGenerationRef.current += 1;
+     // A same-scope background re-check keeps the last verified data on screen (and open dialogs mounted);
+     // a different user/scope remounts this component, so it never sees another identity's data.
+-    setPharmaciesAccessError(false);
++    setPharmaciesAccessError(null);
+     setIsFetching(true);
+     try {
+       const data = await fetchPharmaciesService({});
+@@ -1479,7 +1482,7 @@ function PharmacyPageContent({
+         setNeedsOnboarding(true);
+         setInitialLoadComplete(true);
+       } else {
+-        failAccessCheck();
++        failAccessCheck(err);
+         console.error(err);
+       }
+     } finally {
+@@ -1508,6 +1511,7 @@ function PharmacyPageContent({
+       return;
+     }
+ 
++    setPharmaciesAccessError(null);
+     setIsFetching(true);
+     getOnboarding("owner")
+       .then(() => (cancelled ? undefined : loadPharmacies(pharmaciesKey)))
+@@ -1517,7 +1521,7 @@ function PharmacyPageContent({
+           setNeedsOnboarding(true);
+           setInitialLoadComplete(true);
+         } else {
+-          failAccessCheck();
++          failAccessCheck(err);
+           console.error(err);
+         }
+         setIsFetching(false);
+@@ -1525,7 +1529,7 @@ function PharmacyPageContent({
+     return () => {
+       cancelled = true;
+     };
+-  }, [user, loadPharmacies, pharmaciesKey, failAccessCheck]);
++  }, [user, loadPharmacies, pharmaciesKey, failAccessCheck, accessCheckRevision]);
+ 
+   useEffect(() => {
+     if (!standalone || isFetching || needsOnboarding || dialogOpen || editing || pharmacies.length > 0) {
+@@ -2241,12 +2245,27 @@ function PharmacyPageContent({
+ 
+   // Nothing is shown before the first verified load, or after a failed re-check.
+   if (freshPharmaciesKey === null) {
++    const unavailable = pharmaciesAccessError === "unavailable";
++    const overviewPath = pathname.startsWith("/dashboard/organization/")
++      ? "/dashboard/organization/overview"
++      : onCompletePath;
+     return (
+-      <Box p={4} textAlign="center">
+-        <Alert severity={pharmaciesAccessError ? "warning" : "info"}>
+-          {pharmaciesAccessError ? "Unable to verify current pharmacy access. Retry to continue." : "Verifying pharmacy access..."}
++      <Box sx={{ p: { xs: 2, md: 4 }, textAlign: "center" }}>
++        <Alert severity={pharmaciesAccessError ? "warning" : "info"} role={pharmaciesAccessError ? "alert" : "status"}>
++          {unavailable ? "This account can’t access these pharmacies. Return to your overview."
++            : pharmaciesAccessError ? "We couldn’t check your pharmacy access. Try again to continue."
++            : "Checking your pharmacy access…"}
+         </Alert>
+-        {pharmaciesAccessError && <Button variant="contained" sx={{ mt: 2 }} onClick={() => void loadPharmacies(pharmaciesKey)}>Retry</Button>}
++        {unavailable && (
++          <Button variant="contained" component={RouterLink} to={overviewPath} sx={{ mt: 2, minHeight: 44 }}>
++            Back to overview
++          </Button>
++        )}
++        {pharmaciesAccessError === "retryable" && (
++          <Button variant="contained" sx={{ mt: 2, minHeight: 44 }} onClick={() => setAccessCheckRevision(value => value + 1)}>
++            Retry
++          </Button>
++        )}
+       </Box>
+     );
+   }

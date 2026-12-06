@@ -282,3 +282,6 @@ Two scoped route keys, including the exact unavailable-to-list destination. No w
 
 ## Web booking return and safe pharmacy navigation
 Four new Web route keys and deeper owner Active fallback proof. No whole J05, hosted branch approval, settlement or release acceptance.
+
+## Parallel recovery and accessibility batch
+Six newly scoped keys split across Web and Expo. Public, kiosk and Marketplace add proof depth. No full journey sign-off, installed acceptance or release clearance.

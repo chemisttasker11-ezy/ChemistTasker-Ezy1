@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**172 of 546 routes have scoped checks.** Web checkout returns check the recorded booking, preserve pharmacy context, and link to the correct Confirmed shifts. Four newly scoped Web keys in booking return and delegated navigation.
+**178 of 546 routes have scoped checks.** Four new Web pharmacy-management routes and two new Expo availability routes. Existing public organisation, kiosk and Expo Marketplace screens gain targeted recovery or readability proof.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 67 / 304 |
-| Vite | 68 / 193 |
+| Expo | 69 / 304 |
+| Vite | 72 / 193 |
 | Next | 36 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -112,3 +112,4 @@ Recovery and evidence, in replay order:
 93. [Offer next steps on malformed public reference invitations](phase4-checkpoints/2e9e7bfb20e05935d44802533ecbbc504cd46d2f/README.md) and [route evidence](phase4-checkpoints/2e9e7bfb20e05935d44802533ecbbc504cd46d2f/route-evidence-delta.csv): 0 new scoped keys.
 94. [Check interrupted Marketplace handovers before another action](phase4-checkpoints/2c25976b9824f6dce4b78a38a85c9f72a62ffdd8/README.md) and [route evidence](phase4-checkpoints/2c25976b9824f6dce4b78a38a85c9f72a62ffdd8/route-evidence-delta.csv): 2 new scoped keys.
 95. [Keep checkout recovery aligned with the selected pharmacy](phase4-checkpoints/c75ef5feb06443030abaa5a9f3212be8de718372/README.md) and [route evidence](phase4-checkpoints/c75ef5feb06443030abaa5a9f3212be8de718372/route-evidence-delta.csv): 4 new scoped keys.
+96. [Verify pharmacy access, availability, public imagery and kiosk review](phase4-checkpoints/3238e244d733b594069fddc3a4b192effabf5dd4/README.md) and [route evidence](phase4-checkpoints/3238e244d733b594069fddc3a4b192effabf5dd4/route-evidence-delta.csv): 6 new scoped keys.
