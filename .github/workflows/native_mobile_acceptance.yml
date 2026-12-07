@@ -1271,9 +1271,7 @@ jobs:
           - runFlow: /tmp/package-c-acceptance.yaml
           YAML
           if [ "${NATIVE_SUITE:-full}" = focused ]; then
-            sed '/^- runFlow: \/tmp\/package-c-acceptance.yaml$/d' /tmp/native-acceptance.yaml > /tmp/focused-native-entry.yaml
-            test -s /tmp/focused-native-entry.yaml
-            if grep -Fq /tmp/package-c-acceptance.yaml /tmp/focused-native-entry.yaml; then exit 2; fi
+            python frontend_mobile/scripts/prepare_focused_ios_entry.py /tmp/native-acceptance.yaml /tmp/focused-native-entry.yaml
             maestro --device "$SIM_UDID" test /tmp/focused-native-entry.yaml
           else
             # Preserve every common/C UI command while applying the two calendar

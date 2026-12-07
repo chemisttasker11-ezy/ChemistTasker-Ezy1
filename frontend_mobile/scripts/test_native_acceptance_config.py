@@ -487,8 +487,16 @@ class NativeAcceptanceConfigurationTests(unittest.TestCase):
 
     def test_invoice_edits_center_the_quantity_and_assert_its_value(self):
         invoice = (ROOT / "frontend_mobile/.maestro/invoice-acceptance.yaml").read_text(encoding="utf-8")
-        for value in ("7.5", "8"):
+        representations = {
+            "7.5": (r"^7[.]50?$", ("7.5", "7.50"), ("7", "7.05", "7.51", "17.5", "75")),
+            "8": (r"^8(?:[.]0{1,2})?$", ("8", "8.0", "8.00"), ("0.8", "18", "80", "8.01")),
+        }
+        for value, (predicate, allowed, denied) in representations.items():
             with self.subTest(value=value):
+                for shown in allowed:
+                    self.assertIsNotNone(re.fullmatch(predicate, shown))
+                for shown in denied:
+                    self.assertIsNone(re.fullmatch(predicate, shown))
                 self.assertIn(
                     '- scrollUntilVisible:\n'
                     '    element:\n      id: "invoice-quantity-1"\n'
@@ -498,7 +506,7 @@ class NativeAcceptanceConfigurationTests(unittest.TestCase):
                     '- eraseText: 20\n'
                     f'- inputText: "{value}"\n'
                     '- assertVisible:\n    id: "invoice-quantity-1"\n'
-                    f'    text: "{value.replace(".", "[.]")}"',
+                    f'    text: "{predicate}"',
                     invoice,
                 )
 

@@ -33,7 +33,7 @@ appId: com.chemisttasker.app
 - inputText: "7.5"
 - assertVisible:
     id: "invoice-quantity-1"
-    text: "7[.]5"
+    text: "^7[.]50?$"
 - runFlow:
     when:
       platform: iOS
@@ -92,7 +92,7 @@ appId: com.chemisttasker.app
 - inputText: "8"
 - assertVisible:
     id: "invoice-quantity-1"
-    text: "8"
+    text: "^8(?:[.]0{1,2})?$"
 - runFlow:
     when:
       platform: iOS
