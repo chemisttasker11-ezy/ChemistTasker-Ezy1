@@ -375,3 +375,6 @@ Two Vite routes scoped; no change to provider, backend authority or access.
 
 ## Expo inbox navigation and read recovery
 Three Expo roles scoped; no provider delivery, writes, real user data or permission change.
+
+## Public guidance and access recovery
+Two actual Next routes, no eligibility, permission or transaction changes.

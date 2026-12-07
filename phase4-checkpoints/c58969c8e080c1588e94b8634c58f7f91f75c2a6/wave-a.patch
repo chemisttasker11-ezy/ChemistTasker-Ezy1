@@ -1,0 +1,252 @@
+diff --git a/frontend_web/e2e/frontend-private-marketplace-access-recovery.spec.mjs b/frontend_web/e2e/frontend-private-marketplace-access-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..53fc8428f30a583582be270cef76f62d22b528be
+--- /dev/null
++++ b/frontend_web/e2e/frontend-private-marketplace-access-recovery.spec.mjs
+@@ -0,0 +1,128 @@
++import { resolve } from 'node:path';
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const origin = process.env.CT_PUBLIC_ETHICAL_ACCESS_ORIGIN;
++test.skip(!origin, 'Run with an isolated Next app.');
++const access = '/marketplace/ethical/access';
++const entry = '/marketplace/medicines';
++const blank = { contexts: [], application_enabled: false, private_read_enabled: false };
++const diagnostic = 'Synthetic internal access diagnostic';
++
++async function mount(page, { signedOut = false, responses = [] } = {}) {
++  const audit = { reads: [], protectedCalls: [], writes: [] };
++  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.fallback() : route.abort());
++  await installApiFixture(page, roleUsers.owner, async (route, { path, method }) => {
++    if (signedOut && (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/'))) {
++      return json(route, { detail: 'Signed out' }, 401);
++    }
++    if (method !== 'GET' && method !== 'HEAD') {
++      audit.writes.push([method, path]);
++      return json(route, { detail: 'Read-only fixture' }, 405);
++    }
++    if (!path.includes('/ethical/')) return undefined;
++    if (!path.endsWith('/ethical/me/access/')) {
++      audit.protectedCalls.push(path);
++      return json(route, [], 403);
++    }
++    audit.reads.push(path);
++    const [status, data] = await (responses.shift() ?? [200, blank]);
++    return json(route, data, status);
++  });
++  return audit;
++}
++
++test('public ethical guidance leads to exact signed-out access and sign-in without private reads', async ({ page }) => {
++  test.setTimeout(50_000);
++  const audit = await mount(page, { signedOut: true });
++  await page.setViewportSize({ width: 320, height: 844 });
++  const res = await page.goto(entry);
++  expect(res.status()).toBe(200);
++  await expect(page.getByRole('heading', { name: 'Protected stock. Accountable exchange.' })).toBeVisible();
++  await expect(page.getByRole('link', { name: 'Browse public goods' })).toHaveAttribute('href', '/marketplace');
++  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
++  const open = page.getByRole('link', { name: 'Check secure access' });
++  await open.focus();
++  await open.press('Enter');
++  await expect(page).toHaveURL(new URL(access, origin).href);
++  const signIn = page.getByRole('link', { name: 'Sign in securely' });
++  await expect(signIn).toBeVisible();
++  const next = new URL(await signIn.getAttribute('href'), origin);
++  expect(next.pathname).toBe('/login');
++  expect(next.searchParams.get('next')).toBe(access);
++  await signIn.focus();
++  await signIn.press('Enter');
++  await expect(page).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('next') === access, { timeout: 25_000 });
++  expect(audit).toEqual({ reads: [], protectedCalls: [], writes: [] });
++});
++
++test('access wait and temporary failure do not claim ineligibility; retry verifies the empty state', async ({ page }) => {
++  let release;
++  const held = new Promise(resolve => { release = resolve; });
++  const audit = await mount(page, { responses: [held, [200, blank]] });
++  await page.setViewportSize({ width: 320, height: 844 });
++  await page.goto(access);
++  await expect.poll(() => audit.reads.length).toBe(1);
++  await expect(page.getByText('Checking your secure marketplace access...')).toBeVisible();
++  await expect(page.getByRole('heading', { name: 'No eligible pharmacy context.' })).toHaveCount(0);
++  release([503, { detail: diagnostic }]);
++  await expect(page.getByRole('heading', { name: 'Couldn’t check your pharmacy access' })).toBeVisible();
++  await expect(page.getByRole('heading', { name: 'No eligible pharmacy context.' })).toHaveCount(0);
++  await expect(page.getByText(diagnostic)).toHaveCount(0);
++  const retry = page.getByRole('button', { name: 'Try again' });
++  await expect(retry).toBeVisible();
++  await page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
++  expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
++  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
++  if (process.env.CT_ETHICAL_ACCESS_AXE) {
++    await page.addScriptTag({ path: process.env.CT_ETHICAL_ACCESS_AXE });
++    const violations = await page.evaluate(async () => (await window.axe.run('.ethical-access-state', {
++      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
++    })).violations.map(({ id }) => id));
++    expect(violations).toEqual([]);
++  }
++  if (process.env.CT_ETHICAL_VISUAL_DIR) {
++    await page.evaluate(() => document.fonts.ready);
++    await page.screenshot({ path: resolve(process.env.CT_ETHICAL_VISUAL_DIR, 'ethical-access-recovery-320.png'), animations: 'disabled' });
++  }
++  await retry.focus();
++  await retry.press('Enter');
++  await expect(page.getByRole('heading', { name: 'No eligible pharmacy context.' })).toBeVisible();
++  await expect(page.getByRole('link', { name: 'Complete setup' })).toHaveAttribute('href', '/dashboard');
++  expect(audit.reads).toHaveLength(2);
++  expect(audit.protectedCalls).toEqual([]);
++  expect(audit.writes).toEqual([]);
++});
++
++test('denied access has a public guidance exit, not an endless retry', async ({ page }) => {
++  const audit = await mount(page, { responses: [[403, { detail: diagnostic }]] });
++  await page.goto(access);
++  await expect(page.getByRole('heading', { name: 'Private access isn’t available for this account' })).toBeVisible();
++  await expect(page.getByText(diagnostic)).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
++  await page.getByRole('link', { name: 'Back to access guidance' }).press('Enter');
++  await expect(page).toHaveURL(new URL(entry, origin).href);
++  expect(audit.reads).toHaveLength(1);
++  expect(audit.protectedCalls).toEqual([]);
++  expect(audit.writes).toEqual([]);
++});
++
++test('verified scoped read retains the existing admitted guidance without opening any other workspace', async ({ page }) => {
++  const context = {
++    pharmacy: { id: 31, label: 'Synthetic authorised site', suburb: '', state: 'QLD' },
++    pharmacy_id: 31, admitted: true, is_owner: false, action: 'VIEW_CHAIN_ETHICAL',
++    blockers: [], grant_actions: [],
++  };
++  const audit = await mount(page, { responses: [[200, { ...blank, contexts: [context], private_read_enabled: true }]] });
++  await page.goto(access);
++  await expect(page.getByRole('heading', { name: 'Access and premises approval.' })).toBeVisible();
++  await expect(page.getByRole('heading', { name: 'Private access admitted.' })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Create exact grant' })).toHaveCount(0);
++  if (process.env.CT_ETHICAL_VISUAL_DIR) {
++    await page.evaluate(() => document.fonts.ready);
++    await page.screenshot({ path: resolve(process.env.CT_ETHICAL_VISUAL_DIR, 'healthy-ethical-guidance.png'), animations: 'disabled' });
++  }
++  expect(audit.reads).toHaveLength(1);
++  expect(audit.protectedCalls).toEqual([]);
++  expect(audit.writes).toEqual([]);
++});
+diff --git a/frontend_web/landing_next/app/(ethical)/marketplace/ethical/access/page.tsx b/frontend_web/landing_next/app/(ethical)/marketplace/ethical/access/page.tsx
+index a053691ec2bcc41d38d1b86f85f4ad633fca62d7..a2e6068e1cfd6b01eb97307c2402bae854a6dafd 100644
+--- a/frontend_web/landing_next/app/(ethical)/marketplace/ethical/access/page.tsx
++++ b/frontend_web/landing_next/app/(ethical)/marketplace/ethical/access/page.tsx
+@@ -1,4 +1,4 @@
+-import {EthicalWorkspace} from '@/features/marketplace/workspace';
++import {EthicalAccessWorkspace} from '@/features/marketplace/workspace';
+ import type {Metadata} from 'next';
+ export const metadata:Metadata={title:'Access'};
+-export default function Page(){return <EthicalWorkspace view="access"/>}
++export default function Page(){return <EthicalAccessWorkspace/>}
+diff --git a/frontend_web/landing_next/features/marketplace/workspace.css b/frontend_web/landing_next/features/marketplace/workspace.css
+index 836beadc2154de3b39cb04aed6a60958609ae11b..558cb0e24c6fe7f11858a223b1518d094f4e8aad 100644
+--- a/frontend_web/landing_next/features/marketplace/workspace.css
++++ b/frontend_web/landing_next/features/marketplace/workspace.css
+@@ -53,3 +53,7 @@
+ .listings-links a:not(.button):hover{text-decoration:underline;text-underline-offset:4px}
+ .listings-links .button{margin-left:auto}
+ @media(max-width:700px){.listings-workspace .workspace-header h1{font-size:1.875rem}.listings-workspace .workspace-panel.listings-state{padding:22px}.listings-links .button{margin-left:0}}
++
++/* Private access read recovery retains the existing workspace card and action tokens. */
++.ethical-access-state h1{margin-top:16px;font-size:clamp(1.375rem,4vw,1.8125rem);line-height:1.2}
++.ethical-access-state .button{min-height:44px}
+diff --git a/frontend_web/landing_next/features/marketplace/workspace.tsx b/frontend_web/landing_next/features/marketplace/workspace.tsx
+index 3c1f311abf8427c5dcb24c0e575dfe74724dfaeb..86c167b49ac14bf9d81e37880a25085fe456582e 100644
+--- a/frontend_web/landing_next/features/marketplace/workspace.tsx
++++ b/frontend_web/landing_next/features/marketplace/workspace.tsx
+@@ -87,6 +87,90 @@ export function GoodsComposer(){
+  return <main className="market-workspace"><div className="container"><WorkspaceHeader eyebrow="CREATE A LISTING" title="List ordinary goods with clear terms."/>{access?.blockers.length?<Blockers rows={access.blockers}/>:done?<Empty title="Draft created." body="Your draft is private until it passes the explicit submit and review step." href="/marketplace/mine" label="Open my listings"/>:<form className="workspace-form" onSubmit={submit}><fieldset><legend>Seller context</legend><label><span>Context</span><select name="seller_context"><option value="PERSONAL">Personal</option>{access?.can_trade_for_pharmacy&&<option value="PHARMACY">Pharmacy</option>}</select></label>{access?.eligible_pharmacies.length?<label><span>Owned pharmacy</span><select name="pharmacy">{access.eligible_pharmacies.map(p=><option value={p.id} key={p.id}>{p.label}</option>)}</select></label>:null}</fieldset><fieldset><legend>Item</legend><label><span>Approved category</span><select name="category" required><option value="">Choose a category</option>{categories.map(category=><option value={category.id} key={category.id}>{category.name}</option>)}</select></label><label><span>Title</span><input name="title" maxLength={140} required/></label><label className="full"><span>Description</span><textarea name="description" required/></label><label><span>Condition</span><input name="condition" required/></label><label><span>Mode</span><select name="mode"><option value="SELL">Sell</option><option value="SWAP">Swap</option><option value="FREE">Free</option></select></label><label><span>Sell amount AUD</span><input name="amount" type="number" min="0" step="0.01"/></label><label className="full"><span>Requested swap item</span><input name="desired_swap"/></label></fieldset><fieldset><legend>Location and delivery</legend><label><span>Suburb</span><input name="suburb" required/></label><label><span>State</span><input name="state" required/></label><label><span>Postcode</span><input name="postcode"/></label><label><span>Delivery</span><select name="delivery_method"><option value="PICKUP">Pickup</option><option value="POSTAGE">Postage</option><option value="BOTH">Pickup or postage</option></select></label><label><span>Postage payer</span><select name="postage_payer"><option value="BUYER">Buyer</option><option value="SELLER">Seller</option></select></label><label><span>Postage organiser</span><select name="postage_organiser"><option value="SELLER">Seller</option><option value="BUYER">Buyer</option></select></label><label className="full"><span>Private pickup details</span><textarea name="pickup"/></label><label className="check"><input type="checkbox" name="quote_required"/> Postage quote required</label></fieldset><fieldset><legend>Eligible buyers</legend>{['OWNER','PHARMACIST','INTERN','TECHNICIAN','ASSISTANT','STUDENT'].map(role=><label className="check" key={role}><input type="checkbox" name="buyer_roles" value={role}/>{role.replace('_',' ')}</label>)}</fieldset>{error&&<ErrorNote text={error}/>}<button className="button primary" type="submit"><PackagePlus size={17}/>Create private draft</button></form>}</div></main>;
+ }
+ 
++const ethicalAccessPath='/marketplace/ethical/access';
++const ethicalGuidancePath='/marketplace/medicines';
++type EthicalAccessRead=
++ | {state:'loading'|'failed'|'denied'|'signed-out'}
++ | {state:'ready';contexts:EthicalContext[]};
++
++function EthicalReadStatus({title,children}:{title:string;children:React.ReactNode}){
++ return <div className="market-workspace"><div className="container"><section className="workspace-panel workspace-empty ethical-access-state">
++  <LockKeyhole size={28} aria-hidden="true"/><h1>{title}</h1>{children}
++ </section></div></div>;
++}
++
++export function EthicalAccessWorkspace(){
++ const session=useSession();
++ if(session.status==='loading')return <div className="market-workspace"><p className="container workspace-loading" role="status">Checking your secure marketplace access...</p></div>;
++ if(session.status==='unavailable')return <EthicalReadStatus title="Account connection unavailable"><p>Reconnect to your account before checking pharmacy access.</p><button className="button secondary" type="button" onClick={()=>void session.reload()}>Reconnect account</button></EthicalReadStatus>;
++ if(session.status==='anonymous'||!session.user)return <EthicalAccessSignIn/>;
++ const generation=getSessionGeneration();
++ return <EthicalAccessForAccount key={`${session.user.id}:${generation}`} generation={generation}/>;
++}
++
++function EthicalAccessSignIn(){
++ return <EthicalReadStatus title="Sign in for the private ethical marketplace.">
++  <p>No medicine names, stock or documents load before authenticated access is checked.</p>
++  <Link className="button secondary" href={loginHref(ethicalAccessPath)}>Sign in securely<ArrowRight size={16} aria-hidden="true"/></Link>
++ </EthicalReadStatus>;
++}
++
++function EthicalAccessForAccount({generation}:{generation:number}){
++ const [read,setRead]=useState<EthicalAccessRead>({state:'loading'});
++ const [selected,setSelected]=useState<number>();
++ const [attempt,setAttempt]=useState(0);
++ const retryPending=useRef(false);
++ const requestRef=useRef<{attempt:number;result:ReturnType<typeof ethicalMarketplaceApi.getAccess>}|null>(null);
++ useEffect(()=>{
++  let live=true;
++  const current=()=>live&&generation===getSessionGeneration();
++  void (async()=>{
++   try{
++    // Effect reattachment in development shares this exact read; an explicit retry starts a fresh one.
++    if(requestRef.current?.attempt!==attempt)requestRef.current={attempt,result:ethicalMarketplaceApi.getAccess()};
++    const result=await requestRef.current.result;
++    if(!current())return;
++    const contexts=result?.contexts;
++    if(!Array.isArray(contexts)||!contexts.every(row=>Number.isSafeInteger(row?.pharmacy?.id)&&row.pharmacy.id>0&&typeof row.pharmacy.label==='string'&&typeof row.admitted==='boolean'&&typeof row.is_owner==='boolean'&&Array.isArray(row.blockers)&&row.blockers.every(blocker=>typeof blocker?.code==='string'))){
++     setRead({state:'failed'});
++     return;
++    }
++    setSelected(contexts[0]?.pharmacy.id);
++    setRead({state:'ready',contexts});
++   }catch(reason){
++    if(!current())return;
++    const status=(reason as {status?:number}|null)?.status;
++    setRead({state:status===401?'signed-out':[403,404,410].includes(status??0)?'denied':'failed'});
++   }finally{if(current())retryPending.current=false;}
++  })();
++  return()=>{live=false;};
++ },[attempt,generation]);
++
++ if(read.state==='loading')return <div className="market-workspace"><p className="container workspace-loading" role="status">Checking your secure marketplace access...</p></div>;
++ if(read.state==='signed-out')return <EthicalAccessSignIn/>;
++ if(read.state==='denied')return <EthicalReadStatus title="Private access isn’t available for this account">
++  <p>You can return to the public guidance to see how pharmacy access works.</p>
++  <Link className="button secondary" href={ethicalGuidancePath}>Back to access guidance<ArrowRight size={16} aria-hidden="true"/></Link>
++ </EthicalReadStatus>;
++ if(read.state!=='ready')return <EthicalReadStatus title="Couldn’t check your pharmacy access">
++  <p>Your pharmacy access hasn’t been checked. Try again to load the current status.</p>
++  <button className="button secondary" type="button" onClick={()=>{
++   if(retryPending.current)return;
++   retryPending.current=true;
++   setRead({state:'loading'});
++   setAttempt(current=>current+1);
++  }}>Try again</button>
++ </EthicalReadStatus>;
++ const contexts=read.contexts;
++ const context=contexts.find(row=>row.pharmacy.id===selected);
++ return <div className="market-workspace ethical-workspace"><div className="container">
++  <WorkspaceHeader eyebrow="PRIVATE ETHICAL MARKETPLACE" title="Access and premises approval."/>
++  <nav className="workspace-tabs" aria-label="Ethical marketplace"><Link href="/marketplace/ethical">Overview</Link><Link href={ethicalAccessPath}>Access</Link><Link href="/marketplace/ethical/inventory">Inventory</Link><Link href="/marketplace/ethical/listings/new">New listing</Link><Link href="/marketplace/ethical/transfers">Transfers</Link></nav>
++  {contexts.length>1&&<label className="workspace-context"><span>Acting pharmacy</span><select value={selected} onChange={event=>setSelected(Number(event.target.value))}>{contexts.map(row=><option value={row.pharmacy.id} key={row.pharmacy.id}>{row.pharmacy.label}</option>)}</select></label>}
++  {context?<EthicalAccessManager context={context}/>:<Empty title="No eligible pharmacy context." body="Only a verified owner or assigned pharmacy administrator can prepare a premises application." href="/dashboard" label="Complete setup"/>}
++ </div></div>;
++}
++
+ export function EthicalWorkspace({view}:{view:'home'|'access'|'inventory'|'new'|'transfers'}){
+  const session=useSession();const [contexts,setContexts]=useState<EthicalContext[]>([]);const [selected,setSelected]=useState<number>();const [rows,setRows]=useState<unknown[]>([]);const [error,setError]=useState('');
+  useEffect(()=>{if(session.status!=='authenticated')return;void (async()=>{const access=await ethicalMarketplaceApi.getAccess();setContexts(access.contexts);const id=access.contexts[0]?.pharmacy.id;setSelected(id);if(!id||view==='access')return;const data=view==='inventory'?await ethicalMarketplaceApi.getLots({pharmacy:id}):view==='transfers'?await ethicalMarketplaceApi.listTransfers({pharmacy:id}):await ethicalMarketplaceApi.listListings({pharmacy:id});setRows(Array.isArray(data)?data:data.results||[]);})().catch(e=>setError(e.message));},[session.status,view]);

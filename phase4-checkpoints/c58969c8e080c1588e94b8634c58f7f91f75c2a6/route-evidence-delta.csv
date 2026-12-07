@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/marketplace/medicines,Synthetic signed-out visitor,"Public guidance and existing noindex preserved. Guidance leads to actual access and exact sign-in return, with no protected read while signed out.",Actual Next development webpack page in Chromium with synthetic read-only fixtures,yes
+next,/marketplace/ethical/access,"Synthetic visitor, permitted and non-admitted context",Unavailable check no longer reports ineligibility; one same-route retry then confirmed result. A denied read links back to the public guidance. Admitted view unchanged.,Actual Next development webpack page in Chromium with synthetic read-only fixtures,yes
