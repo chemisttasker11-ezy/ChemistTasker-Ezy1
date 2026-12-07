@@ -411,3 +411,6 @@ Five exact Public Next entry routes. Only sign-in, access checks and public guid
 
 ## Web J01 signed-out recovery
 Four actual Vite entry scopes; no credential validation or authority modifications.
+
+## Expo J01 reset-link entry recovery
+Two exact Expo scopes, no provider, field entry or validation authority changes.

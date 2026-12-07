@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**288 of 546 routes have scoped checks.** Four Web sign-in recovery legs preserve a safe internal destination and avoid unusable forms or links.
+**290 of 546 routes have scoped checks.** Two Expo signed-out routes provide a usable reset request and sign-in path when a link is incomplete.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 126 / 304 |
+| Expo | 128 / 304 |
 | Vite | 113 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
@@ -155,3 +155,4 @@ Recovery and evidence, in replay order:
 136. [Verify linked and confirmed shifts across six Web and Expo routes](phase4-checkpoints/ffc741b94d7fd8abc01f716cb405acf59e18d0dd/README.md) and [route evidence](phase4-checkpoints/ffc741b94d7fd8abc01f716cb405acf59e18d0dd/route-evidence-delta.csv): 6 new scoped keys.
 137. [Verify read-only entry recovery across five Public Next aliases](phase4-checkpoints/2e1fd2eadd5e6cd88f5423124c3494ce04ae3a6f/README.md) and [route evidence](phase4-checkpoints/2e1fd2eadd5e6cd88f5423124c3494ce04ae3a6f/route-evidence-delta.csv): 5 new scoped keys.
 138. [Verify four Web signed-out recovery entry routes](phase4-checkpoints/364e145453cd89197141246032db2da265026299/README.md) and [route evidence](phase4-checkpoints/364e145453cd89197141246032db2da265026299/route-evidence-delta.csv): 4 new scoped keys.
+139. [Verify incomplete reset to sign-in on two Expo recovery routes](phase4-checkpoints/e42bfd37eaf82cc30551b5e5c204558bceb1bed2/README.md) and [route evidence](phase4-checkpoints/e42bfd37eaf82cc30551b5e5c204558bceb1bed2/route-evidence-delta.csv): 2 new scoped keys.

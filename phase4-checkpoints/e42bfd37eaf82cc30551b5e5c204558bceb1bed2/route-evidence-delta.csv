@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/reset-password,Synthetic signed-out visitor,Incomplete link no longer renders an unusable password form; the keyboard action opens actual Forgot Password.,Actual Expo RN Web Chromium with inert no-network authentication seams,yes
+expo,/forgot-password,Synthetic signed-out visitor,"Existing form now reachable from incomplete reset and existing footer opens rendered Login, without carrying reset-link values. Healthy branded screen matches baseline.",Actual Expo RN Web Chromium with inert no-network authentication seams,yes
