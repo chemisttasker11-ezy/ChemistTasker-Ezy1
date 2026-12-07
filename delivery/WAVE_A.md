@@ -524,3 +524,5 @@ Four exact keys, fixture-only. Existing dashboards and role-child controls not c
 ## Expo pharmacy team recovery
 
 ## Larger-text pharmacy team toolbar
+
+## Readable role badges

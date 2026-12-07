@@ -1,0 +1,122 @@
+diff --git a/frontend_mobile/roles/shared/pharmacies/LocumManager.tsx b/frontend_mobile/roles/shared/pharmacies/LocumManager.tsx
+index 8f63a9296dedbb682edd759d0e632479ae444730..764c829436943f2e4be5873f0fb09f8863a712a0 100644
+--- a/frontend_mobile/roles/shared/pharmacies/LocumManager.tsx
++++ b/frontend_mobile/roles/shared/pharmacies/LocumManager.tsx
+@@ -454,7 +454,7 @@ export default function LocumManager({
+                         <View style={styles.chips}>
+                             <Chip
+                                 style={[styles.chip, { backgroundColor: getRoleChipColor(item.role) }]}
+-                                textStyle={styles.chipText}
++                                textStyle={[styles.chipText, styles.roleChipText]}
+                             >
+                                 {item.role.replace('_', ' ')}
+                             </Chip>
+@@ -825,6 +825,7 @@ const styles = StyleSheet.create({
+         marginBottom: 8,
+     },
+     chip: { minHeight: 28, paddingHorizontal: 6, justifyContent: 'center' },
++    roleChipText: { color: surfaceTokens.bg },
+     chipText: { fontSize: 11, lineHeight: 14, fontWeight: '600' },
+     staffInfo: {
+         justifyContent: 'center',
+diff --git a/frontend_mobile/roles/shared/pharmacies/StaffManager.tsx b/frontend_mobile/roles/shared/pharmacies/StaffManager.tsx
+index a97b8c1d78ea530ab95a41c32eeff51023d03ea5..4b00bf89b55f2b8c0672ce0aae012b2906a9d568 100644
+--- a/frontend_mobile/roles/shared/pharmacies/StaffManager.tsx
++++ b/frontend_mobile/roles/shared/pharmacies/StaffManager.tsx
+@@ -542,7 +542,7 @@ export default function StaffManager({
+                         <View style={styles.chips}>
+                             <Chip
+                                 style={[styles.chip, { backgroundColor: getRoleChipColor(item.role) }]}
+-                                textStyle={styles.chipText}
++                                textStyle={[styles.chipText, styles.roleChipText]}
+                             >
+                                 {item.role.replace('_', ' ')}
+                             </Chip>
+@@ -927,6 +927,7 @@ const styles = StyleSheet.create({
+         paddingHorizontal: 6,
+         justifyContent: 'center',
+     },
++    roleChipText: { color: surfaceTokens.bg },
+     chipText: {
+         fontSize: 11,
+         lineHeight: 14,
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-details-route/README.md b/frontend_mobile/scripts/fixtures/pharmacy-details-route/README.md
+index 067f7e84906a666fcb38925eb54bddc9831e3a2a..2d9dbb5ad914ed1d92970f87635b98ee4b4f2930 100644
+--- a/frontend_mobile/scripts/fixtures/pharmacy-details-route/README.md
++++ b/frontend_mobile/scripts/fixtures/pharmacy-details-route/README.md
+@@ -36,3 +36,9 @@ row only at compact width, and there is no horizontal document overflow.
+ This checks the established buttons' layout without opening or using them.
+ Before the compact wrap change, use `--toolbar --baseline` to verify
+ the inherited clipping and standard layout.
++
++Use `--role-badges` to also check mounted assistant and pharmacist labels
++through all six manager paths at both widths. It asserts normal-text
++contrast at least 4.5:1 against the existing semantic fill. On the source
++before the badge text fix, add `--original-badges` to see the failing
++contrast without changing the layout assertions or activating an action.
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-details-route/check.mjs b/frontend_mobile/scripts/fixtures/pharmacy-details-route/check.mjs
+index 5945190b2ad94455bd6a95e43c88dc1290310434..2ab2fd89198be760df8cc88acefba3265b06b9a3 100644
+--- a/frontend_mobile/scripts/fixtures/pharmacy-details-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/pharmacy-details-route/check.mjs
+@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
+ import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
+ 
+ const baseline = process.argv.includes('--baseline');
++const roleBadges = process.argv.includes('--role-badges');
++const originalBadges = process.argv.includes('--original-badges');
+ const port = Number(process.env.CT_PHARMACY_PORT ?? 5658);
+ const base = 'http://127.0.0.1:' + port;
+ const evidence = process.env.CT_PHARMACY_EVIDENCE;
+@@ -30,7 +32,7 @@ try {
+   browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, args: ['--disable-gpu','--disable-dev-shm-usage'] });
+   const roles = ['admin', 'owner', 'organization'];
+   const teamKinds = ['staff', 'locums'];
+-  const cases = process.argv.includes('--toolbar') ? roles.flatMap(role=>teamKinds.flatMap(team=>
++  const cases = (process.argv.includes('--toolbar') || roleBadges) ? roles.flatMap(role=>teamKinds.flatMap(team=>
+     [320,390].map(width=>[role,'members-toolbar',width,12,team]))) : process.argv.includes('--members') ? [
+     ...roles.flatMap(role=>teamKinds.map(team=>[role,'members-retry',320,12,team])),
+     ...(baseline ? roles.flatMap(role=>teamKinds.map(team=>[role,'members-healthy',320,12,team])) : []),
+@@ -57,7 +59,7 @@ try {
+       if (!evidence) return;
+       await page.evaluate(() => document.fonts.ready);
+       await delay(450);
+-      if (scenario === 'healthy' || suffix === 'healthy') await page.evaluate(() => document.activeElement?.blur?.());
++      if (scenario === 'healthy' || suffix.startsWith('healthy')) await page.evaluate(() => document.activeElement?.blur?.());
+       await page.screenshot({ path: resolve(evidence, role + (team ? '-' + team : '') + '-' + scenario + '-' + suffix + '.png'), animations: 'disabled' });
+     };
+     const get = name => page.getByText(name, { exact: true });
+@@ -98,8 +100,33 @@ try {
+         if (width===320) assert.ok(second.y>=first.y+first.height, JSON.stringify({first,second}));
+         else assert.ok(Math.abs(first.y-second.y)<=2, JSON.stringify({first,second}));
+       }
++      if (roleBadges) {
++        const roleLabel = team === 'staff' ? 'ASSISTANT' : 'PHARMACIST';
++        const badge = get(roleLabel).first();
++        await badge.waitFor();
++        const {foreground, fill} = await badge.evaluate(node => {
++          const foreground = getComputedStyle(node).color;
++          for (let parent = node; parent; parent = parent.parentElement) {
++            const fill = getComputedStyle(parent).backgroundColor;
++            if (fill !== 'rgba(0, 0, 0, 0)' && fill !== 'transparent') return {foreground, fill};
++          }
++          throw new Error('Role badge fill must be visible');
++        });
++        const luminance = rgb => {
++          const channels = rgb.match(/\d+/g).slice(0,3).map(Number).map(x => x/255);
++          return channels.map(x => x <= 0.04045 ? x/12.92 : ((x+0.055)/1.055)**2.4)
++            .reduce((sum, x, i) => sum + x*[0.2126,0.7152,0.0722][i], 0);
++        };
++        const [low, high] = [luminance(foreground), luminance(fill)].sort((a,b) => a-b);
++        const ratio = (high+0.05)/(low+0.05);
++        assert.equal(fill, team === 'staff' ? 'rgb(138, 75, 0)' : 'rgb(23, 102, 58)');
++        assert.ok(originalBadges ? ratio < 4.5 : ratio >= 4.5, JSON.stringify({role,team,foreground,fill,ratio}));
++        if (!originalBadges) assert.equal(foreground, 'rgb(255, 255, 255)');
++        console.log('BADGE', role, team, width, roleLabel, ratio.toFixed(2));
++      }
+       assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true]]);
+-      await capture('healthy');
++      await capture('healthy-' + width);
++
+     } else if (scenario==='members-healthy') {
+       await inTeam(12).waitFor();
+       assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true]]);
