@@ -1,0 +1,346 @@
+diff --git a/frontend_mobile/roles/shared/shifts/ShiftsScreen.tsx b/frontend_mobile/roles/shared/shifts/ShiftsScreen.tsx
+index b4a369d4b3acad5156395a1fe41ffb565c14eac0..b0f79d9dc3fc969094c0312cac5512afeb424fb7 100644
+--- a/frontend_mobile/roles/shared/shifts/ShiftsScreen.tsx
++++ b/frontend_mobile/roles/shared/shifts/ShiftsScreen.tsx
+@@ -1,6 +1,6 @@
+ import React, { useMemo } from 'react';
+ import { StyleSheet, Text, View } from 'react-native';
+-import { useLocalSearchParams, useRouter } from 'expo-router';
++import { Link, useLocalSearchParams, useRouter } from 'expo-router';
+ import { CalendarCheck, ChevronRight } from 'lucide-react-native';
+ import { ContentState, IconTile, ScalePressable, tabPanelProps } from '@/components/ui';
+ import { colors, font, radius, space, type } from '@/constants/tokens';
+@@ -90,20 +90,21 @@ export default function ShiftsScreen() {
+         <ShiftSectionTabs sections={sections} value={section} onChange={select} label="Shift Centre sections" idPrefix={ID_PREFIX} />
+         <Text style={styles.subtitle}>{shiftSectionSubtitle(section, surface.persona)}</Text>
+         {surface.persona === 'explorer' ? (
+-          <ScalePressable
+-            static
+-            pressBg
+-            onPress={() => router.push('/shifts/public-board')}
+-            accessibilityRole="link"
+-            accessibilityLabel="Browse all public shifts"
+-            style={styles.rosterLink}
+-          >
+-            <View style={styles.rosterCopy}>
+-              <Text style={styles.rosterTitle}>Browse all public shifts</Text>
+-              <Text style={styles.rosterDetail}>See other roles. You can apply for New to Pharmacy shifts.</Text>
+-            </View>
+-            <ChevronRight size={18} color={colors.textMuted} strokeWidth={1.75} />
+-          </ScalePressable>
++          <Link href="/shifts/public-board" asChild>
++            <ScalePressable
++              static
++              pressBg
++              accessibilityRole="link"
++              accessibilityLabel="Browse all public shifts"
++              style={styles.rosterLink}
++            >
++              <View style={styles.rosterCopy}>
++                <Text style={styles.rosterTitle}>Browse all public shifts</Text>
++                <Text style={styles.rosterDetail}>See other roles. You can apply for New to Pharmacy shifts.</Text>
++              </View>
++              <ChevronRight size={18} color={colors.textMuted} strokeWidth={1.75} />
++            </ScalePressable>
++          </Link>
+         ) : null}
+         {rosterRoute ? (
+           <ScalePressable
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/README.md b/frontend_mobile/scripts/fixtures/shift-signin-route/README.md
+index 8f84aafd778b70c82f800e23178fbf60bc0606f7..6c5f2b5f40d5f4404674c16cf0a3c4e2e1d70610 100644
+--- a/frontend_mobile/scripts/fixtures/shift-signin-route/README.md
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/README.md
+@@ -3,6 +3,7 @@
+ Run from `frontend_mobile`:
+ 
+ ```sh
++npm --prefix ../shared-core run build
+ CT_CHROMIUM_PATH=/path/to/chromium CT_SHIFT_SIGNIN_EVIDENCE=/tmp/shift-signin node scripts/fixtures/shift-signin-route/check.mjs
+ ```
+ 
+@@ -14,3 +15,12 @@ The Apply sheet coverage uses mobile Chromium touch at 320 CSS px with normal an
+ 
+ 
+ To run only the signed-in application cases, add `CT_SHIFT_APPLICATION_ONLY=1` to the same command. The mounted Public Board hands off the selected listing to the actual pharmacist or other-staff detail wrapper. The test holds the application write to check that repeat taps are disabled, then demands the exact shift and whole-shift payload. A synthetic outage permits a deliberate retry without claiming success. After success, a full document revisit reads the authenticated synthetic interest rather than reusing optimistic screen state. An ineligible pharmacist cannot send, and the Explorer wrapper verifies that denied Community detail has no Apply control and routes to the account-upgrade destination. This does not prove live Django persistence, physical devices, multi-date selection, or that the upgrade screen itself is usable.
++
++### Explorer Shift Centre (read-only)
++
++```sh
++npm --prefix ../shared-core run build
++CT_CHROMIUM_PATH=/path/to/chromium CT_SHIFT_SIGNIN_EVIDENCE=/tmp/explorer-centre node scripts/fixtures/shift-signin-route/explorer-centre.mjs
++```
++
++This mounts the real signed-in Explorer Shift Centre to prove its temporary-outage state and keyboard Retry (same authenticated page, no false empty state). The “Browse all public shifts” link opens the real Public Board, whose eligible New to Pharmacy result opens the matching Explorer detail. The fixture uses the Shared Core built from the same checkout over a synthetic GET-only transport and tests at 390px regular and 320px with simulated 140% text. This adds one route's scoped evidence; the Board and detail are parity controls, not new inventory credit or physical device acceptance.
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/explorer-centre.mjs b/frontend_mobile/scripts/fixtures/shift-signin-route/explorer-centre.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..8d0dc8042cd35c02d4cb7642874fedc812ce88ff
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/explorer-centre.mjs
+@@ -0,0 +1,121 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { mkdir } from 'node:fs/promises';
++import { get } from 'node:http';
++import { resolve } from 'node:path';
++import { setTimeout as delay } from 'node:timers/promises';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const origin = 'http://127.0.0.1:' + (process.env.CT_SHIFT_SIGNIN_PORT ?? '4691');
++const evidence = process.env.CT_SHIFT_SIGNIN_EVIDENCE;
++const centrePath = '/explorer/shifts';
++const centreEndpoint = '/api/v1/public-shifts/';
++const boardEndpoint = '/api/v1/public-job-board/';
++const detailEndpoint = '/api/v1/shifts/931/';
++const fixtureReady = () => new Promise(resolve => {
++  const request = get(origin, { timeout:500 }, response => {
++    response.on('error', () => resolve(false));
++    response.on('end', () => resolve(response.statusCode === 200));
++    response.resume();
++  });
++  request.on('error', () => resolve(false));
++  request.on('timeout', () => request.destroy());
++});
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++let logs = '', browser;
++for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { logs = (logs + chunk).slice(-9500); });
++
++try {
++  if (evidence) await mkdir(evidence, { recursive:true });
++  for (let attempt = 0; ; attempt++) {
++    assert.equal(server.exitCode, null, logs);
++    if (await fixtureReady()) break;
++    if (attempt === 120) throw Error(logs);
++    await delay(100);
++  }
++  browser = await chromium.launch({ executablePath:process.env.CT_CHROMIUM_PATH,
++    args:['--no-sandbox', '--renderer-process-limit=1', '--disable-gpu', '--disable-dev-shm-usage'] });
++  for (const [width, scale] of [[390, 1], [320, 1.4]]) {
++    const page = await browser.newPage({ viewport:{ width, height:860 }, reducedMotion:'reduce', serviceWorkers:'block' });
++    page.setDefaultTimeout(15000);
++    const remote = [], errors = [];
++    page.on('pageerror', err => { errors.push(err.message); if (process.env.CT_SHIFT_SIGNIN_DEBUG) console.error(err); });
++    page.on('console', entry => { if (process.env.CT_SHIFT_SIGNIN_DEBUG) console.log('BROWSER', entry.type(), entry.text()); });
++    await page.route('**/*', route => new URL(route.request().url()).origin === origin
++      ? route.continue() : (remote.push(route.request().url()), route.abort()));
++    await page.routeWebSocket('**/*', socket => new URL(socket.url()).host === new URL(origin).host ? socket.connectToServer() : socket.close());
++    await page.addInitScript(() => { sessionStorage.fixtureSignedIn = '1'; });
++    await page.goto(origin + centrePath + '?scenario=explorer-centre&scale=' + scale, { waitUntil:'domcontentloaded' });
++    const browse = page.getByRole('link', { name:'Browse all public shifts', exact:true });
++    const title = name => page.getByText(name, { exact:true }).first();
++    const button = name => page.getByRole('button', { name, exact:true });
++    const enter = async locator => { await locator.focus(); await page.keyboard.press('Enter'); };
++    const capture = async name => {
++      if (!evidence) return;
++      await page.evaluate(() => document.fonts.ready);
++      await page.screenshot({ path:resolve(evidence, name + '-' + width + '.png'), animations:'disabled' });
++    };
++    await title("Public shifts did not load").waitFor().catch(async error => {
++      console.error(await page.evaluate(() => ({text:document.body.innerText, calls:window.calls, unexpected:window.unexpected})), {errors,remote});
++      throw error;
++    });
++    await browse.waitFor();
++    assert.equal(await title('No open shifts right now').count(), 0);
++    assert.equal(await title('Synthetic internal diagnostic').count(), 0);
++    await capture('explorer-recovery');
++    await enter(button('Try again'));
++    await page.waitForFunction(() => typeof window.finishExplorerBoardRetry === 'function');
++    assert.equal(await title('No open shifts right now').count(), 0);
++    await page.evaluate(() => window.finishExplorerBoardRetry());
++    await title('Harbour Fixture Pharmacy').waitFor();
++    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
++    await capture('explorer-centre');
++
++    assert.equal(await browse.getAttribute('href'), '/shifts/public-board');
++    assert.equal(await browse.evaluate(element => {
++      const { width, height } = element.getBoundingClientRect();
++      const text = [...element.querySelectorAll('span,div')].filter(child => child.childElementCount === 0 && child.textContent.trim());
++      const left = element.getBoundingClientRect().left, right = element.getBoundingClientRect().right;
++      return width >= 44 && height >= 44 && text.every(child => {
++        const range = document.createRange();
++        range.selectNodeContents(child);
++        return [...range.getClientRects()].every(line => line.left >= left && line.right <= right);
++      });
++    }), true, 'The branded link and its text fit the mobile layout');
++    await enter(browse);
++    await page.waitForURL(origin + '/shifts/public-board');
++    await title('Public Shift Board').waitFor();
++    await title('Harbour Fixture Pharmacy').waitFor();
++    await enter(button('View shift'));
++    await page.waitForURL(origin + '/explorer/shifts/931');
++    await title('Harbour Fixture Pharmacy').waitFor();
++    await title('Shift Details').waitFor();
++    await capture('explorer-linked-detail');
++
++    const receipt = await page.evaluate(() => ({ calls:window.calls, unexpected:window.unexpected,
++      navigation:window.navigationReceipts }));
++    assert.deepEqual(receipt.unexpected, []);
++    assert.deepEqual(errors, []);
++    assert.deepEqual(remote, []);
++    assert.ok(receipt.calls.every(call => call.method === 'GET'));
++    const centre = receipt.calls.filter(call => call.path === centreEndpoint);
++    assert.deepEqual(centre, [1, 2].map(() => ({ method:'GET', path:centreEndpoint,
++      query:{ search:'', page:'1', page_size:'10' }, auth:true })));
++    assert.deepEqual(receipt.calls.filter(call => call.path === boardEndpoint), [
++      { method:'GET', path:boardEndpoint, query:{page:'1'}, auth:true },
++    ]);
++    assert.deepEqual(receipt.calls.filter(call => call.path === detailEndpoint), [
++      { method:'GET', path:detailEndpoint, query:{}, auth:true },
++    ]);
++    assert.deepEqual(receipt.navigation.map(([, path]) => path), ['/shifts/public-board', '/explorer/shifts/931']);
++    console.log('PASS Explorer Centre outage, same-page retry and existing Board → detail', { width, scale, ...receipt });
++    await page.close();
++  }
++} catch (error) {
++  console.error(logs);
++  throw error;
++} finally {
++  await browser?.close();
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/mount.jsx b/frontend_mobile/scripts/fixtures/shift-signin-route/mount.jsx
+index 721e04c0f1c9b91bb6783184c948d1a63f576679..1250d1b706f4301dcc7a52133cde82d464878fb2 100644
+--- a/frontend_mobile/scripts/fixtures/shift-signin-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/mount.jsx
+@@ -9,8 +9,11 @@ import WorkerShift from '../../../app/pharmacist/shifts/[id]';
+ import OtherStaffShift from '../../../app/otherstaff/shifts/[id]';
+ import ExplorerShift from '../../../app/explorer/shifts/[id]';
+ import './transport.mjs';
++import { lazy, Suspense } from 'react';
+ 
+-const routes = { '/shifts/link': SharedShift, '/shifts/public-board': PublicBoard, '/login': Login };
++const ExplorerShifts = lazy(() => import('../../../app/explorer/shifts'));
++
++const routes = { '/shifts/link': SharedShift, '/shifts/public-board': PublicBoard, '/login': Login, '/explorer/shifts': ExplorerShifts };
+ const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
+ const style = document.createElement('style');
+ style.textContent = fonts.map(([path, url]) => `@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf', '')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
+@@ -24,4 +27,4 @@ function Route() {
+   if (!Screen) throw new Error('Unexpected shift sign-in fixture route: ' + path);
+   return <Screen />;
+ }
+-createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route /></PaperProvider>);
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Suspense fallback={null}><Route /></Suspense></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/navigation.jsx b/frontend_mobile/scripts/fixtures/shift-signin-route/navigation.jsx
+index e75fce5ecdea23bc1077148cd54474e670c118df..f2d95617841f353f78564803ecd8cf9de6515d68 100644
+--- a/frontend_mobile/scripts/fixtures/shift-signin-route/navigation.jsx
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/navigation.jsx
+@@ -1,4 +1,4 @@
+-import { useMemo, useSyncExternalStore } from 'react';
++import { cloneElement, useMemo, useSyncExternalStore } from 'react';
+ 
+ const listeners = new Set();
+ const read = () => location.pathname + location.search;
+@@ -29,7 +29,17 @@ export const useLocalSearchParams = () => {
+ };
+ export const useIsFocused = () => true;
+ export const useFocusEffect = () => {};
+-export const Link = () => null;
++// Transfer the href to the real child; let the browser decide whether Enter
++// activates its anchor. Only intercept the click to perform in-memory routing.
++export function Link({ href, asChild, children }) {
++  if (!asChild) return null;
++  return cloneElement(children, { href, onPress: event => {
++    event.preventDefault();
++    open(href, 'pushState');
++  } });
++}
+ 
+ export const useNavigation = () => ({setOptions: () => {}});
+ export const Redirect = () => null;
++export const Stack = { Screen: () => null }; // Route shell only; this fixture mounts the requested screen.
++export const useSegments = () => usePathname().split('/').filter(Boolean);
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/server.mjs b/frontend_mobile/scripts/fixtures/shift-signin-route/server.mjs
+index 855bcbb11b5bee40f5ba20cd1d3b6109d519815a..3cada403132086ef3a6ec3d93786afda8a549036 100644
+--- a/frontend_mobile/scripts/fixtures/shift-signin-route/server.mjs
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/server.mjs
+@@ -25,11 +25,13 @@ const server=await createServer({
+     alias:[
+       {find:/^.*utils\/authSession$/,replacement:session},
+       {find:/^.*context\/(?:WorkspaceContext|AdminWorkspaceContext)$/,replacement:session},
+-      {find:/^.*utils\/(?:biometricAuth|nativeIdentityTransport|ownerSetup|mobilePersona)$/,replacement:session},
++      {find:/^.*utils\/(?:biometricAuth|nativeIdentityTransport|ownerSetup)$/,replacement:session},
+       {find:'react-native-webview',replacement:seams},
+       {find:"@react-native-community/slider",replacement:seams},
+       {find:/^expo-(?:status-bar|document-picker|image-picker|clipboard)$/,replacement:seams},
+       {find:"react-native-google-places-autocomplete",replacement:seams},
++      {find:/^expo-(?:file-system|sharing)$/,replacement:resolve(here,"../pharmacist-invoice-route/unused-native.jsx")},
++      {find:/^.*utils\/pushNotifications$/,replacement:resolve(here,"../poster-shift-link-route/seams.jsx")},
+       {find:'expo-secure-store',replacement:platform},
+       {find:'@react-native-async-storage/async-storage',replacement:platform},
+       {find:/^.*context\/AuthContext$/,replacement:session},
+@@ -48,6 +50,7 @@ const server=await createServer({
+       {find:/^@expo\/vector-icons$/,replacement:seams},
+       {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
+       {find:/^react-native$/,replacement:resolve(here,'rn.mjs')},
++      {find:/^@chemisttasker\/shared-core$/,replacement:resolve(repo,'shared-core/dist/index.js')},
+       {find:'@',replacement:mobile},
+     ]},
+   optimizeDeps:{noDiscovery:true,include:['react-native-paper','lucide-react-native','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/transport.mjs b/frontend_mobile/scripts/fixtures/shift-signin-route/transport.mjs
+index 078e577bbcc5e473123927d03e21477bd5c8d88c..174a3b1b6be1b5227fc7a4f09612777c945f2a68 100644
+--- a/frontend_mobile/scripts/fixtures/shift-signin-route/transport.mjs
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/transport.mjs
+@@ -6,11 +6,12 @@ const listeners = new Set();
+ const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); };
+ const snapshot = () => identity;
+ const isOtherStaff = scenario === 'application-otherstaff';
+-const isExplorer = scenario === 'application-explorer-community';
++const explorerCentre = scenario === 'explorer-centre';
++const isExplorer = explorerCentre || scenario === 'application-explorer-community';
+ const worker = { id: isOtherStaff ? 72 : isExplorer ? 73 : 71,
+   role: isOtherStaff ? 'OTHER_STAFF' : isExplorer ? 'EXPLORER' : 'PHARMACIST', is_mobile_verified: true, email: 'fixture-worker@example.invalid' };
+ const applicationScenario = scenario.startsWith('application-');
+-let identity = { user: applicationScenario && sessionStorage.fixtureSignedIn === '1' ? worker : null, identityGeneration: 1 };
++let identity = { user: (applicationScenario || explorerCentre) && sessionStorage.fixtureSignedIn === '1' ? worker : null, identityGeneration: 1 };
+ const hasCapability = () => false;
+ export function useAuth() {
+   return { ...useSyncExternalStore(subscribe, snapshot), hasCapability, isLoading: false, expiredSession: null,
+@@ -28,7 +29,6 @@ export const useWorkspace = () => workspace;
+ export const useOptionalAdminWorkspace = () => null;
+ export const getSessionGeneration = () => identity.identityGeneration;
+ export const getExpiredPostingDestination = () => null;
+-export const resolveInitialWorkspace = async () => '/pharmacist/dashboard';
+ export const getBiometricAvailability = async () => ({ available: false, label: 'biometrics' });
+ export const getSavedBiometricUser = async () => null;
+ export const authenticateWithBiometrics = async () => false;
+@@ -36,8 +36,6 @@ export const disableBiometricLogin = async () => {};
+ export const enableBiometricLogin = async () => {};
+ export const nativeIdentityTransport = {};
+ export const getOwnerSetupStatus = async () => ({ nextPath: null });
+-export const readPersonaSelection = async () => null;
+-export const selectAdminPersona = async () => null;
+ 
+ export const token = '837c52a2-c53a-4361-8983-c34576998734';
+ const shift = { id: 314, visibility: 'PLATFORM', role_needed: 'PHARMACIST', role_label: 'Pharmacist',
+@@ -75,6 +73,10 @@ const applicationWrite = options => {
+   });
+ };
+ const openBoard = { results: [shift], count: 1, next: null };
++const explorerShift = { ...shift, id: 931, role_needed: 'EXPLORER', role_label: 'New to Pharmacy',
++  pharmacy_detail: { ...shift.pharmacy_detail, name: 'Harbour Fixture Pharmacy' } };
++const explorerBoard = { results: [explorerShift], count: 1, next: null };
++let explorerCentreReads = 0;
+ let boardReads = 0;
+ function publicBoard(url) {
+   if (applicationScenario) return json(200, applicationBoard);
+@@ -113,6 +115,19 @@ const transport = async (input, options = {}) => {
+       if (!auth && scenario === 'denied') return json(403, { code: 'shared_shift_login_required', detail: 'Fixture private diagnostic' });
+       return scenario === 'denied' ? json(404, { detail: 'Fixture private diagnostic' }) : json(200, shift);
+     }
++    if (explorerCentre && auth) {
++      if (url.pathname === '/api/v1/public-shifts/') {
++        if (++explorerCentreReads === 1) return json(503, { detail:'Synthetic internal diagnostic' });
++        if (explorerCentreReads === 2) return new Promise(resolve => {
++          window.finishExplorerBoardRetry = () => resolve(json(200, explorerBoard));
++        });
++        return json(200, explorerBoard);
++      }
++      if (url.pathname === '/api/v1/public-job-board/') return json(200, explorerBoard);
++      if (url.pathname === '/api/v1/shifts/931/') return json(200, explorerShift);
++      if (url.pathname === '/api/v1/explorer/onboarding/me/') return json(200, { verified:true });
++      if (url.pathname === '/api/v1/shift-saved/') return json(200, []);
++    }
+     if (url.pathname === '/api/v1/public-job-board/' && !auth) return publicBoard(url);
+     if (applicationScenario && auth && url.pathname === '/api/v1/shifts/817/') {
+       return isExplorer ? json(403, {detail:'Internal community shift refusal'}) : json(200, selectedApplicationShift);

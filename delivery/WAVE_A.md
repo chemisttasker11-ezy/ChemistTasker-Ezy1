@@ -420,3 +420,6 @@ One new Vite key; the separately tracked Windows renderer is not credited again.
 
 ## Web worker dashboard family
 Five new exact Web keys. The previously scoped explicit Explorer overview remains a healthy visual control, not additional coverage.
+
+## Expo J04 Explorer Shift Centre to public board and detail
+One new exact route key. The public board and linked detail are already scoped and only deepen the connected evidence.

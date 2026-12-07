@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**296 of 546 routes have scoped checks.** Explorer gets a direct recovery when their overview cannot load; five actual worker dashboard entry paths now have scoped evidence.
+**297 of 546 routes have scoped checks.** The Expo Explorer’s public shift link now works by keyboard. The Shift Centre, public board and eligible listing connect without changing who can apply.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 128 / 304 |
+| Expo | 129 / 304 |
 | Vite | 119 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
@@ -158,3 +158,4 @@ Recovery and evidence, in replay order:
 139. [Verify incomplete reset to sign-in on two Expo recovery routes](phase4-checkpoints/e42bfd37eaf82cc30551b5e5c204558bceb1bed2/README.md) and [route evidence](phase4-checkpoints/e42bfd37eaf82cc30551b5e5c204558bceb1bed2/route-evidence-delta.csv): 2 new scoped keys.
 140. [Verify the browser kiosk entry and reconnect guidance](phase4-checkpoints/36a21b4c8f48760765eddf56acf3cc4b776b3482/README.md) and [route evidence](phase4-checkpoints/36a21b4c8f48760765eddf56acf3cc4b776b3482/route-evidence-delta.csv): 1 new scoped keys.
 141. [Verify five Web worker dashboards and Explorer recovery](phase4-checkpoints/f1429b28cef82d5ce533531889d2c9b999caa021/README.md) and [route evidence](phase4-checkpoints/f1429b28cef82d5ce533531889d2c9b999caa021/route-evidence-delta.csv): 5 new scoped keys.
+142. [Verify Explorer shift browsing through the public board and listing](phase4-checkpoints/5612c3900621d3dcd4a61a4b4b5c65ff77a16a98/README.md) and [route evidence](phase4-checkpoints/5612c3900621d3dcd4a61a4b4b5c65ff77a16a98/route-evidence-delta.csv): 1 new scoped keys.
