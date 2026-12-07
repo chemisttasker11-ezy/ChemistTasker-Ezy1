@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**331 of 546 routes have scoped checks.** Explorer Public no longer shows stale results when the current filtered search fails. Retry keeps the same filters.
+**333 of 546 routes have scoped checks.** The actual older Expo link still opens the existing Post Shift entry with the intended pharmacy. The Web Community board retains the eligible Other Staff pharmacy on retry and on an explicit switch.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 153 / 304 |
-| Vite | 129 / 193 |
+| Expo | 154 / 304 |
+| Vite | 130 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -171,3 +171,4 @@ Recovery and evidence, in replay order:
 152. [Verify six worker shift and employment-detail entries](phase4-checkpoints/017cb3fe2e6b4d3ca60993fb4a70dafce0628be0/README.md) and [route evidence](phase4-checkpoints/017cb3fe2e6b4d3ca60993fb4a70dafce0628be0/route-evidence-delta.csv): 6 new scoped keys.
 153. [Verify Expo employment setup reads and Web Explorer bookmark recovery](phase4-checkpoints/8c1f8affae006567c69a3d566bd0da4719d0098e/README.md) and [route evidence](phase4-checkpoints/8c1f8affae006567c69a3d566bd0da4719d0098e/route-evidence-delta.csv): 3 new scoped keys.
 154. [Verify Explorer Public keeps retry tied to the selected search](phase4-checkpoints/b09cd6877305fc2be1e323e26c657ee99749862d/README.md) and [route evidence](phase4-checkpoints/b09cd6877305fc2be1e323e26c657ee99749862d/route-evidence-delta.csv): 1 new scoped keys.
+155. [Verify the legacy Expo owner Post Shift entry and Web Other Staff Community](phase4-checkpoints/276bdfd93d27ddd62dfb6c7de3b96e5b56841c67/README.md) and [route evidence](phase4-checkpoints/276bdfd93d27ddd62dfb6c7de3b96e5b56841c67/route-evidence-delta.csv): 2 new scoped keys.

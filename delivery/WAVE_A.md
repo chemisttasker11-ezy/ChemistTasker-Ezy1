@@ -459,3 +459,6 @@ Three scoped routes, not AWARD calculations, real payroll or full connected/inst
 
 ## Web J04 canonical Public board recovery
 One new direct route key. Existing Explorer bookmark and neighboring worker cases were rerun without duplicate credit.
+
+## Expo J04 legacy route and Web J04 Community workspace
+Two exact entry keys, evidence-only commit. The Expo J04 family is now fully scoped, not an end-to-end posting journey.
