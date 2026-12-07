@@ -26,7 +26,7 @@ DISMISS = "NativeShareAcceptance/NativeShareDismissal/testDismissesPreviouslyVer
 
 
 class NativeInvoiceTransitionTests(unittest.TestCase):
-    def run_phases(self, fail_stage="", platform="ios"):
+    def run_phases(self, fail_stage="", platform="ios", suite="full"):
         workflow = WORKFLOW.read_text()
         if platform == "ios":
             positions = [workflow.index("      - name: " + phase + "\n") for phase in PHASES]
@@ -53,12 +53,27 @@ class NativeInvoiceTransitionTests(unittest.TestCase):
                     selected = [a for a in args if a.startswith('-only-testing:')]
                     assert len(selected) == 1, 'Select one existing proof or one later dismissal.'
                     stage = 'dismiss' if '/NativeShareDismissal/' in selected[0] else 'proof'
+                elif command == 'adb':
+                    assert args[:2] == ['-s', os.environ['ANDROID_SERIAL']]
+                    assert args[2:5] in (['shell', 'settings', 'put'], ['shell', 'settings', 'get'])
+                    if args[4] == 'put':
+                        assert args[5:] == ['system', 'font_scale', '2.0']
+                        stage = 'large_text'
+                    else:
+                        assert args[5:] == ['system', 'font_scale']
+                        stage = 'large_text_readback'
+                        print(os.environ['CT_TRANSITION_FONT_SCALE'])
+                elif command == 'xcrun':
+                    assert args == ['simctl', 'ui', os.environ['SIM_UDID'],
+                                    'content_size', 'accessibility-extra-extra-extra-large']
+                    stage = 'large_text'
                 elif command == 'maestro':
                     stage = next(stage for filename, stage in (
                         ('invoice-acceptance.yaml', 'proof'),
                         ('native-invoice-return-android.yaml', 'dismiss'),
                         ('native-location-attendance.yaml', 'gps_ui'),
                         ('native-profile-qr-acceptance.yaml', 'qr_ui'),
+                        ('focused-large-text.yaml', 'large_text_ui'),
                     ) if args[-1].endswith(filename))
                 elif command == 'python' and args[0].endswith('native_android_invoice_transport.py'):
                     stage = 'transport'
@@ -74,7 +89,7 @@ class NativeInvoiceTransitionTests(unittest.TestCase):
                     events.write(json.dumps({'stage': stage, 'args': args}) + '\\n')
                 sys.exit(17 if stage == os.environ['CT_TRANSITION_FAIL'] else 0)
                 """)
-            for name in ("xcodebuild", "python", "maestro"):
+            for name in ("xcodebuild", "xcrun", "adb", "python", "maestro"):
                 path = binary / name
                 path.write_text(stub)
                 path.chmod(0o755)
@@ -86,7 +101,8 @@ class NativeInvoiceTransitionTests(unittest.TestCase):
                 ["bash", "-c", commands], capture_output=True, text=True, timeout=5,
                 env={**os.environ, "PATH": str(binary) + os.pathsep + os.environ["PATH"],
                      "SIM_UDID": "6F076DFB-80FD-49B9-9B76-5B3E028B2E1E",
-                     "ANDROID_SERIAL": "emulator-5554",
+                     "ANDROID_SERIAL": "emulator-5554", "NATIVE_SUITE": suite,
+                     "CT_TRANSITION_FONT_SCALE": "2.0" if fail_stage != "wrong_scale" else "1.0",
                      "CT_TRANSITION_EVENTS": str(events_path), "CT_TRANSITION_FAIL": fail_stage},
             )
             events = [json.loads(line) for line in events_path.read_text().splitlines()]
@@ -140,6 +156,32 @@ class NativeInvoiceTransitionTests(unittest.TestCase):
                 result, events = self.run_phases(stage, platform="android")
                 self.assertEqual(result.returncode, 17, result.stderr)
                 self.assertEqual([event["stage"] for event in events], expected)
+
+
+    def test_focused_checks_large_text_only_after_synthetic_results_verify(self):
+        for platform in ("android", "ios"):
+            with self.subTest(platform=platform):
+                normal, normal_events = self.run_phases(platform=platform)
+                result, events = self.run_phases(platform=platform, suite="focused")
+                self.assertEqual(normal.returncode, 0, normal.stderr)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                tail = ["large_text", "large_text_readback"] if platform == "android" else ["large_text"]
+                self.assertEqual(
+                    [event["stage"] for event in events],
+                    [event["stage"] for event in normal_events] + tail + ["large_text_ui"],
+                )
+
+    def test_focused_failed_readback_does_not_run_the_android_large_text_ui(self):
+        result, events = self.run_phases("wrong_scale", platform="android", suite="focused")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(events[-1]["stage"], "large_text_readback")
+
+    def test_focused_failed_qr_verification_blocks_large_text(self):
+        for platform in ("android", "ios"):
+            with self.subTest(platform=platform):
+                result, events = self.run_phases("qr_verify", platform=platform, suite="focused")
+                self.assertEqual(result.returncode, 17, result.stderr)
+                self.assertEqual(events[-1]["stage"], "qr_verify")
 
 
 if __name__ == "__main__":

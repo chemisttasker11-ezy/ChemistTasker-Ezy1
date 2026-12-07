@@ -790,6 +790,7 @@ sys.exit(int(os.environ["CT_JOURNEY_STATUS"]))
             (root / "native-backend.log").write_text("retained-backend-diagnostics\n")
             (root / "android-emulator.log").write_text("retained-emulator-diagnostics\n")
             env = {**os.environ, "PATH": str(binary) + os.pathsep + os.environ["PATH"],
+                   "NATIVE_SUITE": "full",  # These cases exercise the original log collector journey.
                    "CT_CAPTURE_ROOT": directory, "CT_CAPTURE_MODE": mode,
                    "CT_JOURNEY_STATUS": str(journey_status), "ANDROID_SERIAL": "emulator-test"}
             commands = shell_step("Run Android restart, persona, deep-link and camera smoke")
