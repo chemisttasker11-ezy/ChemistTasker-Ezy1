@@ -309,3 +309,6 @@ Reflowed large text without page-width overflow, placed the existing footer link
 
 ## Landing colour separation
 The escalation demo sits in a teal section, the app card is soft lavender, and the dark navy remains the footer. No change to contract or app handoffs.
+
+## Escalation diagram contrast
+Cooled the teal, reduced the amount of green and strengthened text over a violet-based diagram. Footer and mobile app panel stay as approved.
