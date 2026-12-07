@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/otherstaff/learning,Synthetic otherstaff,Actual Other Staff Learning retains confirmed public resource state while same authenticated role read is retried after synthetic 503; technician pathway differs from pharmacist and public resources GET omits credentials.,Mounted Expo React Native Web Chromium,yes
+expo,/otherstaff/more,Synthetic otherstaff,"Actual Other Staff More preserves selected pharmacy, retries only Activity after synthetic 503 and opens actual technician Learning via keyboard at 320px/140%. The public library has a distinct label. No activity action opened.",Mounted Expo React Native Web Chromium,yes
