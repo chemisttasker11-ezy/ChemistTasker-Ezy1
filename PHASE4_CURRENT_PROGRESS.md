@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**202 of 546 routes have scoped checks.** The full selected Expo Node test set passes after fixture repairs. The strict architecture check against main is clean with no bypass changes.
+**202 of 546 routes have scoped checks.** Public sign-in hands off to the intended destination once, with existing role and verification gates intact.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -124,3 +124,4 @@ Recovery and evidence, in replay order:
 105. [Improve contrast in the landing escalation illustration](phase4-checkpoints/4f4c37ddcf7f489c5aaf250b2e92bad864323725/README.md) and [route evidence](phase4-checkpoints/4f4c37ddcf7f489c5aaf250b2e92bad864323725/route-evidence-delta.csv): 0 new scoped keys.
 106. [Verify shift access, cover continuity and landing contrast](phase4-checkpoints/54277276f2963cf4b2a60d1b41f11c32e1c27609/README.md) and [route evidence](phase4-checkpoints/54277276f2963cf4b2a60d1b41f11c32e1c27609/route-evidence-delta.csv): 0 new scoped keys.
 107. [Resolve Expo regression fixtures and verify strict client boundaries](phase4-checkpoints/a6d670116fc6e6d22ff533d08ea346d6ceb5620f/README.md) and [route evidence](phase4-checkpoints/a6d670116fc6e6d22ff533d08ea346d6ceb5620f/route-evidence-delta.csv): 0 new scoped keys.
+108. [Prevent competing Public sign-in redirects](phase4-checkpoints/6e054683940cc423e3705ea2025b91dacd698ebc/README.md) and [route evidence](phase4-checkpoints/6e054683940cc423e3705ea2025b91dacd698ebc/route-evidence-delta.csv): 0 new scoped keys.

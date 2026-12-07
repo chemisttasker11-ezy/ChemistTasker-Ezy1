@@ -1,0 +1,265 @@
+diff --git a/frontend_web/e2e/frontend-public-community-sign-in.spec.mjs b/frontend_web/e2e/frontend-public-community-sign-in.spec.mjs
+index 53a6f6a248554f1e2eced6d5ea9c7f4cd22098bc..8c70a8a08473099190df083fd95693cf8a530401 100644
+--- a/frontend_web/e2e/frontend-public-community-sign-in.spec.mjs
++++ b/frontend_web/e2e/frontend-public-community-sign-in.spec.mjs
+@@ -11,14 +11,15 @@ const email = 'community-sign-in@example.test';
+ const pass = 'synthetic-test-only-password';
+ const origin = new URL(process.env.CT_PUBLIC_POLISH_ORIGIN ?? 'http://127.0.0.1:44788').origin;
+ 
+-async function fixture(page, viewport, {initiallySignedIn = false, verified = true} = {}) {
++async function fixture(page, viewport, {initiallySignedIn = false, verified = true, newOwner = false, failFirstLogin = false} = {}) {
+   if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Run only against the isolated loopback fixture');
+   await page.setViewportSize(viewport);
+   await page.emulateMedia({ reducedMotion: 'reduce' });
+-  const identity = { ...roleUsers.pharmacist, first_name: 'Avery', email, is_mobile_verified: verified };
++  const account = newOwner ? { ...roleUsers.owner, memberships: [], pharmacies: [] } : roleUsers.pharmacist;
++  const identity = { ...account, first_name: 'Avery', email, is_mobile_verified: verified };
+   let signedIn = initiallySignedIn;
+   const writes = [];
+-  await installApiFixture(page, identity, (route, { path, method }) => {
++  await installApiFixture(page, identity, async (route, { path, method }) => {
+     const ep = path.replace(/^\/api\/(?:v1|platform)/, '');
+     const noSession = () => json(route, { detail: 'No active synthetic session' }, 401);
+     if (path === '/api/auth/session' || ep === '/users/me/') {
+@@ -30,9 +31,14 @@ async function fixture(page, viewport, {initiallySignedIn = false, verified = tr
+     if (ep === '/users/login/' && method === 'POST') {
+       expect(route.request().postDataJSON()).toEqual({email, password: pass, remember_me: false});
+       writes.push('login');
++      if (failFirstLogin && writes.length === 1) return json(route, {detail:'Service unavailable'}, 503);
+       signedIn = true;
+       return json(route, {access: 'synthetic-community-access', user: identity});
+     }
++    if (ep === '/owner/onboarding/me/' && method === 'GET' && newOwner) {
++      await new Promise(resolve => setTimeout(resolve, 750));
++      return json(route, {detail:'No setup for this account'}, 404);
++    }
+     if (ep === '/users/logout/' && method === 'POST') {
+       writes.push('logout');
+       signedIn = false;
+@@ -87,6 +93,20 @@ for (const viewport of [{width:320,height:780}, {width:390,height:844}, {width:1
+ 
+ test('the signed-out community alias keeps the destination through recovery and explicit sign-in', async ({ page }) => {
+   const writes = await fixture(page,{width:390,height:844});
++  const hubDocumentRequests = [];
++  page.on('request', request => {
++    const url = new URL(request.url());
++    if (request.isNavigationRequest() && url.origin === origin && url.pathname === '/hubs') {
++      hubDocumentRequests.push(url.pathname + url.search);
++    }
++  });
++  await page.route(url => url.origin === origin && url.pathname === '/hubs', async route => {
++    if (!route.request().isNavigationRequest()) return route.fallback();
++    // Simulate a slow destination so the authenticated session observer can
++    // settle while the credential path's document request is still pending.
++    await new Promise(resolve => setTimeout(resolve, 1100));
++    return route.continue();
++  });
+   await page.goto(origin+via(intended));
+   await assertLogin(page,intended);
+   const recovery = page.getByRole('link',{name:'Forgot Password?'});
+@@ -99,10 +119,50 @@ test('the signed-out community alias keeps the destination through recovery and
+   expect(writes).toEqual([]);
+   await page.getByRole('textbox',{name:'Email'}).fill(email);
+   await page.getByLabel('Password',{exact:true}).fill(pass);
+-  await page.getByRole('button',{name:'Login',exact:true}).press('Enter');
+-  await expect(page).toHaveURL(url => url.pathname+url.search+url.hash === intended);
++  await page.getByRole('button',{name:'Login',exact:true}).press('Enter', {noWaitAfter:true});
++  await page.waitForURL(url => url.pathname+url.search+url.hash === intended);
+   await expect(page.getByRole('heading',{name:'Find your community.'})).toBeVisible();
+   expect(writes).toEqual(['login']);
++  expect(hubDocumentRequests).toEqual(['/hubs?view=all']);
++  expect(await page.evaluate(() => sessionStorage.getItem('ct:return-to'))).toBeNull();
++});
++
++test('explicit owner sign-in waits for setup rather than following the public return', async ({ page }) => {
++  const writes = await fixture(page,{width:390,height:844},{newOwner:true});
++  const hubs = [];
++  page.on('request', request => {
++    if (request.isNavigationRequest() && new URL(request.url()).pathname === '/hubs') hubs.push(request.url());
++  });
++  await page.route(url => url.origin === origin && url.pathname === '/setup/owner/onboarding',
++    route => route.fulfill({contentType:'text/html', body:'<h1>Owner setup handoff fixture</h1>'}));
++  await page.goto(origin+via(intended));
++  await assertLogin(page,intended);
++  await page.getByRole('textbox',{name:'Email'}).fill(email);
++  await page.getByLabel('Password',{exact:true}).fill(pass);
++  const setupRead = page.waitForResponse(response => new URL(response.url()).pathname.endsWith('/owner/onboarding/me/'));
++  await page.getByRole('button',{name:'Login',exact:true}).press('Enter',{noWaitAfter:true});
++  expect((await setupRead).status()).toBe(404);
++  await page.waitForURL(url => url.pathname === '/setup/owner/onboarding');
++  expect(hubs).toEqual([]);
++  expect(writes).toEqual(['login']);
++  expect(await page.evaluate(() => sessionStorage.getItem('ct:return-to'))).toBe(intended);
++});
++
++test('a failed credential request leaves the public return available for a deliberate retry', async ({ page }) => {
++  const writes = await fixture(page,{width:390,height:844},{failFirstLogin:true});
++  await page.goto(origin+via(intended));
++  await assertLogin(page,intended);
++  await page.getByRole('textbox',{name:'Email'}).fill(email);
++  await page.getByLabel('Password',{exact:true}).fill(pass);
++  const signIn = page.getByRole('button',{name:'Login',exact:true});
++  await signIn.press('Enter',{noWaitAfter:true});
++  await expect(page.getByRole('alert').filter({hasText:'Service is temporarily unavailable'})).toBeVisible();
++  await assertLogin(page,intended);
++  expect(writes).toEqual(['login']);
++  await signIn.press('Enter',{noWaitAfter:true});
++  await page.waitForURL(url => url.pathname+url.search+url.hash === intended);
++  await expect(page.getByRole('heading',{name:'Find your community.'})).toBeVisible();
++  expect(writes).toEqual(['login','login']);
+ });
+ 
+ test('the warm community alias resumes an already verified session and explicit logout remains intact', async ({ page }) => {
+@@ -119,8 +179,9 @@ test('the warm community alias resumes an already verified session and explicit
+   await assertLogin(page,intended);
+ });
+ 
+-test('the warm community alias retains required mobile verification', async ({ page }) => {
++test('the warm community alias retains required mobile verification after a recent redirect', async ({ page }) => {
+   const writes = await fixture(page,{width:390,height:844},{initiallySignedIn:true,verified:false});
++  await page.addInitScript(() => sessionStorage.setItem('ct:last-login-redirect', String(Date.now())));
+   await page.goto(origin+via(intended));
+   await expect(page).toHaveURL(url => url.pathname === '/mobile-verify');
+   await expect(page.getByRole('heading',{name:'Verify your mobile'})).toBeVisible();
+diff --git a/frontend_web/landing_next/migrated/pages/login.tsx b/frontend_web/landing_next/migrated/pages/login.tsx
+index be0de97b08c130e08e46242789dc128d656af44a..6739cf4980903a06729d4c5930e14f171a696331 100644
+--- a/frontend_web/landing_next/migrated/pages/login.tsx
++++ b/frontend_web/landing_next/migrated/pages/login.tsx
+@@ -29,6 +29,24 @@ import { getOwnerSetupStatus } from '../utils/ownerSetup';
+ import { setRobotsMeta } from '../utils/seo';
+ 
+ const PERSONA_KEY_PREFIX = 'ct-active-persona';
++const REDIRECT_KEY = 'ct:last-login-redirect';
++const REDIRECT_WINDOW_MS = 3000;
++
++// A successful credential submission announces a session change that remounts
++// this page. Keep its routing decision owned across that remount, not in a ref.
++let routingCredentialSignIn = false;
++let lastLoginRedirect = 0;
++
++function markLoginRedirect() {
++  lastLoginRedirect = Date.now();
++  try { sessionStorage.setItem(REDIRECT_KEY, String(lastLoginRedirect)); } catch { /* The local guard still applies. */ }
++}
++
++function loginRedirectIsRecent() {
++  let lastBounce = lastLoginRedirect;
++  try { lastBounce = Math.max(lastBounce, Number(sessionStorage.getItem(REDIRECT_KEY)) || 0); } catch { /* Storage may be unavailable. */ }
++  return lastBounce > 0 && Date.now() - lastBounce < REDIRECT_WINDOW_MS;
++}
+ 
+ export default function Login() {
+   const navigate = useNavigate();
+@@ -36,24 +54,28 @@ export default function Login() {
+   const { login } = useAuth();
+   const session = useSession();
+   useEffect(() => {
++    // A credential request still being routed owns its own verification and
++    // setup gates; this observer handles only an otherwise warm session.
++    if (routingCredentialSignIn) return;
+     const target = returnDestination();
+-    if (target) rememberDestination(target);
+     if (session.status === 'authenticated') {
+-      // A browser-session handoff must not bypass a pending mobile check.
++      // A browser-session handoff must not bypass a pending mobile check,
++      // even if another route redirected shortly before this page opened.
+       const verifiedUser = session.user as {is_mobile_verified?: boolean; mobile_check_skipped?: boolean} | null;
+       if (verifiedUser?.is_mobile_verified === false && !verifiedUser.mobile_check_skipped) {
++        if (target) rememberDestination(target);
+         navigate('/mobile-verify');
+         return;
+       }
+-      const lastBounce = sessionStorage.getItem('ct:last-login-redirect');
+-      const now = Date.now();
+-      if (lastBounce && now - Number(lastBounce) < 3000) {
+-        // Prevent rapid redirect bounce (< 3s). Stay on login page and do not loop.
+-        return;
+-      }
+-      sessionStorage.setItem('ct:last-login-redirect', String(now));
++      // A remount must not cancel the first document navigation.
++      if (loginRedirectIsRecent()) return;
++      markLoginRedirect();
+       finishDestination(target || '/dashboard');
++      return;
+     }
++    // The observer also remounts Login in its loading state. Do not re-create
++    // a destination that the credential path has already consumed.
++    if (target && !loginRedirectIsRecent()) rememberDestination(target);
+   }, [session.status]);
+ 
+   useEffect(() => {
+@@ -101,9 +123,20 @@ export default function Login() {
+       return;
+     }
+ 
++    if (routingCredentialSignIn) return;
++    routingCredentialSignIn = true;
+     setLoading(true);
+     setError('');
+ 
++    const resume = (path: string) => {
++      markLoginRedirect();
++      navigate(path);
++    };
++    const finish = (path: string) => {
++      markLoginRedirect();
++      finishDestination(path);
++    };
++
+     try {
+       const data = challenge
+         ? await browserCompleteTwoFactorLogin({ baseUrl: API_BASE_URL }, {
+@@ -128,13 +161,13 @@ export default function Login() {
+       const destination = returnDestination();
+       if (!userInfo?.is_mobile_verified && !userInfo?.mobile_check_skipped) {
+         if (destination) rememberDestination(destination);
+-        navigate('/mobile-verify');
++        resume('/mobile-verify');
+         return;
+       }
+       // Preserve the existing owner setup gate before following its public QR.
+       if (destination && userInfo.role !== 'OWNER') {
+         rememberDestination(destination);
+-        finishDestination(destination);
++        finish(destination);
+         return;
+       }
+ 
+@@ -148,17 +181,17 @@ export default function Login() {
+       if (userInfo?.role === 'OWNER') {
+         const ownerSetup = await getOwnerSetupStatus(userInfo);
+         if (ownerSetup.nextPath) {
+-          navigate(ownerSetup.nextPath);
++          resume(ownerSetup.nextPath);
+           return;
+         }
+       }
+       if (destination) {
+         rememberDestination(destination);
+-        finishDestination(destination);
++        finish(destination);
+         return;
+       }
+       if (isOrgMember || ORG_ROLES.includes(String(userInfo?.role || '').toUpperCase() as any)) {
+-        navigate('/dashboard/organization/overview');
++        resume('/dashboard/organization/overview');
+         return;
+       }
+ 
+@@ -206,7 +239,7 @@ export default function Login() {
+         redirectPath = resolveUserHomePath(userInfo);
+       }
+ 
+-      navigate(redirectPath);
++      resume(redirectPath);
+     } catch (err) {
+       if (err && typeof err === 'object' && 'status' in err) {
+         const status = Number((err as any).status);
+@@ -247,6 +280,7 @@ export default function Login() {
+         setError('Login failed. Please check your credentials.');
+       }
+     } finally {
++      routingCredentialSignIn = false;
+       setLoading(false);
+     }
+   };

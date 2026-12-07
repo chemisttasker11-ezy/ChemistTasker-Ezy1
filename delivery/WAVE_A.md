@@ -318,3 +318,6 @@ Large text remains readable and sign-in stays reachable on the Expo public board
 
 ## Release regression and client boundaries
 The exact selected Expo CI regression files now pass, and the strict Shared Core audit against main is green. This checkpoint changes synthetic tests only; Public cold sign-in, full package and installed acceptance remain separate.
+
+## Public sign-in routing
+Prevent two navigation attempts after a successful sign-in while preserving the intended return and the warm verification and setup gates.

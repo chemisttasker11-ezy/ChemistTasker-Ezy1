@@ -1,0 +1,4 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/login,Synthetic returning public visitor,"One credentials submission and one destination document request under a held Community navigation, preserving previously verified warm and gated behavior.",Production standalone Next Chromium with local synthetic session transport,no
+next,/community/sign-in,Synthetic first sign-in and returning visitor,Canonical sign-in preserves intended Community query and anchor through recovery; delayed destination is requested once and stale return state is not revived after consumption.,Production standalone Next Chromium with local synthetic session transport,no
+next,/mobile-verify,Synthetic unverified warm session,A recent return receipt does not suppress the mandatory mobile verification destination.,Production standalone Next Chromium with local synthetic session transport,no
