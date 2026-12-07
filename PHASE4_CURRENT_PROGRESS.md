@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**419 of 546 routes have scoped checks.** Four direct Expo learning entries have focused browser checks; separate resource and pathway retries keep scope and retain their role-specific content. Three legacy Vite invoice entry points each have a useful role-appropriate destination. Two Expo Marketplace listings keep their same-ID recovery distinct from confirmed missing.
+**422 of 546 routes have scoped checks.** The Explorer History bookmark opens its existing Public board rather than a blank pane. Expo chain screens distinguish loading from genuine empty and retry the failed pharmacy member read without reloading the chain.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 189 / 304 |
-| Vite | 181 / 193 |
+| Expo | 191 / 304 |
+| Vite | 182 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -191,3 +191,4 @@ Recovery and evidence, in replay order:
 172. [Keep chat filters and public recovery usable on narrow screens](phase4-checkpoints/27f6f3cf2153e586d55eae64ab0bad0ddf9c00d5/README.md) and [route evidence](phase4-checkpoints/27f6f3cf2153e586d55eae64ab0bad0ddf9c00d5/route-evidence-delta.csv): 5 new scoped keys.
 173. [Make pharmacy list and staffing recovery truthful](phase4-checkpoints/a7322ef38f32dfeeadde247002bee1264a7310e7/README.md) and [route evidence](phase4-checkpoints/a7322ef38f32dfeeadde247002bee1264a7310e7/route-evidence-delta.csv): 2 new scoped keys.
 174. [Verify role learning, legacy invoices and listing recovery](phase4-checkpoints/160ff25c24d39ee76d04ce644b1d57ff5873ee63/README.md) and [route evidence](phase4-checkpoints/160ff25c24d39ee76d04ce644b1d57ff5873ee63/route-evidence-delta.csv): 9 new scoped keys.
+175. [Restore Explorer bookmarks and scoped pharmacy chain recovery](phase4-checkpoints/1220be873163262973e9c08e12167e45bed82d1c/README.md) and [route evidence](phase4-checkpoints/1220be873163262973e9c08e12167e45bed82d1c/route-evidence-delta.csv): 3 new scoped keys.

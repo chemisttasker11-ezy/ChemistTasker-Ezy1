@@ -1,0 +1,4 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/owner/chain,Synthetic authorised Owner,Actual chain shows both synthetic pharmacies. Failure on one staff read leaves the other count confirmed. One keyboard retry makes only the failed pharmacy members GET while both pharmacy cards remain available.,Mounted Expo React Native Web Chromium,yes
+expo,/organization/chain,Synthetic authorised organisation administrator,"Actual compact 320px/140% management chain does not claim no linked pharmacies during a 503, then retries the same ordinary scope and renders both authorized fixture sites.",Mounted Expo React Native Web Chromium,yes
+vite,/dashboard/explorer/shifts/history,Synthetic authorised Explorer and signed-out control,"Two legitimate cold-link workspace states now settle on the actual Public board with original harmless query and fragment, normal sign-in guard unchanged, one public read and no private history requests.",Production Vite Chromium,yes

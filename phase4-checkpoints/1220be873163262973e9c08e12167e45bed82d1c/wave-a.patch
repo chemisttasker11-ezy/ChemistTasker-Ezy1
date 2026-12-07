@@ -1,0 +1,404 @@
+diff --git a/frontend_mobile/roles/owner/chain/ChainScreen.tsx b/frontend_mobile/roles/owner/chain/ChainScreen.tsx
+index c6076ebceeb6721d9a8e2814a14124130c9d36ad..9ed649638f37dc66ede8e484ac5ae3b3a808bd3d 100644
+--- a/frontend_mobile/roles/owner/chain/ChainScreen.tsx
++++ b/frontend_mobile/roles/owner/chain/ChainScreen.tsx
+@@ -17,11 +17,11 @@ import { ContentState } from '@/components/ui';
+ import { colors, font, radius, space, touch, type } from '@/constants/tokens';
+ import { resolveApiBaseUrl } from '@/utils/apiUrl';
+ 
+-type MemberRows = Record<number, MembershipSummary[] | 'error'>;
++type MemberRows = Record<number, MembershipSummary[] | 'error' | 'retrying'>;
+ type Editor = 'create' | 'edit' | null;
+ 
+ // Preserve the existing per-pharmacy error state while narrowing member rows safely.
+-const firstMembers = (rows: MembershipSummary[] | 'error' | undefined): MembershipSummary[] =>
++const firstMembers = (rows: MemberRows[number] | undefined): MembershipSummary[] =>
+   Array.isArray(rows) ? rows.slice(0, 5) : [];
+ 
+ const memberName = (row: MembershipSummary) =>
+@@ -33,6 +33,7 @@ export default function ChainScreen() {
+   const pathname = usePathname();
+   const persona = pathname.startsWith('/organization') ? 'organization' : 'owner';
+   const generation = useRef(0);
++  const memberRetries = useRef(new Set<number>());
+   const selectedChainRef = useRef<number | null>(null);
+   const [chains, setChains] = useState<Chain[]>([]);
+   const [chainId, setChainId] = useState<number | null>(null);
+@@ -62,6 +63,7 @@ export default function ChainScreen() {
+ 
+   const load = useCallback(async (preferredId?: number | null) => {
+     const request = ++generation.current;
++    memberRetries.current.clear();
+     setLoading(true);
+     setLoadError(false);
+     try {
+@@ -101,6 +103,22 @@ export default function ChainScreen() {
+     return () => { generation.current += 1; };
+   }, [load]));
+ 
++  const retryStaff = useCallback(async (selectedChain: number, pharmacyId: number) => {
++    if (selectedChainRef.current !== selectedChain || memberRetries.current.has(pharmacyId)) return;
++    const request = generation.current;
++    const current = () => request === generation.current && selectedChainRef.current === selectedChain;
++    memberRetries.current.add(pharmacyId);
++    setMembers(prev => ({ ...prev, [pharmacyId]: 'retrying' }));
++    try {
++      const rows = await fetchMembershipsByPharmacy(pharmacyId);
++      if (current()) setMembers(prev => ({ ...prev, [pharmacyId]: rows }));
++    } catch {
++      if (current()) setMembers(prev => ({ ...prev, [pharmacyId]: 'error' }));
++    } finally {
++      if (current()) memberRetries.current.delete(pharmacyId);
++    }
++  }, []);
++
+   const beginEditor = (mode: 'create' | 'edit') => {
+     setName(mode === 'edit' ? chain?.name ?? '' : '');
+     setEmail(mode === 'edit' ? chain?.primaryContactEmail ?? '' : '');
+@@ -274,7 +292,7 @@ export default function ChainScreen() {
+                   </View>
+                   <Divider />
+                   {members[pharmacy.id] === 'error' ? (
+-                    <Button mode="text" onPress={() => void load(chain.id)}>Retry staff load</Button>
++                    <Button mode="text" contentStyle={{ minHeight: touch.min }} onPress={() => void retryStaff(chain.id, pharmacy.id)}>Retry staff load</Button>
+                   ) : firstMembers(members[pharmacy.id]).map((member) => (
+                     <Text key={member.id} style={styles.memberText}>{memberName(member)}{member.role ? ' · ' + member.role.replaceAll('_', ' ').toLowerCase() : ''}</Text>
+                   ))}
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/README.md b/frontend_mobile/scripts/fixtures/admin-more-route/README.md
+index 5438bc4303630b24e4b04a81c92761f861cddae3..487198302678bf141f002ba412d7575dd3c1d93d 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/README.md
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/README.md
+@@ -13,3 +13,5 @@ Use `--worker-roots` for the signed-in Pharmacist and Other Staff role entry wra
+ Use `--role-homes` for the actual Owner and Explorer dashboard route modules inside their shipping layouts, with synthetic completed-profile reads. The Owner case checks the branded attendance hero, pharmacy detail and honest empty bookings without opening an approval or posting flow. At 320px and 140% text, Explorer also checks that all four card headings wrap between words. Explorer confirms a dashboard read outage does not invent matches or bookings and that keyboard retry restores the real independent read models. No onboarding commands, permission changes, posts, providers, or user actions other than read retry are exercised.
+ 
+ Use `--learning-direct` for the four exact Expo Learning entry points, independently of More. Explorer at 320px/140% retries a failed credential-free resource GET without replacing the confirmed pathway or claiming an empty library. Pharmacist retries the authenticated role-pathway read without restarting the available library. Owner and Organisation confirm their own role pathway and genuine empty resources. No article links, account/contact actions or device services are opened.
++
++Use `--chain-read` for the exact Owner and Organisation chain routes. The Owner retries one failed member count while retaining another pharmacy's confirmed count; only the failed pharmacy members GET is repeated. Organisation at 320px/140% recovers the original chain from a temporary list failure without inventing an empty chain. `--chain-read-baseline` expects the older Owner retry to reload the entire chain. No edits, adds, links, menus, logo picker, member details or invitations are activated.
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs b/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs
+index 174639e977610c1cb4dc3e74eca964dd66c948c6..edf7172cd5ce1b5fb2092a8caa7760f1d16fb2d6 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs
+@@ -13,11 +13,12 @@ const dash=process.argv.includes('--role-homes');
+ const home=process.argv.includes('--worker-roots');
+ const worker=process.argv.includes('--learner-menus');
+ const library=process.argv.includes('--learning-direct');
++const chain=process.argv.includes('--chain-read');
+ const target=process.env.CT_ADMIN_MORE_EVIDENCE;
+ const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
+ let logs='',browser;
+ for(const stream of [server.stdout,server.stderr]) stream.on('data',chunk=>{logs=(logs+chunk).slice(-8000);});
+-const all=library ? [['learning-resources',320,1.4,'explorer'],['learning-pathway',390,1,'pharmacist'],['learning-owner',390,1,'owner'],['learning-organization',320,1.4,'organization']] : dash ? [['owner-home',390,1,'owner'],['explorer-home',320,1.4,'explorer']] : home ? [['pharmacist-root',390,1,'pharmacist'],['otherstaff-root',320,1.4,'otherstaff']] : worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
++const all=chain ? [['chain-owner',390,1,'owner'],['chain-organization',320,1.4,'organization']] : library ? [['learning-resources',320,1.4,'explorer'],['learning-pathway',390,1,'pharmacist'],['learning-owner',390,1,'owner'],['learning-organization',320,1.4,'organization']] : dash ? [['owner-home',390,1,'owner'],['explorer-home',320,1.4,'explorer']] : home ? [['pharmacist-root',390,1,'pharmacist'],['otherstaff-root',320,1.4,'otherstaff']] : worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
+   : manager ? [['owner-menu',390,1,'owner'],['organization-menu',320,1.4,'organization']]
+   : [['healthy',390,1,'admin'],['retry',390,1,'admin'],['unselected',320,1.4,'admin']];
+ const profiles=selected?all.filter(([scenario])=>scenario===selected):all;
+@@ -29,14 +30,14 @@ try{
+     if(i>140) throw Error(logs);
+     await delay(100);
+   }
+-  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker||home||dash||library?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
++  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker||home||dash||library||chain?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
+   for(const [scenario,width,scale,persona] of profiles){
+     const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'});
+     const errors=[],remote=[];
+     page.on('pageerror',error=>errors.push(error.stack??error.message));
+     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(remote.push(route.request().url()),route.abort()));
+     await page.clock.setFixedTime(new Date('2027-01-13T12:00:00Z'));
+-    await page.goto(origin+'/'+persona+(library?'/learning':dash?'/dashboard':home?'':'/more')+'?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
++    await page.goto(origin+'/'+persona+(chain?'/chain':library?'/learning':dash?'/dashboard':home?'':'/more')+'?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
+     const frame=async label=>{
+       if(!target) return;
+       await page.evaluate(()=>document.fonts.ready);
+@@ -44,7 +45,48 @@ try{
+     };
+     const findReads=()=>page.evaluate(()=>window.calls.filter(c=>c.path==='/api/v1/dashboard/owner/'));
+     const keyboard=async target=>{await target.focus();await page.keyboard.press('Enter');};
+-    if(library){
++    if(chain){
++      const text=name=>page.getByText(name,{exact:true});
++      const button=name=>page.getByRole('button',{name,exact:true});
++      const read=()=>page.evaluate(()=>window.calls);
++      if(persona==='organization'){
++        await text('Unable to load your chain').waitFor();
++        assert.equal(await text('No pharmacies linked').count(),0);
++        const retries=await read();
++        await page.evaluate(()=>window.releaseChain());
++        await keyboard(button('Try again'));
++        await text('Fixture Pharmacy Group').waitFor();
++        assert.equal((await read()).filter(item=>item.path==='/api/v1/chains/').length,retries.filter(item=>item.path==='/api/v1/chains/').length+1);
++      }
++      await text('Casuarina Pharmacy').waitFor();
++      await text('Banksia Pharmacy').waitFor();
++      if(persona==='owner'){
++        await text('Staff unavailable').waitFor();
++        assert.equal(await text('0 team members').count(),1);
++        await frame('one-staff-unavailable');
++        const before=await read();
++        const scoped=before.filter(item=>item.path==='/api/v1/memberships/'&&item.search.includes('101'));
++        assert.equal(scoped.length,1);
++        await page.evaluate(()=>window.releaseChainStaff());
++        await keyboard(button('Retry staff load'));
++        await page.waitForFunction(n=>window.calls.length>n,before.length);
++        if(!process.argv.includes('--chain-read-baseline')){
++          await text('Loading staff...').waitFor();
++          assert.equal(await text('0 team members').count(),1);
++          await text('Banksia Pharmacy').waitFor();
++        }
++        await page.evaluate(()=>window.finishChainStaff());
++        await text('Staff unavailable').waitFor({state:'hidden'});
++        await text('0 team members').nth(1).waitFor();
++        const after=(await read()).slice(before.length);
++        if(process.argv.includes('--chain-read-baseline'))assert.ok(after.some(item=>item.path==='/api/v1/chains/'));
++        else assert.deepEqual(after,scoped);
++      }else await text('0 team members').nth(1).waitFor();
++      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
++      assert.deepEqual(await page.evaluate(()=>window.fixtureStorageWrites),[]);
++      assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),[]);
++      await frame('ready');
++    }else if(library){
+       const text=name=>page.getByText(name,{exact:true});
+       const button=name=>page.getByRole('button',{name,exact:true});
+       const read=()=>page.evaluate(()=>window.calls);
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/server.mjs b/frontend_mobile/scripts/fixtures/admin-more-route/server.mjs
+index 77448d6aa71d68f0a05939b472c15217a494bbd8..0b13880dea8627f05baa94de4c88eda5da0d0fea 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/server.mjs
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/server.mjs
+@@ -36,6 +36,7 @@ const server=await createServer({
+       {find:'expo-router',replacement:route},
+       {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
+       {find:'expo-image',replacement:platform},
++      {find:'expo-image-picker',replacement:native},
+       {find:'expo-linear-gradient',replacement:resolve(mobile,'node_modules/expo-linear-gradient/build/LinearGradient.js')},
+       {find:'react-native-safe-area-context',replacement:platform},
+       {find:'react-native-svg',replacement:resolve(here,'svg.jsx')},
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs b/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs
+index 783c7347693ad6cd8c4d831f6d68c01ecb994c5b..922f556aafc171571c546ac3e87da2f7fc5ec376 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs
+@@ -36,6 +36,12 @@ window.releaseExplorerDashboard=()=>{explorerRecovered=true;};
+ window.releaseWorkerRoster=()=>{workforceRecovered=true;};
+ let organizationRecovered=false;
+ window.releaseOrganizationActivity=()=>{organizationRecovered=true;};
++let chainReady=false, chainStaffReady=false;
++window.releaseChain=()=>{chainReady=true;};
++window.releaseChainStaff=()=>{chainStaffReady=true;};
++let finishChainStaff;
++const heldStaff = new Promise(resolve=>{finishChainStaff=resolve;});
++window.finishChainStaff=()=>finishChainStaff();
+ let resourcesReady=false, pathwayReady=false;
+ window.releaseLearningResources=()=>{resourcesReady=true;};
+ window.releaseLearningPathway=()=>{pathwayReady=true;};
+@@ -52,6 +58,22 @@ const transport=async (input,init={})=>{
+     return json(200,{results:[],next:null});
+   }
+   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
++    if(mode==='chain-owner'||mode==='chain-organization'){
++      if(path==='/api/v1/chains/'&&!search){
++        if(mode==='chain-organization'&&!chainReady)return json(503,{detail:'Synthetic chain failure'});
++        return json(200,[{id:9,name:'Fixture Pharmacy Group'}]);
++      }
++      const linked=[{id:101,name:'Casuarina Pharmacy'},{id:102,name:'Banksia Pharmacy'}];
++      if(path==='/api/v1/pharmacies/'&&search==='?page=1')return json(200,{results:linked,next:null});
++      if(path==='/api/v1/chains/9/pharmacies/'&&!search)return json(200,linked);
++      if(path==='/api/v1/memberships/'&&/^\?pharmacy_id=10[12]&page=1$/.test(search)){
++        if(mode==='chain-owner'&&search.includes('101')){
++          if(!chainStaffReady)return json(503,{detail:'Synthetic staffing failure'});
++          await heldStaff;
++        }
++        return json(200,{results:[],next:null});
++      }
++    }
+     if(mode==='owner-home'){
+       if(path==='/api/v1/owner/onboarding/me/'&&!search)return json(200,{progress_percent:100});
+       if(path==='/api/v1/attendance/manager/pending/'&&search==='?pharmacy_id=101')
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/shell.jsx b/frontend_mobile/scripts/fixtures/admin-more-route/shell.jsx
+index 1063ef5cc586e8292357a8745139313cf0d73bde..1679b27583a82a74a65572c513725ff0ab096827 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/shell.jsx
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/shell.jsx
+@@ -3,6 +3,8 @@ import { ShellContext } from '../../../components/shell/ShellContext';
+ export { useWorkerShell } from '../../../components/shell/useWorkerShell';
+ export { useShell } from '../../../components/shell/ShellContext';
+ export { MoreScreen } from '../../../components/shell/MoreScreen';
++import OwnerChain from '../../../app/owner/chain';
++import OrganizationChain from '../../../app/organization/chain';
+ import OwnerMore from '../../../app/owner/more';
+ import OrganizationMore from '../../../app/organization/more';
+ import PharmacistMore from '../../../app/pharmacist/more';
+@@ -23,6 +25,7 @@ import OwnerDashboard from '../../../app/owner/dashboard';
+ import ExplorerDashboard from '../../../app/explorer/dashboard';
+ 
+ const routes={
++  '/owner/chain':OwnerChain,'/organization/chain':OrganizationChain,
+   '/owner/dashboard':OwnerDashboard,'/explorer/dashboard':ExplorerDashboard,
+   '/pharmacist':PharmacistEntry,'/otherstaff':OtherStaffEntry,
+   '/pharmacist/dashboard':PharmacistDashboard,'/otherstaff/dashboard':OtherStaffDashboard,
+diff --git a/frontend_web/e2e/frontend-explorer-confirmed-entry.spec.mjs b/frontend_web/e2e/frontend-explorer-confirmed-entry.spec.mjs
+index 48ae2b1e1e1bc70b6b341d7b8d2938aa1744cf64..428d093679553359acefd7cb9a05fedd95823040 100644
+--- a/frontend_web/e2e/frontend-explorer-confirmed-entry.spec.mjs
++++ b/frontend_web/e2e/frontend-explorer-confirmed-entry.spec.mjs
+@@ -3,6 +3,7 @@ import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
+ 
+ const publicBoard = '/dashboard/explorer/shifts/public';
+ const confirmedBookmark = '/dashboard/explorer/shifts/confirmed';
++const historyBookmark = '/dashboard/explorer/shifts/history';
+ const publicShifts = '/api/v1/public-shifts/';
+ const scopedPharmacy = 'Fixture Explorer training pharmacy';
+ const tabs = page => page.getByRole('tablist', { name: 'Shift Centre sections' });
+@@ -36,7 +37,7 @@ async function fixture(page, respond) {
+       reads.push(query);
+       return respond(route, query, reads.length);
+     }
+-    if (path === '/api/v1/community-shifts/' || path === '/api/v1/shift-offers/') {
++    if (['/api/v1/community-shifts/', '/api/v1/shift-offers/', '/api/v1/my-history-shifts/'].includes(path)) {
+       otherBoardReads.push(path);
+       return json(route, [], 403);
+     }
+@@ -110,9 +111,28 @@ test('signed-in Explorer without a Confirmed tab lands on the normal Public boar
+   await tabs(page).screenshot({ path: testInfo.outputPath('forwarded-public-tabs.png'), animations: 'disabled' });
+ });
+ 
++for (const workspace of ['internal', 'platform']) {
++  test(`Explorer History cold bookmark with ${workspace} reaches the real Public board`, async ({ page }) => {
++    const trace = await fixture(page, (route, query) => {
++      expect(query.pharmacy).toBeUndefined();
++      return json(route, results(shift(920, 'Fixture original opening')));
++    });
++    await page.goto(`${historyBookmark}?workspace=${workspace}&presentation=old#saved`);
++    await expect(page).toHaveURL(url => url.pathname === publicBoard &&
++      url.searchParams.get('presentation') === 'old' && url.hash === '#saved');
++    await expect(tabs(page).getByRole('tab')).toHaveCount(1);
++    await expect(tabs(page).getByRole('tab', { name: 'Public', exact: true })).toHaveAttribute('aria-selected', 'true');
++    await expect(page.getByText('Fixture original opening', { exact: true })).toBeVisible();
++    expect(trace.reads).toHaveLength(1);
++    expect(trace.otherBoardReads).toEqual([]);
++    expect(trace.writes).toEqual([]);
++  });
++}
++
+ for (const [name, path] of [
+   ['Public', publicBoard],
+   ['Confirmed bookmark', `${confirmedBookmark}?workspace=internal&presentation=old`],
++  ['History bookmark', `${historyBookmark}?presentation=old#saved`],
+ ]) {
+   test(`signed-out Explorer ${name} uses normal sign-in before any board read`, async ({ page }) => {
+     const privateReads = [];
+@@ -123,7 +143,7 @@ for (const [name, path] of [
+       return json(route, {}, 401);
+     });
+     await page.goto(path);
+-    await expect(page).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('next') === publicBoard);
++    await expect(page).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('next') === (name === 'History bookmark' ? publicBoard + '?presentation=old#saved' : publicBoard));
+     await expect(tabs(page)).toHaveCount(0);
+     expect(privateReads).toEqual([]);
+   });
+diff --git a/frontend_web/src/main.tsx b/frontend_web/src/main.tsx
+index cea7f61f30dde1f7fde9bf957131e8022386b013..eb3f6738b2d6d13bccb945790022ada7003d1c9c 100644
+--- a/frontend_web/src/main.tsx
++++ b/frontend_web/src/main.tsx
+@@ -6,7 +6,7 @@ import '@fontsource/inter/500.css';
+ import '@fontsource/inter/600.css';
+ import '@fontsource/outfit/500.css';
+ import '@fontsource/outfit/600.css';
+-import { Outlet, Navigate, useLocation } from 'react-router-dom';
++import { Outlet, Navigate } from 'react-router-dom';
+ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
+ import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
+ import { WorkspaceProvider } from './contexts/WorkspaceContext'; // Add this import
+@@ -36,9 +36,14 @@ function bookingReminderLinkLoader({ request }: { request: Request }) {
+ // paths before the dashboard shell can apply a pharmacy workspace to the URL.
+ const explorerPublicBoardLoader = () => replace('/dashboard/explorer/shifts/public');
+ 
+-function ExplorerShiftBoardRedirect() {
+-  const { search, hash } = useLocation();
+-  return <Navigate to={`/dashboard/explorer/shifts/public${search}${hash}`} replace />;
++let readPendingRouteLocation: () => Pick<Location, 'pathname' | 'search' | 'hash'> | undefined = () => undefined;
++function explorerHistoryLoader({ request }: { request: Request }) {
++  const url = new URL(request.url);
++  // Router loader requests omit fragments. Match the pending navigation first,
++  // then the address bar for cold bookmarks, without borrowing a different URL's hash.
++  const hash = [readPendingRouteLocation(), window.location]
++    .find(location => location?.pathname === url.pathname && location.search === url.search)?.hash ?? '';
++  return replace(`/dashboard/explorer/shifts/public${url.search}${hash}`);
+ }
+ import { shiftCenterIndexLoader } from './pages/dashboard/shiftCenter/ShiftCenterNavigation';
+ import RouteLoadingState from './components/ui/RouteLoadingState';
+@@ -661,7 +666,7 @@ const router = createBrowserRouter([
+               { path: 'public', lazy: loadWorkerPublicShifts },
+               { path: 'community', loader: explorerPublicBoardLoader },
+               { path: 'confirmed', loader: explorerPublicBoardLoader },
+-              { path: 'history', element: <ExplorerShiftBoardRedirect /> },
++              { path: 'history', loader: explorerHistoryLoader },
+               { path: ':id', element: <WorkerShiftDetailPage /> },
+             ],
+           },
+@@ -677,6 +682,8 @@ const router = createBrowserRouter([
+   },
+ ]);
+ 
++readPendingRouteLocation = () => router.state.navigation.location;
++
+ ReactDOM.createRoot(document.getElementById('root')!).render(
+   <React.StrictMode>
+     {/* AuthProvider must wrap RouterProvider */}
+diff --git a/frontend_web/src/pages/dashboard/shiftCenter/m4Explorer.test.mjs b/frontend_web/src/pages/dashboard/shiftCenter/m4Explorer.test.mjs
+index 7b5cdeda00da11652550abf13912a856c1978e5d..d2416c07af339c759ce3073170bb6e955714f88c 100644
+--- a/frontend_web/src/pages/dashboard/shiftCenter/m4Explorer.test.mjs
++++ b/frontend_web/src/pages/dashboard/shiftCenter/m4Explorer.test.mjs
+@@ -180,11 +180,12 @@ test('R: Vite direct Explorer Community/Confirmed/History routes redirect to Pub
+   let registered;
+   const react = { lazy: () => 'LazyPage', Suspense: 'Suspense', StrictMode: 'StrictMode' };
+   react.default = react;
+-  const location = { search: '?ref=notice', hash: '' };
++  const location = { pathname: '/dashboard/explorer/shifts/history', search: '?ref=notice', hash: '#reviewed' };
++  const navigation = { location: undefined };
+   const router = {
+     Outlet: 'Outlet', Navigate: 'Navigate', RouterProvider: 'RouterProvider',
+-    useLocation: () => location,
+-    createBrowserRouter: routes => { registered = routes; return { routes }; },
++    replace: target => ({ target, replace: true }),
++    createBrowserRouter: routes => { registered = routes; return { routes, state: { navigation } }; },
+   };
+   // Only known application imports and stylesheet imports are stubbed.
+   // Unrecognized external dependencies fail module loading.
+@@ -215,7 +216,7 @@ test('R: Vite direct Explorer Community/Confirmed/History routes redirect to Pub
+       throw new Error('Unexpected main.tsx import: ' + fileName);
+     }
+   }
+-  execute('../../../main.tsx', core);
++  execute('../../../main.tsx', core, { window: { location } });
+   assert.ok(registered, 'the real createBrowserRouter must be called');
+   const root = registered.find(node => node.children?.some(child => child.path === 'dashboard/explorer'));
+   assert.ok(root, 'dashboard routes must remain inside the application root');
+@@ -227,20 +228,20 @@ test('R: Vite direct Explorer Community/Confirmed/History routes redirect to Pub
+   for (const section of ['community', 'confirmed', 'history']) {
+     const target = shifts.children.find(node => node.path === section);
+     assert.ok(target, 'direct URL retains explicit safe route for ' + section);
+-    const redirected = typeof target.element.type === 'function'
+-      ? target.element.type(target.element.props) : target.element;
+-    assert.equal(redirected.type, 'Navigate', 'must redirect before personal component mounts');
+-    assert.equal(redirected.props.replace, true, 'avoid forbidden back-loop');
+-    assert.equal(redirected.props.to, '/dashboard/explorer/shifts/public?ref=notice');
++    assert.equal(typeof target.loader, 'function', 'redirect before the workspace shell can mount');
++    assert.equal(target.element, undefined, 'do not render a navigating component inside the shell');
++    const request = { url: 'https://fixture.invalid/dashboard/explorer/shifts/' + section + '?ref=notice' };
++    const redirected = target.loader({ request });
++    assert.equal(redirected.replace, true, 'avoid forbidden back-loop');
++    assert.equal(redirected.target, '/dashboard/explorer/shifts/public' +
++      (section === 'history' ? '?ref=notice#reviewed' : ''));
+   }
+-  for (const section of ['public', 'community']) {
+-    assert.ok(shifts.children.find(node => node.path === section));
+-  }
+-  location.hash = '#reviewed';
++  navigation.location = { pathname: location.pathname, search: '?ref=next', hash: '#in-app' };
+   const retained = shifts.children.find(node => node.path === 'history');
+-  const withHash = retained.element.type(retained.element.props);
+-  assert.equal(withHash.props.to, '/dashboard/explorer/shifts/public?ref=notice#reviewed',
+-    'R: direct-route redirect preserves the original fragment');
++  assert.equal(retained.loader({ request: { url: 'https://fixture.invalid/dashboard/explorer/shifts/history?ref=next' } }).target,
++    '/dashboard/explorer/shifts/public?ref=next#in-app', 'the matching in-app fragment survives');
++  assert.equal(retained.loader({ request: { url: 'https://fixture.invalid/dashboard/explorer/shifts/history?ref=another' } }).target,
++    '/dashboard/explorer/shifts/public?ref=another', 'never borrow a fragment from another location');
+ });
+ 
+ test('R: real Next public entry -> Explorer overview -> real opportunity action -> allowed Vite board without personal calls', async () => {
