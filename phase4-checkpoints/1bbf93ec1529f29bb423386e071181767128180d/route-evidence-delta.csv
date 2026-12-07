@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/shifts/public-board,Synthetic verified pharmacist and unrelated verified observer,"One real scoped 201 submission persists after reload, the separate observer cannot see the receipt, and the organisation and private identity boundary stay intact.","Production standalone Next and local Django SQLite, Chromium, disposable synthetic data",no
+next,/login,Synthetic returning applicant,"Actual local sign-in returns to the same organisation-scoped Board, then the verified pharmacist completes a real application.","Production standalone Next and local Django SQLite, Chromium, disposable synthetic data",no

@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**204 of 546 routes have scoped checks.** Expo prevents duplicate application taps. Web roster managers and Kiosk operators have deeper verified recovery evidence.
+**204 of 546 routes have scoped checks.** The Public Board now has real seeded evidence from sign-in through one saved application and private readback.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -127,3 +127,4 @@ Recovery and evidence, in replay order:
 108. [Prevent competing Public sign-in redirects](phase4-checkpoints/6e054683940cc423e3705ea2025b91dacd698ebc/README.md) and [route evidence](phase4-checkpoints/6e054683940cc423e3705ea2025b91dacd698ebc/route-evidence-delta.csv): 0 new scoped keys.
 109. [Carry forward the deterministic overnight roster verification](phase4-checkpoints/bba9d9ba41574dd126d7a3166bb1c2cd7fffdbfd/README.md) and [route evidence](phase4-checkpoints/bba9d9ba41574dd126d7a3166bb1c2cd7fffdbfd/route-evidence-delta.csv): 0 new scoped keys.
 110. [Verify shift applications and attendance recovery across Phase 4](phase4-checkpoints/974bcada4cfc8da4b8cfc4da2c411b28f18c2502/README.md) and [route evidence](phase4-checkpoints/974bcada4cfc8da4b8cfc4da2c411b28f18c2502/route-evidence-delta.csv): 2 new scoped keys.
+111. [Verify Public Board submission and align test fixtures with API audits](phase4-checkpoints/1bbf93ec1529f29bb423386e071181767128180d/README.md) and [route evidence](phase4-checkpoints/1bbf93ec1529f29bb423386e071181767128180d/route-evidence-delta.csv): 0 new scoped keys.

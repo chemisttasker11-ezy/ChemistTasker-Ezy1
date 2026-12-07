@@ -1,0 +1,488 @@
+diff --git a/backend/testing/seed_e2e_acceptance.py b/backend/testing/seed_e2e_acceptance.py
+index 5e35f27ca83f660ac312448bae40a97eb1e1115f..7b017ea577c71d1b1875b32aa27fab5d48e02097 100644
+--- a/backend/testing/seed_e2e_acceptance.py
++++ b/backend/testing/seed_e2e_acceptance.py
+@@ -1,5 +1,7 @@
+ """Seed only the fresh database created by the authenticated browser runner."""
+ import os
++from datetime import time, timedelta
++
+ import django
+ 
+ if os.environ.get("DJANGO_SETTINGS_MODULE") != "core.e2e_acceptance_settings":
+@@ -7,8 +9,9 @@ if os.environ.get("DJANGO_SETTINGS_MODULE") != "core.e2e_acceptance_settings":
+ django.setup()
+ 
+ from django.contrib.auth import get_user_model
++from django.utils import timezone
+ from onboarding.models import OwnerOnboarding, PharmacistOnboarding
+-from organizations.models import Pharmacy, PharmacyAdmin
++from organizations.models import Organization, Pharmacy, PharmacyAdmin
+ from memberships.models import Membership
+ 
+ User = get_user_model()
+@@ -33,9 +36,43 @@ membership = Membership.objects.create(user=worker, pharmacy=p1, role="PHARMACIS
+ PharmacyAdmin.objects.create(user=worker, pharmacy=p1, membership=membership, admin_level="MANAGER", staff_role="PHARMACIST", created_by=owner)
+ from testing.invoice_acceptance_fixture import seed_invoice_work
+ seed_invoice_work(worker, p1)
++def seed_public_board_application():
++    """Two public organizations and two unrelated verified synthetic workers."""
++    from organizations.proprietor_test_support import verified_publication_proprietor
++    from shifts.models import Shift, ShiftSlot
++
++    publisher = create_user("boardpublisher", "OWNER")
++    publisher_profile = OwnerOnboarding.objects.create(
++        user=publisher, phone_number="0400000000", role="MANAGER", verified=True,
++        gov_id_verified=True,
++    )
++    for name in ("boardapplicant", "boardobserver"):
++        PharmacistOnboarding.objects.create(
++            user=create_user(name, "PHARMACIST"), verified=True, gov_id_verified=True,
++            ahpra_verified=True, suburb="Bendigo", state="VIC", postcode="3550",
++        )
++    for key, branch in ((93001, "Acceptance Public Board Pharmacy"), (93002, "Acceptance Other Organization Pharmacy")):
++        organization = Organization.objects.create(pk=key, name=branch + " Group")
++        pharmacy = Pharmacy.objects.create(
++            organization=organization, name=branch, abn="51824753556",
++            owner=publisher_profile, suburb="Bendigo", state="VIC", postcode="3550",
++        )
++        verified_publication_proprietor(pharmacy, publisher)
++        shift = Shift.objects.create(
++            pharmacy=pharmacy, created_by=publisher, role_needed="PHARMACIST",
++            visibility="PLATFORM", employment_type="LOCUM", single_user_only=True,
++            rate_type="FIXED", fixed_rate="75.00",
++        )
++        ShiftSlot.objects.create(
++            shift=shift, date=timezone.localdate() + timedelta(days=28),
++            start_time=time(9), end_time=time(17), rate="75.00",
++        )
++
++
+ if os.environ.get('E2E_SEEDED_CANDIDATES') == '1':
+     from testing.candidate_acceptance_fixture import seed_candidate_work
+     seed_candidate_work(owner, p1)
++    seed_public_board_application()
+ if os.environ.get('E2E_SEEDED_MARKETPLACE') == '1':
+     from testing.marketplace_acceptance_fixture import seed_marketplace_work
+     seed_marketplace_work(os.environ['E2E_TEST_PASSWORD'])
+diff --git a/docs/handover/architecture-remediation-2026-10-20/CLIENT_BOUNDARY_MANIFEST.json b/docs/handover/architecture-remediation-2026-10-20/CLIENT_BOUNDARY_MANIFEST.json
+index 07dba20c30e586b6c1e6eef2ae39b58c01981e82..ea7809d327ffb5e69a7b71055330e46928858690 100644
+--- a/docs/handover/architecture-remediation-2026-10-20/CLIENT_BOUNDARY_MANIFEST.json
++++ b/docs/handover/architecture-remediation-2026-10-20/CLIENT_BOUNDARY_MANIFEST.json
+@@ -108,5 +108,75 @@
+     "classification": "approved-adapter",
+     "owner": "Next BFF browser auth compatibility",
+     "rationale": "Named browser mobile OTP transport wrapper delegates canonical API_ENDPOINTS.mobileVerifyOtp to its established app-specific Axios interceptor. This boundary preserves browser cookie/CSRF fallback, existing bearer refresh and session-clear behaviour, and returns identical .data DTO. UI is free of literal domain request URLs; platform-dependent HTTP auth is intentional and audited, not a business/policy bypass."
++  },
++  "frontend_mobile/scripts/fixtures/admin-more-route/check.mjs|unresolved-client-transport|fetch|http://127.0.0.1:${...}#1": {
++    "classification": "false-positive",
++    "owner": "Phase 4 Expo test fixtures",
++    "rationale": "Standalone Expo browser test probes its synthetic loopback fixture server for readiness. No product API or runtime client transport."
++  },
++  "frontend_mobile/scripts/fixtures/attendance-review-route/check.mjs|unresolved-client-transport|fetch|http://127.0.0.1:${...}#1": {
++    "classification": "false-positive",
++    "owner": "Phase 4 Expo test fixtures",
++    "rationale": "Standalone Expo browser test probes its synthetic loopback fixture server for readiness. No product API or runtime client transport."
++  },
++  "frontend_mobile/scripts/fixtures/availability-review-route/check.mjs|unresolved-client-transport|fetch|http://127.0.0.1:${...}#1": {
++    "classification": "false-positive",
++    "owner": "Phase 4 Expo test fixtures",
++    "rationale": "Standalone Expo browser test probes its synthetic loopback fixture server for readiness. No product API or runtime client transport."
++  },
++  "frontend_mobile/scripts/fixtures/explorer-basic-info-route/check.mjs|unresolved-client-transport|fetch|http://127.0.0.1:${...}#1": {
++    "classification": "false-positive",
++    "owner": "Phase 4 Expo test fixtures",
++    "rationale": "Standalone Expo browser test probes its synthetic loopback fixture server for readiness. No product API or runtime client transport."
++  },
++  "frontend_mobile/scripts/fixtures/feedback-route/check.mjs|unresolved-client-transport|fetch|http://127.0.0.1:${...}#1": {
++    "classification": "false-positive",
++    "owner": "Phase 4 Expo test fixtures",
++    "rationale": "Standalone Expo browser test probes its synthetic loopback fixture server for readiness. No product API or runtime client transport."
++  },
++  "frontend_mobile/scripts/fixtures/manager-roster-route/check.mjs|unresolved-client-transport|fetch|http://127.0.0.1:${...}#1": {
++    "classification": "false-positive",
++    "owner": "Phase 4 Expo test fixtures",
++    "rationale": "Standalone Expo browser test probes its synthetic loopback fixture server for readiness. No product API or runtime client transport."
++  },
++  "frontend_mobile/scripts/fixtures/marketplace-completion-route/check.mjs|unresolved-client-transport|fetch|http://127.0.0.1:${...}#1": {
++    "classification": "false-positive",
++    "owner": "Phase 4 Expo test fixtures",
++    "rationale": "Standalone Expo browser test probes its synthetic loopback fixture server for readiness. No product API or runtime client transport."
++  },
++  "frontend_mobile/scripts/fixtures/notification-receipt-route/check-pill-metric-reflow.mjs|unresolved-client-transport|fetch|http://127.0.0.1:${...}#1": {
++    "classification": "false-positive",
++    "owner": "Phase 4 Expo test fixtures",
++    "rationale": "Standalone Expo browser test probes its synthetic loopback fixture server for readiness. No product API or runtime client transport."
++  },
++  "frontend_mobile/scripts/fixtures/notification-receipt-route/check-pill-metric-reflow.mjs|unresolved-client-transport|fetch|#1": {
++    "classification": "false-positive",
++    "owner": "Phase 4 Expo test fixtures",
++    "rationale": "Standalone Expo browser test forwards fixture assets only after an exact origin check against its synthetic loopback server. No product API transport."
++  },
++  "frontend_mobile/scripts/fixtures/notification-receipt-route/check.mjs|unresolved-client-transport|fetch|http://127.0.0.1:${...}#1": {
++    "classification": "false-positive",
++    "owner": "Phase 4 Expo test fixtures",
++    "rationale": "Standalone Expo browser test probes its synthetic loopback fixture server for readiness. No product API or runtime client transport."
++  },
++  "frontend_mobile/scripts/fixtures/pharmacist-invoice-route/check.mjs|unresolved-client-transport|fetch|http://127.0.0.1:${...}#1": {
++    "classification": "false-positive",
++    "owner": "Phase 4 Expo test fixtures",
++    "rationale": "Standalone Expo browser test probes its synthetic loopback fixture server for readiness. No product API or runtime client transport."
++  },
++  "frontend_mobile/scripts/fixtures/post-shift-route/check.mjs|unresolved-client-transport|fetch|http://127.0.0.1:${...}#1": {
++    "classification": "false-positive",
++    "owner": "Phase 4 Expo test fixtures",
++    "rationale": "Standalone Expo browser test probes its synthetic loopback fixture server for readiness. No product API or runtime client transport."
++  },
++  "frontend_mobile/scripts/fixtures/public-article-route/check.mjs|unresolved-client-transport|fetch|http://127.0.0.1:${...}#1": {
++    "classification": "false-positive",
++    "owner": "Phase 4 Expo test fixtures",
++    "rationale": "Standalone Expo browser test probes its synthetic loopback fixture server for readiness. No product API or runtime client transport."
++  },
++  "frontend_mobile/scripts/fixtures/shift-signin-route/check.mjs|unresolved-client-transport|fetch|http://127.0.0.1:${...}#1": {
++    "classification": "false-positive",
++    "owner": "Phase 4 Expo test fixtures",
++    "rationale": "Standalone Expo browser test probes its synthetic loopback fixture server for readiness. No product API or runtime client transport."
+   }
+ }
+diff --git a/frontend_web/e2e/README.md b/frontend_web/e2e/README.md
+index 5fab70ad4411ece39ce700555b232cdfe3117637..e1676bf815161436e0cf4105024ff644914c9b31 100644
+--- a/frontend_web/e2e/README.md
++++ b/frontend_web/e2e/README.md
+@@ -86,24 +86,25 @@ npx playwright install --with-deps chromium
+ npm run test:e2e:seeded
+ ```
+ 
+-This selects exactly the two existing cases in `frontend-seeded-acceptance.spec.mjs`.
++This includes the cases in `frontend-seeded-acceptance.spec.mjs`.
+ The launcher supplies `CT_RUN_SEEDED_STACK=1`, random loopback ports, a fresh synthetic
+ owner password, and the Next/Vite origins. The same guarded authenticated-stack seed
+ adds two current pharmacy-student profiles, including a retained old pharmacist profile
+ to test current-role selection. One interest is already revealed; the counter-offer
+ remains private until the manager explicitly reveals it through the real API.
+ 
+-The first journey uses actual Django login, session cookies, interest serialization,
+-and candidate reveal. The second uses a live isolated Next app and the existing API
+-fixture to check that server ordering and organization/search/role/urgency filters are
+-preserved. Identity checks require the current accessible verified badge and the real
+-API's verified state. The role, privacy, session, and reveal checks remain in place.
++The candidate journey uses actual Django login, session cookies, interest serialization,
++and candidate reveal. The ordering case uses a live isolated Next app with an API
++fixture for organization, search, role, and urgency filters. The public application
++journey uses real synthetic Django data: a worker logs in from the scoped board,
++applies, and sees the same saved receipt after a fresh browser read. A second worker
++cannot see the first worker's application state.
+ Reports, traces, and screenshots
+ are written under `.e2e/seeded-report` and `.e2e/seeded-results`.
+ 
+ `E2E Runner Smoke` runs this after its authenticated acceptance step, on the exact
+ checked-out pull-request head. It reuses the Docker dependency image while creating a
+-separate database and mounting that checkout's backend source. It requires both cases
++separate database and mounting that checkout's backend source. It requires the seeded cases
+ to pass; the dedicated config refuses a launch that would leave their seeded gate off.
+ 
+ For local environments with the backend requirements already installed, an explicit
+diff --git a/frontend_web/e2e/frontend-next-shared-shift-recovery.spec.mjs b/frontend_web/e2e/frontend-next-shared-shift-recovery.spec.mjs
+index ea6b336a11f1ee9221811db7cde3f5e667aa2055..25c945d1d11a9dd3a92e32d38fcaa3ceea3e81ba 100644
+--- a/frontend_web/e2e/frontend-next-shared-shift-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-next-shared-shift-recovery.spec.mjs
+@@ -23,7 +23,7 @@ async function open(page, responses = [], url = shared) {
+   await page.route('**/*', route =>
+     new URL(route.request().url()).origin === new URL(origin).origin ? route.fallback() : route.abort());
+   await installApiFixture(page, null, async (route, { path, method, url }) => {
+-    if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/') || path === '/api/auth/session') {
++    if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/')) {
+       return json(route, { detail: 'No active account' }, 401);
+     }
+     if (method !== 'GET' && method !== 'HEAD') {
+diff --git a/frontend_web/e2e/frontend-public-auth-continuation.spec.mjs b/frontend_web/e2e/frontend-public-auth-continuation.spec.mjs
+index 3d9e62c1427e90ae4a8b33cf6ea03f06201693e7..0166d2304fd2d06481efe528f66a777639af3f08 100644
+--- a/frontend_web/e2e/frontend-public-auth-continuation.spec.mjs
++++ b/frontend_web/e2e/frontend-public-auth-continuation.spec.mjs
+@@ -20,7 +20,7 @@ async function setup(page, viewport, handlers = {}) {
+       if (writesAllowed.has(ep)) operations.push(ep);
+       return handlers[ep](route);
+     }
+-    if (path === '/api/auth/session' || ep.endsWith('/users/me/') || passiveWrites.includes(ep)) {
++    if (ep.endsWith('/users/me/') || passiveWrites.includes(ep)) {
+       return json(route, { detail: 'No active synthetic session' }, 401);
+     }
+     if (!['GET', 'HEAD'].includes(method)) {
+diff --git a/frontend_web/e2e/frontend-public-community-sign-in.spec.mjs b/frontend_web/e2e/frontend-public-community-sign-in.spec.mjs
+index 8c70a8a08473099190df083fd95693cf8a530401..0a0013b9bf832c70239fc35291a3d69265a8ced6 100644
+--- a/frontend_web/e2e/frontend-public-community-sign-in.spec.mjs
++++ b/frontend_web/e2e/frontend-public-community-sign-in.spec.mjs
+@@ -22,7 +22,7 @@ async function fixture(page, viewport, {initiallySignedIn = false, verified = tr
+   await installApiFixture(page, identity, async (route, { path, method }) => {
+     const ep = path.replace(/^\/api\/(?:v1|platform)/, '');
+     const noSession = () => json(route, { detail: 'No active synthetic session' }, 401);
+-    if (path === '/api/auth/session' || ep === '/users/me/') {
++    if (ep === '/users/me/') {
+       return signedIn ? json(route, identity) : noSession();
+     }
+     if (ep === '/users/token/refresh/') {
+diff --git a/frontend_web/e2e/frontend-public-content-invitation.spec.mjs b/frontend_web/e2e/frontend-public-content-invitation.spec.mjs
+index 1716cd28ce2e742196e35f14a34d3712404ad27e..fe0a4672a4a12128584b7f34004afde29fc2971c 100644
+--- a/frontend_web/e2e/frontend-public-content-invitation.spec.mjs
++++ b/frontend_web/e2e/frontend-public-content-invitation.spec.mjs
+@@ -21,7 +21,7 @@ async function setup(page, { width, height, zoom }, { signedIn = false, outcome
+   const writes = [];
+   await installApiFixture(page, user, (route, { path, method }) => {
+     const ep = path.replace(/^\/api\/(?:v1|platform)/, '');
+-    if (ep === '/users/me/' || path === '/api/auth/session') {
++    if (ep === '/users/me/') {
+       if (disconnected) return json(route, { detail: 'Synthetic session outage' }, 503);
+       return signedIn ? json(route, user) : json(route, { detail: 'No synthetic session' }, 401);
+     }
+diff --git a/frontend_web/e2e/frontend-public-email-verification.spec.mjs b/frontend_web/e2e/frontend-public-email-verification.spec.mjs
+index 91f79ca40dad78eb61332c227e76937d37ff14d1..3ea50d3af40e50793b0497831210b06e65f23484 100644
+--- a/frontend_web/e2e/frontend-public-email-verification.spec.mjs
++++ b/frontend_web/e2e/frontend-public-email-verification.spec.mjs
+@@ -21,7 +21,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 960
+         submitted.push(route.request().postDataJSON());
+         return json(route, { detail: 'Email verified.' });
+       }
+-      if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/') || path === '/api/auth/session') {
++      if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/')) {
+         return json(route, { detail: 'No active synthetic account' }, 401);
+       }
+       return undefined;
+diff --git a/frontend_web/e2e/frontend-public-hero.spec.mjs b/frontend_web/e2e/frontend-public-hero.spec.mjs
+index ec03ca545c8bec32d78bc616d9632cd983443e20..70ee299d50940b5fcc28468377ef4ded223f476b 100644
+--- a/frontend_web/e2e/frontend-public-hero.spec.mjs
++++ b/frontend_web/e2e/frontend-public-hero.spec.mjs
+@@ -7,7 +7,7 @@ async function openLanding(page) {
+   const origin = new URL(process.env.CT_PUBLIC_POLISH_ORIGIN || 'http://127.0.0.1:43979').origin;
+   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.fallback() : route.abort());
+   await installApiFixture(page, null, (route, { path }) => {
+-    if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/') || path === '/api/auth/session') {
++    if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/')) {
+       return json(route, { detail: 'No active account' }, 401);
+     }
+     return undefined;
+diff --git a/frontend_web/e2e/frontend-public-manager-invitation-handoff.spec.mjs b/frontend_web/e2e/frontend-public-manager-invitation-handoff.spec.mjs
+index 665e3cceda6bffc28c715ee8cb3a8903ac39bd4a..a5b6c620ca9d9ba7015fb3f6607de21e1156f5a1 100644
+--- a/frontend_web/e2e/frontend-public-manager-invitation-handoff.spec.mjs
++++ b/frontend_web/e2e/frontend-public-manager-invitation-handoff.spec.mjs
+@@ -21,7 +21,7 @@ async function fixture(page, { authenticated = false, pending = false, viewport
+   const inviteReads = [];
+   await installApiFixture(page, signedInUser, (route, { path, method }) => {
+     const ep = path.replace(/^\/api\/(?:v1|platform)/, '');
+-    if (ep === '/users/me/' || path === '/api/auth/session') {
++    if (ep === '/users/me/') {
+       return signedIn ? json(route, signedInUser) : json(route, { detail: 'No synthetic session' }, 401);
+     }
+     if (ep === '/users/token/refresh/') {
+diff --git a/frontend_web/e2e/frontend-public-marketplace-browse.spec.mjs b/frontend_web/e2e/frontend-public-marketplace-browse.spec.mjs
+index 7727571e46081fe96d1d03ebd0f66f64cf127cec..20e28df918611d29676e03ca6ac2a7daf9c01766 100644
+--- a/frontend_web/e2e/frontend-public-marketplace-browse.spec.mjs
++++ b/frontend_web/e2e/frontend-public-marketplace-browse.spec.mjs
+@@ -6,7 +6,7 @@ const screenshots = process.env.CT_MARKETPLACE_BROWSE_EVIDENCE;
+ const axeScript = process.env.CT_MARKETPLACE_BROWSE_AXE;
+ const pagePath = '/marketplace';
+ const id = 'aa8b8439-58d0-4a4f-8aed-76f041b8ea5e';
+-const photo = '/api/marketplace/images/298/';
++const photo = '/api/platform/marketplace/images/298/';
+ const listingsPath = '/api/platform/marketplace/listings/';
+ const listing = {
+   id, slug: 'riverside-display-cabinet', title: 'Riverside display cabinet',
+@@ -35,8 +35,7 @@ async function fixture(page, profile, width) {
+       return;
+     }
+     if (path.endsWith('/users/csrf/') && method === 'GET') return json(route, { csrfToken: 'local-fixture' });
+-    if (['/api/auth/session', '/api/auth/session/'].includes(path) && method === 'GET' ||
+-        path.endsWith('/users/token/refresh/') && method === 'POST' ||
++    if (path.endsWith('/users/token/refresh/') && method === 'POST' ||
+         path.endsWith('/users/me/') && method === 'GET') {
+       return json(route, { detail: 'No active account' }, 401);
+     }
+diff --git a/frontend_web/e2e/frontend-public-organisation-application-journey.spec.mjs b/frontend_web/e2e/frontend-public-organisation-application-journey.spec.mjs
+index 781ef909ebfc2e1cfe2a02a4a863bbf4edb64f53..745f26be8f8b2d1b633c3d0ab9eaac9109b724bf 100644
+--- a/frontend_web/e2e/frontend-public-organisation-application-journey.spec.mjs
++++ b/frontend_web/e2e/frontend-public-organisation-application-journey.spec.mjs
+@@ -50,7 +50,6 @@ for (const width of [320, 1440]) {
+       if (path.endsWith('/users/me/')) {
+         return authenticated ? json(route, user) : json(route, { detail: 'No active synthetic session' }, 401);
+       }
+-      if (path === '/api/auth/session') return json(route, { detail: 'No active synthetic session' }, 401);
+       if (method !== 'GET' && method !== 'HEAD') {
+         writes.push({ path, method });
+         return json(route, { detail: 'Fixture does not submit applications' }, 405);
+diff --git a/frontend_web/e2e/frontend-public-polish.spec.mjs b/frontend_web/e2e/frontend-public-polish.spec.mjs
+index 6de8a7540153d2c496262348cb9bfdc5c3609fc5..ef32b5a05147b2bba7726d9b99853e5bf9ef647e 100644
+--- a/frontend_web/e2e/frontend-public-polish.spec.mjs
++++ b/frontend_web/e2e/frontend-public-polish.spec.mjs
+@@ -9,7 +9,7 @@ async function anonymous(page, extra = () => undefined) {
+   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.fallback() : route.abort());
+   await installApiFixture(page, null, (route, request) => {
+     const { path, method } = request;
+-    if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/') || path === '/api/auth/session') {
++    if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/')) {
+       return json(route, { detail: 'No active account' }, 401);
+     }
+     if (method !== 'GET' && method !== 'HEAD') return json(route, {});
+diff --git a/frontend_web/e2e/frontend-public-shift-query-pagination.spec.mjs b/frontend_web/e2e/frontend-public-shift-query-pagination.spec.mjs
+index 1bdb8c124106d6e2b9e84e7dbbc7d5f5e1b808b5..72fc739fd25fa3e9147abfc81ccf769630375dc7 100644
+--- a/frontend_web/e2e/frontend-public-shift-query-pagination.spec.mjs
++++ b/frontend_web/e2e/frontend-public-shift-query-pagination.spec.mjs
+@@ -23,7 +23,7 @@ async function open(page,{holdPreviousPage}={}){
+  const reads=[],writes=[];
+  await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(origin).origin?route.fallback():route.abort());
+  await installApiFixture(page,null,async (route,{path,method,url})=>{
+-  if(path.endsWith('/users/me/')||path.endsWith('/users/token/refresh/')||path==='/api/auth/session'){
++  if(path.endsWith('/users/me/')||path.endsWith('/users/token/refresh/')){
+    return json(route,{detail:'No active account'},401);
+   }
+   if(method!=='GET'&&method!=='HEAD'){
+diff --git a/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs b/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs
+index 49bb2318ea4c762af6abb342f948eba3e8443c88..43c2ad21a1ff85eeeb4a4195acb8aa379c9f10a0 100644
+--- a/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-public-shift-recovery.spec.mjs
+@@ -25,7 +25,7 @@ async function openBoard(page, respond, location = board) {
+   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.fallback() : route.abort());
+   await installApiFixture(page, null, async (route, { path, method, url }) => {
+     // A signed-out browser only attempts its existing session bootstrap.
+-    if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/') || path === '/api/auth/session') {
++    if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/')) {
+       return json(route, { detail: 'No active account' }, 401);
+     }
+     if (method !== 'GET' && method !== 'HEAD') {
+diff --git a/frontend_web/e2e/frontend-seeded-acceptance.spec.mjs b/frontend_web/e2e/frontend-seeded-acceptance.spec.mjs
+index b549abc603f6a32ed2b7fd8af7702c1c7b2a63a6..0be579cea247c74a7df581fc245674ea8981ebeb 100644
+--- a/frontend_web/e2e/frontend-seeded-acceptance.spec.mjs
++++ b/frontend_web/e2e/frontend-seeded-acceptance.spec.mjs
+@@ -86,3 +86,121 @@ test('Next public board preserves server ranking and sends organisation, search,
+   await expect(pharmacist).toHaveAttribute('aria-pressed', 'true');
+   await expect.poll(() => calls.some(call => call.organization === '17' && call.search === 'Bendigo' && call.only_urgent === 'true' && call.roles === 'PHARMACIST')).toBe(true);
+ });
++
++test('seeded Public Shift Board saves one scoped application and keeps it private', async ({ page, browser }) => {
++  test.skip(process.env.CT_RUN_SEEDED_STACK !== '1', 'Requires the disposable seeded Django backend and live Next server.');
++  test.setTimeout(120_000);
++  const origin = new URL(process.env.CT_SEEDED_NEXT_ORIGIN).origin;
++  expect(new URL(origin).hostname).toBe('127.0.0.1');
++  const board = '/shifts/public-board?organization=93001';
++  const responseIs = (response, method, suffix) => {
++    const url = new URL(response.url());
++    return url.origin === origin && url.pathname.endsWith(suffix) && response.request().method() === method;
++  };
++  const readRows = payload => Array.isArray(payload) ? payload : payload.results;
++  const applied = tab => tab.getByRole('button', { name: 'Applied', exact: true });
++  const apply = tab => tab.getByRole('button', { name: 'Apply Now', exact: true });
++  const pharmacy = tab => tab.getByRole('heading', { name: 'Acceptance Public Board Pharmacy', exact: true });
++  const posts = [];
++  page.on('request', request => {
++    if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/express_interest/')) posts.push(request);
++  });
++
++  // Real same-origin requests are not replaced by any fixture. External
++  // widgets are blocked so provider traffic cannot be part of the run.
++  const allowLocalOnly = tab => tab.route('**/*', route =>
++    new URL(route.request().url()).origin === origin ? route.fallback() : route.abort());
++
++  async function logInAndRead(tab, email) {
++    await tab.getByLabel('Email', { exact: true }).fill(email);
++    await tab.getByLabel('Password', { exact: true }).fill(process.env.CT_SEEDED_PASSWORD);
++    const login = tab.waitForResponse(response => responseIs(response, 'POST', '/users/login/'));
++    const interestRead = tab.waitForResponse(response =>
++      responseIs(response, 'GET', '/shift-interests/') && new URL(response.url()).searchParams.has('user'));
++    await tab.getByRole('button', { name: 'Login', exact: true }).click();
++    expect((await login).status()).toBe(200);
++    await expect(tab).toHaveURL(origin + board);
++    const interests = await interestRead;
++    expect(interests.status()).toBe(200);
++    expect(readRows(await interests.json())).toEqual([]);
++    await expect(pharmacy(tab)).toBeVisible();
++    await expect(tab.getByText('Acceptance Other Organization Pharmacy', { exact: true })).toHaveCount(0);
++    await expect(apply(tab)).toBeEnabled();
++    return Number(new URL(interests.url()).searchParams.get('user'));
++  }
++
++  await page.setViewportSize({ width: 390, height: 844 });
++  // Start at the actual board deep link and use its visible login handoff.
++  await allowLocalOnly(page);
++  const listed = page.waitForResponse(response =>
++    responseIs(response, 'GET', '/public-job-board/') && new URL(response.url()).searchParams.get('organization') === '93001');
++  await page.goto(origin + board);
++  const listingResponse = await listed;
++  expect(listingResponse.status()).toBe(200);
++  const relevant = readRows(await listingResponse.json());
++  expect(relevant).toHaveLength(1);
++  const shift = relevant[0];
++  expect(shift.pharmacy_detail.name).toBe('Acceptance Public Board Pharmacy');
++  await expect(pharmacy(page)).toBeVisible();
++  await apply(page).click();
++  const loginLink = page.getByRole('dialog').getByRole('link', { name: 'Log in' });
++  const loginHref = '/login?next=' + encodeURIComponent(board);
++  await expect(loginLink).toHaveAttribute('href', loginHref);
++  await loginLink.click();
++  await expect(page).toHaveURL(origin + loginHref);
++  const worker = await logInAndRead(page, 'boardapplicant@browser-acceptance.example.test');
++  expect(worker).toBeGreaterThan(0);
++  expect(posts).toHaveLength(0);
++
++  const creation = page.waitForResponse(response => responseIs(response, 'POST', `/public-shifts/${shift.id}/express_interest/`));
++  await apply(page).click();
++  const saved = await creation;
++  expect(saved.status()).toBe(201);
++  expect(saved.request().postDataJSON()).toEqual({ slot_id: null });
++  const receipt = await saved.json();
++  expect(receipt).toMatchObject({
++    shift: shift.id, user_id: worker, slot: null, revealed: false,
++    user: 'Anonymous Interest User', user_detail: null, short_bio: null,
++  });
++  await expect(applied(page)).toBeDisabled();
++
++  // Only credit a GET issued by the new document, never the background refresh
++  // from the submission. Protect against optimistic labels or a stale response.
++  const newReadRequests = new WeakSet();
++  let committed = false;
++  const onNavigate = frame => { if (frame === page.mainFrame()) committed = true; };
++  const onRead = request => {
++    const url = new URL(request.url());
++    if (committed && url.origin === origin && url.pathname.endsWith('/shift-interests/')
++      && url.searchParams.get('user') === String(worker) && request.method() === 'GET'
++      && !request.serviceWorker() && request.frame() === page.mainFrame()) newReadRequests.add(request);
++  };
++  page.on('framenavigated', onNavigate);
++  page.on('request', onRead);
++  try {
++    const readPromise = page.waitForResponse(response => newReadRequests.has(response.request()));
++    await page.reload();
++    const read = await readPromise;
++    expect(read.status()).toBe(200);
++    expect(readRows(await read.json())).toEqual([receipt]);
++    await expect(page).toHaveURL(origin + board);
++    await expect(applied(page)).toBeDisabled();
++    expect(posts).toHaveLength(1);
++  } finally {
++    page.off('framenavigated', onNavigate);
++    page.off('request', onRead);
++  }
++
++  const observerContext = await browser.newContext({ serviceWorkers: 'block' });
++  try {
++    const observer = await observerContext.newPage();
++    await allowLocalOnly(observer);
++    await observer.goto(origin + loginHref);
++    const otherWorker = await logInAndRead(observer, 'boardobserver@browser-acceptance.example.test');
++    expect(otherWorker).not.toBe(worker);
++    expect(otherWorker).toBeGreaterThan(0);
++    await expect(applied(observer)).toHaveCount(0);
++  } finally {
++    await observerContext.close();
++  }
++});
+diff --git a/frontend_web/e2e/frontend-vite-shared-shift-recovery.spec.mjs b/frontend_web/e2e/frontend-vite-shared-shift-recovery.spec.mjs
+index 02f130c685e56e6b7bd682c262a4453e2b388025..16363f06726815e6a8b2eda36fb3f62b41d39a8b 100644
+--- a/frontend_web/e2e/frontend-vite-shared-shift-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-vite-shared-shift-recovery.spec.mjs
+@@ -22,7 +22,7 @@ async function open(page, responses = [], url = shared, user = null) {
+   await page.route('**/*', route =>
+     new URL(route.request().url()).origin === new URL(origin).origin ? route.fallback() : route.abort());
+   await installApiFixture(page, user, async (route, { path, method, url }) => {
+-    if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/') || path === '/api/auth/session') {
++    if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/')) {
+       return path.endsWith('/users/me/') && user
+         ? json(route, user)
+         : json(route, { detail: 'No active account' }, 401);

@@ -327,3 +327,6 @@ The exact accepted overnight attendance fixture is carried forward so result dep
 
 ## Connected application and attendance recovery
 Expo J04 gains two scoped role routes. Web and Kiosk J07 deepen existing coverage without adding route keys. Full journeys and installed acceptance are still open.
+
+## Connected Public application and architecture checks
+A signed-out visitor can sign in, apply once in the original organisation, and see the private saved application after reload in the real synthetic stack. Existing route keys gain deeper proof only.
