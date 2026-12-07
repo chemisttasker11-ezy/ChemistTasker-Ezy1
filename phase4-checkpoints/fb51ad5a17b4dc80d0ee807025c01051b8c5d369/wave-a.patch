@@ -1,0 +1,421 @@
+diff --git a/frontend_mobile/features/parity/roster.tsx b/frontend_mobile/features/parity/roster.tsx
+index 6a953f17c2f79573f799aa07e675bd927baf1de0..d235a148595d68b0b743db441cb3678f8b67cb00 100644
+--- a/frontend_mobile/features/parity/roster.tsx
++++ b/frontend_mobile/features/parity/roster.tsx
+@@ -13,7 +13,7 @@ import { RosterOutsideCover } from './RosterOutsideCover';
+ import { canPrepareOutsideCover } from './rosterOutsideCoverCommand';
+ import { ActionButtons, ChoiceChips, DataRow, EmptyState, Field, InfoNote, MetricGrid, ParityPage, PharmacyRequired, ScreenLink, Section, palette } from './ParityUI';
+ import { asArray, dateFromIso, dateLabel, errorMessage, isoDate, idempotencyKey, replaceUnderscore, startOfWeek, toNumber } from './utils';
+-import { BrandLoader } from '@/components/ui';
++import { BrandLoader, ContentState } from '@/components/ui';
+ import { getRoleHome } from '@/utils/mobilePersona';
+ import { RosterEntryRecovery, rosterReadFailure, type RosterReadFailure } from './rosterEntryRecovery';
+ import { TeamCover } from '@/features/workforce/TeamCover';
+@@ -90,14 +90,27 @@ function slotSummary(row: any) {
+ }
+ 
+ export function RosterParityScreen({ screen }: { screen: RosterScreen }) {
+-  const params = useLocalSearchParams<{ pharmacyId?: string }>();
++  const params = useLocalSearchParams<{ pharmacyId?: string; weekStart?: string }>();
++  const router = useRouter();
+   const workspace = useWorkspace();
+   const { user } = useAuth();
+   const config = getApiConfig();
+   const scopedPharmacyId = Number(params.pharmacyId || 0);
+   const pharmacyId = Number.isFinite(scopedPharmacyId) && scopedPharmacyId > 0 ? scopedPharmacyId : workspace.selectedPharmacyId;
+   const pharmacyName = pharmacyId === workspace.selectedPharmacyId ? workspace.selectedPharmacyName : null;
+-  const [weekStart, setWeekStart] = useState(startOfWeek());
++  const [selectedWeek, setWeekStart] = useState(startOfWeek());
++  const isPublicationEntry = screen === 'validate' || screen === 'publish';
++  const explicitWeek = typeof params.weekStart === 'string' ? dateFromIso(params.weekStart) : undefined;
++  const week = explicitWeek?.getDay() === 1 ? isoDate(explicitWeek) : null;
++  const weekStart = isPublicationEntry && week ? week : selectedWeek;
++  if (isPublicationEntry && params.weekStart != null && !week) {
++    return <ParityPage title={titles[screen]}>
++      <ContentState kind="error" title="Roster week unavailable"
++        description="Open this pharmacy’s roster and choose the week you want to review."
++        actionLabel="Open roster" onAction={() => router.replace(pharmacyId
++          ? { pathname: '/manager/roster', params: { pharmacyId: String(pharmacyId) } } : '/manager/roster')} />
++    </ParityPage>;
++  }
+   // A new selection owns new state and request lifetimes, including A -> B -> A.
+   return <RosterSelectionScreen
+     key={JSON.stringify([user?.id, user?.role, config.baseURL, config.getSessionGeneration?.(), pharmacyId, weekStart, screen])}
+@@ -119,6 +132,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+   setWeekStart: React.Dispatch<React.SetStateAction<string>>;
+ }) {
+   const router = useRouter();
++  const { width, fontScale } = useWindowDimensions();
+   const requestScope = useRef(createAsyncScope()).current;
+   const mounted = useRef(false);
+   const config = getApiConfig();
+@@ -146,6 +160,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+   const [error, setError] = useState('');
+   const [readFailure, setReadFailure] = useState<RosterReadFailure | null>(null);
+   const isInspection = screen === 'audit' || screen === 'acknowledgements';
++  const isPublicationEntry = screen === 'validate' || screen === 'publish';
+   const inspectionPending = useRef(false);
+   const [republishNotify, setRepublishNotify] = useState<RepublishNotify>('worker');
+   const [republishReview, setRepublishReview] = useState<{ slotId: number; warnings: RosterRepublishWarning[] } | null>(null);
+@@ -214,7 +229,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+       }
+       const p = await ticket.run(() => roster.getPeriod(pharmacyId, weekStart));
+       if (!authorityCurrent()) return;
+-      if (screen === 'acknowledgements' && (p?.pharmacy_id !== pharmacyId || p?.week_start !== weekStart
++      if ((screen === 'acknowledgements' || isPublicationEntry) && (p?.pharmacy_id !== pharmacyId || p?.week_start !== weekStart
+         || (p.status !== 'DRAFT' && p.status !== 'PUBLISHED' && p.status !== 'ARCHIVED')
+         || (p.period_id !== null && (!Number.isSafeInteger(p.period_id) || p.period_id <= 0))
+         || (p.period_id === null && p.status !== 'DRAFT'))) {
+@@ -251,14 +266,14 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+       }
+     } catch (e) {
+       if (ticket.isCurrent() && authorityCurrent()) {
+-        if (screen === 'workspace' || screen === 'approvals' || isInspection) setReadFailure(rosterReadFailure(e));
++        if (screen === 'workspace' || screen === 'approvals' || isInspection || isPublicationEntry) setReadFailure(rosterReadFailure(e));
+         else setError(errorMessage(e, 'Unable to load roster data.'));
+       }
+     } finally {
+       if (isInspection) inspectionPending.current = false;
+       if (ticket.isCurrent() && authorityCurrent()) { setLoading(false); setRefreshing(false); }
+     }
+-  }, [requestScope, pharmacyId, screen, weekStart, authorityCurrent, isInspection]);
++  }, [requestScope, pharmacyId, screen, weekStart, authorityCurrent, isInspection, isPublicationEntry]);
+ 
+   useEffect(() => { void load(); }, [load]);
+ 
+@@ -272,6 +287,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+       retryDescription={screen === 'audit' ? 'We couldn’t load this pharmacy’s roster history. Try again to see recent actions.'
+         : screen === 'acknowledgements' ? 'We couldn’t check which workers have seen this roster. Try again to see the latest responses.'
+         : screen === 'approvals' ? 'We couldn’t check this pharmacy’s cover requests. Try again before reviewing or acting on them.'
++        : isPublicationEntry ? 'We couldn’t check this pharmacy’s selected roster week. Try again before reviewing any changes.'
+         : undefined} />;
+   }
+ 
+@@ -586,7 +602,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+     const warnings = asArray<any>(validation?.warnings);
+     return (
+       <ParityPage title={titles[screen]} subtitle="Pre-publish safety and coverage validation." loading={loading} error={error} onRetry={load}>
+-        <InfoNote title="Revision">{`${pharmacyName || 'Pharmacy'} · week of ${weekStart} · ${period?.status || 'DRAFT'}`}</InfoNote>
++        <InfoNote title="Revision">{`${pharmacyName || period?.pharmacy_name || 'Pharmacy'} · week of ${weekStart} · ${period?.status || 'DRAFT'}`}</InfoNote>
+         <Button mode="contained" loading={busy} disabled={busy || loading || period?.status === 'ARCHIVED'} onPress={() => void runValidation()}>Run validation</Button>
+         {validation ? <>
+           <MetricGrid items={[{label:'Errors',value:errors.length,tone:errors.length?'danger':'success'},{label:'Warnings',value:warnings.length,tone:warnings.length?'warning':'success'}]} />
+@@ -633,9 +649,10 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+     };
+     const ready = reviewIsCurrent && validation && !validation.errors.length &&
+       validation.warnings.every((warning) => warningAcknowledgements.includes(warning.warning_key));
++    const reflowMetrics = width < 360 || fontScale >= 1.3;
+     return (
+       <ParityPage title={titles[screen]} subtitle="Publish exactly the roster revision you reviewed." loading={loading} error={error} onRetry={load}>
+-        <MetricGrid items={[{label:'Status',value:period?.status || 'DRAFT'},{label:'Assignments',value:period?.total_assignments ?? assignments.length},{label:'Vacancies',value:vacant.length,tone:vacant.length?'warning':'success'}]} />
++        <MetricGrid reflowText={reflowMetrics} minItemWidth={reflowMetrics ? 134 : undefined} items={[{label:'Status',value:period?.status || 'DRAFT'},{label:'Assignments',value:period?.total_assignments ?? assignments.length},{label:'Vacancies',value:vacant.length,tone:vacant.length?'warning':'success'}]} />
+         <InfoNote title="Reviewed publication">Review this revision first. A changed roster or warning requires a new review; a lost-response retry reuses the same operation ID.</InfoNote>
+         <InfoNote title="Whole-week publication">Unpublishing the week hides every shift for editing. Publishing the draft week restores all its shifts, including individually unpublished shifts. To change only one worker's shift, use that shift's unpublish action while the week stays published.</InfoNote>
+         <ActionButtons>
+@@ -699,8 +716,8 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+         <ScreenLink title="Calendar" subtitle="Week-by-week schedule." onPress={() => router.push('/manager/roster/calendar' as any)} />
+         <ScreenLink title="By staff" subtitle="Review allocations by worker." onPress={() => router.push('/manager/roster/staff' as any)} />
+         <ScreenLink title="Coverage requirements" subtitle="Minimum role coverage by weekday." onPress={() => router.push('/manager/roster/coverage' as any)} />
+-        <ScreenLink title="Validate revision" subtitle="Check blockers before publish." onPress={() => router.push('/manager/roster/validate' as any)} />
+-        <ScreenLink title="Publish revision" subtitle="Atomic server-side publish." onPress={() => router.push('/manager/roster/publish' as any)} />
++        <ScreenLink title="Validate revision" subtitle="Check blockers before publish." onPress={() => router.push({ pathname: '/manager/roster/validate', params: { pharmacyId: String(pharmacyId), weekStart } })} />
++        <ScreenLink title="Publish revision" subtitle="Atomic server-side publish." onPress={() => router.push({ pathname: '/manager/roster/publish', params: { pharmacyId: String(pharmacyId), weekStart } })} />
+         <ScreenLink title="Acknowledgements" subtitle="Track worker acknowledgement." onPress={() => router.push('/manager/roster/acknowledgements' as any)} />
+         <ScreenLink title="Copy week" subtitle="Copy shifts and assignments safely." onPress={() => router.push('/manager/roster/copy-week' as any)} />
+         <ScreenLink title="Templates" subtitle="Save and apply reusable rosters." onPress={() => router.push('/manager/roster/templates' as any)} />
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/README.md b/frontend_mobile/scripts/fixtures/manager-roster-route/README.md
+index 1f6e7baa48bf85acc279010a0bffbdcc5142e0d4..6fa0fcac2a78b29f0bfa0b65d9120509265c02ed 100644
+--- a/frontend_mobile/scripts/fixtures/manager-roster-route/README.md
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/README.md
+@@ -18,3 +18,7 @@ Run `node frontend_mobile/scripts/fixtures/manager-roster-route/check-inspection
+ ## Connected J06 cover reads
+ 
+ Build Shared Core from the checkout, then run `node frontend_mobile/scripts/fixtures/manager-roster-route/check-cover.mjs` with the same browser settings. This mounts the actual manager planner → Swap & cover approvals and worker Team cover screens. The worker entry exercises the real workforce notification route adapter with a synthetic invitation (not the whole inbox), then reads the matching request's own terms. Both roles use the same synthetic pharmacy and occurrence. The tests distinguish confirmed empty, 503, malformed and denied responses; require safe keyboard recovery and exact same-pharmacy reads; and forbid mutations and external requests. The manager's denied-dashboard route is verified as a destination only; the worker's fallback mounts the real My Roster screen. No native acceptance or live authorization is implied.
++
++## Validate and Publish entry preflight
++
++Build Shared Core from the checkout, then run `node frontend_mobile/scripts/fixtures/manager-roster-route/check-preflight.mjs` with the same browser settings. The actual planner opens Validate and Publish for the same explicitly viewed pharmacy and selected Monday, even when the normal workspace is a different pharmacy. The date picker seam supplies one fixed local Monday. The actual screens distinguish a confirmed draft or uninitialised period from an unavailable, wrong-week or denied response, and expose only the right retry or contextual exit. All transport is authenticated synthetic GET. The test does not activate Validate/Review, Publish or Unpublish, check real credentials, or establish installed-device acceptance. Reselecting the week after fixture back does not represent the behaviour of the native navigation stack.
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/check-preflight.mjs b/frontend_mobile/scripts/fixtures/manager-roster-route/check-preflight.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c02d64af0bb04a3e359091205c7931344383827b
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/check-preflight.mjs
+@@ -0,0 +1,168 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { mkdir } from 'node:fs/promises';
++import { get } from 'node:http';
++import { resolve } from 'node:path';
++import { setTimeout as delay } from 'node:timers/promises';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const origin = 'http://127.0.0.1:' + (process.env.CT_MANAGER_ROSTER_FIXTURE_PORT ?? '4466');
++const evidence = process.env.CT_MANAGER_ROSTER_EVIDENCE;
++const selected = process.env.CT_MANAGER_ROSTER_PREFLIGHT_CASE;
++const week = '2031-02-03';
++const period = '/api/v1/attendance/roster/period/';
++const planner = '/manager/roster';
++const scope = '?pharmacyId=11&weekStart=' + week;
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], {
++  env:{ ...process.env, CT_MANAGER_ROSTER_EXACT_CORE:'1' }, stdio:['ignore','pipe','pipe'],
++});
++let logs = '';
++for (const stream of [server.stdout,server.stderr]) stream.on('data', chunk => { logs = (logs + chunk).slice(-10000); });
++const ready = () => new Promise(resolve => {
++  const request = get(origin, {timeout:500}, response => {
++    response.on('error', () => resolve(false));
++    response.on('end', () => resolve(response.statusCode === 200));
++    response.resume();
++  });
++  request.on('error', () => resolve(false));
++  request.on('timeout', () => request.destroy());
++});
++
++try {
++  if (evidence) await mkdir(evidence, {recursive:true});
++  for (let attempt = 0; !await ready(); attempt++) {
++    assert.equal(server.exitCode, null, logs);
++    if (attempt === 120) throw Error(logs);
++    await delay(100);
++  }
++  for (const [name,width,scale] of [['linked',320,1.4],['denied',390,1],['invalid',390,1],['empty',390,1]]
++    .filter(([name]) => !selected || selected === name)) {
++    const browser = await chromium.launch({ executablePath:process.env.CT_CHROMIUM_PATH, args:[
++      '--no-sandbox','--disable-dev-shm-usage','--renderer-process-limit=1','--disable-gpu',
++    ] });
++    const page = await browser.newPage({viewport:{width,height:860},reducedMotion:'reduce',serviceWorkers:'block'});
++    page.setDefaultTimeout(25000);
++    const remote = [], errors = [];
++    page.on('pageerror', error => errors.push(error.message));
++    await page.route('**/*', route => new URL(route.request().url()).origin === origin
++      ? route.continue() : (remote.push(route.request().url()), route.abort()));
++    const goto = url => page.goto(url, { waitUntil:'domcontentloaded' });
++    const button = name => page.getByRole('button',{name,exact:typeof name === 'string'});
++    const label = text => page.getByText(text,{exact:typeof text === 'string'}).first();
++    const activate = async locator => { await locator.focus(); await page.keyboard.press('Enter'); };
++    const receipt = () => page.evaluate(() => ({calls:window.calls,unexpected:window.unexpected,nav:window.fixtureRoutes}));
++    const capture = async phase => {
++      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
++      if (evidence) {
++        await page.evaluate(() => document.fonts.ready);
++        await page.screenshot({path:resolve(evidence,name + '-' + phase + '.png'),animations:'disabled'});
++      }
++    };
++    const noCommands = async () => {
++      for (const name of ['Run validation','Review current revision','Publish reviewed revision','Unpublish whole week']) {
++        assert.equal(await button(name).count(),0,name + ' is hidden until the roster read is confirmed');
++      }
++      assert.equal(await label('DRAFT').count(),0);
++      assert.equal(await label('Synthetic private roster diagnostic').count(),0);
++    };
++    const query = 'scenario=preflight-' + name + '&scale=' + scale;
++    const entry = route => planner + '/' + route + scope;
++    const assertExactReads = async (before,count) => {
++      const actual = (await receipt()).calls.slice(before);
++      assert.deepEqual(actual,Array.from({length:count},() => ({
++        method:'GET',path:period,query:{pharmacy_id:'11',week_start:week},
++      })));
++    };
++    try {
++      if (name === 'linked') {
++        await goto(origin + planner + '?pharmacyId=11&' + query);
++        const selectWeek = async () => {
++          await activate(button('Choose fixture week'));
++          await page.waitForFunction(week => window.calls.at(-1)?.query.week_start === week, week);
++        };
++        await selectWeek();
++        let before=(await receipt()).calls.length;
++        await activate(button(/^Validate revision/));
++        await page.waitForURL(origin + entry('validate'));
++        await label('Roster not confirmed').waitFor();
++        await noCommands();
++        await capture('validate-recovery');
++        await activate(button('Retry roster'));
++        await page.waitForFunction(() => typeof window.finishPreflightRead === 'function');
++        await noCommands();
++        await page.evaluate(() => window.finishPreflightRead());
++        await label('Harbour Fixture Pharmacy · week of ' + week + ' · DRAFT').waitFor();
++        await button('Run validation').waitFor();
++        await assertExactReads(before,2);
++        await capture('validate-ready');
++        await activate(button('Go back'));
++        await page.waitForURL(url => url.pathname === planner);
++        // The fixture mounts each actual route separately; select the same week
++        // on return rather than claiming preservation of the native stack.
++        await selectWeek();
++        before=(await receipt()).calls.length;
++        await activate(button(/^Publish revision/));
++        await page.waitForURL(origin + entry('publish'));
++        await label('Roster not confirmed').waitFor();
++        await noCommands();
++        await assertExactReads(before,1);
++        await capture('publish-recovery');
++        await activate(button('Retry roster'));
++        await label('DRAFT').waitFor();
++        await button('Review current revision').waitFor();
++        for (const text of ['Status','DRAFT','Assignments','Vacancies']) {
++          assert.equal(await label(text).evaluate(element => {
++            const range = document.createRange();
++            range.selectNodeContents(element);
++            const bounds = element.getBoundingClientRect();
++            const lines = [...range.getClientRects()];
++            return lines.length === 1 && lines[0].right <= Math.min(bounds.right,innerWidth) + 1;
++          }), true, text + ' fits as one readable label');
++        }
++        assert.equal(await button('Publish reviewed revision').isEnabled(),false);
++        assert.equal(await button('Unpublish whole week').count(),0);
++        await assertExactReads(before,2);
++        await capture('publish-ready');
++      } else if (name === 'denied') {
++        await goto(origin + entry('publish') + '&' + query);
++        await label('Roster access unavailable').waitFor();
++        await noCommands();
++        await assertExactReads(0,1);
++        await activate(button('Open your dashboard'));
++        await page.waitForURL(origin + '/admin-invitations');
++      } else if (name === 'invalid') {
++        await goto(origin + planner + '/validate?pharmacyId=11&weekStart=2031-02-05&' + query);
++        await label('Roster week unavailable').waitFor();
++        await noCommands();
++        await assertExactReads(0,0);
++        await activate(button('Open roster'));
++        await page.waitForURL(origin + planner + '?pharmacyId=11');
++        await label('Roster workspace').waitFor();
++      } else {
++        await goto(origin + entry('publish') + '&' + query);
++        await label('DRAFT').waitFor();
++        await button('Review current revision').waitFor();
++        assert.equal(await button('Publish reviewed revision').isEnabled(),false);
++        assert.equal(await button('Unpublish whole week').count(),0);
++        await assertExactReads(0,1);
++        await capture('confirmed-no-period');
++      }
++      const final = await receipt();
++      assert.deepEqual({remote,errors,unexpected:final.unexpected},{remote:[],errors:[],unexpected:[]});
++      assert.ok(final.calls.every(call => call.method === 'GET' && call.path === period && call.query.pharmacy_id === '11'));
++      console.log('PASS Publication preflight',name,width,scale,JSON.stringify(final));
++    } catch (error) {
++      console.error(await page.evaluate(() => ({text:document.body.innerText,calls:window.calls,unexpected:window.unexpected}))
++        .catch(() => 'Browser snapshot unavailable'),{errors,remote});
++      throw error;
++    } finally {
++      await browser.close();
++    }
++  }
++} catch (error) {
++  console.error(logs);
++  throw error;
++} finally {
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/date-seam.jsx b/frontend_mobile/scripts/fixtures/manager-roster-route/date-seam.jsx
+index db355b78b2f148f667cb35ef3b3b8b9b7f62bca0..20bd69bdb70bb6d60970cfce1cb6977af65e1cd0 100644
+--- a/frontend_mobile/scripts/fixtures/manager-roster-route/date-seam.jsx
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/date-seam.jsx
+@@ -1,8 +1,13 @@
+-import { Modal, Text } from 'react-native';
++import { Modal, Pressable, Text, View } from 'react-native';
+ export const GuardedDatePickerModal = () => null;
+ // Only the native date widget is seamed. The actual page owns the value and query.
+-export const GuardedDatePickerInput = ({ label, value }) => (
+-  <Text accessibilityLabel={label}>{label} · {value?.toLocaleDateString('en-AU')}</Text>
+-);
++const preflight = new URLSearchParams(location.search).get('scenario')?.startsWith('preflight-');
++export const GuardedDatePickerInput = ({ label, value, onChange }) => preflight ? (
++  <View>
++    <Text accessibilityLabel={label}>{label} · {value?.toLocaleDateString('en-AU')}</Text>
++    <Pressable accessibilityRole="button" accessibilityLabel="Choose fixture week"
++      onPress={() => onChange(new Date(2031, 1, 3))}><Text>Choose fixture week</Text></Pressable>
++  </View>
++) : <Text accessibilityLabel={label}>{label} · {value?.toLocaleDateString('en-AU')}</Text>;
+ export const GuardedModal = Modal;
+ export const GuardedTimePickerModal = () => null;
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/mount.jsx b/frontend_mobile/scripts/fixtures/manager-roster-route/mount.jsx
+index 8d0d94e8eaf6c409d5b3015ad3a458c2456c22ef..2d26ff4cb2d739b6c542f8447d93d0c8fd7cc5af 100644
+--- a/frontend_mobile/scripts/fixtures/manager-roster-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/mount.jsx
+@@ -9,6 +9,8 @@ import Operations from '../../../app/manager/roster/operations';
+ import Audit from '../../../app/manager/roster/audit';
+ import Acknowledgements from '../../../app/manager/roster/acknowledgements';
+ import './session';
++const Validate = lazy(() => import('../../../app/manager/roster/validate'));
++const Publish = lazy(() => import('../../../app/manager/roster/publish'));
+ const Approvals = lazy(() => import('../../../app/manager/roster/approvals'));
+ const TeamCover = lazy(() => import('../../../app/team-cover'));
+ const MyRoster = lazy(() => import('../../../app/my-roster'));
+@@ -29,6 +31,7 @@ style.textContent = brandFonts.map(([file, url]) => {
+ }).join('');
+ document.head.append(style);
+ const routes = { '/manager/roster': Roster, '/manager/roster/operations': Operations, '/manager/roster/audit': Audit, '/manager/roster/acknowledgements': Acknowledgements, '/manager/roster/approvals': Approvals,
++    '/manager/roster/validate': Validate, '/manager/roster/publish': Publish,
+     '/team-cover': TeamCover, '/my-roster': MyRoster, '/fixture/cover-notification': CoverNotification };
+ function FixtureRoute() {
+     const pathname = usePathname();
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs b/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs
+index 35195a8943f3d454b042dfc29fa97c8579d0d733..2d7d7f76ae75d288a8d27da4ce8ec28689b0cd66 100644
+--- a/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs
+@@ -2,6 +2,8 @@ import { useSyncExternalStore } from 'react';
+ import { configureApi } from '@chemisttasker/shared-core';
+ const fixture = window;
+ const scenario = new URLSearchParams(location.search).get('scenario');
++const preflight = scenario?.startsWith('preflight-');
++const preflightReads = {};
+ const cover = scenario?.startsWith('cover-');
+ const coverWorker = scenario?.startsWith('cover-worker-');
+ const publication = scenario?.startsWith('publication-');
+@@ -20,9 +22,9 @@ const exactPharmacyTimeField = pharmacy => scenario?.endsWith('-absent') ? {} :
+ const inspectionInstant = instant => scenario?.endsWith('-wall') ? instant.slice(0,-1) : instant;
+ const site = 11;
+ const user = { id: coverWorker ? 78 : 77, role: coverWorker ? 'PHARMACIST' : 'PHARMACY_MANAGER', is_mobile_verified: true };
+-const auth = { user, hasCapability: (permission, pharmacyId) => !coverWorker && permission === 'MANAGE_ROSTER' && (pharmacyId === site || cover && pharmacyId === 12) };
+-let workspace = { workspace: 'internal', selectedPharmacyId: scenario === 'no-site' ? null : (cover && !coverWorker || scenario?.endsWith('-brisbane') && inspectionClock) ? 12 : site,
+-  selectedPharmacyName: (cover && !coverWorker || scenario?.endsWith('-brisbane') && inspectionClock) ? 'Synthetic Brisbane Pharmacy' : 'Synthetic Sydney Pharmacy', isLoading: false };
++const auth = { user, hasCapability: (permission, pharmacyId) => !coverWorker && permission === 'MANAGE_ROSTER' && (pharmacyId === site || (cover || preflight) && pharmacyId === 12) };
++let workspace = { workspace: 'internal', selectedPharmacyId: scenario === 'no-site' ? null : ((cover || preflight) && !coverWorker || scenario?.endsWith('-brisbane') && inspectionClock) ? 12 : site,
++  selectedPharmacyName: ((cover || preflight) && !coverWorker || scenario?.endsWith('-brisbane') && inspectionClock) ? 'Synthetic Brisbane Pharmacy' : 'Synthetic Sydney Pharmacy', isLoading: false };
+ export const useAuth = () => auth;
+ const workspaceListeners = new Set();
+ const subscribeWorkspace = fn => { workspaceListeners.add(fn); return () => workspaceListeners.delete(fn); };
+@@ -51,6 +53,40 @@ const transport = async (input, options = {}) => {
+   const query = Object.fromEntries(url.searchParams);
+   const key = url.pathname;
+   fixture.calls.push({ method, path:key, query });
++  if (preflight) {
++    const route = location.pathname;
++    if (url.origin === 'https://fixture.invalid' && method === 'GET'
++      && new Headers(options.headers).get('Authorization') === 'Bearer synthetic-only'
++      && key === '/api/v1/attendance/roster/period/' && query.pharmacy_id === '11') {
++      const attempts = preflightReads[route] = (preflightReads[route] ?? 0) + 1;
++      const entry = route === '/manager/roster/validate' || route === '/manager/roster/publish';
++      if (entry && query.week_start !== '2031-02-03') {
++        fixture.unexpected.push(fixture.calls.at(-1));
++        return response(500, {detail:'Unexpected preflight week'});
++      }
++      if (entry && scenario === 'preflight-denied') return response(403, {detail:'Synthetic private roster diagnostic'});
++      if (entry && scenario === 'preflight-linked' && attempts === 1 && route.endsWith('/validate')) {
++        return response(503, {detail:'Synthetic private roster diagnostic'});
++      }
++      if (entry && scenario === 'preflight-linked' && attempts === 2 && route.endsWith('/validate')) {
++        await new Promise(resolve => { fixture.finishPreflightRead = resolve; });
++      }
++      const wrongWeek = entry && scenario === 'preflight-linked' && attempts === 1 && route.endsWith('/publish');
++      const periodMissing = entry && scenario === 'preflight-empty';
++      const candidate = query.week_start === '2031-02-03';
++      return response(200, {
++        period_id:periodMissing ? null : candidate ? 221 : 101, pharmacy_id:11,
++        pharmacy_name:'Harbour Fixture Pharmacy',
++        week_start:wrongWeek ? '2031-02-10' : query.week_start,
++        status:periodMissing || candidate && !wrongWeek ? 'DRAFT' : 'PUBLISHED',
++        draft_revision:3,
++        total_assignments:periodMissing ? 0 : candidate ? 2 : 1,
++        assignments:periodMissing ? [] : [assignment], vacant_slots:[],
++      });
++    }
++    fixture.unexpected.push(fixture.calls.at(-1));
++    return response(500, { detail:'Unexpected publication entry fixture request' });
++  }
+   if (cover) {
+     const authorised = url.origin === 'https://fixture.invalid' && method === 'GET'
+       && new Headers(options.headers).get('Authorization') === 'Bearer synthetic-only';

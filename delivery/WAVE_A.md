@@ -432,3 +432,6 @@ Three newly scoped keys, two connected read-only operational families. Linked ro
 
 ## J07 Offline Changes entry and recovery status
 One additional exact route. Existing related route keys are not counted again.
+
+## J06 manager publication preflight
+Two additional exact Expo route keys. Roster planner is an existing control and no actual validation, initialization or publishing operation was fired.
