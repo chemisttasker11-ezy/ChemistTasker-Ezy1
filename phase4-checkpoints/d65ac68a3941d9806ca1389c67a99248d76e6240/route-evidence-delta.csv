@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/contact,Synthetic guest and fixture account switch,"Five formerly unlabeled inputs have accessible names; at 320px/140% the topic is keyboard usable, public return intent is retained, access-request prefill is scoped, and at 390px changing fixture accounts clears draft fields. No API read, submission or native handoff performed.",Mounted Expo React Native Web Chromium,yes
+vite,/account-deletion,"Synthetic signed-out visitor, informational page only","At 320px, tab focus reaches the policy help email without opening it; document navigation uses one title and four ordered sections. Axe heading-order violation fixed, no horizontal overflow, no account actions performed.",Production Vite Chromium on loopback,yes

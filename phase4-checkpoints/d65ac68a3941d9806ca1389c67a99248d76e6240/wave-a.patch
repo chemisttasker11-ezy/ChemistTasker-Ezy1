@@ -1,0 +1,422 @@
+diff --git a/frontend_mobile/app/contact.tsx b/frontend_mobile/app/contact.tsx
+index 569255bff5816e85bba0c9988e2e40b3ebf97814..0292e792003b9f6aed1c9a64285a42654fb1ea6a 100644
+--- a/frontend_mobile/app/contact.tsx
++++ b/frontend_mobile/app/contact.tsx
+@@ -124,18 +124,18 @@ function ContactForm({ user, accessRequest }: { user: ReturnType<typeof useAuth>
+           <View style={styles.topics}>
+             {topics.map(topic => <Chip key={topic} compact selected={form.subject === topic} onPress={() => updateField('subject')(topic)} disabled={submitting}>{topic}</Chip>)}
+           </View>
+-          <TextInput mode="outlined" label="Subject" value={form.subject} onChangeText={updateField('subject')} maxLength={200} error={!!errors.subject} disabled={submitting} />
++          <TextInput mode="outlined" label="Subject" accessibilityLabel="Subject" value={form.subject} onChangeText={updateField('subject')} maxLength={200} error={!!errors.subject} disabled={submitting} />
+           {errors.subject ? <HelperText type="error">{errors.subject}</HelperText> : null}
+-          <TextInput mode="outlined" label="Your message" value={form.message} onChangeText={updateField('message')} multiline numberOfLines={6} maxLength={5000} style={styles.message} error={!!errors.message} disabled={submitting} />
++          <TextInput mode="outlined" label="Your message" accessibilityLabel="Your message" value={form.message} onChangeText={updateField('message')} multiline numberOfLines={6} maxLength={5000} style={styles.message} error={!!errors.message} disabled={submitting} />
+           {errors.message ? <HelperText type="error">{errors.message}</HelperText> : null}
+         </Card.Content></Card>
+         <Card mode="outlined" style={styles.card}><Card.Content style={styles.form}>
+           <Text variant="titleMedium" style={styles.sectionTitle}>Your contact details</Text>
+-          <TextInput mode="outlined" label="Full name" value={form.name} onChangeText={updateField('name')} error={!!errors.name} disabled={submitting} autoComplete="name" />
++          <TextInput mode="outlined" label="Full name" accessibilityLabel="Full name" value={form.name} onChangeText={updateField('name')} error={!!errors.name} disabled={submitting} autoComplete="name" />
+           {errors.name ? <HelperText type="error">{errors.name}</HelperText> : null}
+-          <TextInput mode="outlined" label="Email address" value={form.email} onChangeText={updateField('email')} autoCapitalize="none" keyboardType="email-address" autoComplete="email" error={!!errors.email} disabled={submitting} />
++          <TextInput mode="outlined" label="Email address" accessibilityLabel="Email address" value={form.email} onChangeText={updateField('email')} autoCapitalize="none" keyboardType="email-address" autoComplete="email" error={!!errors.email} disabled={submitting} />
+           {errors.email ? <HelperText type="error">{errors.email}</HelperText> : null}
+-          <TextInput mode="outlined" label="Phone (optional)" value={form.phone} onChangeText={updateField('phone')} keyboardType="phone-pad" disabled={submitting} />
++          <TextInput mode="outlined" label="Phone (optional)" accessibilityLabel="Phone (optional)" value={form.phone} onChangeText={updateField('phone')} keyboardType="phone-pad" disabled={submitting} />
+         </Card.Content></Card>
+         {feedback ? <Text accessibilityRole="alert" style={feedback.type === 'success' ? styles.success : styles.error}>{feedback.text}</Text> : null}
+         <Button mode="contained" onPress={() => void handleSubmit()} loading={submitting} disabled={submitting} contentStyle={styles.action}>{accessRequest ? 'Submit access request' : 'Send message'}</Button>
+diff --git a/frontend_mobile/scripts/fixtures/contact-route/README.md b/frontend_mobile/scripts/fixtures/contact-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..14e40d1430459ee22661e7212b82bc1f820e15a6
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/contact-route/README.md
+@@ -0,0 +1,19 @@
++# Expo Contact route: no-submit fixture
++
++Run `node frontend_mobile/scripts/fixtures/contact-route/check.mjs` after the usual
++frontend dependencies and Shared Core build. Its actual file route mounts with
++React Native Web and the existing Paper/theme/font styling. The native navigator
++header, account source, and unsaved-navigation guard have local seams. The
++header assertion records its requested destination; it does not render Welcome.
++
++Profiles cover five named form controls, keyboard topic choice and cold return
++at 320px/140%, sanitized access-request prefill, and clearing old-account draft
++text on account change. All browser traffic is loopback GET only; the synthetic
++transport refuses every request. Do not press either submission button.
++
++Set `CT_CHROMIUM_PATH` if Playwright needs a compatible Chromium binary.
++Optional `CT_CONTACT_EVIDENCE` saves screenshots, `CT_AXE_SCRIPT` checks the
++selected accessible-name rules, and `CT_CONTACT_FIXTURE_PORT` changes the
++loopback port. Shared-module worktrees use `CT_CONTACT_FIXTURE_WORKSPACE`.
++`--profile=guest|access|account-switch` selects a profile. `--baseline` checks
++the original route's unnamed controls, using the new fixture with old source.
+diff --git a/frontend_mobile/scripts/fixtures/contact-route/check.mjs b/frontend_mobile/scripts/fixtures/contact-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..664172c98c929b15f125ed20762438a1b42b4f66
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/contact-route/check.mjs
+@@ -0,0 +1,130 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { setTimeout as delay } from 'node:timers/promises';
++import { get } from 'node:http';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const port = process.env.CT_CONTACT_FIXTURE_PORT ?? '4688';
++const origin = `http://127.0.0.1:${port}`;
++const evidence = process.env.CT_CONTACT_EVIDENCE;
++const baseline = process.argv.includes('--baseline');
++const profile = process.argv.find(arg => arg.startsWith('--profile='))?.split('=')[1];
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore','pipe','pipe'] });
++let logs = '';
++for (const stream of [server.stdout, server.stderr]) stream.on('data', data => { logs = (logs + data).slice(-18000); });
++const serverReady = () => new Promise(resolve => {
++  const request = get(origin, response => {
++    response.resume();
++    resolve(response.statusCode === 200);
++  });
++  request.on('error', () => resolve(false));
++});
++let browser;
++try {
++  for (let i = 0; ; i++) {
++    assert.equal(server.exitCode, null, logs);
++    if (await serverReady()) break;
++    assert.ok(i < 100, logs);
++    await delay(100);
++  }
++  if (evidence) await mkdir(evidence, { recursive: true });
++  browser = await chromium.launch({
++    executablePath: process.env.CT_CHROMIUM_PATH || undefined,
++    args: ['--proxy-server=http://127.0.0.1:1','--proxy-bypass-list=127.0.0.1'],
++  });
++  async function check(name, width, scale, params, test) {
++    if (profile && profile !== name) return;
++    const context = await browser.newContext({ viewport: { width, height: 900 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
++    const page = await context.newPage();
++    const unexpected = [], errors = [];
++    page.on('pageerror', error => { errors.push(error.message); console.error(error.stack); });
++    await page.route('**/*', route => {
++      const request = route.request();
++      if (new URL(request.url()).origin === origin && request.method() === 'GET') return route.continue();
++      unexpected.push([request.method(), request.url()]);
++      return route.abort('blockedbyclient');
++    });
++    await page.routeWebSocket('**/*', socket => socket.close());
++    await page.goto(origin + '/contact?' + new URLSearchParams({ scale: String(scale), ...params }), { waitUntil: 'domcontentloaded' });
++    page.setDefaultTimeout(10000);
++    const label = text => page.getByRole('textbox', { name: text, exact: true });
++    const button = text => page.getByRole('button', { name: text, exact: true });
++    const capture = async () => {
++      await page.evaluate(() => document.fonts.ready);
++      if (evidence) await page.screenshot({ path: resolve(evidence, `contact-${name}.png`), animations: 'disabled' });
++    };
++    await test({ page, label, button, capture });
++    assert.deepEqual(await page.evaluate(() => window.contactRequests), [], 'No form transport');
++    assert.deepEqual(unexpected, []);
++    assert.deepEqual(errors, []);
++    await context.close();
++    console.log(`PASS ${baseline ? 'baseline' : 'candidate'} ${name} /contact ${width} ${scale}`);
++  }
++  await check('guest', 320, 1.4, {}, async ({ page, label, button, capture }) => {
++    await page.getByText('What can we help with?', { exact: true }).waitFor();
++    const send = button('Send message');
++    await send.waitFor();
++    await capture();
++    const fields = ['Subject', 'Your message', 'Full name', 'Email address', 'Phone (optional)'];
++    if (baseline) {
++      for (const field of fields) assert.equal(await label(field).count(), 0);
++      assert.equal(await page.getByRole('textbox').count(), fields.length);
++      return;
++    }
++    for (const field of fields) await label(field).waitFor();
++    assert.equal(await page.locator('body').evaluate(body => body.scrollWidth), 320);
++    assert.ok((await send.boundingBox()).height >= 44);
++    const back = button('Go back');
++    await back.focus();
++    await back.press('Enter');
++    assert.deepEqual(await page.evaluate(() => window.contactNavigation), ['/welcome']);
++    const topic = button('Messages or notifications');
++    await topic.focus();
++    await topic.press('Enter');
++    assert.equal(await label('Subject').inputValue(), 'Messages or notifications');
++    await label('Your message').fill('Synthetic draft, never sent.');
++    assert.equal(await label('Your message').inputValue(), 'Synthetic draft, never sent.');
++    if (process.env.CT_AXE_SCRIPT) {
++      await page.addScriptTag({ path: process.env.CT_AXE_SCRIPT });
++      const violations = await page.evaluate(async () => (await window.axe.run('#root', { runOnly: ['label','button-name','nested-interactive'] })).violations.map(v => v.id));
++      assert.deepEqual(violations, []);
++    }
++  });
++  if (!baseline) {
++    await check('access', 320, 1.4, { request:'access',path:'/workforce/leave-requests?ticket=fixture-secret#details' },
++      async ({ page, label, button, capture }) => {
++        await page.getByText('Request access',{ exact:true }).waitFor();
++        assert.equal(await label('Subject').inputValue(), 'Access request');
++        const message = await label('Your message').inputValue();
++        assert.match(message, /workforce\/leave-requests/);
++        assert.doesNotMatch(message, /ticket|fixture-secret|#details/);
++        await button('Submit access request').waitFor();
++        await capture();
++      });
++    await check('account-switch', 390, 1, { persona:'1' }, async ({ label, button, page, capture }) => {
++      await button('Invoice').waitFor();
++      assert.equal(await label('Email address').inputValue(), 'worker@fixture.invalid');
++      await capture();
++      await label('Your message').fill('Private synthetic draft');
++      await button('Invoice').press('Enter');
++      await page.evaluate(() => window.switchContactFixtureAccount(2));
++      await button('Staff and roster').waitFor();
++      assert.equal(await label('Email address').inputValue(), 'owner@fixture.invalid');
++      assert.equal(await label('Your message').inputValue(), '');
++      assert.equal(await label('Subject').inputValue(), '');
++      await page.evaluate(() => window.switchContactFixtureAccount(0));
++      await button('Technical issue').waitFor();
++      assert.equal(await label('Email address').inputValue(), '');
++      assert.equal(await button('Staff and roster').count(), 0);
++    });
++  }
++} catch (error) {
++  console.error(logs);
++  throw error;
++} finally {
++  await browser?.close();
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/contact-route/guard.jsx b/frontend_mobile/scripts/fixtures/contact-route/guard.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..6d9f839fdbaab0adcd88c3509c13cf4109a3b0e7
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/contact-route/guard.jsx
+@@ -0,0 +1 @@
++export const useGuardedNavigation = () => run => run();
+diff --git a/frontend_mobile/scripts/fixtures/contact-route/index.html b/frontend_mobile/scripts/fixtures/contact-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..62b5cbb40607a8547dfd1039f0fdb7c553955566
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/contact-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Contact route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/contact-route/mount.jsx b/frontend_mobile/scripts/fixtures/contact-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..ca4479caf4f376ca49e2bec94c125014f2c6618f
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/contact-route/mount.jsx
+@@ -0,0 +1,14 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { theme } from "../../../constants/theme";
++import Contact from '../../../app/contact';
++import './session';
++const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = brandFonts.map(([file, url]) => {
++    const family = file.split('/').at(-1)?.replace('.ttf', '');
++    return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
++}).join('');
++document.head.append(style);
++if (location.pathname !== '/contact') throw Error('Unknown Contact fixture route');
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Contact /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/contact-route/navigation.jsx b/frontend_mobile/scripts/fixtures/contact-route/navigation.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..d956692c942a5c1c8ae93717f238044559e388a3
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/contact-route/navigation.jsx
+@@ -0,0 +1,9 @@
++export { useFocusEffect } from '../post-shift-route/platform';
++const params = Object.fromEntries(new URLSearchParams(location.search));
++window.contactNavigation = [];
++const router = { canGoBack: () => false, replace: path => window.contactNavigation.push(path) };
++export const useLocalSearchParams = () => params;
++export const useRouter = () => router;
++// Render the actually configured header affordance. Record its route rather
++// than pretending this fixture also mounts the Welcome destination.
++export const Stack = { Screen: ({ options }) => <header>{options.headerLeft()}</header> };
+diff --git a/frontend_mobile/scripts/fixtures/contact-route/server.mjs b/frontend_mobile/scripts/fixtures/contact-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e8afd209b08cdf2c50ca68448a9442861e9701b1
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/contact-route/server.mjs
+@@ -0,0 +1,42 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const stub=(name)=>resolve(here,name+'.jsx');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const session=stub('session');
++const seams=resolve(here,'../explorer-basic-info-route/seams.jsx');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:/^.*context\/AuthContext$/,replacement:session},
++      {find:'@/utils/authSession',replacement:session},
++      {find:/.*useUnsavedChangesGuard$/,replacement:platform},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:'@/roles/shared/forms/UnsavedChangesRegistryProvider',replacement:stub('guard')},
++      {find:'expo-router',replacement:stub('navigation')},
++      {find:'expo-constants',replacement:seams},
++      {find:'react-native-svg',replacement:resolve(here,'../admin-more-route/svg.jsx')},
++      {find:'expo-haptics',replacement:platform},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:process.env.CT_CONTACT_CACHE ?? resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_CONTACT_FIXTURE_PORT??4688),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_CONTACT_FIXTURE_WORKSPACE?[process.env.CT_CONTACT_FIXTURE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/contact-route/session.jsx b/frontend_mobile/scripts/fixtures/contact-route/session.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..b63ee3aec6e1e030a157aa648baade88c879738f
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/contact-route/session.jsx
+@@ -0,0 +1,32 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++const accounts = [
++  null,
++  { id: 1, username: 'Fixture pharmacist', email: 'worker@fixture.invalid', role: 'PHARMACIST' },
++  { id: 2, username: 'Fixture owner', email: 'owner@fixture.invalid', role: 'OWNER' },
++];
++let account = Number(new URLSearchParams(location.search).get('persona') || 0);
++let generation = 1;
++const listeners = new Set();
++const subscribe = listener => {
++  listeners.add(listener);
++  return () => listeners.delete(listener);
++};
++window.switchContactFixtureAccount = index => {
++  account = index;
++  generation++;
++  listeners.forEach(listener => listener());
++};
++export const useAuth = () => ({ user: useSyncExternalStore(subscribe, () => accounts[account]) });
++export const getSessionGeneration = () => generation;
++export const watchSessionGeneration = subscribe;
++window.contactRequests = [];
++configureApi({
++  baseURL: 'https://fixture.invalid/api/v1',
++  getToken: async () => null,
++  getSessionGeneration,
++  fetchImpl: async (input, options = {}) => {
++    window.contactRequests.push({ method: options.method ?? 'GET', path: new URL(input).pathname });
++    throw Error('This no-submit fixture never permits a transport call.');
++  },
++});
+diff --git a/frontend_web/e2e/frontend-account-deletion-information.spec.mjs b/frontend_web/e2e/frontend-account-deletion-information.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..fd96ac59fe223b293a9d460e07718971b3d90829
+--- /dev/null
++++ b/frontend_web/e2e/frontend-account-deletion-information.spec.mjs
+@@ -0,0 +1,49 @@
++import { expect, test } from '@playwright/test';
++import { json } from './support/apiFixture.mjs';
++
++const baseline = process.env.CT_ACCOUNT_INFO_BASELINE === '1';
++
++test.use({ viewport: { width: 320, height: 900 }, reducedMotion: 'reduce' });
++
++test('signed-out account deletion information is accessible without making an account request', async ({ page, baseURL }, info) => {
++  const origin = new URL(baseURL);
++  if (origin.hostname !== '127.0.0.1' || origin.protocol !== 'http:') throw new Error('This information-only fixture requires loopback.');
++  const unexpected = [];
++  await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', request => new URL(request.request().url()).origin === origin.origin
++    ? request.fallback() : request.abort('blockedbyclient'));
++  await page.route('**/api/**', request => {
++    const { pathname } = new URL(request.request().url());
++    if (!/\/users\/(?:me|csrf|token\/refresh)\/$/.test(pathname)) unexpected.push([request.request().method(), pathname]);
++    return json(request, {}, 401);
++  });
++
++  await page.goto('/account-deletion');
++  const heading = page.getByRole('heading', { name: 'Pause or delete your account', exact: true, level: 1 });
++  await expect(heading).toBeVisible();
++  const information = heading.locator('..');
++  const level = baseline ? 5 : 2;
++  await expect(information.getByRole('heading', { name: 'Pause first, or request deletion', exact: true, level })).toBeVisible();
++  await expect(information.getByRole('heading', { name: 'The 30-day waiting period', exact: true, level })).toBeVisible();
++  await expect(information.getByRole('heading', { name: 'Records that remain', exact: true, level })).toBeVisible();
++  await expect(information.getByRole('heading', { name: 'If you cannot access your account', exact: true, level })).toBeVisible();
++  if (process.env.CT_ACCOUNT_INFO_CAPTURE === '1') {
++    await page.evaluate(() => document.fonts.ready);
++    await page.screenshot({ path: info.outputPath('account-information.png'), fullPage: true, animations: 'disabled' });
++  }
++  const support = information.getByRole('link', { name: 'info@chemisttasker.com', exact: true });
++  await expect(support).toHaveAttribute('href', 'mailto:info@chemisttasker.com?subject=Account%20Deletion');
++  await support.focus();
++  await expect(support).toBeFocused();
++  await expect(information.getByRole('button')).toHaveCount(0);
++  await expect(information.getByText('Your deletion request is saved.', { exact: false })).toHaveCount(0);
++  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
++  if (process.env.CT_AXE_PATH) {
++    await page.addScriptTag({ path: process.env.CT_AXE_PATH });
++    const violations = await information.evaluate(node => window.axe.run(node)
++      .then(result => result.violations.map(issue => issue.id)));
++    expect(violations).toEqual(baseline ? ['heading-order'] : []);
++  }
++  expect(unexpected).toEqual([]);
++});
+diff --git a/frontend_web/landing_next/migrated/components/LegalDocumentShell.tsx b/frontend_web/landing_next/migrated/components/LegalDocumentShell.tsx
+index 7f3f98172f62b2fb67f7e27ff355bfa8112d0f52..e04686e4e061dd5811f08a98bd1e3506b68bb510 100644
+--- a/frontend_web/landing_next/migrated/components/LegalDocumentShell.tsx
++++ b/frontend_web/landing_next/migrated/components/LegalDocumentShell.tsx
+@@ -98,7 +98,7 @@ export default function LegalDocumentShell({
+             borderRadius: 4,
+             boxShadow: '0 18px 48px rgba(6,18,58,.055)',
+             '& p,& li': { fontSize: { xs: 14.5, md: 15.5 }, lineHeight: 1.8, color: 'text.secondary' },
+-            '& h5': { mt: 4.25, mb: 1.3, fontSize: { xs: 20, md: 23 } },
++            '& h5, & h2.MuiTypography-h5': { mt: 4.25, mb: 1.3, fontSize: { xs: 20, md: 23 } },
+             '& a': { color: 'primary.main', textDecoration: 'underline', textUnderlineOffset: '3px' },
+           }}
+         >
+diff --git a/frontend_web/shared/AccountDeletionInformation.tsx b/frontend_web/shared/AccountDeletionInformation.tsx
+index d802ec193ba365507eb4d4b4937e5763b5202215..c4e7e8cd635f926c70a85f785596972020807530 100644
+--- a/frontend_web/shared/AccountDeletionInformation.tsx
++++ b/frontend_web/shared/AccountDeletionInformation.tsx
+@@ -11,21 +11,21 @@ export default function AccountDeletionInformation({ accountState, deletionDueAt
+     {accountState === 'DELETION_PENDING' && cleanupPending && <Alert severity="warning" sx={{ mt: 2 }}>Closing interests and offers is still pending. Sign in to your profile to retry; the saved deletion date will stay the same.</Alert>}
+     {accountState && <Button href="/login" variant="contained" sx={{ mt: 2 }}>Sign in to review my account</Button>}
+     <Box sx={{ mt: 3 }}>
+-      <Typography variant="h5">Pause first, or request deletion</Typography>
++      <Typography component="h2" variant="h5">Pause first, or request deletion</Typography>
+       <Typography paragraph>Open your profile in the web dashboard or phone app and choose “Pause or delete your account”. A pause keeps your profile and history and stops new work and connections. You can sign in normally and choose to resume.</Typography>
+       <Typography paragraph>If you prefer deletion, give a reason and confirm your request. Resolve confirmed bookings through the normal cancellation workflow first, including any applicable fees. Ordinary internal roster assignments remain in your employment history; tell your pharmacy about changes to your availability.</Typography>
+     </Box>
+     <Box sx={{ mt: 3 }}>
+-      <Typography variant="h5">The 30-day waiting period</Typography>
++      <Typography component="h2" variant="h5">The 30-day waiting period</Typography>
+       <Typography paragraph>Your interests and offers close when the request is accepted. Previous sessions and personal-calendar permissions are revoked. New work and connections remain paused. You can sign in with your usual security checks to review the request or cancel it before personal data is erased.</Typography>
+       <Typography paragraph>After 30 days, your account is closed and editable personal details are deleted or anonymized. Contact details, CVs and profile photos are removed. Government identity documents are deleted after their verification result; they are excluded from the seven-year retention of other required records.</Typography>
+     </Box>
+     <Box sx={{ mt: 3 }}>
+-      <Typography variant="h5">Records that remain</Typography>
++      <Typography component="h2" variant="h5">Records that remain</Typography>
+       <Typography paragraph>Required invoices, financial records and verification proof are retained for seven years. Booking and employment history remain where needed to preserve those records. We retain the information required for the record and remove unnecessary personal details. Minimal administration action history is kept permanently.</Typography>
+     </Box>
+     <Box sx={{ mt: 3 }}>
+-      <Typography variant="h5">If you cannot access your account</Typography>
++      <Typography component="h2" variant="h5">If you cannot access your account</Typography>
+       <Typography paragraph>Email <a href="mailto:info@chemisttasker.com?subject=Account%20Deletion">info@chemisttasker.com</a> with the subject “Account Deletion” and your registered email address. Support will verify account ownership before acting.</Typography>
+     </Box>
+   </>;
