@@ -348,3 +348,6 @@ Nine scoped route keys. Existing layout and role decisions preserved, without cl
 
 ## Expo Discovery retry protection
 Two fast identical Retry actions share a read. Changed account or filters still reject stale work. No new scoped routes.
+
+## Three profile Bio wrappers and one public Talent route
+Recover from scoped reads without enabling edits blindly, preserve draft privacy, and retain useful public board navigation.

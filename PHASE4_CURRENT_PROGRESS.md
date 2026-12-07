@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**221 of 546 routes have scoped checks.** Expo Discovery retries no longer restart an identical pending read; focused local paging and scope regressions pass.
+**225 of 546 routes have scoped checks.** Four more routes gained scoped proof. Expo keeps Bio drafts private, and Vite public Talent retries the same page.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 97 / 304 |
-| Vite | 82 / 193 |
+| Expo | 100 / 304 |
+| Vite | 83 / 193 |
 | Next | 41 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -134,3 +134,4 @@ Recovery and evidence, in replay order:
 115. [Recover Public marketplace routes without sharing a draft between accounts](phase4-checkpoints/495416665c15ec4b4fc5987437ac2403db05fbb1/README.md) and [route evidence](phase4-checkpoints/495416665c15ec4b4fc5987437ac2403db05fbb1/route-evidence-delta.csv): 3 new scoped keys.
 116. [Verify private Talent Board roles and same-page recovery](phase4-checkpoints/158d290baa6746f351e54db53f55e589a3c7d2f4/README.md) and [route evidence](phase4-checkpoints/158d290baa6746f351e54db53f55e589a3c7d2f4/route-evidence-delta.csv): 9 new scoped keys.
 117. [Keep Expo Discovery retries to one in-flight read](phase4-checkpoints/7d2d2bbe7ff421e858f00089ef9b97cc725ffc50/README.md) and [route evidence](phase4-checkpoints/7d2d2bbe7ff421e858f00089ef9b97cc725ffc50/route-evidence-delta.csv): 0 new scoped keys.
+118. [Verify private Bio profiles and Vite public Talent recovery](phase4-checkpoints/38fe4b46bff4093cc3ced947be6542bd481fa439/README.md) and [route evidence](phase4-checkpoints/38fe4b46bff4093cc3ced947be6542bd481fa439/route-evidence-delta.csv): 4 new scoped keys.

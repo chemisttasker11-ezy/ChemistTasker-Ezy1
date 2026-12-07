@@ -1,0 +1,1264 @@
+diff --git a/frontend_mobile/roles/explorer/profile-tabs/BioScreen.tsx b/frontend_mobile/roles/explorer/profile-tabs/BioScreen.tsx
+index 346ad395da5ecf835ab4dc63a892e91389774ab6..a1e689df33e207841d5c524077e3f19de05faff1 100644
+--- a/frontend_mobile/roles/explorer/profile-tabs/BioScreen.tsx
++++ b/frontend_mobile/roles/explorer/profile-tabs/BioScreen.tsx
+@@ -1,141 +1,6 @@
+-import React, { useEffect, useState } from 'react';
+-import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
+-import { SafeAreaView } from 'react-native-safe-area-context';
+-import { Button, HelperText, Text, TextInput } from 'react-native-paper';
+-import { getOnboardingDetail, updateOnboardingForm } from '@chemisttasker/shared-core';
+-import { API_BASE_URL } from '@/constants/api';
+-import { pickSingleDocument, roleKey, toRNFile } from './shared';
+-import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
+-import { BrandLoader } from '@/components/ui';
++import React from 'react';
++import BioScreen from '../../shared/profile/BioScreen';
+ 
+-type ApiData = {
+-  short_bio?: string | null;
+-  resume?: string | null;
+-};
+-
+-const fileUrl = (path?: string | null) => {
+-  if (!path) return '';
+-  if (path.startsWith('http')) return path;
+-  return `${API_BASE_URL}${path}`;
+-};
+-
+-export default function PharmacistBioScreen() {
+-  const [loading, setLoading] = useState(true);
+-  const [saving, setSaving] = useState(false);
+-  const [error, setError] = useState('');
+-  const [shortBio, setShortBio] = useState('');
+-  const [resumeExistingUrl, setResumeExistingUrl] = useState('');
+-  const [resumePending, setResumePending] = useState<any>(null);
+-  const unsaved = useUnsavedChangesGuard(
+-    { shortBio, resumeExistingUrl, resumePending },
+-    { enabled: !loading, onSave: () => save(), saving }
+-  );
+-
+-  useEffect(() => {
+-    let mounted = true;
+-    const load = async () => {
+-      try {
+-        const res: ApiData = (await getOnboardingDetail(roleKey)) as any;
+-        if (!mounted) return;
+-        setShortBio(res?.short_bio || '');
+-        setResumeExistingUrl(fileUrl(res?.resume || ''));
+-        unsaved.markClean({
+-          shortBio: res?.short_bio || '',
+-          resumeExistingUrl: fileUrl(res?.resume || ''),
+-          resumePending: null,
+-        });
+-      } catch (err: any) {
+-        if (!mounted) return;
+-        setError(err?.response?.data?.detail || err?.message || 'Failed to load profile.');
+-      } finally {
+-        if (mounted) setLoading(false);
+-      }
+-    };
+-    void load();
+-    return () => {
+-      mounted = false;
+-    };
+-  }, []);
+-
+-  const pickResume = async () => {
+-    const asset = await pickSingleDocument();
+-    if (asset) setResumePending(asset);
+-  };
+-
+-  const save = async () => {
+-    setSaving(true);
+-    setError('');
+-    try {
+-      const fd = new FormData();
+-      fd.append('tab', 'profile');
+-      fd.append('short_bio', shortBio ?? '');
+-      if (resumePending) fd.append('resume', toRNFile(resumePending));
+-      const res: ApiData = (await updateOnboardingForm(roleKey, fd as any)) as any;
+-      setShortBio(res?.short_bio || '');
+-      setResumeExistingUrl(fileUrl(res?.resume || ''));
+-      setResumePending(null);
+-      unsaved.markClean({
+-        shortBio: res?.short_bio || '',
+-        resumeExistingUrl: fileUrl(res?.resume || ''),
+-        resumePending: null,
+-      });
+-      Alert.alert('Saved', 'Profile saved.');
+-    } catch (err: any) {
+-      const resp = err?.response?.data;
+-      if (resp && typeof resp === 'object') {
+-        setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
+-      } else {
+-        setError(err?.message || 'Failed to save profile.');
+-      }
+-      return false;
+-    } finally {
+-      setSaving(false);
+-    }
+-  };
+-
+-  if (loading) {
+-    return (
+-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-        <View style={styles.loader}>
+-          <BrandLoader size={44} accessibilityLabel="Loading bio…" />
+-        </View>
+-      </SafeAreaView>
+-    );
+-  }
+-
+-  return (
+-    <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-      <ScrollView contentContainerStyle={styles.content}>
+-        <Text variant="titleLarge" style={styles.title}>Bio</Text>
+-        <TextInput
+-          mode="outlined"
+-          label="Short note"
+-          value={shortBio}
+-          onChangeText={setShortBio}
+-          multiline
+-          numberOfLines={5}
+-          placeholder="Add a short note about you..."
+-        />
+-        <Button mode="outlined" onPress={pickResume}>
+-          {resumePending ? 'Change resume' : 'Upload resume'}
+-        </Button>
+-        {resumePending ? <Text variant="bodySmall">{resumePending.name}</Text> : null}
+-        {resumeExistingUrl && !resumePending ? (
+-          <Button mode="text" onPress={() => Linking.openURL(resumeExistingUrl)}>
+-            View current resume
+-          </Button>
+-        ) : null}
+-
+-        {error ? <HelperText type="error">{error}</HelperText> : null}
+-        <Button mode="contained" onPress={save} loading={saving} disabled={saving}>Save Profile</Button>
+-      </ScrollView>
+-    </SafeAreaView>
+-  );
++export default function ExplorerBioScreen() {
++  return <BioScreen role="explorer" />;
+ }
+-
+-const styles = StyleSheet.create({
+-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+-  content: { padding: 16, gap: 12, paddingBottom: 32 },
+-  title: { fontWeight: '700', color: '#111827' },
+-});
+diff --git a/frontend_mobile/roles/otherstaff/profile-tabs/BioScreen.tsx b/frontend_mobile/roles/otherstaff/profile-tabs/BioScreen.tsx
+index 346ad395da5ecf835ab4dc63a892e91389774ab6..73e608ffc79b6af21bd1c47eefef2f9a1228cbea 100644
+--- a/frontend_mobile/roles/otherstaff/profile-tabs/BioScreen.tsx
++++ b/frontend_mobile/roles/otherstaff/profile-tabs/BioScreen.tsx
+@@ -1,141 +1,6 @@
+-import React, { useEffect, useState } from 'react';
+-import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
+-import { SafeAreaView } from 'react-native-safe-area-context';
+-import { Button, HelperText, Text, TextInput } from 'react-native-paper';
+-import { getOnboardingDetail, updateOnboardingForm } from '@chemisttasker/shared-core';
+-import { API_BASE_URL } from '@/constants/api';
+-import { pickSingleDocument, roleKey, toRNFile } from './shared';
+-import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
+-import { BrandLoader } from '@/components/ui';
++import React from 'react';
++import BioScreen from '../../shared/profile/BioScreen';
+ 
+-type ApiData = {
+-  short_bio?: string | null;
+-  resume?: string | null;
+-};
+-
+-const fileUrl = (path?: string | null) => {
+-  if (!path) return '';
+-  if (path.startsWith('http')) return path;
+-  return `${API_BASE_URL}${path}`;
+-};
+-
+-export default function PharmacistBioScreen() {
+-  const [loading, setLoading] = useState(true);
+-  const [saving, setSaving] = useState(false);
+-  const [error, setError] = useState('');
+-  const [shortBio, setShortBio] = useState('');
+-  const [resumeExistingUrl, setResumeExistingUrl] = useState('');
+-  const [resumePending, setResumePending] = useState<any>(null);
+-  const unsaved = useUnsavedChangesGuard(
+-    { shortBio, resumeExistingUrl, resumePending },
+-    { enabled: !loading, onSave: () => save(), saving }
+-  );
+-
+-  useEffect(() => {
+-    let mounted = true;
+-    const load = async () => {
+-      try {
+-        const res: ApiData = (await getOnboardingDetail(roleKey)) as any;
+-        if (!mounted) return;
+-        setShortBio(res?.short_bio || '');
+-        setResumeExistingUrl(fileUrl(res?.resume || ''));
+-        unsaved.markClean({
+-          shortBio: res?.short_bio || '',
+-          resumeExistingUrl: fileUrl(res?.resume || ''),
+-          resumePending: null,
+-        });
+-      } catch (err: any) {
+-        if (!mounted) return;
+-        setError(err?.response?.data?.detail || err?.message || 'Failed to load profile.');
+-      } finally {
+-        if (mounted) setLoading(false);
+-      }
+-    };
+-    void load();
+-    return () => {
+-      mounted = false;
+-    };
+-  }, []);
+-
+-  const pickResume = async () => {
+-    const asset = await pickSingleDocument();
+-    if (asset) setResumePending(asset);
+-  };
+-
+-  const save = async () => {
+-    setSaving(true);
+-    setError('');
+-    try {
+-      const fd = new FormData();
+-      fd.append('tab', 'profile');
+-      fd.append('short_bio', shortBio ?? '');
+-      if (resumePending) fd.append('resume', toRNFile(resumePending));
+-      const res: ApiData = (await updateOnboardingForm(roleKey, fd as any)) as any;
+-      setShortBio(res?.short_bio || '');
+-      setResumeExistingUrl(fileUrl(res?.resume || ''));
+-      setResumePending(null);
+-      unsaved.markClean({
+-        shortBio: res?.short_bio || '',
+-        resumeExistingUrl: fileUrl(res?.resume || ''),
+-        resumePending: null,
+-      });
+-      Alert.alert('Saved', 'Profile saved.');
+-    } catch (err: any) {
+-      const resp = err?.response?.data;
+-      if (resp && typeof resp === 'object') {
+-        setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
+-      } else {
+-        setError(err?.message || 'Failed to save profile.');
+-      }
+-      return false;
+-    } finally {
+-      setSaving(false);
+-    }
+-  };
+-
+-  if (loading) {
+-    return (
+-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-        <View style={styles.loader}>
+-          <BrandLoader size={44} accessibilityLabel="Loading bio…" />
+-        </View>
+-      </SafeAreaView>
+-    );
+-  }
+-
+-  return (
+-    <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-      <ScrollView contentContainerStyle={styles.content}>
+-        <Text variant="titleLarge" style={styles.title}>Bio</Text>
+-        <TextInput
+-          mode="outlined"
+-          label="Short note"
+-          value={shortBio}
+-          onChangeText={setShortBio}
+-          multiline
+-          numberOfLines={5}
+-          placeholder="Add a short note about you..."
+-        />
+-        <Button mode="outlined" onPress={pickResume}>
+-          {resumePending ? 'Change resume' : 'Upload resume'}
+-        </Button>
+-        {resumePending ? <Text variant="bodySmall">{resumePending.name}</Text> : null}
+-        {resumeExistingUrl && !resumePending ? (
+-          <Button mode="text" onPress={() => Linking.openURL(resumeExistingUrl)}>
+-            View current resume
+-          </Button>
+-        ) : null}
+-
+-        {error ? <HelperText type="error">{error}</HelperText> : null}
+-        <Button mode="contained" onPress={save} loading={saving} disabled={saving}>Save Profile</Button>
+-      </ScrollView>
+-    </SafeAreaView>
+-  );
++export default function OtherStaffBioScreen() {
++  return <BioScreen role="otherstaff" />;
+ }
+-
+-const styles = StyleSheet.create({
+-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+-  content: { padding: 16, gap: 12, paddingBottom: 32 },
+-  title: { fontWeight: '700', color: '#111827' },
+-});
+diff --git a/frontend_mobile/roles/pharmacist/profile-tabs/BioScreen.tsx b/frontend_mobile/roles/pharmacist/profile-tabs/BioScreen.tsx
+index f1bd38e8e2496371a7a5fc66f980ad8af1027a62..a42b28b2248ea5e12b1089300260d02067b12ff1 100644
+--- a/frontend_mobile/roles/pharmacist/profile-tabs/BioScreen.tsx
++++ b/frontend_mobile/roles/pharmacist/profile-tabs/BioScreen.tsx
+@@ -1,143 +1,7 @@
++import React from 'react';
+ import IndemnityCover from '../../../components/IndemnityCover';
+-import React, { useEffect, useState } from 'react';
+-import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
+-import { SafeAreaView } from 'react-native-safe-area-context';
+-import { Button, HelperText, Text, TextInput } from 'react-native-paper';
+-import { getOnboardingDetail, updateOnboardingForm } from '@chemisttasker/shared-core';
+-import { API_BASE_URL } from '@/constants/api';
+-import { pickSingleDocument, roleKey, toRNFile } from './shared';
+-import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
+-import { BrandLoader } from '@/components/ui';
+-
+-type ApiData = {
+-  short_bio?: string | null;
+-  resume?: string | null;
+-};
+-
+-const fileUrl = (path?: string | null) => {
+-  if (!path) return '';
+-  if (path.startsWith('http')) return path;
+-  return `${API_BASE_URL}${path}`;
+-};
++import BioScreen from '../../shared/profile/BioScreen';
+ 
+ export default function PharmacistBioScreen() {
+-  const [loading, setLoading] = useState(true);
+-  const [saving, setSaving] = useState(false);
+-  const [error, setError] = useState('');
+-  const [shortBio, setShortBio] = useState('');
+-  const [resumeExistingUrl, setResumeExistingUrl] = useState('');
+-  const [resumePending, setResumePending] = useState<any>(null);
+-  const unsaved = useUnsavedChangesGuard(
+-    { shortBio, resumeExistingUrl, resumePending },
+-    { enabled: !loading, onSave: () => save(), saving }
+-  );
+-
+-  useEffect(() => {
+-    let mounted = true;
+-    const load = async () => {
+-      try {
+-        const res: ApiData = (await getOnboardingDetail(roleKey)) as any;
+-        if (!mounted) return;
+-        setShortBio(res?.short_bio || '');
+-        setResumeExistingUrl(fileUrl(res?.resume || ''));
+-        unsaved.markClean({
+-          shortBio: res?.short_bio || '',
+-          resumeExistingUrl: fileUrl(res?.resume || ''),
+-          resumePending: null,
+-        });
+-      } catch (err: any) {
+-        if (!mounted) return;
+-        setError(err?.response?.data?.detail || err?.message || 'Failed to load profile.');
+-      } finally {
+-        if (mounted) setLoading(false);
+-      }
+-    };
+-    void load();
+-    return () => {
+-      mounted = false;
+-    };
+-  }, []);
+-
+-  const pickResume = async () => {
+-    const asset = await pickSingleDocument();
+-    if (asset) setResumePending(asset);
+-  };
+-
+-  const save = async () => {
+-    setSaving(true);
+-    setError('');
+-    try {
+-      const fd = new FormData();
+-      fd.append('tab', 'profile');
+-      fd.append('short_bio', shortBio ?? '');
+-      if (resumePending) fd.append('resume', toRNFile(resumePending));
+-      const res: ApiData = (await updateOnboardingForm(roleKey, fd as any)) as any;
+-      setShortBio(res?.short_bio || '');
+-      setResumeExistingUrl(fileUrl(res?.resume || ''));
+-      setResumePending(null);
+-      unsaved.markClean({
+-        shortBio: res?.short_bio || '',
+-        resumeExistingUrl: fileUrl(res?.resume || ''),
+-        resumePending: null,
+-      });
+-      Alert.alert('Saved', 'Profile saved.');
+-    } catch (err: any) {
+-      const resp = err?.response?.data;
+-      if (resp && typeof resp === 'object') {
+-        setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
+-      } else {
+-        setError(err?.message || 'Failed to save profile.');
+-      }
+-      return false;
+-    } finally {
+-      setSaving(false);
+-    }
+-  };
+-
+-  if (loading) {
+-    return (
+-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-        <View style={styles.loader}>
+-          <BrandLoader size={44} accessibilityLabel="Loading bio…" />
+-        </View>
+-      </SafeAreaView>
+-    );
+-  }
+-
+-  return (
+-    <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-      <ScrollView contentContainerStyle={styles.content}>
+-        <Text variant="titleLarge" style={styles.title}>Bio</Text>
+-        <TextInput
+-          mode="outlined"
+-          label="Short note"
+-          value={shortBio}
+-          onChangeText={setShortBio}
+-          multiline
+-          numberOfLines={5}
+-          placeholder="Add a short note about you..."
+-        />
+-        <Button mode="outlined" onPress={pickResume}>
+-          {resumePending ? 'Change resume' : 'Upload resume'}
+-        </Button>
+-        {resumePending ? <Text variant="bodySmall">{resumePending.name}</Text> : null}
+-        {resumeExistingUrl && !resumePending ? (
+-          <Button mode="text" onPress={() => Linking.openURL(resumeExistingUrl)}>
+-            View current resume
+-          </Button>
+-        ) : null}
+-
+-        <IndemnityCover role="pharmacist" />
+-        {error ? <HelperText type="error">{error}</HelperText> : null}
+-        <Button mode="contained" onPress={save} loading={saving} disabled={saving}>Save Profile</Button>
+-      </ScrollView>
+-    </SafeAreaView>
+-  );
++  return <BioScreen role="pharmacist"><IndemnityCover role="pharmacist" /></BioScreen>;
+ }
+-
+-const styles = StyleSheet.create({
+-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+-  content: { padding: 16, gap: 12, paddingBottom: 32 },
+-  title: { fontWeight: '700', color: '#111827' },
+-});
+diff --git a/frontend_mobile/roles/shared/profile/BioScreen.tsx b/frontend_mobile/roles/shared/profile/BioScreen.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..819a76ea245385074a29e9ce3b2438acd82f02c6
+--- /dev/null
++++ b/frontend_mobile/roles/shared/profile/BioScreen.tsx
+@@ -0,0 +1,228 @@
++import React, { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
++import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
++import { SafeAreaView } from 'react-native-safe-area-context';
++import { Button, HelperText, Text, TextInput } from 'react-native-paper';
++import * as DocumentPicker from 'expo-document-picker';
++import { useRouter } from 'expo-router';
++import { getOnboardingDetail, updateOnboardingForm } from '@chemisttasker/shared-core';
++import { API_BASE_URL } from '@/constants/api';
++import { BrandLoader, ContentState } from '@/components/ui';
++import { useAuth } from '@/context/AuthContext';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
++import { useUnsavedChangesGuard } from '../forms/useUnsavedChangesGuard';
++
++type Role = 'explorer' | 'pharmacist' | 'otherstaff';
++type BioData = { short_bio?: string | null; resume?: string | null };
++type ReadState = 'loading' | 'ready' | 'retry' | 'unavailable' | 'sign-in';
++type BioDraft = { shortBio: string; resumeExistingUrl: string; resumePending: DocumentPicker.DocumentPickerAsset | null };
++const emptyDraft: BioDraft = { shortBio: '', resumeExistingUrl: '', resumePending: null };
++const accountRoles = { explorer: 'EXPLORER', pharmacist: 'PHARMACIST', otherstaff: 'OTHER_STAFF' } as const;
++
++const isBioData = (data: unknown): data is BioData =>
++  Boolean(data && typeof data === 'object' && !Array.isArray(data)
++    && ((data as BioData).short_bio == null || typeof (data as BioData).short_bio === 'string')
++    && ((data as BioData).resume == null || typeof (data as BioData).resume === 'string'));
++const errorStatus = (error: unknown) => error && typeof error === 'object' && 'status' in error
++  ? error.status : undefined;
++const resolveDraft = (data: BioData): BioDraft => ({
++  shortBio: data.short_bio || '',
++  resumeExistingUrl: !data.resume ? '' : data.resume.startsWith('http') ? data.resume : `${API_BASE_URL}${data.resume}`,
++  resumePending: null,
++});
++
++export default function BioScreen({ role, children }: { role: Role; children?: React.ReactNode }) {
++  const { user, isLoading, identityGeneration } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  const router = useRouter();
++  const signIn = () => router.replace({ pathname: '/login', params: { returnTo: `/${role}/profile-bio` } });
++  const goToProfile = () => router.replace(`/${role}/profile`);
++  if (isLoading || (user && identityGeneration !== generation)) return <BioLoading />;
++  if (!user || user.role !== accountRoles[role]) {
++    return <SafeAreaView style={styles.container} edges={['left', 'right']}>
++      <ScrollView contentContainerStyle={styles.content}>
++        <ContentState kind="forbidden" title="Bio unavailable"
++          description={user ? 'This bio is not available to your account.' : 'Sign in to open your saved bio.'}
++          actionLabel={user ? 'Go to dashboard' : 'Sign in'}
++          onAction={user ? () => router.replace('/') : signIn} />
++      </ScrollView>
++    </SafeAreaView>;
++  }
++  // Discard private draft, existing resume and any nested cover inputs before a new account mounts.
++  return <ScopedBio key={JSON.stringify([generation, user.id, role])}
++    role={role} generation={generation} signIn={signIn} goToProfile={goToProfile}>
++    {children}
++  </ScopedBio>;
++}
++
++function BioLoading() {
++  return <SafeAreaView style={styles.container} edges={['left', 'right']}>
++    <View style={styles.loader}><BrandLoader size={44} accessibilityLabel="Loading bio…" /></View>
++  </SafeAreaView>;
++}
++
++function ScopedBio({ role, generation, children, signIn, goToProfile }: {
++  role: Role; generation: number; children?: React.ReactNode; signIn: () => void; goToProfile: () => void;
++}) {
++  const [read, setRead] = useState<ReadState>('loading');
++  const [attempt, setAttempt] = useState(0);
++  const [saving, setSaving] = useState(false);
++  const [error, setError] = useState('');
++  const [draft, setDraft] = useState<BioDraft>(emptyDraft);
++  const mounted = useRef(false);
++  const retrying = useRef(false);
++  const picking = useRef(false);
++  const submitting = useRef(false);
++  const unsaved = useUnsavedChangesGuard(draft, { enabled: read === 'ready', onSave: () => save(), saving });
++  const markClean = useRef(unsaved.markClean);
++  useLayoutEffect(() => {
++    mounted.current = true;
++    return () => { mounted.current = false; };
++  }, []);
++  useLayoutEffect(() => { markClean.current = unsaved.markClean; }, [unsaved.markClean]);
++
++  const owns = () => mounted.current && getSessionGeneration() === generation;
++  useEffect(() => {
++    let active = true;
++    const current = () => active && getSessionGeneration() === generation;
++    async function load() {
++      if (!current()) return;
++      try {
++        const data = await getOnboardingDetail(role);
++        if (!current()) return;
++        if (!isBioData(data)) {
++          setRead('retry');
++          return;
++        }
++        const verified = resolveDraft(data);
++        setDraft(verified);
++        markClean.current(verified);
++        setRead('ready');
++      } catch (error) {
++        if (!current()) return;
++        const status = errorStatus(error);
++        setRead(status === 401 ? 'sign-in' : status === 403 || status === 404 ? 'unavailable' : 'retry');
++      } finally {
++        if (current()) retrying.current = false;
++      }
++    }
++    void load();
++    return () => { active = false; };
++  }, [attempt, generation, role]);
++
++  const retry = () => {
++    if (read !== 'retry' || retrying.current || !owns()) return;
++    retrying.current = true;
++    setRead('loading');
++    setAttempt(previous => previous + 1);
++  };
++
++  const pickResume = async () => {
++    if (!owns() || read !== 'ready' || picking.current || submitting.current) return;
++    picking.current = true;
++    try {
++      const result = await DocumentPicker.getDocumentAsync({ multiple: false, copyToCacheDirectory: true, type: '*/*' });
++      if (owns() && !result.canceled && result.assets?.[0]) {
++        const asset = result.assets[0];
++        setDraft(previous => ({ ...previous, resumePending: asset }));
++      }
++    } catch {
++      if (owns()) setError('Could not open files. Try again.');
++    } finally {
++      picking.current = false;
++    }
++  };
++
++  async function save() {
++    if (read !== 'ready' || submitting.current || picking.current || !owns()) return false;
++    submitting.current = true;
++    setSaving(true);
++    setError('');
++    try {
++      const fd = new FormData();
++      fd.append('tab', 'profile');
++      fd.append('short_bio', draft.shortBio);
++      if (draft.resumePending?.uri) fd.append('resume', {
++        uri: draft.resumePending.uri,
++        name: draft.resumePending.name || `file-${Date.now()}`,
++        type: draft.resumePending.mimeType || 'application/octet-stream',
++      } as any);
++      const data = await updateOnboardingForm(role, fd);
++      if (!owns()) return false;
++      if (!isBioData(data)) {
++        setError('Could not confirm the save. Your edits are still here.');
++        return false;
++      }
++      const saved = resolveDraft(data);
++      setDraft(saved);
++      markClean.current(saved);
++      Alert.alert('Saved', 'Profile saved.');
++    } catch (error) {
++      if (!owns()) return false;
++      const status = errorStatus(error);
++      if (status === 401 || status === 403 || status === 404) {
++        setDraft(emptyDraft);
++        setRead(status === 401 ? 'sign-in' : 'unavailable');
++      } else {
++        setError('Could not save your bio. Check your details and try again.');
++      }
++      return false;
++    } finally {
++      submitting.current = false;
++      if (owns()) setSaving(false);
++    }
++  }
++
++  if (read === 'loading') return <BioLoading />;
++  if (read !== 'ready') {
++    const recoverable = read === 'retry';
++    const signedOut = read === 'sign-in';
++    return <SafeAreaView style={styles.container} edges={['left', 'right']}>
++      <ScrollView contentContainerStyle={styles.content}>
++        <ContentState kind={recoverable ? 'error' : 'forbidden'}
++          title={recoverable ? 'Could not load your bio' : 'Bio unavailable'}
++          description={recoverable ? 'Try again to open your saved bio.'
++            : signedOut ? 'Sign in again to open your saved bio.' : 'You can go back to your profile.'}
++          actionLabel={recoverable ? 'Try again' : signedOut ? 'Sign in' : 'Back to profile'}
++          onAction={recoverable ? retry : signedOut ? signIn : goToProfile}
++          secondaryAction={recoverable ? { label: 'Back to profile', onAction: goToProfile } : undefined} />
++      </ScrollView>
++    </SafeAreaView>;
++  }
++
++  return (
++    <SafeAreaView style={styles.container} edges={['left', 'right']}>
++      <ScrollView contentContainerStyle={styles.content}>
++        <Text variant="titleLarge" style={styles.title}>Bio</Text>
++        <TextInput
++          mode="outlined"
++          label="Short note"
++          value={draft.shortBio}
++          onChangeText={shortBio => setDraft(previous => ({ ...previous, shortBio }))}
++          multiline
++          numberOfLines={5}
++          placeholder="Add a short note about you..."
++        />
++        <Button mode="outlined" onPress={pickResume}>
++          {draft.resumePending ? 'Change resume' : 'Upload resume'}
++        </Button>
++        {draft.resumePending ? <Text variant="bodySmall">{draft.resumePending.name}</Text> : null}
++        {draft.resumeExistingUrl && !draft.resumePending ? (
++          <Button mode="text" onPress={() => { if (owns()) void Linking.openURL(draft.resumeExistingUrl); }}>
++            View current resume
++          </Button>
++        ) : null}
++
++        {children}
++        {error ? <HelperText type="error" visible>{error}</HelperText> : null}
++        <Button mode="contained" onPress={save} loading={saving} disabled={saving}>Save Profile</Button>
++      </ScrollView>
++    </SafeAreaView>
++  );
++}
++
++const styles = StyleSheet.create({
++  container: { flex: 1, backgroundColor: '#F9FAFB' },
++  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
++  content: { padding: 16, gap: 12, paddingBottom: 32 },
++  title: { fontWeight: '700', color: '#111827' },
++});
+diff --git a/frontend_mobile/scripts/fixtures/bio-role-route/README.md b/frontend_mobile/scripts/fixtures/bio-role-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..2144de28cced42278c8129e2fd963b9cb8ef323f
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/bio-role-route/README.md
+@@ -0,0 +1,11 @@
++# Expo profile bio route fixture
++
++From a checkout with the existing Expo and Web/e2e locked dependencies:
++
++```sh
++CT_BIO_EVIDENCE=/tmp/bio-evidence node frontend_mobile/scripts/fixtures/bio-role-route/check.mjs
++```
++
++Optionally set `CT_CHROMIUM_PATH` for an existing Chromium binary, `CT_BIO_PORT` for an unused loopback port, or `CT_BIO_CASE` to a scenario or `role:scenario`. The same fixture can be copied to the preceding commit and run with `--baseline` to capture healthy forms and reproduce the original false-editable outage and stale draft after switching users.
++
++This mounts the actual Explorer, Pharmacist and Other Staff Expo route exports with React Native Web and Shared Core. Auth lifecycle, document picking, navigation and HTTP use disposable fixtures. The HTTP seam checks the role path, credentials, method and existing PATCH payload; no data leaves the browser fixture. The profile-exit assertion checks the destination, not the target screen. Pharmacist Indemnity Cover renders in the healthy view; this does not test the cover form's own edits. The fixture is scoped browser evidence, not installed Android/iOS acceptance.
+diff --git a/frontend_mobile/scripts/fixtures/bio-role-route/check.mjs b/frontend_mobile/scripts/fixtures/bio-role-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..1712ab917ee6047d21fd2a28898b7d56469a8d34
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/bio-role-route/check.mjs
+@@ -0,0 +1,161 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { connect } from 'node:net';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const baseline = process.argv.includes('--baseline');
++const port = Number(process.env.CT_BIO_PORT ?? 5648);
++const base = 'http://127.0.0.1:' + port;
++const evidence = process.env.CT_BIO_EVIDENCE;
++let logs = '', browser;
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++for (const out of [server.stdout, server.stderr]) out.on('data', chunk => { logs = (logs + chunk).slice(-16000); });
++const listening = () => new Promise(resolve => {
++  const socket = connect(port, '127.0.0.1');
++  socket.once('connect', () => { socket.destroy(); resolve(true); });
++  socket.once('error', () => { socket.destroy(); resolve(false); });
++});
++try {
++  if (evidence) await mkdir(evidence, { recursive: true });
++  for (let count = 0; ; count++) {
++    assert.equal(server.exitCode, null, logs);
++    if (await listening()) break;
++    if (count > 160) throw Error(logs);
++    await delay(100);
++  }
++  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, args: ['--disable-gpu','--disable-dev-shm-usage'] });
++  const cases = [
++    ['explorer', 'healthy', 390, 1], ['pharmacist', 'healthy', 390, 1], ['otherstaff', 'healthy', 390, 1],
++    ['explorer', 'temporary', 320, 1.5], ['pharmacist', 'denied', 390, 1], ['otherstaff', 'invalid', 390, 1],
++    ['explorer', 'switch', 390, 1], ['otherstaff', 'draft-switch', 390, 1], ['explorer', 'hold-picker', 390, 1],
++    ['pharmacist', 'hold-save', 390, 1], ['otherstaff', 'wrong-role', 390, 1],
++    ['explorer', 'empty', 390, 1], ['explorer', 'save', 390, 1],
++  ];
++  for (const [role, scenario, width, scale] of cases.filter(row => (!baseline || ['healthy', 'temporary', 'draft-switch'].includes(row[1]))
++      && (!process.env.CT_BIO_CASE || [row[1], row[0] + ':' + row[1]].includes(process.env.CT_BIO_CASE)))) {
++    const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
++    const errors = [], remote = [];
++    page.setDefaultTimeout(22000);
++    page.on('pageerror', error => errors.push(error.message));
++    await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : (remote.push(route.request().url()), route.abort()));
++    await page.goto(base + '/' + role + '/profile-bio?scenario=' + scenario + '&scale=' + scale, { waitUntil: 'domcontentloaded', timeout: 45000 });
++    const capture = async suffix => {
++      if (!evidence) return;
++      await page.evaluate(() => document.fonts.ready);
++      // Settle Paper field-label transitions before taking matched visual evidence.
++      await delay(450);
++      await page.screenshot({ path: resolve(evidence, role + '-' + scenario + '-' + suffix + '.png'), animations: 'disabled' });
++    };
++    const calls = () => page.evaluate(() => window.bioCalls);
++    const waitCalls = (n, method = 'GET', id) => page.waitForFunction(({n, method, id}) => window.bioCalls?.filter(c => c.method === method && (!id || c.id === id)).length === n, {n, method, id});
++    const note = page.getByPlaceholder('Add a short note about you...');
++    const waitValue = value => page.waitForFunction(v => document.querySelector('textarea')?.value === v, value);
++    const save = page.getByRole('button', { name: 'Save Profile', exact: true });
++    const resume = page.getByRole('button', { name: 'View current resume', exact: true });
++    const pick = page.getByRole('button', { name: /^(Upload|Change) resume$/ });
++    const noForm = async () => {
++      assert.equal(await [note, save, resume, pick].reduce(async (sum, control) => await sum + await control.count(), Promise.resolve(0)), 0);
++    };
++    const press = async locator => { await locator.focus(); await page.keyboard.press('Enter'); };
++    const fits = async locator => {
++      const box = await locator.boundingBox();
++      assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1 && box.height >= 44, JSON.stringify(box));
++    };
++    const nextAccount = async () => {
++      await page.evaluate(() => window.beginBioSwitch());
++      await noForm();
++      await page.evaluate(() => window.commitBioSwitch());
++    };
++    if (scenario === 'healthy') {
++      await waitValue('First account bio'); await resume.waitFor(); await save.waitFor();
++      if (role === 'pharmacist') await page.waitForFunction(() => [...document.querySelectorAll('input')].some(el => el.value === 'First account cover'));
++      else assert.equal(await page.getByText('Professional indemnity cover', {exact:true}).count(), 0);
++      await capture('form');
++    } else if (baseline && scenario === 'temporary') {
++      await save.waitFor();
++      assert.equal(await note.inputValue(), '');
++      assert.equal(await page.getByText('Request failed with status 503', { exact: true }).isVisible(), true);
++      await capture('false-editable');
++    } else if (baseline && scenario === 'draft-switch') {
++      await waitValue('First account bio'); await resume.waitFor();
++      await note.fill('Unsubmitted first draft'); await pick.click();
++      await page.getByText('unsaved-fixture.pdf').waitFor();
++      await page.evaluate(() => { window.beginBioSwitch(); window.commitBioSwitch(); });
++      await waitValue('Unsubmitted first draft');
++      assert.equal(await page.getByText('unsaved-fixture.pdf').isVisible(), true);
++      assert.deepEqual((await calls()).map(c => c.id), [77]);
++      await capture('stale-draft');
++    } else if (scenario === 'temporary' || scenario === 'invalid') {
++      const retry = page.getByRole('button', { name: 'Try again', exact: true });
++      const exit = page.getByRole('button', { name: 'Back to profile', exact: true });
++      await retry.waitFor(); await noForm();
++      assert.equal(await page.getByText('Synthetic private server detail').count(), 0);
++      await fits(retry); await fits(exit); await capture('recovery');
++      await press(retry);
++      if (scenario === 'temporary') {
++        await page.keyboard.press('Enter'); await waitCalls(2); await noForm();
++        await page.evaluate(() => window.releaseRetry());
++      }
++      await waitValue('First account bio'); await resume.waitFor(); await save.waitFor();
++      assert.deepEqual((await calls()).map(c => c.id), [77,77]);
++    } else if (scenario === 'denied') {
++      const exit = page.getByRole('button', { name: 'Back to profile', exact: true });
++      await exit.waitFor(); await noForm(); await fits(exit);
++      assert.equal(await page.getByRole('button', { name: 'Try again' }).count(), 0);
++      assert.equal(await page.getByText('Synthetic private server detail').count(), 0);
++      assert.equal((await calls()).length, 1);
++      await press(exit);
++      await page.waitForURL('**/pharmacist/profile');
++    } else if (scenario === 'switch') {
++      await waitCalls(1); await noForm();
++      await nextAccount(); await waitValue('Second account bio');
++      await page.evaluate(() => window.releaseOld());
++      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
++      assert.equal(await note.inputValue(), 'Second account bio');
++      assert.equal(await resume.count(), 0);
++      assert.deepEqual((await calls()).map(c => c.id), [77,88]);
++    } else if (scenario === 'draft-switch' || scenario === 'hold-picker' || scenario === 'hold-save') {
++      await waitValue('First account bio'); await resume.waitFor();
++      await note.fill('Unsubmitted first draft');
++      if (scenario === 'hold-save') {
++        await save.click(); await waitCalls(1,'PATCH',77);
++        assert.deepEqual((await calls()).find(c => c.method === 'PATCH').payload, { tab: 'profile', short_bio: 'Unsubmitted first draft' });
++      } else {
++        await pick.click();
++        if (scenario === 'draft-switch') await page.getByText('unsaved-fixture.pdf').waitFor();
++      }
++      await nextAccount(); await waitCalls(1,'GET',88); await noForm();
++      await page.evaluate(() => { window.releaseSecond(); window.releasePicker(); window.releaseSave(); });
++      await waitValue('Second account bio');
++      assert.equal(await resume.count(), 0);
++      assert.equal(await page.getByText('unsaved-fixture.pdf').count(), 0);
++      assert.equal((await calls()).filter(c=>c.method === 'PATCH' && c.id === 88).length, 0);
++      if (scenario === 'hold-save') {
++        assert.equal(await page.locator('input').evaluateAll(els => els.filter(el => el.value === 'Second account cover').length),1);
++        assert.equal(await page.locator('input').evaluateAll(els => els.filter(el => el.value === 'First account cover').length),0);
++      }
++    } else if (scenario === 'wrong-role') {
++      await page.getByText('Bio unavailable', {exact:true}).waitFor(); await noForm();
++      assert.equal((await calls()).length,0);
++    } else if (scenario === 'empty') {
++      await save.waitFor(); assert.equal(await note.inputValue(),''); assert.equal(await resume.count(),0);
++    } else {
++      await waitValue('First account bio');
++      await note.fill('Synthetic updated bio'); await save.click(); await waitCalls(1,'PATCH',77);
++      await waitValue('Synthetic updated bio');
++      assert.deepEqual((await calls()).find(c => c.method==='PATCH').payload,{tab:'profile',short_bio:'Synthetic updated bio'});
++    }
++    for (const c of await calls()) {
++      assert.equal(c.authorised,true); assert.equal(c.path,`/api/v1/${role}/onboarding/me/`);
++      assert.ok(c.method === 'GET' || ((scenario === 'save' || scenario === 'hold-save') && c.method==='PATCH'));
++    }
++    assert.deepEqual(await page.evaluate(() => window.bioUnexpected), []);
++    assert.deepEqual(remote, []); assert.deepEqual(errors, []);
++    console.log('PASS', baseline ? 'baseline' : 'candidate', role, scenario, width, scale);
++    await page.close();
++  }
++} catch (error) { console.error(logs); throw error; } finally { await browser?.close(); server.kill(); }
+diff --git a/frontend_mobile/scripts/fixtures/bio-role-route/index.html b/frontend_mobile/scripts/fixtures/bio-role-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..5ab1e09707e8621d45794cf5d302c6b0712aaab6
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/bio-role-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Expo Bio route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex}#root>*{flex:1}</style></head><body><div id="root"></div><script type="module" src="./mount.jsx"></script></body></html>
+diff --git a/frontend_mobile/scripts/fixtures/bio-role-route/mount.jsx b/frontend_mobile/scripts/fixtures/bio-role-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..a68488275fc2bced41a30fb649ac9f6bb232d680
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/bio-role-route/mount.jsx
+@@ -0,0 +1,23 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider, Text } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import Explorer from '../../../app/explorer/profile-bio';
++import Pharmacist from '../../../app/pharmacist/profile-bio';
++import OtherStaff from '../../../app/otherstaff/profile-bio';
++import './session';
++const routes = { '/explorer/profile-bio': Explorer, '/pharmacist/profile-bio': Pharmacist, '/otherstaff/profile-bio': OtherStaff };
++const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = fonts.map(([path, url]) => `@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf', '')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++function Route() {
++  const path = usePathname();
++  const Screen = routes[path];
++  if (Screen) return <Screen/>;
++  if (['/explorer/profile', '/pharmacist/profile', '/otherstaff/profile', '/login'].includes(path)) {
++    return <Text>Fixture navigation destination: {path}</Text>;
++  }
++  throw new Error('Unexpected Bio fixture navigation');
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/bio-role-route/seams.jsx b/frontend_mobile/scripts/fixtures/bio-role-route/seams.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..d2f7b5bd1920b6677653ae4ed8e1e61db27f1967
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/bio-role-route/seams.jsx
+@@ -0,0 +1,7 @@
++export * from '../explorer-basic-info-route/seams.jsx';
++export { default } from '../explorer-basic-info-route/seams.jsx';
++export const getDocumentAsync = async () => {
++  window.fixturePicks++;
++  if (window.fixturePicksHeld) await window.fixturePickerGate;
++  return { canceled: false, assets: [{ name: 'unsaved-fixture.pdf', uri: 'file:///fixture-only.pdf', mimeType: 'application/pdf', size: 0 }] };
++};
+diff --git a/frontend_mobile/scripts/fixtures/bio-role-route/server.mjs b/frontend_mobile/scripts/fixtures/bio-role-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..fc956bc0f4e7418845427b3bcc58551e7282f06d
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/bio-role-route/server.mjs
+@@ -0,0 +1,46 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const route=resolve(here,'../manager-roster-route/navigation.jsx');
++const session=resolve(here,'session.mjs');
++const seams=resolve(here,'seams.jsx');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis','process.env.EXPO_PUBLIC_API_BASE_URL':'"https://fixture.invalid/api/v1"'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/utils/authSession',replacement:session},
++      {find:/^.*context\/AuthContext$/,replacement:session},
++      {find:'expo-router/react-navigation',replacement:seams},
++      {find:'expo-constants',replacement:seams},
++      {find:'expo-image-picker',replacement:seams},
++      {find:'expo-document-picker',replacement:seams},
++      {find:'expo-web-browser',replacement:seams},
++      {find:/^.*\/GooglePlacesInput$/,replacement:seams},
++      {find:/^.*\/AccountLifecyclePanel$/,replacement:seams},
++      {find:/^.*\/assets\/skill-symbols$/,replacement:seams},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'expo-router',replacement:route},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:seams},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^@expo\/vector-icons$/,replacement:seams},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','lucide-react-native','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite-'+(process.env.CT_BIO_PORT??5648)),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_BIO_PORT??5648),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_BIO_WORKSPACE?[process.env.CT_BIO_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/bio-role-route/session.mjs b/frontend_mobile/scripts/fixtures/bio-role-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..23ba7e2941a9e43e2e2bc2d83001cb88660f04ac
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/bio-role-route/session.mjs
+@@ -0,0 +1,66 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++const scenario = new URLSearchParams(location.search).get('scenario') ?? 'healthy';
++const roleKey = location.pathname.split('/')[1];
++const role = { explorer: 'EXPLORER', pharmacist: 'PHARMACIST', otherstaff: 'OTHER_STAFF' }[roleKey];
++let generation = 1;
++let scope = { user: { id: 77, role: scenario === 'wrong-role' ? 'OWNER' : role }, isLoading: false, identityGeneration: 1 };
++const listeners = new Set();
++const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); };
++const snapshot = () => scope;
++const emit = () => {scope = {...scope}; listeners.forEach(fn => fn());};
++export const useAuth = () => useSyncExternalStore(subscribe, snapshot);
++export const getSessionGeneration = () => generation;
++export const watchSessionGeneration = subscribe;
++window.beginBioSwitch = () => { generation++; emit(); };
++window.commitBioSwitch = () => {
++  scope = { user: { id: 88, role }, identityGeneration: generation, isLoading: false };
++  emit();
++};
++window.bioCalls = []; window.bioUnexpected = [];
++let releaseOld, releaseRetry, releaseSecond, releasePicker, releaseSave;
++const heldOld = new Promise(resolve => { releaseOld = resolve; });
++const heldRetry = new Promise(resolve => { releaseRetry = resolve; });
++const heldSecond = new Promise(resolve => { releaseSecond = resolve; });
++const heldSave = new Promise(resolve => { releaseSave = resolve; });
++window.releaseOld = releaseOld;
++window.releaseRetry = releaseRetry;
++window.releaseSecond = releaseSecond;
++window.releaseSave = releaseSave;
++window.fixturePicks = 0;
++window.fixturePicksHeld = scenario === 'hold-picker';
++window.fixturePickerGate = new Promise(resolve => { releasePicker = resolve; });
++window.releasePicker = releasePicker;
++let formReads = 0;
++const baseURL = 'https://fixture.invalid/api/v1';
++const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
++const transport = async (input, options = {}) => {
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const method = options.method ?? 'GET', id = scope.user.id;
++  const authorised = new Headers(options.headers).get('Authorization') === 'Bearer synthetic-' + id;
++  const entry = { method, path: url.pathname, id, authorised };
++  window.bioCalls.push(entry);
++  if (url.origin === 'https://fixture.invalid' && authorised && url.pathname === `/api/v1/${roleKey}/onboarding/me/`) {
++    if (method === 'GET') {
++      formReads++;
++      if (scenario === 'denied') return json(403, { detail: 'Synthetic private server detail' });
++      if (scenario === 'temporary' && formReads === 1) return json(503, { detail: 'Synthetic private server detail' });
++      if (scenario === 'temporary' && formReads === 2) await heldRetry;
++      if (scenario === 'invalid' && formReads === 1) return json(200, null);
++      if (scenario === 'switch' && id === 77) await heldOld;
++      if ((scenario === 'draft-switch' || scenario === 'hold-save' || scenario === 'hold-picker') && id === 88) await heldSecond;
++      return json(200, scenario === 'empty' ? {} : { short_bio: id === 77 ? 'First account bio' : 'Second account bio',
++        resume: (id === 77 || scenario === 'healthy') ? 'https://fixture.invalid/synthetic-first-resume.pdf' : null,
++        indemnity_status: 'shown', indemnity_insurer: id === 77 ? 'First account cover' : 'Second account cover' });
++    }
++    if (method === 'PATCH' && (scenario === 'save' || scenario === 'hold-save') && options.body instanceof FormData) {
++      entry.payload = Object.fromEntries(options.body.entries());
++      if (scenario === 'hold-save') await heldSave;
++      return json(200, { short_bio: entry.payload.short_bio, resume: null });
++    }
++  }
++  window.bioUnexpected.push(entry);
++  return json(500, { detail: 'Unexpected Bio fixture request' });
++};
++Object.defineProperty(window, 'fetch', { value: transport });
++configureApi({ baseURL, fetchImpl: transport, getToken: async () => 'synthetic-' + scope.user.id, getSessionGeneration });
+diff --git a/frontend_web/e2e/frontend-vite-public-talent-journey.spec.mjs b/frontend_web/e2e/frontend-vite-public-talent-journey.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..8116631372810488e32728c2b1f7547879652167
+--- /dev/null
++++ b/frontend_web/e2e/frontend-vite-public-talent-journey.spec.mjs
+@@ -0,0 +1,133 @@
++import { expect, test } from '@playwright/test';
++import { json } from './support/apiFixture.mjs';
++
++const path = '/talent/public-board';
++const feed = '/api/v1/explorer-posts/public-feed/';
++const filter = 'Cedar Reach';
++const ref = 'SYN-REF-ONE';
++const hidden = 'Synthetic private identity marker';
++const card = (page, id) => page.getByRole('article', { name: 'Pharmacist talent profile' })
++  .getByText(`Cedar Reach profile ${id}`, { exact: true });
++const search = page => page.getByRole('textbox', { name: 'Search talent' });
++
++function published(id) {
++  return {
++    id, role_title: 'Pharmacist', role_category: 'PHARMACIST',
++    headline: `Cedar Reach profile ${id}`, body: 'Synthetic community pharmacy experience.',
++    post_kind: 'FULL_TIME_APPLICATION', work_types: ['FULL_TIME'], location_state: 'QLD',
++    location_suburb: 'Brisbane City', reference_code: id === 1 ? ref : 'SYN-' + id,
++    skills: [], first_name: hidden, last_name: hidden, full_name: hidden, email: 'hidden@example.test',
++  };
++}
++async function fixture(page, baseURL, { failPageTwo = null } = {}) {
++  const origin = new URL(baseURL).origin;
++  if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Vite Talent evidence requires loopback.');
++  const reads = [], blockedWrites = [], privateReads = [];
++  let haveFailed = false;
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', async route => {
++    const request = route.request();
++    const url = new URL(request.url());
++    if (url.origin !== origin) return route.abort();
++    if (!url.pathname.startsWith('/api/')) return route.continue();
++    const method = request.method();
++    if (url.pathname.endsWith('/users/token/refresh/')) {
++      return json(route, { detail: 'Anonymous test visitor.' }, 401);
++    }
++    if (url.pathname.endsWith('/users/me/')) return json(route, { detail: 'Anonymous test visitor.' }, 401);
++    if (!['GET', 'HEAD'].includes(method)) {
++      blockedWrites.push({ method, path: url.pathname });
++      return json(route, {}, 405);
++    }
++    if (url.pathname !== feed) {
++      if (url.pathname.includes('/explorer-posts/') || url.pathname.includes('/ratings/')
++        || url.pathname.includes('/availability/')) privateReads.push(url.pathname);
++      return json(route, {}, 401);
++    }
++    const pageNumber = Number(url.searchParams.get('page'));
++    const term = url.searchParams.get('search'), reference = url.searchParams.get('reference_code');
++    const shouldFail = !haveFailed && (pageNumber === 2 && term === filter && failPageTwo);
++    if (shouldFail) haveFailed = true;
++    const status = shouldFail ? failPageTwo : 200;
++    reads.push({ page: pageNumber, term, reference, status, auth: request.headers().authorization ?? null });
++    if (status === 'network') return route.abort('failed');
++    if (status !== 200) return json(route, { detail: 'Synthetic internal diagnostic, never public copy.' }, status);
++    const ids = reference ? (reference === ref ? [1] : []) : pageNumber === 2 ? [11, 12] : Array.from({ length: 10 }, (_, i) => i + 1);
++    return json(route, { count: reference ? ids.length : 12, results: ids.map(published),
++      facets: { roles: ['Pharmacist'], states: ['QLD'], role_skills: [], software: [] } });
++  });
++  return { reads, privateReads, blockedWrites };
++}
++function noPrivateReadsOrWrites(audit) {
++  expect(audit.privateReads).toEqual([]);
++  expect(audit.blockedWrites).toEqual([]);
++  expect(audit.reads.every(({ auth }) => auth === null)).toBe(true);
++}
++
++test('shared Talent Card keeps its reference through the real sign-in entry, without exposing private identity', async ({ page, baseURL }) => {
++  await page.setViewportSize({ width: 390, height: 850 });
++  const audit = await fixture(page, baseURL);
++  const shared = path + '?reference_code=' + ref;
++  await page.goto(shared);
++  await expect(card(page, 1)).toBeVisible();
++  await expect(page.getByText(hidden)).toHaveCount(0);
++  await expect(page.getByText('hidden@example.test')).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Propose Shift' })).toHaveCount(0);
++  await page.getByRole('button', { name: 'Save card privately' }).click();
++  const dialog = page.getByRole('dialog', { name: 'Log in to save talent' });
++  await expect(dialog).toBeVisible();
++  await dialog.getByRole('link', { name: 'Log in', exact: true }).click();
++  await expect(page).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('next') === shared);
++  expect(audit.reads).toEqual([{ page: 1, term: null, reference: ref, status: 200, auth: null }]);
++  noPrivateReadsOrWrites(audit);
++});
++
++for (const failure of [503, 429, 'network']) test(`visitor can retry a filtered second page after ${failure} without showing earlier cards`, async ({ page, baseURL }) => {
++  const audit = await fixture(page, baseURL, { failPageTwo: failure });
++  await page.goto(path);
++  await expect(card(page, 1)).toBeVisible();
++  await search(page).fill(filter);
++  await expect.poll(() => audit.reads.at(-1)?.term).toBe(filter);
++  await expect(card(page, 1)).toBeVisible();
++  await page.getByRole('button', { name: 'Go to page 2', exact: true }).click();
++  const retry = page.getByRole('button', { name: 'Try again', exact: true });
++  await expect(retry).toBeVisible();
++  await expect(search(page)).toHaveValue(filter);
++  await expect(card(page, 1)).toHaveCount(0);
++  expect(audit.reads.map(({ page, term, status }) => [page, term, status])).toEqual([[1, null, 200], [1, filter, 200], [2, filter, failure]]);
++  await retry.press('Enter');
++  await expect(card(page, 11)).toBeVisible();
++  await expect(card(page, 1)).toHaveCount(0);
++  expect(audit.reads.map(({ page, term, status }) => [page, term, status])).toEqual([[1, null, 200], [1, filter, 200], [2, filter, failure], [2, filter, 200]]);
++  noPrivateReadsOrWrites(audit);
++});
++
++test('missing shared Talent reference offers a working return to published profiles', async ({ page, baseURL }) => {
++  const audit = await fixture(page, baseURL);
++  await page.goto(path + '?reference_code=SYN-UNAVAILABLE');
++  await expect(page.getByRole('heading', { name: 'This talent profile is unavailable' })).toBeVisible();
++  await expect(card(page, 1)).toHaveCount(0);
++  await page.getByRole('button', { name: 'Browse public talent', exact: true }).press('Enter');
++  await expect(page).toHaveURL(url => url.pathname === path && url.search === '');
++  await expect(card(page, 1)).toBeVisible();
++  expect(audit.reads.map(({ reference }) => reference)).toEqual(['SYN-UNAVAILABLE', null]);
++  noPrivateReadsOrWrites(audit);
++});
++
++
++test('a denied public page keeps the existing fallback rather than retrying a permanent denial', async ({ page, baseURL }) => {
++  const audit = await fixture(page, baseURL, { failPageTwo: 403 });
++  await page.goto(path);
++  await expect(card(page, 1)).toBeVisible();
++  await search(page).fill(filter);
++  await expect.poll(() => audit.reads.at(-1)?.term).toBe(filter);
++  await expect(card(page, 1)).toBeVisible();
++  await page.getByRole('button', { name: 'Go to page 2', exact: true }).click();
++  await expect.poll(() => audit.reads.map(({ page, term, status }) => [page, term, status])).toEqual([
++    [1, null, 200], [1, filter, 200], [2, filter, 403], [1, filter, 200],
++  ]);
++  await expect(card(page, 1)).toBeVisible();
++  await expect(card(page, 11)).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
++  noPrivateReadsOrWrites(audit);
++});
+diff --git a/frontend_web/src/pages/dashboard/sidebar/TalentBoard/hooks/useTalentFeed.ts b/frontend_web/src/pages/dashboard/sidebar/TalentBoard/hooks/useTalentFeed.ts
+index 798080aed7adab6140a705219a23b48c780bd0ff..258bc36000b424e9bd2fe06f4428699b29bf8b15 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/TalentBoard/hooks/useTalentFeed.ts
++++ b/frontend_web/src/pages/dashboard/sidebar/TalentBoard/hooks/useTalentFeed.ts
+@@ -6,10 +6,10 @@ import {
+ 
+ type FeedState = {
+   key: string; scope: string; posts: Record<string, any>[]; totalCount: number;
+-  facets: TalentFacets; loading: boolean; error: string | null;
++  facets: TalentFacets; loading: boolean; error: string | null; retrySamePage: boolean;
+ };
+ const empty = (key: string, scope: string, loading = true): FeedState => ({
+-  key, scope, posts: [], totalCount: 0, facets: EMPTY_TALENT_FACETS, loading, error: null,
++  key, scope, posts: [], totalCount: 0, facets: EMPTY_TALENT_FACETS, loading, error: null, retrySamePage: false,
+ });
+ export const useTalentFeed = (options: {
+   enabled?: boolean; publicMode?: boolean; params?: Record<string, unknown>; scopeKey?: string;
+@@ -46,9 +46,13 @@ export const useTalentFeed = (options: {
+       }
+       setState({ key, scope, posts: response.results.map((post: any) => ({
+         ...normalizePublicTalentPost(post), verification: normalizeVerification(post.verification, post.ahpra),
+-      })), totalCount: response.count, facets: response.facets ?? EMPTY_TALENT_FACETS, loading: false, error: null });
++      })), totalCount: response.count, facets: response.facets ?? EMPTY_TALENT_FACETS, loading: false, error: null, retrySamePage: false });
+     } catch (error: any) {
+-      if (current()) setState(previous => ({ ...empty(key, scope, false), facets: previous.facets,
++      const status = error?.status;
++      const retrySamePage = publicMode && (status === 408 || status === 429 ||
++        (typeof status === 'number' && status >= 500 && status < 600) ||
++        (status == null && error instanceof TypeError));
++      if (current()) setState(previous => ({ ...empty(key, scope, false), facets: previous.facets, retrySamePage,
+         error: error?.message || 'Talent could not load. Your filters are saved; please retry.' }));
+     }
+   }, [enabled, key, publicMode, queryKey, scope]);
+diff --git a/frontend_web/src/pages/dashboard/sidebar/TalentBoard/index.tsx b/frontend_web/src/pages/dashboard/sidebar/TalentBoard/index.tsx
+index 8ed17687c93b2595378b6aa770576a0190cc22b1..c0d6b961dbb3a1e851400f209a2d568ab596a1ba 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/TalentBoard/index.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/TalentBoard/index.tsx
+@@ -99,8 +99,9 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+   const pageSize = 10;
+   const [saveError, setSaveError] = useState<string | null>(null);
+   const serverFeed = externalPosts == null;
++  const referenceCode = new URLSearchParams(location.search).get('reference_code');
+   const feed = useTalentFeed({ enabled: serverFeed, publicMode, scopeKey: String(user?.id ?? 'public'),
+-    params: talentFeedParams(filters, page, pageSize, new URLSearchParams(location.search).get('reference_code')) });
++    params: talentFeedParams(filters, page, pageSize, referenceCode) });
+   const posts = externalPosts ?? feed.posts;
+   const loading = externalLoading ?? feed.loading;
+   const error = externalError ?? saveError ?? feed.error;
+@@ -153,14 +154,14 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+     filters.maxDistanceKm, filters.originLatitude, filters.originLongitude,
+   ]);
+ 
+-  const privateFeedFailed = !publicMode && serverFeed && Boolean(feed.error);
++  const keepPageForRetry = serverFeed && (publicMode ? feed.retrySamePage : Boolean(feed.error));
+   useEffect(() => {
+-    // An unavailable private page is not a successful empty result. Keep its
++    // A retryable unavailable page is not a successful empty result. Keep its
+     // exact page and filters available for the user's retry, without old cards.
+-    if (!loading && !privateFeedFailed && page > pageCount) {
++    if (!loading && !keepPageForRetry && page > pageCount) {
+       setPage(pageCount);
+     }
+-  }, [page, pageCount, loading, privateFeedFailed]);
++  }, [page, pageCount, loading, keepPageForRetry]);
+ 
+   const pagedCandidates = useMemo(() => {
+     const start = (page - 1) * pageSize;
+@@ -949,6 +950,15 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+       );
+     }
+     const filtered = activeFilterCount > 0;
++    if (publicMode && referenceCode && !filtered) {
++      return <DashboardContentState
++        kind="empty"
++        title="This talent profile is unavailable"
++        description="You can return to the talent board to see other published profiles."
++        actionLabel="Browse public talent"
++        onAction={() => navigate('/talent/public-board')}
++      />;
++    }
+     return (
+       <DashboardContentState
+         kind="empty"
