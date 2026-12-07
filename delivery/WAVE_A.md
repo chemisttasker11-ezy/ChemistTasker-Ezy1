@@ -444,3 +444,6 @@ Two new exact entry keys, not coverage of the actual copy, edit or publication o
 
 ## J04 three real poster Shift Centre entries
 Three additional Expo wrappers. Prior linked detail controls not counted again. The dashboard itself is source-confirmed only and legacy owner create remains unscoped.
+
+## J06 connected workforce settings read side
+Four additional exact Expo entry keys. Read-only proof and no changes to payroll settings or workforce terms.
