@@ -1,0 +1,252 @@
+diff --git a/frontend_web/e2e/frontend-shift-centre-entry-recovery.spec.mjs b/frontend_web/e2e/frontend-shift-centre-entry-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..9d81d0bbf623217557f038bae950912974347857
+--- /dev/null
++++ b/frontend_web/e2e/frontend-shift-centre-entry-recovery.spec.mjs
+@@ -0,0 +1,115 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++import { pharmacyRecord, reviewApi } from './support/reviewFixture.mjs';
++
++const profiles = [
++  { role: 'owner', path: '/dashboard/owner/shift-center', pharmacy: '202', queryKey: 'pharmacy_id' },
++  { role: 'organization', path: '/dashboard/organization/shift-center', pharmacy: '202', queryKey: 'pharmacy' },
++  { role: 'admin', path: '/dashboard/admin/101/shift-center', pharmacy: '101', queryKey: 'pharmacy_id' },
++];
++const chosen = 'Selected Fixture Pharmacy';
++const selectedPharmacy = { ...pharmacyRecord, id: 202, name: chosen, organization: 301 };
++const collection = results => ({ results, count: results.length, next: null, previous: null });
++const workspaceLabel = page => page.getByRole('button', { name: /^Select pharmacy workspace\. Selected Fixture Pharmacy\./i });
++const tab = (page, name) => page.getByRole('tablist', { name: 'Shift Centre sections' }).getByRole('tab', { name, exact: true });
++
++test.use({ timezoneId: 'UTC', reducedMotion: 'reduce' });
++test.beforeEach(async ({ page, baseURL }) => {
++  const origin = new URL(baseURL).origin;
++  if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Shift Centre fixtures require loopback.');
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route => new URL(route.request().url()).origin === origin
++    ? route.fallback() : route.abort('blockedbyclient'));
++});
++
++async function fixture(page, role) {
++  const trace = { reads: [], writes: [] };
++  const source = roleUsers[role];
++  const actor = role === 'owner' ? {
++    ...source,
++    memberships: [...source.memberships, { ...source.memberships[0], id: 2021, pharmacy_id: 202, pharmacy_name: chosen }],
++    pharmacies: [...source.pharmacies, { id: 202, name: chosen }],
++  } : role === 'organization' ? {
++    ...source,
++    memberships: source.memberships.map(row => ({ ...row, pharmacies: [...row.pharmacies, { id: 202, name: chosen }] })),
++  } : source;
++  const fallback = reviewApi();
++  await installApiFixture(page, actor, (route, request) => {
++    const { path, method, url } = request;
++    if (method !== 'GET' && !/\/users\/(?:token\/refresh|csrf|ws-ticket)\/$/.test(path)) {
++      trace.writes.push([method, path]);
++      return json(route, {}, 405);
++    }
++    if (path === '/api/v1/owner/onboarding/me/') return json(route, { completed: true, id: 44 });
++    if (path === '/api/v1/pharmacies/' && role !== 'admin') {
++      const rows = [{ ...pharmacyRecord, organization: 301 }, selectedPharmacy];
++      return json(route, collection(rows));
++    }
++    if (/\/shifts\/(?:active|confirmed)\/$/.test(path)) {
++      trace.reads.push([path, url.search]);
++      return json(route, collection([]));
++    }
++    return fallback(route, request);
++  });
++  return trace;
++}
++
++for (const profile of profiles) {
++  test(`${profile.role} normal index reaches the readable Active list`, async ({ page }, testInfo) => {
++    const trace = await fixture(page, profile.role);
++    await page.goto(profile.path);
++    await expect(page).toHaveURL(url => url.pathname === profile.path + '/active');
++    await expect(page.getByRole('heading', { name: 'Shift Centre', exact: true })).toBeVisible();
++    await expect(tab(page, 'Active')).toHaveAttribute('aria-selected', 'true');
++    await expect(page.getByRole('heading', { name: 'No active shifts', exact: true })).toBeVisible();
++    await page.evaluate(() => document.fonts.ready);
++    await page.getByRole('tabpanel', { name: 'Active', exact: true }).screenshot({ path: testInfo.outputPath('normal-active.png'), animations: 'disabled' });
++    expect(trace.reads).toContainEqual(['/api/v1/shifts/active/', '']);
++    expect(trace.writes).toEqual([]);
++  });
++
++  test(`${profile.role} index and keyboard tab keep only the legitimate workspace filter`, async ({ page }, testInfo) => {
++    const trace = await fixture(page, profile.role);
++    const suffix = new URLSearchParams({ workspace: 'internal', [profile.queryKey]: profile.pharmacy, presentation: 'old', checkout_id: 'inert-display-reference' });
++    await page.setViewportSize({ width: 390, height: 850 });
++    await page.goto(profile.path + '?' + suffix);
++    await expect(tab(page, 'Active')).toHaveAttribute('aria-selected', 'true');
++    const preserved = (url, section) => url.pathname === profile.path + '/' + section
++      && url.searchParams.get('workspace') === 'internal' && url.searchParams.get('pharmacy_id') === profile.pharmacy
++      && !url.searchParams.has('presentation') && !url.searchParams.has('checkout_id') && !url.searchParams.has('pharmacy');
++    await expect(page).toHaveURL(url => preserved(url, 'active'));
++    if (profile.role !== 'admin') await expect(workspaceLabel(page)).toBeVisible();
++    await expect(page.getByRole('heading', { name: 'No active shifts', exact: true })).toBeVisible();
++    await page.evaluate(() => document.fonts.ready);
++    await page.getByRole('tabpanel', { name: 'Active', exact: true }).screenshot({ path: testInfo.outputPath('active.png'), animations: 'disabled' });
++    await tab(page, 'Confirmed').press('Enter');
++    await expect(tab(page, 'Confirmed')).toHaveAttribute('aria-selected', 'true');
++    await expect(page).toHaveURL(url => preserved(url, 'confirmed'));
++    await expect(page.getByRole('region', { name: /^(Pharmacy )?confirmed shifts$/i })).toBeVisible();
++    if (profile.role !== 'admin') await expect(workspaceLabel(page)).toBeVisible();
++    await expect.poll(() => trace.reads).toContainEqual(['/api/v1/shifts/confirmed/', '']);
++    expect(trace.writes).toEqual([]);
++  });
++}
++
++
++test('signed-out Shift Centre index uses the normal sign-in guard with no private reads', async ({ page }) => {
++  const privateReads = [];
++  await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
++  await page.route('**/api/**', route => {
++    const { pathname } = new URL(route.request().url());
++    if (!/\/users\/(?:me|csrf|token\/refresh)\/$/.test(pathname)) privateReads.push(pathname);
++    return json(route, {}, 401);
++  });
++  for (const profile of profiles) {
++    await page.goto(profile.path + '?workspace=internal&pharmacy_id=' + profile.pharmacy + '&presentation=old');
++    await expect(page).toHaveURL(url => url.pathname === '/login');
++    const next = new URL(new URL(page.url()).searchParams.get('next'), 'http://127.0.0.1');
++    expect(next.pathname).toBe(profile.path + '/active');
++    expect(next.searchParams.get('pharmacy_id')).toBe(profile.pharmacy);
++    expect(next.searchParams.get('workspace')).toBe('internal');
++    expect(next.searchParams.has('presentation')).toBe(false);
++    await expect(page.getByRole('heading', { name: 'Shift Centre', exact: true })).toHaveCount(0);
++    expect(privateReads).toEqual([]);
++  }
++});
+diff --git a/frontend_web/src/main.tsx b/frontend_web/src/main.tsx
+index abc7506dcb78ecd1217d38fa0aa8c7ba295cafe1..f0a2a27cf19d2d080bf18e53523a16c17738e4fd 100644
+--- a/frontend_web/src/main.tsx
++++ b/frontend_web/src/main.tsx
+@@ -36,6 +36,7 @@ function ExplorerShiftBoardRedirect() {
+   const { search, hash } = useLocation();
+   return <Navigate to={`/dashboard/explorer/shifts/public${search}${hash}`} replace />;
+ }
++import { shiftCenterIndexLoader } from './pages/dashboard/shiftCenter/ShiftCenterNavigation';
+ import RouteLoadingState from './components/ui/RouteLoadingState';
+ import RouteErrorState from './components/RouteErrorState';
+ // Fetch home graphics alongside the session check, without loading them on app routes.
+@@ -346,7 +347,7 @@ const router = createBrowserRouter([
+           },
+           { path: 'attendance-reviews', element: <ManagerAttendanceReviewPage /> },
+           { path: 'post-shift', element: <PostShiftPage /> },
+-          { path: 'shift-center', element: <Navigate to="active" replace /> },
++          { path: 'shift-center', loader: shiftCenterIndexLoader },
+           { path: 'shift-center/:section', element: <OrganizationShiftCenterPage /> },
+           {
+             path: 'invoice',
+@@ -407,7 +408,7 @@ const router = createBrowserRouter([
+           { path: 'manage-pharmacies/roster', element: <AdminRosterPage /> },
+           { path: 'attendance-reviews', element: <ManagerAttendanceReviewPage /> },
+           { path: 'post-shift', element: <AdminPostShiftPage /> },
+-          { path: 'shift-center', element: <Navigate to="active" replace /> },
++          { path: 'shift-center', loader: shiftCenterIndexLoader },
+           { path: 'shift-center/:section', element: <AdminShiftCenterPage /> },
+           {
+             path: 'invoice',
+@@ -511,7 +512,7 @@ const router = createBrowserRouter([
+           { path: 'attendance-reviews', element: <ManagerAttendanceReviewPage /> },
+           { path: 'attendance', element: <WorkerAttendancePage /> },
+           { path: 'post-shift', element: <PostShiftPage /> },
+-          { path: 'shift-center', element: <Navigate to="active" replace /> },
++          { path: 'shift-center', loader: shiftCenterIndexLoader },
+           { path: 'shift-center/:section', element: <OwnerShiftCenterPage /> },
+           {
+             path: 'invoice',
+diff --git a/frontend_web/src/pages/dashboard/shiftCenter/ShiftCenterNavigation.ts b/frontend_web/src/pages/dashboard/shiftCenter/ShiftCenterNavigation.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2b13e6a65401867388b8e8132440b5bf3c57db31
+--- /dev/null
++++ b/frontend_web/src/pages/dashboard/shiftCenter/ShiftCenterNavigation.ts
+@@ -0,0 +1,37 @@
++import { replace, type LoaderFunctionArgs } from "react-router-dom";
++
++const SITE_KEYS = ["pharmacy_id", "pharmacy", "pharmacyId"] as const;
++
++function positiveId(value: string | undefined) {
++  return value && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? value : null;
++}
++
++/** Carry ordinary list scope, never one-time checkout, notification or action references. */
++export function shiftCenterListSearch(search: string, routePharmacyId?: string) {
++  const destination = new URLSearchParams();
++  if (routePharmacyId !== undefined) {
++    const pharmacyId = positiveId(routePharmacyId);
++    if (pharmacyId) {
++      destination.set("workspace", "internal");
++      destination.set("pharmacy_id", pharmacyId);
++    }
++  } else {
++    const current = new URLSearchParams(search);
++    const modes = current.getAll("workspace");
++    const workspace = modes.length === 1 ? modes[0] : null;
++    if (workspace === "internal" || workspace === "platform") destination.set("workspace", workspace);
++
++    const sites = SITE_KEYS.flatMap(key => current.getAll(key));
++    const pharmacyId = sites.length === 1 ? positiveId(sites[0]) : null;
++    if (workspace !== "platform" && pharmacyId) destination.set("pharmacy_id", pharmacyId);
++  }
++  const query = destination.toString();
++  return query ? `?${query}` : "";
++}
++
++// Normalize the list entry before a dashboard workspace effect sees the old
++// location. The destination is the same dashboard's existing guarded child.
++export function shiftCenterIndexLoader({ request, params }: LoaderFunctionArgs) {
++  const { search } = new URL(request.url);
++  return replace(`active${shiftCenterListSearch(search, params.pharmacyId)}`);
++}
+diff --git a/frontend_web/src/pages/dashboard/shiftCenter/ShiftCenterPage.tsx b/frontend_web/src/pages/dashboard/shiftCenter/ShiftCenterPage.tsx
+index aa21ba4f76fcb6b48b9044a8e63ff55991f41963..9bbd85588c8896a24df56bfbcd2b92fe2a493b5e 100644
+--- a/frontend_web/src/pages/dashboard/shiftCenter/ShiftCenterPage.tsx
++++ b/frontend_web/src/pages/dashboard/shiftCenter/ShiftCenterPage.tsx
+@@ -1,5 +1,5 @@
+ import { useEffect, useMemo } from "react";
+-import { useNavigate, useParams } from "react-router-dom";
++import { useLocation, useNavigate, useParams } from "react-router-dom";
+ import { Box } from "@mui/material";
+ import { CircleCheck, History, Play } from "lucide-react";
+ import PageHeader from "../../../components/ui/PageHeader";
+@@ -10,6 +10,7 @@ import HistoryShiftsPage from "../sidebar/HistoryShiftsPage";
+ import AdminActiveShiftsPage from "../admin/AdminActiveShiftsPage";
+ import AdminConfirmedShiftsPage from "../admin/AdminConfirmedShiftsPage";
+ import AdminHistoryShiftsPage from "../admin/AdminHistoryShiftsPage";
++import { shiftCenterListSearch } from "./ShiftCenterNavigation";
+ 
+ type Section = "active" | "confirmed" | "history";
+ const ALL_SECTIONS: Section[] = ["active", "confirmed", "history"];
+@@ -25,7 +26,9 @@ type BaseProps = {
+ 
+ function ShiftCenterLayout({ scope, basePath, title, subtitle }: BaseProps) {
+   const navigate = useNavigate();
+-  const params = useParams<{ section?: string }>();
++  const params = useParams<{ section?: string; pharmacyId?: string }>();
++  const { search } = useLocation();
++  const listSearch = shiftCenterListSearch(search, scope === "admin" ? params.pharmacyId : undefined);
+ 
+   const currentSection: Section = useMemo(() => {
+     if (params.section && ALL_SECTIONS.includes(params.section as Section)) {
+@@ -36,15 +39,15 @@ function ShiftCenterLayout({ scope, basePath, title, subtitle }: BaseProps) {
+ 
+   useEffect(() => {
+     if (!params.section || !ALL_SECTIONS.includes(params.section as Section)) {
+-      navigate(`${basePath}/active`, { replace: true });
++      navigate({ pathname: `${basePath}/active`, search: listSearch }, { replace: true });
+     }
+-  }, [params.section, basePath, navigate]);
++  }, [params.section, basePath, listSearch, navigate]);
+ 
+   const handleTabChange = (value: Section) => {
+     if (value === currentSection) {
+       return;
+     }
+-    navigate(`${basePath}/${value}`);
++    navigate({ pathname: `${basePath}/${value}`, search: listSearch });
+   };
+ 
+   const SectionComponent = useMemo(() => {

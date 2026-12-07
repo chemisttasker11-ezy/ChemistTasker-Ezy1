@@ -447,3 +447,6 @@ Three additional Expo wrappers. Prior linked detail controls not counted again. 
 
 ## J06 connected workforce settings read side
 Four additional exact Expo entry keys. Read-only proof and no changes to payroll settings or workforce terms.
+
+## Web J04 three bare role links
+Three new exact keys for redirect and tab continuity. Child pages not counted again.

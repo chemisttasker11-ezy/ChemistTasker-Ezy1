@@ -1,0 +1,4 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/owner/shift-center,Synthetic owner,Actual bare entry redirects to existing Active with the authorised selected pharmacy and keeps it through keyboard Confirmed navigation.,Production Vite Chromium and synthetic authorised browser read/navigation fixtures,yes
+vite,/dashboard/organization/shift-center,Synthetic organisation manager,"Actual role entry keeps its approved workspace/pharmacy filters on ordinary Active and Confirmed navigation, preserving the normal default.",Production Vite Chromium and synthetic authorised browser read/navigation fixtures,yes
+vite,/dashboard/admin/:pharmacyId/shift-center,Synthetic pharmacy delegate,"Actual role entry and tab navigation remain pinned to the pharmacy in the existing route, preserving the delegated path rather than replacing it with unrelated list context.",Production Vite Chromium and synthetic authorised browser read/navigation fixtures,yes
