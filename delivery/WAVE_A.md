@@ -510,3 +510,5 @@ Four exact keys, fixture-only. Existing dashboards and role-child controls not c
 ## Expo inbox recovery and Vite public mobile navigation
 
 ## Expo Admin and Owner pharmacy reads
+
+## Expo Learning and Marketplace with Vite legacy invoice entry

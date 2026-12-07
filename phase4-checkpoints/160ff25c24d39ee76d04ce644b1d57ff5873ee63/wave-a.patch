@@ -1,0 +1,725 @@
+diff --git a/frontend_mobile/features/parity/marketplace.tsx b/frontend_mobile/features/parity/marketplace.tsx
+index 41edfd802f41ca99b0080002d6823489106c633e..5f57892e3bd5cdb963a65acce480bd9df69e601b 100644
+--- a/frontend_mobile/features/parity/marketplace.tsx
++++ b/frontend_mobile/features/parity/marketplace.tsx
+@@ -73,7 +73,11 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
+    if(screen==='browse'||screen==='filters'){setBrowseResultKey(null);moreRequestRef.current+=1;moreBusyRef.current=false;setNextPage(null);setLoadingMore(false);setMoreError('');}
+    if(screen!=='browse'&&screen!=='filters')setLoading(true);setError('');try{
+    if(screen==='browse'||screen==='filters'){const[page,cats]=await Promise.all([api.listListings(browseQuery({search:query,category:categoryFilter,mode:modeFilter})),api.listCategories()]);if(request===requestRef.current){const rows=asArray<MarketplacePublicListing>((page as any)?.results??page);setListings(rows);setListingCount(Number.isFinite(Number((page as any)?.count))?Number((page as any).count):rows.length);setNextPage(nextBrowsePage(page,1));setCategories(asArray(cats));setBrowseResultKey(browseKey);}}
+-   if(screen==='item'||screen==='report'){const result=await api.getListing(id);if(request===requestRef.current)setListing(result);}
++   if(screen==='item'){
++     setListing(null);
++     if(id){const result=await api.getListing(id);if(sameSeller())setListing(result?.id===id?result:null);}
++   }
++   if(screen==='report'){const result=await api.getListing(id);if(request===requestRef.current)setListing(result);}
+    if(['seller','category','details','photos','audience','review'].includes(screen)){const[d,o]=await Promise.all([loadMarketplaceDraft(draftScope),api.getListingOptions()]);if(request===requestRef.current){setDraft(d);setOptions(o);setCategories(categoriesForSellerContext(o,d.seller_context));}}
+    if(screen==='mine'){
+      setMineDenied(false);
+@@ -84,7 +88,16 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
+        setMine(result);
+      }
+    }
+-   if(screen==='mine-detail'){const result=await api.getDashboard();if(request===requestRef.current)setMine(asArray(result));}
++   if(screen==='mine-detail'){
++     setMine([]);
++     if(id&&user?.id!=null){
++       const result=await api.getDashboard();
++       if(sameSeller()){
++         if(!Array.isArray(result))throw new Error('Unexpected seller dashboard response');
++         setMine(result);
++       }
++     }
++   }
+    if(screen==='exchanges'){const result=await api.listExchanges();if(sameSeller())setExchanges(asArray(result));}
+    if(screen==='exchange-detail'&&id){
+      const detail=await api.getExchange(id);
+@@ -100,6 +113,12 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
+        setMineDenied(denied);
+        if(!denied)setError('We couldn’t check your listings right now.');
+      }
++   }else if(screen==='item'||screen==='mine-detail'){
++     if(sameSeller()){
++       const status=(e as {status?:number}|null)?.status;
++       const unavailable=status===404||status===410||(screen==='mine-detail'&&(status===401||status===403));
++       if(!unavailable)setError('We couldn’t load this listing. Try again to check it.');
++     }
+    }else if(screen==='exchange-detail'){
+      if(sameSeller()){
+        setExchange(null);
+@@ -109,7 +128,7 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
+      if(screen==='browse'||screen==='filters'){setError('Marketplace listings could not load.');setListings([]);setListingCount(null);setBrowseResultKey(browseKey);}
+      else setError(errorMessage(e,'Unable to load Marketplace.'));
+    }
+- }finally{if(screen==='mine'?sameSeller():request===requestRef.current){setLoading(false);setRefreshing(false);}}},[screen,id,query,categoryFilter,modeFilter,browseKey,draftScope,user?.id]);
++ }finally{if(['mine','mine-detail','item'].includes(screen)?sameSeller():request===requestRef.current){setLoading(false);setRefreshing(false);}}},[screen,id,query,categoryFilter,modeFilter,browseKey,draftScope,user?.id]);
+  useEffect(()=>{void load();return()=>{requestRef.current+=1;moreRequestRef.current+=1;};},[load]);
+ 
+  const loadMore=async()=>{
+@@ -137,9 +156,9 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
+  if(screen==='photos')return <PhotosStep draft={draft} loading={loading} error={error}/>;
+  if(screen==='audience')return <AudienceStep draft={draft} options={options} loading={loading} error={error}/>;
+  if(screen==='review')return <ReviewStep draft={draft} loading={loading} error={error}/>;
+- if(screen==='item')return <ListingDetail listing={listing} loading={loading} error={error}/>;
++ if(screen==='item')return <ListingDetail key={id} listing={listing?.id===id?listing:null} loading={loading} error={error} onReload={load}/>;
+  if(screen==='report')return <ReportListing listing={listing} loading={loading} error={error}/>;
+- if(screen==='mine-detail')return <MyListingDetail row={mine.find(x=>String(x.id)===id)} loading={loading} error={error} onReload={load}/>;
++ if(screen==='mine-detail')return <MyListingDetail key={id} row={mine.find(x=>String(x.id)===id)} loading={loading} error={error} onReload={load}/>;
+  if(screen==='exchange-detail')return <ExchangeDetail key={id} id={id} account={user?.id==null?'':String(user.id)}
+     row={exchange?.id===id?exchange:null} loading={loading} error={error} onReload={load}
+     onRead={fresh=>{requestRef.current+=1;setExchange(fresh);setError('');setLoading(false);}}/>;
+@@ -176,7 +195,7 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
+ function ListingCard({row,onPress}:{row:MarketplacePublicListing;onPress:()=>void}){const image=row.images?.[0]?.derivative_url;return <Card mode="outlined" onPress={onPress} style={{overflow:'hidden'}}>{image?<Image source={{uri:image}} style={{width:'100%',height:170,backgroundColor:'#EEF2FF'}} resizeMode="cover"/>:null}<Card.Content style={{gap:6,paddingTop:12}}><Text variant="titleMedium">{row.title}</Text><Text variant="bodySmall" style={{color:palette.muted}}>{row.summary||row.description}</Text><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Chip compact>{row.category?.name||replaceUnderscore(row.mode)}</Chip><Text variant="titleSmall">{row.mode==='FREE'?'Free':row.mode==='SWAP'?'Swap':money(row.item_amount)}</Text></View></Card.Content></Card>;}
+ 
+ 
+-function ListingDetail({listing,loading,error}:{listing:MarketplacePublicListing|null;loading:boolean;error:string}){
++function ListingDetail({listing,loading,error,onReload}:{listing:MarketplacePublicListing|null;loading:boolean;error:string;onReload:()=>Promise<void>}){
+  const router=useRouter();const{user}=useAuth();
+  const[busy,setBusy]=useState(false),[localError,setLocalError]=useState(''),[message,setMessage]=useState(''),[buyingPharmacy,setBuyingPharmacy]=useState<number|null>(null);
+  const[access,setAccess]=useState<import('@chemisttasker/shared-core').MarketplaceAccess|null>(null);
+@@ -217,8 +236,8 @@ function ListingDetail({listing,loading,error}:{listing:MarketplacePublicListing
+      setSubmitted(true);router.push('/marketplace/exchanges' as any);
+    }catch(e){if(request===requestRef.current)setLocalError(errorMessage(e,'Unable to send enquiry.'));}finally{if(request===requestRef.current){submittingRef.current=false;setBusy(false);}}
+  };
+- return <ParityPage title="Listing detail" subtitle="Approved ordinary goods with verified seller and buyer eligibility." loading={loading} error={error} onRetry={()=>router.replace('/marketplace' as any)}>
+-  {!listing?<EmptyState title="Listing not found" body="This listing may have been removed or withdrawn." actionLabel="Browse listings" onAction={()=>router.replace('/marketplace' as any)}/>:<>
++ return <ParityPage title="Listing detail" subtitle="Approved ordinary goods with verified seller and buyer eligibility." loading={loading} error={error} onRetry={onReload}>
++  {error?null:!listing?<EmptyState title="Listing not found" body="This listing may have been removed or withdrawn." actionLabel="Browse listings" onAction={()=>router.replace('/marketplace' as any)}/>:<>
+    {listing.images?.[0]?.derivative_url?<Image source={{uri:listing.images[0].derivative_url}} style={{width:'100%',height:240,borderRadius:16}} resizeMode="cover"/>:null}
+    <Section title={listing.title} description={listing.coarse_location}>
+      <Text>{listing.description}</Text>
+@@ -657,6 +676,7 @@ function ListingPriceEditor({row,onSaved}:{row:MarketplaceDashboardListing;onSav
+  </Section>;
+ }
+ function MyListingDetail({row,loading,error,onReload}:{row:MarketplaceDashboardListing|undefined;loading:boolean;error:string;onReload:()=>Promise<void>}){
++ const router=useRouter();
+  const actionBusyRef=useRef(false),active=useRef(true),session=useRef(getSessionGeneration()).current;
+  const pendingAction=useRef<{fingerprint:string;key:string}|null>(null);
+  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
+@@ -682,7 +702,8 @@ function MyListingDetail({row,loading,error,onReload}:{row:MarketplaceDashboardL
+    setScheduleAt(undefined);await onReload();
+  }catch(e){setLocalError(errorMessage(e,'Unable to update listing audience.'));}finally{actionBusyRef.current=false;setBusy(false);}};
+  return <ParityPage title="Manage listing" subtitle="Publication, availability and audience state." loading={loading} error={error} onRetry={onReload}>
+-  {!row?<EmptyState title="Listing not found" body="The listing is unavailable."/>:<>
++  {error?null:!row?<EmptyState title="Listing not found" body="The listing is unavailable."
++    actionLabel="Back to my listings" onAction={()=>router.replace('/marketplace/mine' as any)}/>:<>
+    {localError?<InfoNote title="Listing action could not be completed" tone="warning">{localError}</InfoNote>:null}
+    <MetricGrid items={[{label:'Publication',value:replaceUnderscore(row.publication_status)},{label:'Availability',value:replaceUnderscore(row.availability_status)},{label:'Audience',value:replaceUnderscore(row.current_circle||'PRIVATE')}]}/>
+    <DataRow title={row.title} subtitle={row.category?.name||'Marketplace listing'}/>
+diff --git a/frontend_mobile/roles/pharmacist/learning.tsx b/frontend_mobile/roles/pharmacist/learning.tsx
+index 34e97515a48669599fb29b30ba14242e0b53b705..909c812f3b6149788979784f9b24bb7ffd79759d 100644
+--- a/frontend_mobile/roles/pharmacist/learning.tsx
++++ b/frontend_mobile/roles/pharmacist/learning.tsx
+@@ -98,8 +98,8 @@ export default function LearningScreen() {
+       if (request !== generation.current) return;
+       setArticles(page.results ?? []);
+       setNextPage(getNextPage(page.next));
+-    } catch (failure: any) {
+-      if (request === generation.current) setError(failure?.message || 'Learning resources could not load.');
++    } catch {
++      if (request === generation.current) setError('Check your connection, then try again.');
+     } finally {
+       if (request === generation.current) setLoading(false);
+     }
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/README.md b/frontend_mobile/scripts/fixtures/admin-more-route/README.md
+index 47fe572cef1cb6d3d669134a5702cc4d3c48bba9..5438bc4303630b24e4b04a81c92761f861cddae3 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/README.md
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/README.md
+@@ -11,3 +11,5 @@ Use `--learner-menus` for the actual Pharmacist and Explorer More file routes. T
+ Use `--worker-roots` for the signed-in Pharmacist and Other Staff role entry wrappers. The actual role layouts and shipping index modules select their respective dashboards, then the mounted Worker Home reads a fixture pharmacy. Other Staff checks roster failure and same-scope retry rather than treating an outage as an empty week. The browser renders the native artwork paths with DOM SVG rather than loading Metro/Fabric. Only the two role roots are new proof; the dashboards are not counted again. No session renewal, account action, form, workforce mutation, or provider is exercised.
+ 
+ Use `--role-homes` for the actual Owner and Explorer dashboard route modules inside their shipping layouts, with synthetic completed-profile reads. The Owner case checks the branded attendance hero, pharmacy detail and honest empty bookings without opening an approval or posting flow. At 320px and 140% text, Explorer also checks that all four card headings wrap between words. Explorer confirms a dashboard read outage does not invent matches or bookings and that keyboard retry restores the real independent read models. No onboarding commands, permission changes, posts, providers, or user actions other than read retry are exercised.
++
++Use `--learning-direct` for the four exact Expo Learning entry points, independently of More. Explorer at 320px/140% retries a failed credential-free resource GET without replacing the confirmed pathway or claiming an empty library. Pharmacist retries the authenticated role-pathway read without restarting the available library. Owner and Organisation confirm their own role pathway and genuine empty resources. No article links, account/contact actions or device services are opened.
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs b/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs
+index e1aed0bcde5d39880024cae9f52b50110aae69fc..174639e977610c1cb4dc3e74eca964dd66c948c6 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs
+@@ -12,11 +12,12 @@ const manager=process.argv.includes('--manager-menus');
+ const dash=process.argv.includes('--role-homes');
+ const home=process.argv.includes('--worker-roots');
+ const worker=process.argv.includes('--learner-menus');
++const library=process.argv.includes('--learning-direct');
+ const target=process.env.CT_ADMIN_MORE_EVIDENCE;
+ const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
+ let logs='',browser;
+ for(const stream of [server.stdout,server.stderr]) stream.on('data',chunk=>{logs=(logs+chunk).slice(-8000);});
+-const all=dash ? [['owner-home',390,1,'owner'],['explorer-home',320,1.4,'explorer']] : home ? [['pharmacist-root',390,1,'pharmacist'],['otherstaff-root',320,1.4,'otherstaff']] : worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
++const all=library ? [['learning-resources',320,1.4,'explorer'],['learning-pathway',390,1,'pharmacist'],['learning-owner',390,1,'owner'],['learning-organization',320,1.4,'organization']] : dash ? [['owner-home',390,1,'owner'],['explorer-home',320,1.4,'explorer']] : home ? [['pharmacist-root',390,1,'pharmacist'],['otherstaff-root',320,1.4,'otherstaff']] : worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
+   : manager ? [['owner-menu',390,1,'owner'],['organization-menu',320,1.4,'organization']]
+   : [['healthy',390,1,'admin'],['retry',390,1,'admin'],['unselected',320,1.4,'admin']];
+ const profiles=selected?all.filter(([scenario])=>scenario===selected):all;
+@@ -28,14 +29,14 @@ try{
+     if(i>140) throw Error(logs);
+     await delay(100);
+   }
+-  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker||home||dash?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
++  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker||home||dash||library?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
+   for(const [scenario,width,scale,persona] of profiles){
+     const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'});
+     const errors=[],remote=[];
+     page.on('pageerror',error=>errors.push(error.stack??error.message));
+     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(remote.push(route.request().url()),route.abort()));
+     await page.clock.setFixedTime(new Date('2027-01-13T12:00:00Z'));
+-    await page.goto(origin+'/'+persona+(dash?'/dashboard':home?'':'/more')+'?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
++    await page.goto(origin+'/'+persona+(library?'/learning':dash?'/dashboard':home?'':'/more')+'?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
+     const frame=async label=>{
+       if(!target) return;
+       await page.evaluate(()=>document.fonts.ready);
+@@ -43,7 +44,45 @@ try{
+     };
+     const findReads=()=>page.evaluate(()=>window.calls.filter(c=>c.path==='/api/v1/dashboard/owner/'));
+     const keyboard=async target=>{await target.focus();await page.keyboard.press('Enter');};
+-    if(dash){
++    if(library){
++      const text=name=>page.getByText(name,{exact:true});
++      const button=name=>page.getByRole('button',{name,exact:true});
++      const read=()=>page.evaluate(()=>window.calls);
++      const resources=entry=>entry.path==='/api/v1/public-hub/articles/';
++      const pathway=entry=>entry.path==='/api/v1/marketplace/me/listing-options/';
++      const expected={explorer:'Career discovery and pharmacy pathways',pharmacist:'Clinical practice, career and professional development',
++        owner:'Business, leadership and pharmacy operations',organization:'Pharmacy leadership and team development'};
++      await text('Learning materials').waitFor();
++      if(scenario==='learning-resources'){
++        await text('Learning resources are unavailable').waitFor();
++        await text('Check your connection, then try again.').waitFor();
++        assert.equal(await text('No learning resources yet').count(),0);
++        assert.equal(await text('Request failed with status 503').count(),0);
++        await frame('resources-unavailable');
++        const before=await read();
++        await page.evaluate(()=>window.releaseLearningResources());
++        await keyboard(button('Try again'));
++        await text('No learning resources yet').waitFor();
++        assert.deepEqual((await read()).slice(before.length),before.filter(resources));
++      }else if(scenario==='learning-pathway'){
++        await text('Your role pathway could not be checked.').waitFor();
++        await text('No learning resources yet').waitFor();
++        const before=await read();
++        await page.evaluate(()=>window.releaseLearningPathway());
++        await keyboard(button('Retry pathway'));
++        await button('Retry pathway').waitFor({state:'hidden'});
++        await text(expected[persona]).waitFor();
++        assert.deepEqual((await read()).slice(before.length),before.filter(pathway));
++      }
++      await text(expected[persona]).waitFor();
++      await text('No learning resources yet').waitFor();
++      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
++      assert.ok((await read()).filter(resources).every(item=>item.method==='GET'&&item.search==='?topic=career'&&!item.authorised));
++      assert.ok((await read()).filter(pathway).every(item=>item.method==='GET'&&item.search===''&&item.authorised));
++      assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),[]);
++      assert.deepEqual(await page.evaluate(()=>window.fixtureStorageWrites),[]);
++      await frame('ready');
++    }else if(dash){
+       const text=name=>page.getByText(name,{exact:true});
+       const reads=()=>page.evaluate(()=>window.calls);
+       if(persona==='owner'){
+@@ -282,7 +321,7 @@ try{
+     }
+     assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
+     assert.ok(await page.evaluate(worker=>window.calls.every(c=>c.method==='GET'&&(c.authorised
+-      || worker&&c.path==='/api/v1/public-hub/articles/')),worker));
++      || worker&&c.path==='/api/v1/public-hub/articles/')),worker||library));
+     assert.deepEqual(remote,[]);
+     assert.deepEqual(errors,[]);
+     console.log('PASS',scenario,width,scale);
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs b/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs
+index 1d87db52feccb441f70d749d37a69584a5d6fa26..783c7347693ad6cd8c4d831f6d68c01ecb994c5b 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs
+@@ -36,15 +36,21 @@ window.releaseExplorerDashboard=()=>{explorerRecovered=true;};
+ window.releaseWorkerRoster=()=>{workforceRecovered=true;};
+ let organizationRecovered=false;
+ window.releaseOrganizationActivity=()=>{organizationRecovered=true;};
++let resourcesReady=false, pathwayReady=false;
++window.releaseLearningResources=()=>{resourcesReady=true;};
++window.releaseLearningPathway=()=>{pathwayReady=true;};
+ const transport=async (input,init={})=>{
+   const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
+   const {pathname:path,search}=url;
+   const method=init.method??'GET';
+   const authorised=new Headers(init.headers).get('Authorization')==='Bearer synthetic-only';
+   calls.push({method,path,search,authorised});
+-  const learning = location.pathname === '/'+persona+'/learning' && ['explorer','pharmacist'].includes(persona);
++  const learning = location.pathname === '/'+persona+'/learning' && ['explorer','pharmacist','owner','organization'].includes(persona);
+   if(learning&&url.origin==='https://fixture.invalid'&&method==='GET'&&!new Headers(init.headers).has('Authorization')
+-    &&path==='/api/v1/public-hub/articles/'&&search==='?topic=career')return json(200,{results:[],next:null});
++    &&path==='/api/v1/public-hub/articles/'&&search==='?topic=career'){
++    if(mode==='learning-resources'&&!resourcesReady)return json(503,{detail:'Unexpected synthetic public diagnostic'});
++    return json(200,{results:[],next:null});
++  }
+   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
+     if(mode==='owner-home'){
+       if(path==='/api/v1/owner/onboarding/me/'&&!search)return json(200,{progress_percent:100});
+@@ -86,7 +92,10 @@ const transport=async (input,init={})=>{
+         return json(200,{results:[],next:null});
+       if((path==='/api/v1/leave-requests/'||path==='/api/v1/workforce/my-hours/')&&!search)return json(200,[]);
+     }
+-    if(learning&&path==='/api/v1/marketplace/me/listing-options/'&&!search)return json(200,{role_code:user.role});
++    if(learning&&path==='/api/v1/marketplace/me/listing-options/'&&!search){
++      if(mode==='learning-pathway'&&!pathwayReady)return json(503,{detail:'Unexpected synthetic pathway diagnostic'});
++      return json(200,{role_code:persona==='organization'?'ORGANIZATION':user.role});
++    }
+     if(persona==='pharmacist'&&path==='/api/v1/dashboard/pharmacist/'&&search==='?workspace=internal&pharmacy_id=101')return json(200,{activity:[]});
+     if(path==='/api/v1/content/me/') return json(200,{administrator:false,areas:{}});
+     if(path==='/api/v1/users/legal/agreements/') { const current_versions=presentedLegalVersions(); return json(200,{requires_acceptance:false,current_versions,agreements:Object.entries(current_versions).map(([document,version])=>({document,version,content_sha256:'0'.repeat(64),accepted_at:'2026-12-06T00:00:00Z'}))}); }
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/shell.jsx b/frontend_mobile/scripts/fixtures/admin-more-route/shell.jsx
+index b69bdbca965ac13d4b482721752140c81084e970..1063ef5cc586e8292357a8745139313cf0d73bde 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/shell.jsx
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/shell.jsx
+@@ -9,6 +9,8 @@ import PharmacistMore from '../../../app/pharmacist/more';
+ import ExplorerMore from '../../../app/explorer/more';
+ import PharmacistLearning from '../../../app/pharmacist/learning';
+ import ExplorerLearning from '../../../app/explorer/learning';
++import OwnerLearning from '../../../app/owner/learning';
++import OrganizationLearning from '../../../app/organization/learning';
+ import OwnerInvoices from '../../../app/owner/invoice';
+ import OrganizationInvoices from '../../../app/organization/invoice';
+ 
+@@ -28,6 +30,7 @@ const routes={
+   '/owner/invoice':OwnerInvoices,'/organization/invoice':OrganizationInvoices,
+   '/pharmacist/more':PharmacistMore,'/explorer/more':ExplorerMore,
+   '/pharmacist/learning':PharmacistLearning,'/explorer/learning':ExplorerLearning,
++  '/owner/learning':OwnerLearning,'/organization/learning':OrganizationLearning,
+ };
+ // Only navigator chrome is substituted: menus, role guards and guarded navigation come from actual layouts.
+ export function PersonaShell(props) {
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/README.md b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..31d1e9be9aa88cd752ee47f2786dd39e692fb53f
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/README.md
+@@ -0,0 +1,7 @@
++# Marketplace listing detail recovery
++
++Run `node frontend_mobile/scripts/fixtures/marketplace-listing-details-route/check.mjs` with existing Expo, Shared Core, Vite and Playwright dependencies. Use `CT_CHROMIUM_PATH` for a local binary, `CT_MARKETPLACE_DETAILS_FIXTURE_PORT` for an isolated loopback port, and `CT_MARKETPLACE_DETAILS_EVIDENCE` for captures. If resources are limited, use `CT_MARKETPLACE_DETAILS_ID=stand` or `private-stand` and optionally `CT_MARKETPLACE_DETAILS_SCENARIO=healthy`, `retry` or `gone` to split profiles.
++
++This mounts the actual public ordinary item and signed-in personal draft detail route files, existing Paper theme, and GET-only Shared Core transport. It covers held loading, transient-service failure, one same-resource keyboard retry, and an actual local route return when unavailable. Fixtures provide no catalogue photos, live sessions, payment, real people, shipping details, writes, or hosted requests. Native modals are inert seams, not installed-device or full marketplace journey proof.
++
++`--baseline` expects the pre-fix 503 to falsely claim the listing is missing; healthy captures are comparable between both revisions.
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/check.mjs b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a608f4ed5ae61775b0c287dc3629eda9918cca22
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/check.mjs
+@@ -0,0 +1,104 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { get } from 'node:http';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const baseline = process.argv.includes('--baseline');
++const base = 'http://127.0.0.1:' + (process.env.CT_MARKETPLACE_DETAILS_FIXTURE_PORT ?? '4534');
++const evidence = process.env.CT_MARKETPLACE_DETAILS_EVIDENCE;
++const ready = () => new Promise(done => {
++  const request = get(base, response => { response.resume(); done(response.statusCode === 200); });
++  request.on('error', () => done(false));
++  request.setTimeout(750, () => request.destroy());
++});
++const profiles = [
++  { route: '/marketplace/items/stand', title: 'Timber display stand', id: 'stand', destination: '/marketplace',
++    action: 'Browse listings', api: '/api/v1/marketplace/listings/stand/', auth: null, width: 320, scale: 1.4 },
++  { route: '/marketplace/mine/private-stand', title: 'Waiting-room display stand', id: 'private-stand', destination: '/marketplace/mine',
++    action: 'Back to my listings', api: '/api/v1/marketplace/me/listings/dashboard/', auth: 'Bearer synthetic-details', width: 390, scale: 1 },
++];
++let logs = '', browser;
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { logs = (logs + chunk).slice(-10000); });
++try {
++  if (evidence) await mkdir(evidence, { recursive: true });
++  for (let count = 0; !(await ready()); count++) {
++    assert.equal(server.exitCode, null, logs);
++    if (count > 120) throw Error(logs);
++    await delay(100);
++  }
++  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, headless: true,
++    args: ['--disable-dev-shm-usage','--disable-gpu','--disk-cache-size=1'] });
++  for (const profile of profiles.filter(p => !process.env.CT_MARKETPLACE_DETAILS_ID || p.id === process.env.CT_MARKETPLACE_DETAILS_ID)) {
++    for (const scenario of (baseline ? ['healthy','retry'] : ['healthy','retry','gone']).filter(s => !process.env.CT_MARKETPLACE_DETAILS_SCENARIO || s === process.env.CT_MARKETPLACE_DETAILS_SCENARIO)) {
++      const { route, title, id, destination, action, api, auth, width, scale } = profile;
++      const page = await browser.newPage({ viewport: {width, height:900}, reducedMotion: 'reduce' });
++      const errors = [], remote = [];
++      page.on('pageerror', error => errors.push(error.message));
++      await page.routeWebSocket('**/*', socket => {
++        const url = new URL(socket.url());
++        if (url.origin !== base.replace(/^http:/,'ws:') || url.pathname !== '/' || !url.searchParams.has('token')) remote.push('unexpected websocket');
++        socket.close();
++      });
++      await page.route('**/*', request => new URL(request.request().url()).origin === base && request.request().method() === 'GET'
++        ? request.continue() : (remote.push(request.request().url()), request.abort()));
++      const frame = async name => {
++        if (!evidence) return;
++        await page.evaluate(() => document.fonts.ready);
++        await page.screenshot({ path: resolve(evidence, id + '-' + name + '.png'), animations: 'disabled' });
++      };
++      const exactReads = () => page.evaluate(() => window.calls.slice());
++      const listing = page.getByText(title, {exact:true});
++      const missing = page.getByText('Listing not found', {exact:true});
++      await page.goto(base + route + '?id=' + id + '&scenario=' + scenario + '&scale=' + scale);
++      if (scenario === 'retry') {
++        await page.waitForFunction(() => Boolean(window.releaseRead));
++        assert.equal(await missing.count(),0);
++        assert.equal(await listing.count(),0);
++        await page.evaluate(() => window.releaseRead());
++        await page.getByText('Unable to load', {exact:true}).waitFor();
++        assert.equal(await missing.count(), baseline ? 1 : 0, 'Only a confirmed missing result may show the missing state');
++        assert.equal(await listing.count(),0);
++        assert.equal(await page.getByText('Private synthetic diagnostic', {exact:true}).count(),0);
++        await frame('error');
++        if (!baseline) {
++          const retry = page.getByRole('button',{name:'Try again',exact:true});
++          const box = await retry.boundingBox();
++          assert.ok(box && box.x>=0 && box.x+box.width<=width && box.height>=44);
++          await retry.focus();
++          await page.keyboard.press('Enter');
++          await listing.waitFor();
++          assert.equal(new URL(page.url()).pathname, route);
++          assert.deepEqual(await exactReads(), [{method:'GET',path:api,auth},{method:'GET',path:api,auth}]);
++        }
++      } else if (scenario === 'gone') {
++        await missing.waitFor();
++        assert.equal(await page.getByRole('button',{name:'Try again',exact:true}).count(),0);
++        const back = page.getByRole('button',{name:action,exact:true});
++        await back.focus();
++        await page.keyboard.press('Enter');
++        await page.waitForURL(url => url.pathname === destination);
++        await page.getByText(destination.endsWith('/mine') ? 'No listings yet' : 'New approved goods will appear here once published.', {exact:true}).waitFor();
++      } else {
++        await listing.waitFor();
++        assert.equal(await missing.count(),0);
++        await frame('healthy');
++      }
++      assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
++      assert.deepEqual(errors,[]);
++      assert.deepEqual(remote,[]);
++      console.log('PASS', baseline?'baseline':'candidate', scenario, route, width, scale);
++      await page.close();
++    }
++  }
++} catch(error) {
++  console.error(logs);
++  throw error;
++} finally {
++  await browser?.close();
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/index.html b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..5202e6d5d3c05d988f87b09db2ba36640bd64114
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Marketplace listing detail fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/mount.jsx b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..32b7170460b6e2eba6a799f3a64cd7ad3be0ccbe
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/mount.jsx
+@@ -0,0 +1,28 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { theme } from "../../../constants/theme";
++import { usePathname } from '../manager-roster-route/navigation';
++import PublicListing from '../../../app/marketplace/items/[id]/index';
++import OwnListing from '../../../app/marketplace/mine/[id]';
++import Mine from '../../../app/marketplace/mine/index';
++import Browse from '../../../app/marketplace/index';
++import './session';
++const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = brandFonts.map(([file, url]) => {
++    const family = file.split('/').at(-1)?.replace('.ttf', '');
++    return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
++}).join('');
++document.head.append(style);
++const routes = {
++    '/marketplace/items/stand': PublicListing,
++    '/marketplace/mine/private-stand': OwnListing,
++    '/marketplace/mine': Mine,
++    '/marketplace': Browse,
++};
++function FixtureRoute() {
++    const pathname = usePathname();
++    const Screen = routes[pathname];
++    return Screen ? <Screen key={pathname} /> : <main>Fixture destination: {pathname}</main>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><FixtureRoute /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/server.mjs b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..91dbfad21b766e7c8cf67b5d878677c321b29da0
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/server.mjs
+@@ -0,0 +1,44 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const stub=(name)=>resolve(here,name+'.jsx');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const session=resolve(here,'session.mjs');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/context/AuthContext',replacement:session},
++      {find:'@/config/api',replacement:session},
++      {find:'expo-image-picker',replacement:stub('unused-native')},
++      {find:'expo-file-system',replacement:stub('unused-native')},
++      {find:'@/context/WorkspaceContext',replacement:session},
++      {find:'@/components/security/GuardedModal',replacement:resolve(here,'../manager-roster-route/date-seam.jsx')},
++      {find:'@/utils/authSession',replacement:session},
++      {find:/.*useUnsavedChangesGuard$/,replacement:platform},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:'@/roles/shared/forms/UnsavedChangesRegistryProvider',replacement:resolve(here,'../manager-roster-route/guard.jsx')},
++      {find:'expo-router',replacement:resolve(here,'../manager-roster-route/navigation.jsx')},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_MARKETPLACE_DETAILS_FIXTURE_PORT??4534),strictPort:true,
++    fs:{allow:[repo,...(process.env.CT_MARKETPLACE_DETAILS_FIXTURE_WORKSPACE?[process.env.CT_MARKETPLACE_DETAILS_FIXTURE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/session.mjs b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..2882f789f1247cca010d03b96d5a284add9c93b4
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/session.mjs
+@@ -0,0 +1,52 @@
++import { configureApi, createChemistTaskerApi } from '@chemisttasker/shared-core';
++
++const publicProfile = location.pathname.startsWith('/marketplace/items/');
++const scenario = new URLSearchParams(location.search).get('scenario') || 'retry';
++const user = publicProfile ? null : { id: 77, role: 'PHARMACY_OWNER', is_mobile_verified: true };
++const token = 'synthetic-details';
++export const useAuth = () => ({ user });
++export const useWorkspace = () => ({ workspace: 'internal' });
++export const getSessionGeneration = () => 1;
++const baseURL = 'https://fixture.invalid/api/v1';
++const category = { id: 5, slug: 'equipment', name: 'Equipment' };
++const publicListing = { id: 'stand', slug: 'stand', title: 'Timber display stand',
++  summary: 'Countertop stand', description: 'Display stand in good condition.', category,
++  condition: 'GOOD', mode: 'FREE', item_amount: '0.00', currency: 'AUD',
++  seller_role_label: 'Pharmacy owner', coarse_location: 'Brisbane', permitted_buyer_labels: ['Pharmacy owner'],
++  delivery_options: ['PICKUP'], images: [], availability_status: 'AVAILABLE' };
++const ownListing = { id: 'private-stand', title: 'Waiting-room display stand',
++  category, mode: 'FREE', seller_context: 'PERSONAL', pharmacy: null,
++  publication_status: 'DRAFT', availability_status: 'AVAILABLE', allowed_actions: [] };
++const body = (status, value) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
++const calls = window.calls = [];
++const unexpected = window.unexpected = [];
++let first = true;
++const transport = async (input, options = {}) => {
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const method = options.method ?? 'GET', auth = options.headers?.get('Authorization') ?? null;
++  const current = location.pathname;
++  calls.push({ method, path: url.pathname, auth });
++  if (url.origin === 'https://fixture.invalid' && method === 'GET') {
++    const publicDetail = publicProfile && !auth && url.pathname === '/api/v1/marketplace/listings/stand/';
++    const sellerDetail = !publicProfile && auth === 'Bearer ' + token && url.pathname === '/api/v1/marketplace/me/listings/dashboard/';
++    if ((publicDetail && current === '/marketplace/items/stand') || (sellerDetail && current === '/marketplace/mine/private-stand')) {
++      if (first && scenario === 'retry') {
++        first = false;
++        await new Promise(done => { window.releaseRead = done; });
++        return body(503, { detail: 'Private synthetic diagnostic' });
++      }
++      if (scenario === 'gone') return publicDetail ? body(404, { detail: 'Private synthetic diagnostic' }) : body(200, []);
++      return body(200, publicDetail ? publicListing : [ownListing]);
++    }
++    if (sellerDetail && current === '/marketplace/mine') return body(200, []);
++    if (publicProfile && current === '/marketplace') {
++      if (url.pathname === '/api/v1/marketplace/listings/') return body(200, { count: 0, next: null, results: [] });
++      if (url.pathname === '/api/v1/marketplace/categories/') return body(200, []);
++    }
++  }
++  unexpected.push({ method, path: url.pathname });
++  return body(500, {});
++};
++Object.defineProperty(window, 'fetch', { value: transport });
++configureApi({ baseURL, fetchImpl: transport, getToken: async () => user ? token : null, getSessionGeneration });
++export const chemistTaskerApi = createChemistTaskerApi({ baseUrl: baseURL, fetchImpl: transport, getAuthToken: async () => user ? token : null, getSessionGeneration });
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/unused-native.jsx b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/unused-native.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..37926a8c2185763406f351a24b6ac4fee926caf0
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/unused-native.jsx
+@@ -0,0 +1,3 @@
++export const File = class { constructor(){throw Error('Unexpected file access in listing details fixture');} };
++export const Paths = {};
++export const launchImageLibraryAsync = () => {throw Error('Unexpected photo picker in listing details fixture');};
+diff --git a/frontend_web/e2e/frontend-web-finance-legacy-entry.spec.mjs b/frontend_web/e2e/frontend-web-finance-legacy-entry.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..1b846326de0a26f6cf4b612e8b8b946aad0b4257
+--- /dev/null
++++ b/frontend_web/e2e/frontend-web-finance-legacy-entry.spec.mjs
+@@ -0,0 +1,91 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++import { financeApi } from './support/financeFixture.mjs';
++import { pharmacyRecord, reviewApi } from './support/reviewFixture.mjs';
++
++const baseline = process.env.CT_FINANCE_LEGACY_BASELINE === '1';
++const result = rows => ({results: rows, count: rows.length, next: null, previous: null});
++const site = {...pharmacyRecord, id:202, name:'Fixture Lakeside pharmacy', organization:301};
++const scope = 'workspace=internal&pharmacy_id=202';
++const historyApi = '/api/v1/my-history-shifts/';
++const received = '/api/v1/finance/received-invoices/';
++const internalSources = '/api/v1/finance/invoices/internal-sources/';
++
++test.use({viewport:{width:390,height:930},reducedMotion:'reduce',timezoneId:'UTC'});
++test.beforeEach(async ({page,baseURL}) => {
++  const origin = new URL(baseURL);
++  if (origin.hostname !== '127.0.0.1' || origin.protocol !== 'http:') throw new Error('Read-only invoice fixtures require loopback.');
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route => new URL(route.request().url()).origin===origin.origin ? route.fallback() : route.abort('blockedbyclient'));
++  await page.clock.setFixedTime(new Date('2027-01-12T04:00:00Z'));
++});
++
++async function install(page, actor, respond) {
++  const writes = [], reads = [];
++  await installApiFixture(page,actor,(route,ctx) => {
++    if (ctx.method!=='GET' && !/\/users\/(?:token\/refresh|csrf|ws-ticket)\/$/.test(ctx.path)) {
++      writes.push([ctx.method,ctx.path]);
++      return json(route,{},405);
++    }
++    if (ctx.method==='GET' && /\/(?:my-history-shifts|finance|invoices)(?:\/|$)/.test(ctx.path)) reads.push([ctx.path,ctx.url.search]);
++    return respond(route,ctx);
++  });
++  return {writes,reads};
++}
++
++for (const role of ['owner','organization']) {
++  test(`${role} legacy new-invoice link leads to received invoices in the same pharmacy without issuance`,async ({page}) => {
++    const source = roleUsers[role];
++    const actor = role==='owner' ? {
++      ...source, memberships:[...source.memberships,{...source.memberships[0],id:2021,pharmacy_id:site.id,pharmacy_name:site.name}],
++      pharmacies:[...source.pharmacies,{id:site.id,name:site.name}],
++    } : {
++      ...source, memberships:source.memberships.map(row=>({...row,pharmacies:[...row.pharmacies,{id:site.id,name:site.name}]})),
++    };
++    const fallback = reviewApi();
++    const facts = await install(page,actor,(route,ctx) => {
++      if (ctx.path==='/api/v1/pharmacies/') return json(route,result([{...pharmacyRecord,organization:301},site]));
++      if (ctx.path==='/api/v1/owner/onboarding/me/') return json(route,{completed:true,id:44});
++      if ([received,historyApi].includes(ctx.path)) return json(route,result([]));
++      return fallback(route,ctx);
++    });
++    const base = `/dashboard/${role}/invoice`;
++    await page.goto(`${base}/new?${scope}&shiftId=56&invoice=41`);
++    await expect(page.getByText(/Invoices are issued by pharmacists and other staff/)).toBeVisible();
++    await expect(page.getByRole('button',{name:'Generate Invoice',exact:true})).toHaveCount(0);
++    await expect(page.getByRole('button',{name:'Save invoice',exact:true})).toHaveCount(0);
++    const action = page.getByRole('link',{name:'View received invoices',exact:true});
++    if (baseline) {
++      await expect(action).toHaveCount(0);
++      await expect.poll(()=>facts.reads.map(([path])=>path)).toContain(historyApi);
++      expect(facts.writes).toEqual([]);
++      return;
++    }
++    await expect(action).toHaveAttribute('href',`${base}?${scope}`);
++    await action.focus();
++    await expect(action).toBeFocused();
++    await page.keyboard.press('Enter');
++    await expect(page).toHaveURL(url=>url.pathname===base && url.searchParams.get('workspace')==='internal'
++      && url.searchParams.get('pharmacy_id')==='202' && !url.searchParams.has('invoice') && !url.searchParams.has('shiftId'));
++    await expect(page.getByRole('heading',{name:'Received invoices',exact:true})).toBeVisible();
++    await expect(page.getByRole('button',{name:/^Select pharmacy workspace\. Fixture Lakeside pharmacy\./i})).toBeVisible();
++    expect(facts.reads).toEqual([[received,'']]);
++    expect(facts.writes).toEqual([]);
++  });
++}
++
++test('pharmacist legacy new-invoice link preserves the exact linked shift without creating an invoice',async ({page}) => {
++  const fallback=financeApi();
++  const facts=await install(page,roleUsers.pharmacist,(route,ctx)=>{
++    if (ctx.path===internalSources) return json(route,[]);
++    return fallback(route,ctx);
++  });
++  const base='/dashboard/pharmacist/invoice';
++  await page.goto(`${base}/new?shiftId=56`);
++  await expect(page).toHaveURL(url=>url.pathname===base && url.searchParams.get('shift')==='56' && !url.searchParams.has('shiftId'));
++  await expect(page.getByRole('heading',{name:'This shift isn’t available to invoice',exact:true})).toBeVisible();
++  await expect(page.getByRole('button',{name:'Save invoice',exact:true})).toHaveCount(0);
++  await expect(page.getByRole('button',{name:'Back to Invoices',exact:false})).toBeVisible();
++  expect(facts.reads).toContainEqual([internalSources,'']);
++  expect(facts.writes).toEqual([]);
++});
+diff --git a/frontend_web/src/pages/dashboard/sidebar/InvoiceGeneratePage.tsx b/frontend_web/src/pages/dashboard/sidebar/InvoiceGeneratePage.tsx
+index 509bf2d7a93332a037bfd19db81ac056321b594e..465eb663dca498c59fc9cf3b87d9ef23c8d6e755 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/InvoiceGeneratePage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/InvoiceGeneratePage.tsx
+@@ -7,13 +7,12 @@ import {
+   Button, IconButton, TableContainer, Alert
+ } from '@mui/material';
+ import { Add as AddIcon, Delete as DeleteIcon } from '@mui/icons-material';
+-import { useLocation, useNavigate } from 'react-router-dom';
++import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+ import { useAuth } from '../../../contexts/AuthContext';
+ import { isIssuerWorkspace } from '../../../utils/invoiceIssuer';
+ import dayjs from 'dayjs';
+ import utc from 'dayjs/plugin/utc';
+ import { useJsApiLoader, Autocomplete } from '@react-google-maps/api';
+-import { useSearchParams } from 'react-router-dom';
+ import {
+   getOnboarding,
+   getMyHistoryShifts,
+@@ -255,7 +254,7 @@ useEffect(() => {
+ 
+ // ─── 1) Fetch shifts whenever we enter internal mode ────
+ useEffect(() => {
+-  if (mode !== 'internal') return;
++  if (!issuerWorkspace || mode !== 'internal') return;
+   setLoadingShifts(true);
+ 
+   getMyHistoryShifts({ payment_preference: 'ABN' })
+@@ -274,7 +273,7 @@ useEffect(() => {
+     .finally(() => {
+       setLoadingShifts(false);
+     });
+-}, [mode]);
++}, [issuerWorkspace, mode]);
+ 
+ useEffect(() => {
+   // Only run in internal mode when a shift is selected, shifts are loaded, and we have a logged-in user
+@@ -544,14 +543,24 @@ const handleGenerate = () => {
+   }
+ 
+   if (user && !issuerWorkspace) {
++    const listPath = pathname.replace(/\/new\/?$/, '');
++    const scope = new URLSearchParams();
++    for (const key of ['workspace', 'pharmacy_id', 'pharmacy', 'pharmacyId']) {
++      const value = search.get(key);
++      if (value !== null) scope.set(key, value);
++    }
++    const receivedPath = scope.size ? `${listPath}?${scope}` : listPath;
+     return (
+       <Container maxWidth="lg">
+         <Paper sx={{ p:4, mt:4 }}>
+-          <Typography variant="h5">Generate Invoice</Typography>
++          <Typography component="h1" variant="h5">This workspace receives invoices</Typography>
+           <Alert severity="info" sx={{ mt: 2 }}>
+             Invoices are issued by pharmacists and other staff from their own profile. Invoices sent to your
+             pharmacies appear in your invoice list.
+           </Alert>
++          <Button component={RouterLink} to={receivedPath} variant="outlined" sx={{ mt: 2, minHeight: 44 }}>
++            View received invoices
++          </Button>
+         </Paper>
+       </Container>
+     );

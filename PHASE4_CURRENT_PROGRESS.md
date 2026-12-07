@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**410 of 546 routes have scoped checks.** Admin no longer sees an empty list on a temporary failure, and Owner can retry one unavailable staff count without losing the pharmacy card.
+**419 of 546 routes have scoped checks.** Four direct Expo learning entries have focused browser checks; separate resource and pathway retries keep scope and retain their role-specific content. Three legacy Vite invoice entry points each have a useful role-appropriate destination. Two Expo Marketplace listings keep their same-ID recovery distinct from confirmed missing.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 183 / 304 |
-| Vite | 178 / 193 |
+| Expo | 189 / 304 |
+| Vite | 181 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -190,3 +190,4 @@ Recovery and evidence, in replay order:
 171. [Verify mobile calendar recovery and Web worker setup](phase4-checkpoints/4bf9002f8f11cc9bf8b1c3a58b11d0901971acf4/README.md) and [route evidence](phase4-checkpoints/4bf9002f8f11cc9bf8b1c3a58b11d0901971acf4/route-evidence-delta.csv): 5 new scoped keys.
 172. [Keep chat filters and public recovery usable on narrow screens](phase4-checkpoints/27f6f3cf2153e586d55eae64ab0bad0ddf9c00d5/README.md) and [route evidence](phase4-checkpoints/27f6f3cf2153e586d55eae64ab0bad0ddf9c00d5/route-evidence-delta.csv): 5 new scoped keys.
 173. [Make pharmacy list and staffing recovery truthful](phase4-checkpoints/a7322ef38f32dfeeadde247002bee1264a7310e7/README.md) and [route evidence](phase4-checkpoints/a7322ef38f32dfeeadde247002bee1264a7310e7/route-evidence-delta.csv): 2 new scoped keys.
+174. [Verify role learning, legacy invoices and listing recovery](phase4-checkpoints/160ff25c24d39ee76d04ce644b1d57ff5873ee63/README.md) and [route evidence](phase4-checkpoints/160ff25c24d39ee76d04ce644b1d57ff5873ee63/route-evidence-delta.csv): 9 new scoped keys.
