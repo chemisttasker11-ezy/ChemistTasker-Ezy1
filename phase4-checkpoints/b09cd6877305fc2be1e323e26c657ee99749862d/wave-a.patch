@@ -1,0 +1,141 @@
+diff --git a/frontend_web/e2e/frontend-explorer-confirmed-entry.spec.mjs b/frontend_web/e2e/frontend-explorer-confirmed-entry.spec.mjs
+index e6c688542e0ac3f3a7fe4d90a9425a83a8bd81b5..48ae2b1e1e1bc70b6b341d7b8d2938aa1744cf64 100644
+--- a/frontend_web/e2e/frontend-explorer-confirmed-entry.spec.mjs
++++ b/frontend_web/e2e/frontend-explorer-confirmed-entry.spec.mjs
+@@ -4,6 +4,7 @@ import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
+ const publicBoard = '/dashboard/explorer/shifts/public';
+ const confirmedBookmark = '/dashboard/explorer/shifts/confirmed';
+ const publicShifts = '/api/v1/public-shifts/';
++const scopedPharmacy = 'Fixture Explorer training pharmacy';
+ const tabs = page => page.getByRole('tablist', { name: 'Shift Centre sections' });
+ const shift = (id, name) => ({
+   id, role_needed: 'NEW_TO_PHARMACY', visibility: 'PLATFORM', employment_type: 'LOCUM',
+@@ -44,6 +45,55 @@ async function fixture(page, respond) {
+   return { reads, otherBoardReads, writes };
+ }
+ 
++test('canonical Explorer Public board retries the same selected search without displaying stale results', async ({ page }, testInfo) => {
++  let filteredAttempts = 0;
++  let finishRetry;
++  const heldRetry = new Promise(resolve => { finishRetry = resolve; });
++  const trace = await fixture(page, async (route, query) => {
++    if (!query.search) return json(route, results(shift(920, 'Fixture original opening')));
++    expect(query.search).toBe('training');
++    filteredAttempts += 1;
++    if (filteredAttempts === 1) return json(route, {}, 503);
++    await heldRetry;
++    return json(route, results(shift(940, scopedPharmacy)));
++  });
++  await page.goto(publicBoard);
++  await expect(tabs(page).getByRole('tab')).toHaveCount(1);
++  await expect(tabs(page).getByRole('tab', { name: 'Public', exact: true })).toHaveAttribute('aria-selected', 'true');
++  await expect(page.getByText('Fixture original opening', { exact: true })).toBeVisible();
++  await tabs(page).screenshot({ path: testInfo.outputPath('public-tabs.png'), animations: 'disabled' });
++  await page.getByRole('button', { name: 'Open shift filters' }).click();
++  const filters = page.getByRole('dialog', { name: 'Shift filters' });
++  await filters.getByRole('textbox', { name: 'Search shifts' }).fill('training');
++  await filters.getByRole('button', { name: 'Close shift filters' }).click();
++  await expect.poll(() => trace.reads, { message: 'a filtered search reaches the Public board' })
++    .toContainEqual(expect.objectContaining({ search: 'training' }));
++  await expect(page.getByRole('heading', { name: 'Shifts did not load', exact: true })).toBeVisible();
++  await expect(page.getByRole('heading', { name: /No shifts match|No open shifts/ })).toHaveCount(0);
++  await expect(page.getByText('Fixture original opening', { exact: true })).toHaveCount(0);
++  await expect(page.getByText(/^Showing \d+ opportunit/)).toHaveCount(0);
++  expect(filteredAttempts).toBe(1);
++  const retry = page.getByRole('button', { name: 'Try again', exact: true });
++  await retry.focus();
++  await expect(retry).toBeFocused();
++  await page.keyboard.press('Enter');
++  try {
++    await expect.poll(() => filteredAttempts).toBe(2);
++    await expect(page.getByText('Fixture original opening', { exact: true })).toHaveCount(0);
++    await expect(page.getByText(scopedPharmacy, { exact: true })).toHaveCount(0);
++    await expect(page.getByText(/^Showing \d+ opportunit/)).toHaveCount(0);
++  } finally {
++    finishRetry();
++  }
++  await expect(page.getByText(scopedPharmacy, { exact: true })).toBeVisible();
++  await expect(page).toHaveURL(url => url.pathname === publicBoard);
++  const filteredReads = trace.reads.filter(query => query.search === 'training');
++  expect(filteredReads).toHaveLength(2);
++  expect(filteredReads[1]).toEqual(filteredReads[0]);
++  expect(trace.otherBoardReads).toEqual([]);
++  expect(trace.writes).toEqual([]);
++});
++
+ test('signed-in Explorer without a Confirmed tab lands on the normal Public board from an old bookmark', async ({ page }, testInfo) => {
+   const trace = await fixture(page, (route, query) => {
+     expect(query.pharmacy).toBeUndefined();
+diff --git a/frontend_web/src/pages/dashboard/sidebar/PublicShiftsPage.tsx b/frontend_web/src/pages/dashboard/sidebar/PublicShiftsPage.tsx
+index b3124f73a9062333bfc6970a6639487fee6088d0..6309b85a3beda1ed500313efb5c6be9cba3a0b47 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/PublicShiftsPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/PublicShiftsPage.tsx
+@@ -868,6 +868,9 @@ export default function PublicShiftsPage({
+     if (boardTab === 'browse' || boardTab === 'saved' || boardTab === 'interested' || boardTab === 'rejected') {
+       const slotFilterMode =
+         boardTab === 'interested' ? 'interested' : boardTab === 'rejected' ? 'rejected' : 'all';
++      // This entry's retry must show the current search, not results from its last successful search.
++      const hideUnverifiedExplorerResults = (loading || boardLoadFailed) && user.role === 'EXPLORER'
++        && location.pathname.replace(/\/$/, '').toLowerCase() === '/dashboard/explorer/shifts/public';
+       return (
+         <ShiftsBoard
+           title="Public Shifts"
+@@ -876,12 +879,13 @@ export default function PublicShiftsPage({
+             availability: () => navigate(availabilityPath),
+             notifications: () => navigate('/dashboard/alerts/settings'),
+           } : undefined}
+-          shifts={shifts}
++          hideResultCount={hideUnverifiedExplorerResults}
++          shifts={hideUnverifiedExplorerResults ? [] : shifts}
+           loading={loading}
+           useServerFiltering
+           filters={filters}
+           onFiltersChange={handleFiltersChange}
+-          totalCount={totalCount}
++          totalCount={hideUnverifiedExplorerResults ? undefined : totalCount}
+           page={page}
+           pageSize={pageSize}
+           onPageChange={setPage}
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/index.tsx b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/index.tsx
+index 163f71512d5b33582071eb3197846c3db3c1e634..9ac830c2f430340e0079b1c5f11461d63172410d 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/index.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/index.tsx
+@@ -50,6 +50,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+   title,
+   emptyBoardSettings,
+   boardLoadFailed,
++  hideResultCount,
+   shifts,
+   loading,
+   onApplyAll,
+@@ -637,11 +638,13 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
+       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', mb: 2 }}>
+         <Box>
+           <Typography component="h2" sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: { xs: 20, md: 22 }, color: 'var(--ct-text-primary)' }}>{title}</Typography>
+-          <Typography variant="body2" sx={{ color: 'var(--ct-text-secondary)' }}>
+-            {activeTab === 'saved'
+-              ? `${displayShifts.length} saved ${displayShifts.length === 1 ? 'item' : 'items'}`
+-              : `Showing ${displayCount} ${displayCount === 1 ? 'opportunity' : 'opportunities'}`}
+-          </Typography>
++          {!hideResultCount && (
++            <Typography variant="body2" sx={{ color: 'var(--ct-text-secondary)' }}>
++              {activeTab === 'saved'
++                ? `${displayShifts.length} saved ${displayShifts.length === 1 ? 'item' : 'items'}`
++                : `Showing ${displayCount} ${displayCount === 1 ? 'opportunity' : 'opportunities'}`}
++            </Typography>
++          )}
+         </Box>
+         {!hideTabs && (
+           <Stack direction="row" spacing={1.5} alignItems="center">
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/types.ts b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/types.ts
+index e8f80fc9e53891ef4950be41e6ae9880d6fe2916..ea3d900c00e5443aa76f990ff9bc10f895ab9714 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/types.ts
++++ b/frontend_web/src/pages/dashboard/sidebar/ShiftsBoard/types.ts
+@@ -40,6 +40,7 @@ export type ShiftsBoardProps = {
+   /** Worker pages opt in with their own authorized settings routes. */
+   emptyBoardSettings?: { availability: () => void; notifications: () => void };
+   boardLoadFailed?: boolean;
++  hideResultCount?: boolean;
+   title: string;
+   shifts: Shift[];
+   loading?: boolean;

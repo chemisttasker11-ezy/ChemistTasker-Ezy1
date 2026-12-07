@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/explorer/shifts/public,Synthetic Explorer and signed-out visitor,Direct canonical board opens the actual filter drawer; a failed submitted search hides stale rows/count without claiming empty. Keyboard Retry makes the same filtered read and presents only verified matching result.,"Production Vite Chromium direct canonical board, synthetic read-only fixture",yes

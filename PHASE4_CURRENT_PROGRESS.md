@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**330 of 546 routes have scoped checks.** Employment setup keeps the selected pharmacy and distinguishes failed staff reads from genuinely empty. Explorer’s old Confirmed bookmark opens the permitted Public board.
+**331 of 546 routes have scoped checks.** Explorer Public no longer shows stale results when the current filtered search fails. Retry keeps the same filters.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 153 / 304 |
-| Vite | 128 / 193 |
+| Vite | 129 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -170,3 +170,4 @@ Recovery and evidence, in replay order:
 151. [Verify Web Shift Centre entry preserves the selected workspace](phase4-checkpoints/443f02012f213ab061302b2ed86cb471902b151f/README.md) and [route evidence](phase4-checkpoints/443f02012f213ab061302b2ed86cb471902b151f/route-evidence-delta.csv): 3 new scoped keys.
 152. [Verify six worker shift and employment-detail entries](phase4-checkpoints/017cb3fe2e6b4d3ca60993fb4a70dafce0628be0/README.md) and [route evidence](phase4-checkpoints/017cb3fe2e6b4d3ca60993fb4a70dafce0628be0/route-evidence-delta.csv): 6 new scoped keys.
 153. [Verify Expo employment setup reads and Web Explorer bookmark recovery](phase4-checkpoints/8c1f8affae006567c69a3d566bd0da4719d0098e/README.md) and [route evidence](phase4-checkpoints/8c1f8affae006567c69a3d566bd0da4719d0098e/route-evidence-delta.csv): 3 new scoped keys.
+154. [Verify Explorer Public keeps retry tied to the selected search](phase4-checkpoints/b09cd6877305fc2be1e323e26c657ee99749862d/README.md) and [route evidence](phase4-checkpoints/b09cd6877305fc2be1e323e26c657ee99749862d/route-evidence-delta.csv): 1 new scoped keys.

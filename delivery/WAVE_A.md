@@ -456,3 +456,6 @@ Six new exact keys. No duplicate evidence for existing Web child boards; no moun
 
 ## Two Expo J06 employment setup keys and one Web J04 forwarder
 Three scoped routes, not AWARD calculations, real payroll or full connected/installed acceptance. No Web Public child credit from guard checks.
+
+## Web J04 canonical Public board recovery
+One new direct route key. Existing Explorer bookmark and neighboring worker cases were rerun without duplicate credit.
