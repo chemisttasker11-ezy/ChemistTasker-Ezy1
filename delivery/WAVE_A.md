@@ -321,3 +321,6 @@ The exact selected Expo CI regression files now pass, and the strict Shared Core
 
 ## Public sign-in routing
 Prevent two navigation attempts after a successful sign-in while preserving the intended return and the warm verification and setup gates.
+
+## Reliable overnight roster release check
+The exact accepted overnight attendance fixture is carried forward so result depends on the locked period, not when CI happens to run.
