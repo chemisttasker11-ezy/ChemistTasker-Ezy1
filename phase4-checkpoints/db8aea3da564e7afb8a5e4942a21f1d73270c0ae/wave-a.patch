@@ -1,0 +1,255 @@
+diff --git a/frontend_web/e2e/frontend-delegated-shift-index.spec.mjs b/frontend_web/e2e/frontend-delegated-shift-index.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..67122ba64e42b2748789a1a5aba46ffcba9ec42d
+--- /dev/null
++++ b/frontend_web/e2e/frontend-delegated-shift-index.spec.mjs
+@@ -0,0 +1,83 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++import { pharmacyRecord, reviewApi } from './support/reviewFixture.mjs';
++
++const entry = '/dashboard/admin/202/shifts';
++const active = '/api/v1/shifts/active/';
++const site = { ...pharmacyRecord, id: 202, name: 'Fixture delegated Bayside pharmacy', timezone: 'Australia/Brisbane' };
++const actor = {
++  ...roleUsers.admin,
++  admin_assignments: [
++    ...roleUsers.admin.admin_assignments,
++    { ...roleUsers.admin.admin_assignments[0], id: 2021, pharmacy_id: site.id, pharmacy_name: site.name },
++  ],
++};
++const posting = {
++  id: 259, pharmacy: site.id, pharmacy_detail: site, visibility: 'PLATFORM',
++  allowed_escalation_levels: ['PLATFORM'], role_needed: 'PHARMACIST', employment_type: 'LOCUM',
++  slots: [{ id: 269, date: '2027-01-15', start_time: '09:00:00', end_time: '17:00:00', rate: '65.00' }],
++};
++const collection = results => ({ results, count: results.length, next: null, previous: null });
++
++test.use({ viewport: { width: 1200, height: 900 }, reducedMotion: 'reduce', timezoneId: 'UTC' });
++
++test('delegated bare Shifts stays in the assigned location while retrying the real Active collection', async ({ page, baseURL }, testInfo) => {
++  const local = new URL(baseURL);
++  if (local.hostname !== '127.0.0.1' || local.protocol !== 'http:') throw Error('Delegated Shifts fixture requires loopback.');
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route => new URL(route.request().url()).origin === local.origin
++    ? route.fallback() : route.abort('blockedbyclient'));
++  await page.clock.setFixedTime(new Date('2027-01-12T04:00:00Z'));
++  const trace = { reads: [], unexpectedBoards: [], writes: [] };
++  const fallback = reviewApi();
++  let releaseRetry;
++  const ready = new Promise(resolve => { releaseRetry = resolve; });
++  await installApiFixture(page, actor, async (route, request) => {
++    const { path, method, url } = request;
++    if (method !== 'GET' && !/\/users\/(?:token\/refresh|csrf|ws-ticket)\/$/.test(path)) {
++      trace.writes.push([method, path]);
++      return json(route, {}, 405);
++    }
++    if (path === active) {
++      trace.reads.push([method, url.search]);
++      if (trace.reads.length === 1) return json(route, {}, 503);
++      await ready;
++      return json(route, collection([posting]));
++    }
++    if (path === '/api/v1/community-shifts/' || path === '/api/v1/public-shifts/') {
++      trace.unexpectedBoards.push(path);
++      return json(route, collection([]));
++    }
++    if (path === '/api/v1/pharmacies/') return json(route, collection([pharmacyRecord, site]));
++    if (path === '/api/v1/shifts/counter-offers-batch/') return json(route, {});
++    return fallback(route, request);
++  });
++
++  try {
++    await page.goto(entry);
++    const title = page.getByRole('banner').getByText(site.name, { exact: true });
++    await expect(title).toBeVisible();
++    await expect(page.getByRole('heading', { name: 'Active shifts did not load', exact: true })).toBeVisible();
++    await expect(page.getByRole('heading', { name: 'No active shifts', exact: true })).toHaveCount(0);
++    expect(trace.reads).toEqual([['GET', '']]);
++    const retry = page.getByRole('button', { name: 'Try again', exact: true });
++    await retry.focus();
++    await expect(retry).toBeFocused();
++    await page.keyboard.press('Enter');
++    await expect(page.getByRole('status', { name: 'Loading active shifts' })).toBeVisible();
++    await expect(page.getByRole('heading', { name: 'No active shifts', exact: true })).toHaveCount(0);
++    await expect.poll(() => trace.reads.length).toBe(2);
++    releaseRetry();
++    const postingCard = page.locator('#active-shift-card-259');
++    await expect(postingCard.getByText(site.name, { exact: true })).toBeVisible();
++    await expect(title).toBeVisible();
++    await expect(page).toHaveURL(url => url.pathname === entry);
++    await title.screenshot({ path: testInfo.outputPath('delegated-site-title.png'), animations: 'disabled' });
++    // This records the existing list request and visible route context, not a new server-side filter.
++    expect(trace.reads).toEqual([['GET', ''], ['GET', '']]);
++    expect(trace.unexpectedBoards).toEqual([]);
++    expect(trace.writes).toEqual([]);
++  } finally {
++    releaseRetry();
++  }
++});
+diff --git a/frontend_web/e2e/frontend-j04-direct-entry.spec.mjs b/frontend_web/e2e/frontend-j04-direct-entry.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ca0155d2c77a8e848e78aa9feeb8fc49455e06ad
+--- /dev/null
++++ b/frontend_web/e2e/frontend-j04-direct-entry.spec.mjs
+@@ -0,0 +1,123 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++import { pharmacyRecord, reviewApi } from './support/reviewFixture.mjs';
++
++const site = { ...pharmacyRecord, id: 202, name: 'Fixture Bayside pharmacy', organization: 301, timezone: 'Australia/Brisbane' };
++const collection = results => ({ count: results.length, next: null, previous: null, results });
++const past = '/api/v1/shifts/history/';
++const confirmed = '/api/v1/shifts/confirmed/';
++const jobBoard = '/api/v1/public-job-board/';
++const org = { ...roleUsers.organization, memberships: roleUsers.organization.memberships.map(membership => ({
++  ...membership, pharmacies: [...membership.pharmacies, { id: site.id, name: site.name }],
++})) };
++
++test.use({ viewport: { width: 390, height: 900 }, reducedMotion: 'reduce', timezoneId: 'UTC' });
++test.beforeEach(async ({ page, baseURL }) => {
++  const origin = new URL(baseURL);
++  if (origin.hostname !== '127.0.0.1' || origin.protocol !== 'http:') throw new Error('J04 direct entry fixtures require loopback.');
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route => new URL(route.request().url()).origin === origin.origin
++    ? route.fallback() : route.abort('blockedbyclient'));
++  await page.clock.setFixedTime(new Date('2027-01-12T04:00:00Z'));
++});
++
++test('organisation Shift Centre opens a cold History section and continues in the selected pharmacy', async ({ page }) => {
++  const base = '/dashboard/organization/shift-center';
++  const scope = '?workspace=internal&pharmacy_id=202';
++  const facts = { sections: [], writes: [] };
++  const fallback = reviewApi();
++  let releaseHistory;
++  const historyPending = new Promise(resolve => { releaseHistory = resolve; });
++  await installApiFixture(page, org, async (route, request) => {
++    const { method, url, path } = request;
++    if (method !== 'GET' && !/\/users\/(?:token\/refresh|csrf|ws-ticket)\/$/.test(path)) {
++      facts.writes.push([method, path]);
++      return json(route, {}, 405);
++    }
++    if (path === '/api/v1/pharmacies/') return json(route, collection([{ ...pharmacyRecord, organization: 301 }, site]));
++    if (path === '/api/v1/booking-history-outcomes/') return json(route, collection([]));
++    if (path === past || path === confirmed || path === '/api/v1/shifts/active/') {
++      facts.sections.push([path, Object.fromEntries(url.searchParams)]);
++      if (path === past) await historyPending;
++      return json(route, collection([]));
++    }
++    return fallback(route, request);
++  });
++
++  try {
++    await page.goto(base + '/history' + scope);
++    await expect(page.getByRole('heading', { name: 'Shift Centre', exact: true })).toBeVisible();
++    const tabs = page.getByRole('tablist', { name: 'Shift Centre sections' });
++    const history = tabs.getByRole('tab', { name: 'History', exact: true });
++    const next = tabs.getByRole('tab', { name: 'Confirmed', exact: true });
++    const selectedSite = page.getByRole('button', { name: /^Select pharmacy workspace\. Fixture Bayside pharmacy\./i });
++    await expect(history).toHaveAttribute('aria-selected', 'true');
++    await expect(selectedSite).toBeVisible();
++    const panel = page.getByRole('tabpanel', { name: 'History', exact: true });
++    await expect(panel.getByRole('status', { name: 'Loading shift history' })).toBeVisible();
++    await expect(panel.getByRole('heading', { name: 'No past shifts yet' })).toHaveCount(0);
++    expect(facts.sections).toEqual([[past, { page: '1' }]]);
++    releaseHistory();
++    await expect(panel.getByRole('heading', { name: 'No past shifts yet' })).toBeVisible();
++    await next.focus();
++    await expect(next).toBeFocused();
++    await page.keyboard.press('Enter');
++    await expect(page).toHaveURL(url => url.pathname + url.search === base + '/confirmed' + scope);
++    await expect(next).toHaveAttribute('aria-selected', 'true');
++    await expect(selectedSite).toBeVisible();
++    await expect(page.getByRole('tabpanel', { name: 'Confirmed', exact: true })
++      .getByRole('heading', { name: 'No confirmed shifts yet' })).toBeVisible();
++    expect(facts.sections).toEqual([[past, { page: '1' }], [confirmed, {}]]);
++    expect(facts.writes).toEqual([]);
++  } finally {
++    releaseHistory();
++  }
++});
++
++test('standalone Vite Public Job Board renders anonymously and preserves the organisation filter during search', async ({ page }, testInfo) => {
++  const entry = '/shifts/public-board?organization=301';
++  const filterTerm = 'weekend';
++  const publicName = 'Fixture first public opening';
++  const filteredName = 'Fixture weekend opening';
++  const row = (id, name) => ({
++    id, role_needed: 'PHARMACIST', visibility: 'PLATFORM', employment_type: 'LOCUM', can_apply: true,
++    pharmacy_detail: { id: site.id, name, suburb: 'Brisbane', state: 'QLD', timezone: 'Australia/Brisbane' },
++    slots: [{ id: id + 1, date: '2027-01-15', start_time: '09:00:00', end_time: '15:00:00', rate: '70.00' }],
++  });
++  const searchReads = [], otherBoardReads = [], writes = [];
++  await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
++  await page.route('**/api/**', route => {
++    const url = new URL(route.request().url());
++    const method = route.request().method();
++    if (method !== 'GET' && !/\/users\/(?:token\/refresh|csrf|ws-ticket)\/$/.test(url.pathname)) {
++      writes.push([method, url.pathname]);
++      return json(route, {}, 405);
++    }
++    if (url.pathname === jobBoard) {
++      const query = Object.fromEntries(url.searchParams);
++      searchReads.push(query);
++      return json(route, collection([query.search ? row(920, filteredName) : row(910, publicName)]));
++    }
++    if (url.pathname === '/api/v1/public-shifts/' || url.pathname === '/api/v1/community-shifts/'
++        || url.pathname === '/api/v1/shift-interests/') otherBoardReads.push(url.pathname);
++    return json(route, {}, 401);
++  });
++  await page.goto(entry);
++  const boardTitle = page.getByRole('heading', { name: 'Public Job Board', exact: true });
++  await expect(boardTitle).toBeVisible();
++  await expect(page.getByText(publicName, { exact: true })).toBeVisible();
++  await expect(page.getByRole('tablist', { name: 'Shift Centre sections' })).toHaveCount(0);
++  await page.getByRole('button', { name: 'Open shift filters' }).click();
++  const drawer = page.getByRole('dialog', { name: 'Shift filters' });
++  await drawer.getByRole('textbox', { name: 'Search shifts' }).fill(filterTerm);
++  await drawer.getByRole('button', { name: 'Close shift filters' }).click();
++  await expect(page.getByText(filteredName, { exact: true })).toBeVisible();
++  await expect(page.getByText(publicName, { exact: true })).toHaveCount(0);
++  await expect(page).toHaveURL(url => url.pathname + url.search === entry);
++  expect(searchReads).toHaveLength(2);
++  expect(searchReads[0]).toMatchObject({ organization: '301', page: '1', page_size: '10' });
++  expect(searchReads[1]).toEqual({ ...searchReads[0], search: filterTerm });
++  expect(otherBoardReads).toEqual([]);
++  expect(writes).toEqual([]);
++  await boardTitle.screenshot({ path: testInfo.outputPath('vite-public-job-board-heading.png'), animations: 'disabled' });
++});
+diff --git a/frontend_web/e2e/frontend-poster-public-entry.spec.mjs b/frontend_web/e2e/frontend-poster-public-entry.spec.mjs
+index 8eccb9067ea8b7d2f68bf56b4dcaf2f1782335ff..43b713d41df987c24aae5774dd26bbeeda642204 100644
+--- a/frontend_web/e2e/frontend-poster-public-entry.spec.mjs
++++ b/frontend_web/e2e/frontend-poster-public-entry.spec.mjs
+@@ -155,3 +155,32 @@ for (const role of ['owner', 'organization']) {
+     }
+   });
+ }
++
++for (const role of ['owner', 'organization']) {
++  test(role + ' bare Shifts keeps the selected workspace while browsing filtered Public results', async ({ page }) => {
++    const entry = '/dashboard/' + role + '/shifts' + scope;
++    const filterTerm = 'fixture training';
++    const filteredName = 'Fixture filtered Public pharmacy';
++    const filteredShift = { ...shift, id: 852, pharmacy_detail: { ...shift.pharmacy_detail, name: filteredName } };
++    const trace = await fixture(page, role, (route, attempt) =>
++      json(route, collection([attempt === 1 ? shift : filteredShift])));
++    await page.setViewportSize({ width: 390, height: 870 });
++    await page.goto(entry);
++    await assertBrowse(page);
++    await expect(workspace(page)).toBeVisible();
++    await expect(page.getByText(listed, { exact: true })).toBeVisible();
++    await page.getByRole('button', { name: 'Open shift filters' }).click();
++    const drawer = page.getByRole('dialog', { name: 'Shift filters' });
++    await drawer.getByRole('textbox', { name: 'Search shifts' }).fill(filterTerm);
++    await drawer.getByRole('button', { name: 'Close shift filters' }).click();
++    await expect(page.getByText(filteredName, { exact: true })).toBeVisible();
++    await expect(page.getByText(listed, { exact: true })).toHaveCount(0);
++    await expect(workspace(page)).toBeVisible();
++    await expect(page).toHaveURL(url => url.pathname + url.search === entry);
++    expect(trace.reads).toHaveLength(2);
++    expect(trace.reads[0]).toMatchObject({ page: '1', page_size: '10', search: '' });
++    expect(trace.reads[1]).toEqual({ ...trace.reads[0], search: filterTerm });
++    expect(trace.communityReads).toEqual([]);
++    expect(trace.writes).toEqual([]);
++  });
++}

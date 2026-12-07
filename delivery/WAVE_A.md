@@ -471,3 +471,6 @@ Public and Community exact owner/org keys. Existing bare routes in fixtures are 
 
 ## Three Expo J08 read-only received-invoice entries
 Previously checked admin list is a working navigation control only, not extra coverage.
+
+## Web J04: five remaining exact navigation/browsing keys
+Evidence-only. All 39 Web J04 route entries now have scoped proof, not end-to-end sign-off. Existing child controls not counted twice.
