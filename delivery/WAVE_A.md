@@ -369,3 +369,6 @@ Three Vite routes scoped. No API or clock writes, payroll, provider or installed
 
 ## Expo Hub recovery
 Four Expo route keys scoped; no new API, role or write behavior.
+
+## Web kiosk notice recovery
+Two Vite routes scoped; no change to provider, backend authority or access.

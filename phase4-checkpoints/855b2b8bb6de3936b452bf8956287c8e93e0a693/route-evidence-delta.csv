@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/kiosk-link,Synthetic pharmacy owner,Missing pairing request avoids an invalid read and offers the real My Pharmacies destination; temporary read retries the exact current notice once.,Production Vite Chromium with synthetic read-only notice responses,yes
+vite,/attendance-pin,Synthetic pharmacist,Expired or unknown notice gives the real My attendance destination without showing a code or looping Retry; healthy matched presentation unchanged.,Production Vite Chromium with synthetic read-only notice responses,yes

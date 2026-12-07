@@ -1,0 +1,272 @@
+diff --git a/frontend_web/e2e/frontend-kiosk-notice-code-recovery.spec.mjs b/frontend_web/e2e/frontend-kiosk-notice-code-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..9006328a99a25f980933fcbf2fd5d4170f6ec963
+--- /dev/null
++++ b/frontend_web/e2e/frontend-kiosk-notice-code-recovery.spec.mjs
+@@ -0,0 +1,136 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const NOTICE = '/api/v1/attendance/kiosk/notice-code/';
++const PAIRING = '/kiosk-link?authorization_id=901337';
++const PLACEHOLDER = 'SYNTHETIC-NOT-A-CODE';
++const outcome = (page) => page.getByRole('status');
++const retry = (page) => page.getByRole('button', { name: 'Try again' });
++const payload = (expiresIn) => ({
++  code: PLACEHOLDER,
++  pharmacy_id: 101,
++  expires_at: new Date(Date.now() + expiresIn).toISOString(),
++});
++
++test.use({ reducedMotion: 'reduce' });
++
++test.beforeEach(async ({ page, baseURL }) => {
++  const origin = new URL(baseURL).origin;
++  if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Notice fixtures require loopback.');
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route => new URL(route.request().url()).origin === origin
++    ? route.fallback() : route.abort('blockedbyclient'));
++});
++
++async function fixture(page, actor, response) {
++  const reads = [], writes = [];
++  await installApiFixture(page, actor, (route, { path, method, url }) => {
++    if (path.startsWith('/api/v1/attendance/') && method !== 'GET') {
++      writes.push([method, path]);
++      return json(route, {}, 405);
++    }
++    if (method === 'GET' && path === '/api/v1/owner/onboarding/me/') return json(route, { id: 44, completed: true });
++    if (method === 'GET' && path === '/api/v1/pharmacies/' && url.searchParams.has('page')) {
++      return json(route, { count: 0, results: [], next: null, previous: null });
++    }
++    if (path !== NOTICE) return;
++    reads.push([method, url.searchParams.get('kind'), url.searchParams.get('authorization_id')]);
++    return response(route, reads.length);
++  });
++  return { reads, writes };
++}
++
++test('pairing retry reads the same notice once after a temporary error', async ({ page }, testInfo) => {
++  let release;
++  const gate = new Promise(resolve => { release = resolve; });
++  const { reads, writes } = await fixture(page, roleUsers.owner, async (route, count) => {
++    if (count === 1) return json(route, {}, 503);
++    await gate;
++    return json(route, payload(120_000));
++  });
++  try {
++    await page.goto(PAIRING);
++    await expect(outcome(page)).toHaveText('We couldn’t check your code right now.');
++    await expect(page.getByText(PLACEHOLDER)).toHaveCount(0);
++    await page.setViewportSize({ width: 320, height: 780 });
++    await page.evaluate(async () => { document.documentElement.style.zoom = '1.3'; await document.fonts.ready; });
++    const main = page.getByRole('main').filter({ has: outcome(page) });
++    const fits = await main.evaluate(el => [...el.querySelectorAll('h1,p,button,a')].every(node => {
++      const rect = node.getBoundingClientRect();
++      return rect.left >= 0 && rect.right <= window.innerWidth + 1 && node.scrollWidth <= node.clientWidth + 1;
++    }));
++    expect(fits).toBe(true);
++    if (process.env.CT_AXE_SCRIPT) {
++      await page.addScriptTag({ path: process.env.CT_AXE_SCRIPT });
++      const violations = await main.evaluate(async node => (await window.axe.run(node, {
++        runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'],
++      })).violations.map(row => row.id));
++      await testInfo.attach('kiosk-notice-axe', { body: JSON.stringify(violations), contentType: 'application/json' });
++      expect(violations).toEqual([]);
++    }
++    if (process.env.CT_WAVE125_NOTICE_ERROR_CAPTURE) {
++      await main.screenshot({ path: process.env.CT_WAVE125_NOTICE_ERROR_CAPTURE, animations: 'disabled' });
++    }
++    await retry(page).focus();
++    await expect(retry(page)).toBeFocused();
++    await retry(page).press('Enter');
++    await expect(outcome(page)).toHaveText('Loading code…');
++    await expect(retry(page)).toHaveCount(0);
++    await expect.poll(() => reads.length).toBe(2);
++    release();
++    await expect(page.getByText(PLACEHOLDER, { exact: true })).toBeVisible();
++    await expect(page).toHaveURL(url => url.pathname + url.search === PAIRING);
++    expect(reads).toEqual([['GET','pairing','901337'], ['GET','pairing','901337']]);
++    expect(writes).toEqual([]);
++  } finally {
++    release();
++  }
++});
++
++test('missing pairing notice goes to the existing My Pharmacies without an invalid API request', async ({ page }) => {
++  const { reads, writes } = await fixture(page, roleUsers.owner, route => json(route, {}, 400));
++  await page.goto('/kiosk-link');
++  await expect(outcome(page)).toHaveText('This code is unavailable or has expired.');
++  await expect(retry(page)).toHaveCount(0);
++  await page.getByRole('link', { name: 'Open My Pharmacies' }).press('Enter');
++  await expect(page).toHaveURL(url => url.pathname === '/dashboard/owner/manage-pharmacies/my-pharmacies');
++  await expect(page.getByRole('heading', { name: 'My Pharmacies', exact: true })).toBeVisible();
++  expect(reads).toEqual([]);
++  expect(writes).toEqual([]);
++});
++
++test('expired PIN notice never shows the placeholder and returns to actual My attendance', async ({ page }) => {
++  const { reads, writes } = await fixture(page, roleUsers.pharmacist, route => json(route, payload(-5_000)));
++  await page.goto('/attendance-pin');
++  await expect(outcome(page)).toHaveText('This code has expired.');
++  await expect(page.getByText(PLACEHOLDER)).toHaveCount(0);
++  await expect(retry(page)).toHaveCount(0);
++  await page.getByRole('link', { name: 'Open My attendance' }).press('Enter');
++  await expect(page).toHaveURL(url => url.pathname === '/dashboard/attendance');
++  await expect(page.getByRole('heading', { name: 'My attendance' })).toBeVisible();
++  expect(reads).toEqual([['GET','pin',null]]);
++  expect(writes).toEqual([]);
++});
++
++test('authoritatively missing PIN notice offers attendance rather than retrying a 404', async ({ page }) => {
++  const { reads, writes } = await fixture(page, roleUsers.otherstaff, route => json(route, {}, 404));
++  await page.goto('/attendance-pin');
++  await expect(outcome(page)).toHaveText('This code is unavailable or has expired.');
++  await expect(page.getByRole('link', { name: 'Open My attendance' })).toHaveAttribute('href', '/dashboard/attendance');
++  await expect(retry(page)).toHaveCount(0);
++  expect(reads).toEqual([['GET','pin',null]]);
++  expect(writes).toEqual([]);
++});
++
++test('healthy notice keeps its simple title and displayed synthetic value', async ({ page }) => {
++  const { reads, writes } = await fixture(page, roleUsers.owner, route => json(route, payload(120_000)));
++  await page.goto(PAIRING);
++  await expect(page.getByRole('heading', { name: 'Kiosk pairing code' })).toBeVisible();
++  await expect(page.getByText(PLACEHOLDER, { exact: true })).toBeVisible();
++  if (process.env.CT_WAVE125_NOTICE_CAPTURE) {
++    await page.evaluate(() => document.fonts.ready.then(() => undefined));
++    await page.screenshot({ path: process.env.CT_WAVE125_NOTICE_CAPTURE, animations: 'disabled' });
++  }
++  expect(reads).toEqual([['GET','pairing','901337']]);
++  expect(writes).toEqual([]);
++});
+diff --git a/frontend_web/src/pages/attendance/KioskNoticeCode.tsx b/frontend_web/src/pages/attendance/KioskNoticeCode.tsx
+index fcc91c28aa2f299975e1112d32f78adb0776ea40..45ae7159ffeae40763da89c635d6b31ba1798a26 100644
+--- a/frontend_web/src/pages/attendance/KioskNoticeCode.tsx
++++ b/frontend_web/src/pages/attendance/KioskNoticeCode.tsx
+@@ -1,26 +1,109 @@
+ import { useEffect, useState } from 'react';
+-import { useSearchParams } from 'react-router-dom';
++import { Link, useSearchParams } from 'react-router-dom';
+ import { attendance } from '@chemisttasker/shared-core';
+-import { Box, Typography } from '@mui/material';
++import { Box, Button, Stack, Typography } from '@mui/material';
++import { useAuth } from '../../contexts/AuthContext';
++import { resolveDashboardPath } from '../../utils/dashboardPath';
++import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
++
++type NoticeState = { scope: string } & (
++  { kind: 'ready'; code: string } | { kind: 'unavailable' | 'expired' | 'retry' }
++);
++
++function temporaryNoticeFailure(error: unknown) {
++  if (error && typeof error === 'object' && 'status' in error && typeof error.status === 'number') {
++    return error.status === 0 || error.status === 408 || error.status === 429 || error.status >= 500;
++  }
++  return true;
++}
+ 
+ export default function KioskNoticeCode({ kind }: { kind: 'pairing' | 'pin' }) {
+   const [params] = useSearchParams();
+-  const [code, setCode] = useState('');
+-  const [error, setError] = useState('');
+-  const authorizationId = params.get('authorization_id') || undefined;
++  const { user, activePersona, activeAdminPharmacyId } = useAuth();
++  const [notice, setNotice] = useState<NoticeState | null>(null);
++  const [attempt, setAttempt] = useState(0);
++  const pairing = kind === 'pairing';
++  const authorizationIds = pairing ? params.getAll('authorization_id') : [];
++  const authorizationId = authorizationIds.length === 1 && /^\d+$/.test(authorizationIds[0])
++    && Number.isSafeInteger(Number(authorizationIds[0])) && Number(authorizationIds[0]) > 0
++    ? authorizationIds[0]
++    : undefined;
++  const canRead = user?.id != null && (!pairing || authorizationId !== undefined);
++  const generation = getSessionGeneration();
++  const scope = JSON.stringify([kind, authorizationId, user?.id, generation, attempt]);
++  const current = notice?.scope === scope ? notice : null;
++
+   useEffect(() => {
++    if (!canRead) return;
+     let active = true;
+     let timer: ReturnType<typeof setTimeout> | undefined;
++    const isCurrent = () => active && getSessionGeneration() === generation;
+     attendance.getNoticeCode(kind, authorizationId).then(data => {
+-      if (!active) return;
+-      setCode(data.code);
+-      timer = setTimeout(() => { setCode(''); setError('This code has expired.'); },
+-        Math.max(0, Date.parse(data.expires_at || '') - Date.now()));
+-    }).catch(() => { if (active) setError('This code is unavailable or expired.'); });
+-    return () => { active = false; if (timer) clearTimeout(timer); setCode(''); };
+-  }, [kind, authorizationId]);
+-  return <Box sx={{ p: 4 }}>
+-    <Typography variant="h5">{kind === 'pairing' ? 'Kiosk pairing code' : 'Kiosk PIN verification code'}</Typography>
+-    <Typography>{code || error || 'Loading code…'}</Typography>
+-  </Box>;
++      if (!isCurrent()) return;
++      const remaining = Date.parse(data?.expires_at ?? '') - Date.now();
++      if (typeof data?.code !== 'string' || !data.code.trim() || !Number.isFinite(remaining)) {
++        setNotice({ scope, kind: 'unavailable' });
++      } else if (remaining <= 0) {
++        setNotice({ scope, kind: 'expired' });
++      } else {
++        setNotice({ scope, kind: 'ready', code: data.code });
++        timer = setTimeout(() => {
++          if (isCurrent()) setNotice({ scope, kind: 'expired' });
++        }, remaining);
++      }
++    }).catch(error => {
++      if (isCurrent()) setNotice({ scope, kind: temporaryNoticeFailure(error) ? 'retry' : 'unavailable' });
++    });
++    return () => {
++      active = false;
++      if (timer !== undefined) clearTimeout(timer);
++    };
++  }, [kind, authorizationId, canRead, generation, scope]);
++
++  const issue = pairing && !authorizationId ? 'unavailable'
++    : current?.kind === 'ready' ? undefined : current?.kind;
++  const ownerPharmacies = pairing && user?.role === 'OWNER' && activePersona !== 'admin';
++  const adminHome = activePersona === 'admin' && activeAdminPharmacyId != null && activeAdminPharmacyId > 0
++    ? `/dashboard/admin/${activeAdminPharmacyId}/overview` : null;
++  const recovery = !pairing ? '/dashboard/attendance'
++    : ownerPharmacies ? '/dashboard/owner/manage-pharmacies/my-pharmacies'
++    : adminHome ?? resolveDashboardPath(user?.role);
++  const recoveryLabel = !pairing ? 'Open My attendance' : ownerPharmacies ? 'Open My Pharmacies' : 'Go to my dashboard';
++  const recoveryCopy = pairing
++    ? 'Choose the pharmacy you want to pair and request a new code from its settings or the mobile app.'
++    : 'Manage your PIN in My attendance. If you’re setting it up at a counter terminal, ask your pharmacy manager for a new verification code.';
++
++  return (
++    <Box component="main" sx={{ p: issue ? { xs: 2, sm: 4 } : 4 }}>
++      <Typography variant="h5" component="h1">
++        {pairing ? 'Kiosk pairing code' : 'Kiosk PIN verification code'}
++      </Typography>
++      {current?.kind === 'ready' ? (
++        <Typography>{current.code}</Typography>
++      ) : !issue ? (
++        <Typography role="status">Loading code…</Typography>
++      ) : (
++        <Stack spacing={1.5} sx={{ mt: 1.5, maxWidth: 500 }}>
++          <Typography role="status" color="text.primary">
++            {issue === 'expired' ? 'This code has expired.'
++              : issue === 'retry' ? 'We couldn’t check your code right now.'
++              : 'This code is unavailable or has expired.'}
++          </Typography>
++          <Typography color="text.secondary">
++            {issue === 'retry' ? 'Try opening this notice again.' : recoveryCopy}
++          </Typography>
++          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25} alignItems={{ xs: 'stretch', sm: 'flex-start' }}>
++            {issue === 'retry' && (
++              <Button variant="contained" onClick={() => setAttempt(attempt + 1)} sx={{ minHeight: 44 }}>
++                Try again
++              </Button>
++            )}
++            <Button component={Link} to={recovery} variant={issue === 'retry' ? 'outlined' : 'contained'} sx={{ minHeight: 44 }}>
++              {recoveryLabel}
++            </Button>
++          </Stack>
++        </Stack>
++      )}
++    </Box>
++  );
+ }
