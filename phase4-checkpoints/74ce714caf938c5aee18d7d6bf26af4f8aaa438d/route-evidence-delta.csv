@@ -1,0 +1,4 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/organization/invoice,Synthetic organisation manager,Existing received-list entry distinguishes temporary read failure and recovers the selected invoice from the normal list.,"Actual Expo RN Web Chromium, synthetic authorised read-only receipts",yes
+expo,/organization/invoice/:id,Synthetic organisation manager,Existing exact detail opens the intended delivered receipt and correct read-only status; full description wraps at 320/140%.,"Actual Expo RN Web Chromium, synthetic authorised read-only receipts",yes
+expo,/admin/invoice/:id,Synthetic pharmacy delegate,Existing exact delegated detail opens its received receipt and paid state; unavailable link returns to the actual same-shell invoice list without changing pharmacy.,"Actual Expo RN Web Chromium, synthetic authorised read-only receipts",yes

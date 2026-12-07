@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**339 of 546 routes have scoped checks.** Four direct Web role boards have scoped evidence. Manager Community waits for the intended pharmacy rather than showing all sites first.
+**342 of 546 routes have scoped checks.** Three actual Expo received-invoice views have scoped evidence for exact invoice, failed read recovery, and readable delivered details.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 154 / 304 |
+| Expo | 157 / 304 |
 | Vite | 136 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
@@ -174,3 +174,4 @@ Recovery and evidence, in replay order:
 155. [Verify the legacy Expo owner Post Shift entry and Web Other Staff Community](phase4-checkpoints/276bdfd93d27ddd62dfb6c7de3b96e5b56841c67/README.md) and [route evidence](phase4-checkpoints/276bdfd93d27ddd62dfb6c7de3b96e5b56841c67/route-evidence-delta.csv): 2 new scoped keys.
 156. [Verify direct owner and organisation Active Shifts entries](phase4-checkpoints/45a71fcdff44048ae28ba6d3f46f2a4114743859/README.md) and [route evidence](phase4-checkpoints/45a71fcdff44048ae28ba6d3f46f2a4114743859/route-evidence-delta.csv): 2 new scoped keys.
 157. [Verify Web owner and organisation Public and Community boards](phase4-checkpoints/ae4bfdc210cb7ea9213f63f6b41c7446659c225d/README.md) and [route evidence](phase4-checkpoints/ae4bfdc210cb7ea9213f63f6b41c7446659c225d/route-evidence-delta.csv): 4 new scoped keys.
+158. [Verify Expo organisation and delegated invoice history entries](phase4-checkpoints/74ce714caf938c5aee18d7d6bf26af4f8aaa438d/README.md) and [route evidence](phase4-checkpoints/74ce714caf938c5aee18d7d6bf26af4f8aaa438d/route-evidence-delta.csv): 3 new scoped keys.

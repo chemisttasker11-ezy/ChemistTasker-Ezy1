@@ -1,0 +1,210 @@
+diff --git a/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx b/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
+index da9a4ce2579f16b8837e7e09582920ad8ab57350..8cf41041e11d70316cceff74ca26fe539017e7e7 100644
+--- a/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
++++ b/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
+@@ -588,7 +588,9 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false,
+             <Text variant="headlineMedium">{money(selected.calculation.payable)}</Text>
+             <Text>Revision {selected.version} · GST {money(selected.calculation.gst)}</Text>
+             {selected.has_unsent_revision ? <Surface elevation={0} style={[panel, { backgroundColor: theme.colors.surfaceVariant }]}><Text variant="bodyMedium" style={{ fontWeight: '700' }}>Last delivered revision</Text><Text variant="bodySmall">The contractor has saved a newer revision but has not sent it yet. This delivered version stays available read-only until the replacement is sent.</Text></Surface> : null}
+-            {selected.payload.lines.map((line, i) => <List.Item key={i} title={line.description} description={line.quantity + ' ' + (line.unit || '') + ' × ' + money(line.unit_price)} />)}
++            {selected.payload.lines.map((line, i) => <List.Item key={i} title={line.description}
++              titleNumberOfLines={receivedMode ? 0 : undefined}
++              description={line.quantity + ' ' + (line.unit || '') + ' × ' + money(line.unit_price)} />)}
+             {!!selected.revisions?.length && <Surface elevation={0} style={panel}>
+               <Text variant="titleSmall" style={{ fontWeight: '700', marginBottom: 8 }}>Revision history</Text>
+               {selected.revisions.map(revision => <View key={revision.version} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }}>
+diff --git a/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/README.md b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/README.md
+index 7708d97e4524e2a696f267a3bc15095b520e367e..c983e3ba51fdc64390bf7964666dbe125849d32c 100644
+--- a/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/README.md
++++ b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/README.md
+@@ -3,3 +3,5 @@
+ From the repository root, run `node frontend_mobile/scripts/fixtures/otherstaff-invoice-route/check.mjs` with the Expo, Shared Core, Vite and Web E2E Playwright dependencies installed. Set `CT_CHROMIUM_PATH` to use an existing Chromium binary, `CT_OTHERSTAFF_INVOICE_EVIDENCE` to save screenshots, `CT_OTHERSTAFF_INVOICE_CASE` to select one scenario and `CT_OTHERSTAFF_INVOICE_PORT` to override port 5693. Use `--baseline` only when mounting this fixture against the pre-fix source.
+ 
+ The fixture mounts the actual three Other Staff route wrappers, invoice components and Shared Core client. Auth, navigation and native-only surfaces are substituted; all invoices and accounts are synthetic and only authorised reads are permitted. Cases cover successful list-to-detail-and-back, managed detail handoff, unchanged legacy fallback, invalid and denied links, account-switch isolation, and same-route retry at 320px at 140% browser zoom. This is Chromium with React Native Web, not installed-device acceptance.
++
++Run `check.mjs --received-aliases` to check the shared received-invoice workspace under the actual organisation and delegated admin Expo routes. It proves organisation-list retry, exact managed deep links, and a same-shell return when an admin detail is unavailable. It reads only pre-existing, synthetic delivered/paid metadata, with an exact authorised GET allowlist. No review decisions, revision requests, payments, exports, PDFs or provider operations are exercised. Each alias is mounted independently; a regular list's “Review invoice” opens the embedded detail rather than claiming a fabricated link to the standalone alias.
+diff --git a/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/check.mjs b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/check.mjs
+index 8dabee4840331813a3819ce2eacdd944c6574e36..34938f558f2947c5cc6bc583b29807fba4012193 100644
+--- a/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/check.mjs
+@@ -15,14 +15,20 @@ const ready=()=>new Promise(resolve=>{
+ });
+ const baseline=process.argv.includes('--baseline');
+ const evidence=process.env.CT_OTHERSTAFF_INVOICE_EVIDENCE;
++const receivedAliases=process.argv.includes('--received-aliases');
+ const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
+ let logs='',browser;
+ for(const stream of [server.stdout,server.stderr])stream.on('data',chunk=>{logs=(logs+chunk).slice(-12000);});
+-const profiles=[
++const profiles=(receivedAliases ? [
++  ['received-alias-organisation-list','/organization/invoice',320,1.4],
++  ['received-alias-organisation-detail','/organization/invoice/42',390,1],
++  ['received-alias-admin-return','/admin/invoice/42',320,1.4],
++  ['received-alias-admin-detail','/admin/invoice/42',390,1],
++] : [
+   ['healthy','/invoices',390,1], ['list-denied','/invoices',390,1], ['list-switch','/invoice',390,1],
+   ['legacy-switch','/invoice/42',390,1], ['detail-denied','/invoice/42',390,1], ['invalid','/invoice/unknown',390,1],
+   ...(baseline?[]:[['list-retry','/invoice',320,1.4], ['detail-retry','/invoice/42',320,1.4], ['detail-managed','/invoice/42',390,1], ['managed-switch','/invoice/42',390,1]]),
+-].filter(([scenario])=>!process.env.CT_OTHERSTAFF_INVOICE_CASE||scenario===process.env.CT_OTHERSTAFF_INVOICE_CASE);
++]).filter(([scenario])=>!process.env.CT_OTHERSTAFF_INVOICE_CASE||scenario===process.env.CT_OTHERSTAFF_INVOICE_CASE);
+ assert.ok(profiles.length);
+ try{
+   if(evidence)await mkdir(evidence,{recursive:true});
+@@ -31,7 +37,7 @@ try{
+     if(i>145)throw Error(logs);
+     await delay(100);
+   }
+-  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,args:['--disable-dev-shm-usage','--disable-gpu']});
++  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,args:['--disable-dev-shm-usage','--disable-gpu',...(receivedAliases?['--renderer-process-limit=1']:[])]});
+   for(const [scenario,path,width,scale] of profiles){
+     const page=await browser.newPage({viewport:{width,height:920},reducedMotion:'reduce'});
+     const errors=[],outside=[];
+@@ -39,7 +45,7 @@ try{
+     page.on('pageerror',error=>errors.push(error.message));
+     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(outside.push(route.request().url()),route.abort()));
+     await page.clock.setFixedTime(new Date('2027-01-13T12:00:00Z'));
+-    await page.goto(origin+'/otherstaff'+path+'?scenario='+scenario,{waitUntil:'domcontentloaded',timeout:45000});
++    await page.goto(origin+(receivedAliases?'':'/otherstaff')+path+'?scenario='+scenario,{waitUntil:'domcontentloaded',timeout:45000});
+     if(scale!==1)await page.addStyleTag({content:`body { zoom: ${scale}; }`});
+     const button=name=>page.getByRole('button',{name,exact:true});
+     const text=name=>page.getByText(name,{exact:true});
+@@ -57,7 +63,64 @@ try{
+     const lists='/api/v1/finance/invoices/', details=lists+'42/', legacy='/api/v1/invoices/42/';
+     const reads=path=>page.evaluate(path=>window.calls.filter(c=>c.path===path).map(c=>c.id),path);
+     const waitReads=(path,n)=>page.waitForFunction(({path,n})=>window.calls.filter(c=>c.path===path).length===n,{path,n});
+-    if(scenario==='healthy'){
++    if(receivedAliases){
++      const detail='/api/v1/finance/received-invoices/42/', list='/api/v1/finance/received-invoices/';
++      const invoice=text('FIXTURE-RECEIVED-42');
++      const paid=text('Payment is already recorded for this invoice.');
++      const invoiceLine=text('Synthetic delivered pharmacy shift');
++      const exact=[];
++      if(scenario==='received-alias-organisation-list'){
++        await text('Could not load received invoices').waitFor();
++        assert.equal(await text('No received invoices yet').count(),0);
++        assert.equal(await button('Review invoice').count(),0);
++        await snap('initial-read-failure');
++        await press(button('Reload received invoices'));
++        await invoice.waitFor();
++        await press(button('Review invoice'));
++        exact.push(list,list);
++      }else if(scenario==='received-alias-admin-return'){
++        const open=button('Open invoices');
++        await open.waitFor();
++        await text('This invoice isn’t available in your current account or workspace.').waitFor();
++        assert.equal(await invoice.count(),0);
++        await fit(open); await snap('confirmed-unavailable');
++        await press(open);
++        await page.waitForURL(origin+'/admin/invoice');
++        await text('No received invoices yet').waitFor();
++        assert.equal(await invoice.count(),0);
++        await snap('same-shell-return');
++        exact.push(detail,list);
++      }else{
++        if(scenario==='received-alias-organisation-detail'){
++          const retry=button('Try again');
++          await retry.waitFor();
++          await fit(retry);
++          await snap('transient-detail-failure');
++          await press(retry);
++          exact.push(detail);
++        }
++        await page.waitForURL(origin+path.replace(/\/42$/,'?invoice=42'));
++        exact.push(detail,list);
++      }
++      if(scenario!=='received-alias-admin-return'){
++        await invoiceLine.waitFor();
++        await paid.waitFor();
++        if(width===320) {
++          const lines=await invoiceLine.evaluate(node=>{
++            const range=document.createRange();
++            range.selectNodeContents(node);
++            return range.getClientRects().length;
++          });
++          assert.ok(lines>1,'the delivered invoice line description is readable, not ellipsised');
++        }
++        await snap('status-and-retained-document');
++        await press(button('Back to invoices'));
++        await button('Review invoice').waitFor();
++      }
++      assert.equal(await text('Synthetic private service detail').count(),0);
++      assert.deepEqual(await page.evaluate(()=>window.calls.map(c=>c.path)),exact);
++      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
++    }else if(scenario==='healthy'){
+       await text('FIXTURE-OLD-42').waitFor(); await snap('list');
+       await press(button('View invoice'));
+       await text('Synthetic January shift').waitFor();
+diff --git a/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/mount.jsx b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/mount.jsx
+index 187405da0fb785c743e3098945ab6f0186bb51b3..49addbd3e5d19ca7f39a1d54d4a179d29467f9f4 100644
+--- a/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/mount.jsx
+@@ -4,6 +4,10 @@ import { usePathname } from 'expo-router';
+ import { theme } from '../../../constants/theme';
+ import Invoice from '../../../app/otherstaff/invoice';
+ import Invoices from '../../../app/otherstaff/invoices';
++import OrganizationInvoice from '../../../app/organization/invoice';
++import OrganizationDetail from '../../../app/organization/invoice/[id]';
++import AdminInvoice from '../../../app/admin/invoice';
++import AdminDetail from '../../../app/admin/invoice/[id]';
+ import Detail from '../../../app/otherstaff/invoice/[id]';
+ import './session';
+ 
+@@ -13,6 +17,10 @@ style.textContent=fonts.map(([path,url])=>`@font-face{font-family:'${path.split(
+ document.head.append(style);
+ function App() {
+   const path = usePathname();
++  if (path==='/organization/invoice') return <OrganizationInvoice/>;
++  if (path==='/admin/invoice') return <AdminInvoice/>;
++  if (/^\/organization\/invoice\/[^/]+$/.test(path)) return <OrganizationDetail/>;
++  if (/^\/admin\/invoice\/[^/]+$/.test(path)) return <AdminDetail/>;
+   if (path==='/otherstaff/invoice') return <Invoice/>;
+   if (path==='/otherstaff/invoices') return <Invoices/>;
+   if (/^\/otherstaff\/invoice\/[^/]+$/.test(path)) return <Detail/>;
+diff --git a/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/session.mjs b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/session.mjs
+index dc19498b50eaadd74ba190ba675c2ade42bcc085..e4906ed1a81e143e4e256689bc3e60d97f4d65a5 100644
+--- a/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/session.mjs
+@@ -1,7 +1,9 @@
+ import { useSyncExternalStore } from 'react';
+ import { configureApi } from '@chemisttasker/shared-core';
+ const scenario=new URLSearchParams(location.search).get('scenario')??'healthy';
+-const makeUser=id=>({id,role:'OTHER_STAFF'});
++const persona=location.pathname.split('/')[1];
++const role=persona==='organization'?'ORG_ADMIN':persona==='admin'?'PHARMACIST':'OTHER_STAFF';
++const makeUser=id=>({id,role});
+ let generation=1, session={user:makeUser(77),identityGeneration:generation,isLoading:false};
+ const listeners=new Set();
+ const subscribe=fn=>{listeners.add(fn);return()=>listeners.delete(fn);};
+@@ -22,6 +24,12 @@ const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'co
+ const row=id=>({id:42,number:id===77?'FIXTURE-OLD-42':'FIXTURE-NEW-42',kind:'invoice',status:'sent',balance:'128.00',version:2,
+   payload:{customer:{name:'Synthetic pharmacy'},due_date:'2027-01-31',lines:[{description:'Synthetic January shift',quantity:1,unit:'Shift',unit_price:'128.00'}]},
+   calculation:{payable:'128.00',gst:'0.00'},revisions:[]});
++const received = {
++  id:42, number:'FIXTURE-RECEIVED-42', kind:'invoice', status:'paid', balance:'0.00', version:3,
++  payload:{issuer_name:'Synthetic contractor',customer:{name:'Synthetic pharmacy'},due_date:'2027-01-31',
++    lines:[{description:'Synthetic delivered pharmacy shift',quantity:1,unit:'Shift',unit_price:'128.00'}]},
++  calculation:{payable:'128.00',gst:'0.00'}, revisions:[],
++};
+ const transport=async(input,options={})=>{
+   const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
+   const id=session.user.id, path=url.pathname, method=options.method??'GET';
+@@ -29,6 +37,19 @@ const transport=async(input,options={})=>{
+   const record={method,path,id,authorised};
+   window.calls.push(record);
+   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
++    if(scenario.startsWith('received-alias-')){
++      if(path==='/api/v1/finance/received-invoices/'){
++        if(scenario==='received-alias-organisation-list'&&++listReads===1)return json(503,{detail:'Synthetic private service detail'});
++        return json(200,{results:scenario==='received-alias-admin-return'?[]:[received]});
++      }
++      if(path==='/api/v1/finance/received-invoices/42/'&&scenario!=='received-alias-organisation-list'){
++        if(scenario==='received-alias-admin-return')return json(403,{detail:'Synthetic private service detail'});
++        if(scenario==='received-alias-organisation-detail'&&++detailReads===1)return json(503,{detail:'Synthetic private service detail'});
++        return json(200,received);
++      }
++      window.unexpected.push(record);
++      return json(500,{detail:'Unexpected received-invoice request'});
++    }
+     if(['/api/v1/finance/customers/','/api/v1/finance/items/','/api/v1/finance/expenses/'].includes(path))return json(200,{results:[]});
+     if(path==='/api/v1/finance/invoices/'){
+       listReads++;

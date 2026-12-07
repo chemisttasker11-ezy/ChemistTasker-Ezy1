@@ -468,3 +468,6 @@ Two exact route keys. Test only; no product changes or new API claims.
 
 ## Four Web J04 direct poster boards
 Public and Community exact owner/org keys. Existing bare routes in fixtures are controls, not extra credited keys.
+
+## Three Expo J08 read-only received-invoice entries
+Previously checked admin list is a working navigation control only, not extra coverage.
