@@ -1,0 +1,6 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/admin/calendar,Synthetic authorised delegated Admin,Actual calendar at narrow enlarged text keeps date and Retry readable after a scoped 503; does not claim no items until the confirmed same-scope response.,Mounted Expo React Native Web Chromium,yes
+expo,/explorer/calendar,Synthetic authorised Explorer,Actual calendar confirms scoped existing events on an eligible day and respects established working-day boundaries with no outward writes.,Mounted Expo React Native Web Chromium,yes
+vite,/onboarding/otherstaff,Synthetic authorised Other Staff worker,Real standalone role setup at 320px/enlarged text waits for its held profile GET before showing truthful Skills state and keyboard filter/clear within existing categories.,Production Vite Chromium,yes
+vite,/dashboard/otherstaff/onboarding,Synthetic authorised Other Staff worker,Real embedded setup uses the same intended worker scope and existing categories; held legitimate read does not show a blank form.,Production Vite Chromium,yes
+vite,/onboarding/pharmacist,Synthetic authorised Pharmacist,"Real standalone pharmacist setup uses correct role path, truthful progress and local keyboard Skills filter/clear without a save or submission.",Production Vite Chromium,yes

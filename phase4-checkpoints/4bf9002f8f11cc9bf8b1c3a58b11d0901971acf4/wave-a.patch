@@ -1,0 +1,721 @@
+diff --git a/frontend_mobile/roles/shared/calendar/index.tsx b/frontend_mobile/roles/shared/calendar/index.tsx
+index c6d0775e6fe76d7ca1bdece1835c4c45a1f03bb9..15b992596760d175d5834cbe2ac4f653bf490523 100644
+--- a/frontend_mobile/roles/shared/calendar/index.tsx
++++ b/frontend_mobile/roles/shared/calendar/index.tsx
+@@ -95,6 +95,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+   const [items, setItems] = useState<CalendarItem[]>([]);
+   const [loading, setLoading] = useState(false);
+   const [error, setError] = useState<string | null>(null);
++  const [confirmedFeedScope, setConfirmedFeedScope] = useState<string | null>(null);
+ 
+   const [eventModalOpen, setEventModalOpen] = useState(false);
+   const [noteModalOpen, setNoteModalOpen] = useState(false);
+@@ -115,7 +116,8 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+   const [eventStartTimeOpen, setEventStartTimeOpen] = useState(false);
+   const [eventEndTimeOpen, setEventEndTimeOpen] = useState(false);
+   const [assigneeMenuVisible, setAssigneeMenuVisible] = useState(false);
+-  const isWide = Platform.OS === 'web' ? true : width >= 900;
++  const isWide = width >= (Platform.OS === 'web' ? 720 : 900);
++  const compact = width < 420;
+ 
+   const selectedDayRef = useRef(selectedDay);
+   const currentMonthRef = useRef(currentMonth);
+@@ -192,12 +194,13 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+     };
+   }, [currentMonth]);
+ 
++  const scopeKey = `${selectedPharmacyId ?? ''}:${dateRange.from}:${dateRange.to}`;
+   const loadFeed = useCallback(async () => {
+     const request = ++feedRequestGeneration.current;
+-    const scopeKey = `${selectedPharmacyId ?? ''}:${dateRange.from}:${dateRange.to}`;
+     if (feedScopeRef.current !== scopeKey) {
+       // A previous pharmacy/month must never appear under the next selection.
+       feedScopeRef.current = scopeKey;
++      setConfirmedFeedScope(null);
+       setItems([]);
+     }
+     if (!selectedPharmacyId || checking || !isCurrent()) {
+@@ -270,7 +273,10 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+       });
+ 
+       const combined = [...mappedEvents, ...mappedNotes].filter(item => scope.working_dates === null || (item.type !== 'birthday' && scope.working_dates.includes(format(item.date, 'yyyy-MM-dd'))));
+-      if (request === feedRequestGeneration.current && isCurrent()) setItems(combined);
++      if (request === feedRequestGeneration.current && isCurrent()) {
++        setItems(combined);
++        setConfirmedFeedScope(scopeKey);
++      }
+     } catch (failure: any) {
+       if (request === feedRequestGeneration.current && isCurrent()) {
+         setError('Unable to load calendar data.');
+@@ -280,7 +286,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+     } finally {
+       if (request === feedRequestGeneration.current && isCurrent()) setLoading(false);
+     }
+-  }, [selectedPharmacyId, dateRange.from, dateRange.to, checking, session, refreshScope]);
++  }, [selectedPharmacyId, dateRange.from, dateRange.to, scopeKey, checking, session, refreshScope]);
+ 
+   useEffect(() => {
+     void loadFeed();
+@@ -346,10 +352,11 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+     return days;
+   }, [currentMonth]);
+ 
+-  const getEventsForDay = (day: Date) => (checking ? [] : items).filter((item) => isSameDay(item.date, day));
++  const hasCurrentFeed = !checking && confirmedFeedScope === scopeKey;
++  const getEventsForDay = (day: Date) => (hasCurrentFeed ? items : []).filter((item) => isSameDay(item.date, day));
+ 
+   const filteredItems = useMemo(() => {
+-    if (checking || !selectedDay || !isValid(selectedDay)) return [];
++    if (!hasCurrentFeed || !selectedDay || !isValid(selectedDay)) return [];
+     return items
+       .filter((item) => isSameDay(item.date, selectedDay))
+       .filter((item) => {
+@@ -359,7 +366,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+         if (filterType === 'birthdays') return item.type === 'birthday';
+         return true;
+       });
+-  }, [selectedDay, items, filterType, checking]);
++  }, [selectedDay, items, filterType, hasCurrentFeed]);
+   const handlePrevMonth = () => {
+     setCurrentMonth((prev) => subMonths(prev, 1));
+     setSelectedDay((prev) => subMonths(prev, 1));
+@@ -639,7 +646,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+             <View style={styles.headerIcon}>
+               <IconButton icon="calendar" size={24} iconColor="#FFFFFF" />
+             </View>
+-            <View>
++            <View style={styles.headerCopy}>
+               <Text variant="titleLarge" style={styles.headerTitle}>
+                 Pharmacy Calendar
+               </Text>
+@@ -657,11 +664,11 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+         <View style={[styles.mainGrid, isWide ? styles.mainGridWide : null]}>
+           <Card style={[styles.card, isWide ? styles.calendarCardWide : null]}>
+             <Card.Content>
+-            <View style={styles.toolbarRow}>
++            <View style={[styles.toolbarRow, compact && styles.compactToolbar]}>
+               <View style={styles.monthNav}>
+-                <IconButton icon="chevron-left" onPress={handlePrevMonth} />
++                <IconButton icon="chevron-left" accessibilityLabel="Previous month" onPress={handlePrevMonth} />
+                 <Text style={styles.monthLabel}>{format(currentMonth, 'MMMM yyyy')}</Text>
+-                <IconButton icon="chevron-right" onPress={handleNextMonth} />
++                <IconButton icon="chevron-right" accessibilityLabel="Next month" onPress={handleNextMonth} />
+               </View>
+               <Button mode="outlined" onPress={handleToday}>
+                 Today
+@@ -702,8 +709,8 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+ 
+             <View style={styles.weekdayRow}>
+               {WEEKDAYS.map((day) => (
+-                <Text key={day} style={styles.weekdayLabel}>
+-                  {day}
++                <Text key={day} accessibilityLabel={day} style={styles.weekdayLabel}>
++                  {compact ? day.slice(0, 2) : day}
+                 </Text>
+               ))}
+             </View>
+@@ -721,6 +728,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+                     key={day.toISOString()}
+                     style={[
+                       styles.dayCell,
++                      compact && styles.compactDayCell,
+                       !isCurrentMonth && styles.dayCellMuted,
+                       isSelected && styles.dayCellSelected,
+                       isDayToday && styles.dayCellToday,
+@@ -800,7 +808,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+ 
+             {error && <><HelperText type="error">{error}</HelperText><Button onPress={() => void loadFeed()}>Retry calendar</Button></>}
+ 
+-            {!loading && filteredItems.length === 0 && (
++            {!loading && !error && hasCurrentFeed && filteredItems.length === 0 && (
+               <View style={styles.emptyState}>
+                 <Text style={styles.emptyStateText}>No items scheduled for this day</Text>
+               </View>
+@@ -1386,6 +1394,7 @@ const styles = StyleSheet.create({
+     alignItems: 'center',
+     gap: 12,
+   },
++  headerCopy: { flex: 1, minWidth: 0 },
+   headerIcon: {
+     width: 48,
+     height: 48,
+@@ -1412,6 +1421,7 @@ const styles = StyleSheet.create({
+     alignItems: 'center',
+     marginBottom: 12,
+   },
++  compactToolbar: { flexWrap: 'wrap', gap: 8 },
+   monthNav: {
+     flexDirection: 'row',
+     alignItems: 'center',
+@@ -1453,6 +1463,7 @@ const styles = StyleSheet.create({
+     alignItems: 'center',
+     justifyContent: 'center',
+   },
++  compactDayCell: { minHeight: 36, paddingHorizontal: 2 },
+   dayCellMuted: {
+     opacity: 0.35,
+   },
+@@ -1489,6 +1500,7 @@ const styles = StyleSheet.create({
+   },
+   actionsRow: {
+     flexDirection: 'row',
++    flexWrap: 'wrap',
+     gap: 12,
+     justifyContent: 'space-between',
+   },
+diff --git a/frontend_mobile/roles/shared/chat/ChatPage.tsx b/frontend_mobile/roles/shared/chat/ChatPage.tsx
+index fae2b0a07bc78be9570bdf9c56b4c3a6c0a3718c..84fca557a4630e1d5b2fabbeadc233b7daa4e387 100644
+--- a/frontend_mobile/roles/shared/chat/ChatPage.tsx
++++ b/frontend_mobile/roles/shared/chat/ChatPage.tsx
+@@ -231,10 +231,19 @@ export default function ChatPage() {
+         </View>
+       ) : error && rooms.length === 0 ? (
+         <View style={styles.center}>
+-          <Text accessibilityRole="alert">Unable to load conversations. {error}</Text>
+-          <Button mode="contained" onPress={() => void reload()}>Retry</Button>
++          <Text accessibilityRole="alert" style={styles.centerMessage}>
++            {error === 'denied' ? 'Conversations aren’t available to this account.' : 'We couldn’t load your conversations.'}
++          </Text>
++          <Button mode="contained" contentStyle={styles.retryTouch} onPress={() => void reload()}>Try again</Button>
+         </View>
+       ) : (
++      <React.Fragment>
++      {error === 'unavailable' && (
++        <View style={styles.refreshNotice}>
++          <Text accessibilityRole="alert">We couldn’t refresh your conversations. This list may be out of date.</Text>
++          <Button mode="outlined" style={styles.refreshAction} contentStyle={styles.retryTouch} onPress={() => void reload()}>Try again</Button>
++        </View>
++      )}
+       <ChatSidebar
+         notificationControl={accountId != null ? <ChatMuteControl key={String(accountId)} onBlocksChanged={() => void reload()} /> : null}
+         rooms={sortedRooms}
+@@ -277,6 +286,7 @@ export default function ChatPage() {
+         onManageGroup={(room) => setManageGroupRoom(room)}
+         canManageGroup={canManageGroup}
+       />
++      </React.Fragment>
+       )}
+ 
+       {newChatVisible && accountId != null && (
+@@ -398,7 +408,12 @@ const styles = StyleSheet.create({
+     alignItems: 'center',
+     justifyContent: 'center',
+     gap: 8,
++    paddingHorizontal: 16,
+   },
++  centerMessage: { textAlign: 'center' },
++  refreshNotice: { paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
++  refreshAction: { alignSelf: 'flex-start' },
++  retryTouch: { minHeight: 44 },
+   muted: {
+     opacity: 0.72,
+   },
+diff --git a/frontend_mobile/roles/shared/chat/hooks.ts b/frontend_mobile/roles/shared/chat/hooks.ts
+index 1304b204a21eab0988d37ac9d9d167917ef0ad09..6e95ba977838c7875e10bc2e30bc639da0b29295 100644
+--- a/frontend_mobile/roles/shared/chat/hooks.ts
++++ b/frontend_mobile/roles/shared/chat/hooks.ts
+@@ -1,5 +1,6 @@
+ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import {
++  ApiError,
+   getRooms,
+   searchDirectMessageContacts,
+   startDirectMessageByUser,
+@@ -14,7 +15,7 @@ type UseChatRoomsResult = {
+   rooms: ChatRoom[];
+   loading: boolean;
+   refreshing: boolean;
+-  error: string | null;
++  error: "unavailable" | "denied" | null;
+   reload: () => Promise<void>;
+   refresh: () => Promise<void>;
+ };
+@@ -31,7 +32,7 @@ export function useChatRooms(): UseChatRoomsResult {
+   });
+   const [loading, setLoading] = useState(true);
+   const [refreshing, setRefreshing] = useState(false);
+-  const [error, setError] = useState<string | null>(null);
++  const [error, setError] = useState<UseChatRoomsResult["error"]>(null);
+ 
+   const load = useCallback(async () => {
+     const requestId = ++requestRef.current;
+@@ -46,9 +47,11 @@ export function useChatRooms(): UseChatRoomsResult {
+       if (accountRef.current !== accountId || requestRef.current !== requestId) return;
+       const list = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
+       setSnapshot({ accountId, rows: list });
+-    } catch (err: any) {
++    } catch (err: unknown) {
+       if (accountRef.current === accountId && requestRef.current === requestId) {
+-        setError(err?.message || 'Failed to load rooms');
++        const denied = err instanceof ApiError && (err.status === 401 || err.status === 403);
++        if (denied) setSnapshot({ accountId, rows: [] });
++        setError(denied ? 'denied' : 'unavailable');
+       }
+     } finally {
+       if (accountRef.current === accountId && requestRef.current === requestId) setLoading(false);
+diff --git a/frontend_mobile/scripts/chat-inbox-recovery.test.cjs b/frontend_mobile/scripts/chat-inbox-recovery.test.cjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5e59422fa6bd2db87bb197d871f310be10b77ff0
+--- /dev/null
++++ b/frontend_mobile/scripts/chat-inbox-recovery.test.cjs
+@@ -0,0 +1,96 @@
++// Actual mobile inbox and read hook; synthetic local state and transport only.
++const assert = require('node:assert/strict');
++const {test} = require('node:test');
++const {load, jsx, createHookScheduler} = require('./m4-notification-harness.cjs');
++
++function mount(replies) {
++  const scheduler = createHookScheduler();
++  const requests = [];
++  class ApiError extends Error {
++    constructor(status, message) { super(message); this.status = status; }
++  }
++  const core = {
++    ApiError,
++    getRooms: async () => {
++      requests.push('rooms');
++      assert.ok(replies.length, 'Unexpected extra inbox read');
++      const next = replies.shift();
++      if (next instanceof Error) throw next;
++      if (next?.status) throw new ApiError(next.status, next.message);
++      return next;
++    },
++    fetchShiftContacts: async () => [],
++    fetchMyMemberships: async () => [],
++  };
++  const react = {...scheduler.react, Fragment: 'Fragment'};
++  const modules = {
++    react, 'react/jsx-runtime': {jsx, jsxs: jsx},
++    '@chemisttasker/shared-core': core,
++    '@/context/AuthContext': {useAuth: () => ({user:{id:7, role:'PHARMACIST'}})},
++  };
++  const Component = load('roles/shared/chat/ChatPage.tsx', {
++    ...modules,
++    'react-native': {View:'View', StyleSheet:{create: value => value}},
++    'react-native-safe-area-context': {SafeAreaView:'SafeAreaView'},
++    'react-native-paper': {
++      ...Object.fromEntries(['Button','FAB','Modal','Portal','Snackbar','Text','TextInput'].map(name => [name, name])),
++      Menu: {Item:'Menu.Item'}, useTheme: () => ({colors:{}}),
++    },
++    '@/components/ui/BrandActivityIndicator': {BrandActivityIndicator:'ActivityIndicator'},
++    'expo-router': {usePathname:() => '/pharmacist/chat', useRouter:() => ({}), useFocusEffect:scheduler.useFocusEffect},
++    './ChatSidebar': 'ChatSidebar', './ChatMuteControl':'ChatMuteControl',
++    './NewChatModal':'NewChatModal', './NewGroupModal':'NewGroupModal', './GroupManageModal':'GroupManageModal',
++    './hooks':load('roles/shared/chat/hooks.ts', modules),
++    './pharmacyChats': {pharmacyChatsFromMemberships: rows => rows},
++    '@/utils/pushNotifications':Object.fromEntries(['subscribeChatNavigation','subscribeUnreadBump','subscribeUnreadCount'].map(name => [name, () => ({remove(){}})])),
++    '@/utils/unread':{}, '@react-native-async-storage/async-storage':{},
++    './activeRoomState':{setActiveRoomId(){}}, './displayName':{}, '@/utils/chatRoutes':{},
++  }).default;
++  return {scheduler, requests, settle:()=>scheduler.settle(Component)};
++}
++
++const notice = nodes => nodes.find(node => node.type === 'Text' && node.props.accessibilityRole === 'alert')?.props.children;
++const retry = nodes => nodes.find(node => node.type === 'Button' && node.props.children === 'Try again');
++const sidebar = nodes => nodes.find(node => node.type === 'ChatSidebar');
++const room = id => ({id, type:'GROUP', title:'Synthetic team'});
++const apiError = (status, message) => ({status, message});
++
++test('a failed inbox read never looks like an empty inbox, then retries the same local read', async () => {
++  const f = mount([new Error('Synthetic service diagnostic'), []]);
++  let nodes = await f.settle();
++  assert.equal(notice(nodes), 'We couldn’t load your conversations.');
++  assert.equal(sidebar(nodes), undefined);
++  retry(nodes).props.onPress();
++  nodes = await f.settle();
++  assert.equal(sidebar(nodes).props.rooms.length, 0);
++  assert.equal(notice(nodes), undefined);
++  assert.deepEqual(f.requests, ['rooms','rooms']);
++  f.scheduler.unmount();
++});
++
++test('an ordinary failed refresh identifies retained rows as possibly out of date', async () => {
++  const f = mount([[room(1)], new Error('Synthetic service diagnostic'), [room(2)]]);
++  let nodes = await f.settle();
++  await sidebar(nodes).props.onRefresh();
++  nodes = await f.settle();
++  assert.equal(sidebar(nodes).props.rooms[0].id, 1);
++  assert.equal(notice(nodes), 'We couldn’t refresh your conversations. This list may be out of date.');
++  retry(nodes).props.onPress();
++  nodes = await f.settle();
++  assert.equal(sidebar(nodes).props.rooms[0].id, 2);
++  assert.equal(notice(nodes), undefined);
++  assert.deepEqual(f.requests, ['rooms','rooms','rooms']);
++  f.scheduler.unmount();
++});
++
++
++test('a definite access response retires the earlier list and is not described as empty or stale', async () => {
++  const f = mount([[room(1)], apiError(403, 'Synthetic response text')]);
++  let nodes = await f.settle();
++  await sidebar(nodes).props.onRefresh();
++  nodes = await f.settle();
++  assert.equal(sidebar(nodes), undefined);
++  assert.equal(notice(nodes), 'Conversations aren’t available to this account.');
++  assert.ok(retry(nodes));
++  f.scheduler.unmount();
++});
+diff --git a/frontend_mobile/scripts/fixtures/calendar-routes/README.md b/frontend_mobile/scripts/fixtures/calendar-routes/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..8001bc7a1e5b38399cc025803e5d82ba2010258d
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/calendar-routes/README.md
+@@ -0,0 +1,5 @@
++# Expo pharmacy calendar: browser-scoped read receipts
++
++Run `CT_CHROMIUM_PATH=/path/to/chromium node frontend_mobile/scripts/fixtures/calendar-routes/check.mjs` with restored Expo, Shared Core, Vite and Playwright dependencies. Optional `CT_EXPO_CALENDAR_CASE` selects a role or scenario and `CT_EXPO_CALENDAR_EVIDENCE` writes capture PNGs. `--baseline` expects the previous false-empty state on the Admin route.
++
++The fixture mounts the real `/admin/calendar` and `/explorer/calendar` wrappers, common Pharmacy Calendar and authority gate in Expo React Native Web. It supplies already-committed synthetic users, isolated router/device seams and a GET-only in-memory Shared Core transport. The Admin chooses pharmacy 202, distinct from the first allowed site, and checks a held same-pharmacy/month retry after a 503 at 320px with enlarged text. Explorer verifies that working-day events are visible but birthdays and events outside authorised days are not; both roles retain read-only controls. There are no device calendar operations, access requests, mutations, real accounts or live networking, and no installed-device or end-to-end journey claims.
+diff --git a/frontend_mobile/scripts/fixtures/calendar-routes/check.mjs b/frontend_mobile/scripts/fixtures/calendar-routes/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b9ec32f2f8c252b42eb1af03e2c59808cc96e463
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/calendar-routes/check.mjs
+@@ -0,0 +1,109 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { get } from 'node:http';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { setTimeout as delay } from 'node:timers/promises';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const origin = 'http://127.0.0.1:' + (process.env.CT_EXPO_CALENDAR_PORT ?? '4629');
++const evidence = process.env.CT_EXPO_CALENDAR_EVIDENCE;
++const baseline = process.argv.includes('--baseline');
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio:['ignore','pipe','pipe'] });
++const available = () => new Promise(resolve => {
++  const check = get(origin, response => { response.resume(); resolve(response.statusCode === 200); });
++  check.on('error', () => resolve(false));
++  check.setTimeout(1000, () => check.destroy());
++});
++let logs = '', browser;
++for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { logs = (logs + chunk).slice(-12000); });
++try {
++  if (evidence) await mkdir(evidence, { recursive:true });
++  for (let i=0; !(await available()); i++) {
++    assert.equal(server.exitCode, null, logs);
++    if (i>140) throw Error(logs);
++    await delay(100);
++  }
++  browser = await chromium.launch({
++    executablePath:process.env.CT_CHROMIUM_PATH,
++    args:['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1'],
++  });
++  const cases = [
++    ['admin', 'retry', 320, 1.4, 202, '2026-12-07'],
++    ['explorer', 'confirmed-day', 390, 1, 303, '2026-12-07'],
++    ['explorer', 'outside-day', 390, 1, 303, '2026-12-08'],
++  ].filter(([role, scenario]) => !process.env.CT_EXPO_CALENDAR_CASE || [role, scenario].includes(process.env.CT_EXPO_CALENDAR_CASE));
++  for (const [role, scenario, width, zoom, site, date] of cases) {
++    const page = await browser.newPage({ viewport:{width,height:900}, timezoneId:'Australia/Brisbane', reducedMotion:'reduce' });
++    const errors = [], outside = [];
++    page.on('pageerror', error => errors.push(error.message));
++    await page.route('**/*', route => {
++      const request = route.request(), url = new URL(request.url());
++      if (url.origin === origin && request.method() === 'GET') return route.continue();
++      outside.push(request.url());
++      return route.abort();
++    });
++    await page.routeWebSocket('**/*', socket => socket.close());
++    await page.clock.setFixedTime(new Date('2026-12-07T01:00:00Z'));
++    await page.goto(origin+'/'+role+'/calendar?case='+scenario+'&date='+date+'&pharmacy_id='+site, { waitUntil:'commit' });
++    if (zoom !== 1) await page.addStyleTag({ content:'body { zoom: 1.4; }' });
++    const text = name => page.getByText(name, { exact:true });
++    const button = name => page.getByRole('button', { name, exact:true });
++    const empty = text('No items scheduled for this day');
++    const selected = button(role === 'admin' ? 'Wattle Pharmacy' : 'Casuarina Pharmacy');
++    await selected.waitFor();
++    assert.equal(await button('Add Event').isDisabled(), true);
++    assert.equal(await button('Add Work Note').isDisabled(), true);
++    const reads = () => page.evaluate(() => window.calendarAudit.call);
++    const scoped = ['/api/v1/calendar-feed/', '?pharmacy_id='+site+'&date_from=2026-12-01&date_to=2026-12-31', 'GET'];
++    const capture = async label => {
++      if (!evidence) return;
++      await page.evaluate(() => document.fonts.ready);
++      await page.screenshot({ path:resolve(evidence,scenario+'-'+label+'.png'), animations:'disabled' });
++    };
++    if (role === 'admin') {
++      const retry = button('Retry calendar');
++      await retry.waitFor();
++      if (baseline) await empty.waitFor();
++      else {
++        assert.equal(await empty.count(), 0);
++        const status = await text('Unable to load calendar data.').boundingBox();
++        assert.ok(status && status.width >= 140 && status.x+status.width <= width+1, JSON.stringify(status));
++        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
++      }
++      await retry.scrollIntoViewIfNeeded();
++      const action = await retry.boundingBox();
++      assert.ok(action && action.x >= 0 && action.x+action.width <= width+1 && action.height >= 44, JSON.stringify(action));
++      await capture('failed');
++      await retry.focus();
++      await page.keyboard.press('Enter');
++      await text('Loading calendar data...').waitFor();
++      assert.equal(await empty.count(), 0);
++      await page.evaluate(() => window.calendarAudit.release());
++      await empty.waitFor();
++      assert.equal(await retry.count(), 0);
++      assert.deepEqual(await reads(), [['/api/v1/calendar-scope/', '', 'GET'], scoped, scoped]);
++    } else {
++      const work = text('Scheduled orientation');
++      await page.getByText(/Read-only calendar for your confirmed working days: 2026-12-07/).waitFor();
++      if (scenario === 'confirmed-day') await work.waitFor();
++      else { await empty.waitFor(); assert.equal(await work.count(), 0); }
++      assert.equal(await text('Private coworker birthday').count(), 0);
++      assert.equal(await text('Event outside confirmed assignment').count(), 0);
++      assert.deepEqual(await reads(), [['/api/v1/calendar-scope/', '', 'GET'], scoped]);
++      await capture('healthy');
++    }
++    assert.deepEqual(await page.evaluate(() => window.calendarAudit.unexpected), []);
++    assert.deepEqual(outside, []);
++    assert.deepEqual(errors, []);
++    console.log('PASS', baseline ? 'baseline' : 'candidate', role, scenario, width, zoom);
++    await page.close();
++  }
++} catch (error) {
++  console.error(logs);
++  throw error;
++} finally {
++  await browser?.close();
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/calendar-routes/index.html b/frontend_mobile/scripts/fixtures/calendar-routes/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..bceb34d8d9808b18abf82b6c7fbbf9d29d6f9176
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/calendar-routes/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Expo calendar route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/calendar-routes/mount.jsx b/frontend_mobile/scripts/fixtures/calendar-routes/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..509d60939bbdc4909d9986e89e6709395476a7aa
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/calendar-routes/mount.jsx
+@@ -0,0 +1,20 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import Admin from '../../../app/admin/calendar';
++import Explorer from '../../../app/explorer/calendar';
++import './session';
++
++const routes = { '/admin/calendar': Admin, '/explorer/calendar': Explorer };
++const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',
++  { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = fonts.map(([path, url]) =>
++  `@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf', '')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++function Route() {
++  const Screen = routes[usePathname()];
++  return Screen ? <Screen /> : null;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/calendar-routes/server.mjs b/frontend_mobile/scripts/fixtures/calendar-routes/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ca4bbfa9bc5b16e72b6fdd046a002c39afeecff0
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/calendar-routes/server.mjs
+@@ -0,0 +1,37 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here = dirname(fileURLToPath(import.meta.url));
++const mobile = resolve(here, '../../..');
++const repo = resolve(mobile, '..');
++const platform = resolve(here, '../post-shift-route/platform.jsx');
++
++const session = resolve(here, './session.mjs');
++const port = Number(process.env.CT_EXPO_CALENDAR_PORT ?? 4629);
++const server = await createServer({
++  root: here, configFile: false, define: { __DEV__: 'true', global: 'globalThis', 'process.env.EXPO_PUBLIC_WEB_URL': 'undefined' },
++  resolve: { extensions: ['.web.mjs', '.web.js', '.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json'],
++    dedupe: ['react','react-dom','react-native-web','react-native-paper'],
++    alias: [
++      { find: '@/context/AuthContext', replacement: session },
++      { find: '@/utils/authSession', replacement: session },
++      { find: /^.*GuardedModal$/, replacement: resolve(here, "../manager-roster-route/date-seam.jsx") },
++      { find: /^.*BrandLoader$/, replacement: platform },
++      { find: /^lucide-react-native$/, replacement: resolve(repo, "frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js") },
++      { find: 'expo-router', replacement: resolve(here, '../manager-roster-route/navigation.jsx') },
++      { find: 'expo-linear-gradient', replacement: platform },
++      { find: 'react-native-safe-area-context', replacement: platform },
++      { find: 'react-native-reanimated', replacement: resolve(here, '../post-shift-route/animations.jsx') },
++      { find: '@expo/vector-icons/MaterialCommunityIcons', replacement: resolve(here, '../post-shift-route/papericons.jsx') },
++      { find: /^react-native$/, replacement: resolve(here, '../post-shift-route/rn.mjs') },
++      { find: '@', replacement: mobile },
++    ] },
++  optimizeDeps: { noDiscovery: true, include: ['react-native-paper', 'color', 'react', 'react-dom',
++    'react-dom/client', 'react-native-web', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'merge-options'], exclude: ['react-native-svg'] },
++  esbuild: { jsx: 'automatic' },
++  cacheDir: resolve(here, 'node_modules', '.vite-'+port),
++  server: { host: '127.0.0.1', port, strictPort: true, hmr: false,
++    fs: { allow: [repo, ...(process.env.CT_EXPO_CALENDAR_WORKSPACE ? [process.env.CT_EXPO_CALENDAR_WORKSPACE] : [])] } },
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/calendar-routes/session.mjs b/frontend_mobile/scripts/fixtures/calendar-routes/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..99099496ac18f7cd631b8f1209218d11acb24e3f
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/calendar-routes/session.mjs
+@@ -0,0 +1,60 @@
++import { configureApi } from '@chemisttasker/shared-core';
++
++const actor = location.pathname.startsWith('/admin/') ? 'admin' : 'explorer';
++const params = new URLSearchParams(location.search);
++const detail = params.get('case');
++const user = {
++  id: actor === 'admin' ? 774 : 775, role: actor === 'admin' ? 'PHARMACIST' : 'EXPLORER',
++  memberships: [], admin_assignments: actor === 'admin' ? [{ pharmacy_id: 202 }] : [],
++};
++const auth = { user, isLoading: false };
++export const getSessionGeneration = () => 1;
++export const useAuth = () => auth;
++const date = '2026-12-07';
++const scope = (id, name) => ({
++  id, pharmacy_id: id, name, timezone: 'Australia/Brisbane',
++  can_manage: false, can_write_notes: false, can_daily_overview: false,
++  working_dates: actor === 'admin' ? null : [date],
++});
++const scopes = actor === 'admin' ? [scope(101, 'Banksia Pharmacy'), scope(202, 'Wattle Pharmacy')] : [scope(303, 'Casuarina Pharmacy')];
++const selected = actor === 'admin' ? 202 : 303;
++const call = [];
++const unexpected = [];
++let release;
++const held = new Promise(resolve => { release = resolve; });
++window.calendarAudit = { call, unexpected, release: () => release() };
++const json = (status, value) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json' } });
++const event = (id, title, source, day = date) => ({ id, title, date: day, all_day: true, source });
++function transport(input, init = {}) {
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const method = init.method || 'GET';
++  const trace = [url.pathname, url.search, method];
++  if (url.origin !== 'https://calendar.fixture.invalid' || method !== 'GET' || new Headers(init.headers).get('Authorization') !== 'Bearer synthetic-calendar-account') {
++    unexpected.push(trace);
++    return Promise.resolve(json(500, {}));
++  }
++  call.push(trace);
++  if (url.pathname === '/api/v1/calendar-scope/' && !url.search) {
++    return Promise.resolve(json(200, scopes));
++  }
++  if (url.pathname !== '/api/v1/calendar-feed/' || url.searchParams.get('pharmacy_id') !== String(selected) ||
++      url.searchParams.get('date_from') !== '2026-12-01' || url.searchParams.get('date_to') !== '2026-12-31') {
++    unexpected.push(trace);
++    return Promise.resolve(json(500, {}));
++  }
++  const feeds = call.filter(([path]) => path === '/api/v1/calendar-feed/').length;
++  if (actor === 'admin' && detail === 'retry') {
++    if (feeds === 1) return Promise.resolve(json(503, { detail: 'Synthetic upstream outage' }));
++    return held.then(() => json(200, { events: [], work_notes: [] }));
++  }
++  const events = actor === 'explorer' ? [
++    event(1, 'Scheduled orientation', 'manual'),
++    event(2, 'Private coworker birthday', 'birthday'),
++    event(3, 'Event outside confirmed assignment', 'manual', '2026-12-08'),
++  ] : [];
++  return Promise.resolve(json(200, { events, work_notes: [] }));
++}
++configureApi({
++  baseURL: 'https://calendar.fixture.invalid/api/v1', fetchImpl: transport,
++  getToken: async () => 'synthetic-calendar-account', getSessionGeneration,
++});
+diff --git a/frontend_web/e2e/frontend-worker-setup-entry-read.spec.mjs b/frontend_web/e2e/frontend-worker-setup-entry-read.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3a1cd347ab6fe642b8c1ad9cd0991a59c4806a68
+--- /dev/null
++++ b/frontend_web/e2e/frontend-worker-setup-entry-read.spec.mjs
+@@ -0,0 +1,90 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++test.use({ timezoneId: 'UTC', reducedMotion: 'reduce' });
++
++const destination = [
++  ['/onboarding/otherstaff', 'otherstaff', false, 320, 1.4],
++  ['/dashboard/otherstaff/onboarding', 'otherstaff', true, 390, 1],
++  ['/onboarding/pharmacist', 'pharmacist', false, 390, 1],
++];
++
++for (const [entry, role, embedded, width, scale] of destination) {
++  test(`${entry} reads its own profile and keeps skills usable without saving`, async ({ page, baseURL }) => {
++    const origin = new URL(baseURL);
++    if (origin.hostname !== '127.0.0.1' || origin.protocol !== 'http:') throw new Error('Worker setup fixture requires loopback.');
++    await page.setViewportSize({ width, height: 900 });
++    await page.clock.setFixedTime(new Date('2026-12-07T03:00:00Z'));
++    await page.routeWebSocket('**/*', socket => socket.close());
++    if (scale !== 1) await page.addInitScript(size => {
++      document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = `${size * 100}%`; });
++    }, scale);
++
++    const path = `/api/v1/${role}/onboarding/me/`;
++    const profile = {
++      role_type: role === 'otherstaff' ? 'TECHNICIAN' : 'PHARMACIST',
++      verification: { verified: true, missing: [], badges: [] },
++      progress_percent: 63, skills: [], years_experience: '1-2',
++    };
++    const reads = [];
++    const disallowed = [];
++    let release;
++    const hold = new Promise(resolve => { release = resolve; });
++    await installApiFixture(page, roleUsers[role], async (route, request) => {
++      const { method, path: current, url } = request;
++      // Inert session bootstrap from the existing fixture, never a real service call.
++      if (method === 'POST' && current === '/api/v1/users/token/refresh/') return undefined;
++      if (method !== 'GET') {
++        if (!/\/(?:csrf|ws-ticket)\/$/.test(current)) disallowed.push([method, current]);
++        return json(route, {}, 405);
++      }
++      if (current === '/api/v1/users/ws-ticket/') return json(route, {}, 403);
++      if (current === path) {
++        reads.push([method, current, url.search, route.request().postData()]);
++        await hold;
++        return json(route, profile);
++      }
++      if (/\/onboarding\/me\/$|\/(?:otp|payment|provider|ahpra|identity-verification)\//i.test(current)) {
++        disallowed.push([method, current]);
++        return json(route, {}, 400);
++      }
++      return undefined;
++    });
++    await page.route(url => url.origin !== origin.origin, route => route.abort('blockedbyclient'));
++
++    try {
++      await page.goto(`${entry}?step=skills`);
++      await expect(page.getByText('Verifying account registration…', { exact: true })).toBeVisible();
++      await expect(page.getByRole('heading', { name: 'Your profile', exact: true })).toHaveCount(0);
++      const search = page.getByRole('textbox', { name: 'Search skills or software', exact: true });
++      await expect(search).toHaveCount(0);
++      await expect(page.getByRole('heading', { name: 'Your profile is verified', exact: true })).toHaveCount(0);
++      await expect.poll(() => reads.length).toBeGreaterThan(0);
++      release();
++
++      await expect(search).toBeVisible();
++      await expect(page.getByRole('heading', { name: 'Your profile', exact: true })).toBeVisible();
++      await expect(page.getByRole('heading', { name: 'Your profile is verified', exact: true })).toBeVisible();
++      await expect(page.getByRole('progressbar', { name: 'Profile details 63% complete', exact: true })).toBeVisible();
++      const roleHint = role === 'otherstaff' ? /Pharmacy team · Dispensary Technician\./i : /Pharmacist\. Verify your mobile/;
++      await expect(page.getByText(roleHint)).toBeVisible();
++      const shellMenu = page.getByRole('button', { name: 'Open dashboard navigation', exact: true });
++      if (embedded) await expect(shellMenu).toBeVisible();
++      else await expect(shellMenu).toHaveCount(0);
++
++      const initialReads = reads.length;
++      await search.focus();
++      await expect(search).toBeFocused();
++      await search.pressSequentially('unmatched synthetic term');
++      await expect(page.getByText('Nothing matches “unmatched synthetic term”.', { exact: false })).toBeVisible();
++      await search.clear();
++      await expect(page.getByRole('tablist', { name: 'Skill categories' })).toBeVisible();
++      await expect(page).toHaveURL(url => url.pathname === entry && url.searchParams.get('step') === 'skills');
++      expect(reads.length).toBe(initialReads);
++      expect(reads).toEqual(Array.from({ length: reads.length }, () => ['GET', path, '', null]));
++      expect(disallowed).toEqual([]);
++    } finally {
++      release();
++    }
++  });
++}
