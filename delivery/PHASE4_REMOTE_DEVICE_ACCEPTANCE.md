@@ -1,0 +1,20 @@
+# Phase 4: remote device acceptance
+
+A cloud **physical** phone can replace a phone the owner would otherwise buy or lend. It does not waive a physical test. Mark each result with the actual execution surface and its limits.
+
+| Surface | First choice | What the evidence covers |
+|---|---|---|
+| Web and responsive | Existing Chromium/Playwright and [Chrome Device Mode](https://developer.chrome.com/docs/devtools/device-mode) | Layout, larger text, keyboard, responsive flows, mocked geography/network. Not installed Expo, iOS Safari hardware, or Tauri WebView2. |
+| Fast native regression | Android emulator and Xcode simulator; [remote Expo simulators](https://docs.expo.dev/eas/simulators/how-it-works/builds-and-bundles/) are an option | Repeatable UI and app logic on emulator/simulator builds. [Apple separates simulator evidence from release testing on devices](https://developer.apple.com/documentation/xcode/testing-a-release-build). |
+| Installed Android | [Firebase Android Device Streaming](https://developer.android.com/studio/run/android-device-streaming), with a device APK. [Firebase Test Lab](https://firebase.google.com/docs/test-lab/android/get-started) is the batch alternative. | Interactive real Android first. Google lists [30 included streaming minutes per project per month](https://firebase.google.com/docs/test-lab/usage-quotas-pricing); verify account and quota before use. Automated Test Lab would need a compatible harness; it is not a direct Maestro upload. |
+| Installed iPhone | [BrowserStack App Automate with Maestro](https://www.browserstack.com/docs/app-automate/maestro) and a device IPA, or eligible [TestFlight testing through App Live](https://www.browserstack.com/docs/app-live) | Run existing smoke steps on a real iPhone. Screen-level checks on a re-signed build are distinct from original-signature tests. Verify [entitlement support](https://www.browserstack.com/docs/app-automate/appium/resign-ios-apps) before claiming push, associated-domain links, or entitlement-dependent Keychain behaviour. [Firebase iOS XCTest](https://firebase.google.com/docs/test-lab/ios/run-xctest) is an alternative only if an XCTest device bundle is prepared. |
+| Installed Windows kiosk | Licensed [Windows 11 VM](https://learn.microsoft.com/en-us/azure/virtual-machines/windows/client-images) with actual MSI and [WebView2 Runtime](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution) | Install/uninstall, launch, restart, offline queue persistence, reconnection, review-only expiry and exactly-once readback against synthetic fixtures. External cameras/scanners, touch and power/sleep behaviour stay open unless the actual attached hardware is tested. |
+
+## Small first run
+
+1. Lock the exact candidate source tree and preserve the build hash, platform/ABI, installed OS/model, runtime and endpoint in the receipt. Existing Android emulator output, iPhone simulator .app and Windows standalone acceptance EXE are **not** the three installer artifacts. Use an approved isolated, test-signed APK/device IPA/MSI; don't point a test build at production or use the production update channel.
+2. Use a reachable isolated synthetic backend and disposable synthetic accounts. A cloud phone's loopback is not the host's current fixture server. Verify that the selected service can reach the approved test backend without making private services public.
+3. Run a focused install/launch and sign-out/cold-relaunch smoke, followed by permission prompts, a safe QR sample, location/calendar denial/recovery and offline/reconnect as supported. If a provider injects sensor data, label it as a simulated input, not a camera/sensor hardware pass. Keep signing-dependent push, universal links, real camera/QR scan, and device-only cases pending until supported and exercised.
+4. Store logs and screenshots with evidence labels: browser, emulator/simulator, remote physical, or target hardware. Do not replace unresolved device checks with browser assertions.
+
+No cloud account, provider upload, signing change, paid usage, CI dispatch, hardware acceptance or deployment is authorized by this note.

@@ -1,0 +1,578 @@
+diff --git a/frontend_mobile/roles/shared/invoices/InvoiceGenerate.tsx b/frontend_mobile/roles/shared/invoices/InvoiceGenerate.tsx
+index 3eb23e8fc6e332b4a9b3f7382ec182138f701c5c..781354587014533c264e9aa0275676d9e14e845c 100644
+--- a/frontend_mobile/roles/shared/invoices/InvoiceGenerate.tsx
++++ b/frontend_mobile/roles/shared/invoices/InvoiceGenerate.tsx
+@@ -75,6 +75,19 @@ export default function InvoiceGenerate({ basePath }: Props) {
+     : roleCode === 'OTHER_STAFF' && resolvedBase === '/otherstaff/invoice' ? '/otherstaff/shifts?section=history' : null;
+ 
+   if (isLoading || !user || identityGeneration !== generation) return null;
++  const receivedPath = resolvedBase === '/owner/invoice' || resolvedBase === '/organization/invoice' || resolvedBase === '/admin/invoice'
++    ? resolvedBase : null;
++  if (receivedPath) {
++    return <SafeAreaView style={styles.container}><ScrollView contentContainerStyle={styles.content}>
++      <Card style={styles.card}><Card.Content style={styles.linkedBody}>
++        <Text accessibilityRole="header" variant="titleLarge">This workspace receives invoices</Text>
++        <Text>Pharmacists and other staff issue invoices from their own workspace. Invoices sent to your pharmacies appear in Received.</Text>
++        <Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={() => router.replace(receivedPath)}>
++          Received invoices
++        </Button>
++      </Card.Content></Card>
++    </ScrollView></SafeAreaView>;
++  }
+   if (link.kind !== 'manual' && (!historyRoute || link.kind === 'invalid')) {
+     return <SafeAreaView style={styles.container}><ScrollView contentContainerStyle={styles.content}>
+       <Card style={styles.card}><Card.Content style={styles.linkedBody}>
+diff --git a/frontend_mobile/scripts/fixtures/contact-route/README.md b/frontend_mobile/scripts/fixtures/contact-route/README.md
+index 14e40d1430459ee22661e7212b82bc1f820e15a6..403b4efc5f61eff9d7544f64c31866a9202beed3 100644
+--- a/frontend_mobile/scripts/fixtures/contact-route/README.md
++++ b/frontend_mobile/scripts/fixtures/contact-route/README.md
+@@ -17,3 +17,9 @@ selected accessible-name rules, and `CT_CONTACT_FIXTURE_PORT` changes the
+ loopback port. Shared-module worktrees use `CT_CONTACT_FIXTURE_WORKSPACE`.
+ `--profile=guest|access|account-switch` selects a profile. `--baseline` checks
+ the original route's unnamed controls, using the new fixture with old source.
++
++Use `--access-denied` to mount the actual Access denied route and its
++real Contact destination. It checks the keyboard handoff with an
++allowlisted portal path in the unsent draft and records the owner
++workspace button's exact destination. It does not grant access,
++submit a request, mount the owner dashboard, or use any API.
+diff --git a/frontend_mobile/scripts/fixtures/contact-route/check.mjs b/frontend_mobile/scripts/fixtures/contact-route/check.mjs
+index 664172c98c929b15f125ed20762438a1b42b4f66..0b3b21895a572f4ed07af19b4d591869086e0535 100644
+--- a/frontend_mobile/scripts/fixtures/contact-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/contact-route/check.mjs
+@@ -11,6 +11,7 @@ const port = process.env.CT_CONTACT_FIXTURE_PORT ?? '4688';
+ const origin = `http://127.0.0.1:${port}`;
+ const evidence = process.env.CT_CONTACT_EVIDENCE;
+ const baseline = process.argv.includes('--baseline');
++const denied = process.argv.includes('--access-denied');
+ const profile = process.argv.find(arg => arg.startsWith('--profile='))?.split('=')[1];
+ const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore','pipe','pipe'] });
+ let logs = '';
+@@ -48,7 +49,8 @@ try {
+       return route.abort('blockedbyclient');
+     });
+     await page.routeWebSocket('**/*', socket => socket.close());
+-    await page.goto(origin + '/contact?' + new URLSearchParams({ scale: String(scale), ...params }), { waitUntil: 'domcontentloaded' });
++    const entry = name.startsWith('denied-') ? '/access-denied' : '/contact';
++    await page.goto(origin + entry + '?' + new URLSearchParams({ scale: String(scale), ...params }), { waitUntil: 'domcontentloaded' });
+     page.setDefaultTimeout(10000);
+     const label = text => page.getByRole('textbox', { name: text, exact: true });
+     const button = text => page.getByRole('button', { name: text, exact: true });
+@@ -61,9 +63,30 @@ try {
+     assert.deepEqual(unexpected, []);
+     assert.deepEqual(errors, []);
+     await context.close();
+-    console.log(`PASS ${baseline ? 'baseline' : 'candidate'} ${name} /contact ${width} ${scale}`);
++    console.log(`PASS ${baseline ? 'baseline' : 'candidate'} ${name} ${entry} ${width} ${scale}`);
+   }
+-  await check('guest', 320, 1.4, {}, async ({ page, label, button, capture }) => {
++  if (denied) {
++    await check('denied-contact', 320, 1.4, { persona:'1',reason:'permission',page:'/workforce/leave-requests' }, async ({ page, label, button, capture }) => {
++      await page.getByText(/Your current workspace does not have the permission/).waitFor();
++      const request=button('Request access');
++      await request.waitFor();
++      const bounds=await request.boundingBox();
++      assert.ok(bounds&&bounds.height>=44&&bounds.x>=0&&bounds.x+bounds.width<=320);
++      await request.press('Enter');
++      await page.waitForURL(url=>url.pathname==='/contact'&&url.searchParams.get('request')==='access');
++      await label('Your message').waitFor();
++      assert.equal(await label('Subject').inputValue(),'Access request');
++      assert.match(await label('Your message').inputValue(), /workforce\/leave-requests/);
++      await button('Submit access request').waitFor();
++      await capture();
++    });
++    await check('denied-workspace', 390, 1, { persona:'2',page:'/workforce/leave-requests' }, async ({ page, button, capture }) => {
++      await page.getByText(/You can return to your workspace/).waitFor();
++      await capture();
++      await button('Return to my workspace').press('Enter');
++      assert.deepEqual(await page.evaluate(()=>window.contactNavigation), ['/owner/dashboard']);
++    });
++  } else await check('guest', 320, 1.4, {}, async ({ page, label, button, capture }) => {
+     await page.getByText('What can we help with?', { exact: true }).waitFor();
+     const send = button('Send message');
+     await send.waitFor();
+@@ -93,7 +116,7 @@ try {
+       assert.deepEqual(violations, []);
+     }
+   });
+-  if (!baseline) {
++  if (!baseline && !denied) {
+     await check('access', 320, 1.4, { request:'access',path:'/workforce/leave-requests?ticket=fixture-secret#details' },
+       async ({ page, label, button, capture }) => {
+         await page.getByText('Request access',{ exact:true }).waitFor();
+diff --git a/frontend_mobile/scripts/fixtures/contact-route/mount.jsx b/frontend_mobile/scripts/fixtures/contact-route/mount.jsx
+index ca4479caf4f376ca49e2bec94c125014f2c6618f..27d267ca63d35c715564f44fa652071d1365fc92 100644
+--- a/frontend_mobile/scripts/fixtures/contact-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/contact-route/mount.jsx
+@@ -1,6 +1,8 @@
+ import { createRoot } from 'react-dom/client';
+ import { PaperProvider } from 'react-native-paper';
+ import { theme } from "../../../constants/theme";
++import { usePathname } from 'expo-router';
++import AccessDenied from '../../../app/access-denied';
+ import Contact from '../../../app/contact';
+ import './session';
+ const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
+@@ -10,5 +12,10 @@ style.textContent = brandFonts.map(([file, url]) => {
+     return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
+ }).join('');
+ document.head.append(style);
+-if (location.pathname !== '/contact') throw Error('Unknown Contact fixture route');
+-createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Contact /></PaperProvider>);
++function Route() {
++  const path = usePathname();
++  if (path === '/contact') return <Contact />;
++  if (path === '/access-denied') return <AccessDenied />;
++  throw Error('Unknown Contact fixture route');
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/contact-route/navigation.jsx b/frontend_mobile/scripts/fixtures/contact-route/navigation.jsx
+index d956692c942a5c1c8ae93717f238044559e388a3..3d6dbab89999291c5107bd7639c113530e4c97a0 100644
+--- a/frontend_mobile/scripts/fixtures/contact-route/navigation.jsx
++++ b/frontend_mobile/scripts/fixtures/contact-route/navigation.jsx
+@@ -1,9 +1,22 @@
++import { useSyncExternalStore } from 'react';
+ export { useFocusEffect } from '../post-shift-route/platform';
+-const params = Object.fromEntries(new URLSearchParams(location.search));
++const subscribe = listener => {
++  window.addEventListener('popstate', listener);
++  return () => window.removeEventListener('popstate', listener);
++};
+ window.contactNavigation = [];
+-const router = { canGoBack: () => false, replace: path => window.contactNavigation.push(path) };
+-export const useLocalSearchParams = () => params;
++const router = {
++  canGoBack: () => false,
++  replace: path => window.contactNavigation.push(path),
++  push: ({ pathname, params }) => {
++    if (pathname !== '/contact') throw Error('Unexpected navigation in the no-submit contact fixture');
++    window.contactNavigation.push(pathname);
++    history.pushState(null, '', pathname + '?' + new URLSearchParams(params));
++    dispatchEvent(new PopStateEvent('popstate'));
++  },
++};
++export const usePathname = () => useSyncExternalStore(subscribe, () => location.pathname);
++export const useLocalSearchParams = () => Object.fromEntries(new URLSearchParams(useSyncExternalStore(subscribe, () => location.search)));
+ export const useRouter = () => router;
+-// Render the actually configured header affordance. Record its route rather
+-// than pretending this fixture also mounts the Welcome destination.
++// Render the configured affordance without pretending unseen fallback destinations are mounted.
+ export const Stack = { Screen: ({ options }) => <header>{options.headerLeft()}</header> };
+diff --git a/frontend_mobile/scripts/fixtures/finance-list-route/README.md b/frontend_mobile/scripts/fixtures/finance-list-route/README.md
+index a1df7d510f693a6e2dd28d00e6651253e28f6c66..4f0481fac5ac2dba7f8f003e56facd40823043de 100644
+--- a/frontend_mobile/scripts/fixtures/finance-list-route/README.md
++++ b/frontend_mobile/scripts/fixtures/finance-list-route/README.md
+@@ -8,3 +8,7 @@ Mounts the three actual authenticated Expo customer, item and expense list wrapp
+ Use `--received-detail` for the real Received invoices row → standalone invoice read and its recovery routes. Use `--received-detail --baseline` only on the prior source to reproduce the original false “Invoice not found” after a transient failure. The candidate proves one exact authenticated retry and the real unavailable → Received invoices → Finance route with existing synthetic records. No approval, revision, payment, sharing, or export action is activated.
+ 
+ Run `--legacy-and-receipt` for the exact legacy `/invoices?invoice=43` routing into the pharmacist's existing read-only invoice detail, or for the actual expense-receipt-row handoff into the private receipt entry. Receipt tests distinguish a metadata outage from an unlisted receipt, keep valid links eligible for the unchanged authenticated file action, and verify the filename only after the metadata read. The transport explicitly refuses receipt-content downloads and all mutations. No file contents, share sheet, archive entitlement, or installed-device behavior is exercised.
++
++Use `--draft-forms` for direct blank customer, reusable item and expense forms, and the GST/BAS worksheet. Each form opens with its primary field blank and Save disabled, without changing records. The worksheet uses an in-memory GET only: it starts as a draft, retries the same period after an outage, confirms the estimate and exclusions, and clears the estimate when the basis changes. No CSV, calculation against real data, submission or lodgement.
++
++Use `--manager-invoice-entry` for the three exact legacy manager Invoice New bookmarks. Tests mount the actual Owner, Organisation and Admin route modules and keyboard-open their existing same-persona Received destinations. Stale worker booking and invoice query parameters are not forwarded. The confirmation is scoped to one synthetic received-list GET and no creation, history, payment or file actions.
+diff --git a/frontend_mobile/scripts/fixtures/finance-list-route/check.mjs b/frontend_mobile/scripts/fixtures/finance-list-route/check.mjs
+index 642538fa0c9141c97e6d9880680ced9dc4710226..6bd40731c8aa962080be88482d986416f54c944a 100644
+--- a/frontend_mobile/scripts/fixtures/finance-list-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/finance-list-route/check.mjs
+@@ -16,12 +16,21 @@ const ready=()=>new Promise(done=>{
+ const baseline=process.argv.includes('--baseline');
+ const evidence=process.env.CT_FINANCE_LIST_EVIDENCE;
+ const selected=process.env.CT_FINANCE_LIST_CASE;
++const managerNew=process.argv.includes('--manager-invoice-entry');
++const draftForms=process.argv.includes('--draft-forms');
+ const standalone=process.argv.includes('--received-detail');
+ const entry=process.argv.includes('--legacy-and-receipt');
+ const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
+ let logs='',browser;
+ for(const stream of [server.stdout,server.stderr])stream.on('data',chunk=>{logs=(logs+chunk).slice(-12000);});
+-const cases=(entry ? [
++const cases=(managerNew ? [
++  ['manager-new-owner','owner','manager-new-owner'],
++  ['manager-new-organization','organization','manager-new-organization'],
++  ['manager-new-admin','admin','manager-new-admin'],
++] : draftForms ? [
++  ['customer-direct','customers/new','draft-customer'],['item-direct','items/new','draft-item'],
++  ['expense-direct','expenses/new','draft-expense'],['bas-read','bas','bas-read'],
++] : entry ? [
+   ['receipt-entry-retry','expenses/44/receipt','receipt-entry-retry'],
+   ...(baseline ? [] : [
+     ['receipt-entry-missing','receipts/51','receipt-entry-missing'],
+@@ -47,14 +56,15 @@ try{
+   }
+   browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,args:['--disable-dev-shm-usage','--disable-gpu','--no-zygote','--renderer-process-limit=1','--disk-cache-size=1']});
+   for(const [name,kind,scenario] of cases){
+-    const width=['retry','empty','standalone-retry','receipt-entry-retry'].includes(scenario)?320:390;
++    const width=(managerNew&&kind!=='organization')||['retry','empty','standalone-retry','receipt-entry-retry','draft-customer','draft-expense','bas-read'].includes(scenario)?320:390;
+     const page=await browser.newPage({viewport:{width,height:920},reducedMotion:'reduce'});
+     const errors=[],outside=[];
+     page.setDefaultTimeout(18000);
+     page.on('pageerror',error=>errors.push(error.message));
+     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(outside.push(route.request().url()),route.abort()));
+     await page.clock.setFixedTime(new Date('2026-12-07T00:00:00Z'));
+-    await page.goto(origin+(scenario==='legacy-invoice'?'/invoices':'/finance/'+kind)+'?scenario='+scenario+'&scale='+(width===320?1.4:1)
++    await page.goto(origin+(scenario==='legacy-invoice'?'/invoices':managerNew?'/'+kind+'/invoice/new':'/finance/'+kind)+'?scenario='+scenario+'&scale='+(width===320?1.4:1)
++      +(managerNew&&kind!=='owner'?'&shiftId=43&pharmacyId=42&invoice=51':'')
+       +(scenario==='legacy-invoice'?'&invoice=43':''),{waitUntil:'commit'});
+     const button=name=>page.getByRole('button',{name,exact:true});
+     const text=name=>page.getByText(name,{exact:true});
+@@ -73,7 +83,67 @@ try{
+       await writeFile(resolve(evidence,name+'-'+stamp+'.png'),await page.screenshot({animations:'disabled'}));
+     };
+     const old=text('Synthetic previous account'), fresh=text('Synthetic current account');
+-    if(entry){
++    if(managerNew){
++      await page.getByRole('heading',{name:'This workspace receives invoices',exact:true}).waitFor();
++      const action=button('Received invoices');
++      await action.waitFor();
++      const label=action.getByText('Received invoices',{exact:true});
++      assert.ok(await label.evaluate(node=>node.scrollWidth<=node.clientWidth+1),
++        'the recovery label remains complete at compact width and larger text');
++      assert.deepEqual(await page.evaluate(()=>window.calls),[]);
++      assert.equal(await page.getByRole('textbox').count(),0);
++      assert.equal(await button('Save Invoice').count(),0);
++      await snap('received-entry');
++      await press(action);
++      await page.waitForURL(url=>url.pathname==='/'+kind+'/invoice'&&!url.search);
++      await page.getByRole('tab',{name:'Received',exact:true}).waitFor();
++      await text('No received invoices yet').waitFor();
++      const id={owner:12,organization:13,admin:14}[kind];
++      assert.deepEqual(await page.evaluate(()=>window.calls),[
++        {path:'/api/v1/finance/received-invoices/',id,method:'GET',authorised:true,query:''},
++      ]);
++      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
++      await snap('received-only-list');
++    }else if(draftForms){
++      const calls=()=>page.evaluate(()=>window.calls.map(c=>[c.path,c.query]));
++      if(scenario==='bas-read'){
++        const calculate=button('Calculate worksheet');
++        await page.getByRole('heading',{name:'GST / BAS worksheet',exact:true}).waitFor();
++        await text('Estimate only').waitFor();
++        assert.equal(await text('Estimated GST net').count(),0);
++        assert.deepEqual(await calls(),[]);
++        await press(calculate);
++        await text('Request failed with status 503').waitFor();
++        assert.equal(await text('Estimated GST net').count(),0);
++        await press(calculate);
++        await text('Estimated GST net').waitFor();
++        await text('$9.14').waitFor();
++        await text('Synthetic incomplete evidence').waitFor();
++        await text('1 legacy invoice(s) excluded. Review the warnings and evidence before any BAS lodgement.').waitFor();
++        const cash=['/api/v1/finance/bas-worksheet/','?start=2026-01-01&end=2026-12-07&basis=cash'];
++        assert.deepEqual(await calls(),[cash,cash]);
++        await button('Accrual').press('Enter');
++        await text('Estimated GST net').waitFor({state:'hidden'});
++        assert.deepEqual(await calls(),[cash,cash]);
++        await snap('draft-basis-changed');
++      }else{
++        const detail={
++          'draft-customer':['New customer','Save customer','customers','Display name'],
++          'draft-item':['New reusable item','Save item','items','Code'],
++          'draft-expense':['New expense','Save & add receipt','expenses','Supplier'],
++        }[scenario];
++        await page.getByRole('heading',{name:detail[0],exact:true}).waitFor();
++        await text(detail[3]).last().waitFor();
++        const save=button(detail[1]);
++        await save.waitFor();
++        assert.equal(await save.isDisabled(),true);
++        assert.equal(await page.getByRole('textbox').first().inputValue(),'');
++        assert.equal(await text('Synthetic previous account').count(),0);
++        assert.deepEqual(await calls(),[['/api/v1/finance/'+detail[2]+'/','']]);
++        await snap('read-only-mounted');
++      }
++      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
++    }else if(entry){
+       const base='/api/v1/finance/', expense=base+'expenses/';
+       const calls=()=>page.evaluate(()=>window.calls.map(c=>c.path));
+       if(scenario==='legacy-invoice'){
+diff --git a/frontend_mobile/scripts/fixtures/finance-list-route/mount.jsx b/frontend_mobile/scripts/fixtures/finance-list-route/mount.jsx
+index 8e6eb44ea4b53218ce6ed6f628d57edb34262423..9590465ba91fbcc62d2eed86f26457f7dba6ee1c 100644
+--- a/frontend_mobile/scripts/fixtures/finance-list-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/finance-list-route/mount.jsx
+@@ -3,6 +3,13 @@ import { PaperProvider } from 'react-native-paper';
+ import { usePathname } from 'expo-router';
+ import { FinanceAccess } from '../../../components/FinanceAccess';
+ import { theme } from '../../../constants/theme';
++import OwnerNewInvoice from '../../../app/owner/invoice/new';
++import OrganizationNewInvoice from '../../../app/organization/invoice/new';
++import AdminNewInvoice from '../../../app/admin/invoice/new';
++import OwnerInvoices from '../../../app/owner/invoice';
++import OrganizationInvoices from '../../../app/organization/invoice';
++import AdminInvoices from '../../../app/admin/invoice';
++import Bas from '../../../app/finance/bas';
+ import Customers from '../../../app/finance/customers';
+ import CustomerEditor from '../../../app/finance/customers/new';
+ import Items from '../../../app/finance/items';
+@@ -22,9 +29,15 @@ const fonts=Object.entries(import.meta.glob('../../../node_modules/@expo-google-
+ const style=document.createElement('style');
+ style.textContent=fonts.map(([path,url])=>`@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf','')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
+ document.head.append(style);
+-const routes={'/finance':Finance,'/finance/received':ReceivedInvoices,'/finance/customers':Customers,'/finance/customers/new':CustomerEditor,'/finance/items':Items,'/finance/items/new':ItemEditor,'/finance/expenses':Expenses,'/finance/expenses/new':ExpenseEditor};
++const routes={'/finance':Finance,'/finance/bas':Bas,'/finance/received':ReceivedInvoices,'/finance/customers':Customers,'/finance/customers/new':CustomerEditor,'/finance/items':Items,'/finance/items/new':ItemEditor,'/finance/expenses':Expenses,'/finance/expenses/new':ExpenseEditor};
++const managerInvoices={
++  '/owner/invoice/new':OwnerNewInvoice,'/organization/invoice/new':OrganizationNewInvoice,'/admin/invoice/new':AdminNewInvoice,
++  '/owner/invoice':OwnerInvoices,'/organization/invoice':OrganizationInvoices,'/admin/invoice':AdminInvoices,
++};
+ function App() {
+   const path=usePathname();
++  const ManagerInvoice=managerInvoices[path];
++  if(ManagerInvoice)return <ManagerInvoice/>;
+   if(path==='/invoices')return <LegacyInvoices/>;
+   if(path==='/pharmacist/invoice')return <WorkerInvoices/>;
+   const Screen=routes[path] ?? (/^\/finance\/received\/[^/]+$/.test(path) ? ReceivedInvoice
+diff --git a/frontend_mobile/scripts/fixtures/finance-list-route/session.mjs b/frontend_mobile/scripts/fixtures/finance-list-route/session.mjs
+index c80fdea0733f2e256a360492fb0cc39327063ccf..4905c8e396ad8a5d6fe72b1caa166e2331ed3c0f 100644
+--- a/frontend_mobile/scripts/fixtures/finance-list-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/finance-list-route/session.mjs
+@@ -5,8 +5,14 @@ const source=location.pathname.split('/')[2];
+ const standalone=scenario.startsWith('standalone-');
+ const receiptEntry=scenario.startsWith('receipt-entry-');
+ const legacyInvoice=scenario==='legacy-invoice';
+-const makeUser=id=>({id,role:standalone?'OWNER':'PHARMACIST'});
+-let generation=1, session={user:makeUser(77),identityGeneration:generation,isLoading:false};
++const managerScenario=scenario.startsWith('manager-new-');
++const persona=managerScenario ? scenario.split('-').at(-1) : null;
++const managerAccounts={owner:[12,'OWNER'],organization:[13,'ORG_ADMIN'],admin:[14,'PHARMACIST']};
++const makeUser=id=>({
++  id,role:managerScenario ? managerAccounts[persona][1] : standalone ? 'OWNER' : 'PHARMACIST',
++  ...(persona==='admin'?{admin_assignments:[{pharmacy_id:42,role:'ADMIN'}]}:{}),
++});
++let generation=1, session={user:makeUser(managerScenario?managerAccounts[persona][0]:77),identityGeneration:generation,isLoading:false};
+ const listeners=new Set();
+ const subscribe=fn=>{listeners.add(fn);return()=>listeners.delete(fn);};
+ const snapshot=()=>session;
+@@ -40,8 +46,20 @@ const transport=async(input,options={})=>{
+   const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
+   const id=session.user.id, path=url.pathname, method=options.method??'GET';
+   const authorised=new Headers(options.headers).get('Authorization')==='Bearer synthetic-'+id;
+-  const record={method,path,id,authorised};
++  const record={method,path,id,authorised,query:url.search};
+   window.calls.push(record);
++  if(managerScenario&&url.origin==='https://fixture.invalid'&&method==='GET'&&authorised
++    &&location.pathname==='/'+persona+'/invoice'&&path==='/api/v1/finance/received-invoices/'&&!url.search){
++    return json(200,{results:[],next:null});
++  }
++  if(scenario==='bas-read'&&url.origin==='https://fixture.invalid'&&method==='GET'&&authorised
++    &&path==='/api/v1/finance/bas-worksheet/'
++    &&url.searchParams.get('start')==='2026-01-01'&&url.searchParams.get('end')==='2026-12-07'
++    &&['cash','accrual'].includes(url.searchParams.get('basis'))&&url.searchParams.size===3){
++    if(++exactReads===1)return json(503,{detail:'Synthetic worksheet outage'});
++    return json(200,{G1:'128.00','1A':'11.64','1B':'2.50',estimated_gst_net:'9.14',
++      excluded_legacy_invoice_count:1,warnings:['Synthetic incomplete evidence']});
++  }
+   const kind=/^\/api\/v1\/finance\/(customers|items|expenses|invoices)\/$/.exec(path)?.[1];
+   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised&&receiptEntry&&kind==='expenses'){
+     if(scenario==='receipt-entry-missing')return json(200,{results:[row('expenses',id)]});
+diff --git a/frontend_mobile/scripts/fixtures/hub-context-role-route/README.md b/frontend_mobile/scripts/fixtures/hub-context-role-route/README.md
+index aa244c71ded8a36d76a1c4451667dca5f1aed559..5238b30522f1e3de9a1332cab02d92f71b044715 100644
+--- a/frontend_mobile/scripts/fixtures/hub-context-role-route/README.md
++++ b/frontend_mobile/scripts/fixtures/hub-context-role-route/README.md
+@@ -4,7 +4,7 @@ Run `node frontend_mobile/scripts/fixtures/hub-context-role-route/check.mjs`
+ with the Web Playwright and mobile dependencies installed. Optional
+ `CT_CHROMIUM_PATH`, `CT_HUB_CONTEXT_EVIDENCE`, and `CT_HUB_CONTEXT_PORT`
+ choose a local browser, PNG output, and isolated loopback port.
+-Use `CT_HUB_CONTEXT_CASE=owner-retry` or `public-handoff` for a focused run.
++Use `CT_HUB_CONTEXT_CASE=owner-retry` or `public` for a focused run.
+ 
+ The fixture imports the actual Pharmacist, Other Staff, Organisation,
+ delegated Admin and Owner Hub entries, renders the production Hub context
+@@ -13,12 +13,15 @@ GETs. The Owner's temporarily unavailable context is not presented as empty;
+ retry restores the authorised pharmacy. The downstream feed is a boundary
+ stub, not a verified feed.
+ 
+-The separate signed-out `/explore/hubs` entry mounts the product handoff.
+-Its operating-system open-URL stub fails the first request to the expected
+-tokenless public Hub URL and records one keyboard retry; the route then
+-confirms the handoff and Back returns to the previous app screen. No actual
+-external browser, external navigation or API request is allowed in this
+-profile. This does not exercise app-shell authorisation, feed actions/live
++The separate signed-out `/explore/hubs`, `/explore/hubs/:hub` and
++`/explore/hubs/post/:id` entry modules mount the product handoff.
++The loopback router seam derives parameters from the mounted path. The
++operating-system open-URL stub fails the first request to the exact
++tokenless public URL and records one keyboard retry; the route then
++confirms the handoff and Back returns to the previous app screen. A
++malformed post ID never reaches the OS open call and Back still works.
++No actual external browser, external navigation or API request is allowed
++in these profiles. This does not exercise app-shell authorisation, feed actions/live
+ services, installed-device behaviour, or full journey acceptance.
+ 
+ Compare the healthy matched PNG against the same fixture on the parent
+diff --git a/frontend_mobile/scripts/fixtures/hub-context-role-route/check.mjs b/frontend_mobile/scripts/fixtures/hub-context-role-route/check.mjs
+index d94cf9467164b37b3aef0631ec240c5c84e21bd6..14ff50f7162ecefe94092cfcc822e58b349f36c9 100644
+--- a/frontend_mobile/scripts/fixtures/hub-context-role-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/hub-context-role-route/check.mjs
+@@ -10,6 +10,12 @@ import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/i
+ const origin = 'http://127.0.0.1:'+(process.env.CT_HUB_CONTEXT_PORT??'5713');
+ const evidence = process.env.CT_HUB_CONTEXT_EVIDENCE;
+ const baseline = process.argv.includes('--baseline');
++const publicProfile = scenario => scenario.startsWith('public-handoff');
++const expectedHandoffs = {
++  'public-handoff': 'https://chemisttasker.com.au/hubs',
++  'public-handoff-hub': 'https://chemisttasker.com.au/hubs/staff',
++  'public-handoff-post': 'https://chemisttasker.com.au/hubs/posts/42',
++};
+ const ready = () => new Promise(resolve => {
+   const request = get(origin, response => { response.resume(); resolve(response.statusCode===200); });
+   request.on('error', () => resolve(false));
+@@ -21,9 +27,12 @@ for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk =>
+ const cases = [
+   ['healthy', '/pharmacist/hub', 390], ['retry', '/otherstaff/hub', 320], ['empty', '/organization/hub', 390],
+   ['owner-retry', '/owner/hub', 320], ['public-handoff', '/explore/hubs', 390],
++  ['public-handoff-hub', '/explore/hubs/staff', 320],
++  ['public-handoff-post', '/explore/hubs/post/42', 390],
++  ['public-handoff-invalid', '/explore/hubs/post/not-a-post', 320],
+   ['switch', '/admin/hub', 390], ['held-switch', '/pharmacist/hub', 390], ['selection', '/organization/hub', 390],
+-].filter(([scenario]) => (!baseline || !['held-switch','owner-retry','public-handoff'].includes(scenario)) &&
+-  (!process.env.CT_HUB_CONTEXT_CASE || scenario===process.env.CT_HUB_CONTEXT_CASE));
++].filter(([scenario]) => (!baseline || (!['held-switch','owner-retry'].includes(scenario) && !publicProfile(scenario))) &&
++  (!process.env.CT_HUB_CONTEXT_CASE || scenario===process.env.CT_HUB_CONTEXT_CASE || (process.env.CT_HUB_CONTEXT_CASE==='public' && publicProfile(scenario))));
+ assert.ok(cases.length);
+ try {
+   if (evidence) await mkdir(evidence,{recursive:true});
+@@ -40,7 +49,7 @@ try {
+     page.on('pageerror', error => errors.push(error.message));
+     await page.route('**/*', route => new URL(route.request().url()).origin===origin ? route.continue() :
+       (outside.push(route.request().url()),route.abort()));
+-    if (scenario==='public-handoff') await page.goto(origin+'/explore', {waitUntil:'domcontentloaded'});
++    if (publicProfile(scenario)) await page.goto(origin+'/explore', {waitUntil:'domcontentloaded'});
+     await page.goto(origin+path+'?scenario='+scenario+(scenario==='selection'?'&scope=organization&organization_id=177':''),
+       {waitUntil:'domcontentloaded',timeout:45000});
+     if (width===320) await page.addStyleTag({content:'body { zoom: 1.4; }'});
+@@ -83,21 +92,30 @@ try {
+       await old.waitFor();
+       if (scenario==='owner-retry') await exact('Harbour Team').waitFor();
+       assert.deepEqual(await readIDs(),[77,77]);
+-    } else if (scenario==='public-handoff') {
++    } else if (publicProfile(scenario)) {
+       const open = page.getByRole('button', {name:'Open community website', exact:true});
+       const back = page.getByRole('button', {name:'Back to app', exact:true});
+-      const expected = 'https://chemisttasker.com.au/hubs';
++      const expected = expectedHandoffs[scenario];
+       await page.getByRole('alert').getByText(/community website could not be opened/).waitFor();
+       assert.equal(await back.isEnabled(), true);
+-      assert.deepEqual(await page.evaluate(() => window.hubBrowserCalls), [expected]);
+-      await snap('open-failed');
+-      await open.focus();
+-      await page.keyboard.press('Enter');
+-      await exact('Community opened in your browser. You can return to the app at any time.').waitFor();
+-      assert.equal(await page.getByRole('alert').count(), 0);
+-      assert.deepEqual(await page.evaluate(() => window.hubBrowserCalls), [expected, expected]);
++      assert.deepEqual(await page.evaluate(() => window.hubBrowserCalls), expected ? [expected] : []);
++      assert.equal(new URL(page.url()).pathname,path);
++      if (expected) {
++        await snap('open-failed');
++        if (width===320) {
++          const bounds=await open.boundingBox();
++          assert.ok(bounds && bounds.height>=44 && bounds.x>=0 && bounds.x+bounds.width<=width+1, JSON.stringify(bounds));
++        }
++        await open.focus();
++        await page.keyboard.press('Enter');
++        await exact('Community opened in your browser. You can return to the app at any time.').waitFor();
++        assert.equal(await page.getByRole('alert').count(), 0);
++        assert.deepEqual(await page.evaluate(() => window.hubBrowserCalls), [expected, expected]);
++        await snap('opened');
++      } else {
++        await snap('invalid-post');
++      }
+       assert.deepEqual(await readIDs(), []);
+-      await snap('opened');
+       await back.focus();
+       await page.keyboard.press('Enter');
+       await page.waitForURL('**/explore');
+@@ -137,7 +155,7 @@ try {
+       await exact('Context destination organization:177 · Harbour Organisation').waitFor();
+       assert.deepEqual(await readIDs(),[77]);
+     }
+-    if (scenario!=='public-handoff') assert.deepEqual(await page.evaluate(() => window.hubBrowserCalls), []);
++    if (!publicProfile(scenario)) assert.deepEqual(await page.evaluate(() => window.hubBrowserCalls), []);
+     assert.deepEqual(await page.evaluate(() => window.hubUnexpected),[]);
+     assert.deepEqual(errors,[]);
+     assert.deepEqual(outside,[]);
+diff --git a/frontend_mobile/scripts/fixtures/hub-context-role-route/mount.jsx b/frontend_mobile/scripts/fixtures/hub-context-role-route/mount.jsx
+index 879f8dd3ba3bf4dcb81d09ab3efc862568990cdf..fe915cefa338330a8ab8224e8f1f8eb61183fbd7 100644
+--- a/frontend_mobile/scripts/fixtures/hub-context-role-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/hub-context-role-route/mount.jsx
+@@ -8,6 +8,8 @@ import Organization from '../../../app/organization/hub';
+ import Admin from '../../../app/admin/hub';
+ import Owner from '../../../app/owner/hub';
+ import PublicHubs from '../../../app/explore/hubs/index';
++import PublicHubFeed from '../../../app/explore/hubs/[hub]';
++import PublicHubPost from '../../../app/explore/hubs/post/[id]';
+ import './session';
+ 
+ const routes = { '/pharmacist/hub': Pharmacist, '/otherstaff/hub': OtherStaff,
+@@ -20,7 +22,9 @@ style.textContent = fonts.map(([path, url]) =>
+   `@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf', '')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
+ document.head.append(style);
+ function Route() {
+-  const Screen = routes[usePathname()];
+-  return Screen ? <Screen /> : null;
++  const path = usePathname();
++  const Screen = routes[path] ?? (/^\/explore\/hubs\/post\/[^/]+$/.test(path) ? PublicHubPost
++    : /^\/explore\/hubs\/[^/]+$/.test(path) ? PublicHubFeed : null);
++  return Screen ? <Screen key={path}/> : null;
+ }
+ createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/hub-context-role-route/navigation.jsx b/frontend_mobile/scripts/fixtures/hub-context-role-route/navigation.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..ab66514fdc27f8c4d19cff7a055cde8d9fe07687
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/hub-context-role-route/navigation.jsx
+@@ -0,0 +1,10 @@
++import { useLocalSearchParams as useQuery, usePathname } from '../manager-roster-route/navigation';
++export * from '../manager-roster-route/navigation';
++
++export function useLocalSearchParams() {
++  const query = useQuery(), path = usePathname();
++  const post = path.match(/^\/explore\/hubs\/post\/([^/]+)$/);
++  if (post) return { ...query, id: post[1] };
++  const hub = path.match(/^\/explore\/hubs\/([^/]+)$/);
++  return hub ? { ...query, hub: hub[1] } : query;
++}
+diff --git a/frontend_mobile/scripts/fixtures/hub-context-role-route/rn.mjs b/frontend_mobile/scripts/fixtures/hub-context-role-route/rn.mjs
+index a62e48062a3ce6a7d1b0899f1b620e1defeeccdb..ea1e3b838e08d817f79556f9df4407c2299a4ec5 100644
+--- a/frontend_mobile/scripts/fixtures/hub-context-role-route/rn.mjs
++++ b/frontend_mobile/scripts/fixtures/hub-context-role-route/rn.mjs
+@@ -1,10 +1,15 @@
+ export * from '../post-shift-route/rn.mjs';
+ 
++const expectedDestinations = {
++  '/explore/hubs': 'https://chemisttasker.com.au/hubs',
++  '/explore/hubs/staff': 'https://chemisttasker.com.au/hubs/staff',
++  '/explore/hubs/post/42': 'https://chemisttasker.com.au/hubs/posts/42',
++};
+ const publicBrowserCalls = window.hubBrowserCalls = [];
+ export const Linking = {
+   async openURL(url) {
+     publicBrowserCalls.push(url);
+-    if (location.pathname !== '/explore/hubs' || url !== 'https://chemisttasker.com.au/hubs') {
++    if (expectedDestinations[location.pathname] !== url) {
+       throw new Error('Unexpected system browser destination in Hub fixture');
+     }
+     if (publicBrowserCalls.length === 1) throw new Error('Synthetic system browser unavailable');
+diff --git a/frontend_mobile/scripts/fixtures/hub-context-role-route/server.mjs b/frontend_mobile/scripts/fixtures/hub-context-role-route/server.mjs
+index 5b14a847bef0673751dbbf5a66e8821c5cb6ecd4..33eb24f3646e26cb14e779e7d961cd9b3169dadf 100644
+--- a/frontend_mobile/scripts/fixtures/hub-context-role-route/server.mjs
++++ b/frontend_mobile/scripts/fixtures/hub-context-role-route/server.mjs
+@@ -21,7 +21,7 @@ const server = await createServer({
+       { find: 'expo-web-browser', replacement: resolve(here, './rn.mjs') },
+       { find: 'expo-image-picker', replacement: seams },
+       { find: 'expo-image-manipulator', replacement: seams },
+-      { find: 'expo-router', replacement: resolve(here, '../manager-roster-route/navigation.jsx') },
++      { find: 'expo-router', replacement: resolve(here, './navigation.jsx') },
+       { find: 'expo-linear-gradient', replacement: platform },
+       { find: 'react-native-safe-area-context', replacement: platform },
+       { find: 'react-native-reanimated', replacement: resolve(here, '../post-shift-route/animations.jsx') },
+diff --git a/frontend_mobile/scripts/fixtures/hub-context-role-route/session.mjs b/frontend_mobile/scripts/fixtures/hub-context-role-route/session.mjs
+index 5c3bda21011fd3dbf0bcd0a4b9b06f0cc8ec9579..684b2364fa910ac02707e80a28081afa016c6270 100644
+--- a/frontend_mobile/scripts/fixtures/hub-context-role-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/hub-context-role-route/session.mjs
+@@ -6,7 +6,7 @@ const roles = { pharmacist: 'PHARMACIST', otherstaff: 'OTHER_STAFF',
+ const scenario = new URLSearchParams(location.search).get('scenario') ?? 'healthy';
+ const makeUser = id => ({ id, role: roles[location.pathname.split('/')[1]] });
+ let generation = 1;
+-let session = { user: scenario === 'public-handoff' ? null : makeUser(77), identityGeneration: generation, isLoading: false };
++let session = { user: location.pathname.startsWith('/explore') ? null : makeUser(77), identityGeneration: generation, isLoading: false };
+ const listeners = new Set();
+ export const watchSessionGeneration = listener => {
+   listeners.add(listener);
