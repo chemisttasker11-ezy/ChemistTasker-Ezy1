@@ -1,0 +1,327 @@
+diff --git a/frontend_web/e2e/frontend-leave-administration-alias-recovery.spec.mjs b/frontend_web/e2e/frontend-leave-administration-alias-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d7f46bbd64e38427165e3fffee4cc9a82aff4714
+--- /dev/null
++++ b/frontend_web/e2e/frontend-leave-administration-alias-recovery.spec.mjs
+@@ -0,0 +1,208 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const URL_PATH = '/dashboard/workforce/leave-balances';
++const SCOPES = '/api/v1/workforce/leave-balance-administration/scopes/';
++const RECORDS = '/api/v1/workforce/leave-balance-administration/';
++const OWN = '/api/v1/workforce/leave-balances/';
++const at = '2030-01-07T01:00:00Z';
++const PHARMACY = { id: 101, name: 'Fixture Leave Pharmacy', timezone: 'Australia/Brisbane', capabilities: ['READ_BALANCES', 'CONFIGURE_POLICY'] };
++const ownAccount = {
++  account_id: 13, membership_id: 702, pharmacy_id: 101, pharmacy_name: 'Fixture Personal Pharmacy',
++  worker_id: 4, worker_name: 'Fixture worker', account_code: 'ANNUAL', unit: 'hours', revision: 3,
++  status: 'READY', as_of: at, opening_as_of: at, posted: '8.000000', approved_commitments: '0.000000', available: '8.000000', history: [],
++};
++const pageScopes = (pharmacies, next_cursor = null) => ({ pharmacies, next_cursor });
++const sectionError = (page, text) => page.getByRole('alert').filter({ hasText: text });
++const noAdmin = page => page.getByText(/No pharmacy currently authorizes leave administration/);
++const privateEntitlement = page => page.getByText('Available: 8 hours', { exact: true });
++
++test.use({ timezoneId: 'Australia/Sydney', reducedMotion: 'reduce' });
++
++test.beforeEach(async ({ page, baseURL }) => {
++  const origin = new URL(baseURL).origin;
++  if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Leave balance fixtures require loopback.');
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route => new URL(route.request().url()).origin === origin
++    ? route.fallback() : route.abort('blockedbyclient'));
++  await page.clock.setFixedTime(new Date(at));
++  // The mocked sign-in already establishes the account; provide the matching
++  // browser-session version expected by the local, read-only leave fixture.
++  await page.addInitScript(() => localStorage.setItem('ct:cookie-session-version', 'fixture-leave-session'));
++});
++
++async function fixture(page, actor, readScopes, readOwn = route => json(route, [ownAccount])) {
++  const trace = { scopes: [], records: [], own: [], writes: [] };
++  await installApiFixture(page, actor, (route, { path, method, url }) => {
++    if (method !== 'GET' && !/\/users\/(?:token\/refresh|csrf|ws-ticket)\/$/.test(path)) {
++      trace.writes.push([method, path]);
++      return json(route, {}, 405);
++    }
++    if (method !== 'GET') return;
++    if (path === SCOPES) {
++      const cursor = url.searchParams.get('after');
++      trace.scopes.push(cursor);
++      return readScopes(route, trace.scopes.length, cursor);
++    }
++    if (path === OWN) {
++      trace.own.push(url.search);
++      return readOwn(route, trace.own.length);
++    }
++    if (path === RECORDS) {
++      trace.records.push(url.searchParams.get('pharmacy_id'));
++      return json(route, {
++        pharmacy_id: 101, pharmacy_name: PHARMACY.name, timezone: PHARMACY.timezone, observed_at: at,
++        capabilities: PHARMACY.capabilities, can_designate_administrators: false, next_membership_cursor: null,
++        memberships: [], policies: [], accounts: [], certifications: [], sources: [], engagements: [],
++      });
++    }
++  });
++  return trace;
++}
++
++test('worker scope outage is not a no-access claim and personal entitlement stays available', async ({ page }, testInfo) => {
++  let release;
++  const gate = new Promise(resolve => { release = resolve; });
++  const trace = await fixture(page, roleUsers.pharmacist, async (route, count) => {
++    if (count === 1) return json(route, {}, 503);
++    await gate;
++    return json(route, pageScopes([]));
++  });
++  try {
++    await page.goto(URL_PATH);
++    const error = sectionError(page, 'We couldn’t check pharmacy access.');
++    await expect(error).toBeVisible();
++    await expect(privateEntitlement(page)).toBeVisible();
++    await expect(noAdmin(page)).toHaveCount(0);
++    await expect(page.getByRole('combobox', { name: 'Authorized pharmacy' })).toHaveCount(0);
++    await page.setViewportSize({ width: 320, height: 850 });
++    await page.evaluate(async () => { document.documentElement.style.zoom = '1.3'; await document.fonts.ready; });
++    const retry = error.getByRole('button', { name: 'Try again: check pharmacy access' });
++    expect(await retry.evaluate(node => {
++      const rect = node.getBoundingClientRect();
++      return rect.width >= 44 && rect.height >= 44 && rect.left >= 0 && rect.right <= window.innerWidth + 1;
++    })).toBe(true);
++    if (process.env.CT_AXE_SCRIPT) {
++      await page.addScriptTag({ path: process.env.CT_AXE_SCRIPT });
++      const violations = await error.evaluate(async node => (await window.axe.run(node, {
++        runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'],
++      })).violations.map(row => row.id));
++      await testInfo.attach('leave-administration-axe', { body: JSON.stringify(violations), contentType: 'application/json' });
++      expect(violations).toEqual([]);
++    }
++    if (process.env.CT_WAVE129_LEAVE_ERROR_CAPTURE) {
++      await error.screenshot({ path: process.env.CT_WAVE129_LEAVE_ERROR_CAPTURE, animations: 'disabled' });
++    }
++    await retry.focus();
++    await expect(retry).toBeFocused();
++    await page.keyboard.press('Shift+Tab');
++    await page.keyboard.press('Tab');
++    await expect(retry).toBeFocused();
++    await expect(retry).toHaveCSS('outline-style', 'solid');
++    expect(await retry.evaluate(node => Number.parseFloat(getComputedStyle(node).outlineWidth))).toBeGreaterThan(1.3);
++    await retry.press('Enter');
++    await expect(noAdmin(page)).toHaveCount(0);
++    await expect.poll(() => trace.scopes.length).toBe(2);
++    release();
++    await expect(noAdmin(page)).toBeVisible();
++    await expect(privateEntitlement(page)).toBeVisible();
++    await page.getByRole('link', { name: 'Open my leave requests' }).press('Enter');
++    await expect(page).toHaveURL(url => url.pathname === '/dashboard/my-leave');
++    await expect(page.getByRole('heading', { name: 'My Leave', exact: false })).toBeVisible();
++    expect(trace.scopes).toEqual([null, null]);
++    expect(trace.records).toEqual([]);
++    expect(trace.writes).toEqual([]);
++  } finally {
++    release();
++  }
++});
++
++test('owner’s previously authorised administration is disabled while rechecking and removed on denial', async ({ page }) => {
++  let release;
++  const gate = new Promise(resolve => { release = resolve; });
++  const trace = await fixture(page, roleUsers.owner, async (route, count) => {
++    if (count === 1) return json(route, pageScopes([PHARMACY]));
++    await gate;
++    return json(route, {}, 403);
++  });
++  try {
++    await page.goto(URL_PATH);
++    await expect(page.getByRole('heading', { name: PHARMACY.name })).toBeVisible();
++    const record = page.getByRole('button', { name: 'Record operation' });
++    await expect(record).toBeEnabled();
++    await page.getByRole('button', { name: 'Refresh leave balances' }).first().press('Enter');
++    await expect.poll(() => trace.scopes.length).toBe(2);
++    await expect(record).toBeDisabled();
++    release();
++    const denial = sectionError(page, 'Your current account can’t open pharmacy leave administration.');
++    await expect(denial).toBeVisible();
++    await expect(record).toHaveCount(0);
++    await expect(page.getByRole('heading', { name: PHARMACY.name })).toHaveCount(0);
++    await expect(page.getByRole('combobox', { name: 'Authorized pharmacy' })).toHaveCount(0);
++    await expect(noAdmin(page)).toHaveCount(0);
++    await expect(privateEntitlement(page)).toBeVisible();
++    await expect(denial.getByRole('link', { name: 'Open my leave requests' })).toHaveAttribute('href', '/dashboard/my-leave');
++    expect(trace.scopes).toEqual([null, null]);
++    expect(trace.records).toEqual(['101']);
++    expect(trace.writes).toEqual([]);
++  } finally {
++    release();
++  }
++});
++
++test('paging outage retries the exact cursor without switching the previously verified pharmacy', async ({ page }) => {
++  const trace = await fixture(page, roleUsers.owner, (route, count, cursor) => {
++    if (count === 1) return json(route, pageScopes([PHARMACY], 101));
++    if (count === 2) return json(route, {}, 503);
++    expect(cursor).toBe('101');
++    return json(route, pageScopes([{ ...PHARMACY, id: 102, name: 'Fixture Secondary Pharmacy' }]));
++  });
++  await page.goto(URL_PATH);
++  await expect(page.getByRole('heading', { name: PHARMACY.name })).toBeVisible();
++  await page.getByRole('button', { name: 'Load more authorized pharmacies' }).press('Enter');
++  const error = sectionError(page, 'We couldn’t load more authorised pharmacies.');
++  await expect(error).toBeVisible();
++  await expect(page.getByRole('heading', { name: PHARMACY.name })).toBeVisible();
++  await error.getByRole('button', { name: 'Try again: check pharmacy access' }).press('Enter');
++  await expect(error).toHaveCount(0);
++  await expect(page.getByRole('heading', { name: PHARMACY.name })).toBeVisible();
++  await page.getByRole('combobox', { name: 'Authorized pharmacy' }).press('Enter');
++  await expect(page.getByRole('option', { name: 'Fixture Secondary Pharmacy' })).toBeVisible();
++  await page.keyboard.press('Escape');
++  expect(trace.scopes).toEqual([null, '101', '101']);
++  expect(trace.records).toEqual(['101']);
++  expect(trace.writes).toEqual([]);
++});
++
++test('a personal read failure is not an authoritative empty decision and does not hide verified pharmacy access', async ({ page }) => {
++  const trace = await fixture(page, roleUsers.owner, route => json(route, pageScopes([PHARMACY])),
++    (route, count) => count === 1 ? json(route, {}, 503) : json(route, [ownAccount]));
++  await page.goto(URL_PATH);
++  const error = sectionError(page, 'We couldn’t load your own recorded balances.');
++  await expect(error).toBeVisible();
++  await expect(page.getByText(/An authoritative leave balance is not available yet/)).toHaveCount(1);
++  // The one authoritative empty notice is for the selected pharmacy fixture,
++  // not the personal section, which has a separately recoverable failure.
++  await expect(page.getByRole('heading', { name: PHARMACY.name })).toBeVisible();
++  await error.getByRole('button', { name: 'Try again: load my balances' }).press('Enter');
++  await expect(privateEntitlement(page)).toBeVisible();
++  await expect(error).toHaveCount(0);
++  expect(trace.scopes).toEqual([null, null]);
++  expect(trace.records).toEqual(['101']);
++  expect(trace.writes).toEqual([]);
++});
++
++test('healthy owner alias retains the registered balance and optional payroll guidance', async ({ page }) => {
++  const trace = await fixture(page, roleUsers.owner, route => json(route, pageScopes([PHARMACY])));
++  await page.goto(URL_PATH);
++  await expect(page.getByRole('heading', { name: PHARMACY.name })).toBeVisible();
++  await expect(privateEntitlement(page)).toBeVisible();
++  await expect(page.getByText(/Payroll connection is optional/)).toBeVisible();
++  if (process.env.CT_WAVE129_LEAVE_CAPTURE) {
++    await page.evaluate(() => document.fonts.ready.then(() => undefined));
++    await page.screenshot({ path: process.env.CT_WAVE129_LEAVE_CAPTURE, animations: 'disabled' });
++  }
++  expect(trace.scopes).toEqual([null]);
++  expect(trace.records).toEqual(['101']);
++  expect(trace.writes).toEqual([]);
++});
+diff --git a/frontend_web/src/features/workforce/LeaveAdministrationPage.tsx b/frontend_web/src/features/workforce/LeaveAdministrationPage.tsx
+index 0ee1be332e9d9fb2761082580a5abc04ae0b7bd7..cafa47689673e59b545a7e331b7820e0e3fba670 100644
+--- a/frontend_web/src/features/workforce/LeaveAdministrationPage.tsx
++++ b/frontend_web/src/features/workforce/LeaveAdministrationPage.tsx
+@@ -9,6 +9,11 @@ import { useAuth } from '../../contexts/AuthContext';
+ import { LeaveBalanceAccounts } from './LeaveBalanceSummary';
+ import { bindWebLeavePending, getSessionGeneration } from './leavePending';
+ 
++const recoveryAction = {
++  minHeight: 44, textAlign: 'left',
++  '&.Mui-focusVisible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2 },
++};
++
+ export default function LeaveAdministrationPage() {
+   const { user } = useAuth();
+   const accountKey = user ? `${user.id ?? user.email ?? ''}:${getSessionGeneration()}` : '';
+@@ -24,49 +29,71 @@ function LeaveAccount({ accountKey, accountId }: { accountKey: string; accountId
+   const [selected, setSelected] = useState<number | null>(null);
+   const [next, setNext] = useState<number | null>(null);
+   const [loading, setLoading] = useState(true);
+-  const [error, setError] = useState('');
++  const [scopeFailure, setScopeFailure] = useState<{ after?: number; denied: boolean } | null>(null);
++  const [ownFailed, setOwnFailed] = useState(false);
+   const [blocked, setBlocked] = useState(false);
+   const updateBlocked = useCallback((value: boolean) => setBlocked(value), []);
+   const mounted = useRef(true), generation = useRef(0);
+   useEffect(() => () => { mounted.current = false; generation.current += 1; }, []);
+   const load = useCallback(async (after?: number) => {
+     if (getSessionGeneration() !== authGeneration.current) return;
+-    const current = ++generation.current; setLoading(true); setError('');
+-    const results = await Promise.allSettled([workforce.getLeaveAdministrationScopes(after), workforce.listLeaveBalances()]);
++    const current = ++generation.current;
++    setLoading(true); setScopeFailure(null); setOwnFailed(false);
++    const [scopeRead, ownRead] = await Promise.allSettled([workforce.getLeaveAdministrationScopes(after), workforce.listLeaveBalances()]);
+     if (!mounted.current || current !== generation.current || getSessionGeneration() !== authGeneration.current) return;
+-    if (results[0].status === 'fulfilled') {
+-      const value = results[0].value;
+-      setScopes(previous => after ? [...previous, ...value.pharmacies] : value.pharmacies);
+-      setNext(value.next_cursor); setSelected(previous => previous ?? value.pharmacies[0]?.id ?? null);
+-    } else setError(leaveAdministrationError(results[0].reason));
+-    if (results[1].status === 'fulfilled') setOwn(results[1].value);
+-    else setError(leaveAdministrationError(results[1].reason));
++    if (scopeRead.status === 'fulfilled' && Array.isArray(scopeRead.value?.pharmacies)) {
++      const { pharmacies, next_cursor } = scopeRead.value;
++      setScopes(previous => after !== undefined ? [...previous, ...pharmacies] : pharmacies);
++      setNext(next_cursor ?? null);
++      setSelected(previous => (after !== undefined && previous !== null) || pharmacies.some(pharmacy => pharmacy.id === previous)
++        ? previous : pharmacies[0]?.id ?? null);
++    } else {
++      const failure = scopeRead.status === 'rejected' ? scopeRead.reason as { status?: number } | null : null;
++      const denied = failure?.status === 401 || failure?.status === 403;
++      if (after === undefined || denied) {
++        setScopes([]); setNext(null);
++      }
++      setScopeFailure({ after, denied });
++    }
++    if (ownRead.status === 'fulfilled' && Array.isArray(ownRead.value)) setOwn(ownRead.value);
++    else { setOwn([]); setOwnFailed(true); }
+     setLoading(false);
+   }, []);
+   useEffect(() => { mounted.current = true; void load(); }, [load]);
+   return <Container maxWidth="lg" sx={{ py: 3 }}><Stack spacing={3}>
+     <Box><Typography variant="h4">Leave balances</Typography>
+       <Typography color="text.secondary">Certified balances, ordinary hours and leave commitments. Payroll connection is optional.</Typography></Box>
+-    {error && <Alert severity="error" action={<Button disabled={loading || blocked} onClick={() => void load()}>Retry</Button>}>{error}</Alert>}
+     <Paper variant="outlined" sx={{ p: 2 }}><Typography variant="h6">My recorded entitlement</Typography>
+-      <LeaveBalanceAccounts accounts={own} loading={loading} disabled={blocked} onRefresh={() => void load()} />
++      {ownFailed ? <Alert severity="error"><Stack alignItems="flex-start" spacing={0.5}>
++        <Typography variant="body2">We couldn’t load your own recorded balances.</Typography>
++        <Button disabled={loading || blocked} sx={{ ...recoveryAction, whiteSpace: 'nowrap' }} aria-label="Try again: load my balances" onClick={() => void load()}>Try again</Button>
++      </Stack></Alert> : <LeaveBalanceAccounts accounts={own} loading={loading} disabled={blocked} onRefresh={() => void load()} />}
+       <Button component={RouterLink} to="/dashboard/my-leave">Open my leave requests</Button>
+     </Paper>
+     <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
+       <Typography variant="h6">Pharmacy administration</Typography>
+       <Typography variant="body2">Only the pharmacy owner and explicitly designated leave administrators can manage these records. The server supplies your authorized pharmacy list.</Typography>
++      {scopeFailure && <Alert severity="error"><Stack alignItems="flex-start" spacing={0.5}>
++        <Typography variant="body2">{scopeFailure.denied
++          ? 'Your current account can’t open pharmacy leave administration.'
++          : scopeFailure.after === undefined ? 'We couldn’t check pharmacy access.'
++            : 'We couldn’t load more authorised pharmacies.'}</Typography>
++        {scopeFailure.denied
++          ? <Button component={RouterLink} to="/dashboard/my-leave" sx={recoveryAction}>Open my leave requests</Button>
++          : <Button disabled={loading || blocked} sx={{ ...recoveryAction, whiteSpace: 'nowrap' }} aria-label="Try again: check pharmacy access" onClick={() => void load(scopeFailure.after)}>Try again</Button>}
++      </Stack></Alert>}
+       {scopes.length ? <TextField select label="Authorized pharmacy" value={selected ?? ''} disabled={loading || blocked}
+         onChange={event => { if (!loading && !blocked) setSelected(Number(event.target.value)); }}>
+         {scopes.map(scope => <MenuItem key={scope.id} value={scope.id}>{scope.name}</MenuItem>)}
+-      </TextField> : !loading && <Alert severity="info">No pharmacy currently authorizes leave administration for this account. Your own recorded balances remain available above.</Alert>}
+-      {next !== null && <Button disabled={loading || blocked} onClick={() => void load(next)}>Load more authorized pharmacies</Button>}
++      </TextField> : !loading && !scopeFailure && <Alert severity="info">No pharmacy currently authorizes leave administration for this account.{!ownFailed && ' Your own recorded balances remain available above.'}</Alert>}
++      {next !== null && !scopeFailure && <Button disabled={loading || blocked} onClick={() => void load(next)}>Load more authorized pharmacies</Button>}
+     </Stack></Paper>
+     {selected && scopes.some(scope => scope.id === selected) && <LeavePharmacy key={`${accountKey}:${selected}`}
+-      accountKey={accountKey} accountId={accountId} pharmacyId={selected} onBlocked={updateBlocked} />}
++      accountKey={accountKey} accountId={accountId} pharmacyId={selected} onBlocked={updateBlocked} scopeChecking={loading} />}
+   </Stack></Container>;
+ }
+ 
+-function LeavePharmacy({ accountKey, accountId, pharmacyId, onBlocked }: { accountKey: string; accountId: number; pharmacyId: number; onBlocked: (value: boolean) => void }) {
++function LeavePharmacy({ accountKey, accountId, pharmacyId, onBlocked, scopeChecking }: { accountKey: string; accountId: number; pharmacyId: number; onBlocked: (value: boolean) => void; scopeChecking: boolean }) {
+   const [sessionGeneration] = useState(getSessionGeneration);
+   const [workspace] = useState(() => {
+     const storage = bindWebLeavePending(accountId, pharmacyId, () => getSessionGeneration() === sessionGeneration);
+@@ -92,7 +119,7 @@ function LeavePharmacy({ accountKey, accountId, pharmacyId, onBlocked }: { accou
+     }
+   }, [view.data, view.pending]);
+   const data = view.data;
+-  const disabled = view.loading || view.busy || view.pending || Boolean(view.preview);
++  const disabled = scopeChecking || view.loading || view.busy || view.pending || Boolean(view.preview);
+   const change = (name: string, value: string) => {
+     if (disabled) return;
+     setForm(previous => ({ ...previous, [name]: value,

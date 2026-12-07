@@ -387,3 +387,6 @@ Three additional actual Vite route keys; no permissions, payroll, policy or writ
 
 ## Expo manager roster reports
 Two route keys scoped for read/retry only. Pharmacy-local timestamps remain unverified and an explicit release check.
+
+## Web leave balance recovery
+One actual unscoped Vite alias, no balance or optional payroll changes.

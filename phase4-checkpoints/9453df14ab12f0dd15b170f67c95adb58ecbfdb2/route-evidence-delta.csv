@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/workforce/leave-balances,Synthetic owner and employee,"A scope outage does not falsely deny access; verified personal balances stay visible. Paged retry preserves authorised pharmacy, denied refresh retires stale controls, and My leave is a real contextual exit.",Production Vite Chromium with scoped synthetic GET-only fixtures,yes
