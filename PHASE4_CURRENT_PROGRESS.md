@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**298 of 546 routes have scoped checks.** A completed shift review link now offers the right next step when its pharmacy is missing, access has ended, or the read is temporarily unavailable.
+**301 of 546 routes have scoped checks.** Three Expo routes now have scoped checks for exact pharmacy cover review, readable worker terms and location eligibility recovery.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 129 / 304 |
+| Expo | 132 / 304 |
 | Vite | 120 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
@@ -160,3 +160,4 @@ Recovery and evidence, in replay order:
 141. [Verify five Web worker dashboards and Explorer recovery](phase4-checkpoints/f1429b28cef82d5ce533531889d2c9b999caa021/README.md) and [route evidence](phase4-checkpoints/f1429b28cef82d5ce533531889d2c9b999caa021/route-evidence-delta.csv): 5 new scoped keys.
 142. [Verify Explorer shift browsing through the public board and listing](phase4-checkpoints/5612c3900621d3dcd4a61a4b4b5c65ff77a16a98/README.md) and [route evidence](phase4-checkpoints/5612c3900621d3dcd4a61a4b4b5c65ff77a16a98/route-evidence-delta.csv): 1 new scoped keys.
 143. [Verify completed shift reviews and recover missing pharmacy links](phase4-checkpoints/a2b0f88c5b593d62e018b4c8024f7f69e25c18a6/README.md) and [route evidence](phase4-checkpoints/a2b0f88c5b593d62e018b4c8024f7f69e25c18a6/route-evidence-delta.csv): 1 new scoped keys.
+144. [Verify Expo team cover and location attendance recovery](phase4-checkpoints/a449c27bc364dd4d68039af0e7d540fb2e1fe947/README.md) and [route evidence](phase4-checkpoints/a449c27bc364dd4d68039af0e7d540fb2e1fe947/route-evidence-delta.csv): 3 new scoped keys.

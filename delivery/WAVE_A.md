@@ -426,3 +426,6 @@ One new exact route key. The public board and linked detail are already scoped a
 
 ## J05 completed shift review entry
 One new exact Web key. No new scope or changes to ratings, review submission or attendance outcomes.
+
+## Expo J06 Team Cover and J07 location eligibility
+Three newly scoped keys, two connected read-only operational families. Linked roster, notification and Next Shifts controls are already scoped and not counted again.

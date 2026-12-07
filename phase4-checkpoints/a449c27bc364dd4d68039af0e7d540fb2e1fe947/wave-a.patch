@@ -1,0 +1,893 @@
+diff --git a/frontend_mobile/app/team-cover.tsx b/frontend_mobile/app/team-cover.tsx
+index f5742cdb125d0b422340dc918e921d84c44244b4..49dbf54765683e45d31db43c631ef7b551cb35aa 100644
+--- a/frontend_mobile/app/team-cover.tsx
++++ b/frontend_mobile/app/team-cover.tsx
+@@ -1,12 +1,18 @@
+ import React from 'react';
+-import { useLocalSearchParams } from 'expo-router';
+-import { InfoNote, ParityPage } from '@/features/parity/ParityUI';
++import { useLocalSearchParams, useRouter } from 'expo-router';
++import { ParityPage } from '@/features/parity/ParityUI';
++import { ContentState } from '@/components/ui';
+ import { TeamCover } from '@/features/workforce/TeamCover';
+ 
+ export default function TeamCoverScreen() {
++  const router = useRouter();
++  const openRoster = () => router.replace('/my-roster');
+   const params = useLocalSearchParams<{ pharmacy_id?: string }>();
+   const id = typeof params.pharmacy_id === 'string' && /^[1-9]\d*$/.test(params.pharmacy_id) ? Number(params.pharmacy_id) : 0;
+   return <ParityPage title="Team cover" subtitle="Review invitations and your own staff terms for this pharmacy.">
+-    {Number.isSafeInteger(id) && id > 0 ? <TeamCover pharmacyId={id} /> : <InfoNote title="Choose a pharmacy">Open team cover from your roster or a current invitation.</InfoNote>}
++    {Number.isSafeInteger(id) && id > 0 ? <TeamCover pharmacyId={id} onExit={openRoster} /> : (
++      <ContentState kind="error" title="Choose a pharmacy" description="Open team cover from your roster or a current invitation."
++        actionLabel="Open my roster" onAction={openRoster} />
++    )}
+   </ParityPage>;
+ }
+diff --git a/frontend_mobile/features/attendance/LocationAttendanceScreen.tsx b/frontend_mobile/features/attendance/LocationAttendanceScreen.tsx
+index e1f15c45c158d1a8b27ebd6d425c5c194877cabe..cff781d752845b72ad000bc46592d001bcd18ffe 100644
+--- a/frontend_mobile/features/attendance/LocationAttendanceScreen.tsx
++++ b/frontend_mobile/features/attendance/LocationAttendanceScreen.tsx
+@@ -16,6 +16,7 @@ type ClockRequest = Parameters<typeof attendance.clockByLocation>[0];
+ 
+ export default function LocationAttendanceScreen() {
+   const { user } = useAuth();
++  const router = useRouter();
+   const params = useLocalSearchParams<{ assignment_id?: string | string[] }>();
+   const raw = params.assignment_id;
+   const valid = raw === undefined || (typeof raw === 'string' && /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(Number(raw)));
+@@ -26,7 +27,7 @@ export default function LocationAttendanceScreen() {
+   if (Platform.OS === 'web' || !valid) {
+     return <ParityPage title="Location attendance"><InfoNote title={valid ? 'Use the mobile app' : 'Booking unavailable'}>
+       {valid ? 'Location attendance is available in the installed Android or iPhone app.' : 'This booking link is invalid. Open it again from your confirmed shifts.'}
+-    </InfoNote></ParityPage>;
++    </InfoNote>{!valid ? <ScreenLink title="Open my next shifts" onPress={() => router.push('/next-shifts')} /> : null}</ParityPage>;
+   }
+   return <LocationAttendanceContent key={`${user.id}:${getSessionGeneration()}:${assignmentId ?? 'all'}`} assignmentId={assignmentId} />;
+ }
+@@ -59,7 +60,14 @@ function LocationAttendanceContent({ assignmentId }: { assignmentId?: number })
+       if (!current() || token !== sequence.current) return;
+       setStatus(value);
+       setSelected(previous => previous ?? value.active_session?.assignment_id ?? (value.assignments.length === 1 ? value.assignments[0].assignment_id : undefined));
+-    } catch (cause) { if (current() && token === sequence.current) setError(locationErrorMessage(cause)); }
++    } catch (cause) {
++      if (current() && token === sequence.current) {
++        const statusCode = (cause as { status?: number } | null)?.status;
++        setError(statusCode === undefined || statusCode >= 500
++          ? 'We couldn’t check location attendance for this booking. Check your connection and try again.'
++          : locationErrorMessage(cause));
++      }
++    }
+     finally { if (current() && token === sequence.current) setLoading(false); }
+   }, [assignmentId, current]);
+ 
+@@ -153,7 +161,10 @@ function LocationAttendanceContent({ assignmentId }: { assignmentId?: number })
+         onPress={() => { setSelected(row.assignment_id); setError(''); setMessage(''); }}>
+         {row.pharmacy_name} · {pharmacyTime(row.starts_at, row.timezone)}
+       </Button>)}
+-      {status && !status.assignments.length ? <EmptyState title="No eligible confirmed shift" body="Refresh your confirmed shifts. A cancelled or unrelated booking cannot be used for location attendance." /> : null}
++      {status && !status.assignments.length ? <>
++        <EmptyState title="No eligible confirmed shift" body="A cancelled or unrelated booking cannot be used for location attendance." />
++        <ScreenLink title="Open my next shifts" onPress={() => router.push('/next-shifts')} />
++      </> : null}
+       {booking ? <DataRow title={booking.pharmacy_name} subtitle={`${pharmacyTime(booking.starts_at, booking.timezone)} – ${pharmacyTime(booking.ends_at, booking.timezone)}`} /> : null}
+       {booking && !booking.available ? <InfoNote title="Booking cannot use location attendance" tone="warning">{locationErrorMessage({ payload: { code: booking.code ?? 'LOCATION_UNAVAILABLE' } })}</InfoNote> : null}
+       {wrongSession ? <InfoNote title="Another session is active" tone="warning">Choose the booking for your active session or open Kiosk QR and breaks to review it.</InfoNote> : null}
+diff --git a/frontend_mobile/features/parity/roster.tsx b/frontend_mobile/features/parity/roster.tsx
+index 725de83fdfbd358545dbf40d12b2254646ebc21c..6a953f17c2f79573f799aa07e675bd927baf1de0 100644
+--- a/frontend_mobile/features/parity/roster.tsx
++++ b/frontend_mobile/features/parity/roster.tsx
+@@ -251,7 +251,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+       }
+     } catch (e) {
+       if (ticket.isCurrent() && authorityCurrent()) {
+-        if (screen === 'workspace' || isInspection) setReadFailure(rosterReadFailure(e));
++        if (screen === 'workspace' || screen === 'approvals' || isInspection) setReadFailure(rosterReadFailure(e));
+         else setError(errorMessage(e, 'Unable to load roster data.'));
+       }
+     } finally {
+@@ -271,6 +271,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+       onRetry={load} onDashboard={() => router.replace(dashboard)}
+       retryDescription={screen === 'audit' ? 'We couldn’t load this pharmacy’s roster history. Try again to see recent actions.'
+         : screen === 'acknowledgements' ? 'We couldn’t check which workers have seen this roster. Try again to see the latest responses.'
++        : screen === 'approvals' ? 'We couldn’t check this pharmacy’s cover requests. Try again before reviewing or acting on them.'
+         : undefined} />;
+   }
+ 
+@@ -703,7 +704,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+         <ScreenLink title="Acknowledgements" subtitle="Track worker acknowledgement." onPress={() => router.push('/manager/roster/acknowledgements' as any)} />
+         <ScreenLink title="Copy week" subtitle="Copy shifts and assignments safely." onPress={() => router.push('/manager/roster/copy-week' as any)} />
+         <ScreenLink title="Templates" subtitle="Save and apply reusable rosters." onPress={() => router.push('/manager/roster/templates' as any)} />
+-        <ScreenLink title="Swap & cover approvals" subtitle="Review worker change requests." onPress={() => router.push('/manager/roster/approvals' as any)} />
++        <ScreenLink title="Swap & cover approvals" subtitle="Review worker change requests." onPress={() => router.push({ pathname: '/manager/roster/approvals', params: { pharmacyId: String(pharmacyId) } })} />
+         <ScreenLink title="Roster audit" subtitle="Review immutable manager actions." onPress={() => router.push('/manager/roster/audit' as any)} />
+       </Section> : null}
+     </ParityPage>
+diff --git a/frontend_mobile/features/workforce/TeamCover.tsx b/frontend_mobile/features/workforce/TeamCover.tsx
+index 419f5af35f9755cf8258ef442fc85fcd0b2d9a7f..a9c01619fb57b3910d6416f11438f81e1b699855 100644
+--- a/frontend_mobile/features/workforce/TeamCover.tsx
++++ b/frontend_mobile/features/workforce/TeamCover.tsx
+@@ -1,32 +1,51 @@
+ import React, { useEffect, useRef, useState } from 'react';
+-import { View } from 'react-native';
++import { View, useWindowDimensions } from 'react-native';
+ import { ActivityIndicator, Button, Card, Text } from 'react-native-paper';
+ import NetInfo from '@react-native-community/netinfo';
+ import { createAsyncScope, teamCover, teamCoverTerms, type TeamCoverBoard, type TeamCoverPreview } from '@chemisttasker/shared-core';
+ import { ChoiceChips, InfoNote, Section } from '@/features/parity/ParityUI';
++import { Button as KitButton, ContentState } from '@/components/ui';
+ import { useAuth } from '@/context/AuthContext';
+ 
+-export function TeamCover(props: { pharmacyId: number; onChanged?: () => void }) {
++type TeamCoverProps = { pharmacyId: number; onChanged?: () => void; onExit?: () => void };
++
++export function TeamCover(props: TeamCoverProps) {
+   const { user } = useAuth();
+   return <TeamCoverPanel key={`${user?.id}:${props.pharmacyId}`} {...props} />;
+ }
+ 
+-export function TeamCoverPanel({ pharmacyId, onChanged }: { pharmacyId: number; onChanged?: () => void }) {
++export function TeamCoverPanel({ pharmacyId, onChanged, onExit }: TeamCoverProps) {
++  const { width, fontScale } = useWindowDimensions();
++  const compact = width < 360 || fontScale >= 1.3;
+   const scope = useRef(createAsyncScope()).current, pending = useRef(false);
+   const [board, setBoard] = useState<TeamCoverBoard | null>(null), [loading, setLoading] = useState(true);
++  const [readIssue, setReadIssue] = useState<'unavailable' | 'access' | null>(null);
+   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
++  const workerAction = (label: string, onPress: () => void) => compact
++    ? <KitButton variant="outlined" label={label} disabled={busy} onPress={onPress} />
++    : <Button disabled={busy} onPress={onPress}>{label}</Button>;
+   const [targets, setTargets] = useState<Record<number, number>>({});
+   const [preview, setPreview] = useState<TeamCoverPreview | null>(null);
+   const [approve, setApprove] = useState<{ request: number; target: number; name: string } | null>(null);
+   const load = async () => {
+     scope.cancel('review'); setPreview(null); setApprove(null);
+-    const ticket = scope.begin('load'); setLoading(true); setError('');
++    const ticket = scope.begin('load'); setLoading(true); setError(''); setReadIssue(null);
+     try {
+       const result = await ticket.run(() => teamCover.list(pharmacyId));
+-      if (result.pharmacy_id !== pharmacyId) throw new Error('The pharmacy scope could not be verified. Refresh the roster.');
++      if (result?.pharmacy_id !== pharmacyId || !Array.isArray(result.requests)
++        || result.requests.some(row => row == null || typeof row.start_time !== 'string' || typeof row.end_time !== 'string'
++          || typeof row.role !== 'string' || !Array.isArray(row.candidates) || !Array.isArray(row.invitations))) {
++        throw new Error('Unconfirmed team cover');
++      }
+       setBoard(result);
+     }
+-    catch (e: any) { if (ticket.isCurrent()) { setBoard(null); setError(e?.message || 'Team cover could not be loaded.'); } }
++    catch (e: unknown) {
++      if (ticket.isCurrent()) {
++        const status = (e as { status?: unknown } | null)?.status;
++        setBoard(null);
++        setReadIssue(status === 401 || status === 403 || status === 404 ? 'access' : 'unavailable');
++      }
++    }
+     finally { if (ticket.isCurrent()) setLoading(false); }
+   };
+   useEffect(() => { scope.activate(); void load(); return () => scope.dispose(); }, [scope, pharmacyId]);
+@@ -57,8 +76,16 @@ export function TeamCoverPanel({ pharmacyId, onChanged }: { pharmacyId: number;
+     catch (e: any) { if (ticket.isCurrent()) setError(e?.message || 'Unable to review this cover request. Refresh and contact the manager.'); }
+   };
+   return <Section title="Team cover" description="A colleague accepts their own staff terms, then a manager approves. The original worker stays assigned until replacement or an explicit manager release.">
+-    <Button disabled={busy || loading} onPress={() => { setPreview(null); setApprove(null); void load(); }}>Refresh team cover</Button>
++    {!readIssue ? <Button disabled={busy || loading} onPress={() => void load()}>Refresh team cover</Button> : null}
+     {loading ? <ActivityIndicator accessibilityLabel="Loading team cover" /> : null}
++    {readIssue ? <ContentState kind={readIssue === 'access' ? 'forbidden' : 'error'}
++      title={readIssue === 'access' ? 'Team cover access unavailable' : 'Team cover did not load'}
++      description={readIssue === 'access'
++        ? 'We couldn’t verify that you can view cover requests at this pharmacy.'
++        : 'Try again to check the latest requests at this pharmacy.'}
++      actionLabel={readIssue === 'access' && onExit ? 'Open my roster' : 'Refresh team cover'}
++      onAction={readIssue === 'access' && onExit ? onExit : () => void load()}
++    /> : null}
+     {error ? <InfoNote title="Team cover needs attention">{error}</InfoNote> : null}
+     {notice ? <InfoNote title="Cover updated">{notice}</InfoNote> : null}
+     {board ? <>
+@@ -80,13 +107,18 @@ export function TeamCoverPanel({ pharmacyId, onChanged }: { pharmacyId: number;
+           <Text>{invite.target_name}: {invite.status === 'ACCEPTED' && !invite.consent_current ? 'Needs to review changed terms or occurrence' : invite.status.toLowerCase()}</Text>
+           {board.can_manage && invite.status === 'ACCEPTED' && invite.consent_current ? <Button disabled={busy} onPress={() => setApprove({ request: row.id, target: invite.target_id, name: invite.target_name })}>Review approval</Button> : null}
+         </View>)}
+-        {row.can_respond ? <><Button disabled={busy} onPress={() => void review(row.id)}>Review my cover terms</Button><Button disabled={busy} onPress={() => void run(() => teamCover.respond(row.id, 'DECLINED'), 'Cover request declined. The original assignment remains.')}>Decline cover</Button></> : null}
+-        {preview?.request_id === row.id ? <InfoNote title="Review your cover commitment">
+-          <Text>{preview.snapshot.pharmacy_name} · {preview.snapshot.date} · {preview.snapshot.start_time.slice(0, 5)}–{preview.snapshot.end_time.slice(0, 5)} · {preview.snapshot.timezone}</Text>
+-          {teamCoverTerms(preview).map(line => <Text key={line}>{line}</Text>)}
+-          <Text>Your response is for this reviewed occurrence. Manager approval is still required.</Text>
+-          <Button disabled={busy} onPress={() => void run(() => teamCover.respond(row.id, 'ACCEPTED', preview.version), 'Cover accepted. Waiting for manager approval.')}>Accept cover and my terms</Button>
+-        </InfoNote> : null}
++        {row.can_respond ? <>{workerAction('Review my cover terms', () => void review(row.id))}<Button disabled={busy} onPress={() => void run(() => teamCover.respond(row.id, 'DECLINED'), 'Cover request declined. The original assignment remains.')}>Decline cover</Button></> : null}
++        {preview?.request_id === row.id ? <View style={{ gap: 8 }}>
++          <InfoNote title="Review your cover commitment">
++            {[
++              `${preview.snapshot.pharmacy_name} · ${preview.snapshot.date} · ${preview.snapshot.start_time.slice(0, 5)}–${preview.snapshot.end_time.slice(0, 5)} · ${preview.snapshot.timezone}`,
++              ...teamCoverTerms(preview),
++              'Your response is for this reviewed occurrence. Manager approval is still required.',
++            ].join('\n\n')}
++          </InfoNote>
++          {workerAction('Accept cover and my terms', () =>
++            void run(() => teamCover.respond(row.id, 'ACCEPTED', preview.version), 'Cover accepted. Waiting for manager approval.'))}
++        </View> : null}
+         {approve?.request === row.id ? <InfoNote title="Confirm replacement">
+           <Text>Approve {approve.name} for this occurrence using their accepted staff terms? Unpublish the shift or roster week first if it is currently published, then republish the replacement.</Text>
+           <Button disabled={busy} onPress={() => setApprove(null)}>Keep pending</Button>
+diff --git a/frontend_mobile/scripts/fixtures/location-eligibility-route/README.md b/frontend_mobile/scripts/fixtures/location-eligibility-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..a82d2de524d5c10572aca52a138fe0ce36543912
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/location-eligibility-route/README.md
+@@ -0,0 +1,5 @@
++# Location attendance preflight
++
++Run `node frontend_mobile/scripts/fixtures/location-eligibility-route/check.mjs` with repository dependencies, Playwright and Chromium, and built Shared Core. Set `CT_CHROMIUM_PATH` for a local Chromium binary, `CT_LOCATION_PREFLIGHT_FIXTURE_WORKSPACE` for workspace-contained symlinked dependencies, or `CT_LOCATION_PREFLIGHT_EVIDENCE` to keep the matched screenshot.
++
++This mounts the real Expo Next Shifts screen and Location Attendance route through React Native Web. A fixture-only Android platform setting selects the native branch but does not install or run an Android/iPhone app. The real Shared Core read paths go to an in-memory synthetic transport. Native location providers are forbidden; the script never requests a permission, takes a fix, taps clock actions, creates a challenge, opens device settings, or sends attendance. The fixture covers a confirmed assignment handoff, local booking time and recovery from unavailable, invalid and temporary states; it is not device, permission, clocking or end-to-end acceptance.
+diff --git a/frontend_mobile/scripts/fixtures/location-eligibility-route/check.mjs b/frontend_mobile/scripts/fixtures/location-eligibility-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d1bd22ef8b63b7db593827c3d21a6ea2237f56f3
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/location-eligibility-route/check.mjs
+@@ -0,0 +1,129 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { get } from 'node:http';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const base = 'http://127.0.0.1:' + (process.env.CT_LOCATION_PREFLIGHT_FIXTURE_PORT ?? 4827);
++const baseline = process.argv.includes('--baseline');
++const receipt = process.env.CT_LOCATION_PREFLIGHT_EVIDENCE;
++const ready = () => new Promise(resolve => {
++  const request = get(base, response => {
++    response.resume();
++    resolve(response.statusCode === 200);
++  });
++  request.on('error', () => resolve(false));
++  request.setTimeout(1000, () => request.destroy());
++});
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++let logs = '';
++for (const stream of [server.stdout, server.stderr]) stream.on('data', value => { logs = (logs + value).slice(-15000); });
++let browser;
++const booking = ['GET', '/api/v1/attendance/worker/location-status/', '?assignment_id=88'];
++const locationReads = async page => (await page.evaluate(() => window.calls)).filter(row => row[1] === booking[1]);
++const exact = (page, text) => page.getByText(text, { exact: true });
++const button = (page, name) => page.getByRole('button', { name, exact: true });
++try {
++  if (receipt) await mkdir(receipt, { recursive: true });
++  for (let i = 0; ; i++) {
++    if (server.exitCode !== null || i >= 160) throw new Error(logs);
++    if (await ready()) break;
++    await delay(100);
++  }
++  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, headless: true,
++    args: ['--disable-dev-shm-usage', '--disable-gpu', '--proxy-server=http://127.0.0.1:1', '--proxy-bypass-list=127.0.0.1;localhost;[::1]'] });
++  const open = async (route, width = 390) => {
++    const page = await browser.newPage({ viewport: { width, height: 940 }, reducedMotion: 'reduce', timezoneId: 'America/Los_Angeles' });
++    page.setDefaultTimeout(8000);
++    const errors = [], remote = [];
++    page.on('pageerror', error => errors.push(error.stack));
++    page.on('response', response => { if (response.status() >= 400) console.error('fixture page response', response.status(), response.url()); });
++    await page.route('**/*', route => {
++      const url = new URL(route.request().url());
++      if (url.origin === base) return route.continue();
++      remote.push(url.href);
++      return route.abort();
++    });
++    await page.clock.setFixedTime(new Date('2027-01-12T12:00:00Z'));
++    await page.goto(base + route);
++    return { page, async finish() {
++      assert.deepEqual(errors, []);
++      assert.deepEqual(remote, []);
++      assert.deepEqual(await page.evaluate(() => ({ unexpected: window.unexpected, provider: window.providerCalls })), { unexpected: [], provider: 0 });
++      await page.close();
++    } };
++  };
++  {
++    const { page, finish } = await open('/next-shifts?platform=android&scenario=linked');
++    await exact(page, 'Location clock-in / out').click();
++    const url = new URL(page.url());
++    assert.equal(url.pathname, '/attendance/location');
++    assert.equal(url.searchParams.get('assignment_id'), '88');
++    await exact(page, 'Synthetic Harbour Pharmacy').first().waitFor();
++    assert.match(await page.getByRole('radio').first().innerText(), /9:15 am AEDT/i);
++    assert.deepEqual(await locationReads(page), [booking]);
++    assert.equal(await page.getByTestId('location-clock-submit').isEnabled(), true);
++    if (receipt) {
++      await page.evaluate(() => document.fonts.ready);
++      await page.screenshot({ path: resolve(receipt, 'healthy-native-branch.png'), animations: 'disabled' });
++    }
++    await finish();
++    console.log('Actual Next Shifts opens the exact assignment and displays its read-only pharmacy-local preflight');
++  }
++  {
++    const { page, finish } = await open('/attendance/location?assignment_id=88&platform=android&scenario=transient&scale=1.4', 320);
++    const text = baseline
++      ? 'Attendance could not be confirmed. Check your connection and retry the same request before starting another action.'
++      : 'We couldn’t check location attendance for this booking. Check your connection and try again.';
++    await exact(page, text).first().waitFor();
++    assert.deepEqual(await locationReads(page), [booking]);
++    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
++    await button(page, 'Try again').press('Enter');
++    await exact(page, 'Synthetic Harbour Pharmacy').first().waitFor();
++    assert.deepEqual(await locationReads(page), [booking, booking]);
++    await finish();
++    console.log('Temporary outage recovers on one exact keyboard-triggered scoped GET');
++  }
++  {
++    const { page, finish } = await open('/attendance/location?assignment_id=88&platform=android&scenario=unavailable');
++    await exact(page, 'No eligible confirmed shift').waitFor();
++    assert.equal(await page.getByTestId('location-clock-submit').isEnabled(), false);
++    assert.deepEqual(await locationReads(page), [booking]);
++    if (baseline) assert.equal(await page.getByText('Open my next shifts', { exact: true }).count(), 0);
++    else {
++      await page.getByText('Open my next shifts', { exact: true }).click();
++      await exact(page, 'No upcoming confirmed shifts').waitFor();
++      assert.equal(new URL(page.url()).pathname, '/next-shifts');
++      assert.deepEqual(await locationReads(page), [booking]);
++    }
++    await finish();
++    console.log('No eligible assignment is a terminal preflight for clock action' + (baseline ? ' (baseline has no direct shift exit)' : ' and has a working confirmed-shift exit'));
++  }
++  for (const [route, copy] of [
++    ['/attendance/location?assignment_id=88', 'Use the mobile app'],
++    ['/attendance/location?assignment_id=88&assignment_id=89&platform=android', 'Booking unavailable'],
++    ['/attendance/location?assignment_id=88&platform=android&scenario=explorer', 'Worker account required'],
++  ]) {
++    const { page, finish } = await open(route);
++    await exact(page, copy).waitFor();
++    assert.deepEqual(await locationReads(page), []);
++    assert.equal(await page.getByTestId('location-clock-submit').count(), 0);
++    if (copy === 'Booking unavailable' && !baseline) {
++      await exact(page, 'Open my next shifts').click();
++      await exact(page, 'Location clock-in / out').waitFor();
++      assert.equal(new URL(page.url()).pathname, '/next-shifts');
++      assert.deepEqual(await locationReads(page), []);
++    }
++    await finish();
++  }
++  console.log('Browser, invalid entry and Explorer display existing limits without a location request');
++} catch (error) {
++  console.error(logs);
++  throw error;
++} finally {
++  await browser?.close();
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/location-eligibility-route/index.html b/frontend_mobile/scripts/fixtures/location-eligibility-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..cc8e221bd616493622f3d7ea8fcd66b9b4b8ef2b
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/location-eligibility-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Location eligibility route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/location-eligibility-route/mount.jsx b/frontend_mobile/scripts/fixtures/location-eligibility-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..70dada81b49da48d7520bee647136c86139cfaed
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/location-eligibility-route/mount.jsx
+@@ -0,0 +1,20 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { theme } from '../../../constants/theme';
++import { usePathname } from './navigation';
++import Location from '../../../app/attendance/location';
++import NextShifts from '../../../app/next-shifts';
++import './session';
++const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = brandFonts.map(([file, url]) => {
++  const family = file.split('/').at(-1)?.replace('.ttf', '');
++  return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
++}).join('');
++document.head.append(style);
++function FixtureRoute() {
++  const pathname = usePathname();
++  const Screen = pathname === '/attendance/location' ? Location : pathname === '/next-shifts' ? NextShifts : null;
++  return Screen ? <Screen key={pathname} /> : <main>Fixture destination: {pathname}</main>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><FixtureRoute /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/location-eligibility-route/native-seams.jsx b/frontend_mobile/scripts/fixtures/location-eligibility-route/native-seams.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..faab744f3f48996a0359d1f03de86160a27d71cf
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/location-eligibility-route/native-seams.jsx
+@@ -0,0 +1,11 @@
++const storage = new Map();
++export const getItemAsync = async key => storage.get(key) ?? null;
++export const setItemAsync = async (key, value) => { storage.set(key, value); };
++export const deleteItemAsync = async key => { storage.delete(key); };
++export const useNetInfo = () => ({ isConnected: true, isInternetReachable: true });
++export const randomUUID = () => globalThis.crypto.randomUUID();
++const forbidden = () => { window.providerCalls++; throw new Error('Location provider is outside the fixture scope'); };
++export const Accuracy = { High: 4 };
++export const getForegroundPermissionsAsync = forbidden;
++export const requestForegroundPermissionsAsync = forbidden;
++export const getCurrentPositionAsync = forbidden;
+diff --git a/frontend_mobile/scripts/fixtures/location-eligibility-route/navigation.jsx b/frontend_mobile/scripts/fixtures/location-eligibility-route/navigation.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..d3c9a7a1132cf809055240ab2317f91e4fd030ac
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/location-eligibility-route/navigation.jsx
+@@ -0,0 +1,47 @@
++import { cloneElement, useEffect, useMemo, useSyncExternalStore } from 'react';
++
++const listeners = new Set();
++const read = () => location.pathname + location.search;
++const subscribe = listener => { listeners.add(listener); return () => listeners.delete(listener); };
++const notify = () => listeners.forEach(listener => listener());
++window.addEventListener('popstate', notify);
++const allowed = /^\/(?:next-shifts|attendance\/location)$/;
++const config = Object.fromEntries(new URLSearchParams(location.search));
++const targetFor = destination => {
++  const url = new URL(typeof destination === 'string' ? destination : destination.pathname, location.origin);
++  if (url.origin !== location.origin || !allowed.test(url.pathname)) throw new Error('Unexpected fixture navigation: ' + url.pathname);
++  for (const key of ['platform', 'scenario', 'scale']) if (config[key]) url.searchParams.set(key, config[key]);
++  if (typeof destination !== 'string') for (const [key, value] of Object.entries(destination.params ?? {})) url.searchParams.set(key, value);
++  return url;
++};
++function open(destination, method) {
++  const url = targetFor(destination);
++  window.navigationReceipts.push([method, url.pathname, Object.fromEntries(url.searchParams)]);
++  history[method]({}, '', url.href);
++  notify();
++}
++window.navigationReceipts = [];
++const router = { push: path => open(path, 'pushState'), replace: path => open(path, 'replaceState'),
++  canGoBack: () => history.length > 1, back: () => history.back() };
++export const useRouter = () => router;
++export const usePathname = () => useSyncExternalStore(subscribe, read).split('?')[0];
++export const useLocalSearchParams = () => {
++  const route = useSyncExternalStore(subscribe, read);
++  return useMemo(() => {
++    const params = new URL(route, location.origin).searchParams;
++    const assignment = params.getAll('assignment_id');
++    return { assignment_id: assignment.length > 1 ? assignment : assignment[0] };
++  }, [route]);
++};
++export const useFocusEffect = effect => useEffect(effect, [effect]);
++export const useNavigation = () => ({ setOptions: () => {} });
++export const useSegments = () => usePathname().split('/').filter(Boolean);
++export const Stack = { Screen: () => null };
++export const Redirect = () => null; // An unexpected fixture destination will fail the rendered view assertions.
++export function Link({ href, asChild, children }) {
++  if (!asChild) return null;
++  return cloneElement(children, { href: targetFor(href).href, onPress: event => {
++    event?.preventDefault?.(); event?.nativeEvent?.preventDefault?.();
++    open(href, 'pushState');
++  } });
++}
+diff --git a/frontend_mobile/scripts/fixtures/location-eligibility-route/rn.mjs b/frontend_mobile/scripts/fixtures/location-eligibility-route/rn.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..90bea4f2d181274be4c85300249f5ea59db26d4c
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/location-eligibility-route/rn.mjs
+@@ -0,0 +1,5 @@
++import { Platform as BrowserPlatform } from 'react-native-web';
++export * from '../attendance-review-route/rn.mjs';
++const simulateNative = new URLSearchParams(location.search).get('platform') === 'android';
++export const Platform = { ...BrowserPlatform, OS: simulateNative ? 'android' : 'web',
++  select: spec => spec[simulateNative ? 'android' : 'web'] ?? spec.default };
+diff --git a/frontend_mobile/scripts/fixtures/location-eligibility-route/server.mjs b/frontend_mobile/scripts/fixtures/location-eligibility-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..8a4a6ecfc25aab9966aaff809a97fe891ed1defc
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/location-eligibility-route/server.mjs
+@@ -0,0 +1,44 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const stub=(name)=>resolve(here,name+'.jsx');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const session=resolve(here,'session.mjs');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:/^.*context\/AuthContext$/,replacement:session},
++      {find:'@/context/WorkspaceContext',replacement:session},
++      {find:'@/components/security/GuardedModal',replacement:platform},
++      {find:/^.*utils\/authSession$/,replacement:session},
++      {find:/.*useUnsavedChangesGuard$/,replacement:platform},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:'@/roles/shared/forms/UnsavedChangesRegistryProvider',replacement:resolve(here,'../manager-roster-route/guard.jsx')},
++      {find:'expo-router',replacement:stub('navigation')},
++      {find:/^expo-(?:crypto|location|secure-store)$/,replacement:stub('native-seams')},
++      {find:'@react-native-community/netinfo',replacement:stub('native-seams')},
++      {find:/^@chemisttasker\/shared-core$/,replacement:resolve(repo,'shared-core/dist/index.js')},
++      {find:'expo-haptics',replacement:platform},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_LOCATION_PREFLIGHT_FIXTURE_PORT??4827),strictPort:true,
++    fs:{allow:[repo,...(process.env.CT_LOCATION_PREFLIGHT_FIXTURE_WORKSPACE?[process.env.CT_LOCATION_PREFLIGHT_FIXTURE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/location-eligibility-route/session.mjs b/frontend_mobile/scripts/fixtures/location-eligibility-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5467f034616618bb5c81931e9f2ca3d003c91dbf
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/location-eligibility-route/session.mjs
+@@ -0,0 +1,45 @@
++import { configureApi } from '@chemisttasker/shared-core';
++
++const scenario = new URLSearchParams(location.search).get('scenario');
++const role = scenario === 'explorer' ? 'EXPLORER' : 'PHARMACIST';
++const auth = { user: { id: 7, role }, identityGeneration: 1, isLoading: false };
++export const useAuth = () => auth;
++export const useWorkspace = () => ({ workspace: 'platform' });
++export const getSessionGeneration = () => 1;
++export const watchSessionGeneration = () => () => {};
++const policy = { radius_m: 100, max_accuracy_m: 30, max_age_seconds: 60, challenge_max_age_seconds: 60 };
++const assignment = { assignment_id: 88, shift_id: 2, slot_id: 31, work_date: '2027-01-13', pharmacy_id: 4,
++  pharmacy_name: 'Synthetic Harbour Pharmacy', timezone: 'Australia/Sydney', starts_at: '2027-01-12T22:15:00Z',
++  ends_at: '2027-01-13T06:30:00Z', available: true, code: null, detail: '' };
++const status = { enabled: true, policy, assignments: [assignment], active_session: null, history: [], code: null, detail: '' };
++
++window.calls = [];
++window.unexpected = [];
++window.providerCalls = 0;
++const response = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' }});
++const transport = async (input, options = {}) => {
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const call = [options.method ?? 'GET', url.pathname, url.search];
++  window.calls.push(call);
++  if (url.origin === 'https://fixture.invalid' && call[0] === 'GET') {
++    if (url.pathname === '/api/v1/my-confirmed-shifts/' && url.search === '?page=1') return response(200, {
++      next: null, results: scenario === 'unavailable' ? [] : [{
++        id: assignment.shift_id, role_needed: 'PHARMACIST', pharmacy_detail: { name: assignment.pharmacy_name, suburb: 'Sydney', state: 'NSW' },
++        assigned_occurrences: [{ assignment_id: assignment.assignment_id, slot_id: assignment.slot_id, date: assignment.work_date,
++          start_time: '09:15:00', end_time: '17:30:00', timezone: assignment.timezone, arrival_stamp_available: true }],
++      }],
++    });
++    if (url.pathname === '/api/v1/attendance/worker/shift-evidence/' && url.search === '') return response(200, []);
++    if (url.pathname === '/api/v1/attendance/worker/location-status/' && url.search === '?assignment_id=88') {
++      const attempts = window.calls.filter(row => row[1] === url.pathname).length;
++      if (scenario === 'transient' && attempts === 1) return response(503, { detail: 'Fixture outage' });
++      if (scenario === 'unavailable') return response(200, { ...status, assignments: [] });
++      return response(200, status);
++    }
++  }
++  window.unexpected.push(call);
++  return response(500, { detail: 'Unexpected fixture request' });
++};
++Object.defineProperty(window, 'fetch', {value:transport});
++configureApi({ baseURL: 'https://fixture.invalid/api/v1', getSessionGeneration,
++  getToken: async () => 'synthetic-read-only', fetchImpl: transport });
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/README.md b/frontend_mobile/scripts/fixtures/manager-roster-route/README.md
+index a31f927c5ce6762656603a5f369317790a791e04..1f6e7baa48bf85acc279010a0bffbdcc5142e0d4 100644
+--- a/frontend_mobile/scripts/fixtures/manager-roster-route/README.md
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/README.md
+@@ -14,3 +14,7 @@ Run `node frontend_mobile/scripts/fixtures/manager-roster-route/check-inspection
+ ## Pharmacy-local report timestamps
+ 
+ Run `node frontend_mobile/scripts/fixtures/manager-roster-route/check-inspection-time.mjs` (use the same environment variables as the inspection suite) to exercise the optional pharmacy timezone on the actual report wrappers. It compares a Los Angeles browser against NSW and Queensland across autumn's repeated hour, spring's clock jump and summer midnight; missing/invalid zones and offset-less timestamps keep rows and counts but make the time explicitly unavailable. A held previous-site response cannot restore the old rows or time after selecting a second pharmacy. The fixture uses synthetic authorised reads only and does not establish installed/native acceptance.
++
++## Connected J06 cover reads
++
++Build Shared Core from the checkout, then run `node frontend_mobile/scripts/fixtures/manager-roster-route/check-cover.mjs` with the same browser settings. This mounts the actual manager planner → Swap & cover approvals and worker Team cover screens. The worker entry exercises the real workforce notification route adapter with a synthetic invitation (not the whole inbox), then reads the matching request's own terms. Both roles use the same synthetic pharmacy and occurrence. The tests distinguish confirmed empty, 503, malformed and denied responses; require safe keyboard recovery and exact same-pharmacy reads; and forbid mutations and external requests. The manager's denied-dashboard route is verified as a destination only; the worker's fallback mounts the real My Roster screen. No native acceptance or live authorization is implied.
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/check-cover.mjs b/frontend_mobile/scripts/fixtures/manager-roster-route/check-cover.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..09fe15dd0c82117fba1dfe2c72f00a92895dc530
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/check-cover.mjs
+@@ -0,0 +1,168 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { mkdir } from 'node:fs/promises';
++import { get } from 'node:http';
++import { resolve } from 'node:path';
++import { setTimeout as delay } from 'node:timers/promises';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const origin = 'http://127.0.0.1:' + (process.env.CT_MANAGER_ROSTER_FIXTURE_PORT ?? '4466');
++const evidence = process.env.CT_MANAGER_ROSTER_EVIDENCE;
++const selected = process.env.CT_MANAGER_ROSTER_COVER_CASE;
++const base = '/api/v1/attendance/roster/team-cover/';
++const requests = '/api/v1/worker-shift-requests/';
++const healthy = 'Harbour Fixture Worker';
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], {
++  env:{ ...process.env, CT_MANAGER_ROSTER_EXACT_CORE:'1' }, stdio:['ignore', 'pipe', 'pipe'],
++});
++let logs = '';
++for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { logs = (logs + chunk).slice(-9500); });
++const ready = () => new Promise(resolve => {
++  const request = get(origin, { timeout:500 }, response => {
++    response.on('error', () => resolve(false));
++    response.on('end', () => resolve(response.statusCode === 200));
++    response.resume();
++  });
++  request.on('error', () => resolve(false));
++  request.on('timeout', () => request.destroy());
++});
++
++try {
++  if (evidence) await mkdir(evidence, {recursive:true});
++  for (let attempt = 0; !await ready(); attempt++) {
++    assert.equal(server.exitCode, null, logs);
++    if (attempt === 120) throw Error(logs);
++    await delay(100);
++  }
++  for (const [name, width, scale] of [
++    ['manager-retry', 320, 1.4], ['manager-empty', 390, 1], ['manager-denied', 390, 1],
++    ['worker-retry', 320, 1.4], ['worker-healthy', 390, 1], ['worker-denied', 390, 1], ['worker-missing', 390, 1],
++  ].filter(([name]) => !selected || selected === name)) {
++    const browser = await chromium.launch({ executablePath:process.env.CT_CHROMIUM_PATH,
++      args:['--no-sandbox', '--disable-dev-shm-usage', '--renderer-process-limit=1', '--disable-gpu'] });
++    const page = await browser.newPage({ viewport:{width, height:860}, reducedMotion:'reduce', serviceWorkers:'block' });
++    page.setDefaultTimeout(16000);
++    const errors = [], remote = [];
++    page.on('pageerror', error => errors.push(error.message));
++    await page.route('**/*', route => new URL(route.request().url()).origin === origin
++      ? route.continue() : (remote.push(route.request().url()), route.abort()));
++    const label = text => page.getByText(text,{exact:true}).first();
++    const button = text => page.getByRole('button',{name:text,exact:true});
++    const activate = async locator => { await locator.focus(); await page.keyboard.press('Enter'); };
++    const assertReadableAction = async text => {
++      await label(text).waitFor();
++      const proof = await label(text).evaluate(element => {
++        const range = document.createRange();
++        range.selectNodeContents(element);
++        const bounds = element.getBoundingClientRect();
++        const action = element.closest('[role="button"]').getBoundingClientRect();
++        return action.height >= 44 && [...range.getClientRects()].every(line =>
++          line.left >= Math.max(action.left, bounds.left, 0) - 1 && line.right <= Math.min(action.right, bounds.right, innerWidth) + 1);
++      });
++      assert.equal(proof, true, text + ' is fully displayed on the action');
++    };
++    const capture = async phase => {
++      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
++      if (evidence) {
++        await page.evaluate(() => document.fonts.ready);
++        await page.screenshot({path:resolve(evidence, name + '-' + phase + '.png'), animations:'disabled'});
++      }
++    };
++    const scenario = '?scenario=cover-' + name + '&scale=' + scale;
++    try {
++      if (name.startsWith('manager')) {
++        await page.goto(origin + '/manager/roster' + scenario + '&pharmacyId=11');
++        await activate(page.getByRole('button', {name:/^Swap & cover approvals/}));
++        await page.waitForURL(origin + '/manager/roster/approvals?pharmacyId=11');
++        if (name === 'manager-retry') {
++          await label('Roster not confirmed').waitFor();
++          assert.equal(await label('No pending requests').count(), 0);
++          assert.equal(await button('Review release').count(), 0);
++          assert.equal(await label('Fixture transport diagnostic').count(), 0);
++          await capture('recovery');
++          await activate(button('Retry roster'));
++          await page.waitForFunction(() => typeof window.finishCoverRead === 'function');
++          assert.equal(await label('No pending requests').count(), 0);
++          await page.evaluate(() => window.finishCoverRead());
++          await label(healthy).waitFor();
++          await button('Review release').waitFor();
++          await capture('healthy');
++        } else if (name === 'manager-empty') {
++          await label('No pending requests').waitFor();
++          await label('No pending team cover requests.').waitFor();
++          assert.equal(await button('Review release').count(), 0);
++          await capture('confirmed-empty');
++        } else {
++          await label('Roster access unavailable').waitFor();
++          assert.equal(await label('No pending requests').count(), 0);
++          assert.equal(await button('Review release').count(), 0);
++          assert.equal(await label('Fixture authority diagnostic').count(), 0);
++          await activate(button('Open your dashboard'));
++          await page.waitForURL(origin + '/admin-invitations');
++        }
++      } else {
++        const missing = name === 'worker-missing';
++        await page.goto(origin + (missing ? '/team-cover' : '/fixture/cover-notification') + scenario);
++        if (missing) await label('Choose a pharmacy').waitFor();
++        else {
++          await activate(button('Open cover invitation'));
++          await page.waitForURL(origin + '/team-cover?pharmacy_id=11');
++        }
++        if (name === 'worker-retry' || name === 'worker-healthy') {
++          if (name === 'worker-retry') {
++            await label('Team cover did not load').waitFor();
++            assert.equal(await label('No pending team cover requests.').count(), 0);
++            await capture('recovery');
++            await activate(button('Refresh team cover'));
++          }
++          await label('Harbour Fixture Pharmacy').waitFor();
++          assert.equal(await button('Review release').count(), 0);
++          if (name === 'worker-retry') await assertReadableAction('Review my cover terms');
++          else await capture('board');
++          await activate(button('Review my cover terms'));
++          const terms = page.getByText(/Your casual staff terms apply\./);
++          await terms.waitFor();
++          assert.deepEqual((await terms.textContent()).split('\n\n'), [
++            'Harbour Fixture Pharmacy · 2027-01-13 · 09:15–12:45 · Australia/Sydney',
++            'Your casual staff terms apply.',
++            'Weekday: $62.50/hour',
++            'Your response is for this reviewed occurrence. Manager approval is still required.',
++          ]);
++          if (name === 'worker-retry') await assertReadableAction('Accept cover and my terms');
++          await terms.scrollIntoViewIfNeeded();
++          await capture('own-terms');
++        } else {
++          if (!missing) await label('Team cover access unavailable').waitFor();
++          assert.equal(await label(healthy).count(), 0);
++          assert.equal(await button('Review my cover terms').count(), 0);
++          assert.equal(await label('Fixture authority diagnostic').count(), 0);
++          await activate(button('Open my roster'));
++          await page.waitForURL(origin + '/my-roster');
++          await label('No pharmacies on your roster').waitFor();
++        }
++      }
++      const receipt = await page.evaluate(() => ({calls:window.calls, unexpected:window.unexpected, nav:window.fixtureRoutes}));
++      assert.deepEqual({ errors, remote, unexpected:receipt.unexpected }, {errors:[],remote:[],unexpected:[]});
++      assert.ok(receipt.calls.every(call => call.method === 'GET'));
++      const expected = {
++        'manager-retry':[2,1,0], 'manager-empty':[1,1,0], 'manager-denied':[1,0,0],
++        'worker-retry':[0,2,1], 'worker-healthy':[0,1,1], 'worker-denied':[0,1,0], 'worker-missing':[0,0,0],
++      }[name];
++      assert.deepEqual([requests, base, base + '314/'].map(path => receipt.calls.filter(call => call.path === path).length), expected);
++      for (const call of receipt.calls.filter(call => [requests,base].includes(call.path))) assert.equal(call.query.pharmacy_id ?? call.query.pharmacy,'11');
++      console.log('PASS Team Cover', name, width, scale, JSON.stringify(receipt));
++    } catch (error) {
++      console.error(await page.evaluate(() => ({ text:document.body.innerText, calls:window.calls, unexpected:window.unexpected }))
++        .catch(() => 'Browser snapshot unavailable'), {errors,remote});
++      throw error;
++    } finally {
++      await browser.close();
++    }
++  }
++} catch (error) {
++  console.error(logs);
++  throw error;
++} finally {
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/mount.jsx b/frontend_mobile/scripts/fixtures/manager-roster-route/mount.jsx
+index 093e346f2608c816a42c971efdc1eebf589879eb..8d0d94e8eaf6c409d5b3015ad3a458c2456c22ef 100644
+--- a/frontend_mobile/scripts/fixtures/manager-roster-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/mount.jsx
+@@ -1,12 +1,26 @@
++import { lazy, Suspense } from 'react';
+ import { createRoot } from 'react-dom/client';
+ import { PaperProvider } from 'react-native-paper';
+ import { theme } from "../../../constants/theme";
+-import { usePathname } from './navigation';
++import { usePathname, router } from './navigation';
++import { resolveWorkforceNotificationRoute } from '../../../utils/notificationNavigation';
+ import Roster from '../../../app/manager/roster/index';
+ import Operations from '../../../app/manager/roster/operations';
+ import Audit from '../../../app/manager/roster/audit';
+ import Acknowledgements from '../../../app/manager/roster/acknowledgements';
+ import './session';
++const Approvals = lazy(() => import('../../../app/manager/roster/approvals'));
++const TeamCover = lazy(() => import('../../../app/team-cover'));
++const MyRoster = lazy(() => import('../../../app/my-roster'));
++
++function CoverNotification() {
++    const destination = resolveWorkforceNotificationRoute({
++        actionUrl: '/dashboard/team-cover?pharmacy_id=11',
++        payload: {kind:'roster_cover_invited', pharmacy_id:11},
++    });
++    if (!destination) throw new Error('Synthetic cover notice did not resolve');
++    return <button onClick={() => router.push(destination)}>Open cover invitation</button>;
++}
+ const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
+ const style = document.createElement('style');
+ style.textContent = brandFonts.map(([file, url]) => {
+@@ -14,10 +28,11 @@ style.textContent = brandFonts.map(([file, url]) => {
+     return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
+ }).join('');
+ document.head.append(style);
+-const routes = { '/manager/roster': Roster, '/manager/roster/operations': Operations, '/manager/roster/audit': Audit, '/manager/roster/acknowledgements': Acknowledgements };
++const routes = { '/manager/roster': Roster, '/manager/roster/operations': Operations, '/manager/roster/audit': Audit, '/manager/roster/acknowledgements': Acknowledgements, '/manager/roster/approvals': Approvals,
++    '/team-cover': TeamCover, '/my-roster': MyRoster, '/fixture/cover-notification': CoverNotification };
+ function FixtureRoute() {
+     const pathname = usePathname();
+     const Screen = routes[pathname];
+     return Screen ? <Screen key={pathname} /> : <main>Fixture destination: {pathname}</main>;
+ }
+-createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><FixtureRoute /></PaperProvider>);
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Suspense fallback={null}><FixtureRoute /></Suspense></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/server.mjs b/frontend_mobile/scripts/fixtures/manager-roster-route/server.mjs
+index bee289328a28472986a2ceaad35ad698669b481a..b38c5ea2eed31b42bfcadbd0f1f9047b80c756d1 100644
+--- a/frontend_mobile/scripts/fixtures/manager-roster-route/server.mjs
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/server.mjs
+@@ -29,6 +29,10 @@ const server=await createServer({
+       {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
+       {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
+       {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@react-native-community/netinfo',replacement:resolve(here,'../poster-shift-link-route/seams.jsx')},
++      ...(process.env.CT_MANAGER_ROSTER_EXACT_CORE ? [
++        {find:/^@chemisttasker\/shared-core$/,replacement:resolve(repo,'shared-core/dist/index.js')},
++      ] : []),
+       {find:'@',replacement:mobile},
+     ]},
+   optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs b/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs
+index b8301adeec181a84dd55c9696beda0939de8ce08..35195a8943f3d454b042dfc29fa97c8579d0d733 100644
+--- a/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs
+@@ -2,6 +2,8 @@ import { useSyncExternalStore } from 'react';
+ import { configureApi } from '@chemisttasker/shared-core';
+ const fixture = window;
+ const scenario = new URLSearchParams(location.search).get('scenario');
++const cover = scenario?.startsWith('cover-');
++const coverWorker = scenario?.startsWith('cover-worker-');
+ const publication = scenario?.startsWith('publication-');
+ const inspection = scenario?.startsWith('inspection-');
+ const inspectionClock = scenario?.includes('-clock-');
+@@ -17,10 +19,10 @@ const exactPharmacyTimeField = pharmacy => scenario?.endsWith('-absent') ? {} :
+     scenario?.endsWith('-null') ? null : pharmacy === 12 ? 'Australia/Brisbane' : 'Australia/Sydney' };
+ const inspectionInstant = instant => scenario?.endsWith('-wall') ? instant.slice(0,-1) : instant;
+ const site = 11;
+-const user = { id: 77, role: 'PHARMACY_MANAGER', is_mobile_verified: true };
+-const auth = { user, hasCapability: (permission, pharmacyId) => permission === 'MANAGE_ROSTER' && pharmacyId === site };
+-let workspace = { workspace: 'internal', selectedPharmacyId: scenario === 'no-site' ? null : scenario?.endsWith('-brisbane') && inspectionClock ? 12 : site,
+-  selectedPharmacyName: scenario?.endsWith('-brisbane') && inspectionClock ? 'Synthetic Brisbane Pharmacy' : 'Synthetic Sydney Pharmacy', isLoading: false };
++const user = { id: coverWorker ? 78 : 77, role: coverWorker ? 'PHARMACIST' : 'PHARMACY_MANAGER', is_mobile_verified: true };
++const auth = { user, hasCapability: (permission, pharmacyId) => !coverWorker && permission === 'MANAGE_ROSTER' && (pharmacyId === site || cover && pharmacyId === 12) };
++let workspace = { workspace: 'internal', selectedPharmacyId: scenario === 'no-site' ? null : (cover && !coverWorker || scenario?.endsWith('-brisbane') && inspectionClock) ? 12 : site,
++  selectedPharmacyName: (cover && !coverWorker || scenario?.endsWith('-brisbane') && inspectionClock) ? 'Synthetic Brisbane Pharmacy' : 'Synthetic Sydney Pharmacy', isLoading: false };
+ export const useAuth = () => auth;
+ const workspaceListeners = new Set();
+ const subscribeWorkspace = fn => { workspaceListeners.add(fn); return () => workspaceListeners.delete(fn); };
+@@ -49,6 +51,45 @@ const transport = async (input, options = {}) => {
+   const query = Object.fromEntries(url.searchParams);
+   const key = url.pathname;
+   fixture.calls.push({ method, path:key, query });
++  if (cover) {
++    const authorised = url.origin === 'https://fixture.invalid' && method === 'GET'
++      && new Headers(options.headers).get('Authorization') === 'Bearer synthetic-only';
++    if (authorised && !coverWorker && key === '/api/v1/attendance/roster/period/' && query.pharmacy_id === '11') {
++      return response(200,{period_id:101,pharmacy_id:11,week_start:query.week_start,status:'PUBLISHED',
++        total_assignments:1,assignments:[assignment],vacant_slots:[]});
++    }
++    if (authorised && !coverWorker && key === '/api/v1/worker-shift-requests/' && query.pharmacy === '11') {
++      const attempt = fixture.calls.filter(call => call.path === key).length;
++      if (scenario === 'cover-manager-denied') return response(403, { detail:'Fixture authority diagnostic' });
++      if (scenario === 'cover-manager-retry' && attempt === 1) return response(503, { detail:'Fixture transport diagnostic' });
++      if (scenario === 'cover-manager-retry' && attempt === 2) await new Promise(resolve => { fixture.finishCoverRead = resolve; });
++      return response(200, scenario === 'cover-manager-empty' ? [] : [{ id:314, requester_name:'Harbour Fixture Worker',
++        status:'PENDING', slot_date:'2027-01-13', start_time:'09:15:00', end_time:'12:45:00', role:'PHARMACIST' }]);
++    }
++    if (authorised && key === '/api/v1/attendance/roster/team-cover/' && query.pharmacy_id === '11') {
++      const attempt = fixture.calls.filter(call => call.path === key).length;
++      if (scenario === 'cover-worker-denied') return response(403, { detail:'Fixture authority diagnostic' });
++      const invalid = scenario === 'cover-worker-retry' && attempt === 1;
++      return response(200, { pharmacy_id:11, pharmacy_name:'Harbour Fixture Pharmacy',
++        can_manage:!coverWorker, worker_publication_enabled:false,
++        requests:invalid ? null : scenario === 'cover-manager-empty' ? [] : [{
++          id:314, assignment_id:311, requester_name:'Harbour Fixture Worker', kind:'COVER', own:false, status:'PENDING',
++          date:'2027-01-13', start_time:'09:15:00', end_time:'12:45:00', role:'PHARMACIST', timezone:'Australia/Sydney',
++          team_visible:false, can_invite:false, can_respond:coverWorker, note:null, candidates:[],
++          invitations:[{ id:55,target_id:78,target_name:'Cover Fixture Colleague', status:'INVITED',consent_current:false }],
++        }],
++      });
++    }
++    if (authorised && coverWorker && key === '/api/v1/attendance/roster/team-cover/314/') {
++      return response(200, { request_id:314, version:'fixture-read', response:null,
++        snapshot:{ pharmacy_id:11, pharmacy_name:'Harbour Fixture Pharmacy', date:'2027-01-13',
++          start_time:'09:15:00', end_time:'12:45:00', timezone:'Australia/Sydney', role:'PHARMACIST',
++          terms:{ employment_type:'CASUAL', rates:{ weekday:'62.50' } } } });
++    }
++    if (authorised && coverWorker && key === '/api/v1/roster-worker/pharmacies/') return response(200, []);
++    fixture.unexpected.push(fixture.calls.at(-1));
++    return response(500, { detail:'Unexpected cover fixture request' });
++  }
+   if (inspection) {
+     const pharmacy = workspace.selectedPharmacyId;
+     const session = new Headers(options.headers).get('Authorization');
