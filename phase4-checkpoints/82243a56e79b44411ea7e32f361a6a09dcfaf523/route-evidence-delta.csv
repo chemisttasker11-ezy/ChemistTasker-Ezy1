@@ -1,0 +1,4 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/finance/customers,Synthetic finance user and same-role account replacement,Previous customer rows clear while the account changes; late earlier read cannot repopulate them.,"Actual Expo wrapper in Chromium React Native Web, synthetic authorised GETs",yes
+expo,/finance/items,Synthetic finance user,Failed or malformed list is unavailable rather than empty; genuine empty leads to actual existing editor without writing.,"Actual Expo wrapper in Chromium React Native Web, synthetic authorised GETs",yes
+expo,/finance/expenses,Synthetic finance user,Temporary error no longer shows zero expenses or receipt metrics; access refusal leads to Finance and narrow keyboard retry stays scoped.,"Actual Expo wrapper in Chromium React Native Web, synthetic authorised GETs",yes

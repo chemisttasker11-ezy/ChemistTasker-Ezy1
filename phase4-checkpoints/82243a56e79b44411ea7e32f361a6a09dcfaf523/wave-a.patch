@@ -1,0 +1,489 @@
+diff --git a/frontend_mobile/features/parity/finance.tsx b/frontend_mobile/features/parity/finance.tsx
+index 5c717eba2b7fb8b4f07ce80d333b0eba6fc6b8e0..9bde6dcd844e7cc5dcb0a95461eeff3c44ae3f68 100644
+--- a/frontend_mobile/features/parity/finance.tsx
++++ b/frontend_mobile/features/parity/finance.tsx
+@@ -45,7 +45,14 @@ const titles: Record<FinanceScreen,string> = {
+   'received-detail':'Received invoice',
+ };
+ 
++type FinanceListScreen = 'customers' | 'items' | 'expenses';
++
+ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
++  if(screen==='customers'||screen==='items'||screen==='expenses') return <FinanceListRoute screen={screen}/>;
++  return <FinanceOtherRoute screen={screen}/>;
++}
++
++function FinanceOtherRoute({screen}:{screen:Exclude<FinanceScreen,FinanceListScreen>}) {
+   if(screen==='home') return <FinanceWorkspace/>;
+   if(screen==='expense-receipt') return <ExpenseReceiptRoute/>;
+   const router=useRouter();
+@@ -56,19 +63,17 @@ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
+   const [expenses,setExpenses]=useState<FinanceExpense[]>([]);
+   const [received,setReceived]=useState<FinanceInvoice[]>([]);
+   const [loading,setLoading]=useState(true);
+-  const [refreshing,setRefreshing]=useState(false);
+-  const [actionBusy,setActionBusy]=useState(false);
+   const [error,setError]=useState('');
+ 
+   const load=useCallback(async()=>{
+     setError('');
+     try{
+-      if(screen==='customers'||screen==='customer-new') setCustomers(await finance.customers());
+-      if(screen==='items'||screen==='item-new') setItems(await finance.items());
+-      if(screen==='expenses'||screen==='expense-new'||screen==='receipt') setExpenses(await finance.expenses());
++      if(screen==='customer-new') setCustomers(await finance.customers());
++      if(screen==='item-new') setItems(await finance.items());
++      if(screen==='expense-new'||screen==='receipt') setExpenses(await finance.expenses());
+       if(screen==='received-detail') setReceived(await finance.receivedInvoices());
+     }catch(e){setError(errorMessage(e,'Unable to load finance records.'));}
+-    finally{setLoading(false);setRefreshing(false);}
++    finally{setLoading(false);}
+   },[screen]);
+ 
+   useEffect(()=>{void load();},[load]);
+@@ -80,39 +85,130 @@ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
+   if(screen==='receipt') return <ReceiptScreen receiptId={id} loading={loading} error={error}/>;
+   if(screen==='received-detail') return <ReceivedDetail invoice={received.find(x=>Number(x.id)===id)} loading={loading} error={error} onReload={load}/>;
+ 
+-  const common={loading,error,onRetry:load,onRefresh:()=>{setRefreshing(true);void load();},refreshing};
+-  const seedRecommendedItems=async()=>{
+-    if(actionBusy)return;
+-    setActionBusy(true);setError('');
+-    try{await finance.seedItems();await load();}
+-    catch(e){setError(errorMessage(e,'Unable to add recommended reusable items.'));}
+-    finally{setActionBusy(false);}
+-  };
++  return <ParityPage title={titles[screen]} subtitle="Finance workspace" loading={loading} error={error}><EmptyState title="No data" body="No records are available for this view."/></ParityPage>;
++}
++
++const financeListDetails = {
++  customers: { subtitle:'Reusable billing contacts for invoices.', title:'Customers',
++    failed:'Customers couldn’t load', denied:'Customers unavailable', retry:'Reload customers',
++    createLabel:'Create customer', createPath:'/finance/customers/new' },
++  items: { subtitle:'Reusable invoice line items and tax treatment.', title:'Reusable items',
++    failed:'Reusable items couldn’t load', denied:'Reusable items unavailable', retry:'Reload items',
++    createLabel:'Add item', createPath:'/finance/items/new' },
++  expenses: { subtitle:'Business expenses, evidence and GST treatment.', title:'Expenses',
++    failed:'Expenses couldn’t load', denied:'Expenses unavailable', retry:'Reload expenses',
++    createLabel:'Add expense', createPath:'/finance/expenses/new' },
++} as const;
++
++type FinanceListRows =
++  | { screen:'customers'; rows:FinanceCustomer[] }
++  | { screen:'items'; rows:FinanceItem[] }
++  | { screen:'expenses'; rows:FinanceExpense[] };
++
++type FinanceListState = { kind:'loading' | 'failed' | 'denied' } | ({ kind:'ready' } & FinanceListRows);
++
++async function readFinanceList(screen:FinanceListScreen):Promise<FinanceListRows> {
++  if(screen==='customers') return {screen,rows:await finance.customers()};
++  if(screen==='items') return {screen,rows:await finance.items()};
++  return {screen,rows:await finance.expenses()};
++}
++
++function FinanceListRoute({screen}:{screen:FinanceListScreen}) {
++  const { user, isLoading, identityGeneration } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  if (isLoading || (user && identityGeneration !== generation)) {
++    const { title, subtitle } = financeListDetails[screen];
++    return <ParityPage title={title} subtitle={subtitle} loading>{null}</ParityPage>;
++  }
++  if (!user || String(user.role).toUpperCase() === 'EXPLORER') return null;
++  return <ScopedFinanceList key={`${user.id}:${generation}:${screen}`} screen={screen} generation={generation}/>;
++}
++
++function ScopedFinanceList({screen,generation}:{screen:FinanceListScreen;generation:number}) {
++  const router = useRouter();
++  const details = financeListDetails[screen];
++  const [state,setState] = useState<FinanceListState>({kind:'loading'});
++  const [actionError,setActionError] = useState('');
++  const [actionBusy,setActionBusy] = useState(false);
++  const readInFlight = useRef(false);
++  const seedInFlight = useRef(false);
++  const attempt = useRef(0);
+ 
+-  if(screen==='customers') return <ParityPage title={titles[screen]} subtitle="Reusable billing contacts for invoices." {...common} right={<IconButton icon="plus" onPress={()=>router.push('/finance/customers/new' as any)}/>}>
+-    <Button mode="outlined" onPress={()=>router.push('/finance' as any)}>Open Finance workspace for CSV exports</Button>
+-    <Section title="Saved customers">{customers.length?customers.map(c=><DataRow key={c.id} title={c.name||c.legal_name}
++  const load = useCallback(async () => {
++    if (readInFlight.current || generation !== getSessionGeneration()) return;
++    readInFlight.current = true;
++    const token = ++attempt.current;
++    const current = () => token === attempt.current && generation === getSessionGeneration();
++    setActionError('');
++    setState({kind:'loading'});
++    try {
++      const next = await readFinanceList(screen);
++      if (current()) setState({kind:'ready',...next});
++    } catch (error) {
++      if (!current()) return;
++      const failure = error as { status?:number; response?:{status?:number} } | null;
++      const status = failure?.status ?? failure?.response?.status;
++      setState({kind:status === 401 || status === 403 ? 'denied' : 'failed'});
++    } finally {
++      if (current()) readInFlight.current = false;
++    }
++  }, [screen,generation]);
++
++  useEffect(() => {
++    void load();
++    return () => { ++attempt.current; readInFlight.current = false; };
++  }, [load]);
++
++  const financeHome = () => router.push('/finance');
++  const openCreate = () => router.push(details.createPath);
++  if (state.kind !== 'ready') return <ParityPage title={details.title} subtitle={details.subtitle} loading={state.kind === 'loading'}>
++    {state.kind === 'failed' ? <ContentState kind="error" compact title={details.failed}
++      description="Try again to check the records in your account." actionLabel={details.retry} onAction={() => void load()}/> : null}
++    {state.kind === 'denied' ? <ContentState kind="forbidden" compact title={details.denied}
++      description="This account can’t open these records." actionLabel="Open Finance" onAction={financeHome}/> : null}
++  </ParityPage>;
++
++  const common = {title:details.title,subtitle:details.subtitle,onRefresh:()=>void load(),
++    right:<IconButton icon="plus" accessibilityLabel={`Open form: ${details.createLabel.toLowerCase()}`} onPress={openCreate}/>};
++
++  if (state.screen === 'customers') return <ParityPage {...common}>
++    <Button mode="outlined" onPress={financeHome}>Open Finance workspace for CSV exports</Button>
++    <Section title="Saved customers">{state.rows.length?state.rows.map(c=><DataRow key={c.id} title={c.name||c.legal_name}
+       subtitle={`${c.email||'No invoice email'} · ${c.payment_terms_days}-day terms · ABN ${c.abn||'not supplied'}`+
+       (c.abn_checked_at && c.abn_result
+         ? ` · ABR: ${String(c.abn_result.entity_name||'Entity unknown')} · Status ${String(c.abn_result.abn_status||'Unknown')} · ${c.abn_result.abn_gst_registered===true?'GST registered':'GST not registered'} · Checked ${dateLabel(c.abn_checked_at)} · ABR does not prove ownership`
+         : '')}
+-      status={c.active?'Active':'Inactive'} onPress={()=>router.push(`/finance/customers/new?id=${c.id}` as any)}/>):<EmptyState title="No customers" body="Create a customer before issuing invoices." actionLabel="Create customer" onAction={()=>router.push('/finance/customers/new' as any)}/>}</Section>
++      status={c.active?'Active':'Inactive'} onPress={()=>router.push(`/finance/customers/new?id=${c.id}` as any)}/>):<EmptyState title="No customers" body="Create a customer before issuing invoices." actionLabel={details.createLabel} onAction={openCreate}/>}</Section>
+   </ParityPage>;
+ 
+-  if(screen==='items') return <ParityPage title={titles[screen]} subtitle="Reusable invoice line items and tax treatment." {...common} right={<IconButton icon="plus" onPress={()=>router.push('/finance/items/new' as any)}/>}>
+-    <Section title="Saved items">
+-      {items.length?items.map(i=><DataRow key={i.id} title={i.name} subtitle={`${i.code||'No code'} · ${money(i.unit_price)} / ${i.unit} · ${replaceUnderscore(i.tax_code)}`} status={i.active?'Active':'Inactive'} onPress={()=>router.push(`/finance/items/new?id=${i.id}` as any)}/>):<EmptyState title="No reusable items" body="Add common professional-service or expense items for faster invoicing."/>}
+-      <ActionButtons><Button mode="outlined" loading={actionBusy} disabled={actionBusy} onPress={()=>void seedRecommendedItems()}>Add recommended defaults</Button></ActionButtons>
+-    </Section>
+-  </ParityPage>;
++  if (state.screen === 'items') {
++    const seedRecommendedItems = async () => {
++      if(seedInFlight.current || generation !== getSessionGeneration())return;
++      seedInFlight.current = true;
++      setActionBusy(true);setActionError('');
++      try{
++        await finance.seedItems();
++        if(generation === getSessionGeneration())await load();
++      } catch(e){
++        if(generation === getSessionGeneration())setActionError(errorMessage(e,'Unable to add recommended reusable items.'));
++      } finally {
++        seedInFlight.current = false;
++        if(generation === getSessionGeneration())setActionBusy(false);
++      }
++    };
++    return <ParityPage {...common} error={actionError}>
++      <Section title="Saved items">
++        {state.rows.length?state.rows.map(i=><DataRow key={i.id} title={i.name} subtitle={`${i.code||'No code'} · ${money(i.unit_price)} / ${i.unit} · ${replaceUnderscore(i.tax_code)}`} status={i.active?'Active':'Inactive'} onPress={()=>router.push(`/finance/items/new?id=${i.id}` as any)}/>):<EmptyState title="No reusable items" body="Add common professional-service or expense items for faster invoicing." actionLabel={details.createLabel} onAction={openCreate}/>}
++        <ActionButtons><Button mode="outlined" loading={actionBusy} disabled={actionBusy} onPress={()=>void seedRecommendedItems()}>Add recommended defaults</Button></ActionButtons>
++      </Section>
++    </ParityPage>;
++  }
+ 
+-  if(screen==='expenses') return <ParityPage title={titles[screen]} subtitle="Business expenses, evidence and GST treatment." {...common} right={<IconButton icon="plus" onPress={()=>router.push('/finance/expenses/new' as any)}/>}>
+-    <Button mode="outlined" onPress={()=>router.push('/finance' as any)}>Open Finance workspace for CSV exports</Button>
+-    <MetricGrid items={[{label:'Expenses',value:expenses.length},{label:'Evidence missing',value:expenses.filter(e=>!e.evidence_confirmed).length,tone:expenses.some(e=>!e.evidence_confirmed)?'warning':'success'}]}/>
+-    <Section title="Expenses">{expenses.length?expenses.map(e=><DataRow key={e.id} title={e.supplier||e.description} subtitle={`${e.description} · ${money(e.amount)} · ${e.incurred_on}`} status={e.receipts?.length?`${e.receipts.length} receipt(s)`:'No receipt'} onPress={()=>router.push(`/finance/expenses/new?id=${e.id}` as any)}/>):<EmptyState title="No expenses" body="Record business expenses and attach evidence for your GST worksheet."/>}</Section>
++  return <ParityPage {...common}>
++    <Button mode="outlined" onPress={financeHome}>Open Finance workspace for CSV exports</Button>
++    <MetricGrid items={[{label:'Expenses',value:state.rows.length},{label:'Evidence missing',value:state.rows.filter(e=>!e.evidence_confirmed).length,tone:state.rows.some(e=>!e.evidence_confirmed)?'warning':'success'}]}/>
++    <Section title="Expenses">{state.rows.length?state.rows.map(e=><DataRow key={e.id} title={e.supplier||e.description} subtitle={`${e.description} · ${money(e.amount)} · ${e.incurred_on}`} status={e.receipts?.length?`${e.receipts.length} receipt(s)`:'No receipt'} onPress={()=>router.push(`/finance/expenses/new?id=${e.id}` as any)}/>):<EmptyState title="No expenses" body="Record business expenses and attach evidence for your GST worksheet." actionLabel={details.createLabel} onAction={openCreate}/>}</Section>
+   </ParityPage>;
+-
+-  return <ParityPage title={titles[screen]} subtitle="Finance workspace" loading={loading} error={error}><EmptyState title="No data" body="No records are available for this view."/></ParityPage>;
+ }
+ 
+ function CustomerEditor({customer,loading,error,onSaved}:{customer?:FinanceCustomer;loading:boolean;error:string;onSaved:()=>Promise<void>}) {
+diff --git a/frontend_mobile/scripts/fixtures/finance-list-route/README.md b/frontend_mobile/scripts/fixtures/finance-list-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..01d081e80ea8647cd3275dea0fc2cf0403dac6f2
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/finance-list-route/README.md
+@@ -0,0 +1,6 @@
++# Expo finance directory entry checks
++
++From the repository root, after normal frontend dependency installation and Shared Core build, run
++`node frontend_mobile/scripts/fixtures/finance-list-route/check.mjs`. Set `CT_CHROMIUM_PATH` for Playwright-compatible Chromium, `CT_FINANCE_LIST_EVIDENCE` for PNG captures, or `CT_FINANCE_LIST_CASE` for a single scenario. The fixture listens on loopback port 47835; shared-worktree installations can provide `CT_FINANCE_LIST_WORKSPACE`.
++
++Mounts the three actual authenticated Expo customer, item and expense list wrappers and their existing Finance and creation destinations with React Native Web. Reads use the real Shared Core transport with in-memory synthetic GET responses; the browser blocks external traffic and the transport refuses all mutations. It checks confirmed empty destinations, held retry, access refusal and stale-account retirement at real routes. The `--baseline` mode characterizes the old list on the unchanged product source using the same fixture. This is not native installation, real account access, invoice or expense creation, external ABN lookup, CSV export or payment evidence.
+diff --git a/frontend_mobile/scripts/fixtures/finance-list-route/check.mjs b/frontend_mobile/scripts/fixtures/finance-list-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5430e96741289488ecd6257e1c77af51c82f26d0
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/finance-list-route/check.mjs
+@@ -0,0 +1,127 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { get } from 'node:http';
++import { mkdir, writeFile } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { setTimeout as delay } from 'node:timers/promises';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const origin='http://127.0.0.1:'+(process.env.CT_FINANCE_LIST_PORT??'47835');
++const ready=()=>new Promise(done=>{
++  const request=get(origin,response=>{response.resume();done(response.statusCode===200);});
++  request.on('error',()=>done(false));
++  request.setTimeout(1000,()=>request.destroy());
++});
++const baseline=process.argv.includes('--baseline');
++const evidence=process.env.CT_FINANCE_LIST_EVIDENCE;
++const selected=process.env.CT_FINANCE_LIST_CASE;
++const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
++let logs='',browser;
++for(const stream of [server.stdout,server.stderr])stream.on('data',chunk=>{logs=(logs+chunk).slice(-12000);});
++const cases=[
++  ['customers-healthy','customers','healthy'],['items-healthy','items','healthy'],['expenses-healthy','expenses','healthy'],
++  ['expenses-retry','expenses','retry'],['customers-switch','customers','ready-switch'],
++  ...(baseline?[]:[
++    ['items-malformed','items','malformed'],['customers-late','customers','late'],
++    ['customers-empty','customers','empty'],['items-empty','items','empty'],['expenses-empty','expenses','empty'],
++  ]),
++].filter(([name])=>!selected||selected===name);
++assert.ok(cases.length);
++try{
++  if(evidence)await mkdir(evidence,{recursive:true});
++  for(let i=0;!(await ready());i++) {
++    assert.equal(server.exitCode,null,logs);
++    assert.ok(i<170,logs); await delay(100);
++  }
++  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,args:['--disable-dev-shm-usage','--disable-gpu','--no-zygote','--renderer-process-limit=1','--disk-cache-size=1']});
++  for(const [name,kind,scenario] of cases){
++    const width=scenario==='retry'||scenario==='empty'?320:390;
++    const page=await browser.newPage({viewport:{width,height:920},reducedMotion:'reduce'});
++    const errors=[],outside=[];
++    page.setDefaultTimeout(18000);
++    page.on('pageerror',error=>errors.push(error.message));
++    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(outside.push(route.request().url()),route.abort()));
++    await page.clock.setFixedTime(new Date('2026-12-07T00:00:00Z'));
++    await page.goto(origin+'/finance/'+kind+'?scenario='+scenario+'&scale='+(width===320?1.4:1),{waitUntil:'commit'});
++    const button=name=>page.getByRole('button',{name,exact:true});
++    const text=name=>page.getByText(name,{exact:true});
++    const readPath='/api/v1/finance/'+kind+'/';
++    const waitReads=count=>page.waitForFunction(({path,count})=>(window.calls??[]).filter(call=>call.path===path).length===count,{path:readPath,count});
++    const readIds=()=>page.evaluate(path=>window.calls.filter(call=>call.path===path).map(call=>call.id),readPath);
++    const press=async action=>{
++      await action.waitFor();const box=await action.boundingBox();
++      assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=width+1,JSON.stringify(box));
++      await action.focus();await page.keyboard.press('Enter');
++    };
++    const snap=async stamp=>{
++      if(!evidence)return;
++      await page.evaluate(()=>document.fonts.ready);
++      await delay(350);
++      await writeFile(resolve(evidence,name+'-'+stamp+'.png'),await page.screenshot({animations:'disabled'}));
++    };
++    const old=text('Synthetic previous account'), fresh=text('Synthetic current account');
++    if(scenario==='healthy'){
++      await old.waitFor();await snap('healthy');assert.deepEqual(await readIds(),[77]);
++    }else if(scenario==='retry'){
++      if(baseline){
++        await text('No expenses').waitFor();
++        assert.equal(await button('Try again').count(),1);
++      }else{
++        await text('Expenses couldn’t load').waitFor();
++        assert.equal(await text('No expenses').count(),0);
++        assert.equal(await text('Evidence missing').count(),0);
++        assert.equal(await text('Synthetic private service detail').count(),0);
++        await snap('unavailable');
++        await press(button('Reload expenses')); await page.keyboard.press('Enter');
++        await waitReads(2);
++        assert.equal(await text('No expenses').count(),0);
++        assert.equal(await text('Evidence missing').count(),0);
++        await page.evaluate(()=>window.releaseRead());
++        await old.waitFor();await text('Evidence missing').waitFor();
++        assert.deepEqual(await readIds(),[77,77]);
++      }
++    }else if(scenario==='ready-switch'){
++      await old.waitFor();await page.evaluate(()=>window.startSwitch());
++      if(baseline){await old.waitFor();assert.deepEqual(await readIds(),[77]);}
++      else{
++        await old.waitFor({state:'hidden'});
++        assert.deepEqual(await readIds(),[77]);
++        await page.evaluate(()=>window.finishSwitch());
++        await text('Customers unavailable').waitFor();
++        assert.equal(await old.count(),0);
++        assert.equal(await button('Reload customers').count(),0);
++        assert.equal(await text('No customers').count(),0);
++        assert.deepEqual(await readIds(),[77,88]);
++        await press(button('Open Finance'));
++        await page.waitForURL('**/finance');
++        await page.getByRole('tab',{name:'Invoices',exact:true}).waitFor();
++      }
++    }else if(scenario==='late'){
++      await waitReads(1);await page.evaluate(()=>window.startSwitch());await page.evaluate(()=>window.finishSwitch());
++      await fresh.waitFor();await page.evaluate(()=>window.releaseRead());await delay(200);
++      assert.equal(await old.count(),0);
++      await fresh.waitFor();assert.deepEqual(await readIds(),[77,88]);
++    }else if(scenario==='malformed'){
++      await text('Reusable items couldn’t load').waitFor();
++      assert.equal(await text('No reusable items').count(),0);
++      assert.equal(await button('Add recommended defaults').count(),0);
++      await press(button('Reload items'));
++      await old.waitFor();assert.deepEqual(await readIds(),[77,77]);
++    }else{
++      const details={customers:['No customers','Create customer','Save customer'],items:['No reusable items','Add item','Save item'],expenses:['No expenses','Add expense','Save & add receipt']}[kind];
++      await text(details[0]).waitFor();
++      await press(button(details[1]));
++      await page.waitForURL('**/finance/'+kind+'/new');
++      await button(details[2]).waitFor();await waitReads(2);
++      assert.deepEqual(await readIds(),[77,77]);
++    }
++    const results=await page.evaluate(()=>({calls:window.calls,unexpected:window.unexpected}));
++    assert.deepEqual(results.unexpected,[]);
++    assert.ok(results.calls.every(call=>call.method==='GET'&&call.authorised));
++    assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
++    console.log('PASS',baseline?'baseline':'candidate',name,kind,width);
++    await page.close();
++  }
++}catch(error){console.error(logs);throw error;}
++finally{await browser?.close();server.kill();}
+diff --git a/frontend_mobile/scripts/fixtures/finance-list-route/index.html b/frontend_mobile/scripts/fixtures/finance-list-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..b4b447a165a3ac4509d6d859aa77132b2c5ceb53
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/finance-list-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Finance list route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/finance-list-route/mount.jsx b/frontend_mobile/scripts/fixtures/finance-list-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..3f98c4c754cab0e58390322df7b517a8ffab35ab
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/finance-list-route/mount.jsx
+@@ -0,0 +1,25 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { FinanceAccess } from '../../../components/FinanceAccess';
++import { theme } from '../../../constants/theme';
++import Customers from '../../../app/finance/customers';
++import CustomerEditor from '../../../app/finance/customers/new';
++import Items from '../../../app/finance/items';
++import ItemEditor from '../../../app/finance/items/new';
++import Expenses from '../../../app/finance/expenses';
++import ExpenseEditor from '../../../app/finance/expenses/new';
++import Finance from '../../../app/finance';
++import './session';
++
++const fonts=Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',{eager:true,query:'?url',import:'default'}));
++const style=document.createElement('style');
++style.textContent=fonts.map(([path,url])=>`@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf','')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++const routes={'/finance':Finance,'/finance/customers':Customers,'/finance/customers/new':CustomerEditor,'/finance/items':Items,'/finance/items/new':ItemEditor,'/finance/expenses':Expenses,'/finance/expenses/new':ExpenseEditor};
++function App() {
++  const Screen=routes[usePathname()];
++  if(!Screen)throw Error('Unexpected fixture destination');
++  return <FinanceAccess><Screen/></FinanceAccess>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><App/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/finance-list-route/server.mjs b/frontend_mobile/scripts/fixtures/finance-list-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f765e782d76b22e362c31ffea884b312d14b648a
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/finance-list-route/server.mjs
+@@ -0,0 +1,44 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const native=resolve(here,'../pharmacist-invoice-route/unused-native.jsx');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const route=resolve(here,'../manager-roster-route/navigation.jsx');
++const session=resolve(here,'session.mjs');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/context/AuthContext',replacement:session},
++      {find:'@/utils/authSession',replacement:session},
++      {find:'@/components/security/GuardedModal',replacement:resolve(here,'../manager-roster-route/date-seam.jsx')},
++      {find:'expo-file-system',replacement:native},
++      {find:'expo-sharing',replacement:native},
++      {find:'expo-image-picker',replacement:native},
++      {find:'expo-document-picker',replacement:native},
++      {find:/.*FinanceInvoiceEditor$/,replacement:native},
++      {find:/.*InvoiceReminderDialog$/,replacement:native},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'expo-router',replacement:route},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_FINANCE_LIST_PORT??47835),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_FINANCE_LIST_WORKSPACE?[process.env.CT_FINANCE_LIST_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/finance-list-route/session.mjs b/frontend_mobile/scripts/fixtures/finance-list-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d782b872e0d0930134d65cff973ef5ce2be69a29
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/finance-list-route/session.mjs
+@@ -0,0 +1,52 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++const scenario=new URLSearchParams(location.search).get('scenario')??'healthy';
++const source=location.pathname.split('/')[2];
++const makeUser=id=>({id,role:'PHARMACIST'});
++let generation=1, session={user:makeUser(77),identityGeneration:generation,isLoading:false};
++const listeners=new Set();
++const subscribe=fn=>{listeners.add(fn);return()=>listeners.delete(fn);};
++const snapshot=()=>session;
++const emit=()=>{session={...session};listeners.forEach(fn=>fn());};
++export const useAuth=()=>useSyncExternalStore(subscribe,snapshot);
++export const getSessionGeneration=()=>generation;
++export const watchSessionGeneration=subscribe;
++window.startSwitch=()=>{generation++;emit();};
++window.finishSwitch=()=>{session={user:makeUser(88),identityGeneration:generation,isLoading:false};emit();};
++let release;
++const blocked=new Promise(resolve=>{release=resolve;});
++window.releaseRead=release;
++window.calls=[]; window.unexpected=[];
++const reads=new Map();
++const baseURL='https://fixture.invalid/api/v1';
++const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
++const title=id=>id===77?'Synthetic previous account':'Synthetic current account';
++const row=(kind,id)=>({
++  customers:{id:42,name:title(id),legal_name:'Synthetic pharmacy',email:'',payment_terms_days:14,abn:'',active:true},
++  items:{id:43,name:title(id),code:'',unit_price:'25.00',unit:'Hours',tax_code:'GST',active:true},
++  expenses:{id:44,supplier:title(id),description:'Synthetic test cost',amount:'48.00',incurred_on:'2026-12-05',receipts:[],evidence_confirmed:false},
++})[kind];
++const transport=async(input,options={})=>{
++  const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
++  const id=session.user.id, path=url.pathname, method=options.method??'GET';
++  const authorised=new Headers(options.headers).get('Authorization')==='Bearer synthetic-'+id;
++  const record={method,path,id,authorised};
++  window.calls.push(record);
++  const kind=/^\/api\/v1\/finance\/(customers|items|expenses|invoices)\/$/.exec(path)?.[1];
++  if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised&&kind){
++    const mine=kind===source;
++    const n=(reads.get(kind)??0)+1;
++    reads.set(kind,n);
++    if (mine && scenario==='retry'&&n===1) return json(503,{detail:'Synthetic private service detail'});
++    if (mine && scenario==='retry'&&n===2) await blocked;
++    if (mine && scenario==='denied'&&n===1) return json(403,{detail:'Synthetic private service detail'});
++    if (mine && scenario==='malformed'&&n===1) return json(200,{results:null});
++    if (mine && scenario==='late'&&id===77) await blocked;
++    if (mine && scenario==='ready-switch'&&id===88) return json(403,{detail:'Synthetic private service detail'});
++    const data=mine&&scenario!=='empty'?row(kind,id):null;
++    return json(200,{results:data?[data]:[]});
++  }
++  window.unexpected.push(record);
++  return json(500,{detail:'Unexpected fixture request'});
++};
++configureApi({baseURL,fetchImpl:transport,getToken:async()=> 'synthetic-'+session.user.id,getSessionGeneration});

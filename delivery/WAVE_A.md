@@ -396,3 +396,6 @@ Three existing route keys deepened; no new route count, shifts, permissions or r
 
 ## Web membership recovery
 Three exact Vite routes; no consent, role or write changes.
+
+## Expo finance lists
+Three actual Expo routes, account-scoped provider-free read evidence only.
