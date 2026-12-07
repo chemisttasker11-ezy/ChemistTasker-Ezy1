@@ -1,0 +1,5 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/organization/calendar,Synthetic organization,Exact route resumes a held same-pharmacy/month GET after 503 without a false empty result; read-only scope and compact keyboard retry verified at 320px/140%. No editing rights exercised.,Mounted Expo React Native Web Chromium,yes
+expo,/otherstaff/calendar,Synthetic otherstaff,Exact route shows the permitted event for a confirmed working day; adjacent outside day and coworker birthdays are excluded. No event or work-note change.,Mounted Expo React Native Web Chromium,yes
+expo,/owner/calendar,Synthetic owner,Exact route resumes a held same-pharmacy/month GET after 503 without a false empty result; read-only scope and compact keyboard retry verified at 320px/140%. No editing rights exercised.,Mounted Expo React Native Web Chromium,yes
+expo,/pharmacist/calendar,Synthetic pharmacist,Exact route shows the permitted event for a confirmed working day; adjacent outside day and coworker birthdays are excluded. No event or work-note change.,Mounted Expo React Native Web Chromium,yes

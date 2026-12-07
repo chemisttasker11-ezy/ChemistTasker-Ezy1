@@ -528,3 +528,5 @@ Four exact keys, fixture-only. Existing dashboards and role-child controls not c
 ## Readable role badges
 
 ## Web sign-out bookmarks and reference link entry checks
+
+## Expo read-only calendar aliases

@@ -1,0 +1,127 @@
+diff --git a/frontend_mobile/scripts/fixtures/calendar-routes/README.md b/frontend_mobile/scripts/fixtures/calendar-routes/README.md
+index 8001bc7a1e5b38399cc025803e5d82ba2010258d..7ebce0b44ce7ef3b549ce6d11c6b0aa980ac0750 100644
+--- a/frontend_mobile/scripts/fixtures/calendar-routes/README.md
++++ b/frontend_mobile/scripts/fixtures/calendar-routes/README.md
+@@ -3,3 +3,5 @@
+ Run `CT_CHROMIUM_PATH=/path/to/chromium node frontend_mobile/scripts/fixtures/calendar-routes/check.mjs` with restored Expo, Shared Core, Vite and Playwright dependencies. Optional `CT_EXPO_CALENDAR_CASE` selects a role or scenario and `CT_EXPO_CALENDAR_EVIDENCE` writes capture PNGs. `--baseline` expects the previous false-empty state on the Admin route.
+ 
+ The fixture mounts the real `/admin/calendar` and `/explorer/calendar` wrappers, common Pharmacy Calendar and authority gate in Expo React Native Web. It supplies already-committed synthetic users, isolated router/device seams and a GET-only in-memory Shared Core transport. The Admin chooses pharmacy 202, distinct from the first allowed site, and checks a held same-pharmacy/month retry after a 503 at 320px with enlarged text. Explorer verifies that working-day events are visible but birthdays and events outside authorised days are not; both roles retain read-only controls. There are no device calendar operations, access requests, mutations, real accounts or live networking, and no installed-device or end-to-end journey claims.
++
++The same suite also mounts the exact owner, organisation, pharmacist and other-staff aliases with distinct synthetic roles. Owner and organisation run the compact outage and same-pharmacy retry scenario with the read-only authority supplied by the fixture; editing privileges are not exercised. Pharmacist and other staff verify both a confirmed working day and the following day outside the permitted range. Nothing is added to the calendar, and this is not the separate manager roster or personal calendar.
+diff --git a/frontend_mobile/scripts/fixtures/calendar-routes/check.mjs b/frontend_mobile/scripts/fixtures/calendar-routes/check.mjs
+index b9ec32f2f8c252b42eb1af03e2c59808cc96e463..59f71b3024f7a47e1fe0cd169fbb7bf8eeaeb3c2 100644
+--- a/frontend_mobile/scripts/fixtures/calendar-routes/check.mjs
++++ b/frontend_mobile/scripts/fixtures/calendar-routes/check.mjs
+@@ -33,6 +33,12 @@ try {
+     ['admin', 'retry', 320, 1.4, 202, '2026-12-07'],
+     ['explorer', 'confirmed-day', 390, 1, 303, '2026-12-07'],
+     ['explorer', 'outside-day', 390, 1, 303, '2026-12-08'],
++    ['owner', 'retry', 320, 1.4, 202, '2026-12-07'],
++    ['organization', 'retry', 320, 1.4, 202, '2026-12-07'],
++    ...['pharmacist', 'otherstaff'].flatMap(role => [
++      [role, 'confirmed-day', 390, 1, 303, '2026-12-07'],
++      [role, 'outside-day', 390, 1, 303, '2026-12-08'],
++    ]),
+   ].filter(([role, scenario]) => !process.env.CT_EXPO_CALENDAR_CASE || [role, scenario].includes(process.env.CT_EXPO_CALENDAR_CASE));
+   for (const [role, scenario, width, zoom, site, date] of cases) {
+     const page = await browser.newPage({ viewport:{width,height:900}, timezoneId:'Australia/Brisbane', reducedMotion:'reduce' });
+@@ -51,7 +57,7 @@ try {
+     const text = name => page.getByText(name, { exact:true });
+     const button = name => page.getByRole('button', { name, exact:true });
+     const empty = text('No items scheduled for this day');
+-    const selected = button(role === 'admin' ? 'Wattle Pharmacy' : 'Casuarina Pharmacy');
++    const selected = button(scenario === 'retry' ? 'Wattle Pharmacy' : 'Casuarina Pharmacy');
+     await selected.waitFor();
+     assert.equal(await button('Add Event').isDisabled(), true);
+     assert.equal(await button('Add Work Note').isDisabled(), true);
+@@ -60,9 +66,9 @@ try {
+     const capture = async label => {
+       if (!evidence) return;
+       await page.evaluate(() => document.fonts.ready);
+-      await page.screenshot({ path:resolve(evidence,scenario+'-'+label+'.png'), animations:'disabled' });
++      await page.screenshot({ path:resolve(evidence,role+'-'+scenario+'-'+label+'.png'), animations:'disabled' });
+     };
+-    if (role === 'admin') {
++    if (scenario === 'retry') {
+       const retry = button('Retry calendar');
+       await retry.waitFor();
+       if (baseline) await empty.waitFor();
+@@ -83,6 +89,7 @@ try {
+       await page.evaluate(() => window.calendarAudit.release());
+       await empty.waitFor();
+       assert.equal(await retry.count(), 0);
++      await text('Events are read-only. Work notes are read-only.').waitFor();
+       assert.deepEqual(await reads(), [['/api/v1/calendar-scope/', '', 'GET'], scoped, scoped]);
+     } else {
+       const work = text('Scheduled orientation');
+diff --git a/frontend_mobile/scripts/fixtures/calendar-routes/mount.jsx b/frontend_mobile/scripts/fixtures/calendar-routes/mount.jsx
+index 509d60939bbdc4909d9986e89e6709395476a7aa..742565aa07ca2c8e0eae8bbcab3e4ff305e455b7 100644
+--- a/frontend_mobile/scripts/fixtures/calendar-routes/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/calendar-routes/mount.jsx
+@@ -4,9 +4,16 @@ import { usePathname } from 'expo-router';
+ import { theme } from '../../../constants/theme';
+ import Admin from '../../../app/admin/calendar';
+ import Explorer from '../../../app/explorer/calendar';
++import Owner from '../../../app/owner/calendar';
++import Organisation from '../../../app/organization/calendar';
++import Pharmacist from '../../../app/pharmacist/calendar';
++import OtherStaff from '../../../app/otherstaff/calendar';
+ import './session';
+ 
+-const routes = { '/admin/calendar': Admin, '/explorer/calendar': Explorer };
++const routes = {
++  '/admin/calendar': Admin, '/explorer/calendar': Explorer, '/owner/calendar': Owner,
++  '/organization/calendar': Organisation, '/pharmacist/calendar': Pharmacist, '/otherstaff/calendar': OtherStaff,
++};
+ const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',
+   { eager: true, query: '?url', import: 'default' }));
+ const style = document.createElement('style');
+diff --git a/frontend_mobile/scripts/fixtures/calendar-routes/session.mjs b/frontend_mobile/scripts/fixtures/calendar-routes/session.mjs
+index 99099496ac18f7cd631b8f1209218d11acb24e3f..6234d561320b0243d5fb7ce64123ea42e48550a3 100644
+--- a/frontend_mobile/scripts/fixtures/calendar-routes/session.mjs
++++ b/frontend_mobile/scripts/fixtures/calendar-routes/session.mjs
+@@ -1,10 +1,14 @@
+ import { configureApi } from '@chemisttasker/shared-core';
+ 
+-const actor = location.pathname.startsWith('/admin/') ? 'admin' : 'explorer';
++const actor = location.pathname.split('/')[1];
++const roles = { admin: 'PHARMACIST', explorer: 'EXPLORER', owner: 'OWNER', organization: 'ORG_ADMIN',
++  pharmacist: 'PHARMACIST', otherstaff: 'OTHER_STAFF' };
++if (!Object.hasOwn(roles, actor)) throw new Error('Unsupported calendar fixture role');
++const fullScope = ['admin', 'owner', 'organization'].includes(actor);
+ const params = new URLSearchParams(location.search);
+ const detail = params.get('case');
+ const user = {
+-  id: actor === 'admin' ? 774 : 775, role: actor === 'admin' ? 'PHARMACIST' : 'EXPLORER',
++  id: 774 + Object.keys(roles).indexOf(actor), role: roles[actor],
+   memberships: [], admin_assignments: actor === 'admin' ? [{ pharmacy_id: 202 }] : [],
+ };
+ const auth = { user, isLoading: false };
+@@ -14,10 +18,10 @@ const date = '2026-12-07';
+ const scope = (id, name) => ({
+   id, pharmacy_id: id, name, timezone: 'Australia/Brisbane',
+   can_manage: false, can_write_notes: false, can_daily_overview: false,
+-  working_dates: actor === 'admin' ? null : [date],
++  working_dates: fullScope ? null : [date],
+ });
+-const scopes = actor === 'admin' ? [scope(101, 'Banksia Pharmacy'), scope(202, 'Wattle Pharmacy')] : [scope(303, 'Casuarina Pharmacy')];
+-const selected = actor === 'admin' ? 202 : 303;
++const scopes = fullScope ? [scope(101, 'Banksia Pharmacy'), scope(202, 'Wattle Pharmacy')] : [scope(303, 'Casuarina Pharmacy')];
++const selected = fullScope ? 202 : 303;
+ const call = [];
+ const unexpected = [];
+ let release;
+@@ -43,11 +47,11 @@ function transport(input, init = {}) {
+     return Promise.resolve(json(500, {}));
+   }
+   const feeds = call.filter(([path]) => path === '/api/v1/calendar-feed/').length;
+-  if (actor === 'admin' && detail === 'retry') {
++  if (fullScope && detail === 'retry') {
+     if (feeds === 1) return Promise.resolve(json(503, { detail: 'Synthetic upstream outage' }));
+     return held.then(() => json(200, { events: [], work_notes: [] }));
+   }
+-  const events = actor === 'explorer' ? [
++  const events = !fullScope ? [
+     event(1, 'Scheduled orientation', 'manual'),
+     event(2, 'Private coworker birthday', 'birthday'),
+     event(3, 'Event outside confirmed assignment', 'manual', '2026-12-08'),
