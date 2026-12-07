@@ -1,0 +1,250 @@
+diff --git a/frontend_mobile/roles/shared/talent-board/index.tsx b/frontend_mobile/roles/shared/talent-board/index.tsx
+index d1f0326a49144ce6c4816aec84e5599e97e48353..e3ba77f3d53cf23f1cb3213df60e1745829240ba 100644
+--- a/frontend_mobile/roles/shared/talent-board/index.tsx
++++ b/frontend_mobile/roles/shared/talent-board/index.tsx
+@@ -20,7 +20,7 @@ import {
+ } from '@chemisttasker/shared-core';
+ import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+ import { Alert, RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+-import { Button, Chip, IconButton, Text } from 'react-native-paper';
++import { Button, Chip, Icon, IconButton, Text } from 'react-native-paper';
+ import { useFocusEffect, useRouter } from 'expo-router';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { useAuth } from '@/context/AuthContext';
+@@ -1212,7 +1212,17 @@ export function TalentBoardInner({
+           </View>
+         )}
+       </ScrollView>
+-      {showPitchButton ? <TouchableOpacity style={styles.fab} onPress={() => { if (!pitchDeleting && !deleteConfirmState.open) setPitchOpen(true); }}><IconButton icon="plus" iconColor="#FFFFFF" style={{ margin: 0 }} /></TouchableOpacity> : null}
++      {showPitchButton ? (
++        <TouchableOpacity
++          style={styles.fab}
++          accessibilityRole="button"
++          accessibilityLabel="Pitch yourself"
++          disabled={pitchDeleting || deleteConfirmState.open}
++          onPress={() => setPitchOpen(true)}
++        >
++          <Icon source="plus" size={24} color="#FFFFFF" />
++        </TouchableOpacity>
++      ) : null}
+       <PitchDialog
+         open={pitchOpen}
+         onClose={() => {
+diff --git a/frontend_mobile/scripts/fixtures/availability-review-route/README.md b/frontend_mobile/scripts/fixtures/availability-review-route/README.md
+index c99b4ea6eabe486d88d400b46579c518af2438af..070ccc90b5505988c7f9c2f1e29cff81cb91c6cc 100644
+--- a/frontend_mobile/scripts/fixtures/availability-review-route/README.md
++++ b/frontend_mobile/scripts/fixtures/availability-review-route/README.md
+@@ -3,3 +3,5 @@
+ Mounts the actual Expo pharmacist and Explorer availability route files and Shared Core transport in local Chromium. Native navigation, device services and external map assets are seamed; all synthetic reads are account-scoped, and unexpected requests or writes fail the check.
+ 
+ Run `CT_CHROMIUM_PATH=/path/to/chromium node frontend_mobile/scripts/fixtures/availability-review-route/check.mjs` with the mobile, Shared Core and Web E2E dependencies installed. Optionally set `CT_AVAILABILITY_REVIEW_EVIDENCE` for PNGs. Use the same harness on the pre-change source with `--baseline` to reproduce the confirmed-empty dead end and compare normal healthy renders.
++
++Set `CT_AVAILABILITY_REVIEW_ROLE=otherstaff` to run the exact Other Staff availability wrapper with verified empty, review-only retry and healthy availability fixtures. At compact width the empty state takes keyboard users directly to the existing Add dates controls. The failed read retries only the review endpoint; no availability is confirmed, saved or changed.
+diff --git a/frontend_mobile/scripts/fixtures/availability-review-route/check.mjs b/frontend_mobile/scripts/fixtures/availability-review-route/check.mjs
+index 86e38fe955a640b8154ac1ef9e7c451035b476e5..b28178b01c48c7632ca41000d8f8a2cf4de980f1 100644
+--- a/frontend_mobile/scripts/fixtures/availability-review-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/availability-review-route/check.mjs
+@@ -20,8 +20,11 @@ try{
+   if(attempt>120)throw Error(logs);await delay(100);
+  }
+  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true});
+- const samples=[['pharmacist','empty',320,1.4],['explorer','empty',320,2],['pharmacist','healthy',390,1],['explorer','healthy',390,1]];
+- if(!baseline)samples.push(['explorer','retry',390,1]);
++ const all=[['pharmacist','empty',320,1.4],['explorer','empty',320,2],['pharmacist','healthy',390,1],['explorer','healthy',390,1]];
++ if(!baseline)all.push(['explorer','retry',390,1],['otherstaff','empty',320,1.4],['otherstaff','retry',390,1],['otherstaff','healthy',390,1]);
++ const roleFilter=process.env.CT_AVAILABILITY_REVIEW_ROLE;
++ const samples=all.filter(([role])=>!roleFilter||role===roleFilter);
++ assert.ok(samples.length,'Expected at least one mounted availability case');
+  for(const [role,scenario,width,scale] of samples){
+   const page=await browser.newPage({viewport:{width,height:920},reducedMotion:'reduce',timezoneId:'Australia/Brisbane'});
+   page.setDefaultTimeout(18000);
+@@ -40,7 +43,10 @@ try{
+   if(scenario==='retry'){
+    await page.getByRole('alert').getByText('Could not load your review. Please refresh.').waitFor();
+    assert.equal(await recovery.count(),0);
+-   await page.getByRole('button',{name:'Refresh review'}).click();
++   const before=await page.evaluate(()=>window.calls.length);
++   await page.getByRole('button',{name:'Refresh review'}).press('Enter');
++   await recovery.waitFor();
++   assert.deepEqual(await page.evaluate(index=>window.calls.slice(index),before),[{method:'GET',path:'/api/v1/user-availability/review/'}]);
+   }
+   if(scenario==='healthy'){
+    await check.waitFor();assert.equal(await check.isEnabled(),true);
+diff --git a/frontend_mobile/scripts/fixtures/availability-review-route/mount.jsx b/frontend_mobile/scripts/fixtures/availability-review-route/mount.jsx
+index 0a9bcd84beb223b5721e18d5977b524d60117e28..0730d146e7e3a35cdaa86118b167b5059a2e8d3c 100644
+--- a/frontend_mobile/scripts/fixtures/availability-review-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/availability-review-route/mount.jsx
+@@ -2,9 +2,10 @@ import { createRoot } from 'react-dom/client';
+ import { PaperProvider } from 'react-native-paper';
+ import { theme } from '../../../constants/theme';
+ import Pharmacist from '../../../app/pharmacist/availability';
++import OtherStaff from '../../../app/otherstaff/availability';
+ import Explorer from '../../../app/explorer/availability';
+ import './session';
+-const routes = {'/pharmacist/availability':Pharmacist,'/explorer/availability':Explorer};
++const routes = {'/pharmacist/availability':Pharmacist,'/explorer/availability':Explorer,'/otherstaff/availability':OtherStaff};
+ const Screen = routes[location.pathname];
+ if (!Screen) throw new Error('Unexpected availability fixture route');
+ const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',{ eager:true,query:'?url',import:'default' }));
+diff --git a/frontend_mobile/scripts/fixtures/availability-review-route/session.mjs b/frontend_mobile/scripts/fixtures/availability-review-route/session.mjs
+index c35b9fe04ed54e98e293f8e4824ad70bc851dede..ff129a1fe74a3acff09e6a103fd488060462f45e 100644
+--- a/frontend_mobile/scripts/fixtures/availability-review-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/availability-review-route/session.mjs
+@@ -1,6 +1,8 @@
+ import { configureApi } from '@chemisttasker/shared-core';
+ const scenario=new URLSearchParams(location.search).get('scenario')??'empty';
+-const user={id:77,role:location.pathname.startsWith('/explorer')?'EXPLORER':'PHARMACIST'};
++const role = { explorer:'EXPLORER', pharmacist:'PHARMACIST', otherstaff:'OTHER_STAFF' }[location.pathname.split('/')[1]];
++if (!role) throw new Error('Unexpected fixture role');
++const user={id:77,role};
+ export const useAuth=()=>({user});
+ export const getSessionGeneration=()=>1;
+ const baseURL='https://fixture.invalid/api/v1';
+@@ -18,7 +20,7 @@ const transport=async(input, options={})=>{
+    if(scenario==='retry'&&++reviewReads===1)return response(503,{detail:'Synthetic outage'});
+    return response(200,review);
+   }
+-  if(['/api/v1/pharmacist/onboarding/me/','/api/v1/explorer/onboarding/me/'].includes(url.pathname))return response(200,{});
++  if(['/api/v1/pharmacist/onboarding/me/','/api/v1/explorer/onboarding/me/','/api/v1/otherstaff/onboarding/me/'].includes(url.pathname))return response(200,{});
+  }
+  window.unexpected.push(call);return response(500,{detail:'Unexpected availability fixture request'});
+ };
+diff --git a/frontend_mobile/scripts/fixtures/talent-role-route/README.md b/frontend_mobile/scripts/fixtures/talent-role-route/README.md
+index b2c0d6a4f9e21d1b8c0be770da5abf06f61db1b4..fdac4380a20293651ce9257eaff02a8dd78fa1a7 100644
+--- a/frontend_mobile/scripts/fixtures/talent-role-route/README.md
++++ b/frontend_mobile/scripts/fixtures/talent-role-route/README.md
+@@ -3,3 +3,5 @@
+ Run `CT_CHROMIUM_PATH=/path/to/chromium node frontend_mobile/scripts/fixtures/talent-role-route/check.mjs` with the mobile, shared-core and Web E2E dependencies installed. Optional `CT_TALENT_ROLE_EVIDENCE` writes captures. `--baseline` is the old-code control for the false empty state after 503.
+ 
+ The actual role wrappers, Talent Board, cards, pitch editor, eligibility logic and Shared Core transport run in Chromium. Expo Router, native icons/date controls, local storage, authentication and the remote API are narrow fixture seams. Every network call is checked against the selected synthetic account; business mutations and external requests fail the check. The editor tests only entry, ready state and Cancel, not publishing, offers, bookings, reports or payments. Browser screenshots are scope receipts, not approved design baselines or native/device acceptance.
++
++Set `CT_TALENT_ROLE_CASE=otherstaff` for four cases on the exact Other Staff routes: keyboard opening of the named Board action, direct publish editor entry and Cancel, blocked publishing with a public profile destination, and a legacy Interests link that keeps its parameters. The role is distinct from Pharmacist; no bookings, publishing or data changes occur.
+diff --git a/frontend_mobile/scripts/fixtures/talent-role-route/check.mjs b/frontend_mobile/scripts/fixtures/talent-role-route/check.mjs
+index 9abc65c5d46f462d3cc6111714fcac5aa25dcec9..41f3cdebcfa7cec20a8ffebdb098ad7ffd44d911 100644
+--- a/frontend_mobile/scripts/fixtures/talent-role-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/talent-role-route/check.mjs
+@@ -23,6 +23,10 @@ const cases=[
+  ['explorer-compose','/explorer/talent-board?compose=1','healthy',99,390,1],
+  ['pharmacist-publish','/pharmacist/publish-availability','healthy',66,390,1],
+  ['pharmacist-profile-gate','/pharmacist/publish-availability','ineligible',66,320,1.4],
++ ['otherstaff-read','/otherstaff/talent-board','healthy',55,390,1],
++ ['otherstaff-publish','/otherstaff/publish-availability','healthy',55,390,1],
++ ['otherstaff-blocked','/otherstaff/publish-availability','ineligible',55,320,1.4],
++ ['otherstaff-legacy','/otherstaff/interests?publish_availability=1&source=saved-link','healthy',55,390,1],
+  ['pharmacist-legacy','/pharmacist/interests?publish_availability=1&source=saved-link','healthy',66,390,1],
+ ];
+ try{
+@@ -34,7 +38,9 @@ try{
+   await delay(100);
+  }
+  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:['--disable-gpu']});
+- for(const [name,path,scenario,account,width,scale]of cases.filter(c=>baseline?c[0]==='owner-retry':!selected||c[0]===selected)){
++ const chosen=cases.filter(([name])=>baseline?name==='owner-retry':!selected||name===selected||(selected==='otherstaff'&&name.startsWith('otherstaff-')));
++ assert.ok(chosen.length,'Expected at least one mounted Talent case');
++ for(const [name,path,scenario,account,width,scale]of chosen){
+   const page=await browser.newPage({viewport:{width,height:900}, reducedMotion:'reduce',timezoneId:'Australia/Brisbane'});
+   page.setDefaultTimeout(16000);
+   const errors=[],external=[];
+@@ -133,16 +139,33 @@ try{
+    assert.equal(await button('Request Booking').count(),0);
+    assert.equal(await editor.count(),0);
+    await frame('read-only');
+-  }else if(name==='pharmacist-profile-gate'){
++  }else if(name==='otherstaff-read'){
++   await visible(text('Synthetic Talent 55'));
++   const openPitch=button('Pitch yourself');
++   await visible(openPitch);
++   assert.equal(await openPitch.count(),1);
++   assert.equal(await editor.count(),0);
++   const box=await openPitch.boundingBox();
++   assert.ok(box&&box.width>=44&&box.height>=44&&box.x>=0&&box.x+box.width<=width);
++   assert.equal(await page.evaluate(()=>window.calls.some(c=>c.path==='/api/v1/user-availability/')),false);
++   await frame('board');
++   await keypress(openPitch);
++   await visible(editor);
++   await visible(text('Please do not add contact details or identifying information.'));
++   await button('Cancel').click();
++   await editor.waitFor({state:'hidden'});
++   assert.equal(await button('Request Booking').count(),0);
++   assert.ok(await page.evaluate(()=>window.calls.some(c=>c.path==='/api/v1/user-availability/')));
++  }else if(name==='pharmacist-profile-gate'||name==='otherstaff-blocked'){
+    await visible(text('Public Talent profile verification required'));
+    assert.equal(await editor.count(),0);
+    assert.equal(await page.evaluate(()=>window.calls.some(c=>c.path==='/api/v1/user-availability/')),false);
+    await frame('profile-gate');
+    await keypress(button('Open public profile'));
+-   await page.waitForURL(url=>url.pathname==='/pharmacist/profile');
++   await page.waitForURL(url=>url.pathname===(name.startsWith('otherstaff')?'/otherstaff/profile':'/pharmacist/profile'));
+   }else{
+-   if(name==='pharmacist-legacy'){
+-    await page.waitForURL(url=>url.pathname==='/pharmacist/talent-board');
++   if(name.endsWith('-legacy')){
++    await page.waitForURL(url=>url.pathname===(name.startsWith('otherstaff')?'/otherstaff/talent-board':'/pharmacist/talent-board'));
+     assert.equal(new URL(page.url()).searchParams.get('source'),'saved-link');
+     assert.equal(new URL(page.url()).searchParams.get('publish_availability'),'1');
+    }
+@@ -151,13 +174,17 @@ try{
+    await frame('eligible-editor');
+    await button('Cancel').click();
+    await editor.waitFor({state:'hidden'});
+-   await visible(text('Synthetic Talent 66'));
++   await visible(text('Synthetic Talent '+account));
+    assert.equal(await button('Request Booking').count(),0);
+    assert.equal(await editor.count(),0);
+    assert.ok(await page.evaluate(()=>window.calls.some(c=>c.path==='/api/v1/user-availability/')));
+   }
+   const calls=await page.evaluate(()=>window.calls);
+   assert.ok(calls.length>0);
++  if(name.startsWith('otherstaff')){
++   assert.ok(calls.some(c=>c.path==='/api/v1/otherstaff/onboarding/me/'));
++   assert.ok(calls.every(c=>c.path!=='/api/v1/pharmacist/onboarding/me/'));
++  }
+   assert.ok(calls.every(c=>c.method==='GET'&&c.authenticated&&(c.account===account||(name==='owner-switch'&&c.account===81))));
+   assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
+   assert.deepEqual(errors,[]);
+diff --git a/frontend_mobile/scripts/fixtures/talent-role-route/mount.jsx b/frontend_mobile/scripts/fixtures/talent-role-route/mount.jsx
+index 98dd84715fa4b24ac90a6859f283ce608c2253b3..81ef9bf15978dc03a3e47dc310e1965ebb4b30c2 100644
+--- a/frontend_mobile/scripts/fixtures/talent-role-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/talent-role-route/mount.jsx
+@@ -5,6 +5,9 @@ import { theme } from '../../../constants/theme';
+ import Pharmacist from '../../../app/pharmacist/talent-board';
+ import Publish from '../../../app/pharmacist/publish-availability';
+ import Interests from '../../../app/pharmacist/interests';
++import OtherStaff from '../../../app/otherstaff/talent-board';
++import StaffPublish from '../../../app/otherstaff/publish-availability';
++import StaffInterests from '../../../app/otherstaff/interests';
+ import Owner from '../../../app/owner/talent-board';
+ import Organisation from '../../../app/organization/talent-board';
+ import Explorer from '../../../app/explorer/talent-board';
+@@ -14,6 +17,8 @@ const routes={
+   '/pharmacist/talent-board':Pharmacist, '/pharmacist/publish-availability':Publish,
+   '/pharmacist/interests':Interests, '/owner/talent-board':Owner,
+   '/organization/talent-board':Organisation, '/explorer/talent-board':Explorer,
++  '/otherstaff/talent-board':OtherStaff, '/otherstaff/publish-availability':StaffPublish,
++  '/otherstaff/interests':StaffInterests, '/otherstaff/profile':()=>null,
+   '/pharmacist/profile':()=>null, '/':()=>null, '/login':()=>null,
+ };
+ const fonts=Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',{eager:true,query:'?url',import:'default'}));
+diff --git a/frontend_mobile/scripts/fixtures/talent-role-route/session.mjs b/frontend_mobile/scripts/fixtures/talent-role-route/session.mjs
+index c0ebff3f0b4bedfa3aaa95abb8da5593da0f6495..da4a8faada247f81e60f14c759f5ba2c45ae84b7 100644
+--- a/frontend_mobile/scripts/fixtures/talent-role-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/talent-role-route/session.mjs
+@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
+ import { configureApi } from '@chemisttasker/shared-core';
+ const scenario=new URLSearchParams(location.search).get('scenario')??'healthy';
+ const [id,role]={
+-  owner:[77,'OWNER'],organization:[88,'ORG_ADMIN'],explorer:[99,'EXPLORER'],pharmacist:[66,'PHARMACIST'],
++  owner:[77,'OWNER'],organization:[88,'ORG_ADMIN'],explorer:[99,'EXPLORER'],pharmacist:[66,'PHARMACIST'],otherstaff:[55,'OTHER_STAFF'],
+ }[location.pathname.split('/')[1]];
+ let user={id,role,is_active:true,is_mobile_verified:true};
+ let generation=1,identity=1;
+@@ -44,6 +44,9 @@ const transport=async(input,init={})=>{
+   }
+   if(path==='/api/v1/pharmacist/onboarding/me/')return json(200,{id:66,verified:scenario!=='ineligible',
+     ahpra_verified:scenario!=='ineligible',ahpra_expiry_date:'2027-12-01',suburb:'Robina',state:'QLD',postcode:'4226'});
++  if(path==='/api/v1/otherstaff/onboarding/me/'&&role==='OTHER_STAFF')return json(200,{
++    id:55,verified:scenario!=='ineligible',role_type:'Pharmacy technician',suburb:'Robina',state:'QLD',postcode:'4226'
++  });
+   if(path==='/api/v1/explorer/onboarding/me/')return json(200,{id:99,verified:true});
+   if(path==='/api/v1/user-availability/')return json(200,[]);
+   if(path==='/api/v1/explorer-posts/'&&url.searchParams.get('mine')==='true')return json(200,{count:0,results:[]});

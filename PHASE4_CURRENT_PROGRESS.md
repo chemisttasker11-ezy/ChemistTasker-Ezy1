@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**448 of 546 routes have scoped checks.** Other Staff More and Learning now have evidence; full journeys and installed devices remain open.
+**452 of 546 routes have scoped checks.** Four Other Staff availability and Talent Board entries are now scoped; full journeys and installed devices remain open.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 206 / 304 |
+| Expo | 210 / 304 |
 | Vite | 193 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
@@ -201,3 +201,4 @@ Recovery and evidence, in replay order:
 182. [Cover all Web route entries and remove duplicate reference headings](phase4-checkpoints/842feea56bf2f448f4f4e804f9986c9a98dcb303/README.md) and [route evidence](phase4-checkpoints/842feea56bf2f448f4f4e804f9986c9a98dcb303/route-evidence-delta.csv): 8 new scoped keys.
 183. [Verify four exact Expo calendar aliases against read-only scopes](phase4-checkpoints/fc51cb7796037e860152d4c6c695011e978755d4/README.md) and [route evidence](phase4-checkpoints/fc51cb7796037e860152d4c6c695011e978755d4/route-evidence-delta.csv): 4 new scoped keys.
 184. [Verify the Expo Other Staff More and Learning screens](phase4-checkpoints/cb78ee75ad248080b26aaae1c8f87b64376059e3/README.md) and [route evidence](phase4-checkpoints/cb78ee75ad248080b26aaae1c8f87b64376059e3/route-evidence-delta.csv): 2 new scoped keys.
+185. [Verify Other Staff availability entries and name the Talent Board action](phase4-checkpoints/249fda75bc8ca89d5648c3ac538697cf7c00f34b/README.md) and [route evidence](phase4-checkpoints/249fda75bc8ca89d5648c3ac538697cf7c00f34b/route-evidence-delta.csv): 4 new scoped keys.

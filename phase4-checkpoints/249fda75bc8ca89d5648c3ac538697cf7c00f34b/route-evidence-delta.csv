@@ -1,0 +1,5 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/otherstaff/availability,Synthetic otherstaff,"Mounted exact wrapper demonstrates healthy and verified empty states, single-endpoint review retry, and keyboard Add dates at compact width without saving.",Mounted Expo React Native Web Chromium,yes
+expo,/otherstaff/interests,Synthetic otherstaff,"Mounted legacy route carries its original query to the exact Other Staff Talent Board, opens the eligible editor and cancels without sending.",Mounted Expo React Native Web Chromium,yes
+expo,/otherstaff/publish-availability,Synthetic otherstaff,Mounted eligible direct wrapper opens and cancels without publishing; verified ineligible state does not load editor or availability and directs to profile.,Mounted Expo React Native Web Chromium,yes
+expo,/otherstaff/talent-board,Synthetic otherstaff,Mounted exact Other Staff Board presents one named plus action with a 44px-plus hit target and opens the eligible editor by keyboard. No booking or publishing.,Mounted Expo React Native Web Chromium,yes
