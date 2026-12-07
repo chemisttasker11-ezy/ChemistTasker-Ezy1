@@ -1,0 +1,531 @@
+diff --git a/frontend_mobile/roles/shared/hub/HubScreen.tsx b/frontend_mobile/roles/shared/hub/HubScreen.tsx
+index 89306f6adf3b16f437450f158bfaeb449d08b5ec..724cdb2623643dc750f156d1aef56d133f3ab1fa 100644
+--- a/frontend_mobile/roles/shared/hub/HubScreen.tsx
++++ b/frontend_mobile/roles/shared/hub/HubScreen.tsx
+@@ -1,4 +1,4 @@
+-﻿import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
++﻿import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+ import { ScrollView, View, StyleSheet, TouchableOpacity, Image, Alert } from 'react-native';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
+@@ -43,7 +43,8 @@ import type {
+ } from './types';
+ import { HubFeed } from './HubFeed';
+ import { useAuth } from '@/context/AuthContext';
+-import { getSessionGeneration } from '@/utils/authSession';
++import { space, status, touch } from '@/constants/tokens';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+ import {
+   type Scope,
+   type ViewSelection,
+@@ -81,7 +82,25 @@ function PillButton({
+   );
+ }
+ 
++function HubLoading() {
++  return (
++    <SafeAreaView style={styles.container} edges={['left', 'right']}>
++      <View style={styles.center}>
++        <ActivityIndicator />
++        <Text accessibilityLiveRegion="polite" style={styles.muted}>Loading hub...</Text>
++      </View>
++    </SafeAreaView>
++  );
++}
++
+ export default function HubScreen() {
++  const { user, identityGeneration, isLoading } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  if (isLoading || !user || identityGeneration !== generation) return <HubLoading />;
++  return <CurrentHub key={`${user.id}:${generation}`} generation={generation} />;
++}
++
++function CurrentHub({ generation }: { generation: number }) {
+   const router = useRouter();
+   const { user } = useAuth();
+   const pathname = usePathname();
+@@ -93,7 +112,18 @@ export default function HubScreen() {
+     platform_hub?: string;
+     post?: string;
+   }>();
++  const contextBoundary = JSON.stringify([
++    pathname, searchParams.scope, searchParams.pharmacy_id, searchParams.organization_id,
++    searchParams.group_id, searchParams.platform_hub,
++  ]);
++  const committedContext = useRef<{ boundary: string; read: symbol | null } | null>(null);
++  useLayoutEffect(() => {
++    const scope = { boundary: contextBoundary, read: null };
++    committedContext.current = scope;
++    return () => { if (committedContext.current === scope) committedContext.current = null; };
++  }, [contextBoundary]);
+   const [loading, setLoading] = useState(true);
++  const [resolvedContext, setResolvedContext] = useState<string | null>(null);
+   const [hub, setHub] = useState<HubContext | null>(null);
+   const [selection, setSelection] = useState<ViewSelection>(null);
+   const [activePharmacyId, setActivePharmacyId] = useState<number | null>(null);
+@@ -177,9 +207,16 @@ export default function HubScreen() {
+   }, []);
+ 
+   const loadContext = useCallback(async () => {
++    const scope = committedContext.current;
++    if (!scope || scope.boundary !== contextBoundary || scope.read || getSessionGeneration() !== generation) return;
++    const read = Symbol();
++    scope.read = read;
++    const isCurrent = () => getSessionGeneration() === generation &&
++      committedContext.current === scope && scope.read === read;
+     setLoading(true);
+     try {
+       const data = await fetchHubContext();
++      if (!isCurrent()) return;
+       setHub(data as HubContext);
+       const requestedScope = searchParams.scope;
+       const requestedPharmacyId = Number(searchParams.pharmacy_id);
+@@ -240,11 +277,15 @@ export default function HubScreen() {
+         setSelection(null);
+       }
+     } catch {
+-      setHub(null);
++      if (isCurrent()) setHub(null);
+     } finally {
+-      setLoading(false);
++      if (isCurrent()) {
++        scope.read = null;
++        setResolvedContext(contextBoundary);
++        setLoading(false);
++      }
+     }
+-  }, [pickDefaultSelection, searchParams.group_id, searchParams.organization_id, searchParams.pharmacy_id, searchParams.platform_hub, searchParams.scope]);
++  }, [contextBoundary, generation, pickDefaultSelection, searchParams.group_id, searchParams.organization_id, searchParams.pharmacy_id, searchParams.platform_hub, searchParams.scope]);
+ 
+   useEffect(() => {
+     void loadContext();
+@@ -693,23 +734,14 @@ export default function HubScreen() {
+     }
+   }, [effectiveOrg, profileAbout, profileCover, loadContext]);
+ 
+-  if (loading) {
+-    return (
+-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-        <View style={styles.center}>
+-          <ActivityIndicator />
+-          <Text style={styles.muted}>Loading hub...</Text>
+-        </View>
+-      </SafeAreaView>
+-    );
+-  }
++  if (loading || resolvedContext !== contextBoundary) return <HubLoading />;
+ 
+   if (!hub) {
+     return (
+       <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-        <View style={styles.center}>
++        <View style={[styles.center, styles.errorPanel]}>
+           <Text accessibilityLiveRegion="polite" style={styles.errorText}>Could not load the Hub. Please try again.</Text>
+-          <Button mode="contained" onPress={loadContext} style={{ marginTop: 12 }}>
++          <Button mode="contained" contentStyle={styles.retryTarget} onPress={loadContext} style={styles.retryButton}>
+             Retry
+           </Button>
+         </View>
+@@ -1299,7 +1331,10 @@ const styles = StyleSheet.create({
+   scroll: { padding: 16, gap: 12 },
+   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
+   muted: { color: '#6B7280' },
+-  errorText: { color: '#DC2626', textAlign: 'center' },
++  errorPanel: { paddingHorizontal: space.xl },
++  errorText: { color: status.red.fg, textAlign: 'center' },
++  retryButton: { marginTop: space.md },
++  retryTarget: { minHeight: touch.min },
+   header: { gap: 4, marginBottom: 8 },
+   sectionHeader: { marginTop: 8, marginBottom: 6 },
+   sectionTitle: { fontWeight: '700', color: '#111827' },
+diff --git a/frontend_mobile/scripts/fixtures/hub-context-role-route/README.md b/frontend_mobile/scripts/fixtures/hub-context-role-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..40d66eb1eff4862230668e8e3df4113fbf73b7c7
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/hub-context-role-route/README.md
+@@ -0,0 +1,7 @@
++# Hub context entry on four Expo routes
++
++Run `node frontend_mobile/scripts/fixtures/hub-context-role-route/check.mjs` with the Web Playwright and mobile dependencies installed. Optional `CT_CHROMIUM_PATH`, `CT_HUB_CONTEXT_EVIDENCE`, and `CT_HUB_CONTEXT_PORT` choose a local browser, PNG output, and isolated loopback port.
++
++The fixture imports the actual Pharmacist, Other Staff, Organisation, and delegated Admin Hub route files, renders the production Hub context screen in React Native Web, and exercises the real Shared Core mapper with synthetic read-only transport. Navigation, committed auth, device-only services, and the downstream feed boundary are seamed. This does not exercise app-shell authorization, live services, feed posting, content moderation, native device behavior, or full journey acceptance.
++
++Compare the healthy matched PNG against the same fixture on the parent commit; `--baseline` expects the parent’s old account-transition behavior rather than a passing remediation.
+diff --git a/frontend_mobile/scripts/fixtures/hub-context-role-route/check.mjs b/frontend_mobile/scripts/fixtures/hub-context-role-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..97fc7849efee3a924161b354d4112ffd75abc961
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/hub-context-role-route/check.mjs
+@@ -0,0 +1,131 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { get } from 'node:http';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const origin = 'http://127.0.0.1:'+(process.env.CT_HUB_CONTEXT_PORT??'5713');
++const evidence = process.env.CT_HUB_CONTEXT_EVIDENCE;
++const baseline = process.argv.includes('--baseline');
++const ready = () => new Promise(resolve => {
++  const request = get(origin, response => { response.resume(); resolve(response.statusCode===200); });
++  request.on('error', () => resolve(false));
++  request.setTimeout(1000, () => request.destroy());
++});
++const server = spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
++let output = '', browser;
++for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { output = (output+chunk).slice(-16000); });
++const cases = [
++  ['healthy', '/pharmacist/hub', 390], ['retry', '/otherstaff/hub', 320], ['empty', '/organization/hub', 390],
++  ['switch', '/admin/hub', 390], ['held-switch', '/pharmacist/hub', 390], ['selection', '/organization/hub', 390],
++].filter(([scenario]) => (!baseline || scenario!=='held-switch') &&
++  (!process.env.CT_HUB_CONTEXT_CASE || scenario===process.env.CT_HUB_CONTEXT_CASE));
++assert.ok(cases.length);
++try {
++  if (evidence) await mkdir(evidence,{recursive:true});
++  for (let i=0; !(await ready()); i++) {
++    assert.equal(server.exitCode,null,output);
++    if (i>145) throw Error(output);
++    await delay(100);
++  }
++  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH,args:['--disable-dev-shm-usage','--disable-gpu'] });
++  for (const [scenario,path,width] of cases) {
++    const page = await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'});
++    page.setDefaultTimeout(10000);
++    const outside = [], errors = [];
++    page.on('pageerror', error => errors.push(error.message));
++    await page.route('**/*', route => new URL(route.request().url()).origin===origin ? route.continue() :
++      (outside.push(route.request().url()),route.abort()));
++    await page.goto(origin+path+'?scenario='+scenario+(scenario==='selection'?'&scope=organization&organization_id=177':''),
++      {waitUntil:'domcontentloaded',timeout:45000});
++    if (width===320) await page.addStyleTag({content:'body { zoom: 1.4; }'});
++    const exact = label => page.getByText(label,{exact:true});
++    const old = exact('Harbour Pharmacy');
++    const next = exact('Ridge Pharmacy');
++    const pending = exact('Loading hub...');
++    const empty = exact('No pharmacies available.');
++    const failure = exact('Could not load the Hub. Please try again.');
++    const retry = page.getByRole('button',{name:'Retry',exact:true});
++    const readIDs = () => page.evaluate(() => window.hubReads.map(request => request.id));
++    const waitReads = n => page.waitForFunction(n => window.hubReads.length>=n,n);
++    const snap = async name => {
++      if (!evidence) return;
++      await page.evaluate(() => document.fonts.ready);
++      await delay(400);
++      await page.screenshot({path:resolve(evidence,scenario+'-'+name+'.png'),animations:'disabled'});
++    };
++    if (scenario==='healthy') {
++      await old.waitFor();
++      await exact('Harbour Team').waitFor();
++      await snap('healthy');
++      assert.deepEqual(await readIDs(),[77]);
++    } else if (scenario==='retry') {
++      await failure.waitFor();
++      assert.equal(await empty.count(),0);
++      if (!baseline) {
++        const [message, action] = await Promise.all([failure.boundingBox(), retry.boundingBox()]);
++        assert.ok(message.x >= 20 && message.x+message.width <= width-20, JSON.stringify(message));
++        assert.ok(action.height >= 44 && action.x >= 0 && action.x+action.width <= width, JSON.stringify(action));
++      }
++      await snap('error');
++      await retry.focus();
++      await page.keyboard.press('Enter');
++      await page.keyboard.press('Enter');
++      await waitReads(2);
++      await pending.waitFor();
++      assert.equal(await empty.count(),0);
++      await page.evaluate(() => window.releaseRead());
++      await old.waitFor();
++      assert.deepEqual(await readIDs(),[77,77]);
++    } else if (scenario==='empty') {
++      await waitReads(1);
++      await pending.waitFor();
++      assert.equal(await empty.count(),0);
++      await page.evaluate(() => window.releaseRead());
++      await empty.waitFor();
++      assert.equal(await retry.count(),0);
++      assert.deepEqual(await readIDs(),[77]);
++    } else if (scenario==='switch'||scenario==='held-switch') {
++      if (scenario==='switch') await old.waitFor(); else await waitReads(1);
++      await page.evaluate(() => window.startSwitch());
++      if (baseline) {
++        // Current build leaves the original account visibly mounted during and after the auth transition.
++        await old.waitFor();
++        await page.evaluate(() => window.finishSwitch());
++        await old.waitFor();
++        assert.deepEqual(await readIDs(), [77]);
++      } else {
++        await pending.waitFor();
++        assert.equal(await old.count(),0);
++        assert.equal(await empty.count(),0);
++        await page.evaluate(() => window.finishSwitch());
++        await next.waitFor();
++        if (scenario==='held-switch') {
++          await page.evaluate(() => window.releaseRead());
++          await delay(200);
++          await next.waitFor();
++        }
++        assert.equal(await old.count(),0);
++        assert.equal(await failure.count(),0);
++        assert.deepEqual(await readIDs(),[77,88]);
++      }
++    } else {
++      await exact('Context destination organization:177 · Harbour Organisation').waitFor();
++      assert.deepEqual(await readIDs(),[77]);
++    }
++    assert.deepEqual(await page.evaluate(() => window.hubUnexpected),[]);
++    assert.deepEqual(errors,[]);
++    assert.deepEqual(outside,[]);
++    console.log('PASS',baseline?'baseline':'candidate',scenario,path,width);
++    await page.close();
++  }
++} catch (error) {
++  console.error(output);
++  throw error;
++} finally {
++  await browser?.close();
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/hub-context-role-route/index.html b/frontend_mobile/scripts/fixtures/hub-context-role-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..95f957ec89223d3f210384263d7a18fb28980a4c
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/hub-context-role-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Hub context route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/hub-context-role-route/mount.jsx b/frontend_mobile/scripts/fixtures/hub-context-role-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..479509b5b634f3be1211244abcb5b830e5843863
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/hub-context-role-route/mount.jsx
+@@ -0,0 +1,23 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import Pharmacist from '../../../app/pharmacist/hub';
++import OtherStaff from '../../../app/otherstaff/hub';
++import Organization from '../../../app/organization/hub';
++import Admin from '../../../app/admin/hub';
++import './session';
++
++const routes = { '/pharmacist/hub': Pharmacist, '/otherstaff/hub': OtherStaff,
++  '/organization/hub': Organization, '/admin/hub': Admin };
++const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',
++  { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = fonts.map(([path, url]) =>
++  `@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf', '')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++function Route() {
++  const Screen = routes[usePathname()];
++  return Screen ? <Screen /> : null;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/hub-context-role-route/seams.jsx b/frontend_mobile/scripts/fixtures/hub-context-role-route/seams.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..c84ca1846086f8f294bc4aff20f9d560256c2805
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/hub-context-role-route/seams.jsx
+@@ -0,0 +1,7 @@
++import { Text } from 'react-native-paper';
++export const MediaTypeOptions = { Images: 'Images' };
++export default function UnusedPublicHandoff() { return null; }
++// This fixture asserts the context selection and header prop, not the post feed.
++export function HubFeed({ scope, header }) {
++  return <Text>Context destination {scope.type}:{scope.id} · {header.title}</Text>;
++}
+diff --git a/frontend_mobile/scripts/fixtures/hub-context-role-route/server.mjs b/frontend_mobile/scripts/fixtures/hub-context-role-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c5c1369b7e6671aaac88ecbc1afdc907fb50a471
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/hub-context-role-route/server.mjs
+@@ -0,0 +1,40 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here = dirname(fileURLToPath(import.meta.url));
++const mobile = resolve(here, '../../..');
++const repo = resolve(mobile, '..');
++const platform = resolve(here, '../post-shift-route/platform.jsx');
++const seams = resolve(here, './seams.jsx');
++const session = resolve(here, './session.mjs');
++const port = Number(process.env.CT_HUB_CONTEXT_PORT ?? 5713);
++const server = await createServer({
++  root: here, configFile: false, define: { __DEV__: 'true', global: 'globalThis' },
++  resolve: { extensions: ['.web.mjs', '.web.js', '.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json'],
++    dedupe: ['react','react-dom','react-native-web','react-native-paper'],
++    alias: [
++      { find: '@/context/AuthContext', replacement: session },
++      { find: '@/utils/authSession', replacement: session },
++      { find: '@/features/explore/PublicHubBrowserHandoff', replacement: seams },
++      { find: './HubFeed', replacement: seams },
++      { find: /^.*BrandLoader$/, replacement: platform },
++      { find: /^lucide-react-native$/, replacement: resolve(repo, "frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js") },
++      { find: 'expo-image-picker', replacement: seams },
++      { find: 'expo-image-manipulator', replacement: seams },
++      { find: 'expo-router', replacement: resolve(here, '../manager-roster-route/navigation.jsx') },
++      { find: 'expo-linear-gradient', replacement: platform },
++      { find: 'react-native-safe-area-context', replacement: platform },
++      { find: 'react-native-reanimated', replacement: resolve(here, '../post-shift-route/animations.jsx') },
++      { find: '@expo/vector-icons/MaterialCommunityIcons', replacement: resolve(here, '../post-shift-route/papericons.jsx') },
++      { find: /^react-native$/, replacement: resolve(here, '../post-shift-route/rn.mjs') },
++      { find: '@', replacement: mobile },
++    ] },
++  optimizeDeps: { noDiscovery: true, include: ['react-native-paper', 'color', 'react', 'react-dom',
++    'react-dom/client', 'react-native-web', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'merge-options'], exclude: ['react-native-svg'] },
++  esbuild: { jsx: 'automatic' },
++  cacheDir: resolve(here, 'node_modules', '.vite-'+port),
++  server: { host: '127.0.0.1', port, strictPort: true, hmr: false,
++    fs: { allow: [repo, ...(process.env.CT_HUB_CONTEXT_WORKSPACE ? [process.env.CT_HUB_CONTEXT_WORKSPACE] : [])] } },
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/hub-context-role-route/session.mjs b/frontend_mobile/scripts/fixtures/hub-context-role-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..dcf9a1f94f9d512841b17b31ed77ade2d8950dff
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/hub-context-role-route/session.mjs
+@@ -0,0 +1,56 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++
++const roles = { pharmacist: 'PHARMACIST', otherstaff: 'OTHER_STAFF',
++  organization: 'ORGANIZATION', admin: 'PHARMACIST' };
++const scenario = new URLSearchParams(location.search).get('scenario') ?? 'healthy';
++const makeUser = id => ({ id, role: roles[location.pathname.split('/')[1]] });
++let generation = 1;
++let session = { user: makeUser(77), identityGeneration: generation, isLoading: false };
++const listeners = new Set();
++export const watchSessionGeneration = listener => {
++  listeners.add(listener);
++  return () => listeners.delete(listener);
++};
++export const getSessionGeneration = () => generation;
++const getSession = () => session;
++export const useAuth = () => useSyncExternalStore(watchSessionGeneration, getSession);
++const emit = () => { for (const listener of listeners) listener(); };
++window.startSwitch = () => { ++generation; emit(); };
++window.finishSwitch = () => { session = { user: makeUser(88), identityGeneration: generation, isLoading: false }; emit(); };
++
++let release;
++const held = new Promise(resolve => { release = resolve; });
++window.releaseRead = () => release();
++const calls = [];
++const unexpected = [];
++window.hubReads = calls;
++window.hubUnexpected = unexpected;
++const baseURL = 'https://fixture.invalid/api/v1';
++const json = (code, value) => new Response(JSON.stringify(value), { status: code, headers: { 'content-type': 'application/json' } });
++const empty = { pharmacies: [], organizations: [], community_groups: [], organization_groups: [] };
++const context = id => ({ ...empty, default_pharmacy_id: id,
++  pharmacies: [{ id, name: id===77 ? 'Harbour Pharmacy' : 'Ridge Pharmacy', organization_id: id+100,
++    organization_name: id===77 ? 'Harbour Organisation' : 'Ridge Organisation', can_create_group: false }],
++  organizations: [{ id: id+100, name: id===77 ? 'Harbour Organisation' : 'Ridge Organisation', can_manage_profile: false }],
++  community_groups: [{ id: id+1000, pharmacy: id, name: id===77 ? 'Harbour Team' : 'Ridge Team', member_count: 2 }],
++});
++function transport(input, options = {}) {
++  const id = session.user.id;
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const method = options.method ?? 'GET';
++  const authorised = new Headers(options.headers).get('Authorization') === 'Bearer synthetic-'+id;
++  const request = { method, path: url.pathname, id, authorised };
++  if (url.origin !== 'https://fixture.invalid' || url.pathname !== '/api/v1/hub/context/' || method !== 'GET' || !authorised) {
++    unexpected.push(request);
++    return Promise.resolve(json(500, {}));
++  }
++  calls.push(request);
++  const n = calls.length;
++  if (scenario === 'retry' && n === 1) return Promise.resolve(json(503, { detail: 'raw synthetic gateway error' }));
++  if (scenario === 'empty') return held.then(() => json(200, empty));
++  if ((scenario === 'retry' && n === 2) || (scenario === 'held-switch' && id === 77)) return held.then(() => json(200, context(id)));
++  return Promise.resolve(json(200, context(id)));
++}
++Object.defineProperty(window, 'fetch', { value: transport });
++configureApi({ baseURL, fetchImpl: transport, getToken: async () => 'synthetic-'+session.user.id, getSessionGeneration });
+diff --git a/frontend_mobile/scripts/hub-context-recovery.test.cjs b/frontend_mobile/scripts/hub-context-recovery.test.cjs
+index dfa8c205f9aeaa036f66192b59c84dfe39e90c5a..ce4e3b5097280cead2f17462869d54c4d2b7b14d 100644
+--- a/frontend_mobile/scripts/hub-context-recovery.test.cjs
++++ b/frontend_mobile/scripts/hub-context-recovery.test.cjs
+@@ -10,9 +10,10 @@ const loadError = 'Could not load the Hub. Please try again.';
+ function mount(firstResponse, params = {}, groupTransport) {
+   let response = firstResponse;
+   const hooks = createHookScheduler();
+-  hooks.react.useLayoutEffect = hooks.react.useEffect;
++  hooks.react.useSyncExternalStore = (_watch, now) => now();
+   let pathname = '/pharmacist/hub';
+   let session = 1;
++  let auth = { user: { id: 9, role: 'PHARMACIST' }, identityGeneration: session, isLoading: false };
+   const requests = [];
+   const writes = [];
+   const router = { replace() {} };
+@@ -42,14 +43,19 @@ function mount(firstResponse, params = {}, groupTransport) {
+     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' }, 'react-native-paper': paper,
+     'expo-router': { useRouter: () => router, usePathname: () => pathname, useLocalSearchParams: () => params },
+     'expo-image-picker': { MediaTypeOptions: { Images: 'Images' } }, 'expo-image-manipulator': {},
+-    '@/context/AuthContext': { useAuth: () => ({ user: { id: 9, role: 'PHARMACIST' } }) },
+-    '@/utils/authSession': { getSessionGeneration: () => session },
++    '@/context/AuthContext': { useAuth: () => auth },
++    '@/constants/tokens': load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'web' } } }),
++    '@/utils/authSession': { getSessionGeneration: () => session, watchSessionGeneration: () => () => {} },
+     '@/features/explore/PublicHubBrowserHandoff': { __esModule: true, default: 'BrowserHandoff' },
+     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
+     './HubFeed': { HubFeed: 'HubFeed' }, './HubScreen.model': load(`${hubPath}HubScreen.model.ts`, {}),
+     './api': load(`${hubPath}api.ts`, { '@chemisttasker/shared-core': core }),
+   }).default;
+-  return { requests, writes, move: nextPath => { pathname = nextPath; }, renew: () => { ++session; }, settle: () => hooks.settle(Screen), next: value => { response = value; } };
++  return { requests, writes, move: nextPath => { pathname = nextPath; },
++    beginSwitch: () => { ++session; },
++    finishSwitch: () => { auth = { ...auth, user: { ...auth.user, id: 10 }, identityGeneration: session }; },
++    renew: () => { ++session; auth = { ...auth, identityGeneration: session }; },
++    settle: () => hooks.settle(Screen), next: value => { response = value; } };
+ }
+ 
+ const names = rows => rows.filter(row => row.type === 'Text').map(row => row.props.children)
+@@ -86,6 +92,44 @@ test('invalid Hub context and transport failures show safe copy and recover thro
+   }
+ });
+ 
++test('loaded context disappears between accounts, and a late old response cannot replace a new viewer', async () => {
++  const first = { ...empty, pharmacies: [{ id: 1, name: 'Harbour Pharmacy' }] };
++  const second = { ...empty, pharmacies: [{ id: 2, name: 'Ridge Pharmacy' }] };
++  for (const holdFirstRead of [false, true]) {
++    const oldRequest = deferred();
++    const h = mount(holdFirstRead ? oldRequest.promise : first);
++    const initial = await h.settle();
++    assert.match(names(initial), holdFirstRead ? /Loading hub/ : /Harbour Pharmacy/);
++    h.beginSwitch();
++    const gap = await h.settle();
++    assert.match(names(gap), /Loading hub/);
++    assert.doesNotMatch(names(gap), /Harbour Pharmacy|No pharmacies available/);
++    h.next(second);
++    h.finishSwitch();
++    const fresh = await h.settle();
++    assert.match(names(fresh), /Ridge Pharmacy/);
++    oldRequest.resolve(first);
++    const settled = await h.settle();
++    assert.match(names(settled), /Ridge Pharmacy/);
++    assert.doesNotMatch(names(settled), /Harbour Pharmacy|Could not load/);
++    assert.deepEqual(h.requests, ['/hub/context/', '/hub/context/']);
++  }
++});
++
++test('duplicate Retry shares one in-flight context read and only a settled empty response is empty', async () => {
++  const h = mount(new Error('synthetic transport error'));
++  const button = retry(await h.settle());
++  const pending = deferred();
++  h.next(pending.promise);
++  const first = button.props.onPress();
++  const second = button.props.onPress();
++  assert.match(names(await h.settle()), /Loading hub/);
++  assert.deepEqual(h.requests, ['/hub/context/', '/hub/context/']);
++  pending.resolve(empty);
++  await Promise.all([first, second]);
++  assert.match(names(await h.settle()), /No pharmacies available/);
++});
++
+ test('public Hub deep links hand off only when present in the returned scope', async () => {
+   const route = { scope: 'platform', platform_hub: 'public', post: '42' };
+   const withoutScope = await mount(empty, route).settle();

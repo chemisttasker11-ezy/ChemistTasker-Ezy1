@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**246 of 546 routes have scoped checks.** Three additional Vite attendance routes distinguish unavailable status from a confirmed clock state and keep actions out of an unknown state.
+**250 of 546 routes have scoped checks.** Four more Expo Hub routes distinguish loading, failure and confirmed empty while keeping account context current.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 111 / 304 |
+| Expo | 115 / 304 |
 | Vite | 93 / 193 |
 | Next | 41 / 48 |
 | Kiosk | 1 / 1 |
@@ -140,3 +140,4 @@ Recovery and evidence, in replay order:
 121. [Verify Basic Info and calendar recovery across five routes](phase4-checkpoints/20f3f12a7b72be4385ed0a29896f420223bac3b2/README.md) and [route evidence](phase4-checkpoints/20f3f12a7b72be4385ed0a29896f420223bac3b2/route-evidence-delta.csv): 5 new scoped keys.
 122. [Verify safe Other Staff invoice and Web checkout returns](phase4-checkpoints/1852c334dd9817e04fa2d9c5579936806bce37d4/README.md) and [route evidence](phase4-checkpoints/1852c334dd9817e04fa2d9c5579936806bce37d4/route-evidence-delta.csv): 4 new scoped keys.
 123. [Verify worker attendance status recovery across Web roles](phase4-checkpoints/8511163700acc36fb61a41b0943728302c24dcfc/README.md) and [route evidence](phase4-checkpoints/8511163700acc36fb61a41b0943728302c24dcfc/route-evidence-delta.csv): 3 new scoped keys.
+124. [Verify current-account Hub recovery across four Expo roles](phase4-checkpoints/6fc89a3dc6b5d73e06e9252acc0604db16b98bb9/README.md) and [route evidence](phase4-checkpoints/6fc89a3dc6b5d73e06e9252acc0604db16b98bb9/route-evidence-delta.csv): 4 new scoped keys.

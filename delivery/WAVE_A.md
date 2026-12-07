@@ -366,3 +366,6 @@ Three Expo and one Vite route keys scoped. No payments, new invoices, provider c
 
 ## Web attendance status recovery
 Three Vite routes scoped. No API or clock writes, payroll, provider or installed-device changes.
+
+## Expo Hub recovery
+Four Expo route keys scoped; no new API, role or write behavior.

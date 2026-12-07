@@ -1,0 +1,5 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/pharmacist/hub,Synthetic pharmacist and same-role account replacement,Healthy cards remain; held old-account result cannot replace current Hub.,Actual Expo wrapper in Chromium React Native Web with controlled synthetic reads,yes
+expo,/otherstaff/hub,Synthetic pharmacy team member,Temporary read is not false empty; keyboard retry stays scoped and duplicate retry reads coalesce; 320 px at 140% remains readable.,Actual Expo wrapper in Chromium React Native Web with controlled synthetic reads,yes
+expo,/organization/hub,Synthetic organisation member,Pending versus authoritative empty remains distinct and linked organisation maps to the existing feed boundary.,Actual Expo wrapper in Chromium React Native Web with controlled synthetic reads,yes
+expo,/admin/hub,Synthetic delegated administrator and same-role account replacement,Old context disappears during account replacement and fresh linked context loads only when verified.,Actual Expo wrapper in Chromium React Native Web with controlled synthetic reads,yes
