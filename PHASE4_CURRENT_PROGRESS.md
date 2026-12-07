@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**370 of 546 routes have scoped checks.** Five exact entry scopes, distinguish unavailable rewards from real zero and verify the existing organisation dashboard and recovery.
+**375 of 546 routes have scoped checks.** Five exact entry scopes across Web pharmacy management and Expo manager menus.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 166 / 304 |
-| Vite | 155 / 193 |
+| Expo | 168 / 304 |
+| Vite | 158 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -180,3 +180,4 @@ Recovery and evidence, in replay order:
 161. [Verify eight Web alerts/Hub and Expo invoice/receipt routes](phase4-checkpoints/f581dcced12b31592e7f46b76b25076bb16a73c3/README.md) and [route evidence](phase4-checkpoints/f581dcced12b31592e7f46b76b25076bb16a73c3/route-evidence-delta.csv): 8 new scoped keys.
 162. [Verify Expo welcome and Web Chat and Calendar read entries](phase4-checkpoints/95114487bac3f2275693ff124cc0f7bf66ccb40c/README.md) and [route evidence](phase4-checkpoints/95114487bac3f2275693ff124cc0f7bf66ccb40c/route-evidence-delta.csv): 6 new scoped keys.
 163. [Verify honest Web rewards reads and both Expo organisation Home entries](phase4-checkpoints/2b94a15f5dcc18689f125c6e90f938af87056aac/README.md) and [route evidence](phase4-checkpoints/2b94a15f5dcc18689f125c6e90f938af87056aac/route-evidence-delta.csv): 5 new scoped keys.
+164. [Verify Web pharmacy management reads and Expo role menus](phase4-checkpoints/caf9ecd85628cb26d27871b0e3cc3b165659cd1c/README.md) and [route evidence](phase4-checkpoints/caf9ecd85628cb26d27871b0e3cc3b165659cd1c/route-evidence-delta.csv): 5 new scoped keys.

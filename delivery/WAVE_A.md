@@ -486,3 +486,6 @@ Six exact new route scopes. Web J12 is now 20/20 scoped; no chat-send/calendar u
 
 ## Three Web J05 Pill Rewards and two Expo J01 Home routes
 Five scoped entry keys. No delegated J02 credit or actual reward, payment, or organisation action.
+
+## Web J02 My Chain and delegated pharmacy; Expo J01 role menus
+Five exact entries. Linked invoice destination, delegated sibling and Admin More controls are not extra route credit.
