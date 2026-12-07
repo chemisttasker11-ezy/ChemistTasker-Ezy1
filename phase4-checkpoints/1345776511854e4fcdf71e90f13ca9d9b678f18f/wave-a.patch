@@ -1,0 +1,578 @@
+diff --git a/frontend_mobile/app/marketplace/transfers.tsx b/frontend_mobile/app/marketplace/transfers.tsx
+index b2ab110704a3cd400ce3f9bf707e27b0f784f42a..0a096835d3bfbe5e25eaf3ae98c13d7274eea6d1 100644
+--- a/frontend_mobile/app/marketplace/transfers.tsx
++++ b/frontend_mobile/app/marketplace/transfers.tsx
+@@ -29,11 +29,11 @@ function TransferInbox() {
+     const request = ++generation.current;
+     const current = () => focused.current && request === generation.current && session === getSessionGeneration();
+     if (!current()) return;
+-    setRows([]); setLoading(true); setError('');
++    setRows([]); setNext(false); setLoading(true); setError('');
+     try {
+       const result = await api.listInternalTransfers(page);
+       if (current()) {setRows(result.results); setNext(Boolean(result.next));}
+-    } catch {if (current()) setError('Transfers could not be loaded. Please refresh.');}
++    } catch {if (current()) setError('This page of transfers didn’t load.');}
+     finally {if (current()) setLoading(false);}
+   }, [page, session]);
+   useFocusEffect(useCallback(() => {
+@@ -52,12 +52,12 @@ function TransferInbox() {
+     } finally {sending.current = false; if (focused.current && session === getSessionGeneration()) setBusy(false);}
+   };
+   return <ParityPage title="Internal transfers" subtitle="The receiving manager decides whether to accept goods. The source owner confirms dispatch." loading={loading} error={error} onRetry={load}>
+-    <Button disabled={loading || busy} onPress={() => void load()}>Refresh</Button>
++    {!error ? <Button disabled={loading || busy} onPress={() => void load()}>Refresh</Button> : null}
+     {!loading && !error && rows.length === 0 ? <EmptyState title="No transfers" body="No transfers are available in your current pharmacy scope."/> : null}
+     {rows.map(row => <Section key={row.id} title={row.listing_title} description={`${row.source_pharmacy.label} → ${row.destination_pharmacy.label}`}>
+       <DataRow title="State" status={replaceUnderscore(row.state)} subtitle={typeof row.transport_terms.instructions === 'string' ? row.transport_terms.instructions : undefined}/>
+       <ActionButtons>{row.allowed_actions.map(action => <Button key={action} disabled={busy || loading} mode="outlined" onPress={() => void act(row, action)}>{labels[action]}</Button>)}</ActionButtons>
+     </Section>)}
+-    <ActionButtons><Button disabled={page === 1 || loading || busy} onPress={() => setPage(value => value - 1)}>Previous</Button><Button disabled={!next || loading || busy} onPress={() => setPage(value => value + 1)}>Next</Button></ActionButtons>
++    <ActionButtons><Button disabled={page === 1 || loading || busy} onPress={() => setPage(value => value - 1)}>Previous</Button><Button disabled={!next || Boolean(error) || loading || busy} onPress={() => setPage(value => value + 1)}>Next</Button></ActionButtons>
+   </ParityPage>;
+ }
+diff --git a/frontend_mobile/roles/explorer/dashboard.tsx b/frontend_mobile/roles/explorer/dashboard.tsx
+index 290c8292b7b91e5131bb7e4f9b70cd233ba72b1e..16753d456552b2b0ddc5dcc931a29ddd5bbb915d 100644
+--- a/frontend_mobile/roles/explorer/dashboard.tsx
++++ b/frontend_mobile/roles/explorer/dashboard.tsx
+@@ -189,7 +189,7 @@ function ExplorerOverviewContent({ sessionGeneration }: { sessionGeneration: num
+ 
+       <SectionCard title="Recommended for you" icon={<Sparkles />} flush wrapHeaderAction={headerActionLayout} action={<ViewAllLink onPress={() => go('/explorer/shifts')}>Find more</ViewAllLink>}>
+         {loading ? <BlockLoading rows={2} /> : data?.dashboard == null
+-          ? <BlockNote text="Personalized matches could not load. You can still browse open opportunities." action="Try again" onAction={refresh} />
++          ? <BlockNote text="We couldn’t load your matches. You can still browse open shifts." action="Try again" onAction={refresh} />
+           : data.dashboard.recommended.length === 0
+             ? <BlockNote text="No availability-matched opportunities yet. Add your availability and travel preferences to improve matching." action="Set availability" onAction={() => go('/explorer/availability')} />
+             : <Rows>{data.dashboard.recommended.slice(0, ROWS).map(shift => {
+@@ -200,7 +200,7 @@ function ExplorerOverviewContent({ sessionGeneration }: { sessionGeneration: num
+ 
+       <SectionCard title="Your shift activity" icon={<Briefcase />} flush wrapHeaderAction={headerActionLayout} action={<ViewAllLink onPress={() => go('/explorer/shifts')}>View shifts</ViewAllLink>}>
+         {loading ? <BlockLoading rows={2} /> : data?.dashboard == null
+-          ? <BlockNote text="Your shift activity could not load. Nothing has been assumed about your bookings." action="Try again" onAction={refresh} />
++          ? <BlockNote text="We couldn’t load your shift activity. Try again to check your bookings." action="Try again" onAction={refresh} />
+           : <>
+               <Rows>
+                 <ItemRow icon={<CalendarCheck />} tone="blue" label="Upcoming this week" detail="Your upcoming applications, offers and bookings" count={data.dashboard.upcomingWeek} onPress={() => go('/explorer/shifts')} />
+diff --git a/frontend_mobile/roles/explorer/explorerDashboardRoutes.test.mjs b/frontend_mobile/roles/explorer/explorerDashboardRoutes.test.mjs
+index 72714dedb4b88bac5efe92777515517acfe9001a..efa20e0f07b2b7a6c265920d517f9829e943db8a 100644
+--- a/frontend_mobile/roles/explorer/explorerDashboardRoutes.test.mjs
++++ b/frontend_mobile/roles/explorer/explorerDashboardRoutes.test.mjs
+@@ -12,7 +12,8 @@ test('Explorer home distinguishes backend recommendations from general open boar
+  assert.match(source, /title="Open opportunities"/);
+  assert.match(source, /data\.dashboard\.recommended\.slice/);
+  assert.match(source, /data\.dashboard\.commitments\.slice/);
+- assert.match(source, /Personalized matches could not load/);
++ assert.match(source, /We couldn’t load your matches/);
++ assert.match(source, /We couldn’t load your shift activity/);
+ });
+ test('Explorer direct Talent Board publishing action opens native pitch editor, browsing does not', () => {
+  const source = read('./dashboard.tsx');
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs b/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs
+index 5a5052fc42312ca86c38ffd1e1000ffde1de3289..e1aed0bcde5d39880024cae9f52b50110aae69fc 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs
+@@ -56,9 +56,9 @@ try{
+         assert.equal(await text('Finish your owner profile').count(),0);
+         await frame('owner-home');
+       }else{
+-        const unavailable=text('Personalized matches could not load. You can still browse open opportunities.');
++        const unavailable=text('We couldn’t load your matches. You can still browse open shifts.');
+         await unavailable.waitFor();
+-        await text('Your shift activity could not load. Nothing has been assumed about your bookings.').waitFor();
++        await text('We couldn’t load your shift activity. Try again to check your bookings.').waitFor();
+         await text('Seeking a pharmacy placement').waitFor();
+         await text('No open opportunities right now.').waitFor();
+         assert.equal(await text('Confirmed shifts').count(),0);
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-transfers-route/README.md b/frontend_mobile/scripts/fixtures/marketplace-transfers-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..2a7d9bd5d525cb77854993ef9757261a0d9d8da9
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-transfers-route/README.md
+@@ -0,0 +1,15 @@
++# Expo Marketplace internal transfers: read and retry
++
++With the Expo, Shared Core, Vite and web E2E Playwright dependencies installed,
++run `node frontend_mobile/scripts/fixtures/marketplace-transfers-route/check.mjs`.
++Optionally set `CT_CHROMIUM_PATH` for a local Chromium binary,
++`CT_MARKETPLACE_TRANSFERS_FIXTURE_PORT` to override port 4512, and
++`CT_MARKETPLACE_TRANSFERS_EVIDENCE` for matched screenshots. The
++`--baseline` mode reproduces enabled Next on the unpatched source.
++
++The actual Expo page, Paper theme, and Shared Core list client are mounted in
++React Native Web. A synthetic signed-in owner fixture serves only GETs:
++first page, held second-page 503, successful same-page retry with a confirmed
++empty response, then Previous back to the first page. The route rejects all
++other transport and never performs a transfer action. It covers 390px and 320px
++with enlarged text, and does not substitute for installed-device acceptance.
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-transfers-route/check.mjs b/frontend_mobile/scripts/fixtures/marketplace-transfers-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..826f35029ca591feb2d0e4dada48eaf23f26cdd6
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-transfers-route/check.mjs
+@@ -0,0 +1,91 @@
++import assert from 'node:assert/strict';
++import {spawn} from 'node:child_process';
++import {get} from 'node:http';
++import {setTimeout as delay} from 'node:timers/promises';
++import {mkdir} from 'node:fs/promises';
++import {resolve} from 'node:path';
++import {fileURLToPath} from 'node:url';
++import {chromium} from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const baseline = process.argv.includes('--baseline');
++const port = process.env.CT_MARKETPLACE_TRANSFERS_FIXTURE_PORT ?? '4512';
++const base = 'http://127.0.0.1:' + port;
++const evidence = process.env.CT_MARKETPLACE_TRANSFERS_EVIDENCE;
++const ready = () => new Promise(done => {
++  const request = get(base, response => {response.resume(); done(response.statusCode === 200);});
++  request.on('error', () => done(false));
++  request.setTimeout(750, () => request.destroy());
++});
++let logs = '', browser;
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], {stdio: ['ignore', 'pipe', 'pipe']});
++for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => {logs = (logs + chunk).slice(-12000);});
++try {
++  if (evidence) await mkdir(evidence, {recursive: true});
++  for (let count = 0; !(await ready()); count++) {
++    assert.equal(server.exitCode, null, logs);
++    if (count > 120) throw Error(logs);
++    await delay(100);
++  }
++  browser = await chromium.launch({executablePath: process.env.CT_CHROMIUM_PATH, headless: true});
++  for (const [width, scale] of [[390, 1], [320, 1.4]]) {
++    const page = await browser.newPage({viewport: {width, height: 900}, reducedMotion: 'reduce'});
++    const errors = [], remote = [];
++    page.on('pageerror', error => errors.push(error.message));
++    await page.route('**/*', route => new URL(route.request().url()).origin === base
++      ? route.continue() : (remote.push(route.request().url()), route.abort()));
++    const frame = async name => {
++      if (!evidence) return;
++      await page.evaluate(() => document.fonts.ready);
++      await page.screenshot({path: resolve(evidence, width + '-' + scale + '-' + name + '.png'), animations: 'disabled'});
++    };
++    await page.goto(base + '/marketplace/transfers?scale=' + scale);
++    const item = page.getByText('Stockroom label holder', {exact: true});
++    const next = page.getByRole('button', {name: 'Next', exact: true});
++    const previous = page.getByRole('button', {name: 'Previous', exact: true});
++    const empty = page.getByText('No transfers', {exact: true});
++    await item.waitFor();
++    await page.getByText('Banksia Pharmacy → Paperbark Pharmacy', {exact: true}).waitFor();
++    await frame('first-page');
++    assert.equal(await next.isEnabled(), true);
++    await next.focus();
++    await page.keyboard.press('Enter');
++    await page.waitForFunction(() => Boolean(window.releasePageTwo));
++    assert.equal(await empty.count(), 0);
++    assert.equal(await item.count(), 0);
++    await page.evaluate(() => window.releasePageTwo());
++    await page.getByText('Unable to load', {exact: true}).waitFor();
++    assert.equal(await empty.count(), 0);
++    assert.equal(await item.count(), 0);
++    assert.equal(await page.getByText('Synthetic private diagnostic').count(), 0);
++    await frame('failed-page');
++    assert.equal(await next.isEnabled(), baseline, 'Next must only be enabled by a verified response for the current page');
++    if (!baseline) {
++      assert.equal(await page.getByRole("button", {name: "Refresh", exact: true}).count(), 0);
++      const retry = page.getByRole('button', {name: 'Try again', exact: true});
++      const bounds = await retry.boundingBox();
++      assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width && bounds.height >= 44);
++      await retry.focus();
++      await page.keyboard.press('Enter');
++      await empty.waitFor();
++      await frame('confirmed-empty');
++      assert.equal(await next.isEnabled(), false);
++      assert.equal(await previous.isEnabled(), true);
++      await previous.focus();
++      await page.keyboard.press('Enter');
++      await item.waitFor();
++    }
++    assert.deepEqual(await page.evaluate(() => window.calls.map(call => [call.method, call.page])),
++      (baseline ? ['1', '2'] : ['1', '2', '2', '1']).map(value => ['GET', value]));
++    assert.deepEqual(await page.evaluate(() => window.unexpected), []);
++    assert.deepEqual(errors, []);
++    assert.deepEqual(remote, []);
++    console.log('PASS', baseline ? 'baseline reproduced' : 'same-page transfer recovery', width, scale);
++    await page.close();
++  }
++} catch (error) {
++  console.error(logs);
++  throw error;
++} finally {
++  await browser?.close();
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-transfers-route/index.html b/frontend_mobile/scripts/fixtures/marketplace-transfers-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..94c7b4677389dddd9989ba6c1e78e74ce164dee4
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-transfers-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Marketplace internal transfers route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-transfers-route/mount.jsx b/frontend_mobile/scripts/fixtures/marketplace-transfers-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9193331059a87ee1be7470f26b16a8f87bd21a0b
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-transfers-route/mount.jsx
+@@ -0,0 +1,13 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { theme } from "../../../constants/theme";
++import InternalTransfers from '../../../app/marketplace/transfers';
++import './session';
++const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = brandFonts.map(([file, url]) => {
++    const family = file.split('/').at(-1)?.replace('.ttf', '');
++    return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
++}).join('');
++document.head.append(style);
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><InternalTransfers /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-transfers-route/server.mjs b/frontend_mobile/scripts/fixtures/marketplace-transfers-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..8ee803a4e03591551c3bd8d2c4208fb8feff74d1
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-transfers-route/server.mjs
+@@ -0,0 +1,41 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const session=resolve(here,'session.mjs');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/context/AuthContext',replacement:session},
++      {find:'@/config/api',replacement:session},
++      {find:'@/context/WorkspaceContext',replacement:session},
++      {find:'@/components/security/GuardedModal',replacement:resolve(here,'../manager-roster-route/date-seam.jsx')},
++      {find:'@/utils/authSession',replacement:session},
++      {find:/.*useUnsavedChangesGuard$/,replacement:platform},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:'@/roles/shared/forms/UnsavedChangesRegistryProvider',replacement:resolve(here,'../manager-roster-route/guard.jsx')},
++      {find:'expo-router',replacement:resolve(here,'../manager-roster-route/navigation.jsx')},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_MARKETPLACE_TRANSFERS_FIXTURE_PORT??4512),strictPort:true,
++    fs:{allow:[repo,...(process.env.CT_MARKETPLACE_TRANSFERS_FIXTURE_WORKSPACE?[process.env.CT_MARKETPLACE_TRANSFERS_FIXTURE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-transfers-route/session.mjs b/frontend_mobile/scripts/fixtures/marketplace-transfers-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..1ad0219940303d79989ae7d5ba7141e79b0c3d82
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-transfers-route/session.mjs
+@@ -0,0 +1,42 @@
++import {configureApi, createChemistTaskerApi} from '@chemisttasker/shared-core';
++
++const owner = {id: 71, role: 'PHARMACY_OWNER', memberships: [], admin_assignments: [], is_mobile_verified: true};
++export const useAuth = () => ({user: owner});
++export const useWorkspace = () => ({workspace: 'internal'});
++export const getSessionGeneration = () => 1;
++const baseURL = 'https://fixture.invalid/api/v1';
++const scope = [{id: 18, label: 'Banksia Pharmacy'}, {id: 25, label: 'Paperbark Pharmacy'}];
++const record = {
++  id: 42, listing_id: 'stationery-42', listing_title: 'Stockroom label holder',
++  source_pharmacy: scope[0], destination_pharmacy: scope[1],
++  transport_terms: {instructions: 'Collect at the stockroom desk.'}, state: 'RECEIVED',
++  version: 3, allowed_actions: [],
++};
++const respond = (status, body) => new Response(JSON.stringify(body), {status, headers: {'content-type': 'application/json'}});
++window.calls = [];
++window.unexpected = [];
++let pageTwoReads = 0;
++const transport = async (input, options = {}) => {
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const method = options.method ?? 'GET';
++  const page = url.searchParams.get('page');
++  const call = {method, path: url.pathname, page};
++  window.calls.push(call);
++  if (url.origin === 'https://fixture.invalid' && method === 'GET' &&
++      url.pathname === '/api/v1/marketplace/me/internal-transfers/') {
++    if (page === '1') return respond(200, {results: [record], count: 2, next: '?page=2', previous: null});
++    if (page === '2') {
++      pageTwoReads++;
++      if (pageTwoReads === 1) {
++        await new Promise(resolve => {window.releasePageTwo = resolve;});
++        return respond(503, {detail: 'Synthetic private diagnostic'});
++      }
++      if (pageTwoReads === 2) return respond(200, {results: [], count: 1, next: null, previous: '?page=1'});
++    }
++  }
++  window.unexpected.push(call);
++  return respond(500, {detail: 'Unexpected transfer fixture request'});
++};
++Object.defineProperty(window, 'fetch', {value: transport});
++configureApi({baseURL, fetchImpl: transport, getToken: async () => 'synthetic-only', getSessionGeneration});
++export const chemistTaskerApi = createChemistTaskerApi({baseUrl: baseURL, fetchImpl: transport, getAuthToken: async () => 'synthetic-only', getSessionGeneration});
+diff --git a/frontend_web/e2e/frontend-organization-dashboard-recovery.spec.mjs b/frontend_web/e2e/frontend-organization-dashboard-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..118e18aa5c15185360bdf469d5413aef83b0009d
+--- /dev/null
++++ b/frontend_web/e2e/frontend-organization-dashboard-recovery.spec.mjs
+@@ -0,0 +1,92 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const organization = {
++  ...roleUsers.organization,
++  memberships: roleUsers.organization.memberships.map(item => ({
++    ...item, capabilities: ['manage_roster', 'manage_communications'],
++  })),
++};
++const detail = '/api/v1/dashboard/organization/301/';
++const scopedQuery = '?workspace=internal&pharmacy_id=101';
++const summary = {
++  organization: { id: 301, name: 'Smoke Org' },
++  selected_pharmacy: { id: 101, name: 'Smoke Pharmacy' },
++  shift_summary: { open_count: 7, confirmed_count: 3 },
++  upcoming_stats: { today: 2, week: 5, month: 8 },
++  invoice_summary: { total_billed: '$145.00', unpaid_count: 2, unpaid_total: '$31.00' },
++  activity: [{ title: 'Fixture shift confirmed', description: 'Smoke Pharmacy', time: 'Today' }],
++};
++test.use({ viewport: { width: 390, height: 930 }, reducedMotion: 'reduce' });
++
++async function setup(page, baseURL, reply) {
++  const origin = new URL(baseURL);
++  if (origin.hostname !== '127.0.0.1' || origin.protocol !== 'http:') throw new Error('Dashboard fixture requires loopback.');
++  const calls = []; const writes = [];
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.clock.setFixedTime(new Date('2026-12-07T03:00:00Z'));
++  await installApiFixture(page, organization, (route, { method, path, url }) => {
++    if (method === 'POST' && path === '/api/v1/users/token/refresh/') return undefined;
++    if (method !== 'GET') {
++      if (!/\/users\/(?:csrf|ws-ticket)\/$/.test(path)) writes.push([method, path]);
++      return json(route, {}, 405);
++    }
++    if (path === '/api/v1/users/ws-ticket/') return json(route, {}, 403);
++    if (path === '/api/v1/pill-rewards/balance/') return json(route, { balance: 20, shift_post_cost: 5 });
++    if (path === detail) {
++      calls.push([method, path, url.search]);
++      return reply(route, calls.length);
++    }
++    return undefined;
++  });
++  await page.route(url => url.origin !== origin.origin, route => route.abort('blockedbyclient'));
++  return { calls, writes };
++}
++
++test('organisation bare dashboard keeps branded actions and same pharmacy through a failed summary read', async ({ page, baseURL }) => {
++  let release;
++  const hold = new Promise(resolve => { release = resolve; });
++  const { calls, writes } = await setup(page, baseURL, async (route, count) => {
++    if (count === 1) {
++      await hold;
++      return json(route, { detail: 'Synthetic diagnostic' }, 503);
++    }
++    return json(route, summary);
++  });
++  await page.goto('/dashboard/organization' + scopedQuery);
++  try {
++    await expect(page.getByRole('heading', { name: /Welcome back/ })).toBeVisible();
++    await expect(page.getByRole('main').getByText('Loading dashboard summary…')).toBeVisible();
++    await expect(page.getByText('Open Shifts', { exact: true })).toHaveCount(0);
++    await expect(page.getByText('No recent activity yet.', { exact: true })).toHaveCount(0);
++    await expect(page.getByText('$0.00', { exact: true })).toHaveCount(0);
++    await expect(page.getByRole('button', { name: 'Post a shift', exact: true })).toBeVisible();
++  } finally {
++    release();
++  }
++  const failure = page.getByRole('main').getByRole('alert').filter({ hasText: 'We couldn’t load the dashboard summary.' });
++  await expect(failure).toBeVisible();
++  await expect(page.getByText('Synthetic diagnostic')).toHaveCount(0);
++  await expect(page.getByText('Open Shifts', { exact: true })).toHaveCount(0);
++  const retry = failure.getByRole('button', { name: 'Try again' });
++  await retry.focus();
++  await expect(retry).toBeFocused();
++  await retry.press('Enter');
++  await expect(page.getByText('Fixture shift confirmed', { exact: true })).toBeVisible();
++  await expect(page.getByText('Internal pharmacy', { exact: true })).toBeVisible();
++  await expect(page.getByText('$145.00', { exact: true })).toBeVisible();
++  await expect(page).toHaveURL(url => url.pathname === '/dashboard/organization' && url.searchParams.get('pharmacy_id') === '101');
++  expect(calls).toEqual([['GET', detail, scopedQuery], ['GET', detail, scopedQuery]]);
++  expect(writes).toEqual([]);
++});
++
++test('explicit organisation overview shows confirmed empty activity and scoped metrics after success', async ({ page, baseURL }) => {
++  const { calls, writes } = await setup(page, baseURL, route => json(route, { ...summary, activity: [] }));
++  await page.goto('/dashboard/organization/overview' + scopedQuery);
++  await expect(page.getByText('Open Shifts', { exact: true })).toBeVisible();
++  await expect(page.getByText('No recent activity yet.', { exact: true })).toBeVisible();
++  await expect(page.getByText('$145.00', { exact: true })).toBeVisible();
++  await expect(page).toHaveURL(url => url.pathname === '/dashboard/organization/overview' && url.searchParams.get('pharmacy_id') === '101');
++  expect(calls).toEqual([['GET', detail, scopedQuery]]);
++  expect(writes).toEqual([]);
++});
+diff --git a/frontend_web/src/components/dashboard/DashboardOverviewTemplate.tsx b/frontend_web/src/components/dashboard/DashboardOverviewTemplate.tsx
+index 08e37196bb8d8745b0de50824271d60127c6e39c..29447cfaedb36530411d76cefd037da7a75ce3f5 100644
+--- a/frontend_web/src/components/dashboard/DashboardOverviewTemplate.tsx
++++ b/frontend_web/src/components/dashboard/DashboardOverviewTemplate.tsx
+@@ -140,6 +140,7 @@ export default function DashboardOverviewTemplate({
+   activity = [],
+   metrics,
+   stackNarrowMetrics,
++  summaryFeedback,
+   invoicePanel,
+   onOpenShifts,
+   onOpenActivity,
+@@ -166,6 +167,8 @@ export default function DashboardOverviewTemplate({
+   activity?: DashboardActivity[];
+   metrics: DashboardMetric[];
+   stackNarrowMetrics?: boolean;
++  /** Replaces dashboard figures while their scoped read is unavailable. */
++  summaryFeedback?: React.ReactNode;
+   invoicePanel?: DashboardInvoicePanel;
+   onOpenShifts?: () => void;
+   onOpenActivity?: () => void;
+@@ -237,10 +240,10 @@ export default function DashboardOverviewTemplate({
+         aside={pillPanel}
+       />
+ 
+-      <MetricStrip
++      {summaryFeedback ?? <MetricStrip
+         stackNarrow={stackNarrowMetrics}
+         items={metrics.map((item) => ({ label: item.label, value: item.value, caption: item.helper, icon: item.icon, tone: tone[item.tone] }))}
+-      />
++      />}
+ 
+       {(workerShifts || recommendedShifts) && (
+         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "repeat(2, minmax(0, 1fr))" }, gap: 2.5, minWidth: 0 }}>
+@@ -349,14 +352,14 @@ export default function DashboardOverviewTemplate({
+         </Stack>
+ 
+         <Stack spacing={2.5} sx={{ minWidth: 0 }}>
+-          {showUpcoming && (
++          {!summaryFeedback && showUpcoming && (
+             <SectionCard title={upcomingTitle} icon={<CalendarDays />}>
+               <StatList rows={[{ label: "Today", value: upcoming.today }, { label: "This Week", value: upcoming.week }, { label: "This Month", value: upcoming.month }]} />
+               {onOpenShifts && <Box sx={{ mt: 1 }}><ViewAllLink onClick={onOpenShifts}>View all shifts</ViewAllLink></Box>}
+             </SectionCard>
+           )}
+ 
+-          <SectionCard title="Recent Activity" icon={<Heart />}>
++          {!summaryFeedback && <SectionCard title="Recent Activity" icon={<Heart />}>
+             {activity.length === 0 ? (
+               <Typography sx={{ color: "var(--ct-text-secondary)", fontSize: 14 }}>No recent activity yet.</Typography>
+             ) : (
+@@ -374,9 +377,9 @@ export default function DashboardOverviewTemplate({
+               />
+             )}
+             <Box sx={{ mt: 1 }}><ViewAllLink onClick={handleOpenActivity}>View all activity</ViewAllLink></Box>
+-          </SectionCard>
++          </SectionCard>}
+ 
+-          {invoicePanel && (
++          {!summaryFeedback && invoicePanel && (
+             <Box component="section" sx={{ position: "relative", overflow: "hidden", borderRadius: "var(--ct-card-radius)", p: { xs: 2.5, md: 3 }, color: "#FFFFFF", background: invoiceBackground }}>
+               <Typography sx={{ textTransform: "uppercase", letterSpacing: ".08em", color: "#D9D0FA", fontSize: 10.5, fontWeight: 600 }}>{invoicePanel.title}</Typography>
+               <Typography sx={{ fontFamily: "var(--ct-font-display)", fontWeight: 500, fontSize: { xs: 30, md: 34 }, lineHeight: 1.15, mt: 0.75, fontVariantNumeric: "tabular-nums" }}>{invoicePanel.total}</Typography>
+diff --git a/frontend_web/src/pages/dashboard/organization/OrganizationOverviewPage.tsx b/frontend_web/src/pages/dashboard/organization/OrganizationOverviewPage.tsx
+index 9738a257fc6e1cebcf807f5588035e7f1f2dc498..e7396881e756ef54b70e0d96f0f9f142e95da54a 100644
+--- a/frontend_web/src/pages/dashboard/organization/OrganizationOverviewPage.tsx
++++ b/frontend_web/src/pages/dashboard/organization/OrganizationOverviewPage.tsx
+@@ -27,9 +27,8 @@ export default function OrganizationOverviewPage() {
+       : Number.isInteger(urlPharmacyId) && urlPharmacyId > 0
+         ? urlPharmacyId
+         : null;
+-  const [data, setData] = useState<any>(null);
+-  const [error, setError] = useState<string | null>(null);
+-  const [billingRetry, setBillingRetry] = useState(0);
++  const [dashboardRead, setDashboardRead] = useState<{ key: string; data?: any; failed?: true } | null>(null);
++  const [dashboardRetry, setDashboardRetry] = useState(0);
+   const [pillSummary, setPillSummary] = useState<{ balance: number; shift_post_cost: number } | null>(null);
+ 
+   const orgMembership = getOrganizationMembership(user);
+@@ -44,31 +43,33 @@ export default function OrganizationOverviewPage() {
+   const canManageCommunications = orgCapabilities.has("manage_communications");
+   const canManageBilling = orgMembership?.role === "ORG_ADMIN";
+ 
++  const session = getSessionGeneration();
++  const readKey = JSON.stringify([user?.id, orgId, effectivePharmacyId, dashboardRetry, session]);
++  const currentRead = dashboardRead?.key === readKey ? dashboardRead : null;
++  const data = currentRead?.data ?? null;
++  const error = currentRead?.failed ? "We couldn’t load the dashboard summary." : null;
++  const retryDashboard = () => setDashboardRetry(value => value + 1);
++
+   useEffect(() => {
+     if (!orgId) return;
+     let isActive = true;
+-    const session = getSessionGeneration();
+     const current = () => isActive && session === getSessionGeneration();
+-    setError(null); setData(null);
+-    const dashboardParams =
+-      workspace === "internal" && selectedPharmacyId
+-        ? { workspace: "internal", pharmacy_id: selectedPharmacyId }
+-        : effectivePharmacyId
+-          ? { workspace: "internal", pharmacy_id: effectivePharmacyId }
+-        : { workspace: "internal" };
++    const dashboardParams = effectivePharmacyId
++      ? { workspace: "internal", pharmacy_id: effectivePharmacyId }
++      : { workspace: "internal" };
+     getOrganizationDashboard(orgId, dashboardParams)
+       .then((res) => {
+         if (!current()) return;
+-        setData(res as any);
++        setDashboardRead({ key: readKey, data: res });
+       })
+       .catch((err) => {
+         console.error(err);
+-        if (current()) setError("Failed to load organization dashboard.");
++        if (current()) setDashboardRead({ key: readKey, failed: true });
+       });
+     return () => {
+       isActive = false;
+     };
+-  }, [orgId, selectedPharmacyId, effectivePharmacyId, workspace, billingRetry]);
++  }, [orgId, effectivePharmacyId, readKey, session]);
+ 
+   useEffect(() => {
+     let mounted = true;
+@@ -161,7 +162,7 @@ export default function OrganizationOverviewPage() {
+   if (searchParams.get('billing') === '1') {
+     if (!canManageBilling) return <Alert severity="warning">Only an Organization Admin can manage the subscription.</Alert>;
+     if (!data && !error) return <CircularProgress size={24} />;
+-    if (error) return <Alert severity="error">{error}<Button onClick={() => setBillingRetry(value => value + 1)}>Try again</Button></Alert>;
++    if (error) return <Alert severity="error">{error}<Button onClick={retryDashboard}>Try again</Button></Alert>;
+     if (Number(data?.organization?.id) !== Number(orgId)) return <CircularProgress size={24} />;
+     const pharmacyId = selectedPharmacy?.id ?? data?.claimed_pharmacies?.[0]?.pharmacy_id;
+     if (!pharmacyId) return <Alert severity="info">Connect an organization pharmacy before managing its subscription.</Alert>;
+@@ -198,6 +199,13 @@ export default function OrganizationOverviewPage() {
+         showUpcoming={canManageRoster}
+         activity={activityItems}
+         metrics={metrics}
++        summaryFeedback={error ? (
++          <Alert severity="error" action={<Button color="inherit" onClick={retryDashboard}>Try again</Button>}>
++            {error}
++          </Alert>
++        ) : !data ? (
++          <Alert severity="info" role="status">Loading dashboard summary…</Alert>
++        ) : undefined}
+         invoicePanel={
+           canManageBilling
+             ? {
+@@ -214,8 +222,6 @@ export default function OrganizationOverviewPage() {
+         onOpenShifts={canManageRoster ? () => navigate("/dashboard/organization/shift-center") : undefined}
+         onOpenActivity={canManageRoster ? () => navigate("/dashboard/organization/shift-center") : undefined}
+       />
+-      {!data && !error && <CircularProgress size={24} />}
+-      {error && <Alert severity="error">{error}</Alert>}
+     </Box>
+   );
+ }

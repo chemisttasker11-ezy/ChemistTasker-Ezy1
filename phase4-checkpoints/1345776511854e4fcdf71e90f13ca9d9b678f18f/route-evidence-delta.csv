@@ -1,0 +1,4 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/marketplace/transfers,Synthetic authorised Owner,"A held page-two 503 hides stale Next and never reads as empty; one keyboard-accessible retry reads page two again, then Previous returns to page one.",Mounted Expo React Native Web Chromium at 390/100% and 320/140%,yes
+vite,/dashboard/organization,Synthetic authorised organisation administrator,"Held pharmacy-scoped read exposes neither fake totals nor empty activity; 503 gives a working keyboard retry of the same GET while retaining branded actions, then confirms figures.",Production Vite Chromium,yes
+vite,/dashboard/organization/overview,Synthetic authorised organisation administrator,Actual explicit path shows authorised selected-pharmacy counts and genuinely empty activity after successful read.,Production Vite Chromium,yes

@@ -500,3 +500,5 @@ Four exact keys, proof only; no extra credit for Other Staff or public articles.
 Four exact keys, fixture-only. Existing dashboards and role-child controls not counted again.
 
 ## Expo role dashboards, Vite public entry and Other Staff invoice details
+
+## Honest Expo Marketplace and Explorer recovery, and verified Web organisation dashboards
