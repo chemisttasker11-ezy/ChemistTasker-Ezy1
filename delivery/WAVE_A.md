@@ -324,3 +324,6 @@ Prevent two navigation attempts after a successful sign-in while preserving the 
 
 ## Reliable overnight roster release check
 The exact accepted overnight attendance fixture is carried forward so result depends on the locked period, not when CI happens to run.
+
+## Connected application and attendance recovery
+Expo J04 gains two scoped role routes. Web and Kiosk J07 deepen existing coverage without adding route keys. Full journeys and installed acceptance are still open.

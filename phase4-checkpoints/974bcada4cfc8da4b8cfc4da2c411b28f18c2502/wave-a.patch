@@ -1,0 +1,847 @@
+diff --git a/frontend_mobile/roles/pharmacist/shifts/[id].tsx b/frontend_mobile/roles/pharmacist/shifts/[id].tsx
+index bec4a3fd6cff222da4b1831eb4b0e4b44c9f1153..993b9df50b10d0ad4e5e66953c100c2b893efb8f 100644
+--- a/frontend_mobile/roles/pharmacist/shifts/[id].tsx
++++ b/frontend_mobile/roles/pharmacist/shifts/[id].tsx
+@@ -166,6 +166,8 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
+     const offerMutationTracker = useRef(createOfferMutationTracker());
+     const pendingOfferReview = useRef<AbortController | null>(null);
+ 
++    const applicationInFlight = useRef(false);
++    const [applicationPending, setApplicationPending] = useState(false);
+     const [appliedShiftIds, setAppliedShiftIds] = useState<number[]>([]);
+     const [appliedSlotIds, setAppliedSlotIds] = useState<number[]>([]);
+     const [rejectedShiftIds, setRejectedShiftIds] = useState<number[]>([]);
+@@ -306,40 +308,50 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
+         if (reason) throw new Error(reason);
+     };
+ 
+-    const handleApplyAll = async (targetShift: Shift) => {
++    const submitApplication = async (
++        targetShift: Shift,
++        selection: { slotId: number | null } | { slotIds: number[] },
++    ) => {
++        // State disables the controls; the ref also closes the gap before React repaints.
++        if (!review.owns() || applicationInFlight.current) throw new Error('Application action is unavailable.');
++        applicationInFlight.current = true;
++        setApplicationPending(true);
+         try {
+             requireApplicationRole(targetShift);
+-            const shiftSlots = targetShift.slots ?? [];
+-            if (targetShift.singleUserOnly || shiftSlots.length === 0) {
+-                await expressInterestInShiftService({ shiftId: targetShift.id, slotId: null });
++            await expressInterestInShiftService({ shiftId: targetShift.id, ...selection });
++            if (!review.owns()) return;
++            const slotIds = 'slotIds' in selection ? selection.slotIds
++                : selection.slotId === null ? [] : [selection.slotId];
++            if (slotIds.length) {
++                setAppliedSlotIds((prev) => Array.from(new Set([...prev, ...slotIds])));
++            } else {
+                 setAppliedShiftIds((prev) => Array.from(new Set([...prev, targetShift.id])));
+-                return;
+             }
+-            await expressInterestInShiftService({ shiftId: targetShift.id, slotIds: shiftSlots.map((slot) => slot.id) } as any);
+-            setAppliedSlotIds((prev) => Array.from(new Set([...prev, ...shiftSlots.map((s) => s.id)])));
+         } catch (err) {
+-            setSnackbar({
+-                open: true,
+-                message: getErrorMessage(err, 'Failed to express interest.'),
+-            });
++            if (review.owns()) {
++                const status = getErrorHttpStatus(err);
++                const fallback = 'Could not send your application. Try again.';
++                setSnackbar({
++                    open: true,
++                    message: status == null || status >= 500 ? fallback : getErrorMessage(err, fallback),
++                });
++            }
+             throw err;
++        } finally {
++            applicationInFlight.current = false;
++            if (review.owns()) setApplicationPending(false);
+         }
+     };
+ 
+-    const handleApplySlot = async (targetShift: Shift, slotId: number) => {
+-        try {
+-            requireApplicationRole(targetShift);
+-            await expressInterestInShiftService({ shiftId: targetShift.id, slotId });
+-            setAppliedSlotIds((prev) => Array.from(new Set([...prev, slotId])));
+-        } catch (err) {
+-            setSnackbar({
+-                open: true,
+-                message: getErrorMessage(err, 'Failed to express interest.'),
+-            });
+-            throw err;
+-        }
++    const handleApplyAll = (targetShift: Shift) => {
++        const shiftSlots = targetShift.slots ?? [];
++        return submitApplication(targetShift, targetShift.singleUserOnly || shiftSlots.length === 0
++            ? { slotId: null }
++            : { slotIds: shiftSlots.map((slot) => slot.id) });
+     };
+ 
++    const handleApplySlot = (targetShift: Shift, slotId: number) => submitApplication(targetShift, { slotId });
++
+     const handleRejectShift = async (targetShift: Shift) => {
+         try {
+             await rejectShiftService({ shiftId: targetShift.id, slotId: null });
+@@ -367,19 +379,9 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
+     };
+ 
+     const handleApplySlots = async (targetShift: Shift, slotIds: number[]) => {
+-        try {
+-            requireApplicationRole(targetShift);
+-            const uniqueSlotIds = Array.from(new Set(slotIds)).filter((slotId) => Number.isFinite(slotId));
+-            if (uniqueSlotIds.length === 0) return;
+-            await expressInterestInShiftService({ shiftId: targetShift.id, slotIds: uniqueSlotIds } as any);
+-            setAppliedSlotIds((prev) => Array.from(new Set([...prev, ...uniqueSlotIds])));
+-        } catch (err) {
+-            setSnackbar({
+-                open: true,
+-                message: getErrorMessage(err, 'Failed to express interest in selected slots.'),
+-            });
+-            throw err;
+-        }
++        const uniqueSlotIds = Array.from(new Set(slotIds)).filter((slotId) => Number.isFinite(slotId));
++        if (uniqueSlotIds.length === 0) return;
++        await submitApplication(targetShift, { slotIds: uniqueSlotIds });
+     };
+ 
+     const handleRejectSlots = async (targetShift: Shift, slotIds: number[]) => {
+@@ -665,6 +667,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
+                 onApplySlots={handleApplySlots}
+                 onSubmitCounterOffer={handleSubmitCounterOffer}
+                 applicationUnavailableReason={applicationUnavailableReason}
++                actionDisabledGuard={() => applicationPending}
+                 onRejectShift={handleRejectShift}
+                 onRejectSlot={handleRejectSlot}
+                 onRejectSlots={handleRejectSlots}
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/README.md b/frontend_mobile/scripts/fixtures/shift-signin-route/README.md
+index 242eb7e7c1d9c4ba87f4f7a61fdd2af619cfe775..8f84aafd778b70c82f800e23178fbf60bc0606f7 100644
+--- a/frontend_mobile/scripts/fixtures/shift-signin-route/README.md
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/README.md
+@@ -6,8 +6,11 @@ Run from `frontend_mobile`:
+ CT_CHROMIUM_PATH=/path/to/chromium CT_SHIFT_SIGNIN_EVIDENCE=/tmp/shift-signin node scripts/fixtures/shift-signin-route/check.mjs
+ ```
+ 
+-The browser mounts the actual Expo shared link, Login, pharmacist shift detail, and Public Shift Board modules on React Native Web. Lightweight navigation only consumes application-requested route changes; it does not decide where to send the user. The sandbox supplies in-memory credential completion for a verified pharmacist and a real Shared Core facade over synthetic GET responses. All external browser requests fail the run. Vite supplies the fixture-native seams and imports the original PNGs rather than substituting artwork. No physical device, real session/provider/credential, Expo root/router integration, biometric/OTP/CAPTCHA, writes or application submission are covered.
++The browser mounts the actual Expo shared link, Login, pharmacist shift detail, and Public Shift Board modules on React Native Web. Lightweight navigation only consumes application-requested route changes; it does not decide where to send the user. The sandbox supplies in-memory credential completion for a verified pharmacist and the real Shared Core facade over a synthetic transport. All external browser requests fail the run. Vite supplies the fixture-native seams and imports the original PNGs rather than substituting artwork. No physical device, real session/provider/credential, Expo root/router integration or biometric/OTP/CAPTCHA are covered.
+ 
+ The board cases also check a confirmed empty list, exact Refresh and Retry reads, malformed and unavailable responses, and clearing search and role together without dropping the selected organisation. A held earlier response verifies it cannot replace the latest results.
+ 
+ The Apply sheet coverage uses mobile Chromium touch at 320 CSS px with normal and simulated 200% text, and a 390 px normal-text control. It checks untruncated board and slot text, both guest actions on screen without scrolling the sheet, and the exact shift/referral parameters on the actual Login screen. A shorter 390 px large-text profile checks keyboard handoff from Create account to Sign in.
++
++
++To run only the signed-in application cases, add `CT_SHIFT_APPLICATION_ONLY=1` to the same command. The mounted Public Board hands off the selected listing to the actual pharmacist or other-staff detail wrapper. The test holds the application write to check that repeat taps are disabled, then demands the exact shift and whole-shift payload. A synthetic outage permits a deliberate retry without claiming success. After success, a full document revisit reads the authenticated synthetic interest rather than reusing optimistic screen state. An ineligible pharmacist cannot send, and the Explorer wrapper verifies that denied Community detail has no Apply control and routes to the account-upgrade destination. This does not prove live Django persistence, physical devices, multi-date selection, or that the upgrade screen itself is usable.
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/check.mjs b/frontend_mobile/scripts/fixtures/shift-signin-route/check.mjs
+index f975c37f97078b4197ba49d0cb5ba0ef0b2ada29..b1ccaa1e2a2f118d7cd68d3e446c403163a85f14 100644
+--- a/frontend_mobile/scripts/fixtures/shift-signin-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/check.mjs
+@@ -10,6 +10,7 @@ const token = '837c52a2-c53a-4361-8983-c34576998734';
+ const origin = 'http://127.0.0.1:' + (process.env.CT_SHIFT_SIGNIN_PORT ?? '4691');
+ const exactLink = '/shifts/link?token=' + token;
+ const evidence = process.env.CT_SHIFT_SIGNIN_EVIDENCE;
++const applicationOnly = process.env.CT_SHIFT_APPLICATION_ONLY === '1';
+ const sharedEndpoint = '/api/v1/view-shared-shift/';
+ const detailEndpoint = '/api/v1/shifts/314/';
+ const boardEndpoint = '/api/v1/public-job-board/';
+@@ -26,7 +27,7 @@ try {
+   }
+   browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH,
+     args: ['--no-sandbox', '--renderer-process-limit=1', '--disable-gpu'] });
+-  for (const [scenario, width] of [['open', 390], ['denied', 320]]) {
++  if (!applicationOnly) for (const [scenario, width] of [['open', 390], ['denied', 320]]) {
+     const page = await browser.newPage({ viewport: {width, height: 900}, reducedMotion:'reduce' });
+     page.setDefaultTimeout(20000);
+     const errors = [], remote = [];
+@@ -88,7 +89,7 @@ try {
+     console.log('PASS', scenario, width, JSON.stringify({calls:receipt.calls.map(({method,path,auth})=>[method,path,auth]), destinations:receipt.navigation.map(([,path])=>path)}));
+     await page.close();
+   }
+-  for (const [scenario, width] of [['board-default', 390], ['board-filtered', 320]]) {
++  if (!applicationOnly) for (const [scenario, width] of [['board-default', 390], ['board-filtered', 320]]) {
+     const page = await browser.newPage({ viewport: {width, height:900}, reducedMotion:'reduce' });
+     page.setDefaultTimeout(20000);
+     const errors = [], remote = [];
+@@ -172,7 +173,7 @@ try {
+     console.log('PASS', scenario, width, JSON.stringify(receipt.calls));
+     await page.close();
+   }
+-  for (const [width, height, scale] of [[390, 780, 1], [320, 780, 2], [320, 780, 1], [390, 680, 2]]) {
++  if (!applicationOnly) for (const [width, height, scale] of [[390, 780, 1], [320, 780, 2], [320, 780, 1], [390, 680, 2]]) {
+     const page = await browser.newPage({
+       ...devices['Pixel 5'], viewport: {width, height}, deviceScaleFactor: 1,
+       locale:'en-AU', timezoneId:'Australia/Brisbane', reducedMotion:'reduce', serviceWorkers:'block',
+@@ -251,6 +252,102 @@ try {
+     console.log('PASS board apply handoff', width, height, scale, JSON.stringify({lines, actions, navigation:receipt.navigation}));
+     await page.close();
+   }
++  for (const scenario of ['application-success', 'application-retry', 'application-denied', 'application-otherstaff']) {
++    const page = await browser.newPage({ viewport:{width:390,height:844}, reducedMotion:'reduce' });
++    page.setDefaultTimeout(20000);
++    const errors = [], remote = [];
++    page.on('pageerror', error => errors.push(error.message));
++    await page.addInitScript(() => { sessionStorage.fixtureSignedIn = '1'; });
++    await page.route('**/*', route => new URL(route.request().url()).origin === origin
++      ? route.continue() : (remote.push(route.request().url()), route.abort()));
++    const button = name => page.getByRole('button', {name,exact:true});
++    const capture = async part => {
++      if (!evidence) return;
++      await page.evaluate(() => document.fonts.ready);
++      await page.screenshot({path:resolve(evidence, scenario + '-' + part + '.png'), animations:'disabled'});
++    };
++    const suffix = '?scenario=' + scenario;
++    const otherStaff = scenario === 'application-otherstaff';
++    const workerId = otherStaff ? 72 : 71;
++    const detailPath = (otherStaff ? '/otherstaff' : '/pharmacist') + '/shifts/817';
++    await page.goto(origin + '/shifts/public-board' + suffix, {waitUntil:'domcontentloaded'});
++    await page.getByText('Riverside Fixture Pharmacy', {exact:true}).waitFor();
++    assert.equal(await button('View shift').count(), 2);
++    await button('View shift').nth(1).click();
++    await page.waitForURL(url => url.pathname === detailPath);
++    await page.getByText('Shift Details', {exact:true}).waitFor();
++    await page.getByText('Riverside Fixture Pharmacy', {exact:true}).first().waitFor();
++    assert.equal(await page.getByText('Bayside Mock Pharmacy', {exact:true}).count(), 0);
++    const apply = button('Apply now');
++    await apply.waitFor();
++    if (scenario === 'application-denied') {
++      assert.equal(await apply.isDisabled(), true);
++      await page.getByText("You can view this shift, but your account isn't eligible for this role.", {exact:true}).waitFor();
++      assert.deepEqual(await page.evaluate(() => window.applicationPosts), []);
++      await capture('role-denied');
++    } else {
++      await apply.click();
++      await page.waitForFunction(() => typeof window.finishApplicationPost === 'function');
++      assert.equal(await apply.isDisabled(), true, 'A second tap cannot submit while the first is pending');
++      assert.deepEqual(await page.evaluate(() => window.applicationPosts), [{slot_id:null}]);
++      await capture('pending');
++      if (scenario === 'application-retry') {
++        await page.evaluate(() => window.finishApplicationPost(false));
++        await page.getByText('Could not send your application. Try again.', {exact:true}).waitFor();
++        assert.equal(await button('Applied').count(), 0);
++        assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.fixtureApplicationInterests ?? '[]')), []);
++        await capture('retry');
++        await apply.click();
++        await page.waitForFunction(() => typeof window.finishApplicationPost === 'function');
++        assert.deepEqual(await page.evaluate(() => window.applicationPosts), [{slot_id:null}, {slot_id:null}]);
++      }
++      await page.evaluate(() => window.finishApplicationPost());
++      await button('Applied').waitFor();
++      assert.equal(await button('Applied').isDisabled(), true);
++      assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.fixtureApplicationInterests)), [
++        {id:2501,shift:817,slot:null,user:workerId},
++      ]);
++      // Full document revisit, not an optimistic UI assertion or reused React state.
++      await page.goto(origin + detailPath + suffix, {waitUntil:'domcontentloaded'});
++      await button('Applied').waitFor();
++      assert.deepEqual(await page.evaluate(() => window.applicationPosts), []);
++      const queries = await page.evaluate(() => window.calls.filter(call => call.path === '/api/v1/shift-interests/'));
++      assert.equal(queries.length, 1);
++      assert.equal(queries[0].auth, true);
++      assert.equal(queries[0].query.user, String(workerId));
++      await capture('applied-after-revisit');
++    }
++    assert.deepEqual(await page.evaluate(() => window.unexpected), []);
++    assert.deepEqual(errors, []);
++    assert.deepEqual(remote, []);
++    console.log('PASS', scenario, 'signed-in mounted Expo board → selected worker detail');
++    await page.close();
++  }
++  {
++    const page = await browser.newPage({viewport:{width:320,height:844}, reducedMotion:'reduce'});
++    page.setDefaultTimeout(20000);
++    const errors = [], remote = [];
++    page.on('pageerror', error => errors.push(error.message));
++    await page.addInitScript(() => { sessionStorage.fixtureSignedIn = '1'; });
++    await page.route('**/*', route => new URL(route.request().url()).origin === origin
++      ? route.continue() : (remote.push(route.request().url()), route.abort()));
++    await page.goto(origin + '/explorer/shifts/817?scenario=application-explorer-community');
++    await page.getByText('Community shifts are for pharmacy teams', {exact:true}).waitFor();
++    assert.equal(await page.getByText('Riverside Fixture Pharmacy', {exact:true}).count(), 0);
++    assert.equal(await page.getByRole('button', {name:'Apply now',exact:true}).count(), 0);
++    if (evidence) {
++      await page.evaluate(() => document.fonts.ready);
++      await page.screenshot({path:resolve(evidence, 'application-explorer-community-denied.png'), animations:'disabled'});
++    }
++    await page.getByRole('button', {name:'Upgrade my account',exact:true}).click();
++    await page.waitForURL(origin + '/explorer/profile');
++    assert.deepEqual(await page.evaluate(() => window.applicationPosts), []);
++    assert.deepEqual(await page.evaluate(() => window.unexpected), []);
++    assert.deepEqual(errors, []);
++    assert.deepEqual(remote, []);
++    console.log('PASS application-explorer-community', 'read-only role recovery from exact Explorer detail wrapper');
++    await page.close();
++  }
+ } catch (error) {
+   console.error(logs);
+   throw error;
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/mount.jsx b/frontend_mobile/scripts/fixtures/shift-signin-route/mount.jsx
+index 39bf4b87444ae5e1bc7e0dfad602915887e52280..721e04c0f1c9b91bb6783184c948d1a63f576679 100644
+--- a/frontend_mobile/scripts/fixtures/shift-signin-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/mount.jsx
+@@ -6,6 +6,8 @@ import SharedShift from '../../../app/shifts/link';
+ import PublicBoard from '../../../app/shifts/public-board';
+ import Login from '../../../app/login';
+ import WorkerShift from '../../../app/pharmacist/shifts/[id]';
++import OtherStaffShift from '../../../app/otherstaff/shifts/[id]';
++import ExplorerShift from '../../../app/explorer/shifts/[id]';
+ import './transport.mjs';
+ 
+ const routes = { '/shifts/link': SharedShift, '/shifts/public-board': PublicBoard, '/login': Login };
+@@ -15,7 +17,10 @@ style.textContent = fonts.map(([path, url]) => `@font-face{font-family:'${path.s
+ document.head.append(style);
+ function Route() {
+   const path = usePathname();
+-  const Screen = routes[path] ?? (path.startsWith('/pharmacist/shifts/') ? WorkerShift : null);
++  if (path === '/explorer/profile') return null; // Observe the recovery destination only.
++  const detail = { pharmacist:WorkerShift, otherstaff:OtherStaffShift, explorer:ExplorerShift };
++  const Screen = routes[path] ?? (/^\/(pharmacist|otherstaff|explorer)\/shifts\/[1-9]\d*$/.test(path)
++    ? detail[path.split('/')[1]] : null);
+   if (!Screen) throw new Error('Unexpected shift sign-in fixture route: ' + path);
+   return <Screen />;
+ }
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/navigation.jsx b/frontend_mobile/scripts/fixtures/shift-signin-route/navigation.jsx
+index c4273214ca0b5ed33c8eac37bf30a5bf0fde9216..e75fce5ecdea23bc1077148cd54474e670c118df 100644
+--- a/frontend_mobile/scripts/fixtures/shift-signin-route/navigation.jsx
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/navigation.jsx
+@@ -5,7 +5,7 @@ const read = () => location.pathname + location.search;
+ const subscribe = listener => { listeners.add(listener); return () => listeners.delete(listener); };
+ const notify = () => listeners.forEach(listener => listener());
+ window.addEventListener('popstate', notify);
+-const allowed = /^\/(?:shifts\/(?:link|public-board)|login|mobile-verify|pharmacist\/(?:dashboard|shifts(?:\/[1-9]\d*)?))$/;
++const allowed = /^\/(?:shifts\/(?:link|public-board)|login|mobile-verify|(?:pharmacist|otherstaff|explorer)\/(?:dashboard|profile|shifts(?:\/[1-9]\d*)?))$/;
+ function open(destination, method) {
+   const target = new URL(typeof destination === 'string' ? destination : destination.pathname, location.origin);
+   if (target.origin !== location.origin || !allowed.test(target.pathname)) throw new Error('Unexpected fixture navigation: ' + target.pathname);
+@@ -23,7 +23,7 @@ export const useLocalSearchParams = () => {
+   const route = useSyncExternalStore(subscribe, read);
+   return useMemo(() => {
+     const url = new URL(route, location.origin);
+-    const id = /^\/pharmacist\/shifts\/([1-9]\d*)$/.exec(url.pathname)?.[1];
++    const id = /^\/(?:pharmacist|otherstaff|explorer)\/shifts\/([1-9]\d*)$/.exec(url.pathname)?.[1];
+     return { ...Object.fromEntries(url.searchParams), ...(id ? { id } : {}) };
+   }, [route]);
+ };
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/transport.mjs b/frontend_mobile/scripts/fixtures/shift-signin-route/transport.mjs
+index 50ca19564b5237670d71462bc70ee611ae4fc154..078e577bbcc5e473123927d03e21477bd5c8d88c 100644
+--- a/frontend_mobile/scripts/fixtures/shift-signin-route/transport.mjs
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/transport.mjs
+@@ -4,9 +4,13 @@ import { configureApi } from '@chemisttasker/shared-core';
+ const scenario = new URLSearchParams(location.search).get('scenario') ?? 'open';
+ const listeners = new Set();
+ const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); };
+-let identity = { user: null, identityGeneration: 1 };
+ const snapshot = () => identity;
+-const worker = { id: 71, role: 'PHARMACIST', is_mobile_verified: true, email: 'fixture-worker@example.invalid' };
++const isOtherStaff = scenario === 'application-otherstaff';
++const isExplorer = scenario === 'application-explorer-community';
++const worker = { id: isOtherStaff ? 72 : isExplorer ? 73 : 71,
++  role: isOtherStaff ? 'OTHER_STAFF' : isExplorer ? 'EXPLORER' : 'PHARMACIST', is_mobile_verified: true, email: 'fixture-worker@example.invalid' };
++const applicationScenario = scenario.startsWith('application-');
++let identity = { user: applicationScenario && sessionStorage.fixtureSignedIn === '1' ? worker : null, identityGeneration: 1 };
+ const hasCapability = () => false;
+ export function useAuth() {
+   return { ...useSyncExternalStore(subscribe, snapshot), hasCapability, isLoading: false, expiredSession: null,
+@@ -43,9 +47,37 @@ const shift = { id: 314, visibility: 'PLATFORM', role_needed: 'PHARMACIST', role
+   can_apply: true, status: 'OPEN' };
+ const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+ const emptyBoard = { results: [], count: 0, next: null };
++const selectedApplicationShift = { ...shift, id: 817, single_user_only: true,
++  can_apply: scenario !== 'application-denied',
++  role_needed: isOtherStaff ? 'ASSISTANT' : shift.role_needed,
++  role_label: isOtherStaff ? 'Assistant' : shift.role_label,
++  pharmacy_detail: { ...shift.pharmacy_detail, name: 'Riverside Fixture Pharmacy' },
++  slots: [{ ...shift.slots[0], id: 957, date:'2099-01-05' }] };
++const applicationBoard = { results: [shift, selectedApplicationShift], count:2, next:null };
++const applicationPosts = [];
++window.applicationPosts = applicationPosts;
++const savedInterests = () => JSON.parse(sessionStorage.fixtureApplicationInterests ?? '[]');
++const applicationWrite = options => {
++  const body = JSON.parse(options.body);
++  applicationPosts.push(body);
++  if (scenario === 'application-denied' || JSON.stringify(body) !== '{"slot_id":null}') {
++    window.unexpected.push({ action:'invalid application', body });
++    return json(403, { detail:'Internal refusal must not appear as an accepted application.' });
++  }
++  return new Promise(resolve => {
++    window.finishApplicationPost = (persist = true) => {
++      window.finishApplicationPost = undefined;
++      if (!persist) return resolve(json(503, { detail:'Could not send your application. Try again.' }));
++      const records = [{ id:2501, shift:selectedApplicationShift.id, slot:null, user:worker.id }];
++      sessionStorage.fixtureApplicationInterests = JSON.stringify(records);
++      resolve(json(201, records));
++    };
++  });
++};
+ const openBoard = { results: [shift], count: 1, next: null };
+ let boardReads = 0;
+ function publicBoard(url) {
++  if (applicationScenario) return json(200, applicationBoard);
+   boardReads++;
+   const search = url.searchParams.get('search');
+   if (scenario === 'board-default') {
+@@ -74,12 +106,18 @@ const transport = async (input, options = {}) => {
+   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
+   const method = options.method ?? 'GET', auth = new Headers(options.headers).get('Authorization') === 'Bearer synthetic-worker';
+   window.calls.push({ method, path: url.pathname, query: Object.fromEntries(url.searchParams), auth });
++  if (url.origin === 'https://fixture.invalid' && applicationScenario && auth && method === 'POST'
++    && url.pathname === '/api/v1/shifts/817/express_interest/') return applicationWrite(options);
+   if (url.origin === 'https://fixture.invalid' && method === 'GET') {
+     if (url.pathname === '/api/v1/view-shared-shift/' && url.searchParams.get('token') === token) {
+       if (!auth && scenario === 'denied') return json(403, { code: 'shared_shift_login_required', detail: 'Fixture private diagnostic' });
+       return scenario === 'denied' ? json(404, { detail: 'Fixture private diagnostic' }) : json(200, shift);
+     }
+     if (url.pathname === '/api/v1/public-job-board/' && !auth) return publicBoard(url);
++    if (applicationScenario && auth && url.pathname === '/api/v1/shifts/817/') {
++      return isExplorer ? json(403, {detail:'Internal community shift refusal'}) : json(200, selectedApplicationShift);
++    }
++    if (applicationScenario && auth && url.pathname === '/api/v1/shift-interests/') return json(200, savedInterests());
+     if (auth && url.pathname === '/api/v1/shifts/314/') return json(200, shift);
+     if (auth && ['/api/v1/dashboard/pharmacist/', '/api/v1/pharmacist/onboarding/me/', '/api/v1/shifts/counter-offers-batch/'].includes(url.pathname)) return json(200, {});
+     if (auth && ['/api/v1/shift-interests/', '/api/v1/shift-rejections/', '/api/v1/shift-offers/'].includes(url.pathname)) return json(200, []);
+diff --git a/frontend_web/e2e/frontend-kiosk-review-reopen.spec.mjs b/frontend_web/e2e/frontend-kiosk-review-reopen.spec.mjs
+index d7765ddc1149983bd41a7f7871551670df2b69a6..49a9da2d9c21ee2458f556e12d9463e8d36b4427 100644
+--- a/frontend_web/e2e/frontend-kiosk-review-reopen.spec.mjs
++++ b/frontend_web/e2e/frontend-kiosk-review-reopen.spec.mjs
+@@ -10,8 +10,11 @@ const worker = 'Synthetic Night Shift Worker';
+ const standardExpiry = '2026-12-04T06:00:05Z';
+ const extendedExpiry = '2026-12-04T06:00:15Z';
+ 
+-for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
+-  test(`reopened renderer separates verified manager review from unreadable local queue at ${width}px`, async ({ page }, info) => {
++for (const [width, textSize, interruptedUpload] of [[640, '150%', false], [1280, '100%', false], [640, '150%', true]]) {
++  const scenario = interruptedUpload
++    ? 'a reopened kiosk only retries unresolved review attendance on manager request'
++    : 'reopened renderer separates verified manager review from unreadable local queue';
++  test(`${scenario} at ${width}px`, async ({ page }, info) => {
+     const kioskUrl = new URL('/kiosk.html', standaloneOrigin);
+     expect(kioskUrl.protocol).toBe('http:');
+     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(kioskUrl.hostname);
+@@ -34,10 +37,10 @@ for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
+       rejectedRequests.push([request.method(), url.pathname]);
+       return route.abort();
+     });
+-    await page.addInitScript(({ pharmacy, worker, standardExpiry, extendedExpiry, textSize }) => {
++    await page.addInitScript(({ pharmacy, worker, standardExpiry, extendedExpiry, textSize, interruptedUpload }) => {
+       document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = textSize; });
+       const key = 'test-native-review-reopen';
+-      const get = () => JSON.parse(sessionStorage.getItem(key) || '{"pending":0,"records":[],"commands":[],"unexpected":[]}');
++      const get = () => JSON.parse(sessionStorage.getItem(key) || '{"pending":0,"records":[],"uploads":[],"reviewed":[],"commands":[],"unexpected":[]}');
+       const mark = edit => {
+         const state = get();
+         edit(state);
+@@ -78,20 +81,31 @@ for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
+             return;
+           case 'verify_dashboard_pin': return args.pin === '901234';
+           case 'pending_count':
+-            if (state.commands.filter(cmd => cmd === 'sync_now').length === 0) return state.pending;
++            if (state.reviewed.length === 0) return state.pending;
+             if (!window.queueReadRetry) {
+               window.queueReadRetry = true;
+               throw 'Synthetic local storage diagnostic';
+             }
+             return new Promise(resolve => { window.releaseQueueRead = () => resolve(get().pending); });
+-          case 'sync_now':
+-            if (!navigator.onLine || state.pending !== 1) return rejectUnexpected('Unexpected repeat upload');
+-            mark(s => { s.pending = 0; });
+-            return { results: [{ result: 'needs_review', event_id: 'synthetic-review-event', reason: 'fixture reason not for the UI' }] };
++          case 'sync_now': {
++            const limit = interruptedUpload ? 2 : 1;
++            if (!navigator.onLine || state.pending !== 1 || state.uploads.length >= limit || state.reviewed.length) {
++              return rejectUnexpected('Unexpected repeat upload');
++            }
++            const [eventId] = state.records;
++            mark(s => s.uploads.push(eventId));
++            if (interruptedUpload && state.uploads.length === 0) {
++              // The fixture keeps the event because the server did not receive
++              // the request; the renderer only gets an uncertain outcome.
++              throw 'Synthetic upload interrupted before server delivery';
++            }
++            mark(s => { s.pending = 0; s.reviewed.push(eventId); });
++            return { results: [{ result: 'needs_review', event_id: eventId, reason: 'fixture reason not for the UI' }] };
++          }
+           default: return rejectUnexpected('Unplanned bridge command: ' + command);
+         }
+       } };
+-    }, { pharmacy, worker, standardExpiry, extendedExpiry, textSize });
++    }, { pharmacy, worker, standardExpiry, extendedExpiry, textSize, interruptedUpload });
+ 
+     await page.goto(kioskUrl.href);
+     const qr = page.locator('svg title').filter({ hasText: 'Attendance QR code' });
+@@ -136,6 +150,32 @@ for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
+     await expect(disconnect).toBeDisabled();
+     await page.evaluate(() => document.fonts.ready);
+     await settings.screenshot({ path: info.outputPath('known-pending-before-sync.png'), animations: 'disabled' });
++    if (interruptedUpload) {
++      await sync.press('Enter');
++      await expect(settings.getByRole('alert')).toContainText('Attendance upload couldn’t be confirmed.');
++      await expect(settings.getByRole('status')).toContainText('1 attendance event waiting to sync.');
++      await expect(settings).not.toContainText(/needs manager review|accepted by ChemistTasker|Synthetic upload interrupted/i);
++      await expect(disconnect).toBeDisabled();
++      const beforeReopen = await page.evaluate(() => window.kioskReviewAudit());
++      expect(beforeReopen.uploads).toEqual(['synthetic-review-event']);
++      expect(beforeReopen.reviewed).toEqual([]);
++
++      // Closing/reopening the renderer must neither retry the event nor restore
++      // the previous manager unlock or worker receipt.
++      await page.reload();
++      await expect(qr).toHaveCount(1);
++      await expect(settings).toHaveCount(0);
++      await expect(page.getByText(worker, { exact: true })).toHaveCount(0);
++      await expect(page.getByLabel('Staff email or ID')).toHaveValue('');
++      expect(await page.evaluate(() => window.kioskReviewAudit().uploads)).toEqual(['synthetic-review-event']);
++      await page.getByRole('button', { name: 'Kiosk settings' }).press('Enter');
++      await expect(gate.getByLabel('Dashboard PIN')).toHaveValue('');
++      await gate.getByLabel('Dashboard PIN').fill('901234');
++      await gate.getByRole('button', { name: 'Unlock Settings' }).press('Enter');
++      await expect(settings.getByRole('status')).toContainText('1 attendance event waiting to sync.');
++      await expect(disconnect).toBeDisabled();
++      expect(await page.evaluate(() => window.kioskReviewAudit().uploads)).toEqual(['synthetic-review-event']);
++    }
+     await sync.press('Enter');
+     await expect(settings).toContainText(reviewCopy);
+     await expect(settings.getByRole('status')).toContainText('Waiting attendance records couldn’t be checked.');
+@@ -158,7 +198,8 @@ for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
+     await expect(disconnect).toBeDisabled();
+     await page.waitForFunction(() => typeof window.releaseQueueRead === 'function');
+     await page.keyboard.press('Enter');
+-    expect(await page.evaluate(() => window.kioskReviewAudit().commands.filter(cmd => cmd === 'pending_count').length)).toBe(3);
++    expect(await page.evaluate(() => window.kioskReviewAudit().commands.filter(cmd => cmd === 'pending_count').length))
++      .toBe(interruptedUpload ? 4 : 3);
+     await page.evaluate(() => window.releaseQueueRead());
+     await expect(settings.getByRole('status')).toContainText('No attendance events waiting to upload.');
+     await expect(settings).toContainText(reviewCopy);
+@@ -166,9 +207,14 @@ for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
+     await expect(sync).toBeFocused();
+     const audit = await page.evaluate(() => window.kioskReviewAudit());
+     expect(audit.records).toEqual(['synthetic-review-event']);
++    expect(audit.reviewed).toEqual(['synthetic-review-event']);
++    expect(audit.uploads).toEqual(Array(interruptedUpload ? 2 : 1).fill('synthetic-review-event'));
+     expect(audit.unexpected).toEqual([]);
+     expect(audit.commands.filter(cmd => ['verify_dashboard_pin', 'pending_count', 'sync_now', 'disconnect_device'].includes(cmd)))
+-      .toEqual(['verify_dashboard_pin', 'pending_count', 'sync_now', 'pending_count', 'pending_count']);
++      .toEqual([
++        ...(interruptedUpload ? ['verify_dashboard_pin', 'pending_count', 'sync_now'] : []),
++        'verify_dashboard_pin', 'pending_count', 'sync_now', 'pending_count', 'pending_count',
++      ]);
+     expect(audit.commands.filter(cmd => cmd === 'capture_pin_attendance')).toHaveLength(2);
+     expect(audit.commands.filter(cmd => cmd === 'confirm_capture_receipt')).toHaveLength(1);
+     expect(pageErrors).toEqual([]);
+diff --git a/frontend_web/e2e/frontend-rostered-attendance-journey.spec.mjs b/frontend_web/e2e/frontend-rostered-attendance-journey.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5ed644b81ffe798689d4ea73540d94002239f9f2
+--- /dev/null
++++ b/frontend_web/e2e/frontend-rostered-attendance-journey.spec.mjs
+@@ -0,0 +1,212 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const otherPharmacy = { id: 101, name: 'Harbour Day Pharmacy', resolved_timezone: 'Australia/Brisbane' };
++const selectedPharmacy = { id: 102, name: 'River Night Pharmacy', resolved_timezone: 'Australia/Sydney' };
++const sites = [otherPharmacy, selectedPharmacy];
++const date = '2026-12-03';
++const worker = { id: 51, name: 'River Cover Worker' };
++const otherWorker = { id: 52, name: 'River Other Worker' };
++const detailPrefix = '/api/v1/workforce/timesheets/';
++const attendancePage = '/dashboard/admin/102/attendance-reviews?workspace=internal&pharmacy_id=102';
++const timesheetsPage = '/dashboard/workforce/timesheets?pharmacy_id=102';
++const started = '2026-12-03T22:00:00+11:00';
++const finished = '2026-12-04T05:00:00+11:00';
++const reasonText = 'Confirmed the overnight start and finish with this worker.';
++
++const rosterManager = {
++  ...roleUsers.admin,
++  memberships: sites.map((pharmacy, index) => ({
++    ...roleUsers.admin.memberships[0], id: 100 + index, pharmacy_id: pharmacy.id, pharmacy_name: pharmacy.name,
++  })),
++  admin_assignments: sites.map((pharmacy, index) => ({
++    id: 200 + index, pharmacy_id: pharmacy.id, pharmacy_name: pharmacy.name,
++    admin_level: 'ROSTER_MANAGER', capabilities: ['MANAGE_ROSTER'],
++  })),
++};
++
++function makeDay(assignmentId, props = {}) {
++  return {
++    date, assignment_id: assignmentId, session_id: null,
++    rostered_start: started, rostered_end: finished, actual_start: null, actual_end: null,
++    worked_minutes: 0, planned_break_minutes: 30, recorded_break_minutes: 0, ...props,
++  };
++}
++
++function makeSheet(id, person, day, revision, locked) {
++  return {
++    id, period_id: 602, pharmacy: selectedPharmacy, worker: person,
++    status: locked ? 'APPROVED' : 'NEEDS_REVIEW', period_status: locked ? 'LOCKED' : 'OPEN',
++    period_timezone: selectedPharmacy.resolved_timezone, revision_number: revision, needs_rebuild: false,
++    worked_minutes: day.worked_minutes, rostered_minutes: 420, planned_break_minutes: 30,
++    recorded_break_minutes: day.recorded_break_minutes, contracted_minutes: null, approved_leave_minutes: 0,
++    reviewed_minutes: 0, blocking_checks: 0, warning_checks: 0, comments_count: 0, comments: [], checks: [],
++    period_start: '2026-11-30', period_end: '2026-12-13',
++    snapshot: {
++      period: { start_date: '2026-11-30', end_date: '2026-12-13', timezone: selectedPharmacy.resolved_timezone },
++      pharmacy: selectedPharmacy, days: [day], leave: [],
++    },
++  };
++}
++
++async function fixture(page, baseURL, user, locked = false) {
++  const reads = [], writes = [], unexpected = [];
++  let saved = false;
++  const siteId = String(selectedPharmacy.id);
++  const lifecycle = locked ? 'LOCKED' : 'OPEN';
++  const unrelatedDay = makeDay(62);
++  const draftDay = makeDay(61);
++  const correctedDay = makeDay(61, {
++    session_id: 801, actual_start: started, actual_end: finished, worked_minutes: 420,
++  });
++  const savedSheet = () => makeSheet(72, worker, saved ? correctedDay : draftDay, saved ? 4 : 3, locked);
++  const peerSheet = makeSheet(73, otherWorker, unrelatedDay, 8, locked);
++
++  // The real Vite UI is under test; synthetic fixture replies are local to this
++  // test and never forwarded to Django, an external provider or a live site.
++  await page.route('**/*', route => new URL(route.request().url()).origin === new URL(baseURL).origin
++    ? route.fallback() : route.abort());
++  await installApiFixture(page, user, async (route, { method, path, url }) => {
++    if (path.endsWith('/users/ws-ticket/')) return json(route, {}, 503);
++    if (method === 'GET' && path.endsWith('/pharmacies/')) return json(route, sites);
++    if (!path.startsWith('/api/v1/attendance/') && !path.startsWith('/api/v1/workforce/')) return;
++
++    if (method === 'GET') {
++      if (path.endsWith('/attendance/manager/pending/')) {
++        const pharmacy = url.searchParams.get('pharmacy_id');
++        reads.push(['queue', pharmacy]);
++        if (pharmacy === siteId) return json(route, []);
++      } else if (path.endsWith('/attendance/manager/kiosk-review/pending/') ||
++                 path.endsWith('/attendance/manager/worker-pins/')) {
++        const pharmacy = url.searchParams.get('pharmacy_id');
++        const pins = path.endsWith('/worker-pins/');
++        reads.push([pins ? 'pins' : 'kiosk', pharmacy]);
++        if (pharmacy === siteId) return json(route, pins ? { workers: [] } : []);
++      } else if (path.endsWith('/workforce/timesheet-periods/')) {
++        const pharmacy = url.searchParams.get('pharmacy_id');
++        reads.push(['periods', pharmacy]);
++        if (pharmacy === siteId) return json(route, [{
++          id: 602, pharmacy_id: selectedPharmacy.id, start_date: '2026-11-30',
++          end_date: '2026-12-13', timezone: selectedPharmacy.resolved_timezone, status: lifecycle,
++        }]);
++      } else if (path.endsWith('/workforce/timesheet-periods/602/summary/')) {
++        reads.push(['summary', '602']);
++        return json(route, {
++          period_id: 602, pharmacy_id: selectedPharmacy.id, status: lifecycle, total_timesheets: 2,
++          blocking_timesheets: 0, warning_checks: 0, pending_leave_requests: 0, open_sessions: 0,
++          ready_timesheets: 0,
++        });
++      } else if (path === detailPrefix) {
++        const periodId = url.searchParams.get('period_id');
++        reads.push(['rows', periodId]);
++        if (periodId === '602') return json(route, [savedSheet(), peerSheet]);
++      } else if (path === `${detailPrefix}72/`) {
++        reads.push(['detail', '72', saved ? 'saved' : 'before']);
++        return json(route, savedSheet());
++      } else if (path === `${detailPrefix}72/correction-requests/`) {
++        return json(route, { timesheet_id: 72, contexts: [], requests: [] });
++      }
++    } else if (method === 'POST' && path === `${detailPrefix}72/use-rostered-times/` && !locked && !saved) {
++      const body = route.request().postDataJSON();
++      writes.push([method, path, body]);
++      if (body.assignment_id !== 61 || body.session_id !== null || body.revision_number !== 3 ||
++          body.reason !== reasonText || body.confirmed_worked !== true) {
++        return json(route, { detail: 'The selected roster instructions do not match.' }, 422);
++      }
++      saved = true;
++      return json(route, savedSheet());
++    }
++
++    unexpected.push([method, path, url.search]);
++    return json(route, { detail: 'Unexpected isolated journey request.' }, 422);
++  });
++  return { reads, writes, unexpected };
++}
++
++test.use({ viewport: { width: 390, height: 945 }, timezoneId: 'UTC', locale: 'en-AU', reducedMotion: 'reduce' });
++
++const review = page => page.getByRole('button', { name: `Review ${worker.name}'s timesheet`, exact: true });
++const detailTitle = page => page.getByRole('heading', { name: worker.name, level: 2, exact: true });
++const recoveryButton = page => page.getByRole('button', { name: 'Use rostered times', exact: true });
++
++async function openWorker(page) {
++  await review(page).press('Enter');
++  await expect(detailTitle(page)).toBeVisible();
++}
++
++test('J07: delegated roster manager recovers one overnight row, reloads it, and returns to the same queue', async ({ page, baseURL }) => {
++  const { reads, writes, unexpected } = await fixture(page, baseURL, rosterManager);
++  await page.goto(attendancePage);
++  await expect(page.getByRole('heading', { name: 'Nothing to approve' })).toBeVisible();
++  const handoff = page.getByRole('link', { name: 'Open rostered timesheets', exact: true });
++  await expect(handoff).toHaveAttribute('href', timesheetsPage);
++  await handoff.press('Enter');
++  await expect(page).toHaveURL(`${baseURL}${timesheetsPage}`);
++  await expect(page.getByRole('combobox', { name: 'Pharmacy' })).toContainText(selectedPharmacy.name);
++  await expect(page.getByRole('button', { name: `Review ${otherWorker.name}'s timesheet` })).toBeVisible();
++  await openWorker(page);
++  await expect(page.getByText('Version 3', { exact: true })).toBeVisible();
++  await recoveryButton(page).press('Enter');
++
++  const recovery = page.getByRole('dialog', { name: 'Use rostered times' });
++  await expect(recovery).toContainText(worker.name);
++  await expect(recovery).toContainText('Pharmacy local time');
++  await expect(recovery).toContainText(/Start:.*10:00\s?pm/i);
++  await expect(recovery).toContainText(/Finish:.*5:00\s?am/i);
++  await expect(recovery).toContainText('Planned breaks are not added as actual breaks');
++  const save = recovery.getByRole('button', { name: 'Save rostered hours' });
++  await expect(save).toBeDisabled();
++  await recovery.getByRole('checkbox', { name: /confirmed with the worker/ }).check();
++  await recovery.getByRole('textbox', { name: 'Reason for recovery' }).fill(reasonText);
++  await save.press('Enter');
++  await expect(recovery).toHaveCount(0);
++  await expect(page.getByText('Version 4', { exact: true })).toBeVisible();
++  await expect(page.getByText('7 h 00 min worked', { exact: true })).toBeVisible();
++  await expect(page.getByText(/Recorded: 0 min paid .* 0 min unpaid/)).toBeVisible();
++  expect(writes).toEqual([['POST', `${detailPrefix}72/use-rostered-times/`, {
++    assignment_id: 61, session_id: null, revision_number: 3, reason: reasonText, confirmed_worked: true,
++  }]]);
++
++  await page.reload();
++  await openWorker(page);
++  await expect(page.getByText('Version 4', { exact: true })).toBeVisible();
++  await expect(page.getByText('7 h 00 min worked', { exact: true })).toBeVisible();
++  expect(reads.filter(([kind]) => kind === 'detail')).toEqual([['detail', '72', 'before'], ['detail', '72', 'saved']]);
++  expect(writes).toHaveLength(1);
++
++  await page.getByRole('button', { name: 'Close timesheet' }).press('Enter');
++  await expect(detailTitle(page)).toHaveCount(0);
++  await page.goBack();
++  await expect(page).toHaveURL(`${baseURL}${attendancePage}`);
++  await expect(page.getByRole('heading', { name: 'Nothing to approve' })).toBeVisible();
++  await expect(handoff).toHaveAttribute('href', timesheetsPage);
++  for (const kind of ['queue', 'kiosk', 'pins', 'periods']) {
++    expect(reads.filter(([read]) => read === kind)).toEqual([[kind, '102'], [kind, '102']]);
++  }
++  expect(unexpected).toEqual([]);
++  expect(writes).toHaveLength(1);
++});
++
++test('J07: a locked rostered timesheet is visible but cannot start recovery', async ({ page, baseURL }) => {
++  const { writes, unexpected } = await fixture(page, baseURL, rosterManager, true);
++  await page.goto(timesheetsPage);
++  await openWorker(page);
++  await expect(page.getByText('Version 3', { exact: true })).toBeVisible();
++  await expect(recoveryButton(page)).toBeDisabled();
++  await expect(page.getByRole('dialog', { name: 'Use rostered times' })).toHaveCount(0);
++  await page.getByRole('button', { name: 'Close timesheet' }).press('Enter');
++  await expect(review(page)).toBeFocused();
++  expect(writes).toEqual([]);
++  expect(unexpected).toEqual([]);
++});
++
++test('J07: staff without roster permission cannot open the manager route or read the worker’s data', async ({ page, baseURL }) => {
++  const { reads, writes, unexpected } = await fixture(page, baseURL, roleUsers.pharmacist);
++  await page.goto(`${timesheetsPage}&timesheet=72`);
++  await expect(page.getByRole('heading', { name: 'Access unavailable' })).toBeVisible();
++  await expect(page.getByRole('link', { name: 'Return to my dashboard' })).toBeVisible();
++  await expect(detailTitle(page)).toHaveCount(0);
++  expect(reads).toEqual([]);
++  expect(writes).toEqual([]);
++  expect(unexpected).toEqual([]);
++});
+diff --git a/frontend_web/shared/postShift/m4CalendarPreview.test.mjs b/frontend_web/shared/postShift/m4CalendarPreview.test.mjs
+index dae3064b7ce083ce9a8e16ec6a67aacd1e20bab5..f2a63ee0fe6904d614325b8b1f849ae29944af0a 100644
+--- a/frontend_web/shared/postShift/m4CalendarPreview.test.mjs
++++ b/frontend_web/shared/postShift/m4CalendarPreview.test.mjs
+@@ -323,7 +323,11 @@ test('C: actual Vite owner/admin entry wrappers preserve the same shared PostShi
+   const owner=execute('../../src/pages/dashboard/sidebar/PostShiftPage.tsx',hostImports);
+   const admin=execute('../../src/pages/dashboard/admin/AdminPostShiftPage.tsx',{
+     'react/jsx-runtime':{jsx,jsxs:jsx},
+-    '../../../contexts/AdminScopeContext':{useAdminScope:()=>({})},
++    '@mui/material': { Alert: 'Alert', Button: 'Button', Stack: 'Stack', Typography: 'Typography' },
++    'react-router-dom': { Link: 'Link' },
++    '../../../constants/adminCapabilities': { ADMIN_CAPABILITY_MANAGE_ROSTER: 'MANAGE_ROSTER' },
++    '../../../contexts/AdminScopeContext':{useAdminScope:()=>({ pharmacyId: 4 })},
++    '../../../contexts/AuthContext': { useAuth: () => ({ hasCapability: (cap, site) => cap === 'MANAGE_ROSTER' && site === 4 }) },
+     '../sidebar/PostShiftPage':owner,
+   });
+   const ownerElement=owner.default({});
+@@ -469,7 +473,7 @@ function realPostShiftHost(persona, options = {}) {
+   }, window: options.ownerExpiry ? { location: { pathname, get search() { return search; }, hash: '' } } : undefined,
+     document: { querySelector: selector => ({ scrollIntoView: options => scrolled.push({ selector, options }) }) } });
+   const auth = { user: { id: 22, role: persona === 'admin' ? 'ADMIN' : 'OWNER' },
+-    activePersona: options.ownerExpiry && persona === 'owner' ? 'staff' : persona, activeAdminPharmacyId: persona === 'admin' ? 4 : null, hasCapability: (_cap, site) => site === 4 && options.manages !== false };
++    activePersona: options.ownerExpiry && persona === 'owner' ? 'staff' : persona, activeAdminPharmacyId: persona === 'admin' ? 4 : null, hasCapability: (cap, site) => cap === 'MANAGE_ROSTER' && site === 4 && options.manages !== false };
+   const go = (...args) => navigation.push(args);
+   const owner = execute('../../src/pages/dashboard/sidebar/PostShiftPage.tsx', {
+     react: fullReact,
+@@ -486,7 +490,11 @@ function realPostShiftHost(persona, options = {}) {
+   });
+   const admin = execute('../../src/pages/dashboard/admin/AdminPostShiftPage.tsx', {
+     'react/jsx-runtime': { jsx, jsxs:jsx },
++    '@mui/material': uiComponents,
++    'react-router-dom': { Link: 'Link' },
++    '../../../constants/adminCapabilities': { ADMIN_CAPABILITY_MANAGE_ROSTER: 'MANAGE_ROSTER' },
+     '../../../contexts/AdminScopeContext': { useAdminScope: () => ({ pharmacyId:4 }) },
++    '../../../contexts/AuthContext': { useAuth: () => auth },
+     '../sidebar/PostShiftPage': { __esModule:true, default:owner.default },
+   });
+   function flatten(element, key = 'root', output = []) {
+@@ -2017,8 +2025,23 @@ for (const persona of ['admin', 'organization']) test(`GM01-Q08 restores ${perso
+       return { ...cleanCopyRecord(), purchaseId: retainedPurchase ? 'issued' : null };
+     } });
+     const result = await reopened.settle();
+-    const description = nodeType(result, 'PostShiftDetailsStep').props.description;
+-    assert.equal(description === 'Unsaved delegated edit', scenario === 'allowed');
++    const details = nodeType(result, 'PostShiftDetailsStep');
++    if (persona === 'admin' && scenario === 'revoked') {
++      // The admin entry now denies unauthorized pharmacies before mounting the
++      // wizard, so test the safe exit instead of reading absent draft fields.
++      assert.equal(details, undefined);
++      assert.equal(nodeType(result, 'PostShiftWizardShell'), undefined);
++      assert.equal(nodeType(result, 'Alert')?.props.severity, 'warning');
++      assert.ok(result.some(node => node.type === 'Typography' &&
++        node.props.children === 'You don’t have permission to post shifts for this pharmacy.'));
++      const back = result.find(node => node.type === 'Button' && node.props.children === 'Back to overview');
++      assert.equal(back?.props.component, 'Link');
++      assert.equal(back?.props.to, '/dashboard/admin/4/overview?workspace=internal&pharmacy_id=4');
++      assert.ok(expiry.read('22', false), 'a denied route must not consume the retained draft');
++    } else {
++      assert.ok(details, 'the reachable wizard must render its details step');
++      assert.equal(details.props.description === 'Unsaved delegated edit', scenario === 'allowed');
++    }
+     assert.equal(reopened.submitted.length, 0);
+     const checks = scenario === 'revoked' ? 0 : scenario === 'purchase' ? 1 : 2;
+     assert.deepEqual(seen, Array(checks).fill(persona));
+diff --git a/frontend_web/src/features/offers/offerRequirements.test.mjs b/frontend_web/src/features/offers/offerRequirements.test.mjs
+index 717ff90b67c804f4235f55a467b89c6183e42dbe..a887ec1860dc1237a1ebcb3e63be8c3aec4b0d41 100644
+--- a/frontend_web/src/features/offers/offerRequirements.test.mjs
++++ b/frontend_web/src/features/offers/offerRequirements.test.mjs
+@@ -78,6 +78,12 @@ function app(platform, { manager = true, detail = false, terms = false } = {}) {
+       'expo-router': { useRouter: () => ({ push: value => state.routes.push(value) }), useFocusEffect: engine.useFocusEffect },
+       '@/features/parity/ParityUI': { InfoNote: 'InfoNote' },
+       '@/features/parity/utils': { idempotencyKey: randomUUID },
++      '@/components/ui/ContentState': {
++        ContentState: ({ kind, title, description, actionLabel, onAction }) => jsx('ContentState', {
++          kind, children: [title, description,
++            onAction ? jsx('Button', { children: actionLabel ?? 'Try again', onPress: onAction }) : null],
++        }),
++      },
+       '@/components/ui': { Button: 'Button', Pill: 'Pill', ScalePressable: 'ScalePressable', BottomSheet: props => jsx('BottomSheet', { children: [props.children, props.footer] }) },
+       'lucide-react-native': { Square: 'Square', SquareCheck: 'SquareCheck' },
+       '@/constants/tokens': { colors: { status: { amber: {}, red: {} } }, font: { inter: {}, outfit: {} },
+diff --git a/frontend_web/src/pages/marketplaceAlerts.test.mjs b/frontend_web/src/pages/marketplaceAlerts.test.mjs
+index 0f7cabd8ceacdc6ec8b0b52c265892fd028f563b..96b3e3d75e3aae379f8e2492cc56066a768f9aab 100644
+--- a/frontend_web/src/pages/marketplaceAlerts.test.mjs
++++ b/frontend_web/src/pages/marketplaceAlerts.test.mjs
+@@ -59,7 +59,13 @@ function mount(record = row(), options = {}) {
+   const document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
+   const modules = {
+     react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+-    '@mui/material': Object.fromEntries(['Alert', 'Box', 'Button', 'Checkbox', 'FormControl', 'FormControlLabel', 'InputLabel', 'NativeSelect', 'List', 'ListItem', 'ListItemText', 'Stack', 'Typography'].map(name => [name, name])),
++    '@mui/material': {
++      ...Object.fromEntries(['Box', 'Button', 'Checkbox', 'Chip', 'FormControl', 'FormControlLabel', 'InputLabel', 'NativeSelect', 'List', 'ListItem', 'ListItemText', 'Stack', 'Typography'].map(name => [name, name])),
++      Alert: ({ children, action, ...props }) => jsx('Alert', { ...props, children: [children, action] }),
++    },
++    'lucide-react': { Bell: 'Bell', ChevronRight: 'ChevronRight', Settings2: 'Settings2', SlidersHorizontal: 'SlidersHorizontal' },
++    '../components/ui/PageHeader': { default: ({ title, subtitle, actions }) => jsx('PageHeader', { children: [title, subtitle, actions] }) },
++    '../components/ui/SectionCard': { default: ({ title, subtitle, action, children }) => jsx('SectionCard', { children: [title, subtitle, action, children] }) },
+     'react-router-dom': { useLocation: () => ({ pathname: scope.pathname }), useNavigate: () => path => routes.push(path) },
+     '../contexts/AuthContext': { useAuth: () => ({ user: scope.user }) },
+     '../../landing_next/shared/browser-session': { getSessionGeneration: () => scope.session },
