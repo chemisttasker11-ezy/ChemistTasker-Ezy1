@@ -1,0 +1,951 @@
+diff --git a/backend/attendance_tests/test_roster_v2_acceptance.py b/backend/attendance_tests/test_roster_v2_acceptance.py
+index a68b4b8b0aab07eb6b539e8cbbd501fd3f2c87d9..fc878fd80abb1f12578dc2e3033ffdd2d3d35119 100644
+--- a/backend/attendance_tests/test_roster_v2_acceptance.py
++++ b/backend/attendance_tests/test_roster_v2_acceptance.py
+@@ -403,6 +403,71 @@ class RosterV2AcceptanceTests(unittest.TestCase):
+         self.assertTrue(ack_entry["is_acknowledged"])
+         self.assertEqual(ack_entry["notes"], "Confirmed and ready.")
+ 
++    def test_manager_roster_reports_expose_only_known_pharmacy_timezone(self):
++        period, _ = get_or_create_roster_period(self.pharmacy, self.monday, self.owner_user)
++        audit = RosterActionAudit.objects.create(
++            pharmacy=self.pharmacy,
++            action_type=RosterActionAudit.ActionType.SWAP_REQUESTED,
++            performed_by=self.pharmacist,
++        )
++        self.client.force_authenticate(user=self.owner_user)
++
++        for configured_zone, state, expected_zone in (
++            ("Australia/Sydney", "QLD", "Australia/Sydney"),
++            ("", "QLD", "Australia/Brisbane"),
++            ("Invalid/Zone", "", None),
++        ):
++            with self.subTest(configured_zone=configured_zone, state=state):
++                Pharmacy.objects.filter(pk=self.pharmacy.pk).update(
++                    timezone=configured_zone, postcode="", state=state,
++                )
++                acknowledgements = self.client.get(f"/attendance/roster/acknowledgements/{period.pk}/")
++                with self.subTest(report="acknowledgements"):
++                    self.assertEqual(acknowledgements.status_code, 200)
++                    self.assertIn("pharmacy_timezone", acknowledgements.json())
++                    self.assertEqual(acknowledgements.json()["pharmacy_timezone"], expected_zone)
++                    self.assertEqual(acknowledgements.json()["period_id"], period.pk)
++                audits = self.client.get(f"/attendance/roster/audits/?pharmacy_id={self.pharmacy.pk}")
++                with self.subTest(report="audit"):
++                    self.assertEqual(audits.status_code, 200)
++                    self.assertIn("pharmacy_timezone", audits.json())
++                    self.assertEqual(audits.json()["pharmacy_timezone"], expected_zone)
++                    self.assertEqual(audits.json()["audits"][0]["created_at"], audit.created_at.isoformat())
++
++    def test_manager_roster_reports_do_not_disclose_wrong_pharmacy_timezone(self):
++        PharmacyAdmin.objects.create(
++            user=self.stranger,
++            pharmacy=self.pharmacy,
++            is_active=True,
++            admin_level=PharmacyAdmin.AdminLevel.MANAGER,
++        )
++        other_pharmacy = Pharmacy.objects.create(
++            name="Other Roster Pharmacy", owner=self.owner_profile, timezone="Australia/Perth",
++        )
++        period, _ = get_or_create_roster_period(other_pharmacy, self.monday, self.owner_user)
++        own_period, _ = get_or_create_roster_period(self.pharmacy, self.monday, self.owner_user)
++        Pharmacy.objects.filter(pk=self.pharmacy.pk).update(timezone="Australia/Brisbane")
++        self.client.force_authenticate(user=self.stranger)
++
++        for url in (
++            f"/attendance/roster/acknowledgements/{own_period.pk}/",
++            f"/attendance/roster/audits/?pharmacy_id={self.pharmacy.pk}",
++        ):
++            with self.subTest(url=url):
++                response = self.client.get(url)
++                self.assertEqual(response.status_code, 200)
++                self.assertEqual(response.json()["pharmacy_timezone"], "Australia/Brisbane")
++
++        for url in (
++            f"/attendance/roster/acknowledgements/{period.pk}/",
++            f"/attendance/roster/audits/?pharmacy_id={other_pharmacy.pk}",
++        ):
++            with self.subTest(url=url):
++                response = self.client.get(url)
++                self.assertEqual(response.status_code, 403)
++                self.assertNotIn("pharmacy_timezone", response.json())
++                self.assertNotIn("Australia/Perth", response.content.decode())
++
+     def test_copy_roster_week_and_marketplace_protection(self):
+         """
+         Scenario: Manager copies week N to week N+1.
+diff --git a/backend/workforce/roster/v2_views.py b/backend/workforce/roster/v2_views.py
+index c9d458e75ddd658cfc1590a7baf8f0cf13ebeb16..590ae88abb1d5682276ed31302e0139a88ead865 100644
+--- a/backend/workforce/roster/v2_views.py
++++ b/backend/workforce/roster/v2_views.py
+@@ -2,6 +2,7 @@
+ from workforce.roster.acknowledgements import RosterAcknowledgementStale
+ from workforce.roster.permissions import is_authorized_attendance_manager
+ from organizations.models import Pharmacy
++from organizations.timezone import get_known_pharmacy_timezone
+ from shifts.models import ShiftSlotAssignment, WorkerShiftRequest
+ from shifts.occurrences import assignment_occurrence
+ from shifts.breaks import planned_break_summary
+@@ -377,7 +378,8 @@ class RosterAcknowledgementStatusView(APIView):
+ 
+         try:
+             status_data = get_roster_acknowledgement_status(period, manager_user=request.user)
+-            return Response(status_data)
++            zone = get_known_pharmacy_timezone(period.pharmacy)
++            return Response({**status_data, "pharmacy_timezone": zone.key if zone else None})
+         except DjangoValidationError as e:
+             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
+ 
+@@ -853,4 +855,5 @@ class RosterActionAuditListView(APIView):
+             }
+             for a in audits
+         ]
+-        return Response({"audits": data})
++        zone = get_known_pharmacy_timezone(pharmacy)
++        return Response({"audits": data, "pharmacy_timezone": zone.key if zone else None})
+diff --git a/frontend_mobile/features/parity/roster.tsx b/frontend_mobile/features/parity/roster.tsx
+index 81b8d2515d13b0a073343775c1b7acef62aae5b3..725de83fdfbd358545dbf40d12b2254646ebc21c 100644
+--- a/frontend_mobile/features/parity/roster.tsx
++++ b/frontend_mobile/features/parity/roster.tsx
+@@ -1,14 +1,14 @@
+ import PlannedBreakEditor from '@/features/workforce/PlannedBreakEditor';
+ import type { PlannedRosterBreakApi } from '@chemisttasker/shared-core';
+ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+-import { View } from 'react-native';
++import { View, useWindowDimensions } from 'react-native';
+ import { Button, Card, Checkbox, Chip, IconButton, Text } from 'react-native-paper';
+ import { GuardedDatePickerInput as DatePickerInput } from '@/components/security/GuardedModal';
+ import { useLocalSearchParams, useRouter } from 'expo-router';
+ import { fetchRosterOwnerMembersService, fetchWorkerShiftRequestsService, isRosterMemberEligibleForRole, rosterMemberLabel, rosterMemberUserId, rosterV2, createAsyncScope, reviewRosterSelection, prepareRosterPublication, rosterRepublishWarnings, updateRosterShiftService, workforce, type RosterPharmacyMember, type RosterPublicationAttempt, type RosterRepublishWarning, type RosterValidationResult, type WorkerShiftRequest } from '@chemisttasker/shared-core';
+ import { useWorkspace } from '@/context/WorkspaceContext';
+ import { useAuth } from '@/context/AuthContext';
+-import { getApiConfig, type RosterCoverReview } from '@chemisttasker/shared-core';
++import { formatPharmacyShiftInstant, getApiConfig, type RosterCoverReview } from '@chemisttasker/shared-core';
+ import { RosterOutsideCover } from './RosterOutsideCover';
+ import { canPrepareOutsideCover } from './rosterOutsideCoverCommand';
+ import { ActionButtons, ChoiceChips, DataRow, EmptyState, Field, InfoNote, MetricGrid, ParityPage, PharmacyRequired, ScreenLink, Section, palette } from './ParityUI';
+@@ -52,6 +52,28 @@ const titles: Record<RosterScreen, string> = {
+   audit: 'Roster audit',
+ };
+ 
++function reportPharmacyTimeZone(report: unknown): string | null {
++  const raw = (report as { pharmacy_timezone?: unknown } | null | undefined)?.pharmacy_timezone;
++  const zone = typeof raw === 'string' ? raw.trim() : '';
++  // Reject numeric offsets: a selected pharmacy needs its named zone and DST rules.
++  if (!/^[A-Za-z][A-Za-z0-9_+./-]*$/.test(zone)) return null;
++  try {
++    new Intl.DateTimeFormat('en-AU', { timeZone: zone });
++    return zone;
++  } catch { return null; }
++}
++
++function reportRecordedTime(value: unknown, timeZone: string | null): string {
++  return (typeof value === 'string' ? formatPharmacyShiftInstant(value, timeZone) : null) ?? 'Pharmacy time unavailable';
++}
++
++function RosterReportRow({ title, subtitle, status }: { title: string; subtitle: string; status?: string }) {
++  const { width, fontScale } = useWindowDimensions();
++  // Keep the zone and status readable wherever the side column would clip them.
++  const reflow = width < 360 || fontScale >= 1.3;
++  return <DataRow title={title} subtitle={subtitle} status={status} wrapText statusBelow={reflow} />;
++}
++
+ function flattenAssignments(period: any) {
+   const direct = asArray<any>(period?.assignments);
+   if (direct.length) return direct;
+@@ -112,7 +134,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+   const [coverage, setCoverage] = useState<any[]>([]);
+   const [templates, setTemplates] = useState<any[]>([]);
+   const [requests, setRequests] = useState<WorkerShiftRequest[]>([]);
+-  const [audits, setAudits] = useState<any[]>([]);
++  const [auditReport, setAuditReport] = useState<{ rows: any[]; timeZone: string | null }>({ rows: [], timeZone: null });
+   const [acknowledgements, setAcknowledgements] = useState<any>(null);
+   const [validation, setValidation] = useState<RosterValidationResult | null>(null);
+   const [reviewedPeriodId, setReviewedPeriodId] = useState<number | null>(null);
+@@ -170,7 +192,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+     setCoverage([]);
+     setTemplates([]);
+     setRequests([]);
+-    setAudits([]);
++    setAuditReport({ rows: [], timeZone: null });
+     setAcknowledgements(null);
+     setValidation(null);
+     setReviewedPeriodId(null);
+@@ -187,7 +209,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+         if (!Array.isArray(rows) || rows.some(row => row == null || typeof row !== 'object' || row.id == null)) {
+           throw new Error('Unconfirmed roster audit response.');
+         }
+-        setAudits(rows);
++        setAuditReport({ rows, timeZone: reportPharmacyTimeZone(result) });
+         return;
+       }
+       const p = await ticket.run(() => roster.getPeriod(pharmacyId, weekStart));
+@@ -225,7 +247,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+           || rows.some(row => row == null || typeof row !== 'object' || (row.user_id ?? row.id) == null)) {
+           throw new Error('Unconfirmed roster acknowledgement response.');
+         }
+-        setAcknowledgements({ ...payload, workers: rows });
++        setAcknowledgements({ ...payload, workers: rows, timeZone: reportPharmacyTimeZone(result) });
+       }
+     } catch (e) {
+       if (ticket.isCurrent() && authorityCurrent()) {
+@@ -528,10 +550,10 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+     return (
+       <ParityPage title={titles[screen]} subtitle="Immutable roster action history for the selected pharmacy." loading={loading} error={error} onRetry={load}>
+         <Section title="Recent actions">
+-          {audits.length ? audits.map((row: any) => <DataRow
++          {auditReport.rows.length ? auditReport.rows.map((row: any) => <RosterReportRow
+             key={row.id}
+             title={replaceUnderscore(row.action_type || row.action || 'Roster action')}
+-            subtitle={`${row.performed_by || 'System'} · ${dateLabel(row.created_at)}`}
++            subtitle={`${row.performed_by || 'System'} · ${reportRecordedTime(row.created_at, auditReport.timeZone)}`}
+             status={row.target_user || undefined}
+           />) : <>
+             <EmptyState title="No audit activity" body="Roster changes and approvals will appear here." />
+@@ -550,7 +572,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
+           { label: 'Pending', value: acknowledgements?.pending_count ?? rows.filter((x:any)=>!(x.acknowledged_at || x.is_acknowledged)).length, tone: 'warning' },
+         ]} />}
+         <Section title="Workers">
+-          {rows.length ? rows.map((row:any,index:number)=><DataRow key={row.user_id || row.id || index} title={row.worker_name || row.user_name || row.name || `Worker ${index+1}`} subtitle={row.acknowledged_at ? dateLabel(row.acknowledged_at) : 'Awaiting acknowledgement'} status={row.acknowledged_at || row.is_acknowledged ? 'Acknowledged' : 'Pending'} />) : <>
++          {rows.length ? rows.map((row:any,index:number)=><RosterReportRow key={row.user_id || row.id || index} title={row.worker_name || row.user_name || row.name || `Worker ${index+1}`} subtitle={row.acknowledged_at || row.is_acknowledged ? reportRecordedTime(row.acknowledged_at, acknowledgements.timeZone) : 'Awaiting acknowledgement'} status={row.acknowledged_at || row.is_acknowledged ? 'Acknowledged' : 'Pending'} />) : <>
+             <EmptyState title="No acknowledgement data" body={period?.status === 'DRAFT' ? 'Publish the roster before collecting acknowledgements.' : 'No workers are listed for this roster.'} />
+             <ScreenLink title="Open this pharmacy’s roster" onPress={openInspectionRoster} />
+           </>}
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/README.md b/frontend_mobile/scripts/fixtures/manager-roster-route/README.md
+index 9381d6a265e2a6b0ed3ca9fcd8cf5d93884f19ac..a31f927c5ce6762656603a5f369317790a791e04 100644
+--- a/frontend_mobile/scripts/fixtures/manager-roster-route/README.md
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/README.md
+@@ -9,4 +9,8 @@ Run with `--publication` for individual prepared-cover republish recovery. Each
+ 
+ ## Manager audit and acknowledgements
+ 
+-Run `node frontend_mobile/scripts/fixtures/manager-roster-route/check-inspection.mjs` for the two actual read-only manager routes, or select one with `CT_MANAGER_ROSTER_INSPECTION_CASE`. The scenarios check direct audit reads, pending versus confirmed empty, wrong or unavailable data, keyboard recovery, actual roster/dashboard destinations and a held response across selection. The fixture checks reads only and blocks all external traffic. The published endpoints do not supply an authoritative pharmacy timezone; these checks do not assert pharmacy-local timestamp display.
++Run `node frontend_mobile/scripts/fixtures/manager-roster-route/check-inspection.mjs` for the two actual read-only manager routes, or select one with `CT_MANAGER_ROSTER_INSPECTION_CASE`. The scenarios check direct audit reads, pending versus confirmed empty, wrong or unavailable data, keyboard recovery, actual roster/dashboard destinations and a held response across selection. The fixture checks reads only and blocks all external traffic. These base scenarios use older, compatible API responses without timezone metadata; the dedicated suite below asserts pharmacy-local timestamps.
++
++## Pharmacy-local report timestamps
++
++Run `node frontend_mobile/scripts/fixtures/manager-roster-route/check-inspection-time.mjs` (use the same environment variables as the inspection suite) to exercise the optional pharmacy timezone on the actual report wrappers. It compares a Los Angeles browser against NSW and Queensland across autumn's repeated hour, spring's clock jump and summer midnight; missing/invalid zones and offset-less timestamps keep rows and counts but make the time explicitly unavailable. A held previous-site response cannot restore the old rows or time after selecting a second pharmacy. The fixture uses synthetic authorised reads only and does not establish installed/native acceptance.
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/check-inspection-time.mjs b/frontend_mobile/scripts/fixtures/manager-roster-route/check-inspection-time.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..3095b617ae3ea2c031c0bcfc9152c72b5e1aeffb
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/check-inspection-time.mjs
+@@ -0,0 +1,117 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { get } from 'node:http';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { setTimeout as delay } from 'node:timers/promises';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const origin = 'http://127.0.0.1:' + (process.env.CT_MANAGER_ROSTER_FIXTURE_PORT ?? '4466');
++const evidence = process.env.CT_MANAGER_ROSTER_EVIDENCE;
++const selected = process.env.CT_MANAGER_ROSTER_INSPECTION_CASE;
++const baseline = process.argv.includes('--baseline');
++const scenarios = (baseline ? ['audit-nsw','ack-nsw']
++  : ['audit-nsw','ack-nsw','ack-nsw-compact','audit-brisbane','ack-brisbane','audit-absent','ack-null','ack-invalid','audit-wall','audit-scope','ack-scope'])
++  .filter(name => !selected || name === selected);
++const readiness = () => new Promise(done => {
++  const req = get(origin, response => { response.resume(); done(response.statusCode === 200); });
++  req.on('error', () => done(false));
++  req.setTimeout(1000, () => req.destroy());
++});
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++let logs = '', browser;
++for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { logs = (logs + chunk).slice(-12000); });
++const periodPath = '/api/v1/attendance/roster/period/';
++const auditPath = '/api/v1/attendance/roster/audits/';
++const ackPath = id => `/api/v1/attendance/roster/acknowledgements/${id}/`;
++const dates = {
++  nsw: [/4 Apr 2027.*2:30\s*am AEDT/i,/4 Apr 2027.*2:30\s*am AEST/i,/3 Oct 2027.*1:59\s*am AEST/i,
++    /3 Oct 2027.*3:00\s*am AEDT/i,/4 Dec 2026.*12:30\s*am AEDT/i],
++  brisbane: [/4 Apr 2027.*1:30\s*am AEST/i,/4 Apr 2027.*2:30\s*am AEST/i,/3 Oct 2027.*1:59\s*am AEST/i,
++    /3 Oct 2027.*2:00\s*am AEST/i,/3 Dec 2026.*11:30\s*pm AEST/i],
++};
++const rowTitles = ['First autumn hour','Second autumn hour','Before spring jump','After spring jump','Summer midnight'];
++assert.ok(scenarios.length);
++try {
++  if (evidence) await mkdir(evidence, { recursive: true });
++  for (let attempt = 0; !(await readiness()); attempt++) {
++    assert.equal(server.exitCode, null, logs);
++    assert.ok(attempt < 170, logs);
++    await delay(100);
++  }
++  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, args: ['--disable-dev-shm-usage','--disable-gpu','--no-zygote','--renderer-process-limit=1','--disk-cache-size=1'] });
++  for (const scenario of scenarios) {
++    const [kind, zone] = scenario.split('-');
++    const isAudit = kind === 'audit';
++    const width = zone === 'absent' || zone === 'null' || scenario.endsWith('-compact') ? 320 : 390;
++    const route = '/manager/roster/' + (isAudit ? 'audit' : 'acknowledgements');
++    const page = await browser.newPage({viewport:{width,height:940}, timezoneId:'America/Los_Angeles', reducedMotion:'reduce'});
++    const errors = [], remote = [];
++    page.on('pageerror', error => errors.push(error.message));
++    page.setDefaultTimeout(16000);
++    await page.route('**/*', handler => new URL(handler.request().url()).origin === origin
++      ? handler.continue() : (remote.push(handler.request().url()), handler.abort()));
++    await page.clock.setFixedTime(new Date('2027-01-13T00:00:00Z'));
++    await page.goto(origin + route + '?scenario=inspection-' + kind + '-clock-' + zone + '&scale=' + (width===320?1.4:1),
++      {waitUntil:'commit'});
++    const label = value => page.getByText(value,{exact:true});
++    const clockIsUnavailable = label(isAudit ? /· Pharmacy time unavailable$/ : 'Pharmacy time unavailable');
++    const calls = () => page.evaluate(() => window.calls);
++    const paths = async () => (await calls()).map(row => row.path);
++    if (zone === 'scope') {
++      await page.waitForFunction(path => (window.calls??[]).some(row=>row.path===path), isAudit?auditPath:ackPath(101));
++      await page.evaluate(() => window.selectInspectionPharmacy());
++      await label(isAudit ? /Brisbane fixture manager.*11:15\s*am AEST/i : /13 Jan 2027.*11:15\s*am AEST/i).waitFor();
++      await page.evaluate(() => window.releaseInspectionRead());
++      await delay(220);
++      assert.equal(await label(isAudit ? /Sydney fixture manager/ : 'Jordan fixture').count(), 0);
++      assert.equal(await label(/12:15\s*pm AEDT/i).count(), 0);
++      assert.deepEqual(await paths(),isAudit ? [auditPath,auditPath] : [periodPath,ackPath(101),periodPath,ackPath(102)]);
++      assert.deepEqual((await calls()).filter(row=>row.path===(isAudit?auditPath:periodPath)).map(row=>row.query.pharmacy_id),['11','12']);
++    } else {
++      for (const title of rowTitles) await label(isAudit ? new RegExp(title) : title).scrollIntoViewIfNeeded();
++      assert.deepEqual(await paths(),isAudit ? [auditPath] : [periodPath,ackPath(zone==='brisbane'?102:101)]);
++      if (!isAudit) {
++        await label('Drew fixture').waitFor();
++        await label('Awaiting acknowledgement').waitFor();
++        await label('5').waitFor();
++      }
++      if (baseline) {
++        assert.equal(await label(/AEDT|AEST/).count(),0);
++        await label(/3 Apr 2027.*8:30\s*am/i).scrollIntoViewIfNeeded();
++      } else if (dates[zone]) {
++        for (const date of dates[zone]) await label(date).scrollIntoViewIfNeeded();
++        assert.equal(await clockIsUnavailable.count(),0);
++      } else {
++        assert.equal(await clockIsUnavailable.count(),rowTitles.length);
++        assert.equal(await label(/AEDT|AEST/).count(),0);
++      }
++    }
++    if (!baseline && !isAudit && width === 320) {
++      const row = label('First autumn hour');
++      const clamp = await row.evaluate(node => getComputedStyle(node).getPropertyValue('-webkit-line-clamp'));
++      assert.ok(!clamp || clamp === 'none');
++      const clock = dates[zone] ? label(dates[zone][0]) : clockIsUnavailable.first();
++      const chip = clock.locator('..').getByText('Acknowledged', {exact:true});
++      const [clockBox, chipBox] = await Promise.all([clock.boundingBox(), chip.boundingBox()]);
++      assert.ok(clockBox && chipBox && chipBox.y >= clockBox.y + clockBox.height - 1 && clockBox.x + clockBox.width <= width + 1);
++    }
++    if (evidence) {
++      await page.evaluate(() => document.fonts.ready);
++      await page.screenshot({path:resolve(evidence,scenario+'.png'),animations:'disabled'});
++    }
++    assert.ok((await calls()).every(row=>row.method==='GET'));
++    assert.deepEqual(errors,[]);
++    assert.deepEqual(remote,[]);
++    assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
++    console.log('PASS',baseline?'baseline':'candidate',scenario,route,width);
++    await page.close();
++  }
++} catch (error) {
++  console.error(logs);
++  throw error;
++} finally {
++  await browser?.close();
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs b/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs
+index d9b372a814f542838b545a5804bd0cc66e6c947c..b8301adeec181a84dd55c9696beda0939de8ce08 100644
+--- a/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/manager-roster-route/session.mjs
+@@ -4,11 +4,23 @@ const fixture = window;
+ const scenario = new URLSearchParams(location.search).get('scenario');
+ const publication = scenario?.startsWith('publication-');
+ const inspection = scenario?.startsWith('inspection-');
++const inspectionClock = scenario?.includes('-clock-');
++const inspectionInstants = [
++  ['First autumn hour', '2027-04-03T15:30:00Z'],
++  ['Second autumn hour', '2027-04-03T16:30:00Z'],
++  ['Before spring jump', '2027-10-02T15:59:00Z'],
++  ['After spring jump', '2027-10-02T16:00:00Z'],
++  ['Summer midnight', '2026-12-03T13:30:00Z'],
++];
++const exactPharmacyTimeField = pharmacy => scenario?.endsWith('-absent') ? {} :
++  { pharmacy_timezone: scenario?.endsWith('-invalid') ? '+10:00' :
++    scenario?.endsWith('-null') ? null : pharmacy === 12 ? 'Australia/Brisbane' : 'Australia/Sydney' };
++const inspectionInstant = instant => scenario?.endsWith('-wall') ? instant.slice(0,-1) : instant;
+ const site = 11;
+ const user = { id: 77, role: 'PHARMACY_MANAGER', is_mobile_verified: true };
+ const auth = { user, hasCapability: (permission, pharmacyId) => permission === 'MANAGE_ROSTER' && pharmacyId === site };
+-let workspace = { workspace: 'internal', selectedPharmacyId: scenario === 'no-site' ? null : site,
+-  selectedPharmacyName: 'Synthetic Sydney Pharmacy', isLoading: false };
++let workspace = { workspace: 'internal', selectedPharmacyId: scenario === 'no-site' ? null : scenario?.endsWith('-brisbane') && inspectionClock ? 12 : site,
++  selectedPharmacyName: scenario?.endsWith('-brisbane') && inspectionClock ? 'Synthetic Brisbane Pharmacy' : 'Synthetic Sydney Pharmacy', isLoading: false };
+ export const useAuth = () => auth;
+ const workspaceListeners = new Set();
+ const subscribeWorkspace = fn => { workspaceListeners.add(fn); return () => workspaceListeners.delete(fn); };
+@@ -44,25 +56,38 @@ const transport = async (input, options = {}) => {
+       const reads = fixture.calls.filter(row=>row.path===key&&row.query.pharmacy_id===query.pharmacy_id).length;
+       if (key === '/api/v1/attendance/roster/period/' && Number(query.pharmacy_id) === pharmacy) {
+         if (scenario === 'inspection-audit-direct') return response(503,{ detail:'Private weekly diagnostic' });
+-        return response(200,{period_id:scenario==='inspection-ack-unpublished'?null:101,pharmacy_id:pharmacy,
++        return response(200,{period_id:scenario==='inspection-ack-unpublished'?null:pharmacy===12?102:101,pharmacy_id:pharmacy,
+           week_start:query.week_start,status:scenario==='inspection-ack-unpublished'?'DRAFT':'PUBLISHED'});
+       }
+       if (key === '/api/v1/attendance/roster/audits/' && Number(query.pharmacy_id) === pharmacy) {
+         const row = { id:441, action_type:'ROSTER_PUBLISHED', performed_by: pharmacy===11?'Sydney fixture manager':'Brisbane fixture manager',
+           target_user:null,created_at:'2027-01-13T01:15:00Z' };
+-        if (scenario === 'inspection-audit-scope' && pharmacy===11)
++        if ((scenario === 'inspection-audit-scope' || scenario === 'inspection-audit-clock-scope') && pharmacy===11)
+           await new Promise(resolve => { fixture.releaseInspectionRead = resolve; });
+         if (scenario === 'inspection-audit-denied') return response(403,{ detail:'Private audit authority diagnostic' });
+         if (scenario === 'inspection-audit-malformed' && reads===1) return response(200,{unavailable:true});
+-        return response(200,{audits:scenario==='inspection-audit-empty'?[]:[row]});
++        const items = inspectionClock && !scenario.endsWith('-scope')
++          ? inspectionInstants.map(([name,time], index)=>({...row,id:441+index,performed_by:name,created_at:inspectionInstant(time)}))
++          : [row];
++        return response(200,{...(inspectionClock ? exactPharmacyTimeField(pharmacy) : {}),
++          audits:scenario==='inspection-audit-empty'?[]:items});
+       }
+-      if (key === '/api/v1/attendance/roster/acknowledgements/101/' && pharmacy===11) {
++      if (key === `/api/v1/attendance/roster/acknowledgements/${pharmacy===12?102:101}/`) {
++        if (scenario === 'inspection-ack-clock-scope' && pharmacy===11)
++          await new Promise(resolve => { fixture.releaseInspectionRead = resolve; });
+         if (scenario==='inspection-ack-retry'&&reads===1) return response(503,{detail:'Private acknowledgement diagnostic'});
+         if (scenario==='inspection-ack-malformed'&&reads===1) return response(200,{period_id:101,workers:null});
+-        return response(200,{period_id:101, status:'PUBLISHED', total_workers:2, acknowledged_count:1, pending_count:1, workers:[
+-          {id:411,name:'Jordan fixture',is_acknowledged:true,acknowledged_at:'2027-01-13T01:15:00Z'},
+-          {id:412,name:'Drew fixture',is_acknowledged:false,acknowledged_at:null},
+-        ]});
++        const workers = inspectionClock && !scenario.endsWith('-scope') ?
++          [
++            ...inspectionInstants.map(([name,time],index)=>({id:411+index,name,is_acknowledged:true,acknowledged_at:inspectionInstant(time)})),
++            {id:421,name:'Drew fixture',is_acknowledged:false,acknowledged_at:null},
++          ] : [
++            {id:411,name:inspectionClock && pharmacy===12 ? 'Brisbane fixture worker' : 'Jordan fixture',is_acknowledged:true,acknowledged_at:'2027-01-13T01:15:00Z'},
++            {id:412,name:'Drew fixture',is_acknowledged:false,acknowledged_at:null},
++          ];
++        return response(200,{period_id:pharmacy===12?102:101, status:'PUBLISHED',
++          ...(inspectionClock ? exactPharmacyTimeField(pharmacy) : {}),
++          total_workers:workers.length,acknowledged_count:workers.length-1,pending_count:1,workers});
+       }
+     }
+     fixture.unexpected.push(fixture.calls.at(-1));
+diff --git a/frontend_web/e2e/frontend-roster-acknowledgement-local-time.spec.mjs b/frontend_web/e2e/frontend-roster-acknowledgement-local-time.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..eb787931051bf84bac82f41d7b70ae27a8788447
+--- /dev/null
++++ b/frontend_web/e2e/frontend-roster-acknowledgement-local-time.spec.mjs
+@@ -0,0 +1,222 @@
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const roster = '/dashboard/owner/manage-pharmacies/roster?workspace=internal&pharmacy=101&pharmacy_id=101';
++const reportPath = '/api/v1/attendance/roster/acknowledgements/502/';
++const instants = [
++  ['Before the NSW clock goes back', '2027-04-03T15:30:00Z'],
++  ['After the NSW clock goes back', '2027-04-03T16:30:00Z'],
++  ['Before the NSW clock goes forward', '2027-10-02T15:59:00Z'],
++  ['After the NSW clock goes forward', '2027-10-02T16:01:00Z'],
++  ['Near pharmacy midnight', '2027-12-10T13:15:00Z'],
++];
++const zonedCases = [
++  ['Australia/Sydney', [
++    'Sun, 4 Apr 2027, 2:30 am AEDT',
++    'Sun, 4 Apr 2027, 2:30 am AEST',
++    'Sun, 3 Oct 2027, 1:59 am AEST',
++    'Sun, 3 Oct 2027, 3:01 am AEDT',
++    'Sat, 11 Dec 2027, 12:15 am AEDT',
++  ]],
++  ['Australia/Brisbane', [
++    'Sun, 4 Apr 2027, 1:30 am AEST',
++    'Sun, 4 Apr 2027, 2:30 am AEST',
++    'Sun, 3 Oct 2027, 1:59 am AEST',
++    'Sun, 3 Oct 2027, 2:01 am AEST',
++    'Fri, 10 Dec 2027, 11:15 pm AEST',
++  ]],
++];
++const unavailable = 'Pharmacy-local time unavailable';
++
++async function openReport(page, baseURL, zone) {
++  const reportReads = [], rosterWrites = [];
++  await page.route('**/*', route => new URL(route.request().url()).origin === baseURL ? route.fallback() : route.abort());
++  await page.clock.setFixedTime(new Date('2027-12-10T14:00:00Z'));
++  await installApiFixture(page, roleUsers.owner, (route, { path, method }) => {
++    if (method !== 'GET' && /\/attendance\/roster\//.test(path)) {
++      rosterWrites.push([method, path]);
++      return json(route, { detail: 'Read-only fixture' }, 405);
++    }
++    if (path.endsWith('/pharmacies/')) return json(route, roleUsers.owner.pharmacies);
++    if (path.endsWith('/attendance/roster/period/')) return json(route, {
++      period_id: 502, pharmacy_id: 101, week_start: '2027-12-06', week_end: '2027-12-12', draft_revision: 3,
++      published_revision: 3, status: 'PUBLISHED', published_at: '2027-12-03T22:00:00Z',
++      published_by: 'Synthetic roster manager', total_assignments: 8,
++      assignments: [], vacant_slots: [], staff_view: [], stacked_view: [],
++    });
++    if (path !== reportPath) return undefined;
++    reportReads.push(path);
++    return json(route, {
++      period_id: 502, week_start: '2027-12-06', status: 'PUBLISHED',
++      ...(zone === undefined ? {} : { pharmacy_timezone: zone }),
++      total_workers: 8, acknowledged_count: 7, pending_count: 1,
++      workers: [
++        ...instants.map(([name, acknowledged_at], index) => ({
++          id: index + 100, name, role: 'PHARMACIST', shift_count: 1, is_acknowledged: true, acknowledged_at,
++          notes: index === 0 ? 'Synthetic note kept intact' : '',
++        })),
++        { id: 201, name: 'Missing timestamp', role: 'PHARMACIST', shift_count: 1, is_acknowledged: true, acknowledged_at: null, notes: '' },
++        { id: 202, name: 'Offset-less timestamp', role: 'PHARMACIST', shift_count: 1, is_acknowledged: true, acknowledged_at: '2027-12-10T13:15:00', notes: '' },
++        { id: 203, name: 'Awaiting confirmation', role: 'PHARMACIST', shift_count: 1, is_acknowledged: false, acknowledged_at: null, notes: '' },
++      ],
++    });
++  });
++  await page.goto(roster);
++  const staffStatus = page.getByRole('region', { name: 'Weekly roster planning' }).getByRole('button', { name: 'Staff Status' });
++  await expect(staffStatus).toBeEnabled();
++  await staffStatus.press('Enter');
++  const dialog = page.getByRole('dialog');
++  await expect(dialog.getByText('Staff Shift Acknowledgements')).toBeVisible();
++  await expect(dialog.getByText('Rostered Staff', { exact: true }).locator('..')).toContainText('8');
++  await expect(dialog.getByText('Confirmed', { exact: true }).locator('..')).toContainText('7');
++  await expect(dialog.getByText('Pending', { exact: true }).locator('..')).toContainText('1');
++  await expect(dialog.getByText('Pending Confirmation', { exact: true })).toBeVisible();
++  await expect(dialog.getByText(/Synthetic note kept intact/)).toBeVisible();
++  expect(reportReads).toEqual([reportPath]);
++  expect(rosterWrites).toEqual([]);
++  return dialog;
++}
++
++function row(dialog, name) {
++  return dialog.getByRole('listitem').filter({ hasText: name });
++}
++
++test.use({ timezoneId: 'America/Los_Angeles', viewport: { width: 390, height: 960 } });
++
++for (const [zone, expected] of zonedCases) {
++  test(`staff acknowledgements use ${zone}, not the browser, across clock changes and midnight`, async ({ page, baseURL }) => {
++    expect(await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone)).toBe('America/Los_Angeles');
++    const dialog = await openReport(page, baseURL, zone);
++    for (const [[name], value] of instants.map((instant, index) => [instant, expected[index]])) {
++      await expect(row(dialog, name).getByText(value, { exact: true })).toBeVisible();
++    }
++    await expect(row(dialog, 'Missing timestamp').getByText(unavailable, { exact: true })).toBeVisible();
++    await expect(row(dialog, 'Offset-less timestamp').getByText(unavailable, { exact: true })).toBeVisible();
++    await expect(row(dialog, 'Awaiting confirmation').getByText(unavailable, { exact: true })).toHaveCount(0);
++    await dialog.getByRole('button', { name: 'Close', exact: true }).press('Enter');
++    await expect(dialog).toHaveCount(0);
++  });
++}
++
++for (const [label, zone] of [['older response', undefined], ['null zone', null], ['invalid zone', 'Australia/Unknown']]) {
++  test(`staff acknowledgements retain confirmation without inventing a time for ${label}`, async ({ page, baseURL }) => {
++    const dialog = await openReport(page, baseURL, zone);
++    await expect(dialog.getByText(unavailable, { exact: true })).toHaveCount(7);
++    await expect(dialog.getByText('Acknowledged', { exact: true })).toHaveCount(7);
++    await expect(row(dialog, 'Awaiting confirmation').getByText(unavailable, { exact: true })).toHaveCount(0);
++  });
++}
++
++test('a held report and a wrong-period response cannot appear after selecting another pharmacy', async ({ page, baseURL }) => {
++  const secondSite = { id: 102, name: 'Second synthetic pharmacy' };
++  const owner = {
++    ...roleUsers.owner,
++    pharmacies: [...roleUsers.owner.pharmacies, secondSite],
++    memberships: [...roleUsers.owner.memberships,
++      { id: 1021, pharmacy_id: 102, pharmacy_name: secondSite.name, role: 'OWNER', status: 'ACCEPTED', is_active: true }],
++  };
++  const week = '2027-12-06';
++  const reads = [], writes = [];
++  let releaseOldReport;
++  const heldOldReport = new Promise(resolve => { releaseOldReport = resolve; });
++  const secondReportPath = '/api/v1/attendance/roster/acknowledgements/503/';
++  const response = (periodId, zone, name) => ({
++    period_id: periodId, week_start: week, status: 'PUBLISHED', pharmacy_timezone: zone,
++    total_workers: 1, acknowledged_count: 1, pending_count: 0,
++    workers: [{ id: periodId, name, role: 'PHARMACIST', shift_count: 1, is_acknowledged: true,
++      acknowledged_at: '2027-12-10T13:15:00Z', notes: '' }],
++  });
++
++  await page.route('**/*', route => new URL(route.request().url()).origin === baseURL ? route.fallback() : route.abort());
++  await page.clock.setFixedTime(new Date('2027-12-10T14:00:00Z'));
++  await installApiFixture(page, owner, async (route, { path, method, url }) => {
++    if (method !== 'GET' && /\/attendance\/roster\//.test(path)) {
++      writes.push([method, path]);
++      return json(route, { detail: 'Read-only fixture' }, 405);
++    }
++    if (path.endsWith('/pharmacies/')) return json(route, owner.pharmacies);
++    if (path.endsWith('/attendance/roster/period/')) return json(route, {
++      period_id: url.searchParams.get('pharmacy_id') === '102' ? 503 : 502,
++      pharmacy_id: Number(url.searchParams.get('pharmacy_id')),
++      week_start: url.searchParams.get('week_start'), week_end: '2027-12-12',
++      draft_revision: 3, published_revision: 3, status: 'PUBLISHED',
++      published_at: '2027-12-03T22:00:00Z', total_assignments: 1,
++      assignments: [], vacant_slots: [], staff_view: [], stacked_view: [],
++    });
++    if (path === reportPath) {
++      reads.push(path);
++      await heldOldReport;
++      return json(route, response(502, 'Australia/Sydney', 'Retired first pharmacy worker'));
++    }
++    if (path === secondReportPath) {
++      reads.push(path);
++      return json(route, reads.filter(read => read === path).length === 1
++        ? response(502, 'Australia/Sydney', 'Wrong-period worker')
++        : response(503, 'Australia/Brisbane', 'Current second pharmacy worker'));
++    }
++    return undefined;
++  });
++
++  await page.goto(roster);
++  const status = page.getByRole('region', { name: 'Weekly roster planning' }).getByRole('button', { name: 'Staff Status' });
++  await expect(status).toBeEnabled();
++  await status.press('Enter');
++  await expect.poll(() => reads).toEqual([reportPath]);
++
++  const nextPharmacy = page.getByRole('tab', { name: secondSite.name });
++  await nextPharmacy.click();
++  await expect(nextPharmacy).toHaveAttribute('aria-selected', 'true');
++  await expect(status).toBeEnabled();
++  await status.press('Enter');
++  await expect(page.getByText('Couldn’t verify this roster report. Open Staff Status to try again.')).toBeVisible();
++  const dialog = page.getByRole('dialog');
++  await expect(dialog).toHaveCount(0);
++
++  await status.press('Enter');
++  await expect(dialog.getByText('Current second pharmacy worker')).toBeVisible();
++  await expect(dialog.getByText('Fri, 10 Dec 2027, 11:15 pm AEST', { exact: true })).toBeVisible();
++  const lateResponse = page.waitForResponse(res => new URL(res.url()).pathname === reportPath);
++  releaseOldReport();
++  await lateResponse;
++  await expect(dialog.getByText('Current second pharmacy worker')).toBeVisible();
++  await expect(dialog.getByText('Retired first pharmacy worker')).toHaveCount(0);
++  await expect(dialog.getByText('Wrong-period worker')).toHaveCount(0);
++  await expect(dialog.getByText(/AEDT/)).toHaveCount(0);
++  expect(reads).toEqual([reportPath, secondReportPath, secondReportPath]);
++  expect(writes).toEqual([]);
++});
++
++test('a weekly period returned for another pharmacy does not authorize a staff report read', async ({ page, baseURL }) => {
++  const reads = [], writes = [];
++  await page.route('**/*', route => new URL(route.request().url()).origin === baseURL ? route.fallback() : route.abort());
++  await page.clock.setFixedTime(new Date('2027-12-10T14:00:00Z'));
++  await installApiFixture(page, roleUsers.owner, (route, { path, method, url }) => {
++    if (method !== 'GET' && /\/attendance\/roster\//.test(path)) {
++      writes.push([method, path]);
++      return json(route, { detail: 'Read-only fixture' }, 405);
++    }
++    if (path.endsWith('/pharmacies/')) return json(route, roleUsers.owner.pharmacies);
++    if (path.endsWith('/attendance/roster/period/')) return json(route, {
++      period_id: 502, pharmacy_id: 102, week_start: url.searchParams.get('week_start'), week_end: '2027-12-12',
++      draft_revision: 3, published_revision: 3, status: 'PUBLISHED',
++      published_at: '2027-12-03T22:00:00Z', total_assignments: 1,
++      assignments: [], vacant_slots: [], staff_view: [], stacked_view: [],
++    });
++    if (path === reportPath) {
++      reads.push(path);
++      return json(route, { detail: 'Wrong pharmacy period' }, 403);
++    }
++    return undefined;
++  });
++  const periodRead = page.waitForResponse(res => {
++    const url = new URL(res.url());
++    return url.pathname.endsWith('/attendance/roster/period/') && url.searchParams.get('pharmacy_id') === '101';
++  });
++  await page.goto(roster);
++  await periodRead;
++  const status = page.getByRole('region', { name: 'Weekly roster planning' }).getByRole('button', { name: 'Staff Status' });
++  await expect(status).toBeDisabled();
++  await expect(page.getByRole('dialog')).toHaveCount(0);
++  expect(reads).toEqual([]);
++  expect(writes).toEqual([]);
++});
+diff --git a/frontend_web/src/components/roster/RosterPlanningToolbar.model.ts b/frontend_web/src/components/roster/RosterPlanningToolbar.model.ts
+index 38bb0ff8db4048b5004bef5caca99e29fc64fcae..1f2ad45c33f02df4671cc74e695569722353cacc 100644
+--- a/frontend_web/src/components/roster/RosterPlanningToolbar.model.ts
++++ b/frontend_web/src/components/roster/RosterPlanningToolbar.model.ts
+@@ -46,6 +46,7 @@ export interface AcknowledgementWorker {
+ 
+ export interface AcknowledgementData {
+   period_id: number;
++  pharmacy_timezone?: string | null;
+   week_start: string;
+   status: string;
+   total_workers: number;
+diff --git a/frontend_web/src/components/roster/RosterPlanningToolbar.tsx b/frontend_web/src/components/roster/RosterPlanningToolbar.tsx
+index 59c67bce8858d920db324340995115fcab6de37f..beab888a9cedde4369e6bdbf5762fa2332615212 100644
+--- a/frontend_web/src/components/roster/RosterPlanningToolbar.tsx
++++ b/frontend_web/src/components/roster/RosterPlanningToolbar.tsx
+@@ -1,4 +1,4 @@
+-import { useState, useEffect, useCallback } from 'react';
++import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
+ import {
+   Alert,
+   Box,
+@@ -44,7 +44,7 @@ import ViewWeekIcon from '@mui/icons-material/ViewWeek';
+ import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
+ import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
+ import moment from 'moment';
+-import { rosterV2 } from '@chemisttasker/shared-core';
++import { formatPharmacyShiftInstant, rosterV2 } from '@chemisttasker/shared-core';
+ import RosterGridViews from './RosterGridViews';
+ import type { RosterPlanningToolbarProps, RosterPeriodData, ValidationResult, AcknowledgementData, RosterTemplateItem } from './RosterPlanningToolbar.model';
+ export type { RosterPlanningToolbarProps } from './RosterPlanningToolbar.model';
+@@ -68,15 +68,19 @@ export default function RosterPlanningToolbar({
+   };
+ 
+   const [isLoading, setIsLoading] = useState(false);
+-  const [actionLoading, setActionLoading] = useState(false);
++  const [operationLoading, setActionLoading] = useState(false);
++  const [ackLoading, setAckLoading] = useState(false);
++  const actionLoading = operationLoading || ackLoading;
+   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+ 
+   // Dialog States
+   const [validationDialogOpen, setValidationDialogOpen] = useState(false);
+   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
+ 
+-  const [ackDialogOpen, setAckDialogOpen] = useState(false);
+-  const [ackData, setAckData] = useState<AcknowledgementData | null>(null);
++  const [ackReport, setAckReport] = useState<{ scope: string; data: AcknowledgementData } | null>(null);
++  const [ackPeriod, setAckPeriod] = useState<{ scope: string; id: number } | null>(null);
++  const periodReadGeneration = useRef(0);
++  const pendingAckRead = useRef<symbol | null>(null);
+ 
+   const [copyDialogOpen, setCopyDialogOpen] = useState(false);
+   const [targetWeekDate, setTargetWeekDate] = useState<string>('');
+@@ -95,6 +99,24 @@ export default function RosterPlanningToolbar({
+   const sunday = moment(calendarDate).endOf('isoWeek');
+   const mondayStr = monday.format('YYYY-MM-DD');
+ 
++  const pharmacyWeek = `${pharmacyId ?? ''}:${mondayStr}`;
++  const reportPeriodId = ackPeriod?.scope === pharmacyWeek && ackPeriod.id === period?.period_id &&
++    period.status === 'PUBLISHED' ? ackPeriod.id : null;
++  const ackScope = reportPeriodId === null ? null : `${pharmacyWeek}:${reportPeriodId}`;
++  const ackData = ackReport?.scope === ackScope ? ackReport.data : null;
++  const acknowledgementZone = typeof ackData?.pharmacy_timezone === 'string' ? ackData.pharmacy_timezone : null;
++
++  useLayoutEffect(() => {
++    return () => { periodReadGeneration.current += 1; };
++  }, [pharmacyWeek]);
++
++  useLayoutEffect(() => {
++    setAckReport(null);
++    setAckLoading(false);
++    return () => { pendingAckRead.current = null; };
++  }, [ackScope]);
++
++
+   // Next Monday default for copy
+   const nextMondayStr = moment(calendarDate).add(1, 'week').startOf('isoWeek').format('YYYY-MM-DD');
+ 
+@@ -104,16 +126,22 @@ export default function RosterPlanningToolbar({
+       setPeriod(null);
+       return;
+     }
++    const generation = ++periodReadGeneration.current;
+     setIsLoading(true);
+     try {
+       const result = await rosterV2.getPeriod(pharmacyId, mondayStr);
++      if (generation !== periodReadGeneration.current) return;
+       setPeriod(result);
++      setAckPeriod(result.period_id != null && result.pharmacy_id === pharmacyId && result.week_start === mondayStr
++        ? { scope: pharmacyWeek, id: result.period_id } : null);
+     } catch (err: any) {
++      if (generation !== periodReadGeneration.current) return;
++      setAckPeriod(null);
+       console.error('Failed to fetch roster period details', err);
+     } finally {
+-      setIsLoading(false);
++      if (generation === periodReadGeneration.current) setIsLoading(false);
+     }
+-  }, [pharmacyId, mondayStr]);
++  }, [pharmacyId, mondayStr, pharmacyWeek]);
+ 
+   useEffect(() => {
+     fetchPeriodData();
+@@ -171,19 +199,29 @@ export default function RosterPlanningToolbar({
+ 
+   // 4. View Staff Acknowledgements
+   const handleViewAcknowledgements = async () => {
+-    if (period?.period_id == null) return;
+-    setActionLoading(true);
++    if (ackScope === null || reportPeriodId === null || pendingAckRead.current) return;
++    const request = Symbol();
++    pendingAckRead.current = request;
++    setAckLoading(true);
+     try {
+-      const res = await rosterV2.getAcknowledgements(period.period_id) as AcknowledgementData;
+-      setAckData(res);
+-      setAckDialogOpen(true);
++      const res = await rosterV2.getAcknowledgements(reportPeriodId) as AcknowledgementData;
++      if (pendingAckRead.current !== request) return;
++      if (res?.period_id !== reportPeriodId || res.week_start !== mondayStr) {
++        setFeedbackMessage({ type: 'error', text: 'Couldn’t verify this roster report. Open Staff Status to try again.' });
++        return;
++      }
++      setAckReport({ scope: ackScope, data: res });
+     } catch (err: any) {
++      if (pendingAckRead.current !== request) return;
+       setFeedbackMessage({
+         type: 'error',
+         text: err.response?.data?.error || err?.message || 'Failed to load acknowledgements.',
+       });
+     } finally {
+-      setActionLoading(false);
++      if (pendingAckRead.current === request) {
++        pendingAckRead.current = null;
++        setAckLoading(false);
++      }
+     }
+   };
+ 
+@@ -504,7 +542,7 @@ export default function RosterPlanningToolbar({
+                     size="small"
+                     startIcon={<HowToRegIcon />}
+                     onClick={handleViewAcknowledgements}
+-                    disabled={actionLoading}
++                    disabled={actionLoading || ackScope === null}
+                     sx={planningAction}
+                   >
+                     Staff Status
+@@ -656,8 +694,8 @@ export default function RosterPlanningToolbar({
+       {/* DIALOG 2: Staff Acknowledgements Breakdown */}
+       {/* =================================================================== */}
+       <Dialog
+-        open={ackDialogOpen}
+-        onClose={() => setAckDialogOpen(false)}
++        open={ackData !== null}
++        onClose={() => setAckReport(null)}
+         maxWidth="md"
+         fullWidth
+       >
+@@ -666,7 +704,7 @@ export default function RosterPlanningToolbar({
+             <HowToRegIcon color="info" />
+             <Typography variant="h6">Staff Shift Acknowledgements</Typography>
+           </Stack>
+-          <IconButton size="small" onClick={() => setAckDialogOpen(false)}>
++          <IconButton size="small" onClick={() => setAckReport(null)}>
+             <CloseIcon />
+           </IconButton>
+         </DialogTitle>
+@@ -750,11 +788,11 @@ export default function RosterPlanningToolbar({
+                             color="success"
+                             size="small"
+                           />
+-                          {w.acknowledged_at && (
+-                            <Typography variant="caption" color="text.secondary">
+-                              {moment(w.acknowledged_at).format('MMM D, h:mm A')}
+-                            </Typography>
+-                          )}
++                          <Typography variant="caption" color="text.secondary">
++                            {(typeof w.acknowledged_at === 'string'
++                              ? formatPharmacyShiftInstant(w.acknowledged_at, acknowledgementZone)
++                              : null) ?? 'Pharmacy-local time unavailable'}
++                          </Typography>
+                         </Stack>
+                       ) : (
+                         <Chip label="Pending Confirmation" color="warning" size="small" variant="outlined" />
+@@ -767,7 +805,7 @@ export default function RosterPlanningToolbar({
+           )}
+         </DialogContent>
+         <DialogActions sx={{ px: 3, py: 2 }}>
+-          <Button onClick={() => setAckDialogOpen(false)}>Close</Button>
++          <Button onClick={() => setAckReport(null)}>Close</Button>
+         </DialogActions>
+       </Dialog>
+ 
+diff --git a/shared-core/src/contracts/attendanceRoster.ts b/shared-core/src/contracts/attendanceRoster.ts
+index 1f07dcbf3a2de4adb2bcee1287bd642afb6717dc..a04167eaffe8ac5dd6f56defb1d3fac83c7943d6 100644
+--- a/shared-core/src/contracts/attendanceRoster.ts
++++ b/shared-core/src/contracts/attendanceRoster.ts
+@@ -214,6 +214,33 @@ export interface RosterActionResult {
+   visibility?: string | null;
+ }
+ 
++/** Pharmacy zone from the same authorised report, absent on older deployments. */
++export interface RosterReportTimeZone {
++  pharmacy_timezone?: string | null;
++}
++
++export interface RosterAcknowledgementReport extends RosterReportTimeZone {
++  period_id: number;
++  week_start: string;
++  status: string;
++  total_workers: number;
++  acknowledged_count: number;
++  pending_count: number;
++  workers: {
++    id: number;
++    name: string;
++    role: string;
++    shift_count: number;
++    is_acknowledged: boolean;
++    acknowledged_at: string | null;
++    notes: string;
++  }[];
++}
++
++export interface RosterAuditReport extends RosterReportTimeZone {
++  audits: RosterAudit[];
++}
++
+ export interface RosterAudit {
+   id: number;
+   action_type: string;
+diff --git a/shared-core/src/domains/roster/api.test.ts b/shared-core/src/domains/roster/api.test.ts
+index 15b4df58f21f79fff69cb04100f01e83048d305d..e49300d66f834969d9c189e7ea90bdcc757d58d0 100644
+--- a/shared-core/src/domains/roster/api.test.ts
++++ b/shared-core/src/domains/roster/api.test.ts
+@@ -16,6 +16,30 @@ beforeEach(() => {
+ });
+ 
+ describe('roster V2 shared wire parity', () => {
++    it('preserves exact report GET scope and optional authoritative zone without another request', async () => {
++        const ack = { period_id: 101, week_start: '2027-04-05', status: 'PUBLISHED',
++            total_workers: 1, acknowledged_count: 1, pending_count: 0, pharmacy_timezone: 'Australia/Sydney',
++            workers: [{ id: 3, name: 'Synthetic worker', role: '', shift_count: 1, is_acknowledged: true,
++                acknowledged_at: '2027-04-04T16:30:00Z', notes: '' }] };
++        mockedFetch.mockResolvedValueOnce(success(ack));
++        expect(await rosterV2.getAcknowledgements(101)).toEqual(ack);
++        expect(lastCall()[0].pathname).toBe('/api/v1/attendance/roster/acknowledgements/101/');
++        expect(lastCall()[1].method).toBe('GET');
++        expect(lastCall()[1].body).toBeUndefined();
++
++        const report = { pharmacy_timezone: null, audits: [{ id: 4, action_type: 'PUBLISH',
++            performed_by: 'Synthetic manager', target_user: null, shift_assignment_id: null,
++            details: {}, created_at: '2027-04-04T15:30:00Z' }] };
++        mockedFetch.mockResolvedValueOnce(success(report)).mockResolvedValueOnce(success({ audits: [] }));
++        expect(await rosterV2.getAudits(7)).toEqual(report);
++        expect(lastCall()[0].pathname).toBe('/api/v1/attendance/roster/audits/');
++        expect(lastCall()[0].searchParams.get('pharmacy_id')).toBe('7');
++        expect(lastCall()[1].method).toBe('GET');
++        expect(lastCall()[1].body).toBeUndefined();
++        expect(await rosterV2.getAudits(8)).toEqual({ audits: [] });
++        expect(lastCall()[0].searchParams.get('pharmacy_id')).toBe('8');
++        expect(mockedFetch).toHaveBeenCalledTimes(3);
++    });
+     it('initializes a draft with the unchanged week anchor', async () => {
+         await rosterV2.initializePeriod(7, '2026-10-19');
+         expect(lastCall()[0].pathname).toBe('/api/v1/attendance/roster/period/');
+diff --git a/shared-core/src/domains/roster/api.ts b/shared-core/src/domains/roster/api.ts
+index fda3dc3d09f7ccae5aba29da792cacfc6820e439..344f7a563cbacc6f0a61fdf9eaa5cdea52f5fce2 100644
+--- a/shared-core/src/domains/roster/api.ts
++++ b/shared-core/src/domains/roster/api.ts
+@@ -1,4 +1,4 @@
+-import type { RosterPeriod } from '../../contracts/attendanceRoster';
++import type { RosterAcknowledgementReport, RosterAuditReport, RosterPeriod } from '../../contracts/attendanceRoster';
+ import type { RosterCoverCommand, RosterCoverVacancy } from '../../contracts/workforce';
+ import type { PharmacyApi } from '../../contracts/organizations';
+ import type { RosterAssignmentApi, OpenShiftApi, RosterPharmacyMemberApi } from '../../types';
+@@ -23,7 +23,7 @@ export const rosterV2 = {
+     archive: (body: unknown) => operationalRequest(API_ENDPOINTS.rosterV2.archive, { method: 'POST', body }),
+     getWorkerRoster: (query: Record<string, unknown>) => operationalRequest(API_ENDPOINTS.rosterV2.worker, { query }),
+     acknowledge: (body: unknown) => operationalRequest(API_ENDPOINTS.rosterV2.acknowledge, { method: 'POST', body }),
+-    getAcknowledgements: (periodId: number | string) => operationalRequest(API_ENDPOINTS.rosterV2.acknowledgements(periodId)),
++    getAcknowledgements: (periodId: number | string) => operationalRequest<RosterAcknowledgementReport>(API_ENDPOINTS.rosterV2.acknowledgements(periodId)),
+     copyWeek: (body: unknown) => operationalRequest(API_ENDPOINTS.rosterV2.copyWeek, { method: 'POST', body }),
+     getTemplates: (pharmacyId: number | string) => operationalRequest(API_ENDPOINTS.rosterV2.templates, { query: { pharmacy_id: pharmacyId } }),
+     createTemplate: (body: unknown) => operationalRequest(API_ENDPOINTS.rosterV2.templates, { method: 'POST', body }),
+@@ -40,7 +40,7 @@ export const rosterV2 = {
+     releaseWorker: (requestId: number | string, escalateToVisibility?: string | null, fixedRate?: string) => operationalRequest(API_ENDPOINTS.rosterV2.managerReleaseWorker, { method: 'POST', body: { request_id: requestId, escalate_to_visibility: escalateToVisibility ?? null, ...(fixedRate === undefined ? {} : { fixed_rate: fixedRate }) } }),
+     openCover: (body: RosterCoverCommand) => operationalRequest<RosterCoverVacancy>(API_ENDPOINTS.rosterV2.managerOpenCover, { method: 'POST', body }),
+     rejectRequest: (requestId: number | string, reason = '') => operationalRequest(API_ENDPOINTS.rosterV2.managerRejectRequest, { method: 'POST', body: { request_id: requestId, reason } }),
+-    getAudits: (pharmacyId: number | string) => operationalRequest(API_ENDPOINTS.rosterV2.audits, { query: { pharmacy_id: pharmacyId } }),
++    getAudits: (pharmacyId: number | string) => operationalRequest<RosterAuditReport>(API_ENDPOINTS.rosterV2.audits, { query: { pharmacy_id: pharmacyId } }),
+ };
+ const toRosterQueryParams = (filters?: Record<string, unknown>) => ({
+     pharmacy: filters?.pharmacyId,

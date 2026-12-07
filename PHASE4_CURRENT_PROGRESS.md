@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**265 of 546 routes have scoped checks.** The Web leave-balance route distinguishes unavailable scope from no authority and preserves verified personal balances.
+**265 of 546 routes have scoped checks.** Deeper verification on existing Web and Expo roster reports. Times follow the pharmacy across time-zone boundaries, and unknown zones are labelled without guessing.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -148,3 +148,4 @@ Recovery and evidence, in replay order:
 129. [Verify manager shift history recovery across three Web roles](phase4-checkpoints/b0b90da9a2383ef13b99a84ccfbedcb6511c86e9/README.md) and [route evidence](phase4-checkpoints/b0b90da9a2383ef13b99a84ccfbedcb6511c86e9/route-evidence-delta.csv): 3 new scoped keys.
 130. [Verify Expo manager roster audit and acknowledgement recovery](phase4-checkpoints/bf5e886d81862ff93b75cb8bd3c6631a6b251a2c/README.md) and [route evidence](phase4-checkpoints/bf5e886d81862ff93b75cb8bd3c6631a6b251a2c/route-evidence-delta.csv): 2 new scoped keys.
 131. [Verify Web leave-balance recovery and personal read independence](phase4-checkpoints/9453df14ab12f0dd15b170f67c95adb58ecbfdb2/README.md) and [route evidence](phase4-checkpoints/9453df14ab12f0dd15b170f67c95adb58ecbfdb2/route-evidence-delta.csv): 1 new scoped keys.
+132. [Verify pharmacy-local time across existing roster reports](phase4-checkpoints/837597d02527c1fcabde3c3d8f5a937adbe5592d/README.md) and [route evidence](phase4-checkpoints/837597d02527c1fcabde3c3d8f5a937adbe5592d/route-evidence-delta.csv): 0 new scoped keys.

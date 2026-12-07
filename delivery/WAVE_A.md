@@ -390,3 +390,6 @@ Two route keys scoped for read/retry only. Pharmacy-local timestamps remain unve
 
 ## Web leave balance recovery
 One actual unscoped Vite alias, no balance or optional payroll changes.
+
+## Pharmacy-local roster report verification
+Three existing route keys deepened; no new route count, shifts, permissions or release claim.
