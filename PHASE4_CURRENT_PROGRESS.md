@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**204 of 546 routes have scoped checks.** The native-specific Shift Board acceptance fixture passed five real API contract tests; simulator UI execution is still open.
+**209 of 546 routes have scoped checks.** Five more routes now have scoped checks: Web booking requirements and four Expo Pill Rewards entries. Existing kiosk queue proof deepened.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 87 / 304 |
-| Vite | 78 / 193 |
+| Expo | 91 / 304 |
+| Vite | 79 / 193 |
 | Next | 38 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -130,3 +130,4 @@ Recovery and evidence, in replay order:
 111. [Verify Public Board submission and align test fixtures with API audits](phase4-checkpoints/1bbf93ec1529f29bb423386e071181767128180d/README.md) and [route evidence](phase4-checkpoints/1bbf93ec1529f29bb423386e071181767128180d/route-evidence-delta.csv): 0 new scoped keys.
 112. [Restore remaining isolated Web and Next Node fixtures](phase4-checkpoints/57b8c3e7ce1fc8f34f86ef47e400f9fd353aa480/README.md) and [route evidence](phase4-checkpoints/57b8c3e7ce1fc8f34f86ef47e400f9fd353aa480/route-evidence-delta.csv): 0 new scoped keys.
 113. [Prepare native Shift Board proof without changing the pilot](phase4-checkpoints/005d22784c5fd3987df37104ad5f962ad981f12f/README.md) and [route evidence](phase4-checkpoints/005d22784c5fd3987df37104ad5f962ad981f12f/route-evidence-delta.csv): 0 new scoped keys.
+114. [Verify booking requirements, scoped rewards and kiosk recovery](phase4-checkpoints/69363fe88ed48faaf8a87af7dfde9a5f4b692ec0/README.md) and [route evidence](phase4-checkpoints/69363fe88ed48faaf8a87af7dfde9a5f4b692ec0/route-evidence-delta.csv): 5 new scoped keys.

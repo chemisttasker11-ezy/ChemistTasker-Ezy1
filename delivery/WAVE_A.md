@@ -336,3 +336,6 @@ Restored representative test harnesses without changing product behavior or addi
 
 ## Native Shift Board acceptance preparation
 Test-only opt-in Maestro and disposable fixture. No route increase or installed credit.
+
+## Booking requirements, Pill Rewards and queue recovery
+One Web plus four Expo keys scoped. Kiosk and visual depth do not increase route count.

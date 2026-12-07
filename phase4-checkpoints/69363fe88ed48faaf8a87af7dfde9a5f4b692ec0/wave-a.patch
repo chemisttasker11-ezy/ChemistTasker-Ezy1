@@ -1,0 +1,1058 @@
+diff --git a/frontend_mobile/roles/shared/pills/PillsScreen.tsx b/frontend_mobile/roles/shared/pills/PillsScreen.tsx
+index 759eb9b284a44aa699fa79f12b8d7294fb6fc267..38ad7e8d9d7b4bbdb1a621cba04b805dca5bbb76 100644
+--- a/frontend_mobile/roles/shared/pills/PillsScreen.tsx
++++ b/frontend_mobile/roles/shared/pills/PillsScreen.tsx
+@@ -1,10 +1,12 @@
+-import React, { useCallback, useEffect, useMemo, useState } from 'react';
++import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+ import { Image, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+ import { Button, Chip, Divider, Surface, Text } from 'react-native-paper';
+ import { BrandActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { LinearGradient } from 'expo-linear-gradient';
+-import { useLocalSearchParams, useRouter } from 'expo-router';
++import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
++import { useAuth } from '@/context/AuthContext';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+ import { fetchPillBalanceService, fetchPillHistoryService, fetchPillReferralsService } from '@chemisttasker/shared-core';
+ 
+ type PillBalance = {
+@@ -58,55 +60,95 @@ const formatDate = (value?: string) => {
+ 
+ const ACTIVITY_PAGE_SIZE = 10;
+ 
++type PillSnapshot = { balance: PillBalance; entries: PillLedgerEntry[]; referrals: PillReferralEvent[] };
++type PillRead = { kind: 'loading' } | { kind: 'ready'; data: PillSnapshot } |
++  { kind: 'retry' | 'sign-in' | 'unavailable' };
++const emptySnapshot: PillSnapshot = { balance: { balance: 0, shift_post_cost: 0 }, entries: [], referrals: [] };
++
++function PillReadState({ title, body, busy, action }: {
++  title: string; body?: string; busy?: boolean; action?: { label: string; press: () => void };
++}) {
++  return (
++    <SafeAreaView style={styles.container} edges={['left', 'right']}>
++      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
++        <Surface style={styles.readPanel}>
++          <View style={styles.readState} accessibilityLiveRegion="polite">
++            {busy ? <BrandActivityIndicator size="small" accessibilityLabel="Loading pill rewards" /> : null}
++            <Text accessibilityRole="header" variant="titleMedium">{title}</Text>
++            {body ? <Text variant="bodyMedium">{body}</Text> : null}
++            {action ? <Button style={styles.readAction} contentStyle={styles.readAction} mode="outlined" onPress={action.press}>{action.label}</Button> : null}
++          </View>
++        </Surface>
++      </ScrollView>
++    </SafeAreaView>
++  );
++}
++
+ export default function PillsScreen() {
+   const router = useRouter();
++  const pathname = usePathname();
++  const { isLoading, user, identityGeneration } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+   const params = useLocalSearchParams<{ pharmacyId?: string }>();
+   const pharmacyId = typeof params.pharmacyId === 'string' ? params.pharmacyId : null;
+-  const [balance, setBalance] = useState<PillBalance>({ balance: 0, shift_post_cost: 0 });
+-  const [entries, setEntries] = useState<PillLedgerEntry[]>([]);
+-  const [referrals, setReferrals] = useState<PillReferralEvent[]>([]);
+-  const [loading, setLoading] = useState(true);
++  const signIn = () => router.replace({ pathname: '/login', params: { returnTo: pathname } });
++  if (isLoading || (user && identityGeneration !== generation)) {
++    return <PillReadState title="Checking your account" busy />;
++  }
++  if (!user?.id) {
++    return <PillReadState title="Sign in to view your pills" action={{ label: 'Sign in', press: signIn }} />;
++  }
++  return <ScopedPillsScreen key={JSON.stringify([generation, user.id, pathname, pharmacyId])}
++    generation={generation} pharmacyId={pharmacyId} signIn={signIn} />;
++}
++
++function ScopedPillsScreen({ generation, pharmacyId, signIn }: {
++  generation: number; pharmacyId: string | null; signIn: () => void;
++}) {
++  const router = useRouter();
++  const [read, setRead] = useState<PillRead>({ kind: 'loading' });
+   const [refreshing, setRefreshing] = useState(false);
+-  const [error, setError] = useState('');
+   const [activityPage, setActivityPage] = useState(1);
++  const alive = useRef(false);
++  const inFlight = useRef(false);
+ 
+   const loadPills = useCallback(async () => {
++    const current = () => alive.current && getSessionGeneration() === generation;
++    if (!current() || inFlight.current) return;
++    inFlight.current = true;
+     setRefreshing(true);
+-    setError('');
+     try {
+       const [balanceRes, historyRes, referralRes] = await Promise.all([
+         fetchPillBalanceService(),
+         fetchPillHistoryService(),
+         fetchPillReferralsService(),
+       ]);
+-      setBalance({
+-        balance: Number(balanceRes?.balance ?? 0),
+-        shift_post_cost: Number(balanceRes?.shift_post_cost ?? 0),
+-      });
+-      const rawEntries = Array.isArray(historyRes?.results)
+-        ? historyRes.results
+-        : Array.isArray(historyRes)
+-          ? historyRes
+-          : [];
+-      setEntries(rawEntries);
+-      const rawReferrals = Array.isArray(referralRes?.results)
+-        ? referralRes.results
+-        : Array.isArray(referralRes)
+-          ? referralRes
+-          : [];
+-      setReferrals(rawReferrals);
+-    } catch (err: any) {
+-      setError(err?.response?.data?.detail || err?.message || 'Failed to load pill activity.');
++      if (!current()) return;
++      const entries = Array.isArray(historyRes?.results) ? historyRes.results : Array.isArray(historyRes) ? historyRes : null;
++      const referrals = Array.isArray(referralRes?.results) ? referralRes.results : Array.isArray(referralRes) ? referralRes : null;
++      if (!Number.isFinite(balanceRes?.balance) || !Number.isFinite(balanceRes?.shift_post_cost) || !entries || !referrals) {
++        setRead({ kind: 'retry' });
++        return;
++      }
++      setRead({ kind: 'ready', data: { balance: balanceRes, entries, referrals } });
++    } catch (error) {
++      if (!current()) return;
++      const { status } = (error ?? {}) as { status?: number };
++      setRead({ kind: status === 401 ? 'sign-in' : status === 403 || status === 404 ? 'unavailable' : 'retry' });
+     } finally {
+-      setLoading(false);
+-      setRefreshing(false);
++      inFlight.current = false;
++      if (current()) setRefreshing(false);
+     }
+-  }, []);
++  }, [generation]);
+ 
+   useEffect(() => {
++    alive.current = true;
+     void loadPills();
++    return () => { alive.current = false; };
+   }, [loadPills]);
+ 
++  const { balance, entries, referrals } = read.kind === 'ready' ? read.data : emptySnapshot;
++
+   const earned = useMemo(
+     () => entries.filter((entry) => entry.delta > 0).reduce((sum, entry) => sum + entry.delta, 0),
+     [entries]
+@@ -148,6 +190,16 @@ export default function PillsScreen() {
+     }
+   }, [activityPage, activityPageCount]);
+ 
++  if (read.kind !== 'ready') {
++    if (read.kind === 'loading' || refreshing) return <PillReadState title="Loading pill rewards" busy />;
++    if (read.kind === 'sign-in') return <PillReadState title="Sign in to view your pills"
++      body="Your session ended. Sign in to see your balance and activity." action={{ label: 'Sign in', press: signIn }} />;
++    if (read.kind === 'unavailable') return <PillReadState title="Pill rewards are unavailable"
++      body="We couldn’t open this page for your account." action={{ label: 'Go to dashboard', press: () => router.replace('/') }} />;
++    return <PillReadState title="Could not load your pills" body="Try again to check your balance and activity."
++      action={{ label: 'Try again', press: () => void loadPills() }} />;
++  }
++
+   return (
+     <SafeAreaView style={styles.container} edges={['left', 'right']}>
+       <ScrollView
+@@ -164,7 +216,7 @@ export default function PillsScreen() {
+               </Text>
+               <View style={styles.balanceRow}>
+                 <Text variant="displaySmall" style={styles.balanceValue}>
+-                  {loading ? '...' : balance.balance}
++                  {balance.balance}
+                 </Text>
+                 <Text variant="titleMedium" style={styles.balanceLabel}>
+                   pills
+@@ -175,7 +227,7 @@ export default function PillsScreen() {
+               </Text>
+               {pharmacyId ? (
+                 <Text variant="bodySmall" style={styles.heroContext}>
+-                  Admin pharmacy context: Pharmacy #{pharmacyId}
++                  Viewing from Pharmacy #{pharmacyId} · Your personal balance
+                 </Text>
+               ) : null}
+               <View style={styles.heroChips}>
+@@ -216,16 +268,10 @@ export default function PillsScreen() {
+           </Surface>
+         </View>
+ 
+-        <Button mode="outlined" style={styles.rewardsButton} onPress={() => router.push('/rewards/pills')}>
++        <Button mode="outlined" style={styles.rewardsButton} onPress={() => { if (getSessionGeneration() === generation) router.push('/rewards/pills'); }}>
+           Referral code &amp; rewards
+         </Button>
+ 
+-        {error ? (
+-          <Surface style={styles.errorBox}>
+-            <Text style={styles.errorText}>{error}</Text>
+-          </Surface>
+-        ) : null}
+-
+         <Surface style={styles.activityCard}>
+           <View style={styles.activityHeader}>
+             <Text variant="titleMedium" style={styles.activityTitle}>
+@@ -236,37 +282,30 @@ export default function PillsScreen() {
+             </Text>
+           </View>
+           <Divider />
+-          {loading ? (
+-            <View style={styles.emptyState}>
+-              <BrandActivityIndicator size="small" accessibilityLabel="Loading referral summary…" />
+-              <Text style={styles.emptyTitle}>Loading referral summary...</Text>
+-            </View>
+-          ) : (
+-            <View style={styles.pipelineBody}>
+-              <View style={styles.pipelineGrid}>
+-                {[
+-                  ['Shift links', sharedShiftLinks.length],
+-                  ['Friend links', sharedFriendLinks.length],
+-                  ['Waiting', pendingReferrals.length],
+-                  ['Awarded', awardedReferrals.length],
+-                ].map(([label, value]) => (
+-                  <View key={String(label)} style={styles.pipelineStat}>
+-                    <Text style={styles.pipelineValue}>{value}</Text>
+-                    <Text style={styles.pipelineLabel}>{label}</Text>
+-                  </View>
+-                ))}
+-              </View>
+-              <Text style={styles.pipelineLatest}>
+-                {latestSharedLink
+-                  ? `Latest shared link: ${
+-                      latestSharedLink.referral_type === 'SHIFT' ? 'shift' : 'friend'
+-                    } referral${
+-                      latestSharedLink.shift_id ? ` for Shift #${latestSharedLink.shift_id}` : ''
+-                    }, created ${formatDate(latestSharedLink.created_at)}.`
+-                  : 'No referral links have been created yet.'}
+-              </Text>
++          <View style={styles.pipelineBody}>
++            <View style={styles.pipelineGrid}>
++              {[
++                ['Shift links', sharedShiftLinks.length],
++                ['Friend links', sharedFriendLinks.length],
++                ['Waiting', pendingReferrals.length],
++                ['Awarded', awardedReferrals.length],
++              ].map(([label, value]) => (
++                <View key={String(label)} style={styles.pipelineStat}>
++                  <Text style={styles.pipelineValue}>{value}</Text>
++                  <Text style={styles.pipelineLabel}>{label}</Text>
++                </View>
++              ))}
+             </View>
+-          )}
++            <Text style={styles.pipelineLatest}>
++              {latestSharedLink
++                ? `Latest shared link: ${
++                    latestSharedLink.referral_type === 'SHIFT' ? 'shift' : 'friend'
++                  } referral${
++                    latestSharedLink.shift_id ? ` for Shift #${latestSharedLink.shift_id}` : ''
++                  }, created ${formatDate(latestSharedLink.created_at)}.`
++                : 'No referral links have been created yet.'}
++            </Text>
++          </View>
+         </Surface>
+ 
+         <Surface style={styles.activityCard}>
+@@ -279,12 +318,7 @@ export default function PillsScreen() {
+             </Text>
+           </View>
+           <Divider />
+-          {loading ? (
+-            <View style={styles.emptyState}>
+-              <BrandActivityIndicator size="small" accessibilityLabel="Loading referrals…" />
+-              <Text style={styles.emptyTitle}>Loading referrals...</Text>
+-            </View>
+-          ) : pendingReferrals.length === 0 ? (
++          {pendingReferrals.length === 0 ? (
+             <View style={styles.emptyState}>
+               <Text style={styles.emptyTitle}>No pending referrals.</Text>
+               <Text style={styles.emptyText}>No registered referrals are waiting for verification.</Text>
+@@ -323,12 +357,7 @@ export default function PillsScreen() {
+             </Text>
+           </View>
+           <Divider />
+-          {loading ? (
+-            <View style={styles.emptyState}>
+-              <BrandActivityIndicator size="small" accessibilityLabel="Loading pill activity…" />
+-              <Text style={styles.emptyTitle}>Loading pill activity...</Text>
+-            </View>
+-          ) : entries.length === 0 ? (
++          {entries.length === 0 ? (
+             <View style={styles.emptyState}>
+               <Text style={styles.emptyTitle}>No pill activity yet.</Text>
+               <Text style={styles.emptyText}>Referrals and future pill payments will appear here.</Text>
+@@ -361,7 +390,7 @@ export default function PillsScreen() {
+               </View>
+             ))
+           )}
+-          {!loading && entries.length > ACTIVITY_PAGE_SIZE ? (
++          {entries.length > ACTIVITY_PAGE_SIZE ? (
+             <View style={styles.paginationRow}>
+               <Button
+                 mode="outlined"
+@@ -391,6 +420,8 @@ export default function PillsScreen() {
+ }
+ 
+ const styles = StyleSheet.create({
++  readState: { gap: 8 },
++  readAction: { minHeight: 44 },
+   container: { flex: 1, backgroundColor: '#F9FAFB' },
+   scrollView: { flex: 1 },
+   scrollContent: { padding: 20, paddingBottom: 32 },
+@@ -442,7 +473,7 @@ const styles = StyleSheet.create({
+   rateLabel: { color: '#6B7280', marginBottom: 8 },
+   rateValue: { color: '#111827', fontWeight: '900' },
+   rateHelp: { color: '#6B7280' },
+-  errorBox: { backgroundColor: '#FEE2E2', borderRadius: 14, padding: 14, marginTop: 18 },
++  readPanel: { borderRadius: 14, padding: 16, marginTop: 12 },
+   errorText: { color: '#B91C1C', fontWeight: '600' },
+   activityCard: {
+     marginTop: 18,
+diff --git a/frontend_mobile/scripts/fixtures/notification-receipt-route/README.md b/frontend_mobile/scripts/fixtures/notification-receipt-route/README.md
+index 26c4248db310b7b9cdca46378b69464b6cd5ab2d..2e8ca0083396509c127b6ca465d7057fb7f3ff3d 100644
+--- a/frontend_mobile/scripts/fixtures/notification-receipt-route/README.md
++++ b/frontend_mobile/scripts/fixtures/notification-receipt-route/README.md
+@@ -3,3 +3,7 @@
+ Run `node frontend_mobile/scripts/fixtures/notification-receipt-route/check.mjs` after installing the existing Expo, Shared Core, Vite and Playwright dependencies. Set `CT_CHROMIUM_PATH` to an installed Chromium binary and `CT_NOTIFICATION_RECEIPT_EVIDENCE` to a screenshot directory. The local server defaults to port 4612; use `CT_NOTIFICATION_RECEIPT_PORT` to change it.
+ 
+ Mounts the actual owner and organisation Expo wrappers and the existing Pill rewards destination on React Native Web. Expo navigation, authentication identity and remote transport are simulated; all in-app requests use the shared client and the loopback fixture asserts only listed read requests, never real account or business writes. `--baseline` runs the equivalent historical temporary error/no-change healthy controls. This is not installed-device or physical screen-reader acceptance.
++
++## Role Pill ledger continuity
++
++Run the same fixture with `node frontend_mobile/scripts/fixtures/notification-receipt-route/check-role-pills.mjs` to mount the owner, organisation, and admin Pill routes, including the pharmacy-addressed admin wrapper. Rights and amounts here are synthetic responses from the same personal ledger endpoints; the admin pharmacy label does not confer a pharmacy balance or authority. It checks pending/denied reads, keyboard Retry, sign-in/dashboard recovery, and same-screen identity or pharmacy changes including deliberately delayed old responses. All requests are audited read-only, with external requests aborted. It neither purchases pills nor establishes native-device coverage.
+diff --git a/frontend_mobile/scripts/fixtures/notification-receipt-route/check-role-pills.mjs b/frontend_mobile/scripts/fixtures/notification-receipt-route/check-role-pills.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..8dde09274e4c44870ee94b21db338e9e2a478f49
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/notification-receipt-route/check-role-pills.mjs
+@@ -0,0 +1,145 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const base = 'http://127.0.0.1:' + (process.env.CT_NOTIFICATION_RECEIPT_PORT ?? 4612);
++const evidence = process.env.CT_NOTIFICATION_RECEIPT_EVIDENCE;
++const selected = process.env.CT_NOTIFICATION_RECEIPT_CASE;
++let logs = '', browser;
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++for (const out of [server.stdout, server.stderr]) out.on('data', chunk => { logs = (logs + chunk).slice(-12000); });
++
++const cases = [
++  { name: 'owner-ready', path: '/owner/pills', state: 'ready', id: 77, width: 390, scale: 1 },
++  { name: 'organisation-ready', path: '/organization/pills', state: 'ready', id: 88, width: 390, scale: 1 },
++  { name: 'admin-ready', path: '/admin/pills', state: 'ready', id: 99, width: 390, scale: 1 },
++  { name: 'owner-retry', path: '/owner/pills', state: 'retry', id: 77, width: 320, scale: 1.4 },
++  { name: 'organisation-forbidden', path: '/organization/pills', state: 'forbidden', id: 88, width: 320, scale: 1.4 },
++  { name: 'owner-expired', path: '/owner/pills', state: 'expired', id: 77, width: 390, scale: 1 },
++  { name: 'owner-account-switch', path: '/owner/pills', state: 'switch', id: 77, width: 390, scale: 1 },
++  { name: 'owner-inflight-switch', path: '/owner/pills', state: 'inflight-switch', id: 77, width: 390, scale: 1 },
++  { name: 'admin-scope-switch', path: '/admin/105/pills', state: 'scope', id: 99, width: 390, scale: 1 },
++];
++
++try {
++  if (evidence) await mkdir(evidence, { recursive: true });
++  for (let count = 0; ; count++) {
++    assert.equal(server.exitCode, null, logs);
++    if (logs.includes(base)) break;
++    if (count > 100) throw Error(logs);
++    await delay(100);
++  }
++  browser = await chromium.launch({
++    executablePath: process.env.CT_CHROMIUM_PATH,
++    headless: true,
++    args: ['--disable-gpu'],
++  });
++  for (const c of cases.filter(c => !selected || selected === c.name)) {
++    const page = await browser.newPage({ viewport: { width: c.width, height: 900 }, reducedMotion: 'reduce' });
++    const errors = [], remote = [];
++    page.setDefaultTimeout(14000);
++    page.on('pageerror', error => errors.push(error.message));
++    await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : (remote.push(route.request().url()), route.abort()));
++    await page.clock.setFixedTime(new Date('2027-01-13T10:00:00Z'));
++    await page.goto(base + c.path + '?scenario=pill-' + c.state + '&scale=' + c.scale + (c.state === 'scope' ? '&pharmacyId=105' : ''));
++    const text = value => page.getByText(value, { exact: true });
++    const button = name => page.getByRole('button', { name, exact: true });
++    const ready = async (id, n) => {
++      await text('Synthetic ledger ' + id + '-' + n).waitFor({ state: 'visible' });
++      await text('referral-' + id + '@example.test').waitFor({ state: 'visible' });
++      assert.equal(await text(String(id + n)).count(), 2);
++      assert.ok(await page.locator('img').first().isVisible());
++    };
++    const readScopes = () => page.evaluate(() => window.calls.filter(c => c.path.endsWith('/balance/')).map(c => c.scope));
++    const waitScopes = n => page.waitForFunction(n => window.calls.filter(c => c.path.endsWith('/balance/')).length >= n, n);
++    const press = async node => {
++      await node.focus();
++      await page.keyboard.press('Enter');
++    };
++    const noPrivateState = async () => {
++      assert.equal(await page.getByText(/Synthetic ledger|referral-.*@example.test|Current balance|No pill activity yet|No pending referrals/).count(), 0);
++    };
++    const stash = async state => {
++      if (evidence) {
++        await page.evaluate(() => document.fonts.ready);
++        await page.screenshot({ path: resolve(evidence, c.name + '-' + state + '.png'), animations: 'disabled' });
++      }
++    };
++    let expectedScopes = [c.id];
++    if (c.state === 'ready') {
++      await ready(c.id, 1);
++      await stash('balance');
++      assert.equal(await button('Referral code & rewards').count(), 1);
++    } else if (c.state === 'retry') {
++      await text('Could not load your pills').waitFor();
++      await noPrivateState();
++      assert.equal(await page.getByText(/private upstream fixture diagnostic/).count(), 0);
++      const retry = button('Try again');
++      const box = await retry.boundingBox();
++      assert.ok(box.x >= 0 && box.width + box.x <= c.width && box.height >= 44);
++      await stash('error');
++      await press(retry);
++      await ready(c.id, 2);
++      await stash('recovered');
++      expectedScopes = [c.id, c.id];
++    } else if (c.state === 'forbidden' || c.state === 'expired') {
++      const expired = c.state === 'expired';
++      await text(expired ? 'Sign in to view your pills' : 'Pill rewards are unavailable').waitFor();
++      await noPrivateState();
++      assert.equal(await page.getByText(/private .* fixture diagnostic/).count(), 0);
++      assert.equal(await button('Try again').count(), 0);
++      if (expired) await page.keyboard.press('Tab');
++      await stash('unavailable');
++      await press(button(expired ? 'Sign in' : 'Go to dashboard'));
++      await page.waitForURL(url => url.pathname === (expired ? '/login' : '/'));
++      if (expired) assert.equal(new URL(page.url()).searchParams.get('returnTo'), c.path);
++    } else if (c.state === 'switch' || c.state === 'inflight-switch') {
++      if (c.state === 'switch') await ready(77, 1);
++      await waitScopes(1);
++      await page.evaluate(() => window.beginPillAccountSwitch());
++      await text('Checking your account').waitFor();
++      await noPrivateState();
++      assert.deepEqual(await readScopes(), [77]);
++      await page.evaluate(() => window.commitPillAccountSwitch());
++      await ready(81, 2);
++      await page.evaluate(() => window.releaseCheck());
++      await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
++      assert.equal(await text('Synthetic ledger 77-1').count(), 0);
++      assert.equal(await text('referral-77@example.test').count(), 0);
++      await stash('fresh-account');
++      expectedScopes = [77, 81];
++    } else if (c.state === 'scope') {
++      await waitScopes(1);
++      await page.evaluate(() => window.openPillFixtureRoute('/admin/106/pills?scenario=pill-scope&pharmacyId=106'));
++      await ready(99, 2);
++      await page.evaluate(() => window.releaseCheck());
++      await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
++      assert.equal(await text('Synthetic ledger 99-1').count(), 0);
++      assert.equal(await page.getByText(/Pharmacy #105/).count(), 0);
++      await page.getByText(/Pharmacy #106/).waitFor({ state: 'visible' });
++      await stash('fresh-scope');
++      expectedScopes = [99, 99];
++    }
++    assert.deepEqual(await readScopes(), expectedScopes);
++    const calls = await page.evaluate(() => window.calls);
++    assert.ok(calls.every(x => x.method === 'GET' && x.authorised && !x.url.includes('?')));
++    assert.deepEqual(calls.map(c => [c.scope, c.path]), expectedScopes.flatMap(id => [
++      '/api/v1/pill-rewards/balance/', '/api/v1/pill-rewards/history/', '/api/v1/pill-rewards/referrals/',
++    ].map(path => [id, path])));
++    assert.deepEqual(await page.evaluate(() => window.unexpected), []);
++    assert.deepEqual(remote, []);
++    assert.deepEqual(errors, []);
++    console.log('PASS', c.name, c.width, c.scale);
++    await page.close();
++  }
++} catch (error) {
++  console.error(logs);
++  throw error;
++} finally {
++  await browser?.close();
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/notification-receipt-route/mount.jsx b/frontend_mobile/scripts/fixtures/notification-receipt-route/mount.jsx
+index 3344b9109d99e4a28321580523499703b263f88f..51fe1c3fd3ef7b7a71c0e58ebe23b8375ad76921 100644
+--- a/frontend_mobile/scripts/fixtures/notification-receipt-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/notification-receipt-route/mount.jsx
+@@ -5,8 +5,20 @@ import { theme } from '../../../constants/theme';
+ import Owner from '../../../app/owner/notifications';
+ import Organisation from '../../../app/organization/notifications';
+ import Pills from '../../../app/rewards/pills';
++import OwnerPills from '../../../app/owner/pills';
++import OrgPills from '../../../app/organization/pills';
++import AdminPills from '../../../app/admin/pills';
++import ScopedAdminPills from '../../../app/admin/[pharmacyId]/pills';
++import pillArt from '../../../assets/images/drugs.png';
+ import './session';
+-const routes={'/owner/notifications':Owner,'/organization/notifications':Organisation,'/rewards/pills':Pills};
++const routes={'/owner/notifications':Owner,'/organization/notifications':Organisation,'/rewards/pills':Pills,
++  '/owner/pills':OwnerPills,'/organization/pills':OrgPills,'/admin/pills':AdminPills,
++  '/admin/105/pills':ScopedAdminPills,'/admin/106/pills':ScopedAdminPills,
++  '/':()=>null,'/login':()=>null};
++window.require=request=>{
++  if(request==='@/assets/images/drugs.png')return {uri:pillArt};
++  throw Error('Unexpected fixture asset: '+request);
++};
+ const fonts=Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',{eager:true,query:'?url',import:'default'}));
+ const style=document.createElement('style');
+ style.textContent=fonts.map(([path,url])=>`@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf','')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
+diff --git a/frontend_mobile/scripts/fixtures/notification-receipt-route/session.mjs b/frontend_mobile/scripts/fixtures/notification-receipt-route/session.mjs
+index 76562f8bbd4229fc7908a8c09858886e7801ef44..915ae3061c936ddf2547e7343fd9038609a8d84d 100644
+--- a/frontend_mobile/scripts/fixtures/notification-receipt-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/notification-receipt-route/session.mjs
+@@ -4,19 +4,31 @@ import { router } from '../manager-roster-route/navigation';
+ const opts=new URLSearchParams(location.search);
+ const scenario=opts.get('scenario')??'healthy';
+ const initialOrg=location.pathname.startsWith('/organization/');
+-let state={id:initialOrg?88:77, role:initialOrg?'ORG_ADMIN':'OWNER'};
++let state=location.pathname.startsWith('/admin/')?{id:99,role:'PHARMACIST'}:{id:initialOrg?88:77, role:initialOrg?'ORG_ADMIN':'OWNER'};
++let identityGeneration=1;
+ let generation=1;
+ const listeners=new Set();
+ const subscribe=fn=>{listeners.add(fn);return ()=>listeners.delete(fn);};
+ const snapshot=()=>state;
+-export const useAuth=()=>({user:useSyncExternalStore(subscribe,snapshot),hasCapability:()=>false});
++export const useAuth=()=>({user:useSyncExternalStore(subscribe,snapshot),identityGeneration,hasCapability:()=>false});
+ export const useAdminCan=()=>()=>false;
+ export const getSessionGeneration=()=>generation;
++export const watchSessionGeneration=subscribe;
++window.openPillFixtureRoute=path=>router.replace(path);
++window.beginPillAccountSwitch=()=>{
++  generation+=1;
++  listeners.forEach(fn=>fn());
++};
++window.commitPillAccountSwitch=()=>{
++  identityGeneration=generation;
++  state={id:81,role:'OWNER'};
++  listeners.forEach(fn=>fn());
++};
+ export const fetchWsTicket=async()=>null;
+ export const useUnsavedChangesRegistry=()=>null;
+ export const useGuardedNavigation=()=>run=>run();
+ window.switchToOrganisation=()=>{
+-  generation+=1;
++  generation+=1;identityGeneration=generation;
+   state={id:88,role:'ORG_ADMIN'};
+   router.replace('/organization/notifications');
+   listeners.forEach(fn=>fn());
+@@ -27,7 +39,7 @@ const receipt={id:42,title:'Pill balance changed',body:'See your updated rewards
+   read_at:'2027-01-11T03:15:00Z',type:'system',action_url:'/dashboard/rewards/pills',payload:{kind:'pill_balance_changed'}};
+ const ordinary={id:80,title:'Organisation inbox only',body:'A new neutral update.',created_at:'2027-01-11T03:00:00Z',read_at:'2027-01-11T03:15:00Z',type:'system'};
+ window.calls=[];window.unexpected=[];
+-let exact=0, lists=0;
++let exact=0, lists=0, pillReads=0;
+ let release;
+ const held=new Promise(resolve=>{release=resolve;});
+ window.releaseCheck=release;
+@@ -37,6 +49,20 @@ const transport=async(input,options={})=>{
+   const authorised=new Headers(options.headers).get('Authorization')==='Bearer synthetic-'+captured.id;
+   window.calls.push({method,path,scope:captured.id,authorised,url:url.pathname+url.search});
+   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
++    if(scenario.startsWith('pill-')&&path.startsWith('/api/v1/pill-rewards/')){
++      const readNumber=path.endsWith('/balance/')?++pillReads:pillReads;
++      if(path.endsWith('/balance/') && scenario==='pill-retry'&&readNumber===1)
++        return json(503,{detail:'private upstream fixture diagnostic'});
++      if(path.endsWith('/balance/') && scenario==='pill-forbidden')return json(403,{detail:'private permission fixture diagnostic'});
++      if(path.endsWith('/balance/') && scenario==='pill-expired')return json(401,{detail:'private authentication fixture diagnostic'});
++      if((scenario==='pill-inflight-switch' && captured.id===77)||(scenario==='pill-scope'&&readNumber===1))await held;
++      if(path.endsWith('/balance/'))return json(200,{balance:captured.id+readNumber,shift_post_cost:2});
++      if(path.endsWith('/history/'))return json(200,{results:[{id:1,delta:3,balance_after:captured.id+readNumber,
++        description:'Synthetic ledger '+captured.id+'-'+readNumber,source:'PILL_ACTIVITY',created_at:'2027-01-11T03:00:00Z'}]});
++      if(path.endsWith('/referrals/'))return json(200,{results:[{id:2,status:'CLAIMED',referral_type:'FRIEND',
++        referred_user_email:'referral-'+captured.id+'@example.test',created_at:'2027-01-11T03:00:00Z'}]});
++      if(path.endsWith('/referral-code/'))return json(200,{referral_code:'synthetic-code'});
++    }
+     if(path==='/api/v1/alerts/'&&url.search==='?page=1'){
+       lists++;
+       if(scenario==='switch'&&captured.id===88)return json(200,{results:[ordinary],next:null});
+diff --git a/frontend_web/e2e/frontend-kiosk-partial-upload-recovery.spec.mjs b/frontend_web/e2e/frontend-kiosk-partial-upload-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5562e748de8f6afa6023226726c572adb8782be5
+--- /dev/null
++++ b/frontend_web/e2e/frontend-kiosk-partial-upload-recovery.spec.mjs
+@@ -0,0 +1,172 @@
++import { expect, test } from '@playwright/test';
++import { resolve, sep } from 'node:path';
++
++const origin = process.env.PLAYWRIGHT_KIOSK_ORIGIN;
++const assets = process.env.CT_KIOSK_STATIC_DIRECTORY && resolve(process.env.CT_KIOSK_STATIC_DIRECTORY);
++test.skip(!origin || !assets, 'Requires the isolated standalone kiosk acceptance build');
++
++for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
++  test(`a partial kiosk upload checks the residual queue without replay at ${width}px`, async ({ page }, info) => {
++    const url = new URL('/kiosk.html', origin);
++    expect(url.origin).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
++    const blocked = [];
++    const errors = [];
++    page.on('pageerror', error => errors.push(error.message));
++    await page.setViewportSize({ width, height: 850 });
++    await page.emulateMedia({ reducedMotion: 'reduce' });
++    await page.clock.setFixedTime('2026-12-04T06:00:00Z');
++    await page.routeWebSocket('**/*', socket => socket.close());
++    await page.route('**/*', route => {
++      const request = route.request();
++      const target = new URL(request.url());
++      const file = resolve(assets, `.${target.pathname}`);
++      if (target.origin === url.origin && request.method() === 'GET' &&
++        !target.pathname.startsWith('/api/') && file.startsWith(assets + sep)) {
++        return route.fulfill({ path: file });
++      }
++      blocked.push([request.method(), target.pathname]);
++      return route.abort();
++    });
++
++    await page.addInitScript(({ textSize }) => {
++      document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = textSize; });
++      const status = {
++        paired: true, public_signing_key: 'synthetic-partial-pair', installation_id: 'synthetic-partial-terminal',
++        pharmacy_id: 101, pharmacy_name: 'Banksia Commons Community Pharmacy', pharmacy_timezone: 'Australia/Brisbane',
++      };
++      const audit = {
++        events: ['readback-needs-review', 'residual-waiting'], uploads: [], calls: [], unexpected: [],
++      };
++      window.partialUploadAudit = audit;
++      let reads = 0;
++      window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
++        switch (command) {
++          case 'kiosk_status': return status;
++          case 'fetch_online_qr':
++            return { ...status, qr_token: 'synthetic-partial-qr', expires_at: new Date(Date.now() + 45000).toISOString(), refresh_interval_seconds: 45 };
++          case 'verify_dashboard_pin':
++            audit.calls.push('verify');
++            return args.pin === '901234';
++          case 'pending_count':
++            audit.calls.push('count');
++            reads++;
++            if (reads === 2) throw new Error('Synthetic local queue diagnostic');
++            if (reads === 3) return new Promise(resolve => {
++              window.releaseResidualCount = () => resolve(audit.events.length);
++            });
++            return audit.events.length;
++          case 'sync_now': {
++            const expected = audit.uploads.length === 0 ? 'readback-needs-review' : 'residual-waiting';
++            if (audit.events[0] !== expected) {
++              audit.unexpected.push('Sync attempted with the wrong head or an empty queue');
++              throw new Error('Unexpected upload attempt');
++            }
++            audit.calls.push('sync');
++            const event_id = audit.events.shift();
++            audit.uploads.push(event_id);
++            return { results: [{ event_id, result: event_id === 'readback-needs-review' ? 'needs_review' : 'accepted' }] };
++          }
++          default:
++            audit.unexpected.push(command);
++            throw new Error('Unexpected bridge command: ' + command);
++        }
++      } };
++    }, { textSize });
++
++    await page.goto(url.href);
++    const kioskSettings = page.getByRole('button', { name: 'Kiosk settings' });
++    const unlock = page.getByRole('dialog', { name: 'Manager Access' });
++    const pin = unlock.getByLabel('Dashboard PIN');
++    const settings = page.getByRole('dialog', { name: 'Kiosk Terminal Settings' });
++    const queueStatus = settings.getByRole('status');
++    const sync = settings.getByRole('button', { name: 'Sync Now', exact: true });
++    const check = settings.getByRole('button', { name: 'Check waiting records', exact: true });
++    const cancel = settings.getByRole('button', { name: 'Cancel', exact: true });
++    const disconnect = settings.getByRole('button', { name: 'Disconnect Device' });
++    const audit = () => page.evaluate(() => window.partialUploadAudit);
++    const enterSettings = async () => {
++      await kioskSettings.press('Enter');
++      await expect(pin).toHaveValue('');
++      await pin.fill('901234');
++      await pin.press('Enter');
++      await expect(settings).toBeVisible();
++    };
++    const screenshot = async name => {
++      await page.evaluate(() => document.fonts.ready);
++      await settings.screenshot({ path: info.outputPath(name), animations: 'disabled' });
++    };
++    const checkVisible = async locator => {
++      await expect(locator).toBeInViewport({ ratio: 1 });
++      const rect = await locator.boundingBox();
++      expect(rect.width).toBeGreaterThanOrEqual(44);
++      expect(rect.height).toBeGreaterThanOrEqual(44);
++      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
++      if (process.env.CT_KIOSK_AXE_JS) {
++        if (!await page.evaluate(() => Boolean(window.axe))) await page.addScriptTag({ path: process.env.CT_KIOSK_AXE_JS });
++        expect(await settings.evaluate(async node => (await window.axe.run(node, {
++          runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
++        })).violations.map(({ id }) => id))).toEqual([]);
++      }
++    };
++
++    await expect(page.locator('svg title').filter({ hasText: 'Attendance QR code' })).toHaveCount(1);
++    await enterSettings();
++    await expect(queueStatus).toHaveText('2 attendance events waiting to sync.');
++    await expect(disconnect).toBeDisabled();
++
++    await sync.press('Enter');
++    const reviewMessage = settings.getByText('1 attendance event needs manager review and did not count as attendance yet.', { exact: true });
++    await expect(reviewMessage).toBeVisible();
++    await expect(queueStatus).toHaveText('Waiting attendance records couldn’t be checked.');
++    await expect(settings).not.toContainText(/Synthetic local queue diagnostic|accepted by ChemistTasker/);
++    await expect(disconnect).toBeDisabled();
++    await expect(check).toBeFocused();
++    await checkVisible(check);
++    await screenshot('partial-upload-queue-unavailable.png');
++
++    await check.press('Enter');
++    await page.waitForFunction(() => typeof window.releaseResidualCount === 'function');
++    await expect(check).toBeDisabled();
++    await expect(cancel).toBeDisabled();
++    await expect(disconnect).toBeDisabled();
++    await page.keyboard.press('Enter');
++    await page.keyboard.press('Escape');
++    await expect(settings).toBeVisible();
++    expect(await audit()).toEqual({
++      events: ['residual-waiting'], uploads: ['readback-needs-review'],
++      calls: ['verify', 'count', 'sync', 'count', 'count'], unexpected: [],
++    });
++
++    await page.evaluate(() => window.releaseResidualCount());
++    await expect(queueStatus).toHaveText('1 attendance event waiting to sync.');
++    await expect(reviewMessage).toBeVisible();
++    await expect(disconnect).toBeDisabled();
++    await expect(sync).toBeFocused();
++    await checkVisible(sync);
++    await screenshot('one-verified-record-remains.png');
++    expect((await audit()).uploads).toEqual(['readback-needs-review']);
++
++    await page.keyboard.press('Shift+Tab');
++    await expect(cancel).toBeFocused();
++    await page.keyboard.press('Enter');
++    await expect(settings).toHaveCount(0);
++    await expect(kioskSettings).toBeFocused();
++    expect((await audit()).events).toEqual(['residual-waiting']);
++
++    await enterSettings();
++    await expect(queueStatus).toHaveText('1 attendance event waiting to sync.');
++    await expect(disconnect).toBeDisabled();
++    expect((await audit()).uploads).toEqual(['readback-needs-review']);
++
++    await sync.press('Enter');
++    await expect(queueStatus).toHaveText('No attendance events waiting to upload.');
++    await expect(settings).toContainText('1 attendance event accepted by ChemistTasker in this sync.');
++    await expect(disconnect).toBeEnabled();
++    expect(await audit()).toEqual({
++      events: [], uploads: ['readback-needs-review', 'residual-waiting'],
++      calls: ['verify', 'count', 'sync', 'count', 'count', 'verify', 'count', 'sync', 'count'], unexpected: [],
++    });
++    expect(errors).toEqual([]);
++    expect(blocked).toEqual([]);
++  });
++}
+diff --git a/frontend_web/e2e/frontend-offer-requirements-journey.spec.mjs b/frontend_web/e2e/frontend-offer-requirements-journey.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..0bb4d275827817dfa20bb9b189178698984e0441
+--- /dev/null
++++ b/frontend_web/e2e/frontend-offer-requirements-journey.spec.mjs
+@@ -0,0 +1,188 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const offer = 18;
++const target = '/dashboard/offer-requirements/' + offer;
++const detail = '/api/v1/shift-offers/' + offer + '/requirements/';
++const review = '/api/v1/shift-offers/' + offer + '/review-requirements/';
++const reviewedAt = '2026-12-03T10:11:00Z';
++const privateWorker = 'Fixture authorised worker';
++const unrelatedWorker = 'Fixture unrelated private worker';
++const baseRow = {
++  offer_id: offer, shift_id: 4, worker_name: privateWorker, worker_role: 'PHARMACIST',
++  status: 'PENDING', version: 3, created_at: '2026-12-02T10:11:00Z', reviewed_at: null, declined_at: null,
++  requirements: [{ code: 'vaccination', mode: 'PROFILE', label: 'Vaccination', profile_section: 'skills', met: false, state: 'missing' }],
++  options: [], can_manage: false, can_edit: false, can_review: true, can_decline: true, edit_blocked_reason: null,
++};
++const initialReview = page => page.getByRole('button', { name: 'I have reviewed these requirements', exact: true });
++
++async function mock(page, baseURL, { scenario, user = roleUsers.pharmacist }) {
++  const origin = new URL(baseURL).origin;
++  if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Synthetic offer requirements require loopback.');
++  const reads = [], posts = [], unexpected = [];
++  let saved = null;
++  let deny = false;
++  let evidenceUpdated = false;
++  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.fallback() : route.abort());
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await installApiFixture(page, user, async (route, { method, path }) => {
++    if (path.endsWith('/users/ws-ticket/')) return json(route, {}, 503);
++    if (path.endsWith('/users/csrf/')) return json(route, { csrfToken: 'ct-offer-fixture-only' });
++    if (path.endsWith('/users/token/refresh/')) return json(route, { access: 'ct-offer-fixture-only' });
++    if (!['GET', 'HEAD'].includes(method) && (method !== 'POST' || path !== review)) {
++      unexpected.push([method, path]);
++      return json(route, { detail: 'Only the exact synthetic review action is enabled.' }, 405);
++    }
++    if (method === 'GET' && path === detail) {
++      reads.push(path);
++      if (scenario === 'initial-unavailable' && reads.length === 1) return json(route, { detail: 'Booking requirements could not be loaded. Try again.' }, 503);
++      if (deny) return json(route, { detail: 'You do not have access to these booking requirements.' }, 403);
++      if (scenario === 'mismatched-detail') return json(route, { ...baseRow, offer_id: 72, shift_id: 90, worker_name: unrelatedWorker });
++      const version = scenario === 'stale-version' && reads.length > 1 ? 4 : 3;
++      return json(route, saved || {
++        ...baseRow, version, requirements: evidenceUpdated
++          ? baseRow.requirements.map(item => ({ ...item, met: true, state: 'met' }))
++          : baseRow.requirements,
++      });
++    }
++    if (method === 'POST' && path === review) {
++      const body = route.request().postDataJSON();
++      posts.push(body);
++      const expectedVersion = scenario === 'stale-version' ? 4 : 3;
++      if (body.version !== expectedVersion || saved) return json(route, { detail: 'Wrong version or repeated review.' }, 409);
++      saved = { ...baseRow, version: expectedVersion, reviewed_at: reviewedAt, can_review: false };
++      return scenario === 'lost-review-response'
++        ? json(route, { detail: 'Synthetic response unavailable after saved review.' }, 503)
++        : json(route, saved);
++    }
++    if (path.startsWith('/api/v1/shift-offers/')) {
++      unexpected.push([method, path]);
++      return json(route, { detail: 'Unexpected offer identity.' }, 404);
++    }
++  });
++  return {
++    reads, posts, unexpected,
++    revoke: () => { deny = true; },
++    updateEvidenceFixture: () => { evidenceUpdated = true; },
++  };
++}
++
++test('worker retries an unavailable exact offer, reviews the current requirements, and sees the saved version after reload', async ({ page, baseURL }) => {
++  await page.setViewportSize({ width: 390, height: 844 });
++  const events = await mock(page, baseURL, { scenario: 'initial-unavailable' });
++  await page.goto(target);
++  await expect(page.getByRole('heading', { name: 'Booking requirements', exact: true })).toBeVisible();
++  await expect(page.getByText('Booking requirements could not be loaded. Try again.', { exact: true })).toBeVisible();
++  await expect(page.getByText(/status 503/i)).toHaveCount(0);
++  await expect(initialReview(page)).toHaveCount(0);
++  await page.getByRole('button', { name: 'Refresh requirements', exact: true }).press('Enter');
++  await expect(page.getByText('Offer #18 · ' + privateWorker, { exact: true })).toBeVisible();
++  await expect(page.getByText('Needs attention', { exact: true })).toBeVisible();
++  await initialReview(page).press('Enter');
++  await expect(page.getByText('Requirements reviewed. Any missing evidence must be completed before final confirmation.', { exact: true })).toBeVisible();
++  await expect(initialReview(page)).toBeDisabled();
++  expect(events.posts).toEqual([{ version: 3 }]);
++  await page.reload();
++  await expect(page.getByText('Requirements version 3 · Worker has reviewed this version.', { exact: true })).toBeVisible();
++  await expect(page.getByText('Needs attention', { exact: true })).toBeVisible();
++  await expect(initialReview(page)).toBeDisabled();
++  await expect(page).toHaveURL(new RegExp(target + '$'));
++  expect(events.posts).toEqual([{ version: 3 }]);
++  expect(events.reads.length).toBeGreaterThanOrEqual(4);
++  expect(events.unexpected).toEqual([]);
++});
++
++test('a changed private offer version requires a fresh explicit review without silently writing the stale version', async ({ page, baseURL }) => {
++  const events = await mock(page, baseURL, { scenario: 'stale-version' });
++  await page.goto(target);
++  await expect(page.getByText('Requirements version 3 · Worker review pending.', { exact: true })).toBeVisible();
++  await initialReview(page).click();
++  await expect(page.getByText('The pharmacy changed these requirements. Review the latest version before continuing.', { exact: true })).toBeVisible();
++  await expect(page.getByText('Requirements version 4 · Worker review pending.', { exact: true })).toBeVisible();
++  expect(events.posts).toEqual([]);
++  await initialReview(page).click();
++  await expect(page.getByText('Requirements version 4 · Worker has reviewed this version.', { exact: true })).toBeVisible();
++  expect(events.posts).toEqual([{ version: 4 }]);
++  expect(events.unexpected).toEqual([]);
++});
++
++test('retry after an uncertain successful review reads back the saved exact offer without another write', async ({ page, baseURL }) => {
++  const events = await mock(page, baseURL, { scenario: 'lost-review-response' });
++  await page.goto(target);
++  await expect(initialReview(page)).toBeEnabled();
++  await initialReview(page).click();
++  await expect(page.getByText('The result is not confirmed. Retry the same action to check its outcome.', { exact: true })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Decline offer', exact: true })).toBeDisabled();
++  const readsBeforeRetry = events.reads.length;
++  expect(events.posts).toEqual([{ version: 3 }]);
++  await page.getByRole('button', { name: 'Retry review', exact: true }).click();
++  await expect(page.getByText('Requirements version 3 · Worker has reviewed this version.', { exact: true })).toBeVisible();
++  expect(events.reads.length).toBeGreaterThan(readsBeforeRetry);
++  expect(events.posts).toEqual([{ version: 3 }]);
++  expect(events.unexpected).toEqual([]);
++});
++
++test('an authorised worker who loses access sees no retained offer identity, review, or evidence action', async ({ page, baseURL }) => {
++  const events = await mock(page, baseURL, { scenario: 'revoked' });
++  await page.goto(target);
++  await expect(page.getByText('Offer #18 · ' + privateWorker, { exact: true })).toBeVisible();
++  events.revoke();
++  await page.getByRole('button', { name: 'Refresh evidence and status', exact: true }).click();
++  await expect(page.getByText('This offer is no longer available to you.', { exact: true })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Refresh requirements', exact: true })).toHaveCount(0);
++  await expect(page.getByText(privateWorker)).toHaveCount(0);
++  await expect(page.getByText('Vaccination · Shown in profile')).toHaveCount(0);
++  await expect(initialReview(page)).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Update Vaccination', exact: true })).toHaveCount(0);
++  await page.getByRole('button', { name: 'Go to Alerts', exact: true }).press('Enter');
++  await expect(page).toHaveURL(/\/dashboard\/alerts$/);
++  await expect(page.getByRole('heading', { name: 'Alerts', exact: true })).toBeVisible();
++  expect(events.posts).toEqual([]);
++  expect(events.unexpected).toEqual([]);
++});
++
++test('a mismatched response cannot show another offer or expose review actions', async ({ page, baseURL }) => {
++  const events = await mock(page, baseURL, { scenario: 'mismatched-detail' });
++  await page.goto(target);
++  await expect(page.getByText('The offer scope changed. Refresh before continuing.', { exact: true })).toBeVisible();
++  await expect(page.getByText(unrelatedWorker)).toHaveCount(0);
++  await expect(initialReview(page)).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Refresh requirements', exact: true })).toBeEnabled();
++  expect(events.posts).toEqual([]);
++  expect(events.unexpected).toEqual([]);
++});
++
++test('worker opens the role-scoped evidence editor and can refresh the same offer after returning', async ({ page, baseURL }) => {
++  const events = await mock(page, baseURL, { scenario: 'profile-return' });
++  await page.goto(target);
++  await expect(initialReview(page)).toBeEnabled();
++  const readsBeforeProfile = events.reads.length;
++  await page.getByRole('button', { name: 'Update Vaccination', exact: true }).press('Enter');
++  await expect(page).toHaveURL(/\/onboarding\/pharmacist\?step=skills$/);
++  expect(events.reads.length).toBeGreaterThan(readsBeforeProfile);
++  await page.goBack();
++  await expect(page).toHaveURL(new RegExp(target + '$'));
++  await expect(page.getByText('Offer #18 · ' + privateWorker, { exact: true })).toBeVisible();
++  await expect(page.getByText('Needs attention', { exact: true })).toBeVisible();
++  const readsBeforeRefresh = events.reads.length;
++  events.updateEvidenceFixture();
++  await page.getByRole('button', { name: 'Refresh evidence and status', exact: true }).press('Enter');
++  await expect(page.getByText('Ready', { exact: true })).toBeVisible();
++  await expect(initialReview(page)).toBeEnabled();
++  expect(events.reads.length).toBeGreaterThan(readsBeforeRefresh);
++  expect(events.posts).toEqual([]);
++  expect(events.unexpected).toEqual([]);
++});
++
++
++test('malformed offer links have a safe Alerts exit without loading a different offer', async ({ page, baseURL }) => {
++  const events = await mock(page, baseURL, { scenario: 'invalid-id' });
++  await page.goto('/dashboard/offer-requirements/018');
++  await expect(page.getByText('Open a current offer or its booking requirements alert.', { exact: true })).toBeVisible();
++  expect(events.reads).toEqual([]);
++  await page.getByRole('button', { name: 'Go to Alerts', exact: true }).press('Enter');
++  await expect(page).toHaveURL(/\/dashboard\/alerts$/);
++  await expect(page.getByRole('heading', { name: 'Alerts', exact: true })).toBeVisible();
++  expect(events.posts).toEqual([]);
++  expect(events.unexpected).toEqual([]);
++});
+diff --git a/frontend_web/src/features/offers/OfferRequirements.tsx b/frontend_web/src/features/offers/OfferRequirements.tsx
+index 4eb86f7c017b2742f9c51dd2997bfa336adc1200..ad1688e1bd4fa09471f3e9ad75a13a566ba6d403 100644
+--- a/frontend_web/src/features/offers/OfferRequirements.tsx
++++ b/frontend_web/src/features/offers/OfferRequirements.tsx
+@@ -23,17 +23,22 @@ function useRequirementsGuard(data: Controller, active: boolean) {
+   return guard;
+ }
+ 
+-function RequirementContents({ data }: { data: Controller }) {
++function RequirementContents({ data, direct = false }: { data: Controller; direct?: boolean }) {
+   const navigate = useNavigate();
+   const [declining, setDeclining] = useState(false);
+   useEffect(() => setDeclining(false), [data.record]);
+   const row = data.record;
++  const denied = direct && data.errorKind === 'denied';
++  const error = denied ? 'This offer is no longer available to you.'
++    : direct && data.errorKind === 'unavailable' ? 'Booking requirements could not be loaded. Try again.' : data.error;
+   return <Stack spacing={2}>
+     {data.busy && <Typography role="status">Checking the current offer…</Typography>}
+-    {data.error && <Alert severity="error">{data.error}</Alert>}
++    {error && <Alert severity="error">{error}</Alert>}
+     {data.notice && <Alert severity="success">{data.notice}</Alert>}
+     {data.pending && <Alert severity="warning">The previous result is not confirmed. Retrying uses the same offer, version and choices.</Alert>}
+-    {!row && <Button disabled={data.busy} onClick={data.refresh}>Refresh requirements</Button>}
++    {!row && (denied
++      ? <Button onClick={() => navigate('/dashboard/alerts')}>Go to Alerts</Button>
++      : <Button disabled={data.busy} onClick={data.refresh}>Refresh requirements</Button>)}
+     {row && <>
+       <Typography variant="h6">Offer #{row.offer_id} · {row.worker_name}</Typography>
+       <Typography variant="body2">{row.version ? `Requirements version ${row.version}` : 'No additional requirements requested.'}
+@@ -134,14 +139,18 @@ export const WorkerOfferRequirementsInbox = () => <RequirementsDialog manager={f
+ function RequirementsDetail({ offerId }: { offerId: number }) {
+   const data = useOfferRequirements({ active: true, offerId });
+   useRequirementsGuard(data, true);
+-  return <RequirementContents data={data} />;
++  return <RequirementContents data={data} direct />;
+ }
+ 
+ export default function OfferRequirementsPage() {
+   const params = useParams();
++  const navigate = useNavigate();
+   const id = positiveOfferId(params.id);
+   return <Box sx={{ maxWidth: 800, mx: 'auto', p: { xs: 2, md: 4 } }}>
+     <Typography variant="h4" component="h1" gutterBottom>Booking requirements</Typography>
+-    {id ? <RequirementsDetail key={id} offerId={id} /> : <Alert severity="error">Open a current offer or its booking requirements alert.</Alert>}
++    {id ? <RequirementsDetail key={id} offerId={id} /> : <Stack spacing={2}>
++      <Alert severity="error">Open a current offer or its booking requirements alert.</Alert>
++      <Button onClick={() => navigate('/dashboard/alerts')}>Go to Alerts</Button>
++    </Stack>}
+   </Box>;
+ }
+diff --git a/frontend_web/src/features/offers/useOfferRequirements.ts b/frontend_web/src/features/offers/useOfferRequirements.ts
+index d23c34e994da4b2ae9501dbc95179321c4bf01d6..17f0800e8b33c990addf557603929782ac90cbbc 100644
+--- a/frontend_web/src/features/offers/useOfferRequirements.ts
++++ b/frontend_web/src/features/offers/useOfferRequirements.ts
+@@ -12,6 +12,7 @@ const sessionGeneration = () => getApiConfig().getSessionGeneration?.();
+ const choicesFor = (row: OfferRequirements) => row.requirements.map(({ code, mode }) => ({ code, mode })).sort((a, b) => a.code.localeCompare(b.code));
+ const deterministic = (cause: any) => cause?.status >= 400 && cause?.status < 500 && ![408, 429].includes(cause.status);
+ const denied = (cause: any) => [401, 403, 404].includes(cause?.status);
++type ErrorKind = 'denied' | 'unavailable' | null;
+ 
+ /** Each mutation starts with an account-scoped read. An uncertain write retains its exact receipt and body. */
+ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
+@@ -31,6 +32,7 @@ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
+   const [record, setRecord] = useState<OfferRequirements | null>(null), [rows, setRows] = useState<OfferRequirements[]>([]);
+   const [draft, setDraft] = useState<OfferRequirementChoice[]>([]), [pending, setPending] = useState<Pending | null>(null);
+   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
++  const [errorKind, setErrorKind] = useState<ErrorKind>(null);
+   const [visibleScope, setVisibleScope] = useState(scope);
+   const renderOperation = operation.current;
+   const inScope = () => alive.current && activeRef.current && foreground.current
+@@ -55,11 +57,16 @@ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
+   const run = async (action: (current: () => boolean) => Promise<void>, freshRead = false) => {
+     if (!inScope() || running.current || (!freshRead && operation.current !== renderOperation)) return;
+     const token = ++operation.current;
+-    running.current = true; setBusy(true); setError('');
++    running.current = true; setBusy(true); setError(''); setErrorKind(null);
+     const current = () => inScope() && operation.current === token;
+     try { await action(current); }
+     catch (cause: any) {
+-      if (current()) { if (denied(cause)) clearPrivate(); setError(cause?.message || 'Booking requirements could not be loaded. Try again.'); }
++      if (current()) {
++        const blocked = denied(cause);
++        if (blocked) clearPrivate();
++        setErrorKind(blocked ? 'denied' : (cause?.status >= 500 || [408, 429].includes(cause?.status)) ? 'unavailable' : null);
++        setError(cause?.message || 'Booking requirements could not be loaded. Try again.');
++      }
+     } finally {
+       if (operation.current === token) running.current = false;
+       if (current()) setBusy(false);
+@@ -90,7 +97,7 @@ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
+   useEffect(() => { alive.current = true; return () => { alive.current = false; operation.current++; }; }, []);
+   useEffect(() => {
+     operation.current++; running.current = false; clearPrivate(); target.current = offerId ?? null;
+-    visibleAccount.current = user; setVisibleScope(scope); setBusy(false); setError(''); setNotice('');
++    visibleAccount.current = user; setVisibleScope(scope); setBusy(false); setError(''); setErrorKind(null); setNotice('');
+   }, [scope, user]);
+   // Returning from a private profile or another account must re-read authority;
+   // stale closures cannot act on the row that existed before losing focus.
+@@ -166,7 +173,7 @@ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
+       if (!current()) return;
+       if (deterministic(cause)) {
+         pendingRef.current = null; setPending(null);
+-        if (denied(cause)) clearPrivate(); else { recordRef.current = null; setRecord(null); }
++        if (denied(cause)) { clearPrivate(); setErrorKind('denied'); } else { recordRef.current = null; setRecord(null); }
+         setError(cause?.message || 'The offer changed. Refresh before continuing.');
+       } else setError('The result is not confirmed. Retry the same action to check its outcome.');
+     }
+@@ -186,7 +193,7 @@ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
+   return {
+     scope, userRole: user?.role, rows: visible ? rows : [], record: visible ? record : null,
+     draft: visible ? draft : [], baseline: visible && record ? choicesFor(record) : [],
+-    pending: visible ? pending : null, busy, error: visible ? error : '', notice: visible ? notice : '',
++    pending: visible ? pending : null, busy, error: visible ? error : '', errorKind: visible ? errorKind : null, notice: visible ? notice : '',
+     discardDraft: () => {
+       if (!inScope() || running.current || operation.current !== renderOperation) return false;
+       if (!pendingRef.current) { draftRef.current = null; setDraft(recordRef.current ? choicesFor(recordRef.current) : []); }
