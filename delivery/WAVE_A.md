@@ -489,3 +489,6 @@ Five scoped entry keys. No delegated J02 credit or actual reward, payment, or or
 
 ## Web J02 My Chain and delegated pharmacy; Expo J01 role menus
 Five exact entries. Linked invoice destination, delegated sibling and Admin More controls are not extra route credit.
+
+## Expo J01 role menus and Web J02 guarded owner entry display
+Four exact test-only route keys. No signup/onboarding lifecycle or credential verification acceptance.
