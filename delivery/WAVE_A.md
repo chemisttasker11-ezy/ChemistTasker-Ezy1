@@ -506,3 +506,5 @@ Four exact keys, fixture-only. Existing dashboards and role-child controls not c
 ## Two Expo community entry routes and the bare Vite Owner dashboard
 
 ## Expo calendar legibility, truthful chat recovery, and Vite worker setup
+
+## Expo inbox recovery and Vite public mobile navigation

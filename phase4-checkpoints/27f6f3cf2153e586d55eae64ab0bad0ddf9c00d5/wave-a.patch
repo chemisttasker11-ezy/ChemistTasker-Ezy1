@@ -1,0 +1,502 @@
+diff --git a/frontend_mobile/roles/shared/chat/ChatSidebar.tsx b/frontend_mobile/roles/shared/chat/ChatSidebar.tsx
+index 6699256c2a87304caa5326238bc5b4fea27df86c..c3f19214861ae5ca3ba6cf71f23627ea553f801e 100644
+--- a/frontend_mobile/roles/shared/chat/ChatSidebar.tsx
++++ b/frontend_mobile/roles/shared/chat/ChatSidebar.tsx
+@@ -278,6 +278,7 @@ const styles = StyleSheet.create({
+   button: { borderRadius: 12, flex: 1 },
+   filters: {
+     flexDirection: 'row',
++    flexWrap: 'wrap',
+     gap: 8,
+     marginBottom: 8,
+   },
+diff --git a/frontend_mobile/scripts/fixtures/chat-inbox-route/README.md b/frontend_mobile/scripts/fixtures/chat-inbox-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..d03eb90a917e180f123a55f4ac756b9d923a87ee
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/chat-inbox-route/README.md
+@@ -0,0 +1,9 @@
++# Exact Expo inbox route recovery
++
++Run the loopback fixture with existing Expo, Vite and Playwright dependencies:
++`node frontend_mobile/scripts/fixtures/chat-inbox-route/check.mjs`.
++Set `CT_CHROMIUM_PATH` for a local Chromium binary, `CT_CHAT_INBOX_PORT` for the local server and `CT_CHAT_INBOX_EVIDENCE` for matched captures.
++
++This mounts the actual Pharmacist and Explorer route modules, inbox, sidebar and Shared Core read client in React Native Web. Each synthetic account sees a temporary room-list failure, one keyboard retry, and then its own successful empty-list or synthetic team result. No inbox message is provided or opened. At 320px and enlarged text the filter row must fit the viewport, and the Shifts filter must remain keyboard-operable without another GET. `--layout-baseline` expects the older compact layout to overflow.
++
++Only the loopback module server and three allowlisted synthetic GET paths are used. Push, unopened modal controls, session and native navigation are seamed; all network outside the loopback build is blocked. This does not test live authentication, push, chat detail, or installed devices.
+diff --git a/frontend_mobile/scripts/fixtures/chat-inbox-route/check.mjs b/frontend_mobile/scripts/fixtures/chat-inbox-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..6f36c701563420a98323c94d4669cf7e95375c49
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/chat-inbox-route/check.mjs
+@@ -0,0 +1,74 @@
++import assert from 'node:assert/strict';
++import {spawn} from 'node:child_process';
++import {get} from 'node:http';
++import {setTimeout as delay} from 'node:timers/promises';
++import {fileURLToPath} from 'node:url';
++import {mkdir} from 'node:fs/promises';
++import {join} from 'node:path';
++import {chromium} from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const origin = 'http://127.0.0.1:'+(process.env.CT_CHAT_INBOX_PORT ?? '4556');
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs',import.meta.url))], {stdio:['ignore','pipe','pipe']});
++let logs = '', browser;
++for (const stream of [server.stdout,server.stderr]) stream.on('data', chunk => { logs = (logs+chunk).slice(-4000); });
++const ready = () => new Promise(resolve => get(origin, res => {res.resume();resolve(res.statusCode===200);}).on('error',()=>resolve(false)));
++const plates = process.env.CT_CHAT_INBOX_EVIDENCE;
++try {
++  for (let i=0; !(await ready()); i++) {
++    if (i>120 || server.exitCode!==null) throw new Error(logs);
++    await delay(100);
++  }
++  if (plates) await mkdir(plates,{recursive:true});
++  browser = await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:['--disable-dev-shm-usage','--disable-gpu','--disk-cache-size=1']});
++  for (const [role,width,scale] of [['explorer',320,1.4],['pharmacist',390,1]]) {
++    const page = await browser.newPage({viewport:{width,height:880},reducedMotion:'reduce'});
++    const remote=[],errors=[];
++    page.on('pageerror',error=>errors.push(error.message));
++    await page.routeWebSocket('**/*',socket=>{
++      const url = new URL(socket.url());
++      // Vite's loopback module server may attempt its own socket even with HMR disabled.
++      if (url.origin!==origin.replace(/^http:/,'ws:') || url.pathname!=='/' || !url.searchParams.has('token')) remote.push('unexpected websocket');
++      socket.close();
++    });
++    await page.route('**/*', route => {
++      if (new URL(route.request().url()).origin===origin && route.request().method()==='GET') return route.continue();
++      remote.push(route.request().url()); return route.abort();
++    });
++    const plot = async state => { if (plates) { await page.evaluate(()=>document.fonts.ready); await page.screenshot({path:join(plates,role+'-'+state+'.png')}); } };
++    await page.goto(origin+'/'+role+'/chat?scale='+scale);
++    await page.getByText('We couldn’t load your conversations.',{exact:true}).waitFor({timeout:8000}).catch(error=>{throw new Error(JSON.stringify(errors)+' '+logs,{cause:error});});
++    assert.equal(await page.getByText('No conversations found',{exact:true}).count(),0);
++    const retry = page.getByRole('button',{name:'Try again',exact:true});
++    const box = await retry.boundingBox();
++    assert.ok(box && box.height>=44 && box.x>=0 && box.x+box.width<=width+1,JSON.stringify(box));
++    await plot('unavailable');
++    const count = await page.evaluate(()=>window.inboxReads.filter(([,path])=>path==='/api/v1/rooms/').length);
++    assert.ok(count>0);
++    await page.evaluate(()=>window.restoreInbox());
++    await retry.focus();
++    await page.keyboard.press('Enter');
++    await page.getByText(role==='explorer'?'No conversations found':'Synthetic pharmacy team',{exact:true}).waitFor();
++    assert.equal(await page.getByRole('button',{name:'Try again',exact:true}).count(),0);
++    assert.equal(await page.evaluate(()=>window.inboxReads.filter(([,path])=>path==='/api/v1/rooms/').length),count+1);
++    assert.deepEqual(await page.evaluate(()=>window.inboxUnexpected),[]);
++    assert.deepEqual(remote,[]); assert.deepEqual(errors,[]);
++    await plot('recovered');
++    if (process.argv.includes('--layout-baseline') && width===320) {
++      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth)>width);
++    } else {
++      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
++      const shifts = page.getByRole('button',{name:'Shifts',exact:true});
++      const filterBox = await shifts.boundingBox();
++      assert.ok(filterBox && filterBox.x>=0 && filterBox.x+filterBox.width<=width+1);
++      await shifts.focus();
++      await page.keyboard.press('Enter');
++      await page.getByText('No conversations found',{exact:true}).waitFor();
++      assert.equal(await page.evaluate(()=>window.inboxReads.filter(([,path])=>path==='/api/v1/rooms/').length),count+1);
++    }
++    await page.close();
++    console.log('PASS',role,width,scale);
++  }
++} finally {
++  await browser?.close();
++  server.kill('SIGTERM');
++}
+diff --git a/frontend_mobile/scripts/fixtures/chat-inbox-route/index.html b/frontend_mobile/scripts/fixtures/chat-inbox-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..92017d4ae3042744d7b472ff5379dac4bc7b2ed8
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/chat-inbox-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chat inbox route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/chat-inbox-route/mount.jsx b/frontend_mobile/scripts/fixtures/chat-inbox-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..ffc0a6e198e0bffb9ac00ad0f64381c1f4bd4b94
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/chat-inbox-route/mount.jsx
+@@ -0,0 +1,20 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import Pharmacist from '../../../app/pharmacist/chat';
++import Explorer from '../../../app/explorer/chat';
++import './session';
++
++const routes = { '/pharmacist/chat': Pharmacist, '/explorer/chat': Explorer };
++const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',
++  { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = fonts.map(([path, url]) =>
++  `@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf', '')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++function Route() {
++  const Screen = routes[usePathname()];
++  return Screen ? <Screen /> : null;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/chat-inbox-route/seams.jsx b/frontend_mobile/scripts/fixtures/chat-inbox-route/seams.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..90e99f4e14c6110650b5551aa968559efd87d2b2
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/chat-inbox-route/seams.jsx
+@@ -0,0 +1,6 @@
++export default function UnopenedControl() { return null; }
++const subscribe = () => ({ remove() {} });
++export const subscribeChatNavigation = subscribe;
++export const subscribeUnreadBump = subscribe;
++export const subscribeUnreadCount = subscribe;
++export async function fetchUnreadCount() { throw new Error('Push is disabled in this local fixture'); }
+diff --git a/frontend_mobile/scripts/fixtures/chat-inbox-route/server.mjs b/frontend_mobile/scripts/fixtures/chat-inbox-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..09a2f0ed3d284abc128e658897b4b1fff0af7e10
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/chat-inbox-route/server.mjs
+@@ -0,0 +1,40 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here = dirname(fileURLToPath(import.meta.url));
++const mobile = resolve(here, '../../..');
++const repo = resolve(mobile, '..');
++const platform = resolve(here, '../post-shift-route/platform.jsx');
++const seams = resolve(here, './seams.jsx');
++const session = resolve(here, './session.mjs');
++const port = Number(process.env.CT_CHAT_INBOX_PORT ?? 4556);
++const server = await createServer({
++  root: here, configFile: false, define: { __DEV__: 'true', global: 'globalThis', 'process.env.EXPO_PUBLIC_WEB_URL': 'undefined' },
++  resolve: { extensions: ['.web.mjs', '.web.js', '.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json'],
++    dedupe: ['react','react-dom','react-native-web','react-native-paper'],
++    alias: [
++      { find: '@/context/AuthContext', replacement: session },
++      { find: '@/utils/authSession', replacement: session },
++      { find: /^\.\/(?:ChatMuteControl|NewChatModal|NewGroupModal|GroupManageModal)$/, replacement: seams },
++      { find: '@/utils/pushNotifications', replacement: seams },
++      { find: '@/utils/unread', replacement: seams },
++      { find: '@react-native-async-storage/async-storage', replacement: platform },
++      { find: /^.*BrandLoader$/, replacement: platform },
++      { find: /^lucide-react-native$/, replacement: resolve(repo, "frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js") },
++      { find: 'expo-router', replacement: resolve(here, '../manager-roster-route/navigation.jsx') },
++      { find: 'expo-linear-gradient', replacement: platform },
++      { find: 'react-native-safe-area-context', replacement: platform },
++      { find: 'react-native-reanimated', replacement: resolve(here, '../post-shift-route/animations.jsx') },
++      { find: '@expo/vector-icons/MaterialCommunityIcons', replacement: resolve(here, '../post-shift-route/papericons.jsx') },
++      { find: /^react-native$/, replacement: resolve(here, '../post-shift-route/rn.mjs') },
++      { find: '@', replacement: mobile },
++    ] },
++  optimizeDeps: { noDiscovery: true, include: ['react-native-paper', 'color', 'react', 'react-dom',
++    'react-dom/client', 'react-native-web', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'merge-options'], exclude: ['react-native-svg'] },
++  esbuild: { jsx: 'automatic' },
++  cacheDir: resolve(here, 'node_modules', '.vite-'+port),
++  server: { host: '127.0.0.1', port, strictPort: true, hmr: false,
++    fs: { allow: [repo, ...(process.env.CT_CHAT_INBOX_WORKSPACE ? [process.env.CT_CHAT_INBOX_WORKSPACE] : [])] } },
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/chat-inbox-route/session.mjs b/frontend_mobile/scripts/fixtures/chat-inbox-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..38687c549d9ed1ae17467fcd190e936701bb1e0c
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/chat-inbox-route/session.mjs
+@@ -0,0 +1,29 @@
++import { configureApi } from '@chemisttasker/shared-core';
++
++const role = location.pathname.startsWith('/explorer/') ? 'EXPLORER' : 'PHARMACIST';
++const user = { id: 107, role };
++export const useAuth = () => ({ user });
++export const getSessionGeneration = () => 1;
++const origin = 'https://fixture.invalid';
++const requests = window.inboxReads = [];
++const unexpected = window.inboxUnexpected = [];
++let unavailable = true;
++window.restoreInbox = () => { unavailable = false; };
++const json = (code, value) => new Response(JSON.stringify(value), {status:code, headers:{'Content-Type':'application/json'}});
++const transport = (input, options = {}) => {
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const method = options.method ?? 'GET';
++  const auth = new Headers(options.headers).get('Authorization') === 'Bearer synthetic-inbox';
++  const key = url.pathname;
++  if (url.origin !== origin || !auth || method !== 'GET' ||
++      !['/api/v1/rooms/', '/api/v1/rooms/shift-contacts/', '/api/v1/my-memberships/'].includes(key)) {
++    unexpected.push([method,key]);
++    return Promise.resolve(json(500,{}));
++  }
++  requests.push([method,key]);
++  if (key !== '/api/v1/rooms/') return Promise.resolve(json(200,{results:[],next:null}));
++  if (unavailable) return Promise.resolve(json(503,{detail:'Synthetic inbox failure'}));
++  const results = role === 'EXPLORER' ? [] : [{id:51,type:'GROUP',title:'Synthetic pharmacy team',is_pinned:false,unread_count:0}];
++  return Promise.resolve(json(200,{results,next:null}));
++};
++configureApi({baseURL:origin+'/api/v1',fetchImpl:transport,getToken:async () => 'synthetic-inbox',getSessionGeneration});
+diff --git a/frontend_web/e2e/frontend-vite-public-details-read.spec.mjs b/frontend_web/e2e/frontend-vite-public-details-read.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f488a157d551c1fcd4fb6539d1d300a571c1381f
+--- /dev/null
++++ b/frontend_web/e2e/frontend-vite-public-details-read.spec.mjs
+@@ -0,0 +1,130 @@
++import { expect, test } from '@playwright/test';
++import { json } from './support/apiFixture.mjs';
++
++const org = { id: 301, name: 'Banksia Pharmacy Group', slug: 'banksia-pharmacy-group', about: 'Synthetic community pharmacy profile.', cover_image_url: null };
++const profile = '/organization/' + org.slug;
++const profileRead = '/api/v1/organizations/public/' + org.slug + '/';
++
++test.use({ viewport: {width: 390, height: 930}, timezoneId: 'UTC', reducedMotion: 'reduce' });
++
++async function fixture(page, baseURL, profileResponse) {
++  const origin = new URL(baseURL);
++  if (origin.hostname !== '127.0.0.1' || origin.protocol !== 'http:') throw new Error('Vite public fixtures require loopback.');
++  const writes = [], reads = [];
++  await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/api/**', route => {
++    const { pathname, search } = new URL(route.request().url());
++    const method = route.request().method();
++    if (method !== 'GET') {
++      writes.push([method, pathname]);
++      return json(route, {}, 405);
++    }
++    if (pathname === profileRead) {
++      reads.push([method, pathname, search]);
++      const response = profileResponse(reads.length);
++      return json(route, response.body, response.status);
++    }
++    if (pathname.endsWith('/users/legal/documents/')) return json(route, {}, 503);
++    return json(route, {}, 401);
++  });
++  await page.route(url => url.origin !== origin.origin, route => route.abort('blockedbyclient'));
++  return {writes, reads};
++}
++
++test('Vite public pricing keeps the real options and named keyboard navigation', async ({page, baseURL}) => {
++  const {writes, reads} = await fixture(page, baseURL, () => { throw new Error('Unexpected organisation read'); });
++  await page.goto('/pricing');
++  await expect(page.getByRole('heading', {name:'Clear, transparent pricing', exact: true})).toBeVisible();
++  await expect(page.getByRole('heading', {name:'Pay As You Go', exact: true})).toBeVisible();
++  await expect(page.getByRole('link', {name:'Contact Us', exact: true})).toHaveAttribute('href', '/pricing/organization');
++  await expect(page).toHaveTitle('Pricing | ChemistTasker');
++  const menu = page.getByRole('button', {name:'Open navigation menu', exact:true});
++  if (process.env.CT_VITE_PUBLIC_DETAILS_BASELINE === '1') {
++    await expect(menu).toHaveCount(0);
++    return;
++  }
++  await menu.focus();
++  await expect(menu).toBeFocused();
++  await page.keyboard.press('Enter');
++  await expect(page.locator('#vite-pricing-nav-button')).toHaveAttribute('aria-expanded','true');
++  const home = page.getByRole('menu', {name:'Open navigation menu', exact:true}).getByRole('menuitem', {name:'Home', exact:true});
++  await expect(home).toHaveAttribute('href','/');
++  await home.focus();
++  await page.keyboard.press('Enter');
++  await expect(page).toHaveURL(baseURL+'/');
++  await expect(page.getByRole('heading', { name: 'One Platform. Every Pharmacy Solution', exact: true })).toBeVisible();
++  expect(writes).toEqual([]);
++  expect(reads).toEqual([]);
++});
++
++test('Vite public organisation keeps the exact slug through temporary read and keyboard retry', async ({page, baseURL}) => {
++  const {writes, reads} = await fixture(page, baseURL, call => call === 1 ? {status:503, body:{detail:'Synthetic upstream diagnostic'}} : {status:200, body:org});
++  await page.goto(profile);
++  if (process.env.CT_VITE_PUBLIC_DETAILS_BASELINE === '1') {
++    await expect(page).toHaveTitle('Organization Not Found | ChemistTasker');
++    expect(reads).toEqual([['GET',profileRead,'']]);
++    return;
++  }
++  await expect(page.getByRole('alert').filter({hasText:'We couldn’t load this organisation profile.'})).toBeVisible();
++  await expect(page.getByText('Synthetic upstream diagnostic')).toHaveCount(0);
++  await expect(page.getByRole('link', {name:'Browse public shifts', exact:true})).toHaveAttribute('href','/shifts/public-board');
++  await expect(page.getByText(org.name, {exact:true})).toHaveCount(0);
++  const retry = page.getByRole('button', {name:'Try again', exact:true});
++  await retry.focus();
++  await expect(retry).toBeFocused();
++  await page.keyboard.press('Enter');
++  await expect(page.getByRole('heading', {name:org.name, exact:true})).toBeVisible();
++  await expect(page.getByText(org.about, {exact:true})).toBeVisible();
++  await expect(page.getByRole('button', {name:'View Public Job Board', exact:true})).toBeVisible();
++  await expect(page.getByRole('link', {name:'Join ChemistTasker', exact:true})).toHaveAttribute('href','/register');
++  await expect(page).toHaveTitle(org.name+' | ChemistTasker');
++  await expect(page).toHaveURL(baseURL+profile);
++  expect(reads).toEqual([['GET',profileRead,''],['GET',profileRead,'']]);
++  expect(writes).toEqual([]);
++});
++
++test('Vite share QR is readable at compact width and invalid links still give a way home', async ({page, baseURL}, testInfo) => {
++  await page.setViewportSize({width:320,height:900});
++  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = '140%'; }));
++  const {writes, reads} = await fixture(page, baseURL, () => { throw new Error('Unexpected organisation read'); });
++  await page.goto('/share/qr?kind=organization&slug='+org.slug);
++  await expect(page.getByRole('heading',{name:'Share a ChemistTasker code', exact:true})).toBeVisible();
++  const label = 'Public organisation profile';
++  const qr = page.getByLabel('QR code for '+label, {exact:true});
++  await expect(qr.locator('svg')).toBeVisible();
++  await expect(page.getByRole('heading',{name:label,exact:true})).toBeVisible();
++  await expect(page.getByRole('link',{name:baseURL+profile,exact:true})).toHaveAttribute('href',baseURL+profile);
++  const image = await qr.locator('svg').boundingBox();
++  expect(image).not.toBeNull();
++  if (process.env.CT_VITE_PUBLIC_DETAILS_CAPTURE === '1') {
++    await page.evaluate(() => document.fonts.ready);
++    await page.screenshot({path:testInfo.outputPath('qr-compact.png'), animations:'disabled'});
++  }
++  if (process.env.CT_VITE_PUBLIC_DETAILS_BASELINE === '1') {
++    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeGreaterThan(320);
++    return;
++  }
++  expect(image.x).toBeGreaterThanOrEqual(0);
++  expect(image.x + image.width).toBeLessThanOrEqual(320);
++  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
++  await page.goto('/share/qr?kind=organization&slug=bad');
++  await expect(page.getByRole('alert')).toContainText('This code is invalid');
++  await expect(page.locator('main svg')).toHaveCount(0);
++  const home = page.getByRole('link', {name:'ChemistTasker home', exact:true});
++  await home.focus();
++  await page.keyboard.press('Enter');
++  await expect(page).toHaveURL(baseURL+'/');
++  expect(writes).toEqual([]);
++  expect(reads).toEqual([]);
++});
++
++test('Vite public organisation preserves existing not-found behaviour for definite missing profiles', async ({page, baseURL}) => {
++  const {writes, reads} = await fixture(page, baseURL, () => ({status:404, body:{detail:'Synthetic missing profile'}}));
++  await page.goto(profile);
++  await expect(page).toHaveTitle('Organization Not Found | ChemistTasker');
++  await expect(page.getByRole('button', {name:'Try again', exact:true})).toHaveCount(0);
++  await expect(page.getByRole('heading', {name:org.name, exact:true})).toHaveCount(0);
++  expect(reads).toEqual([['GET',profileRead,'']]);
++  expect(writes).toEqual([]);
++});
+diff --git a/frontend_web/src/pages/PricingPage.tsx b/frontend_web/src/pages/PricingPage.tsx
+index 5aadf0e357d684279addda015bc678352a04e15e..a772ff48644f571a5d2e7c2470a412a0d845425a 100644
+--- a/frontend_web/src/pages/PricingPage.tsx
++++ b/frontend_web/src/pages/PricingPage.tsx
+@@ -138,12 +138,15 @@ function PricingPage() {
+                             )}
+                         </Box>
+                         <Box sx={{ flexGrow: 1, display: { xs: 'flex', md: 'none' }, justifyContent: 'flex-end' }}>
+-                            <IconButton size="large" onClick={handleOpenNavMenu} color="inherit">
++                            <IconButton id="vite-pricing-nav-button" size="large" onClick={handleOpenNavMenu} color="inherit"
++                                aria-label="Open navigation menu" aria-haspopup="menu" aria-expanded={Boolean(anchorElNav)}
++                                aria-controls={anchorElNav ? 'vite-pricing-nav-menu' : undefined}>
+                                 <MenuIcon sx={{ color: 'text.primary' }} />
+                             </IconButton>
+                             <Menu anchorEl={anchorElNav} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+                                 keepMounted transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+                                 open={Boolean(anchorElNav)} onClose={handleCloseNavMenu}
++                                slotProps={{ list: { id: 'vite-pricing-nav-menu', 'aria-labelledby': 'vite-pricing-nav-button' } }}
+                                 sx={{ display: { xs: 'block', md: 'none' } }}>
+                                 <MenuItem component="a" href="/"><Typography>Home</Typography></MenuItem>
+                                 {user ? [
+diff --git a/frontend_web/src/pages/PublicOrganizationPage.tsx b/frontend_web/src/pages/PublicOrganizationPage.tsx
+index 5bb8bc31f49be7e568c1870d630b4933897c9a4f..aa1914dc9ab42d29281c523a9efaf6d5435b84c9 100644
+--- a/frontend_web/src/pages/PublicOrganizationPage.tsx
++++ b/frontend_web/src/pages/PublicOrganizationPage.tsx
+@@ -1,6 +1,7 @@
+ import { useEffect, useMemo, useState } from "react";
+ import { useNavigate, useParams, Link as RouterLink } from "react-router-dom";
+ import {
++  Alert,
+   Box,
+   Button,
+   Card,
+@@ -12,7 +13,7 @@ import {
+ } from "@mui/material";
+ import AuthLayout from "../layouts/AuthLayout";
+ import PublicLogoTopBar from "../components/PublicLogoTopBar";
+-import { getPublicOrganization } from "@chemisttasker/shared-core";
++import { ApiError, getPublicOrganization } from "@chemisttasker/shared-core";
+ import NotFoundPage from "./NotFoundPage";
+ import { setCanonical, setPageMeta, setSocialMeta } from "../utils/seo";
+ 
+@@ -27,28 +28,28 @@ type PublicOrganization = {
+ export default function PublicOrganizationPage() {
+   const { slug } = useParams<{ slug: string }>();
+   const navigate = useNavigate();
+-  const [org, setOrg] = useState<PublicOrganization | null>(null);
+-  const [loading, setLoading] = useState(true);
+-  const [error, setError] = useState<string | null>(null);
++  type Result = { slug: string; attempt: number } & (
++    { org: PublicOrganization; error?: never } | { org?: never; error: "missing" | "retry" }
++  );
++  const [result, setResult] = useState<Result | null>(null);
++  const [attempt, setAttempt] = useState(0);
++  const current = result?.slug === slug && result?.attempt === attempt ? result : null;
++  const org = current?.org ?? null;
++  const loading = !!slug && !current;
++  const error = slug ? current?.error : "missing";
+ 
+   useEffect(() => {
+-    if (!slug) {
+-      setError("Organization not specified.");
+-      setLoading(false);
+-      return;
+-    }
+-    setLoading(true);
+-    getPublicOrganization(slug)
+-      .then((data: any) => {
+-        setOrg(data as PublicOrganization);
+-        setError(null);
+-      })
+-      .catch((err: any) => {
+-        setError(err?.message || "Organization not found.");
+-        setOrg(null);
+-      })
+-      .finally(() => setLoading(false));
+-  }, [slug]);
++    if (!slug) return;
++    let active = true;
++    getPublicOrganization(slug).then((org) => {
++      if (active) setResult({ slug, attempt, org: org as PublicOrganization });
++    }).catch((cause: unknown) => {
++      if (!active) return;
++      const missing = cause instanceof ApiError && (cause.status === 404 || cause.status === 410);
++      setResult({ slug, attempt, error: missing ? "missing" : "retry" });
++    });
++    return () => { active = false; };
++  }, [slug, attempt]);
+ 
+   useEffect(() => {
+     if (loading) {
+@@ -65,7 +66,7 @@ export default function PublicOrganizationPage() {
+     }
+ 
+     if (error) {
+-      const title = "Organization Not Found | ChemistTasker";
++      const title = error === "missing" ? "Organization Not Found | ChemistTasker" : "Organization Temporarily Unavailable | ChemistTasker";
+       const description =
+         "This organization profile is unavailable. Browse public shifts on ChemistTasker.";
+       const origin = window.location.origin;
+@@ -125,8 +126,16 @@ export default function PublicOrganizationPage() {
+             <Skeleton variant="rectangular" height={160} sx={{ borderRadius: 3 }} />
+             <Skeleton variant="rectangular" height={180} sx={{ borderRadius: 3 }} />
+           </Stack>
+-        ) : error ? (
++        ) : error === "missing" ? (
+           <NotFoundPage embedded />
++        ) : error === "retry" ? (
++          <Alert severity="error">
++            We couldn’t load this organisation profile.
++            <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 1, alignItems: "flex-start" }}>
++              <Button color="inherit" onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
++              <Button color="inherit" component={RouterLink} to="/shifts/public-board">Browse public shifts</Button>
++            </Stack>
++          </Alert>
+         ) : org ? (
+           <Stack spacing={3}>
+             <Box
+diff --git a/frontend_web/src/pages/ShareQrPage.tsx b/frontend_web/src/pages/ShareQrPage.tsx
+index 5dedcbbfccd1455d83820cf45878cbac46bbfc26..b2fbb268b29762a849bdbbdc35b43ea4930703e8 100644
+--- a/frontend_web/src/pages/ShareQrPage.tsx
++++ b/frontend_web/src/pages/ShareQrPage.tsx
+@@ -36,8 +36,8 @@ export default function ShareQrPage() {
+     <h1 style={{ fontSize: 30, margin: 0 }}>Share a ChemistTasker code</h1>
+     {!target ? <p role="alert">This code is invalid or is no longer supported. No membership action was taken.</p> : <>
+       <p>Show this QR to someone in the ChemistTasker mobile app, or copy the link below.</p>
+-      <div style={{ background: '#fff', border: '1px solid #dae1ef', borderRadius: 18, padding: 24, width: 'fit-content', maxWidth: '100%' }} aria-label={'QR code for ' + target.label}>
+-        <QRCodeSVG value={target.url} size={256} marginSize={3} />
++      <div style={{ background: '#fff', border: '1px solid #dae1ef', borderRadius: 18, padding: 24, width: '100%', maxWidth: 306, boxSizing: 'border-box' }} aria-label={'QR code for ' + target.label}>
++        <QRCodeSVG value={target.url} size={256} marginSize={3} style={{ display: 'block', width: '100%', height: 'auto' }} />
+       </div>
+       <h2 style={{ fontSize: 18 }}>{target.label}</h2>
+       <a style={{ color: '#5222b8', overflowWrap: 'anywhere' }} href={target.url}>{target.url}</a>

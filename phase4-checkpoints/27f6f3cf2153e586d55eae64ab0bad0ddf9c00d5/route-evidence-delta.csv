@@ -1,0 +1,6 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/explorer/chat,Synthetic authorised Explorer,"Actual inbox at 320px/140% shows a temporary failure, one same list GET after keyboard retry and only then confirmed empty. Shifts stays within screen and remains keyboard operable.",Mounted Expo React Native Web Chromium,yes
+expo,/pharmacist/chat,Synthetic authorised Pharmacist,Actual inbox restores a synthetic team after one keyboard retry of the same GET. Existing healthy 390px layout is byte-identical and keyboard switching stays local.,Mounted Expo React Native Web Chromium,yes
+vite,/pricing,Synthetic signed-out visitor,Actual compact Pricing shows plan tiers and a named mobile navigation button. Keyboard use reaches existing Home without additional route credit.,Production Vite Chromium,yes
+vite,/organization/:slug,Synthetic signed-out visitor,"Actual public profile distinguishes 503 from true 404. At the same slug a single Retry confirms the profile, with public shift browsing still available.",Production Vite Chromium,yes
+vite,/share/qr,Synthetic signed-out visitor,At 320px/140% the existing QR and its same-origin URL fit and are legible. Invalid target has a working keyboard exit to Home.,Production Vite Chromium,yes
