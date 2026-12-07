@@ -423,3 +423,6 @@ Five new exact Web keys. The previously scoped explicit Explorer overview remain
 
 ## Expo J04 Explorer Shift Centre to public board and detail
 One new exact route key. The public board and linked detail are already scoped and only deepen the connected evidence.
+
+## J05 completed shift review entry
+One new exact Web key. No new scope or changes to ratings, review submission or attendance outcomes.

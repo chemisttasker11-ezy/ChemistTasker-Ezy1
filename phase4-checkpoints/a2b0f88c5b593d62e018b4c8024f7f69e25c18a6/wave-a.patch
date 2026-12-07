@@ -1,0 +1,262 @@
+diff --git a/frontend_web/e2e/frontend-shift-completion-read-recovery.spec.mjs b/frontend_web/e2e/frontend-shift-completion-read-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..fe54be131d80617535255ce0b20be4b3145d5169
+--- /dev/null
++++ b/frontend_web/e2e/frontend-shift-completion-read-recovery.spec.mjs
+@@ -0,0 +1,129 @@
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++test.use({ timezoneId: 'America/Los_Angeles' });
++
++const routePath = '/dashboard/shift-reviews';
++const apiPath = '/api/v1/ratings/completed-shifts/';
++const siteName = 'Harbourview Pharmacy';
++const heading = page => page.getByRole('heading', { name: 'Completed shift reviews', exact: true });
++const read = (pharmacyId, number = 1) => [apiPath, String(pharmacyId), String(number)];
++const blank = (role, pharmacyId) => ({
++  account_id: roleUsers[role].id, pharmacy_id: pharmacyId, pharmacy_name: siteName,
++  count: 0, next: null, previous: null, results: [],
++});
++
++async function mount(page, { role, reply, width = 390 }) {
++  const reads = [], writes = [];
++  await page.setViewportSize({ width, height: 960 });
++  await page.routeWebSocket('**/*', ws => ws.close());
++  await installApiFixture(page, roleUsers[role], async (route, { path, method, url }) => {
++    if (path.endsWith('/users/ws-ticket/')) { await route.abort(); return true; }
++    if (method !== 'GET' && method !== 'OPTIONS' && !path.endsWith('/users/token/refresh/')) {
++      writes.push([path, method]); await route.abort(); return true;
++    }
++    if (path !== apiPath) return;
++    if (method !== 'GET') { await route.abort(); return true; }
++    reads.push([path, url.searchParams.get('pharmacy_id'), url.searchParams.get('page')]);
++    const [value, status] = reply(reads);
++    return json(route, value, status);
++  });
++  await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.fallback() : route.abort());
++  return { reads, writes };
++}
++
++test('owner follows the exact pharmacy link and reads a recorded shift review without editing', async ({ page }) => {
++  const pharmacyId = 127;
++  const recorded = {
++    assignment_id: 41, worker_id: 901, version: 'b'.repeat(64), worker_name: 'Cameron Lee',
++    date: '2026-12-02', ended_at: '2026-12-02T17:30:00+11:00', timezone: 'Australia/Sydney',
++    expect_invoice: false,
++    review: { confirmed_worked: true, note: 'Handover confirmed.', recorded_at: '2026-12-03T00:00:00Z' },
++  };
++  const { reads, writes } = await mount(page, {
++    role: 'owner',
++    reply: () => [{ ...blank('owner', pharmacyId), count: 1, results: [recorded] }, 200],
++  });
++  await page.goto(routePath + '?pharmacy_id=' + pharmacyId);
++  await expect(heading(page)).toBeVisible();
++  await expect(page.getByText(siteName, { exact: true })).toBeVisible();
++  const row = page.getByText('Cameron Lee · 2026-12-02', { exact: true }).locator('xpath=ancestor::div[contains(@class,"MuiPaper-root")][1]');
++  await expect(row).toContainText(/5:30:00\s*pm.*Australia\/Sydney/i);
++  await expect(row).toContainText('Manager confirmed the shift was worked.');
++  await expect(row).toContainText('Handover confirmed.');
++  await expect(row.getByRole('button', { name: 'Save shift review' })).toHaveCount(0);
++  await expect(row).not.toContainText('expect the contractor’s invoice');
++  if (process.env.CT_COMPLETION_HEALTHY_IMAGE) {
++    await page.evaluate(() => document.fonts.ready);
++    await row.screenshot({ path: process.env.CT_COMPLETION_HEALTHY_IMAGE, animations: 'disabled' });
++  }
++  expect(reads).toEqual([read(pharmacyId)]);
++  expect(writes).toEqual([]);
++});
++
++test('organisation reviewer sees a genuine empty pharmacy without an outage or fabricated action', async ({ page }) => {
++  const pharmacyId = 101;
++  const { reads, writes } = await mount(page, { role: 'organization', reply: () => [blank('organization', pharmacyId), 200] });
++  await page.goto(routePath + '?pharmacy_id=' + pharmacyId);
++  await expect(heading(page)).toBeVisible();
++  await expect(page.getByText(siteName, { exact: true })).toBeVisible();
++  await expect(page.getByText('No completed confirmed posted shifts are available.', { exact: true })).toBeVisible();
++  await expect(page.getByRole('alert')).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Save shift review' })).toHaveCount(0);
++  expect(reads).toEqual([read(pharmacyId)]);
++  expect(writes).toEqual([]);
++});
++
++test('temporary outage retries the same pharmacy and never presents false empty', async ({ page }) => {
++  const pharmacyId = 101;
++  const { reads, writes } = await mount(page, {
++    role: 'owner', width: 320,
++    reply: reads => reads.length === 1 ? [{ detail: 'Fixture unavailable' }, 503] : [blank('owner', pharmacyId), 200],
++  });
++  await page.emulateMedia({ reducedMotion: 'reduce' });
++  await page.goto(routePath + '?pharmacy_id=' + pharmacyId);
++  await page.addStyleTag({ content: 'html { font-size: 130% !important; }' });
++  await expect(heading(page)).toBeVisible();
++  const alert = page.getByRole('alert').filter({ hasText: 'We couldn’t load shift reviews. Try refreshing this pharmacy’s reviews.' });
++  await expect(alert).toBeVisible();
++  await expect(page.getByText('No completed confirmed posted shifts are available.')).toHaveCount(0);
++  const refresh = page.getByRole('button', { name: 'Refresh reviews', exact: true });
++  expect((await refresh.boundingBox()).height).toBeGreaterThanOrEqual(44);
++  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
++  if (process.env.CT_COMPLETION_AXE) {
++    await page.addScriptTag({ path: process.env.CT_COMPLETION_AXE });
++    expect(await alert.evaluate(async node => {
++      const { violations } = await window.axe.run(node, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] });
++      return violations.map(({ id }) => id);
++    })).toEqual([]);
++  }
++  await refresh.focus();
++  await page.keyboard.press('Enter');
++  await expect(page.getByText('No completed confirmed posted shifts are available.')).toBeVisible();
++  expect(reads).toEqual([read(pharmacyId), read(pharmacyId)]);
++  expect(writes).toEqual([]);
++});
++
++test('a worker without review access gets a real dashboard exit rather than a futile refresh', async ({ page }) => {
++  const pharmacyId = 101;
++  const { reads, writes } = await mount(page, { role: 'pharmacist', reply: () => [{ detail: 'No management access' }, 403] });
++  await page.goto(routePath + '?pharmacy_id=' + pharmacyId);
++  await expect(page.getByRole('alert').filter({ hasText: 'These completed shift reviews aren’t available to your account.' })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Refresh reviews', exact: true })).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Save shift review' })).toHaveCount(0);
++  await page.getByRole('link', { name: 'Return to my dashboard' }).click();
++  await expect(page).toHaveURL(/\/dashboard\/pharmacist\/overview(?:[?#]|$)/);
++  await expect(page.getByRole('heading', { name: 'My work', exact: true })).toBeVisible();
++  expect(reads).toEqual([read(pharmacyId)]);
++  expect(writes).toEqual([]);
++});
++
++test('a link missing pharmacy context leads safely back without requesting reviews', async ({ page }) => {
++  const { reads, writes } = await mount(page, { role: 'owner', reply: () => [blank('owner', 101), 200] });
++  await page.goto(routePath);
++  await expect(page.getByRole('alert').filter({ hasText: 'Open shift reviews from a pharmacy notification.' })).toBeVisible();
++  await page.getByRole('link', { name: 'Return to my dashboard' }).click();
++  await expect(page).toHaveURL(/\/dashboard\/owner\/overview(?:[?#]|$)/);
++  expect(reads).toEqual([]);
++  expect(writes).toEqual([]);
++});
+diff --git a/frontend_web/src/features/ratings/ShiftCompletionReviewsPage.test.mjs b/frontend_web/src/features/ratings/ShiftCompletionReviewsPage.test.mjs
+index bb008460090297caf86d63a149977d1c86a56839..46a60a6ff4ac32e8a6be7062b6197c1be92f7f9a 100644
+--- a/frontend_web/src/features/ratings/ShiftCompletionReviewsPage.test.mjs
++++ b/frontend_web/src/features/ratings/ShiftCompletionReviewsPage.test.mjs
+@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
+ import { readFileSync } from 'node:fs';
+ import ts from 'typescript';
+ 
++class MockApiError extends Error {
++  constructor(status) { super('Fixture response'); this.status = status; }
++}
+ const tick = () => new Promise(resolve => setImmediate(resolve));
+ const row = { assignment_id: 41, version: 'a'.repeat(64), worker_id: 9, worker_name: 'Private worker',
+   date: '2026-11-29', ended_at: '2026-11-29T17:00:00+10:00', timezone: 'Australia/Brisbane', expect_invoice: true, review: null };
+@@ -23,10 +26,11 @@ function mount(platform, target, api = {}, overrides = {}) {
+     react: hooks,
+     'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
+     '@mui/material': ui, 'react-native': ui, 'react-native-paper': ui,
+-    'react-router-dom': { useSearchParams: () => [new URLSearchParams('pharmacy_id=11')] },
++    'react-router-dom': { Link: 'Link', useSearchParams: () => [new URLSearchParams('pharmacy_id=11')] },
+     'expo-router': { useRouter: () => ({ replace() {} }), useLocalSearchParams: () => ({ pharmacy_id: '11' }), useFocusEffect: fn => { events.focus = fn; hooks.useEffect(fn, [fn]); } },
+     '@/features/parity/ParityUI': { ParityPage: 'ParityPage' },
+     '@chemisttasker/shared-core': {
++      ApiError: MockApiError,
+       getShiftCompletionReviews: api.get || (async () => page),
+       recordShiftCompletionReview: payload => { writes.push(payload); return api.save ? api.save(payload) : Promise.resolve({ ...row, review: { confirmed_worked: payload.confirmed_worked, note: payload.note, recorded_at: '2026-11-30T00:00:00Z' } }); },
+     },
+@@ -38,6 +42,7 @@ function mount(platform, target, api = {}, overrides = {}) {
+   const exports = {};
+   new Function('exports', 'require', 'window', code)(exports, name => {
+     if (name.includes('accessDeniedRoute')) return { accessDeniedRoute: () => ({ pathname: '/access-denied' }) };
++    if (name.includes('dashboardPath')) return { resolveDashboardPath: () => '/dashboard/owner/overview' };
+     if (name.includes('AuthContext')) return { useAuth: () => ({ user: { id: 7 } }) };
+     if (name.includes('browser-session') || name.includes('authSession')) return { getSessionGeneration: () => session };
+     if (name.includes('useUnsavedChangesGuard')) return { useUnsavedChangesGuard: () => ({ markClean(value) { assert.ok(value && Object.hasOwn(value, 'confirmed') && Object.hasOwn(value, 'note')); } }) };
+@@ -97,7 +102,7 @@ for (const platform of ['web', 'native']) {
+   });
+   test(`${platform}: dirty focus rechecks current access and removes private rows on refusal`, async () => {
+     let calls = 0;
+-    const ui = mount(platform, 'list', { get: async () => { calls++; if (calls > 1) throw { status: 403 }; return page; } });
++    const ui = mount(platform, 'list', { get: async () => { calls++; if (calls > 1) throw new MockApiError(403); return page; } });
+     await tick(); ui.dirty(); assert.ok(JSON.stringify(ui.render()).includes('Private worker'));
+     ui.focus(); await tick(); assert.equal(calls, 2); assert.ok(!JSON.stringify(ui.render()).includes('Private worker'));
+   });
+diff --git a/frontend_web/src/features/ratings/ShiftCompletionReviewsPage.tsx b/frontend_web/src/features/ratings/ShiftCompletionReviewsPage.tsx
+index 0db7659a036483ce92ef05699c562f4c368035f5..63ea358a716059362ab79b48c8aae676c22cae55 100644
+--- a/frontend_web/src/features/ratings/ShiftCompletionReviewsPage.tsx
++++ b/frontend_web/src/features/ratings/ShiftCompletionReviewsPage.tsx
+@@ -1,10 +1,11 @@
+ import { useCallback, useEffect, useRef, useState } from 'react';
+ import { Alert, Button, Container, FormControlLabel, Paper, Radio, RadioGroup, Stack, TextField, Typography } from '@mui/material';
+-import { useSearchParams } from 'react-router-dom';
+-import { getShiftCompletionReviews, recordShiftCompletionReview, type ShiftCompletionReview, type ShiftCompletionReviewsPage, type ShiftCompletionReviewInput } from '@chemisttasker/shared-core';
++import { Link, useSearchParams } from 'react-router-dom';
++import { ApiError, getShiftCompletionReviews, recordShiftCompletionReview, type ShiftCompletionReview, type ShiftCompletionReviewsPage, type ShiftCompletionReviewInput } from '@chemisttasker/shared-core';
+ import { useAuth } from '../../contexts/AuthContext';
+ import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
+ import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
++import { resolveDashboardPath } from '../../utils/dashboardPath';
+ 
+ export default function ShiftCompletionReviewsPage() {
+   const { user } = useAuth();
+@@ -12,14 +13,28 @@ export default function ShiftCompletionReviewsPage() {
+   const ids = params.getAll('pharmacy_id');
+   const pharmacyId = ids.length === 1 && /^[1-9]\d*$/.test(ids[0]) ? Number(ids[0]) : 0;
+   if (!user) return null;
+-  if (!Number.isSafeInteger(pharmacyId) || pharmacyId < 1) return <Alert severity="error">Open shift reviews from a pharmacy notification.</Alert>;
++  const dashboardPath = resolveDashboardPath(user.role);
++  if (!Number.isSafeInteger(pharmacyId) || pharmacyId < 1) {
++    return <Container maxWidth="md" sx={{ py: 3 }}><Stack spacing={2}>
++      <Typography variant="h4" component="h1">Completed shift reviews</Typography>
++      <Alert severity="error">Open shift reviews from a pharmacy notification.</Alert>
++      <DashboardExit dashboardPath={dashboardPath} />
++    </Stack></Container>;
++  }
+   const authority = JSON.stringify([user.role, user.memberships, user.admin_assignments]);
+-  return <Reviews key={`${user.id}:${getSessionGeneration()}:${authority}:${pharmacyId}`} accountId={Number(user.id)} pharmacyId={pharmacyId} />;
++  return <Reviews key={`${user.id}:${getSessionGeneration()}:${authority}:${pharmacyId}`} accountId={Number(user.id)} pharmacyId={pharmacyId} dashboardPath={dashboardPath} />;
+ }
+ 
+-function Reviews({ accountId, pharmacyId }: { accountId: number; pharmacyId: number }) {
++function DashboardExit({ dashboardPath }: { dashboardPath: string }) {
++  return <Button component={Link} to={dashboardPath} sx={{ alignSelf: 'flex-start', minHeight: 44 }}>
++    Return to my dashboard
++  </Button>;
++}
++
++function Reviews({ accountId, pharmacyId, dashboardPath }: { accountId: number; pharmacyId: number; dashboardPath: string }) {
+   const [data, setData] = useState<ShiftCompletionReviewsPage | null>(null);
+   const [page, setPage] = useState(1), [busy, setBusy] = useState(true), [error, setError] = useState('');
++  const [loadDenied, setLoadDenied] = useState(false);
+   const [dirty, setDirty] = useState<Record<number, boolean>>({});
+   const dirtyRef = useRef(false); dirtyRef.current = Object.values(dirty).some(Boolean);
+   const active = useRef(false), generation = useRef(0), session = useRef(getSessionGeneration()).current;
+@@ -27,13 +42,18 @@ function Reviews({ accountId, pharmacyId }: { accountId: number; pharmacyId: num
+   const load = useCallback(async () => {
+     if (!current()) return;
+     const request = ++generation.current;
+-    setBusy(true); setError(''); if (!dirtyRef.current) setData(null);
++    setBusy(true); setError(''); setLoadDenied(false); if (!dirtyRef.current) setData(null);
+     try {
+       const result = await getShiftCompletionReviews(pharmacyId, page);
+       if (!current() || request !== generation.current) return;
+       if (result.account_id !== accountId || result.pharmacy_id !== pharmacyId) throw new Error('Wrong scope');
+       setData(result);
+-    } catch { if (current() && request === generation.current) { setData(null); setError('These shift reviews are unavailable. Refresh to recheck your pharmacy access.'); } }
++    } catch (failure) {
++      if (!current() || request !== generation.current) return;
++      setData(null);
++      if (failure instanceof ApiError && failure.status === 403) setLoadDenied(true);
++      else setError('We couldn’t load shift reviews. Try refreshing this pharmacy’s reviews.');
++    }
+     finally { if (current() && request === generation.current) setBusy(false); }
+   }, [accountId, pharmacyId, page, current]);
+   useEffect(() => {
+@@ -48,7 +68,10 @@ function Reviews({ accountId, pharmacyId }: { accountId: number; pharmacyId: num
+     {data && <Typography variant="h6">{data.pharmacy_name}</Typography>}
+     <Typography>Confirm whether the worker filled the shift and leave a short private note. This review does not change attendance, payroll, invoices or public ratings.</Typography>
+     {error && <Alert severity="error">{error}</Alert>}
+-    <Button disabled={busy} onClick={() => void load()}>Refresh reviews</Button>
++    {loadDenied ? <>
++      <Alert severity="warning">These completed shift reviews aren’t available to your account.</Alert>
++      <DashboardExit dashboardPath={dashboardPath} />
++    </> : <Button disabled={busy} sx={error ? { minHeight: 44 } : undefined} onClick={() => void load()}>Refresh reviews</Button>}
+     {busy && <Typography role="status">Loading completed shifts…</Typography>}
+     {data?.results.map(row => <CompletionCard key={`${row.assignment_id}:${row.version}`} row={row} pharmacyId={pharmacyId} current={current} onSaved={saved} onDirty={changed} onDenied={() => { setData(null); setError('Your pharmacy access could not be confirmed. Refresh before continuing.'); }} />)}
+     {data?.results.length === 0 && <Typography>No completed confirmed posted shifts are available.</Typography>}

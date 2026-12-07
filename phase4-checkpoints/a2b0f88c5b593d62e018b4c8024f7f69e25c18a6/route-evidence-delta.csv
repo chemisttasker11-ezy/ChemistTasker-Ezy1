@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/shift-reviews,"Synthetic owner, organisation reviewer and pharmacist","An exact notification pharmacy loads its recorded result in pharmacy-local time; true empty remains distinct. A temporary failure retries the same pharmacy, while missing or denied links lead to a working dashboard.","Exact-source production Vite Chromium, authorised synthetic read-only cases; no submission or payroll side effects",yes

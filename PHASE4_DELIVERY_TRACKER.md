@@ -1,6 +1,6 @@
 # Phase 4 delivery tracker
 
-297 of 546 routes have scoped checks. No family or original journey below is marked fully verified on the basis of scoped checks alone. Installed Android, iOS and Windows acceptance is open.
+298 of 546 routes have scoped checks. No family or original journey below is marked fully verified on the basis of scoped checks alone. Installed Android, iOS and Windows acceptance is open.
 
 - [Accelerated delivery plan](delivery/ChemistTasker-Phase-4-Accelerated-Plan.md)
 - [Download the full tracker with all 546 route entries](delivery/ChemistTasker-Phase-4-Progress-Tracker.xlsx)
@@ -41,7 +41,7 @@
 | Web-J02 | Owner pharmacy and invitation | B | 32 | 23 | Scoped evidence |
 | Web-J03 | Post, edit and draft | B | 2 | 2 | Scoped evidence |
 | Web-J04 | Browse, apply and offers | B | 39 | 18 | Scoped evidence |
-| Web-J05 | Booking and payment | A | 7 | 3 | Scoped evidence |
+| Web-J05 | Booking and payment | A | 7 | 4 | Scoped evidence |
 | Web-J06 | Roster, cover, leave | A | 10 | 10 | Scoped evidence |
 | Web-J07 | Attendance and timesheets | A | 15 | 15 | Scoped evidence |
 | Web-J08 | Finance and history | A | 15 | 9 | Scoped evidence |
