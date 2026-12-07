@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**434 of 546 routes have scoped checks.** Six pharmacy team pages distinguish outages, signed-out access and unavailable teams while keeping reads tied to the selected pharmacy and account.
+**434 of 546 routes have scoped checks.** Team action buttons wrap at larger text sizes, without changing the normal-width layout or adding route credit.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -196,3 +196,4 @@ Recovery and evidence, in replay order:
 177. [Verify scoped Web recovery and preserve Expo Marketplace filters](phase4-checkpoints/f48a83a9ec03311e0342d24ef9ac5ba0ff79e99d/README.md) and [route evidence](phase4-checkpoints/f48a83a9ec03311e0342d24ef9ac5ba0ff79e99d/route-evidence-delta.csv): 3 new scoped keys.
 178. [Make Contact and account-information screens easier to navigate](phase4-checkpoints/d65ac68a3941d9806ca1389c67a99248d76e6240/README.md) and [route evidence](phase4-checkpoints/d65ac68a3941d9806ca1389c67a99248d76e6240/route-evidence-delta.csv): 2 new scoped keys.
 179. [Keep Expo pharmacy staff and locum lists recoverable](phase4-checkpoints/3a7d9d3c7de171a895515c71c700cd5941a3534a/README.md) and [route evidence](phase4-checkpoints/3a7d9d3c7de171a895515c71c700cd5941a3534a/route-evidence-delta.csv): 6 new scoped keys.
+180. [Keep pharmacy team actions visible at larger text sizes](phase4-checkpoints/9cef714c6c2b2af9beeb1dfe82dd136a94757496/README.md) and [route evidence](phase4-checkpoints/9cef714c6c2b2af9beeb1dfe82dd136a94757496/route-evidence-delta.csv): 0 new scoped keys.
