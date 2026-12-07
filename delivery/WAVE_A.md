@@ -480,3 +480,6 @@ Four exact targeted keys. Existing controls and neighbors are not new route cred
 
 ## J12 Web Booking Reminder, Alerts and four Hub entries; J08 two Expo finance reads
 Eight distinct new routes. Canonical Hub and other linked controls were exercised as destinations, not credited again.
+
+## Expo J01 welcome/registration and final Web J12 read-only entries
+Six exact new route scopes. Web J12 is now 20/20 scoped; no chat-send/calendar use or signed-up account.
