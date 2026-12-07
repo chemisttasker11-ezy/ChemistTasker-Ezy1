@@ -1,0 +1,341 @@
+diff --git a/frontend_mobile/roles/owner/pharmacies/index.tsx b/frontend_mobile/roles/owner/pharmacies/index.tsx
+index c071c0576aeac6e4e3739a7fdb624c4f3a408411..1ba22b9bc6e35b2705cde8b0e2caa60c67cfa23c 100644
+--- a/frontend_mobile/roles/owner/pharmacies/index.tsx
++++ b/frontend_mobile/roles/owner/pharmacies/index.tsx
+@@ -3,7 +3,7 @@ import { Alert, View, StyleSheet } from 'react-native';
+ import { useFocusEffect, useRouter } from 'expo-router';
+ import { fetchPharmaciesService, deletePharmacy, PharmacyDTO, getPharmacyClaims, updatePharmacyClaim } from '@chemisttasker/shared-core';
+ import { fetchMembershipsForPharmacy } from '@/roles/shared/pharmacies/membershipApi';
+-import PharmaciesListView from '@/roles/shared/pharmacies/PharmaciesListView';
++import PharmaciesListView, { type StaffCount } from '@/roles/shared/pharmacies/PharmaciesListView';
+ import { Button, Dialog, Portal, Snackbar, Text, TextInput } from 'react-native-paper';
+ import { ContentState } from '@/components/ui';
+ 
+@@ -54,9 +54,10 @@ const initialOwnerClaimDialog: OwnerClaimDialogState = {
+ export default function PharmaciesListScreen() {
+   const router = useRouter();
+   const pharmacyRequestRef = useRef(0);
++  const staffRetriesRef = useRef(new Set<string>());
+   const claimRequestRef = useRef(0);
+   const [pharmacies, setPharmacies] = useState<PharmacyDTO[]>([]);
+-  const [staffCounts, setStaffCounts] = useState<Record<string, number>>({});
++  const [staffCounts, setStaffCounts] = useState<Record<string, StaffCount>>({});
+   const [loading, setLoading] = useState(true);
+   const [loadError, setLoadError] = useState(false);
+   const [deletingPharmacyId, setDeletingPharmacyId] = useState<string | null>(null);
+@@ -70,6 +71,7 @@ export default function PharmaciesListScreen() {
+ 
+   const loadPharmacies = useCallback(async () => {
+     const request = ++pharmacyRequestRef.current;
++    staffRetriesRef.current.clear();
+     setLoading(true);
+     setLoadError(false);
+     try {
+@@ -82,7 +84,7 @@ export default function PharmaciesListScreen() {
+       setPharmacies(normalized);
+ 
+       // Load counts
+-      const counts: Record<string, number> = {};
++      const counts: Record<string, StaffCount> = {};
+       // Limit parallel member requests across large pharmacy chains.
+       for (let start = 0; start < normalized.length; start += 5) {
+         await Promise.all(normalized.slice(start, start + 5).map(async (pharmacy) => {
+@@ -90,7 +92,7 @@ export default function PharmaciesListScreen() {
+             const memberships = await fetchMembershipsForPharmacy(pharmacy.id);
+             counts[pharmacy.id] = Array.isArray(memberships) ? memberships.length : 0;
+           } catch {
+-            counts[pharmacy.id] = 0;
++            counts[pharmacy.id] = 'unavailable';
+           }
+         }));
+         if (request !== pharmacyRequestRef.current) return;
+@@ -107,6 +109,25 @@ export default function PharmaciesListScreen() {
+     }
+   }, []);
+ 
++  const retryStaffCount = useCallback(async (pharmacyId: string, beforeRecovery: () => void) => {
++    if (staffRetriesRef.current.has(pharmacyId)) return;
++    const request = pharmacyRequestRef.current;
++    staffRetriesRef.current.add(pharmacyId);
++    setStaffCounts(prev => ({ ...prev, [pharmacyId]: 'retrying' }));
++    try {
++      const memberships = await fetchMembershipsForPharmacy(pharmacyId);
++      if (request !== pharmacyRequestRef.current) return;
++      beforeRecovery();
++      setStaffCounts(prev => ({ ...prev, [pharmacyId]: memberships.length }));
++    } catch {
++      if (request === pharmacyRequestRef.current) {
++        setStaffCounts(prev => ({ ...prev, [pharmacyId]: 'unavailable' }));
++      }
++    } finally {
++      if (request === pharmacyRequestRef.current) staffRetriesRef.current.delete(pharmacyId);
++    }
++  }, []);
++
+   const loadOwnerClaims = useCallback(async () => {
+     const request = ++claimRequestRef.current;
+     setOwnerClaimsLoading(true);
+@@ -214,6 +235,7 @@ export default function PharmaciesListScreen() {
+       ) : <PharmaciesListView
+         pharmacies={pharmacies}
+         staffCounts={staffCounts}
++        onRetryStaffCount={(id, beforeRecovery) => void retryStaffCount(id, beforeRecovery)}
+         loading={loading}
+         showOwnerClaimsSection={claimedPharmacyCount > 0}
+         ownerClaims={ownerClaims}
+diff --git a/frontend_mobile/roles/shared/pharmacies/PharmacyOverviewContainer.tsx b/frontend_mobile/roles/shared/pharmacies/PharmacyOverviewContainer.tsx
+index 94dc1bada3db07aeb057f49bffb922f8752938b7..d2872f7f44ffcdc3d75fe82fbd275598f6f09792 100644
+--- a/frontend_mobile/roles/shared/pharmacies/PharmacyOverviewContainer.tsx
++++ b/frontend_mobile/roles/shared/pharmacies/PharmacyOverviewContainer.tsx
+@@ -21,6 +21,7 @@ import {
+ import { useAuth } from '../../../context/AuthContext';
+ import { useGuardedNavigation } from '../forms/UnsavedChangesRegistryProvider';
+ import PharmaciesListView from './PharmaciesListView';
++import { ContentState } from '@/components/ui';
+ import PharmacyForm from './PharmacyForm';
+ import PharmacyDetailView from './PharmacyDetailView';
+ import { surfaceTokens } from './types';
+@@ -84,6 +85,7 @@ export default function PharmacyOverviewContainer() {
+     const [adminAssignmentsByPharmacy, setAdminAssignmentsByPharmacy] = useState<Record<string, PharmacyAdminDTO[]>>({});
+     const [selectedPharmacy, setSelectedPharmacy] = useState<PharmacyDTO | null>(null);
+     const [loading, setLoading] = useState(true);
++    const [loadError, setLoadError] = useState(false);
+     const [snackbar, setSnackbar] = useState<{ message: string; visible: boolean }>({ message: '', visible: false });
+     const [ownerClaims, setOwnerClaims] = useState<OwnerClaimRequest[]>([]);
+     const [ownerClaimsLoading, setOwnerClaimsLoading] = useState(false);
+@@ -130,6 +132,7 @@ export default function PharmacyOverviewContainer() {
+     // Load all pharmacies and their memberships
+     const loadPharmacies = useCallback(async () => {
+         setLoading(true);
++        setLoadError(false);
+         try {
+             const res = await fetchPharmaciesService({});
+ 
+@@ -165,9 +168,8 @@ export default function PharmacyOverviewContainer() {
+ 
+             setMembershipsByPharmacy(memberMap);
+             setAdminAssignmentsByPharmacy(adminMap);
+-        } catch (e) {
+-            console.error('PharmacyOverviewContainer fetch error:', e);
+-            setSnackbar({ message: 'Failed to load pharmacies', visible: true });
++        } catch {
++            setLoadError(true);
+         } finally {
+             setLoading(false);
+         }
+@@ -382,6 +384,11 @@ export default function PharmacyOverviewContainer() {
+ 
+             case 'list':
+             default:
++                if (loadError && !loading) {
++                    return <ContentState kind="error" title="We couldn’t load your pharmacies"
++                        description="Check your connection and try again."
++                        onAction={() => void loadPharmacies()} />;
++                }
+                 return (
+                     <PharmaciesListView
+                         pharmacies={pharmacies}
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-details-route/README.md b/frontend_mobile/scripts/fixtures/pharmacy-details-route/README.md
+index 427b89d1c312b366a550da9d8129354380822106..2846104b6f470e94f6ba506eb3a49e80260ca0c3 100644
+--- a/frontend_mobile/scripts/fixtures/pharmacy-details-route/README.md
++++ b/frontend_mobile/scripts/fixtures/pharmacy-details-route/README.md
+@@ -9,3 +9,12 @@ CT_PHARMACY_EVIDENCE=/tmp/pharmacy-evidence node frontend_mobile/scripts/fixture
+ Optionally set `CT_CHROMIUM_PATH`, `CT_PHARMACY_PORT` or `CT_PHARMACY_CASE` (a scenario or `role:scenario`). The same fixture on the preceding source with `--baseline` captures all three healthy role entry points plus the original no-retry outage and switched pharmacy overwritten by a late result.
+ 
+ This mounts the current Owner, Organisation and Admin Expo route exports with the actual Shared Core transport and shared pharmacy UI on React Native Web. Browser-overridden GETs use exact synthetic pharmacy IDs, credentials and responses. Platform chrome and navigation are seamed; the back action verifies the destination URL, not the destination screen. This does not exercise mutations, backend access policy, platform-specific UI or installed-device acceptance.
++
++Use `--lists` to check the two actual bare lists, `/admin/pharmacies` and
++`/owner/pharmacies`, separately from their detail routes. Build Shared Core
++from the checkout first (`cd shared-core && npm run build`). The delegated
++list uses a synthetic already-authorised pharmacy read, has a temporary
++503 and a held exact retry, and checks staff counts only for the returned
++pharmacy. The Owner list keeps the real pharmacy visible when its staff
++count fails, then uses the existing count-only retry with the same GET.
++There are no mutations, real pharmacy data or backend role acceptance.
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-details-route/check.mjs b/frontend_mobile/scripts/fixtures/pharmacy-details-route/check.mjs
+index 0e7cda3474e00b1f962804a51bed2627bb66f931..6eebc779e863504aa3dad680fcaed4245887d249 100644
+--- a/frontend_mobile/scripts/fixtures/pharmacy-details-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/pharmacy-details-route/check.mjs
+@@ -28,21 +28,21 @@ try {
+     await delay(100);
+   }
+   browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, args: ['--disable-gpu','--disable-dev-shm-usage'] });
+-  const cases = [
++  const cases = process.argv.includes('--lists') ? [['admin','list-recovery',320,''],['owner','list-count',390,'']] : [
+     ['owner', 'healthy', 390, 12], ['organization', 'healthy', 390, 28], ['admin', 'healthy', 390, 12],
+     ['owner', 'temporary', 320, 12], ['organization','scope-race',390,12], ['admin','denied',390,12],
+     ['admin','account',390,12], ['owner','mismatch',390,12], ['organization','missing',390,'missing'],
+   ];
+-  for (const [role, scenario, width, id] of cases.filter(row => (!baseline || ['healthy','temporary','scope-race'].includes(row[1]))
++  for (const [role, scenario, width, id] of cases.filter(row => (!baseline || ['healthy','temporary','scope-race','list-recovery','list-count'].includes(row[1]))
+       && (!process.env.CT_PHARMACY_CASE || [row[1], row[0]+':'+row[1]].includes(process.env.CT_PHARMACY_CASE)))) {
+     const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+     const errors = [], remote = [], consoleErrors = [];
+-    const scale = width === 320 ? 1.5 : 1;
++    const scale = width === 320 ? (scenario === 'list-recovery' ? 1.4 : 1.5) : 1;
+     page.setDefaultTimeout(18000);
+     page.on('pageerror', error => errors.push(error.message));
+     page.on('console', msg => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
+     await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : (remote.push(route.request().url()),route.abort()));
+-    await page.goto(base + '/' + role + '/pharmacies/' + id + '?scenario=' + scenario + '&scale=' + scale,
++    await page.goto(base + '/' + role + '/pharmacies' + (id === '' ? '' : '/' + id) + '?scenario=' + scenario + '&scale=' + scale,
+       { waitUntil: 'domcontentloaded', timeout: 45000 });
+     const capture = async suffix => {
+       if (!evidence) return;
+@@ -67,7 +67,52 @@ try {
+       await press(page.getByRole('button',{name:'Back to pharmacies',exact:true}));
+       await get('Fixture navigation destination: /'+role+'/pharmacies').waitFor();
+     };
+-    if (scenario === 'healthy') {
++    if (scenario==='list-recovery') {
++      const button = page.getByRole('button',{name:'Try again',exact:true});
++      if (baseline) {
++        await get('No pharmacies yet').waitFor();
++        assert.equal(await button.count(),0);
++        await capture('false-empty');
++      } else {
++        await get('We couldn’t load your pharmacies').waitFor();
++        assert.equal(await get('No pharmacies yet').count(),0);
++        assert.equal(await get('Banksia Pharmacy').count(),0);
++        const box = await button.boundingBox();
++        assert.ok(box && box.height>=44 && box.x>=0 && box.x+box.width<=width+1, JSON.stringify(box));
++        await capture('retry');
++        await press(button);
++        await page.waitForFunction(() => window.pharmacyCalls?.filter(c=>c.endpoint==='pharmacies').length===2);
++        assert.equal(await get('No pharmacies yet').count(),0);
++        await page.evaluate(() => window.releasePharmacyListRetry());
++        await get('Banksia Pharmacy').waitFor();
++        await get('Staff: 1').waitFor();
++        assert.ok((await values()).filter(c=>['memberships','pharmacy-admins'].includes(c.endpoint)).every(c=>c.pharmacy===12));
++        assert.equal((await values()).filter(c=>c.endpoint==='pharmacies').length,2);
++      }
++    } else if (scenario==='list-count') {
++      const button = page.getByRole('button',{name:'Retry staff count for Banksia Pharmacy',exact:true});
++      await get('Banksia Pharmacy').waitFor();
++      await page.getByRole('button',{name:'Open',exact:true}).waitFor();
++      if (baseline) {
++        assert.equal(await get('Staff count unavailable').count(),0);
++        assert.equal(await button.count(),0);
++        await capture('silent-count');
++      } else {
++        await get('Staff count unavailable').waitFor();
++        assert.equal(await get('Staff: 0').count(),0);
++        await capture('unavailable-count');
++        await press(button);
++        await page.waitForFunction(() => window.pharmacyCalls?.filter(c=>c.endpoint==='memberships').length===2);
++        await get('Checking staff count…').waitFor();
++        await page.evaluate(() => window.releasePharmacyListRetry());
++        await get('Staff: 1').waitFor();
++        assert.equal(await get('Staff count unavailable').count(),0);
++        const calls = await values();
++        assert.equal(calls.filter(c=>c.endpoint==='pharmacies').length,1);
++        assert.equal(calls.filter(c=>c.endpoint==='pharmacy-claims').length,1);
++        assert.deepEqual(calls.filter(c=>c.endpoint==='memberships').map(c=>c.pharmacy),[12,12]);
++      }
++    } else if (scenario === 'healthy') {
+       await get('Staff Request Publishing').waitFor();
+       await staff(id===12 ? 1 : 2).waitFor();
+       assert.equal(await page.getByRole('button',{name:'Edit details'}).count(),0);
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-details-route/mount.jsx b/frontend_mobile/scripts/fixtures/pharmacy-details-route/mount.jsx
+index 88ac47f869388905ad3f46f5eb9e1eb7f7816837..97f46016ed6905b0d555fdecbf7cd33d3f3d1a90 100644
+--- a/frontend_mobile/scripts/fixtures/pharmacy-details-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/pharmacy-details-route/mount.jsx
+@@ -5,7 +5,10 @@ import { theme } from '../../../constants/theme';
+ import Owner from '../../../app/owner/pharmacies/[id]';
+ import Organization from '../../../app/organization/pharmacies/[id]';
+ import Admin from '../../../app/admin/pharmacies/[id]';
++import OwnerList from '../../../app/owner/pharmacies/index';
++import AdminList from '../../../app/admin/pharmacies/index';
+ import './session';
++const lists = { owner: OwnerList, admin: AdminList };
+ const routes = { owner: Owner, organization: Organization, admin: Admin };
+ const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
+ const style = document.createElement('style');
+@@ -14,7 +17,7 @@ document.head.append(style);
+ function Route() {
+   const path = usePathname();
+   const [, role, family, id] = path.split('/');
+-  const Screen = family === 'pharmacies' && id && routes[role];
++  const Screen = family === 'pharmacies' && (id ? routes[role] : lists[role]);
+   return Screen ? <Screen/> : <Text>Fixture navigation destination: {path}</Text>;
+ }
+ createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-details-route/seams.jsx b/frontend_mobile/scripts/fixtures/pharmacy-details-route/seams.jsx
+index 3bb5e3bcee62886a5ab6d46a40c180a15aa0ffef..ce45609774f67ccc6d3403acd99c15b0eabdfb06 100644
+--- a/frontend_mobile/scripts/fixtures/pharmacy-details-route/seams.jsx
++++ b/frontend_mobile/scripts/fixtures/pharmacy-details-route/seams.jsx
+@@ -4,3 +4,7 @@ export const useNetInfo = () => ({ isConnected: true, isInternetReachable: true
+ export const setStringAsync = async () => { throw new Error('Clipboard not authorised in this fixture'); };
+ 
+ export const ShareQr = () => null;
++
++export const SkillIcon = () => null;
++export const SKILL_SYMBOLS = {};
++export const PharmacySoftwareFields = () => null;
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-details-route/server.mjs b/frontend_mobile/scripts/fixtures/pharmacy-details-route/server.mjs
+index 6fb45a81d3e2da9110eb3d345be32716790ce120..dd66d83a4772d6488e5d7f1be44451b302ae1fca 100644
+--- a/frontend_mobile/scripts/fixtures/pharmacy-details-route/server.mjs
++++ b/frontend_mobile/scripts/fixtures/pharmacy-details-route/server.mjs
+@@ -13,6 +13,7 @@ const server=await createServer({
+   resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
+     dedupe:['react','react-dom','react-native-web','react-native-paper'],
+     alias:[
++      {find:/^@chemisttasker\/shared-core$/,replacement:resolve(repo,'shared-core/dist/index.js')},
+       {find:'@/utils/authSession',replacement:session},
+       {find:/^.*context\/AuthContext$/,replacement:session},
+       {find:'expo-router/react-navigation',replacement:seams},
+@@ -23,6 +24,8 @@ const server=await createServer({
+       {find:/^.*\/GooglePlacesInput$/,replacement:seams},
+       {find:/^.*\/AccountLifecyclePanel$/,replacement:seams},
+       {find:/^.*\/assets\/skill-symbols$/,replacement:seams},
++      {find:/^.*\/components\/SkillIcon$/,replacement:seams},
++      {find:/^.*\/PharmacySoftwareFields$/,replacement:seams},
+       {find:/^.*BrandLoader$/,replacement:platform},
+       {find:'expo-router',replacement:route},
+       {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-details-route/session.mjs b/frontend_mobile/scripts/fixtures/pharmacy-details-route/session.mjs
+index 1c4d849b09002934c6bdff0d862937670236b740..ed89acc4466e5b27c5fe0c853877764dccdf3728 100644
+--- a/frontend_mobile/scripts/fixtures/pharmacy-details-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/pharmacy-details-route/session.mjs
+@@ -28,6 +28,9 @@ window.releaseOldPharmacy = releaseOld;
+ window.releasePharmacyRetry = releaseRetry;
+ const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+ let reads = 0;
++let listReads = 0;
++let staffReads = 0;
++window.releasePharmacyListRetry = releaseRetry;
+ const transport = async (input, options = {}) => {
+   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
+   const method = options.method ?? 'GET';
+@@ -39,6 +42,31 @@ const transport = async (input, options = {}) => {
+   const entry = { method, endpoint, pharmacy, actor, authorised };
+   window.pharmacyCalls.push(entry);
+   const list = ['memberships', 'pharmacy-admins', 'membership-applications'].includes(endpoint);
++  const listScenario = scenario === 'list-recovery' || scenario === 'list-count';
++  const pharmacyList = url.pathname === '/api/v1/pharmacies/' && url.searchParams.get('page') === '1';
++  const ownerClaims = url.pathname === '/api/v1/pharmacy-claims/' && url.searchParams.get('owned_by_me') === 'true' && roleKey === 'owner';
++  const listScope = (pharmacyList || ownerClaims || ['memberships','pharmacy-admins'].includes(endpoint) && pharmacy === 12);
++  if (listScenario) {
++    if (url.origin !== 'https://fixture.invalid' || method !== 'GET' || !authorised || !listScope) {
++      window.pharmacyUnexpected.push(entry);
++      return json(500, { detail: 'Unexpected list fixture request' });
++    }
++    if (pharmacyList) {
++      listReads++;
++      if (scenario === 'list-recovery' && listReads === 1) return json(503, { detail: 'Synthetic service diagnostic' });
++      if (scenario === 'list-recovery' && listReads === 2) await retry;
++      return json(200, { results: [{ id: 12, name: 'Banksia Pharmacy', street_address: '22 Lilly Pilly Lane',
++        suburb: 'Fixture Coast', state: 'QLD', postcode: '4000', can_edit: false }], next: null, count: 1 });
++    }
++    if (endpoint === 'memberships') {
++      staffReads++;
++      if (scenario === 'list-count' && staffReads === 1) return json(503, { detail: 'Synthetic staff diagnostic' });
++      if (scenario === 'list-count' && staffReads === 2) await retry;
++      const results = [{ id: 101, pharmacy: 12, user: 86, status: 'ACTIVE', role: 'ASSISTANT', is_active: true }];
++      return json(200, { results, next: null, count: results.length });
++    }
++    return json(200, { results: [], next: null, count: 0 });
++  }
+   const existingApplicationsRead = endpoint === 'membership-applications' && url.searchParams.get('status') === 'PENDING';
+   if (url.origin !== 'https://fixture.invalid' || method !== 'GET' || !authorised ||
+       (!existingApplicationsRead && (![12, 28].includes(pharmacy) || (!item && !list)))) {

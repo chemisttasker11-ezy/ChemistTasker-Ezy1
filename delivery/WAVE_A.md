@@ -508,3 +508,5 @@ Four exact keys, fixture-only. Existing dashboards and role-child controls not c
 ## Expo calendar legibility, truthful chat recovery, and Vite worker setup
 
 ## Expo inbox recovery and Vite public mobile navigation
+
+## Expo Admin and Owner pharmacy reads

@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**408 of 546 routes have scoped checks.** Two Expo inbox entries now have real mounted recovery evidence. Three Vite public entries have exact keyboard, layout or transient recovery proof.
+**410 of 546 routes have scoped checks.** Admin no longer sees an empty list on a temporary failure, and Owner can retry one unavailable staff count without losing the pharmacy card.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 181 / 304 |
+| Expo | 183 / 304 |
 | Vite | 178 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
@@ -189,3 +189,4 @@ Recovery and evidence, in replay order:
 170. [Verify Expo Hub handoffs and Web Owner dashboard recovery](phase4-checkpoints/fa57a9d657237652624bd513c9374db778dda04e/README.md) and [route evidence](phase4-checkpoints/fa57a9d657237652624bd513c9374db778dda04e/route-evidence-delta.csv): 3 new scoped keys.
 171. [Verify mobile calendar recovery and Web worker setup](phase4-checkpoints/4bf9002f8f11cc9bf8b1c3a58b11d0901971acf4/README.md) and [route evidence](phase4-checkpoints/4bf9002f8f11cc9bf8b1c3a58b11d0901971acf4/route-evidence-delta.csv): 5 new scoped keys.
 172. [Keep chat filters and public recovery usable on narrow screens](phase4-checkpoints/27f6f3cf2153e586d55eae64ab0bad0ddf9c00d5/README.md) and [route evidence](phase4-checkpoints/27f6f3cf2153e586d55eae64ab0bad0ddf9c00d5/route-evidence-delta.csv): 5 new scoped keys.
+173. [Make pharmacy list and staffing recovery truthful](phase4-checkpoints/a7322ef38f32dfeeadde247002bee1264a7310e7/README.md) and [route evidence](phase4-checkpoints/a7322ef38f32dfeeadde247002bee1264a7310e7/route-evidence-delta.csv): 2 new scoped keys.
