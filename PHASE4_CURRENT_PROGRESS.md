@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**239 of 546 routes have scoped checks.** Five more scoped routes. Expo Basic Info clears previous-account drafts; Web calendars only show empty after a successful current read.
+**243 of 546 routes have scoped checks.** Four additional scoped routes. Other Staff invoice reads stay with the current account, and Web checkout links offer verified app or dashboard recovery without claiming that a payment succeeded.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 108 / 304 |
-| Vite | 89 / 193 |
+| Expo | 111 / 304 |
+| Vite | 90 / 193 |
 | Next | 41 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -138,3 +138,4 @@ Recovery and evidence, in replay order:
 119. [Verify pharmacy overview scope and repeated-hour attendance labels](phase4-checkpoints/afdf620c41014c0cda6211bd9869a84959b7b369/README.md) and [route evidence](phase4-checkpoints/afdf620c41014c0cda6211bd9869a84959b7b369/route-evidence-delta.csv): 3 new scoped keys.
 120. [Verify private memberships and exact Chat-link recovery](phase4-checkpoints/32eb462ae774b801afd76f7af262e94fbd75f04d/README.md) and [route evidence](phase4-checkpoints/32eb462ae774b801afd76f7af262e94fbd75f04d/route-evidence-delta.csv): 6 new scoped keys.
 121. [Verify Basic Info and calendar recovery across five routes](phase4-checkpoints/20f3f12a7b72be4385ed0a29896f420223bac3b2/README.md) and [route evidence](phase4-checkpoints/20f3f12a7b72be4385ed0a29896f420223bac3b2/route-evidence-delta.csv): 5 new scoped keys.
+122. [Verify safe Other Staff invoice and Web checkout returns](phase4-checkpoints/1852c334dd9817e04fa2d9c5579936806bce37d4/README.md) and [route evidence](phase4-checkpoints/1852c334dd9817e04fa2d9c5579936806bce37d4/route-evidence-delta.csv): 4 new scoped keys.

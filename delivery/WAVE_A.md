@@ -360,3 +360,6 @@ Three Expo and three Web keys verified. Existing workspace, role rules and visua
 
 ## Basic Info identity and calendar read recovery
 Two Expo and three Vite route keys scoped. Existing rules/visuals retained; no real data or provider actions.
+
+## Other Staff invoice and Web checkout recovery
+Three Expo and one Vite route keys scoped. No payments, new invoices, provider contacts, business rules, main merge or deployment.

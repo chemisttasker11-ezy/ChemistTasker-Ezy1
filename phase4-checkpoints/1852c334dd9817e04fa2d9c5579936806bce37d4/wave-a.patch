@@ -1,0 +1,852 @@
+diff --git a/frontend_mobile/app/otherstaff/invoice.tsx b/frontend_mobile/app/otherstaff/invoice.tsx
+index 8d0c8b494c3f45afdf257c6267ed9cb0393f975b..f55152053bbe43ec05a5abd4c922b77a32217f76 100644
+--- a/frontend_mobile/app/otherstaff/invoice.tsx
++++ b/frontend_mobile/app/otherstaff/invoice.tsx
+@@ -1,7 +1,7 @@
+-import { FinanceAccess } from '@/components/FinanceAccess';
++import { OtherStaffFinanceAccess } from '@/components/OtherStaffFinanceAccess';
+ import React from 'react';
+ import InvoiceList from '@/roles/shared/invoices/InvoiceList';
+ 
+ export default function OtherStaffInvoiceRoute() {
+-  return <FinanceAccess><InvoiceList basePath="/otherstaff/invoice" /></FinanceAccess>;
++  return <OtherStaffFinanceAccess><InvoiceList basePath="/otherstaff/invoice" /></OtherStaffFinanceAccess>;
+ }
+diff --git a/frontend_mobile/app/otherstaff/invoice/[id].tsx b/frontend_mobile/app/otherstaff/invoice/[id].tsx
+index 36cd2ca84800aa79bd90ed28eee76a1e2203d073..ece33bd1167409df6edf96e7fe8bb007f7e1ff67 100644
+--- a/frontend_mobile/app/otherstaff/invoice/[id].tsx
++++ b/frontend_mobile/app/otherstaff/invoice/[id].tsx
+@@ -1,7 +1,7 @@
+-import { FinanceAccess } from '@/components/FinanceAccess';
++import { OtherStaffFinanceAccess } from '@/components/OtherStaffFinanceAccess';
+ import React from 'react';
+ import InvoiceDetail from '@/roles/shared/invoices/InvoiceDetail';
+ 
+ export default function OtherStaffInvoiceDetailRoute() {
+-  return <FinanceAccess><InvoiceDetail basePath="/otherstaff/invoice" /></FinanceAccess>;
++  return <OtherStaffFinanceAccess><InvoiceDetail basePath="/otherstaff/invoice" /></OtherStaffFinanceAccess>;
+ }
+diff --git a/frontend_mobile/app/otherstaff/invoices.tsx b/frontend_mobile/app/otherstaff/invoices.tsx
+index 4984ce3fe672a1405ee2cc7bb9a27f8d9baf83e7..de9e51a2458ff6624994c0aca3849c25d8c0f556 100644
+--- a/frontend_mobile/app/otherstaff/invoices.tsx
++++ b/frontend_mobile/app/otherstaff/invoices.tsx
+@@ -1,6 +1,6 @@
+-import { FinanceAccess } from '@/components/FinanceAccess';
++import { OtherStaffFinanceAccess } from '@/components/OtherStaffFinanceAccess';
+ import InvoiceList from '@/roles/shared/invoices/InvoiceList';
+ 
+ export default function OtherStaffInvoicesScreen() {
+-  return <FinanceAccess><InvoiceList basePath="/otherstaff/invoice" /></FinanceAccess>;
++  return <OtherStaffFinanceAccess><InvoiceList basePath="/otherstaff/invoice" /></OtherStaffFinanceAccess>;
+ }
+diff --git a/frontend_mobile/components/OtherStaffFinanceAccess.tsx b/frontend_mobile/components/OtherStaffFinanceAccess.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..e63d305ebb4066c8a209043b58c735902cb0742f
+--- /dev/null
++++ b/frontend_mobile/components/OtherStaffFinanceAccess.tsx
+@@ -0,0 +1,16 @@
++import { Fragment, useSyncExternalStore, type ReactNode } from 'react';
++import { FinanceAccess } from '@/components/FinanceAccess';
++import { useAuth } from '@/context/AuthContext';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
++
++/** Never carry a finance screen or pending form between Other Staff sessions. */
++function CurrentOtherStaff({ children }: { children: ReactNode }) {
++  const { user, identityGeneration, isLoading } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  if (isLoading || user?.role !== 'OTHER_STAFF' || typeof user.id !== 'number' || identityGeneration !== generation) return null;
++  return <Fragment key={`${generation}:${user.id}`}>{children}</Fragment>;
++}
++
++export function OtherStaffFinanceAccess({ children }: { children: ReactNode }) {
++  return <FinanceAccess><CurrentOtherStaff>{children}</CurrentOtherStaff></FinanceAccess>;
++}
+diff --git a/frontend_mobile/roles/shared/invoices/InvoiceDetail.tsx b/frontend_mobile/roles/shared/invoices/InvoiceDetail.tsx
+index c3830498ff284465894842019b213e7d5a519280..21fc8722e319ade6edc79a6cc595362346aa4ecf 100644
+--- a/frontend_mobile/roles/shared/invoices/InvoiceDetail.tsx
++++ b/frontend_mobile/roles/shared/invoices/InvoiceDetail.tsx
+@@ -23,6 +23,7 @@ import {
+ } from '@chemisttasker/shared-core';
+ import { shareLegacyInvoicePdf } from './shareLegacyInvoicePdf';
+ import { useAuth } from '@/context/AuthContext';
++import { getSessionGeneration } from '@/utils/authSession';
+ import { colors, font, radius, space } from '@/constants/tokens';
+ 
+ type LineItem = {
+@@ -95,7 +96,7 @@ const loadIssueFor = (status: unknown): LoadIssue =>
+ export default function InvoiceDetail({ basePath }: Props) {
+   const { id } = useLocalSearchParams<{ id?: string }>();
+   const router = useRouter();
+-  const { user } = useAuth();
++  const { user, identityGeneration } = useAuth();
+   const shareAccount = React.useRef(user?.id);
+   shareAccount.current = user?.id;
+   const shareScope = React.useRef(0);
+@@ -103,6 +104,8 @@ export default function InvoiceDetail({ basePath }: Props) {
+   const segments = useSegments();
+   const role = (segments[0] as string) || 'pharmacist';
+   const resolvedBase = basePath || `/${role}/invoice`;
++  const accountScoped = resolvedBase === '/otherstaff/invoice';
++  const scopedGeneration = accountScoped ? identityGeneration : null;
+   const isReceivedMode = ['owner', 'organization', 'admin'].includes(String(role).toLowerCase());
+ 
+   const [invoice, setInvoice] = useState<Invoice | null>(null);
+@@ -113,10 +116,13 @@ export default function InvoiceDetail({ basePath }: Props) {
+   const [updatingStatus, setUpdatingStatus] = useState(false);
+   const [snackbar, setSnackbar] = useState('');
+   const [loadAttempt, setLoadAttempt] = useState(0);
++  const retryPending = React.useRef(false);
+   const [loadIssue, setLoadIssue] = useState<LoadIssue | null>(null);
+ 
+   useEffect(() => {
+     let live = true;
++    const current = () => live && (!accountScoped || getSessionGeneration() === scopedGeneration);
++    if (!current()) return;
+     setInvoice(null);
+     setLineItems([]);
+     setLoadIssue(null);
+@@ -134,9 +140,9 @@ export default function InvoiceDetail({ basePath }: Props) {
+       try {
+         if (isReceivedMode) await finance.receivedInvoice(numericId);
+         else await finance.invoice(numericId);
+-        if (live) router.replace(`${resolvedBase}?invoice=${numericId}` as any);
++        if (current()) router.replace(`${resolvedBase}?invoice=${numericId}` as any);
+       } catch (managedError: any) {
+-        if (!live) return;
++        if (!current()) return;
+         // Only an explicit 404 permits the historical legacy route.
+         const status = managedError?.response?.status ?? managedError?.status;
+         if (status !== 404) {
+@@ -145,7 +151,7 @@ export default function InvoiceDetail({ basePath }: Props) {
+         }
+         try {
+           const data = (await getInvoiceDetail(numericId)) as Invoice;
+-          if (!live) return;
++          if (!current()) return;
+           setInvoice(data);
+           const items = Array.isArray(data.line_items) ? data.line_items : [];
+           setLineItems(items.map(li => ({
+@@ -156,15 +162,18 @@ export default function InvoiceDetail({ basePath }: Props) {
+             total: Number(li.total ?? 0),
+           })));
+         } catch (err: any) {
+-          if (live) setLoadIssue(loadIssueFor(err?.response?.status ?? err?.status));
++          if (current()) setLoadIssue(loadIssueFor(err?.response?.status ?? err?.status));
+         }
+       } finally {
+-        if (live) setLoading(false);
++        if (current()) {
++          retryPending.current = false;
++          setLoading(false);
++        }
+       }
+     };
+     void openInvoice();
+     return () => { live = false; };
+-  }, [id, isReceivedMode, resolvedBase, router, user?.id, loadAttempt]);
++  }, [id, isReceivedMode, resolvedBase, router, user?.id, loadAttempt, accountScoped, scopedGeneration]);
+ 
+   const recalc = useCallback((li: LineItem) => {
+     const total =
+@@ -332,7 +341,11 @@ export default function InvoiceDetail({ basePath }: Props) {
+       <Button
+         mode={loadIssue === 'retry' ? 'contained' : 'outlined'}
+         contentStyle={styles.errorAction}
+-        onPress={() => setLoadAttempt(previous => previous + 1)}
++        onPress={() => {
++          if (retryPending.current) return;
++          retryPending.current = true;
++          setLoadAttempt(previous => previous + 1);
++        }}
+       >
+         Try again
+       </Button>
+@@ -366,7 +379,7 @@ export default function InvoiceDetail({ basePath }: Props) {
+             >
+               Open invoices
+             </Button>
+-            {loadIssue === 'unavailable' ? retry : null}
++            {loadIssue === 'unavailable' && !accountScoped ? retry : null}
+           </View>
+         </ScrollView>
+       </SafeAreaView>
+diff --git a/frontend_mobile/roles/shared/invoices/InvoiceList.tsx b/frontend_mobile/roles/shared/invoices/InvoiceList.tsx
+index 910729f65871783fab6da49ef1fcc614a7bcf684..91a2639ac067e01bb730a9bcf68de0713a2449ed 100644
+--- a/frontend_mobile/roles/shared/invoices/InvoiceList.tsx
++++ b/frontend_mobile/roles/shared/invoices/InvoiceList.tsx
+@@ -73,7 +73,8 @@ export default function InvoiceList({ basePath }: Props) {
+     <FinanceWorkspace
+       receivedMode={managerWorkspace}
+       receivedPersona={managerWorkspace ? persona : undefined}
+-      issuedAccessReturnTo={persona === 'pharmacist' ? '/pharmacist/dashboard' : undefined}
++      issuedAccessReturnTo={persona === 'pharmacist' ? '/pharmacist/dashboard'
++        : persona === 'otherstaff' ? '/otherstaff/dashboard' : undefined}
+       existingTools={(header) => <LegacyInvoiceList basePath={basePath} header={header} />}
+     />
+   );
+diff --git a/frontend_mobile/scripts/explorer-finance-access.test.cjs b/frontend_mobile/scripts/explorer-finance-access.test.cjs
+index d077620796b5a99b6d2742725377c6f4adcd4667..92dc7e91be3c83a1dea8bd640324f504a713e252 100644
+--- a/frontend_mobile/scripts/explorer-finance-access.test.cjs
++++ b/frontend_mobile/scripts/explorer-finance-access.test.cjs
+@@ -20,11 +20,18 @@ function files(dir) {
+   return fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap(e => e.isDirectory() ? files(`${dir}/${e.name}`) : e.name.endsWith('.tsx') ? [`${dir}/${e.name}`] : []);
+ }
+ test('every finance and invoice route prevents explorer screen mounts and allows existing roles', () => {
+-  let role, calls, redirect, current;
++  let role, calls, redirect, current, generation = 1;
+   const Redirect = ({ href }) => { redirect = href; return null; };
+   const runtime = { jsx, jsxs: jsx };
+   const guard = load('components/FinanceAccess.tsx', { 'react/jsx-runtime': runtime,
+     'expo-router': { Redirect }, '@/context/AuthContext': { useAuth: () => ({ user: { role }, isLoading: false }) }, }).FinanceAccess;
++  const staffGuard = load('components/OtherStaffFinanceAccess.tsx', {
++    'react/jsx-runtime': runtime,
++    react: { Fragment: 'fragment', useSyncExternalStore: (_subscribe, snapshot) => snapshot() },
++    '@/components/FinanceAccess': { FinanceAccess: guard },
++    '@/context/AuthContext': { useAuth: () => ({ user: { role, id: 42 }, identityGeneration: 1, isLoading: false }) },
++    '@/utils/authSession': { getSessionGeneration: () => generation, watchSessionGeneration: () => () => {} },
++  }).OtherStaffFinanceAccess;
+   const apiScreen = () => { calls++; return null; };
+   const Slot = () => jsx(current, {});
+   const imports = { 'react/jsx-runtime': runtime, react: { useEffect: () => {} },
+@@ -32,6 +39,7 @@ test('every finance and invoice route prevents explorer screen mounts and allows
+     '@/context/AuthContext': { useAuth: () => ({ user: { role }, isLoading: false }) },
+     '@/utils/mobilePersona': { resolveInitialWorkspace: () => Promise.resolve('/explorer/dashboard') },
+     '@/components/FinanceAccess': { FinanceAccess: guard },
++    '@/components/OtherStaffFinanceAccess': { OtherStaffFinanceAccess: staffGuard },
+     '@/features/parity/finance': { FinanceParityScreen: apiScreen },
+     '@/features/parity/FinanceInvoiceHistory': { __esModule: true, default: apiScreen },
+     '@/features/parity/FinanceInvoicePayment': { __esModule: true, default: apiScreen },
+@@ -51,12 +59,22 @@ test('every finance and invoice route prevents explorer screen mounts and allows
+   for (const file of [...finance, ...invoice]) {
+     current = load(file, imports).default;
+     const screen = finance.includes(file) ? layout : current;
++    const scopedStaff = [
++      'app/otherstaff/invoice.tsx', 'app/otherstaff/invoices.tsx', 'app/otherstaff/invoice/[id].tsx',
++    ].includes(file);
+     for (role of ['EXPLORER', 'PHARMACIST', 'OTHER_STAFF', 'OWNER', 'ORG_STAFF']) {
+       calls = 0; redirect = null;
+       render(jsx(screen, {}));
+-      assert.equal(calls, role === 'EXPLORER' ? 0 : 1, `${file}: ${role}`);
++      assert.equal(calls, role === 'EXPLORER' || (scopedStaff && role !== 'OTHER_STAFF') ? 0 : 1, `${file}: ${role}`);
+       if (role === 'EXPLORER') assert.equal(redirect, '/explorer/dashboard', file);
+     }
++    if (scopedStaff) {
++      role = 'OTHER_STAFF'; calls = 0; redirect = null; generation = 2;
++      render(jsx(screen, {}));
++      assert.equal(calls, 0, `${file}: stale Other Staff session`);
++      assert.equal(redirect, null);
++      generation = 1;
++    }
+   }
+ });
+ 
+diff --git a/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/README.md b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..7708d97e4524e2a696f267a3bc15095b520e367e
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/README.md
+@@ -0,0 +1,5 @@
++# Expo Other Staff invoice recovery
++
++From the repository root, run `node frontend_mobile/scripts/fixtures/otherstaff-invoice-route/check.mjs` with the Expo, Shared Core, Vite and Web E2E Playwright dependencies installed. Set `CT_CHROMIUM_PATH` to use an existing Chromium binary, `CT_OTHERSTAFF_INVOICE_EVIDENCE` to save screenshots, `CT_OTHERSTAFF_INVOICE_CASE` to select one scenario and `CT_OTHERSTAFF_INVOICE_PORT` to override port 5693. Use `--baseline` only when mounting this fixture against the pre-fix source.
++
++The fixture mounts the actual three Other Staff route wrappers, invoice components and Shared Core client. Auth, navigation and native-only surfaces are substituted; all invoices and accounts are synthetic and only authorised reads are permitted. Cases cover successful list-to-detail-and-back, managed detail handoff, unchanged legacy fallback, invalid and denied links, account-switch isolation, and same-route retry at 320px at 140% browser zoom. This is Chromium with React Native Web, not installed-device acceptance.
+diff --git a/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/check.mjs b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..8dabee4840331813a3819ce2eacdd944c6574e36
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/check.mjs
+@@ -0,0 +1,151 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { get } from 'node:http';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const origin='http://127.0.0.1:'+(process.env.CT_OTHERSTAFF_INVOICE_PORT??'5693');
++const ready=()=>new Promise(resolve=>{
++  const request=get(origin,response=>{response.resume();resolve(response.statusCode===200);});
++  request.on('error',()=>resolve(false));
++  request.setTimeout(1000,()=>request.destroy());
++});
++const baseline=process.argv.includes('--baseline');
++const evidence=process.env.CT_OTHERSTAFF_INVOICE_EVIDENCE;
++const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
++let logs='',browser;
++for(const stream of [server.stdout,server.stderr])stream.on('data',chunk=>{logs=(logs+chunk).slice(-12000);});
++const profiles=[
++  ['healthy','/invoices',390,1], ['list-denied','/invoices',390,1], ['list-switch','/invoice',390,1],
++  ['legacy-switch','/invoice/42',390,1], ['detail-denied','/invoice/42',390,1], ['invalid','/invoice/unknown',390,1],
++  ...(baseline?[]:[['list-retry','/invoice',320,1.4], ['detail-retry','/invoice/42',320,1.4], ['detail-managed','/invoice/42',390,1], ['managed-switch','/invoice/42',390,1]]),
++].filter(([scenario])=>!process.env.CT_OTHERSTAFF_INVOICE_CASE||scenario===process.env.CT_OTHERSTAFF_INVOICE_CASE);
++assert.ok(profiles.length);
++try{
++  if(evidence)await mkdir(evidence,{recursive:true});
++  for(let i=0;!(await ready());i++){
++    assert.equal(server.exitCode,null,logs);
++    if(i>145)throw Error(logs);
++    await delay(100);
++  }
++  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,args:['--disable-dev-shm-usage','--disable-gpu']});
++  for(const [scenario,path,width,scale] of profiles){
++    const page=await browser.newPage({viewport:{width,height:920},reducedMotion:'reduce'});
++    const errors=[],outside=[];
++    page.setDefaultTimeout(18000);
++    page.on('pageerror',error=>errors.push(error.message));
++    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(outside.push(route.request().url()),route.abort()));
++    await page.clock.setFixedTime(new Date('2027-01-13T12:00:00Z'));
++    await page.goto(origin+'/otherstaff'+path+'?scenario='+scenario,{waitUntil:'domcontentloaded',timeout:45000});
++    if(scale!==1)await page.addStyleTag({content:`body { zoom: ${scale}; }`});
++    const button=name=>page.getByRole('button',{name,exact:true});
++    const text=name=>page.getByText(name,{exact:true});
++    const press=async action=>{await action.focus();await page.keyboard.press('Enter');};
++    const fit=async action=>{
++      const box=await action.boundingBox();
++      assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=width+1,JSON.stringify(box));
++    };
++    const snap=async label=>{
++      if(!evidence)return;
++      await page.evaluate(()=>document.fonts.ready);
++      await delay(400);
++      await page.screenshot({path:resolve(evidence,scenario+'-'+label+'.png'),animations:'disabled'});
++    };
++    const lists='/api/v1/finance/invoices/', details=lists+'42/', legacy='/api/v1/invoices/42/';
++    const reads=path=>page.evaluate(path=>window.calls.filter(c=>c.path===path).map(c=>c.id),path);
++    const waitReads=(path,n)=>page.waitForFunction(({path,n})=>window.calls.filter(c=>c.path===path).length===n,{path,n});
++    if(scenario==='healthy'){
++      await text('FIXTURE-OLD-42').waitFor(); await snap('list');
++      await press(button('View invoice'));
++      await text('Synthetic January shift').waitFor();
++      await button('Back to invoices').click();
++      await button('View invoice').waitFor();
++      assert.deepEqual(await reads(lists),[77]);
++    }else if(scenario==='list-denied'){
++      if(baseline)await button('Try again').waitFor();
++      else{
++        await text('Invoices aren’t available').waitFor();
++        assert.equal(await button('Try again').count(),0);
++        await snap('exit');
++        await press(button('Back to dashboard'));
++        await text('Fixture destination: /otherstaff/dashboard').waitFor();
++      }
++      assert.deepEqual(await reads(lists),[77]);
++    }else if(scenario==='list-switch'||scenario==='legacy-switch'){
++      const isLegacy=scenario==='legacy-switch', privateText=text(isLegacy?'FIXTURE-LEGACY-PRIVATE':'FIXTURE-OLD-42');
++      await privateText.waitFor(); await page.evaluate(()=>window.startSwitch());
++      if(baseline){
++        await privateText.waitFor();
++        assert.deepEqual(await reads(isLegacy?legacy:lists),isLegacy?[77]:[77,77]);
++      }
++      else{
++        await privateText.waitFor({state:'hidden'});await snap('between-accounts');
++        await page.evaluate(()=>window.finishSwitch());
++        if(isLegacy){
++          await text('This invoice isn’t available in your current account or workspace.').waitFor();
++          assert.equal(await button('Try again').count(),0);
++          assert.deepEqual(await reads(details),[77,88]); assert.deepEqual(await reads(legacy),[77]);
++        }else{
++          await text('FIXTURE-NEW-42').waitFor();
++          assert.deepEqual(await reads(lists),[77,88]);
++        }
++        assert.equal(await privateText.count(),0);
++      }
++    }else if(scenario==='managed-switch'){
++      await waitReads(details,1);
++      await page.evaluate(()=>window.startSwitch());
++      await page.evaluate(()=>window.releaseRead());
++      await page.evaluate(()=>window.finishSwitch());
++      await text('This invoice isn’t available in your current account or workspace.').waitFor();
++      assert.match(page.url(),/\/otherstaff\/invoice\/42\?/);
++      assert.deepEqual(await reads(details),[77,88]);
++      assert.deepEqual(await reads(lists),[]);
++      assert.deepEqual(await reads(legacy),[]);
++    }else if(scenario==='detail-denied'||scenario==='invalid'){
++      await button('Open invoices').waitFor();
++      if(scenario==='detail-denied'){
++        if(baseline)await button('Try again').waitFor();
++        else assert.equal(await button('Try again').count(),0);
++        assert.deepEqual(await reads(details),[77]);
++      }else{
++        await text('This invoice link isn’t valid').waitFor();
++        assert.deepEqual(await reads(details),[]);
++      }
++      assert.deepEqual(await reads(legacy),[]);
++      await snap('recovery');
++      if(!baseline){
++        await press(button('Open invoices'));
++        await text('FIXTURE-OLD-42').waitFor();
++        assert.deepEqual(await reads(lists),[77]);
++      }
++    }else if(scenario==='list-retry'||scenario==='detail-retry'){
++      const isDetail=scenario==='detail-retry';
++      const retry=button('Try again');
++      await retry.waitFor();await fit(retry);
++      assert.equal(await text('Balance due').count(),0);
++      assert.equal(await page.getByText('Synthetic private server error').count(),0);
++      await snap('before-retry');await press(retry);await page.keyboard.press('Enter');
++      await waitReads(isDetail?details:lists,2);
++      assert.equal(await text('FIXTURE-OLD-42').count(),0);
++      await page.evaluate(()=>window.releaseRead());
++      if(isDetail)await text('Synthetic January shift').waitFor();
++      else await text('FIXTURE-OLD-42').waitFor();
++      assert.deepEqual(await reads(isDetail?details:lists),[77,77]);
++      assert.deepEqual(await reads(legacy),[]);
++    }else{
++      await text('Synthetic January shift').waitFor();
++      await page.waitForURL('**/otherstaff/invoice?invoice=42');
++      assert.deepEqual(await reads(details),[77]); assert.deepEqual(await reads(lists),[77]); assert.deepEqual(await reads(legacy),[]);
++      await press(button('Back to invoices'));await button('View invoice').waitFor();
++      assert.deepEqual(await reads(lists),[77]);
++    }
++    const calls=await page.evaluate(()=>({calls:window.calls,unexpected:window.unexpected}));
++    assert.deepEqual(calls.unexpected,[]);assert.ok(calls.calls.every(c=>c.method==='GET'&&c.authorised));
++    assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
++    console.log('PASS',baseline?'baseline':'candidate',scenario,path,width,scale);
++    await page.close();
++  }
++}catch(error){console.error(logs);throw error;}finally{await browser?.close();server.kill();}
+diff --git a/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/index.html b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..524754555bb846a095ee3b78ed0aa57b1f2a4561
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Other Staff invoice route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/mount.jsx b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..187405da0fb785c743e3098945ab6f0186bb51b3
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/mount.jsx
+@@ -0,0 +1,21 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider, Text } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import Invoice from '../../../app/otherstaff/invoice';
++import Invoices from '../../../app/otherstaff/invoices';
++import Detail from '../../../app/otherstaff/invoice/[id]';
++import './session';
++
++const fonts=Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',{eager:true,query:'?url',import:'default'}));
++const style=document.createElement('style');
++style.textContent=fonts.map(([path,url])=>`@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf','')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++function App() {
++  const path = usePathname();
++  if (path==='/otherstaff/invoice') return <Invoice/>;
++  if (path==='/otherstaff/invoices') return <Invoices/>;
++  if (/^\/otherstaff\/invoice\/[^/]+$/.test(path)) return <Detail/>;
++  return <Text>Fixture destination: {path}</Text>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><App/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/navigation.jsx b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/navigation.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..40bc9ce820007f07b8b184df0e3584c9218863ee
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/navigation.jsx
+@@ -0,0 +1,15 @@
++import { router, useLocalSearchParams as useSearch, usePathname } from '../manager-roster-route/navigation.jsx';
++export * from '../manager-roster-route/navigation.jsx';
++router.setParams = fields => {
++  const next = new URL(location.href);
++  for (const [key, value] of Object.entries(fields)) {
++    if (value === undefined) next.searchParams.delete(key);
++    else next.searchParams.set(key,value);
++  }
++  router.replace(next.pathname+next.search);
++};
++export function useLocalSearchParams() {
++  const params = useSearch();
++  const path = usePathname().split('/');
++  return path.length === 4 && path[2] === 'invoice' ? {...params,id:path[3]} : params;
++}
+diff --git a/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/server.mjs b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..f18d5efde97aa34095a9415626a1ae4311a967c1
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/server.mjs
+@@ -0,0 +1,42 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const native=resolve(here,'../pharmacist-invoice-route/unused-native.jsx');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const route=resolve(here,'./navigation.jsx');
++const session=resolve(here,'session.mjs');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/context/AuthContext',replacement:session},
++      {find:'@/utils/authSession',replacement:session},
++      {find:'@/components/security/GuardedModal',replacement:resolve(here,'../manager-roster-route/date-seam.jsx')},
++      {find:'expo-file-system',replacement:native},
++      {find:'expo-sharing',replacement:native},
++      {find:/.*FinanceInvoiceEditor$/,replacement:native},
++      {find:/.*InvoiceReminderDialog$/,replacement:native},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'expo-router',replacement:route},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_OTHERSTAFF_INVOICE_PORT??5693),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_OTHERSTAFF_INVOICE_WORKSPACE?[process.env.CT_OTHERSTAFF_INVOICE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/session.mjs b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..dc19498b50eaadd74ba190ba675c2ade42bcc085
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/otherstaff-invoice-route/session.mjs
+@@ -0,0 +1,56 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++const scenario=new URLSearchParams(location.search).get('scenario')??'healthy';
++const makeUser=id=>({id,role:'OTHER_STAFF'});
++let generation=1, session={user:makeUser(77),identityGeneration:generation,isLoading:false};
++const listeners=new Set();
++const subscribe=fn=>{listeners.add(fn);return()=>listeners.delete(fn);};
++const snapshot=()=>session;
++const emit=()=>{session={...session};listeners.forEach(fn=>fn());};
++export const useAuth=()=>useSyncExternalStore(subscribe,snapshot);
++export const getSessionGeneration=()=>generation;
++export const watchSessionGeneration=subscribe;
++window.startSwitch=()=>{generation++;emit();};
++window.finishSwitch=()=>{session={user:makeUser(88),identityGeneration:generation,isLoading:false};emit();};
++let release;
++const blocked=new Promise(resolve=>{release=resolve;});
++window.releaseRead=release;
++window.calls=[]; window.unexpected=[];
++let listReads=0, detailReads=0;
++const baseURL='https://fixture.invalid/api/v1';
++const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
++const row=id=>({id:42,number:id===77?'FIXTURE-OLD-42':'FIXTURE-NEW-42',kind:'invoice',status:'sent',balance:'128.00',version:2,
++  payload:{customer:{name:'Synthetic pharmacy'},due_date:'2027-01-31',lines:[{description:'Synthetic January shift',quantity:1,unit:'Shift',unit_price:'128.00'}]},
++  calculation:{payable:'128.00',gst:'0.00'},revisions:[]});
++const transport=async(input,options={})=>{
++  const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
++  const id=session.user.id, path=url.pathname, method=options.method??'GET';
++  const authorised=new Headers(options.headers).get('Authorization')==='Bearer synthetic-'+id;
++  const record={method,path,id,authorised};
++  window.calls.push(record);
++  if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
++    if(['/api/v1/finance/customers/','/api/v1/finance/items/','/api/v1/finance/expenses/'].includes(path))return json(200,{results:[]});
++    if(path==='/api/v1/finance/invoices/'){
++      listReads++;
++      if(scenario==='list-retry'&&listReads===1)return json(503,{detail:'Synthetic private server error'});
++      if(scenario==='list-denied')return json(403,{detail:'Synthetic private server error'});
++      if(scenario==='list-retry'&&listReads===2)await blocked;
++      return json(200,{results:[row(id)]});
++    }
++    if(path==='/api/v1/finance/invoices/42/'){
++      detailReads++;
++      if(scenario==='detail-denied'||(['legacy-switch','managed-switch'].includes(scenario)&&id===88))return json(403,{detail:'Synthetic private server error'});
++      if(scenario==='legacy-switch')return json(404,{detail:'Absent from managed invoices'});
++      if(scenario==='detail-retry'&&detailReads===1)return json(503,{detail:'Synthetic private server error'});
++      if((scenario==='detail-retry'&&detailReads===2)||(scenario==='managed-switch'&&id===77))await blocked;
++      return json(200,row(id));
++    }
++    if(path==='/api/v1/invoices/42/'&&scenario==='legacy-switch'&&id===77){
++      return json(200,{id:42,external:true,reference:'FIXTURE-LEGACY-PRIVATE',status:'DRAFT',issuer_first_name:'Synthetic',issuer_last_name:'Contact',line_items:[]});
++    }
++  }
++  window.unexpected.push(record);
++  return json(500,{detail:'Unexpected fixture request'});
++};
++Object.defineProperty(window,'fetch',{value:transport});
++configureApi({baseURL,fetchImpl:transport,getToken:async()=> 'synthetic-'+session.user.id,getSessionGeneration});
+diff --git a/frontend_web/e2e/frontend-vite-mobile-checkout-return.spec.mjs b/frontend_web/e2e/frontend-vite-mobile-checkout-return.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..352766eb66b7adcfbb270a0e167f9029cc2a26db
+--- /dev/null
++++ b/frontend_web/e2e/frontend-vite-mobile-checkout-return.spec.mjs
+@@ -0,0 +1,140 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const title = page => page.getByRole('heading', { level: 1 });
++const openApp = page => page.getByRole('link', { name: 'Open ChemistTasker', exact: true });
++const paymentWarning = page => page.getByRole('status').filter({ hasText: /does not confirm your payment/ });
++const bridge = (path, query = {}) => `/mobile-checkout-return?${new URLSearchParams({ path, ...query })}`;
++test.use({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
++
++async function authFixture(page, baseURL, user = null) {
++  const origin = new URL(baseURL).origin;
++  if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Checkout return fixture needs loopback.');
++  const actionCalls = [];
++  const navigation = [];
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route =>
++    new URL(route.request().url()).origin === origin ? route.fallback() : route.abort('blockedbyclient'));
++  await installApiFixture(page, user ?? roleUsers.owner, (route, { path, method }) => {
++    if (/\/(billing|stripe|payments|checkout)(\/|$)/.test(path)
++      || (method !== 'GET' && !/\/users\/(token\/refresh|ws-ticket)\/$/.test(path))) {
++      actionCalls.push([method, path]);
++      return json(route, {}, 405);
++    }
++    if (path.endsWith('/users/ws-ticket/')) return json(route, {}, 503);
++    if (!user && /\/users\/(token\/refresh|me)\/$/.test(path)) return json(route, {}, 401);
++  });
++  page.on('framenavigated', frame => { if (frame === page.mainFrame()) navigation.push(frame.url()); });
++  return { actionCalls, navigation, origin };
++}
++
++for (const [name, path, query, handoff] of [
++  ['owner payment return', 'owner/shifts/9', { payment: 'success' },
++    'frontendmobile://owner/shifts/9?payment=success'],
++  ['organisation seat cancellation', 'organization/profile', { checkout: 'seat_cancel', billing: '1' },
++    'frontendmobile://organization/profile?checkout=seat_cancel&billing=1'],
++  ['delegated posting readback', 'admin/101/post-shift', { posting_purchase_id: '42', pharmacy_id: '101', posting_checkout: 'returned' },
++    'frontendmobile://admin/101/post-shift?posting_purchase_id=42&pharmacy_id=101&posting_checkout=returned'],
++]) {
++  test(`${name} opens only the exact app destination and does not report or replay payment`, async ({ page, baseURL }) => {
++    const { actionCalls, navigation, origin } = await authFixture(page, baseURL);
++    await page.goto(bridge(path, query));
++    await expect(title(page)).toHaveText('Returning to the app');
++    await expect(openApp(page)).toHaveAttribute('href', handoff);
++    await expect(paymentWarning(page)).toContainText('before paying again');
++    await expect(page.getByText(/payment (successful|cancelled)/i)).toHaveCount(0);
++    const signIn = page.getByRole('link', { name: 'Sign in to ChemistTasker', exact: true });
++    await expect(signIn).toHaveAttribute('href', '/login');
++    expect(actionCalls).toEqual([]);
++    expect(navigation.every(url => new URL(url).origin === origin)).toBe(true);
++  });
++}
++
++test('signed-in recovery goes to the actual dashboard without forwarding another workspace or result flags', async ({ page, baseURL }) => {
++  const { actionCalls } = await authFixture(page, baseURL, roleUsers.owner);
++  await page.goto(bridge('organization/profile', { checkout: 'success', billing: '1' }));
++  const dashboard = page.getByRole('link', { name: 'Go to my dashboard', exact: true });
++  await expect(dashboard).toHaveAttribute('href', '/dashboard/owner/overview');
++  await expect(paymentWarning(page)).toBeVisible();
++  expect(actionCalls).toEqual([]);
++  // Overview owns its own downstream reads; verify the actual landing without
++  // treating its requests as coming from the return page.
++  await dashboard.press('Enter');
++  await expect(page).toHaveURL(url => url.pathname === '/dashboard/owner/overview' && !url.search);
++});
++
++for (const [name, path] of [
++  ['missing', '/mobile-checkout-return?payment=success'],
++  ['unknown', bridge('owner/not-a-real-return', { payment: 'success' })],
++  ['conflicting', `${bridge('owner/shifts/9', { payment: 'success' })}&path=organization%2Fprofile`],
++  ['mismatched pharmacy', bridge('admin/101/post-shift', { posting_purchase_id: '42', pharmacy_id: '102', posting_checkout: 'returned' })],
++]) {
++  test(`${name} checkout links fall back to a working sign-in without exposing an app handoff`, async ({ page, baseURL }) => {
++    const { actionCalls, navigation, origin } = await authFixture(page, baseURL);
++    await page.goto(path);
++    await expect(title(page)).toHaveText('This return link isn’t available');
++    await expect(openApp(page)).toHaveCount(0);
++    await expect(paymentWarning(page)).toBeVisible();
++    await page.getByRole('link', { name: 'Sign in to ChemistTasker', exact: true }).press('Enter');
++    await expect(page).toHaveURL(url => url.pathname === '/login' && !url.search);
++    expect(actionCalls).toEqual([]);
++    expect(navigation.every(url => new URL(url).origin === origin)).toBe(true);
++  });
++}
++
++test('a non-payment referral handoff keeps its opaque reference and avoids payment copy', async ({ page, baseURL }) => {
++  const { actionCalls } = await authFixture(page, baseURL);
++  const token = 'synthetic-payload:Testing:fixture_signature';
++  await page.goto(bridge('booking-cancellations/referral', { token }));
++  await expect(openApp(page)).toHaveAttribute('href', `frontendmobile://booking-cancellations/referral?${new URLSearchParams({ token })}`);
++  await expect(paymentWarning(page)).toHaveCount(0);
++  expect(actionCalls).toEqual([]);
++});
++
++test('narrow enlarged return keeps payment guidance and both recovery links usable', async ({ page, baseURL }, testInfo) => {
++  await page.setViewportSize({ width: 320, height: 780 });
++  const { actionCalls } = await authFixture(page, baseURL);
++  await page.goto(bridge('owner/subscription-seats', { checkout: 'cancel', ignored: 'secret' }));
++  const main = page.getByRole('main');
++  const signIn = main.getByRole('link', { name: 'Sign in to ChemistTasker', exact: true });
++  await expect(signIn).toBeVisible();
++  await page.evaluate(async () => {
++    document.documentElement.style.zoom = '1.3';
++    await document.fonts.ready;
++  });
++  await expect(openApp(page)).toHaveAttribute('href', 'frontendmobile://owner/subscription-seats?checkout=cancel');
++  await expect(paymentWarning(page)).toBeVisible();
++  const overflow = await main.evaluate(node => [...node.querySelectorAll('h1,p,a,.MuiAlert-message')].some(control => {
++    const rect = control.getBoundingClientRect();
++    return rect.left < -1 || rect.right > window.innerWidth + 1 || control.scrollWidth > control.clientWidth + 1;
++  }));
++  expect(overflow).toBe(false);
++  const brandStaysIntact = await openApp(page).evaluate(control => {
++    const text = [...control.childNodes].find(node => node.nodeType === Node.TEXT_NODE && node.textContent.includes('ChemistTasker'));
++    if (!text) return false;
++    const start = text.textContent.indexOf('ChemistTasker');
++    const word = document.createRange();
++    word.setStart(text, start);
++    word.setEnd(text, start + 'ChemistTasker'.length);
++    return word.getClientRects().length === 1;
++  });
++  expect(brandStaysIntact).toBe(true);
++  if (process.env.CT_AXE_SCRIPT) {
++    await page.addScriptTag({ path: process.env.CT_AXE_SCRIPT });
++    const findings = await main.evaluate(async node => (await window.axe.run(node, {
++      runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'],
++    })).violations.map(({ id, nodes }) => ({ id, targets: nodes.map(({ target }) => target) })));
++    await testInfo.attach('axe', { body: JSON.stringify(findings), contentType: 'application/json' });
++    expect(findings).toEqual([]);
++  }
++  if (process.env.CT_CHECKOUT_EVIDENCE_DIR) {
++    await main.screenshot({ path: `${process.env.CT_CHECKOUT_EVIDENCE_DIR}/vite-return-narrow.png` });
++  }
++  await page.keyboard.press('Tab');
++  await expect(openApp(page)).toBeFocused();
++  await page.keyboard.press('Tab');
++  await expect(signIn).toBeFocused();
++  await page.keyboard.press('Enter');
++  await expect(page).toHaveURL(url => url.pathname === '/login' && !url.search);
++  expect(actionCalls).toEqual([]);
++});
+diff --git a/frontend_web/src/pages/MobileCheckoutReturnPage.tsx b/frontend_web/src/pages/MobileCheckoutReturnPage.tsx
+index 8deb6d3d1f0d307ef81f1b08c47abbea40b54678..d677922b6d1011814e1d630e6bb4cfaeb69d4373 100644
+--- a/frontend_web/src/pages/MobileCheckoutReturnPage.tsx
++++ b/frontend_web/src/pages/MobileCheckoutReturnPage.tsx
+@@ -1,36 +1,105 @@
+-import { useEffect, useMemo } from 'react';
+-import { Box, Button, Container, Paper, Stack, Typography } from '@mui/material';
++import { useEffect } from 'react';
++import { Alert, Box, Button, Container, Paper, Stack, Typography } from '@mui/material';
++import { Link as RouterLink, useSearchParams } from 'react-router-dom';
++import { hasOrganizationAccess } from '@chemisttasker/shared-core';
++import { useAuth } from '../contexts/AuthContext';
++import { validReferralToken } from '../features/cancellations/links';
++import { resolveDashboardPath } from '../utils/dashboardPath';
+ 
+-const MOBILE_SCHEME = 'frontendmobile://';
++const readOne = (params: URLSearchParams, name: string) => {
++  const values = params.getAll(name);
++  return values.length === 1 ? values[0] : '';
++};
++
++const positiveId = (value: string) => /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
++const checkoutStates = ['success', 'cancel', 'seat_success', 'seat_cancel'];
++
++// Match the fixed destinations produced by billing/checkout_context.py,
++// billing/checkout_urls.py, posting purchases, and the replacement referral.
++function appReturn(params: URLSearchParams) {
++  const path = readOne(params, 'path').replace(/^\//, '');
++  const query = new URLSearchParams();
++  const shift = /^(?:owner|organization)\/shifts\/([1-9]\d*)$/.exec(path);
++  const adminPost = /^admin\/([1-9]\d*)\/post-shift$/.exec(path);
++
++  if ((shift && positiveId(shift[1])) || path === 'admin/shifts') {
++    const state = readOne(params, 'payment');
++    if (state !== 'success' && state !== 'cancel') return null;
++    query.set('payment', state);
++  } else if (path === 'owner/subscription-seats' || path === 'organization/profile') {
++    const state = readOne(params, 'checkout');
++    if (!checkoutStates.includes(state)) return null;
++    query.set('checkout', state);
++    if (path === 'organization/profile') {
++      if (readOne(params, 'billing') !== '1') return null;
++      query.set('billing', '1');
++    }
++  } else if (adminPost || path === 'owner/post-shift' || path === 'organization/post-shift') {
++    const purchaseId = readOne(params, 'posting_purchase_id');
++    const pharmacy = readOne(params, 'pharmacy_id');
++    const state = readOne(params, 'posting_checkout');
++    if (!positiveId(purchaseId) || !positiveId(pharmacy) || (adminPost && adminPost[1] !== pharmacy)
++      || (state !== 'returned' && state !== 'cancelled')) return null;
++    query.set('posting_purchase_id', purchaseId);
++    query.set('pharmacy_id', pharmacy);
++    query.set('posting_checkout', state);
++  } else if (path === 'booking-cancellations/referral') {
++    const token = readOne(params, 'token');
++    if (!validReferralToken(token)) return null;
++    query.set('token', token);
++  } else {
++    return null;
++  }
++  return `frontendmobile://${path}?${query}`;
++}
+ 
+ export default function MobileCheckoutReturnPage() {
+-  const deepLink = useMemo(() => {
+-    const params = new URLSearchParams(window.location.search);
+-    const path = (params.get('path') || '').replace(/^\/+/, '');
+-    params.delete('path');
+-    const query = params.toString();
+-    return `${MOBILE_SCHEME}${path}${query ? `?${query}` : ''}`;
+-  }, []);
++  const [params] = useSearchParams();
++  const { user, isLoading, activeAdminAssignment, activePersona } = useAuth();
++  const deepLink = appReturn(params);
++  const isCheckoutReturn = ['payment', 'checkout', 'posting_checkout', 'posting_purchase_id'].some(key => params.has(key));
++  const pharmacyId = activeAdminAssignment?.pharmacy_id;
++  const roleHome = resolveDashboardPath(user?.role);
++  const adminHome = activePersona === 'admin' && typeof pharmacyId === 'number' && Number.isSafeInteger(pharmacyId) && pharmacyId > 0
++    ? `/dashboard/admin/${pharmacyId}/overview`
++    : null;
++  const dashboard = user
++    ? adminHome ?? (roleHome === '/dashboard' && hasOrganizationAccess(user) ? resolveDashboardPath('ORGANIZATION') : roleHome)
++    : null;
++  const webDestination = dashboard && dashboard !== '/dashboard' ? dashboard : '/login';
+ 
+   useEffect(() => {
+-    if (!deepLink) return;
+-    window.location.href = deepLink;
++    if (deepLink) window.location.href = deepLink;
+   }, [deepLink]);
+ 
+   return (
+-    <Container maxWidth="sm" sx={{ py: 8 }}>
+-      <Paper sx={{ p: 4, borderRadius: 4 }}>
+-        <Stack spacing={2}>
+-          <Typography variant="h4" fontWeight={800}>
+-            Returning to the app
++    <Container component="main" maxWidth="sm" sx={{ py: { xs: 5, md: 8 } }}>
++      <Paper sx={{ p: { xs: 3, md: 4 }, borderRadius: 4 }}>
++        <Stack spacing={2} sx={{ overflowWrap: 'anywhere' }}>
++          <Typography component="h1" variant="h4" fontWeight={800}>
++            {deepLink ? 'Returning to the app' : 'This return link isn’t available'}
+           </Typography>
+           <Typography color="text.secondary">
+-            If the ChemistTasker app did not open automatically, use the button below.
++            {deepLink
++              ? 'If the app didn’t open automatically, try opening it again or continue on the web.'
++              : 'Continue on the web to find your workspace.'}
+           </Typography>
++          {isCheckoutReturn && (
++            <Alert severity="info" role="status">
++              This page does not confirm your payment. Check the app or your web dashboard before paying again.
++            </Alert>
++          )}
+           <Box>
+-            <Button variant="contained" href={deepLink}>
+-              Open ChemistTasker
+-            </Button>
++            <Stack direction={{ xs: 'column', sm: 'row' }} useFlexGap spacing={1.25} flexWrap="wrap">
++              {deepLink && <Button variant="contained" href={deepLink} sx={{ minHeight: 44 }}>
++                Open ChemistTasker
++              </Button>}
++              {!isLoading && (
++                <Button variant={deepLink ? 'outlined' : 'contained'} component={RouterLink} to={webDestination} sx={{ minHeight: 44 }}>
++                  {webDestination === '/login' ? 'Sign in to ChemistTasker' : 'Go to my dashboard'}
++                </Button>
++              )}
++            </Stack>
+           </Box>
+         </Stack>
+       </Paper>
