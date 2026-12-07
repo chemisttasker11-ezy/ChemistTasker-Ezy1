@@ -372,3 +372,6 @@ Four Expo route keys scoped; no new API, role or write behavior.
 
 ## Web kiosk notice recovery
 Two Vite routes scoped; no change to provider, backend authority or access.
+
+## Expo inbox navigation and read recovery
+Three Expo roles scoped; no provider delivery, writes, real user data or permission change.

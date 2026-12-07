@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**252 of 546 routes have scoped checks.** Two Web kiosk notice routes no longer end at a generic error. Use a same-link retry for temporary failures, or the relevant attendance or pharmacy page for unusable links.
+**255 of 546 routes have scoped checks.** Three Expo inbox routes stop showing false-empty or old-account content and offer a safe way back after sign-in.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 115 / 304 |
+| Expo | 118 / 304 |
 | Vite | 95 / 193 |
 | Next | 41 / 48 |
 | Kiosk | 1 / 1 |
@@ -142,3 +142,4 @@ Recovery and evidence, in replay order:
 123. [Verify worker attendance status recovery across Web roles](phase4-checkpoints/8511163700acc36fb61a41b0943728302c24dcfc/README.md) and [route evidence](phase4-checkpoints/8511163700acc36fb61a41b0943728302c24dcfc/route-evidence-delta.csv): 3 new scoped keys.
 124. [Verify current-account Hub recovery across four Expo roles](phase4-checkpoints/6fc89a3dc6b5d73e06e9252acc0604db16b98bb9/README.md) and [route evidence](phase4-checkpoints/6fc89a3dc6b5d73e06e9252acc0604db16b98bb9/route-evidence-delta.csv): 4 new scoped keys.
 125. [Verify safe kiosk notice recovery across two Web routes](phase4-checkpoints/855b2b8bb6de3936b452bf8956287c8e93e0a693/README.md) and [route evidence](phase4-checkpoints/855b2b8bb6de3936b452bf8956287c8e93e0a693/route-evidence-delta.csv): 2 new scoped keys.
+126. [Verify current-account inbox recovery across three Expo routes](phase4-checkpoints/06172f3a56fe76bfa3d583a4a7b50eaa3220576b/README.md) and [route evidence](phase4-checkpoints/06172f3a56fe76bfa3d583a4a7b50eaa3220576b/route-evidence-delta.csv): 3 new scoped keys.

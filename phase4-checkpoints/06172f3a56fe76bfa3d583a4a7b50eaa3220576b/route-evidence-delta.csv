@@ -1,0 +1,4 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/notifications,Synthetic signed-out visitor and signed-in user,Actual root route sign-in return passes only the safe internal inbox path; waiting for a read is never an empty result.,Actual Expo wrapper in Chromium React Native Web with synthetic GET-only responses,yes
+expo,/explorer/notifications,Synthetic Explorer and same-role account replacement,Prior rows disappear during account replacement; late old read cannot repopulate them.,Actual Expo wrapper in Chromium React Native Web with synthetic GET-only responses,yes
+expo,/otherstaff/notifications,Synthetic pharmacy team member,Read outage offers one keyboard Retry while withholding false empty; older-page failure keeps verified current rows and retries only its page.,Actual Expo wrapper in Chromium React Native Web with synthetic GET-only responses,yes
