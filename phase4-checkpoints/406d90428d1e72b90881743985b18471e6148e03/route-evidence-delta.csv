@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/offline-changes,Synthetic signed-in and signed-out users,"Real Offline Banner Review opens one displayed pending note; confirmed empty remains distinct, a read error does not claim synced or empty, web gives a device-only explanation, and signed-out entry redirects.","Actual Expo RN Web Chromium with inert storage/native-mode seams, no queue jobs or actions",yes

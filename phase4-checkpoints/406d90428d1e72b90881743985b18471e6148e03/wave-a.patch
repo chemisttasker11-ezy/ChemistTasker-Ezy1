@@ -1,0 +1,336 @@
+diff --git a/frontend_mobile/app/offline-changes.tsx b/frontend_mobile/app/offline-changes.tsx
+index 7b23b939366bc20d948cd64988c3bd1d63029edb..dfb1ea81270b25a8a142ad2ced40a37fc6c12a8d 100644
+--- a/frontend_mobile/app/offline-changes.tsx
++++ b/frontend_mobile/app/offline-changes.tsx
+@@ -1,10 +1,11 @@
+ import React from 'react';
+-import { ScrollView } from 'react-native';
++import { Platform, ScrollView } from 'react-native';
+ import { Redirect } from 'expo-router';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { useAuth } from '../context/AuthContext';
+ import { RootPageHeader } from '../components/RootPageHeader';
+ import OfflineActionsPanel from '../features/nextShift/OfflineActionsPanel';
++import { InfoNote } from '../features/parity/ParityUI';
+ 
+ export default function OfflineChangesScreen() {
+   const { user, isLoading } = useAuth();
+@@ -12,6 +13,10 @@ export default function OfflineChangesScreen() {
+   if (!user) return <Redirect href="/" />;
+   return <SafeAreaView style={{ flex: 1 }} edges={['left', 'right', 'bottom']}>
+     <RootPageHeader title="Saved changes" />
+-    <ScrollView contentContainerStyle={{ padding: 20 }}><OfflineActionsPanel /></ScrollView>
++    <ScrollView contentContainerStyle={{ padding: 20 }}>
++      {Platform.OS === 'web' ? <InfoNote title="Saved changes are on your mobile device">
++        To review them, open ChemistTasker on the phone where you made the changes.
++      </InfoNote> : <OfflineActionsPanel />}
++    </ScrollView>
+   </SafeAreaView>;
+ }
+diff --git a/frontend_mobile/features/nextShift/OfflineActionsPanel.tsx b/frontend_mobile/features/nextShift/OfflineActionsPanel.tsx
+index 48e395664f37e71ddcf10651e83e56f4ae1ce279..e35a8cca3ed6c781c7cfe68f62cbb588e3519d16 100644
+--- a/frontend_mobile/features/nextShift/OfflineActionsPanel.tsx
++++ b/frontend_mobile/features/nextShift/OfflineActionsPanel.tsx
+@@ -19,7 +19,7 @@ export default function OfflineActionsPanel() {
+     <Text variant="titleMedium">Saved changes on this phone</Text>
+     <Text>These drafts sync when your connection returns. A saved draft does not confirm a booking or approve attendance. Signing out clears this phone’s drafts.</Text>
+     {error ? <Text accessibilityRole="alert">{error}</Text> : null}
+-    {!drafts.length ? <Text>No changes waiting to sync.</Text> : null}
++    {!error && !drafts.length ? <Text>No changes waiting to sync.</Text> : null}
+     {drafts.map(draft => <Card key={draft.id} mode="outlined"><Card.Content style={{ gap: 8 }}>
+       <Text variant="titleSmall">{draftLabel(draft)}</Text>
+       <Text accessibilityRole="alert">{draft.error || 'Waiting to sync. Keep this draft until the server acknowledges it.'}</Text>
+diff --git a/frontend_mobile/scripts/fixtures/offline-changes-route/README.md b/frontend_mobile/scripts/fixtures/offline-changes-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..dcf922a07d0bd5a76002bb8fc96f7444e6f000f8
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/offline-changes-route/README.md
+@@ -0,0 +1,5 @@
++# Saved changes route display
++
++Run `node frontend_mobile/scripts/fixtures/offline-changes-route/check.mjs` with installed repository dependencies, built Shared Core and Chromium. Optional settings are `CT_CHROMIUM_PATH`, `CT_OFFLINE_CHANGES_FIXTURE_WORKSPACE` for workspace-contained symlinked dependencies, and `CT_OFFLINE_CHANGES_EVIDENCE` for a matched screenshot. `--baseline` characterizes the previous behavior with the corresponding base source.
++
++The fixture mounts the real Offline Banner and Saved Changes route through React Native Web. It supplies an inert offline-queue view model, including a fictional note, rather than accessing phone storage or invoking any real queue action. The shell itself, server reads, native storage, background sync, permissions and installed-device behavior are outside this evidence.
+diff --git a/frontend_mobile/scripts/fixtures/offline-changes-route/check.mjs b/frontend_mobile/scripts/fixtures/offline-changes-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4dab2d2d12a5a201c22c43ebccd26e3b11871aee
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/offline-changes-route/check.mjs
+@@ -0,0 +1,116 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { get } from 'node:http';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const base = 'http://127.0.0.1:' + (process.env.CT_OFFLINE_CHANGES_FIXTURE_PORT ?? 4828);
++const baseline = process.argv.includes('--baseline');
++const receipt = process.env.CT_OFFLINE_CHANGES_EVIDENCE;
++const ready = () => new Promise(resolve => {
++  const request = get(base, response => {
++    response.resume();
++    resolve(response.statusCode === 200);
++  });
++  request.on('error', () => resolve(false));
++  request.setTimeout(1000, () => request.destroy());
++});
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++let logs = '';
++for (const stream of [server.stdout, server.stderr]) stream.on('data', value => { logs = (logs + value).slice(-15000); });
++let browser;
++const exact = (page, text) => page.getByText(text, { exact: true });
++try {
++  if (receipt) await mkdir(receipt, { recursive: true });
++  for (let i = 0; ; i++) {
++    if (server.exitCode !== null || i >= 160) throw new Error(logs);
++    if (await ready()) break;
++    await delay(100);
++  }
++  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, headless: true,
++    args: ['--disable-dev-shm-usage', '--disable-gpu', '--proxy-server=http://127.0.0.1:1', '--proxy-bypass-list=127.0.0.1;localhost;[::1]'] });
++  const open = async (route, width = 390) => {
++    const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
++    page.setDefaultTimeout(8000);
++    const errors = [], remote = [];
++    page.on('pageerror', error => errors.push(error.stack));
++    await page.route('**/*', route => {
++      const url = new URL(route.request().url());
++      if (url.origin === base && route.request().method() === 'GET' && !url.pathname.startsWith('/api/')) return route.continue();
++      remote.push(url.href);
++      return route.abort();
++    });
++    await page.goto(base + route);
++    return { page, async finish() {
++      assert.deepEqual(errors, []);
++      assert.deepEqual(remote, []);
++      assert.deepEqual(await page.evaluate(() => window.unexpected), []);
++      await page.close();
++    } };
++  };
++
++  {
++    const { page, finish } = await open('/?platform=android&scenario=draft');
++    await page.getByRole('button', { name: 'Review', exact: true }).press('Enter');
++    assert.equal(new URL(page.url()).pathname, '/offline-changes');
++    await exact(page, 'Saved changes on this phone').waitFor();
++    await exact(page, 'Personal shift note · 2027-01-13').waitFor();
++    await exact(page, 'Synthetic handover reminder.').waitFor();
++    await exact(page, 'Waiting to sync. Keep this draft until the server acknowledges it.').waitFor();
++    assert.equal(await page.getByRole('button', { name: 'Retry pending changes', exact: true }).isDisabled(), true);
++    assert.deepEqual(await page.evaluate(() => window.panelOptions), [true, false]);
++    if (receipt) {
++      await page.evaluate(() => document.fonts.ready);
++      await page.screenshot({ path: resolve(receipt, 'healthy-saved-changes.png'), animations: 'disabled' });
++    }
++    await finish();
++    console.log('Actual Offline Banner Review opens the saved changes route and shows an inert pending draft');
++  }
++  {
++    const { page, finish } = await open('/offline-changes?platform=android&scenario=empty');
++    await exact(page, 'No changes waiting to sync.').waitFor();
++    assert.equal(await page.getByRole('alert').count(), 0);
++    await finish();
++    console.log('Signed-in native genuine empty is still reported');
++  }
++  {
++    const { page, finish } = await open('/offline-changes?platform=android&scenario=read-error&scale=1.4', 320);
++    await page.getByRole('alert').filter({ hasText: 'Saved changes could not be read.' }).waitFor();
++    assert.equal(await exact(page, 'No changes waiting to sync.').count(), baseline ? 1 : 0);
++    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
++    await finish();
++    console.log('Unreadable saved changes remain distinct from a verified empty list' + (baseline ? ' (baseline showed both)' : ''));
++  }
++  {
++    const { page, finish } = await open('/offline-changes?scenario=empty&scale=1.4', 320);
++    if (baseline) {
++      await page.waitForFunction(() => window.panelOptions?.includes(false));
++      assert.equal(await exact(page, 'Saved changes are on your mobile device').count(), 0);
++    } else {
++      await exact(page, 'Saved changes are on your mobile device').waitFor();
++      await exact(page, 'To review them, open ChemistTasker on the phone where you made the changes.').waitFor();
++      assert.deepEqual(await page.evaluate(() => window.panelOptions), []);
++    }
++    assert.equal(await page.getByRole('button', { name: 'Retry pending changes', exact: true }).count(), 0);
++    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
++    await finish();
++    console.log('Browser does not read the device queue' + (baseline ? ' (baseline gave no explanation)' : ' and gives a direct next step'));
++  }
++  {
++    const { page, finish } = await open('/offline-changes?platform=android&scenario=signed-out');
++    await page.waitForURL(url => url.pathname === '/');
++    assert.equal(await exact(page, 'Saved changes on this phone').count(), 0);
++    assert.equal(await page.evaluate(() => window.panelOptions.includes(false)), false);
++    await finish();
++    console.log('Signed-out visitor does not mount the saved changes panel');
++  }
++} catch (error) {
++  console.error(logs);
++  throw error;
++} finally {
++  await browser?.close();
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/offline-changes-route/index.html b/frontend_mobile/scripts/fixtures/offline-changes-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..c07f8eb4330e3185211d3b6c9d2f05f49b97a719
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/offline-changes-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Offline saved changes route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/offline-changes-route/mount.jsx b/frontend_mobile/scripts/fixtures/offline-changes-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..f653b8215f6d423d3e396e8324822f74493d17a7
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/offline-changes-route/mount.jsx
+@@ -0,0 +1,18 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { theme } from '../../../constants/theme';
++import { usePathname } from './navigation.jsx';
++import OfflineBanner from '../../../components/OfflineBanner';
++import OfflineChanges from '../../../app/offline-changes';
++import './session';
++const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = brandFonts.map(([file, url]) => {
++  const family = file.split('/').at(-1)?.replace('.ttf', '');
++  return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
++}).join('');
++document.head.append(style);
++function FixtureRoute() {
++  return usePathname() === '/offline-changes' ? <OfflineChanges /> : <main><OfflineBanner /></main>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><FixtureRoute /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/offline-changes-route/navigation.jsx b/frontend_mobile/scripts/fixtures/offline-changes-route/navigation.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..9f4af10a50c6e094aaa4ea6d1378e841e30fec63
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/offline-changes-route/navigation.jsx
+@@ -0,0 +1,24 @@
++import { useEffect, useSyncExternalStore } from 'react';
++
++const listeners = new Set();
++const read = () => location.pathname;
++const subscribe = listener => { listeners.add(listener); return () => listeners.delete(listener); };
++const notify = () => listeners.forEach(listener => listener());
++addEventListener('popstate', notify);
++window.navigationReceipts = [];
++function navigate(path, replace = false) {
++  if (!['/', '/offline-changes'].includes(path)) throw new Error('Unexpected fixture path: ' + path);
++  window.navigationReceipts.push(path);
++  history[replace ? 'replaceState' : 'pushState']({}, '', path + location.search);
++  notify();
++}
++export const router = { push: navigate, replace: path => navigate(path, true),
++  back: () => history.back(), canGoBack: () => history.length > 1 };
++export const useRouter = () => router;
++export const usePathname = () => useSyncExternalStore(subscribe, read);
++export const useFocusEffect = effect => useEffect(effect, [effect]);
++export const Stack = { Screen: () => null };
++export function Redirect({ href }) {
++  useEffect(() => { router.replace(href); }, [href]);
++  return null;
++}
+diff --git a/frontend_mobile/scripts/fixtures/offline-changes-route/rn.mjs b/frontend_mobile/scripts/fixtures/offline-changes-route/rn.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..90bea4f2d181274be4c85300249f5ea59db26d4c
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/offline-changes-route/rn.mjs
+@@ -0,0 +1,5 @@
++import { Platform as BrowserPlatform } from 'react-native-web';
++export * from '../attendance-review-route/rn.mjs';
++const simulateNative = new URLSearchParams(location.search).get('platform') === 'android';
++export const Platform = { ...BrowserPlatform, OS: simulateNative ? 'android' : 'web',
++  select: spec => spec[simulateNative ? 'android' : 'web'] ?? spec.default };
+diff --git a/frontend_mobile/scripts/fixtures/offline-changes-route/server.mjs b/frontend_mobile/scripts/fixtures/offline-changes-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..0139adec88c88d5e2db1c35a9655c9a7f4fda5fb
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/offline-changes-route/server.mjs
+@@ -0,0 +1,44 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const stub=(name)=>resolve(here,name+'.jsx');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const session=resolve(here,'session.mjs');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:/^.*context\/AuthContext$/,replacement:session},
++      {find:'@/context/WorkspaceContext',replacement:session},
++      {find:'@/components/security/GuardedModal',replacement:platform},
++      {find:/^.*utils\/authSession$/,replacement:session},
++      {find:/.*useUnsavedChangesGuard$/,replacement:platform},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:'@/roles/shared/forms/UnsavedChangesRegistryProvider',replacement:resolve(here,'../manager-roster-route/guard.jsx')},
++      {find:'expo-router',replacement:stub('navigation')},
++      {find:/^.*(?:features\/nextShift\/)?useOfflineActions$/,replacement:session},
++      {find:'@react-native-community/netinfo',replacement:session},
++      {find:/^@chemisttasker\/shared-core$/,replacement:resolve(repo,'shared-core/dist/index.js')},
++      {find:'expo-haptics',replacement:platform},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_OFFLINE_CHANGES_FIXTURE_PORT??4828),strictPort:true,
++    fs:{allow:[repo,...(process.env.CT_OFFLINE_CHANGES_FIXTURE_WORKSPACE?[process.env.CT_OFFLINE_CHANGES_FIXTURE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/offline-changes-route/session.mjs b/frontend_mobile/scripts/fixtures/offline-changes-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c4ff6a7950283aaec95431fcb2eb3447a42f9b45
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/offline-changes-route/session.mjs
+@@ -0,0 +1,33 @@
++import { useMemo } from 'react';
++
++const params = new URLSearchParams(location.search);
++const scenario = params.get('scenario') ?? 'draft';
++const android = params.get('platform') === 'android';
++const user = scenario === 'signed-out' || scenario === 'loading' ? null : { id: 7, role: 'PHARMACIST', is_mobile_verified: true };
++const auth = { user, isLoading: scenario === 'loading' };
++const scope = user && android ? { userId: user.id, isCurrent: () => true } : null;
++const drafts = scenario === 'draft' && scope ? [{
++  id: 'read-only-note', slot: 1, state: 'pending',
++  action: { kind: 'note', payload: {
++    request_id: '11111111-1111-4111-8111-111111111111', assignment_id: 72, shift_id: 2, slot_id: 31,
++    work_date: '2027-01-13', expected_start: '2027-01-12T22:15:00Z', expected_end: '2027-01-13T06:30:00Z',
++    observed_at: '2027-01-12T22:30:00Z', note: 'Synthetic handover reminder.',
++  } },
++}] : [];
++const unreachable = name => () => { window.unexpected.push(name); throw new Error('Mutation is outside this fixture: ' + name); };
++window.unexpected = [];
++window.panelOptions = [];
++export const useAuth = () => auth;
++export const useWorkspace = () => ({ workspace: 'platform' });
++export const getSessionGeneration = () => 1;
++export const watchSessionGeneration = () => () => {};
++export const useNetInfo = () => ({ isConnected: false, isInternetReachable: false });
++// This state seam substitutes the account/device queue only. The fixture does
++// not mount automatic replay, read or initialize secure storage, or send a request.
++export const useOfflineActions = (auto = false) => useMemo(() => {
++  window.panelOptions.push(auto);
++  return {
++    scope, drafts, busy: false, online: false, offline: true, error: scenario === 'read-error' ? 'Saved changes could not be read.' : '',
++    reload: unreachable('reload'), sync: unreachable('sync'), discard: unreachable('discard'),
++  };
++}, [auto]);

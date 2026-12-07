@@ -429,3 +429,6 @@ One new exact Web key. No new scope or changes to ratings, review submission or 
 
 ## Expo J06 Team Cover and J07 location eligibility
 Three newly scoped keys, two connected read-only operational families. Linked roster, notification and Next Shifts controls are already scoped and not counted again.
+
+## J07 Offline Changes entry and recovery status
+One additional exact route. Existing related route keys are not counted again.
