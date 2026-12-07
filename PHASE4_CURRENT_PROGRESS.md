@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**327 of 546 routes have scoped checks.** Web worker boards open the intended permitted view. Expo employment detail and rates keep their selected pharmacy and show readable dates.
+**330 of 546 routes have scoped checks.** Employment setup keeps the selected pharmacy and distinguishes failed staff reads from genuinely empty. Explorer’s old Confirmed bookmark opens the permitted Public board.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 151 / 304 |
-| Vite | 127 / 193 |
+| Expo | 153 / 304 |
+| Vite | 128 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -169,3 +169,4 @@ Recovery and evidence, in replay order:
 150. [Verify workforce settings and payroll configuration under the selected pharmacy](phase4-checkpoints/6a84ad3b61a4963ec058b7ca656db824d1982cf7/README.md) and [route evidence](phase4-checkpoints/6a84ad3b61a4963ec058b7ca656db824d1982cf7/route-evidence-delta.csv): 4 new scoped keys.
 151. [Verify Web Shift Centre entry preserves the selected workspace](phase4-checkpoints/443f02012f213ab061302b2ed86cb471902b151f/README.md) and [route evidence](phase4-checkpoints/443f02012f213ab061302b2ed86cb471902b151f/route-evidence-delta.csv): 3 new scoped keys.
 152. [Verify six worker shift and employment-detail entries](phase4-checkpoints/017cb3fe2e6b4d3ca60993fb4a70dafce0628be0/README.md) and [route evidence](phase4-checkpoints/017cb3fe2e6b4d3ca60993fb4a70dafce0628be0/route-evidence-delta.csv): 6 new scoped keys.
+153. [Verify Expo employment setup reads and Web Explorer bookmark recovery](phase4-checkpoints/8c1f8affae006567c69a3d566bd0da4719d0098e/README.md) and [route evidence](phase4-checkpoints/8c1f8affae006567c69a3d566bd0da4719d0098e/route-evidence-delta.csv): 3 new scoped keys.

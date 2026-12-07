@@ -1,0 +1,349 @@
+diff --git a/frontend_mobile/features/parity/workforce.tsx b/frontend_mobile/features/parity/workforce.tsx
+index 0a4fd5771311c99a08570fdfdfa434452f8feb6c..91f956bfe5d49ac0b14921ff054b9324ffa8ba55 100644
+--- a/frontend_mobile/features/parity/workforce.tsx
++++ b/frontend_mobile/features/parity/workforce.tsx
+@@ -80,6 +80,11 @@ const nextIsoDate = (value: string) => {
+ type WorkforceReadIssue = 'retry' | 'denied' | 'gone' | 'sign-in';
+ type ScopedWorkforceRead = { scope: string; issue?: WorkforceReadIssue };
+ 
++const confirmedEngagements = (rows: WorkforceEmploymentEngagement[], pharmacyId: number) => Array.isArray(rows)
++  && rows.every(row => row && row.pharmacy_id === pharmacyId
++    && Number.isSafeInteger(row.membership_id) && row.membership_id > 0
++    && typeof row.public_id === 'string' && row.public_id.length > 0);
++
+ type HistoryRead =
+   | { scope: string; rows: WorkforceEmploymentEngagement[] }
+   | { scope: string; issue: 'retry' | 'denied' | 'gone' | 'sign-in' };
+@@ -114,9 +119,11 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+   const engagementEntry = screen === 'engagement-detail' || screen === 'rates';
+   const engagementId = engagementEntry && typeof params.id === 'string' && /^[A-Za-z0-9_-]+$/.test(params.id)
+     ? params.id : null;
+-  const scopedSettings = screen === 'engagements' || screen === 'work-settings' || screen === 'payroll-configuration' || engagementEntry;
++  const setupEntry = screen === 'award-preview' || (screen === 'engagement-new' && !params.edit && !params.supersedes);
++  const scopedSettings = screen === 'engagements' || screen === 'work-settings'
++    || screen === 'payroll-configuration' || engagementEntry || setupEntry;
+   const settingsScope = scopedSettings && user && pharmacyId && (!engagementEntry || engagementId)
+-    ? JSON.stringify([shareScope, getSessionGeneration(), screen, engagementId]) : null;
++    ? JSON.stringify([shareScope, getSessionGeneration(), screen, engagementId, setupEntry ? params.membershipId : null]) : null;
+   const settingsScopeRef = useRef(settingsScope);
+   settingsScopeRef.current = settingsScope;
+   const historyScopeRef = useRef(historyScope);
+@@ -178,6 +185,14 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+           workforce.listEmploymentEngagements(pharmacyId),
+         ]);
+         if (!current()) return;
++        if (setupEntry && (!Array.isArray(workRows) || workRows.some(row => !row
++          || !Number.isSafeInteger(row.membership_id) || row.membership_id <= 0
++          || typeof row.employment_engagement_eligible !== 'boolean'
++          || !Array.isArray(row.award_classification_options)
++          || row.award_classification_options.some(option => !option || typeof option.value !== 'string' || typeof option.label !== 'string'))
++          || !confirmedEngagements(engagementRows, pharmacyId))) {
++          throw new Error('Unconfirmed employment setup');
++        }
+         setStaff(Array.isArray(workRows) ? workRows : []);
+         setEngagements(Array.isArray(engagementRows) ? engagementRows : []);
+       } else if (screen === 'payroll-export') {
+@@ -197,9 +212,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+             setHistoryRead({ scope: historyScope, rows });
+           }
+         } else {
+-          if (settingsScope && (!Array.isArray(rows) || rows.some(row => !row || row.pharmacy_id !== pharmacyId
+-            || !Number.isSafeInteger(row.membership_id) || row.membership_id <= 0
+-            || typeof row.public_id !== 'string' || !row.public_id))) {
++          if (settingsScope && !confirmedEngagements(rows, pharmacyId)) {
+             throw new Error('Unconfirmed employment terms');
+           }
+           setEngagements(Array.isArray(rows) ? rows : []);
+@@ -221,7 +234,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+     } finally {
+       if (current()) { setLoading(false); setRefreshing(false); }
+     }
+-  }, [pharmacyId, screen, selectedPeriodId, shareScope, historyScope, settingsScope, engagementEntry, engagementId]);
++  }, [pharmacyId, screen, selectedPeriodId, shareScope, historyScope, settingsScope, engagementEntry, engagementId, setupEntry]);
+ 
+   useEffect(() => { void load(); }, [load]);
+ 
+@@ -249,25 +262,37 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+         kind={issue === 'retry' ? 'error' : 'forbidden'}
+         title={engagementEntry ? (issue === 'retry' ? 'Employment terms not confirmed'
+           : issue === 'gone' ? 'Engagement not found' : 'Employment terms are not available')
+-          : (issue === 'retry' ? 'Workforce settings not confirmed' : 'Workforce settings are not available')}
++          : setupEntry ? (issue === 'retry' ? 'Eligible staff not confirmed'
++            : issue === 'gone' ? 'Employment setup unavailable' : 'Employment setup is not available')
++            : (issue === 'retry' ? 'Workforce settings not confirmed' : 'Workforce settings are not available')}
+         description={engagementEntry ? (issue === 'retry' ? 'Try again to check these terms in the selected pharmacy.'
+           : issue === 'gone' ? 'Check the selected pharmacy’s employment list.' : 'Return to choose a pharmacy or sign in to continue.')
+-          : (issue === 'retry' ? 'Try again to check the selected pharmacy. No settings have been changed.'
+-            : 'Return to choose a pharmacy or sign in to continue.')}
+-        actionLabel={issue === 'retry' ? 'Retry this pharmacy' : issue === 'gone' ? (engagementEntry ? 'Open employment list' : 'Open workforce settings')
++          : setupEntry ? (issue === 'retry' ? 'Try again to check eligible staff for the selected pharmacy.'
++            : issue === 'gone' ? 'Return to the selected pharmacy’s employment list.' : 'Return to choose a pharmacy or sign in to continue.')
++            : (issue === 'retry' ? 'Try again to check the selected pharmacy. No settings have been changed.'
++              : 'Return to choose a pharmacy or sign in to continue.')}
++        actionLabel={issue === 'retry' ? 'Retry this pharmacy' : issue === 'gone' ? ((engagementEntry || setupEntry) ? 'Open employment list' : 'Open workforce settings')
+           : issue === 'sign-in' ? 'Sign in' : 'Open your dashboard'}
+-        onAction={issue === 'retry' ? () => { void load(); } : issue === 'gone' && engagementEntry
++        onAction={issue === 'retry' ? () => { void load(); } : issue === 'gone' && (engagementEntry || setupEntry)
+           ? openEmploymentList : () => router.replace(issue === 'gone' ? '/workforce-settings' : issue === 'sign-in' ? '/login' : getRoleHome(user?.role))}
+       /> : null}
+     </ParityPage>;
+   }
+ 
++  if (setupEntry && !staff.some(row => row.employment_engagement_eligible)) {
++    return <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]}>
++      <ContentState kind="empty" title="No eligible staff"
++        description="There are no eligible employees in the selected pharmacy."
++        actionLabel="Open employment list" onAction={openEmploymentList} />
++    </ParityPage>;
++  }
++
+   if (screen === 'engagement-new') {
+-    return <EngagementEditor pharmacyId={pharmacyId!} pharmacyName={pharmacyName} staff={staff} engagements={engagements} loading={loading} error={error} onReload={load} />;
++    return <EngagementEditor key={setupEntry ? settingsScope : undefined} pharmacyId={pharmacyId!} pharmacyName={pharmacyName} staff={staff} engagements={engagements} loading={loading} error={error} onReload={load} />;
+   }
+ 
+   if (screen === 'award-preview') {
+-    return <AwardPreview staff={staff} loading={loading} error={error} />;
++    return <AwardPreview key={settingsScope} staff={staff} loading={loading} error={error} />;
+   }
+ 
+   if (screen === 'payroll-configuration') {
+diff --git a/frontend_mobile/scripts/fixtures/workforce-settings-route/README.md b/frontend_mobile/scripts/fixtures/workforce-settings-route/README.md
+index 42c5f03fd544bdeebf5d5a0ac41faca26508e3fb..b049acd368a39b32acf5eb815142510a64a266e9 100644
+--- a/frontend_mobile/scripts/fixtures/workforce-settings-route/README.md
++++ b/frontend_mobile/scripts/fixtures/workforce-settings-route/README.md
+@@ -5,3 +5,5 @@ After the normal dependency installation and a Shared Core build in the checkout
+ This mounts the actual workforce settings hub, employment engagements, work settings and payroll configuration screens. It chooses one pharmacy in the hub while the active workspace points to another and verifies the selected pharmacy through the existing linked pages. Only synthetic GETs are permitted. The profiles check failed/mismatched reads, same-scope retry, confirmed empty and explicit off states, and a denied exit. No change, payment file, worker edit, device action, sharing, real credential or live payroll service is exercised; this is not installed acceptance.
+ 
+ Select `CT_WORKFORCE_SETTINGS_CASE=engagement` for the actual employment list-to-detail link and the separate direct agreed-rates view. These cases check the selected pharmacy, transient and mismatched reads, verified absence, denied access, and complete effective dates at both browser profiles. No edit, history change, rate calculation or save is triggered.
++
++Select `CT_WORKFORCE_SETTINGS_CASE=setup` for the existing links into plain New engagement and Award preview. The three isolated profiles check failed and malformed input reads, exact same-pharmacy retry and return, and a confirmed list with no eligible staff. No worker data is edited, and neither form sends a preview or save request.
+diff --git a/frontend_mobile/scripts/fixtures/workforce-settings-route/check.mjs b/frontend_mobile/scripts/fixtures/workforce-settings-route/check.mjs
+index 1f92594bd5ca9ab37f1ab2173ed1cf70f60c0edc..1ac71179cf12956eb5fd559a7683bbd13ac3cd03 100644
+--- a/frontend_mobile/scripts/fixtures/workforce-settings-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/workforce-settings-route/check.mjs
+@@ -38,8 +38,10 @@ try {
+   for (const [name,width,scale] of [
+     ['linked',320,1.4],['empty',390,1],['denied',390,1],
+     ['terms-linked',320,1.4],['rates-direct',390,1],['terms-empty',390,1],['rates-denied',390,1],
++    ['new-setup',320,1.4],['award-inputs',390,1],['award-empty',390,1],
+   ].filter(([name]) => !selected || selected === name
+-    || selected === 'engagement' && /^(terms|rates)-/.test(name))) {
++    || selected === 'engagement' && /^(terms|rates)-/.test(name)
++    || selected === 'setup' && /^(new|award)-/.test(name))) {
+     const browser = await chromium.launch({ executablePath:process.env.CT_CHROMIUM_PATH, args:[
+       '--no-sandbox','--disable-dev-shm-usage','--renderer-process-limit=1','--disable-gpu',
+     ] });
+@@ -199,6 +201,43 @@ try {
+           await page.waitForURL(origin + '/owner/dashboard');
+           assert.deepEqual((await receipt()).calls,[checked('employment-engagements',11,rates)]);
+         }
++      } else if (name === 'new-setup' || name === 'award-inputs' || name === 'award-empty') {
++        const isNew = name === 'new-setup';
++        const entry = isNew ? engagements + '/new' : base + '/award-preview';
++        const selectedRead = ['work-settings','employment-engagements'].map(key=>checked(key,11,entry));
++        await page.goto(origin + engagements + scope + '&' + query,{waitUntil:'domcontentloaded'});
++        if (isNew) await label('No employment engagements').waitFor();
++        else await label('Taylor Fixture').waitFor();
++        await activate(button(isNew ? 'New engagement' : /^Award preview/));
++        await page.waitForURL(origin + entry + scope);
++        const exact = [checked('employment-engagements',11,engagements),...selectedRead];
++        if (name === 'award-empty') {
++          await label('No eligible staff').waitFor();
++          assert.equal(await label('Ineligible staff marker').count(),0);
++          assert.equal(await button('Retry this pharmacy').count(),0);
++          assert.equal(await button('Preview Award').count(),0);
++          await capture('confirmed-no-eligible-staff');
++        } else {
++          await label('Eligible staff not confirmed').waitFor();
++          for (const text of ['Taylor Fixture','Unconfirmed staff marker','Synthetic private diagnostic','No eligible staff','Choose a worker','Choose an eligible worker']) {
++            assert.equal(await label(text).count(),0,text);
++          }
++          assert.equal(await button('Save engagement').count(),0);
++          assert.equal(await button('Preview Award').count(),0);
++          await capture('unconfirmed');
++          await activate(button('Retry this pharmacy'));
++          await label('Taylor Fixture').waitFor();
++          await label(isNew ? 'Choose an eligible worker' : 'Choose a worker').waitFor();
++          assert.equal(await label('Unconfirmed staff marker').count(),0);
++          assert.equal(await label('Eligible staff not confirmed').count(),0);
++          await capture('confirmed-eligible-staff');
++          exact.push(...selectedRead);
++        }
++        await activate(name === 'award-empty' ? button('Open employment list') : button('Go back'));
++        await page.waitForURL(url => url.pathname === engagements && url.searchParams.get('pharmacy_id') === '11');
++        await label(isNew ? 'No employment engagements' : 'Taylor Fixture').waitFor();
++        exact.push(checked('employment-engagements',11,engagements));
++        assert.deepEqual((await receipt()).calls,exact);
+       } else {
+         await page.goto(origin + base + '/payroll-configuration' + scope + '&' + query,{waitUntil:'domcontentloaded'});
+         await label('Workforce settings are not available').waitFor();
+diff --git a/frontend_mobile/scripts/fixtures/workforce-settings-route/mount.jsx b/frontend_mobile/scripts/fixtures/workforce-settings-route/mount.jsx
+index 6a2e5aa48ecb9f80e74cc1d0d93505bcb59c41c4..2dfca499ae3f53f91f82c9c0cd1cac2165da3891 100644
+--- a/frontend_mobile/scripts/fixtures/workforce-settings-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/workforce-settings-route/mount.jsx
+@@ -5,6 +5,8 @@ import { usePathname } from './navigation';
+ import Hub from '../../../app/workforce-settings';
+ import Engagements from '../../../app/workforce/employment-engagements/index';
+ import EngagementDetail from '../../../app/workforce/employment-engagements/[id]/index';
++import NewEngagement from '../../../app/workforce/employment-engagements/new';
++import AwardPreview from '../../../app/workforce/award-preview';
+ import AgreedRates from '../../../app/workforce/employment-engagements/[id]/rates';
+ import WorkSettings from '../../../app/workforce/work-settings';
+ import PayrollSettings from '../../../app/workforce/payroll-configuration';
+@@ -18,6 +20,7 @@ style.textContent = brandFonts.map(([file, url]) => {
+ }).join('');
+ document.head.append(style);
+ const routes = {'/workforce-settings':Hub,'/workforce/employment-engagements':Engagements,
++  '/workforce/employment-engagements/new':NewEngagement,'/workforce/award-preview':AwardPreview,
+   '/workforce/work-settings':WorkSettings,'/workforce/payroll-configuration':PayrollSettings};
+ function FixtureRoute() {
+   const path = usePathname();
+diff --git a/frontend_mobile/scripts/fixtures/workforce-settings-route/session.mjs b/frontend_mobile/scripts/fixtures/workforce-settings-route/session.mjs
+index 1b99efda1b2da5f0e49b34c28244343f5ae9e9b5..6b4bb5bb22ac96aa82d2f73721e75812eb754413 100644
+--- a/frontend_mobile/scripts/fixtures/workforce-settings-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/workforce-settings-route/session.mjs
+@@ -18,7 +18,9 @@ const allowedPaths = new Set([
+   '/api/v1/workforce/payroll-configuration/',
+ ]);
+ const staff = { membership_id: 17, worker_id: 107, worker_name: 'Taylor Fixture', role: 'PHARMACIST',
+-  employment_type: 'PART_TIME', contracted_weekly_minutes: 1800 };
++  employment_type: 'PART_TIME', contracted_weekly_minutes: 1800, employment_engagement_eligible: true,
++  award_classification_options: [{ value: 'fixture-level-1', label: 'Fixture Level 1' }],
++  default_award_classification: 'fixture-level-1' };
+ const engagement = pharmacy_id => ({ id: 41, public_id: 'fixture-engagement', pharmacy_id, membership_id:17,
+   worker_name: 'Taylor Fixture', role:'PHARMACIST', employment_type:'PART_TIME', pay_basis: 'AWARD',
+   award_classification:'Fixture Level 1', effective_from:'2026-01-01',
+@@ -58,8 +60,18 @@ configureApi({
+     }
+     if (path.endsWith('/work-settings/')) {
+       if (scenario === 'linked' && record.route.endsWith('/work-settings') && attempt === 1) return json(200, { results: null });
++      if (scenario === 'new-setup' && record.route.endsWith('/new') && attempt === 1) {
++        return json(503,{ detail:'Synthetic private diagnostic' });
++      }
++      if (scenario === 'award-inputs' && record.route.endsWith('/award-preview') && attempt === 1) {
++        return json(200,[{...staff,worker_name:'Unconfirmed staff marker',award_classification_options:null}]);
++      }
++      if (scenario === 'award-empty' && record.route.endsWith('/award-preview')) {
++        return json(200,[{...staff,worker_name:'Ineligible staff marker',employment_engagement_eligible:false}]);
++      }
+       return json(200, id === 11 ? [staff] : []);
+     }
++    if (scenario === 'new-setup') return json(200,[]);
+     if (scenario === 'linked' && record.route.endsWith('/employment-engagements') && attempt === 1) {
+       return json(200, [engagement(12)]);
+     }
+diff --git a/frontend_web/e2e/frontend-explorer-confirmed-entry.spec.mjs b/frontend_web/e2e/frontend-explorer-confirmed-entry.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e6c688542e0ac3f3a7fe4d90a9425a83a8bd81b5
+--- /dev/null
++++ b/frontend_web/e2e/frontend-explorer-confirmed-entry.spec.mjs
+@@ -0,0 +1,80 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const publicBoard = '/dashboard/explorer/shifts/public';
++const confirmedBookmark = '/dashboard/explorer/shifts/confirmed';
++const publicShifts = '/api/v1/public-shifts/';
++const tabs = page => page.getByRole('tablist', { name: 'Shift Centre sections' });
++const shift = (id, name) => ({
++  id, role_needed: 'NEW_TO_PHARMACY', visibility: 'PLATFORM', employment_type: 'LOCUM',
++  eligibility: { eligible: true },
++  pharmacy_detail: { id: id + 100, name, timezone: 'Australia/Brisbane' },
++  slots: [{ id: id + 1, date: '2027-01-15', start_time: '09:00:00', end_time: '15:00:00', rate: '70.00' }],
++});
++const results = row => ({ count: 1, next: null, previous: null, results: [row] });
++
++test.use({ viewport: { width: 390, height: 900 }, reducedMotion: 'reduce', timezoneId: 'UTC' });
++test.beforeEach(async ({ page, baseURL }) => {
++  const origin = new URL(baseURL).origin;
++  if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Explorer Public fixtures require loopback.');
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route => new URL(route.request().url()).origin === origin
++    ? route.fallback() : route.abort('blockedbyclient'));
++  await page.clock.setFixedTime(new Date('2027-01-12T04:00:00Z'));
++});
++
++async function fixture(page, respond) {
++  const reads = [], otherBoardReads = [], writes = [];
++  await installApiFixture(page, roleUsers.explorer, (route, { method, url, path }) => {
++    if (method !== 'GET' && !/\/users\/(?:token\/refresh|csrf|ws-ticket)\/$/.test(path)) {
++      writes.push([method, path]);
++      return json(route, {}, 405);
++    }
++    if (path === publicShifts) {
++      const query = Object.fromEntries(url.searchParams);
++      reads.push(query);
++      return respond(route, query, reads.length);
++    }
++    if (path === '/api/v1/community-shifts/' || path === '/api/v1/shift-offers/') {
++      otherBoardReads.push(path);
++      return json(route, [], 403);
++    }
++    return undefined;
++  });
++  return { reads, otherBoardReads, writes };
++}
++
++test('signed-in Explorer without a Confirmed tab lands on the normal Public board from an old bookmark', async ({ page }, testInfo) => {
++  const trace = await fixture(page, (route, query) => {
++    expect(query.pharmacy).toBeUndefined();
++    return json(route, results(shift(920, 'Fixture original opening')));
++  });
++  await page.goto(`${confirmedBookmark}?workspace=internal&presentation=old`);
++  await expect(page).toHaveURL(url => url.pathname === publicBoard && !url.searchParams.has('presentation'));
++  await expect(tabs(page).getByRole('tab')).toHaveCount(1);
++  await expect(tabs(page).getByRole('tab', { name: 'Public', exact: true })).toHaveAttribute('aria-selected', 'true');
++  await expect(page.getByText('Fixture original opening', { exact: true })).toBeVisible();
++  expect(trace.reads).toHaveLength(1);
++  expect(trace.otherBoardReads).toEqual([]);
++  expect(trace.writes).toEqual([]);
++  await tabs(page).screenshot({ path: testInfo.outputPath('forwarded-public-tabs.png'), animations: 'disabled' });
++});
++
++for (const [name, path] of [
++  ['Public', publicBoard],
++  ['Confirmed bookmark', `${confirmedBookmark}?workspace=internal&presentation=old`],
++]) {
++  test(`signed-out Explorer ${name} uses normal sign-in before any board read`, async ({ page }) => {
++    const privateReads = [];
++    await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
++    await page.route('**/api/**', route => {
++      const { pathname } = new URL(route.request().url());
++      if (!/\/users\/(?:me|csrf|token\/refresh)\/$/.test(pathname)) privateReads.push(pathname);
++      return json(route, {}, 401);
++    });
++    await page.goto(path);
++    await expect(page).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('next') === publicBoard);
++    await expect(tabs(page)).toHaveCount(0);
++    expect(privateReads).toEqual([]);
++  });
++}
+diff --git a/frontend_web/src/main.tsx b/frontend_web/src/main.tsx
+index 3de44c3d03e1beb6501cb0534aadb5af94f146af..cea7f61f30dde1f7fde9bf957131e8022386b013 100644
+--- a/frontend_web/src/main.tsx
++++ b/frontend_web/src/main.tsx
+@@ -32,9 +32,9 @@ function bookingReminderLinkLoader({ request }: { request: Request }) {
+   return redirect(`/dashboard/booking-reminder?${scoped}`);
+ }
+ 
+-// This legacy destination has no Community view for Explorers. Canonicalize
+-// before the dashboard shell can apply a pharmacy workspace to the old URL.
+-const explorerCommunityBoardLoader = () => replace('/dashboard/explorer/shifts/public');
++// Explorers have no Community or Confirmed sections. Canonicalize those old
++// paths before the dashboard shell can apply a pharmacy workspace to the URL.
++const explorerPublicBoardLoader = () => replace('/dashboard/explorer/shifts/public');
+ 
+ function ExplorerShiftBoardRedirect() {
+   const { search, hash } = useLocation();
+@@ -659,8 +659,8 @@ const router = createBrowserRouter([
+             children: [
+               { index: true, loader: bookingReminderLinkLoader, element: <PublicShiftsPage /> },
+               { path: 'public', lazy: loadWorkerPublicShifts },
+-              { path: 'community', loader: explorerCommunityBoardLoader },
+-              { path: 'confirmed', element: <ExplorerShiftBoardRedirect /> },
++              { path: 'community', loader: explorerPublicBoardLoader },
++              { path: 'confirmed', loader: explorerPublicBoardLoader },
+               { path: 'history', element: <ExplorerShiftBoardRedirect /> },
+               { path: ':id', element: <WorkerShiftDetailPage /> },
+             ],

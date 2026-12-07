@@ -453,3 +453,6 @@ Three new exact keys for redirect and tab continuity. Child pages not counted ag
 
 ## Web J04 worker entries and Expo J06 terms/rates
 Six new exact keys. No duplicate evidence for existing Web child boards; no mounted incoming link for the rates wrapper.
+
+## Two Expo J06 employment setup keys and one Web J04 forwarder
+Three scoped routes, not AWARD calculations, real payroll or full connected/installed acceptance. No Web Public child credit from guard checks.
