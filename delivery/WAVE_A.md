@@ -526,3 +526,5 @@ Four exact keys, fixture-only. Existing dashboards and role-child controls not c
 ## Larger-text pharmacy team toolbar
 
 ## Readable role badges
+
+## Web sign-out bookmarks and reference link entry checks

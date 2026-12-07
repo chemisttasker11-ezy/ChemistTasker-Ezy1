@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**434 of 546 routes have scoped checks.** Mobile pharmacy role badges now have readable labels while retaining their existing colours.
+**442 of 546 routes have scoped checks.** All 193 Web routes now have focused evidence; full journeys and installed devices remain open.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -198,3 +198,4 @@ Recovery and evidence, in replay order:
 179. [Keep Expo pharmacy staff and locum lists recoverable](phase4-checkpoints/3a7d9d3c7de171a895515c71c700cd5941a3534a/README.md) and [route evidence](phase4-checkpoints/3a7d9d3c7de171a895515c71c700cd5941a3534a/route-evidence-delta.csv): 6 new scoped keys.
 180. [Keep pharmacy team actions visible at larger text sizes](phase4-checkpoints/9cef714c6c2b2af9beeb1dfe82dd136a94757496/README.md) and [route evidence](phase4-checkpoints/9cef714c6c2b2af9beeb1dfe82dd136a94757496/route-evidence-delta.csv): 0 new scoped keys.
 181. [Make pharmacy team role badges readable without losing their colours](phase4-checkpoints/c61c08f26ca8967343ae610daab9ce08dfe0d80e/README.md) and [route evidence](phase4-checkpoints/c61c08f26ca8967343ae610daab9ce08dfe0d80e/route-evidence-delta.csv): 0 new scoped keys.
+182. [Cover all Web route entries and remove duplicate reference headings](phase4-checkpoints/842feea56bf2f448f4f4e804f9986c9a98dcb303/README.md) and [route evidence](phase4-checkpoints/842feea56bf2f448f4f4e804f9986c9a98dcb303/route-evidence-delta.csv): 8 new scoped keys.

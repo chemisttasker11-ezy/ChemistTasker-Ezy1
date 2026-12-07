@@ -1,0 +1,138 @@
+diff --git a/frontend_web/e2e/frontend-vite-session-reference-entry.spec.mjs b/frontend_web/e2e/frontend-vite-session-reference-entry.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..df7e2518a5ee796a97348338d498dceff3872a9b
+--- /dev/null
++++ b/frontend_web/e2e/frontend-vite-session-reference-entry.spec.mjs
+@@ -0,0 +1,77 @@
++import { expect, test } from '@playwright/test';
++
++test.use({ viewport: { width: 320, height: 840 }, reducedMotion: 'reduce', serviceWorkers: 'block' });
++
++async function intercept(page, baseURL, handle) {
++  const origin = new URL(baseURL);
++  if (origin.hostname !== '127.0.0.1' || origin.protocol !== 'http:') {
++    throw new Error('Session and reference aliases require a disposable loopback build.');
++  }
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', async route => {
++    const req = route.request(), url = new URL(req.url());
++    if (url.origin !== origin.origin) return route.abort('blockedbyclient');
++    const respond = (status, json = {}) => route.fulfill({ status, json });
++    if (url.pathname.startsWith('/api/')) {
++      if (await handle(req, url, respond)) return;
++      if (req.method() === 'GET' && url.pathname === '/api/v1/users/csrf/') return respond(200, { csrfToken: 'local-fixture-only' });
++      return respond(401);
++    }
++    return ['GET', 'HEAD'].includes(req.method()) ? route.continue() : route.abort('blockedbyclient');
++  });
++}
++
++for (const slug of ['owner', 'pharmacist', 'otherstaff', 'explorer', 'organization', 'admin/101']) {
++  test(`${slug} logout alias waits on the canonical local request and opens sign in`, async ({ page, baseURL }) => {
++    let release;
++    const held = new Promise(resolve => { release = resolve; });
++    const requests = [];
++    await intercept(page, baseURL, async (req, url, respond) => {
++      if (req.method() === 'POST') requests.push(url.pathname);
++      if (req.method() !== 'POST' || url.pathname !== '/api/v1/users/logout/') return false;
++      await held;
++      await respond(200);
++      return true;
++    });
++    const path = `/dashboard/${slug}/logout`;
++    try {
++      await page.goto(path);
++      await expect(page.getByRole('status').filter({ hasText: 'Logging out' })).toBeVisible();
++      await expect.poll(() => requests.filter(path => path.endsWith('/logout/'))).toEqual(['/api/v1/users/logout/']);
++      await expect(page).toHaveURL(new URL(path, baseURL).href);
++    } finally { release(); }
++    await expect(page).toHaveURL(new URL('/login', baseURL).href);
++    await expect(page.getByRole('textbox', { name: 'Email' })).toHaveValue('');
++    expect(requests.filter(path => path.endsWith('/logout/'))).toEqual(['/api/v1/users/logout/']);
++    expect(requests.every(path => ['/api/v1/users/logout/', '/api/v1/users/token/refresh/'].includes(path))).toBe(true);
++  });
++}
++
++for (const [alias, heading, terminal] of [
++  ['/referee/questionnaire', 'Reference questionnaire', 'SUBMITTED'],
++  ['/onboarding/referee-reject', 'Decline reference request', 'DECLINED'],
++]) {
++  test(`${alias} retries the same read and shows the existing receipt without submission`, async ({ page, baseURL }) => {
++    const key = 'fixture-reference-link', reads = [], writes = [];
++    await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
++    await intercept(page, baseURL, async (req, url, respond) => {
++      if (req.method() !== 'GET') writes.push([req.method(), url.pathname]);
++      if (req.method() !== 'GET' || url.pathname !== `/api/v1/onboarding/submit-reference/${key}/`) return false;
++      reads.push(url.pathname);
++      await respond(reads.length === 1 ? 503 : 200, reads.length === 1 ? {} : { state: terminal, candidate_name: 'Fixture candidate', position_applied_for: 'Pharmacist', referee_name: 'Fixture referee' });
++      return true;
++    });
++    await page.goto(`${alias}/${key}`);
++    await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
++    await expect(page.getByRole('heading', { level: 1, name: heading, exact: true })).toBeVisible();
++    await expect(page.getByRole('heading', { level: 4 })).toHaveCount(0);
++    const retry = page.getByRole('button', { name: 'Retry request', exact: true });
++    await retry.focus();
++    await expect(retry).toBeFocused();
++    await page.keyboard.press('Enter');
++    await expect(page.getByText('This request has already been answered. No further response is needed.')).toBeVisible();
++    await expect(retry).toHaveCount(0);
++    expect(reads).toEqual(Array(2).fill(`/api/v1/onboarding/submit-reference/${key}/`));
++    expect(writes).toEqual([]);
++  });
++}
+diff --git a/frontend_web/src/layouts/AuthLayout.tsx b/frontend_web/src/layouts/AuthLayout.tsx
+index 37e12ceff599e3b41b94dfbf73732e15157237e9..9345258525ad05e40189ad48239eb853afec2ed3 100644
+--- a/frontend_web/src/layouts/AuthLayout.tsx
++++ b/frontend_web/src/layouts/AuthLayout.tsx
+@@ -16,6 +16,7 @@ interface AuthLayoutProps {
+   maxWidth?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | false;
+   noCard?: boolean;
+   showTitle?: boolean;
++  decorativeTitle?: boolean;
+ }
+ 
+ export default function AuthLayout({
+@@ -24,6 +25,7 @@ export default function AuthLayout({
+   maxWidth = 'sm',
+   noCard = false,
+   showTitle = true,
++  decorativeTitle = false,
+ }: AuthLayoutProps) {
+   // Local, hard-light theme ONLY for auth pages (doesn't affect dashboards)
+   const authTheme = useMemo(
+@@ -114,6 +116,8 @@ export default function AuthLayout({
+               {showTitle && (
+                 <Typography
+                   variant="h4"
++                  component={decorativeTitle ? "p" : "h4"}
++                  aria-hidden={decorativeTitle || undefined}
+                   textAlign="center"
+                   mb={3}
+                   fontWeight={600}
+diff --git a/frontend_web/src/pages/onboarding/RefereeQuestionnairePage.tsx b/frontend_web/src/pages/onboarding/RefereeQuestionnairePage.tsx
+index a896930c56ed165d64cda8d608dfe07e35d84b35..05bb777c95bddc6bd0556a7bd0cabcc5cd34b390 100644
+--- a/frontend_web/src/pages/onboarding/RefereeQuestionnairePage.tsx
++++ b/frontend_web/src/pages/onboarding/RefereeQuestionnairePage.tsx
+@@ -8,7 +8,7 @@ export default function RefereeQuestionnairePage() {
+   const { token } = useParams<{ token: string }>();
+   const { user, isLoading, logout } = useAuth();
+   const navigate = useNavigate();
+-  return <AuthLayout title="Reference questionnaire">
++  return <AuthLayout decorativeTitle title="Reference questionnaire">
+     <RefereeRequest token={token} mode="questionnaire" baseUrl={API_BASE_URL} accountId={user?.id} accountEmail={user?.email}
+       authLoading={isLoading} navigate={navigate} signOut={logout} />
+   </AuthLayout>;
+diff --git a/frontend_web/src/pages/onboarding/RefereeRejectPage.tsx b/frontend_web/src/pages/onboarding/RefereeRejectPage.tsx
+index 9f6ec7fd6926506427664a885c131e7bf89186f6..660e2aac238227275e4ae2957ca17d65819c77d2 100644
+--- a/frontend_web/src/pages/onboarding/RefereeRejectPage.tsx
++++ b/frontend_web/src/pages/onboarding/RefereeRejectPage.tsx
+@@ -8,7 +8,7 @@ export default function RefereeRejectPage() {
+   const { token } = useParams<{ token: string }>();
+   const { user, isLoading, logout } = useAuth();
+   const navigate = useNavigate();
+-  return <AuthLayout title="Reference request">
++  return <AuthLayout decorativeTitle title="Reference request">
+     <RefereeRequest token={token} mode="decline" baseUrl={API_BASE_URL} accountId={user?.id} accountEmail={user?.email}
+       authLoading={isLoading} navigate={navigate} signOut={logout} />
+   </AuthLayout>;
