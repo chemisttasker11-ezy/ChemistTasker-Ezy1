@@ -405,3 +405,6 @@ Two exact route keys. Protected Talent Board design and business rules unchanged
 
 ## J04 linked shift and confirmed shift recovery
 Six new scoped keys. No application, booking, payroll, attendance or provider actions.
+
+## Protected marketplace entry shell
+Five exact Public Next entry routes. Only sign-in, access checks and public guidance, not private operations or transaction acceptance.

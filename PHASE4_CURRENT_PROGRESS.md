@@ -1,12 +1,12 @@
 # ChemistTasker Phase 4 progress
 
-**279 of 546 routes have scoped checks.** Six actual posting and booking continuation routes now have scoped recovery checks, preserving existing authority, time and business flows.
+**284 of 546 routes have scoped checks.** Five final Public Next aliases have scoped checks for entry and denial, not transaction or production acceptance.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 126 / 304 |
 | Vite | 109 / 193 |
-| Next | 43 / 48 |
+| Next | 48 / 48 |
 | Kiosk | 1 / 1 |
 
 The count is the distinct union of platform and canonical route, not a completion percentage. Kiosk has scoped renderer evidence, not installed acceptance. Full end-to-end journeys and installed Android, iOS and Windows testing remain open.
@@ -153,3 +153,4 @@ Recovery and evidence, in replay order:
 134. [Verify current-account recovery across three Expo finance lists](phase4-checkpoints/82243a56e79b44411ea7e32f361a6a09dcfaf523/README.md) and [route evidence](phase4-checkpoints/82243a56e79b44411ea7e32f361a6a09dcfaf523/route-evidence-delta.csv): 3 new scoped keys.
 135. [Verify Other Staff availability and interests recovery](phase4-checkpoints/ea0aa3a7285a79d51c2c3846bdf3db767ff54212/README.md) and [route evidence](phase4-checkpoints/ea0aa3a7285a79d51c2c3846bdf3db767ff54212/route-evidence-delta.csv): 2 new scoped keys.
 136. [Verify linked and confirmed shifts across six Web and Expo routes](phase4-checkpoints/ffc741b94d7fd8abc01f716cb405acf59e18d0dd/README.md) and [route evidence](phase4-checkpoints/ffc741b94d7fd8abc01f716cb405acf59e18d0dd/route-evidence-delta.csv): 6 new scoped keys.
+137. [Verify read-only entry recovery across five Public Next aliases](phase4-checkpoints/2e1fd2eadd5e6cd88f5423124c3494ce04ae3a6f/README.md) and [route evidence](phase4-checkpoints/2e1fd2eadd5e6cd88f5423124c3494ce04ae3a6f/route-evidence-delta.csv): 5 new scoped keys.

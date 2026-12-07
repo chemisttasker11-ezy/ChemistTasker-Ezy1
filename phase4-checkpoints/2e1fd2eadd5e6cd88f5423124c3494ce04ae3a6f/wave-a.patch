@@ -1,0 +1,323 @@
+diff --git a/frontend_web/e2e/frontend-private-marketplace-shell-recovery.spec.mjs b/frontend_web/e2e/frontend-private-marketplace-shell-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a8501c1b47906931e26795fa198a16a345a12079
+--- /dev/null
++++ b/frontend_web/e2e/frontend-private-marketplace-shell-recovery.spec.mjs
+@@ -0,0 +1,132 @@
++import { resolve } from 'node:path';
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const origin = process.env.CT_PUBLIC_ETHICAL_SHELL_ORIGIN;
++test.skip(!origin, 'Run with an isolated Next app.');
++const base = '/marketplace/ethical';
++const guidance = '/marketplace/medicines';
++const access = '/marketplace/ethical/access';
++const leaves = [base, base + '/inventory', base + '/listings', base + '/listings/new', base + '/transfers'];
++const noContext = { contexts: [], application_enabled: false, private_read_enabled: false };
++const diagnostic = 'Synthetic internal access diagnostic';
++const view = page => page.locator('main#public-content .market-workspace');
++const headline = (page, name) => view(page).getByRole('heading', { name, exact: true });
++
++async function mount(page, { signedOut = false, user = roleUsers.owner, responses = [] } = {}) {
++  const audit = { checks: [], protected: [], writes: [], external: [] };
++  await page.route('**/*', route => {
++    const url = new URL(route.request().url());
++    if (url.origin === origin) return route.fallback();
++    audit.external.push(url.origin);
++    return route.abort();
++  });
++  await installApiFixture(page, user, async (route, { path, method }) => {
++    // The browser-session module may perform a synthetic token refresh on a 401.
++    if (signedOut && (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/'))) {
++      return json(route, { detail: 'Signed out' }, 401);
++    }
++    if (method !== 'GET' && method !== 'HEAD') {
++      audit.writes.push([method, path]);
++      return json(route, { detail: 'Read-only fixture' }, 405);
++    }
++    if (!path.includes('/ethical/')) return undefined;
++    if (path.endsWith('/ethical/me/access/')) {
++      audit.checks.push([method, path]);
++      const [status, data] = await (responses.shift() ?? [200, noContext]);
++      return json(route, data, status);
++    }
++    audit.protected.push([method, path]);
++    return json(route, { detail: 'This fixture never opens operational tools or data' }, 403);
++  });
++  return audit;
++}
++
++for (const path of leaves) {
++  test('signed-out shell resumes ' + path, async ({ page }) => {
++    const audit = await mount(page, { signedOut: true });
++    expect((await page.goto(path + '?ignore=arbitrary#ignored')).status()).toBe(200);
++    await expect(headline(page, 'Sign in for the private ethical marketplace')).toBeVisible();
++    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
++    const signIn = view(page).getByRole('link', { name: 'Sign in securely' });
++    const target = new URL(await signIn.getAttribute('href'), origin);
++    expect(target.pathname).toBe('/login');
++    expect(target.searchParams.get('next')).toBe(path);
++    if (path === base && process.env.CT_ETHICAL_SHELL_VISUAL_DIR) {
++      await page.evaluate(() => document.fonts.ready);
++      await page.screenshot({ path: resolve(process.env.CT_ETHICAL_SHELL_VISUAL_DIR, 'shell-sign-in.png'), animations: 'disabled' });
++    }
++    if (path.endsWith('/transfers')) {
++      await signIn.press('Enter');
++      await expect(page).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('next') === path);
++    }
++    expect(audit).toEqual({ checks: [], protected: [], writes: [], external: [] });
++  });
++
++  test('denied shell exits to public guidance ' + path, async ({ page }) => {
++    const audit = await mount(page, { user: roleUsers.admin, responses: [[403, { detail: diagnostic }]] });
++    await page.goto(path);
++    await expect(headline(page, 'Private access isn’t available for this account')).toBeVisible();
++    await expect(view(page).getByText(diagnostic)).toHaveCount(0);
++    await expect(view(page).getByRole('button', { name: 'Try again' })).toHaveCount(0);
++    await view(page).getByRole('link', { name: 'Back to access guidance' }).press('Enter');
++    await expect(page).toHaveURL(new URL(guidance, origin).href);
++    expect(audit.checks).toHaveLength(1);
++    expect(audit.protected).toEqual([]);
++    expect(audit.writes).toEqual([]);
++    expect(audit.external).toEqual([]);
++  });
++}
++
++test('pending then unavailable shell offers same read and only shows empty after confirmation', async ({ page }) => {
++  let release;
++  const held = new Promise(resolve => { release = resolve; });
++  const audit = await mount(page, { responses: [held, [200, noContext]] });
++  await page.setViewportSize({ width: 320, height: 844 });
++  await page.goto(leaves[2]);
++  await expect.poll(() => audit.checks.length).toBe(1);
++  await expect(view(page).getByRole('status')).toHaveText('Checking secure ethical access…');
++  await expect(headline(page, 'No eligible pharmacy context')).toHaveCount(0);
++  release([503, { detail: diagnostic }]);
++  await expect(headline(page, 'Couldn’t check your pharmacy access')).toBeVisible();
++  await expect(headline(page, 'No eligible pharmacy context')).toHaveCount(0);
++  await expect(view(page).getByText(diagnostic)).toHaveCount(0);
++  await page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
++  const retry = view(page).getByRole('button', { name: 'Try again' });
++  expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
++  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
++  if (process.env.CT_ETHICAL_SHELL_AXE) {
++    await page.addScriptTag({ path: process.env.CT_ETHICAL_SHELL_AXE });
++    const violations = await page.evaluate(async () => (await window.axe.run('.ethical-access-state', {
++      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
++    })).violations.map(({ id }) => id));
++    expect(violations).toEqual([]);
++  }
++  if (process.env.CT_ETHICAL_SHELL_VISUAL_DIR) {
++    await page.evaluate(() => document.fonts.ready);
++    await page.screenshot({ path: resolve(process.env.CT_ETHICAL_SHELL_VISUAL_DIR, 'shell-recovery-320.png'), animations: 'disabled' });
++  }
++  await retry.press('Enter');
++  await expect(headline(page, 'No eligible pharmacy context')).toBeVisible();
++  await expect(view(page).getByRole('link', { name: 'Check pharmacy access' })).toHaveAttribute('href', access);
++  expect(audit.checks).toHaveLength(2);
++  expect(audit.protected).toEqual([]);
++  expect(audit.writes).toEqual([]);
++  expect(audit.external).toEqual([]);
++});
++
++test('known blocker preserves the authority guidance and exposes the access link only', async ({ page }) => {
++  const context = {
++    pharmacy: { id: 101, label: 'Synthetic site awaiting verification', suburb: '', state: 'QLD' },
++    pharmacy_id: 101, admitted: false, is_owner: true, action: '', blockers: [{ code: 'PHARMACY_APPROVAL_REQUIRED', message: 'Check pharmacy verification with your administrator.' }], grant_actions: [],
++  };
++  const audit = await mount(page, { responses: [[200, { ...noContext, contexts: [context] }]] });
++  await page.goto(leaves[1]);
++  await expect(headline(page, 'Complete these access steps')).toBeVisible();
++  await expect(view(page).getByText('Check pharmacy verification with your administrator.')).toBeVisible();
++  await expect(view(page).getByRole('link', { name: 'Check pharmacy access' })).toHaveAttribute('href', access);
++  expect(audit.checks).toHaveLength(1);
++  expect(audit.protected).toEqual([]);
++  expect(audit.writes).toEqual([]);
++  expect(audit.external).toEqual([]);
++});
+diff --git a/frontend_web/landing_next/features/marketplace/ethical-workspace-v2.tsx b/frontend_web/landing_next/features/marketplace/ethical-workspace-v2.tsx
+index f300480151b11600d872a4b98bf28f59ab32d29b..a0db808f500628bf41db9eace76f565922afc643 100644
+--- a/frontend_web/landing_next/features/marketplace/ethical-workspace-v2.tsx
++++ b/frontend_web/landing_next/features/marketplace/ethical-workspace-v2.tsx
+@@ -3,7 +3,7 @@
+ import Link from 'next/link';
+ import {FormEvent,useCallback,useEffect,useRef,useState} from 'react';
+ import {Boxes,CheckCircle2,Clock3,FileUp,LockKeyhole,PackagePlus,Repeat2,ScanLine,ShieldCheck,TriangleAlert} from 'lucide-react';
+-import {loginHref} from '@/shared/browser-session';
++import {getSessionGeneration,loginHref} from '@/shared/browser-session';
+ import {useSession} from '@/shared/session-provider';
+ import {ethicalMarketplaceApi,type EthicalContext} from './api';
+ 
+@@ -15,34 +15,89 @@ type Transfer={id:string;state:string;version:number;mode:string;source_pharmacy
+ type EligibleAdmin={assignment_id:number;user_id:number;label:string;staff_role:string};
+ const LABELS:Record<string,string>={CHAIN_PHARMACIES:'Chain pharmacies',ORGANISATION_OWNERS:'Organisation owners',PLATFORM_OWNERS:'All eligible platform owners'};const ORDER=['CHAIN_PHARMACIES','ORGANISATION_OWNERS','PLATFORM_OWNERS'] as const;
+ 
++const shellPaths:Record<View,string>={
++ home:'/marketplace/ethical',
++ access:'/marketplace/ethical/access',
++ inventory:'/marketplace/ethical/inventory',
++ listings:'/marketplace/ethical/listings',
++ new:'/marketplace/ethical/listings/new',
++ transfers:'/marketplace/ethical/transfers',
++};
++
++type AccessRead='pending'|'ready'|'failed'|'denied'|'signed-out';
++
++function ShellState({title,children}:{title:string;children:React.ReactNode}){
++ return <div className="market-workspace"><div className="container">
++  <section className="workspace-panel workspace-empty ethical-access-state">
++   <LockKeyhole size={28} aria-hidden="true"/><h1>{title}</h1>{children}
++  </section>
++ </div></div>;
++}
++
++function ShellSignIn({view}:{view:View}){
++ return <div className="market-workspace"><div className="container"><section className="workspace-panel">
++  <LockKeyhole aria-hidden="true"/><h1>Sign in for the private ethical marketplace</h1>
++  <p>No medicine data loads before access is checked.</p>
++  <a className="button primary" href={loginHref(shellPaths[view])}>Sign in securely</a>
++ </section></div></div>;
++}
++
+ export default function EthicalWorkspaceV2({view}:{view:View}){
+  const session=useSession();
++ if(session.status==='loading')return <div className="market-workspace"><p className="container workspace-loading" role="status">Checking secure ethical access…</p></div>;
++ if(session.status==='unavailable')return <ShellState title="Account connection unavailable"><p>Reconnect before access or eligibility is decided.</p><button className="button secondary" type="button" onClick={()=>void session.reload()}>Reconnect account</button></ShellState>;
++ if(session.status==='anonymous'||!session.user)return <ShellSignIn view={view}/>;
++ const generation=getSessionGeneration();
++ return <EthicalWorkspaceForAccount key={`${session.user.id}:${generation}:${view}`} view={view} generation={generation}/>;
++}
++
++function EthicalWorkspaceForAccount({view,generation}:{view:View;generation:number}){
+  const [contexts,setContexts]=useState<EthicalContext[]>([]);
+  const [selected,setSelected]=useState<number>();
+  const [rows,setRows]=useState<unknown[]>([]);
+- const [loading,setLoading]=useState(true);
++ const [accessRead,setAccessRead]=useState<AccessRead>('pending');
++ const [attempt,setAttempt]=useState(0);
++ const accessRequest=useRef<{attempt:number;result:ReturnType<typeof ethicalMarketplaceApi.getAccess>}|null>(null);
++ const retryPending=useRef(false);
+  const [error,setError]=useState('');
+  const activeReqRef=useRef(0);
+ 
+  useEffect(()=>{
+-  if(session.status!=='authenticated')return;
+-  setLoading(true);
+-  ethicalMarketplaceApi.getAccess().then(data=>{
+-   setContexts(data.contexts||[]);
+-   setSelected(current=>current&&data.contexts.some(row=>row.pharmacy.id===current)?current:data.contexts[0]?.pharmacy.id);
+-  }).catch(reason=>setError((reason as Error).message)).finally(()=>setLoading(false));
+- },[session.status]);
++  let live=true;
++  const current=()=>live&&generation===getSessionGeneration();
++  void (async()=>{
++   try{
++    if(accessRequest.current?.attempt!==attempt)accessRequest.current={attempt,result:ethicalMarketplaceApi.getAccess()};
++    const data=await accessRequest.current.result;
++    if(!current())return;
++    const next=data?.contexts;
++    if(!Array.isArray(next)||!next.every(row=>Number.isSafeInteger(row?.pharmacy?.id)&&row.pharmacy.id>0&&typeof row.pharmacy.label==='string'&&typeof row.admitted==='boolean'&&Array.isArray(row.blockers)&&row.blockers.every(blocker=>typeof blocker?.code==='string'))){
++     setAccessRead('failed');
++     return;
++    }
++    setContexts(next);
++    setSelected(current=>current&&next.some(row=>row.pharmacy.id===current)?current:next[0]?.pharmacy.id);
++    setAccessRead('ready');
++   }catch(reason){
++    if(!current())return;
++    const status=(reason as {status?:number}|null)?.status;
++    setAccessRead(status===401?'signed-out':[403,404,410].includes(status??0)?'denied':'failed');
++   }finally{if(current())retryPending.current=false;}
++  })();
++  return()=>{live=false;};
++ },[attempt,generation]);
++
++ useEffect(()=>()=>{activeReqRef.current+=1;},[]);
+ 
+  const context=contexts.find(row=>row.pharmacy.id===selected);
+ 
+  const reload=useCallback(async()=>{
+-  if(!selected||!context||view==='access'||context.blockers.length){
++  if(!selected||!context||view==='access'||!context.admitted||context.blockers.length){
+    setRows([]);
+    return;
+   }
+   const reqId=++activeReqRef.current;
+   setRows([]);
+-  setLoading(true);
+   setError('');
+   try{
+    let result:unknown[]=[];
+@@ -64,16 +119,12 @@ export default function EthicalWorkspaceV2({view}:{view:View}){
+    if(activeReqRef.current===reqId){
+     setError((reason as Error).message);
+    }
+-  }finally{
+-   if(activeReqRef.current===reqId){
+-    setLoading(false);
+-   }
+   }
+  },[selected,view,context?.admitted,context?.blockers.length]);
+ 
+  useEffect(()=>{
+-  if(session.status==='authenticated'&&selected&&view!=='access')void reload();
+- },[session.status,selected,view,reload]);
++  if(accessRead==='ready'&&selected&&view!=='access')void reload();
++ },[accessRead,selected,view,reload]);
+ 
+  const handlePharmacyChange=(nextId:number)=>{
+   activeReqRef.current+=1;
+@@ -82,12 +133,24 @@ export default function EthicalWorkspaceV2({view}:{view:View}){
+   setSelected(nextId);
+  };
+ 
+- if(session.status==='loading'||(loading&&!contexts.length&&session.status==='authenticated'))return <main className="market-workspace"><div className="container workspace-loading">Checking secure ethical access…</div></main>;
+- if(session.status==='unavailable')return <main className="market-workspace"><div className="container"><section className="workspace-panel workspace-empty"><TriangleAlert/><h1>Account connection unavailable</h1><p>Private marketplace information has not loaded. Reconnect before access or eligibility is decided.</p><button className="button secondary" type="button" onClick={()=>void session.reload()}>Reconnect account</button></section></div></main>;
+- if(session.status==='anonymous')return <main className="market-workspace"><div className="container"><section className="workspace-panel"><LockKeyhole/><h1>Sign in for the private ethical marketplace</h1><p>No medicine data loads before access is checked.</p><a className="button primary" href={loginHref('/marketplace/ethical/access')}>Sign in securely</a></section></div></main>;
++ if(accessRead==='pending')return <div className="market-workspace"><p className="container workspace-loading" role="status">Checking secure ethical access…</p></div>;
++ if(accessRead==='signed-out')return <ShellSignIn view={view}/>;
++ if(accessRead==='denied')return <ShellState title="Private access isn’t available for this account">
++  <p>You can return to the public guidance to see how pharmacy access works.</p>
++  <Link className="button secondary" href="/marketplace/medicines">Back to access guidance</Link>
++ </ShellState>;
++ if(accessRead==='failed')return <ShellState title="Couldn’t check your pharmacy access">
++  <p>Your pharmacy access hasn’t been checked. Try again to load your current status.</p>
++  <button className="button secondary" type="button" onClick={()=>{
++   if(retryPending.current||generation!==getSessionGeneration())return;
++   retryPending.current=true;
++   setAccessRead('pending');
++   setAttempt(current=>current+1);
++  }}>Try again</button>
++ </ShellState>;
+ 
+  return (
+-  <main className="market-workspace ethical-workspace">
++  <div className="market-workspace ethical-workspace">
+    <div className="container">
+     <header className="workspace-header">
+      <p>PRIVATE ETHICAL MARKETPLACE</p>
+@@ -103,16 +166,19 @@ export default function EthicalWorkspaceV2({view}:{view:View}){
+     )}
+     {error&&<p className="workspace-alert"><TriangleAlert size={16}/>{error}</p>}
+     {!contexts.length?(
+-     <section className="workspace-panel"><h2>No eligible pharmacy context</h2></section>
++     <section className="workspace-panel"><h2>No eligible pharmacy context</h2><Link className="button secondary" href={shellPaths.access}>Check pharmacy access</Link></section>
+     ):context&&view==='access'?(
+      <Access key={context.pharmacy.id} context={context}/>
+-    ):context?.blockers.length?(
+-     <section className="workspace-panel"><LockKeyhole/><h2>Complete these access steps</h2><ul>{context.blockers.map(row=><li key={row.code}>{row.message||row.detail}</li>)}</ul></section>
++    ):context&&(!context.admitted||context.blockers.length)?(
++     <section className="workspace-panel"><LockKeyhole aria-hidden="true"/><h2>Complete these access steps</h2>
++      {context.blockers.length>0&&<ul>{context.blockers.map(row=><li key={row.code}>{row.message||row.detail}</li>)}</ul>}
++      <Link className="button secondary" href={shellPaths.access}>Check pharmacy access</Link>
++     </section>
+     ):context?(
+      render(view,context,rows,reload,setError)
+     ):null}
+    </div>
+-  </main>
++  </div>
+  );
+ }
+ 
