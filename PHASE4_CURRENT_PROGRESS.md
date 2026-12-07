@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**257 of 546 routes have scoped checks.** Two Public Next routes scoped; a temporary access check outage is not shown as ineligibility.
+**259 of 546 routes have scoped checks.** Two actual Worker Roster routes now recover without misreporting an empty roster or dropping the chosen pharmacy and week.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 118 / 304 |
-| Vite | 95 / 193 |
+| Vite | 97 / 193 |
 | Next | 43 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -144,3 +144,4 @@ Recovery and evidence, in replay order:
 125. [Verify safe kiosk notice recovery across two Web routes](phase4-checkpoints/855b2b8bb6de3936b452bf8956287c8e93e0a693/README.md) and [route evidence](phase4-checkpoints/855b2b8bb6de3936b452bf8956287c8e93e0a693/route-evidence-delta.csv): 2 new scoped keys.
 126. [Verify current-account inbox recovery across three Expo routes](phase4-checkpoints/06172f3a56fe76bfa3d583a4a7b50eaa3220576b/README.md) and [route evidence](phase4-checkpoints/06172f3a56fe76bfa3d583a4a7b50eaa3220576b/route-evidence-delta.csv): 3 new scoped keys.
 127. [Verify public marketplace guidance and access recovery](phase4-checkpoints/c58969c8e080c1588e94b8634c58f7f91f75c2a6/README.md) and [route evidence](phase4-checkpoints/c58969c8e080c1588e94b8634c58f7f91f75c2a6/route-evidence-delta.csv): 2 new scoped keys.
+128. [Verify pharmacy-scoped worker roster recovery across two Web roles](phase4-checkpoints/462dff7c9a448971a306f906d3b2ab503f19f9ac/README.md) and [route evidence](phase4-checkpoints/462dff7c9a448971a306f906d3b2ab503f19f9ac/route-evidence-delta.csv): 2 new scoped keys.

@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/pharmacist/shifts/roster,Synthetic pharmacist,A 503 preserves the authorised requested pharmacy and original week through one keyboard Retry; 09:15–10:45 stays pharmacy-local in a UTC browser.,Production Vite Chromium with synthetic scoped read-only fixtures,yes
+vite,/dashboard/otherstaff/shifts/roster,Synthetic pharmacy team member,Confirmed empty opens actual Memberships; denied access offers contextual exit rather than futile Retry.,Production Vite Chromium with synthetic scoped read-only fixtures,yes

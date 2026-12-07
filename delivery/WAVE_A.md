@@ -378,3 +378,6 @@ Three Expo roles scoped; no provider delivery, writes, real user data or permiss
 
 ## Public guidance and access recovery
 Two actual Next routes, no eligibility, permission or transaction changes.
+
+## Web roster worker recovery
+Two routes scoped. Existing permission, schedule and clock calculations unchanged.
