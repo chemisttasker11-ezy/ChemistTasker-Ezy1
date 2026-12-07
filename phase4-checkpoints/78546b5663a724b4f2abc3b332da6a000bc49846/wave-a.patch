@@ -1,0 +1,521 @@
+diff --git a/frontend_mobile/components/ui/SectionCard.tsx b/frontend_mobile/components/ui/SectionCard.tsx
+index bf52b86d07ee5eade30bfe65652ec2d3050bd991..4940236c9a7160f6771dae43c47de84b9d9feade 100644
+--- a/frontend_mobile/components/ui/SectionCard.tsx
++++ b/frontend_mobile/components/ui/SectionCard.tsx
+@@ -50,8 +50,8 @@ export type SectionCardProps = {
+   subtitle?: ReactNode;
+   /** Right-hand header slot, usually a ViewAllLink or a CountBadge. */
+   action?: ReactNode;
+-  /** Keep room for the title; move its action to a second line only when needed. */
+-  wrapHeaderAction?: boolean;
++  /** Keep room for long titles; `stack` puts the action below at compact readability sizes. */
++  wrapHeaderAction?: boolean | 'stack';
+   children?: ReactNode;
+   dense?: boolean;
+   /** Body runs edge to edge (lists with their own row padding); the header keeps the card padding. */
+@@ -74,10 +74,10 @@ export function SectionCard({
+   const { width, fontScale } = useWindowDimensions();
+   const pad = dense ? space.lg : width >= 768 ? space['2xl'] : space.xl;
+   const hasHeader = Boolean(title || subtitle || action);
+-  const wrapAction = wrapHeaderAction && Boolean(action && (title || subtitle));
++  const wrapAction = Boolean(wrapHeaderAction && action && (title || subtitle));
+   // The icon and gap stay fixed while the reserved title space follows the user's text scale.
+   // Flex wrap uses the card's actual width, including split-window and web zoom, not a device breakpoint.
+-  const headingBasis = space['3xl'] + type.titleMedium.fontSize * 4 * Math.max(1, fontScale);
++  const headingBasis = wrapHeaderAction === 'stack' ? '100%' : space['3xl'] + type.titleMedium.fontSize * 4 * Math.max(1, fontScale);
+ 
+   return (
+     <View style={[styles.card, flush ? styles.flush : { padding: pad }, style]}>
+diff --git a/frontend_mobile/roles/explorer/dashboard.tsx b/frontend_mobile/roles/explorer/dashboard.tsx
+index 0dff15ee05ac2e2a813dfd4986f140b3dabc1ada..290c8292b7b91e5131bb7e4f9b70cd233ba72b1e 100644
+--- a/frontend_mobile/roles/explorer/dashboard.tsx
++++ b/frontend_mobile/roles/explorer/dashboard.tsx
+@@ -1,4 +1,5 @@
+ import React, { useCallback, useMemo, useRef, useState } from 'react';
++import { useWindowDimensions } from 'react-native';
+ import { useFocusEffect, useRouter } from 'expo-router';
+ import { Briefcase, CalendarCheck, Heart, Megaphone, Search, ShieldCheck, Sparkles, Store, UserRound } from 'lucide-react-native';
+ import { fetchPublicShifts, getExplorerDashboard, getExplorerPosts, getOnboardingDetail } from '@chemisttasker/shared-core';
+@@ -50,6 +51,9 @@ export default function ExplorerOverviewScreen() {
+ 
+ function ExplorerOverviewContent({ sessionGeneration }: { sessionGeneration: number }) {
+   const router = useRouter();
++  const { width, fontScale } = useWindowDimensions();
++  // These longer titles need a full line on compact screens with enlarged text.
++  const headerActionLayout = width < 420 && fontScale >= 1.3 ? 'stack' : true;
+   const [data, setData] = useState<HomeData | null>(null);
+   const [failed, setFailed] = useState(false);
+   const [refreshing, setRefreshing] = useState(false);
+@@ -183,7 +187,7 @@ function ExplorerOverviewContent({ sessionGeneration }: { sessionGeneration: num
+         </Rows>
+       </SectionCard>
+ 
+-      <SectionCard title="Recommended for you" icon={<Sparkles />} flush action={<ViewAllLink onPress={() => go('/explorer/shifts')}>Find more</ViewAllLink>}>
++      <SectionCard title="Recommended for you" icon={<Sparkles />} flush wrapHeaderAction={headerActionLayout} action={<ViewAllLink onPress={() => go('/explorer/shifts')}>Find more</ViewAllLink>}>
+         {loading ? <BlockLoading rows={2} /> : data?.dashboard == null
+           ? <BlockNote text="Personalized matches could not load. You can still browse open opportunities." action="Try again" onAction={refresh} />
+           : data.dashboard.recommended.length === 0
+@@ -194,7 +198,7 @@ function ExplorerOverviewContent({ sessionGeneration }: { sessionGeneration: num
+               })}</Rows>}
+       </SectionCard>
+ 
+-      <SectionCard title="Your shift activity" icon={<Briefcase />} flush action={<ViewAllLink onPress={() => go('/explorer/shifts')}>View shifts</ViewAllLink>}>
++      <SectionCard title="Your shift activity" icon={<Briefcase />} flush wrapHeaderAction={headerActionLayout} action={<ViewAllLink onPress={() => go('/explorer/shifts')}>View shifts</ViewAllLink>}>
+         {loading ? <BlockLoading rows={2} /> : data?.dashboard == null
+           ? <BlockNote text="Your shift activity could not load. Nothing has been assumed about your bookings." action="Try again" onAction={refresh} />
+           : <>
+@@ -209,7 +213,7 @@ function ExplorerOverviewContent({ sessionGeneration }: { sessionGeneration: num
+             </>}
+       </SectionCard>
+ 
+-      <SectionCard title="Open opportunities" icon={<Search />} flush action={<ViewAllLink onPress={() => go('/explorer/shifts')}>All shifts</ViewAllLink>}>
++      <SectionCard title="Open opportunities" icon={<Search />} flush wrapHeaderAction={headerActionLayout} action={<ViewAllLink onPress={() => go('/explorer/shifts')}>All shifts</ViewAllLink>}>
+         {loading ? (
+           <BlockLoading rows={3} />
+         ) : data?.shifts == null ? (
+@@ -232,7 +236,7 @@ function ExplorerOverviewContent({ sessionGeneration }: { sessionGeneration: num
+         )}
+       </SectionCard>
+ 
+-      <SectionCard title="Your Talent Board posts" icon={<Sparkles />} flush action={<ViewAllLink onPress={() => go('/explorer/talent-board')}>Talent Board</ViewAllLink>}>
++      <SectionCard title="Your Talent Board posts" icon={<Sparkles />} flush wrapHeaderAction={headerActionLayout} action={<ViewAllLink onPress={() => go('/explorer/talent-board')}>Talent Board</ViewAllLink>}>
+         {loading ? (
+           <BlockLoading rows={1} />
+         ) : data?.posts == null ? (
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/README.md b/frontend_mobile/scripts/fixtures/admin-more-route/README.md
+index 66668a48fe56b51b350fd853158b0d403a937f21..47fe572cef1cb6d3d669134a5702cc4d3c48bba9 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/README.md
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/README.md
+@@ -9,3 +9,5 @@ Use `--manager-menus` for the actual Owner and Organisation More routes and thei
+ Use `--learner-menus` for the actual Pharmacist and Explorer More file routes. The shipping role layouts provide the menus; the existing internal Learning actions open each role's real learning screen and show its appropriate pathway and a confirmed empty resources list. The Explorer case verifies larger text and the normal absence of finance and worker-only tools. Learning uses only a synthetic authorized role-options GET and a credential-free public articles GET. Resource cards, providers and account actions are not opened.
+ 
+ Use `--worker-roots` for the signed-in Pharmacist and Other Staff role entry wrappers. The actual role layouts and shipping index modules select their respective dashboards, then the mounted Worker Home reads a fixture pharmacy. Other Staff checks roster failure and same-scope retry rather than treating an outage as an empty week. The browser renders the native artwork paths with DOM SVG rather than loading Metro/Fabric. Only the two role roots are new proof; the dashboards are not counted again. No session renewal, account action, form, workforce mutation, or provider is exercised.
++
++Use `--role-homes` for the actual Owner and Explorer dashboard route modules inside their shipping layouts, with synthetic completed-profile reads. The Owner case checks the branded attendance hero, pharmacy detail and honest empty bookings without opening an approval or posting flow. At 320px and 140% text, Explorer also checks that all four card headings wrap between words. Explorer confirms a dashboard read outage does not invent matches or bookings and that keyboard retry restores the real independent read models. No onboarding commands, permission changes, posts, providers, or user actions other than read retry are exercised.
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs b/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs
+index c1be8feb3827e14c478b76645005025785bf48dc..5a5052fc42312ca86c38ffd1e1000ffde1de3289 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs
+@@ -9,13 +9,14 @@ import {chromium} from '../../../../frontend_web/e2e/node_modules/playwright/ind
+ const origin='http://127.0.0.1:'+(process.env.CT_ADMIN_MORE_PORT??'4598');
+ const selected=process.env.CT_ADMIN_MORE_PROFILE;
+ const manager=process.argv.includes('--manager-menus');
++const dash=process.argv.includes('--role-homes');
+ const home=process.argv.includes('--worker-roots');
+ const worker=process.argv.includes('--learner-menus');
+ const target=process.env.CT_ADMIN_MORE_EVIDENCE;
+ const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
+ let logs='',browser;
+ for(const stream of [server.stdout,server.stderr]) stream.on('data',chunk=>{logs=(logs+chunk).slice(-8000);});
+-const all=home ? [['pharmacist-root',390,1,'pharmacist'],['otherstaff-root',320,1.4,'otherstaff']] : worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
++const all=dash ? [['owner-home',390,1,'owner'],['explorer-home',320,1.4,'explorer']] : home ? [['pharmacist-root',390,1,'pharmacist'],['otherstaff-root',320,1.4,'otherstaff']] : worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
+   : manager ? [['owner-menu',390,1,'owner'],['organization-menu',320,1.4,'organization']]
+   : [['healthy',390,1,'admin'],['retry',390,1,'admin'],['unselected',320,1.4,'admin']];
+ const profiles=selected?all.filter(([scenario])=>scenario===selected):all;
+@@ -27,14 +28,14 @@ try{
+     if(i>140) throw Error(logs);
+     await delay(100);
+   }
+-  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker||home?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
++  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker||home||dash?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
+   for(const [scenario,width,scale,persona] of profiles){
+     const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'});
+     const errors=[],remote=[];
+     page.on('pageerror',error=>errors.push(error.stack??error.message));
+     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(remote.push(route.request().url()),route.abort()));
+     await page.clock.setFixedTime(new Date('2027-01-13T12:00:00Z'));
+-    await page.goto(origin+'/'+persona+(home?'':'/more')+'?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
++    await page.goto(origin+'/'+persona+(dash?'/dashboard':home?'':'/more')+'?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
+     const frame=async label=>{
+       if(!target) return;
+       await page.evaluate(()=>document.fonts.ready);
+@@ -42,7 +43,71 @@ try{
+     };
+     const findReads=()=>page.evaluate(()=>window.calls.filter(c=>c.path==='/api/v1/dashboard/owner/'));
+     const keyboard=async target=>{await target.focus();await page.keyboard.press('Enter');};
+-    if(home){
++    if(dash){
++      const text=name=>page.getByText(name,{exact:true});
++      const reads=()=>page.evaluate(()=>window.calls);
++      if(persona==='owner'){
++        const hero=page.getByTestId('owner-home-next-action');
++        await hero.getByText('1 attendance record to approve',{exact:true}).waitFor();
++        await hero.getByRole('button',{name:'Review attendance',exact:true}).waitFor();
++        assert.ok(await hero.locator('svg path').count()>0);
++        await text('Banksia Pharmacy').waitFor();
++        await text('No one is booked in the next 7 days.').waitFor();
++        assert.equal(await text('Finish your owner profile').count(),0);
++        await frame('owner-home');
++      }else{
++        const unavailable=text('Personalized matches could not load. You can still browse open opportunities.');
++        await unavailable.waitFor();
++        await text('Your shift activity could not load. Nothing has been assumed about your bookings.').waitFor();
++        await text('Seeking a pharmacy placement').waitFor();
++        await text('No open opportunities right now.').waitFor();
++        assert.equal(await text('Confirmed shifts').count(),0);
++        assert.equal(await text('Private fixture recommendation diagnostic').count(),0);
++        assert.equal(await text('No availability-matched opportunities yet. Add your availability and travel preferences to improve matching.').count(),0);
++        const action=page.getByRole('button',{name:'Try again',exact:true}).first();
++        await action.scrollIntoViewIfNeeded();
++        const box=await action.boundingBox();
++        assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=width+1,JSON.stringify(box));
++        await frame('matches-unconfirmed');
++        const before=await reads();
++        await page.evaluate(()=>window.releaseExplorerDashboard());
++        await keyboard(action);
++        await text('Wattle Pharmacy').waitFor();
++        await text('Confirmed shifts').waitFor();
++        await text('No personal shift activity yet. Browse opportunities to get started.').waitFor();
++        assert.equal(await unavailable.count(),0);
++        const after=await reads();
++        const dashboard=call=>call.path==='/api/v1/dashboard/explorer/';
++        assert.equal(before.filter(dashboard).length,1);
++        assert.deepEqual(after.slice(before.length).filter(dashboard),before.filter(dashboard));
++        for(const title of ['Recommended for you','Your shift activity','Open opportunities','Your Talent Board posts']){
++          const wrappedByWord=await text(title).evaluate(node=>{
++            const content=[...node.childNodes].find(child=>child.nodeType===Node.TEXT_NODE);
++            if(!content)return false;
++            const words=[...content.textContent.matchAll(/\S+/g)];
++            return words.length>0&&words.every(word=>{
++              const range=document.createRange();
++              range.setStart(content,word.index);
++              range.setEnd(content,word.index+word[0].length);
++              return range.getClientRects().length===1;
++            });
++          });
++          assert.ok(wrappedByWord,'Heading splits a word: '+title);
++        }
++        await frame('matches-recovered');
++      }
++      const allowed=persona==='owner'?[
++        '/owner/onboarding/me/','/attendance/manager/pending/','/attendance/manager/kiosk-review/pending/',
++        '/workforce/timesheet-periods/','/shifts/active/','/shifts/confirmed/','/pharmacy-admins/my-pending-invitations/',
++        '/shift-offers/','/pharmacies/','/dashboard/owner/',
++      ]:['/explorer/onboarding/me/','/explorer-posts/','/public-shifts/','/dashboard/explorer/'];
++      const allReads=await reads();
++      assert.ok(allReads.every(call=>call.method==='GET'&&call.authorised));
++      assert.deepEqual([...new Set(allReads.map(call=>call.path))].sort(),allowed.map(path=>'/api/v1'+path).sort());
++      assert.deepEqual(await page.evaluate(()=>window.fixtureStorageWrites),[]);
++      assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),[]);
++      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
++    }else if(home){
+       const text=name=>page.getByText(name,{exact:true});
+       const reads=()=>page.evaluate(()=>window.calls);
+       const destination='/'+persona+'/dashboard';
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/rn.mjs b/frontend_mobile/scripts/fixtures/admin-more-route/rn.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5b8966b1793152d76025b2d2b5205bb0538f9120
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/rn.mjs
+@@ -0,0 +1,4 @@
++import {useWindowDimensions as webDimensions} from 'react-native-web';
++export * from '../post-shift-route/rn.mjs';
++const fontScale=Number(new URLSearchParams(location.search).get('scale')??1);
++export function useWindowDimensions(){return {...webDimensions(),fontScale};}
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/server.mjs b/frontend_mobile/scripts/fixtures/admin-more-route/server.mjs
+index 2f600b2f25ccddb211b375cf0f807ddfaa6e081b..77448d6aa71d68f0a05939b472c15217a494bbd8 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/server.mjs
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/server.mjs
+@@ -42,7 +42,7 @@ const server=await createServer({
+       {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
+       {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
+       {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
+-      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:/^react-native$/,replacement:resolve(here,'rn.mjs')},
+       {find:'@',replacement:mobile},
+     ]},
+   optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs b/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs
+index 8d657504bb40a8724a446043176cfef3aecfb7cc..1d87db52feccb441f70d749d37a69584a5d6fa26 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs
+@@ -31,6 +31,8 @@ const unexpected=window.unexpected=[];
+ const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
+ let attempts=0;
+ let workforceRecovered=false;
++let explorerRecovered=false;
++window.releaseExplorerDashboard=()=>{explorerRecovered=true;};
+ window.releaseWorkerRoster=()=>{workforceRecovered=true;};
+ let organizationRecovered=false;
+ window.releaseOrganizationActivity=()=>{organizationRecovered=true;};
+@@ -44,6 +46,31 @@ const transport=async (input,init={})=>{
+   if(learning&&url.origin==='https://fixture.invalid'&&method==='GET'&&!new Headers(init.headers).has('Authorization')
+     &&path==='/api/v1/public-hub/articles/'&&search==='?topic=career')return json(200,{results:[],next:null});
+   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
++    if(mode==='owner-home'){
++      if(path==='/api/v1/owner/onboarding/me/'&&!search)return json(200,{progress_percent:100});
++      if(path==='/api/v1/attendance/manager/pending/'&&search==='?pharmacy_id=101')
++        return json(200,[{id:55,worker_name:'Alex Fixture'}]);
++      if((path==='/api/v1/attendance/manager/kiosk-review/pending/'||path==='/api/v1/workforce/timesheet-periods/')&&search==='?pharmacy_id=101')
++        return json(200,[]);
++      if((path==='/api/v1/shifts/active/'||path==='/api/v1/shifts/confirmed/'||
++          path==='/api/v1/pharmacy-admins/my-pending-invitations/')&&!search)return json(200,[]);
++      if(path==='/api/v1/shift-offers/'&&search==='?status=ACCEPTED_AWAITING_PAYMENT')return json(200,[]);
++      if(path==='/api/v1/pharmacies/'&&search==='?page=1')return json(200,{results:[
++        {id:101,name:'Banksia Pharmacy',suburb:'Fixture Harbour'},
++      ],next:null});
++    }
++    if(mode==='explorer-home'){
++      if(path==='/api/v1/explorer/onboarding/me/'&&!search)return json(200,{progress_percent:100,interests:['PLACEMENT']});
++      if(path==='/api/v1/explorer-posts/'&&search==='?mine=true')return json(200,{results:[
++        {id:41,headline:'Seeking a pharmacy placement',role_title:'Placement'},
++      ],next:null});
++      if(path==='/api/v1/public-shifts/'&&!search)return json(200,{results:[],next:null});
++      if(path==='/api/v1/dashboard/explorer/'&&!search){
++        if(!explorerRecovered)return json(503,{detail:'Private fixture recommendation diagnostic'});
++        return json(200,{recommended_shifts:[{id:51,pharmacy_name:'Wattle Pharmacy',reason:'Placement opportunity'}],
++          shifts:[],shift_summary:{confirmed_count:0},upcoming_stats:{week:0}});
++      }
++    }
+     if(root){
+       const query=Object.fromEntries(url.searchParams);
+       if(path==='/api/v1/dashboard/'+persona+'/'&&search==='?workspace=internal&pharmacy_id=101')return json(200,{activity:[]});
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/shell.jsx b/frontend_mobile/scripts/fixtures/admin-more-route/shell.jsx
+index f65d8a87d528458693a51ce352b97ecc9225851b..b69bdbca965ac13d4b482721752140c81084e970 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/shell.jsx
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/shell.jsx
+@@ -17,7 +17,11 @@ import OtherStaffEntry from '../../../app/otherstaff';
+ import PharmacistDashboard from '../../../app/pharmacist/dashboard';
+ import OtherStaffDashboard from '../../../app/otherstaff/dashboard';
+ 
++import OwnerDashboard from '../../../app/owner/dashboard';
++import ExplorerDashboard from '../../../app/explorer/dashboard';
++
+ const routes={
++  '/owner/dashboard':OwnerDashboard,'/explorer/dashboard':ExplorerDashboard,
+   '/pharmacist':PharmacistEntry,'/otherstaff':OtherStaffEntry,
+   '/pharmacist/dashboard':PharmacistDashboard,'/otherstaff/dashboard':OtherStaffDashboard,
+   '/owner/more':OwnerMore,'/organization/more':OrganizationMore,
+diff --git a/frontend_web/e2e/frontend-otherstaff-invoice-detail-read.spec.mjs b/frontend_web/e2e/frontend-otherstaff-invoice-detail-read.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..701e6b9f9725ee9a1a513ee4e329196a6c8dbd32
+--- /dev/null
++++ b/frontend_web/e2e/frontend-otherstaff-invoice-detail-read.spec.mjs
+@@ -0,0 +1,105 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++import { financeApi } from './support/financeFixture.mjs';
++
++const entry = '/dashboard/otherstaff/invoice';
++const scope = '?workspace=internal&pharmacy_id=101';
++const managed = '/api/v1/finance/invoices/48/';
++const legacy = '/api/v1/invoices/48/';
++const issued = {
++  id: 48, external: true, status: 'paid',
++  issuer_first_name: 'Riley', issuer_last_name: 'Fixture',
++  invoice_date: '2026-12-01', due_date: '2026-12-15', custom_bill_to_name: 'Fixture clinic',
++  line_items: [{ id: 1, description: 'Fixture technician shift', quantity: '1.00', unit_price: '65.00', total: '65.00' }],
++};
++const feedback = page => page.locator('[data-ct-state="error"]');
++
++test.use({ viewport: { width: 390, height: 930 }, timezoneId: 'UTC', reducedMotion: 'reduce' });
++test.beforeEach(async ({ page, baseURL }) => {
++  const origin = new URL(baseURL);
++  if (origin.hostname !== '127.0.0.1' || origin.protocol !== 'http:') throw new Error('Invoice detail fixtures require loopback.');
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.clock.setFixedTime(new Date('2026-12-07T03:00:00Z'));
++});
++
++async function fixture(page, baseURL, { temporary = false, withdrawn = false }) {
++  const facts = { details: [], list: [], unexpected: [], writes: [] };
++  const fallback = financeApi();
++  await installApiFixture(page, roleUsers.otherstaff, (route, request) => {
++    const { path, method, url } = request;
++    if (method === 'POST' && path === '/api/v1/users/token/refresh/') return undefined;
++    if (method !== 'GET') {
++      if (!/\/users\/(?:csrf|ws-ticket)\/$/.test(path)) facts.writes.push([method, path]);
++      return json(route, {}, 405);
++    }
++    if (path === '/api/v1/users/ws-ticket/') return json(route, {}, 403);
++    if (path === managed) {
++      facts.details.push([method, path, url.search]);
++      return json(route, { detail: 'Synthetic invoice diagnostic' }, temporary && facts.details.length === 1 ? 503 : 404);
++    }
++    if (path === legacy) {
++      facts.details.push([method, path, url.search]);
++      return withdrawn ? json(route, { detail: 'Synthetic invoice diagnostic' }, 410) : json(route, issued);
++    }
++    if (/^\/api\/v1\/finance\/(?:customers|items|invoices|expenses)\/$/.test(path)) {
++      facts.list.push([method, path, url.search]);
++      return fallback(route, request);
++    }
++    if (/^\/api\/v1\/(?:finance|invoices)\//.test(path)
++        || /\/(?:pdf|exports?|payments?|checkout|share|invoice-status)\//.test(path)) {
++      facts.unexpected.push([method, path]);
++      return json(route, {}, 400);
++    }
++    return undefined;
++  });
++  await page.route(url => url.origin !== new URL(baseURL).origin, route => route.abort('blockedbyclient'));
++  return facts;
++}
++
++async function assertSameList(page) {
++  await expect(page).toHaveURL(url => url.pathname === entry && url.searchParams.get('workspace') === 'internal'
++    && url.searchParams.get('pharmacy_id') === '101' && !url.searchParams.has('invoice'));
++  await expect(page.getByRole('heading', { name: 'Your invoices', exact: true })).toBeVisible();
++}
++function assertOnlyListReads(facts) {
++  expect(facts.list.map(([, path]) => path).sort()).toEqual(
++    ['customers', 'expenses', 'invoices', 'items'].map(resource => `/api/v1/finance/${resource}/`),
++  );
++  expect(facts.unexpected).toEqual([]);
++  expect(facts.writes).toEqual([]);
++}
++
++test('Other Staff direct invoice retries only the same issued record and has a same-workspace return', async ({ page, baseURL }) => {
++  const facts = await fixture(page, baseURL, { temporary: true });
++  await page.goto(entry + '/48' + scope);
++  const error = feedback(page);
++  await expect(error.getByRole('heading')).toHaveText('This invoice didn’t load');
++  await expect(page.getByText('Synthetic invoice diagnostic')).toHaveCount(0);
++  expect(facts.details).toEqual([['GET', managed, '']]);
++  expect(facts.list).toEqual([]);
++  const retry = error.getByRole('button', { name: 'Try again', exact: true });
++  await retry.focus();
++  await expect(retry).toBeFocused();
++  await page.keyboard.press('Enter');
++  await expect(page.getByRole('heading', { name: /Invoice #48/ })).toBeVisible();
++  await expect(page.getByText('Paid', { exact: true }).first()).toBeVisible();
++  await expect(page.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue('Fixture technician shift');
++  await expect(page).toHaveURL(url => url.pathname === entry + '/48' && url.searchParams.get('pharmacy_id') === '101');
++  await page.getByRole('main').getByRole('button', { name: 'Invoices', exact: true }).press('Enter');
++  await assertSameList(page);
++  expect(facts.details).toEqual([['GET', managed, ''], ['GET', managed, ''], ['GET', legacy, '']]);
++  assertOnlyListReads(facts);
++});
++
++test('Other Staff withdrawn invoice has an existing same-workspace exit without a retry loop', async ({ page, baseURL }) => {
++  const facts = await fixture(page, baseURL, { withdrawn: true });
++  await page.goto(entry + '/48' + scope);
++  const error = feedback(page);
++  await expect(error.getByRole('heading')).toHaveText('Invoice unavailable');
++  await expect(error.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
++  await expect(page.getByText('Synthetic invoice diagnostic')).toHaveCount(0);
++  await error.getByRole('button', { name: 'Back to invoices', exact: true }).press('Enter');
++  await assertSameList(page);
++  expect(facts.details).toEqual([['GET', managed, ''], ['GET', legacy, '']]);
++  assertOnlyListReads(facts);
++});
+diff --git a/frontend_web/e2e/frontend-vite-public-entry-read.spec.mjs b/frontend_web/e2e/frontend-vite-public-entry-read.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d34c54480601be0341fda4a25a4aba8ed14b1bf7
+--- /dev/null
++++ b/frontend_web/e2e/frontend-vite-public-entry-read.spec.mjs
+@@ -0,0 +1,95 @@
++import { expect, test } from '@playwright/test';
++import { json, legalDocuments } from './support/apiFixture.mjs';
++
++const manifest = '/api/v1/users/legal/documents/';
++const roleChoices = page => page.getByRole('radiogroup', { name: 'Account type', exact: true });
++
++test.use({ viewport: { width: 390, height: 930 }, timezoneId: 'UTC', reducedMotion: 'reduce' });
++
++async function fixture(page, baseURL, legalAvailable) {
++  const origin = new URL(baseURL);
++  if (origin.hostname !== '127.0.0.1' || origin.protocol !== 'http:') throw new Error('Vite public entry fixtures require loopback.');
++  const facts = { manifest: [], writes: [], actions: [] };
++  await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/api/**', route => {
++    const url = new URL(route.request().url());
++    const method = route.request().method();
++    if (method !== 'GET') {
++      facts.writes.push([method, url.pathname]);
++      return json(route, {}, 405);
++    }
++    if (url.pathname === manifest) {
++      facts.manifest.push([method, url.search]);
++      return legalAvailable() ? json(route, legalDocuments) : json(route, { detail: 'Synthetic legal diagnostic' }, 503);
++    }
++    if (/\/(?:register|otp|oauth|login|captcha|ahpra|identity)\//i.test(url.pathname)) facts.actions.push([method, url.pathname]);
++    return json(route, {}, 401);
++  });
++  // Register this last so even external paths containing /api/ cannot reach a provider.
++  await page.route(url => url.origin !== origin.origin, route => route.abort('blockedbyclient'));
++  return facts;
++}
++
++function assertNoActions(facts) {
++  expect(facts.writes).toEqual([]);
++  expect(facts.actions).toEqual([]);
++}
++
++test('signed-out Vite Home has a named keyboard menu and opens neutral signup', async ({ page, baseURL }, testInfo) => {
++  const facts = await fixture(page, baseURL, () => true);
++  await page.goto('/');
++  await expect(page.getByRole('heading', { name: 'One Platform. Every Pharmacy Solution', exact: true })).toBeVisible();
++  await expect(page.getByRole('link', { name: 'Go to Dashboard', exact: true })).toHaveCount(0);
++  const menu = page.getByRole('button', { name: 'Open navigation menu', exact: true });
++  await expect(menu).toBeVisible();
++  await expect(menu).not.toHaveAttribute('aria-expanded', 'true');
++  await menu.focus();
++  await expect(menu).toBeFocused();
++  await page.keyboard.press('Enter');
++  await expect(page.locator('#vite-home-nav-button')).toHaveAttribute('aria-expanded', 'true');
++  await expect(page.locator('#vite-home-nav-button')).toHaveAttribute('aria-controls', 'vite-home-nav-menu');
++  const navigation = page.getByRole('menu', { name: 'Open navigation menu', exact: true });
++  await expect(navigation).toBeVisible();
++  const signup = navigation.getByRole('menuitem', { name: 'Sign Up', exact: true });
++  await expect(signup).toHaveAttribute('href', '/register');
++  await signup.focus();
++  await expect(signup).toBeFocused();
++  await page.keyboard.press('Enter');
++  await expect(page).toHaveURL(url => url.pathname === '/register' && !url.search);
++  await expect(page.getByRole('heading', { name: 'Create Account', exact: true })).toBeVisible();
++  const choices = roleChoices(page).getByRole('radio');
++  await expect(choices).toHaveCount(4);
++  for (const choice of await choices.all()) await expect(choice).not.toBeChecked();
++  await expect(page.getByRole('button', { name: 'Register', exact: true })).toBeDisabled();
++  await roleChoices(page).screenshot({ path: testInfo.outputPath('neutral-role-entry.png'), animations: 'disabled' });
++  expect(facts.manifest).toEqual([['GET', '']]);
++  assertNoActions(facts);
++});
++
++test('direct Vite registration preserves Owner selection through legal-read retry without accepting or submitting', async ({ page, baseURL }) => {
++  let legalReady = false;
++  const facts = await fixture(page, baseURL, () => legalReady);
++  await page.goto('/register?role=OWNER');
++  await expect(page.getByRole('heading', { name: 'Create Account', exact: true })).toBeVisible();
++  const owner = roleChoices(page).getByRole('radio', { name: /^Pharmacy owner/ });
++  const consent = page.getByRole('checkbox', { name: /I agree to the Terms of Service and Privacy Policy/ });
++  await expect(owner).toBeChecked();
++  await expect(consent).toBeDisabled();
++  await expect(consent).not.toBeChecked();
++  const failure = page.getByRole('alert').filter({ hasText: 'Legal documents could not be loaded. Please try again.' });
++  await expect(failure).toBeVisible();
++  await expect(page.getByText('Synthetic legal diagnostic')).toHaveCount(0);
++  const retry = failure.getByRole('button', { name: 'Retry', exact: true });
++  await retry.focus();
++  await expect(retry).toBeFocused();
++  legalReady = true;
++  await page.keyboard.press('Enter');
++  await expect(consent).toBeEnabled();
++  await expect(consent).not.toBeChecked();
++  await expect(owner).toBeChecked();
++  await expect(page.getByRole('button', { name: 'Register', exact: true })).toBeDisabled();
++  await expect(page).toHaveURL(url => url.pathname === '/register' && url.searchParams.get('role') === 'OWNER');
++  expect(facts.manifest).toEqual([['GET', ''], ['GET', '']]);
++  assertNoActions(facts);
++});
+diff --git a/frontend_web/src/pages/LandingPage.tsx b/frontend_web/src/pages/LandingPage.tsx
+index d7a55f04917c404e3000f9cc354d42f3cde1c2d3..678ffce4433bf4d755fc34145c1f5e32701b0a4e 100644
+--- a/frontend_web/src/pages/LandingPage.tsx
++++ b/frontend_web/src/pages/LandingPage.tsx
+@@ -155,12 +155,15 @@ function LandingPage() {
+                   )}
+                 </Box>
+                 <Box sx={{ flexGrow: 1, display: { xs: 'flex', md: 'none' }, justifyContent: 'flex-end' }}>
+-                  <IconButton size="large" onClick={handleOpenNavMenu} color="inherit">
++                  <IconButton id="vite-home-nav-button" size="large" onClick={handleOpenNavMenu} color="inherit"
++                    aria-label="Open navigation menu" aria-haspopup="menu" aria-expanded={Boolean(anchorElNav)}
++                    aria-controls={anchorElNav ? 'vite-home-nav-menu' : undefined}>
+                     <MenuIcon sx={{ color: 'text.primary' }} />
+                   </IconButton>
+                   <Menu anchorEl={anchorElNav} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+                     keepMounted transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+                     open={Boolean(anchorElNav)} onClose={handleCloseNavMenu}
++                    slotProps={{ list: { id: 'vite-home-nav-menu', 'aria-labelledby': 'vite-home-nav-button' } }}
+                     sx={{ display: { xs: 'block', md: 'none' } }}>
+                     <MenuItem component="a" href="/pricing"><Typography>Pricing</Typography></MenuItem>
+                     <MenuItem onClick={() => handleNavClick('#how-it-works')}><Typography>How It Works</Typography></MenuItem>

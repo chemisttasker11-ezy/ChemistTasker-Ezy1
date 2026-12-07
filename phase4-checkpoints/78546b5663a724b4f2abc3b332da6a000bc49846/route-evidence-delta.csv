@@ -1,0 +1,6 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/owner/dashboard,Synthetic authorised Owner,Actual branded gradient and engraving retained; scoped attendance summary and confirmed empty bookings after the authorised dashboard read.,Mounted Expo React Native Web Chromium,yes
+expo,/explorer/dashboard,Synthetic authorised Explorer,Long dashboard headings wrap by word at 320px with enlarged text; a single retry after 503 restores genuine matched opportunities and confirms empty commitments.,Mounted Expo React Native Web Chromium,yes
+vite,/dashboard/otherstaff/invoice/:id,Synthetic authorised Other Staff worker,"Same issued invoice on the existing GET retry after 503; separate withdrawn fixture gives usable Back to the invoice list, with no replay or mutations.",Production Vite Chromium,yes
+vite,/,Synthetic signed-out visitor,"Keyboard can identify and open the mobile menu, then follow Sign Up to actual Vite registration with neutral role selection.",Production Vite Chromium,yes
+vite,/register,Synthetic signed-out visitor,Owner role stays selected through a legal-content 503 and scoped retry. Consent remains unchecked and submit stays blocked.,Production Vite Chromium,yes
