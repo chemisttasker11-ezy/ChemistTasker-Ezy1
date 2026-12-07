@@ -342,3 +342,6 @@ One Web plus four Expo keys scoped. Kiosk and visual depth do not increase route
 
 ## Public ordinary-goods entry and draft privacy
 Catalogue and Transfers route proof; bounded seller recovery, no dead ends, no cross-account draft/receipt carryover.
+
+## Web and Expo Talent Board recovery
+Nine scoped route keys. Existing layout and role decisions preserved, without claiming a full J10 sign-off.

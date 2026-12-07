@@ -1,0 +1,742 @@
+diff --git a/frontend_mobile/roles/shared/talent-board/index.tsx b/frontend_mobile/roles/shared/talent-board/index.tsx
+index 5ea58a4815f1b7a7dbc2456cb7c138bd0d073e2c..d1f0326a49144ce6c4816aec84e5599e97e48353 100644
+--- a/frontend_mobile/roles/shared/talent-board/index.tsx
++++ b/frontend_mobile/roles/shared/talent-board/index.tsx
+@@ -18,12 +18,13 @@ import {
+   confirmExplorerAvailability,
+   updateOnboardingForm,
+ } from '@chemisttasker/shared-core';
+-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+ import { Alert, RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+ import { Button, Chip, IconButton, Text } from 'react-native-paper';
+ import { useFocusEffect, useRouter } from 'expo-router';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { useAuth } from '@/context/AuthContext';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+ import { ENGAGEMENT_LABELS } from './constants';
+ import { Candidate } from './types';
+ import { useTalentFeed } from './useTalentFeed';
+@@ -120,7 +121,10 @@ export function TalentBoardInner({
+     params: talentFeedParams(filters, page, pageSize, null) });
+   const posts = externalPosts ?? feed.posts;
+   const loading = externalLoading ?? feed.loading;
+-  const error = externalError ?? actionError ?? feed.error;
++  const privateFeedFailure = serverFeed && !publicMode && externalError == null && Boolean(feed.error);
++  const feedNeedsSignIn = privateFeedFailure && feed.errorStatus === 401;
++  const feedUnavailable = privateFeedFailure && (feed.errorStatus === 403 || feed.errorStatus === 404);
++  const error = externalError ?? actionError ?? (privateFeedFailure ? null : feed.error);
+   const reload = feed.reload;
+   const [ratingSummary, setRatingSummary] = useState<Record<number, { average: number; count: number }>>({});
+   const ratingFetchRef = useRef<Set<number>>(new Set());
+@@ -256,7 +260,7 @@ export function TalentBoardInner({
+   const pageCount = Math.max(1, Math.ceil(resultCount / pageSize));
+   const pagedCandidates = useMemo(() => serverFeed ? processedCandidates : processedCandidates.slice((page - 1) * pageSize, page * pageSize), [processedCandidates, page, serverFeed]);
+   useEffect(() => setPage(1), [filters]);
+-  useEffect(() => { if (!loading && page > pageCount) setPage(pageCount); }, [loading, page, pageCount]);
++  useEffect(() => { if (!loading && !privateFeedFailure && page > pageCount) setPage(pageCount); }, [loading, privateFeedFailure, page, pageCount]);
+   const activeFilterCount =
+     filters.roles.length +
+     filters.workTypes.length +
+@@ -1105,7 +1109,7 @@ export function TalentBoardInner({
+       <ScrollView
+         style={styles.scroll}
+         contentContainerStyle={styles.content}
+-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); try { await Promise.all([reload(), retryEligibility()]); } finally { setRefreshing(false); } }} tintColor="#6366F1" />}
++        refreshControl={feedNeedsSignIn || feedUnavailable ? undefined : <RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); try { await Promise.all([reload(), retryEligibility()]); } finally { setRefreshing(false); } }} tintColor="#6366F1" />}
+       >
+         {error ? <Text style={styles.errorText}>{error}</Text> : null}
+         {pendingPitch || pendingError ? (
+@@ -1146,7 +1150,9 @@ export function TalentBoardInner({
+         <View style={styles.headerRow}>
+           <View style={{ flex: 1 }}>
+             <Text variant="headlineSmall" style={styles.title}>Find Talent</Text>
+-            <Text style={styles.subtitle}>{loading ? 'Loading...' : `Showing ${resultCount} active candidates matching your criteria`}</Text>
++            {privateFeedFailure ? null : (
++              <Text style={styles.subtitle}>{loading ? 'Loading...' : `Showing ${resultCount} active candidates matching your criteria`}</Text>
++            )}
+             <View style={{ alignSelf: 'flex-start', marginLeft: -8 }}><BadgeGuideButton /></View>
+           </View>
+           <IconButton icon="tune" onPress={() => setIsSidebarOpen(true)} />
+@@ -1159,7 +1165,24 @@ export function TalentBoardInner({
+           </ScrollView>
+         ) : null}
+         <View style={{ gap: 10 }}>
+-          {pagedCandidates.length > 0
++          {privateFeedFailure ? (
++            <View style={styles.emptyBox}>
++              <Text variant="titleMedium" style={{ fontWeight: '700' }} accessibilityRole="alert" accessibilityLiveRegion="polite">
++                {feedNeedsSignIn ? 'Sign in to view talent' : feedUnavailable ? 'Talent Board is unavailable' : 'Could not load talent'}
++              </Text>
++              <Text style={styles.subtitle}>
++                {feedNeedsSignIn ? 'Sign in again to open your workspaces.' : feedUnavailable
++                  ? 'These results are not available to your account.' : 'Your filters are unchanged.'}
++              </Text>
++              <Button mode="outlined" contentStyle={styles.readAction} onPress={() => {
++                if (feedNeedsSignIn) router.replace('/login');
++                else if (feedUnavailable) router.replace('/');
++                else void reload();
++              }}>
++                {feedNeedsSignIn ? 'Sign in' : feedUnavailable ? 'Go to dashboard' : 'Try again'}
++              </Button>
++            </View>
++          ) : pagedCandidates.length > 0
+             ? pagedCandidates.map((candidate) => (
+                 <TalentCardV2
+                   key={candidate.id}
+@@ -1181,11 +1204,13 @@ export function TalentBoardInner({
+                 )
+               : null}
+         </View>
+-        <View style={styles.paginationRow}>
+-          <Button mode="outlined" disabled={page <= 1} onPress={() => setPage((p) => Math.max(1, p - 1))}>Prev</Button>
+-          <Text style={styles.subtitle}>Page {page} / {pageCount}</Text>
+-          <Button mode="outlined" disabled={page >= pageCount} onPress={() => setPage((p) => Math.min(pageCount, p + 1))}>Next</Button>
+-        </View>
++        {privateFeedFailure ? null : (
++          <View style={styles.paginationRow}>
++            <Button mode="outlined" disabled={page <= 1} onPress={() => setPage((p) => Math.max(1, p - 1))}>Prev</Button>
++            <Text style={styles.subtitle}>Page {page} / {pageCount}</Text>
++            <Button mode="outlined" disabled={page >= pageCount} onPress={() => setPage((p) => Math.min(pageCount, p + 1))}>Next</Button>
++          </View>
++        )}
+       </ScrollView>
+       {showPitchButton ? <TouchableOpacity style={styles.fab} onPress={() => { if (!pitchDeleting && !deleteConfirmState.open) setPitchOpen(true); }}><IconButton icon="plus" iconColor="#FFFFFF" style={{ margin: 0 }} /></TouchableOpacity> : null}
+       <PitchDialog
+@@ -1237,13 +1262,29 @@ const styles = StyleSheet.create({
+   errorText: { color: '#DC2626', marginBottom: 4 },
+   chipsRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
+   emptyBox: { borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, backgroundColor: '#FFFFFF', padding: 20, alignItems: 'center', gap: 8 },
++  readAction: { minHeight: 44 },
+   paginationRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
+   fab: { position: 'absolute', right: 20, bottom: 24, width: 56, height: 56, borderRadius: 28, backgroundColor: '#6366F1', justifyContent: 'center', alignItems: 'center', elevation: 6 },
+ });
+ 
+ export default function TalentBoard(props: TalentBoardProps) {
+-  const { user } = useAuth();
++  const { user, isLoading, identityGeneration } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  const router = useRouter();
+   const normalizedRole = String(user?.role || '').trim().toUpperCase().replace(/\s+/g, '_');
+-  const accountKey = `${user?.id ?? 'anon'}:${normalizedRole}`;
++  if (!props.publicMode && (isLoading || (user && identityGeneration !== generation))) {
++    return <SafeAreaView style={styles.container} edges={['left', 'right']}>
++      <View style={styles.emptyBox}><Text accessibilityLiveRegion="polite">Checking your account</Text></View>
++    </SafeAreaView>;
++  }
++  if (!props.publicMode && !user?.id) {
++    return <SafeAreaView style={styles.container} edges={['left', 'right']}>
++      <View style={styles.emptyBox}>
++        <Text>Sign in to view talent</Text>
++        <Button mode="outlined" contentStyle={styles.readAction} onPress={() => router.replace('/login')}>Sign in</Button>
++      </View>
++    </SafeAreaView>;
++  }
++  const accountKey = `${generation}:${user?.id ?? 'anon'}:${normalizedRole}`;
+   return <TalentBoardInner key={accountKey} {...props} />;
+ }
+diff --git a/frontend_mobile/roles/shared/talent-board/useTalentFeed.ts b/frontend_mobile/roles/shared/talent-board/useTalentFeed.ts
+index 7cc75abaedadef1541ff2b9de2de3d32a772ba55..8a88f7c7e49807d103e102b35eb67a05e0d605ba 100644
+--- a/frontend_mobile/roles/shared/talent-board/useTalentFeed.ts
++++ b/frontend_mobile/roles/shared/talent-board/useTalentFeed.ts
+@@ -6,10 +6,10 @@ import {
+ 
+ type FeedState = {
+   key: string; scope: string; posts: Record<string, any>[]; totalCount: number;
+-  facets: TalentFacets; loading: boolean; error: string | null;
++  facets: TalentFacets; loading: boolean; error: string | null; errorStatus: number | null;
+ };
+ const empty = (key: string, scope: string, loading = true): FeedState => ({
+-  key, scope, posts: [], totalCount: 0, facets: EMPTY_TALENT_FACETS, loading, error: null,
++  key, scope, posts: [], totalCount: 0, facets: EMPTY_TALENT_FACETS, loading, error: null, errorStatus: null,
+ });
+ export const useTalentFeed = (options: {
+   enabled?: boolean; publicMode?: boolean; params?: Record<string, unknown>; scopeKey?: string;
+@@ -46,10 +46,11 @@ export const useTalentFeed = (options: {
+       }
+       setState({ key, scope, posts: response.results.map((post: any) => ({
+         ...normalizePublicTalentPost(post), verification: normalizeVerification(post.verification, post.ahpra),
+-      })), totalCount: response.count, facets: response.facets ?? EMPTY_TALENT_FACETS, loading: false, error: null });
++      })), totalCount: response.count, facets: response.facets ?? EMPTY_TALENT_FACETS, loading: false, error: null, errorStatus: null });
+     } catch (error: any) {
+       if (current()) setState(previous => ({ ...empty(key, scope, false), facets: previous.facets,
+-        error: error?.message || 'Talent could not load. Your filters are saved; please retry.' }));
++        error: error?.message || 'Talent could not load. Your filters are saved; please retry.',
++        errorStatus: typeof error?.status === 'number' ? error.status : null }));
+     }
+   }, [enabled, key, publicMode, queryKey, scope]);
+   useEffect(() => {
+diff --git a/frontend_mobile/scripts/fixtures/talent-role-route/README.md b/frontend_mobile/scripts/fixtures/talent-role-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..b2c0d6a4f9e21d1b8c0be770da5abf06f61db1b4
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/talent-role-route/README.md
+@@ -0,0 +1,5 @@
++# Mounted Expo Talent role handoffs
++
++Run `CT_CHROMIUM_PATH=/path/to/chromium node frontend_mobile/scripts/fixtures/talent-role-route/check.mjs` with the mobile, shared-core and Web E2E dependencies installed. Optional `CT_TALENT_ROLE_EVIDENCE` writes captures. `--baseline` is the old-code control for the false empty state after 503.
++
++The actual role wrappers, Talent Board, cards, pitch editor, eligibility logic and Shared Core transport run in Chromium. Expo Router, native icons/date controls, local storage, authentication and the remote API are narrow fixture seams. Every network call is checked against the selected synthetic account; business mutations and external requests fail the check. The editor tests only entry, ready state and Cancel, not publishing, offers, bookings, reports or payments. Browser screenshots are scope receipts, not approved design baselines or native/device acceptance.
+diff --git a/frontend_mobile/scripts/fixtures/talent-role-route/check.mjs b/frontend_mobile/scripts/fixtures/talent-role-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..9abc65c5d46f462d3cc6111714fcac5aa25dcec9
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/talent-role-route/check.mjs
+@@ -0,0 +1,169 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const base='http://127.0.0.1:'+(process.env.CT_TALENT_ROLE_PORT??4623);
++const evidence=process.env.CT_TALENT_ROLE_EVIDENCE;
++const selected=process.env.CT_TALENT_ROLE_CASE;
++const baseline=process.argv.includes('--baseline');
++let logs='',browser;
++const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
++for(const out of [server.stdout,server.stderr])out.on('data',chunk=>{logs=(logs+chunk).slice(-20000);});
++const cases=[
++ ['owner-retry','/owner/talent-board','retry',77,320,1.4],
++ ['owner-switch','/owner/talent-board','switch',77,390,1],
++ ['owner-later-page','/owner/talent-board','later-page',77,390,1],
++ ['organisation-read','/organization/talent-board','healthy',88,390,1],
++ ['organisation-denied','/organization/talent-board','denied',88,320,1.4],
++ ['explorer-read','/explorer/talent-board','healthy',99,390,1],
++ ['explorer-compose','/explorer/talent-board?compose=1','healthy',99,390,1],
++ ['pharmacist-publish','/pharmacist/publish-availability','healthy',66,390,1],
++ ['pharmacist-profile-gate','/pharmacist/publish-availability','ineligible',66,320,1.4],
++ ['pharmacist-legacy','/pharmacist/interests?publish_availability=1&source=saved-link','healthy',66,390,1],
++];
++try{
++ if(evidence)await mkdir(evidence,{recursive:true});
++ for(let i=0;;i++){
++  assert.equal(server.exitCode,null,logs);
++  if(logs.includes(base))break;
++  if(i>120)throw Error(logs);
++  await delay(100);
++ }
++ browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:['--disable-gpu']});
++ for(const [name,path,scenario,account,width,scale]of cases.filter(c=>baseline?c[0]==='owner-retry':!selected||c[0]===selected)){
++  const page=await browser.newPage({viewport:{width,height:900}, reducedMotion:'reduce',timezoneId:'Australia/Brisbane'});
++  page.setDefaultTimeout(16000);
++  const errors=[],external=[];
++  page.on('pageerror',e=>{errors.push(e.message);console.error(e.stack);});
++  if(process.env.CT_TALENT_ROLE_DEBUG==='1'){
++   page.on('response',response=>{if(response.status()>=400)console.error(response.status(),response.url());});
++   page.on('console',message=>console.error(message.type(),message.text()));
++  }
++  await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():(external.push(route.request().url()),route.abort()));
++  await page.clock.install({time:new Date('2027-01-13T03:00:00Z')});
++  const url=new URL(path,base);
++  url.searchParams.set('scenario',scenario);
++  url.searchParams.set('scale',String(scale));
++  await page.goto(url.toString(),{waitUntil:'domcontentloaded'});
++  const text=value=>page.getByText(value,{exact:true});
++  const button=value=>page.getByRole('button',{name:value,exact:true});
++  const visible=async locator=>{
++   try { await locator.waitFor({state:'visible'}); }
++   catch(error){
++    if(process.env.CT_TALENT_ROLE_DEBUG==='1') console.error(await page.locator('body').innerText(),await page.evaluate(()=>window.calls));
++    throw error;
++   }
++  };
++  const keypress=async locator=>{await locator.focus();await page.keyboard.press('Enter');};
++  const fed=()=>page.evaluate(()=>window.calls.filter(c=>c.path==='/api/v1/explorer-posts/feed/'));
++  const frame=async key=>{
++   if(evidence){await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:resolve(evidence,name+'-'+key+'.png'),animations:'disabled'});}
++  };
++  const editor=text('Pitch Yourself');
++  if(name==='owner-retry'){
++   if(baseline){
++    await page.waitForFunction(()=>window.calls?.some(c=>c.path==='/api/v1/explorer-posts/feed/'));
++    console.log('Old feed response UI:',await page.locator('body').innerText());
++    await visible(text('Request failed with status 503'));
++    await visible(text('No candidates found'));
++    assert.equal(await button('Try again').count(),0);
++    await frame('old-failure');
++   }else{
++    await visible(text('Could not load talent'));
++    assert.equal(await text('No candidates found').count(),0);
++    assert.equal(await page.getByText(/Synthetic private transport diagnostic|Request failed with status/).count(),0);
++    const retry=button('Try again');await visible(retry);
++    const box=await retry.boundingBox();
++    assert.ok(box.x>=0&&box.width+box.x<=width&&box.height>=44);
++    assert.ok(await retry.getByText('Try again',{exact:true}).evaluate(el=>el.scrollWidth<=el.clientWidth));
++    await frame('retry');
++    await keypress(retry);
++    await visible(text('Synthetic Talent 77'));
++    await visible(button('Request Booking'));
++    assert.deepEqual((await fed()).map(c=>[c.account,c.search]),[[77,'?page=1&page_size=10'],[77,'?page=1&page_size=10']]);
++    await frame('recovered');
++   }
++  }else if(name==='owner-later-page'){
++   await visible(text('Synthetic Talent 77 page 1'));
++   await keypress(button('Next'));
++   await visible(text('Could not load talent'));
++   assert.equal(await text('No candidates found').count(),0);
++   assert.equal(await text('Synthetic Talent 77 page 1').count(),0);
++   await keypress(button('Try again'));
++   await visible(text('Synthetic Talent 77 page 2'));
++   assert.deepEqual((await fed()).map(c=>[c.account,c.search]),[
++    [77,'?page=1&page_size=10'],[77,'?page=2&page_size=10'],[77,'?page=2&page_size=10'],
++   ]);
++   await frame('restored-page');
++  }else if(name==='owner-switch'){
++   await visible(text('Synthetic Talent 77'));
++   await page.evaluate(()=>window.beginTalentSwitch());
++   await visible(text('Checking your account'));
++   assert.equal(await text('Synthetic Talent 77').count(),0);
++   assert.deepEqual((await fed()).map(c=>c.account),[77]);
++   await page.evaluate(()=>window.commitTalentSwitch());
++   await visible(text('Synthetic Talent 81'));
++   assert.equal(await text('Synthetic Talent 77').count(),0);
++   assert.deepEqual((await fed()).map(c=>c.account),[77,81]);
++   await frame('new-account');
++  }else if(name==='organisation-read'){
++   await visible(text('Synthetic Talent 88')); await visible(button('Request Booking'));
++   assert.equal(await editor.count(),0);
++   await frame('read');
++  }else if(name==='organisation-denied'){
++   await visible(text('Talent Board is unavailable'));
++   assert.equal(await page.getByText(/Synthetic forbidden diagnostic|Request failed with status/).count(),0);
++   assert.equal(await text('No candidates found').count(),0);
++   assert.equal(await button('Try again').count(),0);
++   await frame('denied');
++   await keypress(button('Go to dashboard'));
++   await page.waitForURL(url=>url.pathname==='/');
++  }else if(name==='explorer-read'||name==='explorer-compose'){
++   if(name==='explorer-compose'){
++    await visible(editor);
++    await visible(text('Please do not add contact details or identifying information.'));
++    await button('Cancel').click();
++    await editor.waitFor({state:'hidden'});
++   }
++   await visible(text('Synthetic Talent 99'));
++   assert.equal(await button('Request Booking').count(),0);
++   assert.equal(await editor.count(),0);
++   await frame('read-only');
++  }else if(name==='pharmacist-profile-gate'){
++   await visible(text('Public Talent profile verification required'));
++   assert.equal(await editor.count(),0);
++   assert.equal(await page.evaluate(()=>window.calls.some(c=>c.path==='/api/v1/user-availability/')),false);
++   await frame('profile-gate');
++   await keypress(button('Open public profile'));
++   await page.waitForURL(url=>url.pathname==='/pharmacist/profile');
++  }else{
++   if(name==='pharmacist-legacy'){
++    await page.waitForURL(url=>url.pathname==='/pharmacist/talent-board');
++    assert.equal(new URL(page.url()).searchParams.get('source'),'saved-link');
++    assert.equal(new URL(page.url()).searchParams.get('publish_availability'),'1');
++   }
++   await visible(editor);
++   await visible(text('Please do not add contact details or identifying information.'));
++   await frame('eligible-editor');
++   await button('Cancel').click();
++   await editor.waitFor({state:'hidden'});
++   await visible(text('Synthetic Talent 66'));
++   assert.equal(await button('Request Booking').count(),0);
++   assert.equal(await editor.count(),0);
++   assert.ok(await page.evaluate(()=>window.calls.some(c=>c.path==='/api/v1/user-availability/')));
++  }
++  const calls=await page.evaluate(()=>window.calls);
++  assert.ok(calls.length>0);
++  assert.ok(calls.every(c=>c.method==='GET'&&c.authenticated&&(c.account===account||(name==='owner-switch'&&c.account===81))));
++  assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
++  assert.deepEqual(errors,[]);
++  assert.deepEqual(external,[]);
++  console.log('PASS',baseline?'baseline':'candidate',name,width,scale,calls.length);
++  await page.close();
++ }
++}catch(error){ console.error(logs);throw error; }
++finally{await browser?.close();server.kill();}
+diff --git a/frontend_mobile/scripts/fixtures/talent-role-route/index.html b/frontend_mobile/scripts/fixtures/talent-role-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..1bb0c54b985d640e5dc4a6ad3c6f54b71beb890a
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/talent-role-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Talent route role fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/talent-role-route/mount.jsx b/frontend_mobile/scripts/fixtures/talent-role-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..98dd84715fa4b24ac90a6859f283ce608c2253b3
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/talent-role-route/mount.jsx
+@@ -0,0 +1,29 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import Pharmacist from '../../../app/pharmacist/talent-board';
++import Publish from '../../../app/pharmacist/publish-availability';
++import Interests from '../../../app/pharmacist/interests';
++import Owner from '../../../app/owner/talent-board';
++import Organisation from '../../../app/organization/talent-board';
++import Explorer from '../../../app/explorer/talent-board';
++import './session';
++
++const routes={
++  '/pharmacist/talent-board':Pharmacist, '/pharmacist/publish-availability':Publish,
++  '/pharmacist/interests':Interests, '/owner/talent-board':Owner,
++  '/organization/talent-board':Organisation, '/explorer/talent-board':Explorer,
++  '/pharmacist/profile':()=>null, '/':()=>null, '/login':()=>null,
++};
++const fonts=Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',{eager:true,query:'?url',import:'default'}));
++const style=document.createElement('style');
++style.textContent=fonts.map(([path,url])=>`@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf','')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++function Route() {
++  const path=usePathname();
++  const Screen=routes[path];
++  if(!Screen)throw Error('Unexpected Talent fixture navigation: '+path);
++  return <Screen key={path}/>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/talent-role-route/navigation.jsx b/frontend_mobile/scripts/fixtures/talent-role-route/navigation.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..8f5b76e1f92927628dd553434249bc8ca32ce636
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/talent-role-route/navigation.jsx
+@@ -0,0 +1,8 @@
++import { useEffect } from 'react';
++import { router } from '../manager-roster-route/navigation';
++export * from '../manager-roster-route/navigation';
++
++export function Redirect({ href }) {
++  useEffect(() => { router.replace(href); }, [href]);
++  return null;
++}
+diff --git a/frontend_mobile/scripts/fixtures/talent-role-route/seams.jsx b/frontend_mobile/scripts/fixtures/talent-role-route/seams.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..5264b3af6fec286b70fe7d8d3c671f072ed44aa4
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/talent-role-route/seams.jsx
+@@ -0,0 +1,6 @@
++export { default } from '../availability-review-route/unused-native';
++export { default as MaterialCommunityIcons } from '../post-shift-route/papericons.jsx';
++
++export function useUnsavedChangesGuard() {
++  return { markClean: () => {}, confirmDiscard: run => run(), isDirty: false };
++}
+diff --git a/frontend_mobile/scripts/fixtures/talent-role-route/server.mjs b/frontend_mobile/scripts/fixtures/talent-role-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..6bf3f225819990e3db8b80f56034658ab61499d2
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/talent-role-route/server.mjs
+@@ -0,0 +1,53 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const seam=resolve(here,'seams.jsx');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const session=resolve(here,'session.mjs');
++const server=await createServer({
++  plugins:[{ name:'local-artwork-for-browser', enforce:'pre', transform(code, id) {
++    if (!id.startsWith(mobile + '/') || id.includes('/node_modules/') || !code.includes('require(')) return;
++    const imports=[];
++    const out=code.replace(/require\(['"](\.{1,2}\/[^'"]+\.png|@chemisttasker\/shared-core\/skills_registry\.json)['"]\)/g, (_, asset) => {
++      const name='fixtureAsset'+imports.length;
++      imports.push('import '+name+' from '+JSON.stringify(asset)+';');
++      return asset.endsWith('.png') ? '({uri:'+name+'})' : name;
++    });
++    return imports.join('\n')+'\n'+out;
++  }}],
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis',
++    ...Object.fromEntries(['WEB_PLACES','IOS_PLACES','ANDROID_PLACES','PLACES_KEY','MAPS_API_KEY','ENABLE_NATIVE_MAP_PREVIEW'].map(key=>['process.env.EXPO_PUBLIC_'+key,'""']))},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/context/AuthContext',replacement:session},
++      {find:'@/components/security/GuardedModal',replacement:resolve(here,'../manager-roster-route/date-seam.jsx')},
++      {find:new RegExp("^.*context/AuthContext$"),replacement:session},
++      {find:/.*GooglePlacesInput$/,replacement:seam},
++      {find:'@/utils/authSession',replacement:session},
++      {find:/.*useUnsavedChangesGuard$/,replacement:seam},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:/^@expo\/vector-icons$/,replacement:seam},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:'expo-router',replacement:resolve(here,'navigation.jsx')},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_TALENT_ROLE_PORT??4623),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_TALENT_ROLE_WORKSPACE?[process.env.CT_TALENT_ROLE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/talent-role-route/session.mjs b/frontend_mobile/scripts/fixtures/talent-role-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c0ebff3f0b4bedfa3aaa95abb8da5593da0f6495
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/talent-role-route/session.mjs
+@@ -0,0 +1,54 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++const scenario=new URLSearchParams(location.search).get('scenario')??'healthy';
++const [id,role]={
++  owner:[77,'OWNER'],organization:[88,'ORG_ADMIN'],explorer:[99,'EXPLORER'],pharmacist:[66,'PHARMACIST'],
++}[location.pathname.split('/')[1]];
++let user={id,role,is_active:true,is_mobile_verified:true};
++let generation=1,identity=1;
++const listeners=new Set();
++const subscribe=fn=>{listeners.add(fn);return ()=>listeners.delete(fn);};
++const snapshot=()=>user;
++export const useAuth=()=>({user:useSyncExternalStore(subscribe,snapshot),identityGeneration:identity,isLoading:false});
++export const getSessionGeneration=()=>generation;
++export const watchSessionGeneration=subscribe;
++window.beginTalentSwitch=()=>{
++ generation++;
++ listeners.forEach(fn=>fn());
++};
++window.commitTalentSwitch=()=>{
++ identity=generation;user={id:81,role:'OWNER',is_active:true,is_mobile_verified:true};
++ listeners.forEach(fn=>fn());
++};
++let feedReads=0;
++const facets={roles:[],states:[],work_types:[],role_skills:{},software:[]};
++window.calls=[];window.unexpected=[];
++const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
++const baseURL='https://fixture.invalid/api/v1';
++const transport=async(input,init={})=>{
++ const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
++ const method=init.method??'GET', path=url.pathname, account=user.id;
++ const authenticated=new Headers(init.headers).get('authorization')==='Bearer synthetic-'+account;
++ window.calls.push({method,path,account,authenticated,search:url.search});
++ if(url.origin===new URL(baseURL).origin&&method==='GET'&&authenticated){
++  if(path==='/api/v1/explorer-posts/feed/'){
++   feedReads++;
++   if(scenario==='retry'&&feedReads===1)return json(503,{detail:'Synthetic private transport diagnostic'});
++   if(scenario==='denied')return json(403,{detail:'Synthetic forbidden diagnostic'});
++   const page=url.searchParams.get('page');
++   if(scenario==='later-page'&&page==='2'&&feedReads===2)return json(503,{detail:'Synthetic page two diagnostic'});
++   const row={id:30,reference_code:'REF-30',headline:'Synthetic Talent '+account+(scenario==='later-page'?' page '+page:''),
++    role_category:'PHARMACIST',post_kind:'AVAILABILITY',location_state:'QLD',location_suburb:'Robina',
++    availability_days:[{date:'2027-01-18',start_time:'09:00',end_time:'12:00'}]};
++   return json(200,{count:scenario==='later-page'?11:1,results:[row],facets});
++  }
++  if(path==='/api/v1/pharmacist/onboarding/me/')return json(200,{id:66,verified:scenario!=='ineligible',
++    ahpra_verified:scenario!=='ineligible',ahpra_expiry_date:'2027-12-01',suburb:'Robina',state:'QLD',postcode:'4226'});
++  if(path==='/api/v1/explorer/onboarding/me/')return json(200,{id:99,verified:true});
++  if(path==='/api/v1/user-availability/')return json(200,[]);
++  if(path==='/api/v1/explorer-posts/'&&url.searchParams.get('mine')==='true')return json(200,{count:0,results:[]});
++ }
++ window.unexpected.push({method,path,account});return json(500,{detail:'Unexpected Talent fixture request'});
++};
++Object.defineProperty(window,'fetch',{value:transport});
++configureApi({baseURL,fetchImpl:transport,getToken:async()=> 'synthetic-'+user.id,getSessionGeneration});
+diff --git a/frontend_mobile/scripts/public-pitch-delete-confirmation.test.cjs b/frontend_mobile/scripts/public-pitch-delete-confirmation.test.cjs
+index 6c40a82abd64fc2b2cae9a3dc345191b51209f3f..c38c702d0e1a42e16f45fe95b269799f9e70dcb2 100644
+--- a/frontend_mobile/scripts/public-pitch-delete-confirmation.test.cjs
++++ b/frontend_mobile/scripts/public-pitch-delete-confirmation.test.cjs
+@@ -98,6 +98,7 @@ function createPitchHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, init
+       effectSlots[idx] = { fn, deps };
+     },
+     useMemo: (fn) => fn(),
++    useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
+     useCallback: (fn) => fn,
+     useContext: () => ({ user: currentUser }),
+     createElement: (type, props, ...children) => {
+@@ -174,8 +175,9 @@ function createPitchHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, init
+       useRouter: () => ({ push: () => {}, replace: () => {} }),
+     },
+     '@/context/AuthContext': {
+-      useAuth: () => ({ user: currentUser }),
++      useAuth: () => ({ user: currentUser, identityGeneration: 1 }),
+     },
++    '@/utils/authSession': { getSessionGeneration: () => 1, watchSessionGeneration: () => () => {} },
+     '@/components/security/GuardedModal': {
+       GuardedDatePickerModal: () => null,
+       GuardedModal: () => null,
+diff --git a/frontend_web/e2e/frontend-private-talent-board-journey.spec.mjs b/frontend_web/e2e/frontend-private-talent-board-journey.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..af9a3667ea9b98fdd86ab5e5e6e5a9281a5ae5f9
+--- /dev/null
++++ b/frontend_web/e2e/frontend-private-talent-board-journey.spec.mjs
+@@ -0,0 +1,151 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const talentPath = workspace => '/dashboard/' + workspace + '/interests';
++const searchInput = page => page.getByRole('textbox', { name: 'Search talent' });
++const privateFeed = '/api/v1/explorer-posts/feed/';
++const heading = page => page.getByRole('heading', { name: 'Find talent', exact: true });
++const seedName = 'River Bend synthetic candidate';
++const alternateName = 'River Bend exact page two candidate';
++const identityMarker = 'Fixture private identity is not a public name';
++const query = 'River Bend';
++const absentQuery = 'Synthetic filters with no results';
++
++function candidate(id, name, saved) {
++  return {
++    id, headline: name, reference_code: 'SYN-' + id, role_title: 'Pharmacist', role_category: 'PHARMACIST',
++    body: 'Pharmacy relief and regular work.', full_name: identityMarker, first_name: identityMarker,
++    post_kind: 'FULL_TIME_APPLICATION', work_types: ['FULL_TIME'], location_state: 'QLD',
++    location_suburb: 'Brisbane City', skills: [], is_liked_by_me: saved,
++  };
++}
++
++async function fixture(page, baseURL, user, { temporaryPageTwo = false } = {}) {
++  const origin = new URL(baseURL).origin;
++  if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Talent Board suite requires synthetic loopback.');
++  const events = { feed: [], auth: [], writes: [], publicFeed: [] };
++  let failedSecondPage = false;
++  await page.route('**/*', route => new URL(route.request().url()).origin === origin
++    ? route.fallback() : route.abort());
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await installApiFixture(page, user, async (route, { method, path, url }) => {
++    if (path.endsWith('/users/ws-ticket/')) return json(route, {}, 503);
++    if (path.endsWith('/users/token/refresh/')) return json(route, { access: 'ct-talent-' + user.id });
++    if (path.endsWith('/users/me/')) {
++      events.auth.push(user.id);
++      return json(route, user);
++    }
++    if (!['GET', 'HEAD'].includes(method)) {
++      events.writes.push([method, path]);
++      return json(route, { detail: 'Fixture does not write.' }, 405);
++    }
++    if (path.endsWith('/pharmacies/')) return json(route, user.pharmacies ?? []);
++    if (path.includes('/explorer-posts/public-feed/')) {
++      events.publicFeed.push(path);
++      return json(route, { detail: 'Expected the authenticated board only.' }, 403);
++    }
++    if (path !== privateFeed) return;
++    const pageNo = Number(url.searchParams.get('page'));
++    const term = url.searchParams.get('search');
++    const auth = route.request().headers().authorization;
++    const failure = temporaryPageTwo && pageNo === 2 && term === query && !failedSecondPage;
++    if (failure) failedSecondPage = true;
++    events.feed.push({ page: pageNo, search: term, status: failure ? 503 : 200, auth });
++    if (failure) return json(route, { detail: 'Private fixture service outage.' }, 503);
++    const results = term === absentQuery ? [] : pageNo === 2
++      ? [candidate(11, alternateName, false)] : [candidate(1, seedName, user.id === roleUsers.pharmacist.id)];
++    return json(route, { count: term === absentQuery ? 0 : (temporaryPageTwo ? 11 : 1), results,
++      facets: { roles: ['PHARMACIST'], states: ['QLD'], role_skills: [], software: [] } });
++  });
++  return events;
++}
++
++function noSideEffects(events) {
++  expect(events.writes).toEqual([]);
++  expect(events.publicFeed).toEqual([]);
++}
++
++test('pharmacist interests shows only the signed-in worker’s saved state and never exposes booking controls', async ({ page, baseURL }) => {
++  const events = await fixture(page, baseURL, roleUsers.pharmacist);
++  await page.goto(talentPath('pharmacist'));
++  await expect(heading(page)).toBeVisible();
++  const card = page.getByRole('article', { name: 'Pharmacist talent profile' });
++  await expect(card.getByText(seedName, { exact: true })).toBeVisible();
++  await expect(card.getByRole('button', { name: 'Remove saved card' })).toHaveAttribute('aria-pressed', 'true');
++  await expect(card.getByRole('button', { name: 'Propose Shift' })).toHaveCount(0);
++  await expect(page.getByText(identityMarker)).toHaveCount(0);
++  await expect(page).toHaveURL(/\/dashboard\/pharmacist\/interests$/);
++  expect(events.auth).toContain(roleUsers.pharmacist.id);
++  expect(events.feed.map(({ page, search }) => [page, search])).toEqual([[1, null]]);
++  noSideEffects(events);
++});
++
++test('owner’s transient second-page error preserves the exact conditions for an explicit retry', async ({ page, baseURL }) => {
++  const events = await fixture(page, baseURL, roleUsers.owner, { temporaryPageTwo: true });
++  await page.goto(talentPath('owner'));
++  await expect(heading(page)).toBeVisible();
++  const card = page.getByRole('article', { name: 'Pharmacist talent profile' });
++  await expect(card.getByText(seedName, { exact: true })).toBeVisible();
++  await expect(card.getByRole('button', { name: 'Propose Shift' })).toBeVisible();
++  const workspaceBefore = new URL(page.url()).search;
++  const search = searchInput(page);
++  await search.fill(query);
++  await expect.poll(() => events.feed.at(-1)?.search).toBe(query);
++  await expect(card.getByText(seedName, { exact: true })).toBeVisible();
++  await page.getByRole('button', { name: 'Go to page 2', exact: true }).click();
++  await expect.poll(() => events.feed.some(read => read.page === 2 && read.search === query && read.status === 503)).toBe(true);
++  const retry = page.getByRole('button', { name: 'Try again', exact: true });
++  await expect(retry).toBeVisible();
++  await expect(search).toHaveValue(query);
++  await expect(page.getByText(seedName, { exact: true })).toHaveCount(0);
++  expect(events.feed.map(({ page, search, status }) => [page, search, status])).toEqual(
++    [[1, null, 200], [1, query, 200], [2, query, 503]]);
++  await retry.press('Enter');
++  await expect(card.getByText(alternateName, { exact: true })).toBeVisible();
++  await expect(page.getByText(seedName, { exact: true })).toHaveCount(0);
++  await expect(page.getByText(identityMarker)).toHaveCount(0);
++  expect(events.feed.map(({ page, search, status }) => [page, search, status])).toEqual(
++    [[1, null, 200], [1, query, 200], [2, query, 503], [2, query, 200]]);
++  await expect(page).toHaveURL(url => url.pathname === talentPath('owner') && url.search === workspaceBefore);
++  expect(events.auth).toContain(roleUsers.owner.id);
++  noSideEffects(events);
++});
++
++test('accepted organisation member can reset an actual empty filter result inside their workspace', async ({ page, baseURL }) => {
++  const events = await fixture(page, baseURL, roleUsers.organization);
++  await page.goto(talentPath('organization'));
++  await expect(heading(page)).toBeVisible();
++  const card = page.getByRole('article', { name: 'Pharmacist talent profile' });
++  await expect(card.getByText(seedName, { exact: true })).toBeVisible();
++  await expect(card.getByRole('button', { name: 'Save card privately' })).toHaveAttribute('aria-pressed', 'false');
++  await expect(card.getByRole('button', { name: 'Propose Shift' })).toBeVisible();
++  const workspaceBefore = new URL(page.url()).search;
++  const search = searchInput(page);
++  await search.fill(absentQuery);
++  await expect(page.getByRole('heading', { name: 'No candidates match your filters' })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Try again', exact: true })).toHaveCount(0);
++  await expect(card).toHaveCount(0);
++  await page.getByRole('button', { name: 'Reset filters', exact: true }).press('Enter');
++  await expect(search).toHaveValue('');
++  await expect(card.getByText(seedName, { exact: true })).toBeVisible();
++  await expect(page.getByText(identityMarker)).toHaveCount(0);
++  expect(events.feed.map(({ page, search, status }) => [page, search, status])).toEqual(
++    [[1, null, 200], [1, absentQuery, 200], [1, null, 200]]);
++  await expect(page).toHaveURL(url => url.pathname === talentPath('organization') &&
++    url.searchParams.get('workspace') === 'internal' && url.search === workspaceBefore);
++  expect(events.auth).toContain(roleUsers.organization.id);
++  noSideEffects(events);
++});
++
++test('wrong-role organisation deep link shows a working dashboard exit before any talent data is read', async ({ page, baseURL }) => {
++  const events = await fixture(page, baseURL, roleUsers.pharmacist);
++  await page.goto(talentPath('organization'));
++  await expect(page.getByRole('heading', { name: 'Access unavailable' })).toBeVisible();
++  await expect(heading(page)).toHaveCount(0);
++  await expect(page.getByRole('link', { name: 'Return to my dashboard' })).toHaveAttribute('href', '/dashboard/pharmacist/overview');
++  await page.getByRole('link', { name: 'Return to my dashboard' }).press('Enter');
++  await expect(page).toHaveURL(url => /^\/dashboard\/pharmacist(?:\/overview)?$/.test(url.pathname));
++  expect(events.feed).toEqual([]);
++  expect(events.auth).toContain(roleUsers.pharmacist.id);
++  noSideEffects(events);
++});
+diff --git a/frontend_web/src/pages/dashboard/sidebar/TalentBoard/index.tsx b/frontend_web/src/pages/dashboard/sidebar/TalentBoard/index.tsx
+index 16afbded034baaddd1ed06d0cec795b7aa0eacf0..8ed17687c93b2595378b6aa770576a0190cc22b1 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/TalentBoard/index.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/TalentBoard/index.tsx
+@@ -153,11 +153,14 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
+     filters.maxDistanceKm, filters.originLatitude, filters.originLongitude,
+   ]);
+ 
++  const privateFeedFailed = !publicMode && serverFeed && Boolean(feed.error);
+   useEffect(() => {
+-    if (!loading && page > pageCount) {
++    // An unavailable private page is not a successful empty result. Keep its
++    // exact page and filters available for the user's retry, without old cards.
++    if (!loading && !privateFeedFailed && page > pageCount) {
+       setPage(pageCount);
+     }
+-  }, [page, pageCount, loading]);
++  }, [page, pageCount, loading, privateFeedFailed]);
+ 
+   const pagedCandidates = useMemo(() => {
+     const start = (page - 1) * pageSize;
