@@ -384,3 +384,6 @@ Two routes scoped. Existing permission, schedule and clock calculations unchange
 
 ## Web manager shift history
 Three additional actual Vite route keys; no permissions, payroll, policy or write changes.
+
+## Expo manager roster reports
+Two route keys scoped for read/retry only. Pharmacy-local timestamps remain unverified and an explicit release check.

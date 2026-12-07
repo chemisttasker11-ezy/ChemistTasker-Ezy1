@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**262 of 546 routes have scoped checks.** Three Web history routes no longer show empty after a failed read, with exact retry or contextual navigation.
+**264 of 546 routes have scoped checks.** Two Expo manager roster report routes scoped for fixture reads and honest recovery, not pharmacy-local time verification.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 118 / 304 |
+| Expo | 120 / 304 |
 | Vite | 100 / 193 |
 | Next | 43 / 48 |
 | Kiosk | 1 / 1 |
@@ -146,3 +146,4 @@ Recovery and evidence, in replay order:
 127. [Verify public marketplace guidance and access recovery](phase4-checkpoints/c58969c8e080c1588e94b8634c58f7f91f75c2a6/README.md) and [route evidence](phase4-checkpoints/c58969c8e080c1588e94b8634c58f7f91f75c2a6/route-evidence-delta.csv): 2 new scoped keys.
 128. [Verify pharmacy-scoped worker roster recovery across two Web roles](phase4-checkpoints/462dff7c9a448971a306f906d3b2ab503f19f9ac/README.md) and [route evidence](phase4-checkpoints/462dff7c9a448971a306f906d3b2ab503f19f9ac/route-evidence-delta.csv): 2 new scoped keys.
 129. [Verify manager shift history recovery across three Web roles](phase4-checkpoints/b0b90da9a2383ef13b99a84ccfbedcb6511c86e9/README.md) and [route evidence](phase4-checkpoints/b0b90da9a2383ef13b99a84ccfbedcb6511c86e9/route-evidence-delta.csv): 3 new scoped keys.
+130. [Verify Expo manager roster audit and acknowledgement recovery](phase4-checkpoints/bf5e886d81862ff93b75cb8bd3c6631a6b251a2c/README.md) and [route evidence](phase4-checkpoints/bf5e886d81862ff93b75cb8bd3c6631a6b251a2c/route-evidence-delta.csv): 2 new scoped keys.
