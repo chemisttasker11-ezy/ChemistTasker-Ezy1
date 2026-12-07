@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**395 of 546 routes have scoped checks.** Expo transfer pagination and Explorer recovery stay accurate during outages, and Web organisation figures stay hidden until the selected pharmacy read is confirmed.
+**398 of 546 routes have scoped checks.** Verified two Expo community entry points and Web's bare Owner dashboard with actual mounted route components.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 175 / 304 |
-| Vite | 171 / 193 |
+| Expo | 177 / 304 |
+| Vite | 172 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -186,3 +186,4 @@ Recovery and evidence, in replay order:
 167. [Verify Expo worker root entries and Web role-specific Learning and Rewards](phase4-checkpoints/3bd3e306460f4810be756cf6d1e2414a3f59a9c9/README.md) and [route evidence](phase4-checkpoints/3bd3e306460f4810be756cf6d1e2414a3f59a9c9/route-evidence-delta.csv): 4 new scoped keys.
 168. [Verify Expo role homes and Web entry and invoice recovery](phase4-checkpoints/78546b5663a724b4f2abc3b332da6a000bc49846/README.md) and [route evidence](phase4-checkpoints/78546b5663a724b4f2abc3b332da6a000bc49846/route-evidence-delta.csv): 5 new scoped keys.
 169. [Preserve honest recovery in Marketplace and role dashboards](phase4-checkpoints/1345776511854e4fcdf71e90f13ca9d9b678f18f/README.md) and [route evidence](phase4-checkpoints/1345776511854e4fcdf71e90f13ca9d9b678f18f/route-evidence-delta.csv): 3 new scoped keys.
+170. [Verify Expo Hub handoffs and Web Owner dashboard recovery](phase4-checkpoints/fa57a9d657237652624bd513c9374db778dda04e/README.md) and [route evidence](phase4-checkpoints/fa57a9d657237652624bd513c9374db778dda04e/route-evidence-delta.csv): 3 new scoped keys.

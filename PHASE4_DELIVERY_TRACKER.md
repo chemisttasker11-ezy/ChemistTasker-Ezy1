@@ -1,6 +1,6 @@
 # Phase 4 delivery tracker
 
-395 of 546 routes have scoped checks. No family or original journey below is marked fully verified on the basis of scoped checks alone. Installed Android, iOS and Windows acceptance is open.
+398 of 546 routes have scoped checks. No family or original journey below is marked fully verified on the basis of scoped checks alone. Installed Android, iOS and Windows acceptance is open.
 
 - [Accelerated delivery plan](delivery/ChemistTasker-Phase-4-Accelerated-Plan.md)
 - [Download the full tracker with all 546 route entries](delivery/ChemistTasker-Phase-4-Progress-Tracker.xlsx)
@@ -23,7 +23,7 @@
 | Expo-J09 | Change, cancel, dispute | B | 3 | 3 | Scoped evidence |
 | Expo-J10 | Talent and availability | B | 9 | 9 | Scoped evidence |
 | Expo-J11 | Marketplace | C | 32 | 5 | Scoped evidence |
-| Expo-J12 | Chat, notifications and Hub | C | 38 | 12 | Scoped evidence |
+| Expo-J12 | Chat, notifications and Hub | C | 38 | 14 | Scoped evidence |
 | Expo-J13 | Account/security | C | 31 | 11 | Scoped evidence |
 | Expo-J14 | Support/admin operations | C | 1 | 1 | Scoped evidence |
 | Expo-J15 | Public visitor | A | 11 | 5 | Scoped evidence |
@@ -37,7 +37,7 @@
 | Public-J12 | Chat, notifications and Hub | C | 3 | 3 | Scoped evidence |
 | Public-J13 | Account/security | C | 3 | 3 | Scoped evidence |
 | Public-J15 | Public visitor | A | 12 | 12 | Scoped evidence |
-| Web-J01 | Register, verify, role/workspace | A | 34 | 22 | Scoped evidence |
+| Web-J01 | Register, verify, role/workspace | A | 34 | 23 | Scoped evidence |
 | Web-J02 | Owner pharmacy and invitation | B | 32 | 31 | Scoped evidence |
 | Web-J03 | Post, edit and draft | B | 2 | 2 | Scoped evidence |
 | Web-J04 | Browse, apply and offers | B | 39 | 39 | Scoped evidence |

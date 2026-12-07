@@ -1,0 +1,4 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/owner/hub,Synthetic authorised Owner,"Mounted Owner updates keep a clear status during the held scoped GET; 503 does not fabricate an empty feed, keyboard recovery reads once despite double activation and verifies the scoped result.",Mounted Expo React Native Web Chromium,yes
+expo,/explore/hubs,Synthetic signed-out visitor,"Actual Expo browser handoff fails to open in the local system-link stub, retries the same tokenless public URL by keyboard and returns to Explore. The public URL is intercepted and never contacted.",Mounted Expo React Native Web Chromium with local system URL stub,yes
+vite,/dashboard/owner,Synthetic authorised Owner,"The actual bare dashboard retains the existing artwork and selected pharmacy, keeps shifts/activity unconfirmed through 503, and keyboard retry reads that pharmacy once before verified empty data appears.",Production Vite Chromium,yes

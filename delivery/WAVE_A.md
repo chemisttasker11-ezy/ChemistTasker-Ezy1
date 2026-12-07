@@ -502,3 +502,5 @@ Four exact keys, fixture-only. Existing dashboards and role-child controls not c
 ## Expo role dashboards, Vite public entry and Other Staff invoice details
 
 ## Honest Expo Marketplace and Explorer recovery, and verified Web organisation dashboards
+
+## Two Expo community entry routes and the bare Vite Owner dashboard
