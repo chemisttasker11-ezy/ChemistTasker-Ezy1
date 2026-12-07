@@ -381,3 +381,6 @@ Two actual Next routes, no eligibility, permission or transaction changes.
 
 ## Web roster worker recovery
 Two routes scoped. Existing permission, schedule and clock calculations unchanged.
+
+## Web manager shift history
+Three additional actual Vite route keys; no permissions, payroll, policy or write changes.

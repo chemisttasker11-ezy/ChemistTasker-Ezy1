@@ -1,0 +1,4 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/owner/shifts/history,Synthetic pharmacy owner,503 is not confirmed empty. Keyboard Retry keeps exact history scope and separately available booking outcomes; preserves existing pharmacy wall time in UTC browser.,Production Vite Chromium with synthetic read-only route fixtures,yes
+vite,/dashboard/organization/shifts/history,Synthetic organisation manager,Confirmed empty gives real confirmed-shifts exit; the same request retries after temporary outage.,Production Vite Chromium with synthetic read-only route fixtures,yes
+vite,/dashboard/admin/:pharmacyId/shifts/history,Synthetic delegated administrator,Temporary error hides older rows and authorises the same pharmacy on retry; denied route opens exact Pharmacy operations.,Production Vite Chromium with synthetic read-only route fixtures,yes
