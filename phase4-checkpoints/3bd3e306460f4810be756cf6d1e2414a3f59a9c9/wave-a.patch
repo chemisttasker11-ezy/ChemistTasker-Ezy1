@@ -1,0 +1,351 @@
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/README.md b/frontend_mobile/scripts/fixtures/admin-more-route/README.md
+index ea50b4d6aef10a01001d387db6d38b603b9d0093..66668a48fe56b51b350fd853158b0d403a937f21 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/README.md
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/README.md
+@@ -7,3 +7,5 @@ Run `CT_CHROMIUM_PATH=/path/to/chromium node frontend_mobile/scripts/fixtures/ad
+ Use `--manager-menus` for the actual Owner and Organisation More routes and their two existing read-only invoice-list destinations. The shipping role-layout code supplies menu groups and navigation; the fixture substitutes only navigator chrome, native notification registration and the synthetic session/transport. Owner uses its Invoices row; Organisation checks unavailable management rows, distinguishes an Activity read outage, then uses the restored invoice activity row. Only allowlisted GETs for the provided synthetic role scope are accepted. No invite, account, settings, notification, publishing, finance action, real session, provider or device workflow is exercised.
+ 
+ Use `--learner-menus` for the actual Pharmacist and Explorer More file routes. The shipping role layouts provide the menus; the existing internal Learning actions open each role's real learning screen and show its appropriate pathway and a confirmed empty resources list. The Explorer case verifies larger text and the normal absence of finance and worker-only tools. Learning uses only a synthetic authorized role-options GET and a credential-free public articles GET. Resource cards, providers and account actions are not opened.
++
++Use `--worker-roots` for the signed-in Pharmacist and Other Staff role entry wrappers. The actual role layouts and shipping index modules select their respective dashboards, then the mounted Worker Home reads a fixture pharmacy. Other Staff checks roster failure and same-scope retry rather than treating an outage as an empty week. The browser renders the native artwork paths with DOM SVG rather than loading Metro/Fabric. Only the two role roots are new proof; the dashboards are not counted again. No session renewal, account action, form, workforce mutation, or provider is exercised.
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs b/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs
+index 9f3c555e3488e8376ead58f8fa59ffe8efc7c73d..c1be8feb3827e14c478b76645005025785bf48dc 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/check.mjs
+@@ -9,12 +9,13 @@ import {chromium} from '../../../../frontend_web/e2e/node_modules/playwright/ind
+ const origin='http://127.0.0.1:'+(process.env.CT_ADMIN_MORE_PORT??'4598');
+ const selected=process.env.CT_ADMIN_MORE_PROFILE;
+ const manager=process.argv.includes('--manager-menus');
++const home=process.argv.includes('--worker-roots');
+ const worker=process.argv.includes('--learner-menus');
+ const target=process.env.CT_ADMIN_MORE_EVIDENCE;
+ const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
+ let logs='',browser;
+ for(const stream of [server.stdout,server.stderr]) stream.on('data',chunk=>{logs=(logs+chunk).slice(-8000);});
+-const all=worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
++const all=home ? [['pharmacist-root',390,1,'pharmacist'],['otherstaff-root',320,1.4,'otherstaff']] : worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
+   : manager ? [['owner-menu',390,1,'owner'],['organization-menu',320,1.4,'organization']]
+   : [['healthy',390,1,'admin'],['retry',390,1,'admin'],['unselected',320,1.4,'admin']];
+ const profiles=selected?all.filter(([scenario])=>scenario===selected):all;
+@@ -26,14 +27,14 @@ try{
+     if(i>140) throw Error(logs);
+     await delay(100);
+   }
+-  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
++  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker||home?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
+   for(const [scenario,width,scale,persona] of profiles){
+     const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'});
+     const errors=[],remote=[];
+     page.on('pageerror',error=>errors.push(error.stack??error.message));
+     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(remote.push(route.request().url()),route.abort()));
+     await page.clock.setFixedTime(new Date('2027-01-13T12:00:00Z'));
+-    await page.goto(origin+'/'+persona+'/more?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
++    await page.goto(origin+'/'+persona+(home?'':'/more')+'?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
+     const frame=async label=>{
+       if(!target) return;
+       await page.evaluate(()=>document.fonts.ready);
+@@ -41,7 +42,46 @@ try{
+     };
+     const findReads=()=>page.evaluate(()=>window.calls.filter(c=>c.path==='/api/v1/dashboard/owner/'));
+     const keyboard=async target=>{await target.focus();await page.keyboard.press('Enter');};
+-    if(worker){
++    if(home){
++      const text=name=>page.getByText(name,{exact:true});
++      const reads=()=>page.evaluate(()=>window.calls);
++      const destination='/'+persona+'/dashboard';
++      await page.waitForURL(origin+destination);
++      await text('This week').waitFor();
++      assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),[destination]);
++      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
++      if(persona==='otherstaff'){
++        await text('Your roster could not load.').waitFor();
++        assert.equal(await text('Nothing rostered in the next 7 days.').count(),0);
++        assert.equal(await text('Private fixture roster diagnostic').count(),0);
++        const action=page.getByRole('button',{name:'Try again',exact:true});
++        const box=await action.boundingBox();
++        assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=width+1,JSON.stringify(box));
++        await frame('roster-unconfirmed');
++        await page.evaluate(()=>window.releaseWorkerRoster());
++        const before=await reads();
++        await keyboard(action);
++        await text('Nothing rostered in the next 7 days.').waitFor();
++        const after=await reads();
++        const roster=call=>call.path==='/api/v1/roster-worker/';
++        assert.equal(before.filter(roster).length,1);
++        assert.deepEqual(after.slice(before.length).filter(roster),before.filter(roster));
++      }else{
++        await text('Nothing rostered in the next 7 days.').waitFor();
++      }
++      await text('My roster').waitFor();
++      await frame('dashboard-mounted');
++      assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),[destination]);
++      assert.deepEqual(await page.evaluate(()=>window.fixtureStorageWrites),[]);
++      const allReads=await reads();
++      assert.ok(allReads.every(call=>call.method==='GET'&&call.authorised));
++      assert.deepEqual([...new Set(allReads.map(call=>call.path))].sort(),[
++        '/api/v1/'+persona+'/onboarding/me/','/api/v1/attendance/worker/status/',
++        '/api/v1/dashboard/'+persona+'/','/api/v1/leave-requests/',
++        '/api/v1/my-confirmed-shifts/','/api/v1/roster-worker/','/api/v1/shift-offers/',
++        '/api/v1/worker-shift-requests/','/api/v1/workforce/my-hours/',
++      ].sort());
++    }else if(worker){
+       const button=name=>page.getByRole('button',{name,exact:true});
+       const text=name=>page.getByText(name,{exact:true});
+       const read=path=>page.evaluate(path=>window.calls.filter(call=>call.path===path),path);
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/mount.jsx b/frontend_mobile/scripts/fixtures/admin-more-route/mount.jsx
+index 073fd4c1d4d572ebd2273c39ec2edaee4618cf9e..e15bb97068fbed0bad1a5af8a49936302bb00eeb 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/mount.jsx
+@@ -9,6 +9,7 @@ import More from '../../../app/admin/more';
+ import OwnerLayout from '../../../app/owner/_layout';
+ import OrganizationLayout from '../../../app/organization/_layout';
+ import PharmacistLayout from '../../../app/pharmacist/_layout';
++import OtherStaffLayout from '../../../app/otherstaff/_layout';
+ import ExplorerLayout from '../../../app/explorer/_layout';
+ import Invoice from '../../../app/admin/invoice';
+ import './session';
+@@ -18,13 +19,17 @@ const style=document.createElement('style');
+ style.textContent=fonts.map(([path,url])=>`@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf','')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
+ document.head.append(style);
+ 
++const workerRoot=['pharmacist-root','otherstaff-root'].includes(new URLSearchParams(location.search).get('scenario'));
++
+ function Fixture(){
+   const path=usePathname();
+   const router=useRouter();
+   const {activePharmacyId}=useAdminWorkspace();
+   if(path.startsWith('/owner/'))return <OwnerLayout/>;
+   if(path.startsWith('/organization/'))return <OrganizationLayout/>;
+-  if(path.startsWith('/pharmacist/'))return <PharmacistLayout/>;
++  if(workerRoot&&(path==='/otherstaff'||path==='/otherstaff/dashboard'))return <OtherStaffLayout/>;
++  if(workerRoot&&(path==='/pharmacist'||path==='/pharmacist/dashboard'))return <PharmacistLayout/>;
++  if(path==='/pharmacist/more'||path==='/pharmacist/learning')return <PharmacistLayout/>;
+   if(path.startsWith('/explorer/'))return <ExplorerLayout/>;
+   const shell={
+     tabs:[],titles:{},fallbackTitle:'Admin',account:[],photoUrl:null,profileRoute:'/pharmacist/profile',
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/root-navigation.jsx b/frontend_mobile/scripts/fixtures/admin-more-route/root-navigation.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..72f8b6a01127212eac701b91b3b66e4566d1287c
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/root-navigation.jsx
+@@ -0,0 +1,10 @@
++import {useEffect} from 'react';
++import {useRouter} from '../manager-roster-route/navigation.jsx';
++export * from '../manager-roster-route/navigation.jsx';
++
++// Emulate navigator replacement; pass the actual shipping route's href through.
++export function Redirect({href}){
++  const router=useRouter();
++  useEffect(()=>router.replace(href),[href,router]);
++  return null;
++}
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/server.mjs b/frontend_mobile/scripts/fixtures/admin-more-route/server.mjs
+index 025e07975884be31c028c774e2e622b0c3193574..2f600b2f25ccddb211b375cf0f807ddfaa6e081b 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/server.mjs
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/server.mjs
+@@ -6,7 +6,7 @@ const mobile=resolve(here,'../../..');
+ const repo=resolve(mobile,'..');
+ const native=resolve(here,'unused-native.jsx');
+ const platform=resolve(here,'../post-shift-route/platform.jsx');
+-const route=resolve(here,'../manager-roster-route/navigation.jsx');
++const route=resolve(here,'./root-navigation.jsx');
+ const session=resolve(here,'session.mjs');
+ const server=await createServer({
+   root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
+@@ -36,8 +36,9 @@ const server=await createServer({
+       {find:'expo-router',replacement:route},
+       {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
+       {find:'expo-image',replacement:platform},
+-      {find:'expo-linear-gradient',replacement:platform},
++      {find:'expo-linear-gradient',replacement:resolve(mobile,'node_modules/expo-linear-gradient/build/LinearGradient.js')},
+       {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-svg',replacement:resolve(here,'svg.jsx')},
+       {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
+       {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
+       {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs b/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs
+index 99b582c5b6c37cd659a52aab5e6a3ed266909aaa..8d657504bb40a8724a446043176cfef3aecfb7cc 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/session.mjs
+@@ -1,7 +1,10 @@
+ import {configureApi, createChemistTaskerApi, presentedLegalVersions} from '@chemisttasker/shared-core';
+ const mode = new URLSearchParams(location.search).get('scenario') ?? 'healthy';
+ const persona = location.pathname.split('/')[1];
+-const user = persona==='owner' ? {id:77,role:'OWNER',owned_pharmacies:[{id:101,name:'Banksia Pharmacy'}]}
++const root = mode==='pharmacist-root'||mode==='otherstaff-root';
++const user = persona==='otherstaff' ? {id:81,role:'OTHER_STAFF',staff_role:'TECHNICIAN',memberships:[
++  {role:'TECHNICIAN',pharmacy_id:101,pharmacy_name:'Banksia Pharmacy',employment_type:'PART_TIME'},
++]} : persona==='owner' ? {id:77,role:'OWNER',owned_pharmacies:[{id:101,name:'Banksia Pharmacy'}]}
+   : persona==='organization' ? {id:77,role:'ORG_ADMIN',memberships:[
+     {role:'ORG_ADMIN',organization_id:31,capabilities:['view_all_pharmacies'],pharmacies:[{id:101,name:'Banksia Pharmacy'}]},
+   ]} : persona==='explorer' ? {id:77,role:'EXPLORER'}
+@@ -16,7 +19,7 @@ const workspace={workspace:'internal',selectedPharmacyId:pharmacy,reloadWorkspac
+ const hasCapability = (name, id) => persona==='admin'&&id===101&&name==='MANAGE_ROSTER';
+ const noDelegation=()=>false;
+ export const useAdminCan=()=>noDelegation;
+-export const useAuth = () => ({user,hasCapability,identityGeneration:1,logout:async()=>{throw Error('No session changes in fixture');}});
++export const useAuth = () => ({user,isLoading:false,hasCapability,identityGeneration:1,logout:async()=>{throw Error('No session changes in fixture');}});
+ export const useAdminWorkspace = () => activeAdmin;
+ export const useOptionalAdminWorkspace = () => activeAdmin;
+ export const useWorkspace = () => workspace;
+@@ -27,6 +30,8 @@ const calls=window.calls=[];
+ const unexpected=window.unexpected=[];
+ const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
+ let attempts=0;
++let workforceRecovered=false;
++window.releaseWorkerRoster=()=>{workforceRecovered=true;};
+ let organizationRecovered=false;
+ window.releaseOrganizationActivity=()=>{organizationRecovered=true;};
+ const transport=async (input,init={})=>{
+@@ -39,6 +44,21 @@ const transport=async (input,init={})=>{
+   if(learning&&url.origin==='https://fixture.invalid'&&method==='GET'&&!new Headers(init.headers).has('Authorization')
+     &&path==='/api/v1/public-hub/articles/'&&search==='?topic=career')return json(200,{results:[],next:null});
+   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
++    if(root){
++      const query=Object.fromEntries(url.searchParams);
++      if(path==='/api/v1/dashboard/'+persona+'/'&&search==='?workspace=internal&pharmacy_id=101')return json(200,{activity:[]});
++      if(path==='/api/v1/'+persona+'/onboarding/me/'&&!search)return json(200,{progress_percent:100});
++      if(path==='/api/v1/attendance/worker/status/'&&!search)return json(200,{has_active_session:false});
++      if(path==='/api/v1/roster-worker/'&&query.pharmacy==='101'&&query.page==='1'&&/^\d{4}-\d{2}-\d{2}$/.test(query.start_date)&&/^\d{4}-\d{2}-\d{2}$/.test(query.end_date)&&Object.keys(query).length===4){
++        if(persona==='otherstaff'&&!workforceRecovered)return json(503,{detail:'Private fixture roster diagnostic'});
++        return json(200,{results:[],next:null});
++      }
++      if((path==='/api/v1/my-confirmed-shifts/'&&search==='?page=1')||
++        (path==='/api/v1/shift-offers/'&&query.status==='ACCEPTED_AWAITING_PAYMENT'&&Object.keys(query).every(key=>key==='status'||(key==='page'&&query.page==='1')))||
++        (path==='/api/v1/worker-shift-requests/'&&query.pharmacy==='101'&&query.page==='1'&&Object.keys(query).length===2))
++        return json(200,{results:[],next:null});
++      if((path==='/api/v1/leave-requests/'||path==='/api/v1/workforce/my-hours/')&&!search)return json(200,[]);
++    }
+     if(learning&&path==='/api/v1/marketplace/me/listing-options/'&&!search)return json(200,{role_code:user.role});
+     if(persona==='pharmacist'&&path==='/api/v1/dashboard/pharmacist/'&&search==='?workspace=internal&pharmacy_id=101')return json(200,{activity:[]});
+     if(path==='/api/v1/content/me/') return json(200,{administrator:false,areas:{}});
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/shell.jsx b/frontend_mobile/scripts/fixtures/admin-more-route/shell.jsx
+index 3a394fb9782513250afa94d70bb606bd1c22f569..f65d8a87d528458693a51ce352b97ecc9225851b 100644
+--- a/frontend_mobile/scripts/fixtures/admin-more-route/shell.jsx
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/shell.jsx
+@@ -12,7 +12,14 @@ import ExplorerLearning from '../../../app/explorer/learning';
+ import OwnerInvoices from '../../../app/owner/invoice';
+ import OrganizationInvoices from '../../../app/organization/invoice';
+ 
++import PharmacistEntry from '../../../app/pharmacist';
++import OtherStaffEntry from '../../../app/otherstaff';
++import PharmacistDashboard from '../../../app/pharmacist/dashboard';
++import OtherStaffDashboard from '../../../app/otherstaff/dashboard';
++
+ const routes={
++  '/pharmacist':PharmacistEntry,'/otherstaff':OtherStaffEntry,
++  '/pharmacist/dashboard':PharmacistDashboard,'/otherstaff/dashboard':OtherStaffDashboard,
+   '/owner/more':OwnerMore,'/organization/more':OrganizationMore,
+   '/owner/invoice':OwnerInvoices,'/organization/invoice':OrganizationInvoices,
+   '/pharmacist/more':PharmacistMore,'/explorer/more':ExplorerMore,
+diff --git a/frontend_mobile/scripts/fixtures/admin-more-route/svg.jsx b/frontend_mobile/scripts/fixtures/admin-more-route/svg.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..fcbc1f13272d58a3d25eee583ba69c42e859e325
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/admin-more-route/svg.jsx
+@@ -0,0 +1,8 @@
++// The fixture runs the shipping artwork paths but renders SVG via browser elements
++// instead of linking React Native's Metro/Fabric SVG bindings.
++const Svg=({accessible,...props})=><svg aria-hidden={accessible===false||undefined} {...props}/>;
++export default Svg;
++export const Circle=props=><circle {...props}/>;
++export const G=props=><g {...props}/>;
++export const Path=props=><path {...props}/>;
++export const Rect=props=><rect {...props}/>;
+diff --git a/frontend_web/e2e/frontend-learning-role-entry.spec.mjs b/frontend_web/e2e/frontend-learning-role-entry.spec.mjs
+index 0a26589a7e8041b15d3b655fb31459060d206664..481f76365f007afff6c3e9b00af89eb62a139385 100644
+--- a/frontend_web/e2e/frontend-learning-role-entry.spec.mjs
++++ b/frontend_web/e2e/frontend-learning-role-entry.spec.mjs
+@@ -27,6 +27,7 @@ for (const [role, code, label, pathway] of [
+   ['pharmacist', 'PHARMACIST', 'Pharmacist', 'Clinical practice, career and professional development'],
+   ['explorer', 'EXPLORER', 'Explorer', 'Career discovery and pharmacy pathways'],
+   ['organization', 'ORG_ADMIN', 'Organisation administrator', null],
++  ['otherstaff', 'TECHNICIAN', 'Technician', 'Dispensary workflow and workplace development'],
+ ]) {
+   test(`${role} opens its read-only Learning library directly`, async ({ page, baseURL }, testInfo) => {
+     const localOrigin = new URL(baseURL).origin;
+@@ -95,6 +96,14 @@ for (const [role, code, label, pathway] of [
+       await expect(artwork).toBeVisible();
+       await expect.poll(() => artwork.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
+       if (role === 'owner') await card.screenshot({ path: testInfo.outputPath('featured-learning-card.png'), animations: 'disabled' });
++      if (role === 'otherstaff') {
++        const search = page.getByRole('textbox', { name: 'Search learning resources', exact: true });
++        await search.fill('fixture editorial');
++        await expect(card).toBeVisible();
++        await expect(card.getByText('Featured', { exact: true })).toHaveCount(0);
++        await search.fill('');
++        await expect(card.getByText('Featured', { exact: true })).toBeVisible();
++      }
+       if (role === 'organization') {
+         const type = page.getByRole('group', { name: 'Resource type' });
+         await type.getByRole('button', { name: 'News (1)', exact: true }).press('Enter');
+diff --git a/frontend_web/e2e/frontend-pills-display-read.spec.mjs b/frontend_web/e2e/frontend-pills-display-read.spec.mjs
+index 48401bcbfa0dcdb1dfdaadb35da5c625650854f0..960b18ca72dcdc21cec829480550520b0fe13cde 100644
+--- a/frontend_web/e2e/frontend-pills-display-read.spec.mjs
++++ b/frontend_web/e2e/frontend-pills-display-read.spec.mjs
+@@ -23,17 +23,19 @@ test.beforeEach(async ({ page, baseURL }) => {
+   await page.clock.setFixedTime(new Date('2027-01-12T04:00:00Z'));
+ });
+ 
+-async function fixture(page, actor, stages) {
++async function fixture(page, actor, stages, sites = [{ ...pharmacyRecord, organization: 301 }]) {
+   const facts = { rewards: [], writes: [], unexpected: [] };
+   const fallback = reviewApi();
+   await installApiFixture(page, actor, (route, request) => {
+     const { path, method, url } = request;
+-    if (method !== 'GET' && !/\/users\/(?:token\/refresh|csrf|ws-ticket)\/$/.test(path)) {
+-      facts.writes.push([method, path]);
++    // Keep the established fake session bootstrap, but deny all domain writes.
++    if (method === 'POST' && path === '/api/v1/users/token/refresh/') return undefined;
++    if (method !== 'GET') {
++      if (!/\/users\/(?:csrf|ws-ticket)\/$/.test(path)) facts.writes.push([method, path]);
+       return json(route, {}, 405);
+     }
+     if (path === '/api/v1/owner/onboarding/me/') return json(route, { completed: true, id: 44 });
+-    if (path === '/api/v1/pharmacies/') return json(route, { ...empty, count: 1, results: [{ ...pharmacyRecord, organization: 301 }] });
++    if (path === '/api/v1/pharmacies/') return json(route, { ...empty, count: sites.length, results: sites });
+     if (path === balance || path === activity || path === referrals) {
+       facts.rewards.push([method, path, url.search]);
+       const next = stages[path]();
+@@ -160,3 +162,41 @@ test('a successful but malformed balance stays unverified until a numeric balanc
+   await expect(page.getByText('3 pills per shift post', { exact: true })).toBeVisible();
+   tally(facts, [2, 1, 1]);
+ });
++
++
++test('delegated Pills preserves its assigned context while retrying only account balance', async ({ page, baseURL }) => {
++  const localOrigin = new URL(baseURL).origin;
++  const site = { ...pharmacyRecord, id: 202, name: 'Fixture Riverside pharmacy' };
++  const actor = {
++    ...roleUsers.admin,
++    admin_assignments: [
++      ...roleUsers.admin.admin_assignments,
++      { ...roleUsers.admin.admin_assignments[0], id: 2021, pharmacy_id: site.id, pharmacy_name: site.name },
++    ],
++  };
++  const entry = '/dashboard/admin/202/pills';
++  let available = false;
++  const facts = await fixture(page, actor, {
++    [balance]: () => available ? { balance: 0, shift_post_cost: 3 } : null,
++    [activity]: () => empty,
++    [referrals]: () => empty,
++  }, [pharmacyRecord, site]);
++  await page.route(url => url.origin !== localOrigin, route => route.abort('blockedbyclient'));
++  await page.goto(entry);
++  await expect(pillTitle(page, 'Balance unavailable')).toBeVisible();
++  await expect(pillTitle(page, '0 pills')).toHaveCount(0);
++  await expect(page.getByText('Admin pharmacy context: Pharmacy #202', { exact: true })).toBeVisible();
++  await expect(page.getByText('No pill activity yet.', { exact: true })).toBeVisible();
++  await expect(page.getByText('No pending referrals.', { exact: true })).toBeVisible();
++  const retry = page.getByRole('button', { name: 'Retry pill balance', exact: true });
++  await retry.focus();
++  await expect(retry).toBeFocused();
++  available = true;
++  await page.keyboard.press('Enter');
++  await expect(pillTitle(page, '0 pills')).toBeVisible();
++  await expect(page.getByText('3 pills per shift post', { exact: true })).toBeVisible();
++  await expect(page.getByText('Admin pharmacy context: Pharmacy #202', { exact: true })).toBeVisible();
++  await expect(page.locator('img[src$="/images/drugs.png"]')).toBeVisible();
++  await expect(page).toHaveURL(url => url.pathname === entry);
++  tally(facts, [2, 1, 1]);
++});

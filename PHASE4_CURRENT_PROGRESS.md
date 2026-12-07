@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**383 of 546 routes have scoped checks.** Four direct Web Learning routes have scoped evidence of the correct existing role experience and honest list recovery.
+**387 of 546 routes have scoped checks.** Four route entries now have focused evidence across correctly matched role dashboards, learning and rewards reads.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 170 / 304 |
-| Vite | 164 / 193 |
+| Expo | 172 / 304 |
+| Vite | 166 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -183,3 +183,4 @@ Recovery and evidence, in replay order:
 164. [Verify Web pharmacy management reads and Expo role menus](phase4-checkpoints/caf9ecd85628cb26d27871b0e3cc3b165659cd1c/README.md) and [route evidence](phase4-checkpoints/caf9ecd85628cb26d27871b0e3cc3b165659cd1c/route-evidence-delta.csv): 5 new scoped keys.
 165. [Verify Expo learner menus and Web owner entry profile reads](phase4-checkpoints/c7dfb816dfd18fa70a59cb68e4e46434089580f7/README.md) and [route evidence](phase4-checkpoints/c7dfb816dfd18fa70a59cb68e4e46434089580f7/route-evidence-delta.csv): 4 new scoped keys.
 166. [Verify four role-specific Web Learning entries](phase4-checkpoints/bbf9090cf55128a86d149a7cf0e57c7c9790aa9c/README.md) and [route evidence](phase4-checkpoints/bbf9090cf55128a86d149a7cf0e57c7c9790aa9c/route-evidence-delta.csv): 4 new scoped keys.
+167. [Verify Expo worker root entries and Web role-specific Learning and Rewards](phase4-checkpoints/3bd3e306460f4810be756cf6d1e2414a3f59a9c9/README.md) and [route evidence](phase4-checkpoints/3bd3e306460f4810be756cf6d1e2414a3f59a9c9/route-evidence-delta.csv): 4 new scoped keys.

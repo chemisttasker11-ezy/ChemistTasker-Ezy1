@@ -495,3 +495,6 @@ Four exact test-only route keys. No signup/onboarding lifecycle or credential ve
 
 ## Four Web J01 direct Learning entries
 Four exact keys, proof only; no extra credit for Other Staff or public articles.
+
+## Expo J01 worker root entries and Web J02 role reads
+Four exact keys, fixture-only. Existing dashboards and role-child controls not counted again.
