@@ -474,3 +474,6 @@ Previously checked admin list is a working navigation control only, not extra co
 
 ## Web J04: five remaining exact navigation/browsing keys
 Evidence-only. All 39 Web J04 route entries now have scoped proof, not end-to-end sign-off. Existing child controls not counted twice.
+
+## J08 Expo received detail/general finance and Web organisation/owner invoice entries
+Four exact targeted keys. Existing controls and neighbors are not new route credit.
