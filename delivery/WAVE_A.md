@@ -435,3 +435,6 @@ One additional exact route. Existing related route keys are not counted again.
 
 ## J06 manager publication preflight
 Two additional exact Expo route keys. Roster planner is an existing control and no actual validation, initialization or publishing operation was fired.
+
+## Expo J06 staff/templates and J07 notice/exception scope
+Three disjoint batches, five exact entry keys. Expo J07 now has scoped evidence for every tracked entry, not end-to-end or installed acceptance.
