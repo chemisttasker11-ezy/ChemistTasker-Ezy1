@@ -399,3 +399,6 @@ Three exact Vite routes; no consent, role or write changes.
 
 ## Expo finance lists
 Three actual Expo routes, account-scoped provider-free read evidence only.
+
+## Web Other Staff availability and interests
+Two exact route keys. Protected Talent Board design and business rules unchanged.

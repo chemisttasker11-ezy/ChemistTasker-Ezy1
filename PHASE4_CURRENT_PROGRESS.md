@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**271 of 546 routes have scoped checks.** Three account-owned Expo finance lists distinguish unavailable data from verified empty and keep previous account data out of the new view.
+**273 of 546 routes have scoped checks.** Two Web private routes distinguish denied entry from temporary failure and give staff a working overview exit.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 123 / 304 |
-| Vite | 104 / 193 |
+| Vite | 106 / 193 |
 | Next | 43 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -151,3 +151,4 @@ Recovery and evidence, in replay order:
 132. [Verify pharmacy-local time across existing roster reports](phase4-checkpoints/837597d02527c1fcabde3c3d8f5a937adbe5592d/README.md) and [route evidence](phase4-checkpoints/837597d02527c1fcabde3c3d8f5a937adbe5592d/route-evidence-delta.csv): 0 new scoped keys.
 133. [Verify current-account membership recovery across three Web routes](phase4-checkpoints/b47d8ba3f2fb99854fd57aa03f43a7788d7f056e/README.md) and [route evidence](phase4-checkpoints/b47d8ba3f2fb99854fd57aa03f43a7788d7f056e/route-evidence-delta.csv): 3 new scoped keys.
 134. [Verify current-account recovery across three Expo finance lists](phase4-checkpoints/82243a56e79b44411ea7e32f361a6a09dcfaf523/README.md) and [route evidence](phase4-checkpoints/82243a56e79b44411ea7e32f361a6a09dcfaf523/route-evidence-delta.csv): 3 new scoped keys.
+135. [Verify Other Staff availability and interests recovery](phase4-checkpoints/ea0aa3a7285a79d51c2c3846bdf3db767ff54212/README.md) and [route evidence](phase4-checkpoints/ea0aa3a7285a79d51c2c3846bdf3db767ff54212/route-evidence-delta.csv): 2 new scoped keys.
