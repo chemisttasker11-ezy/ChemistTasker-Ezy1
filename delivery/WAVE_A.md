@@ -417,3 +417,6 @@ Two exact Expo scopes, no provider, field entry or validation authority changes.
 
 ## J07 browser kiosk entry
 One new Vite key; the separately tracked Windows renderer is not credited again.
+
+## Web worker dashboard family
+Five new exact Web keys. The previously scoped explicit Explorer overview remains a healthy visual control, not additional coverage.
