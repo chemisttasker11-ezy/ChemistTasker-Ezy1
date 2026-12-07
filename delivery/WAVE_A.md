@@ -408,3 +408,6 @@ Six new scoped keys. No application, booking, payroll, attendance or provider ac
 
 ## Protected marketplace entry shell
 Five exact Public Next entry routes. Only sign-in, access checks and public guidance, not private operations or transaction acceptance.
+
+## Web J01 signed-out recovery
+Four actual Vite entry scopes; no credential validation or authority modifications.

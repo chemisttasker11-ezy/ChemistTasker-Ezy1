@@ -1,0 +1,5 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/login,Synthetic signed-out visitor,Forgot Password follows the existing approved internal continuation without losing it.,Actual production Vite Chromium with blocked auth API and no form submissions,yes
+vite,/password-reset,Synthetic signed-out visitor,Back to rendered sign-in retains the approved internal destination. Narrow keyboard action fits and has scoped Axe zero.,Actual production Vite Chromium with blocked auth API and no form submissions,yes
+vite,/otp-verify,Synthetic signed-out visitor,Cold verification return has an approved sign-in destination; ordinary auth loop is removed by existing navigation rules.,Actual production Vite Chromium with blocked auth API and no form submissions,yes
+vite,/mobile-verify,Synthetic signed-out visitor,Signed-out visitor sees a direct sign-in action rather than editable verification fields. Exact approved internal destination preserved.,Actual production Vite Chromium with blocked auth API and no form submissions,yes
