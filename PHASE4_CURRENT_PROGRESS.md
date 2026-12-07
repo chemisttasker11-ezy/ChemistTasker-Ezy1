@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**204 of 546 routes have scoped checks.** Locally, all 815 Web and 82 Next Node tests selected by the isolated workflow passed. Hosted full acceptance remains open.
+**204 of 546 routes have scoped checks.** The native-specific Shift Board acceptance fixture passed five real API contract tests; simulator UI execution is still open.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -129,3 +129,4 @@ Recovery and evidence, in replay order:
 110. [Verify shift applications and attendance recovery across Phase 4](phase4-checkpoints/974bcada4cfc8da4b8cfc4da2c411b28f18c2502/README.md) and [route evidence](phase4-checkpoints/974bcada4cfc8da4b8cfc4da2c411b28f18c2502/route-evidence-delta.csv): 2 new scoped keys.
 111. [Verify Public Board submission and align test fixtures with API audits](phase4-checkpoints/1bbf93ec1529f29bb423386e071181767128180d/README.md) and [route evidence](phase4-checkpoints/1bbf93ec1529f29bb423386e071181767128180d/route-evidence-delta.csv): 0 new scoped keys.
 112. [Restore remaining isolated Web and Next Node fixtures](phase4-checkpoints/57b8c3e7ce1fc8f34f86ef47e400f9fd353aa480/README.md) and [route evidence](phase4-checkpoints/57b8c3e7ce1fc8f34f86ef47e400f9fd353aa480/route-evidence-delta.csv): 0 new scoped keys.
+113. [Prepare native Shift Board proof without changing the pilot](phase4-checkpoints/005d22784c5fd3987df37104ad5f962ad981f12f/README.md) and [route evidence](phase4-checkpoints/005d22784c5fd3987df37104ad5f962ad981f12f/route-evidence-delta.csv): 0 new scoped keys.

@@ -1,0 +1,363 @@
+diff --git a/backend/testing/native_shift_board_fixture.py b/backend/testing/native_shift_board_fixture.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..236cb7a20f2090bf95e68da3ab51c5aefba27aaf
+--- /dev/null
++++ b/backend/testing/native_shift_board_fixture.py
+@@ -0,0 +1,143 @@
++"""Seed and verify one installed-client application in the disposable native test backend."""
++from datetime import time, timedelta
++import hashlib
++import json
++import os
++from pathlib import Path
++import re
++
++from django.conf import settings
++from django.db import transaction
++from django.utils import timezone
++
++from testing.native_engine_fixture import guard as native_guard
++from testing.package_c_native_fixture import financial_snapshot
++
++ACTOR = 'native-smoke@example.test'
++OWNER = 'native-j04-owner@acceptance.example.test'
++TARGET = 'Native J04 Board Pharmacy'
++DECOY = 'Native J04 Out-of-scope Pharmacy'
++BASELINE = '/tmp/native-j04-shift-board-baseline.json'
++FLOW = '/tmp/native-j04-shift-board-application.yaml'
++HTTP = '/tmp/native-j04-shift-board-http.jsonl'
++
++BOARD = '/api/v1/public-job-board/'
++INTERESTS = '/api/v1/shift-interests/'
++SHIFT_PATH = re.compile(r'/api/v1/shifts/[1-9]\d*/(?:express_interest/)?\Z')
++
++
++def guard():
++    native_guard()
++    if getattr(settings, 'NATIVE_SHIFT_BOARD_ACCEPTANCE', False) is not True:
++        raise RuntimeError('J04 fixtures require explicit isolated native Shift Board acceptance.')
++
++
++def write_json(path, value, *, append=False):
++    mode = os.O_APPEND if append else os.O_TRUNC
++    with os.fdopen(os.open(str(path), os.O_CREAT | os.O_WRONLY | mode, 0o600), 'w') as stream:
++        stream.write(json.dumps(value, sort_keys=True) + '\n')
++
++
++def _number(value):
++    return int(value) if isinstance(value, str) and re.fullmatch(r'[1-9]\d{0,17}', value) else None
++
++
++class NativeShiftBoardAcceptanceMiddleware:
++    """Capture only bounded synthetic route facts, never request bodies or auth."""
++    def __init__(self, get_response):
++        guard()
++        self.get_response = get_response
++
++    def __call__(self, request):
++        response = self.get_response(request)
++        path = request.path
++        if path not in {BOARD, INTERESTS} and not SHIFT_PATH.fullmatch(path):
++            return response
++        guard()
++        scope = (_number(request.GET.get('organization')) if path == BOARD else
++                 _number(request.GET.get('user')) if path == INTERESTS else None)
++        write_json(getattr(settings, 'NATIVE_SHIFT_BOARD_HTTP_PATH', HTTP),
++                   {'method': request.method, 'path': path, 'status': response.status_code,
++                    'scope': scope}, append=True)
++        return response
++
++
++@transaction.atomic
++def seed_native_shift_board(*, baseline_path=BASELINE, flow_path=FLOW):
++    guard()
++    from onboarding.models import OwnerOnboarding, PharmacistOnboarding
++    from organizations.models import Organization, Pharmacy
++    from organizations.proprietor_test_support import verified_publication_proprietor
++    from shifts.models import Shift, ShiftSlot
++    from users.models import User
++
++    actor = User.objects.get(email=ACTOR, role='PHARMACIST', is_otp_verified=True,
++                             is_mobile_verified=True, accepted_terms=True)
++    PharmacistOnboarding.objects.get(user=actor, verified=True, ahpra_verified=True)
++    if User.objects.filter(email=OWNER).exists():
++        raise RuntimeError('Use a fresh disposable native database for J04.')
++    owner = User.objects.create_user(email=OWNER, password=None, role='OWNER',
++                                     first_name='Native J04', last_name='Owner')
++    profile = OwnerOnboarding.objects.create(user=owner, role='MANAGER')
++    org = Organization.objects.create(name='Native J04 Board Group')
++    starts = timezone.localdate() + timedelta(days=10)
++
++    def posting(name, *, organization=None):
++        pharmacy = Pharmacy.objects.create(name=name, owner=profile, organization=organization,
++            verified=True, timezone='Australia/Brisbane', state='QLD', suburb='Brisbane')
++        verified_publication_proprietor(pharmacy, owner)
++        shift = Shift.objects.create(pharmacy=pharmacy, created_by=owner, visibility='PLATFORM',
++            role_needed='PHARMACIST', employment_type='LOCUM', rate_type='FIXED', fixed_rate='70.00',
++            single_user_only=True, post_anonymously=False)
++        ShiftSlot.objects.create(shift=shift, date=starts, start_time=time(9), end_time=time(17), rate='70.00')
++        return shift
++
++    target = posting(TARGET, organization=org)
++    decoy = posting(DECOY)
++    template = Path(settings.BASE_DIR).parent / 'frontend_mobile/.maestro/native-shift-board-application.yaml'
++    source = template.read_text(encoding='utf-8')
++    assert source.count('__NATIVE_J04_ORG__') == 2
++    source = source.replace('__NATIVE_J04_ORG__', str(org.pk))
++    Path(flow_path).write_text(source, encoding='utf-8')
++    http = Path(getattr(settings, 'NATIVE_SHIFT_BOARD_HTTP_PATH', HTTP))
++    write_json(baseline_path, {'actor': actor.pk, 'organization': org.pk, 'target': target.pk,
++        'decoy': decoy.pk, 'http_offset': http.stat().st_size if http.exists() else 0,
++        'financial': financial_snapshot(), 'flow_sha256': hashlib.sha256(source.encode()).hexdigest()})
++    print('NATIVE_J04_SHIFT_BOARD_FIXTURE=READY')
++
++
++def verify_native_shift_board(*, baseline_path=BASELINE, flow_path=FLOW):
++    guard()
++    from shifts.models import ShiftInterest, ShiftOffer, ShiftSlotAssignment
++    from users.models import User
++
++    data = json.loads(Path(baseline_path).read_text(encoding='utf-8'))
++    actor = User.objects.get(pk=data['actor'], email=ACTOR, role='PHARMACIST')
++    assert hashlib.sha256(Path(flow_path).read_bytes()).hexdigest() == data['flow_sha256']
++    shift_ids = [data['target'], data['decoy']]
++    saved = list(ShiftInterest.objects.filter(shift_id__in=shift_ids).values_list('shift_id', 'slot_id', 'user_id'))
++    assert saved == [(data['target'], None, actor.pk)], 'Expected one whole-shift interest for the chosen posting and actor.'
++    assert not ShiftOffer.objects.filter(shift_id__in=shift_ids).exists(), 'Applying is not an offer.'
++    assert not ShiftSlotAssignment.objects.filter(shift_id__in=shift_ids).exists(), 'Applying is not a booking.'
++    assert financial_snapshot() == data['financial'], 'Applying must not alter money records.'
++
++    http = Path(getattr(settings, 'NATIVE_SHIFT_BOARD_HTTP_PATH', HTTP))
++    with http.open('rb') as stream:
++        assert data['http_offset'] <= os.fstat(stream.fileno()).st_size, 'The HTTP evidence was truncated.'
++        stream.seek(data['http_offset'])
++        rows = [json.loads(line) for line in stream]
++    detail = f"/api/v1/shifts/{data['target']}/"
++    post = detail + 'express_interest/'
++    writes = [row for row in rows if row['method'] != 'GET']
++    assert writes == [{'method': 'POST', 'path': post, 'status': 201, 'scope': None}], 'Expected exactly one accepted application write, without replay.'
++    write_index = rows.index(writes[0])
++    scoped_board = {'method': 'GET', 'path': BOARD, 'status': 200, 'scope': data['organization']}
++    detail_read = {'method': 'GET', 'path': detail, 'status': 200, 'scope': None}
++    interest_read = {'method': 'GET', 'path': INTERESTS, 'status': 200, 'scope': actor.pk}
++    before = rows[:write_index]
++    after = rows[write_index + 1:]
++    assert scoped_board in before and detail_read in before[before.index(scoped_board) + 1:], 'Apply must start from the scoped Board.'
++    assert scoped_board in after, 'Board did not reload after submitting the application.'
++    reopened = after[after.index(scoped_board) + 1:]
++    assert detail_read in reopened and interest_read in reopened, 'Expected fresh exact detail and authenticated status reads after Board reopen.'
++    print('NATIVE_J04_SCOPED_BOARD_APPLICATION_AND_REOPEN=PASS')
+diff --git a/backend/testing/test_native_shift_board_fixture.py b/backend/testing/test_native_shift_board_fixture.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..1f5d0b27a4c94bd22b6131b52a3733abd7b64350
+--- /dev/null
++++ b/backend/testing/test_native_shift_board_fixture.py
+@@ -0,0 +1,98 @@
++"""Contracts for the J04 fixture using real disposable Django API reads/writes."""
++import json
++import os
++from pathlib import Path
++from tempfile import TemporaryDirectory
++from unittest.mock import patch
++
++from django.conf import settings
++from django.test import TestCase, override_settings
++
++from client_profile.characterization_support import client_for
++from memberships.test_membership_workflows_contract import captured_work
++from onboarding.models import PharmacistOnboarding
++from shifts.models import ShiftInterest
++from testing import native_shift_board_fixture as fixture
++from users.models import User
++
++
++class NativeShiftBoardFixtureTests(TestCase):
++    def setUp(self):
++        directory = TemporaryDirectory()
++        self.addCleanup(directory.cleanup)
++        self.baseline, self.flow, self.http = [Path(directory.name) / name for name in
++                                               ('baseline.json', 'flow.yaml', 'http.jsonl')]
++        self.enterContext(patch.dict(os.environ, {'APP_ENV': 'test',
++                                                  'DJANGO_SETTINGS_MODULE': 'core.native_smoke_settings'}))
++        self.enterContext(override_settings(
++            NATIVE_ENGINE_ACCEPTANCE=True, NATIVE_SHIFT_BOARD_ACCEPTANCE=True,
++            EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend',
++            NATIVE_SHIFT_BOARD_HTTP_PATH=str(self.http),
++            MIDDLEWARE=[*settings.MIDDLEWARE, 'testing.native_shift_board_fixture.NativeShiftBoardAcceptanceMiddleware']))
++        self.actor = User.objects.create_user(role='PHARMACIST', email=fixture.ACTOR, password=None,
++            username='native-smoke', is_otp_verified=True, is_mobile_verified=True, accepted_terms=True)
++        PharmacistOnboarding.objects.create(user=self.actor, verified=True, ahpra_verified=True)
++        self.api = client_for(self.actor)
++
++    def seed(self):
++        fixture.seed_native_shift_board(baseline_path=self.baseline, flow_path=self.flow)
++        self.data = json.loads(self.baseline.read_text())
++        self.detail = f"/api/v1/shifts/{self.data['target']}/"
++        self.assertEqual(self.flow.read_text().count(f"organization={self.data['organization']}"), 2)
++
++    def verified(self):
++        fixture.verify_native_shift_board(baseline_path=self.baseline, flow_path=self.flow)
++
++    def board_and_detail(self):
++        board = client_for(None).get(fixture.BOARD, {'organization': self.data['organization']})
++        self.assertEqual(board.status_code, 200, board.data)
++        self.assertEqual([row['id'] for row in board.data['results']], [self.data['target']])
++        detail = self.api.get(self.detail)
++        self.assertEqual(detail.status_code, 200, detail.data)
++        self.assertEqual(detail.data['id'], self.data['target'])
++        return self.api.get(fixture.INTERESTS, {'user': self.actor.pk})
++
++    def apply(self, expected=201):
++        with captured_work(self):
++            result = self.api.post(self.detail + 'express_interest/', {'slot_id': None}, format='json')
++        self.assertEqual(result.status_code, expected, result.data)
++
++    def test_one_application_and_exact_board_readback_verify(self):
++        self.seed()
++        before = self.board_and_detail()
++        self.assertEqual(before.data['results'], [])
++        self.apply()
++        after = self.board_and_detail()
++        self.assertEqual(after.status_code, 200, after.data)
++        self.assertEqual([(row['shift'], row['user_id'], row['slot']) for row in after.data['results']],
++                         [(self.data['target'], self.actor.pk, None)])
++        self.verified()
++
++    def test_seed_alone_cannot_certify_an_application(self):
++        self.seed()
++        self.assertFalse(ShiftInterest.objects.exists())
++        with self.assertRaisesRegex(AssertionError, 'whole-shift interest'):
++            self.verified()
++
++    def test_idempotent_backend_write_still_fails_verifier_if_app_replays(self):
++        self.seed()
++        self.board_and_detail()
++        self.apply()
++        self.apply(expected=200)
++        self.assertEqual(ShiftInterest.objects.count(), 1)
++        self.board_and_detail()
++        with self.assertRaisesRegex(AssertionError, 'without replay'):
++            self.verified()
++
++    def test_missing_board_reopen_cannot_certify_readback(self):
++        self.seed()
++        self.board_and_detail()
++        self.apply()
++        self.api.get(self.detail)
++        self.api.get(fixture.INTERESTS, {'user': self.actor.pk})
++        with self.assertRaisesRegex(AssertionError, 'Board did not reload'):
++            self.verified()
++
++    def test_disallowed_settings_cannot_seed(self):
++        with override_settings(NATIVE_SHIFT_BOARD_ACCEPTANCE=False), self.assertRaises(RuntimeError):
++            self.seed()
+diff --git a/frontend_mobile/.maestro/native-shift-board-application.yaml b/frontend_mobile/.maestro/native-shift-board-application.yaml
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ef419f554b76624cd97cf0cd282c34049e5cb5b
+--- /dev/null
++++ b/frontend_mobile/.maestro/native-shift-board-application.yaml
+@@ -0,0 +1,78 @@
++appId: com.chemisttasker.app
++---
++# The preceding native smoke owns authentication. These links open only the
++# synthetic organisation's Board; do not use a direct shift detail link.
++- openLink: "frontendmobile://shifts/public-board?organization=__NATIVE_J04_ORG__"
++- runFlow:
++    when:
++      visible: 'Open in .*ChemistTasker.*'
++    commands:
++      - tapOn: "Open"
++- extendedWaitUntil:
++    visible: "^Public Shift Board$"
++    timeout: 30000
++- extendedWaitUntil:
++    visible: "^Native J04 Board Pharmacy$"
++    timeout: 30000
++- scrollUntilVisible:
++    element:
++      text: "^View shift$"
++    direction: DOWN
++    timeout: 30000
++    centerElement: true
++- assertNotVisible: "^Native J04 Out-of-scope Pharmacy$"
++- tapOn: "^View shift$"
++- extendedWaitUntil:
++    visible: "^Shift Details$"
++    timeout: 30000
++- assertVisible: "^Native J04 Board Pharmacy$"
++- assertNotVisible: "^Applied$"
++- scrollUntilVisible:
++    element:
++      text: "^Apply now$"
++    direction: DOWN
++    timeout: 30000
++    centerElement: true
++- tapOn:
++    text: "^Apply now$"
++    enabled: true
++- extendedWaitUntil:
++    visible: "^Applied$"
++    timeout: 30000
++- takeScreenshot: native-j04-application-accepted
++# Do not clear authenticated storage. Process restart forces a new route mount
++# and rules out reusing the first screen's component state.
++- stopApp
++- launchApp:
++    clearState: false
++- openLink: "frontendmobile://shifts/public-board?organization=__NATIVE_J04_ORG__"
++- runFlow:
++    when:
++      visible: 'Open in .*ChemistTasker.*'
++    commands:
++      - tapOn: "Open"
++- extendedWaitUntil:
++    visible: "^Public Shift Board$"
++    timeout: 30000
++- extendedWaitUntil:
++    visible: "^Native J04 Board Pharmacy$"
++    timeout: 30000
++- scrollUntilVisible:
++    element:
++      text: "^View shift$"
++    direction: DOWN
++    timeout: 30000
++    centerElement: true
++- tapOn: "^View shift$"
++- extendedWaitUntil:
++    visible: "^Shift Details$"
++    timeout: 30000
++- assertVisible: "^Native J04 Board Pharmacy$"
++- scrollUntilVisible:
++    element:
++      text: "^Applied$"
++    direction: DOWN
++    timeout: 30000
++    centerElement: true
++- assertNotVisible: "^Apply now$"
++- takeScreenshot: native-j04-application-readback-after-restart
+diff --git a/frontend_mobile/scripts/NATIVE_J04_SHIFT_BOARD_APPLICATION.md b/frontend_mobile/scripts/NATIVE_J04_SHIFT_BOARD_APPLICATION.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..7c84e978ccdbb1151b6f3f8184e7dc7bd4986668
+--- /dev/null
++++ b/frontend_mobile/scripts/NATIVE_J04_SHIFT_BOARD_APPLICATION.md
+@@ -0,0 +1,20 @@
++# Native J04: Shift Board application (not a profile QR)
++
++This is an opt-in test fixture and Maestro flow. It does not modify any workflow, and it is not part of the already-running mobile pilot. Host contract results do not certify the simulator UI.
++
++## Run when a fresh isolated native candidate is approved
++
++1. Reuse `Native Mobile Acceptance`’s disposable native backend, seeded `native-smoke@example.test` verified pharmacist, compiled simulator app, local addresses, captured email and existing egress guard. Add these settings **only** to its generated `core.native_smoke_settings`:
++   ```python
++   NATIVE_SHIFT_BOARD_ACCEPTANCE = True
++   MIDDLEWARE = [*MIDDLEWARE, 'testing.native_shift_board_fixture.NativeShiftBoardAcceptanceMiddleware']
++   ```
++2. First complete any earlier test that relies on its unmodified booking baseline (e.g. Package C). With the same verified pharmacist signed in, run the commands below from the repository root for each independent Android or iOS runner. Do not run twice against the same database. If collecting failure evidence, attach the local receipt and test screenshot artifacts rather than changing the verification criteria.
++
++   ```sh
++   python backend/manage.py shell -c 'from testing.native_shift_board_fixture import seed_native_shift_board; seed_native_shift_board()'
++   maestro --device "$DEVICE_ID" test /tmp/native-j04-shift-board-application.yaml
++   python backend/manage.py shell -c 'from testing.native_shift_board_fixture import verify_native_shift_board; verify_native_shift_board()'
++   ```
++
++The fixture creates one published target in a synthetic organisation and one out-of-scope decoy. Maestro must start at the actual organisation-filtered Public Shift Board, open the listed shift, and submit the whole-shift interest once. After stopping and launching the app, it returns through the Board and requires `Applied` with no new Apply control. The backend verifier requires one canonical 201 application POST, one exact persisted interest for the synthetic actor, fresh Board/detail/interest requests after submission, and no new booking, offer, or financial change. No credential, request body or token is written by the log middleware. The fixture need not change normal app or staging behavior.

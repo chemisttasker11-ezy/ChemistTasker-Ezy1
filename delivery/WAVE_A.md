@@ -333,3 +333,6 @@ A signed-out visitor can sign in, apply once in the original organisation, and s
 
 ## Isolated QA fixture recovery
 Restored representative test harnesses without changing product behavior or adding route coverage.
+
+## Native Shift Board acceptance preparation
+Test-only opt-in Maestro and disposable fixture. No route increase or installed credit.
