@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**202 of 546 routes have scoped checks.** Cool blue-teal section and pale violet diagram; clearer labels, recognisable brand colours and unchanged navy footer.
+**202 of 546 routes have scoped checks.** Batched mobile large-text recovery, the connected Web cover journey and durable Public landing contrast checks without reopening completed scope.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -122,3 +122,4 @@ Recovery and evidence, in replay order:
 103. [Polish public landing typography, navy footer and escalation demo](phase4-checkpoints/7726afca144677e1a5c1c5eaf852557bbbdaa2de/README.md) and [route evidence](phase4-checkpoints/7726afca144677e1a5c1c5eaf852557bbbdaa2de/route-evidence-delta.csv): 0 new scoped keys.
 104. [Separate landing content from the dark navy footer](phase4-checkpoints/d7a35115c338e620e6704fbb46bf1ad150767023/README.md) and [route evidence](phase4-checkpoints/d7a35115c338e620e6704fbb46bf1ad150767023/route-evidence-delta.csv): 0 new scoped keys.
 105. [Improve contrast in the landing escalation illustration](phase4-checkpoints/4f4c37ddcf7f489c5aaf250b2e92bad864323725/README.md) and [route evidence](phase4-checkpoints/4f4c37ddcf7f489c5aaf250b2e92bad864323725/route-evidence-delta.csv): 0 new scoped keys.
+106. [Verify shift access, cover continuity and landing contrast](phase4-checkpoints/54277276f2963cf4b2a60d1b41f11c32e1c27609/README.md) and [route evidence](phase4-checkpoints/54277276f2963cf4b2a60d1b41f11c32e1c27609/route-evidence-delta.csv): 0 new scoped keys.

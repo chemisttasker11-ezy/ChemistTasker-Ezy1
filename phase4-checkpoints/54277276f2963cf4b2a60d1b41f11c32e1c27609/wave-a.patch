@@ -1,0 +1,590 @@
+diff --git a/frontend_mobile/roles/shared/shifts/AnonymousShiftBoardScreen.tsx b/frontend_mobile/roles/shared/shifts/AnonymousShiftBoardScreen.tsx
+index b441e822379d9ee4048301900a101420c91bc9b0..da5f7f96aac624de442c0912a18d9c8f78b66a9e 100644
+--- a/frontend_mobile/roles/shared/shifts/AnonymousShiftBoardScreen.tsx
++++ b/frontend_mobile/roles/shared/shifts/AnonymousShiftBoardScreen.tsx
+@@ -56,8 +56,10 @@ export function AnonymousShiftBoardScreen() {
+ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneration: number }) {
+   const router = useRouter();
+   const insets = useSafeAreaInsets();
+-  const { width } = useWindowDimensions();
++  const { width, fontScale } = useWindowDimensions();
+   const compact = width < 400;
++  const largeText = fontScale >= 1.3;
++  const reflowDetails = width < 360 || largeText;
+   const { user, hasCapability } = useAuth();
+   const { isLoading: workspaceLoading, selectedPharmacyId } = useWorkspace();
+   const viewerEligibility = user?.role === 'EXPLORER';
+@@ -220,6 +222,13 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
+     referral_shift_id: selectedShift?.id ? String(selectedShift.id) : referralShiftId,
+   });
+ 
++  const guestActions = !user ? (
++    <View style={[styles.sheetButtonStack, largeText && styles.sheetFooterActions]}>
++      <Button haptic="medium" icon={<UserPlus />} label="Create account" onPress={() => { setSelectedShift(null); router.push({ pathname: '/register', params: sheetAuthParams }); }} variant="primary" />
++      <Button icon={<LogIn />} label="Sign in" onPress={() => { setSelectedShift(null); router.push({ pathname: '/login', params: sheetAuthParams }); }} variant="outlined" />
++    </View>
++  ) : null;
++
+   const renderShiftItem = ({ item }: { item: Shift }) => (
+     <View style={styles.cardContainer}>
+       <ShiftSummary
+@@ -231,6 +240,7 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
+         }
+         onPress={() => handleCardPress(item)}
+         shift={item}
++        reflowDetails={reflowDetails}
+       />
+     </View>
+   );
+@@ -254,21 +264,26 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
+       </View>
+   );
+ 
++  const boardTitle = (
++    <View style={largeText ? styles.titleColumnLargeText : styles.titleColumn}>
++      <Text accessibilityRole="header" numberOfLines={reflowDetails ? undefined : 1} style={styles.topBarTitle}>Public Shift Board</Text>
++      <Text numberOfLines={reflowDetails ? undefined : 1} style={styles.topBarSubtitle}>Open pharmacy shifts across Australia</Text>
++    </View>
++  );
++
+   return (
+     <SafeAreaView edges={['top', 'bottom']} style={styles.container}>
+-      <View style={styles.topBar}>
++      <View style={[styles.topBar, reflowDetails ? styles.topBarReflow : styles.topBarSingleRow, largeText && styles.topBarLargeText]}>
+         <ScalePressable accessibilityLabel="Back" accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
+           <ArrowLeft color={colors.accentStrong} size={20} />
+         </ScalePressable>
+-        <View style={styles.titleColumn}>
+-          <Text numberOfLines={1} style={styles.topBarTitle}>Public Shift Board</Text>
+-          <Text numberOfLines={1} style={styles.topBarSubtitle}>Open pharmacy shifts across Australia</Text>
+-        </View>
++        {largeText ? null : boardTitle}
+         {!user ? (
+           <ScalePressable accessibilityLabel="Sign in" accessibilityRole="button" onPress={() => router.push({ pathname: '/login', params: sheetAuthParams })} style={styles.signInButton}>
+             <Text style={styles.signInButtonText}>Sign in</Text>
+           </ScalePressable>
+         ) : <View style={styles.backButton} />}
++        {largeText ? boardTitle : null}
+       </View>
+ 
+         <FlatList
+@@ -312,6 +327,7 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
+         />
+ 
+       <BottomSheet
++        footer={largeText ? guestActions : null}
+         onClose={() => setSelectedShift(null)}
+         open={selectedShift !== null}
+         subtitle={selectedShift ? [selectedShift.roleNeeded || selectedShift.roleLabel, selectedShift.uiLocationCity].filter(Boolean).join(' · ') : undefined}
+@@ -322,10 +338,7 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
+           {explorerSheetMessage === EXPLORER_ELIGIBILITY_UNKNOWN && (
+             <Button label="Refresh shifts" onPress={() => { setSelectedShift(null); void loadShifts(true); }} variant="outlined" />
+           )}
+-          {!user && <View style={styles.sheetButtonStack}>
+-            <Button haptic="medium" icon={<UserPlus />} label="Create account" onPress={() => { setSelectedShift(null); router.push({ pathname: '/register', params: sheetAuthParams }); }} variant="primary" />
+-            <Button icon={<LogIn />} label="Sign in" onPress={() => { setSelectedShift(null); router.push({ pathname: '/login', params: sheetAuthParams }); }} variant="outlined" />
+-          </View>}
++          {largeText ? null : guestActions}
+         </View>
+       </BottomSheet>
+     </SafeAreaView>
+@@ -334,7 +347,11 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
+ 
+ const styles = StyleSheet.create({
+   container: { flex: 1, backgroundColor: colors.pageBg },
+-  topBar: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.surfaceBg },
++  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.surfaceBg },
++  topBarSingleRow: { height: 56 },
++  topBarReflow: { minHeight: 56, paddingVertical: space.sm },
++  topBarLargeText: { flexWrap: 'wrap', rowGap: space.xs },
++  titleColumnLargeText: { width: '100%' },
+   titleColumn: { flex: 1, paddingHorizontal: space.sm },
+   topBarTitle: { fontFamily: font.outfit.semiBold, fontSize: type.titleMedium.fontSize, lineHeight: type.titleMedium.lineHeight, color: colors.textPrimary },
+   topBarSubtitle: { fontFamily: font.inter.regular, fontSize: 12, lineHeight: 16, color: colors.textSecondary },
+@@ -356,6 +373,7 @@ const styles = StyleSheet.create({
+   sheetContent: { padding: space.lg, gap: space.lg },
+   sheetMessage: { fontFamily: font.inter.regular, fontSize: type.bodyMedium.fontSize, lineHeight: type.bodyMedium.lineHeight, color: colors.textSecondary },
+   sheetButtonStack: { gap: space.md, marginTop: space.sm },
++  sheetFooterActions: { marginTop: 0 },
+   footerLoading: { paddingVertical: space.md, alignItems: 'center', justifyContent: 'center', gap: space.xs },
+   footerLoadingText: { fontFamily: font.inter.regular, fontSize: type.bodySmall.fontSize, color: colors.textSecondary },
+   loadMoreWrap: { paddingVertical: space.md, alignItems: 'center' },
+diff --git a/frontend_mobile/roles/shared/shifts/ShiftSummary.tsx b/frontend_mobile/roles/shared/shifts/ShiftSummary.tsx
+index dde5e14e1dbbafd25926438e0f62b0f444bac5ce..eb8b1ec78bc34a5a249068b4e3081e92013d7d0e 100644
+--- a/frontend_mobile/roles/shared/shifts/ShiftSummary.tsx
++++ b/frontend_mobile/roles/shared/shifts/ShiftSummary.tsx
+@@ -101,6 +101,8 @@ export type ShiftSummaryProps = {
+   children?: ReactNode;
+   /** Actions at the bottom (Apply, Counter offer, Manage). */
+   footer?: ReactNode;
++  /** Stack slot details and let text wrap when the board has less reading space. */
++  reflowDetails?: boolean;
+   now?: Date;
+   style?: StyleProp<ViewStyle>;
+ };
+@@ -117,6 +119,7 @@ export const ShiftSummary = memo(function ShiftSummary({
+   onPress,
+   children,
+   footer,
++  reflowDetails = false,
+   now,
+   style,
+ }: ShiftSummaryProps) {
+@@ -141,8 +144,8 @@ export const ShiftSummary = memo(function ShiftSummary({
+ 
+   const title = (
+     <View style={styles.titleBlock}>
+-      <Text style={styles.name} numberOfLines={2}>{name}</Text>
+-      {meta ? <Text style={styles.meta} numberOfLines={1}>{meta}</Text> : null}
++      <Text style={styles.name} numberOfLines={reflowDetails ? undefined : 2}>{name}</Text>
++      {meta ? <Text style={styles.meta} numberOfLines={reflowDetails ? undefined : 1}>{meta}</Text> : null}
+     </View>
+   );
+ 
+@@ -185,13 +188,13 @@ export const ShiftSummary = memo(function ShiftSummary({
+             return (
+               <View
+                 key={`${slot.id}-${slot.date}-${index}`}
+-                style={[styles.slotRow, index > 0 ? styles.slotDivider : null]}
++                style={[styles.slotRow, reflowDetails && styles.slotRowReflow, index > 0 && styles.slotDivider]}
+                 accessible
+                 accessibilityLabel={[day, time, rate?.replace('/hr', ' an hour')].filter(Boolean).join(', ')}
+               >
+-                <Text style={styles.slotDay} numberOfLines={1}>{day}</Text>
+-                <Text style={styles.slotTime} numberOfLines={1}>{time}</Text>
+-                {rate ? <Text style={styles.slotRate} numberOfLines={1}>{rate}</Text> : null}
++                <Text style={[styles.slotDay, reflowDetails && styles.slotTextReflow]} numberOfLines={reflowDetails ? undefined : 1}>{day}</Text>
++                <Text style={[styles.slotTime, reflowDetails && styles.slotTextReflow]} numberOfLines={reflowDetails ? undefined : 1}>{time}</Text>
++                {rate ? <Text style={[styles.slotRate, reflowDetails && styles.slotTextReflow]} numberOfLines={reflowDetails ? undefined : 1}>{rate}</Text> : null}
+               </View>
+             );
+           })}
+@@ -243,6 +246,8 @@ const styles = StyleSheet.create({
+   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 },
+   slots: { borderRadius: radius.nested, borderCurve: 'continuous', backgroundColor: colors.subtleBg, paddingHorizontal: space.md },
+   slotRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 40, paddingVertical: space.sm },
++  slotRowReflow: { flexDirection: 'column', alignItems: 'stretch', gap: space.xxs },
++  slotTextReflow: { flex: 0, textAlign: 'left' },
+   slotDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
+   slotDay: { flex: 1.1, ...text(type.labelLarge), color: colors.textPrimary },
+   slotTime: { flex: 1, ...text(type.bodyMedium), color: colors.textSecondary, fontVariant: ['tabular-nums'] },
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/README.md b/frontend_mobile/scripts/fixtures/shift-signin-route/README.md
+index e84768cff1a74dc6b7d8fa726928bc472d25990a..242eb7e7c1d9c4ba87f4f7a61fdd2af619cfe775 100644
+--- a/frontend_mobile/scripts/fixtures/shift-signin-route/README.md
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/README.md
+@@ -9,3 +9,5 @@ CT_CHROMIUM_PATH=/path/to/chromium CT_SHIFT_SIGNIN_EVIDENCE=/tmp/shift-signin no
+ The browser mounts the actual Expo shared link, Login, pharmacist shift detail, and Public Shift Board modules on React Native Web. Lightweight navigation only consumes application-requested route changes; it does not decide where to send the user. The sandbox supplies in-memory credential completion for a verified pharmacist and a real Shared Core facade over synthetic GET responses. All external browser requests fail the run. Vite supplies the fixture-native seams and imports the original PNGs rather than substituting artwork. No physical device, real session/provider/credential, Expo root/router integration, biometric/OTP/CAPTCHA, writes or application submission are covered.
+ 
+ The board cases also check a confirmed empty list, exact Refresh and Retry reads, malformed and unavailable responses, and clearing search and role together without dropping the selected organisation. A held earlier response verifies it cannot replace the latest results.
++
++The Apply sheet coverage uses mobile Chromium touch at 320 CSS px with normal and simulated 200% text, and a 390 px normal-text control. It checks untruncated board and slot text, both guest actions on screen without scrolling the sheet, and the exact shift/referral parameters on the actual Login screen. A shorter 390 px large-text profile checks keyboard handoff from Create account to Sign in.
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/check.mjs b/frontend_mobile/scripts/fixtures/shift-signin-route/check.mjs
+index 43b9774f077f9e20ba15ad8fb3aa49c2d21c0bf6..f975c37f97078b4197ba49d0cb5ba0ef0b2ada29 100644
+--- a/frontend_mobile/scripts/fixtures/shift-signin-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/check.mjs
+@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
+ import { resolve } from 'node:path';
+ import { setTimeout as delay } from 'node:timers/promises';
+ import { fileURLToPath } from 'node:url';
+-import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++import { chromium, devices } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
+ 
+ const token = '837c52a2-c53a-4361-8983-c34576998734';
+ const origin = 'http://127.0.0.1:' + (process.env.CT_SHIFT_SIGNIN_PORT ?? '4691');
+@@ -172,6 +172,85 @@ try {
+     console.log('PASS', scenario, width, JSON.stringify(receipt.calls));
+     await page.close();
+   }
++  for (const [width, height, scale] of [[390, 780, 1], [320, 780, 2], [320, 780, 1], [390, 680, 2]]) {
++    const page = await browser.newPage({
++      ...devices['Pixel 5'], viewport: {width, height}, deviceScaleFactor: 1,
++      locale:'en-AU', timezoneId:'Australia/Brisbane', reducedMotion:'reduce', serviceWorkers:'block',
++    });
++    page.setDefaultTimeout(20000);
++    const errors = [], remote = [];
++    page.on('pageerror', error => errors.push(error.message));
++    await page.route('**/*', request => new URL(request.request().url()).origin === origin
++      ? request.continue() : (remote.push(request.request().url()), request.abort()));
++    await page.routeWebSocket('**/*', socket => socket.close());
++    await page.goto(origin + '/shifts/public-board?scenario=board-filtered&organization=42'
++      + '&referral_code=fixture-board&referral_event_id=7&scale=' + scale);
++    const apply = page.getByRole('button', {name:'Apply for shift', exact:true});
++    await apply.waitFor();
++    await page.evaluate(() => document.fonts.ready);
++    const capture = async part => {
++      if (evidence) await page.screenshot({path:resolve(evidence, 'board-' + width + '-' + scale + '-' + part + '.png'), animations:'disabled'});
++    };
++    const boardTitle = page.getByText(/^(Public Shift Board|Open pharmacy shifts across Australia)$/);
++    const slot = page.getByLabel(/^Fri 2 Jan, 3pm-8pm,/);
++    const reading = boardTitle.or(slot.getByText(/^(Fri 2 Jan|3pm-8pm|\$70\/hr)$/));
++    const lines = await reading.evaluateAll(elements => elements.map(element => {
++      const label = element.textContent;
++      // The text node can measure wider/taller than a fixed-height header;
++      // also check its visible bounds, not just the text element itself.
++      const target = element.getBoundingClientRect();
++      const header = /^(Public Shift Board|Open pharmacy shifts across Australia)$/.test(label)
++        ? element.parentElement.parentElement.getBoundingClientRect() : target;
++      const range = document.createRange();
++      range.selectNodeContents(element);
++      const text = [...range.getClientRects()];
++      return {label, inside:text.length > 0 && text.every(rect =>
++        rect.left >= Math.max(target.left, header.left, 0) - 1
++        && rect.right <= Math.min(target.right, header.right, innerWidth) + 1
++        && rect.top >= Math.max(target.top, header.top) - 1
++        && rect.bottom <= Math.min(target.bottom, header.bottom) + 1)};
++    }));
++    await capture('ready');
++    assert.equal(lines.length, 5, JSON.stringify(lines));
++    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
++    await apply.tap();
++    const create = page.getByRole('button', {name:'Create account', exact:true});
++    const signIn = page.getByRole('button', {name:'Sign in', exact:true}).last();
++    await create.waitFor();
++    const actions = await Promise.all([create, signIn].map(action => action.evaluate(element => {
++      const {left, top, right, bottom, height, width} = element.getBoundingClientRect();
++      const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
++      return {label:element.textContent, visible:element.contains(hit)
++        && left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight, height, width};
++    })));
++    await capture('apply');
++    assert.deepEqual({
++      clipped: lines.filter(line => !line.inside),
++      unreachable: actions.filter(action => !action.visible || action.height < 44 || action.width < 44),
++    }, {clipped:[], unreachable:[]}, 'Board text or its next actions are not fully visible');
++    if (width === 390 && scale === 2) {
++      await create.focus();
++      await page.keyboard.press('Tab');
++      assert.equal(await signIn.evaluate(element => element === document.activeElement), true);
++      await page.keyboard.press('Enter');
++    } else {
++      // Tap as a person would: locator.tap would auto-scroll and conceal an off-screen action.
++      const box = await signIn.boundingBox();
++      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
++    }
++    await page.waitForURL(url => url.pathname === '/login' && url.searchParams.get('referral_shift_id') === '314');
++    await page.getByLabel('Email', {exact:true}).waitFor();
++    const receipt = await page.evaluate(() => ({calls:window.calls, unexpected:window.unexpected, navigation:window.navigationReceipts}));
++    assert.deepEqual(receipt.navigation, [['pushState','/login',{
++      referral_code:'fixture-board', referral_event_id:'7', referral_shift_id:'314',
++    }]]);
++    assert.deepEqual(receipt.calls, [{method:'GET', path:boardEndpoint, query:{page:'1', organization:'42'}, auth:false}]);
++    assert.deepEqual(receipt.unexpected, []);
++    assert.deepEqual(errors, []);
++    assert.deepEqual(remote, []);
++    console.log('PASS board apply handoff', width, height, scale, JSON.stringify({lines, actions, navigation:receipt.navigation}));
++    await page.close();
++  }
+ } catch (error) {
+   console.error(logs);
+   throw error;
+diff --git a/frontend_mobile/scripts/fixtures/shift-signin-route/rn.mjs b/frontend_mobile/scripts/fixtures/shift-signin-route/rn.mjs
+index f9a7111755a6df1e3b9c445f9a25bcaa741dd818..00e59343e92ea176dc4a10246af09e6916063681 100644
+--- a/frontend_mobile/scripts/fixtures/shift-signin-route/rn.mjs
++++ b/frontend_mobile/scripts/fixtures/shift-signin-route/rn.mjs
+@@ -1,4 +1,4 @@
+-import { AccessibilityInfo as webAccessibilityInfo } from 'react-native-web';
++import { AccessibilityInfo as webAccessibilityInfo, useWindowDimensions as useWebWindowDimensions } from 'react-native-web';
+ export * from '../post-shift-route/rn.mjs';
+ 
+ // Native controls restore focus via a native handle. In this browser-only
+@@ -8,3 +8,8 @@ export const AccessibilityInfo = {
+   ...webAccessibilityInfo,
+   setAccessibilityFocus: element => element?.focus?.(),
+ };
++
++// Match the simulated Text scaling in the fixture so responsive thresholds use
++// the same font scale as the rendered text. Real devices supply this via RN.
++const fontScale = Number(new URLSearchParams(location.search).get('scale') ?? 1);
++export const useWindowDimensions = () => ({ ...useWebWindowDimensions(), fontScale });
+diff --git a/frontend_web/e2e/frontend-leave-connected-journey.spec.mjs b/frontend_web/e2e/frontend-leave-connected-journey.spec.mjs
+index 01b15816604ca0da9558a30fc9a0a46ba66c28a7..0967b39e5fc50255acfb24ea32f395ebc81695dc 100644
+--- a/frontend_web/e2e/frontend-leave-connected-journey.spec.mjs
++++ b/frontend_web/e2e/frontend-leave-connected-journey.spec.mjs
+@@ -4,6 +4,10 @@ import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
+ const requestsPath = '/api/v1/workforce/leave/';
+ const balancesPath = '/api/v1/workforce/leave-balances/';
+ const openCoverPath = '/api/v1/attendance/roster/manager/open-cover/';
++const republishPath = '/api/v1/attendance/roster/shift/republish/';
++const communityPath = '/api/v1/community-shifts/';
++const communityBoard = pharmacyId => `/dashboard/pharmacist/shifts/community?workspace=internal&pharmacy_id=${pharmacyId}`;
++const collection = results => ({ results, count: results.length, next: null, previous: null });
+ const rosterPath = '/dashboard/owner/manage-pharmacies/roster?workspace=internal&pharmacy=101&pharmacy_id=101';
+ const workerPath = '/dashboard/my-leave';
+ const managerPath = '/dashboard/workforce/leave?pharmacy_id=101';
+@@ -16,7 +20,9 @@ const estimateToken = 'synthetic-connected-estimate';
+ 
+ test.describe.configure({ retries: 0 });
+ for (const action of ['KEEP', 'NEEDS_COVER']) {
+-  test(`the same leave request moves from worker to manager and back: ${action}`, async ({ browser, baseURL }, info) => {
++  test(action === 'NEEDS_COVER'
++    ? 'approved leave becomes worker-visible cover only after publishing the same slot'
++    : 'the same leave request moves from worker to manager and back without opening cover', async ({ browser, baseURL }, info) => {
+     test.setTimeout(60_000);
+     await verifyConnectedLeave({ browser, baseURL }, info, action);
+   });
+@@ -33,10 +39,15 @@ async function verifyConnectedLeave({ browser, baseURL }, info, action) {
+     baseURL, viewport: { width: 1440, height: 920 }, locale: 'en-AU',
+     timezoneId: 'Australia/Perth', reducedMotion: 'reduce',
+   });
++  const coverContexts = needsCover ? await Promise.all(Array.from({ length: 2 }, () => browser.newContext({
++    baseURL, viewport: { width: 390, height: 920 }, locale: 'en-AU',
++    timezoneId: 'Australia/Brisbane', reducedMotion: 'reduce',
++  }))) : [];
+   try {
+     const [worker, manager] = await Promise.all([workerContext.newPage(), managerContext.newPage()]);
++    const [coverWorker, otherWorker] = await Promise.all(coverContexts.map(context => context.newPage()));
+     const origin = new URL(baseURL).origin;
+-    await Promise.all([worker, manager].map(page => page.clock.setFixedTime(new Date('2030-01-07T00:00:00Z'))));
++    await Promise.all([worker, manager, ...[coverWorker, otherWorker].filter(Boolean)].map(page => page.clock.setFixedTime(new Date('2030-01-07T00:00:00Z'))));
+     const pharmacy = { id: 101, name: 'Smoke Pharmacy', timezone: 'Australia/Brisbane', payroll_enabled: false };
+     const otherPharmacy = { id: 102, name: 'Other fixture pharmacy', timezone: 'Australia/Perth', payroll_enabled: false };
+     const owner = { ...roleUsers.owner, pharmacies: [otherPharmacy, pharmacy] };
+@@ -54,8 +65,26 @@ async function verifyConnectedLeave({ browser, baseURL }, info, action) {
+     };
+     const coverCommand = { assignment_id: 901, expected_start_at: start, expected_end_at: end,
+       visibility: 'LOCUM_CASUAL', fixed_rate: '75.00' };
++    const viewerFor = (id, site, employmentType) => ({
++      ...roleUsers.pharmacist, id, username: `cover-viewer-${id}`, email: `cover-viewer-${id}@example.test`,
++      memberships: [{ id: id + 700, pharmacy_id: site.id, pharmacy_name: site.name, role: 'PHARMACIST',
++        employment_type: employmentType, status: 'ACCEPTED', is_active: true }],
++    });
++    const actors = {
++      owner, pharmacist: roleUsers.pharmacist, coverWorker: viewerFor(7, pharmacy, 'LOCUM'),
++      otherWorker: viewerFor(8, otherPharmacy, 'LOCUM'),
++    };
+     let leave, vacancy;
++    const republishCommand = { slot_id: 77, notify: 'none' };
+     const rosterReads = [];
++    const opportunityReads = [];
++    const coverPost = () => ({
++      id: vacancy.shift_id, role_needed: 'PHARMACIST', eligibility: { eligible: true },
++      visibility: vacancy.audience, employment_type: 'LOCUM', rate_type: 'FIXED', fixed_rate: coverCommand.fixed_rate,
++      pharmacy_detail: { ...pharmacy, suburb: 'Fixture suburb', state: 'QLD' },
++      slots: [{ id: vacancy.slot_id, date: vacancy.work_date, start_time: '11:00:00', end_time: '13:00:00',
++        rate: coverCommand.fixed_rate }],
++    });
+     const allowedWrites = [];
+     const unexpected = [];
+     const install = async (page, role) => {
+@@ -64,10 +93,30 @@ async function verifyConnectedLeave({ browser, baseURL }, info, action) {
+         return actual.origin === origin ? route.continue() : route.abort();
+       });
+       await page.routeWebSocket('**/*', ws => ws.close());
+-      await installApiFixture(page, role === 'owner' ? owner : roleUsers[role], async (route, { method, path, url }) => {
++      await installApiFixture(page, actors[role], async (route, { method, path, url }) => {
+         if (url.origin !== origin) return route.abort();
+         if (path.endsWith('/pharmacies/') && method === 'GET') {
+-          return json(route, role === 'owner' ? [otherPharmacy, pharmacy] : [pharmacy]);
++          return json(route, role === 'owner' ? [otherPharmacy, pharmacy] : [role === 'otherWorker' ? otherPharmacy : pharmacy]);
++        }
++        if (method === 'GET' && /\/(pharmacist|otherstaff)\/onboarding\/me\/$/.test(path)) {
++          return json(route, { verified: true, ahpra_verified: true });
++        }
++        if (method === 'GET' && (role === 'coverWorker' || role === 'otherWorker')) {
++          const eligible = role === 'coverWorker';
++          const published = Boolean(vacancy && !vacancy.requires_republish);
++          if (path === communityPath) {
++            const scope = url.searchParams.getAll('pharmacy');
++            if (JSON.stringify(scope) !== JSON.stringify([eligible ? '101' : '102'])) {
++              unexpected.push([role, method, path, url.search]);
++              return json(route, {}, 418);
++            }
++            opportunityReads.push([role, path, scope[0], published]);
++            return json(route, collection(eligible && published ? [coverPost()] : []));
++          }
++          if (vacancy && path === `/api/v1/shifts/${vacancy.shift_id}/`) {
++            opportunityReads.push([role, path, null, published]);
++            return eligible && published ? json(route, coverPost()) : json(route, { detail: 'Not found.' }, 404);
++          }
+         }
+         if (method === 'GET' && [requestsPath, balancesPath].includes(path)) {
+           const scope = url.searchParams.getAll('pharmacy_id');
+@@ -117,6 +166,20 @@ async function verifyConnectedLeave({ browser, baseURL }, info, action) {
+           leave = { ...leave, affected_assignments: [{ ...assignment, can_request_cover: false, cover_vacancy: vacancy }] };
+           return json(route, vacancy);
+         }
++        if (role === 'owner' && method === 'POST' && path === republishPath && vacancy?.requires_republish) {
++          const body = route.request().postDataJSON();
++          if (body?.slot_id !== vacancy.slot_id || body.notify !== republishCommand.notify || Object.keys(body).length !== 2) {
++            unexpected.push([role, method, path, body]);
++            return json(route, { detail: 'Publication must target the reviewed slot.' }, 400);
++          }
++          allowedWrites.push([role, path, body]);
++          // Mirror republish_roster_shift: this occurrence, not the whole roster,
++          // becomes visible. The released leave assignment does not retain a warning.
++          vacancy = { ...vacancy, requires_republish: false };
++          leave = { ...leave, affected_assignments: [{ ...assignment, can_request_cover: false, cover_vacancy: vacancy }] };
++          await route.abort('failed'); // The mutation committed but the browser cannot see its response.
++          return true;
++        }
+         if (role === 'owner' && method === 'GET' && path === '/api/v1/roster-owner/') {
+           const query = Object.fromEntries(url.searchParams);
+           rosterReads.push(query);
+@@ -124,14 +187,14 @@ async function verifyConnectedLeave({ browser, baseURL }, info, action) {
+             && query.start_date <= vacancy.work_date && query.end_date >= vacancy.work_date ? [{
+             id: assignment.assignment_id, shift: vacancy.shift_id, slot: vacancy.slot_id, slot_date: vacancy.work_date, user: 4,
+             slot_start_time: '11:00:00', slot_end_time: '13:00:00', is_rostered: true,
+-            is_published_roster: true, is_unpublished: true,
++            is_published_roster: true, is_unpublished: vacancy.requires_republish,
+             slot_detail: { id: vacancy.slot_id, date: vacancy.work_date, start_time: '11:00:00', end_time: '13:00:00',
+-              is_published_roster: true, is_unpublished: true },
++              is_published_roster: true, is_unpublished: vacancy.requires_republish },
+             shift_detail: { id: vacancy.shift_id, pharmacy_name: pharmacy.name, role_needed: 'PHARMACIST', visibility: vacancy.audience },
+             user_detail: { id: 4, first_name: 'Connected fixture', last_name: 'worker' },
+             leave_request: { id: leaveId, status: 'APPROVED', leave_type: 'ANNUAL', requester_name: 'Connected fixture worker' },
+           }] : [];
+-          return json(route, { results, count: results.length, next: null, previous: null });
++          return json(route, collection(results));
+         }
+         if (role === 'owner' && method === 'GET' && path === '/api/v1/attendance/roster/period/') {
+           return json(route, { period_id: 501, draft_revision: 2, published_revision: 1, status: 'PUBLISHED',
+@@ -144,7 +207,10 @@ async function verifyConnectedLeave({ browser, baseURL }, info, action) {
+         }
+       });
+     };
+-    await Promise.all([install(worker, 'pharmacist'), install(manager, 'owner')]);
++    await Promise.all([
++      install(worker, 'pharmacist'), install(manager, 'owner'),
++      ...(needsCover ? [install(coverWorker, 'coverWorker'), install(otherWorker, 'otherWorker')] : []),
++    ]);
+ 
+     await worker.goto(workerPath);
+     await expect(worker.getByText('No leave requests yet.', { exact: true })).toBeVisible();
+@@ -216,6 +282,54 @@ async function verifyConnectedLeave({ browser, baseURL }, info, action) {
+       expect(rosterReads).not.toHaveLength(0);
+       expect(rosterReads.every(query => query.pharmacy === '101')).toBe(true);
+       expect(rosterReads.some(query => query.start_date <= vacancy.work_date && query.end_date >= vacancy.work_date)).toBe(true);
++      if (process.env.CT_LEAVE_JOURNEY_CAPTURE === '1') {
++        await manager.screenshot({ path: info.outputPath('manager-unpublished-roster.png'), animations: 'disabled' });
++      }
++
++      await coverWorker.goto(communityBoard(pharmacy.id));
++      await expect(coverWorker.getByRole('heading', { name: 'No open shifts right now', exact: true })).toBeVisible();
++      await expect(coverWorker.getByRole('heading', { name: pharmacy.name, exact: true })).toHaveCount(0);
++      expect(opportunityReads).toEqual([['coverWorker', communityPath, '101', false]]);
++
++      await rosterReview.getByRole('combobox').click();
++      await manager.getByRole('option', { name: 'No notification' }).click();
++      await rosterReview.getByRole('button', { name: 'Republish shift', exact: true }).press('Enter');
++      const recovery = rosterReview.getByRole('alert').filter({ hasText: 'Publication not yet confirmed' });
++      await expect(recovery).toBeVisible();
++      await expect(rosterReview.getByRole('button', { name: 'Republish shift', exact: true })).toHaveCount(0);
++      const beforeReadback = rosterReads.length;
++      await recovery.getByRole('button', { name: 'Check shift status' }).press('Enter');
++      await expect(manager.getByText('The roster confirms this shift is published.', { exact: true }).first()).toBeVisible();
++      await expect(rosterReview).toHaveCount(0);
++      expect(rosterReads.slice(beforeReadback).filter(query => query.start_date === vacancy.work_date
++        && query.end_date === vacancy.work_date)).toEqual([
++        { pharmacy: '101', start_date: vacancy.work_date, end_date: vacancy.work_date, page: '1' },
++      ]);
++
++      await coverWorker.reload();
++      await expect(coverWorker.getByRole('heading', { name: pharmacy.name, exact: true })).toBeVisible();
++      await expect(coverWorker.getByText('Mon, 7 Jan', { exact: true })).toBeVisible();
++      await expect(coverWorker.getByText('11:00 - 13:00', { exact: true })).toBeVisible();
++      await expect(coverWorker.getByRole('heading', { name: '75/hr', exact: true })).toBeVisible();
++      await expect(coverWorker.getByRole('button', { name: 'Apply Now', exact: true })).toBeEnabled();
++      await expect(coverWorker.getByText('Connected fixture worker', { exact: true })).toHaveCount(0);
++      await expect(coverWorker.getByRole('heading', { name: 'No open shifts right now' })).toHaveCount(0);
++      await otherWorker.goto(communityBoard(otherPharmacy.id));
++      await expect(otherWorker.getByRole('heading', { name: 'No open shifts right now', exact: true })).toBeVisible();
++      await expect(otherWorker.getByRole('heading', { name: pharmacy.name, exact: true })).toHaveCount(0);
++      await otherWorker.goto(`/dashboard/pharmacist/shifts/${vacancy.shift_id}?workspace=internal&pharmacy_id=${otherPharmacy.id}`);
++      await expect(otherWorker.getByRole('heading', { name: 'This shift is unavailable' })).toBeVisible();
++      await expect(otherWorker.getByRole('main').getByText(pharmacy.name, { exact: true })).toHaveCount(0);
++      expect(opportunityReads).toEqual([
++        ['coverWorker', communityPath, '101', false],
++        ['coverWorker', communityPath, '101', true],
++        ['otherWorker', communityPath, '102', true],
++        ['otherWorker', `/api/v1/shifts/${vacancy.shift_id}/`, null, true],
++      ]);
++      if (process.env.CT_LEAVE_JOURNEY_CAPTURE === '1') {
++        await coverWorker.screenshot({ path: info.outputPath('eligible-locum-community-cover.png'), animations: 'disabled' });
++        await manager.screenshot({ path: info.outputPath('manager-confirmed-publication.png'), animations: 'disabled' });
++      }
+     } else {
+       await expect(openOutside).toHaveCount(0);
+     }
+@@ -235,14 +349,14 @@ async function verifyConnectedLeave({ browser, baseURL }, info, action) {
+           assignment_id: 901, start_at: start, end_at: end, action,
+         }], balance_token: estimateToken,
+       }],
+-      ...(needsCover ? [['owner', openCoverPath, coverCommand]] : []),
++      ...(needsCover ? [['owner', openCoverPath, coverCommand], ['owner', republishPath, republishCommand]] : []),
+     ]);
+     expect(unexpected).toEqual([]);
+     if (process.env.CT_LEAVE_JOURNEY_CAPTURE === '1') {
+       await worker.screenshot({ path: info.outputPath('worker-approved.png'), animations: 'disabled' });
+-      await manager.screenshot({ path: info.outputPath(needsCover ? 'manager-unpublished-roster.png' : 'manager-confirmed.png'), animations: 'disabled' });
++      if (!needsCover) await manager.screenshot({ path: info.outputPath('manager-confirmed.png'), animations: 'disabled' });
+     }
+   } finally {
+-    await Promise.all([workerContext.close(), managerContext.close()]);
++    await Promise.all([workerContext, managerContext, ...coverContexts].map(context => context.close()));
+   }
+ }
+diff --git a/frontend_web/e2e/frontend-public-landing-layout.spec.mjs b/frontend_web/e2e/frontend-public-landing-layout.spec.mjs
+index abdb41c6d3dec711c701589815e7d5bc9f91917b..0d11a3bc01bbcd9de9b38de8392ac466873087ae 100644
+--- a/frontend_web/e2e/frontend-public-landing-layout.spec.mjs
++++ b/frontend_web/e2e/frontend-public-landing-layout.spec.mjs
+@@ -29,6 +29,60 @@ for (const [width, scale] of [[320, 2], [800, 1], [1440, 1]]) {
+     await expect(escalation.locator('.tier-stage')).toHaveCSS('background-color', 'rgb(252, 252, 255)');
+     await expect(page.locator('.mobile-app-promo')).toHaveCSS('background-image', /linear-gradient.*rgb\(241, 232, 251\)/);
+     await expect(escalation.getByRole('button', { name: 'Play explanation' })).toBeVisible();
++    // Hard-code neither tier fills nor foreground colours: future brand shades
++    // can change as long as the actual rendered pairs keep their contrast.
++    const tiers = escalation.locator('.tier-route button');
++    await expect(tiers).toHaveCount(5);
++    for (const tier of await tiers.all()) {
++      await tier.focus();
++      await page.keyboard.press('Enter');
++      await expect(tier).toHaveAttribute('aria-pressed', 'true');
++      const scores = await escalation.evaluate(section => {
++        const style = el => getComputedStyle(el);
++        const rgb = color => {
++          const match = color.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
++          if (!match) throw new Error(`Unexpected opaque RGB colour: ${color}`);
++          return match.slice(1).map(Number);
++        };
++        const luminance = channels => channels.map(c => c / 255)
++          .map(c => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4)
++          .reduce((sum, c, i) => sum + c * [.2126, .7152, .0722][i], 0);
++        const contrast = (ink, surface, alpha = 1) => {
++          const bg = rgb(surface);
++          const fg = rgb(ink).map((c, i) => alpha * c + (1 - alpha) * bg[i]);
++          const a = luminance(fg), b = luminance(bg);
++          return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
++        };
++        const stage = section.querySelector('.tier-stage');
++        // The current radial gradient blends opaque colour to transparent.
++        // Check both ends, not just the solid fallback background.
++        const stageSurfaces = [style(stage).backgroundColor, ...style(stage).backgroundImage.matchAll(/rgb\(\d+, \d+, \d+\)/g)].map(String);
++        const onStage = (ink, alpha) => Math.min(...stageSurfaces.map(bg => contrast(ink, bg, alpha)));
++        const panel = section.querySelector('.tier-sidebar');
++        const active = panel.querySelector('[aria-pressed="true"]');
++        const quiet = panel.querySelector('[aria-pressed="false"]');
++        const badge = stage.querySelector('.network-cluster.is-current .network-invitation');
++        const opacity = el => {
++          let alpha = 1;
++          for (; el && el !== section; el = el.parentElement) alpha *= Number(style(el).opacity);
++          return alpha;
++        };
++        const labels = [...stage.querySelectorAll('.network-label')];
++        const badgeText = badge.querySelector('text');
++        return {
++          caption: onStage(style(stage.querySelector('.tier-caption p')).color),
++          legend: onStage(style(stage.querySelector('.network-legend')).color),
++          labels: Math.min(...labels.map(label => onStage(style(label).fill, opacity(label) * Number(style(label).fillOpacity)))),
++          invitation: contrast(style(badgeText).fill, style(badge.querySelector('rect')).fill, opacity(badgeText) * Number(style(badgeText).fillOpacity)),
++          selectedDetail: contrast(style(active.querySelector('small')).color, style(active).backgroundColor),
++          otherDetail: contrast(style(quiet.querySelector('small')).color, style(panel).backgroundColor),
++        };
++      });
++      for (const [pair, ratio] of Object.entries(scores)) {
++        expect(ratio, `${await tier.innerText()}: ${pair} contrast (${ratio.toFixed(2)}:1)`).toBeGreaterThanOrEqual(4.5);
++      }
++    }
++
+     const lastTier = escalation.getByRole('button', { name: /Public Pool/ });
+     await lastTier.focus();
+     await page.keyboard.press('Enter');

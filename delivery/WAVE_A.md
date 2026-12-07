@@ -312,3 +312,6 @@ The escalation demo sits in a teal section, the app card is soft lavender, and t
 
 ## Escalation diagram contrast
 Cooled the teal, reduced the amount of green and strengthened text over a violet-based diagram. Footer and mobile app panel stay as approved.
+
+## Shift access, cover publication and contrast
+Large text remains readable and sign-in stays reachable on the Expo public board. The Web fixture follows the same cover slot from hidden to visible after explicit publication, including manager recovery from a lost response. The exact public demo now has lasting checks for all five tier palettes.
