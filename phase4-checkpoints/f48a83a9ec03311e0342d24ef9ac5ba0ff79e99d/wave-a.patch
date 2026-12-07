@@ -1,0 +1,497 @@
+diff --git a/frontend_mobile/app/marketplace/filters.tsx b/frontend_mobile/app/marketplace/filters.tsx
+index 399ccec9c490354eb4ac47e8e0eb9bffe294fb7d..ae94fa56273362709269bd22f521c785631aca9c 100644
+--- a/frontend_mobile/app/marketplace/filters.tsx
++++ b/frontend_mobile/app/marketplace/filters.tsx
+@@ -1,3 +1,112 @@
+-import React from 'react';
+-import { MarketplaceParityScreen } from '@/features/parity/marketplace';
+-export default function Screen(){ return <MarketplaceParityScreen screen="filters" />; }
++import React, { useCallback, useEffect, useRef, useState } from 'react';
++import { View } from 'react-native';
++import { Button, Chip, Searchbar } from 'react-native-paper';
++import { useLocalSearchParams, useRouter } from 'expo-router';
++import type { MarketplaceCategory } from '@chemisttasker/shared-core';
++import { ContentState } from '@/components/ui/ContentState';
++import { chemistTaskerApi } from '@/config/api';
++import { useAuth } from '@/context/AuthContext';
++import { ActionButtons, ParityPage, Section } from '@/features/parity/ParityUI';
++import {
++  browseModes, browseQuery, categorySlug, normalizeBrowseMode,
++} from '@/features/parity/marketplaceBrowseModel';
++import { getSessionGeneration } from '@/utils/authSession';
++
++type CategoryRead =
++  | { kind: 'loading' | 'unavailable' }
++  | { kind: 'ready'; rows: MarketplaceCategory[] };
++
++const chips = { flexDirection: 'row', flexWrap: 'wrap', gap: 8 } as const;
++
++export default function MarketplaceFilters() {
++  const { user } = useAuth();
++  return <FilterEditor key={`${user?.id ?? 'signed-out'}:${getSessionGeneration()}`} />;
++}
++
++function FilterEditor() {
++  const router = useRouter();
++  const params = useLocalSearchParams<{ search?: string; category?: string; mode?: string }>();
++  const [query, setQuery] = useState(String(params.search ?? ''));
++  const [category, setCategory] = useState(String(params.category ?? ''));
++  const [mode, setMode] = useState(normalizeBrowseMode(params.mode));
++  const [categories, setCategories] = useState<CategoryRead>({ kind: 'loading' });
++  const pending = useRef<symbol | null>(null);
++
++  useEffect(() => {
++    setQuery(String(params.search ?? ''));
++    setCategory(String(params.category ?? ''));
++    setMode(normalizeBrowseMode(params.mode));
++  }, [params.search, params.category, params.mode]);
++
++  const loadCategories = useCallback(async () => {
++    if (pending.current) return;
++    const request = Symbol();
++    const session = getSessionGeneration();
++    pending.current = request;
++    const isCurrent = () => pending.current === request && session === getSessionGeneration();
++    setCategories({ kind: 'loading' });
++    try {
++      const rows = await chemistTaskerApi.marketplace.listCategories();
++      if (isCurrent()) setCategories({ kind: 'ready', rows });
++    } catch {
++      if (isCurrent()) setCategories({ kind: 'unavailable' });
++    } finally {
++      if (pending.current === request) pending.current = null;
++    }
++  }, []);
++
++  useEffect(() => {
++    void loadCategories();
++    return () => {
++      pending.current = null;
++    };
++  }, [loadCategories]);
++
++  function clearFilters() {
++    setQuery('');
++    setCategory('');
++    setMode('');
++  }
++
++  function showResults() {
++    router.replace({
++      pathname: '/marketplace',
++      params: browseQuery({ search: query, category, mode }),
++    });
++  }
++
++  return (
++    <ParityPage title="Marketplace filters" subtitle="Narrow approved ordinary goods by category and exchange type.">
++      <Searchbar value={query} onChangeText={setQuery} placeholder="Search Marketplace" accessibilityLabel="Search Marketplace" />
++      <Section title="Categories">
++        {categories.kind === 'loading' ? <ContentState kind="loading" compact title="Checking categories" /> : null}
++        {categories.kind === 'unavailable' ? (
++          <ContentState kind="error" compact title="Categories couldn’t load"
++            description="You can still search, choose an exchange type or keep your current category."
++            onAction={() => void loadCategories()} />
++        ) : null}
++        <View style={chips}>
++          <Chip selected={!category} accessibilityState={{ selected: !category }} onPress={() => setCategory('')}>All</Chip>
++          {categories.kind === 'ready' ? categories.rows.map(row => {
++            const value = categorySlug(row);
++            if (!value) return null;
++            return <Chip key={row.id} selected={category === value} accessibilityState={{ selected: category === value }}
++              onPress={() => setCategory(value)}>{row.name}</Chip>;
++          }) : null}
++        </View>
++      </Section>
++      <Section title="Exchange type">
++        <View style={chips}>
++          {browseModes.map(({ value, label }) => (
++            <Chip key={value || 'all'} selected={mode === value} accessibilityState={{ selected: mode === value }}
++              onPress={() => setMode(value)}>{label}</Chip>
++          ))}
++        </View>
++      </Section>
++      <ActionButtons>
++        <Button mode="outlined" onPress={clearFilters}>Clear filters</Button>
++        <Button mode="contained" onPress={showResults}>Show results</Button>
++      </ActionButtons>
++    </ParityPage>
++  );
++}
+diff --git a/frontend_mobile/features/parity/marketplace.tsx b/frontend_mobile/features/parity/marketplace.tsx
+index 5f57892e3bd5cdb963a65acce480bd9df69e601b..d700495e4743113057c089cbb386ba2e4169e94d 100644
+--- a/frontend_mobile/features/parity/marketplace.tsx
++++ b/frontend_mobile/features/parity/marketplace.tsx
+@@ -16,7 +16,7 @@ import{browseModes,browseQuery,categorySlug,normalizeBrowseMode,enquiryValidatio
+ import { MarketplaceAccessResolution } from './MarketplaceAccessResolution';
+ import { ContentState } from '@/components/ui/ContentState';
+ 
+-type MarketplaceScreen='browse'|'filters'|'item'|'seller'|'category'|'details'|'photos'|'audience'|'review'|'mine'|'mine-detail'|'exchanges'|'exchange-detail'|'report';
++type MarketplaceScreen='browse'|'item'|'seller'|'category'|'details'|'photos'|'audience'|'review'|'mine'|'mine-detail'|'exchanges'|'exchange-detail'|'report';
+ const api=chemistTaskerApi.marketplace;
+ const completionAction='confirm-completion';
+ const exchangeUnavailable=(cause:unknown)=>[401,403,404,410].includes((cause as {status?:number}|null)?.status??0);
+@@ -70,9 +70,9 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
+  const load=useCallback(async()=>{const request=++requestRef.current;
+    const session=getSessionGeneration();
+    const sameSeller=()=>request===requestRef.current&&session===getSessionGeneration();
+-   if(screen==='browse'||screen==='filters'){setBrowseResultKey(null);moreRequestRef.current+=1;moreBusyRef.current=false;setNextPage(null);setLoadingMore(false);setMoreError('');}
+-   if(screen!=='browse'&&screen!=='filters')setLoading(true);setError('');try{
+-   if(screen==='browse'||screen==='filters'){const[page,cats]=await Promise.all([api.listListings(browseQuery({search:query,category:categoryFilter,mode:modeFilter})),api.listCategories()]);if(request===requestRef.current){const rows=asArray<MarketplacePublicListing>((page as any)?.results??page);setListings(rows);setListingCount(Number.isFinite(Number((page as any)?.count))?Number((page as any).count):rows.length);setNextPage(nextBrowsePage(page,1));setCategories(asArray(cats));setBrowseResultKey(browseKey);}}
++   if(screen==='browse'){setBrowseResultKey(null);moreRequestRef.current+=1;moreBusyRef.current=false;setNextPage(null);setLoadingMore(false);setMoreError('');}
++   if(screen!=='browse')setLoading(true);setError('');try{
++   if(screen==='browse'){const[page,cats]=await Promise.all([api.listListings(browseQuery({search:query,category:categoryFilter,mode:modeFilter})),api.listCategories()]);if(request===requestRef.current){const rows=asArray<MarketplacePublicListing>((page as any)?.results??page);setListings(rows);setListingCount(Number.isFinite(Number((page as any)?.count))?Number((page as any).count):rows.length);setNextPage(nextBrowsePage(page,1));setCategories(asArray(cats));setBrowseResultKey(browseKey);}}
+    if(screen==='item'){
+      setListing(null);
+      if(id){const result=await api.getListing(id);if(sameSeller())setListing(result?.id===id?result:null);}
+@@ -125,7 +125,7 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
+        if(!exchangeUnavailable(e))setError('We couldn’t check this exchange right now.');
+      }
+    }else if(request===requestRef.current){
+-     if(screen==='browse'||screen==='filters'){setError('Marketplace listings could not load.');setListings([]);setListingCount(null);setBrowseResultKey(browseKey);}
++     if(screen==='browse'){setError('Marketplace listings could not load.');setListings([]);setListingCount(null);setBrowseResultKey(browseKey);}
+      else setError(errorMessage(e,'Unable to load Marketplace.'));
+    }
+  }finally{if(['mine','mine-detail','item'].includes(screen)?sameSeller():request===requestRef.current){setLoading(false);setRefreshing(false);}}},[screen,id,query,categoryFilter,modeFilter,browseKey,draftScope,user?.id]);
+@@ -162,7 +162,6 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
+  if(screen==='exchange-detail')return <ExchangeDetail key={id} id={id} account={user?.id==null?'':String(user.id)}
+     row={exchange?.id===id?exchange:null} loading={loading} error={error} onReload={load}
+     onRead={fresh=>{requestRef.current+=1;setExchange(fresh);setError('');setLoading(false);}}/>;
+- if(screen==='filters')return <ParityPage title="Marketplace filters" subtitle="Narrow approved ordinary goods by category and exchange type." loading={loading} error={error} onRetry={load}><Searchbar value={query} onChangeText={setQuery} placeholder="Search Marketplace"/><Section title="Categories"><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><Chip selected={!categoryFilter} onPress={()=>setCategoryFilter('')}>All</Chip>{categories.map(category=><Chip key={category.id} selected={categoryFilter===categorySlug(category)} onPress={()=>setCategoryFilter(categorySlug(category))}>{category.name}</Chip>)}</View></Section><Section title="Exchange type"><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{browseModes.map(mode=><Chip key={mode.value||'all'} selected={modeFilter===mode.value} onPress={()=>setModeFilter(mode.value)}>{mode.label}</Chip>)}</View></Section><ActionButtons><Button mode="outlined" onPress={()=>{setQuery('');setCategoryFilter('');setModeFilter('');}}>Clear filters</Button><Button mode="contained" onPress={()=>router.replace({pathname:'/marketplace',params:browseQuery({search:query,category:categoryFilter,mode:modeFilter})} as any)}>Show results</Button></ActionButtons></ParityPage>;
+  if(screen==='mine'){
+    const browseListings=()=>router.replace('/marketplace' as any);
+    const addListing=()=>router.push('/marketplace/new/seller' as any);
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/README.md b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/README.md
+index 31d1e9be9aa88cd752ee47f2786dd39e692fb53f..d0eef6429f81e4e3bb193d5bf6acfe48378b3c7f 100644
+--- a/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/README.md
++++ b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/README.md
+@@ -5,3 +5,5 @@ Run `node frontend_mobile/scripts/fixtures/marketplace-listing-details-route/che
+ This mounts the actual public ordinary item and signed-in personal draft detail route files, existing Paper theme, and GET-only Shared Core transport. It covers held loading, transient-service failure, one same-resource keyboard retry, and an actual local route return when unavailable. Fixtures provide no catalogue photos, live sessions, payment, real people, shipping details, writes, or hosted requests. Native modals are inert seams, not installed-device or full marketplace journey proof.
+ 
+ `--baseline` expects the pre-fix 503 to falsely claim the listing is missing; healthy captures are comparable between both revisions.
++
++Set `CT_MARKETPLACE_DETAILS_ID=filters` to mount the ordinary Marketplace filters and then its real Browse destination at 320px with 140% text. This covers loading the category choices independently from listings, keeping search/mode/category through an outage, keyboard retry of only the category read, normalized results, and clearing filters. The fixture expects no listing reads until Show results, then records the anonymous category and listing GETs and exact query. `--baseline` expects the old filter editor to fetch listings before applying filters and show a listing-service error while editing. Use separate scenario runs for `healthy`, `retry` or `continue` where resources are limited; baseline supports the first two profiles.
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/check.mjs b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/check.mjs
+index a608f4ed5ae61775b0c287dc3629eda9918cca22..cf72e154302232a03ee1f9523ceef1c5f52ca0c8 100644
+--- a/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/check.mjs
+@@ -15,7 +15,10 @@ const ready = () => new Promise(done => {
+   request.on('error', () => done(false));
+   request.setTimeout(750, () => request.destroy());
+ });
+-const profiles = [
++const filters = process.env.CT_MARKETPLACE_DETAILS_ID === 'filters';
++const profiles = filters ? [{
++  route: '/marketplace/filters', id: 'filters', width: 320, scale: 1.4,
++}] : [
+   { route: '/marketplace/items/stand', title: 'Timber display stand', id: 'stand', destination: '/marketplace',
+     action: 'Browse listings', api: '/api/v1/marketplace/listings/stand/', auth: null, width: 320, scale: 1.4 },
+   { route: '/marketplace/mine/private-stand', title: 'Waiting-room display stand', id: 'private-stand', destination: '/marketplace/mine',
+@@ -34,7 +37,7 @@ try {
+   browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, headless: true,
+     args: ['--disable-dev-shm-usage','--disable-gpu','--disk-cache-size=1'] });
+   for (const profile of profiles.filter(p => !process.env.CT_MARKETPLACE_DETAILS_ID || p.id === process.env.CT_MARKETPLACE_DETAILS_ID)) {
+-    for (const scenario of (baseline ? ['healthy','retry'] : ['healthy','retry','gone']).filter(s => !process.env.CT_MARKETPLACE_DETAILS_SCENARIO || s === process.env.CT_MARKETPLACE_DETAILS_SCENARIO)) {
++    for (const scenario of (filters ? (baseline ? ['healthy','retry'] : ['healthy','retry','continue']) : baseline ? ['healthy','retry'] : ['healthy','retry','gone']).filter(s => !process.env.CT_MARKETPLACE_DETAILS_SCENARIO || s === process.env.CT_MARKETPLACE_DETAILS_SCENARIO)) {
+       const { route, title, id, destination, action, api, auth, width, scale } = profile;
+       const page = await browser.newPage({ viewport: {width, height:900}, reducedMotion: 'reduce' });
+       const errors = [], remote = [];
+@@ -52,6 +55,88 @@ try {
+         await page.screenshot({ path: resolve(evidence, id + '-' + name + '.png'), animations: 'disabled' });
+       };
+       const exactReads = () => page.evaluate(() => window.calls.slice());
++      if (filters) {
++        const initial = { search: 'display stand', category: 'equipment', mode: 'FREE' };
++        const categoriesRequest = {method:'GET',path:'/api/v1/marketplace/categories/',auth:null,query:{}};
++        const query = new URLSearchParams({...initial, scenario, scale:String(scale)});
++        await page.goto(base + route + '?' + query);
++        const search = page.getByPlaceholder('Search Marketplace', {exact:true});
++        const show = page.getByRole('button',{name:'Show results',exact:true});
++        const error = page.getByText('Categories couldn’t load',{exact:true});
++        const category = page.getByRole('button',{name:'Equipment',exact:true});
++        const keyboard = async button => {
++          await button.focus();
++          await page.keyboard.press('Enter');
++        };
++        if (scenario === 'retry') {
++          await page.waitForFunction(() => Boolean(window.releaseRead));
++          if (baseline) {
++            assert.deepEqual(await exactReads(), [
++              {method:'GET',path:'/api/v1/marketplace/listings/',auth:null,query:initial}, categoriesRequest,
++            ]);
++            await page.getByText('Marketplace listings could not load.', {exact:true}).waitFor();
++            await page.evaluate(() => window.releaseRead());
++          } else {
++            await search.fill('oak stand');
++            await keyboard(page.getByRole('button',{name:'Swap',exact:true}));
++            await show.waitFor();
++            assert.deepEqual(await exactReads(), [categoriesRequest]);
++            await page.evaluate(() => window.releaseRead());
++            await error.waitFor();
++            assert.equal(await search.inputValue(), 'oak stand');
++            assert.equal(await page.getByText('Private synthetic diagnostic',{exact:true}).count(),0);
++            await frame('error');
++            const retry = page.getByRole('button',{name:'Try again',exact:true});
++            const box = await retry.boundingBox();
++            assert.ok(box && box.x>=0 && box.x+box.width<=width && box.height>=44);
++            await keyboard(retry);
++            await category.waitFor();
++            assert.equal(await search.inputValue(), 'oak stand');
++            assert.equal(await error.count(),0);
++            assert.deepEqual(await exactReads(), [categoriesRequest, categoriesRequest]);
++            await keyboard(show);
++            await page.waitForURL(url => url.pathname === '/marketplace');
++            await page.getByText('Timber display stand',{exact:true}).waitFor();
++            assert.equal(new URL(page.url()).search, '?search=oak+stand&category=equipment&mode=SWAP');
++          }
++        } else if (scenario === 'continue') {
++          await error.waitFor();
++          assert.deepEqual(await exactReads(), [categoriesRequest]);
++          await keyboard(show);
++          await page.waitForURL(url => url.pathname === '/marketplace');
++          await page.getByText('Timber display stand',{exact:true}).waitFor();
++          assert.equal(new URL(page.url()).search, '?' + new URLSearchParams(initial));
++        } else {
++          await category.waitFor();
++          await frame('healthy');
++          if (baseline) {
++            assert.deepEqual(await exactReads(), [
++              {method:'GET',path:'/api/v1/marketplace/listings/',auth:null,query:initial}, categoriesRequest,
++            ]);
++          } else {
++            assert.deepEqual(await exactReads(), [categoriesRequest]);
++            await keyboard(page.getByRole('button',{name:'Clear filters',exact:true}));
++            assert.equal(await search.inputValue(),'');
++            await keyboard(show);
++            await page.waitForURL(url => url.pathname === '/marketplace' && !url.search);
++            await page.getByText('Timber display stand',{exact:true}).waitFor();
++          }
++        }
++        if (!baseline) {
++          const reads = await exactReads();
++          const browseHistory = reads.slice(scenario === 'retry' ? 2 : 1);
++          const expected = Object.fromEntries(new URL(page.url()).searchParams);
++          assert.deepEqual(browseHistory, [
++            {method:'GET',path:'/api/v1/marketplace/listings/',auth:null,query:expected}, categoriesRequest,
++          ]);
++        }
++        assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
++        assert.deepEqual(errors,[]);
++        assert.deepEqual(remote,[]);
++        console.log('PASS', baseline?'baseline':'candidate', scenario, route, width, scale);
++        await page.close();
++        continue;
++      }
+       const listing = page.getByText(title, {exact:true});
+       const missing = page.getByText('Listing not found', {exact:true});
+       await page.goto(base + route + '?id=' + id + '&scenario=' + scenario + '&scale=' + scale);
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/mount.jsx b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/mount.jsx
+index 32b7170460b6e2eba6a799f3a64cd7ad3be0ccbe..8fc8ccdd988734ae6d6ba202e1816dfecb9a1a71 100644
+--- a/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/mount.jsx
+@@ -6,6 +6,7 @@ import PublicListing from '../../../app/marketplace/items/[id]/index';
+ import OwnListing from '../../../app/marketplace/mine/[id]';
+ import Mine from '../../../app/marketplace/mine/index';
+ import Browse from '../../../app/marketplace/index';
++import Filters from '../../../app/marketplace/filters';
+ import './session';
+ const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
+ const style = document.createElement('style');
+@@ -19,6 +20,7 @@ const routes = {
+     '/marketplace/mine/private-stand': OwnListing,
+     '/marketplace/mine': Mine,
+     '/marketplace': Browse,
++    '/marketplace/filters': Filters,
+ };
+ function FixtureRoute() {
+     const pathname = usePathname();
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/session.mjs b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/session.mjs
+index 2882f789f1247cca010d03b96d5a284add9c93b4..6cdec5e6cb3ef9e304b071068c73a5bd79575e32 100644
+--- a/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/marketplace-listing-details-route/session.mjs
+@@ -1,6 +1,7 @@
+ import { configureApi, createChemistTaskerApi } from '@chemisttasker/shared-core';
+ 
+-const publicProfile = location.pathname.startsWith('/marketplace/items/');
++const filterProfile = location.pathname === '/marketplace/filters';
++const publicProfile = location.pathname.startsWith('/marketplace/items/') || filterProfile;
+ const scenario = new URLSearchParams(location.search).get('scenario') || 'retry';
+ const user = publicProfile ? null : { id: 77, role: 'PHARMACY_OWNER', is_mobile_verified: true };
+ const token = 'synthetic-details';
+@@ -25,8 +26,21 @@ const transport = async (input, options = {}) => {
+   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
+   const method = options.method ?? 'GET', auth = options.headers?.get('Authorization') ?? null;
+   const current = location.pathname;
+-  calls.push({ method, path: url.pathname, auth });
++  calls.push(filterProfile ? { method, path: url.pathname, auth, query: Object.fromEntries(url.searchParams) } : { method, path: url.pathname, auth });
+   if (url.origin === 'https://fixture.invalid' && method === 'GET') {
++    if (filterProfile && !auth && current === '/marketplace/filters') {
++      if (url.pathname === '/api/v1/marketplace/categories/') {
++        if (first && scenario === 'retry') {
++          first = false;
++          await new Promise(done => { window.releaseRead = done; });
++          return body(503, { detail: 'Private synthetic diagnostic' });
++        }
++        if (scenario === 'continue') return body(503, { detail: 'Private synthetic diagnostic' });
++        return body(200, [category, { id: 6, slug: 'workwear', name: 'Workwear' }]);
++      }
++      if (url.pathname === '/api/v1/marketplace/listings/') return scenario === 'healthy'
++        ? body(200, { count: 1, next: null, results: [publicListing] }) : body(503, {});
++    }
+     const publicDetail = publicProfile && !auth && url.pathname === '/api/v1/marketplace/listings/stand/';
+     const sellerDetail = !publicProfile && auth === 'Bearer ' + token && url.pathname === '/api/v1/marketplace/me/listings/dashboard/';
+     if ((publicDetail && current === '/marketplace/items/stand') || (sellerDetail && current === '/marketplace/mine/private-stand')) {
+@@ -40,7 +54,10 @@ const transport = async (input, options = {}) => {
+     }
+     if (sellerDetail && current === '/marketplace/mine') return body(200, []);
+     if (publicProfile && current === '/marketplace') {
+-      if (url.pathname === '/api/v1/marketplace/listings/') return body(200, { count: 0, next: null, results: [] });
++      if (url.pathname === '/api/v1/marketplace/listings/') {
++        const results = filterProfile ? [publicListing] : [];
++        return body(200, { count: results.length, next: null, results });
++      }
+       if (url.pathname === '/api/v1/marketplace/categories/') return body(200, []);
+     }
+   }
+diff --git a/frontend_mobile/scripts/marketplace-parity.test.cjs b/frontend_mobile/scripts/marketplace-parity.test.cjs
+index 8dcee8975cd9e08a987fb5403a8464bc1a2ffca6..0961478ca22f915ab4359168ff4979dff2bf7be2 100644
+--- a/frontend_mobile/scripts/marketplace-parity.test.cjs
++++ b/frontend_mobile/scripts/marketplace-parity.test.cjs
+@@ -6,7 +6,11 @@ const read = p => readFileSync(resolve(__dirname, '..', p), 'utf8');
+ test('marketplace browser routes native category and mode filters to the approved catalogue API', () => {
+  const src=read('features/parity/marketplace.tsx');
+  assert.match(src,/api\.listListings\(browseQuery\(\{search:query,category:categoryFilter,mode:modeFilter\}\)\)/);
+- assert.match(src,/router\.replace\(\{pathname:'\/marketplace',params:browseQuery/);
++ const filter=read('app/marketplace/filters.tsx');
++ assert.match(filter,/router\.replace\(\{\s*pathname: '\/marketplace',\s*params: browseQuery\(\{ search: query, category, mode \}\)/);
++ assert.match(filter,/listCategories\(\)/);
++ assert.match(filter,/categorySlug\(row\)/);
++ assert.doesNotMatch(filter,/listListings\(/);
+  assert.match(src,/categorySlug\(category\)/);
+  assert.match(src,/request===requestRef\.current/);
+  assert.match(src,/listingCount/);
+diff --git a/frontend_web/e2e/frontend-saved-availability-recovery.spec.mjs b/frontend_web/e2e/frontend-saved-availability-recovery.spec.mjs
+index 74fa32cd977db2aafbe63eeba7465e8079ab6d71..3f029e94c07451dd6936de3fec3b46926ddd08b8 100644
+--- a/frontend_web/e2e/frontend-saved-availability-recovery.spec.mjs
++++ b/frontend_web/e2e/frontend-saved-availability-recovery.spec.mjs
+@@ -274,6 +274,86 @@ for (const role of ['otherstaff', 'explorer']) test(`${role} availability alias
+   assertSandbox(facts);
+ });
+ 
++test('Explorer cold availability entry keeps recovery in the Explorer workspace', async ({ page, baseURL }, testInfo) => {
++  if (new URL(baseURL).hostname !== '127.0.0.1') throw new Error('Explorer availability fixtures require loopback.');
++  await page.setViewportSize({ width: 320, height: 900 });
++  const response = deferred();
++  const facts = await install(page, baseURL, { role: 'explorer', onRead: async (request, n) => {
++    if (n === 1) return outage(request);
++    if (n === 2) {
++      await response.pending;
++      return rows(request, [regular, dateOff]);
++    }
++    return json(request, { detail: 'Access denied' }, 403);
++  } });
++  const explorerPath = route('explorer');
++  await page.goto(explorerPath);
++  await expect(page).toHaveURL(url => url.pathname === explorerPath);
++  await expect(storedError(page)).toBeVisible();
++  await expect(slotsEmpty(page)).toHaveCount(0);
++  await expect(datesEmpty(page)).toHaveCount(0);
++  await expect(addSlot(page)).toBeDisabled();
++  const retry = refresh(page);
++  const retryBounds = await retry.boundingBox();
++  expect(retryBounds).not.toBeNull();
++  expect(retryBounds.x).toBeGreaterThanOrEqual(0);
++  expect(retryBounds.x + retryBounds.width).toBeLessThanOrEqual(320);
++  expect(retryBounds.height).toBeGreaterThanOrEqual(44);
++  await capture(page, testInfo, 'explorer-outage', storedError(page), facts, true);
++  await retry.focus();
++  await expect(refresh(page)).toBeFocused();
++  await page.keyboard.press('Enter');
++  try {
++    await expect(status(page)).toBeVisible();
++    await expect(area(page)).toBeFocused();
++    await expect(addSlot(page)).toBeDisabled();
++    await expect(slotsEmpty(page)).toHaveCount(0);
++    await expect(datesEmpty(page)).toHaveCount(0);
++    expect(facts.reads).toEqual([read, read]);
++  } finally {
++    response.release();
++  }
++  await expect(slot(page)).toBeVisible();
++  await expect(offDate(page)).toBeVisible();
++  await expect(page).toHaveURL(url => url.pathname === explorerPath);
++  await capture(page, testInfo, 'explorer-recovered', area(page), facts);
++  await refresh(page).click();
++  await expect(area(page).getByText('Saved availability isn’t accessible for this sign-in.')).toBeVisible();
++  await expect(slot(page)).toHaveCount(0);
++  await expect(offDate(page)).toHaveCount(0);
++  await expect(addSlot(page)).toBeDisabled();
++  await expect(refresh(page)).toHaveCount(0);
++  const overview = area(page).getByRole('link', { name: 'Open overview', exact: true });
++  await expect(overview).toHaveAttribute('href', '/dashboard/explorer/overview');
++  await overview.focus();
++  await expect(overview).toBeFocused();
++  await page.keyboard.press('Enter');
++  await expect(page).toHaveURL(url => url.pathname === '/dashboard/explorer/overview');
++  expect(facts.reads).toEqual([read, read, read]);
++  expect(facts.writes).toEqual([]);
++  assertSandbox(facts);
++});
++
++test('signed-out Explorer availability asks for sign-in before any private reads', async ({ page, baseURL }) => {
++  const origin = new URL(baseURL).origin;
++  if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Explorer availability fixtures require loopback.');
++  const privateReads = [];
++  await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', request => new URL(request.request().url()).origin === origin
++    ? request.fallback() : request.abort('blockedbyclient'));
++  await page.route('**/api/**', request => {
++    const { pathname } = new URL(request.request().url());
++    if (!/\/users\/(?:me|csrf|token\/refresh)\/$/.test(pathname)) privateReads.push(pathname);
++    return json(request, {}, 401);
++  });
++  const explorerPath = route('explorer');
++  await page.goto(explorerPath);
++  await expect(page).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('next') === explorerPath);
++  await expect(area(page)).toHaveCount(0);
++  expect(privateReads).toEqual([]);
++});
++
+ test('partly confirmed regular save never resubmits already-confirmed dates after reread', async ({ page, baseURL }) => {
+   const successDate = '2026-12-20', missedDate = '2026-12-21', confirmed = [];
+   const lastResult = deferred();
+diff --git a/frontend_web/e2e/frontend-web-finance-legacy-entry.spec.mjs b/frontend_web/e2e/frontend-web-finance-legacy-entry.spec.mjs
+index 1b846326de0a26f6cf4b612e8b8b946aad0b4257..31b5b46c9b30694603df98e4098557297ad9f7ff 100644
+--- a/frontend_web/e2e/frontend-web-finance-legacy-entry.spec.mjs
++++ b/frontend_web/e2e/frontend-web-finance-legacy-entry.spec.mjs
+@@ -74,6 +74,29 @@ for (const role of ['owner','organization']) {
+   });
+ }
+ 
++test('delegated admin legacy new-invoice link returns to received invoices for the same pharmacy', async ({page}) => {
++  const fallback = reviewApi();
++  const base = '/dashboard/admin/101/invoice';
++  const query = 'workspace=internal&pharmacy_id=101';
++  const facts = await install(page, roleUsers.admin, (route, ctx) => {
++    if (ctx.path === '/api/v1/pharmacies/') return json(route, result([pharmacyRecord]));
++    if (ctx.path === received) return json(route, result([]));
++    return fallback(route, ctx);
++  });
++  await page.goto(`${base}/new?${query}&shiftId=56&invoice=41`);
++  await expect(page.getByRole('heading', {name:'This workspace receives invoices', exact:true})).toBeVisible();
++  await expect(page.getByRole('button', {name:/generate invoice|save invoice/i})).toHaveCount(0);
++  const action = page.getByRole('link', {name:'View received invoices', exact:true});
++  await expect(action).toHaveAttribute('href', `${base}?${query}`);
++  await action.focus();
++  await expect(action).toBeFocused();
++  await page.keyboard.press('Enter');
++  await expect(page).toHaveURL(url => url.pathname === base && url.searchParams.toString() === query);
++  await expect(page.getByRole('heading', {name:'Received invoices', exact:true})).toBeVisible();
++  expect(facts.reads).toEqual([[received, '']]);
++  expect(facts.writes).toEqual([]);
++});
++
+ test('pharmacist legacy new-invoice link preserves the exact linked shift without creating an invoice',async ({page}) => {
+   const fallback=financeApi();
+   const facts=await install(page,roleUsers.pharmacist,(route,ctx)=>{

@@ -516,3 +516,5 @@ Four exact keys, fixture-only. Existing dashboards and role-child controls not c
 ## Owner and organisation chain reads and cold Explorer History recovery
 
 ## Expo public organisation recovery
+
+## Scoped Web and Expo Marketplace recovery
