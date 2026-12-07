@@ -477,3 +477,6 @@ Evidence-only. All 39 Web J04 route entries now have scoped proof, not end-to-en
 
 ## J08 Expo received detail/general finance and Web organisation/owner invoice entries
 Four exact targeted keys. Existing controls and neighbors are not new route credit.
+
+## J12 Web Booking Reminder, Alerts and four Hub entries; J08 two Expo finance reads
+Eight distinct new routes. Canonical Hub and other linked controls were exercised as destinations, not credited again.

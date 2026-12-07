@@ -1,0 +1,579 @@
+diff --git a/frontend_mobile/features/parity/finance.tsx b/frontend_mobile/features/parity/finance.tsx
+index e0d609e9c0dfb7c99414434909e9f67ea6191a47..d24241b3f6575046070d58aaa0f4f7d51867bb57 100644
+--- a/frontend_mobile/features/parity/finance.tsx
++++ b/frontend_mobile/features/parity/finance.tsx
+@@ -55,6 +55,7 @@ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
+ function FinanceOtherRoute({screen}:{screen:Exclude<FinanceScreen,FinanceListScreen>}) {
+   if(screen==='home') return <FinanceWorkspace/>;
+   if(screen==='expense-receipt') return <ExpenseReceiptRoute/>;
++  if(screen==='receipt') return <ReceiptScreen/>;
+   if(screen==='received-detail') return <ReceivedDetailRoute/>;
+   const router=useRouter();
+   const params=useLocalSearchParams<{id?:string}>();
+@@ -70,7 +71,7 @@ function FinanceOtherRoute({screen}:{screen:Exclude<FinanceScreen,FinanceListScr
+     try{
+       if(screen==='customer-new') setCustomers(await finance.customers());
+       if(screen==='item-new') setItems(await finance.items());
+-      if(screen==='expense-new'||screen==='receipt') setExpenses(await finance.expenses());
++      if(screen==='expense-new') setExpenses(await finance.expenses());
+     }catch(e){setError(errorMessage(e,'Unable to load finance records.'));}
+     finally{setLoading(false);}
+   },[screen]);
+@@ -81,7 +82,6 @@ function FinanceOtherRoute({screen}:{screen:Exclude<FinanceScreen,FinanceListScr
+   if(screen==='item-new') return <ItemEditor item={items.find(x=>Number(x.id)===id)} loading={loading} error={error} onSaved={load}/>;
+   if(screen==='expense-new') return <ExpenseEditor expense={expenses.find(x=>Number(x.id)===id)} loading={loading} error={error} onSaved={load}/>;
+   if(screen==='bas') return <BasScreen/>;
+-  if(screen==='receipt') return <ReceiptScreen receiptId={id} loading={loading} error={error}/>;
+ 
+   return <ParityPage title={titles[screen]} subtitle="Finance workspace" loading={loading} error={error}><EmptyState title="No data" body="No records are available for this view."/></ParityPage>;
+ }
+@@ -418,13 +418,84 @@ function ExpenseReceipt({expense,onReload}:{expense:FinanceExpense;onReload:()=>
+   </ParityPage>;
+ }
+ 
+-function ReceiptScreen({receiptId,loading,error}:{receiptId:number;loading:boolean;error:string}) {
+-  const { user } = useAuth();
+-  const accountScope = String(user?.id ?? user?.email ?? user?.username ?? 'anonymous');
+-  return <ReceiptScreenInner key={`${accountScope}:${receiptId}`} accountScope={accountScope} receiptId={receiptId} loading={loading} error={error} />;
++const receiptSubtitle = 'Download or share the stored finance evidence.';
++type ReceiptMetadata =
++  | { kind: 'loading' | 'failed' | 'unlisted' | 'denied' }
++  | { kind: 'ready'; receipt: FinanceExpense['receipts'][number] };
++
++function ReceiptScreen() {
++  const { user, isLoading, identityGeneration } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  const { id: rawId } = useLocalSearchParams<{ id?: string }>();
++  const receiptId = typeof rawId === 'string' && /^[1-9]\d*$/.test(rawId) ? Number(rawId) : NaN;
++  const router = useRouter();
++  if (isLoading || (user && identityGeneration !== generation)) {
++    return <ParityPage title="Receipt" subtitle={receiptSubtitle} loading>{null}</ParityPage>;
++  }
++  if (!user || String(user.role).toUpperCase() === 'EXPLORER') return null;
++  if (!Number.isSafeInteger(receiptId)) {
++    return <ParityPage title="Receipt" subtitle={receiptSubtitle}>
++      <ContentState kind="empty" compact title="This receipt link isn’t valid"
++        description="Open Expenses to find available receipt links."
++        actionLabel="Open Expenses" onAction={() => router.replace('/finance/expenses' as any)} />
++    </ParityPage>;
++  }
++  const scope = `${user.id}:${generation}:${receiptId}`;
++  const accountScope = String(user.id ?? user.email ?? user.username ?? 'anonymous');
++  return <ScopedReceiptMetadata key={scope} receiptId={receiptId} generation={generation} accountScope={accountScope} />;
++}
++
++function ScopedReceiptMetadata({ receiptId, generation, accountScope }: { receiptId: number; generation: number; accountScope: string }) {
++  const router = useRouter();
++  const [state, setState] = useState<ReceiptMetadata>({ kind: 'loading' });
++  const pending = useRef(false);
++  const attempt = useRef(0);
++  const load = useCallback(async () => {
++    if (pending.current || getSessionGeneration() !== generation) return;
++    pending.current = true;
++    const token = ++attempt.current;
++    const current = () => attempt.current === token && getSessionGeneration() === generation;
++    setState({ kind: 'loading' });
++    try {
++      // Expense metadata does not include archived receipts. It is not the download authority.
++      const expenses = await finance.expenses();
++      if (!current()) return;
++      if (expenses.some(expense => !Array.isArray(expense?.receipts))) {
++        setState({ kind: 'failed' });
++        return;
++      }
++      const receipt = expenses.flatMap(expense => expense.receipts).find(row => row?.id === receiptId);
++      setState(!receipt ? { kind: 'unlisted' }
++        : typeof receipt.filename === 'string' && receipt.filename.trim() ? { kind: 'ready', receipt } : { kind: 'failed' });
++    } catch (error) {
++      if (!current()) return;
++      const failure = error as { status?: number; response?: { status?: number } } | null;
++      const status = failure?.status ?? failure?.response?.status;
++      setState({ kind: status === 401 || status === 403 ? 'denied' : 'failed' });
++    } finally {
++      if (current()) pending.current = false;
++    }
++  }, [generation, receiptId]);
++  useEffect(() => {
++    void load();
++    return () => { ++attempt.current; pending.current = false; };
++  }, [load]);
++  const openExpenses = () => router.replace('/finance/expenses' as any);
++  const metadata = state.kind === 'ready' ? <Section title="Attached file">
++    <DataRow title={state.receipt.filename} wrapText />
++  </Section> : state.kind === 'failed' ? <ContentState kind="error" compact
++    title="Couldn’t check this receipt" description="Reload the receipt details, or try opening the receipt directly."
++    actionLabel="Reload receipt details" onAction={() => void load()} />
++    : state.kind === 'unlisted' || state.kind === 'denied' ? <ContentState kind="empty" compact
++      title={state.kind === 'unlisted' ? 'Receipt details aren’t listed' : 'Receipt details unavailable'}
++      description="Open Expenses to see the records available to this account."
++      actionLabel="Open Expenses" onAction={openExpenses} /> : null;
++  return <ReceiptScreenInner accountScope={accountScope} receiptId={receiptId} loading={state.kind === 'loading'} error="" metadata={metadata} />;
+ }
+ 
+-export function ReceiptScreenInner({accountScope,receiptId,loading,error}:{accountScope:string;receiptId:number;loading:boolean;error:string}) {
++export function ReceiptScreenInner({ accountScope, receiptId, loading, error, metadata }: {
++  accountScope: string; receiptId: number; loading: boolean; error: string; metadata?: React.ReactNode;
++}) {
+   const [busy, setBusy] = useState(false);
+   const [localError, setLocalError] = useState('');
+   const sessionRef = useRef<ReceiptShareSession | null>(null);
+@@ -452,10 +523,11 @@ export function ReceiptScreenInner({accountScope,receiptId,loading,error}:{accou
+   return (
+     <ParityPage
+       title="Receipt"
+-      subtitle="Download or share the stored finance evidence."
++      subtitle={receiptSubtitle}
+       loading={loading}
+       error={error || localError}
+     >
++      {metadata}
+       <InfoNote title="Receipt evidence">
+         Receipt files remain protected by the authenticated finance API.
+       </InfoNote>
+diff --git a/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx b/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
+index 8cf41041e11d70316cceff74ca26fe539017e7e7..a035ff1681a7e6f0e7f88b6eaba1b743952e53f3 100644
+--- a/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
++++ b/frontend_mobile/roles/shared/invoices/FinanceWorkspace.tsx
+@@ -556,7 +556,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false,
+     <Modal visible={!!selected && (!receivedMode || receivedReady)} animationType="slide" onRequestClose={() => { if (!historyLoading) { setHistoryDocument(null); setSelected(null); clearInvoiceLink(); } }}>
+       <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
+         <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}>
+-          <Button icon="arrow-left" disabled={historyLoading} onPress={() => { if (historyDocument) setHistoryDocument(null); else { setSelected(null); clearInvoiceLink(); } }}>
++          <Button icon="arrow-left" contentStyle={{ minHeight: touch.min }} disabled={historyLoading} onPress={() => { if (historyDocument) setHistoryDocument(null); else { setSelected(null); clearInvoiceLink(); } }}>
+             {historyDocument ? 'Back to invoice' : 'Back to invoices'}
+           </Button>
+           {historyError ? <Text accessibilityRole="alert" style={{ color: theme.colors.error }}>{historyError}</Text> : null}
+diff --git a/frontend_mobile/scripts/fixtures/finance-list-route/README.md b/frontend_mobile/scripts/fixtures/finance-list-route/README.md
+index 185584c249bbcae694e4696af42829ebdeed9db4..a1df7d510f693a6e2dd28d00e6651253e28f6c66 100644
+--- a/frontend_mobile/scripts/fixtures/finance-list-route/README.md
++++ b/frontend_mobile/scripts/fixtures/finance-list-route/README.md
+@@ -6,3 +6,5 @@ From the repository root, after normal frontend dependency installation and Shar
+ Mounts the three actual authenticated Expo customer, item and expense list wrappers and their existing Finance and creation destinations with React Native Web. Reads use the real Shared Core transport with in-memory synthetic GET responses; the browser blocks external traffic and the transport refuses all mutations. It checks confirmed empty destinations, held retry, access refusal and stale-account retirement at real routes. The `--baseline` mode characterizes the old list on the unchanged product source using the same fixture. This is not native installation, real account access, invoice or expense creation, external ABN lookup, CSV export or payment evidence.
+ 
+ Use `--received-detail` for the real Received invoices row → standalone invoice read and its recovery routes. Use `--received-detail --baseline` only on the prior source to reproduce the original false “Invoice not found” after a transient failure. The candidate proves one exact authenticated retry and the real unavailable → Received invoices → Finance route with existing synthetic records. No approval, revision, payment, sharing, or export action is activated.
++
++Run `--legacy-and-receipt` for the exact legacy `/invoices?invoice=43` routing into the pharmacist's existing read-only invoice detail, or for the actual expense-receipt-row handoff into the private receipt entry. Receipt tests distinguish a metadata outage from an unlisted receipt, keep valid links eligible for the unchanged authenticated file action, and verify the filename only after the metadata read. The transport explicitly refuses receipt-content downloads and all mutations. No file contents, share sheet, archive entitlement, or installed-device behavior is exercised.
+diff --git a/frontend_mobile/scripts/fixtures/finance-list-route/check.mjs b/frontend_mobile/scripts/fixtures/finance-list-route/check.mjs
+index 3501000721d289d37a8514b9f4e90b8c373ba49f..642538fa0c9141c97e6d9880680ced9dc4710226 100644
+--- a/frontend_mobile/scripts/fixtures/finance-list-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/finance-list-route/check.mjs
+@@ -17,10 +17,17 @@ const baseline=process.argv.includes('--baseline');
+ const evidence=process.env.CT_FINANCE_LIST_EVIDENCE;
+ const selected=process.env.CT_FINANCE_LIST_CASE;
+ const standalone=process.argv.includes('--received-detail');
++const entry=process.argv.includes('--legacy-and-receipt');
+ const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
+ let logs='',browser;
+ for(const stream of [server.stdout,server.stderr])stream.on('data',chunk=>{logs=(logs+chunk).slice(-12000);});
+-const cases=(standalone ? [
++const cases=(entry ? [
++  ['receipt-entry-retry','expenses/44/receipt','receipt-entry-retry'],
++  ...(baseline ? [] : [
++    ['receipt-entry-missing','receipts/51','receipt-entry-missing'],
++    ['legacy-invoice','','legacy-invoice'],
++  ]),
++] : standalone ? [
+   ['received-retry','received','standalone-retry'],
+   ...(baseline ? [] : [['received-open-finance','received/42','standalone-exit']]),
+ ] : [
+@@ -40,14 +47,15 @@ try{
+   }
+   browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,args:['--disable-dev-shm-usage','--disable-gpu','--no-zygote','--renderer-process-limit=1','--disk-cache-size=1']});
+   for(const [name,kind,scenario] of cases){
+-    const width=scenario==='retry'||scenario==='empty'||scenario==='standalone-retry'?320:390;
++    const width=['retry','empty','standalone-retry','receipt-entry-retry'].includes(scenario)?320:390;
+     const page=await browser.newPage({viewport:{width,height:920},reducedMotion:'reduce'});
+     const errors=[],outside=[];
+     page.setDefaultTimeout(18000);
+     page.on('pageerror',error=>errors.push(error.message));
+     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(outside.push(route.request().url()),route.abort()));
+     await page.clock.setFixedTime(new Date('2026-12-07T00:00:00Z'));
+-    await page.goto(origin+'/finance/'+kind+'?scenario='+scenario+'&scale='+(width===320?1.4:1),{waitUntil:'commit'});
++    await page.goto(origin+(scenario==='legacy-invoice'?'/invoices':'/finance/'+kind)+'?scenario='+scenario+'&scale='+(width===320?1.4:1)
++      +(scenario==='legacy-invoice'?'&invoice=43':''),{waitUntil:'commit'});
+     const button=name=>page.getByRole('button',{name,exact:true});
+     const text=name=>page.getByText(name,{exact:true});
+     const readPath='/api/v1/finance/'+kind+'/';
+@@ -65,7 +73,53 @@ try{
+       await writeFile(resolve(evidence,name+'-'+stamp+'.png'),await page.screenshot({animations:'disabled'}));
+     };
+     const old=text('Synthetic previous account'), fresh=text('Synthetic current account');
+-    if(standalone){
++    if(entry){
++      const base='/api/v1/finance/', expense=base+'expenses/';
++      const calls=()=>page.evaluate(()=>window.calls.map(c=>c.path));
++      if(scenario==='legacy-invoice'){
++        await page.waitForURL(url=>url.pathname==='/pharmacist/invoice' && url.searchParams.get('invoice')==='43');
++        await text('FIXTURE-ISSUED-43').last().waitFor();
++        await text('Synthetic shift').waitFor();
++        await snap('actual-worker-invoice');
++        await press(button('Back to invoices'));
++        await button('View invoice').waitFor();
++        await page.waitForURL(origin+'/pharmacist/invoice?scenario=legacy-invoice&scale=1');
++        assert.deepEqual((await calls()).sort(),['customers','expenses','invoices','items'].map(k=>base+k+'/'));
++        assert.deepEqual(await page.evaluate(()=>window.fixtureStorageWrites),[]);
++      }else if(scenario==='receipt-entry-missing'){
++        await text('Receipt details aren’t listed').waitFor();
++        assert.equal(await button('Open / share receipt').isEnabled(),true);
++        await press(button('Open Expenses'));
++        await page.waitForURL(origin+'/finance/expenses');
++        await text('Synthetic previous account').waitFor();
++        assert.deepEqual(await calls(),[expense,expense]);
++      }else{
++        const file='Synthetic training receipt.pdf';
++        await text(file).waitFor();
++        await page.getByRole('button',{name:/Synthetic training receipt/}).press('Enter');
++        await page.waitForURL(origin+'/finance/receipts/51');
++        const share=button('Open / share receipt');
++        if(baseline){
++          await text('Unable to load').waitFor();
++          assert.equal(await share.isEnabled(),true);
++          await snap('baseline-unconfirmed-open');
++          assert.deepEqual(await calls(),[expense,expense]);
++        }else{
++          await text('Couldn’t check this receipt').waitFor();
++          assert.equal(await share.isEnabled(),true);
++          assert.equal(await text('Receipt details aren’t listed').count(),0);
++          assert.equal(await text('Request failed with status 503').count(),0);
++          await snap('read-unconfirmed');
++          await press(button('Reload receipt details'));
++          await text(file).waitFor();
++          await share.waitFor();
++          assert.equal(await share.isEnabled(),true);
++          assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
++          await snap('metadata-confirmed');
++          assert.deepEqual(await calls(),[expense,expense,expense]);
++        }
++      }
++    }else if(standalone){
+       const base='/api/v1/finance/', received=base+'received-invoices/', detail=received+'42/';
+       const calls=()=>page.evaluate(()=>window.calls.map(c=>c.path));
+       const title=text('FIXTURE-RECEIVED-42');
+diff --git a/frontend_mobile/scripts/fixtures/finance-list-route/mount.jsx b/frontend_mobile/scripts/fixtures/finance-list-route/mount.jsx
+index d89d68b37348dabe9529ea1fcaba4e907d40c203..8e6eb44ea4b53218ce6ed6f628d57edb34262423 100644
+--- a/frontend_mobile/scripts/fixtures/finance-list-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/finance-list-route/mount.jsx
+@@ -11,6 +11,10 @@ import Expenses from '../../../app/finance/expenses';
+ import ExpenseEditor from '../../../app/finance/expenses/new';
+ import ReceivedInvoices from '../../../app/finance/received';
+ import ReceivedInvoice from '../../../app/finance/received/[id]';
++import ExpenseReceipts from '../../../app/finance/expenses/[id]/receipt';
++import Receipt from '../../../app/finance/receipts/[id]';
++import LegacyInvoices from '../../../app/invoices';
++import WorkerInvoices from '../../../app/pharmacist/invoice';
+ import Finance from '../../../app/finance';
+ import './session';
+ 
+@@ -21,7 +25,11 @@ document.head.append(style);
+ const routes={'/finance':Finance,'/finance/received':ReceivedInvoices,'/finance/customers':Customers,'/finance/customers/new':CustomerEditor,'/finance/items':Items,'/finance/items/new':ItemEditor,'/finance/expenses':Expenses,'/finance/expenses/new':ExpenseEditor};
+ function App() {
+   const path=usePathname();
+-  const Screen=routes[path] ?? (/^\/finance\/received\/[^/]+$/.test(path) ? ReceivedInvoice : null);
++  if(path==='/invoices')return <LegacyInvoices/>;
++  if(path==='/pharmacist/invoice')return <WorkerInvoices/>;
++  const Screen=routes[path] ?? (/^\/finance\/received\/[^/]+$/.test(path) ? ReceivedInvoice
++    : /^\/finance\/expenses\/[^/]+\/receipt$/.test(path) ? ExpenseReceipts
++    : /^\/finance\/receipts\/[^/]+$/.test(path) ? Receipt : null);
+   if(!Screen)throw Error('Unexpected fixture destination');
+   return <FinanceAccess><Screen/></FinanceAccess>;
+ }
+diff --git a/frontend_mobile/scripts/fixtures/finance-list-route/navigation.jsx b/frontend_mobile/scripts/fixtures/finance-list-route/navigation.jsx
+index 1fa31037637a4d6322e4ca27cd169724c0dc08c5..16d0a7b8bc574799d2c530e53c7d03473c2b6c23 100644
+--- a/frontend_mobile/scripts/fixtures/finance-list-route/navigation.jsx
++++ b/frontend_mobile/scripts/fixtures/finance-list-route/navigation.jsx
+@@ -3,6 +3,8 @@ export * from '../manager-roster-route/navigation.jsx';
+ 
+ export function useLocalSearchParams() {
+   const params=useQuery();
+-  const id=/^\/finance\/received\/([^/]+)$/.exec(usePathname())?.[1];
++  const path=usePathname();
++  const id=/^\/finance\/(?:received|receipts)\/([^/]+)$/.exec(path)?.[1]
++    ?? /^\/finance\/expenses\/([^/]+)\/receipt$/.exec(path)?.[1];
+   return id ? {...params,id} : params;
+ }
+diff --git a/frontend_mobile/scripts/fixtures/finance-list-route/server.mjs b/frontend_mobile/scripts/fixtures/finance-list-route/server.mjs
+index bdb44c44909b967e31229eedef5397c07f07f90a..88361cb736e56078d51a832e8f48d7b1800f9042 100644
+--- a/frontend_mobile/scripts/fixtures/finance-list-route/server.mjs
++++ b/frontend_mobile/scripts/fixtures/finance-list-route/server.mjs
+@@ -24,6 +24,7 @@ const server=await createServer({
+       {find:/.*InvoiceReminderDialog$/,replacement:native},
+       {find:/^.*BrandLoader$/,replacement:platform},
+       {find:'expo-router',replacement:route},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
+       {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
+       {find:'expo-image',replacement:platform},
+       {find:'expo-linear-gradient',replacement:platform},
+diff --git a/frontend_mobile/scripts/fixtures/finance-list-route/session.mjs b/frontend_mobile/scripts/fixtures/finance-list-route/session.mjs
+index c1610586f9f8f2c9aa71a721bc5c1e38c47ca318..c80fdea0733f2e256a360492fb0cc39327063ccf 100644
+--- a/frontend_mobile/scripts/fixtures/finance-list-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/finance-list-route/session.mjs
+@@ -3,6 +3,8 @@ import { configureApi } from '@chemisttasker/shared-core';
+ const scenario=new URLSearchParams(location.search).get('scenario')??'healthy';
+ const source=location.pathname.split('/')[2];
+ const standalone=scenario.startsWith('standalone-');
++const receiptEntry=scenario.startsWith('receipt-entry-');
++const legacyInvoice=scenario==='legacy-invoice';
+ const makeUser=id=>({id,role:standalone?'OWNER':'PHARMACIST'});
+ let generation=1, session={user:makeUser(77),identityGeneration:generation,isLoading:false};
+ const listeners=new Set();
+@@ -31,6 +33,7 @@ const received = {id:42, number:'FIXTURE-RECEIVED-42', kind:'invoice', status:'p
+   payload:{issuer_name:'Synthetic contractor',reference:'Synthetic delivered work',customer:{name:'Synthetic pharmacy'},
+     due_date:'2027-01-31',lines:[{description:'Synthetic shift',quantity:1,unit:'Shift',unit_price:'128.00'}]},
+   calculation:{payable:'128.00',gst:'0.00'},revisions:[]};
++const receipt={id:51,filename:'Synthetic training receipt.pdf',size:2100,created_at:'2026-12-05T00:00:00Z'};
+ const issued = {...received,id:43,number:'FIXTURE-ISSUED-43',status:'sent',balance:'128.00'};
+ let exactReads=0;
+ const transport=async(input,options={})=>{
+@@ -40,6 +43,15 @@ const transport=async(input,options={})=>{
+   const record={method,path,id,authorised};
+   window.calls.push(record);
+   const kind=/^\/api\/v1\/finance\/(customers|items|expenses|invoices)\/$/.exec(path)?.[1];
++  if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised&&receiptEntry&&kind==='expenses'){
++    if(scenario==='receipt-entry-missing')return json(200,{results:[row('expenses',id)]});
++    if(location.pathname==='/finance/receipts/51'&&++exactReads===1)return json(503,{detail:'Synthetic private diagnostic'});
++    return json(200,{results:[{...row('expenses',id),receipts:[receipt]}]});
++  }
++  if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised&&legacyInvoice
++    &&location.pathname==='/pharmacist/invoice'&&kind) {
++    return json(200,{results:kind==='invoices'?[issued]:[]});
++  }
+   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised&&standalone){
+     if(path==='/api/v1/finance/received-invoices/'){
+       if(location.pathname==='/finance/received')return json(200,{results:scenario==='standalone-retry'?[received]:[]});
+diff --git a/frontend_web/e2e/frontend-booking-reminder-alerts-read.spec.mjs b/frontend_web/e2e/frontend-booking-reminder-alerts-read.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a310ba6ffa17b289b0194578ebce76e6b2fe280d
+--- /dev/null
++++ b/frontend_web/e2e/frontend-booking-reminder-alerts-read.spec.mjs
+@@ -0,0 +1,131 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const ROOT = '/dashboard/booking-reminder';
++const ALERTS = '/dashboard/alerts';
++const OCCURRENCE = '/api/v1/booking-reminders/51/';
++const FEED = '/api/v1/alerts/';
++const BOOKED_SITE = 'Fixture Sydney pharmacy';
++const currentAlert = {
++  id: 7001, title: 'Fixture shift reminder', body: 'A shift you booked is coming up.',
++  read_at: null, created_at: '2026-10-03T02:00:00Z', action_url: null, payload: {},
++};
++const olderAlert = {
++  id: 7002, title: 'Fixture older update', body: 'An earlier update about your account.',
++  read_at: '2026-10-02T02:00:00Z', created_at: '2026-10-02T01:00:00Z', action_url: null, payload: {},
++};
++
++test.use({ viewport: { width: 390, height: 920 }, timezoneId: 'America/Los_Angeles', reducedMotion: 'reduce' });
++test.beforeEach(async ({ page, baseURL }) => {
++  const origin = new URL(baseURL);
++  if (origin.hostname !== '127.0.0.1' || origin.protocol !== 'http:') throw new Error('Reminder and Alerts fixtures require loopback.');
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route => new URL(route.request().url()).origin === origin.origin
++    ? route.fallback() : route.abort('blockedbyclient'));
++  await page.clock.setFixedTime(new Date('2026-10-03T21:00:00Z'));
++});
++
++async function fixture(page, { readOccurrence, readAlerts }) {
++  const facts = { occurrence: [], alerts: [], writes: [], unexpected: [] };
++  await installApiFixture(page, roleUsers.pharmacist, (route, { method, url, path }) => {
++    if (method !== 'GET' && !/\/users\/(?:token\/refresh|csrf|ws-ticket)\/$/.test(path)) {
++      facts.writes.push([method, path]);
++      return json(route, {}, 405);
++    }
++    if (path === OCCURRENCE) {
++      facts.occurrence.push([method, url.search, route.request().postData()]);
++      return readOccurrence(route);
++    }
++    if (path === FEED) {
++      const pageNumber = Number(url.searchParams.get('page') ?? '1');
++      facts.alerts.push([method, pageNumber]);
++      return readAlerts(route, pageNumber, facts.alerts.length);
++    }
++    if (path.startsWith('/api/v1/booking-reminders/') || /^\/api\/v1\/(?:calendar|notifications)\//.test(path)) {
++      facts.unexpected.push([method, path]);
++      return json(route, {}, 400);
++    }
++    return undefined;
++  });
++  return facts;
++}
++
++test('a direct booking reminder stays pharmacy-local and returns to the inbound alert list without changing read status', async ({ page }, testInfo) => {
++  let finishOccurrence;
++  const heldOccurrence = new Promise(resolve => { finishOccurrence = resolve; });
++  let feedHealthy = false;
++  const facts = await fixture(page, {
++    readOccurrence: async route => {
++      await heldOccurrence;
++      return json(route, { assignment_id: 51, pharmacy_name: BOOKED_SITE,
++        start_at: '2026-10-03T22:00:00Z', timezone: 'Australia/Sydney' });
++    },
++    readAlerts: (route, pageNumber) => {
++      if (!feedHealthy) return json(route, { detail: 'Synthetic transport diagnostic' }, 503);
++      if (pageNumber === 1) return json(route, { count: 2, next: '?page=2', results: [currentAlert] });
++      return json(route, { count: 2, next: null, results: [currentAlert, olderAlert] });
++    },
++  });
++  try {
++    await page.goto(ROOT + '?reminder_assignment_id=51&reminder_version=initial');
++    await expect(page.getByText('Loading your booked shift…', { exact: true })).toBeVisible();
++    await expect(page.getByText('This booking reminder is no longer available.', { exact: true })).toHaveCount(0);
++    finishOccurrence();
++    await expect(page.getByRole('heading', { name: BOOKED_SITE, exact: true })).toBeVisible();
++    await expect(page.getByText(/Starts Sun,? 4 Oct 2026.*9:00\s*am/i)).toBeVisible();
++    const back = page.getByRole('link', { name: 'Back to alerts', exact: true });
++    await expect(back).toHaveAttribute('href', ALERTS);
++    await back.focus();
++    await expect(back).toBeFocused();
++    await page.keyboard.press('Enter');
++    await expect(page).toHaveURL(url => url.pathname === ALERTS && url.search === '');
++    await expect(page.getByRole('heading', { name: 'Alerts', exact: true })).toBeVisible();
++    const recovery = page.getByRole('alert');
++    await expect(recovery).toContainText('Alerts could not be loaded. Try again.');
++    await expect(page.getByRole('heading', { name: 'No alerts yet.' })).toHaveCount(0);
++    await expect(page.getByText('Synthetic transport diagnostic')).toHaveCount(0);
++    const retry = recovery.getByRole('button', { name: 'Retry', exact: true });
++    await retry.focus();
++    await expect(retry).toBeFocused();
++    const failedReads = facts.alerts.length;
++    expect(failedReads).toBeGreaterThan(0);
++    feedHealthy = true;
++    await page.keyboard.press('Enter');
++    const feed = page.getByRole('region', { name: 'Recent alerts', exact: true });
++    const current = feed.getByRole('listitem').filter({ hasText: currentAlert.title });
++    await expect(current.getByText('Unread', { exact: true })).toBeVisible();
++    expect(facts.alerts.slice(failedReads)).toEqual([['GET', 1]]);
++    await page.getByRole('button', { name: 'Load older alerts', exact: true }).press('Enter');
++    await expect(feed.getByRole('heading', { name: olderAlert.title, exact: true })).toBeVisible();
++    await expect(feed.getByRole('heading', { name: currentAlert.title, exact: true })).toHaveCount(1);
++    await expect(current.getByText('Unread', { exact: true })).toBeVisible();
++    await expect(page.getByRole('button', { name: 'Load older alerts', exact: true })).toHaveCount(0);
++    await feed.screenshot({ path: testInfo.outputPath('hydrated-alert-list.png'), animations: 'disabled' });
++    expect(facts.occurrence).toEqual([['GET', '?version=initial', null]]);
++    expect(facts.alerts.slice(0, failedReads)).toEqual(Array.from({ length: failedReads }, () => ['GET', 1]));
++    expect(facts.alerts.slice(failedReads)).toEqual([['GET', 1], ['GET', 2]]);
++    expect(facts.writes).toEqual([]);
++    expect(facts.unexpected).toEqual([]);
++  } finally {
++    finishOccurrence();
++  }
++});
++
++test('a booking occurrence that is no longer current offers the same working read-only Alerts exit', async ({ page }) => {
++  const facts = await fixture(page, {
++    readOccurrence: route => json(route, {}, 404),
++    readAlerts: route => json(route, { count: 0, next: null, results: [] }),
++  });
++  await page.goto(ROOT + '?reminder_assignment_id=51&reminder_version=initial');
++  await expect(page.getByRole('heading', { name: 'Booking reminder', exact: true })).toBeVisible();
++  await expect(page.getByText('This booking reminder is no longer available.', { exact: true })).toBeVisible();
++  await expect(page.getByRole('heading', { name: BOOKED_SITE, exact: true })).toHaveCount(0);
++  await page.getByRole('link', { name: 'Back to alerts', exact: true }).press('Enter');
++  await expect(page).toHaveURL(url => url.pathname === ALERTS && url.search === '');
++  await expect(page.getByRole('heading', { name: 'No alerts yet.', exact: true })).toBeVisible();
++  expect(facts.occurrence).toEqual([['GET', '?version=initial', null]]);
++  expect(facts.alerts.length).toBeGreaterThan(0);
++  expect(facts.alerts).toEqual(Array.from({ length: facts.alerts.length }, () => ['GET', 1]));
++  expect(facts.writes).toEqual([]);
++  expect(facts.unexpected).toEqual([]);
++});
+diff --git a/frontend_web/e2e/frontend-role-hub-entry.spec.mjs b/frontend_web/e2e/frontend-role-hub-entry.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..db18f079d77486204d0de4ae55452b10e8bc4560
+--- /dev/null
++++ b/frontend_web/e2e/frontend-role-hub-entry.spec.mjs
+@@ -0,0 +1,94 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const canonical = '/dashboard/pharmacy-hub';
++const CONTEXT = '/api/v1/hub/context/';
++const POSTS = '/api/v1/hub/posts/';
++const POLLS = '/api/v1/hub/polls/';
++const pharmacy = { id: 101, name: 'Fixture Harbour pharmacy', organization_id: null };
++const organisation = { id: 301, name: 'Fixture Harbour organisation', can_manage_profile: false, is_org_admin: true };
++const frame = {
++  pharmacies: [], organizations: [], community_groups: [], organization_groups: [], chemisttasker_hubs: [],
++};
++const collection = results => ({ results, count: results.length, next: null, previous: null });
++
++test.use({ viewport: { width: 390, height: 930 }, reducedMotion: 'reduce', timezoneId: 'UTC' });
++
++for (const role of ['owner', 'organization', 'pharmacist', 'otherstaff']) {
++  test(`${role} legacy Hub entry opens its eligible default read-only Hub`, async ({ page, baseURL }, testInfo) => {
++    const origin = new URL(baseURL);
++    if (origin.hostname !== '127.0.0.1' || origin.protocol !== 'http:') throw new Error('Role Hub fixtures require loopback.');
++    await page.routeWebSocket('**/*', socket => socket.close());
++    await page.route('**/*', route => new URL(route.request().url()).origin === origin.origin
++      ? route.fallback() : route.abort('blockedbyclient'));
++    await page.clock.setFixedTime(new Date('2027-01-12T04:00:00Z'));
++
++    const org = role === 'organization';
++    const scope = org ? { scope: 'organization', organization_id: '301' } : { scope: 'pharmacy', pharmacy_id: '101' };
++    const title = org ? organisation.name : pharmacy.name;
++    const context = org ? { ...frame, organizations: [organisation], default_organization_id: 301 }
++      : { ...frame, pharmacies: [pharmacy], default_pharmacy_id: 101 };
++    const postText = 'Fixture team handover update';
++    const post = {
++      id: 801, scope_type: scope.scope, scope_target_id: org ? 301 : 101,
++      body: postText, visibility: org ? 'ORGANIZATION' : 'PHARMACY',
++      allow_comments: false, comment_count: 0, reaction_summary: {}, created_at: '2027-01-10T06:00:00Z',
++      author: { id: 991, role: 'PHARMACIST', user_details: { id: 992, first_name: 'Riley', last_name: 'Fixture' } },
++    };
++    const facts = { contexts: [], feed: [], directory: [], unexpectedHub: [], writes: [] };
++    let contextAvailable = role !== 'owner';
++    await installApiFixture(page, roleUsers[role], (route, { method, url, path }) => {
++      if (method !== 'GET' && !/\/users\/(?:token\/refresh|csrf|ws-ticket)\/$/.test(path)) {
++        facts.writes.push([method, path]);
++        return json(route, {}, 405);
++      }
++      if (path === CONTEXT) {
++        facts.contexts.push([method, url.search]);
++        return contextAvailable ? json(route, context) : json(route, { detail: 'Synthetic Hub outage' }, 503);
++      }
++      if (path === POSTS || path === POLLS) {
++        facts.feed.push([path, Object.fromEntries(url.searchParams)]);
++        return json(route, collection(path === POSTS && role !== 'otherstaff' ? [post] : []));
++      }
++      // The mounted shell and Hub sidebar may read metadata. Keep both inert and empty.
++      if (path === '/api/v1/rooms/') return json(route, collection([]));
++      if (path === '/api/v1/hub/members/') {
++        facts.directory.push(Object.fromEntries(url.searchParams));
++        return json(route, collection([]));
++      }
++      if (path.startsWith('/api/v1/hub/') || /^\/api\/v1\/(?:calendar|rooms)\//.test(path)) {
++        facts.unexpectedHub.push([method, path]);
++        return json(route, {}, 400);
++      }
++      return undefined;
++    });
++
++    await page.goto(`/dashboard/${role}/pharmacy-hub`);
++    await expect(page).toHaveURL(url => url.pathname === canonical && !url.search);
++    if (role === 'owner') {
++      const unavailable = page.getByRole('alert').filter({ hasText: 'Hubs couldn’t load' });
++      await expect(unavailable.getByRole('heading', { name: 'Hubs couldn’t load', exact: true })).toBeVisible();
++      await expect(page.getByRole('heading', { name: 'No posts yet', exact: true })).toHaveCount(0);
++      await expect(page.getByText('Synthetic Hub outage', { exact: true })).toHaveCount(0);
++      expect(facts.feed).toEqual([]);
++      expect(facts.contexts).toEqual([['GET', '']]);
++      const retry = unavailable.getByRole('button', { name: 'Retry loading hubs', exact: true });
++      await retry.focus();
++      await expect(retry).toBeFocused();
++      contextAvailable = true;
++      await page.keyboard.press('Enter');
++    }
++    const heading = page.getByRole('heading', { name: title, exact: true }).first();
++    await expect(heading).toBeVisible();
++    const panel = page.getByRole('tabpanel', { name: 'Discussion', exact: true });
++    if (role === 'otherstaff') await expect(panel.getByRole('heading', { name: 'No posts yet', exact: true })).toBeVisible();
++    else await expect(panel.getByText(postText, { exact: true })).toBeVisible();
++    await expect.poll(() => facts.feed.map(([path]) => path).sort()).toEqual([POLLS, POSTS].sort());
++    for (const [, requestScope] of facts.feed) expect(requestScope).toMatchObject(scope);
++    for (const requestScope of facts.directory) expect(requestScope).toMatchObject(scope);
++    expect(facts.contexts).toEqual(role === 'owner' ? [['GET', ''], ['GET', '']] : [['GET', '']]);
++    expect(facts.unexpectedHub).toEqual([]);
++    expect(facts.writes).toEqual([]);
++    await heading.screenshot({ path: testInfo.outputPath('default-hub-heading.png'), animations: 'disabled' });
++  });
++}

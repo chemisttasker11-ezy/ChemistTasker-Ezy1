@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**351 of 546 routes have scoped checks.** Read-only finance recovery now has exact proof for two Expo entries and two Web entries, with no financial operation exercised.
+**359 of 546 routes have scoped checks.** Eight exact route scopes for Web alerts and role Hubs, and Expo invoice and receipt reads.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 159 / 304 |
-| Vite | 143 / 193 |
+| Expo | 161 / 304 |
+| Vite | 149 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -177,3 +177,4 @@ Recovery and evidence, in replay order:
 158. [Verify Expo organisation and delegated invoice history entries](phase4-checkpoints/74ce714caf938c5aee18d7d6bf26af4f8aaa438d/README.md) and [route evidence](phase4-checkpoints/74ce714caf938c5aee18d7d6bf26af4f8aaa438d/route-evidence-delta.csv): 3 new scoped keys.
 159. [Verify remaining five Web J04 navigation and browsing entries](phase4-checkpoints/db8aea3da564e7afb8a5e4942a21f1d73270c0ae/README.md) and [route evidence](phase4-checkpoints/db8aea3da564e7afb8a5e4942a21f1d73270c0ae/route-evidence-delta.csv): 5 new scoped keys.
 160. [Verify four Expo and Web invoice recovery entries](phase4-checkpoints/33f54464557e9f6a21e830068aa0e08a02c5d171/README.md) and [route evidence](phase4-checkpoints/33f54464557e9f6a21e830068aa0e08a02c5d171/route-evidence-delta.csv): 4 new scoped keys.
+161. [Verify eight Web alerts/Hub and Expo invoice/receipt routes](phase4-checkpoints/f581dcced12b31592e7f46b76b25076bb16a73c3/README.md) and [route evidence](phase4-checkpoints/f581dcced12b31592e7f46b76b25076bb16a73c3/route-evidence-delta.csv): 8 new scoped keys.
