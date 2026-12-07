@@ -303,3 +303,6 @@ Proof now follows the same synthetic leave request across worker and approver, a
 
 ## Connected recovery, not more page counting
 The same leave approval can be followed to explicit cover preparation, the Board distinguishes scoped empty filters from an outage, and an expired reset link has a verified route back to sign in. The kiosk clears an unattended receipt without dropping pending work. Full release/installed acceptance remains open.
+
+## Public landing visual polish
+Reflowed large text without page-width overflow, placed the existing footer links and full-colour logo on the public navy palette, and grounded the escalation illustration in the same family. No change to tier logic or public routes.

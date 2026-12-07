@@ -1,0 +1,206 @@
+diff --git a/frontend_web/e2e/frontend-public-landing-layout.spec.mjs b/frontend_web/e2e/frontend-public-landing-layout.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..315c1e8c1cec8b87400602a3979929b3b61dacc4
+--- /dev/null
++++ b/frontend_web/e2e/frontend-public-landing-layout.spec.mjs
+@@ -0,0 +1,46 @@
++import { expect, test } from '@playwright/test';
++
++const origin = process.env.CT_LANDING_VISUAL_ORIGIN;
++test.skip(!origin, 'Requires an isolated production Next build');
++
++for (const [width, scale] of [[320, 2], [800, 1], [1440, 1]]) {
++  test(`landing page keeps its navy footer and usable escalation demo at ${width}px / ${scale * 100}%`, async ({ page }) => {
++    expect(new URL(origin).hostname).toBe('127.0.0.1');
++    await page.setViewportSize({ width, height: 900 });
++    await page.emulateMedia({ reducedMotion: 'reduce' });
++    await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
++    await page.route('**/*', route => {
++      const request = route.request();
++      return new URL(request.url()).origin === origin && ['GET', 'HEAD'].includes(request.method())
++        ? route.continue() : route.abort();
++    });
++    await page.routeWebSocket('**/*', socket => socket.close());
++    await page.goto(origin);
++    const headline = page.getByRole('heading', { level: 1, name: /Locum shifts\./ });
++    await expect(headline).toBeVisible();
++    if (scale === 2) await page.addStyleTag({ content: 'html { font-size: 200%; }' });
++    await page.evaluate(() => document.fonts.ready);
++    await expect(page.locator('.hero-visual img')).toHaveCount(2);
++    expect(await headline.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
++    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
++
++    const escalation = page.locator('#escalation');
++    await expect(escalation).toHaveCSS('background-color', 'rgb(7, 21, 47)');
++    await expect(escalation.getByRole('button', { name: 'Play explanation' })).toBeVisible();
++    const lastTier = escalation.getByRole('button', { name: /Public Pool/ });
++    await lastTier.focus();
++    await page.keyboard.press('Enter');
++    await expect(lastTier).toHaveAttribute('aria-pressed', 'true');
++    await expect(escalation.getByRole('heading', { name: 'Open up the possibilities.' })).toBeVisible();
++
++    const footer = page.locator('footer');
++    await expect(footer).toHaveCSS('background-color', 'rgb(7, 21, 47)');
++    await expect(footer).toHaveCSS('width', `${width}px`);
++    const pricing = footer.getByRole('link', { name: 'Pricing', exact: true });
++    await pricing.focus();
++    await expect(pricing).toHaveCSS('outline-width', '3px');
++    await page.keyboard.press('Enter');
++    await expect(page).toHaveURL(`${origin}/pricing`);
++    await expect(page.locator('footer')).toHaveCSS('background-color', 'rgb(7, 21, 47)');
++  });
++}
+diff --git a/frontend_web/landing_next/app/(public)/public.css b/frontend_web/landing_next/app/(public)/public.css
+index 24952dc03435229331598fac83e4edb361e10d49..4557567f709d0457419648e53393da975b8edc35 100644
+--- a/frontend_web/landing_next/app/(public)/public.css
++++ b/frontend_web/landing_next/app/(public)/public.css
+@@ -90,7 +90,7 @@
+ .public-migrated .MuiAlert-root{border:1px solid currentColor}
+ .public-loading{padding:64px 24px;text-align:center;color:var(--public-muted);font-weight:700}
+ 
+-.public-footer-shell{background:#07152F;color:white;border-top:1px solid #172746}
++.public-footer-shell{background:var(--ct-public-night);color:white;border-top:1px solid #172746}
+ .public-footer{display:grid;grid-template-columns:minmax(220px,.85fr) minmax(0,1.55fr);gap:48px 70px;padding-top:54px;padding-bottom:34px}
+ .public-footer-brand{max-width:320px}
+ .public-wordmark{font:600 27px Outfit,sans-serif;color:white}
+diff --git a/frontend_web/landing_next/app/globals.css b/frontend_web/landing_next/app/globals.css
+index 080a5fa2fec6463b7af42ec9fb6408e652a2bf13..792cb421c596a61a6cce9bd9f799f1d0b0dc0604 100644
+--- a/frontend_web/landing_next/app/globals.css
++++ b/frontend_web/landing_next/app/globals.css
+@@ -3,6 +3,7 @@
+   /* ChemistTasker public design-system foundations. Legacy aliases stay mapped
+      so the existing landing and later dashboard migration can move incrementally. */
+   --ct-navy:#06214a;
++  --ct-public-night:#07152f;
+   --ct-purple:#5222b8;
+   --ct-magenta:#d600c8;
+   --ct-cyan:#00bdd2;
+@@ -329,6 +330,7 @@
+ .hero-copy{container-type:inline-size;padding-bottom:12px}
+ .hero h1{
+   max-width:680px;
++  overflow-wrap:anywhere;
+   font-size:clamp(2.15rem,13.15cqi,4.6rem);
+   font-weight:600;
+   line-height:1.04;
+@@ -342,7 +344,7 @@
+ .hero-description{
+   max-width:530px;
+   margin:28px 0 30px;
+-  font-size:17px;
++  font-size:1.0625rem;
+   line-height:1.7;
+ }
+ .hero .button-row{gap:14px}
+@@ -447,7 +449,7 @@
+ 
+ @media(max-width:1050px){
+   .hero-grid{grid-template-columns:minmax(0,.9fr) minmax(440px,1.1fr);gap:42px}
+-  .hero-description{font-size:16px}
++  .hero-description{font-size:1rem}
+   .hero-visual{height:480px}
+   .photo-main{height:440px}
+   .photo-small{top:200px;height:190px}
+@@ -461,6 +463,7 @@
+   .hero{padding-top:42px}
+   .hero-grid{grid-template-columns:1fr;gap:38px;padding-bottom:32px}
+   .hero-copy{padding-bottom:0}
++  .hero h1{font-size:clamp(2.15rem,10.5cqi,3.9rem)}
+   .hero-description{max-width:620px}
+   .hero-visual{width:100%;max-width:650px;height:490px;margin:0 auto}
+   .photo-main{width:86%;height:450px}
+@@ -471,7 +474,7 @@
+ @media(max-width:780px){
+   .hero{padding-top:34px}
+   .hero-grid{gap:30px;padding-bottom:26px}
+-  .hero-description{margin:22px 0 24px;font-size:16px;line-height:1.65}
++  .hero-description{margin:22px 0 24px;font-size:1rem;line-height:1.65}
+   .hero .button-row{gap:10px}
+   .hero .button{min-height:50px;padding:13px 20px;font-size:14px}
+   .hero-visual{height:420px}
+@@ -487,7 +490,11 @@
+ }
+ 
+ @media(max-width:480px){
+-  .hero-description{font-size:16px}
++  .value-strip{grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr))}
++  .value-strip span{min-width:0;overflow-wrap:anywhere}
++  .hero-personas>a{min-width:0;white-space:normal;overflow-wrap:anywhere}
++  .hero h1{font-size:clamp(2.15rem,13.15cqi,3.9rem)}
++  .hero-description{font-size:1rem}
+   .hero .button-row{display:grid;grid-template-columns:1fr 1fr}
+   .hero .button{width:100%;padding:12px 14px;gap:10px}
+   .hero-visual{height:364px}
+@@ -552,3 +559,24 @@
+ @media(max-width:780px){.floating-card strong{font-size:13px}.floating-card span:not(.icon-box){font-size:12px}}
+ @media(max-width:380px){.floating-card strong{font-size:13px}.floating-card span:not(.icon-box){font-size:12px}}
+ 
++
++/* The landing footer shares the public night palette without replacing its routes or artwork. */
++.landing-footer-shell { background:var(--ct-public-night); color:#fff; border-top:1px solid #172746; }
++.landing-footer { padding-top:clamp(2rem,5vw,3.375rem); }
++.landing-footer .footer-main { grid-template-columns:1.35fr 1fr 1fr 1.15fr; }
++.landing-footer .footer-main > div { min-width:0; }
++.landing-footer .footer-main p,.landing-footer .footer-caption { color:#b9c6db; font-size:.8125rem; overflow-wrap:anywhere; }
++.landing-footer .footer-main h2 { font:600 .875rem/1.35 Inter,sans-serif; color:#a9bad3; margin:0 0 10px; overflow-wrap:anywhere; }
++.landing-footer .footer-main > div > a:not(.logo) { margin:0; color:#e6ecf5; font-size:.875rem; line-height:1.35; overflow-wrap:anywhere; }
++.landing-footer .footer-main > div > a.button.primary { color:#fff; justify-content:center; margin-top:6px; text-align:center; }
++.landing-footer .footer-main a:hover,.landing-footer .footer-bottom a:hover { color:#fff; text-decoration:underline; text-underline-offset:.18em; }
++.landing-footer :is(a,button,summary):focus-visible { outline:3px solid #79dbe7; outline-offset:3px; }
++.landing-footer .footer-logo { width:154px; height:auto; max-width:100%; min-height:56px; background:#fff; border-radius:12px; padding:8px 12px; }
++.landing-footer .footer-logo img { width:100%; height:auto; }
++.landing-footer .footer-bottom { color:#a9bad3; border-color:#1d2d49; font-size:.75rem; flex-wrap:wrap; }
++.landing-footer .footer-bottom > div { flex-wrap:wrap; gap:6px 16px; }
++.landing-footer .footer-bottom a { display:inline-flex; align-items:center; min-height:44px; }
++@media(max-width:780px) {
++  .landing-footer .footer-main { grid-template-columns:repeat(2,minmax(0,1fr)); gap:26px 18px; padding-bottom:24px; }
++  .landing-footer .footer-main > div:first-child,.landing-footer .footer-main > div:last-child { grid-column:1/-1; }
++}
+diff --git a/frontend_web/landing_next/app/landing-page.tsx b/frontend_web/landing_next/app/landing-page.tsx
+index c39655dfe0557c8af5e030c9889face84f71c3e1..695af3c5ea59d2b01b3a7ff2a248105c3181671d 100644
+--- a/frontend_web/landing_next/app/landing-page.tsx
++++ b/frontend_web/landing_next/app/landing-page.tsx
+@@ -214,6 +214,6 @@ export default function LandingPage() {
+       <section className="section container faq-section"><div><p className="eyebrow">A FEW THINGS YOU MIGHT BE WONDERING</p><h2>Let’s clear things up.</h2><p>Getting started should feel simple.</p></div><div className="faq-list">{faqs.map(([q,a])=><details key={q}><summary>{q}<Plus size={19}/></summary><p>{a}</p></details>)}</div></section>
+       <section className="container final-cta"><div><p className="eyebrow">YOUR NEXT CHAPTER STARTS HERE</p><h2>A more connected pharmacy.<br/>A better working day.</h2><p>Bring your people and your plans together with ChemistTasker.</p></div><LinkButton path={startPath}>{user?'Open my dashboard':'Create an account'}</LinkButton><div className="cta-circle" aria-hidden="true"/></section>
+     </main>
+-    <footer className="container footer"><div className="footer-main"><div><Logo footer/><p>The people behind every pharmacy.<br/>The platform bringing them together.</p></div><div><h4>Platform</h4><a href="#features">Features</a><Link href={publicRoutes.publicShifts}>Find a Shift</Link><Link href={publicRoutes.publicTalent}>Find Talent</Link><Link href={publicRoutes.pricing}>Pricing</Link><Link href={publicRoutes.organizationPricing}>Organisations</Link></div><div><h4>Your workspace</h4><a href="#workspaces" onClick={()=>setStaffRole(0)}>Owner</a><a href="#workspaces" onClick={()=>setStaffRole(2)}>Pharmacist</a><a href="#workspaces" onClick={()=>setStaffRole(4)}>Pharmacy team</a><Link href={user?publicRoutes.dashboard:`${publicRoutes.register}?role=EXPLORER`}>New to pharmacy</Link></div><div><h4>Ready when you are</h4><AccountControls/><span className="footer-caption">Made for Australian pharmacies.</span></div></div><div className="footer-bottom"><span>© {new Date().getFullYear()} ChemistTasker. All rights reserved.</span><div><Link href={publicRoutes.privacy}>Privacy policy</Link><Link href={publicRoutes.terms}>Terms of service</Link></div><span>People. Pharmacy. Possibility.</span></div></footer>
++    <footer className="landing-footer-shell"><div className="container footer landing-footer"><div className="footer-main"><div><Logo footer/><p>The people behind every pharmacy.<br/>The platform bringing them together.</p></div><div><h2>Platform</h2><a href="#features">Features</a><Link href={publicRoutes.publicShifts}>Find a Shift</Link><Link href={publicRoutes.publicTalent}>Find Talent</Link><Link href={publicRoutes.pricing}>Pricing</Link><Link href={publicRoutes.organizationPricing}>Organisations</Link></div><div><h2>Your workspace</h2><a href="#workspaces" onClick={()=>setStaffRole(0)}>Owner</a><a href="#workspaces" onClick={()=>setStaffRole(2)}>Pharmacist</a><a href="#workspaces" onClick={()=>setStaffRole(4)}>Pharmacy team</a><Link href={user?publicRoutes.dashboard:`${publicRoutes.register}?role=EXPLORER`}>New to pharmacy</Link></div><div><h2>Ready when you are</h2><AccountControls/><span className="footer-caption">Made for Australian pharmacies.</span></div></div><div className="footer-bottom"><span>© {new Date().getFullYear()} ChemistTasker. All rights reserved.</span><div><Link href={publicRoutes.privacy}>Privacy policy</Link><Link href={publicRoutes.terms}>Terms of service</Link></div><span>People. Pharmacy. Possibility.</span></div></div></footer>
+   </>;
+ }
+diff --git a/frontend_web/landing_next/app/network-motion.css b/frontend_web/landing_next/app/network-motion.css
+index dc1ce534bb257d12e42ca0fd3bf1230543e1e817..329337474669561bfcc9dd482434ba56faab772f 100644
+--- a/frontend_web/landing_next/app/network-motion.css
++++ b/frontend_web/landing_next/app/network-motion.css
+@@ -1 +1,4 @@
+ .network-graphic{margin:16px -12px 24px}.network-svg{width:100%;height:auto;display:block;overflow:visible}.network-link{stroke:#8da6cd;stroke-width:1;opacity:.12;fill:none}.network-link.connected{opacity:.32}.network-packet{fill:none;stroke-width:3;stroke-linecap:round;stroke-dasharray:5 45;animation:invitation-travel 3s linear infinite;animation-play-state:paused}.network-playing .network-packet{animation-play-state:running}.network-cluster{color:#8c9ebc;opacity:.33;transition:opacity .8s}.network-cluster.is-reached{color:var(--node-colour);opacity:1}.network-boundary{fill:#0d254b;fill-opacity:.85;stroke:currentColor;stroke-dasharray:3 5;stroke-opacity:.35}.network-hub{fill:#17345b;stroke:currentColor;stroke-width:1.5}.is-current .network-hub{fill:#293d61;filter:drop-shadow(0 0 9px var(--node-colour))}.local-link{stroke:currentColor;opacity:.5}.person-node{fill:#162f51;stroke:currentColor;stroke-width:1}.network-label{fill:#e0e9f8;font:500 12px Inter,sans-serif;letter-spacing:-.2px}.network-tier-number{fill:#081c3e;font:600 11px Inter,sans-serif}.network-invitation text{fill:#081c3e;font:600 8px Inter,sans-serif;letter-spacing:.5px}.network-invitation{animation:invitation-appear .6s ease both}.network-legend{display:flex;justify-content:center;gap:22px;font-size:9px;color:#bccae0}.network-legend span{display:flex;align-items:center;gap:7px}.network-legend i{width:7px;height:7px;border-radius:50%;background:#aa7bff}.network-legend span+span i{width:16px;height:2px;border-radius:0;background:#43d7e3}.network-principle{text-align:center;font-size:10px;color:#a2b8d5;margin-top:12px}.tier-caption{min-height:145px}@keyframes invitation-travel{to{stroke-dashoffset:-100}}@keyframes invitation-appear{from{opacity:0;translate:0 -5px}to{opacity:1;translate:0 0}}@media(max-width:780px){.network-graphic{margin-left:-14px;margin-right:-14px}.network-label{font-size:14px}.network-principle{font-size:9px}.network-legend{gap:14px;font-size:8px}}@media(prefers-reduced-motion:reduce){.network-packet,.network-invitation{animation:none!important}.network-cluster{transition:none}}
++
++.network-legend { flex-wrap:wrap; gap:6px 18px; font-size:.6875rem; }
++.network-principle { font-size:.6875rem; line-height:1.45; }
+diff --git a/frontend_web/landing_next/app/tier-explainer.css b/frontend_web/landing_next/app/tier-explainer.css
+index eb40074b4d3018186acab9cba2e2cec89bf19c46..e0221db1b25397bead9c914dc3aeace6a1c3e4b6 100644
+--- a/frontend_web/landing_next/app/tier-explainer.css
++++ b/frontend_web/landing_next/app/tier-explainer.css
+@@ -1 +1,21 @@
+-.feature-jumps{display:flex;justify-content:space-between;gap:20px;margin-top:25px}.tier-section{background:#081c3e;padding:85px 0;color:#fff}.tier-heading{display:flex;justify-content:space-between;gap:45px;align-items:end;margin-bottom:38px}.tier-heading h2{font-size:40px}.tier-heading h2 span{color:#b9b5e8}.tier-heading>.eyebrow,.tier-heading .eyebrow{color:#79dbe7}.tier-heading>p{max-width:350px;color:#b0bfd5;font-size:13px}.tier-player{display:grid;grid-template-columns:1.35fr 1fr;overflow:hidden;border-radius:24px;border:1px solid #34425f;background:#0d254b}.tier-stage{position:relative;padding:25px 32px 30px;background:radial-gradient(ellipse at 50% 40%,#282e61 0,transparent 70%)}.tier-stage-label{font-size:9px;letter-spacing:1.4px;color:#b0c8e3;display:flex;align-items:center;gap:9px}.reach-graphic{position:relative;height:320px;max-width:560px;margin:auto}.reach-svg{width:100%;height:100%;overflow:visible}.reach-ring{fill:none;stroke-width:1;opacity:.12;transition:opacity 1s,stroke-width 1s}.reach-ring.reached{opacity:.65;stroke-width:1.5}.reach-spokes{stroke:#b8c3e5;stroke-width:1;stroke-dasharray:4 6;opacity:.15}.reach-node{opacity:.35;transition:opacity .8s}.reach-node.reached{opacity:1}.reach-node text{fill:#081c3e;font:600 14px Inter,sans-serif}.shift-origin{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;color:#102953;border-radius:17px;display:flex;align-items:center;flex-direction:column;width:116px;padding:15px 8px;box-shadow:0 0 50px #ac82ff30}.shift-origin svg{color:#6336c2;margin-bottom:6px}.shift-origin strong{font-size:12px}.shift-origin span{font-size:8px;color:#68758b}.audience-chip{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;white-space:nowrap;background:#172f55;border:1px solid var(--tier-colour);color:var(--tier-colour);padding:10px 16px;border-radius:30px;font-size:11px;animation:tier-arrive .6s ease both}.tier-caption{min-height:135px;animation:tier-caption .5s ease both}.tier-caption>span{font-size:10px;letter-spacing:2px;color:var(--tier-colour)}.tier-caption h3{font-size:28px;margin:10px 0}.tier-caption p{max-width:465px;color:#b9c8de;font-size:12px}.tier-sidebar{padding:30px;background:#102849;border-left:1px solid #34425f}.tier-route-label{font-size:9px;letter-spacing:1.5px;color:#93a7c3;margin-bottom:18px}.tier-route{list-style:none;padding:0;margin:0;display:grid;gap:8px}.tier-route button{width:100%;text-align:left;display:flex;align-items:center;gap:12px;background:transparent;border:1px solid transparent;border-radius:12px;color:#aebfd6;padding:13px 12px}.tier-route button[aria-pressed=true]{background:#ffffff0c;border-color:#8c7ab1;color:white}.tier-route button:hover{background:#ffffff0a}.tier-step-number{width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#ffffff0b;font-size:10px}.tier-route strong{font-size:12px;display:block}.tier-route small{display:block;font-size:9px;color:#a1b4cd;margin-top:3px}.tier-route button>svg{margin-left:auto}.tier-controls{display:flex;gap:8px;margin-top:22px}.tier-controls button{display:flex;align-items:center;justify-content:center;gap:9px;background:#fff;border:0;border-radius:8px;color:#24365a;padding:12px;font-size:11px;min-height:44px}.tier-controls button:first-child{flex:1}.tier-note{font-size:9px;line-height:1.8;color:#9aacC7;margin-top:16px}.catalogue-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px;align-items:start}.catalogue-grid details{border:1px solid var(--border);border-radius:14px;overflow:hidden}.catalogue-grid summary{display:flex;align-items:center;gap:15px;list-style:none;cursor:pointer;padding:24px;font-size:14px;font-weight:500;min-height:105px}.catalogue-grid summary::-webkit-details-marker{display:none}.catalogue-number{font:500 24px Outfit,sans-serif;color:#9b85bb}.catalogue-grid summary small{display:block;color:var(--body);font-size:10px;margin-top:5px;font-weight:400}.catalogue-plus{margin-left:auto;color:var(--purple);font-size:22px}.catalogue-grid details[open] .catalogue-plus{transform:rotate(45deg)}.catalogue-grid ul{margin:0;padding:0 28px 24px 65px;display:grid;gap:10px;color:var(--body);font-size:12px}.catalogue-disclaimer{max-width:900px;font-size:10px;margin-top:22px}.catalogue-grid details[open]{background:#fcfbff}@keyframes tier-arrive{from{opacity:0;translate:0 8px}to{opacity:1;translate:0 0}}@keyframes tier-caption{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@media(max-width:780px){.tier-section{padding:55px 0}.tier-heading{display:block}.tier-heading h2{font-size:32px}.tier-heading>p{margin-top:20px}.tier-player{grid-template-columns:1fr}.tier-stage{padding:22px}.tier-sidebar{border-left:0;border-top:1px solid #34425f;padding:22px}.reach-graphic{height:280px}.tier-caption h3{font-size:25px}.tier-caption{min-height:125px}.catalogue-grid{grid-template-columns:1fr}.feature-jumps{flex-direction:column;gap:10px}.catalogue-grid summary{padding:20px;font-size:13px}}@media(max-width:380px){.reach-graphic{height:245px}.shift-origin{width:92px;padding:10px 5px}.audience-chip{font-size:9px;padding:8px 12px}.tier-stage-label{font-size:7px}.tier-caption h3{font-size:23px}}@media(prefers-reduced-motion:reduce){.tier-section *{animation:none!important;transition:none!important}}
++.feature-jumps{display:flex;justify-content:space-between;gap:20px;margin-top:25px}.tier-section{background:var(--ct-public-night);padding:85px 0;color:#fff}.tier-heading{display:flex;justify-content:space-between;gap:45px;align-items:end;margin-bottom:38px}.tier-heading h2{font-size:40px}.tier-heading h2 span{color:#b9b5e8}.tier-heading>.eyebrow,.tier-heading .eyebrow{color:#79dbe7}.tier-heading>p{max-width:350px;color:#b0bfd5;font-size:13px}.tier-player{display:grid;grid-template-columns:1.35fr 1fr;overflow:hidden;border-radius:24px;border:1px solid #34425f;background:#0b1d3b}.tier-stage{position:relative;padding:25px 32px 30px;background:radial-gradient(ellipse at 50% 34%,#292955 0,transparent 68%),var(--ct-public-night)}.tier-stage-label{font-size:9px;letter-spacing:1.4px;color:#b0c8e3;display:flex;align-items:center;gap:9px}.reach-graphic{position:relative;height:320px;max-width:560px;margin:auto}.reach-svg{width:100%;height:100%;overflow:visible}.reach-ring{fill:none;stroke-width:1;opacity:.12;transition:opacity 1s,stroke-width 1s}.reach-ring.reached{opacity:.65;stroke-width:1.5}.reach-spokes{stroke:#b8c3e5;stroke-width:1;stroke-dasharray:4 6;opacity:.15}.reach-node{opacity:.35;transition:opacity .8s}.reach-node.reached{opacity:1}.reach-node text{fill:#081c3e;font:600 14px Inter,sans-serif}.shift-origin{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:#fff;color:#102953;border-radius:17px;display:flex;align-items:center;flex-direction:column;width:116px;padding:15px 8px;box-shadow:0 0 50px #ac82ff30}.shift-origin svg{color:#6336c2;margin-bottom:6px}.shift-origin strong{font-size:12px}.shift-origin span{font-size:8px;color:#68758b}.audience-chip{position:absolute;bottom:10px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:9px;white-space:nowrap;background:#172f55;border:1px solid var(--tier-colour);color:var(--tier-colour);padding:10px 16px;border-radius:30px;font-size:11px;animation:tier-arrive .6s ease both}.tier-caption{min-height:135px;animation:tier-caption .5s ease both}.tier-caption>span{font-size:10px;letter-spacing:2px;color:var(--tier-colour)}.tier-caption h3{font-size:28px;margin:10px 0}.tier-caption p{max-width:465px;color:#b9c8de;font-size:12px}.tier-sidebar{padding:30px;background:#102541;border-left:1px solid #34425f}.tier-route-label{font-size:9px;letter-spacing:1.5px;color:#93a7c3;margin-bottom:18px}.tier-route{list-style:none;padding:0;margin:0;display:grid;gap:8px}.tier-route button{width:100%;text-align:left;display:flex;align-items:center;gap:12px;background:transparent;border:1px solid transparent;border-radius:12px;color:#aebfd6;padding:13px 12px}.tier-route button[aria-pressed=true]{background:#ffffff0c;border-color:#8c7ab1;color:white}.tier-route button:hover{background:#ffffff0a}.tier-step-number{width:30px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:50%;background:#ffffff0b;font-size:10px}.tier-route strong{font-size:12px;display:block}.tier-route small{display:block;font-size:9px;color:#a1b4cd;margin-top:3px}.tier-route button>svg{margin-left:auto}.tier-controls{display:flex;gap:8px;margin-top:22px}.tier-controls button{display:flex;align-items:center;justify-content:center;gap:9px;background:#fff;border:0;border-radius:8px;color:#24365a;padding:12px;font-size:11px;min-height:44px}.tier-controls button:first-child{flex:1}.tier-note{font-size:9px;line-height:1.8;color:#9aacC7;margin-top:16px}.catalogue-grid{display:grid;grid-template-columns:1fr 1fr;gap:15px;align-items:start}.catalogue-grid details{border:1px solid var(--border);border-radius:14px;overflow:hidden}.catalogue-grid summary{display:flex;align-items:center;gap:15px;list-style:none;cursor:pointer;padding:24px;font-size:14px;font-weight:500;min-height:105px}.catalogue-grid summary::-webkit-details-marker{display:none}.catalogue-number{font:500 24px Outfit,sans-serif;color:#9b85bb}.catalogue-grid summary small{display:block;color:var(--body);font-size:10px;margin-top:5px;font-weight:400}.catalogue-plus{margin-left:auto;color:var(--purple);font-size:22px}.catalogue-grid details[open] .catalogue-plus{transform:rotate(45deg)}.catalogue-grid ul{margin:0;padding:0 28px 24px 65px;display:grid;gap:10px;color:var(--body);font-size:12px}.catalogue-disclaimer{max-width:900px;font-size:10px;margin-top:22px}.catalogue-grid details[open]{background:#fcfbff}@keyframes tier-arrive{from{opacity:0;translate:0 8px}to{opacity:1;translate:0 0}}@keyframes tier-caption{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}@media(max-width:780px){.tier-section{padding:55px 0}.tier-heading{display:block}.tier-heading h2{font-size:32px}.tier-heading>p{margin-top:20px}.tier-player{grid-template-columns:1fr}.tier-stage{padding:22px}.tier-sidebar{border-left:0;border-top:1px solid #34425f;padding:22px}.reach-graphic{height:280px}.tier-caption h3{font-size:25px}.tier-caption{min-height:125px}.catalogue-grid{grid-template-columns:1fr}.feature-jumps{flex-direction:column;gap:10px}.catalogue-grid summary{padding:20px;font-size:13px}}@media(max-width:380px){.reach-graphic{height:245px}.shift-origin{width:92px;padding:10px 5px}.audience-chip{font-size:9px;padding:8px 12px}.tier-stage-label{font-size:7px}.tier-caption h3{font-size:23px}}@media(prefers-reduced-motion:reduce){.tier-section *{animation:none!important;transition:none!important}}
++
++/* Keep the network luminous against the public navy; the readable route remains beside it. */
++.tier-heading h2 { font-size:clamp(1.875rem,4vw,2.5rem); overflow-wrap:anywhere; }
++.tier-heading > p { font-size:.9375rem; line-height:1.6; }
++.tier-stage,.tier-sidebar,.tier-route button > span:nth-child(2) { min-width:0; }
++.tier-stage-label { font-size:.6875rem; letter-spacing:.09em; }
++.tier-caption { min-height:0; }
++.tier-caption h3 { font-size:clamp(1.5rem,3vw,1.75rem); line-height:1.18; }
++.tier-caption p { font-size:.9375rem; line-height:1.6; }
++.tier-route-label,.tier-note { font-size:.75rem; line-height:1.55; }
++.tier-route strong { font-size:.875rem; }
++.tier-route small { font-size:.75rem; }
++.tier-route button { min-height:44px; line-height:1.35; overflow-wrap:anywhere; }
++.tier-step-number,.tier-route button > svg,.tier-controls svg { flex:none; }
++.tier-controls button { font-size:.8125rem; }
++.tier-section :is(button):focus-visible { outline:3px solid #79dbe7; outline-offset:2px; }
++@media(max-width:780px) {
++  .tier-heading > p { margin-top:14px; }
++  .tier-stage,.tier-sidebar { padding:20px clamp(14px,5vw,22px); }
++}

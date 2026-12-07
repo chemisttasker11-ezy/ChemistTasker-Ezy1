@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**202 of 546 routes have scoped checks.** Follow real UI recovery through staffing cover, mobile shift search, fresh password-link requests and unattended kiosk. Existing scoped routes deepened, not counted again.
+**202 of 546 routes have scoped checks.** Landing page reflows at narrow enlarged text; footer and escalation demo use the existing dark public navy without altering product flows or artwork.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -119,3 +119,4 @@ Recovery and evidence, in replay order:
 100. [Verify leave, Expo Explore and ordinary exchange recovery](phase4-checkpoints/a67a727694983703886666ddc6d48c726b99a26d/README.md) and [route evidence](phase4-checkpoints/a67a727694983703886666ddc6d48c726b99a26d/route-evidence-delta.csv): 7 new scoped keys.
 101. [Verify connected leave and shift journeys and improve keyboard recovery](phase4-checkpoints/f2b7fee092929dd3cccdb40193eb2a0117b67c4c/README.md) and [route evidence](phase4-checkpoints/f2b7fee092929dd3cccdb40193eb2a0117b67c4c/route-evidence-delta.csv): 2 new scoped keys.
 102. [Verify connected recovery across leave, shifts, sign-in and kiosk](phase4-checkpoints/3534d3e8d782366a2b1cb311b33fffd3500addb3/README.md) and [route evidence](phase4-checkpoints/3534d3e8d782366a2b1cb311b33fffd3500addb3/route-evidence-delta.csv): 0 new scoped keys.
+103. [Polish public landing typography, navy footer and escalation demo](phase4-checkpoints/7726afca144677e1a5c1c5eaf852557bbbdaa2de/README.md) and [route evidence](phase4-checkpoints/7726afca144677e1a5c1c5eaf852557bbbdaa2de/route-evidence-delta.csv): 0 new scoped keys.
