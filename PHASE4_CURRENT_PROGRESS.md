@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**335 of 546 routes have scoped checks.** Direct Web Active Shifts links for owner and organisation now have scoped evidence for loading, retry and confirmed empty.
+**339 of 546 routes have scoped checks.** Four direct Web role boards have scoped evidence. Manager Community waits for the intended pharmacy rather than showing all sites first.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 154 / 304 |
-| Vite | 132 / 193 |
+| Vite | 136 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -173,3 +173,4 @@ Recovery and evidence, in replay order:
 154. [Verify Explorer Public keeps retry tied to the selected search](phase4-checkpoints/b09cd6877305fc2be1e323e26c657ee99749862d/README.md) and [route evidence](phase4-checkpoints/b09cd6877305fc2be1e323e26c657ee99749862d/route-evidence-delta.csv): 1 new scoped keys.
 155. [Verify the legacy Expo owner Post Shift entry and Web Other Staff Community](phase4-checkpoints/276bdfd93d27ddd62dfb6c7de3b96e5b56841c67/README.md) and [route evidence](phase4-checkpoints/276bdfd93d27ddd62dfb6c7de3b96e5b56841c67/route-evidence-delta.csv): 2 new scoped keys.
 156. [Verify direct owner and organisation Active Shifts entries](phase4-checkpoints/45a71fcdff44048ae28ba6d3f46f2a4114743859/README.md) and [route evidence](phase4-checkpoints/45a71fcdff44048ae28ba6d3f46f2a4114743859/route-evidence-delta.csv): 2 new scoped keys.
+157. [Verify Web owner and organisation Public and Community boards](phase4-checkpoints/ae4bfdc210cb7ea9213f63f6b41c7446659c225d/README.md) and [route evidence](phase4-checkpoints/ae4bfdc210cb7ea9213f63f6b41c7446659c225d/route-evidence-delta.csv): 4 new scoped keys.

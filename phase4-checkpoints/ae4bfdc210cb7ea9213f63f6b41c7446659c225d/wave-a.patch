@@ -1,0 +1,376 @@
+diff --git a/frontend_web/e2e/frontend-poster-community-entry.spec.mjs b/frontend_web/e2e/frontend-poster-community-entry.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..17d20c738e1cadf0ebf2d39b87cf5eed31d227fa
+--- /dev/null
++++ b/frontend_web/e2e/frontend-poster-community-entry.spec.mjs
+@@ -0,0 +1,119 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++import { reviewApi } from './support/reviewFixture.mjs';
++
++const communityList = '/api/v1/community-shifts/';
++const publicList = '/api/v1/public-shifts/';
++const orgSite = { id: 144, name: 'Fixture Bayside pharmacy' };
++const org = { ...roleUsers.organization, memberships: [
++  { ...roleUsers.organization.memberships[0],
++    pharmacies: [...roleUsers.organization.memberships[0].pharmacies, orgSite] },
++] };
++const visibleRole = (id, pharmacy, name) => ({
++  id, role_needed: 'PHARMACIST', visibility: 'LOCUM_CASUAL', employment_type: 'LOCUM',
++  eligibility: { eligible: true },
++  pharmacy_detail: { id: pharmacy, name, timezone: 'Australia/Brisbane' },
++  slots: [{ id: id + 1, date: '2027-01-15', start_time: '09:00:00', end_time: '15:00:00', rate: '70.00' }],
++});
++
++test.use({ viewport: { width: 390, height: 900 }, reducedMotion: 'reduce', timezoneId: 'UTC' });
++
++for (const [role, actor, site, name, outage] of [
++  ['owner', roleUsers.owner, 101, 'Fixture owner Community opening', true],
++  ['organization', org, 144, 'Fixture organisation Community opening', false],
++  ['organization', org, null, 'Fixture organisation-wide Community opening', false],
++]) {
++  test(`${role} Community reads the actual Community board within ${site === null ? 'the existing aggregate' : 'the selected pharmacy'}`, async ({ page, baseURL }, testInfo) => {
++    const origin = new URL(baseURL).origin;
++    if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Poster Community fixtures require loopback.');
++    await page.routeWebSocket('**/*', socket => socket.close());
++    await page.route('**/*', route => new URL(route.request().url()).origin === origin
++      ? route.fallback() : route.abort('blockedbyclient'));
++    await page.clock.setFixedTime(new Date('2027-01-12T04:00:00Z'));
++    const trace = { community: [], public: [], writes: [] };
++    const fallback = reviewApi();
++    await installApiFixture(page, actor, (route, context) => {
++      const { method, path, url } = context;
++      if (method !== 'GET' && !/\/users\/(?:token\/refresh|csrf|ws-ticket)\/$/.test(path)) {
++        trace.writes.push([method, path]);
++        return json(route, {}, 405);
++      }
++      if (path === '/api/v1/owner/onboarding/me/') return json(route, { completed: true, id: 44 });
++      if (path === publicList) {
++        trace.public.push(url.search);
++        return json(route, { count: 0, next: null, previous: null, results: [] });
++      }
++      if (path === communityList) {
++        const query = Object.fromEntries(url.searchParams);
++        trace.community.push(query);
++        if (query.pharmacy !== (site === null ? undefined : String(site))) return json(route, {}, 400);
++        if (outage && trace.community.filter(read => read.pharmacy === String(site)).length === 1) return json(route, {}, 503);
++        return json(route, {
++          count: 1, next: null, previous: null,
++          results: [visibleRole(900 + (site ?? 144), site ?? 144, name)],
++        });
++      }
++      return fallback(route, context);
++    });
++    const entry = `/dashboard/${role}/shifts/community`;
++    await page.goto(`${entry}?workspace=internal${site === null ? '' : `&pharmacy_id=${site}`}`);
++    const heading = page.getByRole('heading', { name: 'Community Shifts', exact: true });
++    await expect(heading).toBeVisible();
++    if (outage) {
++      await expect(page.getByRole('heading', { name: 'Shifts did not load', exact: true })).toBeVisible();
++      await expect(page.getByRole('heading', { name: 'No open shifts right now', exact: true })).toHaveCount(0);
++      expect(trace.community).toHaveLength(1);
++      const retry = page.getByRole('button', { name: 'Try again', exact: true });
++      await retry.focus();
++      await expect(retry).toBeFocused();
++      await page.keyboard.press('Enter');
++    }
++    await expect(page.getByText(name, { exact: true })).toBeVisible();
++    await expect(page).toHaveURL(url => url.pathname === entry && url.searchParams.get('workspace') === 'internal'
++      && url.searchParams.get('pharmacy_id') === (site === null ? null : String(site)));
++    if (site === null) {
++      expect(trace.community.length).toBeGreaterThan(0);
++      expect(trace.community.every(query => query.pharmacy === undefined)).toBe(true);
++    } else {
++      expect(trace.community.map(query => query.pharmacy)).toEqual(outage ? [String(site), String(site)] : [String(site)]);
++    }
++    if (outage) expect(trace.community[1]).toEqual(trace.community[0]);
++    expect(trace.public).toEqual([]);
++    expect(trace.writes).toEqual([]);
++    await heading.screenshot({ path: testInfo.outputPath('community-heading.png'), animations: 'disabled' });
++  });
++}
++
++test('an organisation administrator whose workspace no longer has a pharmacy can leave the saved Community link without a board read', async ({ page, baseURL }) => {
++  const origin = new URL(baseURL).origin;
++  if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Poster Community fixtures require loopback.');
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route => new URL(route.request().url()).origin === origin
++    ? route.fallback() : route.abort('blockedbyclient'));
++  const reads = [], writes = [];
++  const formerlyAssignedSite = '144';
++  const withoutSites = { ...org, memberships: [{ ...org.memberships[0], pharmacies: [] }] };
++  await installApiFixture(page, withoutSites, (route, { method, path }) => {
++    if (method !== 'GET' && !/\/users\/(?:token\/refresh|csrf|ws-ticket)\/$/.test(path)) {
++      writes.push([method, path]);
++      return json(route, {}, 405);
++    }
++    if (path.endsWith('/pharmacies/')) return json(route, []);
++    if (path === communityList || path === publicList) {
++      reads.push(path);
++      return json(route, { count: 0, next: null, previous: null, results: [] });
++    }
++  });
++  await page.goto(`/dashboard/organization/shifts/community?workspace=internal&pharmacy_id=${formerlyAssignedSite}`);
++  await expect(page.getByRole('heading', { name: 'We haven’t confirmed this pharmacy', exact: true })).toBeVisible();
++  await expect(page.getByRole('heading', { name: 'No open shifts right now', exact: true })).toHaveCount(0);
++  await expect(page.getByRole('tablist', { name: 'Shift lists' })).toHaveCount(0);
++  const back = page.getByRole('button', { name: 'Back to dashboard', exact: true });
++  await back.focus();
++  await expect(back).toBeFocused();
++  await page.keyboard.press('Enter');
++  await expect(page).toHaveURL(url => url.pathname === '/dashboard/organization/overview' && !url.searchParams.has('pharmacy_id'));
++  await expect(page.getByRole('main')).toBeVisible();
++  expect(reads).toEqual([]);
++  expect(writes).toEqual([]);
++});
+diff --git a/frontend_web/e2e/frontend-poster-public-entry.spec.mjs b/frontend_web/e2e/frontend-poster-public-entry.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..8eccb9067ea8b7d2f68bf56b4dcaf2f1782335ff
+--- /dev/null
++++ b/frontend_web/e2e/frontend-poster-public-entry.spec.mjs
+@@ -0,0 +1,157 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++import { pharmacyRecord, reviewApi } from './support/reviewFixture.mjs';
++
++const endpoint = '/api/v1/public-shifts/';
++const site = 'Selected Fixture Pharmacy';
++const listed = 'Fixture Public Posting Pharmacy';
++const selectedPharmacy = { ...pharmacyRecord, id: 202, name: site, organization: 301 };
++const scope = '?workspace=internal&pharmacy_id=202';
++const collection = results => ({ results, count: results.length, next: null, previous: null });
++const workspace = page => page.getByRole('button', { name: /^Select pharmacy workspace\. Selected Fixture Pharmacy\./i });
++const currentTab = (page, list, name) => page.getByRole('tablist', { name: list }).getByRole('tab', { name, exact: true });
++const empty = page => page.getByRole('heading', { name: 'No open shifts right now', exact: true });
++const loading = page => page.getByRole('status', { name: 'Loading available shifts', exact: true });
++const error = page => page.getByRole('heading', { name: 'Shifts did not load', exact: true });
++const retry = page => page.getByRole('button', { name: 'Try again', exact: true });
++const shift = {
++  id: 851, role_needed: 'PHARMACIST', visibility: 'PLATFORM', employment_type: 'LOCUM',
++  eligibility: { eligible: true },
++  pharmacy_detail: { ...pharmacyRecord, id: 951, name: listed, timezone: 'Australia/Brisbane' },
++  slots: [{ id: 861, date: '2026-12-30', start_time: '09:00:00', end_time: '17:00:00', rate: '65.00' }],
++};
++
++test.use({ timezoneId: 'UTC', reducedMotion: 'reduce' });
++test.beforeEach(async ({ page, baseURL }) => {
++  const local = new URL(baseURL);
++  if (local.hostname !== '127.0.0.1' || local.protocol !== 'http:') {
++    throw Error('Poster Public fixtures require loopback.');
++  }
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route => new URL(route.request().url()).origin === local.origin
++    ? route.fallback() : route.abort('blockedbyclient'));
++  await page.clock.setFixedTime(new Date('2026-12-07T03:00:00Z'));
++});
++
++async function fixture(page, role, respond) {
++  const trace = { reads: [], writes: [], communityReads: [] };
++  const source = roleUsers[role];
++  const actor = role === 'owner' ? {
++    ...source,
++    memberships: [...source.memberships, { ...source.memberships[0], id: 2021, pharmacy_id: 202, pharmacy_name: site }],
++    pharmacies: [...source.pharmacies, { id: 202, name: site }],
++  } : {
++    ...source,
++    memberships: source.memberships.map(row => ({ ...row, pharmacies: [...row.pharmacies, { id: 202, name: site }] })),
++  };
++  const fallback = reviewApi();
++  await installApiFixture(page, actor, (route, request) => {
++    const { path, method, url } = request;
++    if (method !== 'GET' && !/\/users\/(?:token\/refresh|csrf|ws-ticket)\/$/.test(path)) {
++      trace.writes.push([method, path]);
++      return json(route, {}, 405);
++    }
++    if (path === endpoint) {
++      trace.reads.push(Object.fromEntries(url.searchParams));
++      return respond(route, trace.reads.length);
++    }
++    if (path === '/api/v1/community-shifts/') {
++      trace.communityReads.push(path);
++      return json(route, collection([]));
++    }
++    if (path === '/api/v1/owner/onboarding/me/') return json(route, { completed: true, id: 44 });
++    if (path === '/api/v1/pharmacies/') return json(route, collection([{ ...pharmacyRecord, organization: 301 }, selectedPharmacy]));
++    return fallback(route, request);
++  });
++  return trace;
++}
++
++async function assertBrowse(page) {
++  await expect(page.getByRole('heading', { name: 'Shift Centre', level: 1, exact: true })).toBeVisible();
++  await expect(currentTab(page, 'Shift Centre sections', 'Public')).toHaveAttribute('aria-selected', 'true');
++  await expect(currentTab(page, 'Shift lists', 'Browse')).toHaveAttribute('aria-selected', 'true');
++}
++
++for (const role of ['owner', 'organization']) {
++  const base = '/dashboard/' + role + '/shifts';
++  const target = base + '/public';
++
++  test(role + ' explicit and default Public entries show genuine empty results', async ({ page }) => {
++    const trace = await fixture(page, role, route => json(route, collection([])));
++    for (const path of [target, base]) {
++      await page.goto(path);
++      await assertBrowse(page);
++      await expect(empty(page)).toBeVisible();
++      await expect(error(page)).toHaveCount(0);
++      await expect(retry(page)).toHaveCount(0);
++      await expect(page).toHaveURL(url => url.pathname === path);
++    }
++    expect(trace.reads).toHaveLength(2);
++    expect(trace.reads[0]).toEqual(trace.reads[1]);
++    expect(trace.reads[0]).toMatchObject({ page: '1', page_size: '10' });
++    expect(trace.communityReads).toEqual([]);
++    expect(trace.writes).toEqual([]);
++  });
++
++  test(role + ' exact Public entry retries the same existing read and keeps the selected workspace', async ({ page }, testInfo) => {
++    let failFirst, completeRetry;
++    const first = new Promise(resolve => { failFirst = resolve; });
++    const next = new Promise(resolve => { completeRetry = resolve; });
++    const trace = await fixture(page, role, async (route, attempt) => {
++      if (attempt === 1) {
++        await first;
++        return json(route, { detail: 'Synthetic Public transport diagnostic' }, 503);
++      }
++      await next;
++      return json(route, collection([shift]));
++    });
++    await page.setViewportSize({ width: 320, height: 870 });
++    try {
++      await page.goto(target + scope);
++      await assertBrowse(page);
++      await expect(workspace(page)).toBeVisible();
++      await expect(loading(page)).toBeVisible();
++      await expect(empty(page)).toHaveCount(0);
++      failFirst();
++      await expect(error(page)).toBeVisible();
++      await expect(empty(page)).toHaveCount(0);
++      await expect(page.getByText('Synthetic Public transport diagnostic')).toHaveCount(0);
++      await page.evaluate(async () => {
++        document.documentElement.style.zoom = '1.3';
++        await document.fonts.ready;
++      });
++      expect(await retry(page).evaluate(node => {
++        const bounds = node.getBoundingClientRect();
++        return bounds.left >= 0 && bounds.right <= innerWidth + 1 && bounds.width >= 44 && bounds.height >= 44;
++      })).toBe(true);
++      if (process.env.CT_P4_AXE_JS) {
++        await page.addScriptTag({ path: process.env.CT_P4_AXE_JS });
++        const scoped = page.getByRole('tabpanel', { name: 'Browse', exact: true });
++        const violations = await scoped.evaluate(async node =>
++          (await window.axe.run(node, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }))
++            .violations.map(violation => violation.id));
++        await testInfo.attach('public-board-axe', { body: JSON.stringify(violations), contentType: 'application/json' });
++        expect(violations).toEqual([]);
++      }
++      await retry(page).focus();
++      await expect(retry(page)).toBeFocused();
++      await retry(page).press('Enter');
++      await expect(loading(page)).toBeVisible();
++      await expect(empty(page)).toHaveCount(0);
++      await expect.poll(() => trace.reads.length).toBe(2);
++      completeRetry();
++      await expect(page.getByText(listed, { exact: true })).toBeVisible();
++      await expect(error(page)).toHaveCount(0);
++      await expect(workspace(page)).toBeVisible();
++      await expect(page).toHaveURL(url => url.pathname + url.search === target + scope);
++      // The workspace indicator is preserved; public-list visibility keeps its existing server rules.
++      expect(trace.reads[1]).toEqual(trace.reads[0]);
++      expect(trace.reads[0]).toMatchObject({ page: '1', page_size: '10' });
++      expect(trace.communityReads).toEqual([]);
++      expect(trace.writes).toEqual([]);
++    } finally {
++      failFirst();
++      completeRetry();
++    }
++  });
++}
+diff --git a/frontend_web/src/pages/dashboard/sidebar/CommunityShiftsPage.tsx b/frontend_web/src/pages/dashboard/sidebar/CommunityShiftsPage.tsx
+index 0a676cd896826abed83021e1b52e330cf3481aeb..3813d4acb29dc6f46acd3d7cfdd8a204f160a886 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/CommunityShiftsPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/CommunityShiftsPage.tsx
+@@ -82,6 +82,17 @@ const rejectSlotIdsWithBatchFallback = async (shiftId: number, slotIds: number[]
+   await rejectCommunityShiftService({ shiftId, slotIds: uniqueSlotIds } as any);
+ };
+ 
++function selectedManagerCommunitySite(pathname: string, search: string) {
++  if (!/^\/dashboard\/(?:owner|organization)\/shifts\/community\/?$/i.test(pathname)) return null;
++  const params = new URLSearchParams(search);
++  const workspace = params.getAll('workspace');
++  const pharmacies = params.getAll('pharmacy_id');
++  if (workspace.length !== 1 || workspace[0] !== 'internal' || pharmacies.length !== 1
++      || !/^[1-9]\d*$/.test(pharmacies[0])) return null;
++  const siteId = Number(pharmacies[0]);
++  return Number.isSafeInteger(siteId) ? siteId : null;
++}
++
+ export default function CommunityShiftsPage({
+   activeTabOverride,
+   onActiveTabChange,
+@@ -91,13 +102,24 @@ export default function CommunityShiftsPage({
+   const workerShiftRecovery = useContext(WorkerShiftRecoveryContext);
+   const user = auth?.user;
+   if (!user) return null;
+-  const { workspace, selectedPharmacyId } = useWorkspace();
++  const { workspace, canUseInternal, selectedPharmacyId } = useWorkspace();
+   const location = useLocation();
+   const navigate = useNavigate();
+   const availabilityPath = workerAvailabilityPath(user.role, auth?.activePersona, location.pathname);
+   const theme = useTheme();
+   const queryTab = useMemo(() => new URLSearchParams(location.search).get('tab'), [location.search]);
+ 
++  // A selected-site link can mount before the dashboard applies its existing context.
++  // Do not request or show an aggregate in that gap, and never use the URL as API authority.
++  const requestedManagerSite = useMemo(
++    () => selectedManagerCommunitySite(location.pathname, location.search),
++    [location.pathname, location.search]
++  );
++  const managerScopePending = requestedManagerSite !== null
++    && (!canUseInternal || workspace !== 'internal' || selectedPharmacyId !== requestedManagerSite);
++  const managerOverviewHref = /^\/dashboard\/organization\//i.test(location.pathname)
++    ? '/dashboard/organization/overview' : '/dashboard/owner/overview';
++
+   const [shifts, setShifts] = useState<Shift[]>([]);
+   const latestResultsRequest = useRef(0);
+   useEffect(() => () => { latestResultsRequest.current += 1; }, []);
+@@ -263,7 +285,7 @@ export default function CommunityShiftsPage({
+ 
+   const loadShifts = useCallback(
+     async (activeFilters: FilterConfig, activePage: number) => {
+-      if (hasScopedWorkerRecovery && deniedBoardScopeRef.current === boardReadScope) return;
++      if (managerScopePending || (hasScopedWorkerRecovery && deniedBoardScopeRef.current === boardReadScope)) return;
+       const requestId = ++latestResultsRequest.current;
+       const generation = getSessionGeneration();
+       const current = () => requestId === latestResultsRequest.current && boardReadScopeRef.current === boardReadScope
+@@ -366,7 +388,7 @@ export default function CommunityShiftsPage({
+         if (current()) setLoading(false);
+       }
+     },
+-    [boardReadScope, hasScopedWorkerRecovery, selectedPharmacyId, user.id, workspace]
++    [boardReadScope, hasScopedWorkerRecovery, managerScopePending, selectedPharmacyId, user.id, workspace]
+   );
+ 
+   useEffect(() => {
+@@ -725,7 +747,7 @@ export default function CommunityShiftsPage({
+           borderRadius: { md: 'var(--ct-card-radius)' },
+         }}
+       >
+-        {!boardAccessDenied && !hideTabs && (
++        {!managerScopePending && !boardAccessDenied && !hideTabs && (
+           <Box sx={{ px: { xs: 0, md: 2.5 }, pt: { xs: 0, md: 2 } }}>
+             <SegmentTabs mobileWrap mobileList label="Shift lists" idPrefix="community-shift-lists" value={boardTab as any}
+               onChange={value => handleBoardTabChange(value as any)}
+@@ -746,7 +768,11 @@ export default function CommunityShiftsPage({
+             pt: { xs: 1.5, md: 3 },
+           }}
+         >
+-          {boardAccessDenied && workerShiftRecovery ? (
++          {managerScopePending ? (
++            <DashboardContentState kind="empty" title="We haven’t confirmed this pharmacy"
++              description="Go back to your dashboard to choose an available pharmacy."
++              actionLabel="Back to dashboard" onAction={() => navigate(managerOverviewHref)} />
++          ) : boardAccessDenied && workerShiftRecovery ? (
+             <DashboardContentState kind="error" title="Community shifts aren’t available here"
+               description={workerShiftRecovery.openPlatform
+                 ? 'Your account can’t open this Community view. You can still browse Public shifts.'

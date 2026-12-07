@@ -465,3 +465,6 @@ Two exact entry keys, evidence-only commit. The Expo J04 family is now fully sco
 
 ## Web J04 two direct poster Active routes
 Two exact route keys. Test only; no product changes or new API claims.
+
+## Four Web J04 direct poster boards
+Public and Community exact owner/org keys. Existing bare routes in fixtures are controls, not extra credited keys.
