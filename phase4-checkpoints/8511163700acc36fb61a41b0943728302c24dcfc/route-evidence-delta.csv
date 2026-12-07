@@ -1,0 +1,4 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/attendance,Synthetic signed-in worker,Missing status boolean is not presented as clocked out; no QR action until verified same-route read.,Production Vite Chromium with synthetic read-only attendance fixtures,yes
+vite,/dashboard/pharmacist/attendance,Synthetic pharmacist,Temporary status failure shows a working keyboard Retry; overlapping taps share one authorised read.,Production Vite Chromium with synthetic read-only attendance fixtures,yes
+vite,/dashboard/otherstaff/attendance,Synthetic pharmacy team member,Temporary status failure hides actions until a verified current response; overnight roster display remains pharmacy-local on a UTC browser.,Production Vite Chromium with synthetic read-only attendance fixtures,yes

@@ -363,3 +363,6 @@ Two Expo and three Vite route keys scoped. Existing rules/visuals retained; no r
 
 ## Other Staff invoice and Web checkout recovery
 Three Expo and one Vite route keys scoped. No payments, new invoices, provider contacts, business rules, main merge or deployment.
+
+## Web attendance status recovery
+Three Vite routes scoped. No API or clock writes, payroll, provider or installed-device changes.
