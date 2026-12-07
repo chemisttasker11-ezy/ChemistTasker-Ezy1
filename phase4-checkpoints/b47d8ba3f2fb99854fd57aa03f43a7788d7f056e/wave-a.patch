@@ -1,0 +1,329 @@
+diff --git a/frontend_web/e2e/frontend-memberships-read-recovery.spec.mjs b/frontend_web/e2e/frontend-memberships-read-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..73ec46b477d240b72815ff93d3a6f332bd8d629b
+--- /dev/null
++++ b/frontend_web/e2e/frontend-memberships-read-recovery.spec.mjs
+@@ -0,0 +1,133 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const membershipsPath = '/api/v1/my-memberships/';
++const adminPath = '/api/v1/pharmacy-admins/my-pending-invitations/';
++const adminInvite = {
++  id: 32, membership_id: 82, pharmacy_name: 'Synthetic admin invite pharmacy',
++  admin_level: 'ROSTER_MANAGER', membership_status: 'PENDING',
++};
++const acceptedMembership = {
++  id: 91, status: 'ACCEPTED', role: 'PHARMACIST', employment_type: 'FULL_TIME',
++  created_at: '2026-12-01T00:00:00Z',
++  pharmacy_detail: { id: 101, name: 'Synthetic current pharmacy', suburb: 'Southport', state: 'QLD', postcode: '4215' },
++};
++
++async function mountMemberships(page, baseURL, role, respond) {
++  const reads = [], writes = [];
++  await page.route('**/*', route => new URL(route.request().url()).origin === baseURL ? route.fallback() : route.abort());
++  await installApiFixture(page, roleUsers[role], (route, { path, method }) => {
++    if (path !== membershipsPath && path !== adminPath && !path.startsWith(membershipsPath) && !path.startsWith('/api/v1/pharmacy-admins/')) return;
++    if (method !== 'GET') {
++      writes.push([method, path]);
++      return json(route, { detail: 'Read-only fixture' }, 405);
++    }
++    reads.push(path);
++    return respond(route, path);
++  });
++  await page.goto(`/dashboard/${role}/memberships`);
++  await expect(page).toHaveURL(url => url.pathname === `/dashboard/${role}/memberships`);
++  await expect(page.getByRole('heading', { name: 'Memberships', exact: true })).toBeVisible();
++  return { reads, writes };
++}
++
++const noMemberships = page => page.getByRole('heading', { name: 'No memberships yet' });
++const errorTitle = page => page.getByRole('heading', { name: "We couldn't load your memberships" });
++const retryButton = page => page.getByRole('button', { name: 'Try again' });
++const pairedRead = [membershipsPath, adminPath].sort();
++
++test('Explorer malformed success is neither a verified empty result nor final; keyboard retry checks both lists', async ({ page, baseURL }) => {
++  let restored = false;
++  await page.setViewportSize({ width: 320, height: 750 });
++  await page.addInitScript(() => {
++    const apply = () => { document.documentElement.style.fontSize = '130%'; };
++    if (document.documentElement) apply();
++    else document.addEventListener('DOMContentLoaded', apply, { once: true });
++  });
++  await page.emulateMedia({ reducedMotion: 'reduce' });
++  const { reads, writes } = await mountMemberships(page, baseURL, 'explorer', (route, path) => json(route,
++    path === membershipsPath ? (restored ? { results: [] } : { detail: 'Synthetic malformed response' }) : []));
++  await expect(errorTitle(page)).toBeVisible();
++  await expect(noMemberships(page)).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Accept', exact: true })).toHaveCount(0);
++  const error = page.locator('[data-ct-state="error"]');
++  expect(await error.evaluate(el => {
++    const { left, right } = el.getBoundingClientRect();
++    return left >= 0 && right <= window.innerWidth;
++  })).toBe(true);
++  const button = retryButton(page);
++  expect((await button.boundingBox()).height).toBeGreaterThanOrEqual(44);
++  if (process.env.CT_MEMBERSHIP_AXE) {
++    await page.addScriptTag({ path: process.env.CT_MEMBERSHIP_AXE });
++    expect(await page.evaluate(async () => {
++      const { violations } = await window.axe.run('[data-ct-state="error"]', { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] });
++      return violations.map(({ id }) => id);
++    })).toEqual([]);
++  }
++  await button.focus();
++  await expect(button).toBeFocused();
++  restored = true;
++  await page.keyboard.press('Enter');
++  await expect(noMemberships(page)).toBeVisible();
++  expect(reads.slice(0, 2).sort()).toEqual(pairedRead);
++  expect(reads.slice(2).sort()).toEqual(pairedRead);
++  expect(writes).toEqual([]);
++});
++
++test('Other Staff sees an admin-only invitation without a conflicting verified empty state', async ({ page, baseURL }) => {
++  const { reads, writes } = await mountMemberships(page, baseURL, 'otherstaff', (route, path) => json(route,
++    path === membershipsPath ? [] : [adminInvite]));
++  await expect(page.getByRole('heading', { name: adminInvite.pharmacy_name })).toBeVisible();
++  await expect(page.getByRole('button', { name: 'Accept admin access' })).toBeVisible();
++  await expect(noMemberships(page)).toHaveCount(0);
++  await expect(page.getByText('1 waiting for your answer', { exact: true })).toBeVisible();
++  expect(reads.sort()).toEqual(pairedRead);
++  expect(writes).toEqual([]);
++});
++
++test('Pharmacist denied paired read leaves working dashboard recovery and no partial cards or retry loop', async ({ page, baseURL }) => {
++  const { reads, writes } = await mountMemberships(page, baseURL, 'pharmacist', (route, path) =>
++    path === membershipsPath ? json(route, [acceptedMembership]) : json(route, { detail: 'Synthetic denial' }, 403));
++  await expect(page.getByRole('heading', { name: "Your memberships aren't available" })).toBeVisible();
++  await expect(page.getByRole('heading', { name: acceptedMembership.pharmacy_detail.name })).toHaveCount(0);
++  await expect(noMemberships(page)).toHaveCount(0);
++  await expect(retryButton(page)).toHaveCount(0);
++  expect(reads.sort()).toEqual(pairedRead);
++  await page.getByRole('button', { name: 'Back to dashboard' }).press('Enter');
++  await expect(page).toHaveURL(/\/dashboard\/pharmacist\/overview$/);
++  await expect(page.getByRole('heading', { name: 'Memberships', exact: true })).toHaveCount(0);
++  expect(writes).toEqual([]);
++});
++
++test('Pharmacist malformed admin list keeps partial membership actions hidden until both reads succeed', async ({ page, baseURL }) => {
++  let ready = false;
++  const { reads, writes } = await mountMemberships(page, baseURL, 'pharmacist', (route, path) => json(route,
++    path === membershipsPath ? [acceptedMembership] : ready ? [] : { detail: 'Synthetic malformed admin response' }));
++  const pharmacy = page.getByRole('heading', { name: acceptedMembership.pharmacy_detail.name });
++  await expect(errorTitle(page)).toBeVisible();
++  await expect(pharmacy).toHaveCount(0);
++  await expect(page.getByRole('button', { name: 'Leave pharmacy' })).toHaveCount(0);
++  ready = true;
++  await retryButton(page).press('Enter');
++  await expect(pharmacy).toBeVisible();
++  expect(reads.slice(0, 2).sort()).toEqual(pairedRead);
++  expect(reads.slice(2).sort()).toEqual(pairedRead);
++  expect(writes).toEqual([]);
++});
++
++test('Pharmacist healthy membership remains readable with its existing controls', async ({ page, baseURL }) => {
++  const { reads, writes } = await mountMemberships(page, baseURL, 'pharmacist', (route, path) => json(route,
++    path === membershipsPath ? [acceptedMembership] : []));
++  const pharmacy = page.getByRole('heading', { name: acceptedMembership.pharmacy_detail.name });
++  await expect(pharmacy).toBeVisible();
++  const card = pharmacy.locator('xpath=ancestor::div[contains(@class, "MuiPaper-root")][1]');
++  await expect(card.getByText('Active', { exact: true })).toBeVisible();
++  await expect(card.getByRole('button', { name: 'Leave pharmacy' })).toBeVisible();
++  await expect(noMemberships(page)).toHaveCount(0);
++  expect(reads.sort()).toEqual(pairedRead);
++  expect(writes).toEqual([]);
++  if (process.env.CT_MEMBERSHIP_CARD) {
++    await page.evaluate(() => document.fonts.ready);
++    await card.screenshot({ path: process.env.CT_MEMBERSHIP_CARD, animations: 'disabled' });
++  }
++});
+diff --git a/frontend_web/scripts/explorer-invitation-consent.test.mjs b/frontend_web/scripts/explorer-invitation-consent.test.mjs
+index 998313521cb4dca6a5e8c83e986f4c59682c5d90..ae01cb62f09056e21a1574f77b36090f33e8815e 100644
+--- a/frontend_web/scripts/explorer-invitation-consent.test.mjs
++++ b/frontend_web/scripts/explorer-invitation-consent.test.mjs
+@@ -49,6 +49,7 @@ function panel(native) {
+     'expo-router': { useRouter: () => ({ replace: path => navigations.push(path), push: path => navigations.push(path) }) },
+     '@chemisttasker/shared-core': core,
+     '../../../contexts/AuthContext': auth, '@/context/AuthContext': auth,
++    '../../../utils/dashboardPath': { resolveDashboardPath: () => '/dashboard/explorer/overview' },
+     '../../../contexts/AhpraContext': { useAhpra: () => ({ refresh: async () => {} }) },
+     '@/context/AhpraContext': { useAhpra: () => ({ refresh: async () => {} }) },
+     '@/constants/tokens': { colors: { status: { red: {}, amber: {}, green: {}, neutral: {} } }, radius: {}, space: {} },
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ManageMembershipsPage.tsx b/frontend_web/src/pages/dashboard/sidebar/ManageMembershipsPage.tsx
+index b15f79d5e4d36d4797273d494baf7ac66bc63f87..49b550532e2195516707e8d2286a3b1b73518b1d 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ManageMembershipsPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ManageMembershipsPage.tsx
+@@ -29,6 +29,7 @@ import {
+ } from "@chemisttasker/shared-core";
+ import { useAuth } from "../../../contexts/AuthContext";
+ import { useAhpra } from "../../../contexts/AhpraContext";
++import { resolveDashboardPath } from "../../../utils/dashboardPath";
+ 
+ type AdminInvitation = {
+   id: number;
+@@ -93,6 +94,33 @@ const STATUS: Record<Membership["status"], { label: string; tone: StatusTone; hi
+   LEFT: { label: "Left", tone: "neutral", hint: "You left this pharmacy.", order: 3 },
+ };
+ 
++type MembershipRead =
++  | { account: number | string; kind: "loading" | "retry" | "denied" }
++  | { account: number | string; kind: "ready"; memberships: Membership[]; adminInvitations: AdminInvitation[] };
++
++function responseRows(value: unknown): unknown[] | null {
++  if (Array.isArray(value)) return value;
++  if (value && typeof value === "object" && "results" in value && Array.isArray(value.results)) {
++    return value.results;
++  }
++  return null;
++}
++
++function isMembershipRow(value: unknown): value is Membership {
++  if (!value || typeof value !== "object") return false;
++  const row = value as Partial<Membership>;
++  return Number.isSafeInteger(row.id) && typeof row.status === "string"
++    && Object.prototype.hasOwnProperty.call(STATUS, row.status);
++}
++
++function isAdminInvitationRow(value: unknown): value is AdminInvitation {
++  if (!value || typeof value !== "object") return false;
++  const row = value as Partial<AdminInvitation>;
++  return Number.isSafeInteger(row.id) && Number.isSafeInteger(row.membership_id)
++    && typeof row.pharmacy_name === "string" && typeof row.admin_level === "string"
++    && (row.membership_status === "PENDING" || row.membership_status === "ACCEPTED");
++}
++
+ const cardSx = { p: { xs: 2, md: 2.5 }, borderRadius: "var(--ct-card-radius)", border: "1px solid var(--ct-border-color)", boxShadow: "none" };
+ const nameSx = { fontFamily: "var(--ct-font-display)", fontWeight: 500, fontSize: 19, lineHeight: 1.25, color: "var(--ct-text-primary)", overflowWrap: "anywhere" } as const;
+ const metaSx = { color: "text.secondary", fontSize: 13.5, mt: 0.5 } as const;
+@@ -106,40 +134,41 @@ export default function ManageMembershipsPage() {
+   const generation = useRef(0);
+   const busyRef = useRef(false);
+   const { refresh: refreshAhpra } = useAhpra();
+-  const [memberships, setMemberships] = useState<Membership[]>([]);
+-  const [adminInvitations, setAdminInvitations] = useState<AdminInvitation[]>([]);
+-  const [loading, setLoading] = useState(true);
++  const [read, setRead] = useState<MembershipRead | null>(null);
+   const [actionError, setActionError] = useState<string | null>(null);
+   const [actingId, setActingId] = useState<number | null>(null);
+   const [quitTarget, setQuitTarget] = useState<Membership | null>(null);
+   const [upgradeTarget, setUpgradeTarget] = useState<Membership | null>(null);
+-  const [loadFailed, setLoadFailed] = useState(false);
+ 
+   const loadMemberships = useCallback(async () => {
+-    const ticket = ++generation.current;
+     const account = currentAccountRef.current;
++    if (account == null) return;
++    const ticket = ++generation.current;
+     const current = () => ticket === generation.current && account === currentAccountRef.current;
+-    setLoading(true);
++    setRead({ account, kind: "loading" });
+     try {
+       const [data, invitations] = await Promise.all([getMyMemberships(), getPendingPharmacyAdminInvitations()]);
+       if (!current()) return;
+-      setMemberships((Array.isArray(data) ? data : data?.results || []) as unknown as Membership[]);
+-      setAdminInvitations(Array.isArray(invitations) ? invitations : []);
++      const memberships = responseRows(data);
++      const adminInvitations = responseRows(invitations);
++      // Both reads matter: a pending admin invitation can own a membership's decision.
++      if (!memberships?.every(isMembershipRow) || !adminInvitations?.every(isAdminInvitationRow)) {
++        setRead({ account, kind: "retry" });
++        return;
++      }
++      setRead({ account, kind: "ready", memberships, adminInvitations });
+       setActionError(null);
+-      setLoadFailed(false);
+     } catch (error: any) {
+       if (current()) {
+-        setActionError(getMembershipErrorMessage(error, "Unable to load memberships."));
+-        setLoadFailed(true);
++        const status = error?.status ?? error?.response?.status;
++        setRead({ account, kind: status === 403 ? "denied" : "retry" });
+       }
+-    } finally {
+-      if (current()) setLoading(false);
+     }
+   }, []);
+ 
+   useEffect(() => {
+     currentAccountRef.current = user?.id ?? null;
+-    setMemberships([]); setAdminInvitations([]); setQuitTarget(null); setUpgradeTarget(null);
++    setRead(null); setQuitTarget(null); setUpgradeTarget(null);
+     setActingId(null); setActionError(null); busyRef.current = false;
+     void loadMemberships();
+     return () => { generation.current += 1; currentAccountRef.current = null; };
+@@ -192,19 +221,27 @@ export default function ManageMembershipsPage() {
+     }
+   };
+ 
++  const scopedRead = read?.account === user?.id ? read : null;
++  const ready = scopedRead?.kind === "ready" ? scopedRead : null;
++  const memberships = ready?.memberships ?? [];
++  const adminInvitations = ready?.adminInvitations ?? [];
++  const loading = !scopedRead || scopedRead.kind === "loading";
++  const readDenied = scopedRead?.kind === "denied";
++  const readFailed = readDenied || scopedRead?.kind === "retry";
++  const dashboard = resolveDashboardPath(user?.role);
++  const backToDashboard = dashboard === "/dashboard/admin-invitations" ? "/" : dashboard;
+   const sorted = [...memberships].sort((a, b) => STATUS[a.status].order - STATUS[b.status].order);
+   const waitingCount = memberships.filter((m) => m.status === "PENDING").length + adminInvitations.filter((i) => !memberships.some((m) => m.id === i.membership_id && m.status === "PENDING")).length;
+-  const showLoadError = loadFailed && memberships.length === 0 && adminInvitations.length === 0;
+ 
+   return (
+     <Box sx={{ display: "grid", gap: 2 }}>
+       <PageHeader title="Memberships" subtitle="Answer pharmacy invitations and manage the pharmacies you belong to.">
+-        {!loading && !showLoadError && waitingCount > 0 && (
++        {ready && waitingCount > 0 && (
+           <Pill tone="amber" label={`${waitingCount} waiting for your answer`} />
+         )}
+       </PageHeader>
+ 
+-      {actionError && !showLoadError && (
++      {actionError && !readFailed && (
+         <Alert severity="error" onClose={() => setActionError(null)}>{actionError}</Alert>
+       )}
+ 
+@@ -241,25 +278,26 @@ export default function ManageMembershipsPage() {
+         );
+       })}
+ 
+-      {loading && memberships.length === 0 ? (
++      {loading ? (
+         <DashboardContentState kind="loading" title="Loading your memberships…" />
+-      ) : showLoadError ? (
++      ) : readFailed ? (
+         <DashboardContentState
+           kind="error"
+-          title="We couldn't load your memberships"
+-          description="Check your connection and try again."
+-          actionLabel="Try again"
+-          onAction={() => void loadMemberships()}
++          title={readDenied ? "Your memberships aren't available" : "We couldn't load your memberships"}
++          description={readDenied ? "This account can't open the membership list right now." : "Try again to check your pharmacy invitations."}
++          actionLabel={readDenied ? (backToDashboard === "/" ? "Back to home" : "Back to dashboard") : "Try again"}
++          onAction={readDenied ? () => navigate(backToDashboard) : () => void loadMemberships()}
++          stableActionFocus
+         />
+-      ) : memberships.length === 0 ? (
++      ) : memberships.length === 0 && adminInvitations.length === 0 ? (
+         <DashboardContentState
+           kind="empty"
+           icon={<Store size={26} />}
+           title="No memberships yet"
+           description="When a pharmacy owner or admin invites you, the invitation appears here for you to accept."
+         />
+-      ) : (
+-        <Stack spacing={1.5} aria-busy={loading}>
++      ) : memberships.length > 0 ? (
++        <Stack spacing={1.5}>
+           {sorted.map((membership) => {
+             const pharmacy = membership.pharmacy_detail;
+             const applicationToken = membership.expired_invite_application_token;
+@@ -321,7 +359,7 @@ export default function ManageMembershipsPage() {
+             );
+           })}
+         </Stack>
+-      )}
++      ) : null}
+ 
+       <Dialog open={Boolean(upgradeTarget)} onClose={actingId ? undefined : () => setUpgradeTarget(null)} maxWidth="sm" fullWidth>
+         <DialogTitle>Upgrade and join {upgradeTarget?.pharmacy_detail?.name || "this pharmacy"}?</DialogTitle>

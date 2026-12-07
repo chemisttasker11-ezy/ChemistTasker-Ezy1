@@ -1,0 +1,4 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/explorer/memberships,Synthetic Explorer,Malformed first read is recoverable rather than empty; same current-account Retry verifies both scopes before displaying empty.,"Production Vite Chromium, actual role routes, synthetic scoped GETs",yes
+vite,/dashboard/otherstaff/memberships,Synthetic pharmacy team member,Valid invited admin request no longer contradicts itself with empty copy. Existing consent UI and healthy card preserved.,"Production Vite Chromium, actual role routes, synthetic scoped GETs",yes
+vite,/dashboard/pharmacist/memberships,Synthetic pharmacist,Malformed paired admin read hides partial actions while temporary recovery is offered; denied access links to actual role Overview.,"Production Vite Chromium, actual role routes, synthetic scoped GETs",yes

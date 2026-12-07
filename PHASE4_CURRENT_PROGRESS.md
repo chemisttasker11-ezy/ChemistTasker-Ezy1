@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**265 of 546 routes have scoped checks.** Deeper verification on existing Web and Expo roster reports. Times follow the pharmacy across time-zone boundaries, and unknown zones are labelled without guessing.
+**268 of 546 routes have scoped checks.** Three Web membership routes now distinguish unavailable access data from a confirmed empty membership list.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 120 / 304 |
-| Vite | 101 / 193 |
+| Vite | 104 / 193 |
 | Next | 43 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -149,3 +149,4 @@ Recovery and evidence, in replay order:
 130. [Verify Expo manager roster audit and acknowledgement recovery](phase4-checkpoints/bf5e886d81862ff93b75cb8bd3c6631a6b251a2c/README.md) and [route evidence](phase4-checkpoints/bf5e886d81862ff93b75cb8bd3c6631a6b251a2c/route-evidence-delta.csv): 2 new scoped keys.
 131. [Verify Web leave-balance recovery and personal read independence](phase4-checkpoints/9453df14ab12f0dd15b170f67c95adb58ecbfdb2/README.md) and [route evidence](phase4-checkpoints/9453df14ab12f0dd15b170f67c95adb58ecbfdb2/route-evidence-delta.csv): 1 new scoped keys.
 132. [Verify pharmacy-local time across existing roster reports](phase4-checkpoints/837597d02527c1fcabde3c3d8f5a937adbe5592d/README.md) and [route evidence](phase4-checkpoints/837597d02527c1fcabde3c3d8f5a937adbe5592d/route-evidence-delta.csv): 0 new scoped keys.
+133. [Verify current-account membership recovery across three Web routes](phase4-checkpoints/b47d8ba3f2fb99854fd57aa03f43a7788d7f056e/README.md) and [route evidence](phase4-checkpoints/b47d8ba3f2fb99854fd57aa03f43a7788d7f056e/route-evidence-delta.csv): 3 new scoped keys.
