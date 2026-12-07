@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**202 of 546 routes have scoped checks.** Landing page reflows at narrow enlarged text; footer and escalation demo use the existing dark public navy without altering product flows or artwork.
+**202 of 546 routes have scoped checks.** Escalation now uses teal, app promotion lavender, and dark navy remains reserved for the footer.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -120,3 +120,4 @@ Recovery and evidence, in replay order:
 101. [Verify connected leave and shift journeys and improve keyboard recovery](phase4-checkpoints/f2b7fee092929dd3cccdb40193eb2a0117b67c4c/README.md) and [route evidence](phase4-checkpoints/f2b7fee092929dd3cccdb40193eb2a0117b67c4c/route-evidence-delta.csv): 2 new scoped keys.
 102. [Verify connected recovery across leave, shifts, sign-in and kiosk](phase4-checkpoints/3534d3e8d782366a2b1cb311b33fffd3500addb3/README.md) and [route evidence](phase4-checkpoints/3534d3e8d782366a2b1cb311b33fffd3500addb3/route-evidence-delta.csv): 0 new scoped keys.
 103. [Polish public landing typography, navy footer and escalation demo](phase4-checkpoints/7726afca144677e1a5c1c5eaf852557bbbdaa2de/README.md) and [route evidence](phase4-checkpoints/7726afca144677e1a5c1c5eaf852557bbbdaa2de/route-evidence-delta.csv): 0 new scoped keys.
+104. [Separate landing content from the dark navy footer](phase4-checkpoints/d7a35115c338e620e6704fbb46bf1ad150767023/README.md) and [route evidence](phase4-checkpoints/d7a35115c338e620e6704fbb46bf1ad150767023/route-evidence-delta.csv): 0 new scoped keys.

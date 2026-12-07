@@ -306,3 +306,6 @@ The same leave approval can be followed to explicit cover preparation, the Board
 
 ## Public landing visual polish
 Reflowed large text without page-width overflow, placed the existing footer links and full-colour logo on the public navy palette, and grounded the escalation illustration in the same family. No change to tier logic or public routes.
+
+## Landing colour separation
+The escalation demo sits in a teal section, the app card is soft lavender, and the dark navy remains the footer. No change to contract or app handoffs.
