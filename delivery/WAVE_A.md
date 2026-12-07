@@ -483,3 +483,6 @@ Eight distinct new routes. Canonical Hub and other linked controls were exercise
 
 ## Expo J01 welcome/registration and final Web J12 read-only entries
 Six exact new route scopes. Web J12 is now 20/20 scoped; no chat-send/calendar use or signed-up account.
+
+## Three Web J05 Pill Rewards and two Expo J01 Home routes
+Five scoped entry keys. No delegated J02 credit or actual reward, payment, or organisation action.
