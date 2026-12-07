@@ -441,3 +441,6 @@ Three disjoint batches, five exact entry keys. Expo J07 now has scoped evidence 
 
 ## Expo J06 Copy Week and Shift Editor entry
 Two new exact entry keys, not coverage of the actual copy, edit or publication outcome.
+
+## J04 three real poster Shift Centre entries
+Three additional Expo wrappers. Prior linked detail controls not counted again. The dashboard itself is source-confirmed only and legacy owner create remains unscoped.

@@ -1,0 +1,256 @@
+diff --git a/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/hooks/useShiftsData.ts b/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/hooks/useShiftsData.ts
+index bc985e513f91b482b0029065efb4c6e3866484ff..ec1bdabaf1854bd5509aecb6fd1ef7fc0a96dc5d 100644
+--- a/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/hooks/useShiftsData.ts
++++ b/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/hooks/useShiftsData.ts
+@@ -17,7 +17,7 @@ interface UseShiftsDataParams {
+ 
+ export function useShiftsData({ selectedPharmacyId, shiftId, scopeKey, notificationKey, enabled = true }: UseShiftsDataParams) {
+     const [shifts, setShifts] = useState<Shift[]>(EMPTY_SHIFTS);
+-    const [loading, setLoading] = useState(shiftId != null);
++    const [loading, setLoading] = useState(enabled || shiftId != null);
+     const [error, setError] = useState<string | null>(null);
+     const [errorStatus, setErrorStatus] = useState<number | null>(null);
+     // The linked shift (shiftId) as the server returned it, before the pharmacy filter.
+diff --git a/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx b/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx
+index 10c98cf092f139097a6c78e76375aec2e35cc22b..7e8ebf436f4522fd41f72b786058f1cc2d668bcf 100644
+--- a/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx
++++ b/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx
+@@ -1247,15 +1247,14 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
+         );
+     }
+ 
+-    // GAP 2 FIX: Render retryable ContentState for every current load error (even if cached shifts exist, incl. 403)
+     if (shiftsError) {
+-        const isForbidden = shiftsError.includes('403') || shiftsError.toLowerCase().includes('permission');
++        const isForbidden = shiftsErrorStatus === 401 || shiftsErrorStatus === 403;
+         return (
+             <SafeAreaView style={styles.container} edges={['left', 'right']}>
+                 <ContentState
+                     kind={isForbidden ? 'forbidden' : 'error'}
+                     title={isForbidden ? 'No shift management access' : 'Active shifts did not load'}
+-                    description={isForbidden ? shiftsError : `${shiftsError.replace(/\.$/, '')}. Check your connection and try again.`}
++                    description={isForbidden ? 'This workspace couldn’t load active shifts.' : 'Try again to see the latest active shifts in this workspace.'}
+                     actionLabel="Try again"
+                     onAction={loadShifts}
+                     style={styles.stateCard}
+diff --git a/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/styles.ts b/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/styles.ts
+index cb0f9450a2267d5a62dadbae62a71d3e892a42e8..6c7519a895aa22dc01ec5f865fd6e51a3bb104f1 100644
+--- a/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/styles.ts
++++ b/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/styles.ts
+@@ -84,6 +84,8 @@ export const styles = StyleSheet.create({
+         color: customTheme.colors.textMuted,
+     },
+     stateCard: {
++        width: 'auto',
++        alignSelf: 'stretch',
+         margin: customTheme.spacing.lg,
+     },
+     shiftCard: {
+diff --git a/frontend_mobile/scripts/fixtures/poster-shift-link-route/README.md b/frontend_mobile/scripts/fixtures/poster-shift-link-route/README.md
+index 23e54f5d0fac42830278eb885700a87fac25bfa4..0257102ef60b40e367a7b0b2296844059238f31c 100644
+--- a/frontend_mobile/scripts/fixtures/poster-shift-link-route/README.md
++++ b/frontend_mobile/scripts/fixtures/poster-shift-link-route/README.md
+@@ -11,3 +11,8 @@ CT_CHROMIUM_PATH=/path/to/chromium \
+ ```
+ 
+ `CT_CHROMIUM_PATH` can be omitted to use Playwright's installed browser. Optionally choose an unused local `CT_POSTER_LINK_PORT` and use `CT_POSTER_LINK_CASE` to repeat one named case. `--baseline` is for the parent product code with the same fixture; it records the original invalid-link dead end, retry on denied reads, and one healthy visual match.
++
++
++## Shift Centre continuation
++
++Run `node frontend_mobile/scripts/fixtures/poster-shift-link-route/check-centre.mjs` with the same dependencies. Set `CT_POSTER_CENTRE_PERSONA=owner`, `organization`, or `admin` to repeat one actual wrapper in a dedicated browser process. This starts at an existing detail recovery link and opens the corresponding real Shift Centre. It checks the scoped Active list, a pending/confirmed empty read, and a temporary list retry. Only synthetic authenticated GET responses are allowed. No dashboard is mounted, and no posting, booking, native system, or provider action is performed.
+diff --git a/frontend_mobile/scripts/fixtures/poster-shift-link-route/check-centre.mjs b/frontend_mobile/scripts/fixtures/poster-shift-link-route/check-centre.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..0d137cd093058aa6ae1be2eefcae365236a61a88
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/poster-shift-link-route/check-centre.mjs
+@@ -0,0 +1,126 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { mkdir } from 'node:fs/promises';
++import { get } from 'node:http';
++import { resolve } from 'node:path';
++import { setTimeout as delay } from 'node:timers/promises';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const origin = 'http://127.0.0.1:' + (process.env.CT_POSTER_LINK_PORT ?? '47837');
++const evidence = process.env.CT_POSTER_LINK_EVIDENCE;
++const selected = process.env.CT_POSTER_CENTRE_PERSONA;
++const baseline = process.argv.includes('--baseline');
++const cases = [
++  ['owner', 'centre-empty', 'Fill open shifts, check who is booked and look back at past shifts across your pharmacies.'],
++  ['organization', 'centre-retry', "Fill open shifts and check coverage across your organisation's pharmacies."],
++  ['admin', 'centre-admin', 'Fill open shifts and check who is booked at this pharmacy.'],
++].filter(([persona]) => !selected || persona === selected);
++assert.ok(cases.length > 0, 'unexpected Shift Centre profile');
++
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++let logs = '', browser;
++for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { logs = (logs + chunk).slice(-11000); });
++const ready = () => new Promise(done => {
++  const request = get(origin, response => { response.resume(); done(response.statusCode === 200); });
++  request.on('error', () => done(false));
++  request.setTimeout(1000, () => request.destroy());
++});
++try {
++  if (evidence) await mkdir(evidence, { recursive: true });
++  for (let attempt = 0; !(await ready()); attempt++) {
++    assert.equal(server.exitCode, null, logs); assert.ok(attempt < 170, logs); await delay(100);
++  }
++  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, args: [
++    '--disable-dev-shm-usage', '--disable-gpu', '--renderer-process-limit=1', '--disk-cache-size=1',
++  ] });
++  for (const [persona, scenario, subtitle] of cases) {
++    const width = persona === 'admin' ? 390 : 320;
++    const page = await browser.newPage({ viewport: { width, height: 920 }, reducedMotion: 'reduce' });
++    page.setDefaultTimeout(15000);
++    const outside = [], errors = [];
++    page.on('pageerror', error => { errors.push(error.message); logs += '\n' + error.message; });
++    page.on('console', message => { if (message.type() === 'error') logs += '\n' + message.text(); });
++    await page.route('**/*', route => {
++      const url = new URL(route.request().url());
++      if (url.origin === origin && route.request().method() === 'GET' && !url.pathname.startsWith('/api/')) return route.continue();
++      outside.push(url.href); return route.abort();
++    });
++    await page.addInitScript(() => {
++      window.sawEmpty = false;
++      new MutationObserver(records => {
++        if (records.some(record => [...record.addedNodes].some(node => node.textContent?.includes('No active shifts')))) window.sawEmpty = true;
++      }).observe(document, { subtree: true, childList: true });
++    });
++    await page.clock.setFixedTime(new Date('2027-01-10T00:00:00Z'));
++    const centre = '/' + persona + '/shifts';
++    const text = value => page.getByText(value, { exact: true }).first();
++    const button = name => page.getByRole('button', { name, exact: true });
++    const list = '/api/v1/shifts/active/';
++    const reads = () => page.evaluate(path => window.calls.filter(call => call.path === path), list);
++    const expected = { method: 'GET', path: list, authorised: true, query: { page: '1' } };
++    const press = async action => {
++      await action.waitFor();
++      const bounds = await action.boundingBox();
++      assert.ok(bounds && bounds.height >= 44 && bounds.x >= 0 && bounds.x + bounds.width <= width + 1, JSON.stringify(bounds));
++      await action.focus();
++      await page.keyboard.press('Enter');
++    };
++    const snap = async name => {
++      if (!evidence) return;
++      await page.evaluate(() => document.fonts.ready);
++      await delay(250);
++      await page.screenshot({ path: resolve(evidence, persona + '-' + name + '.png'), animations: 'disabled' });
++    };
++
++    // Actual mounted detail fallback links to each actual role-local Shift Centre.
++    await page.goto(origin + centre + '/not-a-shift?scenario=' + scenario + '&scale=' + (width === 320 ? 1.4 : 1), { waitUntil: 'commit', timeout: 25000 });
++    await text('This shift link isn’t valid').waitFor();
++    assert.deepEqual(await reads(), []);
++    await press(button('Open Shift Centre'));
++    await page.waitForURL(url => url.pathname === centre);
++    await page.getByRole('heading', { name: 'Shift Centre', exact: true }).waitFor();
++    await text(subtitle).waitFor();
++
++    if (scenario === 'centre-retry') {
++      await text('Active shifts did not load').waitFor();
++      const technical = text('Request failed with status 503. Check your connection and try again.');
++      if (baseline) await technical.waitFor();
++      else {
++        await text('Try again to see the latest active shifts in this workspace.').waitFor();
++        assert.equal(await technical.count(), 0);
++        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
++      }
++      assert.equal(await text('No active shifts').count(), 0);
++      assert.deepEqual(await reads(), [expected]);
++      await snap('retry');
++      await press(button('Try again'));
++      await text('Loading active shifts…').waitFor();
++      assert.deepEqual(await reads(), [expected, expected]);
++    } else {
++      await text('Loading active shifts…').waitFor();
++      assert.deepEqual(await reads(), [expected]);
++    }
++    assert.equal(await text('No active shifts').count(), 0);
++    if (!baseline) assert.equal(await page.evaluate(() => window.sawEmpty), false, 'an in-flight read must never show the confirmed empty state');
++    if (persona === 'admin') assert.equal(await page.getByRole('tab', { name: 'Public' }).count(), 0);
++    await page.evaluate(() => window.releaseRead());
++    if (scenario === 'centre-empty') {
++      await text('No active shifts').waitFor();
++      await button('Post a shift').waitFor(); // Visible only, never exercised.
++      await snap('empty');
++    } else {
++      await text('Synthetic linked pharmacy').waitFor();
++      assert.equal(await text('Second fixture pharmacy').count(), 0);
++      await snap('healthy');
++    }
++    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
++    assert.ok((await page.evaluate(() => window.calls)).every(call => call.method === 'GET' && call.authorised));
++    assert.deepEqual(await page.evaluate(() => window.unexpected), []);
++    assert.deepEqual(outside, []);
++    assert.deepEqual(errors, []);
++    console.log('PASS', baseline ? 'baseline' : 'candidate', persona, scenario, width);
++    await page.close();
++  }
++} catch (error) { console.error(logs); throw error; }
++finally { await browser?.close(); server.kill(); }
+diff --git a/frontend_mobile/scripts/fixtures/poster-shift-link-route/navigation.jsx b/frontend_mobile/scripts/fixtures/poster-shift-link-route/navigation.jsx
+index 4c5faf2cf508bb5da558922a97c48cfe6d14afa7..6367380408efc35f5089719841e687d5d37c543b 100644
+--- a/frontend_mobile/scripts/fixtures/poster-shift-link-route/navigation.jsx
++++ b/frontend_mobile/scripts/fixtures/poster-shift-link-route/navigation.jsx
+@@ -1,3 +1,4 @@
++import { cloneElement } from 'react';
+ import { router, usePathname, useLocalSearchParams as useSearch } from '../manager-roster-route/navigation.jsx';
+ export * from '../manager-roster-route/navigation.jsx';
+ router.setParams=fields=>{
+@@ -9,3 +10,12 @@ export function useLocalSearchParams() {
+   const query=useSearch(), path=usePathname().split('/');
+   return path.length===4&&path[2]==='shifts'?{...query,id:decodeURIComponent(path[3])}:query;
+ }
++
++// Preserve the existing router seam for the shared Shift Centre's Link wrapper.
++export function Link({ href, asChild, children }) {
++  if (!asChild) return null;
++  return cloneElement(children, { href, onPress: event => {
++    event.preventDefault();
++    router.push(href);
++  } });
++}
+diff --git a/frontend_mobile/scripts/fixtures/poster-shift-link-route/session.mjs b/frontend_mobile/scripts/fixtures/poster-shift-link-route/session.mjs
+index 84e1354a0491fb0ba2a4d523f5e02ed02a2f5c5f..a9b763457d34bd61f6d4ceb1593b1b354405490b 100644
+--- a/frontend_mobile/scripts/fixtures/poster-shift-link-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/poster-shift-link-route/session.mjs
+@@ -11,7 +11,7 @@ export const getSessionGeneration=()=>1;
+ const listeners=new Set();
+ const subscribe=fn=>{listeners.add(fn);return()=>listeners.delete(fn);};
+ const setWorkspace=next=>{workspace={...workspace,...next};listeners.forEach(fn=>fn());};
+-let workspace={selectedPharmacyId:11,selectedPharmacyName:'Synthetic linked pharmacy',isLoading:false,workspace:'internal',canUsePlatform:false,
++let workspace={selectedPharmacyId:scenario==='centre-admin'?22:11,selectedPharmacyName:'Synthetic linked pharmacy',isLoading:false,workspace:'internal',canUsePlatform:false,
+   setSelectedPharmacyId:id=>setWorkspace({selectedPharmacyId:id}),setSelectedPharmacyName:name=>setWorkspace({selectedPharmacyName:name})};
+ export const useWorkspace=()=>useSyncExternalStore(subscribe,()=>workspace);
+ const admin={activePharmacyId:11,isLoading:false};
+@@ -23,7 +23,7 @@ window.releaseRead=release;
+ window.calls=[];window.unexpected=[];
+ const baseURL='https://fixture.invalid/api/v1';
+ const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
+-let detailReads=0;
++let detailReads=0,centreReads=0;
+ const fixtureRow={id:42,role_needed:'PHARMACIST',employment_type:'LOCUM',visibility:'PLATFORM',status:'PUBLISHED',
+   pharmacy:scenario==='different-scope'?99:11,pharmacy_detail:{id:scenario==='different-scope'?99:11,name:'Synthetic linked pharmacy',timezone:'Australia/Brisbane'},
+   allowed_escalation_levels:['PLATFORM'],single_user_only:true,
+@@ -49,7 +49,17 @@ const transport=async(input,options={})=>{
+     if(scenario==='booked'&&(path==='/api/v1/shifts/confirmed/'||path==='/api/v1/shift-offers/'))return json(200,{results:[]});
+     if(path==='/api/v1/shifts/counter-offers-batch/')return json(200,{'42':[]});
+     if(path==='/api/v1/shift-interests/'||/^\/api\/v1\/shifts\/active\/42\/member_status\/$/.test(path))return json(200,{results:[]});
+-    if(path==='/api/v1/shifts/active/')return json(200,{results:[]});
++    if(path==='/api/v1/shifts/active/'){
++      if(scenario.startsWith('centre-')){
++        centreReads++;
++        if(scenario==='centre-retry'&&centreReads===1)return json(503,{detail:'Synthetic transport detail'});
++        await blocked;
++        const results=scenario==='centre-empty'?[]:scenario==='centre-retry'?
++          [fixtureRow,{...fixtureRow,id:43,pharmacy:22,pharmacy_detail:{id:22,name:'Second fixture pharmacy',timezone:'Australia/Brisbane'}}]:[fixtureRow];
++        return json(200,{results,next:null});
++      }
++      return json(200,{results:[]});
++    }
+   }
+   window.unexpected.push(record);
+   return json(500,{detail:'Unexpected fixture request'});
