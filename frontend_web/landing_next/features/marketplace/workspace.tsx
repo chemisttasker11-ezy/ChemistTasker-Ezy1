@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import {ArrowRight,BookOpenCheck,Boxes,CheckCircle2,LockKeyhole,PackagePlus,Repeat2,ShieldCheck,TriangleAlert} from 'lucide-react';
-import {FormEvent,useEffect,useState} from 'react';
+import {FormEvent,useEffect,useRef,useState} from 'react';
 import {getSessionGeneration,loginHref} from '@/shared/browser-session';
 import GoodsExchangeManager from './goods-exchange-manager';
 import {useSession} from '@/shared/session-provider';
@@ -12,16 +12,65 @@ function ErrorNote({text}:{text:string}){return <p className="workspace-alert" r
 function Loading(){return <main className="market-workspace"><div className="container workspace-loading">Checking your secure marketplace access...</div></main>}
 
 export function GoodsWorkspace({view}:{view:'mine'|'exchanges'}){
- const {user}=useSession();
- return <GoodsWorkspaceForAccount key={`${user?.id??'anonymous'}:${getSessionGeneration()}:${view}`} view={view}/>;
-}
-function GoodsWorkspaceForAccount({view}:{view:'mine'|'exchanges'}){
- const session=useSession();const [access,setAccess]=useState<GoodsAccess|null>(null);const [data,setData]=useState<unknown[]>([]);const [error,setError]=useState('');
- useEffect(()=>{if(session.status!=='authenticated')return;Promise.all([marketplaceApi.getAccess() as Promise<GoodsAccess>,view==='mine'?marketplaceApi.getMyListings():marketplaceApi.listExchanges()]).then(([nextAccess,nextData])=>{setAccess(nextAccess);setData(nextData as unknown[]);}).catch(e=>setError(e.message));},[session.status,view]);
+ const session=useSession();
  if(session.status==='loading')return <Loading/>;
  if(session.status==='unavailable')return <ReconnectCard retry={session.reload}/>;
- if(session.status==='anonymous')return <AccessCard title="Sign in to open your marketplace workspace." body="Public browsing stays open. Sign in only when you want to list, save or trade." href={loginHref(`/marketplace/${view}`)} label="Sign in"/>;
- return <main className="market-workspace"><div className="container"><WorkspaceHeader eyebrow="MY MARKETPLACE" title={view==='mine'?'Your listings.':'Your exchanges.'}/>{error&&<ErrorNote text={error}/>} {access?.blockers.length?<Blockers rows={access.blockers}/>:data.length?(view==='mine'?<GoodsListingManager initial={data}/>:<GoodsExchangeManager initial={data}/>):<Empty title={view==='mine'?'No listings yet.':'No exchanges yet.'} body={view==='mine'?'Create a draft and review who can respond before submitting it.':'An eligible enquiry will appear here without creating a workplace membership.'} href={view==='mine'?'/marketplace/new':'/marketplace'} label={view==='mine'?'Create listing':'Browse marketplace'}/>}</div></main>;
+ if(session.status==='anonymous'||!session.user)return <AccessCard title="Sign in to open your marketplace workspace." body="Public browsing stays open. Sign in only when you want to list, save or trade." href={loginHref(`/marketplace/${view}`)} label="Sign in"/>;
+ const generation=getSessionGeneration();
+ return <GoodsWorkspaceForAccount key={`${session.user.id}:${generation}:${view}`} accountId={session.user.id} generation={generation} view={view}/>;
+}
+
+type GoodsRead =
+ | {state:'loading'|'failed'|'denied'|'signed-out'}
+ | {state:'ready'; access:GoodsAccess; rows:unknown[]};
+
+function GoodsWorkspaceForAccount({accountId,generation,view}:{accountId:number; generation:number; view:'mine'|'exchanges'}){
+ const [read,setRead]=useState<GoodsRead>({state:'loading'});
+ const [attempt,setAttempt]=useState(0);
+ const retryPending=useRef(false);
+ const contents=useRef<HTMLDivElement>(null);
+ const noun=view==='mine'?'listings':'exchanges';
+ useEffect(()=>{
+  let active=true;
+  const current=()=>active&&generation===getSessionGeneration();
+  async function readWorkspace(){
+   try{
+    const access=await marketplaceApi.getAccess();
+    if(!current())return;
+    if(!Array.isArray(access?.blockers)){setRead({state:'failed'});return;}
+    // Explicit access blockers are meaningful without fetching a private list.
+    const rows=access.blockers.length?[]:await(view==='mine'?marketplaceApi.getMyListings():marketplaceApi.listExchanges());
+    if(!current())return;
+    setRead(Array.isArray(rows)?{state:'ready',access,rows}:{state:'failed'});
+   }catch(error){
+    if(!current())return;
+    const status=(error as {status?:number}|null)?.status;
+    setRead({state:status===401?'signed-out':[403,404,410].includes(status??0)?'denied':'failed'});
+   }finally{if(current())retryPending.current=false;}
+  }
+  void readWorkspace();
+  return()=>{active=false;};
+ },[attempt,generation,view]);
+ function retry(){
+  if(retryPending.current||read.state!=='failed'||generation!==getSessionGeneration())return;
+  retryPending.current=true;
+  contents.current?.focus();
+  setRead({state:'loading'});
+  setAttempt(value=>value+1);
+ }
+ return <main className="market-workspace"><div className="container">
+  <WorkspaceHeader eyebrow="MY MARKETPLACE" title={`Your ${noun}.`}/>
+  <div ref={contents} role="group" aria-label={`Your ${noun}`} tabIndex={-1}>
+   {read.state==='loading'?<section className="workspace-panel" role="status"><p>Loading your {noun}…</p></section>
+    :read.state==='failed'?<section className="workspace-panel workspace-empty">
+      <h2>Couldn’t load your {noun}</h2><p role="alert">Try again to check your current {noun}.</p>
+      <button className="button secondary workspace-read-retry" type="button" onClick={retry}>Try again</button>
+     </section>
+    :read.state==='signed-out'?<Empty title="Sign in again to continue" body={`Sign in to check your ${noun}.`} href={loginHref(`/marketplace/${view}`)} label="Sign in"/>
+    :read.state==='denied'?<Empty title={`Your ${noun} are unavailable`} body={`We can’t show these ${noun} for your current account.`} href="/marketplace" label="Browse marketplace"/>
+    :read.state==='ready'?(read.access.blockers.length?<Blockers rows={read.access.blockers}/>:read.rows.length?(view==='mine'?<GoodsListingManager initial={read.rows}/>:<GoodsExchangeManager initial={read.rows} accountId={accountId}/>):<Empty title={`No ${noun} yet.`} body={view==='mine'?'Create a draft and review who can respond before submitting it.':'An eligible enquiry will appear here without creating a workplace membership.'} href={view==='mine'?'/marketplace/new':'/marketplace'} label={view==='mine'?'Create listing':'Browse marketplace'}/>):null}
+  </div>
+ </div></main>;
 }
 
 type GoodsListingRow={id:string;slug:string;title:string;publication_status:string;availability_status:string;version:number};

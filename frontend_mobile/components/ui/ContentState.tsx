@@ -18,6 +18,7 @@ export type ContentStateProps = {
   /** The next step. Error and offline default to "Try again"; empty and forbidden show a button only when labelled. */
   actionLabel?: string;
   onAction?: () => void;
+  secondaryAction?: { label: string; onAction: () => void };
   /** Lucide element replacing the default glyph. */
   icon?: ReactNode;
   compact?: boolean;
@@ -63,6 +64,7 @@ export function ContentState({
   description,
   actionLabel,
   onAction,
+  secondaryAction,
   icon,
   compact = false,
   style,
@@ -112,6 +114,9 @@ export function ContentState({
           onPress={onAction}
           style={styles.action}
         />
+      ) : null}
+      {secondaryAction ? (
+        <Button variant="outlined" label={secondaryAction.label} onPress={secondaryAction.onAction} />
       ) : null}
     </Animated.View>
   );

@@ -1,0 +1,89 @@
+<style>
+  .ct-payment-review { max-width: 72rem; font-size: 1rem; line-height: 1.5; }
+  .ct-payment-review .ct-intro { max-width: 68ch; }
+  .ct-payment-review .ct-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem 1rem;
+    margin: .75rem 0 1rem;
+  }
+  .ct-payment-review .ct-target,
+  .ct-payment-review button[type="submit"],
+  .ct-payment-review select {
+    box-sizing: border-box;
+    min-height: 44px;
+    min-width: 44px;
+    max-width: 100%;
+    font: inherit;
+  }
+  .ct-payment-review a.ct-target {
+    display: inline-flex;
+    align-items: center;
+    padding: .2rem .5rem;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: .16em;
+  }
+  .ct-payment-review :is(a, button, select):focus-visible {
+    outline: 2px solid var(--body-fg);
+    outline-offset: 2px;
+  }
+  .ct-payment-review .ct-decision {
+    padding: .4rem 1rem;
+    border: 1px solid var(--button-bg);
+    border-radius: 4px;
+    background: var(--button-bg);
+    color: var(--button-fg);
+    cursor: pointer;
+  }
+  .ct-payment-review .ct-decision:hover,
+  .ct-payment-review .ct-decision:focus-visible { background: var(--button-hover-bg); }
+  .ct-payment-review .ct-table { width: 100%; margin-bottom: 1rem; }
+  .ct-payment-review .ct-table caption { text-align: start; }
+  .ct-payment-review .ct-table :is(td, th) {
+    font-size: .95rem;
+    line-height: 1.45;
+    text-align: start;
+    vertical-align: middle;
+    overflow-wrap: anywhere;
+  }
+  .ct-payment-review .ct-cell-label { display: none; }
+  .ct-payment-review time,
+  .ct-payment-review .ct-amount { font-variant-numeric: tabular-nums; }
+  .ct-payment-review .ct-facts {
+    display: grid;
+    grid-template-columns: minmax(7rem, 11rem) minmax(0, 1fr);
+    align-items: baseline;
+    max-width: 48rem;
+    margin: 1rem 0;
+    border-block-start: 1px solid var(--hairline-color);
+  }
+  .ct-payment-review .ct-facts > * {
+    margin: 0;
+    padding: .65rem .5rem;
+    overflow-wrap: anywhere;
+    border-block-end: 1px solid var(--hairline-color);
+  }
+  .ct-payment-review .ct-facts dt { font-weight: 600; }
+  .ct-payment-review .ct-notice {
+    max-width: 68ch;
+    padding: .65rem .75rem;
+    border: 1px solid var(--hairline-color);
+    border-radius: 4px;
+    background: var(--darkened-bg);
+  }
+  /* The admin sidebar can leave a tablet-sized viewport with phone-sized content. */
+  @supports (container-type: inline-size) {
+    .ct-payment-review { container: ct-payment-review / inline-size; }
+    @container ct-payment-review (max-width: 38rem) {
+      {% include "admin/billing/reconciliation_narrow_styles.html" %}
+    }
+  }
+  /* Older browsers get the same readable rows at a conservative viewport threshold. */
+  @supports not (container-type: inline-size) {
+    @media (max-width: 960px) {
+      {% include "admin/billing/reconciliation_narrow_styles.html" %}
+    }
+  }
+</style>

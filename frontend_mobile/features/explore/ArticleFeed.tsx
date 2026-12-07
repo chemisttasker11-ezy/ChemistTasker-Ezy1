@@ -24,6 +24,7 @@ function mergePage(existing: PublicArticle[], incoming: PublicArticle[]): Public
 export default function ArticleFeed({ section }: { section: 'learning' | 'blog' | 'news' }) {
   const router = useRouter();
   const requestRef = useRef(0);
+  const firstPageRef = useRef<number | null>(null);
   const pagingRef = useRef(false);
   const [rows, setRows] = useState<PublicArticle[]>([]);
   const [query, setQuery] = useState('');
@@ -32,38 +33,44 @@ export default function ArticleFeed({ section }: { section: 'learning' | 'blog' 
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [moreLoading, setMoreLoading] = useState(false);
-  const [error, setError] = useState('');
-  const [moreError, setMoreError] = useState('');
+  const [error, setError] = useState(false);
+  const [moreError, setMoreError] = useState(false);
   const kind: PublicContentKind | undefined = section === 'learning' ? undefined : section;
   // Learning is deliberately a separate feed query; public topics only apply
   // to blog/news. Learning content is the 'career' topic ("Careers & learning"; there is no 'learning' topic).
   const topic = section === 'learning' ? 'career'
     : selectedTopic === 'all' ? undefined : selectedTopic;
   const title = section === 'learning' ? 'Learning' : section === 'blog' ? 'Blog' : 'News';
+  const search = query.trim().slice(0, 200);
+  const searchPending = search !== appliedQuery;
+  const hasFilters = Boolean(appliedQuery) || (section !== 'learning' && selectedTopic !== 'all');
 
   useEffect(() => {
-    const timer = setTimeout(() => setAppliedQuery(query.trim().slice(0, 200)), 300);
+    const timer = setTimeout(() => setAppliedQuery(search), 300);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [search]);
 
   const load = useCallback(async () => {
+    if (firstPageRef.current === requestRef.current) return;
     const ticket = ++requestRef.current;
+    firstPageRef.current = ticket;
     pagingRef.current = false;
     setLoading(true);
     setMoreLoading(false);
-    setError('');
-    setMoreError('');
+    setError(false);
+    setMoreError(false);
     setRows([]);
     setNextPage(null);
     try {
       const data = await chemistTaskerApi.publicContent.listArticles({ topic, kind, q: appliedQuery || undefined });
       if (ticket !== requestRef.current) return;
-      setRows(data.results || []);
+      if (!Array.isArray(data?.results)) { setError(true); return; }
+      setRows(data.results);
       setNextPage(followingPage(data.next));
-    } catch (failure: any) {
-      if (ticket === requestRef.current) setError(failure?.message || 'Published articles could not load.');
+    } catch {
+      if (ticket === requestRef.current) setError(true);
     } finally {
-      if (ticket === requestRef.current) setLoading(false);
+      if (ticket === requestRef.current) { firstPageRef.current = null; setLoading(false); }
     }
   }, [topic, kind, appliedQuery]);
 
@@ -75,18 +82,19 @@ export default function ArticleFeed({ section }: { section: 'learning' | 'blog' 
   }, [load]);
 
   const loadMore = async () => {
-    if (nextPage == null || pagingRef.current) return;
+    if (nextPage == null || pagingRef.current || searchPending) return;
     const ticket = requestRef.current;
     pagingRef.current = true;
     setMoreLoading(true);
-    setMoreError('');
+    setMoreError(false);
     try {
       const data = await chemistTaskerApi.publicContent.listArticles({ page: nextPage, topic, kind, q: appliedQuery || undefined });
       if (ticket !== requestRef.current) return;
-      setRows(existing => mergePage(existing, data.results || []));
+      if (!Array.isArray(data?.results)) { setMoreError(true); return; }
+      setRows(existing => mergePage(existing, data.results));
       setNextPage(followingPage(data.next));
-    } catch (failure: any) {
-      if (ticket === requestRef.current) setMoreError(failure?.message || 'More articles could not load.');
+    } catch {
+      if (ticket === requestRef.current) setMoreError(true);
     } finally {
       if (ticket === requestRef.current) { pagingRef.current = false; setMoreLoading(false); }
     }
@@ -106,8 +114,8 @@ export default function ArticleFeed({ section }: { section: 'learning' | 'blog' 
           <Chip key={code} selected={selectedTopic === code} accessibilityLabel={'Topic ' + label}
             onPress={() => setSelectedTopic(code)}>{label}</Chip>)}
       </View> : null}
-      {loading ? <View style={styles.status}><ActivityIndicator /><Text>Loading published articles…</Text></View> :
-       error ? <View style={styles.status}><Text accessibilityRole="alert" style={styles.error}>{error}</Text><Button mode="outlined" onPress={() => void load()}>Retry</Button></View> :
+      {loading || searchPending ? <View style={styles.status}><ActivityIndicator /><Text>Loading published articles…</Text></View> :
+       error ? <View style={styles.status}><Text accessibilityRole="alert" style={styles.error}>Articles couldn’t load.</Text><Button mode="outlined" contentStyle={styles.button} onPress={() => void load()}>Try again</Button></View> :
        rows.length ? rows.map(item => {
           const cover = safePublicUrl(item.cover_url, true);
           return <Card key={item.id} mode="outlined" style={styles.card} onPress={() => router.push({ pathname: '/explore/article/[slug]', params: { slug: item.slug } } as any)}>
@@ -119,9 +127,15 @@ export default function ArticleFeed({ section }: { section: 'learning' | 'blog' 
               <Text style={styles.action}>Read article</Text>
             </Card.Content>
           </Card>;
-       }) : <View style={styles.status}><Text>No published articles match these filters.</Text><Button onPress={() => { setQuery(''); void load(); }}>Refresh</Button></View>}
-      {moreError ? <Text accessibilityRole="alert" style={styles.error}>{moreError}</Text> : null}
-      {nextPage !== null && !loading && !error ? <Button mode="outlined" disabled={moreLoading} loading={moreLoading} onPress={() => void loadMore()} contentStyle={styles.button}>Load more articles</Button> : null}
+       }) : <View style={styles.status}>
+         <Text>{hasFilters ? 'No published articles match these filters.' : 'No articles have been published here yet.'}</Text>
+         <Button contentStyle={styles.button} onPress={hasFilters ? () => {
+           // The changed filters own the next read. Do not retry the old search first.
+           setQuery(''); setAppliedQuery(''); setSelectedTopic('all');
+         } : () => void load()}>{hasFilters ? 'Clear filters' : 'Refresh'}</Button>
+       </View>}
+      {moreError && !searchPending ? <Text accessibilityRole="alert" style={styles.error}>More articles could not load.</Text> : null}
+      {nextPage !== null && !loading && !error && !searchPending ? <Button mode="outlined" disabled={moreLoading} loading={moreLoading} onPress={() => void loadMore()} contentStyle={styles.button}>{moreError ? 'Retry more articles' : 'Load more articles'}</Button> : null}
     </ScrollView>
   </SafeAreaView>;
 }

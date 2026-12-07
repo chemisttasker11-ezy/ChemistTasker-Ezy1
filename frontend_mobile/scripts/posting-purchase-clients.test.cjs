@@ -85,6 +85,24 @@ test('fresh native purchase scope neither hydrates nor offers discovery of an ea
 });
 
 for(const platform of ['web','native']) {
+  test(`actual ${platform} unavailable purchase check exposes a read-only recovery action`,async()=>{
+    let available=false, checks=0;
+    const writes=[];
+    const h=harness(platform,{api:{
+      capability:async()=>{checks++;if(!available)throw Error('Synthetic offline');return {enabled:true};},
+      create:async()=>{writes.push('create');}, quote:async()=>{writes.push('quote');}, resume:async()=>{writes.push('resume');},
+    }});
+    let tree=await h.settle();
+    const retry=h.button(tree,'Retry availability check');
+    assert.equal(retry.props.disabled,false);
+    const before=checks;
+    available=true;h.click(retry);tree=await h.settle();
+    assert.equal(checks,before+1);
+    assert.equal(h.button(tree,'Review posting price and terms').props.disabled,false);
+    assert.equal(h.current.view.purchase,null);
+    assert.deepEqual(writes,[]);assert.deepEqual(h.opened,[]);
+    h.engine.unmount();
+  });
   test(`actual ${platform} retained details display labels without rewriting the purchase snapshot`,async()=>{
     const h=harness(platform,{env:{applicable:false,params:{posting_purchase_id:id(2),pharmacy_id:'7'}}});
     let tree=await h.settle();

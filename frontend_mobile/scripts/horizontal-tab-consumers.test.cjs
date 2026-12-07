@@ -37,7 +37,7 @@ function harness(relative, initial = {}, extra = {}, exportName) {
     createElement: node,
     useState(value) { const i = si++; if (!(i in slots)) slots[i] = i in initial ? initial[i] : typeof value === 'function' ? value() : value; return [slots[i], action => { slots[i] = typeof action === 'function' ? action(slots[i]) : action; }]; },
     useRef(value) { const i = ri++; return refs[i] || (refs[i] = { current: value }); },
-    useMemo: fn => fn(), useCallback: fn => fn, useEffect: () => {},
+    useMemo: fn => fn(), useCallback: fn => fn, useEffect: () => {}, useSyncExternalStore: (_subscribe, read) => read(),
   };
   react.default = react;
   const shared = {
@@ -55,6 +55,7 @@ function harness(relative, initial = {}, extra = {}, exportName) {
     '@/components/ui/ResponsiveSegmentedButtons': { ResponsiveSegmentedButtons: choices },
     '@/constants/tokens': { colors: token, font: token, radius: token, space: token, touch: { min: 48 }, type: token },
     '@/context/AuthContext': { useAuth: () => ({ user: null, hasCapability: () => false }) },
+    '@/utils/authSession': { getSessionGeneration: () => 0, watchSessionGeneration: () => () => {} },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ isLoading: false }) },
     'expo-router': { useRouter: () => ({ push() {}, back() {} }), useLocalSearchParams: () => ({}), useSegments: () => ['pharmacist'], usePathname: () => '' },
     'react-native-safe-area-context': { SafeAreaView: widget, useSafeAreaInsets: () => ({ bottom: 0 }) },
@@ -87,7 +88,7 @@ for (const [role, loadingIndex] of [['pharmacist', 1], ['otherstaff', 2]]) {
   });
 }
 test('finance changes section and status through production callbacks', () => {
-  const h = harness('roles/shared/invoices/FinanceWorkspace.tsx', { 8: false });
+  const h = harness('roles/shared/invoices/FinanceWorkspace.tsx', { 9: false });
   let tree = h.render({});
   let status = find(tree, n => n.type === choices);
   status.props.onValueChange('Approved for payment');
@@ -125,7 +126,7 @@ test('pharmacy section uses full labels and changes section', () => {
 test('finance existing tools receives its section header without an outer scroll', () => {
   let header;
   const existingTools = value => { header = value; return node('legacy-list', {}); };
-  const h = harness('roles/shared/invoices/FinanceWorkspace.tsx', { 8: false });
+  const h = harness('roles/shared/invoices/FinanceWorkspace.tsx', { 9: false });
   let tree = h.render({ existingTools });
   find(tree, n => n.type === segment).props.onChange('Existing tools');
   tree = h.render({ existingTools });

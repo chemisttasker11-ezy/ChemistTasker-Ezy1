@@ -40,7 +40,7 @@ import TaskAltRoundedIcon from "@mui/icons-material/TaskAltRounded";
 import TopicRoundedIcon from "@mui/icons-material/TopicRounded";
 import BlockRoundedIcon from "@mui/icons-material/BlockRounded";
 import { AxiosError } from "axios";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useJsApiLoader, Autocomplete } from "@react-google-maps/api";
 import { useAuth } from "../../../contexts/AuthContext";
 import type { OrgMembership } from "../../../contexts/AuthContext";
@@ -199,6 +199,7 @@ function PharmacyPageContent({
 }: PharmacyPageProps) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { pathname } = useLocation();
   const { user, isAdminUser, activePersona, activeAdminPharmacyId, activeAdminAssignment } = useAuth();
   const scopedPharmacyId =
     activePersona === "admin" && typeof activeAdminPharmacyId === "number"
@@ -275,7 +276,9 @@ function PharmacyPageContent({
   // Only the latest pharmacies request may mark the list fresh; older responses are ignored.
   const pharmaciesRequestRef = useRef(0);
   const membersGenerationRef = useRef(0);
-  const [pharmaciesAccessError, setPharmaciesAccessError] = useState(false);
+  const [pharmaciesAccessError, setPharmaciesAccessError] = useState<"retryable" | "unavailable" | null>(null);
+  // Retry the role’s original access flow, including the owner setup check.
+  const [accessCheckRevision, setAccessCheckRevision] = useState(0);
   const [needsOnboarding, setNeedsOnboarding] = useState(false);
   const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
   const [membershipsByPharmacy, setMembershipsByPharmacy] = useState<Record<string, MembershipDTO[]>>({});
@@ -311,6 +314,7 @@ function PharmacyPageContent({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState('');
   const [proprietor, setProprietor] = useState(emptyProprietorInput);
+  const [focusProprietor, setFocusProprietor] = useState(false);
   const [streetAddress, setStreetAddress] = useState("");
   const [suburb, setSuburb] = useState("");
   const [postcode, setPostcode] = useState("");
@@ -701,8 +705,8 @@ function PharmacyPageContent({
           <TextField label="Pharmacy Name" fullWidth margin="normal" value={name} onChange={(e) => setName(e.target.value)} />
           <TextField label="Pharmacy Email" type="email" fullWidth margin="normal" value={email} onChange={(e) => setEmail(e.target.value)} />
           <TextField label="Pharmacy business phone" type="tel" fullWidth margin="normal" value={phone} onChange={(e) => setPhone(e.target.value)} />
-          <ProprietorFields value={proprietor} onChange={setProprietor} disabled={isSaving} />
-          {editing?.id && !proprietorInputChanged(proprietor, editing.proprietor) && <ProprietorVerification key={editing.id} pharmacyId={editing.id} />}
+          <ProprietorFields value={proprietor} onChange={setProprietor} disabled={isSaving} focusOnMount={focusProprietor} />
+          {editing?.id && !proprietorInputChanged(proprietor, editing.proprietor) && <ProprietorVerification key={editing.id} pharmacyId={editing.id} inEditor />}
         </Box>
       )}
 
@@ -1438,10 +1442,10 @@ function PharmacyPageContent({
   }, [view, activePharmacyId, loadMembers]);
 
   // A failed re-check never keeps displaying last-known pharmacy or personnel data.
-  const failAccessCheck = useCallback(() => {
+  const failAccessCheck = useCallback((err: unknown) => {
     membersGenerationRef.current += 1;
     setFreshPharmaciesKey(null);
-    setPharmaciesAccessError(true);
+    setPharmaciesAccessError(err instanceof ApiError && err.status === 403 ? "unavailable" : "retryable");
     setPharmacies([]);
     setMembershipsByPharmacy({});
     setAdminAssignmentsByPharmacy({});
@@ -1454,7 +1458,7 @@ function PharmacyPageContent({
     membersGenerationRef.current += 1;
     // A same-scope background re-check keeps the last verified data on screen (and open dialogs mounted);
     // a different user/scope remounts this component, so it never sees another identity's data.
-    setPharmaciesAccessError(false);
+    setPharmaciesAccessError(null);
     setIsFetching(true);
     try {
       const data = await fetchPharmaciesService({});
@@ -1478,7 +1482,7 @@ function PharmacyPageContent({
         setNeedsOnboarding(true);
         setInitialLoadComplete(true);
       } else {
-        failAccessCheck();
+        failAccessCheck(err);
         console.error(err);
       }
     } finally {
@@ -1507,6 +1511,7 @@ function PharmacyPageContent({
       return;
     }
 
+    setPharmaciesAccessError(null);
     setIsFetching(true);
     getOnboarding("owner")
       .then(() => (cancelled ? undefined : loadPharmacies(pharmaciesKey)))
@@ -1516,7 +1521,7 @@ function PharmacyPageContent({
           setNeedsOnboarding(true);
           setInitialLoadComplete(true);
         } else {
-          failAccessCheck();
+          failAccessCheck(err);
           console.error(err);
         }
         setIsFetching(false);
@@ -1524,7 +1529,7 @@ function PharmacyPageContent({
     return () => {
       cancelled = true;
     };
-  }, [user, loadPharmacies, pharmaciesKey, failAccessCheck]);
+  }, [user, loadPharmacies, pharmaciesKey, failAccessCheck, accessCheckRevision]);
 
   useEffect(() => {
     if (!standalone || isFetching || needsOnboarding || dialogOpen || editing || pharmacies.length > 0) {
@@ -1575,7 +1580,8 @@ function PharmacyPageContent({
     setError("");
   }, [applyAbnMeta]);
 
-  const openDialog = useCallback((pharmacy?: Pharmacy) => {
+  const openDialog = useCallback((pharmacy?: Pharmacy, focusNomination = false) => {
+    setFocusProprietor(focusNomination);
     createIdempotencyKeyRef.current = null;
     resetDialogState();
     if (pharmacy) {
@@ -2239,12 +2245,27 @@ function PharmacyPageContent({
 
   // Nothing is shown before the first verified load, or after a failed re-check.
   if (freshPharmaciesKey === null) {
+    const unavailable = pharmaciesAccessError === "unavailable";
+    const overviewPath = pathname.startsWith("/dashboard/organization/")
+      ? "/dashboard/organization/overview"
+      : onCompletePath;
     return (
-      <Box p={4} textAlign="center">
-        <Alert severity={pharmaciesAccessError ? "warning" : "info"}>
-          {pharmaciesAccessError ? "Unable to verify current pharmacy access. Retry to continue." : "Verifying pharmacy access..."}
+      <Box sx={{ p: { xs: 2, md: 4 }, textAlign: "center" }}>
+        <Alert severity={pharmaciesAccessError ? "warning" : "info"} role={pharmaciesAccessError ? "alert" : "status"}>
+          {unavailable ? "This account can’t access these pharmacies. Return to your overview."
+            : pharmaciesAccessError ? "We couldn’t check your pharmacy access. Try again to continue."
+            : "Checking your pharmacy access…"}
         </Alert>
-        {pharmaciesAccessError && <Button variant="contained" sx={{ mt: 2 }} onClick={() => void loadPharmacies(pharmaciesKey)}>Retry</Button>}
+        {unavailable && (
+          <Button variant="contained" component={RouterLink} to={overviewPath} sx={{ mt: 2, minHeight: 44 }}>
+            Back to overview
+          </Button>
+        )}
+        {pharmaciesAccessError === "retryable" && (
+          <Button variant="contained" sx={{ mt: 2, minHeight: 44 }} onClick={() => setAccessCheckRevision(value => value + 1)}>
+            Retry
+          </Button>
+        )}
       </Box>
     );
   }
@@ -2540,7 +2561,9 @@ function PharmacyPageContent({
         />
       ) : activePharmacy ? (
         <>
-        {activePharmacy.can_edit !== false && <ProprietorVerification key={activePharmacy.id} pharmacyId={activePharmacy.id} />}
+        {activePharmacy.can_edit !== false && <ProprietorVerification key={activePharmacy.id} pharmacyId={activePharmacy.id}
+          onEditProprietor={activePharmacy.can_edit === true && freshPharmaciesKey === pharmaciesKey
+            ? () => openDialog(activePharmacy, true) : undefined} />}
         <OwnerPharmacyDetailPage
           pharmacy={toOwnerPharmacyDTO(activePharmacy)}
           profile={activePharmacy as any}

@@ -1,5 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
+  Alert,
   Dialog,
   DialogActions,
   DialogContent,
@@ -32,6 +33,11 @@ type PitchAvailabilityEntry = {
   isAllDay: boolean;
   notes: string;
 };
+
+export type PitchReadState = "idle" | "loading" | "unavailable" | "denied";
+export type PitchCalendarRead =
+  | { status: "idle" | "loading" | "unavailable" | "denied" | "empty" }
+  | { status: "ready"; slots: PitchAvailabilityEntry[] };
 
 export type PitchFormState = {
   headline: string;
@@ -124,6 +130,11 @@ export default function PitchDialog(props: {
   pitchForm: PitchFormState;
   setPitchForm: React.Dispatch<React.SetStateAction<PitchFormState>>;
   pitchError: string | null;
+  pitchRead: PitchReadState;
+  pitchCalendarRead: PitchCalendarRead;
+  onReloadPitch: () => void;
+  onReloadCalendar: () => void;
+  onUseCalendar: () => void;
   pitchSaving: boolean;
   saveDisabled?: boolean;
   pendingSave?: boolean;
@@ -143,6 +154,11 @@ export default function PitchDialog(props: {
     pitchForm,
     setPitchForm,
     pitchError,
+    pitchRead,
+    pitchCalendarRead,
+    onReloadPitch,
+    onReloadCalendar,
+    onUseCalendar,
     pitchSaving,
     saveDisabled,
     pendingSave,
@@ -166,6 +182,11 @@ export default function PitchDialog(props: {
 
   const pitchAutocompleteRef = useRef<google.maps.places.Autocomplete | null>(null);
   const [tabIndex, setTabIndex] = useState(0);
+  const titleId = useId();
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const calendarReadRef = useRef<HTMLDivElement>(null);
+  const calendarStatus = pitchCalendarRead.status;
+  const calendarUnknown = calendarStatus === "unavailable" || calendarStatus === "denied" || calendarStatus === "loading";
 
   const [availabilityEntries, setAvailabilityEntries] = useState<PitchAvailabilityEntry[]>([]);
   const [availabilityError, setAvailabilityError] = useState<string | null>(null);
@@ -329,9 +350,21 @@ export default function PitchDialog(props: {
   };
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{existingPostId ? "Update Pitch" : "Pitch Yourself"}</DialogTitle>
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" aria-labelledby={titleId}>
+      <DialogTitle ref={titleRef} id={titleId} tabIndex={-1}>{existingPostId ? "Update Pitch" : "Pitch Yourself"}</DialogTitle>
       <DialogContent>
+        {pitchRead === "loading" && <Typography role="status" sx={{ mt: 1 }}>Loading your draft…</Typography>}
+        {pitchRead === "unavailable" && (
+          <Alert severity="warning" sx={{ mt: 1, "& .MuiAlert-message": { minWidth: 0 } }}>
+            <Stack spacing={1} alignItems="flex-start">
+              <Typography variant="body2">We couldn’t load your saved pitch details. Reload to continue.</Typography>
+              <Button variant="outlined" sx={{ minHeight: 44 }} onClick={() => { titleRef.current?.focus(); onReloadPitch(); }}>Reload pitch</Button>
+            </Stack>
+          </Alert>
+        )}
+        {pitchRead === "denied" && (
+          <Alert severity="info" sx={{ mt: 1 }}>Your current account can’t open this pitch.</Alert>
+        )}
         {pitchError && <Box role="alert" sx={{ color: "error.main", fontSize: 14, mb: 2 }}>{pitchError}</Box>}
         {existingPostId && pitchClocks && !saveDisabled && !pendingSave && (
           <Box sx={{ mb: 2, p: 1.5, border: "1px solid", borderColor: "divider", borderRadius: 2 }}>
@@ -345,12 +378,15 @@ export default function PitchDialog(props: {
           </Box>
         )}
         {onRecover && <Button onClick={onRecover} disabled={pitchSaving}>Review saved pitches</Button>}
-        <Box component="fieldset" disabled={pitchSaving || pendingSave || saveDisabled} sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
+        {pitchRead === "idle" && <Box component="fieldset" disabled={pitchSaving || pendingSave || saveDisabled} sx={{ border: 0, p: 0, m: 0, minWidth: 0 }}>
         <Tabs
           value={tabIndex}
           onChange={(_, next) => setTabIndex(next)}
-          sx={{ mb: 2 }}
-          centered
+          variant="fullWidth"
+          sx={{
+            mb: 2,
+            "& .MuiTab-root": { minWidth: 0, minHeight: 48, px: { xs: 0.5, sm: 1 }, whiteSpace: "normal", lineHeight: 1.2 },
+          }}
         >
           <Tab label="Basic Info" />
           <Tab label="Location & Travel" />
@@ -595,6 +631,33 @@ export default function PitchDialog(props: {
                 {availabilityError}
               </Box>
             )}
+            {!existingPostId && calendarStatus !== "idle" && (
+              <Box ref={calendarReadRef} tabIndex={-1}>
+                <Alert
+                  severity={calendarStatus === "unavailable" ? "warning" : "info"}
+                  role={calendarStatus === "unavailable" ? "alert" : "status"}
+                  sx={{ "& .MuiAlert-message": { minWidth: 0 } }}
+                >
+                  <Stack spacing={1} alignItems="flex-start">
+                    <Typography variant="body2">
+                      {calendarStatus === "unavailable" && "We couldn’t load your private calendar. Retry or add your times below."}
+                      {calendarStatus === "denied" && "Your current account can’t read the private calendar. You can add times below."}
+                      {calendarStatus === "loading" && "Loading your private calendar. Your draft times won’t change."}
+                      {calendarStatus === "empty" && "Your calendar has no future times to add. You can still add times below."}
+                      {calendarStatus === "ready" && (availabilityEntries.length
+                        ? "Calendar loaded. The times you added are unchanged."
+                        : "Calendar loaded. Choose whether to add its available times to this draft.")}
+                    </Typography>
+                    {calendarStatus === "unavailable" && (
+                      <Button variant="outlined" sx={{ minHeight: 44 }} onClick={() => { calendarReadRef.current?.focus(); onReloadCalendar(); }}>Reload calendar</Button>
+                    )}
+                    {calendarStatus === "ready" && !availabilityEntries.length && (
+                      <Button variant="outlined" sx={{ minHeight: 44 }} onClick={() => { titleRef.current?.focus(); onUseCalendar(); }}>Use calendar times</Button>
+                    )}
+                  </Stack>
+                </Alert>
+              </Box>
+            )}
             <ToggleButtonGroup
               exclusive
               value={isRecurring ? "recurring" : "single"}
@@ -791,7 +854,7 @@ export default function PitchDialog(props: {
             <Typography variant="subtitle2">Your Time Slots</Typography>
             {availabilityEntries.length === 0 ? (
               <Typography variant="body2" color="text.secondary">
-                No time slots added yet.
+                {calendarUnknown ? "No times in this draft. Calendar times are not loaded." : "No time slots added yet."}
               </Typography>
             ) : (
               availabilityEntries.map((entry, index) => (
@@ -829,7 +892,7 @@ export default function PitchDialog(props: {
             )}
           </Stack>
         )}
-        </Box>
+        </Box>}
       </DialogContent>
       <DialogActions>
         {existingPostId && (
@@ -837,14 +900,18 @@ export default function PitchDialog(props: {
             Delete Pitch
           </Button>
         )}
-        <Button onClick={handleBackTab} disabled={pitchSaving || tabIndex === 0}>
-          Back
-        </Button>
-        <Button onClick={handleNextTab} disabled={pitchSaving || saveDisabled} variant="contained">
-          {pitchSaving ? "Saving..." : pendingSave ? "Retry pending pitch" : tabIndex === lastTabIndex ? (existingPostId ? "Update Availability" : "Post Availability") : "Next"}
-        </Button>
-        <Button onClick={onClose} disabled={pitchSaving}>
-          Cancel
+        {pitchRead === "idle" && (
+          <>
+            <Button onClick={handleBackTab} disabled={pitchSaving || tabIndex === 0}>
+              Back
+            </Button>
+            <Button onClick={handleNextTab} disabled={pitchSaving || saveDisabled} variant="contained">
+              {pitchSaving ? "Saving..." : pendingSave ? "Retry pending pitch" : tabIndex === lastTabIndex ? (existingPostId ? "Update Availability" : "Post Availability") : "Next"}
+            </Button>
+          </>
+        )}
+        <Button onClick={onClose} disabled={pitchSaving} sx={pitchRead === "denied" ? { minHeight: 44 } : undefined}>
+          {pitchRead === "denied" ? "Back to Talent Board" : "Cancel"}
         </Button>
       </DialogActions>
     </Dialog>

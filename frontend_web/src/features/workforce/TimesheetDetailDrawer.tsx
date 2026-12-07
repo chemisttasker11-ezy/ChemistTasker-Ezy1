@@ -474,6 +474,7 @@ function TimesheetDetailContent({
         <TimesheetRosteredRecoveryDialog
           key={`${data.id}:${data.revision_number}:${recoveringDay.assignment_id}:${recoveringDay.session_id}`}
           timesheet={data} day={recoveringDay} onClose={() => setRecoveringDay(null)}
+          onRefresh={() => { setRecoveringDay(null); void load(); }}
           onSaved={(next) => { setData(next); setRecoveringDay(null); onChanged?.(); }}
         />
       )}

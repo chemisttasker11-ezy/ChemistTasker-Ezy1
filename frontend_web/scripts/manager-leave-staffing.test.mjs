@@ -5,6 +5,14 @@ import vm from 'node:vm';
 import ts from 'typescript';
 
 const hasCapability = () => true;
+const coverSource = fs.readFileSync(new URL('../src/features/workforce/LeaveCoverActions.tsx', import.meta.url), 'utf8');
+const formatterStart = coverSource.indexOf('export function formatLeaveWindow');
+const formatterEnd = coverSource.indexOf('const labels:', formatterStart);
+assert.ok(formatterStart >= 0 && formatterEnd > formatterStart);
+const coverHelpers = {};
+vm.runInNewContext(ts.transpileModule(coverSource.slice(formatterStart, formatterEnd), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, { exports: coverHelpers });
 const balanceHelpers = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../../shared-core/src/domains/workforce/leaveBalance.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { exports: balanceHelpers });
 
@@ -45,7 +53,11 @@ test('real manager leave component enforces explicit staffing, online commit, re
       if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
       if (name === '@mui/material') return new Proxy({}, { get: (_, key) => key });
       if (name === '@chemisttasker/shared-core') return balanceHelpers;
-      if (name === './LeaveCoverActions') return { default: 'LeaveCoverActions' };
+      if (name === '../../components/ui/PageHeader') return { default: 'PageHeader' };
+      if (name === './LeaveCoverActions') return {
+        default: 'LeaveCoverActions',
+        formatLeaveWindow: coverHelpers.formatLeaveWindow,
+      };
       if (name === './LeavePayTreatment') return { default: 'LeavePayTreatment' };
       if (name === './LeaveBalanceSummary') return { LeaveBalanceAccounts: 'LeaveBalanceAccounts', LeaveBalanceEstimate: 'LeaveBalanceEstimate' };
       if (name === '../../contexts/AuthContext') return { useAuth: () => ({ user: { id: 2 }, hasCapability }) };
@@ -62,8 +74,11 @@ test('real manager leave component enforces explicit staffing, online commit, re
   let tree = render();
   nodes(tree, 'Button').find(button => button.children === 'Review approval').onClick();
   tree = render();
-  assert.match(JSON.stringify(nodes(tree, 'Typography')), /Australia\/Brisbane/);
-  assert.ok(JSON.stringify(nodes(tree, 'Typography')).includes(new Date(occurrence.start_at).toLocaleString(undefined, { timeZone: occurrence.timezone })));
+  const approvalCopy = JSON.stringify(nodes(tree, 'Typography'));
+  assert.match(approvalCopy, /AEST/);
+  assert.ok(approvalCopy.includes(new Intl.DateTimeFormat('en-AU', {
+    timeZone: occurrence.timezone, hour: 'numeric', minute: '2-digit',
+  }).format(new Date(occurrence.start_at))));
   let approve = nodes(tree, 'Button').find(button => button.children === 'Approve leave');
   assert.equal(approve.disabled, true);
   approve.onClick();
@@ -106,7 +121,11 @@ test('pharmacy selection exposes loading, failed retry and empty results before 
       if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
       if (name === '@mui/material') return new Proxy({}, { get: (_, key) => key });
       if (name === '@chemisttasker/shared-core') return { fetchPharmaciesService: () => new Promise((resolve, reject) => requests.push({ resolve, reject })) };
-      if (name === './LeaveCoverActions') return { default: 'LeaveCoverActions' };
+      if (name === '../../components/ui/PageHeader') return { default: 'PageHeader' };
+      if (name === './LeaveCoverActions') return {
+        default: 'LeaveCoverActions',
+        formatLeaveWindow: coverHelpers.formatLeaveWindow,
+      };
       if (name === './LeavePayTreatment') return { default: 'LeavePayTreatment' };
       if (name === './LeaveBalanceSummary') return { LeaveBalanceAccounts: 'LeaveBalanceAccounts', LeaveBalanceEstimate: 'LeaveBalanceEstimate' };
       if (name === '../../contexts/AuthContext') return { useAuth: () => ({ user: { id: 2 }, hasCapability }) };

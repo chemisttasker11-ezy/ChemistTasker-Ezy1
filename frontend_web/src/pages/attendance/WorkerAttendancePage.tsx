@@ -128,6 +128,7 @@ export default function WorkerAttendancePage() {
   const [pinPharmaciesLoaded, setPinPharmaciesLoaded] = useState(false);
   const [pinPharmacies, setPinPharmacies] = useState<Array<{ id: number; name: string }>>([]);
   const [pinPharmacyId, setPinPharmacyId] = useState('');
+  const [pinReadAttempt, setPinReadAttempt] = useState(0);
 
   useEffect(() => {
     if (!pinModalOpen) return;
@@ -140,20 +141,21 @@ export default function WorkerAttendancePage() {
     setPinSaveError(null);
     attendance.getPinPharmacies().then((data: any) => {
       if (!active) return;
-      const pharmacies = Array.isArray(data?.pharmacies) ? data.pharmacies : [];
+      const pharmacies = data?.pharmacies;
+      if (!Array.isArray(pharmacies)) throw new Error('Invalid pharmacy list');
       setPinPharmacies(pharmacies);
       setPinPharmaciesLoaded(true);
       if (pharmacies.length === 1) setPinPharmacyId(String(pharmacies[0].id));
     }).catch(() => {
       if (active) {
-        setPinLoadError('Unable to load your pharmacies. Close this dialog and try again.');
+        setPinLoadError('Unable to load the pharmacy list.');
         setPinPharmaciesLoaded(false);
       }
     }).finally(() => {
       if (active) setLoadingPinPharmacies(false);
     });
     return () => { active = false; };
-  }, [pinModalOpen]);
+  }, [pinModalOpen, pinReadAttempt]);
 
   // Published Roster Shifts state
   const rosterGeneration = getSessionGeneration();
@@ -934,14 +936,27 @@ export default function WorkerAttendancePage() {
       {/* Change Kiosk PIN Modal */}
       <Dialog open={pinModalOpen} onClose={submittingPin ? undefined : () => setPinModalOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>Change kiosk PIN</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Choose a 4–6 digit PIN for clocking in on this pharmacy's counter screen.
-          </Typography>
+        <DialogContent tabIndex={pinLoadError ? 0 : undefined}
+          role={pinLoadError ? "region" : undefined}
+          aria-label={pinLoadError ? "Pharmacy list recovery" : undefined}>
+          {!pinLoadError && (
+            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+              Choose a 4–6 digit PIN for clocking in on this pharmacy's counter screen.
+            </Typography>
+          )}
           {pinLoadError && (
-            <Alert severity="error" sx={{ mb: 2 }}>
-              {pinLoadError}
-            </Alert>
+            <Stack spacing={1} sx={{ mb: 2 }}>
+              <Alert severity="error" sx={{ "& .MuiAlert-message": {
+                minWidth: 0, overflowWrap: "anywhere", overflow: "visible",
+              } }}>{pinLoadError}</Alert>
+              <Button variant="outlined" sx={{ alignSelf: "flex-start", minHeight: 44 }} onClick={() => {
+                setLoadingPinPharmacies(true);
+                setPinLoadError(null);
+                setPinReadAttempt(attempt => attempt + 1);
+              }}>
+                Try again
+              </Button>
+            </Stack>
           )}
           {pinSaveError && (
             <Alert severity="error" sx={{ mb: 2 }}>
@@ -950,7 +965,7 @@ export default function WorkerAttendancePage() {
           )}
           {loadingPinPharmacies && (
             <Box sx={{ display: "flex", justifyContent: "center", py: 3 }}>
-              <CircularProgress size={24} />
+              <CircularProgress size={24} aria-label="Loading pharmacies" />
             </Box>
           )}
           {!loadingPinPharmacies && pinPharmaciesLoaded && !pinLoadError && pinPharmacies.length === 0 && (

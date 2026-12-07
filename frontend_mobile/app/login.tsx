@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Alert, Modal, StyleSheet, Text, type TextInputInstance, View } from 'react-native';
+import { Alert, StyleSheet, Text, type TextInputInstance, View } from 'react-native';
+import { GuardedModal } from '@/components/security/GuardedModal';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { WebView } from 'react-native-webview';
 import { Fingerprint } from 'lucide-react-native';
@@ -339,7 +340,7 @@ export default function LoginScreen() {
         haptic="light"
       />
 
-      <Modal visible={captchaOpen} onRequestClose={() => setCaptchaOpen(false)} animationType="slide">
+      <GuardedModal visible={captchaOpen} onRequestClose={() => setCaptchaOpen(false)} animationType="slide">
         <View style={{ flex: 1, padding: 20 }} accessibilityViewIsModal>
           <AuthLink label="Close verification" onPress={() => setCaptchaOpen(false)} />
           <WebView source={{ html: captchaHtml, baseUrl: 'https://www.chemisttasker.com.au' }} javaScriptEnabled originWhitelist={['*']} onMessage={event => {
@@ -347,7 +348,7 @@ export default function LoginScreen() {
             catch { setError('Verification failed. Please try again.'); }
           }} />
         </View>
-      </Modal>
+      </GuardedModal>
       {biometricUser && !challenge ? (
         <Button
           variant="outlined"

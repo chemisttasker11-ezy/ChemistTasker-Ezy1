@@ -76,7 +76,7 @@ test('anonymous contact still requires configured CAPTCHA and a completed challe
   const unavailable = form({ props: { authenticated: false } });
   await unavailable.submit();
   assert.equal(unavailable.calls.length, 0);
-  assert.equal(unavailable.render().find(n => n.type === 'Button').props.disabled, true);
+  assert.equal(unavailable.render().find(n => n.props.type === 'submit').props.disabled, true);
   const app = form({ captchaKey: 'test-key', props: { authenticated: false } });
   await app.submit();
   assert.equal(app.calls.length, 0);
@@ -84,6 +84,31 @@ test('anonymous contact still requires configured CAPTCHA and a completed challe
   await app.submit();
   assert.equal(app.calls.length, 1);
   assert.equal(app.calls[0].captcha_token, 'synthetic-token');
+});
+
+test('unavailable bot check offers email with no draft data and cannot send the form', async () => {
+  for (const captchaKey of [undefined, 'test-key']) {
+    const app = form({ captchaKey, props: { authenticated: false } });
+    app.fill('Message', 'Private synthetic draft');
+    if (captchaKey) {
+      const widget = app.render().find(n => n.type === 'ReCAPTCHA');
+      widget.props.onChange('stale-token');
+      widget.props.onErrored();
+    }
+    const tree = app.render();
+    assert.equal(tree.find(n => n.props.href?.startsWith('mailto:'))?.props.href, 'mailto:info@chemisttasker.com');
+    assert.equal(tree.find(n => n.props.type === 'submit').props.disabled, true);
+    assert.equal(tree.find(n => n.props.label === 'Message').props.value, 'Private synthetic draft');
+    await app.submit();
+    assert.equal(app.calls.length, 0);
+    if (captchaKey) {
+      app.render().find(n => n.type === 'ReCAPTCHA').props.onChange('fresh-token');
+      assert.equal(app.render().some(n => n.props.href?.startsWith('mailto:')), false);
+      await app.submit();
+      assert.equal(app.calls[0].captcha_token, 'fresh-token');
+    }
+  }
+  assert.equal(form().render().some(n => n.props.href?.startsWith('mailto:')), false);
 });
 
 test('offline, a temporary session check failure and server refusal retain the edited request for retry', async () => {

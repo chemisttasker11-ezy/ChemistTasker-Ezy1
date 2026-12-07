@@ -104,7 +104,8 @@ async function clock({ active = true, reject = true, stale = false } = {}) {
       if (dirty) {
         cursor = 0; dirty = false;
         tree = exports.__ClockScreen({ status: { has_active_session: active, session_id: active ? 41 : null, pharmacy_name: 'CLOCK Pharmacy' },
-          loading: false, error: '', onReload: async () => { reloads++; } });
+          statusTicket: 1, loading: false, error: '', onRetry() {}, ownsScope:()=>true, ownsStatus:()=>true,
+          onReload: async () => { reloads++; } });
         const pending = effects; effects = []; pending.forEach(fn => fn());
       }
       await new Promise(setImmediate);

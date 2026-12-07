@@ -1,9 +1,9 @@
 // Pharmacy List View - Mobile
 // Displays grid of pharmacy cards with Open, Edit, Delete actions
 
-import React from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
-import { Card, Text, Button, Surface, IconButton, Chip, Divider } from 'react-native-paper';
+import React, { useEffect, useRef } from 'react';
+import { Platform, View, StyleSheet, ScrollView } from 'react-native';
+import { Card, Text, Button, Surface, Icon, IconButton, Chip, Divider } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { PharmacyDTO, surfaceTokens } from './types';
 
@@ -28,9 +28,12 @@ type OwnerClaimRequest = {
     responded_at: string | null;
 };
 
+export type StaffCount = number | 'pending' | 'unavailable' | 'retrying';
+
 interface PharmaciesListViewProps {
     pharmacies: PharmacyDTO[];
-    staffCounts: Record<string, number>;
+    staffCounts: Record<string, StaffCount>;
+    onRetryStaffCount?: (pharmacyId: string, beforeRecovery: () => void) => void;
     loading?: boolean;
     showOwnerClaimsSection?: boolean;
     ownerClaims?: OwnerClaimRequest[];
@@ -49,6 +52,7 @@ interface PharmaciesListViewProps {
 export default function PharmaciesListView({
     pharmacies,
     staffCounts,
+    onRetryStaffCount,
     loading = false,
     showOwnerClaimsSection = false,
     ownerClaims = [],
@@ -63,6 +67,18 @@ export default function PharmaciesListView({
     onDeletePharmacy,
     onAddPharmacy,
 }: PharmaciesListViewProps) {
+    const openControls = useRef(new Map<string, React.ComponentRef<typeof Button>>());
+    const restoreFocusTo = useRef<string | null>(null);
+    useEffect(() => {
+        const id = restoreFocusTo.current;
+        restoreFocusTo.current = null;
+        if (id !== null && Platform.OS === 'web' && typeof document !== 'undefined' && document.activeElement === document.body) {
+            // Paper forwards its Button ref to the decorative Surface, not the press target.
+            const container = openControls.current.get(id);
+            if (container instanceof HTMLElement) container.querySelector<HTMLElement>('[role="button"], button')?.focus();
+        }
+    }, [staffCounts]);
+
     if (loading) {
         return (
             <View style={styles.loadingContainer}>
@@ -75,7 +91,11 @@ export default function PharmaciesListView({
     if (pharmacies.length === 0) {
         return (
             <View style={styles.emptyContainer}>
-                <IconButton icon="domain" size={64} iconColor={surfaceTokens.border} />
+                {onRetryStaffCount ? (
+                    <View style={styles.emptyDecorativeIcon} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                        <Icon source="domain" size={64} color={surfaceTokens.border} />
+                    </View>
+                ) : <IconButton icon="domain" size={64} iconColor={surfaceTokens.border} />}
                 <Text style={styles.emptyTitle}>No pharmacies yet</Text>
                 <Text style={styles.emptyText}>Add your first pharmacy to get started</Text>
                 {onAddPharmacy && (
@@ -185,18 +205,18 @@ export default function PharmaciesListView({
                 const address = [pharmacy.street_address, pharmacy.suburb]
                     .filter(Boolean)
                     .join(', ');
-                const staffCount = staffCounts[pharmacy.id] || 0;
+                const staffCount = staffCounts[pharmacy.id];
 
                 return (
                     <Card key={pharmacy.id} style={styles.card} mode="outlined">
                         <Card.Content style={styles.cardContent}>
                             {/* Icon */}
                             <Surface style={styles.iconContainer} elevation={0}>
-                                <IconButton
-                                    icon="domain"
-                                    size={24}
-                                    iconColor={surfaceTokens.primary}
-                                />
+                                {onRetryStaffCount ? (
+                                    <View style={styles.decorativeIcon} accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                                        <Icon source="domain" size={24} color={surfaceTokens.primary} />
+                                    </View>
+                                ) : <IconButton icon="domain" size={24} iconColor={surfaceTokens.primary} />}
                             </Surface>
 
                             {/* Info */}
@@ -205,9 +225,33 @@ export default function PharmaciesListView({
                                 <Text style={styles.address}>
                                     {address}, {pharmacy.state} {pharmacy.postcode}
                                 </Text>
-                                {staffCount > 0 && (
+                                {typeof staffCount === 'number' && staffCount > 0 ? (
                                     <Text style={styles.staffCount}>Staff: {staffCount}</Text>
-                                )}
+                                ) : staffCount === 'pending' || staffCount === 'retrying' || staffCount === 'unavailable' ? (
+                                    <>
+                                        <Text accessibilityLiveRegion="polite" style={styles.staffCount}>
+                                            {staffCount === 'unavailable' ? 'Staff count unavailable' : 'Checking staff count…'}
+                                        </Text>
+                                        {onRetryStaffCount && staffCount !== 'pending' ? (
+                                            <Button mode="text" compact style={styles.retryStaffButton}
+                                                accessibilityLabel={`Retry staff count for ${pharmacy.name}`}
+                                                loading={staffCount === 'retrying'}
+                                                disabled={staffCount === 'retrying' && Platform.OS !== 'web'}
+                                                onPress={() => {
+                                                    if (staffCount !== 'unavailable') return;
+                                                    const origin = Platform.OS === 'web' && typeof document !== 'undefined'
+                                                        ? document.activeElement : null;
+                                                    onRetryStaffCount(pharmacy.id, () => {
+                                                        if (origin?.matches(':focus-visible') && document.activeElement === origin) {
+                                                            restoreFocusTo.current = pharmacy.id;
+                                                        }
+                                                    });
+                                                }}>
+                                                Retry count
+                                            </Button>
+                                        ) : null}
+                                    </>
+                                ) : null}
                             </View>
 
                             {/* Actions */}
@@ -216,6 +260,10 @@ export default function PharmaciesListView({
                                     mode="outlined"
                                     compact
                                     onPress={() => onOpenPharmacy(pharmacy.id)}
+                                    ref={onRetryStaffCount ? control => {
+                                        if (control) openControls.current.set(pharmacy.id, control);
+                                        else openControls.current.delete(pharmacy.id);
+                                    } : undefined}
                                     style={styles.actionButton}
                                 >
                                     Open
@@ -416,6 +464,12 @@ const styles = StyleSheet.create({
         borderRadius: 8,
         padding: 4,
     },
+    decorativeIcon: {
+        width: 40, height: 40, margin: 6, alignItems: 'center', justifyContent: 'center',
+    },
+    emptyDecorativeIcon: {
+        width: 80, height: 80, margin: 6, alignItems: 'center', justifyContent: 'center',
+    },
     infoContainer: {
         flex: 1,
         gap: 4,
@@ -432,6 +486,9 @@ const styles = StyleSheet.create({
     staffCount: {
         color: surfaceTokens.textMuted,
         fontSize: 12,
+    },
+    retryStaffButton: {
+        alignSelf: 'flex-start',
     },
     actionsContainer: {
         flexDirection: 'column',

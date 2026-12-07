@@ -540,7 +540,7 @@ export const ChatSidebar: FC<ChatSidebarProps> = ({
 
   const renderUnreadAvatar = useCallback(
     (room: ChatRoom) => {
-      const preview = getLatestMessage(room.id)?.body || room.last_message?.body || 'No messages yet.';
+      const preview = getLatestMessage(room.id)?.body || room.last_message?.body || 'Unread messages';
       const initials =
         getDisplayName(room)
           .split(/\s+/)
@@ -861,7 +861,10 @@ export const ChatSidebar: FC<ChatSidebarProps> = ({
               <Button variant="contained" onClick={onNewChat} sx={{ mt: 1, minHeight: 40, display: { xs: 'inline-flex', md: 'none' } }}>Start a conversation</Button>
             )}
             {rooms.length > 0 && searchQuery.trim() && (
-              <Button onClick={() => setSearchQuery('')} sx={{ mt: 0.5 }}>Clear search</Button>
+              <Button onClick={() => setSearchQuery('')} sx={{ mt: 0.5, minHeight: 44 }}>Clear search</Button>
+            )}
+            {rooms.length > 0 && !searchQuery.trim() && filter !== 'all' && (
+              <Button onClick={() => setFilter('all')} sx={{ mt: 0.5, minHeight: 44 }}>Show all conversations</Button>
             )}
           </Box>
         )}

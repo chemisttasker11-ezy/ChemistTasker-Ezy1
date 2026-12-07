@@ -98,8 +98,13 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
     require(id) {
       if (id === 'react') return harness.reactMock;
       if (id === 'react/jsx-runtime') return { jsx: (t, p) => ({ type: t, props: p }), jsxs: (t, p) => ({ type: t, props: p }) };
-      if (id === 'react-native') return { View: 'View', ScrollView: 'ScrollView' };
+      if (id === 'react-native') return { View: 'View', Text: 'Text', ScrollView: 'ScrollView', StyleSheet: { create: value => value } };
+      if (id === 'lucide-react-native') return { CalendarDays: 'CalendarDays' };
+      if (id === '@/constants/tokens') return require('./m4-notification-harness.cjs').load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'android' } } });
       if (id === 'react-native-paper') return { Button: 'Button', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Actions: 'DialogActions' }), Menu: Object.assign('Menu', { Item: 'MenuItem' }), Portal: 'Portal' };
+      if (id === 'expo-router') return { useRouter: () => ({ push() {} }) };
+      if (id === '@/components/ui/Button') return { Button: 'WorkflowButton' };
+      if (id === '@/features/workforce/WorkerLeaveReadback') return { default: 'WorkerLeaveReadback', __esModule: true };
       if (id === '@/components/security/GuardedModal') return { GuardedDatePickerInput: 'DatePickerInput', GuardedTimePickerModal: 'TimePickerModal' };
       if (id === 'react-native-paper-dates') return { DatePickerInput: 'DatePickerInput', TimePickerModal: 'TimePickerModal' };
       if (id === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 1, email: 'worker@test.com' } }) };
@@ -134,9 +139,11 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
   harness.flush();
 
   // Open Request modal
-  const requestBtn = tree.props.right;
-  assert.ok(requestBtn, 'Must render Request button in header');
-  requestBtn.props.onPress();
+  assert.equal(tree.props.right, undefined, 'Standalone header must not repeat the primary action');
+  const [requestBtn, ...duplicated] = findNodes(tree.props.headerContent, 'WorkflowButton');
+  assert.equal(duplicated.length, 0, 'One primary action belongs to the in-scroll header');
+  assert.equal(requestBtn?.label, 'Request leave');
+  requestBtn.onPress();
 
   // Re-render: modal open
   harness.reset();
@@ -207,8 +214,11 @@ test('my-roster production: scope transition does not deadlock, ignores stale co
     require(id) {
       if (id === 'react') return harness.reactMock;
       if (id === 'react/jsx-runtime') return { jsx: (t, p) => ({ type: t, props: p }), jsxs: (t, p) => ({ type: t, props: p }) };
-      if (id === 'react-native') return { View: 'View' };
+      if (id === 'react-native') return { View: 'View', Platform: { OS: 'android' } };
       if (id === 'react-native-paper') return { Button: 'Button', Chip: 'Chip', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Content: 'DialogContent', Actions: 'DialogActions' }), Portal: 'Portal', Text: 'Text' };
+      if (id === 'expo-router') return { useRouter: () => ({ push() {} }) };
+      if (id === '@/components/ui/Button') return { Button: 'WorkflowButton' };
+      if (id === '@/features/workforce/WorkerLeaveReadback') return { default: 'WorkerLeaveReadback', __esModule: true };
       if (id === '@/components/security/GuardedModal') return { GuardedDatePickerInput: 'DatePickerInput', GuardedTimePickerModal: 'TimePickerModal' };
       if (id === 'react-native-paper-dates') return { DatePickerInput: 'DatePickerInput' };
       if (id === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 42, email: 'worker@test.com' } }) };
@@ -369,7 +379,7 @@ test('R: attendance manager capability change remounts scoped content without a 
 // 4. Leave Requests: Keyed scope and decision rules
 test('manager leave requests keys scoped state and enforces rejection note', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../app/workforce/leave-requests.tsx'), 'utf8');
-  assert.match(source, /key=\{`\$\{accountKey\}:\$\{pharmacyId\}:\$\{status\}`\}/, 'ManagerLeaveScreen must key child component by user/pharmacy/status');
+  assert.match(source, /key=\{`\$\{accountKey\}:\$\{pharmacyId\}:\$\{status\}:\$\{session\}`\}/, 'ManagerLeaveScreen must key child component by user/pharmacy/status/session');
   assert.match(source, /decision === 'REJECTED' && !note\.trim\(\)/, 'Must require note when rejecting');
   assert.match(source, /loadSequence\.current \+= 1;\s*mutationSequence\.current \+= 1/, 'unmount must invalidate load and mutation sequence');
 });
@@ -398,7 +408,8 @@ test('manager leave approval requires explicit choices, suppresses duplicate wri
       if (id === 'react-native-paper') return { Button: 'Button', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Actions: 'DialogActions' }), Portal: 'Portal', Text: 'Text' };
       if (id === 'expo-router') return { useLocalSearchParams: () => ({}), useRouter: () => ({}) };
       if (id === '@/context/WorkspaceContext') return { useWorkspace: () => ({ selectedPharmacyId: 1 }) };
-      if (id === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 2 } }) };
+      if (id === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 2 }, identityGeneration: 0 }) };
+      if (id === '@/utils/authSession') return { getSessionGeneration: () => 0, watchSessionGeneration: () => () => {} };
       if (id === '@chemisttasker/shared-core') return { workforce: workforceMock, ...balanceHelpers };
       if (id === '@/features/parity/utils') return { errorMessage: e => e.message, replaceUnderscore: s => s };
       if (id === '@/features/workforce/LeaveCoverActions') return { LeaveCoverActions: 'LeaveCoverActions' };
@@ -408,7 +419,7 @@ test('manager leave approval requires explicit choices, suppresses duplicate wri
       throw new Error(`Unmocked dependency ${id}`);
     },
   });
-  const render = () => { harness.reset(); const tree = exports.__Scoped({ accountKey: '2', pharmacyId: 1, status: 'PENDING', onStatusChange() {} }); harness.flush(); return tree; };
+  const render = () => { harness.reset(); const tree = exports.__Scoped({ session: 0, accountKey: '2', pharmacyId: 1, status: 'PENDING', onStatusChange() {} }); harness.flush(); return tree; };
   render(); await new Promise(setImmediate);
   let tree = render();
   findNodes(tree, 'Button').find(b => b.children === 'Approve').onPress();

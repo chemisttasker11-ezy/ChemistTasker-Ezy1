@@ -1,10 +1,11 @@
 import { AwaitingBookingReview } from './AwaitingBookingReview';
 import { WorkerOfferRequirementsInbox } from '../../../features/offers/OfferRequirements';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Button, Typography, Box, Paper, Stack, alpha, useTheme } from '@mui/material';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../contexts/AuthContext';
 import ShiftsBoard from './ShiftsBoard';
+import { workerAvailabilityPath } from './ShiftsBoard/utils/workerBoardSettings';
 import DatedWorkerOffers from './ShiftsBoard/components/DatedWorkerOffers';
 import { isSameWorkerOfferOccurrence, splitWorkerPendingOffers, type WorkerOfferOccurrence } from './ShiftsBoard/utils/recurringWorkerOffers';
 import {
@@ -31,8 +32,10 @@ import { submitCounterOfferDirect } from './ShiftsBoard/utils/submitCounterOffer
 import ShiftEngagementTermsDialog from './ShiftsBoard/components/ShiftEngagementTermsDialog';
 import type { ShiftOfferAcceptancePayload } from '@chemisttasker/shared-core';
 import PageHeader from "../../../components/ui/PageHeader";
-import SegmentTabs from "../../../components/ui/SegmentTabs";
-import { STAFF_SECTION_COPY, StaffShiftCentreTabs } from "../shiftCenter/StaffShiftCentreTabs";
+import DashboardContentState from "../../../components/dashboard/DashboardContentState";
+import { WorkerShiftRecoveryContext } from "../../../layouts/dashboardShell/WorkerShiftRecoveryContext";
+import SegmentTabs, { tabPanelProps } from "../../../components/ui/SegmentTabs";
+import { STAFF_SECTION_COPY, StaffShiftCentreTabs, workerBrowseLayoutSx } from "../shiftCenter/StaffShiftCentreTabs";
 
 type FilterConfig = {
   city: string[];
@@ -85,11 +88,13 @@ export default function CommunityShiftsPage({
   hideTabs,
 }: CommunityShiftsPageProps = {}) {
   const auth = useAuth();
+  const workerShiftRecovery = useContext(WorkerShiftRecoveryContext);
   const user = auth?.user;
   if (!user) return null;
   const { workspace, selectedPharmacyId } = useWorkspace();
   const location = useLocation();
   const navigate = useNavigate();
+  const availabilityPath = workerAvailabilityPath(user.role, auth?.activePersona, location.pathname);
   const theme = useTheme();
   const queryTab = useMemo(() => new URLSearchParams(location.search).get('tab'), [location.search]);
 
@@ -97,6 +102,15 @@ export default function CommunityShiftsPage({
   const latestResultsRequest = useRef(0);
   useEffect(() => () => { latestResultsRequest.current += 1; }, []);
   const [loading, setLoading] = useState(true);
+  const [boardLoadFailed, setBoardLoadFailed] = useState(false);
+  const [deniedBoardScope, setDeniedBoardScope] = useState<string | null>(null);
+  const deniedBoardScopeRef = useRef<string | null>(null);
+  const hasScopedWorkerRecovery = workerShiftRecovery !== null
+    && /^\/dashboard\/(pharmacist|otherstaff)\/shifts\/community\/?$/.test(location.pathname);
+  const boardReadScope = JSON.stringify([user.id, auth?.activePersona, workspace, selectedPharmacyId, getSessionGeneration(), location.pathname]);
+  const boardReadScopeRef = useRef(boardReadScope);
+  boardReadScopeRef.current = boardReadScope;
+  const boardAccessDenied = hasScopedWorkerRecovery && deniedBoardScope === boardReadScope;
   const [error, setError] = useState<string | null>(null);
   const [appliedShiftIds, setAppliedShiftIds] = useState<number[]>([]);
   const [appliedSlotIds, setAppliedSlotIds] = useState<number[]>([]);
@@ -249,8 +263,13 @@ export default function CommunityShiftsPage({
 
   const loadShifts = useCallback(
     async (activeFilters: FilterConfig, activePage: number) => {
+      if (hasScopedWorkerRecovery && deniedBoardScopeRef.current === boardReadScope) return;
       const requestId = ++latestResultsRequest.current;
+      const generation = getSessionGeneration();
+      const current = () => requestId === latestResultsRequest.current && boardReadScopeRef.current === boardReadScope
+        && generation === getSessionGeneration();
       setLoading(true);
+      setBoardLoadFailed(false);
       setError(null);
       try {
         const apiFilters = {
@@ -275,12 +294,35 @@ export default function CommunityShiftsPage({
           pharmacyId: workspace === 'internal' && selectedPharmacyId ? selectedPharmacyId : undefined,
         };
 
-        const [communityShifts, interests, rejections] = await Promise.all([
-          fetchCommunityShifts(apiFilters) as Promise<PaginatedResponse<Shift>>,
+        const communityRequest = fetchCommunityShifts(apiFilters) as Promise<PaginatedResponse<Shift>>;
+        // Keep sibling reads concurrent, but only the actual collection can
+        // deny this board. Their rejected promises must not mask its result.
+        const siblingReads = Promise.allSettled([
           fetchShiftInterests({ userId: user.id }),
           fetchShiftRejections({ userId: user.id }),
         ]);
-        if (requestId !== latestResultsRequest.current) return;
+        let communityShifts: PaginatedResponse<Shift>;
+        try {
+          communityShifts = await communityRequest;
+        } catch (cause) {
+          if (!current()) return;
+          if (!hasScopedWorkerRecovery || (cause as { status?: number } | null)?.status !== 403) throw cause;
+          deniedBoardScopeRef.current = boardReadScope;
+          setDeniedBoardScope(boardReadScope);
+          setShifts([]);
+          setTotalCount(undefined);
+          setAppliedShiftIds([]);
+          setAppliedSlotIds([]);
+          setRejectedShiftIds([]);
+          setRejectedSlotIds([]);
+          return;
+        }
+        const [interestResult, rejectionResult] = await siblingReads;
+        if (!current()) return;
+        if (interestResult.status === 'rejected') throw interestResult.reason;
+        if (rejectionResult.status === 'rejected') throw rejectionResult.reason;
+        const interests = interestResult.value;
+        const rejections = rejectionResult.value;
 
         const available = (communityShifts.results ?? []).filter((shift: Shift) => {
           const slots = shift.slots ?? [];
@@ -316,14 +358,15 @@ export default function CommunityShiftsPage({
         setRejectedShiftIds(Array.from(nextRejectedShiftIds));
         setRejectedSlotIds(Array.from(nextRejectedSlotIds));
       } catch (err) {
-        if (requestId !== latestResultsRequest.current) return;
+        if (!current()) return;
         console.error('Failed to load community shifts', err);
+        setBoardLoadFailed(true);
         setError('Failed to load community shifts.');
       } finally {
-        if (requestId === latestResultsRequest.current) setLoading(false);
+        if (current()) setLoading(false);
       }
     },
-    [selectedPharmacyId, user.id, workspace]
+    [boardReadScope, hasScopedWorkerRecovery, selectedPharmacyId, user.id, workspace]
   );
 
   useEffect(() => {
@@ -484,6 +527,33 @@ export default function CommunityShiftsPage({
     }
   }, [boardTab, loadOffers]);
 
+  const refreshDatedOffer = async (offerId: number) => {
+    const current = dated.find(row => row.offer.id === offerId && !row.occurrence);
+    if (!current || !reviewIsCurrent() || termsConfirming ||
+        (pendingOfferReview.current && !pendingOfferReview.current.signal.aborted)) return;
+    const request = new AbortController();
+    pendingOfferReview.current = request;
+    setTermsConfirming(true);
+    try {
+      const [latest] = await fetchShiftOffersService({ status: 'PENDING', offerIds: [offerId], signal: request.signal });
+      if (request.signal.aborted || !reviewIsCurrent()) return;
+      if (!latest || latest.id !== offerId || latest.status !== 'PENDING' ||
+          latest.user !== Number(user.id) || latest.shift !== current.shift.id ||
+          latest.shiftDetail?.id !== current.shift.id) {
+        showError('This offer is no longer available to review.');
+        return;
+      }
+      setOffers(previous => previous.map(offer => offer.id === offerId ? latest : offer));
+    } catch {
+      if (!request.signal.aborted && reviewIsCurrent()) showError('Could not refresh this offer. Please try again.');
+    } finally {
+      if (pendingOfferReview.current === request) {
+        pendingOfferReview.current = null;
+        if (!request.signal.aborted && reviewIsCurrent()) setTermsConfirming(false);
+      }
+    }
+  };
+
   const acceptOffers = async (list: ShiftOffer[], payload?: ShiftOfferAcceptancePayload, expected?: WorkerOfferOccurrence) => {
     if (list.length === 0 || !reviewIsCurrent()) return;
     const cancellationRequired = (offer: ShiftOffer) =>
@@ -636,20 +706,9 @@ export default function CommunityShiftsPage({
   };
 
   return (
-    <Box
-      sx={{
-        width: '100%',
-        maxWidth: 1440,
-        mx: 'auto',
-        px: { xs: 1.5, md: 3.5 },
-        py: { xs: 2, md: 4 },
-        display: 'flex',
-        flexDirection: 'column',
-        gap: { xs: 2.5, md: 3 },
-      }}
-    >
+    <Box sx={workerBrowseLayoutSx}>
       <PageHeader title="Shift Centre" subtitle={STAFF_SECTION_COPY.community}>
-        <StaffShiftCentreTabs value="community" />
+        <StaffShiftCentreTabs value="community" compact />
       </PageHeader>
 
       {error && (
@@ -658,16 +717,17 @@ export default function CommunityShiftsPage({
         </Typography>
       )}
 
-      <Paper
-        elevation={0}
+      <Box
+        {...tabPanelProps('staff-shift-centre', 'community')}
         sx={{
-          borderRadius: { xs: 3, md: 4 },
-          border: `1px solid ${alpha(theme.palette.divider, 0.7)}`,
+          bgcolor: { xs: 'transparent', md: 'var(--ct-surface-bg)' },
+          border: { xs: 0, md: '1px solid var(--ct-border-color)' },
+          borderRadius: { md: 'var(--ct-card-radius)' },
         }}
       >
-        {!hideTabs && (
-          <Box sx={{ px: { xs: 1.5, md: 2.5 }, pt: { xs: 1.5, md: 2 } }}>
-            <SegmentTabs mobileWrap label="Shift lists" idPrefix="community-shift-lists" value={boardTab as any}
+        {!boardAccessDenied && !hideTabs && (
+          <Box sx={{ px: { xs: 0, md: 2.5 }, pt: { xs: 0, md: 2 } }}>
+            <SegmentTabs mobileWrap mobileList label="Shift lists" idPrefix="community-shift-lists" value={boardTab as any}
               onChange={value => handleBoardTabChange(value as any)}
               tabs={[
                 { value: 'browse', label: 'Browse' },
@@ -679,13 +739,22 @@ export default function CommunityShiftsPage({
           </Box>
         )}
         <Box
+          {...(!hideTabs ? tabPanelProps('community-shift-lists', boardTab) : {})}
           sx={{
-            px: { xs: 1.5, md: 2.5 },
+            px: { xs: 0, md: 2.5 },
             pb: { xs: 2, md: 3 },
-            pt: { xs: 2, md: 3 },
+            pt: { xs: 1.5, md: 3 },
           }}
         >
-          {boardTab === 'accepted' ? (
+          {boardAccessDenied && workerShiftRecovery ? (
+            <DashboardContentState kind="error" title="Community shifts aren’t available here"
+              description={workerShiftRecovery.openPlatform
+                ? 'Your account can’t open this Community view. You can still browse Public shifts.'
+                : 'Your account can’t open this Community view. Return to your dashboard.'}
+              actionLabel={workerShiftRecovery.openPlatform ? 'Open Public shifts' : 'Back to dashboard'}
+              onAction={workerShiftRecovery.openPlatform ?? workerShiftRecovery.backToDashboard}
+              stableActionFocus />
+          ) : boardTab === 'accepted' ? (
             <Paper
               elevation={0}
               sx={{
@@ -700,7 +769,8 @@ export default function CommunityShiftsPage({
           </Alert>}
           <WorkerOfferRequirementsInbox />
               {!offersLoading && <AwaitingBookingReview offers={awaitingBookings} onChanged={loadOffers} scopeKey={offerReviewKey} />}
-              {!offersLoading && <DatedWorkerOffers rows={dated} busy={termsConfirming}
+              {!offersLoading && <DatedWorkerOffers rows={dated} busy={termsConfirming || !reviewIsCurrent()}
+                onRefreshOffer={id => void refreshDatedOffer(id)}
                 onConfirm={selection => void handleConfirmDated(selection)} onDecline={selection => void handleDeclineDated(selection)} />}
               {offersLoading ? (
                 <Typography color="text.secondary">Loading offers...</Typography>
@@ -749,6 +819,11 @@ export default function CommunityShiftsPage({
               return (
             <ShiftsBoard
               title="Community Shifts"
+          boardLoadFailed={boardLoadFailed}
+          emptyBoardSettings={availabilityPath ? {
+            availability: () => navigate(availabilityPath),
+            notifications: () => navigate('/dashboard/alerts/settings'),
+          } : undefined}
               shifts={shifts}
               loading={loading}
               useServerFiltering
@@ -781,10 +856,10 @@ export default function CommunityShiftsPage({
             })()
           ) : null}
         </Box>
-      </Paper>
+      </Box>
 
       <ShiftEngagementTermsDialog
-        open={termsOffers.length > 0}
+        open={!boardAccessDenied && termsOffers.length > 0}
         offers={termsOffers}
         loading={termsConfirming}
         onClose={clearTerms}

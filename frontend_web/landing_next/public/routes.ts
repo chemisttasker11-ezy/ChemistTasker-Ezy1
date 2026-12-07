@@ -2,6 +2,7 @@ export const publicRoutes = {
   home: '/',
   register: '/register',
   dashboard: '/dashboard',
+  adminInvitations: '/dashboard/admin-invitations',
   marketplace: '/marketplace',
   marketplaceNew: '/marketplace/new',
   publicShifts: '/shifts/public-board',

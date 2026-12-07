@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, Card, Chip, Switch, Text, TextInput } from 'react-native-paper';
@@ -13,15 +13,24 @@ import TimesheetRosteredRecoverySheet from './TimesheetRosteredRecoverySheet';
 import TimesheetCorrectionRequests from './TimesheetCorrectionRequests';
 import LeavePayTreatment from '@/features/workforce/LeavePayTreatment';
 
+type ReadIssue = 'sign-in' | 'invalid' | 'unavailable' | 'retry';
+
 export default function TimesheetDetailScreen({ managerMode }: { managerMode: boolean }) {
   const { id } = useLocalSearchParams<{ id?: string }>();
+  const { user } = useAuth();
+  const accountKey = user ? String(user.id ?? user.email ?? user.username ?? '') : '';
+  const timesheetId = typeof id === 'string' && /^[1-9]\d*$/.test(id) ? Number(id) : 0;
+  return <ScopedTimesheetDetail key={JSON.stringify([accountKey, managerMode, timesheetId])} {...{ accountKey, managerMode, timesheetId }} />;
+}
+
+function ScopedTimesheetDetail({ accountKey, managerMode, timesheetId }: { accountKey: string; managerMode: boolean; timesheetId: number }) {
   const router = useRouter();
   const { hasCapability, user } = useAuth();
-  const accountKey = user ? String(user.id ?? user.email ?? user.username ?? '') : '';
+  const listRoute = managerMode ? '/workforce-timesheets' : '/my-hours';
+  const goToList = () => router.canGoBack() ? router.back() : router.replace(listRoute);
   const currentAccountRef = useRef(accountKey);
   currentAccountRef.current = accountKey;
   const writeGeneration = useRef(0);
-  const timesheetId = Number(id);
   const valid = Number.isSafeInteger(timesheetId) && timesheetId > 0;
   const generation = useRef(0);
   const writeRef = useRef(false);
@@ -29,6 +38,7 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [readIssue, setReadIssue] = useState<ReadIssue | null>(null);
   const [success, setSuccess] = useState('');
   const [comment, setComment] = useState('');
   const [workerVisible, setWorkerVisible] = useState(true);
@@ -42,6 +52,15 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
   const managerAllowed = Boolean(managerMode && data?.pharmacy?.id && hasCapability('MANAGE_ROSTER', data.pharmacy.id));
   const periodLocked = data?.period_status === 'LOCKED';
   const managerCanChange = managerAllowed && !periodLocked;
+  useLayoutEffect(() => {
+    currentAccountRef.current = accountKey;
+    return () => {
+      generation.current += 1;
+      writeGeneration.current += 1;
+      currentAccountRef.current = '';
+    };
+  }, [accountKey]);
+
   useEffect(() => {
     // Do not display another account's timesheet or keep its draft corrections.
     generation.current += 1;
@@ -67,26 +86,28 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
     const requestedAccount = accountKey;
     const current = () => request === generation.current && currentAccountRef.current === requestedAccount;
     setLoading(Boolean(requestedAccount));
+    setReadIssue(null);
     setError('');
     setData(null);
     if (!valid || !requestedAccount) {
-      setError(!requestedAccount ? 'Sign in to review this timesheet.' : 'Invalid timesheet link.');
+      setReadIssue(!requestedAccount ? 'sign-in' : 'invalid');
       setLoading(false);
       return;
     }
     try {
       const result = await workforce.getTimesheet(timesheetId, managerMode ? undefined : { ownOnly: true });
       if (!managerMode && (!user?.id || result.worker?.id !== user.id)) {
-        throw new Error('That timesheet is not available in your own history.');
+        if (current()) setReadIssue('unavailable');
+        return;
       }
       if (current()) {
         const comments = managerMode ? result.comments : result.comments.filter(row => row.worker_visible);
         setData({ ...result, comments, comments_count: comments.length });
       }
     } catch (failure: any) {
-      if (current()) setError(!managerMode && (failure?.status === 404 || failure?.response?.status === 404)
-        ? 'That timesheet is not available in your own history.'
-        : failure?.response?.data?.detail || failure?.message || 'Unable to load the timesheet.');
+      const status = failure?.status ?? failure?.response?.status;
+      if (current()) setReadIssue(status === 401 ? 'sign-in'
+        : status === 403 || status === 404 || status === 410 ? 'unavailable' : 'retry');
     } finally {
       if (current()) setLoading(false);
     }
@@ -98,7 +119,7 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
   }, [load]));
 
   const run = async (label: string, action: () => Promise<unknown>, done: string) => {
-    if (writeRef.current || !valid || !accountKey) return false;
+    if (writeRef.current || !valid || !accountKey || currentAccountRef.current !== accountKey) return false;
     const requestedAccount = accountKey;
     const writeRequest = ++writeGeneration.current;
     const current = () => writeRequest === writeGeneration.current && currentAccountRef.current === requestedAccount;
@@ -162,15 +183,29 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
 
   const timeZone = data?.period_timezone || data?.snapshot?.period?.timezone || 'Australia/Brisbane';
   if (managerMode && data && !managerAllowed) {
-    return <ContentState kind="forbidden" title="Timesheet management unavailable" description="You do not have roster management permission for this pharmacy." />;
+    return <ScrollView style={styles.page} contentContainerStyle={styles.content}>
+      <ContentState kind="forbidden" title="Timesheet unavailable" description="You don’t have permission to review hours for this pharmacy." actionLabel="Open timesheets" onAction={() => router.replace(listRoute)} />
+    </ScrollView>;
   }
+  const listLabel = managerMode ? 'Open timesheets' : 'Open My Hours';
+  const issueCopy = readIssue === 'sign-in' ? 'Sign in to review this timesheet.'
+    : readIssue === 'invalid' ? 'This timesheet link isn’t valid.'
+    : readIssue === 'unavailable' ? 'This timesheet isn’t available in your workspace.'
+    : 'Reload to try opening the same timesheet.';
 
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Button icon="arrow-left" mode="text" style={styles.back} onPress={() => router.back()}>Back to timesheets</Button>
+      <Button icon="arrow-left" mode="text" style={styles.back} contentStyle={styles.touch} onPress={goToList}>{managerMode ? 'Timesheets' : 'My Hours'}</Button>
       <Text variant="headlineSmall" style={styles.title}>{data?.worker?.name || 'Timesheet detail'}</Text>
       <Text style={styles.subtitle}>{data?.pharmacy?.name || 'Review worked and rostered hours'}{data?.snapshot?.period ? ` · ${data.snapshot.period.start_date} to ${data.snapshot.period.end_date}` : ''}</Text>
-      {error ? <ContentState kind="error" title="Action requires attention" description={error} actionLabel="Retry loading" onAction={() => void load()} /> : null}
+      {readIssue ? <ContentState
+        kind={readIssue === 'retry' ? 'error' : 'forbidden'}
+        title={readIssue === 'retry' ? 'Couldn’t load hours' : 'Timesheet unavailable'}
+        description={issueCopy}
+        actionLabel={readIssue === 'retry' ? 'Reload hours' : readIssue === 'sign-in' ? 'Sign in' : listLabel}
+        onAction={readIssue === 'retry' ? () => void load() : () => router.replace(readIssue === 'sign-in' ? '/login' : listRoute)}
+      /> : null}
+      {error ? <Text accessibilityRole="alert" style={styles.saveFeedback}>{error}</Text> : null}
       {success ? <Text style={styles.success} accessibilityRole="alert">{success}</Text> : null}
       {loading ? <ActivityIndicator style={styles.loading} color={colors.primary} /> : null}
       {!loading && data ? <>
@@ -228,6 +263,7 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
         {managerCanChange && recoveringDay ? <TimesheetRosteredRecoverySheet
           key={`${accountKey}:${timesheetId}:${data.revision_number}:${recoveringDay.assignment_id}:${recoveringDay.session_id}`}
           timesheet={data} day={recoveringDay} onClose={() => setRecoveringDay(null)}
+          onRefresh={() => { setRecoveringDay(null); void load(); }}
           onSaved={(next) => { if (currentAccountRef.current !== accountKey) return; setData(next); setRecoveringDay(null); setSuccess('Rostered clock times recorded with an attendance audit. Review any remaining checks.'); }}
         /> : null}
         {managerCanChange && data.status !== 'APPROVED' && adjustingDay?.session_id != null ?
@@ -314,6 +350,7 @@ const styles = StyleSheet.create({
   title: { fontFamily: font.outfit.semiBold, color: colors.textPrimary },
   subtitle: { color: colors.textSecondary, lineHeight: 21 },
   success: { color: colors.status.green.fg },
+  saveFeedback: { color: colors.status.red.fg, backgroundColor: colors.status.red.bg, borderRadius: radius.nested, padding: space.md },
   loading: { paddingVertical: space['3xl'] },
   statuses: { flexDirection: 'row', gap: space.xs, flexWrap: 'wrap' },
   warning: { backgroundColor: colors.status.amber.bg },

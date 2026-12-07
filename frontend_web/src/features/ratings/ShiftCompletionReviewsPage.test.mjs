@@ -24,7 +24,7 @@ function mount(platform, target, api = {}, overrides = {}) {
     'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
     '@mui/material': ui, 'react-native': ui, 'react-native-paper': ui,
     'react-router-dom': { useSearchParams: () => [new URLSearchParams('pharmacy_id=11')] },
-    'expo-router': { useLocalSearchParams: () => ({ pharmacy_id: '11' }), useFocusEffect: fn => { events.focus = fn; hooks.useEffect(fn, [fn]); } },
+    'expo-router': { useRouter: () => ({ replace() {} }), useLocalSearchParams: () => ({ pharmacy_id: '11' }), useFocusEffect: fn => { events.focus = fn; hooks.useEffect(fn, [fn]); } },
     '@/features/parity/ParityUI': { ParityPage: 'ParityPage' },
     '@chemisttasker/shared-core': {
       getShiftCompletionReviews: api.get || (async () => page),
@@ -37,6 +37,7 @@ function mount(platform, target, api = {}, overrides = {}) {
   } }).outputText;
   const exports = {};
   new Function('exports', 'require', 'window', code)(exports, name => {
+    if (name.includes('accessDeniedRoute')) return { accessDeniedRoute: () => ({ pathname: '/access-denied' }) };
     if (name.includes('AuthContext')) return { useAuth: () => ({ user: { id: 7 } }) };
     if (name.includes('browser-session') || name.includes('authSession')) return { getSessionGeneration: () => session };
     if (name.includes('useUnsavedChangesGuard')) return { useUnsavedChangesGuard: () => ({ markClean(value) { assert.ok(value && Object.hasOwn(value, 'confirmed') && Object.hasOwn(value, 'note')); } }) };

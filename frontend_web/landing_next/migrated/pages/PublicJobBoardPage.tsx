@@ -8,15 +8,17 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Paper,
   Snackbar,
   Stack,
   Typography,
 } from '@mui/material';
 import ShiftsBoard from './dashboard/sidebar/ShiftsBoard';
+import type { PublicResultsError } from './dashboard/sidebar/ShiftsBoard/types';
 import {
+  ApiError,
   Shift,
   ShiftCounterOfferPayload,
-  ShiftInterest,
   expressInterestInPublicShiftService,
   fetchShiftInterests,
   getOnboardingDetail,
@@ -63,12 +65,14 @@ const DEFAULT_FILTERS: FilterConfig = {
 
 // Include every public role even before the first matching post is published.
 const PUBLIC_ROLE_OPTIONS = [...PUBLIC_JOB_ROLE_LABELS];
+const NO_APPLIED_IDS: number[] = [];
 
 export default function PublicJobBoardPage() {
   const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [loading, setLoading] = useState(true);
+  const [resultsError, setResultsError] = useState<PublicResultsError>();
   const [error, setError] = useState<string | null>(null);
   const [errorOpen, setErrorOpen] = useState(false);
   const [filters, setFilters] = useState<FilterConfig>(DEFAULT_FILTERS);
@@ -79,8 +83,17 @@ export default function PublicJobBoardPage() {
   const [loginDialogOpen, setLoginDialogOpen] = useState(false);
   const [appliedShiftIds, setAppliedShiftIds] = useState<number[]>([]);
   const [appliedSlotIds, setAppliedSlotIds] = useState<number[]>([]);
-  const [isVerified, setIsVerified] = useState(false);
+  const [verification, setVerification] = useState<{ userId: number; verified: boolean }>();
+  const [applicationStatus, setApplicationStatus] = useState<{ userId: number; available: boolean }>();
   const latestResultsRequest = useRef(0);
+  const listingsRef = useRef<HTMLDivElement>(null);
+  const hasCurrentApplicationStatus = Boolean(
+    user?.id && applicationStatus?.userId === user.id && applicationStatus.available
+  );
+  const applicationsBlocked = Boolean(user && !hasCurrentApplicationStatus);
+  const applicationStatusUnavailable = Boolean(user && (
+    applicationStatus?.userId === user.id && applicationStatus?.available === false
+  ));
 
   const coerceVerified = (value: any) => {
     if (value === true || value === 'true' || value === 'True') return true;
@@ -176,7 +189,6 @@ export default function PublicJobBoardPage() {
     async (activeFilters: FilterConfig, activePage: number) => {
       const requestId = ++latestResultsRequest.current;
       setLoading(true);
-      setError(null);
       try {
         const org = searchParams.get('organization');
         const roleFilters = activeFilters.roles
@@ -207,7 +219,8 @@ export default function PublicJobBoardPage() {
 
         const [publicShifts, interests] = await Promise.all([
           getPublicJobBoard(payload),
-          user?.id ? fetchShiftInterests({ userId: user.id }) : Promise.resolve([]),
+          // Personal application status is needed to apply, not to browse public listings.
+          user?.id ? fetchShiftInterests({ userId: user.id }).catch(() => null) : Promise.resolve([]),
         ]);
         // Only the latest search/page request may replace the visible list.
         if (requestId !== latestResultsRequest.current) return;
@@ -217,11 +230,13 @@ export default function PublicJobBoardPage() {
             ? publicShifts
             : [];
         setShifts((list as any[]).map(mapPublicShift));
+        setResultsError(undefined);
         setTotalCount((publicShifts as any)?.count);
 
         const nextShiftIds = new Set<number>();
         const nextSlotIds = new Set<number>();
-        (interests as ShiftInterest[]).forEach((interest) => {
+        setApplicationStatus(user?.id ? { userId: user.id, available: interests !== null } : undefined);
+        (interests ?? []).forEach((interest) => {
           if (interest.slotId != null) {
             nextSlotIds.add(interest.slotId);
           } else if (typeof interest.shift === 'number') {
@@ -233,7 +248,10 @@ export default function PublicJobBoardPage() {
       } catch (err) {
         if (requestId === latestResultsRequest.current) {
           console.error('Failed to load public shifts', err);
-          showError('Failed to load public shifts.');
+          const invalidOrganization = searchParams.has('organization')
+            && err instanceof ApiError && err.status === 400
+            && err.payload != null && typeof err.payload === 'object' && 'organization' in err.payload;
+          setResultsError(invalidOrganization ? 'invalid-organization' : 'unavailable');
         }
       } finally {
         if (requestId === latestResultsRequest.current) setLoading(false);
@@ -248,24 +266,25 @@ export default function PublicJobBoardPage() {
   }, [filters]);
 
   useEffect(() => {
+    // Resetting pagination is immediate. Wait for the new filters instead of
+    // asking for page one of the old search during that debounce window.
+    if (filters !== debouncedFilters) return;
     void loadShifts(debouncedFilters, page);
     return () => { latestResultsRequest.current += 1; };
-  }, [debouncedFilters, page, loadShifts]);
+  }, [filters, debouncedFilters, page, loadShifts]);
 
   const requireLogin = () => setLoginDialogOpen(true);
 
   useEffect(() => {
+    const userId = user?.id;
+    if (!user || !userId) return;
+    let current = true;
     const fetchVerification = async () => {
-      if (!user) {
-        setIsVerified(false);
-        return;
-      }
-
       const initialVerified =
         coerceVerified((user as any)?.verified) ||
         coerceVerified((user as any)?.pharmacist_profile?.verified) ||
         coerceVerified((user as any)?.other_staff_profile?.verified);
-      setIsVerified(initialVerified);
+      setVerification({ userId, verified: initialVerified });
 
       const roleKey =
         user.role === 'PHARMACIST' ? 'pharmacist' :
@@ -281,13 +300,14 @@ export default function PublicJobBoardPage() {
           onboarding?.verified ??
           onboarding?.data?.verified ??
           (roleKey === 'pharmacist' ? onboarding?.ahpra_verified : undefined);
-        setIsVerified(coerceVerified(verifiedFlag));
+        if (current) setVerification({ userId, verified: coerceVerified(verifiedFlag) });
       } catch (err) {
         console.warn('Failed to fetch onboarding verification', err);
       }
     };
 
     void fetchVerification();
+    return () => { current = false; };
   }, [user]);
 
   const requireVerified = () => {
@@ -295,7 +315,10 @@ export default function PublicJobBoardPage() {
       requireLogin();
       throw new Error('Login required.');
     }
-    if (!isVerified) {
+    // The cards and mutation handlers both keep submissions closed until the
+    // current account's prior applications have been checked.
+    if (applicationsBlocked) throw new Error('Application status unavailable.');
+    if (verification?.userId !== user.id || !verification?.verified) {
       const msg = 'Verify your profile (email and mobile, plus AHPRA for pharmacists and interns) before applying for public shifts.';
       showError(msg);
       throw new Error(msg);
@@ -365,50 +388,51 @@ export default function PublicJobBoardPage() {
   };
 
   const handleCloseError = () => setErrorOpen(false);
+  const accountDestination = (path: '/login' | '/register') => {
+    const query = searchParams.toString();
+    return `${path}?next=${encodeURIComponent(`/shifts/public-board${query ? `?${query}` : ''}`)}`;
+  };
 
   return (
     <AuthLayout title="Public Job Board" maxWidth={false} noCard showTitle={false}>
       <Box sx={{ px: { xs: 0, md: 1 }, py: { xs: 1.5, md: 2.5 } }}>
-        {!user && <Box
-          sx={{
-            mb: 2,
-            p: { xs: 1.5, md: 2 },
-            border: '1px solid #E5ECF7',
-            borderRadius: '14px',
-            bgcolor: '#fff',
-            boxShadow: 'none',
-          }}
-        >
-          <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} spacing={1.5}>
-            <Box>
-              <Typography sx={{ fontWeight: 850, color: '#06123A', fontSize: 17 }}>
-                Browse first. Apply when ready.
+        {applicationStatusUnavailable && !resultsError && (
+          <Paper variant="outlined" sx={{ p: { xs: 2.25, md: 3 }, mb: 2, borderRadius: '14px', borderColor: 'var(--public-line)' }}>
+            <div role="status">
+              <Typography component="h2" sx={{ fontSize: 21, color: 'var(--public-ink)' }}>
+                We couldn’t check your application status
               </Typography>
-              <Typography sx={{ mt: .4, color: '#445474', fontSize: 14, lineHeight: 1.55 }}>
-                Compare dates, location and rates before signing in.
+              <Typography variant="body2" sx={{ mt: 0.75, color: 'var(--public-muted)' }}>
+                You can still browse shifts. Check again before applying or sending a counter offer.
               </Typography>
-            </Box>
-            {!user && (
-              <Stack direction="row" spacing={1}>
-                <Button component={RouterLink} to="/register?next=%2Fshifts%2Fpublic-board" variant="outlined">Create account</Button>
-                <Button component={RouterLink} to="/login?next=%2Fshifts%2Fpublic-board" variant="contained">Log in</Button>
-              </Stack>
-            )}
-          </Stack>
-        </Box>}
-
-        {error && (
-          <Alert severity="error" sx={{ mb: 2 }}>
-            {error} Your filters are saved. Use Refresh to try again.
-          </Alert>
+            </div>
+            <Button
+              variant="outlined"
+              disabled={loading || filters !== debouncedFilters}
+              onClick={() => {
+                listingsRef.current?.focus();
+                void loadShifts(debouncedFilters, page);
+              }}
+              sx={{ mt: 1.75, minHeight: 44, '&:focus-visible': { outline: '2px solid var(--public-purple)', outlineOffset: 3 } }}
+            >
+              Check application status again
+            </Button>
+          </Paper>
         )}
-
-        <Box sx={{ minWidth: 0, width: '100%' }}>
+        <Box
+          ref={listingsRef}
+          tabIndex={-1}
+          role="group"
+          aria-label="Shift listings"
+          sx={{ minWidth: 0, width: '100%', '&:focus-visible': { outline: '2px solid var(--public-purple)', outlineOffset: 3 } }}
+        >
           <ShiftsBoard
+            key={user ? 'account-' + user.id : 'public'}
             title="Public Job Board"
             publicPresentation
             shifts={shifts}
-            loading={loading}
+            loading={loading || filters !== debouncedFilters}
+            publicResultsError={resultsError}
             useServerFiltering
             filters={filters}
             onFiltersChange={handleFiltersChange}
@@ -421,18 +445,40 @@ export default function PublicJobBoardPage() {
             readOnlyActions={!user}
             disableLocalPersistence
             roleOptionsOverride={PUBLIC_ROLE_OPTIONS}
-            initialAppliedShiftIds={appliedShiftIds}
-            initialAppliedSlotIds={appliedSlotIds}
+            initialAppliedShiftIds={hasCurrentApplicationStatus ? appliedShiftIds : NO_APPLIED_IDS}
+            initialAppliedSlotIds={hasCurrentApplicationStatus ? appliedSlotIds : NO_APPLIED_IDS}
             initialRejectedShiftIds={[]}
             initialRejectedSlotIds={[]}
             onApplyAll={handleApplyAll}
             onApplySlot={handleApplySlot}
             onApplySlots={handleApplySlots}
             onSubmitCounterOffer={handleSubmitCounterOffer}
-            hideCounterOffer={!user}
-            onRefresh={() => loadShifts(filters, page)}
+            actionDisabledGuard={applicationsBlocked ? () => true : undefined}
+            disableSlotActions={applicationsBlocked}
+            hideCounterOffer={!user || applicationsBlocked}
+            onRefresh={() => loadShifts(debouncedFilters, page)}
           />
         </Box>
+        {!user && resultsError !== 'invalid-organization' && (
+          <Stack
+            direction={{ xs: 'column', sm: 'row' }}
+            spacing={{ xs: 0.5, sm: 1 }}
+            alignItems={{ xs: 'flex-start', sm: 'center' }}
+            sx={{ mt: 3, pt: 1.5, borderTop: '1px solid var(--public-line)' }}
+          >
+            <Typography variant="body2" sx={{ color: 'var(--public-muted)' }}>
+              Ready to apply?
+            </Typography>
+            <Stack direction="row" flexWrap="wrap" columnGap={0.5}>
+              <Button component={RouterLink} to={accountDestination('/login')} sx={{ minHeight: 44 }}>
+                Log in
+              </Button>
+              <Button component={RouterLink} to={accountDestination('/register')} sx={{ minHeight: 44 }}>
+                Create account
+              </Button>
+            </Stack>
+          </Stack>
+        )}
       </Box>
 
         <Dialog open={loginDialogOpen} onClose={() => setLoginDialogOpen(false)}>
@@ -444,10 +490,10 @@ export default function PublicJobBoardPage() {
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setLoginDialogOpen(false)}>Cancel</Button>
-            <Button component={RouterLink} to={`/register?next=${encodeURIComponent(window.location.pathname+window.location.search)}`} variant="outlined">
+            <Button component={RouterLink} to={accountDestination('/register')} variant="outlined">
               Create account
             </Button>
-            <Button component={RouterLink} to={`/login?next=${encodeURIComponent(window.location.pathname+window.location.search)}`} variant="contained">
+            <Button component={RouterLink} to={accountDestination('/login')} variant="contained">
               Log in
             </Button>
           </DialogActions>

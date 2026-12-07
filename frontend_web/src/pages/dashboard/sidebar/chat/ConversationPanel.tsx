@@ -14,6 +14,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 
 dayjs.extend(utc);
+const NO_MESSAGES: ChatMessage[] = [];
 
 type Membership = {
   id: number;
@@ -42,7 +43,8 @@ type Props = {
   shiftContacts?: Array<{ user?: ShiftContactUser | null }>;
   onSendText: (body: string) => void | Promise<void>;
   onSendAttachment: (files: File[], body?: string) => void | Promise<void>;
-  isLoadingMessages: boolean;
+  messageReadStatus: 'loading' | 'ready' | 'failed';
+  onRetryRead: () => void;
   onStartDm: (partnerMembershipId: number) => void;
   hasMore: boolean;
   isLoadingMore: boolean;
@@ -76,7 +78,8 @@ export const ConversationPanel: FC<Props> = ({
   shiftContacts = [],
   onSendText,
   onSendAttachment,
-  isLoadingMessages,
+  messageReadStatus,
+  onRetryRead,
   onStartDm,
   hasMore,
   isLoadingMore,
@@ -92,6 +95,8 @@ export const ConversationPanel: FC<Props> = ({
   typingMembers = [],
 }) => {
   const readOnly = activeRoom.can_write === false;
+  const ready = messageReadStatus === 'ready';
+  const visibleMessages = ready ? messages : NO_MESSAGES;
   const composerRef = useRef<MessageComposerHandle | null>(null);
   const messageRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const [deleting, setDeleting] = useState<ChatMessage | null>(null);
@@ -295,18 +300,18 @@ return 'Direct Message';
 
   const { scrollRef, handleScroll, showJump, unseenCount, scrollToBottom } = useConversationScroll({
     roomId: activeRoom.id,
-    messages,
-    hasMore,
-    isLoadingMore,
+    messages: visibleMessages,
+    hasMore: ready && hasMore,
+    isLoadingMore: ready && isLoadingMore,
     onLoadMore,
     isMessageFromMe,
-    typingCount: typingMembers.length,
+    typingCount: ready ? typingMembers.length : 0,
   });
 
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     setDragActive(false);
-    if (!readOnly) composerRef.current?.dropFiles(Array.from(event.dataTransfer?.files || []));
+    if (ready && !readOnly) composerRef.current?.dropFiles(Array.from(event.dataTransfer?.files || []));
   };
 
   const pinned = activeRoom.pinned_message;
@@ -315,42 +320,45 @@ return 'Direct Message';
     <Box
       className="chatpage-main"
       sx={{ position: 'relative' }}
-      onDragOver={(e) => { if (!readOnly && e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); if (!dragActive) setDragActive(true); } }}
+      onDragOver={(e) => { if (ready && !readOnly && e.dataTransfer?.types?.includes('Files')) { e.preventDefault(); if (!dragActive) setDragActive(true); } }}
       onDragLeave={(e) => { if (e.currentTarget === e.target) setDragActive(false); }}
       onDrop={handleDrop}
     >
-      {!readOnly && dragActive && <div className="conversation-dropzone">Drop files to attach</div>}
+      {ready && !readOnly && dragActive && <div className="conversation-dropzone">Drop files to attach</div>}
 
       <ConversationHeader
         title={headerTitle}
-        notificationControl={notificationControl}
-        safetyControl={<ConversationSafetyControl key={`room-safety:${currentUserId}:${activeRoom.id}`} roomId={activeRoom.id}
+        notificationControl={ready ? notificationControl : undefined}
+        safetyControl={ready ? <ConversationSafetyControl key={`room-safety:${currentUserId}:${activeRoom.id}`} roomId={activeRoom.id}
           currentUserId={currentUserId} isDirect={activeRoom.type === 'DM'}
-          onBlocked={() => onBlocked?.(activeRoom.id, activeRoom.type === 'DM')} />}
-        statusLine={typingLine || (isLoadingMessages ? 'Loading messages…' : isGroupRoom ? `Group · ${memberCount} ${memberCount === 1 ? 'member' : 'members'}` : 'Direct message')}
-        statusIsTyping={Boolean(typingLine)}
+          onBlocked={() => onBlocked?.(activeRoom.id, activeRoom.type === 'DM')} /> : undefined}
+        statusLine={ready ? typingLine || (isGroupRoom ? `Group · ${memberCount} ${memberCount === 1 ? 'member' : 'members'}` : 'Direct message')
+          : messageReadStatus === 'loading' ? 'Loading messages…' : 'Messages unavailable'}
+        statusIsTyping={ready && Boolean(typingLine)}
         isMobile={isMobile}
         onBack={onBack}
         isPinned={Boolean(activeRoom.is_pinned)}
-        onTogglePin={() => onTogglePin('conversation')}
+        onTogglePin={ready ? () => onTogglePin('conversation') : undefined}
       />
 
-      {pinned && <PinnedMessageBar pinned={pinned} onJump={handlePinnedJump} onUnpin={() => onTogglePin('message', pinned.id)} />}
+      {ready && pinned && <PinnedMessageBar pinned={pinned} onJump={handlePinnedJump} onUnpin={() => onTogglePin('message', pinned.id)} />}
 
       <ConversationMessageList
         readOnly={readOnly}
         canModerate={activeRoom.can_moderate === true}
         title={headerTitle}
         isGroupRoom={isGroupRoom}
-        messages={messages}
+        messages={visibleMessages}
         firstUnreadIndex={firstUnreadIndex}
-        isLoadingMessages={isLoadingMessages}
-        isLoadingMore={isLoadingMore}
-        hasMore={hasMore}
-        typing={typingMembers.length > 0}
+        isLoadingMessages={messageReadStatus === 'loading'}
+        readFailed={messageReadStatus === 'failed'}
+        onRetryRead={onRetryRead}
+        isLoadingMore={ready && isLoadingMore}
+        hasMore={ready && hasMore}
+        typing={ready && typingMembers.length > 0}
         scrollRef={scrollRef}
-        onScroll={handleScroll}
-        showJump={showJump}
+        onScroll={ready ? handleScroll : () => {}}
+        showJump={ready && showJump}
         unseenCount={unseenCount}
         onJumpToLatest={() => scrollToBottom(true)}
         onWave={() => { void onSendText('👋'); }}
@@ -362,7 +370,7 @@ return 'Direct Message';
         bubbleActions={{ currentUserId, onStartDm, onReact, onTogglePin, resolveUserName, onBlocked }}
       />
 
-      {readOnly ? <Box role="status" sx={{ p: 2, color: 'var(--chat-muted)' }}>This conversation is read-only. You can still view its history.</Box> : <MessageComposer
+      {readOnly ? ready && <Box role="status" sx={{ p: 2, color: 'var(--chat-muted)' }}>This conversation is read-only. You can still view its history.</Box> : <Box hidden={!ready} sx={{ display: ready ? 'contents' : 'none' }}><MessageComposer
         ref={composerRef}
         roomId={activeRoom.id}
         title={headerTitle}
@@ -375,9 +383,9 @@ return 'Direct Message';
         onEditMessage={onEditMessage}
         onTyping={onTyping}
         onNotify={onNotify}
-      />}
+      /></Box>}
 
-      <DeleteMessageDialog message={readOnly ? null : deleting} onClose={() => setDeleting(null)} onDelete={onDeleteMessage} onError={(text) => onNotify('error', text)} />
+      <DeleteMessageDialog message={!ready || readOnly ? null : deleting} onClose={() => setDeleting(null)} onDelete={onDeleteMessage} onError={(text) => onNotify('error', text)} />
     </Box>
   );
 };

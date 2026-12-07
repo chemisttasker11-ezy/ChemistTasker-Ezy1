@@ -8,8 +8,8 @@ import { workerShiftWorkspaceHref } from "../../../layouts/dashboardShell/useDas
 export type StaffSection = "public" | "community" | "confirmed" | "history";
 
 export const STAFF_SECTION_COPY: Record<StaffSection, string> = {
-  public: "Open shifts from pharmacies across ChemistTasker. Save the ones you like and show interest in one tap.",
-  community: "Shifts shared by the pharmacies and teams you belong to.",
+  public: "Find public shifts, save them or show interest.",
+  community: "Find shifts shared by your pharmacies and teams.",
   confirmed: "Shifts you are booked for, with the pharmacy's details and your locked rate.",
   history: "Shifts you have worked. Raise an invoice and rate the pharmacy.",
 };
@@ -22,7 +22,18 @@ const TABS: SegmentTab<StaffSection>[] = [
   { value: "history", label: "History" },
 ];
 
-export function StaffShiftCentreTabs({ value }: { value: StaffSection }) {
+/** Browse and its related lists share a lighter phone layout; other dashboard routes retain their layout. */
+export const workerBrowseLayoutSx = {
+  width: '100%', maxWidth: 1440, mx: 'auto',
+  px: { xs: 0, md: 3.5 }, py: { xs: 1.25, md: 4 },
+  display: 'flex', flexDirection: 'column', gap: { xs: 1.25, md: 3 },
+  '& > header': {
+    mb: { xs: 0, md: 3 },
+    '& > :last-child': { mt: { xs: 1.125, md: 2.25 } },
+  },
+} as const;
+
+export function StaffShiftCentreTabs({ value, compact = false }: { value: StaffSection; compact?: boolean }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
@@ -31,7 +42,7 @@ export function StaffShiftCentreTabs({ value }: { value: StaffSection }) {
   // /dashboard/pharmacist/shifts/public -> /dashboard/pharmacist/shifts; keeps the workspace query (scope) as it is.
   const base = /^(\/dashboard\/[a-z-]+(?:\/\d+)?\/shifts)/.exec(pathname)?.[1] ?? pathname.replace(/\/[^/]*$/, "");
   return (
-    <SegmentTabs label="Shift Centre sections" idPrefix="staff-shift-centre" tabs={tabs} value={selected}
+    <SegmentTabs label="Shift Centre sections" idPrefix="staff-shift-centre" tabs={tabs} value={selected} mobileWrap={compact}
       onChange={next => {
         if (!tabs.some(tab => tab.value === next)) return;
         if ((user?.role === "PHARMACIST" || user?.role === "OTHER_STAFF") && (next === "public" || next === "community")) {

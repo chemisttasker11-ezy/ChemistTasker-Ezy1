@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { BookOpenCheck, GraduationCap, Newspaper, RefreshCw, Users } from 'lucide-react';
 import { useSession } from '@/shared/session-provider';
 import { chemistTaskerApi } from '@/lib/chemisttasker-api';
@@ -39,6 +39,7 @@ export default function LearningPage() {
   const session = useSession();
   const [articles, setArticles] = useState<Article[]>([]);
   const [options, setOptions] = useState<Options>();
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const [state, setState] = useState<'loading' | 'ready' | 'error'>('loading');
 
   const loadArticles = useCallback(async () => {
@@ -94,25 +95,31 @@ export default function LearningPage() {
 
         <div className={styles.heading}>
           <div>
-            <h2>Learning resources</h2>
+            <h2 ref={headingRef} tabIndex={-1}>Learning resources</h2>
             <p>Editorial resources tagged for learning are shown here.</p>
           </div>
         </div>
 
         {state === 'loading' && (
-          <div className={styles.grid} aria-label="Loading learning resources">
+          <div className={styles.grid} role="status" aria-label="Loading learning resources">
             {Array.from({ length: 3 }, (_, index) => <div key={index} className={styles.skeleton} />)}
           </div>
         )}
 
         {state === 'error' && (
-          <section className={[styles.empty, styles.error].join(' ')} role="alert">
-            <RefreshCw />
-            <h3>Learning resources can&apos;t load right now.</h3>
-            <p>This is a service problem rather than an empty learning library.</p>
-            <button className="button secondary" type="button" onClick={() => void loadArticles()}>
-              <RefreshCw size={16} /> Try again
-            </button>
+          <section className={[styles.empty, styles.error].join(' ')} aria-labelledby="learning-recovery-title">
+            <RefreshCw aria-hidden="true" />
+            <div role="alert">
+              <h3 id="learning-recovery-title">We couldn&apos;t load learning resources.</h3>
+              <p>Try again, or keep reading in the journal.</p>
+            </div>
+            <div className={styles.actions}>
+              <button className="button primary" type="button" onClick={() => {
+                headingRef.current?.focus();
+                void loadArticles();
+              }}>Try again</button>
+              <Link className="button secondary" href="/blog">Browse the journal</Link>
+            </div>
           </section>
         )}
 
@@ -145,7 +152,10 @@ export default function LearningPage() {
           <section className={styles.empty}>
             <BookOpenCheck />
             <h3>No learning resources are published yet.</h3>
-            <p>Published resources tagged with the learning topic will appear here.</p>
+            <p>In the meantime, find the latest stories in the journal.</p>
+            <div className={styles.actions}>
+              <Link className="button primary" href="/blog">Browse the journal</Link>
+            </div>
           </section>
         )}
       </section>

@@ -360,7 +360,7 @@ function expoWebSession() {
       return { access: accessToken(cookieUserId) };
     },
   }, ['writeStoredSession', 'refreshAccessToken', 'readStoredSession', 'getValidAccessToken', 'getSessionGeneration',
-    'signOutStoredSession', 'watchSessionExpiry', 'watchWebAccountChange']);
+    'signOutStoredSession', 'watchSessionExpiry', 'watchWebAccountChange', 'watchSessionGeneration']);
   return {
     env, disk, mobile, accessToken, leaveCache, url: 'https://example.test',
     setCookieUser: userId => { cookieUserId = userId; },
@@ -376,6 +376,8 @@ test('Expo web detaches a stale tab without changing the newer shared session', 
   const generation = mobile.getSessionGeneration();
   let expiries = 0;
   let accountChanges = 0;
+  const generations = [];
+  const stopWatching = mobile.watchSessionGeneration(() => generations.push(mobile.getSessionGeneration()));
   mobile.watchSessionExpiry(() => expiries++);
   mobile.watchWebAccountChange(() => accountChanges++);
   setCookieUser(9);
@@ -390,6 +392,8 @@ test('Expo web detaches a stale tab without changing the newer shared session', 
   assert.equal(await mobile.refreshAccessToken(url, true), null);
   assert.equal(mobile.getSessionGeneration(), generation + 1);
   assert.equal(accountChanges, 1);
+  assert.deepEqual(generations, [generation + 1]);
+  stopWatching();
   assert.equal(expiries, 0);
   assert.equal(leaveCache.size, 0);
   assert.equal(await mobile.readStoredSession(), null);

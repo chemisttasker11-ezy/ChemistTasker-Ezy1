@@ -33,7 +33,7 @@ function mount({ path = '/dashboard/pharmacist/shifts/public', query = 'workspac
     '../../contexts/AuthContext': { useAuth: () => ({ user: env.user, activePersona: env.persona,
       activeAdminPharmacyId: env.activeAdminPharmacyId, adminAssignments: [] }) },
     '../../contexts/WorkspaceContext': { useWorkspace: () => ({ workspace: env.workspace, setWorkspace, selectedPharmacyId: selected, setSelectedPharmacyId, canUseInternal: true }) },
-    '../dashboardRouteScope': { addDashboardScopeParams: (path, id) => `${path}?workspace=internal&pharmacy_id=${id}` },
+    '../dashboardRouteScope': { isCancellationInvoiceRoute: pathname => pathname === '/dashboard/booking-cancellation-invoice', addDashboardScopeParams: (path, id) => `${path}?workspace=internal&pharmacy_id=${id}` },
     '../../../landing_next/shared/browser-session': {
       getSessionGeneration: () => env.generation,
       watchSession(fn) { listeners.add(fn); return () => listeners.delete(fn); },

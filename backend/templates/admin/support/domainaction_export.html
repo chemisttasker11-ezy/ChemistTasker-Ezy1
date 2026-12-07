@@ -1,5 +1,8 @@
 {% extends "admin/base_site.html" %}
 {% block content %}
+  {% if case_activity_url %}
+    <p><a href="{{ case_activity_url }}" style="display: inline-flex; align-items: center; min-height: 44px;">View the case activity list</a></p>
+  {% endif %}
   <p>Choose one case and the account that requested its history. The export contains only that account's relevant action facts. Personal documents, staff identities and unrelated accounts are excluded.</p>
   <form method="post">{% csrf_token %}
     {{ form.as_p }}

@@ -12,6 +12,7 @@ interface StatusCardProps {
     helper: string;
     emptyText: string;
     members: ShiftMemberStatus[];
+    countKnown?: boolean;
     icon: React.ReactElement;
     tone: StatusTone;
     /** Only the Interested column offers review / buzz actions. */
@@ -29,6 +30,7 @@ export const StatusCard: React.FC<StatusCardProps> = ({
     helper,
     emptyText,
     members,
+    countKnown,
     icon,
     tone,
     actionable = false,
@@ -39,7 +41,7 @@ export const StatusCard: React.FC<StatusCardProps> = ({
     onBuzzWorker,
     buzzLoadingOfferId,
 }) => (
-    <CandidateColumn title={title} helper={helper} tone={tone} icon={icon} count={members.length} emptyText={emptyText}>
+    <CandidateColumn title={title} helper={helper} tone={tone} icon={icon} count={members.length} countKnown={countKnown} emptyText={emptyText}>
         {members.map((member) => {
             const memberAny = member as any;
             const name = memberAny.name || [memberAny.first_name, memberAny.last_name].filter(Boolean).join(' ') || 'Team member';

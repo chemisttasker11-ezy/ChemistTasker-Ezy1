@@ -1,5 +1,5 @@
 import type { PlannedRosterBreak } from '@chemisttasker/shared-core';
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import type { SyntheticEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -38,7 +38,6 @@ import { calendarViews, calendarMessages, getDateRangeForView, CalendarViewKey }
 import { useAuth } from '../../../contexts/AuthContext';
 import { ROSTER_COLORS } from '../../../constants/rosterColors';
 import { rosterEventForeground } from '../../../utils/rosterEventAppearance';
-import { BRAND_COLORS, BRAND_FONTS } from '../../../constants/brandTheme';
 import RosterPlanningToolbar from '../../../components/roster/RosterPlanningToolbar';
 import { useCalendarDragScroll } from '../../../components/roster/useCalendarDragScroll';
 import RosterCoveragePanel from '../../../features/workforce/RosterCoveragePanel';
@@ -46,6 +45,7 @@ import TeamCover from '../../../features/workforce/TeamCover';
 import RosterManagerOverview from '../../../components/roster/RosterManagerOverview';
 import HorizontalCalendarGrid from '../../../components/roster/HorizontalCalendarGrid';
 import {
+  ApiError,
   PharmacySummary,
   WorkerShiftRequest,
   OpenShift,
@@ -78,6 +78,8 @@ import {
   ALL_STAFF,
 } from './RosterOwnerPage.model';
 import PageHeader from "../../../components/ui/PageHeader";
+import type { RepublishRecovery } from '../../../components/roster/RosterRepublishReview';
+import { getSessionGeneration } from '../../../../landing_next/shared/browser-session';
 
 const localizer = momentLocalizer(moment);
 
@@ -100,6 +102,7 @@ export default function RosterOwnerPage() {
   const { activePersona, activeAdminPharmacyId } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const isOrganizationRoster = location.pathname.replace(/\/$/, '') === '/dashboard/organization/manage-pharmacies/roster';
   const startCalendarDragScroll = useCalendarDragScroll();
   const scopedPharmacyId =
     activePersona === 'admin' && typeof activeAdminPharmacyId === 'number'
@@ -126,7 +129,10 @@ export default function RosterOwnerPage() {
   const [isDialogDataLoading, setIsDialogDataLoading] = useState(false);
   const [isCreatingShift, setIsCreatingShift] = useState(false);
   const [isActionLoading, setIsActionLoading] = useState(false); // General purpose for dialog actions
-  const [pageError, setPageError] = useState<string | null>(null);
+  const [pageError, setPageError] = useState<'denied' | 'unavailable' | null>(null);
+  const organizationLoadedSite = useRef<number | null>(null);
+  const rosterRoot = useRef<HTMLDivElement>(null);
+  const focusAfterRetry = useRef(false);
   const [rosterLoadError, setRosterLoadError] = useState<string | null>(null);
   const [pageRetryToken, setPageRetryToken] = useState(0);
   const [coverageRefreshKey, setCoverageRefreshKey] = useState(0);
@@ -150,6 +156,34 @@ export default function RosterOwnerPage() {
   const [selectedAssignment, setSelectedAssignment] = useState<AssignmentViewModel | null>(null);
   const [selectedUserForAssignment, setSelectedUserForAssignment] = useState<number | null>(null);
   const [isOptionsDialogOpen, setIsOptionsDialogOpen] = useState(false);
+  const republishWrites = useRef(new Set<string>());
+  const previousRepublishNotify = useRef<Record<string, 'worker' | 'team' | 'none'>>({});
+  const [republishRecoveries, setRepublishRecoveries] = useState<Record<string, RepublishRecovery>>({});
+  const latestRepublishRecoveries = useRef<Record<string, RepublishRecovery>>({});
+  const setRepublishRecovery = (key: string, recovery?: RepublishRecovery) => {
+    const values = { ...latestRepublishRecoveries.current };
+    if (recovery) values[key] = recovery;
+    else delete values[key];
+    latestRepublishRecoveries.current = values;
+    setRepublishRecoveries(values);
+  };
+  const activeRepublishScope = useRef<string | null>(null);
+  const publicationSession = getSessionGeneration();
+  const republishScope = useMemo(() => {
+    const slotId = selectedAssignment?.slotDetail?.id ?? selectedAssignment?.slot;
+    const shiftId = selectedAssignment?.shift;
+    const date = selectedAssignment?.slotDate;
+    const pharmacyId = selectedPharmacyId;
+    if (!slotId || !shiftId || !date || !pharmacyId) return null;
+    const key = [publicationSession, pharmacyId, shiftId, slotId, date].join(':');
+    return { session: publicationSession, slotId, shiftId, date, pharmacyId, key, isOpenShift: selectedAssignment.isOpenShift };
+  }, [publicationSession, selectedAssignment, selectedPharmacyId]);
+  useLayoutEffect(() => {
+    activeRepublishScope.current = isOptionsDialogOpen ? republishScope?.key ?? null : null;
+    return () => { activeRepublishScope.current = null; };
+  }, [isOptionsDialogOpen, republishScope]);
+  const canUpdatePublicationFor = (scope: NonNullable<typeof republishScope>) =>
+    activeRepublishScope.current === scope.key && getSessionGeneration() === scope.session;
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isEscalateDialogOpen, setIsEscalateDialogOpen] = useState(false);
   const [isPostShiftModalOpen, setIsPostShiftModalOpen] = useState(false);
@@ -234,11 +268,13 @@ export default function RosterOwnerPage() {
 
   // --- DATA LOADING ---
   useEffect(() => {
+    let current = true;
     const loadInitialData = async () => {
       setIsPageLoading(true);
       setPageError(null);
       try {
         const loadedPharmacies = await fetchPharmaciesService({});
+        if (!current) return;
         // Normalize ids to numbers to mirror old behavior and keep tab selection stable
         const normalizedPharmacies = loadedPharmacies.map((ph: PharmacySummary) => ({
           ...ph,
@@ -253,6 +289,14 @@ export default function RosterOwnerPage() {
 
         setPharmacies(availablePharmacies);
 
+        // A saved organization link must not silently fall back to a different
+        // pharmacy when the linked location is no longer available.
+        if (isOrganizationRoster && initialPharmacyFromUrl != null &&
+            !availablePharmacies.some((ph: PharmacySummary) => ph.id === initialPharmacyFromUrl)) {
+          setSelectedPharmacyId(null);
+          setPageError('denied');
+          return;
+        }
         const defaultPharmacyId: number | null =
           scopedPharmacyId != null
             ? (filteredByScope.length ? scopedPharmacyId : null)
@@ -262,7 +306,9 @@ export default function RosterOwnerPage() {
             ? Number(availablePharmacies[0].id)
             : null;
 
-        setSelectedPharmacyId(defaultPharmacyId);
+        // For the organization entry do not mount editable planner sections,
+        // or launch the selection refresh, before the initial read is confirmed.
+        if (!isOrganizationRoster || defaultPharmacyId == null) setSelectedPharmacyId(defaultPharmacyId);
         if (defaultPharmacyId == null) {
           setAssignments([]);
           setWorkerRequests([]);
@@ -273,27 +319,48 @@ export default function RosterOwnerPage() {
           const startDate = start.format('YYYY-MM-DD');
           const endDate = end.format('YYYY-MM-DD');
           const assignmentsData = await fetchRosterOwnerAssignments({ pharmacyId: defaultPharmacyId, startDate, endDate });
+          if (!current) return;
           const requestsData = await fetchWorkerShiftRequestsService({ pharmacyId: defaultPharmacyId, startDate, endDate });
+          if (!current) return;
           const openShiftData = await fetchOwnerOpenShifts({ pharmacyId: defaultPharmacyId, startDate, endDate });
+          if (!current) return;
           setAssignments(assignmentsData);
           setWorkerRequests(requestsData);
           setOpenShifts(openShiftData);
+          setRosterLoadError(null);
+          if (isOrganizationRoster) {
+            organizationLoadedSite.current = defaultPharmacyId;
+            setSelectedPharmacyId(defaultPharmacyId);
+          }
         }
       } catch (err) {
+        if (!current) return;
         console.error("Failed to load initial page data", err);
-        setPageError('Your roster could not be loaded. Please try again.');
+        setPageError(isOrganizationRoster && err instanceof ApiError && err.status === 403 ? 'denied' : 'unavailable');
       } finally {
-        setIsPageLoading(false);
+        if (current) setIsPageLoading(false);
       }
     };
     loadInitialData();
-  }, [scopedPharmacyId, initialPharmacyFromUrl, pageRetryToken]);
+    return () => { current = false; };
+  }, [scopedPharmacyId, initialPharmacyFromUrl, pageRetryToken, isOrganizationRoster]);
 
   useEffect(() => {
+    if (isOrganizationRoster && selectedPharmacyId != null && organizationLoadedSite.current === selectedPharmacyId) {
+      organizationLoadedSite.current = null;
+      return;
+    }
     if (!isPageLoading && selectedPharmacyId) {
       reloadAssignments();
     }
   }, [selectedPharmacyId, calendarDate, calendarView]);
+
+  useEffect(() => {
+    if (!isPageLoading && focusAfterRetry.current) {
+      focusAfterRetry.current = false;
+      if (document.activeElement === document.body) rosterRoot.current?.focus();
+    }
+  }, [isPageLoading]);
 
   useEffect(() => {
     if ((isAddAssignmentDialogOpen || isEditDialogOpen) && selectedPharmacyId) {
@@ -425,6 +492,10 @@ export default function RosterOwnerPage() {
     setIsActionLoading(true);
     try {
       await rosterV2.unpublishShift(Number(slotId));
+      if (republishScope && canUpdatePublicationFor(republishScope)) {
+        setRepublishRecovery(republishScope.key);
+        delete previousRepublishNotify.current[republishScope.key];
+      }
       setSelectedAssignment((current) => current ? {
         ...current,
         isUnpublished: true,
@@ -440,23 +511,86 @@ export default function RosterOwnerPage() {
   };
 
   const handleRepublishRosterShift = async (notify: 'worker' | 'team' | 'none', keys?: readonly string[]) => {
-    const slotId = selectedAssignment?.slotDetail?.id ?? selectedAssignment?.slot;
-    if (!slotId) {
+    const scope = republishScope;
+    if (!scope) {
       showSnackbar("This roster shift is missing its slot id.");
       return;
     }
+    if (!canUpdatePublicationFor(scope) || latestRepublishRecoveries.current[scope.key]
+      || republishWrites.current.has(scope.key)) return;
+    if (!navigator.onLine) {
+      showSnackbar('Reconnect before republishing. Your notification choice is kept.');
+      return;
+    }
+    republishWrites.current.add(scope.key);
+    previousRepublishNotify.current[scope.key] = notify;
     setIsActionLoading(true);
     try {
-      await rosterV2.republishShift(Number(slotId), notify, keys);
+      const result = await rosterV2.republishShift(Number(scope.slotId), notify, keys) as
+        { slot_id?: unknown; is_unpublished?: unknown } | null;
+      if (result?.slot_id !== scope.slotId || result.is_unpublished !== false) {
+        setRepublishRecovery(scope.key, 'unconfirmed');
+        return;
+      }
+      setRepublishRecovery(scope.key, 'published');
+      if (!canUpdatePublicationFor(scope)) return;
       showSnackbar("Shift republished successfully.");
       setIsOptionsDialogOpen(false);
       reloadAssignments();
-    } catch (err: any) {
+    } catch (err: unknown) {
       const warnings = rosterRepublishWarnings(err);
-      if (warnings) return warnings;
-      showSnackbar(`Unable to republish shift: ${err?.message || 'Failed'}`);
+      if (warnings) return canUpdatePublicationFor(scope) ? warnings : undefined;
+      const status = err instanceof ApiError ? err.status : undefined;
+      setRepublishRecovery(scope.key, status === 401 || status === 403 ? 'unavailable' : 'unconfirmed');
     } finally {
+      republishWrites.current.delete(scope.key);
       setIsActionLoading(false);
+    }
+  };
+
+  const handleCheckShiftPublication = async () => {
+    const scope = republishScope;
+    const recovery = scope && latestRepublishRecoveries.current[scope.key];
+    if (!scope || !canUpdatePublicationFor(scope) || (recovery !== 'unconfirmed' && recovery !== 'retry')) return;
+    setRepublishRecovery(scope.key, 'checking');
+    try {
+      // Read the original pharmacy and occurrence, never resend the command
+      // or treat absence, missing fields or another slot as confirmation.
+      const filter = { pharmacyId: scope.pharmacyId, startDate: scope.date, endDate: scope.date };
+      let visibility: (boolean | undefined)[];
+      if (scope.isOpenShift) {
+        const weekStart = moment(scope.date, 'YYYY-MM-DD', true).startOf('isoWeek').format('YYYY-MM-DD');
+        const period = await rosterV2.getPeriod(scope.pharmacyId, weekStart);
+        visibility = period.pharmacy_id === scope.pharmacyId && period.week_start === weekStart && period.status === 'PUBLISHED'
+          ? [...(period.assignments ?? []), ...(period.vacant_slots ?? [])]
+            .filter(row => row.shift_id === scope.shiftId && row.slot_id === scope.slotId && row.date === scope.date)
+            .map(row => row.is_unpublished)
+          : [];
+      } else {
+        const rows = await fetchRosterOwnerAssignments(filter);
+        visibility = rows.filter(row => row.shift === scope.shiftId && row.slot === scope.slotId && row.slotDate === scope.date)
+          .map(row => row.isPublishedRoster === true ? row.isUnpublished : undefined);
+      }
+      if (!canUpdatePublicationFor(scope)) return;
+      const published = visibility.length > 0 && visibility.every(row => row === false);
+      const unpublished = visibility.length > 0 && visibility.every(row => row === true);
+      if (published) {
+        setRepublishRecovery(scope.key, 'published');
+        showSnackbar('The roster confirms this shift is published.');
+        setIsOptionsDialogOpen(false);
+        reloadAssignments();
+      } else if (unpublished) {
+        setRepublishRecovery(scope.key);
+        showSnackbar('This shift is still unpublished. Review your notification choice before republishing.');
+      } else {
+        setRepublishRecovery(scope.key, 'retry');
+      }
+    } catch (err: unknown) {
+      if (!canUpdatePublicationFor(scope)) return;
+      const status = err instanceof ApiError ? err.status : undefined;
+      setRepublishRecovery(scope.key, status === 401 || status === 403 ? 'unavailable' : 'retry');
+    } finally {
+      if (latestRepublishRecoveries.current[scope.key] === 'checking') setRepublishRecovery(scope.key, 'unconfirmed');
     }
   };
 
@@ -926,9 +1060,39 @@ export default function RosterOwnerPage() {
     return <RosterPageSkeleton />;
   }
 
+  if (isOrganizationRoster && (pageError || selectedPharmacyId == null)) {
+    return (
+      <Box ref={rosterRoot} role="region" aria-label="Workforce roster content" tabIndex={-1} sx={{ width: '100%', minWidth: 0 }}>
+        <PageHeader title="Workforce roster" />
+        <Alert severity={pageError ? 'warning' : 'info'} sx={{ mb: 2, '& .MuiAlert-message': { minWidth: 0 } }}>
+          <Typography fontWeight={700}>
+            {pageError === 'denied' ? 'This roster isn’t available to you' : pageError ? 'We couldn’t open this roster' : 'No pharmacy roster is available'}
+          </Typography>
+          <Typography sx={{ mt: .5 }}>
+            {pageError === 'unavailable' ? 'Retry to check this same roster.' : 'Open My Pharmacies to find a location you can access.'}
+          </Typography>
+          <Stack direction="row" useFlexGap flexWrap="wrap" gap={1} sx={{ mt: 1 }}>
+            {pageError === 'unavailable' && (
+              <Button variant="outlined" color="inherit" sx={{ minHeight: 44 }} onClick={(event) => {
+                focusAfterRetry.current = event.currentTarget.matches(':focus-visible');
+                setPageRetryToken((value) => value + 1);
+              }}>Reload roster</Button>
+            )}
+            <Button variant="text" color="inherit" sx={{ minHeight: 44 }}
+              onClick={() => navigate('/dashboard/organization/manage-pharmacies/my-pharmacies')}>
+              Open My Pharmacies
+            </Button>
+          </Stack>
+        </Alert>
+      </Box>
+    );
+  }
+
   // --- Render Method ---
   return (
-    <Box sx={{ width: '100%', minWidth: 0 }}>
+    <Box ref={isOrganizationRoster ? rosterRoot : undefined} role={isOrganizationRoster ? 'region' : undefined}
+      aria-label={isOrganizationRoster ? 'Workforce roster content' : undefined}
+      tabIndex={isOrganizationRoster ? -1 : undefined} sx={{ width: '100%', minWidth: 0 }}>
       <PageHeader
         title="Workforce roster"
         subtitle="Plan the week, resolve staffing requests and publish shifts when ready."
@@ -947,7 +1111,7 @@ export default function RosterOwnerPage() {
         onChange={handleTabChange}
         sx={{
           mb: { xs: 2, md: 2.5 },
-          borderBottom: '1px solid #E3E9F2',
+          borderBottom: '1px solid var(--ct-border-color)',
           maxWidth: '100%',
           '& .MuiTabs-scroller': { overflowX: 'auto !important' },
           '& .MuiTab-root': {
@@ -955,15 +1119,15 @@ export default function RosterOwnerPage() {
             minWidth: { xs: 154, md: 195 },
             maxWidth: { xs: 220, md: 320 },
             px: { xs: 1.5, md: 2 },
-            fontFamily: BRAND_FONTS.body,
+            fontFamily: 'var(--ct-font-body)',
             fontWeight: 600,
-            color: BRAND_COLORS.body,
+            color: 'var(--ct-text-secondary)',
             '&.Mui-selected': {
-              color: BRAND_COLORS.purple,
+              color: 'var(--ct-accent-strong)',
             },
           },
           '& .MuiTabs-indicator': {
-            backgroundColor: BRAND_COLORS.purple,
+            backgroundColor: 'var(--ct-accent-strong)',
             height: 3,
             borderRadius: '3px 3px 0 0',
           },
@@ -983,7 +1147,7 @@ export default function RosterOwnerPage() {
         <Button
           variant="outlined"
           startIcon={<AccessTimeRoundedIcon />}
-          sx={{ minHeight: 44, borderColor: '#D8E1EF', color: '#344563', textTransform: 'none', fontWeight: 750 }}
+          sx={{ minHeight: 44, borderColor: 'var(--ct-border-color)', color: 'var(--ct-text-primary)', textTransform: 'none', fontWeight: 750 }}
           disabled={!selectedPharmacyId}
           onClick={() => navigate(`/dashboard/workforce/timesheets?pharmacy_id=${selectedPharmacyId ?? ''}`)}
         >
@@ -993,7 +1157,7 @@ export default function RosterOwnerPage() {
           variant="outlined"
           disabled={!selectedPharmacyId}
           startIcon={<SettingsOutlinedIcon />}
-          sx={{ minHeight: 44, borderColor: '#D8E1EF', color: '#344563', textTransform: 'none', fontWeight: 750 }}
+          sx={{ minHeight: 44, borderColor: 'var(--ct-border-color)', color: 'var(--ct-text-primary)', textTransform: 'none', fontWeight: 750 }}
           onClick={() => navigate(`/dashboard/workforce/settings?pharmacy_id=${selectedPharmacyId ?? ''}`)}
         >
           Workforce settings
@@ -1002,17 +1166,17 @@ export default function RosterOwnerPage() {
           variant="text"
           disabled={!selectedPharmacyId}
           startIcon={<FactCheckOutlinedIcon />}
-          sx={{ minHeight: 44, color: '#5222B8', textTransform: 'none', fontWeight: 750 }}
+          sx={{ minHeight: 44, color: 'var(--ct-accent-strong)', textTransform: 'none', fontWeight: 750 }}
           onClick={() => navigate(`/dashboard/attendance/reviews?pharmacy_id=${selectedPharmacyId ?? ''}`)}
         >
           Attendance review
         </Button>
       </Stack>
 
-      {pageError && <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" onClick={() => setPageRetryToken((value) => value + 1)} sx={{ minHeight: 44, fontWeight: 800 }}>Retry</Button>}>{pageError}</Alert>}
-      {rosterLoadError && <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" onClick={reloadAssignments} sx={{ minHeight: 44, fontWeight: 800 }}>Retry</Button>}>{rosterLoadError}</Alert>}
+      {pageError && <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" onClick={() => setPageRetryToken((value) => value + 1)} sx={{ minHeight: 44, fontWeight: 800 }}>Reload roster</Button>}>Your roster could not be loaded. Please try again.</Alert>}
+      {rosterLoadError && <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" onClick={reloadAssignments} sx={{ minHeight: 44, fontWeight: 800 }}>Refresh roster</Button>}>{rosterLoadError}</Alert>}
       {!selectedPharmacyId && !pageError && <Alert severity="info" sx={{ mb: 2 }}>No pharmacy roster is available in your current workspace. Select an accessible pharmacy to continue.</Alert>}
-      <RosterManagerOverview
+      {selectedPharmacyId && !pageError && !rosterLoadError && <RosterManagerOverview
         calendarDate={calendarDate}
         assignments={assignments}
         openShifts={openShifts}
@@ -1020,7 +1184,7 @@ export default function RosterOwnerPage() {
         loading={isAssignmentsLoading}
         onReviewLeave={(assignment) => handleSelectEvent({ resource: assignment })}
         onReviewCover={(request) => handleSelectEvent({ resource: { isCoverRequest: true, originalRequest: request } })}
-      />
+      />}
 
       {/* Roster V2 Weekly Planning, Draft/Publish, Validation & Templates Toolbar */}
       <RosterPlanningToolbar
@@ -1050,50 +1214,40 @@ export default function RosterOwnerPage() {
             mb: 2,
           }}>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} alignItems={{ xs: 'flex-start', sm: 'center' }}>
-                <Typography variant="h5" sx={{ fontFamily: BRAND_FONTS.heading, fontWeight: 700, color: BRAND_COLORS.navy }}>
-                  Roster Calendar
+                <Typography component="h2" variant="h5" sx={{ color: 'var(--ct-text-primary)' }}>
+                  Roster calendar
                 </Typography>
-                <ButtonGroup size="small" variant="outlined" sx={{ bgcolor: 'white', borderRadius: '8px' }}>
-                  <Button
-                    variant={calendarSubView === 'TIMELINE' ? 'contained' : 'outlined'}
-                    onClick={() => setCalendarSubView('TIMELINE')}
-                    sx={{
-                      bgcolor: calendarSubView === 'TIMELINE' ? BRAND_COLORS.purple : 'white',
-                      color: calendarSubView === 'TIMELINE' ? 'white' : BRAND_COLORS.navy,
-                      textTransform: 'none',
-                      fontWeight: 600,
-                      fontSize: 12,
-                      px: 1.75,
-                      '&:hover': {
-                        bgcolor: calendarSubView === 'TIMELINE' ? BRAND_COLORS.purpleHover : 'rgba(0,0,0,0.04)',
-                      },
-                    }}
-                  >
-                    Horizontal Grid
+                <ButtonGroup aria-label="Calendar layout" size="small" variant="text" sx={{
+                  width: { xs: '100%', sm: 'auto' },
+                  flexWrap: 'wrap',
+                  gap: 0.5,
+                  p: 0.5,
+                  bgcolor: 'var(--ct-subtle-bg)',
+                  border: '1px solid var(--ct-border-color)',
+                  borderRadius: '12px',
+                  '& .MuiButton-root': {
+                    minHeight: 44,
+                    flexGrow: { xs: 1, sm: 0 },
+                    border: 0,
+                    borderRadius: '9px',
+                    color: 'var(--ct-text-primary)',
+                    '&:hover': { bgcolor: 'var(--ct-hover-bg)' },
+                    '&[aria-pressed="true"]': { color: 'var(--ct-tone-violet-fg)', bgcolor: 'var(--ct-tone-violet-bg)' },
+                  },
+                }}>
+                  <Button aria-pressed={calendarSubView === 'TIMELINE'} onClick={() => setCalendarSubView('TIMELINE')}>
+                    Horizontal grid
                   </Button>
-                  <Button
-                    variant={calendarSubView === 'CLASSIC' ? 'contained' : 'outlined'}
-                    onClick={() => setCalendarSubView('CLASSIC')}
-                    sx={{
-                      bgcolor: calendarSubView === 'CLASSIC' ? BRAND_COLORS.purple : 'white',
-                      color: calendarSubView === 'CLASSIC' ? 'white' : BRAND_COLORS.navy,
-                      textTransform: 'none',
-                      fontWeight: 600,
-                      fontSize: 12,
-                      px: 1.75,
-                      '&:hover': {
-                        bgcolor: calendarSubView === 'CLASSIC' ? BRAND_COLORS.purpleHover : 'rgba(0,0,0,0.04)',
-                      },
-                    }}
-                  >
-                    Classic View
+                  <Button aria-pressed={calendarSubView === 'CLASSIC'} onClick={() => setCalendarSubView('CLASSIC')}>
+                    Classic view
                   </Button>
                 </ButtonGroup>
               </Stack>
               <FormControl sx={{ width: { xs: '100%', sm: 300 }, alignSelf: { xs: 'stretch', md: 'center' } }}>
-                  <InputLabel>Filter by Role</InputLabel>
+                  <InputLabel id="roster-calendar-role-label">Filter by Role</InputLabel>
                   <Select
                       multiple
+                      labelId="roster-calendar-role-label"
                       value={roleFilters}
                       onChange={handleRoleFilterChange}
                       input={<OutlinedInput label="Filter by Role" />}
@@ -1113,7 +1267,7 @@ export default function RosterOwnerPage() {
               </FormControl>
           </Box>
 
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2, fontFamily: BRAND_FONTS.body }}>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             Click an empty time slot to create a new shift, or click an existing assignment to manage it. Assignments with pending leave requests are highlighted in grey.
           </Typography>
 
@@ -1286,6 +1440,9 @@ export default function RosterOwnerPage() {
           setIsEscalateDialogOpen,
           handleDeleteAssignment,
           handleUnpublishRosterShift,
+          republishRecovery: republishScope ? republishRecoveries[republishScope.key] : undefined,
+          previousRepublishNotify: republishScope ? previousRepublishNotify.current[republishScope.key] : undefined,
+          handleCheckShiftPublication,
           handleRepublishRosterShift,
           onOpenTimesheets: () => navigate(`/dashboard/workforce/timesheets?pharmacy_id=${selectedPharmacyId ?? ''}`),
           onOpenWorkforce: () => navigate(`/dashboard/workforce/settings?pharmacy_id=${selectedPharmacyId ?? ''}`),

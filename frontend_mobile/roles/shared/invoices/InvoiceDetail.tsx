@@ -23,6 +23,7 @@ import {
 } from '@chemisttasker/shared-core';
 import { shareLegacyInvoicePdf } from './shareLegacyInvoicePdf';
 import { useAuth } from '@/context/AuthContext';
+import { colors, font, radius, space } from '@/constants/tokens';
 
 type LineItem = {
   id?: number | string;
@@ -87,6 +88,9 @@ const defaultLine = (): LineItem => ({
 });
 
 type Props = { basePath?: string };
+type LoadIssue = 'invalid' | 'unavailable' | 'retry';
+const loadIssueFor = (status: unknown): LoadIssue =>
+  status === 401 || status === 403 || status === 404 ? 'unavailable' : 'retry';
 
 export default function InvoiceDetail({ basePath }: Props) {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -109,18 +113,20 @@ export default function InvoiceDetail({ basePath }: Props) {
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [snackbar, setSnackbar] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const [loadIssue, setLoadIssue] = useState<LoadIssue | null>(null);
 
   useEffect(() => {
     let live = true;
     setInvoice(null);
     setLineItems([]);
+    setLoadIssue(null);
     setSnackbar('');
     setLoading(true);
     // A managed finance invoice must open the same revision-aware workspace as web.
     // The legacy detail editor remains for genuinely legacy invoices only.
     const numericId = typeof id === 'string' && /^[1-9]\d*$/.test(id) ? Number(id) : NaN;
     if (!Number.isSafeInteger(numericId)) {
-      setSnackbar('Invalid invoice link.');
+      setLoadIssue('invalid');
       setLoading(false);
       return;
     }
@@ -134,9 +140,7 @@ export default function InvoiceDetail({ basePath }: Props) {
         // Only an explicit 404 permits the historical legacy route.
         const status = managedError?.response?.status ?? managedError?.status;
         if (status !== 404) {
-          const detail = managedError?.response?.data?.detail;
-          setSnackbar(typeof detail === 'string' && detail.trim() ? detail :
-            managedError?.message || 'The managed finance lookup failed. Try again.');
+          setLoadIssue(loadIssueFor(status));
           return;
         }
         try {
@@ -152,7 +156,7 @@ export default function InvoiceDetail({ basePath }: Props) {
             total: Number(li.total ?? 0),
           })));
         } catch (err: any) {
-          if (live) setSnackbar(err?.message || 'Failed to load invoice');
+          if (live) setLoadIssue(loadIssueFor(err?.response?.status ?? err?.status));
         }
       } finally {
         if (live) setLoading(false);
@@ -315,7 +319,7 @@ export default function InvoiceDetail({ basePath }: Props) {
     }
   };
 
-  if (loading) {
+  if (loading || (!invoice && !loadIssue)) {
     return (
       <View style={styles.loading}>
         <ActivityIndicator size="large" color="#4F46E5" />
@@ -324,6 +328,15 @@ export default function InvoiceDetail({ basePath }: Props) {
   }
 
   if (!invoice) {
+    const retry = (
+      <Button
+        mode={loadIssue === 'retry' ? 'contained' : 'outlined'}
+        contentStyle={styles.errorAction}
+        onPress={() => setLoadAttempt(previous => previous + 1)}
+      >
+        Try again
+      </Button>
+    );
     return (
       <SafeAreaView style={styles.container} edges={['left', 'right']}>
         <View style={styles.header}>
@@ -333,11 +346,29 @@ export default function InvoiceDetail({ basePath }: Props) {
           </Text>
           <View style={{ width: 48 }} />
         </View>
-        <View style={styles.errorBox}>
-          <Text variant="titleMedium">Unable to load invoice</Text>
-          <Text accessibilityRole="alert">{snackbar || 'The invoice may no longer be available to this account.'}</Text>
-          <Button mode="outlined" onPress={() => setLoadAttempt(previous => previous + 1)}>Try again</Button>
-        </View>
+        <ScrollView contentContainerStyle={styles.errorContent}>
+          <View style={styles.errorBox}>
+            <Text accessibilityRole="header" style={styles.errorHeading}>
+              {loadIssue === 'invalid' ? 'This invoice link isn’t valid' : 'Unable to load invoice'}
+            </Text>
+            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorCopy}>
+              {loadIssue === 'invalid'
+                ? 'Open your invoice list to find the invoice you need.'
+                : loadIssue === 'unavailable'
+                  ? 'This invoice isn’t available in your current account or workspace.'
+                  : 'We couldn’t check this invoice right now. You can try again.'}
+            </Text>
+            {loadIssue === 'retry' ? retry : null}
+            <Button
+              mode={loadIssue === 'retry' ? 'outlined' : 'contained'}
+              contentStyle={styles.errorAction}
+              onPress={() => router.replace(resolvedBase as any)}
+            >
+              Open invoices
+            </Button>
+            {loadIssue === 'unavailable' ? retry : null}
+          </View>
+        </ScrollView>
       </SafeAreaView>
     );
   }
@@ -767,5 +798,12 @@ const styles = StyleSheet.create({
   halfInput: { flex: 1 },
   actions: { flexDirection: 'column', gap: 10, marginBottom: 24, marginTop: 12 },
   actionBtn: { marginHorizontal: 12 },
-  errorBox: { padding: 16 },
+  errorContent: { padding: space.lg },
+  errorBox: {
+    width: '100%', maxWidth: 480, alignSelf: 'center', padding: space.lg, gap: space.md,
+    backgroundColor: colors.status.amber.bg, borderRadius: radius.card,
+  },
+  errorHeading: { color: colors.textPrimary, fontFamily: font.outfit.semiBold, fontSize: 21 },
+  errorCopy: { color: colors.status.amber.fg, fontFamily: font.inter.regular },
+  errorAction: { minHeight: 44, justifyContent: 'center' },
 });

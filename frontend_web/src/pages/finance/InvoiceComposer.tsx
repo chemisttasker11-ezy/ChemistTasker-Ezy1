@@ -9,6 +9,7 @@ import PageHeader from '../../components/ui/PageHeader';
 import { Pill } from '../../components/ui/Pill';
 import { InvoiceSection, formatDay } from '../dashboard/sidebar/Invoices/invoiceParts';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
+import LinkedBookingDraftGate from './LinkedBookingDraftGate';
 
 const grid = { display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 2 };
 const lineColumns = 'minmax(200px, 2.4fr) 150px .7fr 1fr 1fr 1.1fr 1fr 44px';
@@ -16,12 +17,39 @@ const muted = { color: 'var(--ct-text-secondary)', fontSize: 13.5 } as const;
 const accordion = { border: '1px solid var(--ct-border-color)', bgcolor: 'var(--ct-surface-bg)', borderRadius: 'var(--ct-card-radius) !important', boxShadow: 'none' } as const;
 const categoryName = (category: string) => category.replace(/([A-Z])/g, ' $1').trim();
 
-export default function InvoiceComposer({ initial, prefillShiftId, previous, customers, items, onClose, onSaved }: {
-  initial?: FinanceInvoice; prefillShiftId?: number; previous?: FinanceInvoice; customers: FinanceCustomer[]; items: FinanceItem[]; onClose: () => void; onSaved: () => Promise<void>;
-}) {
-  const [value, setValue] = useState<FinanceDraft>(() => initial ? { ...initial.payload, version: initial.version, request_key: initial.request_key } : createFinanceDraft(crypto.randomUUID(), previous));
+type InvoiceComposerProps = {
+  initial?: FinanceInvoice; prefillShiftId?: number; previous?: FinanceInvoice;
+  customers: FinanceCustomer[]; items: FinanceItem[]; onClose: () => void;
+  closeLabel?: string; onSaved: () => Promise<void>;
+};
+
+function draftCustomer(draft: FinanceDraft): FinanceCustomer | null {
+  if (!draft.customer) return null;
+  return {
+    id: draft.customer_id, ...draft.customer, phone: '', payment_terms_days: 14, notes: '', active: true,
+  };
+}
+
+export default function InvoiceComposer(props: InvoiceComposerProps) {
+  if (!props.initial && props.prefillShiftId !== undefined) {
+    return <LinkedBookingDraftGate shiftId={props.prefillShiftId} onClose={props.onClose}
+      closeLabel={props.closeLabel ?? 'Back to invoices'}>
+      {draft => <InvoiceEditor {...props} preparedDraft={draft} />}
+    </LinkedBookingDraftGate>;
+  }
+  return <InvoiceEditor {...props} />;
+}
+
+function InvoiceEditor({ initial, preparedDraft, previous, customers, items, onClose, closeLabel = 'Back to invoices', onSaved }:
+  InvoiceComposerProps & { preparedDraft?: FinanceDraft }) {
+  const [value, setValue] = useState<FinanceDraft>(() => initial
+    ? { ...initial.payload, version: initial.version, request_key: initial.request_key }
+    : preparedDraft ?? createFinanceDraft(crypto.randomUUID(), previous));
   const original = useRef(JSON.stringify(value));
-  const [customerOptions, setCustomers] = useState(customers);
+  const [customerOptions, setCustomers] = useState(() => {
+    const linked = preparedDraft ? draftCustomer(preparedDraft) : null;
+    return linked && !customers.some(item => item.id === linked.id) ? [...customers, linked] : customers;
+  });
   const [itemOptions, setItems] = useState(items);
   const [inline, setInline] = useState<'customer' | 'item' | null>(null);
   const [selectedItem, setSelectedItem] = useState<FinanceItem | null>(null);
@@ -63,17 +91,11 @@ export default function InvoiceComposer({ initial, prefillShiftId, previous, cus
     return () => window.removeEventListener('beforeunload', beforeUnload);
   }, [value]);
   useEffect(() => {
-    if (initial) return;
+    if (initial || preparedDraft) return;
     let active = true;
     Promise.all([finance.invoiceDefaults(), finance.internalSources()]).then(([defaults, sources]) => {
       if (!active) return;
       setInternalSources(sources);
-      if (prefillShiftId) {
-        // Opened from a shift (e.g. Shift history → Create invoice): start from that accepted shift.
-        const source = sources.find(item => item.shift_id === prefillShiftId);
-        if (source) void applyInternalSource(source);
-        else setError("That shift can't be invoiced from here yet: it needs an accepted ABN booking that hasn't been invoiced. You can still create the invoice below.");
-      }
       setValue(current => {
         const next = {
         ...current,
@@ -95,20 +117,15 @@ export default function InvoiceComposer({ initial, prefillShiftId, previous, cus
       });
     }).catch(failure => setError(`Your saved business details didn't load. You can still fill them in. ${errorMessage(failure)}`));
     return () => { active = false; };
-  }, [initial]);
+  }, [initial, preparedDraft]);
   const applyInternalSource = async (source: FinanceInternalSource | null) => {
     setSelectedInternalSource(source);
     if (!source) return;
     try {
       const draft = await finance.internalPrefill([source.assignment_id]);
       setValue(draft);
-      if (draft.customer && !customerOptions.some(item => item.id === draft.customer_id)) {
-        setCustomers(current => [...current, {
-          id: draft.customer_id, name: draft.customer!.name, legal_name: draft.customer!.legal_name,
-          abn: draft.customer!.abn, contact_name: draft.customer!.contact_name, email: draft.customer!.email,
-          phone: '', address: draft.customer!.address, payment_terms_days: 14, notes: '', active: true,
-        }]);
-      }
+      const linked = draftCustomer(draft);
+      if (linked && !customerOptions.some(item => item.id === linked.id)) setCustomers(current => [...current, linked]);
     } catch (failure) { setError(errorMessage(failure)); }
   };
   useEffect(() => {
@@ -152,7 +169,7 @@ export default function InvoiceComposer({ initial, prefillShiftId, previous, cus
     <PageHeader
       title={initial ? `Invoice ${initial.number}` : 'New invoice'}
       subtitle={initial ? `Revision ${initial.version}. Saving keeps a copy of every revision.` : 'Nothing is saved until you press Save invoice.'}
-      actions={<Button variant="outlined" startIcon={<ArrowLeft size={16} />} onClick={close} disabled={busy} sx={{ minHeight: 44 }}>Back to invoices</Button>}
+      actions={<Button variant="outlined" startIcon={<ArrowLeft size={16} />} onClick={close} disabled={busy} sx={{ minHeight: 44 }}>{closeLabel}</Button>}
     >
       <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
         {initial ? <FinanceStatusPill invoice={initial} /> : <Pill label="Not saved yet" tone="neutral" />}

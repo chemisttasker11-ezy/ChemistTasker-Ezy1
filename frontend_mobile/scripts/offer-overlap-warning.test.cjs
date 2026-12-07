@@ -35,7 +35,7 @@ function mount({ native, community, detail, warning = true, consent = false, blo
     Animated: { Value: function () {}, event: () => () => {} } };
   const ui = new Proxy({ useTheme: () => ({ palette: { divider: '#888' } }), alpha: x => x },
     { get: (target, key) => target[key] ?? String(key) });
-  const react = scheduler.react, jsxs = jsx;
+  const react = { ...scheduler.react, useContext: context => context.defaultValue }, jsxs = jsx;
   const logic = load(mobile + '/workerShiftDetailLogic.ts', {});
   const visual = {
     react, 'react/jsx-runtime': { jsx, jsxs }, 'react-native': RN, '@mui/material': ui,
@@ -54,13 +54,13 @@ function mount({ native, community, detail, warning = true, consent = false, blo
     '@chemisttasker/shared-core': {
       ...load('../shared-core/src/domains/shifts/publicJobRoles.ts', {}),
       fetchShiftOffersService: async ({ status, offerIds, signal }) => {
-        if (status !== 'PENDING') return [];
+        if (status !== 'PENDING' && !offerIds) return [];
         if (!offerIds) return [{ ...listedOffer, engagementTermsPreview: { ...listedOffer.engagementTermsPreview, scheduleOverlapWarning: false } }];
         exactReads.push(Array.from(offerIds));
         if (signal) { assert.ok(signal instanceof AbortSignal); reviewSignals.push(signal); }
-        if (reviewGate) await reviewGate.promise;
+        if (reviewGate && signal) await reviewGate.promise;
         if (reviewFails) throw Error('Synthetic detail load failed');
-        return [offer];
+        return [signal ? offer : listedOffer].filter(row => offerIds.includes(row.id));
       },
       fetchShiftInterests: async () => [], fetchShiftRejections: async () => [], fetchSavedShifts: async () => [],
       fetchPublicShifts: async () => [], fetchCommunityShifts: async () => [], getOnboardingDetail: async () => ({ verified: true }),
@@ -74,6 +74,8 @@ function mount({ native, community, detail, warning = true, consent = false, blo
     '@/context/AuthContext': { useAuth: () => ({ user }) },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ workspace: 'platform' }) },
     './useShiftSurface': { useShiftSurface: () => surface }, './workerShiftDetailLogic': logic,
+    './shiftSurface': load(mobile + '/shiftSurface.ts', {}),
+    './ShiftsBoard/utils/workerBoardSettings': load(web + '/ShiftsBoard/utils/workerBoardSettings.ts', {}),
     './cancellation-policy-review': policy, '@/roles/shared/shifts/cancellation-policy-review': policy,
     './useOfferReviewScope': scope, '@/roles/shared/shifts/useOfferReviewScope': scope,
     './AwaitingBookingReview': { AwaitingBookingReview: 'AwaitingBookingReview' },
@@ -86,8 +88,16 @@ function mount({ native, community, detail, warning = true, consent = false, blo
     }),
     './ShiftsBoard/components/ShiftEngagementTermsDialog': dialog,
     './ShiftsBoard/utils/submitCounterOffer': {},
-    '../../../components/ui/PageHeader': 'PageHeader', '../../../components/ui/SegmentTabs': 'SegmentTabs',
+    '../../../components/ui/PageHeader': 'PageHeader',
+    '../../../components/ui/SegmentTabs': {
+      __esModule: true, default: 'SegmentTabs',
+      tabPanelProps: load('../frontend_web/src/components/ui/SegmentTabs.tsx', {
+        'react/jsx-runtime': { jsx, jsxs: jsx }, '@mui/material': { Tab: 'Tab', Tabs: 'Tabs' },
+      }).tabPanelProps,
+    },
     '../shiftCenter/StaffShiftCentreTabs': { STAFF_SECTION_COPY: {}, StaffShiftCentreTabs: 'StaffShiftCentreTabs' },
+    '../../../components/dashboard/DashboardContentState': 'DashboardContentState',
+    '../../../layouts/dashboardShell/WorkerShiftRecoveryContext': { WorkerShiftRecoveryContext: { defaultValue: null } },
     '@/components/ui': kit, '@/constants/tokens': tokens,
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '@/components/ui/ScalePressable': { triggerHaptic() {} },

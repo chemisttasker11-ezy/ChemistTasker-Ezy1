@@ -6,6 +6,7 @@ import { WorkerOfferRequirementsInbox } from '@/features/offers/OfferRequirement
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { shiftPersonaFromRole, type ShiftPersona } from './shiftSurface';
 import { Lock } from 'lucide-react-native';
 import { Snackbar } from 'react-native-paper';
 import {
@@ -104,7 +105,7 @@ export default function CommunityShiftsView(props: CommunityShiftsViewProps = {}
             />
         );
     }
-    return <CommunityShiftsBoard key={surface.scopeKey} {...props} scopeKey={surface.scopeKey} />;
+    return <CommunityShiftsBoard key={surface.scopeKey} {...props} scopeKey={surface.scopeKey} workerPersona={surface.persona} />;
 }
 
 function CommunityShiftsBoard({
@@ -113,11 +114,16 @@ function CommunityShiftsBoard({
     hideTabs,
     onScroll,
     scopeKey,
-}: CommunityShiftsViewProps & { scopeKey: string }) {
+    workerPersona,
+}: CommunityShiftsViewProps & { scopeKey: string; workerPersona?: ShiftPersona | null }) {
     const scrollY = useRef(new Animated.Value(0)).current;
     const { user } = useAuth();
+    const router = useRouter();
     const { workspace, selectedPharmacyId } = useWorkspace();
     const userId = user?.id;
+    const settingsPersona = userId != null && workerPersona === shiftPersonaFromRole(user?.role)
+        && (workerPersona === 'pharmacist' || workerPersona === 'otherstaff' || workerPersona === 'explorer')
+        ? workerPersona : null;
     // Only the latest request writes state: a slow page or filter response never replaces a newer one.
     const generation = useRef(0);
     const offersGeneration = useRef(0);
@@ -726,6 +732,10 @@ function CommunityShiftsBoard({
                 <ShiftsBoard
                     header={boardHeader}
                     title="Community shifts"
+                    emptyBoardSettings={settingsPersona ? {
+                        availability: () => router.push(`/${settingsPersona}/availability`),
+                        notifications: () => router.push('/alert-settings'),
+                    } : undefined}
                     shifts={shifts}
                     loading={loading}
                     useServerFiltering

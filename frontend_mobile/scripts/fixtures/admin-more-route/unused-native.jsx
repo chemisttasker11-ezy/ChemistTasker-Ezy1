@@ -1,0 +1,5 @@
+export default function ExcludedEditor() { throw new Error('Invoice writes are not in scope'); }
+export class File { constructor() { throw new Error('Invoice file actions are not in scope'); } }
+export const Paths={cache:null};
+export const isAvailableAsync=async()=>false;
+export const shareAsync=async()=>{throw new Error('Invoice sharing is not in scope');};

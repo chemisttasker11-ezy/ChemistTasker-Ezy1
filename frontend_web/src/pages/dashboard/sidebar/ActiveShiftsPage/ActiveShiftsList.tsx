@@ -6,10 +6,24 @@ import DashboardContentState from '../../../../components/dashboard/DashboardCon
 import ActiveShiftCard from './ActiveShiftCard';
 
 type CardProps = ComponentProps<typeof ActiveShiftCard>;
-export default function ActiveShiftsList({ shifts, shiftsLoading, shiftsError, loadShifts, handlePostShift, isDarkMode, data, state, actions }: {
+
+export function UnavailableShiftDetail() {
+    return (
+        <DashboardContentState
+            kind="empty"
+            compact
+            icon={<CalendarDays />}
+            title="This shift isn’t available"
+            description="It may no longer be active, or you may not have access in this workspace."
+        />
+    );
+}
+
+export default function ActiveShiftsList({ shifts, shiftsLoading, shiftsError, loadShifts, handlePostShift, isDarkMode, detailMode, data, state, actions }: {
     shifts: Shift[];
     shiftsLoading: boolean;
-    shiftsError: string | null;
+    shiftsError: 'unavailable' | 'retryable' | null;
+    detailMode: boolean;
     loadShifts: () => Promise<void>;
     handlePostShift: () => void;
     isDarkMode: boolean;
@@ -48,19 +62,23 @@ export default function ActiveShiftsList({ shifts, shiftsLoading, shiftsError, l
 
     return (<>
                 {shiftsLoading && shifts.length === 0 ? (
-                    <Stack spacing={2.5} role="status" aria-label="Loading active shifts">
-                        {[0, 1, 2].map((index) => (
+                    <Stack spacing={2.5} role="status" aria-label={detailMode ? "Loading shift details" : "Loading active shifts"}>
+                        {(detailMode ? [0] : [0, 1, 2]).map((index) => (
                             <Skeleton key={index} variant="rounded" height={196} sx={{ borderRadius: 'var(--ct-card-radius)' }} />
                         ))}
                     </Stack>
+                ) : detailMode && shiftsError === 'unavailable' ? (
+                    <UnavailableShiftDetail />
                 ) : shiftsError ? (
                     <DashboardContentState
                         kind="error"
-                        title="Active shifts did not load"
-                        description={`${shiftsError} Check your connection and try again.`}
-                        actionLabel="Try again"
+                        title={detailMode ? "Shift details didn’t load" : "Active shifts did not load"}
+                        description={detailMode ? "Reload this shift to see the latest details." : "We could not load your active shifts. Check your connection and try again."}
+                        actionLabel={detailMode ? "Reload shift details" : "Try again"}
                         onAction={() => { void loadShifts(); }}
                     />
+                ) : detailMode && shifts.length === 0 ? (
+                    <UnavailableShiftDetail />
                 ) : shifts.length === 0 ? (
                     <DashboardContentState
                         kind="empty"

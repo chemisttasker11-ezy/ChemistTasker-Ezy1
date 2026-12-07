@@ -1,4 +1,6 @@
 """Platform support's OTP-admin view of flagged payments."""
+from urllib.parse import urlencode
+
 from django import forms
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
@@ -42,6 +44,16 @@ class ReviewDecisionForm(forms.Form):
         self.fields["decision"].choices = (("", "Choose a decision"), *allowed_decisions)
 
 
+def queue_context(include_history, page):
+    """Only retain the queue's two display controls, never an arbitrary return URL."""
+    params = {}
+    if include_history:
+        params["history"] = "1"
+    if page > 1:
+        params["page"] = page
+    return f"?{urlencode(params)}" if params else ""
+
+
 def reconciliation_urls(admin_site):
     def url(name, *args):
         return reverse(f"{admin_site.name}:{name}", args=args)
@@ -55,11 +67,12 @@ def reconciliation_urls(admin_site):
         payments = list(page.object_list)
         details = decision_details_many(payments)
         now = timezone.now()
+        suffix = queue_context(include_history, page.number)
         return TemplateResponse(request, "admin/billing/reconciliation_queue.html", {
             **admin_site.each_context(request), "title": "Flagged payments", "page": page,
             "include_history": include_history, "queue_url": url("payment_review_queue"),
             "rows": [(payment, details[payment.pk], review_label(details[payment.pk], now),
-                      url("payment_review_detail", payment.pk)) for payment in payments],
+                      url("payment_review_detail", payment.pk) + suffix) for payment in payments],
         })
 
     @require_http_methods(["GET", "HEAD", "POST"])
@@ -70,6 +83,11 @@ def reconciliation_urls(admin_site):
         if payment is None:
             raise Http404("Flagged payment not found.")
         current = decision_details(payment)
+        requested_page = request.GET.get("page", "")
+        page = (int(requested_page) if requested_page.isascii() and
+                requested_page.isdecimal() and len(requested_page) <= 6 else 1)
+        suffix = queue_context(request.GET.get("history") == "1", page)
+        detail_url = url("payment_review_detail", payment_id) + suffix
         form = None
         conflict = None
         status = 200
@@ -83,7 +101,7 @@ def reconciliation_urls(admin_site):
                     form = None
                     status = 409
                 else:
-                    return redirect(url("payment_review_detail", payment_id))
+                    return redirect(detail_url)
             else:
                 status = 400
         elif actor.has_perm("billing.change_shiftpayment") and current.can_record:
@@ -93,8 +111,8 @@ def reconciliation_urls(admin_site):
             "payment": payment, "review": current, "form": form,
             "review_status": review_label(current, timezone.now()),
             "refund_status": REVIEW_STATES.get(current.refund_state), "conflict": conflict,
-            "detail_url": url("payment_review_detail", payment_id),
-            "queue_url": url("payment_review_queue"),
+            "detail_url": detail_url,
+            "queue_url": url("payment_review_queue") + suffix,
             "payment_url": url("billing_shiftpayment_change", payment.pk),
             "history": [(event, dict(DECISION_CHOICES).get(event.decision, "Decision recorded"))
                         for event in current.history],

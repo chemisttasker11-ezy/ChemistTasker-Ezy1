@@ -63,12 +63,13 @@ function pillsJourney(role) {
   });
   const user = role === 'owner' ? { id: 71, role: 'OWNER' }
     : { id: 72, role: 'ORG_STAFF', memberships: [{ organization_id: 8, role: 'ORG_ADMIN' }] };
-  const state = { user, pharmacyId: undefined };
+  const state = { user, pharmacyId: undefined, fontScale: 1 };
   const router = { push: route => routes.push(route), replace: route => routes.push(route), canGoBack: () => false };
   const auth = { useAuth: () => ({ user: state.user, isLoading: false, hasCapability: () => false }) };
   const components = names => Object.fromEntries(names.map(name => [name, name]));
   const native = { ...components(['View', 'Text', 'Image', 'ScrollView', 'RefreshControl']),
-    StyleSheet: { create: value => value }, Platform: { OS: 'android' } };
+    StyleSheet: { create: value => value }, Platform: { OS: 'android' },
+    useWindowDimensions: () => ({ width: 390, height: 780, scale: 1, fontScale: state.fontScale }) };
   const paper = components(['Button', 'Chip', 'Divider', 'Surface', 'Text', 'Card']);
   const base = {
     react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
@@ -145,8 +146,17 @@ for (const role of ['owner', 'organization']) {
     const rewards = await h.engine.settle(h.RewardsRoute);
     assert.ok(rewards.find(node => node.type === 'InfoNote' && node.props.title === 'Referral code'
       && nodeText(node) === 'CT-TEST-17'));
-    assert.ok(rewards.find(node => node.type === 'MetricGrid'
-      && node.props.items.some(item => item.label === 'Balance' && item.value === 300)));
+    const metrics = nodes => nodes.filter(node => node.type === 'MetricGrid');
+    const hasBalance = nodes => metrics(nodes).some(node =>
+      node.props.items.some(item => item.label === 'Balance' && item.value === 300));
+    assert.ok(hasBalance(rewards));
+    assert.deepEqual(metrics(rewards).map(node => node.props.reflowText), [false, false]);
+    h.state.fontScale = 1.4;
+    const enlarged = await h.engine.settle(h.RewardsRoute);
+    assert.deepEqual(metrics(enlarged).map(node => node.props.reflowText), [true, true]);
+    assert.ok(hasBalance(enlarged));
+    assert.ok(enlarged.some(node => node.type === 'InfoNote' && node.props.title === 'Referral code'
+      && nodeText(node) === 'CT-TEST-17'));
     assert.equal(h.calls.filter(call => call === 'referral-code').length, 1);
     h.engine.unmount();
   });

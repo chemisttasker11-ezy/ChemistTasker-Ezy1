@@ -1,11 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, HelperText, Surface, Text } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { LOCUM_SUBSCRIBER_BOOKING_FEE_TEXT, LOCUM_BOOKING_HISTORY_TEXT, getCurrentSubscription, type BillingSubscriptionSnapshot, type SubscriptionCancellationScope } from '@chemisttasker/shared-core';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { getSessionGeneration } from '@/utils/authSession';
+import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
+import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
 import { useAuth } from '@/context/AuthContext';
 import { publicWebOrigin } from '@/features/explore/webLinks';
 import { colors, radius, space, touch } from '@/constants/tokens';
@@ -24,20 +24,31 @@ function validSubscription(data: BillingSubscriptionSnapshot) {
     && Number.isSafeInteger(data.extraSeatCount) && data.extraSeatCount >= 0;
 }
 
-export default function OwnerSubscriptionSeatsScreen({ pharmacyId, returnPath = '/owner/subscription-seats', isBillingScopeCurrent }: {
+const ownerSubscriptionPath = '/owner/subscription-seats';
+
+export default function OwnerSubscriptionSeatsScreen({ pharmacyId, returnPath = ownerSubscriptionPath, isBillingScopeCurrent }: {
   pharmacyId?: number; returnPath?: string; isBillingScopeCurrent?: () => boolean;
 } = {}) {
   const router = useRouter();
-  const { checkout } = useLocalSearchParams<{ checkout?: string }>();
-  const { user, isLoading } = useAuth();
-  const session = getSessionGeneration();
-  const scope = JSON.stringify([user?.id, user?.role, session, pharmacyId]);
+  const pathname = usePathname();
+  const params = useLocalSearchParams<{ checkout?: string | string[] }>();
+  const { checkout } = params;
+  const { user, isLoading, identityGeneration } = useAuth();
+  const session = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+  const waitingForIdentity = isLoading || (user?.id != null && identityGeneration !== session);
   const validSite = pharmacyId === undefined || (Number.isSafeInteger(pharmacyId) && pharmacyId > 0);
-  const available = !isLoading && user?.id != null && validSite;
+  const available = !waitingForIdentity && user?.id != null && validSite && (isBillingScopeCurrent?.() ?? true);
+  const identity = JSON.stringify([user?.id, user?.role, session, pharmacyId, available]);
+  const epoch = useRef({ identity, version: 0 });
+  if (epoch.current.identity !== identity) epoch.current = { identity, version: epoch.current.version + 1 };
+  const scope = JSON.stringify([identity, epoch.current.version]);
   const liveScope = useRef<string | null>(null);
   liveScope.current = available ? scope : null;
   const mounted = useRef(false);
   const loadGeneration = useRef(0);
+  const activeRead = useRef<{ scope: string; request: number } | null>(null);
+  const automaticReadScope = useRef<string | null>(null);
+  const consumedCheckout = useRef<{ scope: string; value: string } | null>(null);
   const openingRequest = useRef<object | null>(null);
   const current = useCallback(() => available && mounted.current && liveScope.current === scope
     && session === getSessionGeneration() && (isBillingScopeCurrent?.() ?? true), [available, isBillingScopeCurrent, scope, session]);
@@ -45,19 +56,24 @@ export default function OwnerSubscriptionSeatsScreen({ pharmacyId, returnPath = 
   const authoritative = useRef<BillingSubscriptionSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState(false);
-  const [error, setError] = useState('');
+  const [failure, setFailure] = useState({ scope, message: '' });
+  const error = failure.scope === scope ? failure.message : '';
+  const setError = useCallback((message: string) => setFailure({ scope, message }), [scope]);
   const [cancellation, setCancellation] = useState<{ scope: string; selection: SubscriptionCancellationScope } | null>(null);
   const subscription = available && result?.scope === scope ? result.subscription : null;
   const canAct = () => current() && subscription != null && authoritative.current === subscription;
 
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; loadGeneration.current++; openingRequest.current = null; };
+    // A true unmount permanently retires this instance. React's development
+    // effect replay can reattach the same instance to its existing status read.
+    return () => { mounted.current = false; openingRequest.current = null; };
   }, []);
 
   const loadSubscription = useCallback(async () => {
     if (!current()) return;
     const request = ++loadGeneration.current;
+    activeRead.current = { scope, request };
     const owns = () => current() && request === loadGeneration.current;
     authoritative.current = null;
     setResult(null);
@@ -72,27 +88,41 @@ export default function OwnerSubscriptionSeatsScreen({ pharmacyId, returnPath = 
     } catch {
       if (owns()) setError('Could not load your subscription. Check your connection and try again.');
     } finally {
+      if (activeRead.current?.request === request) activeRead.current = null;
       if (owns()) setLoading(false);
     }
-  }, [current, pharmacyId, scope]);
+  }, [current, pharmacyId, scope, setError]);
 
   useEffect(() => {
-    openingRequest.current = null;
-    setOpening(false);
-    setCancellation(null);
-    void loadSubscription();
-  }, [loadSubscription]);
-
-  useEffect(() => {
-    if (!checkout || !current()) return;
-    if (checkout === 'success' || checkout === 'seat_success') {
+    if (!current()) return;
+    const firstRead = automaticReadScope.current !== scope;
+    if (firstRead) {
+      automaticReadScope.current = scope;
+      openingRequest.current = null;
+      setOpening(false);
+      setCancellation(null);
+    }
+    const returnValue = checkout ? JSON.stringify(checkout) : null;
+    if (!returnValue) consumedCheckout.current = null;
+    const newReturn = returnValue !== null && (consumedCheckout.current?.scope !== scope || consumedCheckout.current.value !== returnValue);
+    if (newReturn) consumedCheckout.current = { scope, value: returnValue };
+    const refreshForReturn = newReturn && (checkout === 'success' || checkout === 'seat_success');
+    if (refreshForReturn) {
       Alert.alert(checkout === 'success' ? 'Subscription' : 'Extra seats', 'Checking your current subscription status.');
-      void loadSubscription();
-    } else if (checkout === 'cancel' || checkout === 'seat_cancel') {
+    } else if (newReturn && (checkout === 'cancel' || checkout === 'seat_cancel')) {
       Alert.alert(checkout === 'cancel' ? 'Subscription' : 'Extra seats', 'Checkout was cancelled.');
     }
-    router.replace(returnPath as any);
-  }, [checkout, current, loadSubscription, router, returnPath]);
+    // A return that mounts the screen is already covered by its first read.
+    // A later return is a distinct observation and supersedes a pre-return read.
+    if (firstRead || refreshForReturn) void loadSubscription();
+    if (newReturn) {
+      if (pathname === ownerSubscriptionPath && returnPath === ownerSubscriptionPath) {
+        // REPLACE on a native stack creates a fresh route key. This static
+        // route has no path parameters; clear its return query without remounting.
+        router.setParams(Object.fromEntries(Object.keys(params).map(key => [key, undefined])));
+      } else router.replace(returnPath as any);
+    }
+  }, [checkout, current, loadSubscription, params, pathname, router, returnPath, scope]);
 
   const openSubscriptionWebsite = async () => {
     if (!canAct() || openingRequest.current) return;
@@ -113,7 +143,7 @@ export default function OwnerSubscriptionSeatsScreen({ pharmacyId, returnPath = 
     }
   };
 
-  if (isLoading || (available && loading && !subscription)) {
+  if (waitingForIdentity || (available && (loading || automaticReadScope.current !== scope) && !subscription)) {
     return (
       <SafeAreaView style={styles.container} edges={['left', 'right']}>
         <View style={styles.center}>
@@ -186,7 +216,9 @@ export default function OwnerSubscriptionSeatsScreen({ pharmacyId, returnPath = 
           </Card>
         </>}
 
-        {available && <Button mode="text" contentStyle={styles.action} onPress={() => void loadSubscription()}>Refresh status</Button>}
+        {available && <Button mode="text" contentStyle={styles.action} onPress={() => {
+          if (activeRead.current?.scope !== scope) void loadSubscription();
+        }}>Refresh status</Button>}
         <Card style={styles.card}>
           <Card.Content style={styles.group}>
             <Text variant="titleMedium">Locum booking fees</Text>

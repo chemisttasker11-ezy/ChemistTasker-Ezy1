@@ -5,10 +5,11 @@ import { GuardedDatePickerInput as DatePickerInput } from '@/components/security
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { workforce } from '@chemisttasker/shared-core';
+import { workforce, type WorkforceEmploymentEngagement } from '@chemisttasker/shared-core';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
+import { colors, font, radius, space, touch } from '@/constants/tokens';
 import { ActionButtons, ChoiceChips, DataRow, EmptyState, Field, InfoNote, MetricGrid, ParityPage, PharmacyRequired, ScreenLink, Section, palette } from './ParityUI';
 import { dateFromIso, errorMessage, isoDate, money, replaceUnderscore, toNumber } from './utils';
 
@@ -42,7 +43,7 @@ const subtitleFor: Record<WorkforceScreen, string> = {
   'engagement-new': 'Create a dated employment engagement without rewriting prior payroll history.',
   'award-preview': 'Preview current Award classification and rate guidance before saving.',
   rates: 'Review agreed weekday, weekend and penalty rates.',
-  history: 'Review dated employment terms and successor relationships.',
+  history: 'See when this worker’s employment terms and pay rates changed.',
   'payroll-configuration': 'Choose whether ChemistTasker payroll preparation is enabled for this pharmacy.',
   'work-settings': 'Maintain contracted hours and worker settings used by workforce calculations.',
   'payroll-export': 'Export frozen payroll time from a reviewed and locked period.',
@@ -74,6 +75,10 @@ const nextIsoDate = (value: string) => {
   return date.toISOString().slice(0, 10);
 };
 
+type HistoryRead =
+  | { scope: string; rows: WorkforceEmploymentEngagement[] }
+  | { scope: string; issue: 'retry' | 'denied' | 'gone' | 'sign-in' };
+
 function usePharmacy() {
   const workspace = useWorkspace();
   const router = useRouter();
@@ -99,6 +104,10 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   const employmentPath = (path: string) => `${path}${path.includes('?') ? '&' : '?'}pharmacy_id=${pharmacyId}` as any;
   const shareGeneration = useRef(0);
   const shareScope = `${user?.id ?? 'signed-out'}:${pharmacyId ?? 'none'}`;
+  const historyScope = screen === 'history' && user && pharmacyId
+    ? JSON.stringify([shareScope, getSessionGeneration(), params.id]) : null;
+  const historyScopeRef = useRef(historyScope);
+  historyScopeRef.current = historyScope;
   const shareScopeRef = useRef(shareScope);
   shareScopeRef.current = shareScope;
   useEffect(() => () => { shareGeneration.current += 1; }, [user?.id, pharmacyId]);
@@ -107,6 +116,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [engagements, setEngagements] = useState<any[]>([]);
+  const [historyRead, setHistoryRead] = useState<HistoryRead | null>(null);
   const [staff, setStaff] = useState<any[]>([]);
   const [payroll, setPayroll] = useState<any>(null);
   const [periods, setPeriods] = useState<any[]>([]);
@@ -123,11 +133,13 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
 
   const load = useCallback(async () => {
     const request = ++loadGeneration.current, session = getSessionGeneration();
-    const current = () => shareScopeRef.current === shareScope && request === loadGeneration.current && session === getSessionGeneration();
+    const current = () => shareScopeRef.current === shareScope && historyScopeRef.current === historyScope
+      && request === loadGeneration.current && session === getSessionGeneration();
     if (!pharmacyId || !user) {
       setLoading(false);
       return;
     }
+    if (historyScope) setHistoryRead(null);
     setError('');
     try {
       if (screen === 'payroll-configuration') {
@@ -150,14 +162,29 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
       } else {
         const rows = await workforce.listEmploymentEngagements(pharmacyId);
         if (!current()) return;
-        setEngagements(Array.isArray(rows) ? rows : []);
+        if (historyScope) {
+          if (!Array.isArray(rows)) throw new Error('The pharmacy did not return employment history.');
+          if (rows.some((row) => row?.pharmacy_id !== pharmacyId)) {
+            setHistoryRead({ scope: historyScope, issue: 'denied' });
+          } else {
+            setHistoryRead({ scope: historyScope, rows });
+          }
+        } else {
+          setEngagements(Array.isArray(rows) ? rows : []);
+        }
       }
     } catch (e) {
-      if (current()) setError(errorMessage(e, 'Unable to load workforce data.'));
+      if (current()) {
+        if (historyScope) {
+          const status = (e as { status?: number } | null)?.status;
+          setHistoryRead({ scope: historyScope, issue: status === 401 ? 'sign-in'
+            : status === 403 ? 'denied' : status === 404 || status === 410 ? 'gone' : 'retry' });
+        } else setError(errorMessage(e, 'Unable to load workforce data.'));
+      }
     } finally {
       if (current()) { setLoading(false); setRefreshing(false); }
     }
-  }, [pharmacyId, screen, selectedPeriodId, shareScope]);
+  }, [pharmacyId, screen, selectedPeriodId, shareScope, historyScope]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -330,21 +357,57 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   }
 
   if (screen === 'history') {
-    const membershipId = target?.membership_id;
-    const rows = membershipId ? engagements.filter((row: any) => Number(row.membership_id) === Number(membershipId)) : engagements.filter((row: any) => String(row.public_id || row.id) === String(params.id));
+    const read = historyRead?.scope === historyScope ? historyRead : null;
+    const verified = read && 'rows' in read ? read.rows : null;
+    const membershipId = verified?.find((row) => String(row.public_id || row.id) === String(params.id))?.membership_id;
+    const rows = verified?.filter((row) => membershipId
+      ? Number(row.membership_id) === Number(membershipId)
+      : String(row.public_id || row.id) === String(params.id));
+    const issue = !user ? 'sign-in' : read && 'issue' in read ? read.issue : null;
+    const openList = () => router.push(employmentPath('/workforce/employment-engagements'));
+    const recovery = issue === 'sign-in'
+      ? { title: 'Sign in to see history', label: 'Sign in', action: () => router.push('/login') }
+      : issue === 'denied'
+        ? { title: 'History unavailable', detail: 'You can’t view employment history for this pharmacy.',
+          label: 'Open dashboard', action: () => router.push('/owner/dashboard') }
+        : issue === 'gone' || (rows?.length === 0 && verified?.length)
+          ? { title: 'Terms not found', detail: 'Look for these terms in this pharmacy’s employment list.',
+            label: 'Open employment list', action: openList }
+          : null;
     return (
-      <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]} loading={loading} error={error} onRetry={load}>
-        <Section title="Dated terms">
-          {rows.length ? rows.sort((a: any,b: any) => String(b.effective_from || '').localeCompare(String(a.effective_from || ''))).map((row: any) => (
-            <DataRow
-              key={row.public_id || row.id}
-              title={row.award_classification || replaceUnderscore(row.role)}
-              subtitle={`${row.effective_from || '—'} → ${row.effective_to || 'Current'} · Weekday ${money(row.rate_weekday)}/hr`}
-              status={engagementStatus(row)}
-              onPress={() => router.push(employmentPath(`/workforce/employment-engagements/${row.public_id || row.id}`))}
-            />
-          )) : <EmptyState title="No history" body="No dated employment terms were found." />}
-        </Section>
+      <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]} loading={Boolean(historyScope && !read)}
+        error={issue === 'retry' ? 'Couldn’t check employment history for this pharmacy.' : undefined}
+        onRetry={issue === 'retry' ? load : undefined}>
+        {recovery ? <Card mode="outlined" style={{ backgroundColor: colors.subtleBg, borderColor: colors.border, borderRadius: radius.card }}>
+          <Card.Content style={{ gap: space.sm }} accessibilityLiveRegion="polite">
+            <Text variant="titleLarge" accessibilityRole="header" style={{ color: colors.textPrimary, fontFamily: font.outfit.semiBold }}>
+              {recovery.title}
+            </Text>
+            {recovery.detail ? <Text variant="bodyMedium">{recovery.detail}</Text> : null}
+            <Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={recovery.action}>{recovery.label}</Button>
+          </Card.Content>
+        </Card> : null}
+        {rows && (rows.length > 0 || verified?.length === 0) ? (
+          <Section title="Dated terms">
+            {rows.length ? rows.sort((a, b) => String(b.effective_from || '').localeCompare(String(a.effective_from || ''))).map((row) => (
+              <Card key={row.public_id || row.id} mode="outlined"
+                style={{ borderColor: colors.border, borderRadius: radius.nested, backgroundColor: colors.surfaceBg }}>
+                <Card.Content style={{ gap: space.sm }}>
+                  <Text variant="titleMedium" accessibilityRole="header" style={{ color: colors.textPrimary, fontFamily: font.outfit.semiBold }}>
+                    {row.award_classification || replaceUnderscore(row.role) || 'Employment terms'}
+                  </Text>
+                  <Text variant="bodySmall" style={{ alignSelf: 'flex-start', padding: space.xs, borderRadius: radius.control,
+                    backgroundColor: colors.tone.violet.bg, color: colors.tone.violet.fg }}>{engagementStatus(row)}</Text>
+                  <Text variant="bodyMedium">{row.effective_from ? `From ${row.effective_from}` : 'Start date not recorded'}</Text>
+                  <Text variant="bodyMedium">{row.effective_to ? `Until ${row.effective_to}` : 'No end date'}</Text>
+                  {row.rate_weekday != null && row.rate_weekday !== '' ? <Text variant="bodyMedium">Weekday {money(row.rate_weekday)}/hr</Text> : null}
+                  <Button mode="outlined" contentStyle={{ minHeight: touch.min }}
+                    onPress={() => router.push(employmentPath(`/workforce/employment-engagements/${row.public_id || row.id}`))}>View terms</Button>
+                </Card.Content>
+              </Card>
+            )) : <EmptyState title="No history" body="No dated employment terms were found." />}
+          </Section>
+        ) : null}
       </ParityPage>
     );
   }

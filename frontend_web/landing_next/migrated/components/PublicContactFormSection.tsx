@@ -49,8 +49,10 @@ export default function PublicContactFormSection({
   const [submitting, setSubmitting] = useState(false);
   const [attempted, setAttempted] = useState(false);
   const [captchaValue, setCaptchaValue] = useState<string | null>(null);
+  const [captchaFailed, setCaptchaFailed] = useState(false);
   const [serverState, setServerState] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
   const recaptchaSiteKey = process.env.NEXT_PUBLIC_RECAPTCHA_SITE_KEY as string | undefined;
+  const verificationUnavailable = !authenticated && (!recaptchaSiteKey || captchaFailed);
 
   const errors = useMemo(() => ({
     name: attempted && !form.name.trim() ? 'Enter your name.' : '',
@@ -66,16 +68,12 @@ export default function PublicContactFormSection({
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (pending.current || submissionDisabled) return;
+    if (pending.current || submissionDisabled || verificationUnavailable) return;
     setAttempted(true);
     setServerState(null);
 
     if (!navigator.onLine) {
       setServerState({ type: 'error', message: 'Reconnect before sending. Your message is kept here.' });
-      return;
-    }
-    if (!authenticated && !recaptchaSiteKey) {
-      setServerState({ type: 'error', message: 'Contact is temporarily unavailable because the verification service is not configured.' });
       return;
     }
     if (!form.name.trim() || !form.email.trim() || !form.subject.trim() || !form.message.trim()) {
@@ -127,7 +125,7 @@ export default function PublicContactFormSection({
             <Box sx={{ mt: 3, p: 2.25, borderRadius: 3, bgcolor: '#fff', border: '1px solid #E5ECF7' }}>
               <Typography sx={{ fontWeight: 900, color: 'text.primary' }}>What happens next?</Typography>
               <Typography sx={{ mt: .7, color: 'text.secondary', fontSize: 13.5, lineHeight: 1.65 }}>
-                Your request is only treated as sent after the server confirms submission. If verification or delivery fails, the form stays available so you can correct it and retry.
+                You’ll see a confirmation here once your message is sent. If it doesn’t go through, your draft stays on this page.
               </Typography>
             </Box>
           </Box>
@@ -151,9 +149,14 @@ export default function PublicContactFormSection({
                 </Alert>
               )}
 
-              {!authenticated && !recaptchaSiteKey && (
-                <Alert severity="warning">
-                  Contact verification is not configured for this environment. The form cannot be submitted until it is available.
+              {verificationUnavailable && (
+                <Alert severity="warning" sx={{ '& .MuiAlert-message': { minWidth: 0 } }}>
+                  The form can’t complete its check right now. You can email us instead.
+                  <Box sx={{ mt: .5 }}>
+                    <Button href="mailto:info@chemisttasker.com" sx={{ minHeight: 44, maxWidth: '100%', textAlign: 'left' }}>
+                      Email support
+                    </Button>
+                  </Box>
                 </Alert>
               )}
 
@@ -199,7 +202,7 @@ export default function PublicContactFormSection({
               </Box>
 
               <TextField
-                  disabled={submitting}
+                disabled={submitting}
                 label="Message"
                 value={form.message}
                 onChange={handleChange('message')}
@@ -213,7 +216,21 @@ export default function PublicContactFormSection({
 
               {!authenticated && recaptchaSiteKey && (
                 <Box sx={{ overflowX: 'auto', py: .5 }}>
-                  <ReCAPTCHA sitekey={recaptchaSiteKey} onChange={setCaptchaValue} />
+                  <ReCAPTCHA
+                    sitekey={recaptchaSiteKey}
+                    onChange={(value) => {
+                      setCaptchaValue(value);
+                      if (value) {
+                        setCaptchaFailed(false);
+                        setServerState(null);
+                      }
+                    }}
+                    onErrored={() => {
+                      setCaptchaValue(null);
+                      setCaptchaFailed(true);
+                      setServerState(null);
+                    }}
+                  />
                 </Box>
               )}
 
@@ -224,7 +241,7 @@ export default function PublicContactFormSection({
                 <Button
                   type="submit"
                   variant="contained"
-                  disabled={submitting || submissionDisabled || (!authenticated && !recaptchaSiteKey)}
+                  disabled={submitting || submissionDisabled || verificationUnavailable}
                   sx={{ minWidth: 150 }}
                   startIcon={submitting ? <CircularProgress size={18} color="inherit" /> : undefined}
                 >

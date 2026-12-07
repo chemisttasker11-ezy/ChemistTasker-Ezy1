@@ -1,5 +1,7 @@
 ﻿import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
-import { Animated, FlatList, Image, RefreshControl, View, StyleSheet, TouchableOpacity, Alert, ScrollView } from 'react-native';
+import { Animated, FlatList, Image, RefreshControl, View, StyleSheet, TouchableOpacity, Alert, ScrollView, useWindowDimensions } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { colors, font, gradient, radius, touch } from '@/constants/tokens';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
@@ -39,6 +41,48 @@ type Props = {
     }>;
   };
 };
+
+// Covers say which team you're in; a visual fallback never needs a network request.
+function HubCover({ cover }: { cover?: string | null }) {
+  const [photoVisible, setPhotoVisible] = useState(false);
+  const [photoFailed, setPhotoFailed] = useState(false);
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={StyleSheet.absoluteFill}
+    >
+      <LinearGradient
+        colors={gradient.brand.colors}
+        locations={gradient.brand.locations}
+        start={{ x: 0, y: 0.15 }}
+        end={{ x: 1, y: 0.95 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={feedStyles.coverOrbit} />
+      <View style={feedStyles.coverArc} />
+      <View style={feedStyles.coverDot} />
+      {cover && !photoFailed ? (
+        <Image
+          accessibilityIgnoresInvertColors
+          source={{ uri: cover }}
+          resizeMode="cover"
+          onLoad={() => setPhotoVisible(true)}
+          onError={() => { setPhotoVisible(false); setPhotoFailed(true); }}
+          style={[feedStyles.headerImage, { opacity: photoVisible ? 1 : 0 }]}
+        />
+      ) : null}
+      {photoVisible ? (
+        <LinearGradient
+          colors={['rgba(6,18,58,0.04)', 'rgba(6,18,58,0.76)', 'rgba(6,18,58,0.95)']}
+          locations={[0, 0.40, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
+    </View>
+  );
+}
 
 type FeedItem =
   | { kind: 'post'; sortAt: number; item: HubPost }
@@ -291,8 +335,13 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
 
   const scopeValid = Boolean(stableScope);
 
-  const HEADER_EXPANDED = 220;
-  const HEADER_COLLAPSED = 72;
+  const { fontScale } = useWindowDimensions();
+  const [coverCopyHeight, setCoverCopyHeight] = useState(0);
+  // Keep large-type and longer real names below the back/settings controls.
+  // Normal team photos retain their space; the default cover is more compact.
+  const minimumCoverHeight = (header?.cover ? 220 : 196) + Math.max(0, Math.ceil((fontScale - 1) * 180));
+  const HEADER_EXPANDED = Math.max(minimumCoverHeight, coverCopyHeight + touch.min + 40);
+  const HEADER_COLLAPSED = fontScale > 1.2 ? 82 : 72;
   const scrollY = React.useRef(new Animated.Value(0)).current;
   const headerHeight = scrollY.interpolate({
     inputRange: [0, HEADER_EXPANDED - HEADER_COLLAPSED],
@@ -711,15 +760,16 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
       {scope?.type === "platform" && <Text accessibilityRole="text" style={{ padding: 16, backgroundColor: "#F5F8FC", color: "#06214A", borderLeftWidth: 3, borderLeftColor: "#5222B8" }}>Posts and discussions in this hub are publicly readable. Share only information intended for a public audience.</Text>}
       {header ? (
         <Animated.View style={[feedStyles.headerContainer, { height: headerHeight }]}>
-          {header.cover ? <Image source={{ uri: header.cover }} style={feedStyles.headerImage} /> : null}
+          <HubCover key={header.cover ?? 'brand'} cover={header.cover} />
           <View style={feedStyles.headerTopRow}>
             {onBack ? (
               <IconButton
                 icon="arrow-left"
+                accessibilityLabel="Back to hubs"
                 mode="contained-tonal"
                 size={22}
                 onPress={onBack}
-                style={{ margin: 0 }}
+                style={feedStyles.headerControl}
               />
             ) : null}
             {(header.canEditProfile && header.onEditProfile) || header.actions?.length ? (
@@ -730,8 +780,10 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
                   anchor={
                     <IconButton
                       icon="dots-vertical"
+                      accessibilityLabel="Hub settings"
                       mode="contained-tonal"
                       size={20}
+                      style={feedStyles.headerControl}
                       onPress={() => setProfileMenuVisible(true)}
                     />
                   }
@@ -762,11 +814,12 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
               </Animated.View>
             ) : null}
           </View>
-          <Animated.View style={[feedStyles.heroOverlay, { opacity: heroOpacity }]}>
-            <Text style={feedStyles.heroTitle}>{header.title}</Text>
+          <Animated.View pointerEvents="none" style={[feedStyles.heroOverlay, { opacity: heroOpacity }]}
+            onLayout={({ nativeEvent }) => setCoverCopyHeight(Math.ceil(nativeEvent.layout.height))}>
+            <Text accessibilityRole="header" style={feedStyles.heroTitle}>{header.title}</Text>
             {header.subtitle ? <Text style={feedStyles.heroSubtitle}>{header.subtitle}</Text> : null}
           </Animated.View>
-          <Animated.View style={[feedStyles.barTitleContainer, { opacity: barOpacity }]}>
+          <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[feedStyles.barTitleContainer, { opacity: barOpacity }]}>
             <Text numberOfLines={1} style={feedStyles.barTitle}>{header.title}</Text>
           </Animated.View>
         </Animated.View>
@@ -988,7 +1041,7 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
 const feedStyles = StyleSheet.create({
   headerContainer: {
     width: '100%',
-    backgroundColor: '#111827',
+    backgroundColor: colors.brandNavy,
     overflow: 'hidden',
     position: 'absolute',
     top: 0,
@@ -997,6 +1050,19 @@ const feedStyles = StyleSheet.create({
     zIndex: 10,
   },
   headerImage: { width: '100%', height: '100%', position: 'absolute', top: 0, left: 0 },
+  coverOrbit: {
+    width: 270, height: 174, borderRadius: 150, position: 'absolute', top: -98, right: -62,
+    backgroundColor: 'rgba(181,154,247,0.25)', transform: [{ rotate: '-24deg' }],
+  },
+  coverArc: {
+    width: 306, height: 198, borderRadius: 160, position: 'absolute', top: -97, right: -54,
+    borderWidth: 1, borderColor: 'rgba(148,232,240,0.48)', transform: [{ rotate: '-28deg' }],
+  },
+  coverDot: {
+    width: 10, height: 10, borderRadius: radius.pill, position: 'absolute', top: 61, right: 69,
+    borderWidth: 2, borderColor: '#9DE8F0', backgroundColor: '#007486',
+  },
+  headerControl: { margin: 0, minWidth: touch.min, minHeight: touch.min },
   headerTopRow: {
     position: 'absolute',
     top: 8,
@@ -1013,8 +1079,8 @@ const feedStyles = StyleSheet.create({
     right: 16,
     gap: 6,
   },
-  heroTitle: { color: 'white', fontSize: 22, fontWeight: '800' },
-  heroSubtitle: { color: 'rgba(255,255,255,0.9)', fontSize: 14 },
+  heroTitle: { color: '#FFFFFF', fontSize: 25, fontFamily: font.outfit.semiBold, letterSpacing: -0.25 },
+  heroSubtitle: { color: '#EBE7FC', fontSize: 14, lineHeight: 20 },
   barTitleContainer: {
     position: 'absolute',
     bottom: 10,

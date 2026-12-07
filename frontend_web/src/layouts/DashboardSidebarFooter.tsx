@@ -13,7 +13,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { useWorkspace } from "../contexts/WorkspaceContext";
 import { getOnboarding, hasOrganizationAccess } from "@chemisttasker/shared-core";
-import { otherStaffRoleLabel } from "../utils/roleLabels";
+import { adminAssignmentLabel, otherStaffRoleLabel } from "../utils/roleLabels";
 
 type PersonaMenuOption =
   | {
@@ -31,13 +31,6 @@ type PersonaMenuOption =
       label: string;
       helper?: string;
     };
-
-const ADMIN_LEVEL_LABELS: Record<string, string> = {
-  OWNER: "Owner",
-  MANAGER: "Manager",
-  ROSTER_MANAGER: "Roster Manager",
-  COMMUNICATION_MANAGER: "Communications Manager",
-};
 
 const ADMIN_STAFF_ROLE_LABELS: Record<string, string> = {
   PHARMACIST: "Pharmacist",
@@ -165,8 +158,7 @@ export default function DashboardSidebarFooter({ mini }: SidebarFooterProps) {
         typeof assignment.pharmacy_name === "string" ? assignment.pharmacy_name.trim() : "";
       const pharmacyName = rawName || `Pharmacy #${assignment.pharmacy_id}`;
       const jobTitle = assignment.job_title?.trim();
-      const levelLabel =
-        (assignment.admin_level && ADMIN_LEVEL_LABELS[assignment.admin_level]) || "Admin";
+      const levelLabel = adminAssignmentLabel(assignment.admin_level);
       const helperParts: string[] = [pharmacyName];
 
       if (jobTitle) {

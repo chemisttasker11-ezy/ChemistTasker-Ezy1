@@ -3,7 +3,7 @@ import { configureApi } from '../../transport/application';
 import {
   getNotifications, markNotificationsAsRead, fetchNotificationsPage,
   markNotificationsReadService, getNotificationPushPreferences,
-  updateNotificationPushPreferences,
+  updateNotificationPushPreferences, getAlertPreferences, updateAlertPreferences, updateAlertEventPreference,
 } from './api';
 
 const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), {
@@ -92,5 +92,40 @@ describe('M4-03 real notifications transport contracts', () => {
     expect(JSON.parse(init.body)).toEqual({ push_messages: false, time_zone: 'Australia/Perth' });
     fetchMock.mockImplementationOnce(async () => json({ time_zone: ['Invalid time zone'] }, 400));
     await expect(updateNotificationPushPreferences({ time_zone: 'Invalid/Zone' })).rejects.toThrow();
+  });
+});
+
+
+describe('alert settings recovery contracts', () => {
+  const valid = {
+    categories: { offers: { app_enabled: true, email_enabled: false } },
+    mandatory: ['money'],
+    events: { offer_declined: { category: 'offers', label: 'Offer declined', channels: { email_enabled: null } } },
+  };
+  it.each([
+    {},
+    { ...valid, categories: [] },
+    { ...valid, categories: { offers: { app_enabled: 'true', email_enabled: false } } },
+    { ...valid, events: { offer_declined: { category: 'offers', label: 'Offer declined', channels: null } } },
+  ])('rejects incomplete settings and allows an explicit load of the actual values', async invalid => {
+    fetchMock.mockImplementationOnce(async () => json(invalid)).mockImplementationOnce(async () => json(valid));
+    await expect(getAlertPreferences()).rejects.toThrow('Invalid alert preferences response');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(getAlertPreferences()).resolves.toEqual(valid);
+  });
+
+  it('does not confirm an update with an incomplete response or replay the write', async () => {
+    fetchMock.mockImplementationOnce(async () => json({})).mockImplementationOnce(async () => json({ categories: valid.categories, mandatory: valid.mandatory }));
+    await expect(updateAlertPreferences('offers', { email_enabled: true })).rejects.toThrow('Invalid alert preferences response');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ category: 'offers', email_enabled: true });
+    await expect(getAlertPreferences()).resolves.toEqual({ categories: valid.categories, mandatory: valid.mandatory });
+    expect(fetchMock.mock.calls.map(([, options]) => options.method ?? 'GET')).toEqual(['PATCH', 'GET']);
+  });
+
+  it('keeps confirmed individual channel inheritance as returned by the server', async () => {
+    fetchMock.mockImplementationOnce(async () => json(valid));
+    await expect(updateAlertEventPreference('offer_declined', { email_enabled: null })).resolves.toEqual(valid);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ kind: 'offer_declined', email_enabled: null });
   });
 });

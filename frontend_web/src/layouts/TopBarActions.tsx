@@ -50,14 +50,13 @@ import { getSessionGeneration } from '../../landing_next/shared/browser-session'
 import { marketplaceAlertPath } from '../features/notifications/marketplaceNotification';
 import { API_BASE_URL } from "../constants/api";
 import { dashboardGreetingName } from "../utils/displayName";
-import { otherStaffRoleLabel, userRoleLabel } from "../utils/roleLabels";
+import { adminAssignmentLabel, otherStaffRoleLabel, userRoleLabel } from "../utils/roleLabels";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 import {
   type SearchOption,
   type PersonaMenuOption,
   type MessageSummary,
-  ADMIN_LEVEL_LABELS,
   ADMIN_STAFF_ROLE_LABELS,
   PROFILE_ROUTES,
   onboardingRoleForUserRole,
@@ -179,9 +178,7 @@ export default function TopBarActions({
       const rawName = typeof assignment.pharmacy_name === "string" ? assignment.pharmacy_name.trim() : "";
       const pharmacyName = rawName || `Pharmacy #${assignment.pharmacy_id}`;
       const jobTitle = assignment.job_title?.trim();
-      const levelLabel =
-        (assignment.admin_level && ADMIN_LEVEL_LABELS[assignment.admin_level]) ||
-        "Admin";
+      const levelLabel = adminAssignmentLabel(assignment.admin_level);
       const helperParts: string[] = [pharmacyName];
       if (jobTitle) {
         helperParts.push(jobTitle);
@@ -1209,9 +1206,9 @@ export default function TopBarActions({
           <Typography noWrap sx={{ maxWidth: 142, fontSize: 14, fontWeight: 900, color: "var(--ct-text-primary)" }}>
             {displayFirstName}
           </Typography>
-          <Typography sx={{ fontSize: 12, fontWeight: 800, color: "var(--ct-text-secondary)", textTransform: "uppercase" }}>
+          <Typography sx={{ fontSize: 12, fontWeight: 800, color: "var(--ct-text-secondary)", textTransform: activePersona === "admin" ? "none" : "uppercase" }}>
             {activePersona === "admin"
-              ? activeAdminAssignment?.admin_level ?? "Admin"
+              ? adminAssignmentLabel(activeAdminAssignment?.admin_level)
               : currentRoleLabel}
           </Typography>
         </Box>
@@ -1311,11 +1308,16 @@ export default function TopBarActions({
               </Typography>
             </Box>,
             ...personaOptions.map((option) => (
-              <MenuItem key={option.key} selected={option.key === activePersonaKey} onClick={() => handlePersonaSelect(option)}>
+              <MenuItem
+                key={option.key}
+                selected={option.key === activePersonaKey}
+                onClick={() => handlePersonaSelect(option)}
+                sx={option.kind === "ADMIN" ? { minHeight: 44, whiteSpace: "normal", overflowWrap: "anywhere" } : undefined}
+              >
                 <ListItemIcon>
                   {option.kind === "ADMIN" ? <DashboardOutlinedIcon fontSize="small" /> : <PersonOutlineIcon fontSize="small" />}
                 </ListItemIcon>
-                <ListItemText primary={option.label} secondary={option.helper} />
+                <ListItemText primary={option.label} secondary={option.helper} sx={option.kind === "ADMIN" ? { minWidth: 0 } : undefined} />
               </MenuItem>
             )),
         ]}

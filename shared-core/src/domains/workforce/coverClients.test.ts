@@ -26,6 +26,7 @@ describe('same-slot outside cover client parity', () => {
     const require = (name: string) => {
       if (name === 'react') return hooks.react;
       if (name === 'react/jsx-runtime') return { jsx: (type: unknown, props: unknown) => ({ type, props }), jsxs: (type: unknown, props: unknown) => ({ type, props }) };
+      if (name === 'react-router-dom') return { Link: 'Link' };
       if (name === '@mui/material') return new Proxy({}, { get: (_, key) => key });
       if (name === 'react-native') return { View: 'View', ScrollView: 'ScrollView' };
       if (name === 'react-native-paper') return { Button: 'Button', Text: 'Text', Portal: 'Portal', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Actions: 'DialogActions' }) };
@@ -43,8 +44,15 @@ describe('same-slot outside cover client parity', () => {
     press(nodes(tree, 'Button').find(button => button.children === 'Open outside cover'));
     tree = render();
     const labels = JSON.stringify(nodes(tree, platform === 'web' ? 'Typography' : 'Text'));
-    expect(labels).toContain('Australia/Perth');
-    expect(labels).toContain(new Date(occurrence.start_at).toLocaleString(undefined, { timeZone: occurrence.timezone }));
+    if (platform === 'web') {
+      expect(labels).toContain('AWST');
+      expect(labels).toContain(new Intl.DateTimeFormat('en-AU', {
+        timeZone: occurrence.timezone, hour: 'numeric', minute: '2-digit',
+      }).format(new Date(occurrence.start_at)));
+    } else {
+      expect(labels).toContain('Australia/Perth');
+      expect(labels).toContain(new Date(occurrence.start_at).toLocaleString(undefined, { timeZone: occurrence.timezone }));
+    }
     let save = nodes(tree, 'Button').find(button => button.children === 'Open cover');
     expect(save.disabled).toBe(true);
     press(save);
@@ -61,14 +69,25 @@ describe('same-slot outside cover client parity', () => {
     expect(save.disabled).toBe(false);
     press(save); press(save);
     expect(calls).toEqual([{ assignment_id: 42, expected_start_at: occurrence.start_at, expected_end_at: occurrence.end_at, visibility: 'PLATFORM', fixed_rate: '72.50' }]);
-    rejectSave(new Error('Review changed roster'));
+    rejectSave(Object.assign(new Error('Review changed roster'), { status: 400 }));
     await tick();
     tree = render();
     expect(nodes(tree, platform === 'web' ? 'Select' : 'ChoiceChips')[0].value).toBe('PLATFORM');
     expect(nodes(tree, platform === 'web' ? 'TextField' : 'Field')[0].value).toBe('72.50');
     save = nodes(tree, 'Button').find(button => button.children === 'Open cover');
     expect(save.disabled).toBe(false);
-    press(save); hooks.unmount(); rejectSave(new Error('Stale completion')); await tick();
+    press(save);
+    if (platform === 'web') {
+      rejectSave(new Error('Unconfirmed response'));
+      await tick();
+      tree = render();
+      const blocked = nodes(tree, 'Button').find(button => button.children === 'Open cover');
+      expect(blocked.disabled).toBe(true);
+      expect(nodes(tree, 'Alert').some(alert => alert.action?.props.children === 'Refresh shift details')).toBe(true);
+      press(blocked);
+    } else {
+      hooks.unmount(); rejectSave(new Error('Stale completion')); await tick();
+    }
     expect(calls).toHaveLength(2);
   });
 });

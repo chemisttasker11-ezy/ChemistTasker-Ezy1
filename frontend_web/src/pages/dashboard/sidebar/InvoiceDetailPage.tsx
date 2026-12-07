@@ -34,12 +34,31 @@ const dashboardRoleSegment = (role?: string | null) => {
   return normalized.toLowerCase();
 };
 
+const invoiceReadStatus = (error: unknown): number | undefined => {
+  const failure = error as { response?: { status?: number }; status?: number } | null | undefined;
+  return failure?.response?.status ?? failure?.status;
+};
+
+const unavailableInvoice = (status: number | undefined) =>
+  status === 401 || status === 403 || status === 404 || status === 410;
+
 export default function InvoiceDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
   const isRecipient = !isIssuerWorkspace(location.pathname, user?.role);
+  const listPath = location.pathname.replace(/\/[^/]+\/?$/, '') || `/dashboard/${dashboardRoleSegment(user?.role)}/invoice`;
+  const currentQuery = new URLSearchParams(location.search);
+  const listScope = new URLSearchParams();
+  // Carry the workspace selection, not unrelated query fields or a stale invoice to reopen.
+  for (const key of ['workspace', 'pharmacy_id', 'pharmacy', 'pharmacyId']) {
+    const value = currentQuery.get(key);
+    if (value !== null) listScope.set(key, value);
+  }
+  const scopedListPath = listScope.size ? `${listPath}?${listScope}` : listPath;
+  if (id) listScope.set('invoice', id);
+  const managedInvoicePath = `${listPath}?${listScope}`;
 
   // Main state
   const [loading, setLoading] = useState(true);
@@ -47,6 +66,8 @@ export default function InvoiceDetailPage() {
   const [snackbar, setSnackbar] = useState({ open: false, msg: '' });
   const [invoice, setInvoice] = useState<any | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const [readUnavailable, setReadUnavailable] = useState(false);
+  const backLinkRef = useRef<HTMLButtonElement>(null);
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
   const [reportOpen, setReportOpen] = useState(false);
@@ -150,23 +171,23 @@ export default function InvoiceDetailPage() {
     if (!id) return;
     setLoading(true);
     setInvoice(null);
+    setReadUnavailable(false);
     let cancelled = false;
     // Invoices managed by the finance workspace open there (issuer: composer, recipient: review history);
     // this page stays for legacy invoices the workspace doesn't manage.
-    const listBase = location.pathname.replace(/\/[^/]+\/?$/, '');
     const managed = isRecipient ? finance.receivedInvoice(Number(id)) : finance.invoice(Number(id));
     managed
       .then(() => {
         if (cancelled) return;
-        navigate(`${listBase}?invoice=${id}`, { replace: true });
+        navigate(managedInvoicePath, { replace: true });
       })
-      .catch((managedError: any) => {
+      .catch((managedError: unknown) => {
         if (cancelled) return;
-        const status = managedError?.response?.status ?? managedError?.status;
+        const status = invoiceReadStatus(managedError);
         if (status === 404) {
           loadLegacy();
         } else {
-          setInvoice(null);
+          setReadUnavailable(unavailableInvoice(status));
           setLoading(false);
         }
       });
@@ -222,14 +243,14 @@ export default function InvoiceDetailPage() {
           })
         );
       })
-      .catch(() => {
-        if (!cancelled) setInvoice(null);
+      .catch((legacyError: unknown) => {
+        if (!cancelled) setReadUnavailable(unavailableInvoice(invoiceReadStatus(legacyError)));
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     }
     // location and user only steer the one-time hand-off.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, loadAttempt, user?.id, isRecipient, location.pathname]);
+  }, [id, loadAttempt, user?.id, isRecipient, managedInvoicePath]);
 
   // --- Totals ---
   const subtotal = lineItems
@@ -445,9 +466,8 @@ export default function InvoiceDetailPage() {
   const statusKey = String(invoice?.status || '').toLowerCase();
   const issuerName = `${issuerFirstName} ${issuerLastName}`.trim();
   const billToName = external ? customBillToName : `${billToFirstName} ${billToLastName}`.trim();
-  const listPath = location.pathname.replace(/\/[^/]+\/?$/, '') || `/dashboard/${dashboardRoleSegment(user?.role)}/invoice`;
   const backLink = (
-    <Button startIcon={<ArrowLeft size={16} />} onClick={() => navigate(listPath)} sx={{ minHeight: 36, ml: -1.25, mb: 1, color: 'var(--ct-text-secondary)', fontWeight: 600 }}>
+    <Button ref={backLinkRef} startIcon={<ArrowLeft size={16} />} onClick={() => navigate(scopedListPath)} sx={{ minHeight: 36, ml: -1.25, mb: 1, color: 'var(--ct-text-secondary)', fontWeight: 600 }}>
       Invoices
     </Button>
   );
@@ -456,8 +476,8 @@ export default function InvoiceDetailPage() {
     return (
       <Box data-ct-tokens="" sx={pageSx} role="status" aria-busy="true" aria-label="Loading invoice">
         {backLink}
-        <Skeleton width={260} height={44} />
-        <Skeleton width={340} />
+        <Skeleton width={260} height={44} sx={{ maxWidth: '100%' }} />
+        <Skeleton width={340} sx={{ maxWidth: '100%' }} />
         <Stack spacing={2} sx={{ mt: 3 }}>
           {[160, 220, 280].map((h) => <Skeleton key={h} variant="rounded" height={h} sx={{ borderRadius: 'var(--ct-card-radius)' }} />)}
         </Stack>
@@ -471,10 +491,16 @@ export default function InvoiceDetailPage() {
         {backLink}
         <DashboardContentState
           kind="error"
-          title={`Invoice #${id} can't load right now`}
-          description="This is a connection problem, or the invoice is no longer available to you. Nothing has been changed."
-          actionLabel="Try again"
-          onAction={() => setLoadAttempt((n) => n + 1)}
+          title={readUnavailable ? 'Invoice unavailable' : 'This invoice didn’t load'}
+          description={readUnavailable
+            ? 'This invoice isn’t available in this workspace. You can return to your invoices.'
+            : 'You can try opening this invoice again. Nothing has been changed.'}
+          actionLabel={readUnavailable ? 'Back to invoices' : 'Try again'}
+          onAction={readUnavailable ? () => navigate(scopedListPath) : () => {
+            backLinkRef.current?.focus();
+            setLoadAttempt((n) => n + 1);
+          }}
+          stableActionFocus
         />
       </Box>
     );
@@ -675,7 +701,16 @@ export default function InvoiceDetailPage() {
       {notices}
       <Stack spacing={2.5}>
         <InvoiceSection icon={<CalendarDays />} tone="violet" title="Dates">
-          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, minmax(0, 1fr))' } }}>
+          <Box sx={(theme) => ({
+            display: 'grid',
+            gap: 2,
+            // Native date segments and their picker must fit together as text grows.
+            // Keep the existing quarter-width desktop tracks when there is room.
+            gridTemplateColumns: {
+              xs: 'repeat(auto-fit, minmax(min(100%, 9rem), 1fr))',
+              md: `repeat(auto-fill, minmax(min(100%, max(9rem, calc((100% - ${theme.spacing(6)}) / 4))), 1fr))`,
+            },
+          })}>
             <TextField label="Invoice date" type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} InputLabelProps={{ shrink: true }} fullWidth />
             <TextField label="Due date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} InputLabelProps={{ shrink: true }} fullWidth />
           </Box>

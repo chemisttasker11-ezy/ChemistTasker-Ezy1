@@ -3,7 +3,7 @@ import { Box, Button, Menu, MenuItem, Stack, Typography } from "@mui/material";
 import AdminPanelSettingsIcon from "@mui/icons-material/AdminPanelSettings";
 import PersonIcon from "@mui/icons-material/Person";
 import StoreIcon from "@mui/icons-material/Store";
-import { userRoleLabel } from "../../utils/roleLabels";
+import { adminAssignmentLabel, userRoleLabel } from "../../utils/roleLabels";
 import { DNA, workerOverviewPath } from "./shellModel";
 import type { useDashboardWorkspaceScope } from "./useDashboardWorkspaceScope";
 
@@ -53,16 +53,17 @@ export default function DashboardPersonaSwitcher({ scope }: { scope: ReturnType<
                 {delegatedAdminAssignments.map((assignment) => (
                   <MenuItem
                     key={assignment.id ?? assignment.pharmacy_id}
+                    sx={{ minHeight: 44, whiteSpace: "normal" }}
                     onClick={() => {
                       if (assignment.id != null) selectAdminPersona(assignment.id);
                       navigate(`/dashboard/admin/${assignment.pharmacy_id}/overview`);
                       setAdminAnchor(null);
                     }}
                   >
-                    <StoreIcon sx={{ mr: 1.5, color: DNA.blue }} />
-                    <Box>
+                    <StoreIcon sx={{ mr: 1.5, color: DNA.blue, flexShrink: 0 }} />
+                    <Box sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
                       <Typography sx={{ fontWeight: 800 }}>{assignment.pharmacy_name ?? `Pharmacy #${assignment.pharmacy_id}`}</Typography>
-                      <Typography sx={{ fontSize: 12, color: DNA.muted }}>{assignment.admin_level}</Typography>
+                      <Typography sx={{ fontSize: 12, color: DNA.muted }}>{adminAssignmentLabel(assignment.admin_level)}</Typography>
                     </Box>
                   </MenuItem>
                 ))}

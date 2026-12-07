@@ -241,17 +241,17 @@ export function PostCard({ post, onEdit, onComment, onRefresh, highlighted = fal
     >
       <Card.Content>
         <View style={styles.header}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, gap: 8 }}>
+          <View style={styles.author}>
             {authorAvatar ? (
               <Avatar.Image size={36} source={{ uri: authorAvatar }} />
             ) : (
               <Avatar.Text size={36} label={authorName?.charAt(0) || 'U'} />
             )}
-            <View style={{ flex: 1 }}>
-              <Text variant="titleMedium" numberOfLines={1}>
+            <View style={styles.authorDetails}>
+              <Text variant="titleMedium">
                 {formatMemberLabel(authorName, role)}
               </Text>
-              <Text style={styles.muted} numberOfLines={1}>
+              <Text style={styles.muted}>
                 {formatHubDate(createdAt)}
               </Text>
             </View>
@@ -264,6 +264,7 @@ export function PostCard({ post, onEdit, onComment, onRefresh, highlighted = fal
                 onDismiss={() => setMenuVisible(false)}
                 anchor={
                   <IconButton
+                    accessibilityLabel="Post options"
                     icon="dots-vertical"
                     size={20}
                     onPress={() => setMenuVisible(true)}
@@ -363,6 +364,8 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
+  author: { flexDirection: 'row', alignItems: 'center', flex: 1, minWidth: 0, gap: 8 },
+  authorDetails: { flex: 1, minWidth: 0 },
   muted: { color: '#6B7280' },
   body: { fontSize: 15, color: '#111827' },
   actions: { flexDirection: 'row', gap: 8, marginTop: 4, flexWrap: 'wrap' },

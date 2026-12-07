@@ -1,9 +1,11 @@
 import React, { useEffect, useState, useCallback, useLayoutEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { Container, Typography, Snackbar, Alert } from '@mui/material';
+import DashboardContentState from '../../../components/dashboard/DashboardContentState';
 import { useAuth } from '../../../contexts/AuthContext';
 import {
   Shift,
+  ApiError,
   getApiConfig,
   expressInterestInShiftService,
   fetchShiftInterests,
@@ -59,7 +61,9 @@ const ScopedWorkerShiftDetail: React.FC<{ id?: string; userId?: number }> = ({ i
   const [shift, setShift] = useState<Shift | null>(null);
   const [loading, setLoading] = useState(true);
   const [responding, setResponding] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [readState, setReadState] = useState<'unavailable' | 'retryable' | null>(null);
+  const recoveryFocus = useRef(false);
+  const boardRoot = useRef<HTMLDivElement>(null);
 
   const [appliedShiftIds, setAppliedShiftIds] = useState<number[]>([]);
   const [appliedSlotIds, setAppliedSlotIds] = useState<number[]>([]);
@@ -77,30 +81,36 @@ const ScopedWorkerShiftDetail: React.FC<{ id?: string; userId?: number }> = ({ i
     return () => { state.active = false; state.generation++; };
   }, []);
 
-  const loadShift = useCallback(async () => {
+  const loadShift = useCallback(async (recovery = false) => {
     const state = scope.current;
-    if (!isCurrent() || state.responding) return;
+    if (!isCurrent() || state.responding || (recovery && state.loading)) return;
     const ticket = ++state.generation;
     const current = () => isCurrent() && state.generation === ticket;
     const shiftId = Number(id);
     if (userId == null || !id || !Number.isSafeInteger(shiftId) || shiftId <= 0) {
       state.loading = false;
       setShift(null);
-      setError(userId == null ? 'Sign in to view this shift.' : 'Invalid shift identifier.');
+      setReadState('unavailable');
       setLoading(false);
       return;
     }
     state.loading = true;
     setLoading(true);
-    setError(null);
+    if (!recovery) setReadState(null);
+    let unavailableDetail: ApiError | undefined;
     try {
       const [detail, interests, rejections] = await Promise.all([
-        fetchWorkerShiftDetailService(shiftId),
+        fetchWorkerShiftDetailService(shiftId).catch(err => {
+          if (err instanceof ApiError && [403, 404, 410].includes(err.status)) unavailableDetail = err;
+          throw err;
+        }),
         fetchShiftInterests({ userId }),
         fetchShiftRejections({ userId }),
       ]);
       if (!current()) return;
       setShift(detail);
+      setReadState(null);
+      if (recovery) recoveryFocus.current = true;
       setAppliedSlotIds(
         interests.map((i: any) => i.slotId).filter((slotId: unknown): slotId is number => typeof slotId === 'number')
       );
@@ -116,7 +126,7 @@ const ScopedWorkerShiftDetail: React.FC<{ id?: string; userId?: number }> = ({ i
     } catch (err) {
       if (current()) {
         setShift(null);
-        setError(getErrorMessage(err, 'Failed to load shift details. It may not exist or is no longer available.'));
+        setReadState(unavailableDetail && err === unavailableDetail ? 'unavailable' : 'retryable');
       }
     } finally {
       if (current()) {
@@ -127,6 +137,12 @@ const ScopedWorkerShiftDetail: React.FC<{ id?: string; userId?: number }> = ({ i
   }, [id, userId, isCurrent]);
 
   useEffect(() => { void loadShift(); }, [loadShift]);
+  useEffect(() => {
+    if (!loading && !readState && recoveryFocus.current) {
+      recoveryFocus.current = false;
+      boardRoot.current?.focus();
+    }
+  }, [loading, readState]);
 
   // A synchronous lock prevents two clicks before React renders the disabled controls.
   const runResponse = async (targetShiftId: number, action: () => Promise<void>, fallback: string) => {
@@ -192,19 +208,34 @@ const ScopedWorkerShiftDetail: React.FC<{ id?: string; userId?: number }> = ({ i
     await submitCounterOfferDirect(payload);
   }, 'Failed to submit counter offer.');
 
-  if (error) {
+  if (readState) {
+    const unavailable = readState === 'unavailable';
+    const openPublic = () => navigate('../public?workspace=platform', { relative: 'path', replace: true });
     return (
-      <Container sx={{ textAlign: 'center', py: 4 }}>
-        <Typography variant="h6" color="error">{error}</Typography>
-        <Typography variant="body2" sx={{ mt: 2, cursor: 'pointer' }} onClick={() => navigate(-1)}>
-          Go Back
-        </Typography>
+      <Container sx={{ py: 3 }}>
+        <Typography component="h1" variant="h5" sx={{ mb: 2 }}>Shift details</Typography>
+        <DashboardContentState
+          compact
+          kind={unavailable ? 'empty' : 'error'}
+          cardTitleLevel="h2"
+          title={unavailable ? 'This shift is unavailable' : 'We couldn’t load this shift'}
+          description={unavailable
+            ? 'This shift isn’t available to open here. You can browse other public shifts.'
+            : 'Try loading the same shift again, or browse other public shifts.'}
+          actionLabel={unavailable ? 'Browse public shifts' : 'Reload shift'}
+          onAction={unavailable ? openPublic : () => { void loadShift(true); }}
+          secondaryAction={unavailable ? undefined : { label: 'Browse public shifts', onAction: openPublic }}
+          stableActionFocus
+        />
+        {!unavailable && loading && (
+          <Typography role="status" variant="body2" sx={{ mt: 1 }}>Checking this shift…</Typography>
+        )}
       </Container>
     );
   }
 
   return (
-    <Container sx={{ py: 3 }}>
+    <Container ref={boardRoot} tabIndex={-1} aria-label="Shift details" sx={{ py: 3 }}>
       <ShiftsBoard
         title="Shift Details"
         shifts={shift ? [shift] : []}
@@ -226,7 +257,7 @@ const ScopedWorkerShiftDetail: React.FC<{ id?: string; userId?: number }> = ({ i
         hideSaveToggle
         hideFiltersAndSort
         hideTabs
-        onRefresh={loadShift}
+        onRefresh={() => loadShift()}
       />
       <Snackbar
         open={snackbar.open}

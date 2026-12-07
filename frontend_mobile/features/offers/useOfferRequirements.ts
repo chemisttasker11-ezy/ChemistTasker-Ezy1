@@ -8,6 +8,7 @@ import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { idempotencyKey } from '@/features/parity/utils';
 
+type ReadFailure = 'unavailable' | 'retryable';
 type Change = { request_id: string; expected_version: number; requirements: OfferRequirementChoice[] };
 type Pending = { offerId: number; action: 'request'; body: Change }
   | { offerId: number; action: 'review' | 'decline'; version: number };
@@ -34,6 +35,7 @@ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
   const [record, setRecord] = useState<OfferRequirements | null>(null), [rows, setRows] = useState<OfferRequirements[]>([]);
   const [draft, setDraft] = useState<OfferRequirementChoice[]>([]), [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const [readFailure, setReadFailure] = useState<ReadFailure | null>(null);
   const [visibleScope, setVisibleScope] = useState(scope);
   const renderOperation = operation.current;
   const inScope = () => alive.current && activeRef.current && foreground.current
@@ -58,11 +60,16 @@ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
   const run = async (action: (current: () => boolean) => Promise<void>, freshRead = false) => {
     if (!inScope() || running.current || (!freshRead && operation.current !== renderOperation)) return;
     const token = ++operation.current;
-    running.current = true; setBusy(true); setError('');
+    running.current = true; setBusy(true); setError(''); setReadFailure(null);
     const current = () => inScope() && operation.current === token;
     try { await action(current); }
     catch (cause: any) {
-      if (current()) { if (denied(cause)) clearPrivate(); setError(cause?.message || 'Booking requirements could not be loaded. Try again.'); }
+      if (current()) {
+        const unavailable = denied(cause);
+        if (unavailable) clearPrivate();
+        if (freshRead) setReadFailure(unavailable || cause?.status === 410 ? 'unavailable' : 'retryable');
+        setError(cause?.message || 'Booking requirements could not be loaded. Try again.');
+      }
     } finally {
       if (operation.current === token) running.current = false;
       if (current()) setBusy(false);
@@ -93,7 +100,7 @@ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
   useEffect(() => { alive.current = true; return () => { alive.current = false; operation.current++; }; }, []);
   useEffect(() => {
     operation.current++; running.current = false; clearPrivate(); target.current = offerId ?? null;
-    visibleAccount.current = user; setVisibleScope(scope); setBusy(false); setError(''); setNotice('');
+    visibleAccount.current = user; setVisibleScope(scope); setBusy(false); setError(''); setNotice(''); setReadFailure(null);
   }, [scope, user]);
   // Returning from a private profile or another account must re-read authority;
   // stale closures cannot act on the row that existed before losing focus.
@@ -187,6 +194,7 @@ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
     scope, userRole: user?.role, rows: visible ? rows : [], record: visible ? record : null,
     draft: visible ? draft : [], baseline: visible && record ? choicesFor(record) : [],
     pending: visible ? pending : null, busy, error: visible ? error : '', notice: visible ? notice : '',
+    readFailure: visible ? readFailure : null,
     discardDraft: () => {
       if (!inScope() || running.current || operation.current !== renderOperation) return false;
       if (!pendingRef.current) { draftRef.current = null; setDraft(recordRef.current ? choicesFor(recordRef.current) : []); }

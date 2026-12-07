@@ -18,8 +18,8 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
 }); return { promise, resolve, reject }; };
 
 function invoiceUi(options = {}) {
-  const request = { id: '48', role: 'PHARMACIST', pathname: '/dashboard/pharmacist/invoice/48',
-    userId: 7 };
+  const request = { id: '48', role: 'PHARMACIST', pathname: options.pathname ?? '/dashboard/pharmacist/invoice/48',
+    userId: 7, search: options.search ?? '' };
   const effects = [], slots = [], calls = [], destinations = [];
   let cursor = 0, mounted = true;
   const same = (a, b) => a && b && a.length === b.length && a.every((x, i) => x === b[i]);
@@ -91,18 +91,18 @@ function invoiceUi(options = {}) {
     'react-router-dom': {
       useParams: () => ({ id: request.id }),
       useNavigate: () => (to, opts) => destinations.push([to, opts]),
-      useLocation: () => ({ pathname: request.pathname, search: '' }),
+      useLocation: () => ({ pathname: request.pathname, search: request.search }),
     },
     '../../../contexts/AuthContext': { useAuth: () => ({ user: { id: request.userId, role: request.role } }) },
     '@react-google-maps/api': { useJsApiLoader: () => ({ isLoaded: false }), Autocomplete: 'Autocomplete' },
     dayjs: { default: dayjs, __esModule: true }, 'dayjs/plugin/utc': { default: () => {}, __esModule: true },
     '@chemisttasker/shared-core': core,
-    '../../../utils/invoiceIssuer': { isIssuerWorkspace: () => request.role === 'PHARMACIST' },
+    '../../../utils/invoiceIssuer': { isIssuerWorkspace: () => request.role === 'PHARMACIST' && request.pathname.startsWith('/dashboard/pharmacist/') },
   };
   const module = { exports: {} };
   vm.runInNewContext(output, {
     module, exports: module.exports, __VITE_ENV: { VITE_Maps_API_KEY: '' },
-    URL, Blob, console, window: { setTimeout() {} },
+    URL, URLSearchParams, Blob, console, window: { setTimeout() {} },
     require(name) {
       if (!(name in modules)) throw Error('Unmocked invoice import ' + name);
       return modules[name];
@@ -197,5 +197,46 @@ test('C: web missing managed and legacy invoices exposes failure without navigat
   assert.deepEqual(ui.destinations, []);
   assert.ok(nodes.some(node => node.type === 'DashboardContentState' ||
     (node.type === 'Alert' && /invoice/i.test(String(node.props.children)))));
+  ui.unmount();
+});
+
+test('terminal invoice recovery keeps list scope only and never makes a fresh invoice request', async () => {
+  const ui = invoiceUi({
+    managed: async () => { throw refusal(403); },
+    search: '?workspace=internal&pharmacy_id=101&invoice=48&extra=unrelated',
+  });
+  const nodes = await ui.settle();
+  const state = nodes.find(node => node.type === 'DashboardContentState');
+  assert.equal(state.props.actionLabel, 'Back to invoices');
+  state.props.onAction();
+  assert.deepEqual(ui.destinations, [['/dashboard/pharmacist/invoice?workspace=internal&pharmacy_id=101', undefined]]);
+  assert.deepEqual(ui.calls, [['managed', 48, 7]]);
+  ui.unmount();
+});
+
+
+const delegatedDetail = '/dashboard/admin/101/invoice/48';
+const delegatedQuery = '?workspace=internal&pharmacy_id=101&invoice=123&extra=unrelated';
+
+test('delegated managed hand-off retains the same site and the exact requested invoice', async () => {
+  const ui = invoiceUi({ pathname: delegatedDetail, search: delegatedQuery,
+    managed: async () => ({ id: 48, number: 'MANAGED-48' }) });
+  await ui.settle();
+  assert.deepEqual(ui.calls, [['received', 48, 7]]);
+  assert.equal(ui.destinations.length, 1);
+  assert.equal(ui.destinations[0][0], '/dashboard/admin/101/invoice?workspace=internal&pharmacy_id=101&invoice=48');
+  assert.equal(ui.destinations[0][1].replace, true);
+  ui.unmount();
+});
+
+test('delegated invoice header returns to the same site without carrying an invoice to reopen', async () => {
+  const ui = invoiceUi({ pathname: delegatedDetail, search: delegatedQuery,
+    managed: async () => { throw refusal(503); } });
+  const nodes = await ui.settle();
+  const back = nodes.find(node => node.type === 'Button' && node.props.children === 'Invoices');
+  assert.ok(back);
+  back.props.onClick();
+  assert.deepEqual(ui.destinations, [['/dashboard/admin/101/invoice?workspace=internal&pharmacy_id=101', undefined]]);
+  assert.deepEqual(ui.calls, [['received', 48, 7]]);
   ui.unmount();
 });

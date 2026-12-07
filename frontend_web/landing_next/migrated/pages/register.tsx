@@ -1,6 +1,7 @@
 import useLegalDocuments from "@chemisttasker/shared-ui/useLegalDocuments";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams, Link as RouterLink } from "@/public/navigation";
+import { authStepHref } from "@/public/auth-continuation";
 import ReCAPTCHA from "react-google-recaptcha";
 import {
   Button,
@@ -30,6 +31,7 @@ export default function Register() {
   const navigate = useNavigate();
   const { versions: legalVersions, error: legalError, retry: retryLegal } = useLegalDocuments(API_BASE_URL);
   const [searchParams] = useSearchParams();
+  const authSearch = searchParams.toString();
   const referralCode = searchParams.get("referral_code") || "";
   const referralShiftId = searchParams.get("referral_shift_id") || "";
   const referralEventId = searchParams.get("referral_event_id") || "";
@@ -100,7 +102,7 @@ export default function Register() {
       const result = await browserRegisterAccount({ baseUrl: API_BASE_URL }, payload);
       rememberRegistrationCorrection(formData.email, result.correction_token);
 
-      navigate("/otp-verify", { state: { email: formData.email.toLowerCase() } });
+      navigate(authStepHref("/otp-verify", authSearch), { state: { email: formData.email.toLowerCase() } });
     } catch (err: any) {
       const responseData =
         err?.payload ?? err?.response?.data ??
@@ -160,16 +162,16 @@ export default function Register() {
         )}
         {isDuplicateEmail && (
           <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap", mb: 2 }}>
-            <Button component={RouterLink} to="/login" variant="contained" sx={{ bgcolor: "#5222B8", fontWeight: 800, minHeight: 44, textTransform: "none" }}>Log in</Button>
-            <Button component={RouterLink} to="/password-reset" variant="outlined" sx={{ color: "#5222B8", borderColor: "#5222B8", fontWeight: 800, minHeight: 44, textTransform: "none" }}>Reset password</Button>
+            <Button component={RouterLink} to={authStepHref("/login", authSearch)} variant="contained" sx={{ bgcolor: "#5222B8", fontWeight: 800, minHeight: 44, textTransform: "none" }}>Log in</Button>
+            <Button component={RouterLink} to={authStepHref("/password-reset", authSearch)} variant="outlined" sx={{ color: "#5222B8", borderColor: "#5222B8", fontWeight: 800, minHeight: 44, textTransform: "none" }}>Reset password</Button>
           </Box>
         )}
 
         <form onSubmit={handleRegister}>
         {/* ... (all your TextField, ToggleButtonGroup, and other form elements are unchanged) */}
         <TextField fullWidth margin="normal" label="Email" type="email" value={formData.email} onChange={(e) => setFormData({ ...formData, email: e.target.value.toLowerCase() })} autoComplete="username" />
-        <TextField fullWidth margin="normal" label="Password" type={showPassword ? "text" : "password"} value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} autoComplete="new-password" InputProps={{ endAdornment: ( <InputAdornment position="end"> <IconButton onClick={() => setShowPassword((show) => !show)} edge="end"> {showPassword ? <VisibilityOff /> : <Visibility />} </IconButton> </InputAdornment> ), }} />
-        <TextField fullWidth margin="normal" label="Confirm Password" type={showConfirmPassword ? "text" : "password"} value={formData.confirmPassword} onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })} autoComplete="new-password" InputProps={{ endAdornment: ( <InputAdornment position="end"> <IconButton onClick={() => setShowConfirmPassword((show) => !show)} edge="end"> {showConfirmPassword ? <VisibilityOff /> : <Visibility />} </IconButton> </InputAdornment> ), }} />
+        <TextField fullWidth margin="normal" label="Password" type={showPassword ? "text" : "password"} value={formData.password} onChange={(e) => setFormData({ ...formData, password: e.target.value })} autoComplete="new-password" InputProps={{ endAdornment: ( <InputAdornment position="end"> <IconButton aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword((show) => !show)} edge="end"> {showPassword ? <VisibilityOff /> : <Visibility />} </IconButton> </InputAdornment> ), }} />
+        <TextField fullWidth margin="normal" label="Confirm Password" type={showConfirmPassword ? "text" : "password"} value={formData.confirmPassword} onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })} autoComplete="new-password" InputProps={{ endAdornment: ( <InputAdornment position="end"> <IconButton aria-label={showConfirmPassword ? "Hide password confirmation" : "Show password confirmation"} onClick={() => setShowConfirmPassword((show) => !show)} edge="end"> {showConfirmPassword ? <VisibilityOff /> : <Visibility />} </IconButton> </InputAdornment> ), }} />
         <SignupRolePicker
           role={formData.role}
           onRole={role => setFormData({ ...formData, role })}
@@ -215,7 +217,7 @@ export default function Register() {
 
         <Typography variant="body2" mt={3} textAlign="center">
           Already have an account?{" "}
-          <Link component={RouterLink} to="/login" fontWeight="bold" color="#5222B8">
+          <Link component={RouterLink} to={authStepHref("/login", authSearch)} fontWeight="bold" color="#5222B8">
             Login
           </Link>
         </Typography>

@@ -1,66 +1,109 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { fetchPharmaciesService, deletePharmacy, PharmacyDTO } from '@chemisttasker/shared-core';
+import { fetchPharmaciesService, hasOrganizationAccess, deletePharmacy, PharmacyDTO } from '@chemisttasker/shared-core';
 import { fetchMembershipsForPharmacy } from '@/roles/shared/pharmacies/membershipApi';
-import PharmaciesListView from '@/roles/shared/pharmacies/PharmaciesListView';
+import PharmaciesListView, { type StaffCount } from '@/roles/shared/pharmacies/PharmaciesListView';
 import { Button, Snackbar } from 'react-native-paper';
 import { ContentState } from '@/components/ui';
+import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+
+type ListRequest = { inFlightCounts: Set<string>; pharmacyIds: Set<string> };
 
 export default function OrganizationPharmaciesScreen() {
+  const { user, isLoading, identityGeneration } = useAuth();
+  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+  if (isLoading || (user && identityGeneration !== generation)) {
+    return <PharmaciesListView pharmacies={[]} staffCounts={{}} loading onOpenPharmacy={() => {}} />;
+  }
+  if (!hasOrganizationAccess(user) || !user) {
+    return <ContentState kind="forbidden" title="Pharmacies aren’t available to this account" />;
+  }
+
+  // Permission inputs can change within the same signed-in account. Remount the list
+  // before a previously authorised row can appear in the replacement scope.
+  const scope = JSON.stringify([generation, user.id ?? user.username, user.role, user.memberships, user.admin_assignments]);
+  return <ScopedOrganizationPharmacies key={scope} generation={generation} />;
+}
+
+function ScopedOrganizationPharmacies({ generation }: { generation: number }) {
   const router = useRouter();
-  const loadGenRef = useRef(0);
+  const focused = useRef(false);
+  const requestRef = useRef<ListRequest | null>(null);
   const [pharmacies, setPharmacies] = useState<PharmacyDTO[]>([]);
-  const [staffCounts, setStaffCounts] = useState<Record<string, number>>({});
+  const [staffCounts, setStaffCounts] = useState<Record<string, StaffCount>>({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [snackbar, setSnackbar] = useState('');
 
+  const ownsScope = useCallback(() => focused.current && generation === getSessionGeneration(), [generation]);
+  const current = useCallback((request: ListRequest) => ownsScope() && requestRef.current === request, [ownsScope]);
+  const loadCount = useCallback(async (request: ListRequest, id: string, beforeRecovery?: () => void) => {
+    if (!current(request) || !request.pharmacyIds.has(id) || request.inFlightCounts.has(id)) return;
+    request.inFlightCounts.add(id);
+    if (beforeRecovery) setStaffCounts(previous => ({ ...previous, [id]: 'retrying' }));
+    let count: StaffCount;
+    try {
+      const memberships = await fetchMembershipsForPharmacy(id);
+      count = Array.isArray(memberships) ? memberships.length : 'unavailable';
+    } catch {
+      count = 'unavailable';
+    } finally {
+      request.inFlightCounts.delete(id);
+    }
+    if (current(request)) {
+      if (typeof count === 'number') beforeRecovery?.();
+      setStaffCounts(previous => ({ ...previous, [id]: count }));
+    }
+  }, [current]);
+
   const loadPharmacies = useCallback(async () => {
-    const request = ++loadGenRef.current;
+    if (!ownsScope()) return;
+    const request: ListRequest = { inFlightCounts: new Set(), pharmacyIds: new Set() };
+    requestRef.current = request;
     setLoading(true);
     setLoadError(false);
+    setStaffCounts({});
     try {
-      const data: any = await fetchPharmaciesService({});
-      const list = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
-      const normalized: PharmacyDTO[] = list.map((item: any) => ({ ...item, id: String(item.id ?? item.pharmacy_id ?? ''), can_edit: item.can_edit ?? item.canEdit }));
-      if (request !== loadGenRef.current) return;
-      setPharmacies(normalized);
+      const data: unknown = await fetchPharmaciesService({});
+      const list = Array.isArray(data) ? data :
+        data && typeof data === 'object' && 'results' in data && Array.isArray(data.results) ? data.results : null;
+      if (!current(request)) return;
+      if (!list) throw new Error('Invalid pharmacy list');
+      const rows: PharmacyDTO[] = list.map((item: PharmacyDTO & { pharmacy_id?: string; canEdit?: boolean }) => {
+        const id = String(item.id ?? item.pharmacy_id ?? '');
+        if (!id) throw new Error('Missing pharmacy ID');
+        return { ...item, id, can_edit: item.can_edit ?? item.canEdit };
+      });
+      request.pharmacyIds = new Set(rows.map(row => row.id));
+      setStaffCounts(Object.fromEntries(rows.map(row => [row.id, 'pending'])));
+      setPharmacies(rows);
+      setLoading(false);
 
-      const counts: Record<string, number> = {};
-      for (let start = 0; start < normalized.length; start += 5) {
-        await Promise.all(normalized.slice(start, start + 5).map(async (pharmacy) => {
-          try {
-            const memberships = await fetchMembershipsForPharmacy(pharmacy.id);
-            counts[pharmacy.id] = Array.isArray(memberships) ? memberships.length : 0;
-          } catch {
-            counts[pharmacy.id] = 0;
-          }
-        }));
-        if (request !== loadGenRef.current) return;
+      // Supplemental counts don't own the loading state or each other's visibility.
+      for (let start = 0; start < rows.length && current(request); start += 5) {
+        await Promise.all(rows.slice(start, start + 5).map(row => loadCount(request, row.id)));
       }
-      if (request === loadGenRef.current) setStaffCounts(counts);
-    } catch (err: any) {
-      if (request === loadGenRef.current) {
-        console.error(err);
+    } catch {
+      if (current(request)) {
         setLoadError(true);
+        setLoading(false);
         setSnackbar('Failed to load pharmacies');
       }
-    } finally {
-      if (request === loadGenRef.current) setLoading(false);
     }
-  }, []);
+  }, [ownsScope, current, loadCount]);
 
-  useFocusEffect(
-    useCallback(() => {
-      void loadPharmacies();
-      return () => { loadGenRef.current += 1; };
-    }, [loadPharmacies])
-  );
+  useFocusEffect(useCallback(() => {
+    focused.current = true;
+    void loadPharmacies();
+    return () => { focused.current = false; requestRef.current = null; };
+  }, [loadPharmacies]));
 
   const handleDelete = (id: string) => {
-    if (deletingId) return;
+    const request = requestRef.current;
+    if (deletingId || !request || !current(request) || !request.pharmacyIds.has(id)) return;
     const pharmacy = pharmacies.find((item) => String(item.id) === id);
     Alert.alert(
       'Delete pharmacy?',
@@ -70,11 +113,16 @@ export default function OrganizationPharmaciesScreen() {
         {
           text: 'Delete pharmacy', style: 'destructive',
           onPress: () => {
+            if (!current(request)) return;
             setDeletingId(id);
             void deletePharmacy(id)
-              .then(async () => { setSnackbar('Pharmacy deleted'); await loadPharmacies(); })
-              .catch(() => setSnackbar('Pharmacy could not be deleted.'))
-              .finally(() => setDeletingId(null));
+              .then(async () => {
+                if (!ownsScope()) return;
+                setSnackbar('Pharmacy deleted');
+                await loadPharmacies();
+              })
+              .catch(() => { if (ownsScope()) setSnackbar('Pharmacy could not be deleted.'); })
+              .finally(() => { if (generation === getSessionGeneration()) setDeletingId(null); });
           },
         },
       ],
@@ -83,14 +131,27 @@ export default function OrganizationPharmaciesScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      <Button mode="outlined" icon="link-variant" onPress={() => router.push('/organization/pharmacies/claims')} contentStyle={{ minHeight: 44 }} style={{ marginHorizontal: 16, marginTop: 12, marginBottom: 8 }} accessibilityLabel="Claim a pharmacy or view claim requests">
-        Claim a pharmacy · View requests
+      <Button
+        mode="outlined"
+        icon="link-variant"
+        onPress={() => router.push('/organization/pharmacies/claims')}
+        contentStyle={{ minHeight: 44 }}
+        style={{ marginHorizontal: 16, marginTop: 12, marginBottom: 8 }}
+        labelStyle={{ marginHorizontal: 16 }}
+        accessibilityLabel="Pharmacy claims"
+        accessibilityHint="Claim a pharmacy or view requests"
+      >
+        Pharmacy claims
       </Button>
       {loadError && !loading ? (
         <ContentState kind="error" title="Unable to load pharmacies" description="Check your connection and retry." actionLabel="Try again" onAction={() => void loadPharmacies()} />
       ) : <PharmaciesListView
         pharmacies={pharmacies}
         staffCounts={staffCounts}
+        onRetryStaffCount={(id, beforeRecovery) => {
+          const request = requestRef.current;
+          if (request && staffCounts[id] === 'unavailable') void loadCount(request, id, beforeRecovery);
+        }}
         loading={loading}
         onOpenPharmacy={(id) => router.push(`/organization/pharmacies/${id}`)}
         onEditPharmacy={(p) => router.push(`/organization/pharmacies/${p.id}/edit`)}

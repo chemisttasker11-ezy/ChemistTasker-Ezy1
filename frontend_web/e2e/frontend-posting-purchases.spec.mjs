@@ -15,12 +15,12 @@ const status=()=>({id:id(2),pharmacy_id:101,draft_id:id(1),draft_revision:1,payl
 
 async function fixture(page,persona='owner',options={}) {
   const state={capability:true,purchase:null,denied:false,lost:false,...options};
-  const calls={create:[],legacy:[],eligibility:[],quote:[],resume:[],expire:[],replace:[],sequence:[],persisted:[]};
+  const calls={create:[],legacy:[],eligibility:[],quote:[],resume:[],expire:[],replace:[],sequence:[],persisted:[],draftWrites:[]};
   const drafts=new Map(),requests=new Map();
   await installApiFixture(page,roleUsers[persona],async(route,{path,method})=>{
     if(path.endsWith('/pharmacies/'))return json(route,[{id:101,name:'Synthetic Posting Pharmacy',timezone:'Australia/Brisbane',software:[],has_chain:false,claimed:false}]);
     if(path.endsWith('/shift-posting-drafts/')&&method==='POST') {
-      const body=route.request().postDataJSON();const row={id:body.id,pharmacy_id:body.pharmacy_id,revision:body.expected_revision+1,payload:body.payload,created_at:'2026-12-01T00:00:00Z',updated_at:'2026-12-01T00:00:00Z'};
+      const body=route.request().postDataJSON();calls.draftWrites.push(body);const row={id:body.id,pharmacy_id:body.pharmacy_id,revision:body.expected_revision+1,payload:body.payload,created_at:'2026-12-01T00:00:00Z',updated_at:'2026-12-01T00:00:00Z'};
       drafts.set(row.id,row);return json(route,row);
     }
     if(path.includes('/shift-posting-drafts/')&&method==='GET') {
@@ -151,10 +151,24 @@ test('only explicit disabled capability permits the existing FTPT posting path',
   await expect.poll(()=>calls.legacy.length).toBe(1);expect(calls.create).toHaveLength(0);expect(calls.quote).toHaveLength(0);
 });
 
-test('capability failure blocks a new FTPT submission and keeps the form',async({page})=>{
-  const {calls}=await fixture(page,'owner',{capability:'error'});await fillPosting(page);await page.getByRole('button',{name:'Review purchase',exact:true}).click();
-  await expect(panel(page).getByText(/availability could not be verified/)).toBeVisible();expect(calls.legacy).toHaveLength(0);expect(calls.create).toHaveLength(0);expect(calls.quote).toHaveLength(0);
-  await page.getByRole('button',{name:'Back',exact:true}).click();await expect(page.getByRole('spinbutton',{name:'From',exact:true})).toHaveValue('50');
+test('an unavailable purchase check can be retried without saving or charging',async({page})=>{
+  const {state,calls}=await fixture(page,'owner',{capability:'error'});
+  await fillPosting(page);
+  await page.getByRole('button',{name:'Review purchase',exact:true}).click();
+  await expect(panel(page).getByText(/We couldn’t check whether posting purchases are available/)).toBeVisible();
+  const retry=panel(page).getByRole('button',{name:'Retry availability check',exact:true});
+  await expect(retry).toBeEnabled();
+  const noWrites=()=>{for(const operation of ['draftWrites','legacy','create','quote','resume'])expect(calls[operation]).toHaveLength(0);};
+  noWrites();
+  state.capability=true;
+  await retry.focus();
+  await page.keyboard.press('Enter');
+  await expect(panel(page).getByRole('button',{name:'Review posting price and terms',exact:true})).toBeEnabled();
+  await expect(retry).toHaveCount(0);
+  noWrites();
+  await page.getByRole('button',{name:'Back',exact:true}).click();
+  await expect(page.getByRole('spinbutton',{name:'From',exact:true})).toHaveValue('50');
+  noWrites();
 });
 
 test('a returned URL is only a locator and permission loss removes purchase details',async({page})=>{
@@ -306,8 +320,11 @@ test('expired posting retains a different authorized pharmacy and its edited loc
   await confirmation;
   await expect(weekday).toHaveValue('83');
   await expect(page.getByRole('radio', { name: /Fixed rate/ })).toBeChecked();
-  await page.getByRole('button', { name: 'Details, done', exact: true }).click();
+  // The desktop step rail is hidden at this journey's 390px width; use the
+  // same Back controls as an owner on a phone.
+  for (let step = 0; step < 4; step++) await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(page.getByRole('combobox', { name: /^Pharmacy/ })).toHaveText('Selected Pharmacy');
+  await expect(page.getByRole('textbox', { name: 'Description', exact: true })).toHaveValue('Synthetic locum draft');
 });
 
 test('paid and reconciliation receipts never offer another payment',async({page})=>{

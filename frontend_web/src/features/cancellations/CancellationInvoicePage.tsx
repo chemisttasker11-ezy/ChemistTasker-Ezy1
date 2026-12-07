@@ -1,21 +1,28 @@
 import { Alert, Button, Container } from '@mui/material';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
 import FinanceWorkspace from '../../pages/finance/FinanceWorkspace';
 import FinanceTheme from '../../pages/finance/FinanceTheme';
-import { positiveId } from './links';
+import { cancellationInvoiceReturn, positiveId } from './links';
 
 /** Reuse the canonical finance workspace; its service verifies current invoice authority. */
 export default function CancellationInvoicePage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [params] = useSearchParams();
+  const { path: casesPath, label: returnLabel } = cancellationInvoiceReturn(params);
   const ids = params.getAll('invoice');
   const workspaces = params.getAll('workspace');
   const workspace = workspaces.length === 0 ? 'issued' : workspaces[0];
   if (!user) return <Container sx={{ py: 3 }}><Alert severity="info">Sign in to review this cancellation invoice.</Alert></Container>;
-  if (ids.length !== 1 || !/^[1-9]\d*$/.test(ids[0]) || !positiveId(Number(ids[0])) || workspaces.length > 1 || !['issued', 'received'].includes(workspace)) return <Container sx={{ py: 3 }}><Alert severity="error">Choose a valid cancellation invoice.</Alert><Button component={Link} to="/dashboard/booking-cancellations">Review my cases</Button></Container>;
-  return <FinanceTheme><Container sx={{ pt: 2 }}><Button component={Link} to="/dashboard/booking-cancellations">Return to cancellations and incidents</Button></Container>
-    <FinanceWorkspace key={`${user.id}:${getSessionGeneration()}:${ids[0]}:${workspace}`} receivedMode={workspace === 'received'} />
+  if (ids.length !== 1 || !/^[1-9]\d*$/.test(ids[0]) || !positiveId(Number(ids[0])) || workspaces.length > 1 || !['issued', 'received'].includes(workspace)) return <Container sx={{ py: 3 }}><Alert severity="error">Choose a valid cancellation invoice.</Alert><Button component={Link} to={casesPath}>Review my cases</Button></Container>;
+  return <FinanceTheme>
+    <FinanceWorkspace key={`${user.id}:${getSessionGeneration()}:${ids[0]}:${workspace}`} receivedMode={workspace === 'received'}
+      linkedInvoiceExit={{
+        label: returnLabel,
+        onExit: () => navigate(casesPath, { replace: true }),
+        navigation: <Container sx={{ pt: 2 }}><Button sx={{ minHeight: 44 }} component={Link} to={casesPath}>{returnLabel}</Button></Container>,
+      }} />
   </FinanceTheme>;
 }

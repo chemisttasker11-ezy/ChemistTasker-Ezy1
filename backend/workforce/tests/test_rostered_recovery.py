@@ -371,7 +371,11 @@ class RosteredRecoveryContracts(RecoveryFixture, TestCase):
         overnight = self.make_assignment(self.period.end_date, start=time(22), end=time(6))
         TimesheetPeriod.objects.create(pharmacy=self.pharmacy, start_date=self.period.end_date+timedelta(days=1), end_date=self.period.end_date+timedelta(days=7), status=TimesheetPeriod.Status.LOCKED, created_by=self.owner)
         self.revision = build_timesheet(self.timesheet.pk, actor=self.owner)
-        response = self.post(self.payload(overnight))
+        # Ensure this case exercises the locked-adjacent-period guard, not
+        # the separate future-hours guard when CI runs before 06:00 on Monday.
+        completed_at = datetime.combine(self.period.end_date + timedelta(days=1), time(7), tzinfo=self.tz)
+        with mock.patch("workforce.rostered_recovery.timezone.now", return_value=completed_at):
+            response = self.post(self.payload(overnight))
         self.assertEqual(response.status_code, 409, response.data)
         self.assertIn("locked period", response.data["error"])
         self.assertFalse(AttendanceSession.objects.filter(assignment=overnight).exists())
