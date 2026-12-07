@@ -1,0 +1,5 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/owner/learning,Synthetic owner,Actual featured learning card renders decoded local cover and existing owner pathway.,Actual direct production Vite Chromium; synthetic read-only public content and approved role metadata,yes
+vite,/dashboard/pharmacist/learning,Synthetic pharmacist,Actual initial course-list read failure is not treated as empty; Retry repeats same public career collection.,Actual direct production Vite Chromium; synthetic read-only public content and approved role metadata,yes
+vite,/dashboard/explorer/learning,Synthetic Explorer,Actual role pathway and confirmed empty result; no additional workspace or unrelated offers.,Actual direct production Vite Chromium; synthetic read-only public content and approved role metadata,yes
+vite,/dashboard/organization/learning,Synthetic organisation manager,"Actual loaded cards, local News/search/clear with confirmed no-match; no invented pathway.",Actual direct production Vite Chromium; synthetic read-only public content and approved role metadata,yes

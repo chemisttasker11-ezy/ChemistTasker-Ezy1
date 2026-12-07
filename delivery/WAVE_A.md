@@ -492,3 +492,6 @@ Five exact entries. Linked invoice destination, delegated sibling and Admin More
 
 ## Expo J01 role menus and Web J02 guarded owner entry display
 Four exact test-only route keys. No signup/onboarding lifecycle or credential verification acceptance.
+
+## Four Web J01 direct Learning entries
+Four exact keys, proof only; no extra credit for Other Staff or public articles.
