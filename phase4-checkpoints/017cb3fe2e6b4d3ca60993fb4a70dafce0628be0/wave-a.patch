@@ -1,0 +1,499 @@
+diff --git a/frontend_mobile/features/parity/workforce.tsx b/frontend_mobile/features/parity/workforce.tsx
+index 8d8032d0c56a6b8fffc42176beaa4ac4d8b04216..0a4fd5771311c99a08570fdfdfa434452f8feb6c 100644
+--- a/frontend_mobile/features/parity/workforce.tsx
++++ b/frontend_mobile/features/parity/workforce.tsx
+@@ -111,9 +111,12 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+   const shareScope = `${user?.id ?? 'signed-out'}:${pharmacyId ?? 'none'}`;
+   const historyScope = screen === 'history' && user && pharmacyId
+     ? JSON.stringify([shareScope, getSessionGeneration(), params.id]) : null;
+-  const scopedSettings = screen === 'engagements' || screen === 'work-settings' || screen === 'payroll-configuration';
+-  const settingsScope = scopedSettings && user && pharmacyId
+-    ? JSON.stringify([shareScope, getSessionGeneration(), screen]) : null;
++  const engagementEntry = screen === 'engagement-detail' || screen === 'rates';
++  const engagementId = engagementEntry && typeof params.id === 'string' && /^[A-Za-z0-9_-]+$/.test(params.id)
++    ? params.id : null;
++  const scopedSettings = screen === 'engagements' || screen === 'work-settings' || screen === 'payroll-configuration' || engagementEntry;
++  const settingsScope = scopedSettings && user && pharmacyId && (!engagementEntry || engagementId)
++    ? JSON.stringify([shareScope, getSessionGeneration(), screen, engagementId]) : null;
+   const settingsScopeRef = useRef(settingsScope);
+   settingsScopeRef.current = settingsScope;
+   const historyScopeRef = useRef(historyScope);
+@@ -147,7 +150,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+     const current = () => shareScopeRef.current === shareScope && historyScopeRef.current === historyScope
+       && settingsScopeRef.current === settingsScope
+       && request === loadGeneration.current && session === getSessionGeneration();
+-    if (!pharmacyId || !user) {
++    if (!pharmacyId || !user || (engagementEntry && !engagementId)) {
+       setLoading(false);
+       return;
+     }
+@@ -195,7 +198,8 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+           }
+         } else {
+           if (settingsScope && (!Array.isArray(rows) || rows.some(row => !row || row.pharmacy_id !== pharmacyId
+-            || !Number.isSafeInteger(row.membership_id) || row.membership_id <= 0 || !row.public_id))) {
++            || !Number.isSafeInteger(row.membership_id) || row.membership_id <= 0
++            || typeof row.public_id !== 'string' || !row.public_id))) {
+             throw new Error('Unconfirmed employment terms');
+           }
+           setEngagements(Array.isArray(rows) ? rows : []);
+@@ -217,7 +221,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+     } finally {
+       if (current()) { setLoading(false); setRefreshing(false); }
+     }
+-  }, [pharmacyId, screen, selectedPeriodId, shareScope, historyScope, settingsScope]);
++  }, [pharmacyId, screen, selectedPeriodId, shareScope, historyScope, settingsScope, engagementEntry, engagementId]);
+ 
+   useEffect(() => { void load(); }, [load]);
+ 
+@@ -227,19 +231,33 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+     </ParityPage>;
+   }
+ 
++  const openEmploymentList = () => router.replace(employmentPath('/workforce/employment-engagements'));
++
++  if (engagementEntry && user && !engagementId) {
++    return <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]}>
++      <ContentState kind="empty" title="Engagement link unavailable"
++        description="Choose an engagement in the selected pharmacy’s employment list."
++        actionLabel="Open employment list" onAction={openEmploymentList} />
++    </ParityPage>;
++  }
++
+   if (scopedSettings) {
+     const read = settingsRead?.scope === settingsScope ? settingsRead : null;
+     const issue = settingsScope ? read?.issue : 'sign-in';
+     if (!read || issue) return <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]} loading={Boolean(settingsScope && !read)}>
+       {issue ? <ContentState
+         kind={issue === 'retry' ? 'error' : 'forbidden'}
+-        title={issue === 'retry' ? 'Workforce settings not confirmed' : 'Workforce settings are not available'}
+-        description={issue === 'retry' ? 'Try again to check the selected pharmacy. No settings have been changed.'
+-          : 'Return to choose a pharmacy or sign in to continue.'}
+-        actionLabel={issue === 'retry' ? 'Retry this pharmacy' : issue === 'gone' ? 'Open workforce settings'
++        title={engagementEntry ? (issue === 'retry' ? 'Employment terms not confirmed'
++          : issue === 'gone' ? 'Engagement not found' : 'Employment terms are not available')
++          : (issue === 'retry' ? 'Workforce settings not confirmed' : 'Workforce settings are not available')}
++        description={engagementEntry ? (issue === 'retry' ? 'Try again to check these terms in the selected pharmacy.'
++          : issue === 'gone' ? 'Check the selected pharmacy’s employment list.' : 'Return to choose a pharmacy or sign in to continue.')
++          : (issue === 'retry' ? 'Try again to check the selected pharmacy. No settings have been changed.'
++            : 'Return to choose a pharmacy or sign in to continue.')}
++        actionLabel={issue === 'retry' ? 'Retry this pharmacy' : issue === 'gone' ? (engagementEntry ? 'Open employment list' : 'Open workforce settings')
+           : issue === 'sign-in' ? 'Sign in' : 'Open your dashboard'}
+-        onAction={issue === 'retry' ? () => { void load(); }
+-          : () => router.replace(issue === 'gone' ? '/workforce-settings' : issue === 'sign-in' ? '/login' : getRoleHome(user?.role))}
++        onAction={issue === 'retry' ? () => { void load(); } : issue === 'gone' && engagementEntry
++          ? openEmploymentList : () => router.replace(issue === 'gone' ? '/workforce-settings' : issue === 'sign-in' ? '/login' : getRoleHome(user?.role))}
+       /> : null}
+     </ParityPage>;
+   }
+@@ -342,7 +360,9 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+     );
+   }
+ 
+-  const target = params.id ? engagements.find((row: any) => String(row.public_id || row.id) === String(params.id)) : null;
++  const target = engagementId
++    ? engagements.find((row: WorkforceEmploymentEngagement) => row.public_id === engagementId)
++    : null;
+   const targetStatus = target ? engagementStatus(target) : null;
+   const currentForTargetMembership = target
+     ? engagements.find(
+@@ -356,10 +376,11 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+   if (screen === 'engagement-detail' || screen === 'rates') {
+     return (
+       <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]} loading={loading} error={error} onRetry={load}>
+-        {!target ? <EmptyState title="Engagement not found" body="The requested engagement is not available in the selected pharmacy." /> : (
++        {!target ? <EmptyState title="Engagement not found" body="The requested engagement is not available in the selected pharmacy."
++          actionLabel="Open employment list" onAction={openEmploymentList} /> : (
+           <>
+             <Section title={target.worker_name || target.worker?.name || `Membership #${target.membership_id}`} description={`${replaceUnderscore(target.role)} · ${replaceUnderscore(target.employment_type)}`}>
+-              <MetricGrid items={[
++              <MetricGrid minItemWidth={155} reflowText items={[
+                 { label: 'Pay basis', value: replaceUnderscore(target.pay_basis || '—') },
+                 { label: 'Effective from', value: target.effective_from || '—' },
+                 { label: 'Effective to', value: target.effective_to || 'Current', tone: target.effective_to ? 'warning' : 'success' },
+diff --git a/frontend_mobile/scripts/employment-lifecycle.test.cjs b/frontend_mobile/scripts/employment-lifecycle.test.cjs
+index e614522810601346450aeb88f745be9bcabf47c3..7ef7d3a39c3a88abeb80f0f310de6a2e2399837f 100644
+--- a/frontend_mobile/scripts/employment-lifecycle.test.cjs
++++ b/frontend_mobile/scripts/employment-lifecycle.test.cjs
+@@ -30,11 +30,13 @@ function harness(screen = 'engagements') {
+     'react-native': { View: 'View' },
+     'react-native-paper': { Button: 'Button', Card: Object.assign('Card', { Content: 'Card.Content' }), Checkbox: 'Checkbox', Chip: 'Chip', IconButton: 'IconButton', Switch: 'Switch', Text: 'Text' },
+     '@/components/security/GuardedModal': { GuardedDatePickerInput: 'DatePickerInput' },
+-    'expo-router': { useRouter: () => ({ push: path => pushes.push(path) }), useLocalSearchParams: () => params },
++    'expo-router': { useRouter: () => ({ push: path => pushes.push(path), replace: path => pushes.push(path) }), useLocalSearchParams: () => params },
+     'expo-file-system': { File: class {}, Paths: {} }, 'expo-sharing': {},
+     '@chemisttasker/shared-core': { workforce: { listEmploymentEngagements(id) {
+-      calls.push(id); return next || Promise.resolve([{ public_id: 'term-42', worker_name: 'Scoped worker', pharmacy_id: id }]);
++      calls.push(id); return next || Promise.resolve([{ public_id: 'term-42', worker_name: 'Scoped worker', pharmacy_id: id, membership_id: 17 }]);
+     } } },
++    '@/components/ui': { ContentState: 'ContentState' },
++    '@/utils/mobilePersona': { getRoleHome: () => '/owner/dashboard' },
+     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: 9, selectedPharmacyName: 'Other workspace' }) },
+     '@/context/AuthContext': { useAuth: () => ({ user, hasCapability: () => true }) },
+     '@/utils/authSession': { getSessionGeneration: () => session },
+@@ -150,6 +152,25 @@ test('late employment read after logout cannot repopulate the new account', asyn
+   assert.equal(nodes.some(node => node.type === 'DataRow' && node.props.title === 'Old account worker'), false);
+ });
+ 
++test('an exact engagement entry ignores a late read for a previous record at the same pharmacy', async () => {
++  const h = harness('engagement-detail'), old = deferred(), current = deferred();
++  h.setParams({ pharmacy_id:'42', id:'previous-record' });
++  h.setPending(old.promise);
++  await h.scheduler.settle(h.Component);
++  h.setParams({ pharmacy_id:'42', id:'current-record' });
++  h.setPending(current.promise);
++  await h.scheduler.settle(h.Component);
++  old.resolve([{ public_id:'previous-record', pharmacy_id:42, membership_id:3, award_classification:'Previous record' }]);
++  let nodes = await h.scheduler.settle(h.Component);
++  assert.equal(nodes.find(node=>node.type==='ParityPage').props.loading,true);
++  assert.ok(!nodes.some(node=>node.type==='DataRow'));
++  current.resolve([{ public_id:'current-record', pharmacy_id:42, membership_id:4, award_classification:'Current record' }]);
++  nodes = await h.scheduler.settle(h.Component);
++  assert.ok(!nodes.some(node=>node.type==='DataRow' && node.props.subtitle==='Previous record'));
++  assert.ok(nodes.some(node=>node.type==='DataRow' && node.props.subtitle==='Current record'));
++  assert.deepEqual(h.calls,[42,42]);
++});
++
+ test('actual Vite reminder target opens dated terms even with payroll disabled', async () => {
+   const scheduler = createHookScheduler();
+   const react = { ...scheduler.react, useLayoutEffect: scheduler.react.useEffect };
+diff --git a/frontend_mobile/scripts/fixtures/workforce-settings-route/README.md b/frontend_mobile/scripts/fixtures/workforce-settings-route/README.md
+index 9cc67f4f752f3b5c011bf79cd37421232a34ab20..42c5f03fd544bdeebf5d5a0ac41faca26508e3fb 100644
+--- a/frontend_mobile/scripts/fixtures/workforce-settings-route/README.md
++++ b/frontend_mobile/scripts/fixtures/workforce-settings-route/README.md
+@@ -3,3 +3,5 @@
+ After the normal dependency installation and a Shared Core build in the checkout, run `node frontend_mobile/scripts/fixtures/workforce-settings-route/check.mjs`. Set `CT_CHROMIUM_PATH` and optional `CT_WORKFORCE_SETTINGS_EVIDENCE` as needed. Vite runs on loopback; adjust port or shared dependency directory with `CT_WORKFORCE_SETTINGS_PORT` and `CT_WORKFORCE_SETTINGS_WORKSPACE`. Select a single profile with `CT_WORKFORCE_SETTINGS_CASE=linked|empty|denied`.
+ 
+ This mounts the actual workforce settings hub, employment engagements, work settings and payroll configuration screens. It chooses one pharmacy in the hub while the active workspace points to another and verifies the selected pharmacy through the existing linked pages. Only synthetic GETs are permitted. The profiles check failed/mismatched reads, same-scope retry, confirmed empty and explicit off states, and a denied exit. No change, payment file, worker edit, device action, sharing, real credential or live payroll service is exercised; this is not installed acceptance.
++
++Select `CT_WORKFORCE_SETTINGS_CASE=engagement` for the actual employment list-to-detail link and the separate direct agreed-rates view. These cases check the selected pharmacy, transient and mismatched reads, verified absence, denied access, and complete effective dates at both browser profiles. No edit, history change, rate calculation or save is triggered.
+diff --git a/frontend_mobile/scripts/fixtures/workforce-settings-route/check.mjs b/frontend_mobile/scripts/fixtures/workforce-settings-route/check.mjs
+index 995af8801bd7e55730cbf869576cf88f50633477..1f92594bd5ca9ab37f1ab2173ed1cf70f60c0edc 100644
+--- a/frontend_mobile/scripts/fixtures/workforce-settings-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/workforce-settings-route/check.mjs
+@@ -35,7 +35,11 @@ try {
+     if (i === 120) throw Error(logs);
+     await delay(100);
+   }
+-  for (const [name,width,scale] of [['linked',320,1.4],['empty',390,1],['denied',390,1]].filter(([name]) => !selected || selected === name)) {
++  for (const [name,width,scale] of [
++    ['linked',320,1.4],['empty',390,1],['denied',390,1],
++    ['terms-linked',320,1.4],['rates-direct',390,1],['terms-empty',390,1],['rates-denied',390,1],
++  ].filter(([name]) => !selected || selected === name
++    || selected === 'engagement' && /^(terms|rates)-/.test(name))) {
+     const browser = await chromium.launch({ executablePath:process.env.CT_CHROMIUM_PATH, args:[
+       '--no-sandbox','--disable-dev-shm-usage','--renderer-process-limit=1','--disable-gpu',
+     ] });
+@@ -58,6 +62,17 @@ try {
+       }
+     };
+     const checked = (path,id,route) => ({method:'GET',path:api+'/'+path+'/',query:{pharmacy_id:String(id)},route});
++    const engagements = base + '/employment-engagements';
++    const detail = engagements + '/fixture-engagement';
++    const rates = detail + '/rates';
++    const noTerms = async () => {
++      assert.equal(await label('Taylor Fixture').count(),0);
++      assert.equal(await label('Other scope marker').count(),0);
++      assert.equal(await label('Classification').count(),0);
++      assert.equal(await label('Weekday').count(),0);
++      assert.equal(await button('New terms').count(),0);
++      assert.equal(await button('End / notes').count(),0);
++    };
+     try {
+       if (name === 'linked') {
+         await page.goto(origin + hub + '?' + query,{waitUntil:'domcontentloaded'});
+@@ -126,6 +141,64 @@ try {
+         await label(/Disabled\. Timesheet/).waitFor();
+         assert.equal(await page.getByRole('switch').count(),1);
+         assert.ok((await receipt()).calls.every(call=>call.query.pharmacy_id==='12'));
++      } else if (name === 'terms-linked' || name === 'rates-direct') {
++        const entry = name === 'terms-linked' ? detail : rates;
++        if (name === 'terms-linked') {
++          await page.goto(origin + engagements + scope + '&' + query,{waitUntil:'domcontentloaded'});
++          await label('Taylor Fixture').waitFor();
++          await activate(button(/^Taylor Fixture/));
++          await page.waitForURL(origin + detail + scope);
++        } else {
++          await page.goto(origin + rates + scope + '&' + query,{waitUntil:'domcontentloaded'});
++        }
++        await label('Employment terms not confirmed').waitFor();
++        await noTerms();
++        assert.equal(await label('Engagement not found').count(),0);
++        await capture('unconfirmed');
++        await activate(button('Retry this pharmacy'));
++        await label('Taylor Fixture').waitFor();
++        await label('Fixture Level 1').waitFor();
++        await label('Weekday').waitFor();
++        await label('$46.00/hr').waitFor();
++        const effectiveDate = label('2026-01-01');
++        await effectiveDate.waitFor();
++        await capture('confirmed');
++        const dateLayout = await effectiveDate.evaluate(element => {
++          const range = document.createRange();
++          range.selectNodeContents(element);
++          const outer = element.getBoundingClientRect();
++          return {
++            width:outer.width, left:outer.left, height:outer.height, viewport:innerWidth,
++            scroll:element.scrollWidth, clamp:getComputedStyle(element).webkitLineClamp,
++            lines:[...range.getClientRects()].map(({left,right,bottom,width}) => ({left,right,bottom,width})),
++          };
++        });
++        assert.ok(dateLayout.lines.length > 0 && dateLayout.clamp === 'none' && dateLayout.scroll <= dateLayout.width + 1,
++          'the complete effective date is not clamped or horizontally clipped: ' + JSON.stringify(dateLayout));
++        assert.equal(await label('Other scope marker').count(),0);
++        const exact = [1,2].map(()=>checked('employment-engagements',11,entry));
++        if (name === 'terms-linked') exact.unshift(checked('employment-engagements',11,engagements));
++        assert.deepEqual((await receipt()).calls,exact);
++      } else if (name === 'terms-empty' || name === 'rates-denied') {
++        await page.goto(origin + (name === 'terms-empty' ? detail : rates) + scope + '&' + query,{waitUntil:'domcontentloaded'});
++        if (name === 'terms-empty') {
++          await label('Engagement not found').waitFor();
++          await noTerms();
++          assert.equal(await button('Retry this pharmacy').count(),0);
++          await capture('confirmed-absent');
++          await activate(button('Open employment list'));
++          await page.waitForURL(origin + engagements + scope);
++          await label('Taylor Fixture').waitFor();
++          assert.deepEqual((await receipt()).calls,[checked('employment-engagements',11,detail),checked('employment-engagements',11,engagements)]);
++        } else {
++          await label('Employment terms are not available').waitFor();
++          await noTerms();
++          assert.equal(await button('Retry this pharmacy').count(),0);
++          assert.equal(await label('Synthetic private diagnostic').count(),0);
++          await activate(button('Open your dashboard'));
++          await page.waitForURL(origin + '/owner/dashboard');
++          assert.deepEqual((await receipt()).calls,[checked('employment-engagements',11,rates)]);
++        }
+       } else {
+         await page.goto(origin + base + '/payroll-configuration' + scope + '&' + query,{waitUntil:'domcontentloaded'});
+         await label('Workforce settings are not available').waitFor();
+diff --git a/frontend_mobile/scripts/fixtures/workforce-settings-route/mount.jsx b/frontend_mobile/scripts/fixtures/workforce-settings-route/mount.jsx
+index 6f66623654b8a60e85305bd260223e90519a3894..6a2e5aa48ecb9f80e74cc1d0d93505bcb59c41c4 100644
+--- a/frontend_mobile/scripts/fixtures/workforce-settings-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/workforce-settings-route/mount.jsx
+@@ -1,9 +1,11 @@
+ import { createRoot } from 'react-dom/client';
+ import { PaperProvider } from 'react-native-paper';
+ import { theme } from '../../../constants/theme';
+-import { usePathname } from '../manager-roster-route/navigation';
++import { usePathname } from './navigation';
+ import Hub from '../../../app/workforce-settings';
+ import Engagements from '../../../app/workforce/employment-engagements/index';
++import EngagementDetail from '../../../app/workforce/employment-engagements/[id]/index';
++import AgreedRates from '../../../app/workforce/employment-engagements/[id]/rates';
+ import WorkSettings from '../../../app/workforce/work-settings';
+ import PayrollSettings from '../../../app/workforce/payroll-configuration';
+ import './session.mjs';
+@@ -19,7 +21,8 @@ const routes = {'/workforce-settings':Hub,'/workforce/employment-engagements':En
+   '/workforce/work-settings':WorkSettings,'/workforce/payroll-configuration':PayrollSettings};
+ function FixtureRoute() {
+   const path = usePathname();
+-  const Screen = routes[path];
++  const dynamic = /^\/workforce\/employment-engagements\/[^/]+(?:\/(rates))?$/.exec(path);
++  const Screen = routes[path] ?? (dynamic && (dynamic[1] ? AgreedRates : EngagementDetail));
+   return Screen ? <Screen key={path} /> : <main>Fixture destination: {path}</main>;
+ }
+ createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><FixtureRoute /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/workforce-settings-route/navigation.jsx b/frontend_mobile/scripts/fixtures/workforce-settings-route/navigation.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..27922ead075a9d59eda721e3be6e262ffc5d9909
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/workforce-settings-route/navigation.jsx
+@@ -0,0 +1,9 @@
++import { useLocalSearchParams as useQuery, usePathname } from '../manager-roster-route/navigation.jsx';
++export * from '../manager-roster-route/navigation.jsx';
++
++// This is the fixture equivalent of Expo Router's [id] path parameters.
++export function useLocalSearchParams() {
++  const query = useQuery();
++  const id = /^\/workforce\/employment-engagements\/([^/]+)(?:\/rates)?$/.exec(usePathname())?.[1];
++  return id && id !== 'new' ? { ...query, id: decodeURIComponent(id) } : query;
++}
+diff --git a/frontend_mobile/scripts/fixtures/workforce-settings-route/server.mjs b/frontend_mobile/scripts/fixtures/workforce-settings-route/server.mjs
+index 708cff09091d5baa970de0c7169e84fdbd874720..f7859866005537cc318870370ea069f66556b8e7 100644
+--- a/frontend_mobile/scripts/fixtures/workforce-settings-route/server.mjs
++++ b/frontend_mobile/scripts/fixtures/workforce-settings-route/server.mjs
+@@ -6,7 +6,7 @@ const mobile=resolve(here,'../../..');
+ const repo=resolve(mobile,'..');
+ const native=resolve(here,'../pharmacist-invoice-route/unused-native.jsx');
+ const platform=resolve(here,'../post-shift-route/platform.jsx');
+-const route=resolve(here,'../manager-roster-route/navigation.jsx');
++const route=resolve(here,'navigation.jsx');
+ const session=resolve(here,'session.mjs');
+ const server=await createServer({
+   root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
+diff --git a/frontend_mobile/scripts/fixtures/workforce-settings-route/session.mjs b/frontend_mobile/scripts/fixtures/workforce-settings-route/session.mjs
+index d707d50873bb7a878b677d2a8d2e30d876f50aac..1b99efda1b2da5f0e49b34c28244343f5ae9e9b5 100644
+--- a/frontend_mobile/scripts/fixtures/workforce-settings-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/workforce-settings-route/session.mjs
+@@ -63,6 +63,14 @@ configureApi({
+     if (scenario === 'linked' && record.route.endsWith('/employment-engagements') && attempt === 1) {
+       return json(200, [engagement(12)]);
+     }
++    if (scenario === 'terms-linked' && record.route.endsWith('/fixture-engagement') && attempt === 1) {
++      return json(503, { detail: 'Synthetic private diagnostic' });
++    }
++    if (scenario === 'rates-direct' && attempt === 1) {
++      return json(200,[{ ...engagement(12), worker_name: 'Other scope marker' }]);
++    }
++    if (scenario === 'terms-empty' && record.route.endsWith('/fixture-engagement')) return json(200,[]);
++    if (scenario === 'rates-denied') return json(403,{ detail:'Synthetic private diagnostic' });
+     return json(200, id === 11 ? [engagement(id)] : []);
+   },
+ });
+diff --git a/frontend_web/e2e/frontend-worker-shift-index-entry.spec.mjs b/frontend_web/e2e/frontend-worker-shift-index-entry.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..eba74080fbac51a005977a6ee6ea15b61b0968d6
+--- /dev/null
++++ b/frontend_web/e2e/frontend-worker-shift-index-entry.spec.mjs
+@@ -0,0 +1,117 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const publicList = '/api/v1/public-shifts/';
++const communityList = '/api/v1/community-shifts/';
++const centreTabs = page => page.getByRole('tablist', { name: 'Shift Centre sections' });
++const shift = (id, roleNeeded, visibility, pharmacy = id + 100) => ({
++  id, role_needed: roleNeeded, visibility, employment_type: 'LOCUM', eligibility: { eligible: true },
++  pharmacy_detail: { id: pharmacy, name: 'Fixture relief pharmacy', timezone: 'Australia/Brisbane' },
++  slots: [{ id: id + 1, date: '2027-01-15', start_time: '09:00:00', end_time: '15:00:00', rate: '70.00' }],
++});
++const collection = results => ({ count: results.length, next: null, previous: null, results });
++
++test.use({ viewport: { width: 390, height: 900 }, reducedMotion: 'reduce', timezoneId: 'UTC' });
++test.beforeEach(async ({ page, baseURL }) => {
++  const origin = new URL(baseURL).origin;
++  if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Worker Shift Centre fixtures require loopback.');
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route => new URL(route.request().url()).origin === origin
++    ? route.fallback() : route.abort('blockedbyclient'));
++  await page.clock.setFixedTime(new Date('2027-01-12T04:00:00Z'));
++});
++
++async function fixture(page, actor, respond) {
++  const reads = [], writes = [];
++  await installApiFixture(page, actor, (route, context) => {
++    const { path, method, url } = context;
++    if (method !== 'GET' && !/\/users\/(?:token\/refresh|csrf|ws-ticket)\/$/.test(path)) {
++      writes.push([method, path]);
++      return json(route, {}, 405);
++    }
++    if ([publicList, communityList].includes(path)) {
++      const read = { path, query: Object.fromEntries(url.searchParams) };
++      reads.push(read);
++      return respond(route, read, reads.length);
++    }
++    return undefined;
++  });
++  return { reads, writes };
++}
++
++test('pharmacist index opens the specified eligible Community site and retries the exact board read', async ({ page }, testInfo) => {
++  const trace = await fixture(page, roleUsers.pharmacist, (route, read, number) => {
++    expect(read.path).toBe(communityList);
++    expect(read.query.pharmacy).toBe('101');
++    return number === 1 ? json(route, {}, 503) : json(route, collection([shift(810, 'PHARMACIST', 'LOCUM_CASUAL', 101)]));
++  });
++  await page.goto('/dashboard/pharmacist/shifts?workspace=internal&pharmacy=101');
++  await expect(page).toHaveURL(url => url.pathname === '/dashboard/pharmacist/shifts/community'
++    && url.searchParams.get('workspace') === 'internal' && url.searchParams.get('pharmacy_id') === '101'
++    && !url.searchParams.has('pharmacy'));
++  await expect(centreTabs(page).getByRole('tab', { name: 'Community', exact: true })).toHaveAttribute('aria-selected', 'true');
++  await expect(page.getByRole('heading', { name: 'Shifts did not load', exact: true })).toBeVisible();
++  await expect(page.getByRole('heading', { name: 'No open shifts right now', exact: true })).toHaveCount(0);
++  expect(trace.reads).toHaveLength(1);
++  const retry = page.getByRole('button', { name: 'Try again', exact: true });
++  await retry.focus();
++  await expect(retry).toBeFocused();
++  await page.keyboard.press('Enter');
++  await expect(page.getByText('Fixture relief pharmacy', { exact: true })).toBeVisible();
++  expect(trace.reads).toEqual([trace.reads[0], trace.reads[0]]);
++  expect(trace.writes).toEqual([]);
++  await centreTabs(page).screenshot({ path: testInfo.outputPath('confirmed-community-tabs.png'), animations: 'disabled' });
++});
++
++test('Other Staff index defaults to the verified Public board with no pharmacy filter', async ({ page }, testInfo) => {
++  const trace = await fixture(page, { ...roleUsers.otherstaff, memberships: [] }, (route, read) => {
++    expect(read.path).toBe(publicList);
++    expect(read.query.pharmacy).toBeUndefined();
++    return json(route, collection([shift(880, 'TECHNICIAN', 'PLATFORM')]));
++  });
++  await page.goto('/dashboard/otherstaff/shifts');
++  await expect(page).toHaveURL(url => url.pathname === '/dashboard/otherstaff/shifts/public'
++    && url.searchParams.get('workspace') === 'platform' && !url.searchParams.has('pharmacy_id'));
++  await expect(centreTabs(page).getByRole('tab', { name: 'Public', exact: true })).toHaveAttribute('aria-selected', 'true');
++  await expect(page.getByText('Fixture relief pharmacy', { exact: true })).toBeVisible();
++  expect(trace.reads).toHaveLength(1);
++  expect(trace.writes).toEqual([]);
++  await centreTabs(page).screenshot({ path: testInfo.outputPath('otherstaff-public-tabs.png'), animations: 'disabled' });
++});
++
++for (const [name, path, destination] of [
++  ['index', '/dashboard/explorer/shifts', '/dashboard/explorer/shifts'],
++  ['Community bookmark', '/dashboard/explorer/shifts/community?workspace=internal&presentation=old', '/dashboard/explorer/shifts/public'],
++]) {
++  test(`Explorer ${name} opens only the real Public board`, async ({ page }, testInfo) => {
++    const trace = await fixture(page, roleUsers.explorer, (route, read) => {
++      expect(read.path).toBe(publicList);
++      expect(read.query.pharmacy).toBeUndefined();
++      return json(route, collection([shift(920, 'NEW_TO_PHARMACY', 'PLATFORM')]));
++    });
++    await page.goto(path);
++    await expect(page).toHaveURL(url => url.pathname === destination && !url.searchParams.has('presentation'));
++    await expect(centreTabs(page).getByRole('tab')).toHaveCount(1);
++    await expect(centreTabs(page).getByRole('tab', { name: 'Public', exact: true })).toHaveAttribute('aria-selected', 'true');
++    await expect(page.getByText('Fixture relief pharmacy', { exact: true })).toBeVisible();
++    expect(trace.reads).toHaveLength(1);
++    expect(trace.writes).toEqual([]);
++    await centreTabs(page).screenshot({ path: testInfo.outputPath('explorer-public-tabs.png'), animations: 'disabled' });
++  });
++}
++
++
++test('signed-out legacy Explorer Community entry uses normal login before any board read', async ({ page }) => {
++  const privateReads = [];
++  await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
++  await page.route('**/api/**', route => {
++    const { pathname } = new URL(route.request().url());
++    if (!/\/users\/(?:me|csrf|token\/refresh)\/$/.test(pathname)) privateReads.push(pathname);
++    return json(route, {}, 401);
++  });
++  await page.goto('/dashboard/explorer/shifts/community?workspace=internal&presentation=old');
++  await expect(page).toHaveURL(url => url.pathname === '/login'
++    && url.searchParams.get('next') === '/dashboard/explorer/shifts/public');
++  await expect(centreTabs(page)).toHaveCount(0);
++  expect(privateReads).toEqual([]);
++});
+diff --git a/frontend_web/src/main.tsx b/frontend_web/src/main.tsx
+index f0a2a27cf19d2d080bf18e53523a16c17738e4fd..3de44c3d03e1beb6501cb0534aadb5af94f146af 100644
+--- a/frontend_web/src/main.tsx
++++ b/frontend_web/src/main.tsx
+@@ -14,7 +14,7 @@ import { ToastProvider } from './contexts/ToastContext';
+ import { initSharedCoreApi } from './config/api';
+ import './index.css';
+ 
+-import { createBrowserRouter, redirect, RouterProvider } from 'react-router-dom';
++import { createBrowserRouter, redirect, replace, RouterProvider } from 'react-router-dom';
+ 
+ import App from './App';
+ import AlertsPage from './pages/AlertsPage';
+@@ -32,6 +32,10 @@ function bookingReminderLinkLoader({ request }: { request: Request }) {
+   return redirect(`/dashboard/booking-reminder?${scoped}`);
+ }
+ 
++// This legacy destination has no Community view for Explorers. Canonicalize
++// before the dashboard shell can apply a pharmacy workspace to the old URL.
++const explorerCommunityBoardLoader = () => replace('/dashboard/explorer/shifts/public');
++
+ function ExplorerShiftBoardRedirect() {
+   const { search, hash } = useLocation();
+   return <Navigate to={`/dashboard/explorer/shifts/public${search}${hash}`} replace />;
+@@ -655,7 +659,7 @@ const router = createBrowserRouter([
+             children: [
+               { index: true, loader: bookingReminderLinkLoader, element: <PublicShiftsPage /> },
+               { path: 'public', lazy: loadWorkerPublicShifts },
+-              { path: 'community', element: <ExplorerShiftBoardRedirect /> },
++              { path: 'community', loader: explorerCommunityBoardLoader },
+               { path: 'confirmed', element: <ExplorerShiftBoardRedirect /> },
+               { path: 'history', element: <ExplorerShiftBoardRedirect /> },
+               { path: ':id', element: <WorkerShiftDetailPage /> },

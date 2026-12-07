@@ -450,3 +450,6 @@ Four additional exact Expo entry keys. Read-only proof and no changes to payroll
 
 ## Web J04 three bare role links
 Three new exact keys for redirect and tab continuity. Child pages not counted again.
+
+## Web J04 worker entries and Expo J06 terms/rates
+Six new exact keys. No duplicate evidence for existing Web child boards; no mounted incoming link for the rates wrapper.

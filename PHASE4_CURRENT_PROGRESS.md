@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**321 of 546 routes have scoped checks.** All three bare Web Shift Centre entries preserve the approved ordinary list filters when entering Active or choosing another tab.
+**327 of 546 routes have scoped checks.** Web worker boards open the intended permitted view. Expo employment detail and rates keep their selected pharmacy and show readable dates.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 149 / 304 |
-| Vite | 123 / 193 |
+| Expo | 151 / 304 |
+| Vite | 127 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -168,3 +168,4 @@ Recovery and evidence, in replay order:
 149. [Verify three Expo poster Shift Centre wrappers and list recovery](phase4-checkpoints/d9f7ad2f833f5c5ca0b03498ea080b84491a977a/README.md) and [route evidence](phase4-checkpoints/d9f7ad2f833f5c5ca0b03498ea080b84491a977a/route-evidence-delta.csv): 3 new scoped keys.
 150. [Verify workforce settings and payroll configuration under the selected pharmacy](phase4-checkpoints/6a84ad3b61a4963ec058b7ca656db824d1982cf7/README.md) and [route evidence](phase4-checkpoints/6a84ad3b61a4963ec058b7ca656db824d1982cf7/route-evidence-delta.csv): 4 new scoped keys.
 151. [Verify Web Shift Centre entry preserves the selected workspace](phase4-checkpoints/443f02012f213ab061302b2ed86cb471902b151f/README.md) and [route evidence](phase4-checkpoints/443f02012f213ab061302b2ed86cb471902b151f/route-evidence-delta.csv): 3 new scoped keys.
+152. [Verify six worker shift and employment-detail entries](phase4-checkpoints/017cb3fe2e6b4d3ca60993fb4a70dafce0628be0/README.md) and [route evidence](phase4-checkpoints/017cb3fe2e6b4d3ca60993fb4a70dafce0628be0/route-evidence-delta.csv): 6 new scoped keys.
