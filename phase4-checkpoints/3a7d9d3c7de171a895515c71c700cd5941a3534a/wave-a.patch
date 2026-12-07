@@ -1,0 +1,666 @@
+diff --git a/frontend_mobile/app/admin/pharmacies/[id]/locums.tsx b/frontend_mobile/app/admin/pharmacies/[id]/locums.tsx
+index c12182c2cd1b14dd153da089cdd1e76b24715280..b36660af497d3864f39dd30103af2c5621893721 100644
+--- a/frontend_mobile/app/admin/pharmacies/[id]/locums.tsx
++++ b/frontend_mobile/app/admin/pharmacies/[id]/locums.tsx
+@@ -1,53 +1,8 @@
+-import React, { useCallback, useEffect, useState } from 'react';
+-import { View } from 'react-native';
++import React from 'react';
+ import { useLocalSearchParams } from 'expo-router';
+-import { Text } from 'react-native-paper';
+-import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+-import type { MembershipDTO } from '@chemisttasker/shared-core';
+-import { fetchMembershipsForPharmacy } from '@/roles/shared/pharmacies/membershipApi';
+-import StaffManager from '@/roles/shared/pharmacies/StaffManager';
++import PharmacyMembersRoute from '@/roles/shared/pharmacies/PharmacyMembersRoute';
+ 
+ export default function AdminPharmacyLocumsScreen() {
+   const { id } = useLocalSearchParams<{ id: string }>();
+-  const [memberships, setMemberships] = useState<MembershipDTO[]>([]);
+-  const [loading, setLoading] = useState(true);
+-  const [error, setError] = useState('');
+-
+-  const loadData = useCallback(async () => {
+-    if (!id) return;
+-    setLoading(true);
+-    try {
+-      const mData = await fetchMembershipsForPharmacy(id);
+-      setMemberships(mData as any || []);
+-    } catch (e: any) {
+-      console.error(e);
+-      setError('Failed to load locums');
+-    } finally {
+-      setLoading(false);
+-    }
+-  }, [id]);
+-
+-  useEffect(() => {
+-    loadData();
+-  }, [loadData]);
+-
+-  if (!id) return null;
+-
+-  if (loading && memberships.length === 0) {
+-    return <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}><ActivityIndicator size="large" /></View>;
+-  }
+-
+-  if (error) {
+-    return <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}><Text>{error}</Text></View>;
+-  }
+-
+-  return (
+-    <StaffManager
+-      pharmacyId={String(id)}
+-      memberships={memberships}
+-      onMembershipsChanged={loadData}
+-      loading={loading}
+-      category="locum"
+-    />
+-  );
++  return <PharmacyMembersRoute pharmacyId={id} kind="locum" role="admin" />;
+ }
+diff --git a/frontend_mobile/app/admin/pharmacies/[id]/staff.tsx b/frontend_mobile/app/admin/pharmacies/[id]/staff.tsx
+index bbf0e3165faf537f7ac737ad8cd52952b7621599..c2ddd971ee1012cd223f88f22ae5d5e4d428d222 100644
+--- a/frontend_mobile/app/admin/pharmacies/[id]/staff.tsx
++++ b/frontend_mobile/app/admin/pharmacies/[id]/staff.tsx
+@@ -1,53 +1,8 @@
+-import React, { useCallback, useEffect, useState } from 'react';
+-import { View } from 'react-native';
++import React from 'react';
+ import { useLocalSearchParams } from 'expo-router';
+-import { Text } from 'react-native-paper';
+-import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+-import type { MembershipDTO } from '@chemisttasker/shared-core';
+-import { fetchMembershipsForPharmacy } from '@/roles/shared/pharmacies/membershipApi';
+-import StaffManager from '@/roles/shared/pharmacies/StaffManager';
++import PharmacyMembersRoute from '@/roles/shared/pharmacies/PharmacyMembersRoute';
+ 
+ export default function AdminPharmacyStaffScreen() {
+   const { id } = useLocalSearchParams<{ id: string }>();
+-  const [memberships, setMemberships] = useState<MembershipDTO[]>([]);
+-  const [loading, setLoading] = useState(true);
+-  const [error, setError] = useState('');
+-
+-  const loadData = useCallback(async () => {
+-    if (!id) return;
+-    setLoading(true);
+-    try {
+-      const mData = await fetchMembershipsForPharmacy(id);
+-      setMemberships(mData as any || []);
+-    } catch (e: any) {
+-      console.error(e);
+-      setError('Failed to load staff');
+-    } finally {
+-      setLoading(false);
+-    }
+-  }, [id]);
+-
+-  useEffect(() => {
+-    loadData();
+-  }, [loadData]);
+-
+-  if (!id) return null;
+-
+-  if (loading && memberships.length === 0) {
+-    return <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}><ActivityIndicator size="large" /></View>;
+-  }
+-
+-  if (error) {
+-    return <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}><Text>{error}</Text></View>;
+-  }
+-
+-  return (
+-    <StaffManager
+-      pharmacyId={String(id)}
+-      memberships={memberships}
+-      onMembershipsChanged={loadData}
+-      loading={loading}
+-      category="staff"
+-    />
+-  );
++  return <PharmacyMembersRoute pharmacyId={id} kind="staff" role="admin" />;
+ }
+diff --git a/frontend_mobile/app/organization/pharmacies/[id]/locums.tsx b/frontend_mobile/app/organization/pharmacies/[id]/locums.tsx
+index 60ed54739936d09773374252520fb14c983799bb..d3afbbab316866f0d7bf19b993ba9e2208001080 100644
+--- a/frontend_mobile/app/organization/pharmacies/[id]/locums.tsx
++++ b/frontend_mobile/app/organization/pharmacies/[id]/locums.tsx
+@@ -4,5 +4,5 @@ import PharmacyMembersRoute from '@/roles/shared/pharmacies/PharmacyMembersRoute
+ 
+ export default function OrganizationPharmacyLocumsScreen() {
+   const { id } = useLocalSearchParams<{ id: string }>();
+-  return <PharmacyMembersRoute pharmacyId={id} kind="locum" />;
++  return <PharmacyMembersRoute pharmacyId={id} kind="locum" role="organization" />;
+ }
+diff --git a/frontend_mobile/app/organization/pharmacies/[id]/staff.tsx b/frontend_mobile/app/organization/pharmacies/[id]/staff.tsx
+index 13b91f7de26311fa8176ee609aeab099146857fe..b085adfb02c7b64d947f04e45fd18d3605168715 100644
+--- a/frontend_mobile/app/organization/pharmacies/[id]/staff.tsx
++++ b/frontend_mobile/app/organization/pharmacies/[id]/staff.tsx
+@@ -4,5 +4,5 @@ import PharmacyMembersRoute from '@/roles/shared/pharmacies/PharmacyMembersRoute
+ 
+ export default function OrganizationPharmacyStaffScreen() {
+   const { id } = useLocalSearchParams<{ id: string }>();
+-  return <PharmacyMembersRoute pharmacyId={id} kind="staff" />;
++  return <PharmacyMembersRoute pharmacyId={id} kind="staff" role="organization" />;
+ }
+diff --git a/frontend_mobile/roles/owner/pharmacies/[id]/locums.tsx b/frontend_mobile/roles/owner/pharmacies/[id]/locums.tsx
+index ef40d5675f01a906b084db0531127d7e9ed6cefa..7f479a26636d1ed4130a442cde7f58122e2ecf1f 100644
+--- a/frontend_mobile/roles/owner/pharmacies/[id]/locums.tsx
++++ b/frontend_mobile/roles/owner/pharmacies/[id]/locums.tsx
+@@ -4,5 +4,5 @@ import PharmacyMembersRoute from '@/roles/shared/pharmacies/PharmacyMembersRoute
+ 
+ export default function OwnerPharmacyLocumsScreen() {
+   const { id } = useLocalSearchParams<{ id: string }>();
+-  return <PharmacyMembersRoute pharmacyId={id} kind="locum" />;
++  return <PharmacyMembersRoute pharmacyId={id} kind="locum" role="owner" />;
+ }
+diff --git a/frontend_mobile/roles/owner/pharmacies/[id]/staff.tsx b/frontend_mobile/roles/owner/pharmacies/[id]/staff.tsx
+index 398889e4c12a14db86c94e91f42cb3bc34d75526..f49ef5243f7fdd19e0a037781aca702573a23368 100644
+--- a/frontend_mobile/roles/owner/pharmacies/[id]/staff.tsx
++++ b/frontend_mobile/roles/owner/pharmacies/[id]/staff.tsx
+@@ -4,5 +4,5 @@ import PharmacyMembersRoute from '@/roles/shared/pharmacies/PharmacyMembersRoute
+ 
+ export default function OwnerPharmacyStaffScreen() {
+   const { id } = useLocalSearchParams<{ id: string }>();
+-  return <PharmacyMembersRoute pharmacyId={id} kind="staff" />;
++  return <PharmacyMembersRoute pharmacyId={id} kind="staff" role="owner" />;
+ }
+diff --git a/frontend_mobile/roles/shared/pharmacies/PharmacyMembersRoute.tsx b/frontend_mobile/roles/shared/pharmacies/PharmacyMembersRoute.tsx
+index 64379a7a233c12df403f00c868cc3ba0260c1f08..4fa5b2cadeb5ad0b54723522604092e5e464eab3 100644
+--- a/frontend_mobile/roles/shared/pharmacies/PharmacyMembersRoute.tsx
++++ b/frontend_mobile/roles/shared/pharmacies/PharmacyMembersRoute.tsx
+@@ -1,76 +1,113 @@
+-import React, { useCallback, useEffect, useRef, useState } from 'react';
+-import { View } from 'react-native';
++import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
++import { ScrollView, View } from 'react-native';
++import { useRouter } from 'expo-router';
+ import type { MembershipDTO } from '@chemisttasker/shared-core';
+-import { ContentState } from '@/components/ui';
++import { ContentState } from '@/components/ui/ContentState';
++import { useAuth } from '@/context/AuthContext';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+ import { fetchMembershipsForPharmacy, isLocumMembership } from './membershipApi';
+ import StaffManager from './StaffManager';
+ import LocumManager from './LocumManager';
+ 
+-type Props = { pharmacyId?: string | string[]; kind: 'staff' | 'locum' };
++type Role = 'admin' | 'organization' | 'owner';
++type Kind = 'staff' | 'locum';
++type Props = { pharmacyId?: string | string[]; kind: Kind; role: Role };
++type ReadState =
++  | { kind: 'loading' | 'retry' | 'unavailable' | 'sign-in' }
++  | { kind: 'ready'; rows: MembershipDTO[] };
+ 
+-/**
+- * One scope-safe pharmacy members route shared by Owner and Organization.
+- * A pending response for pharmacy A may never render on pharmacy B.
+- */
+-export default function PharmacyMembersRoute({ pharmacyId, kind }: Props) {
+-  const id = typeof pharmacyId === 'string' ? pharmacyId : pharmacyId?.[0] ?? '';
+-  const generation = useRef(0);
+-  const [rows, setRows] = useState<MembershipDTO[]>([]);
+-  const [loadedId, setLoadedId] = useState('');
+-  const [loading, setLoading] = useState(true);
+-  const [error, setError] = useState('');
++export default function PharmacyMembersRoute({ pharmacyId, kind, role }: Props) {
++  const rawId = typeof pharmacyId === 'string' ? pharmacyId : pharmacyId?.[0];
++  const id = rawId && /^[1-9]\d*$/.test(rawId) && Number.isSafeInteger(Number(rawId)) ? rawId : null;
++  const { user, isLoading, identityGeneration } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  const router = useRouter();
++  const pharmacies = `/${role}/pharmacies` as const;
++  const back = () => router.replace(pharmacies);
++  const signIn = () => router.replace({
++    pathname: '/login',
++    params: { returnTo: id ? `${pharmacies}/${id}/${kind === 'locum' ? 'locums' : 'staff'}` : pharmacies },
++  });
++
++  if (isLoading || (user && identityGeneration !== generation)) return <Loading kind={kind} />;
++  if (!id) return <Recovery state="unavailable" back={back} signIn={signIn} />;
++  if (!user) return <Recovery state="sign-in" back={back} signIn={signIn} />;
++
++  return <ScopedPharmacyMembers key={JSON.stringify([generation, user.id, role, id, kind])}
++    id={id} kind={kind} role={role} generation={generation} back={back} signIn={signIn} />;
++}
++
++function ScopedPharmacyMembers({ id, kind, role, generation, back, signIn }: {
++  id: string; kind: Kind; role: Role; generation: number; back: () => void; signIn: () => void;
++}) {
++  const [read, setRead] = useState<ReadState>({ kind: 'loading' });
++  const [refreshing, setRefreshing] = useState(false);
++  const active = useRef(false);
++  const pending = useRef<symbol | null>(null);
++
++  useLayoutEffect(() => {
++    active.current = true;
++    return () => { active.current = false; pending.current = null; };
++  }, []);
+ 
+   const load = useCallback(async () => {
+-    const request = ++generation.current;
+-    if (!id) {
+-      setRows([]);
+-      setLoadedId('');
+-      setError('Select a pharmacy to manage its team.');
+-      setLoading(false);
+-      return;
+-    }
+-    setLoading(true);
+-    setError('');
++    if (!active.current || pending.current || getSessionGeneration() !== generation) return;
++    const request = Symbol();
++    pending.current = request;
++    const current = () => active.current && pending.current === request && getSessionGeneration() === generation;
++    setRefreshing(true);
++    // An existing Admin manager stays mounted through an in-scope refresh, including its action feedback.
++    setRead(previous => role === 'admin' && previous.kind === 'ready' && previous.rows.length
++      ? previous : { kind: 'loading' });
+     try {
+-      const result = await fetchMembershipsForPharmacy(id);
+-      if (generation.current !== request) return;
+-      setRows(Array.isArray(result) ? result : []);
+-      setLoadedId(id);
+-    } catch {
+-      if (generation.current !== request) return;
+-      setError('Could not load pharmacy memberships. Please try again.');
+-      setRows([]);
+-      setLoadedId(id);
++      const rows = await fetchMembershipsForPharmacy(id);
++      if (current()) setRead(Array.isArray(rows) ? { kind: 'ready', rows } : { kind: 'retry' });
++    } catch (error) {
++      if (!current()) return;
++      const status = error && typeof error === 'object' && 'status' in error ? error.status : undefined;
++      setRead({ kind: status === 401 ? 'sign-in' : status === 403 || status === 404 ? 'unavailable' : 'retry' });
+     } finally {
+-      if (generation.current === request) setLoading(false);
++      if (current()) setRefreshing(false);
++      if (pending.current === request) pending.current = null;
+     }
+-  }, [id]);
++  }, [generation, id, role]);
+ 
+-  useEffect(() => {
+-    // Clear old tenant data synchronously when a route selects another pharmacy.
+-    setRows([]);
+-    setLoadedId('');
+-    void load();
+-    return () => { generation.current += 1; };
+-  }, [load]);
++  useEffect(() => { void load(); }, [load]);
+ 
+-  if (!id) {
+-    return <ContentState kind="empty" title="Choose a pharmacy" description="Select the pharmacy whose team you want to manage." />;
+-  }
+-  if (loadedId !== id || loading) {
+-    return <ContentState kind="loading" title={kind === 'locum' ? 'Loading locums' : 'Loading staff'} />;
+-  }
+-  if (error) {
+-    return <ContentState kind="error" title="Unable to load team" description={error} actionLabel="Retry" onAction={() => void load()} />;
+-  }
+-  const matching = rows.filter((membership) => isLocumMembership(membership) === (kind === 'locum'));
++  if (read.kind === 'loading') return <Loading kind={kind} />;
++  if (read.kind !== 'ready') return <Recovery state={read.kind} back={back} signIn={signIn} retry={load} />;
++
++  // Keep the delegated admin manager and existing membership presentation unchanged.
++  if (role === 'admin') return <StaffManager pharmacyId={id} memberships={read.rows} onMembershipsChanged={load} loading={refreshing} category={kind} />;
++
++  const matching = read.rows.filter(row => isLocumMembership(row) === (kind === 'locum'));
+   return (
+     <View style={{ flex: 1 }}>
+-      {kind === 'locum' ? (
+-        <LocumManager pharmacyId={id} memberships={matching} onMembershipsChanged={load} loading={loading} />
+-      ) : (
+-        <StaffManager pharmacyId={id} memberships={matching} onMembershipsChanged={load} loading={loading} category="staff" />
+-      )}
++      {kind === 'locum'
++        ? <LocumManager pharmacyId={id} memberships={matching} onMembershipsChanged={load} />
++        : <StaffManager pharmacyId={id} memberships={matching} onMembershipsChanged={load} category="staff" />}
+     </View>
+   );
+ }
++
++function Loading({ kind }: { kind: Kind }) {
++  return <ContentState kind="loading" title={kind === 'locum' ? 'Loading locums' : 'Loading staff'} />;
++}
++
++function Recovery({ state, back, signIn, retry }: {
++  state: 'retry' | 'unavailable' | 'sign-in'; back: () => void; signIn: () => void; retry?: () => void;
++}) {
++  const recoverable = state === 'retry';
++  const signedOut = state === 'sign-in';
++  return <ScrollView contentContainerStyle={{ padding: 16 }}>
++    <ContentState
++      kind={recoverable ? 'error' : 'forbidden'}
++      title={recoverable ? 'Could not load this team' : signedOut ? 'Sign in to view this team' : 'Team unavailable'}
++      description={recoverable ? 'Try again to see this pharmacy’s team.' : signedOut
++        ? 'Sign in to see this pharmacy’s staff and locums.' : 'Choose a pharmacy you can access.'}
++      actionLabel={recoverable ? 'Try again' : signedOut ? 'Sign in' : 'Back to pharmacies'}
++      onAction={recoverable ? retry : signedOut ? signIn : back}
++      secondaryAction={recoverable ? { label: 'Back to pharmacies', onAction: back } : undefined}
++    />
++  </ScrollView>;
++}
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-details-route/README.md b/frontend_mobile/scripts/fixtures/pharmacy-details-route/README.md
+index 2846104b6f470e94f6ba506eb3a49e80260ca0c3..6ca745d742c54718415d81d4bfb564a1bf63134e 100644
+--- a/frontend_mobile/scripts/fixtures/pharmacy-details-route/README.md
++++ b/frontend_mobile/scripts/fixtures/pharmacy-details-route/README.md
+@@ -18,3 +18,14 @@ list uses a synthetic already-authorised pharmacy read, has a temporary
+ pharmacy. The Owner list keeps the real pharmacy visible when its staff
+ count fails, then uses the existing count-only retry with the same GET.
+ There are no mutations, real pharmacy data or backend role acceptance.
++
++Use `--members` for the six real pharmacy-specific Staff and Locums
++route exports across delegated Admin, Owner and Organisation. Each route
++is mounted at 320px with 140% text, with a failed exact synthetic
++membership GET and one keyboard-activated retry on the same pharmacy.
++The suite also checks late responses after pharmacy/account switches,
++403 fallback to Pharmacies, 401 sign-in return path, and true empty data.
++The managers' ancillary pending applications read remains a synthetic
++empty read. No invitations, reports, messages, changes, external
++navigation or writes. `--members --baseline` checks original outage
++states and captures matched healthy controls on the previous source.
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-details-route/check.mjs b/frontend_mobile/scripts/fixtures/pharmacy-details-route/check.mjs
+index 6eebc779e863504aa3dad680fcaed4245887d249..3799a558c601f1167ad15d75427cff558568a850 100644
+--- a/frontend_mobile/scripts/fixtures/pharmacy-details-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/pharmacy-details-route/check.mjs
+@@ -28,28 +28,34 @@ try {
+     await delay(100);
+   }
+   browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, args: ['--disable-gpu','--disable-dev-shm-usage'] });
+-  const cases = process.argv.includes('--lists') ? [['admin','list-recovery',320,''],['owner','list-count',390,'']] : [
++  const cases = process.argv.includes('--members') ? [
++    ...['admin','owner','organization'].flatMap(role=>['staff','locums'].map(team=>[role,'members-retry',320,12,team])),
++    ...(baseline ? ['admin','owner','organization'].flatMap(role=>['staff','locums'].map(team=>[role,'members-healthy',320,12,team])) : []),
++    ['admin','members-scope',390,12,'staff'], ['owner','members-account',390,12,'staff'],
++    ['organization','members-denied',320,12,'locums'], ['admin','members-expired',320,12,'locums'],
++    ['owner','members-empty',390,12,'locums'], ['owner','members-guest',320,12,'staff'],
++  ] : process.argv.includes('--lists') ? [['admin','list-recovery',320,''],['owner','list-count',390,'']] : [
+     ['owner', 'healthy', 390, 12], ['organization', 'healthy', 390, 28], ['admin', 'healthy', 390, 12],
+     ['owner', 'temporary', 320, 12], ['organization','scope-race',390,12], ['admin','denied',390,12],
+     ['admin','account',390,12], ['owner','mismatch',390,12], ['organization','missing',390,'missing'],
+   ];
+-  for (const [role, scenario, width, id] of cases.filter(row => (!baseline || ['healthy','temporary','scope-race','list-recovery','list-count'].includes(row[1]))
+-      && (!process.env.CT_PHARMACY_CASE || [row[1], row[0]+':'+row[1]].includes(process.env.CT_PHARMACY_CASE)))) {
++  for (const [role, scenario, width, id, team] of cases.filter(row => (!baseline || ['members-retry','members-healthy','healthy','temporary','scope-race','list-recovery','list-count'].includes(row[1]))
++      && (!process.env.CT_PHARMACY_CASE || [row[1], row[0]+':'+row[1], row[0]+':'+row[4]+':'+row[1]].includes(process.env.CT_PHARMACY_CASE)))) {
+     const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+     const errors = [], remote = [], consoleErrors = [];
+-    const scale = width === 320 ? (scenario === 'list-recovery' ? 1.4 : 1.5) : 1;
++    const scale = width === 320 ? (team || scenario === 'list-recovery' ? 1.4 : 1.5) : 1;
+     page.setDefaultTimeout(18000);
+     page.on('pageerror', error => errors.push(error.message));
+     page.on('console', msg => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
+     await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : (remote.push(route.request().url()),route.abort()));
+-    await page.goto(base + '/' + role + '/pharmacies' + (id === '' ? '' : '/' + id) + '?scenario=' + scenario + '&scale=' + scale,
++    await page.goto(base + '/' + role + '/pharmacies' + (id === '' ? '' : '/' + id) + (team ? '/' + team : '') + '?scenario=' + scenario + '&scale=' + scale,
+       { waitUntil: 'domcontentloaded', timeout: 45000 });
+     const capture = async suffix => {
+       if (!evidence) return;
+       await page.evaluate(() => document.fonts.ready);
+       await delay(450);
+-      if (scenario === 'healthy') await page.evaluate(() => document.activeElement?.blur?.());
+-      await page.screenshot({ path: resolve(evidence, role + '-' + scenario + '-' + suffix + '.png'), animations: 'disabled' });
++      if (scenario === 'healthy' || suffix === 'healthy') await page.evaluate(() => document.activeElement?.blur?.());
++      await page.screenshot({ path: resolve(evidence, role + (team ? '-' + team : '') + '-' + scenario + '-' + suffix + '.png'), animations: 'disabled' });
+     };
+     const get = name => page.getByText(name, { exact: true });
+     const values = () => page.evaluate(() => window.pharmacyCalls);
+@@ -67,7 +73,87 @@ try {
+       await press(page.getByRole('button',{name:'Back to pharmacies',exact:true}));
+       await get('Fixture navigation destination: /'+role+'/pharmacies').waitFor();
+     };
+-    if (scenario==='list-recovery') {
++    const teamCalls = () => page.evaluate(() => window.pharmacyCalls.filter(c=>c.endpoint==='memberships').map(c=>[c.method,c.endpoint,c.pharmacy,c.actor,c.authorised]));
++    const countTeam = async n => page.waitForFunction(n=>window.pharmacyCalls?.filter(c=>c.endpoint==='memberships').length===n,n);
++    const inTeam = (pharmacy) => get('Synthetic ' + (team==='locums' && role!=='admin' ? 'Locum' : 'Staff') + ' ' + pharmacy);
++    const noRow = async pharmacy => assert.equal(await page.getByText(new RegExp('Synthetic (Staff|Locum) '+pharmacy)).count(),0);
++    if (scenario==='members-healthy') {
++      await inTeam(12).waitFor();
++      assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true]]);
++      await capture('healthy');
++    } else if (scenario==='members-retry') {
++      if (baseline) {
++        await get(role==='admin' ? 'Failed to load ' + team : 'Unable to load team').waitFor();
++        assert.equal(await retryButton.count(),0);
++        assert.equal(await page.getByRole('button',{name:'Retry',exact:true}).count(),role==='admin' ? 0 : 1);
++        await capture('original-outage');
++      } else {
++        await get('Could not load this team').waitFor();
++        const box = await retryButton.boundingBox();
++        assert.ok(box && box.height>=44 && box.x>=0 && box.x+box.width<=width+1, JSON.stringify(box));
++        assert.equal(await get('Private diagnostics').count(),0);
++        await noRow(12);
++        assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true]]);
++        assert.equal((await values()).length,1);
++        await capture('outage');
++        await press(retryButton);
++        await countTeam(2);
++        await page.keyboard.press('Enter');
++        await noRow(12);
++        assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true],['GET','memberships',12,77,true]]);
++        assert.equal(await page.getByRole('progressbar',{name: team==='staff' ? 'Loading staff' : 'Loading locums'}).count(),1);
++        await page.evaluate(()=>window.releasePharmacyRetry());
++        await inTeam(12).waitFor();
++        if (role!=='admin') assert.equal(await get('Synthetic ' + (team==='locums' ? 'Staff' : 'Locum') + ' 12').count(),0);
++        assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true],['GET','memberships',12,77,true]]);
++        await capture('healthy');
++      }
++    } else if (scenario==='members-scope') {
++      await countTeam(1);
++      await page.evaluate(() => window.visitFixturePharmacy(28));
++      await inTeam(28).waitFor();
++      await page.evaluate(() => window.releaseOldPharmacy());
++      await delay(200);
++      await noRow(12);
++      assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true],['GET','memberships',28,77,true]]);
++    } else if (scenario==='members-account') {
++      await countTeam(1);
++      await page.evaluate(() => window.beginPharmacySwitch());
++      await noRow(12);
++      await page.evaluate(() => window.commitPharmacySwitch());
++      await get('Team unavailable').waitFor();
++      await page.evaluate(() => window.releaseOldPharmacy());
++      await delay(200);
++      await noRow(12);
++      assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true],['GET','memberships',12,88,true]]);
++    } else if (scenario==='members-denied' || scenario==='members-expired') {
++      await get(scenario==='members-denied' ? 'Team unavailable' : 'Sign in to view this team').waitFor();
++      await noRow(12);
++      assert.equal(await get('Private diagnostics').count(),0);
++      assert.equal(await retryButton.count(),0);
++      if (scenario==='members-denied') {
++        await leave();
++      } else {
++        await press(page.getByRole('button',{name:'Sign in',exact:true}));
++        const path = new URL(page.url());
++        assert.equal(path.pathname,'/login');
++        assert.equal(path.searchParams.get('returnTo'),'/admin/pharmacies/12/locums');
++        assert.equal(await page.evaluate(()=>window.sanitizedTeamReturn()),'/admin/pharmacies/12/locums');
++      }
++      assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true]]);
++    } else if (scenario==='members-guest') {
++      await get('Sign in to view this team').waitFor();
++      assert.equal(await get('Your session has ended.').count(),0);
++      await press(page.getByRole('button',{name:'Sign in',exact:true}));
++      assert.equal(new URL(page.url()).searchParams.has('sessionEnded'),false);
++      assert.equal(await page.evaluate(()=>window.sanitizedTeamReturn()),'/owner/pharmacies/12/staff');
++      assert.deepEqual(await teamCalls(),[]);
++    } else if (scenario==='members-empty') {
++      await get('No locums yet. Use "Invite Locum" to add members.').waitFor();
++      await noRow(12);
++      assert.equal(await retryButton.count(),0);
++      assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true]]);
++    } else if (scenario==='list-recovery') {
+       const button = page.getByRole('button',{name:'Try again',exact:true});
+       if (baseline) {
+         await get('No pharmacies yet').waitFor();
+@@ -180,7 +266,7 @@ try {
+     assert.deepEqual(remote, []);
+     assert.deepEqual(errors, []);
+     if (!baseline) assert.deepEqual(consoleErrors, []);
+-    console.log('PASS', baseline ? 'baseline' : 'candidate', role, scenario, width, id);
++    console.log('PASS', baseline ? 'baseline' : 'candidate', role, scenario, width, id, team ?? '');
+     await page.close();
+   }
+ } catch (error) { console.error(logs); throw error; } finally { await browser?.close(); server.kill(); }
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-details-route/mount.jsx b/frontend_mobile/scripts/fixtures/pharmacy-details-route/mount.jsx
+index 97f46016ed6905b0d555fdecbf7cd33d3f3d1a90..62f61d6aba4310f803a2ab7e0ecfba64b4fc24f8 100644
+--- a/frontend_mobile/scripts/fixtures/pharmacy-details-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/pharmacy-details-route/mount.jsx
+@@ -7,7 +7,20 @@ import Organization from '../../../app/organization/pharmacies/[id]';
+ import Admin from '../../../app/admin/pharmacies/[id]';
+ import OwnerList from '../../../app/owner/pharmacies/index';
+ import AdminList from '../../../app/admin/pharmacies/index';
++import AdminStaff from '../../../app/admin/pharmacies/[id]/staff';
++import AdminLocums from '../../../app/admin/pharmacies/[id]/locums';
++import OwnerStaff from '../../../app/owner/pharmacies/[id]/staff';
++import OwnerLocums from '../../../app/owner/pharmacies/[id]/locums';
++import OrganizationStaff from '../../../app/organization/pharmacies/[id]/staff';
++import OrganizationLocums from '../../../app/organization/pharmacies/[id]/locums';
+ import './session';
++import { sanitizeReturnTo } from '../../../utils/authReturnRoute';
++window.sanitizedTeamReturn = () => {
++  const params = new URLSearchParams(location.search);
++  return sanitizeReturnTo(params.get('returnTo'), params.get('sessionEnded') === '1' ? 'session' : undefined);
++};
++const teamRoutes = { admin: { staff: AdminStaff, locums: AdminLocums }, owner: { staff: OwnerStaff, locums: OwnerLocums }, organization: { staff: OrganizationStaff, locums: OrganizationLocums } };
++const teamFixture = new URLSearchParams(location.search).get('scenario')?.startsWith('members');
+ const lists = { owner: OwnerList, admin: AdminList };
+ const routes = { owner: Owner, organization: Organization, admin: Admin };
+ const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
+@@ -16,8 +29,9 @@ style.textContent = fonts.map(([path, url]) => `@font-face{font-family:'${path.s
+ document.head.append(style);
+ function Route() {
+   const path = usePathname();
+-  const [, role, family, id] = path.split('/');
+-  const Screen = family === 'pharmacies' && (id ? routes[role] : lists[role]);
++  const [, role, family, id, team] = path.split('/');
++  if (teamFixture && !team) return <Text>Fixture navigation destination: {path}</Text>;
++  const Screen = family === 'pharmacies' && (team ? teamRoutes[role]?.[team] : id ? routes[role] : lists[role]);
+   return Screen ? <Screen/> : <Text>Fixture navigation destination: {path}</Text>;
+ }
+ createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-details-route/session.mjs b/frontend_mobile/scripts/fixtures/pharmacy-details-route/session.mjs
+index ed89acc4466e5b27c5fe0c853877764dccdf3728..c956c5384781523399c562284201f4ad02723877 100644
+--- a/frontend_mobile/scripts/fixtures/pharmacy-details-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/pharmacy-details-route/session.mjs
+@@ -5,7 +5,7 @@ const scenario = new URLSearchParams(location.search).get('scenario') ?? 'health
+ const roleKey = location.pathname.split('/')[1];
+ const role = { owner: 'OWNER', organization: 'OWNER', admin: 'PHARMACIST' }[roleKey];
+ let generation = 1;
+-let current = { user: { id: 77, role, email: 'synthetic-77@example.invalid' }, isLoading: false, identityGeneration: 1 };
++let current = { user: scenario === 'members-guest' ? null : { id: 77, role, email: 'synthetic-77@example.invalid' }, isLoading: false, identityGeneration: 1 };
+ const listeners = new Set();
+ const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); };
+ const snapshot = () => current;
+@@ -18,7 +18,9 @@ window.commitPharmacySwitch = () => {
+   current = { user: { id: 88, role, email: 'synthetic-88@example.invalid' }, identityGeneration: generation, isLoading: false };
+   emit();
+ };
+-window.visitFixturePharmacy = id => router.push('/' + roleKey + '/pharmacies/' + id + '?scenario=' + scenario);
++const team = location.pathname.split('/')[4];
++window.visitFixturePharmacy = id => router.push('/' + roleKey + '/pharmacies/' + id + (team ? '/' + team : '') + '?scenario=' + scenario);
++
+ window.pharmacyCalls = [];
+ window.pharmacyUnexpected = [];
+ let releaseOld, releaseRetry;
+@@ -34,13 +36,34 @@ window.releasePharmacyListRetry = releaseRetry;
+ const transport = async (input, options = {}) => {
+   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
+   const method = options.method ?? 'GET';
+-  const actor = current.user.id;
++  const actor = current.user?.id;
+   const authorised = new Headers(options.headers).get('Authorization') === 'Bearer synthetic-' + actor;
+   const item = url.pathname.match(/^\/api\/v1\/pharmacies\/(\d+)\/$/);
+   const endpoint = url.pathname.split('/')[3];
+   const pharmacy = Number(item?.[1] ?? url.searchParams.get('pharmacy_id') ?? url.searchParams.get('pharmacy'));
+   const entry = { method, endpoint, pharmacy, actor, authorised };
+   window.pharmacyCalls.push(entry);
++  if (scenario.startsWith('members')) {
++    if (url.origin === 'https://fixture.invalid' && method === 'GET' && authorised && endpoint === 'membership-applications'
++        && url.searchParams.get('status') === 'PENDING') return json(200, {results:[], count:0, next:null, previous:null});
++    if (url.origin !== 'https://fixture.invalid' || method !== 'GET' || !authorised || endpoint !== 'memberships'
++      || ![12,28].includes(pharmacy) || url.searchParams.get('page') !== '1') {
++      window.pharmacyUnexpected.push(entry);
++      return json(500, {detail:'Unexpected membership fixture request'});
++    }
++    staffReads++;
++    if (scenario === 'members-retry' && staffReads === 1) return json(503, {detail:'Private diagnostics'});
++    if (scenario === 'members-retry' && staffReads === 2) await retry;
++    if (scenario === 'members-scope' && pharmacy === 12) await old;
++    if (scenario === 'members-account' && actor === 77) await old;
++    if (scenario === 'members-denied' || (scenario === 'members-account' && actor === 88)) return json(403, {detail:'Private diagnostics'});
++    if (scenario === 'members-expired') return json(401, {detail:'Private diagnostics'});
++    const rows = scenario === 'members-empty' ? [] : [
++      { id: pharmacy * 10 + 1, role: 'ASSISTANT', employment_type:'FULL_TIME', invited_name:'Synthetic Staff '+pharmacy },
++      { id: pharmacy * 10 + 2, role: 'PHARMACIST', employment_type:'LOCUM', invited_name:'Synthetic Locum '+pharmacy },
++    ].map(row => ({...row, pharmacy, user: row.id + 50, status:'ACTIVE', is_active:true}));
++    return json(200, { results: rows, next: null, previous: null, count: rows.length });
++  }
+   const list = ['memberships', 'pharmacy-admins', 'membership-applications'].includes(endpoint);
+   const listScenario = scenario === 'list-recovery' || scenario === 'list-count';
+   const pharmacyList = url.pathname === '/api/v1/pharmacies/' && url.searchParams.get('page') === '1';
+@@ -91,4 +114,4 @@ const transport = async (input, options = {}) => {
+   return json(200, { results, next: null, previous: null, count: results.length });
+ };
+ Object.defineProperty(window, 'fetch', { value: transport });
+-configureApi({ baseURL: 'https://fixture.invalid/api/v1', fetchImpl: transport, getToken: async () => 'synthetic-' + current.user.id, getSessionGeneration });
++configureApi({ baseURL: 'https://fixture.invalid/api/v1', fetchImpl: transport, getToken: async () => current.user ? 'synthetic-' + current.user.id : null, getSessionGeneration });
+diff --git a/frontend_mobile/scripts/gm01-auth-clients.test.cjs b/frontend_mobile/scripts/gm01-auth-clients.test.cjs
+index 2e48808df09548e31cf2f11264a99e80f597e9b0..7b21d4c82fb84726778092a8bcf58d8c2998c9bf 100644
+--- a/frontend_mobile/scripts/gm01-auth-clients.test.cjs
++++ b/frontend_mobile/scripts/gm01-auth-clients.test.cjs
+@@ -331,6 +331,29 @@ test('Expo saves the current path with its query and rejects unsafe return desti
+   }
+ });
+ 
++test('Expo ordinary sign-in returns only to finite pharmacy team routes', () => {
++  const { sanitizeReturnTo } = load('../utils/authReturnRoute.ts', {}, ['sanitizeReturnTo']);
++  for (const role of ['admin', 'owner', 'organization']) {
++    for (const category of ['staff', 'locums']) {
++      const path = `/${role}/pharmacies/12/${category}`;
++      assert.equal(sanitizeReturnTo(path), path);
++      assert.equal(sanitizeReturnTo(`${path}?token=ignore&source=other&pharmacy=900`), path);
++    }
++  }
++  for (const path of [
++    '/manager/pharmacies/12/staff',
++    '/owner/pharmacies/0/locums',
++    '/owner/pharmacies/01/staff',
++    '/owner/pharmacies/9007199254740992/locums',
++    '/owner/pharmacies/12/edit',
++    '/owner/pharmacies/12/locums/',
++    '/owner/pharmacies/12/staff/deeper',
++    '//example.invalid/owner/pharmacies/12/staff',
++    '/owner/pharmacies/%31%32/staff',
++    '/owner/pharmacies/12/staff%2f..',
++  ]) assert.equal(sanitizeReturnTo(path), null, path);
++});
++
+ function expoWebSession() {
+   const env = browserEnvironment();
+   const accessToken = (id, signature = 'refreshed') =>
+diff --git a/frontend_mobile/utils/authReturnRoute.ts b/frontend_mobile/utils/authReturnRoute.ts
+index 5161ab4145f73e5e959b3d49ae85899e77f46944..cacc6cfb3fd26fcc34d0e7f9ac459bed98795b15 100644
+--- a/frontend_mobile/utils/authReturnRoute.ts
++++ b/frontend_mobile/utils/authReturnRoute.ts
+@@ -42,6 +42,7 @@ const SAFE_QUERY_PARAMS = new Set([
+  * - /admin-invitations
+  * - /explore and /explore/*
+  * - /offer-requirements/[positive offer id] (current account is checked by its detail API)
++ * - /{admin,owner,organization}/pharmacies/[positive pharmacy id]/{staff,locums}
+  * Rejects external, protocol-relative, backslash, traversal, and encoded escape routes.
+  */
+ export function sanitizeReturnTo(raw: unknown, mode?: 'session'): string | null {
+@@ -97,6 +98,11 @@ export function sanitizeReturnTo(raw: unknown, mode?: 'session'): string | null
+   const offerRequirement = /^\/offer-requirements\/([1-9]\d*)$/.exec(pathPart);
+   if (offerRequirement) return Number.isSafeInteger(Number(offerRequirement[1])) ? pathPart : null;
+ 
++  // These protected routes still require the workspace and membership API
++  // to authorize the current account. Never carry query context into them.
++  const team = /^\/(?:admin|owner|organization)\/pharmacies\/([1-9]\d*)\/(?:staff|locums)$/.exec(pathPart);
++  if (team) return Number.isSafeInteger(Number(team[1])) ? pathPart : null;
++
+   const isAllowedPath =
+     ALLOWED_EXACT_PATHS.has(pathPart) ||
+     /^\/membership\/apply\/[a-zA-Z0-9_-]+$/.test(pathPart) ||
