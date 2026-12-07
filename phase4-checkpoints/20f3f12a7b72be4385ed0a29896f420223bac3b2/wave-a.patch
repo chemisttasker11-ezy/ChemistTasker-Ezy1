@@ -1,0 +1,913 @@
+diff --git a/docs/handover/architecture-remediation-2026-10-20/CLIENT_BOUNDARY_MANIFEST.json b/docs/handover/architecture-remediation-2026-10-20/CLIENT_BOUNDARY_MANIFEST.json
+index ea7809d327ffb5e69a7b71055330e46928858690..0afdcc20e63c10d04f47d7bbae964077e8a03a96 100644
+--- a/docs/handover/architecture-remediation-2026-10-20/CLIENT_BOUNDARY_MANIFEST.json
++++ b/docs/handover/architecture-remediation-2026-10-20/CLIENT_BOUNDARY_MANIFEST.json
+@@ -178,5 +178,10 @@
+     "classification": "false-positive",
+     "owner": "Phase 4 Expo test fixtures",
+     "rationale": "Standalone Expo browser test probes its synthetic loopback fixture server for readiness. No product API or runtime client transport."
++  },
++  "frontend_mobile/scripts/fixtures/worker-basic-info-route/check.mjs|unresolved-client-transport|fetch|http://127.0.0.1:${...}#1": {
++    "classification": "false-positive",
++    "owner": "Phase 4 Expo test fixtures",
++    "rationale": "Standalone Expo browser test probes its synthetic loopback fixture server for readiness. No product API or runtime client transport."
+   }
+ }
+diff --git a/frontend_mobile/roles/otherstaff/profile-tabs/BasicInfoScreen.tsx b/frontend_mobile/roles/otherstaff/profile-tabs/BasicInfoScreen.tsx
+index 7f012103891531a080dd26fb335d1fba5883aaff..d85440cf521a080d410d04bae4b0d7f803e28f02 100644
+--- a/frontend_mobile/roles/otherstaff/profile-tabs/BasicInfoScreen.tsx
++++ b/frontend_mobile/roles/otherstaff/profile-tabs/BasicInfoScreen.tsx
+@@ -1,14 +1,15 @@
+-import React, { useEffect, useRef, useState } from 'react';
++import React, { useEffect, useState } from 'react';
++import { useRouter } from 'expo-router';
+ import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { Button, HelperText, Menu, Text, TextInput } from 'react-native-paper';
+-import { getOnboardingDetail, updateOnboardingForm } from '@chemisttasker/shared-core';
++import { updateOnboardingForm } from '@chemisttasker/shared-core';
+ import { BrandLoader, ContentState } from '@/components/ui';
+ import { colors, font, space, touch } from '@/constants/tokens';
+ import ProfileBasicActions from '../../shared/profile/ProfileBasicActions';
+ import { formatOnboardingErrors } from '../../shared/forms/formatOnboardingErrors';
+ import GooglePlacesInput from '../../shared/pharmacies/GooglePlacesInput';
+-import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
++import { useWorkerBasicInfo, useWorkerBasicInfoScope } from '../../shared/profile/useWorkerBasicInfo';
+ import { useAuth } from '../../../context/AuthContext';
+ import { WorkRightsMenu } from '../../shared/forms/WorkRightsMenu';
+ 
+@@ -40,44 +41,21 @@ const GENDER_OPTIONS = [
+ const roleKey = 'otherstaff';
+ 
+ export default function OtherStaffBasicInfoScreen() {
+-  const [loading, setLoading] = useState(true);
+-  const [saving, setSaving] = useState(false);
++  const scope = useWorkerBasicInfoScope('OTHER_STAFF');
++  return scope ? <OtherStaffBasicInfoForm key={scope.key} generation={scope.generation} /> : null;
++}
++
++function OtherStaffBasicInfoForm({ generation }: { generation: number }) {
++  const router = useRouter();
++
++  const { loadState, form, setForm, retry, saving, beginSave, finishSave, saveRef, isCurrent, markClean } =
++    useWorkerBasicInfo<ApiData>(roleKey, generation);
+   const [error, setError] = useState('');
+-  const [loadFailed, setLoadFailed] = useState(false);
+-  const [reloadKey, setReloadKey] = useState(0);
+   const [genderMenuVisible, setGenderMenuVisible] = useState(false);
+-  const [form, setForm] = useState<ApiData>({});
+-  const saveRef = useRef<(() => Promise<boolean | void>) | null>(null);
+-  const unsaved = useUnsavedChangesGuard(form, { enabled: !loading, onSave: () => saveRef.current?.(), saving });
+   const { user, refreshUser } = useAuth();
+   const isMobileVerified = Boolean(user?.is_mobile_verified);
+   const lockedNames = { first: isMobileVerified, last: isMobileVerified };
+ 
+-  useEffect(() => {
+-    let mounted = true;
+-    const load = async () => {
+-      setLoading(true);
+-      setLoadFailed(false);
+-      setError('');
+-      try {
+-        const data: any = await getOnboardingDetail(roleKey);
+-        if (!mounted) return;
+-        setForm(data || {});
+-        unsaved.markClean(data || {});
+-      } catch (err: any) {
+-        if (!mounted) return;
+-        setLoadFailed(true);
+-        setError(formatOnboardingErrors(err?.response?.data, err?.message || 'Unable to load basic info.'));
+-      } finally {
+-        if (mounted) setLoading(false);
+-      }
+-    };
+-    void load();
+-    return () => {
+-      mounted = false;
+-    };
+-  }, [reloadKey]);
+-
+   const setField = (k: keyof ApiData, v: any) => setForm((p) => ({ ...p, [k]: v }));
+   const genderLabel = GENDER_OPTIONS.find((g) => g.value === form.gender)?.label || 'Select gender';
+   const handlePlaceSelect = (place: {
+@@ -103,7 +81,7 @@ export default function OtherStaffBasicInfoScreen() {
+   };
+ 
+   const save = async (submitForVerification: boolean) => {
+-    setSaving(true);
++    if (!beginSave()) return false;
+     setError('');
+     try {
+       const fd = new FormData();
+@@ -125,16 +103,19 @@ export default function OtherStaffBasicInfoScreen() {
+         if (v != null && v !== '') fd.append(k, String(v));
+       });
+       const res: any = await updateOnboardingForm(roleKey, fd as any);
++      if (!isCurrent()) return false;
+       setForm(res || {});
+       await refreshUser();
+-      unsaved.markClean(res || {});
++      if (!isCurrent()) return false;
++      markClean(res || {});
+       Alert.alert('Saved', submitForVerification ? 'Submitted for verification.' : 'Basic info saved.');
+     } catch (err: any) {
++      if (!isCurrent()) return false;
+       const resp = err?.response?.data;
+       setError(formatOnboardingErrors(resp, err?.message || 'Failed to save basic info.'));
+       return false;
+     } finally {
+-      setSaving(false);
++      finishSave();
+     }
+   };
+ 
+@@ -142,7 +123,7 @@ export default function OtherStaffBasicInfoScreen() {
+     saveRef.current = () => save(false);
+   });
+ 
+-  if (loading) {
++  if (loadState === 'loading') {
+     return (
+       <SafeAreaView style={styles.container} edges={['left', 'right']}>
+         <View style={styles.loader}><BrandLoader size={44} accessibilityLabel="Loading basic info…" /></View>
+@@ -150,10 +131,16 @@ export default function OtherStaffBasicInfoScreen() {
+     );
+   }
+ 
+-  if (loadFailed) {
++  if (loadState !== 'ready') {
++    const goToProfile = () => router.replace('/otherstaff/profile');
+     return <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-      <ContentState kind="error" title="Basic information unavailable" description={error || 'Your details could not be loaded.'}
+-        actionLabel="Try again" onAction={() => setReloadKey(key => key + 1)} />
++      {loadState === 'unavailable' ? (
++        <ContentState kind="forbidden" title="Basic info unavailable" description="You can go back to your profile."
++          actionLabel="Back to profile" onAction={goToProfile} />
++      ) : (
++        <ContentState kind="error" title="Could not load basic info" description="Try again to open your saved details."
++          actionLabel="Try again" onAction={retry} secondaryAction={{ label: 'Back to profile', onAction: goToProfile }} />
++      )}
+     </SafeAreaView>;
+   }
+ 
+diff --git a/frontend_mobile/roles/pharmacist/profile-tabs/BasicInfoScreen.tsx b/frontend_mobile/roles/pharmacist/profile-tabs/BasicInfoScreen.tsx
+index 45d5f6e74c5ba5a05db987838e29ad4dede379ee..9918cfd0ac813480798071c5a64ec878459f4777 100644
+--- a/frontend_mobile/roles/pharmacist/profile-tabs/BasicInfoScreen.tsx
++++ b/frontend_mobile/roles/pharmacist/profile-tabs/BasicInfoScreen.tsx
+@@ -1,17 +1,18 @@
+ import AhpraStatus from '../../../components/AhpraStatus';
+ import { useAhpra } from '../../../context/AhpraContext';
+-import React, { useEffect, useMemo, useRef, useState } from 'react';
++import React, { useEffect, useMemo, useState } from 'react';
++import { useRouter } from 'expo-router';
+ import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { Button, Chip, HelperText, Menu, Text, TextInput } from 'react-native-paper';
+-import { getOnboardingDetail, updateOnboardingForm } from '@chemisttasker/shared-core';
++import { updateOnboardingForm } from '@chemisttasker/shared-core';
+ import { BrandLoader, ContentState } from '@/components/ui';
+ import { colors, font, space, touch } from '@/constants/tokens';
+ import ProfileBasicActions from '../../shared/profile/ProfileBasicActions';
+ import { formatOnboardingErrors } from '../../shared/forms/formatOnboardingErrors';
+ import { roleKey, boolChipProps } from './shared';
+ import GooglePlacesInput from '../../shared/pharmacies/GooglePlacesInput';
+-import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
++import { useWorkerBasicInfo, useWorkerBasicInfoScope } from '../../shared/profile/useWorkerBasicInfo';
+ import { AHPRA_CONSENT_TEXT } from '../../../constants/ahpraConsent';
+ import { useAuth } from '../../../context/AuthContext';
+ import { WorkRightsMenu } from '../../shared/forms/WorkRightsMenu';
+@@ -46,43 +47,21 @@ const GENDER_OPTIONS = [
+ ] as const;
+ 
+ export default function PharmacistBasicInfoScreen() {
++  const scope = useWorkerBasicInfoScope('PHARMACIST');
++  return scope ? <PharmacistBasicInfoForm key={scope.key} generation={scope.generation} /> : null;
++}
++
++function PharmacistBasicInfoForm({ generation }: { generation: number }) {
++  const router = useRouter();
+   const ahpra = useAhpra();
+-  const [loading, setLoading] = useState(true);
+-  const [saving, setSaving] = useState(false);
++
++  const { loadState, form, setForm, retry, saving, beginSave, finishSave, saveRef, isCurrent, markClean } =
++    useWorkerBasicInfo<ApiData>(roleKey, generation);
+   const [error, setError] = useState('');
+-  const [loadFailed, setLoadFailed] = useState(false);
+-  const [reloadKey, setReloadKey] = useState(0);
+   const [genderMenuVisible, setGenderMenuVisible] = useState(false);
+-  const [form, setForm] = useState<ApiData>({});
+-  const saveRef = useRef<(() => Promise<boolean | void>) | null>(null);
+-  const unsaved = useUnsavedChangesGuard(form, { enabled: !loading, onSave: () => saveRef.current?.(), saving });
+   const { user, refreshUser } = useAuth();
+   const isMobileVerified = Boolean(user?.is_mobile_verified);
+   const lockedNames = { first: isMobileVerified, last: isMobileVerified };
+-  useEffect(() => {
+-    let mounted = true;
+-    const load = async () => {
+-      setLoading(true);
+-      setLoadFailed(false);
+-      setError('');
+-      try {
+-        const data: any = await getOnboardingDetail(roleKey);
+-        if (!mounted) return;
+-        setForm(data || {});
+-        unsaved.markClean(data || {});
+-      } catch (err: any) {
+-        if (!mounted) return;
+-        setLoadFailed(true);
+-        setError(formatOnboardingErrors(err?.response?.data, err?.message || 'Unable to load basic info.'));
+-      } finally {
+-        if (mounted) setLoading(false);
+-      }
+-    };
+-    void load();
+-    return () => {
+-      mounted = false;
+-    };
+-  }, [reloadKey]);
+ 
+   const isAhpraVerified = form.ahpra_verified === true && (!ahpra.summary || ahpra.summary.state === 'ok');
+   const canSubmit = useMemo(() => Boolean(form.ahpra_number) && !isAhpraVerified, [form.ahpra_number, isAhpraVerified]);
+@@ -113,7 +92,7 @@ export default function PharmacistBasicInfoScreen() {
+   };
+ 
+   const save = async (submitForVerification: boolean) => {
+-    setSaving(true);
++    if (!beginSave()) return false;
+     setError('');
+     try {
+       const fd = new FormData();
+@@ -145,17 +124,20 @@ export default function PharmacistBasicInfoScreen() {
+       });
+ 
+       const res: any = await updateOnboardingForm(roleKey, fd as any);
++      if (!isCurrent()) return false;
+       setForm(res || {});
+       void ahpra.refresh().catch(() => {});
+       await refreshUser();
+-      unsaved.markClean(res || {});
++      if (!isCurrent()) return false;
++      markClean(res || {});
+       Alert.alert('Saved', submitForVerification ? 'Submitted for verification.' : 'Basic info saved.');
+     } catch (err: any) {
++      if (!isCurrent()) return false;
+       const resp = err?.response?.data;
+       setError(formatOnboardingErrors(resp, err?.message || 'Failed to save basic info.'));
+       return false;
+     } finally {
+-      setSaving(false);
++      finishSave();
+     }
+   };
+ 
+@@ -163,7 +145,7 @@ export default function PharmacistBasicInfoScreen() {
+     saveRef.current = () => save(false);
+   });
+ 
+-  if (loading) {
++  if (loadState === 'loading') {
+     return (
+       <SafeAreaView style={styles.container} edges={['left', 'right']}>
+         <View style={styles.loader}>
+@@ -173,10 +155,16 @@ export default function PharmacistBasicInfoScreen() {
+     );
+   }
+ 
+-  if (loadFailed) {
++  if (loadState !== 'ready') {
++    const goToProfile = () => router.replace('/pharmacist/profile');
+     return <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-      <ContentState kind="error" title="Basic information unavailable" description={error || 'Your details could not be loaded.'}
+-        actionLabel="Try again" onAction={() => setReloadKey(key => key + 1)} />
++      {loadState === 'unavailable' ? (
++        <ContentState kind="forbidden" title="Basic info unavailable" description="You can go back to your profile."
++          actionLabel="Back to profile" onAction={goToProfile} />
++      ) : (
++        <ContentState kind="error" title="Could not load basic info" description="Try again to open your saved details."
++          actionLabel="Try again" onAction={retry} secondaryAction={{ label: 'Back to profile', onAction: goToProfile }} />
++      )}
+     </SafeAreaView>;
+   }
+ 
+diff --git a/frontend_mobile/roles/shared/profile/useWorkerBasicInfo.ts b/frontend_mobile/roles/shared/profile/useWorkerBasicInfo.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e2753fedd9c1614ce009d2579b647b87e187497e
+--- /dev/null
++++ b/frontend_mobile/roles/shared/profile/useWorkerBasicInfo.ts
+@@ -0,0 +1,80 @@
++import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
++import { getOnboardingDetail } from '@chemisttasker/shared-core';
++import { useAuth } from '@/context/AuthContext';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
++import { useUnsavedChangesGuard } from '../forms/useUnsavedChangesGuard';
++
++type Worker = 'pharmacist' | 'otherstaff';
++type LoadState = 'loading' | 'ready' | 'unavailable' | 'failed';
++
++export function useWorkerBasicInfoScope(role: 'PHARMACIST' | 'OTHER_STAFF') {
++  const { user, identityGeneration } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  if (user?.role !== role || typeof user.id !== 'number' || identityGeneration !== generation) return null;
++  return { generation, key: `${generation}:${user.id}` };
++}
++
++export function useWorkerBasicInfo<T extends object>(role: Worker, generation: number) {
++  const [loadState, setLoadState] = useState<LoadState>('loading');
++  const [attempt, setAttempt] = useState(0);
++  const [form, setForm] = useState<T>({} as T);
++  const [saving, setSaving] = useState(false);
++  const savingRef = useRef(false);
++  const retrying = useRef(false);
++  const mounted = useRef(false);
++  const saveRef = useRef<(() => Promise<boolean | void>) | null>(null);
++  const unsaved = useUnsavedChangesGuard(form, { enabled: loadState === 'ready', onSave: () => saveRef.current?.(), saving });
++  const markClean = useRef(unsaved.markClean);
++  const isCurrent = useCallback(() => mounted.current && getSessionGeneration() === generation, [generation]);
++
++  useLayoutEffect(() => {
++    mounted.current = true;
++    return () => { mounted.current = false; };
++  }, []);
++  useLayoutEffect(() => { markClean.current = unsaved.markClean; }, [unsaved.markClean]);
++
++  useEffect(() => {
++    let active = true;
++    const current = () => active && isCurrent();
++    const read = async () => {
++      if (!current()) return;
++      try {
++        const data = await getOnboardingDetail(role);
++        if (!current()) return;
++        if (!data || typeof data !== 'object' || Array.isArray(data)) {
++          setLoadState('failed');
++          return;
++        }
++        setForm(data as T);
++        markClean.current(data as T);
++        setLoadState('ready');
++      } catch (error) {
++        if (!current()) return;
++        const status = error && typeof error === 'object' && 'status' in error ? error.status : undefined;
++        setLoadState(status === 401 || status === 403 || status === 404 ? 'unavailable' : 'failed');
++      } finally {
++        if (current()) retrying.current = false;
++      }
++    };
++    void read();
++    return () => { active = false; };
++  }, [attempt, isCurrent, role]);
++
++  const retry = () => {
++    if (!isCurrent() || loadState !== 'failed' || retrying.current) return;
++    retrying.current = true;
++    setLoadState('loading');
++    setAttempt(value => value + 1);
++  };
++  const beginSave = () => {
++    if (!isCurrent() || loadState !== 'ready' || savingRef.current) return false;
++    savingRef.current = true;
++    setSaving(true);
++    return true;
++  };
++  const finishSave = () => {
++    savingRef.current = false;
++    if (isCurrent()) setSaving(false);
++  };
++  return { loadState, form, setForm, retry, saving, beginSave, finishSave, saveRef, isCurrent, markClean: unsaved.markClean };
++}
+diff --git a/frontend_mobile/scripts/fixtures/worker-basic-info-route/README.md b/frontend_mobile/scripts/fixtures/worker-basic-info-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..1236610ffa6deb7cba4786391e0f7f3b2be6ac0f
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/worker-basic-info-route/README.md
+@@ -0,0 +1,5 @@
++# Worker Basic Info recovery fixture
++
++Run `CT_CHROMIUM_PATH=/path/to/chromium node frontend_mobile/scripts/fixtures/worker-basic-info-route/check.mjs` with the Expo, Vite and Playwright dependencies installed. `CT_WORKER_BASIC_EVIDENCE` saves screenshots; `CT_WORKER_BASIC_CASE` selects a scenario.
++
++Mounts the actual Pharmacist and Other Staff Expo editor route exports with the Shared Core client, React Native Web and a synthetic GET-only transport. Covers verified name locks, temporary and malformed reads, role-local denial recovery, an empty record, same-role account replacement and a late response from the old account. Navigation to the profile is observed in the fixture router; the destination profile, Expo shell, saves, Places, AHPRA checks and installed devices are outside scope. The baseline option measures healthy forms and the pre-fix denial and account-switch behaviour.
+diff --git a/frontend_mobile/scripts/fixtures/worker-basic-info-route/check.mjs b/frontend_mobile/scripts/fixtures/worker-basic-info-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4384f70e6b4f2996057c81c247a014e9f65c11a7
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/worker-basic-info-route/check.mjs
+@@ -0,0 +1,116 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const baseline = process.argv.includes('--baseline');
++const base = 'http://127.0.0.1:' + (process.env.CT_WORKER_BASIC_PORT ?? '5683');
++const evidence = process.env.CT_WORKER_BASIC_EVIDENCE;
++let logs = '', browser;
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++for (const out of [server.stdout, server.stderr]) out.on('data', chunk => { logs = (logs + chunk).slice(-16000); });
++try {
++  if (evidence) await mkdir(evidence, { recursive: true });
++  for (let count = 0; ; count++) {
++    assert.equal(server.exitCode, null, logs);
++    if (await fetch(base).then(r => r.ok).catch(() => false)) break;
++    if (count > 150) throw Error(logs);
++    await delay(100);
++  }
++  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, args:['--disable-dev-shm-usage', '--disable-gpu'] });
++  const cases = [['pharmacist','healthy',390,1], ['otherstaff','healthy',390,1], ['pharmacist','switch',390,1], ['otherstaff','denied',320,2],
++    ...(baseline ? [] : [['pharmacist','temporary',320,2], ['otherstaff','late',390,1], ['pharmacist','empty',390,1], ['otherstaff','invalid',390,1]])];
++  for (const [role,scenario,width,scale] of cases.filter(row => !process.env.CT_WORKER_BASIC_CASE || row[1] === process.env.CT_WORKER_BASIC_CASE)) {
++    const page = await browser.newPage({ viewport:{ width,height:900 }, reducedMotion:'reduce' });
++    const errors=[], remote=[];
++    page.setDefaultTimeout(17000);
++    page.on('pageerror', error => errors.push(error.message));
++    await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : (remote.push(route.request().url()),route.abort()));
++    await page.goto(base+'/'+role+'/profile-basic-info?scenario='+scenario+'&scale='+scale,{waitUntil:'domcontentloaded',timeout:45000});
++    const readIds = () => page.evaluate(()=>window.calls.map(c=>c.id));
++    const waitReads = n => page.waitForFunction(n=>window.calls.length===n,n);
++    const verifiedFirst = page.locator('input').filter({visible:true});
++    const value = text => page.locator('input').evaluateAll((nodes,text)=>nodes.some(n=>n.value===text),text);
++    const waitValue = text => page.waitForFunction(text=>[...document.querySelectorAll('input')].some(n=>n.value===text),text);
++    const isLocked = text => page.locator('input').evaluateAll((nodes,text)=>nodes.find(n=>n.value===text)?.readOnly,text);
++    const button = name => page.getByRole('button',{name,exact:true});
++    const noForm = async () => {
++      assert.equal(await verifiedFirst.count(),0);
++      assert.equal(await button('Save').count(),0);
++      assert.equal(await button('Submit & Verify Basic').count(),0);
++    };
++    const press = async action => { await action.focus(); await page.keyboard.press('Enter'); };
++    const fits = async action => {
++      const box = await action.boundingBox();
++      assert.ok(box && box.x >= 0 && box.x + box.width <= width+1 && box.height >= 44, JSON.stringify(box));
++    };
++    const frame = async suffix => {
++      if (!evidence) return;
++      await page.evaluate(()=>document.fonts.ready);
++      await delay(400);
++      await page.screenshot({path:resolve(evidence,role+'-'+scenario+'-'+suffix+'.png'),animations:'disabled'});
++    };
++    if (scenario==='healthy') {
++      await waitValue('synthetic-first');
++      assert.equal(await isLocked('Fixture First'),true);
++      await button('Save').waitFor();
++      assert.equal(await button('Submit & Verify Basic').isEnabled(),role==='otherstaff');
++      assert.deepEqual(await readIds(),[77]); await frame('form');
++    } else if(scenario==='denied') {
++      const action = button(baseline?'Try again':'Back to profile');
++      await action.waitFor(); await noForm(); await fits(action); await frame('recovery');
++      if(!baseline) {
++        assert.equal(await page.getByText('Synthetic private server detail',{exact:true}).count(),0);
++        assert.equal(await button('Try again').count(),0);
++        await press(action);
++        await page.getByText('Fixture navigation destination: /'+role+'/profile',{exact:true}).waitFor();
++      }
++      assert.deepEqual(await readIds(),[77]);
++    } else if(scenario==='switch' || scenario==='late') {
++      if (scenario==='switch') {
++        await waitValue('synthetic-first');
++        await page.locator('input').filter({visible:true}).nth(2).fill('synthetic-unsaved-draft');
++        assert.equal(await value('synthetic-unsaved-draft'),true);
++      } else await waitReads(1);
++      await page.evaluate(()=>window.beginRoleSwitch());
++      if (baseline) {
++        assert.equal(await value('synthetic-unsaved-draft'),true);
++        await frame('changing-account');
++      } else {
++        await noForm(); await frame('changing-account');
++        await page.evaluate(()=>window.finishRoleSwitch());
++        await waitValue('synthetic-second');
++        await page.evaluate(()=>window.releaseBasicRead());
++        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
++        assert.equal(await isLocked('Fixture Second'),false);
++        assert.equal(await value('synthetic-first'),false);
++        assert.equal(await value('synthetic-unsaved-draft'),false);
++        assert.deepEqual(await readIds(),[77,88]);
++      }
++    } else if(scenario==='temporary' || scenario==='invalid') {
++      const retry = button('Try again');
++      await retry.waitFor(); await noForm(); await fits(retry); await fits(button('Back to profile'));
++      assert.equal(await page.getByText('Synthetic private server detail',{exact:true}).count(),0);
++      await frame('recovery'); await press(retry);
++      if(scenario==='temporary') {
++        await page.keyboard.press('Enter'); await waitReads(2); await noForm();
++        await page.evaluate(()=>window.releaseBasicRead());
++      }
++      await waitValue('synthetic-first');
++      assert.deepEqual(await readIds(),[77,77]);
++    } else {
++      await button('Save').waitFor();
++      assert.ok(await verifiedFirst.count()>0);
++      assert.deepEqual(await readIds(),[77]);
++    }
++    const calls = await page.evaluate(()=>window.calls);
++    assert.ok(calls.every(c=>c.method==='GET' && c.authorised && c.path==='/api/v1/'+role+'/onboarding/me/'));
++    assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
++    assert.deepEqual(remote,[]); assert.deepEqual(errors,[]);
++    console.log('PASS',baseline?'baseline':'candidate',role,scenario,width,scale);
++    await page.close();
++  }
++} catch(error) { console.error(logs); throw error; } finally { await browser?.close(); server.kill(); }
+diff --git a/frontend_mobile/scripts/fixtures/worker-basic-info-route/index.html b/frontend_mobile/scripts/fixtures/worker-basic-info-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..d6d86e5642f73b2bc942a0f146f4afb76711effe
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/worker-basic-info-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Worker profile recovery route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/worker-basic-info-route/mount.jsx b/frontend_mobile/scripts/fixtures/worker-basic-info-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..a4f994589c1912924ad41abc09bd143c8dd69d7f
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/worker-basic-info-route/mount.jsx
+@@ -0,0 +1,19 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider, Text } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import Pharmacist from '../../../app/pharmacist/profile-basic-info';
++import OtherStaff from '../../../app/otherstaff/profile-basic-info';
++import './session';
++
++const routes = { '/pharmacist/profile-basic-info': Pharmacist, '/otherstaff/profile-basic-info': OtherStaff };
++const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = fonts.map(([path, url]) => `@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf', '')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++function Route() {
++  const path = usePathname();
++  const Screen = routes[path];
++  return Screen ? <Screen/> : <Text>Fixture navigation destination: {path}</Text>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/worker-basic-info-route/server.mjs b/frontend_mobile/scripts/fixtures/worker-basic-info-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a914eb1dc3807f3fbf72263083eb91675b5819b2
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/worker-basic-info-route/server.mjs
+@@ -0,0 +1,47 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const route=resolve(here,'../manager-roster-route/navigation.jsx');
++const session=resolve(here,'session.mjs');
++const seams=resolve(here,'../explorer-basic-info-route/seams.jsx');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/utils/authSession',replacement:session},
++      {find:/^.*context\/AhpraContext$/,replacement:session},
++      {find:'expo-document-picker',replacement:seams},
++      {find:/^.*context\/AuthContext$/,replacement:session},
++      {find:'expo-router/react-navigation',replacement:seams},
++      {find:'expo-constants',replacement:seams},
++      {find:'expo-image-picker',replacement:seams},
++      {find:'expo-web-browser',replacement:seams},
++      {find:/^.*\/GooglePlacesInput$/,replacement:seams},
++      {find:/^.*\/AccountLifecyclePanel$/,replacement:seams},
++      {find:/^.*\/assets\/skill-symbols$/,replacement:seams},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'expo-router',replacement:route},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:seams},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^@expo\/vector-icons$/,replacement:seams},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','lucide-react-native','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite-'+(process.env.CT_WORKER_BASIC_PORT??5683)),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_WORKER_BASIC_PORT??5683),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_WORKER_BASIC_WORKSPACE?[process.env.CT_WORKER_BASIC_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/worker-basic-info-route/session.mjs b/frontend_mobile/scripts/fixtures/worker-basic-info-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..7e69c44da4bec62e55dd25cc0dc309b7529957b0
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/worker-basic-info-route/session.mjs
+@@ -0,0 +1,55 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++
++const scenario = new URLSearchParams(location.search).get('scenario') ?? 'healthy';
++const rolePath = location.pathname.split('/')[1];
++const role = { pharmacist: 'PHARMACIST', otherstaff: 'OTHER_STAFF' }[rolePath];
++let generation = 1;
++const makeUser = (id, is_mobile_verified) => ({ id, role, is_mobile_verified });
++let session = { user: makeUser(77, true), identityGeneration: generation, isLoading: false };
++const listeners = new Set();
++const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); };
++const snapshot = () => session;
++const notify = () => { session = { ...session }; listeners.forEach(fn => fn()); };
++export const useAuth = () => useSyncExternalStore(subscribe, snapshot);
++export const getSessionGeneration = () => generation;
++export const watchSessionGeneration = subscribe;
++export const useAhpra = () => ({ summary: null });
++window.beginRoleSwitch = () => { generation++; notify(); };
++window.finishRoleSwitch = () => {
++  session = { user: makeUser(88, false), identityGeneration: generation, isLoading: false };
++  notify();
++};
++let unblock;
++const blocked = new Promise(resolve => { unblock = resolve; });
++window.releaseBasicRead = unblock;
++let count = 0;
++window.calls = [];
++window.unexpected = [];
++const baseURL = 'https://fixture.invalid/api/v1';
++const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
++const transport = async (input, options = {}) => {
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const id = session.user.id;
++  const method = options.method ?? 'GET';
++  const authorised = new Headers(options.headers).get('Authorization') === 'Bearer synthetic-' + id;
++  const record = { method, path: url.pathname, id, authorised };
++  window.calls.push(record);
++  if (url.origin !== 'https://fixture.invalid' || method !== 'GET' || !authorised || url.pathname !== '/api/v1/' + rolePath + '/onboarding/me/') {
++    window.unexpected.push(record);
++    return json(500, { detail: 'Unexpected fixture request' });
++  }
++  count++;
++  if (scenario === 'denied') return json(403, { detail: 'Synthetic private server detail' });
++  if (scenario === 'temporary' && count === 1) return json(503, { detail: 'Synthetic private server detail' });
++  if ((scenario === 'temporary' && count === 2) || (scenario === 'late' && id === 77)) await blocked;
++  if (scenario === 'invalid' && count === 1) return json(200, null);
++  return json(200, scenario === 'empty' ? {} : {
++    username: id === 77 ? 'synthetic-first' : 'synthetic-second',
++    first_name: id === 77 ? 'Fixture First' : 'Fixture Second',
++    last_name: 'Sample', suburb: 'Example', work_rights: 'CITIZEN',
++    ...(rolePath === 'pharmacist' ? { ahpra_verified: id === 77, ahpra_years_since_first_registration: 5, ahpra_number: 'FIXTURE-ONLY' } : {}),
++  });
++};
++Object.defineProperty(window, 'fetch', { value: transport });
++configureApi({ baseURL, fetchImpl: transport, getToken: async () => 'synthetic-' + session.user.id, getSessionGeneration });
+diff --git a/frontend_web/e2e/frontend-calendar-reader-recovery.spec.mjs b/frontend_web/e2e/frontend-calendar-reader-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..edff3d2fe55eaf4f286941e271e5675a5deaa4fe
+--- /dev/null
++++ b/frontend_web/e2e/frontend-calendar-reader-recovery.spec.mjs
+@@ -0,0 +1,133 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const today = '2026-12-04';
++const marker = id => `Synthetic calendar handover ${id}`;
++const site = id => ({
++  id, pharmacy_id: id, name: `Synthetic Pharmacy ${id}`, timezone: 'Australia/Brisbane',
++  can_manage: false, can_write_notes: false, can_daily_overview: false, working_dates: [today],
++});
++const assign = (id, overrides = {}) => ({
++  id, title: marker(id), date: today, start_time: '00:15:00', end_time: '01:15:00',
++  all_day: false, source: 'manual', ...overrides,
++});
++const privateBirthday = 'Synthetic private staff birthday';
++const outOfScope = 'Synthetic event on another day';
++const empty = page => page.getByText('No items scheduled for this day', { exact: true });
++const picker = page => page.getByRole('combobox', { name: 'Pharmacy', exact: true });
++const item = (page, id) => page.getByText(marker(id), { exact: true }).first();
++
++test.use({ viewport: { width: 390, height: 960 }, timezoneId: 'Australia/Sydney', reducedMotion: 'reduce' });
++
++async function setup(page, baseURL, user, { scopes, respond }) {
++  const origin = new URL(baseURL).origin;
++  if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Calendar fixture needs loopback.');
++  const calls = [], privateRequests = [], writes = [];
++  await page.clock.setFixedTime(new Date('2026-12-03T14:15:00Z'));
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route =>
++    new URL(route.request().url()).origin === origin ? route.fallback() : route.abort('blockedbyclient'));
++  await installApiFixture(page, user, async (route, { url, path, method }) => {
++    if (url.origin !== origin) { await route.abort(); return true; }
++    if (path.endsWith('/users/ws-ticket/')) return json(route, {}, 503);
++    if (method !== 'GET' && !path.endsWith('/users/token/refresh/')) {
++      writes.push([method, path]);
++      return json(route, {}, 405);
++    }
++    if (path.endsWith('/calendar-scope/')) return json(route, scopes);
++    if (path.endsWith('/calendar-feed/')) {
++      const id = Number(url.searchParams.get('pharmacy_id'));
++      calls.push({ id, from: url.searchParams.get('date_from'), to: url.searchParams.get('date_to') });
++      return respond(route, id);
++    }
++    if (/\/(calendar-daily|calendar-history|memberships|personal-calendar\/[^/]+)\/$/.test(path)) {
++      privateRequests.push(path);
++    }
++  });
++  return { calls, privateRequests, writes };
++}
++
++const eventDetails = page => page.getByText(/00:15\s*-\s*01:15/).first();
++const assertNoExtraReads = ({ calls, privateRequests, writes }, allowed) => {
++  expect(calls.map(row => row.id)).toEqual(allowed);
++  expect(calls.every(row => row.from === '2026-12-01' && row.to === '2026-12-31')).toBe(true);
++  expect(privateRequests).toEqual([]);
++  expect(writes).toEqual([]);
++};
++
++for (const [segment, actor, id] of [
++  ['pharmacist', roleUsers.pharmacist, 701],
++  ['otherstaff', roleUsers.otherstaff, 702],
++]) {
++  test(`${segment} Calendar retries true failures without inventing an empty or changing scope`, async ({ page, baseURL }) => {
++    let fail = true;
++    const facts = await setup(page, baseURL, actor, {
++      scopes: [site(id)],
++      respond: (route, target) => fail
++        ? json(route, { detail: 'Synthetic upstream calendar failure' }, 503)
++        : json(route, {
++          events: [assign(target), assign(88, { title: privateBirthday, source: 'birthday' }),
++            assign(89, { title: outOfScope, date: '2026-12-05' })],
++          work_notes: [],
++        }),
++    });
++    await page.goto(`/dashboard/${segment}/calendar?pharmacy_id=999&date=${today}`);
++    await expect(page.getByRole('heading', { name: 'Pharmacy Calendar' })).toBeVisible();
++    await expect(page.getByRole('alert').filter({ hasText: 'Unable to load calendar data.' })).toBeVisible();
++    await expect(empty(page)).toHaveCount(0);
++    await expect(page.getByText('Synthetic upstream calendar failure')).toHaveCount(0);
++    await expect(page.getByRole('button', { name: 'Add Event', exact: true })).toBeDisabled();
++    await expect(page.getByRole('button', { name: 'Add Work Note', exact: true })).toBeDisabled();
++    await expect(page.getByText(/Read-only calendar for your confirmed working days/)).toBeVisible();
++    fail = false;
++    await page.getByRole('button', { name: 'Retry calendar', exact: true }).press('Enter');
++    await expect(item(page, id)).toBeVisible();
++    await expect(eventDetails(page)).toBeVisible();
++    await expect(page.getByText(privateBirthday, { exact: true })).toHaveCount(0);
++    await expect(page.getByText(outOfScope, { exact: true })).toHaveCount(0);
++    await expect(page).toHaveURL(url => url.pathname === `/dashboard/${segment}/calendar`
++      && url.searchParams.get('pharmacy_id') === String(id) && url.searchParams.get('date') === today);
++    assertNoExtraReads(facts, [id, id]);
++  });
++}
++
++test('organisation Calendar never shows the former pharmacy or false empty while a new read is pending or failed', async ({ page, baseURL }) => {
++  const alpha = { ...site(101), working_dates: null };
++  const beta = { ...site(102), working_dates: null };
++  let pending = true, fail = true, release;
++  const held = new Promise(resolve => { release = resolve; });
++  const facts = await setup(page, baseURL, roleUsers.organization, {
++    scopes: [alpha, beta],
++    respond: async (route, id) => {
++      if (id === beta.id) {
++        if (pending) await held;
++        if (fail) return json(route, {}, 503);
++        return json(route, { events: [], work_notes: [] });
++      }
++      return json(route, { events: [assign(id)], work_notes: [] });
++    },
++  });
++  await page.goto(`/dashboard/organization/calendar?pharmacy_id=101&date=${today}`);
++  await expect(item(page, 101)).toBeVisible();
++  await picker(page).press('Enter');
++  await page.getByRole('option', { name: beta.name, exact: true }).click();
++  try {
++    await expect(picker(page)).toHaveText(beta.name);
++    await expect(page.getByRole('progressbar')).toBeVisible();
++    await expect(item(page, 101)).toHaveCount(0);
++    await expect(empty(page)).toHaveCount(0);
++  } finally {
++    pending = false;
++    release();
++  }
++  await expect(page.getByRole('button', { name: 'Retry calendar', exact: true })).toBeVisible();
++  await expect(item(page, 101)).toHaveCount(0);
++  await expect(empty(page)).toHaveCount(0);
++  fail = false;
++  await page.getByRole('button', { name: 'Retry calendar', exact: true }).press('Enter');
++  await expect(empty(page)).toBeVisible();
++  await expect(item(page, 101)).toHaveCount(0);
++  await expect(page).toHaveURL(url => url.pathname === '/dashboard/organization/calendar'
++    && url.searchParams.get('pharmacy_id') === '102');
++  assertNoExtraReads(facts, [101, 102, 102]);
++});
+diff --git a/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx b/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx
+index 731cf841b6d0f93ad73a48e7196f8d580da1feeb..cb94f0baeb51a02ee25baf22b6d0dd67fd40a627 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/PharmacyCalendarPage.tsx
+@@ -96,6 +96,9 @@ function calendarLinkDate(value: string | null): Date | null {
+ type CalendarAssignee = Awaited<ReturnType<typeof fetchMembershipsByPharmacy>>[number];
+ type AssigneeDirectory = { status: "loading" | "retryable" | "unavailable" } | { status: "ready"; members: CalendarAssignee[] };
+ const NO_ASSIGNEES: CalendarAssignee[] = [];
++const NO_CALENDAR_ITEMS: CalendarItem[] = [];
++type CalendarFeedState = { month: string; status: "loading" | "failed" }
++    | { month: string; status: "ready"; items: CalendarItem[] };
+ 
+ function CalendarContent({ scopes: memberships, scope, checking, select: setSelectedPharmacyId, refresh: refreshScope, delegated = false, ownerCalendar = false }: CalendarScopeProps & { delegated?: boolean; ownerCalendar?: boolean }) {
+     const selectedPharmacyId = scope.pharmacy_id;
+@@ -127,9 +130,8 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+     const [filterType, setFilterType] = useState<ItemType>("all");
+     const [assignees, setAssignees] = useState<AssigneeDirectory>({ status: "loading" });
+     const memberGeneration = useRef(0);
+-    const [items, setItems] = useState<CalendarItem[]>([]);
+-    const [loading, setLoading] = useState(false);
+-    const [error, setError] = useState<string | null>(null);
++    const [feed, setFeed] = useState<CalendarFeedState | null>(null);
++    const [changeError, setChangeError] = useState<string | null>(null);
+     const [eventModalOpen, setEventModalOpen] = useState(false);
+     const [noteModalOpen, setNoteModalOpen] = useState(false);
+     const [eventSaving, setEventSaving] = useState(false);
+@@ -234,16 +236,18 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+         };
+     }, [currentMonth]);
+ 
++    // An empty day is known only after this pharmacy's current month has loaded.
++    const currentFeed = !checking && feed?.month === dateRange.from ? feed : null;
++    const items = currentFeed?.status === "ready" ? currentFeed.items : NO_CALENDAR_ITEMS;
++    const loading = !checking && (!currentFeed || currentFeed.status === "loading");
++
+     const loadFeed = useCallback(async () => {
+         const request = ++feedGeneration.current;
+         const current = () => isCurrent() && request === feedGeneration.current;
+-        setItems([]);
+-        if (!selectedPharmacyId || checking || !isCurrent()) {
+-            setItems([]);
+-            return;
+-        }
+-        setLoading(true);
+-        setError(null);
++        if (!selectedPharmacyId || checking || !isCurrent()) return;
++        const month = dateRange.from;
++        setFeed({ month, status: "loading" });
++        setChangeError(null);
+         try {
+             const feed = await getCalendarFeed({
+                 pharmacy_id: selectedPharmacyId,
+@@ -307,14 +311,11 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+             });
+ 
+             const combined = [...mappedEvents, ...mappedNotes].filter(item => scope.working_dates === null || (item.type !== "birthday" && scope.working_dates.includes(format(item.date, "yyyy-MM-dd"))));
+-            if (current()) setItems(combined);
++            if (current()) setFeed({ month, status: "ready", items: combined });
+         } catch (e: any) {
+             if (!current()) return;
+-            setError("Unable to load calendar data.");
+-            setItems([]);
++            setFeed({ month, status: "failed" });
+             if (e?.status === 403) void refreshScope();
+-        } finally {
+-            if (current()) setLoading(false);
+         }
+     }, [selectedPharmacyId, dateRange.from, dateRange.to, checking, session, refreshScope]);
+ 
+@@ -776,9 +777,9 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+             </Alert>}
+             {!checking && scope.working_dates === null && !scope.can_manage && <Alert severity="info" sx={{ mb: 2 }}>Events are read-only. {scope.can_write_notes ? "You can manage work notes." : "Work notes are read-only."}</Alert>}
+             {!checking && <CalendarOperationsPanel scope={scope} date={format(selectedDay, "yyyy-MM-dd")} onDenied={refreshScope} />}
+-            {error && (
++            {(currentFeed?.status === "failed" || (!checking && changeError)) && (
+                 <Alert severity="error" action={<Button onClick={() => void loadFeed()}>Retry calendar</Button>} sx={{ mb: 3, borderRadius: 2 }}>
+-                    {error}
++                    {currentFeed?.status === "failed" ? "Unable to load calendar data." : changeError}
+                 </Alert>
+             )}
+ 
+@@ -1222,7 +1223,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+                                                                         await deleteCalendarEvent(baseId);
+                                                                         if (isCurrent()) void loadFeed();
+                                                                     } catch (e) {
+-                                                                        if (isCurrent()) setError("This calendar change could not be saved. Please retry.");
++                                                                        if (isCurrent()) setChangeError("This calendar change could not be saved. Please retry.");
+                                                                     }
+                                                                 }}
+                                                             >
+@@ -1255,7 +1256,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+                                                                         await deleteWorkNote(baseId);
+                                                                         if (isCurrent()) void loadFeed();
+                                                                     } catch (e) {
+-                                                                        if (isCurrent()) setError("This calendar change could not be saved. Please retry.");
++                                                                        if (isCurrent()) setChangeError("This calendar change could not be saved. Please retry.");
+                                                                     }
+                                                                 }}
+                                                             >
+@@ -1280,7 +1281,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+                                                                             );
+                                                                             if (isCurrent()) void loadFeed();
+                                                                         } catch (e) {
+-                                                                            if (isCurrent()) setError("This calendar change could not be saved. Please retry.");
++                                                                            if (isCurrent()) setChangeError("This calendar change could not be saved. Please retry.");
+                                                                         }
+                                                                     }}
+                                                                 >
+@@ -1296,7 +1297,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
+                                 </Card>
+                             ))}
+ 
+-                            {filteredItems.length === 0 && (
++                            {currentFeed?.status === "ready" && filteredItems.length === 0 && (
+                                 <Box
+                                     sx={{
+                                         textAlign: "center",

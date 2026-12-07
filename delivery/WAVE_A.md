@@ -357,3 +357,6 @@ Three new actual Expo wrappers. Existing Web attendance and timesheet proof deep
 
 ## Private membership and exact Chat recovery
 Three Expo and three Web keys verified. Existing workspace, role rules and visual design retained.
+
+## Basic Info identity and calendar read recovery
+Two Expo and three Vite route keys scoped. Existing rules/visuals retained; no real data or provider actions.
