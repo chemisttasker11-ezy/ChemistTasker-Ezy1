@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/dashboard/owner/shifts/active,Synthetic owner,"Actual direct entry retains the selected permitted pharmacy in visible workspace, distinguishes held loading and a genuine empty result, and uses keyboard Retry on the same existing managed-shifts read after 503.",Production Vite Chromium with synthetic same-origin authorised GET fixtures,yes
+vite,/dashboard/organization/shifts/active,Synthetic organisation manager,"Actual direct entry retains the selected permitted pharmacy in visible workspace, distinguishes held loading and a genuine empty result, and uses keyboard Retry on the same existing managed-shifts read after 503.",Production Vite Chromium with synthetic same-origin authorised GET fixtures,yes

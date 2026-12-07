@@ -462,3 +462,6 @@ One new direct route key. Existing Explorer bookmark and neighboring worker case
 
 ## Expo J04 legacy route and Web J04 Community workspace
 Two exact entry keys, evidence-only commit. The Expo J04 family is now fully scoped, not an end-to-end posting journey.
+
+## Web J04 two direct poster Active routes
+Two exact route keys. Test only; no product changes or new API claims.
