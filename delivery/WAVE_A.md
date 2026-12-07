@@ -414,3 +414,6 @@ Four actual Vite entry scopes; no credential validation or authority modificatio
 
 ## Expo J01 reset-link entry recovery
 Two exact Expo scopes, no provider, field entry or validation authority changes.
+
+## J07 browser kiosk entry
+One new Vite key; the separately tracked Windows renderer is not credited again.

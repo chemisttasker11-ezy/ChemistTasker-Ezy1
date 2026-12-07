@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+vite,/kiosk,Synthetic signed-out browser kiosk visitor,"Exact Vite route opens the real pairing panel, keeps launch disabled with no code, announces lost connectivity, and restores the same setup panel on reconnect without an attendance request.","Exact-source production Vite Chromium, 320px at 130% and keyboard; no real code, attendance action or installed Windows runtime",yes

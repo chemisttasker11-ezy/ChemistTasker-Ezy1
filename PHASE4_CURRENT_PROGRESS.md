@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**290 of 546 routes have scoped checks.** Two Expo signed-out routes provide a usable reset request and sign-in path when a link is incomplete.
+**291 of 546 routes have scoped checks.** The actual Web kiosk route now has a browser check for initial setup, keyboard flow and recovery after disconnecting.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 128 / 304 |
-| Vite | 113 / 193 |
+| Vite | 114 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -156,3 +156,4 @@ Recovery and evidence, in replay order:
 137. [Verify read-only entry recovery across five Public Next aliases](phase4-checkpoints/2e1fd2eadd5e6cd88f5423124c3494ce04ae3a6f/README.md) and [route evidence](phase4-checkpoints/2e1fd2eadd5e6cd88f5423124c3494ce04ae3a6f/route-evidence-delta.csv): 5 new scoped keys.
 138. [Verify four Web signed-out recovery entry routes](phase4-checkpoints/364e145453cd89197141246032db2da265026299/README.md) and [route evidence](phase4-checkpoints/364e145453cd89197141246032db2da265026299/route-evidence-delta.csv): 4 new scoped keys.
 139. [Verify incomplete reset to sign-in on two Expo recovery routes](phase4-checkpoints/e42bfd37eaf82cc30551b5e5c204558bceb1bed2/README.md) and [route evidence](phase4-checkpoints/e42bfd37eaf82cc30551b5e5c204558bceb1bed2/route-evidence-delta.csv): 2 new scoped keys.
+140. [Verify the browser kiosk entry and reconnect guidance](phase4-checkpoints/36a21b4c8f48760765eddf56acf3cc4b776b3482/README.md) and [route evidence](phase4-checkpoints/36a21b4c8f48760765eddf56acf3cc4b776b3482/route-evidence-delta.csv): 1 new scoped keys.
