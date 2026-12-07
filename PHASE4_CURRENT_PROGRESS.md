@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**228 of 546 routes have scoped checks.** Three more Expo pharmacy overview routes are scoped. Web attendance now distinguishes the two NSW 2:30 am records.
+**234 of 546 routes have scoped checks.** Six more routes gained scoped evidence, with safer membership readback and exact Web Chat links.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 103 / 304 |
-| Vite | 83 / 193 |
+| Expo | 106 / 304 |
+| Vite | 86 / 193 |
 | Next | 41 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -136,3 +136,4 @@ Recovery and evidence, in replay order:
 117. [Keep Expo Discovery retries to one in-flight read](phase4-checkpoints/7d2d2bbe7ff421e858f00089ef9b97cc725ffc50/README.md) and [route evidence](phase4-checkpoints/7d2d2bbe7ff421e858f00089ef9b97cc725ffc50/route-evidence-delta.csv): 0 new scoped keys.
 118. [Verify private Bio profiles and Vite public Talent recovery](phase4-checkpoints/38fe4b46bff4093cc3ced947be6542bd481fa439/README.md) and [route evidence](phase4-checkpoints/38fe4b46bff4093cc3ced947be6542bd481fa439/route-evidence-delta.csv): 4 new scoped keys.
 119. [Verify pharmacy overview scope and repeated-hour attendance labels](phase4-checkpoints/afdf620c41014c0cda6211bd9869a84959b7b369/README.md) and [route evidence](phase4-checkpoints/afdf620c41014c0cda6211bd9869a84959b7b369/route-evidence-delta.csv): 3 new scoped keys.
+120. [Verify private memberships and exact Chat-link recovery](phase4-checkpoints/32eb462ae774b801afd76f7af262e94fbd75f04d/README.md) and [route evidence](phase4-checkpoints/32eb462ae774b801afd76f7af262e94fbd75f04d/route-evidence-delta.csv): 6 new scoped keys.

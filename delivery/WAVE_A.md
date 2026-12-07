@@ -354,3 +354,6 @@ Recover from scoped reads without enabling edits blindly, preserve draft privacy
 
 ## Scoped pharmacy overview and repeated-hour attendance
 Three new actual Expo wrappers. Existing Web attendance and timesheet proof deepened without changing hours, payable rules or route count.
+
+## Private membership and exact Chat recovery
+Three Expo and three Web keys verified. Existing workspace, role rules and visual design retained.

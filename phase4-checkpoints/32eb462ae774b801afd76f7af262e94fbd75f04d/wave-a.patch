@@ -1,0 +1,976 @@
+diff --git a/frontend_mobile/roles/shared/ManageMembershipsScreen.tsx b/frontend_mobile/roles/shared/ManageMembershipsScreen.tsx
+index 45f788144d5b1c83bc3b530f8da0652ed07ce277..0850099c863144868d838a233626f78c7c0cc9b6 100644
+--- a/frontend_mobile/roles/shared/ManageMembershipsScreen.tsx
++++ b/frontend_mobile/roles/shared/ManageMembershipsScreen.tsx
+@@ -1,8 +1,8 @@
+-import React, { useCallback, useEffect, useRef, useState } from 'react';
++import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+ import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+ import { Button, Card, Chip, Icon, Modal, Portal, Snackbar, Text, useTheme } from 'react-native-paper';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+-import { useRouter, type Href } from 'expo-router';
++import { usePathname, useRouter, type Href } from 'expo-router';
+ import {
+   getMyMemberships,
+   respondToMyMembership,
+@@ -15,6 +15,7 @@ import { useAhpra } from '@/context/AhpraContext';
+ import { colors, radius, space } from '@/constants/tokens';
+ import { BrandActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+ import { useUnsavedChangesGuard } from '@/roles/shared/forms/useUnsavedChangesGuard';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+ 
+ type AdminInvitation = {
+   id: number;
+@@ -67,16 +68,73 @@ function adminCapabilitiesText(membership: Membership) {
+   return `Capabilities: ${capabilities.map((capability) => capability.replace(/_/g, ' ').toLowerCase()).join(', ')}`;
+ }
+ 
++type Recovery = 'retry' | 'profile' | 'login';
++const httpStatus = (error: unknown) => error && typeof error === 'object' && 'status' in error ? error.status : undefined;
++const roleProfiles = {
++  EXPLORER: '/explorer/profile', OTHER_STAFF: '/otherstaff/profile', PHARMACIST: '/pharmacist/profile',
++  OWNER: '/owner/profile', ORGANIZATION: '/organization/profile', ORG_ADMIN: '/organization/profile',
++  ORG_OWNER: '/organization/profile', ORG_STAFF: '/organization/profile', CHIEF_ADMIN: '/organization/profile',
++  REGION_ADMIN: '/organization/profile',
++} as const;
++
+ export default function ManageMembershipsScreen() {
+   const router = useRouter();
+-  const { user, refreshUser } = useAuth();
+-  const generationRef = useRef(0);
+-  const currentAccountRef = useRef(user?.id ?? null);
+-  currentAccountRef.current = user?.id ?? null;
+-  useEffect(() => () => {
+-    currentAccountRef.current = null;
+-  }, []);
++  const pathname = usePathname();
++  const theme = useTheme();
++  const { user, isLoading, identityGeneration } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  const returnTo = /^\/(explorer|otherstaff|pharmacist)\/memberships$/.test(pathname) ? pathname : '/admin-invitations';
++  const signIn = () => router.replace({ pathname: '/login', params: { returnTo, sessionEnded: '1' } });
++  const role = user?.role ?? '';
++  const profile = Object.prototype.hasOwnProperty.call(roleProfiles, role) ? roleProfiles[role as keyof typeof roleProfiles] : undefined;
++  const back = () => router.replace(profile || '/');
++  const backLabel = profile ? 'Back to profile' : 'Back to dashboard';
++  const account = user?.id;
++  const waiting = isLoading || Boolean(user && generation !== identityGeneration);
++  if (waiting || typeof account !== 'number') {
++    return <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['left', 'right']}>
++      <View style={styles.content}>
++        <MembershipHeading />
++        {waiting ? <MembershipLoading /> : <View style={styles.errorPanel}>
++          <Text style={styles.error}>Sign in to see your pharmacy memberships.</Text>
++          <Button mode="outlined" contentStyle={styles.recoveryButton}
++            onPress={() => router.replace({ pathname: '/login', params: { returnTo: '/admin-invitations' } })}>Sign in</Button>
++        </View>}
++      </View>
++    </SafeAreaView>;
++  }
++  return <ScopedMemberships key={JSON.stringify([generation, account])}
++    account={account} session={generation} signIn={signIn} back={back} backLabel={backLabel} />;
++}
++
++function MembershipHeading() {
++  const theme = useTheme();
++  return <View style={styles.header}>
++    <Text variant="headlineSmall" style={[styles.title, { color: theme.colors.onSurface }]}>Manage Memberships</Text>
++    <Text variant="bodyMedium" style={[styles.subtitle, { color: theme.colors.onSurfaceVariant }]}>Review pharmacy invitations and manage the pharmacies you belong to.</Text>
++  </View>;
++}
++
++function MembershipLoading() {
++  return <View style={{ paddingVertical: 24, alignItems: 'center' }}>
++    <BrandActivityIndicator size="small" accessibilityLabel="Loading memberships…" />
++    <Text style={[styles.emptyText, { marginTop: 8 }]}>Loading memberships...</Text>
++  </View>;
++}
++
++function ScopedMemberships({ account, session, signIn, back, backLabel }: {
++  account: number; session: number; signIn: () => void; back: () => void; backLabel: string;
++}) {
++  const router = useRouter();
++  const { refreshUser } = useAuth();
++  const mounted = useRef(false);
++  const readPending = useRef(false);
+   const actionBusyRef = useRef(false);
++  useLayoutEffect(() => {
++    mounted.current = true;
++    return () => { mounted.current = false; };
++  }, []);
++  const current = useCallback(() => mounted.current && getSessionGeneration() === session, [session]);
+   const { refresh: refreshAhpra } = useAhpra();
+   const theme = useTheme();
+   const [memberships, setMemberships] = useState<Membership[]>([]);
+@@ -84,11 +142,12 @@ export default function ManageMembershipsScreen() {
+   const [loading, setLoading] = useState(true);
+   const [readAccount, setReadAccount] = useState<number | null>(null);
+   const [invitationScope, setInvitationScope] = useState<'checking' | 'ready' | 'unavailable'>('checking');
+-  const sameAccount = readAccount != null && readAccount === (user?.id ?? null);
++  const sameAccount = readAccount === account;
+   const invitationDecisionsReady = sameAccount && invitationScope === 'ready';
+   const [refreshing, setRefreshing] = useState(false);
+   const [actingKey, setActingKey] = useState<string | null>(null);
+   const [error, setError] = useState<string | null>(null);
++  const [recovery, setRecovery] = useState<Recovery>('retry');
+   const [quitTarget, setQuitTarget] = useState<Membership | null>(null);
+   const [upgradeTarget, setUpgradeTarget] = useState<Membership | null>(null);
+   const [toast, setToast] = useState<string | null>(null);
+@@ -99,13 +158,14 @@ export default function ManageMembershipsScreen() {
+   });
+ 
+   const loadMemberships = useCallback(async () => {
+-    const generation = ++generationRef.current;
+-    const requestedAccount = currentAccountRef.current;
+-    const current = () => generation === generationRef.current && currentAccountRef.current === requestedAccount;
++    if (!current() || readPending.current) return;
++    readPending.current = true;
++    setError(null);
+     // A pending membership can belong to an admin invitation. Don't offer a
+     // decision until both reads agree for the same account.
+     setInvitationScope('checking');
+     setUpgradeTarget(null);
++    setQuitTarget(null);
+     try {
+       const [membershipsResult, invitationsResult] = await Promise.allSettled([
+         getMyMemberships(),
+@@ -113,8 +173,11 @@ export default function ManageMembershipsScreen() {
+       ]);
+       if (!current()) return;
+       if (membershipsResult.status === 'rejected') throw membershipsResult.reason;
+-      const data = membershipsResult.value;
+-      setMemberships((Array.isArray(data) ? data : data?.results || []) as unknown as Membership[]);
++      if (invitationsResult.status === 'rejected' && httpStatus(invitationsResult.reason) === 401) throw invitationsResult.reason;
++      const payload = membershipsResult.value;
++      const rows = Array.isArray(payload) ? payload : payload?.results;
++      if (!Array.isArray(rows)) throw new Error('Unconfirmed memberships response');
++      setMemberships(rows as unknown as Membership[]);
+       if (invitationsResult.status === 'fulfilled' && Array.isArray(invitationsResult.value)) {
+         setAdminInvitations(invitationsResult.value);
+         setInvitationScope('ready');
+@@ -122,58 +185,53 @@ export default function ManageMembershipsScreen() {
+       } else {
+         setAdminInvitations([]);
+         setInvitationScope('unavailable');
+-        setError('We couldn’t confirm your invitation details. Retry before responding.');
++        const status = invitationsResult.status === 'rejected' ? httpStatus(invitationsResult.reason) : undefined;
++        const denied = status === 403 || status === 404;
++        setRecovery(denied ? 'profile' : 'retry');
++        setError(denied ? 'You can’t open these invitations from this account.' : 'We couldn’t confirm your invitation details. Retry before responding.');
+       }
+     } catch (err: any) {
+       if (current()) {
++        setMemberships([]);
++        setAdminInvitations([]);
+         setInvitationScope('unavailable');
+-        setError(getMembershipErrorMessage(err, 'Unable to load memberships.'));
++        const status = httpStatus(err);
++        const denied = status === 403 || status === 404;
++        setRecovery(status === 401 ? 'login' : denied ? 'profile' : 'retry');
++        setError(status === 401 ? 'Sign in again to see your pharmacy memberships.'
++          : denied ? 'Your pharmacy memberships aren’t available to this account.'
++          : 'Could not load your memberships. Try again to see your pharmacies.');
+       }
+     } finally {
++      readPending.current = false;
+       if (current()) {
+-        setReadAccount(requestedAccount);
++        setReadAccount(account);
+         setLoading(false);
+         setRefreshing(false);
+       }
+     }
+-  }, []);
++  }, [account, current]);
+ 
+-  useEffect(() => {
+-    // Never show a previous account's pharmacy invites after an identity switch.
+-    setMemberships([]);
+-    setAdminInvitations([]);
+-    setReadAccount(null);
+-    setLoading(true);
+-    setError(null);
+-    setActingKey(null);
+-    setQuitTarget(null);
+-    setUpgradeTarget(null);
+-    setToast(null);
+-    actionBusyRef.current = false;
+-    void loadMemberships();
+-    return () => { generationRef.current += 1; actionBusyRef.current = false; };
+-  }, [loadMemberships, user?.id]);
++  useEffect(() => { void loadMemberships(); }, [loadMemberships]);
+ 
+   const runAction = async (membership: Membership, action: 'accept' | 'reject' | 'quit', consent = false) => {
+-    if (actionBusyRef.current) return;
++    if (actionBusyRef.current || readPending.current || !current() || !sameAccount) return;
+     const upgrade = membership.explorer_upgrade;
+     if (action === 'accept' && upgrade?.requires_consent && !consent) { setUpgradeTarget(membership); return; }
+-    const requestedAccount = currentAccountRef.current;
+-    if (requestedAccount == null || requestedAccount !== (user?.id ?? null)) return;
+     actionBusyRef.current = true;
+     setActingKey(`membership-${membership.id}`);
+     try {
+       await respondToMyMembership(membership.id, action, consent && upgrade?.token
+         ? { acceptUpgrade: true, consentToken: upgrade.token } : undefined);
+-      if (currentAccountRef.current !== requestedAccount) return;
++      if (!current()) return;
+       if (consent && action === 'accept') {
+         await refreshUser();
+-        if (currentAccountRef.current !== requestedAccount) return;
++        if (!current()) return;
+         router.replace((upgrade?.target_account_role === 'PHARMACIST' ? '/pharmacist/profile' : '/otherstaff/profile') as Href);
+         return;
+       }
+       await Promise.all([loadMemberships(), refreshUser(), refreshAhpra()]);
+-      if (currentAccountRef.current !== requestedAccount) return;
++      if (!current()) return;
+       setQuitTarget(null);
+       setUpgradeTarget(null);
+       setToast(
+@@ -184,11 +242,11 @@ export default function ManageMembershipsScreen() {
+             : 'Invitation rejected.'
+       );
+     } catch (err: any) {
+-      if (currentAccountRef.current === requestedAccount) {
++      if (current()) {
+         Alert.alert('Membership update failed', getMembershipErrorMessage(err, `Unable to ${action} membership.`));
+       }
+     } finally {
+-      if (currentAccountRef.current === requestedAccount) {
++      if (current()) {
+         actionBusyRef.current = false;
+         setActingKey(null);
+       }
+@@ -196,24 +254,23 @@ export default function ManageMembershipsScreen() {
+   };
+ 
+   const respondToAdmin = async (invitation: AdminInvitation, accept: boolean) => {
+-    if (actionBusyRef.current) return;
+-    const requestedAccount = currentAccountRef.current;
+-    if (requestedAccount == null || requestedAccount !== (user?.id ?? null)) return;
++    if (actionBusyRef.current || readPending.current || !current() || !sameAccount) return;
+     actionBusyRef.current = true;
+     setActingKey(`admin-${invitation.id}`);
+     try {
+       await respondToPharmacyAdminInvitation(invitation.id, accept);
+-      if (currentAccountRef.current !== requestedAccount) return;
++      if (!current()) return;
+       await Promise.all([loadMemberships(), refreshUser(), refreshAhpra()]);
+-      if (currentAccountRef.current === requestedAccount) {
++      if (current()) {
+         setToast(accept ? 'Admin access accepted.' : 'Admin invitation declined.');
+       }
+     } catch (err: any) {
+-      if (currentAccountRef.current === requestedAccount) {
++      if (current()) {
++        setRecovery('retry');
+         setError(getMembershipErrorMessage(err, 'Unable to respond to this admin invitation.'));
+       }
+     } finally {
+-      if (currentAccountRef.current === requestedAccount) {
++      if (current()) {
+         actionBusyRef.current = false;
+         setActingKey(null);
+       }
+@@ -224,14 +281,20 @@ export default function ManageMembershipsScreen() {
+     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['left', 'right']}>
+       <ScrollView
+         contentContainerStyle={styles.content}
+-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadMemberships(); }} tintColor={theme.colors.primary} colors={[theme.colors.primary]} />}
++        refreshControl={error && recovery !== 'retry' ? undefined : <RefreshControl refreshing={refreshing} onRefresh={() => {
++          if (!current() || readPending.current) return;
++          setRefreshing(true); void loadMemberships();
++        }} tintColor={theme.colors.primary} colors={[theme.colors.primary]} />}
+       >
+-        <View style={styles.header}>
+-          <Text variant="headlineSmall" style={[styles.title, { color: theme.colors.onSurface }]}>Manage Memberships</Text>
+-          <Text variant="bodyMedium" style={[styles.subtitle, { color: theme.colors.onSurfaceVariant }]}>Review pharmacy invitations and manage the pharmacies you belong to.</Text>
+-        </View>
++        <MembershipHeading />
+ 
+-        {sameAccount && error ? <View style={styles.errorPanel}><Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text><Button mode="outlined" disabled={invitationScope === 'checking'} onPress={() => void loadMemberships()}>Retry</Button></View> : null}
++        {sameAccount && error ? <View style={styles.errorPanel}>
++          <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>
++          <Button mode="outlined" contentStyle={styles.recoveryButton}
++            onPress={recovery === 'login' ? signIn : recovery === 'profile' ? back : () => void loadMemberships()}>
++            {recovery === 'login' ? 'Sign in' : recovery === 'profile' ? backLabel : 'Retry'}
++          </Button>
++        </View> : null}
+         {invitationDecisionsReady && adminInvitations.length ? <Text variant="titleSmall" style={styles.sectionTitle}>Admin invitations</Text> : null}
+         {invitationDecisionsReady && adminInvitations.map((invitation) => (
+           <Card key={`admin-${invitation.id}`} style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outlineVariant }]}>
+@@ -246,12 +309,7 @@ export default function ManageMembershipsScreen() {
+             </Card.Content>
+           </Card>
+         ))}
+-        {loading || (!sameAccount && user?.id != null) ? (
+-          <View style={{ paddingVertical: 24, alignItems: 'center' }}>
+-            <BrandActivityIndicator size="small" accessibilityLabel="Loading memberships…" />
+-            <Text style={[styles.emptyText, { marginTop: 8 }]}>Loading memberships...</Text>
+-          </View>
+-        ) : null}
++        {loading || !sameAccount ? <MembershipLoading /> : null}
+         {!loading && invitationDecisionsReady && !error && memberships.length === 0 && adminInvitations.length === 0 ? (
+           <Card style={[styles.emptyCard, { backgroundColor: theme.colors.surface }]}>
+             <Card.Content>
+@@ -373,6 +431,7 @@ const styles = StyleSheet.create({
+   sectionTitle: { marginBottom: 10, fontWeight: '800' },
+   error: { color: colors.status.red.fg, marginBottom: space.sm, fontWeight: '600' },
+   errorPanel: { padding: space.md, borderRadius: radius.nested, borderWidth: 1, borderColor: colors.status.red.fg, marginBottom: space.md },
++  recoveryButton: { minHeight: 44 },
+   emptyText: { color: colors.textSecondary, textAlign: 'center', marginTop: 20 },
+   emptyCard: { borderRadius: radius.card, backgroundColor: colors.surfaceBg },
+   card: { borderRadius: radius.card, marginBottom: space.md, borderWidth: 1 },
+diff --git a/frontend_mobile/scripts/fixtures/membership-role-route/check.mjs b/frontend_mobile/scripts/fixtures/membership-role-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..aedefca0ef960f5b4767e7e007e5dbebbdbe92b1
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/membership-role-route/check.mjs
+@@ -0,0 +1,134 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { connect } from 'node:net';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const baseline = process.argv.includes('--baseline');
++const port = Number(process.env.CT_MEMBERSHIP_PORT ?? 5664);
++const base = 'http://127.0.0.1:' + port;
++const evidence = process.env.CT_MEMBERSHIP_EVIDENCE;
++let logs = '', browser;
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++for (const out of [server.stdout, server.stderr]) out.on('data', chunk => { logs = (logs + chunk).slice(-16000); });
++const listening = () => new Promise(resolve => {
++  const socket = connect(port, '127.0.0.1');
++  socket.once('connect', () => { socket.destroy(); resolve(true); });
++  socket.once('error', () => { socket.destroy(); resolve(false); });
++});
++try {
++  if (evidence) await mkdir(evidence, { recursive: true });
++  for (let count = 0; ; count++) {
++    assert.equal(server.exitCode, null, logs);
++    if (await listening()) break;
++    if (count > 160) throw Error(logs);
++    await delay(100);
++  }
++  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, args: ['--disable-gpu','--disable-dev-shm-usage'] });
++  const cases = [
++    ['explorer','healthy',390], ['otherstaff','healthy',390], ['pharmacist','healthy',390],
++    ['explorer','temporary',320], ['otherstaff','partial',390], ['pharmacist','denied',390],
++    ['otherstaff','switch',390], ['explorer','hold-old',390], ['pharmacist','expired',390],
++    ['explorer','empty',390], ['otherstaff','malformed',390],
++  ];
++  for (const [role,scenario,width] of cases.filter(row => (!baseline || ['healthy','switch','denied'].includes(row[1]))
++      && (!process.env.CT_MEMBERSHIP_CASE || [row[1],row[0]+':'+row[1]].includes(process.env.CT_MEMBERSHIP_CASE)))) {
++    const page = await browser.newPage({ viewport:{width,height:900},reducedMotion:'reduce' });
++    const remote = [], errors = [];
++    page.setDefaultTimeout(18000);
++    page.on('pageerror', error => errors.push(error.message));
++    await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : (remote.push(route.request().url()),route.abort()));
++    await page.goto(base+'/'+role+'/memberships?scenario='+scenario+'&scale='+(width===320?1.5:1), {waitUntil:'domcontentloaded',timeout:45000});
++    const get = name => page.getByText(name,{exact:true});
++    const button = name => page.getByRole('button',{name,exact:true});
++    const first = kind => get('Synthetic first '+kind+' pharmacy');
++    const second = kind => get('Synthetic second '+kind+' pharmacy');
++    const noActions = async () => {
++      for(const name of ['Accept','Reject','Accept admin access','Decline','Quit membership','Apply to join']) assert.equal(await button(name).count(),0);
++    };
++    const absent = async kind => { assert.equal(await first(kind).count(),0); };
++    const capture = async suffix => {
++      if (!evidence) return;
++      await page.evaluate(() => document.fonts.ready); await delay(450);
++      if (scenario==='healthy') await page.evaluate(() => document.activeElement?.blur?.());
++      await page.screenshot({path:resolve(evidence,role+'-'+scenario+'-'+suffix+'.png'),animations:'disabled'});
++    };
++    const press = async loc => { await loc.focus(); await page.keyboard.press('Enter'); };
++    const waitCalls = (n,actor) => page.waitForFunction(({n,actor})=>window.membershipCalls?.filter(c=>!actor||c.actor===actor).length===n,{n,actor});
++    const rolesReadFor = async actor => {
++      const hits = await page.evaluate(actor => window.membershipCalls.filter(c=>c.actor===actor),actor);
++      assert.deepEqual(hits.map(c=>c.path).sort(), ['/api/v1/my-memberships/','/api/v1/pharmacy-admins/my-pending-invitations/']);
++    };
++    if (scenario==='healthy') {
++      await first('member').waitFor(); await first('admin').waitFor();
++      assert.equal(await button('Accept').count(),0);
++      assert.equal(await button('Accept admin access').count(),1);
++      assert.equal(await button('Quit membership').count(),1);
++      await rolesReadFor(77); await capture('form');
++    } else if (baseline && scenario==='switch') {
++      await first('member').waitFor(); await first('admin').waitFor();
++      await page.evaluate(()=>window.beginMembershipSwitch());
++      assert.equal(await first('member').isVisible(),true);
++      assert.equal(await button('Accept admin access').isVisible(),true);
++      await capture('before-identity-stale');
++    } else if (baseline && scenario==='denied') {
++      await button('Retry').waitFor();
++      assert.equal(await button('Back to profile').count(),0);
++      await capture('denied-retry');
++    } else if (scenario==='switch' || scenario==='hold-old') {
++      if (scenario==='switch') { await first('member').waitFor(); await first('admin').waitFor(); }
++      else await waitCalls(2,77);
++      await page.evaluate(()=>window.beginMembershipSwitch());
++      await get('Loading memberships...').waitFor();
++      for(const kind of ['member','pending','admin']) await absent(kind);
++      await noActions();
++      if (scenario==='switch') await capture('before-identity-stale');
++      await page.evaluate(()=>window.commitMembershipSwitch());
++      await second('member').waitFor(); await second('admin').waitFor();
++      if (scenario==='hold-old') await page.evaluate(()=>window.releaseOldMembership());
++      await rolesReadFor(88);
++      for(const kind of ['member','pending','admin']) await absent(kind);
++    } else if (scenario==='temporary' || scenario==='malformed') {
++      await get('Could not load your memberships. Try again to see your pharmacies.').waitFor();
++      await noActions();
++      assert.equal(await get('No memberships yet').count(),0);
++      const retry = button('Retry'), box = await retry.boundingBox();
++      assert.ok(box && box.x>=0 && box.x+box.width<=width+1 && box.height>=44, JSON.stringify(box));
++      await capture('recovery'); await press(retry);
++      await waitCalls(4,77);
++      if(scenario==='temporary') { await noActions(); assert.equal(await retry.count(),0); await page.evaluate(()=>window.releaseMembershipRetry()); }
++      await first('member').waitFor();
++    } else if (scenario==='partial') {
++      await first('member').waitFor(); await first('pending').waitFor(); await absent('admin');
++      assert.equal(await button('Accept').count(),0);
++      assert.equal(await button('Reject').count(),0);
++      assert.equal(await button('Accept admin access').count(),0);
++      await press(button('Retry')); await waitCalls(4,77); await first('admin').waitFor();
++      assert.equal(await button('Accept').count(),0);
++      assert.equal(await button('Accept admin access').count(),1);
++    } else if (scenario==='denied' || scenario==='expired') {
++      const expired = scenario==='expired';
++      await button(expired?'Sign in':'Back to profile').waitFor();
++      assert.equal(await button('Retry').count(),0);
++      await noActions();
++      assert.equal(await get('Internal fixture diagnostic').count(),0);
++      if (!expired) await capture('denied-retry');
++      await press(button(expired?'Sign in':'Back to profile'));
++      await get('Fixture navigation destination: '+(expired?'/login':'/'+role+'/profile')).waitFor();
++      if (expired) {
++        assert.equal(new URL(page.url()).searchParams.get('sessionEnded'),'1');
++        assert.equal(await page.evaluate(()=>window.membershipLoginReturn()),'/'+role+'/memberships');
++      }
++    } else if (scenario==='empty') {
++      await get('No memberships yet').waitFor(); await noActions(); await rolesReadFor(77);
++    }
++    assert.deepEqual(await page.evaluate(()=>window.membershipUnexpected),[]);
++    assert.deepEqual(remote,[]);
++    assert.deepEqual(errors,[]);
++    console.log('PASS',baseline?'baseline':'candidate',role,scenario,width);
++    await page.close();
++  }
++} catch(error) { console.error(logs); throw error; } finally { await browser?.close(); server.kill(); }
+diff --git a/frontend_mobile/scripts/fixtures/membership-role-route/index.html b/frontend_mobile/scripts/fixtures/membership-role-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..cb08b73aab1b692e0a2ed5ca46da68c1dc570b59
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/membership-role-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Expo Membership route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex}#root>*{flex:1}</style></head><body><div id="root"></div><script type="module" src="./mount.jsx"></script></body></html>
+diff --git a/frontend_mobile/scripts/fixtures/membership-role-route/mount.jsx b/frontend_mobile/scripts/fixtures/membership-role-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..dc263dd4428b8ea88bf325d693b69888d673df8a
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/membership-role-route/mount.jsx
+@@ -0,0 +1,24 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider, Text } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import Explorer from '../../../app/explorer/memberships';
++import OtherStaff from '../../../app/otherstaff/memberships';
++import Pharmacist from '../../../app/pharmacist/memberships';
++import { sanitizeReturnTo } from '../../../utils/authReturnRoute';
++import './session';
++window.membershipLoginReturn = () => {
++  const { searchParams } = new URL(location.href);
++  return sanitizeReturnTo(searchParams.get('returnTo'), searchParams.get('sessionEnded') === '1' ? 'session' : undefined);
++};
++const routes = { '/explorer/memberships': Explorer, '/otherstaff/memberships': OtherStaff, '/pharmacist/memberships': Pharmacist };
++const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = fonts.map(([path, url]) => `@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf', '')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++function Route() {
++  const path = usePathname();
++  const Screen = routes[path];
++  return Screen ? <Screen/> : <Text>Fixture navigation destination: {path}</Text>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/membership-role-route/seams.jsx b/frontend_mobile/scripts/fixtures/membership-role-route/seams.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..d2f7b5bd1920b6677653ae4ed8e1e61db27f1967
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/membership-role-route/seams.jsx
+@@ -0,0 +1,7 @@
++export * from '../explorer-basic-info-route/seams.jsx';
++export { default } from '../explorer-basic-info-route/seams.jsx';
++export const getDocumentAsync = async () => {
++  window.fixturePicks++;
++  if (window.fixturePicksHeld) await window.fixturePickerGate;
++  return { canceled: false, assets: [{ name: 'unsaved-fixture.pdf', uri: 'file:///fixture-only.pdf', mimeType: 'application/pdf', size: 0 }] };
++};
+diff --git a/frontend_mobile/scripts/fixtures/membership-role-route/server.mjs b/frontend_mobile/scripts/fixtures/membership-role-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a683ee8f0fe1d30a1140cc8bc8147bf08ea09688
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/membership-role-route/server.mjs
+@@ -0,0 +1,47 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const route=resolve(here,'../manager-roster-route/navigation.jsx');
++const session=resolve(here,'session.mjs');
++const seams=resolve(here,'seams.jsx');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis','process.env.EXPO_PUBLIC_API_BASE_URL':'"https://fixture.invalid/api/v1"'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/utils/authSession',replacement:session},
++      {find:/^.*context\/AuthContext$/,replacement:session},
++      {find:'@/context/AhpraContext',replacement:session},
++      {find:'expo-router/react-navigation',replacement:seams},
++      {find:'expo-constants',replacement:seams},
++      {find:'expo-image-picker',replacement:seams},
++      {find:'expo-document-picker',replacement:seams},
++      {find:'expo-web-browser',replacement:seams},
++      {find:/^.*\/GooglePlacesInput$/,replacement:seams},
++      {find:/^.*\/AccountLifecyclePanel$/,replacement:seams},
++      {find:/^.*\/assets\/skill-symbols$/,replacement:seams},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'expo-router',replacement:route},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:seams},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^@expo\/vector-icons$/,replacement:seams},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','lucide-react-native','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite-'+(process.env.CT_MEMBERSHIP_PORT??5664)),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_MEMBERSHIP_PORT??5664),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_MEMBERSHIP_WORKSPACE?[process.env.CT_MEMBERSHIP_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/membership-role-route/session.mjs b/frontend_mobile/scripts/fixtures/membership-role-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..72b586bf0d74059246f3ae5311e588da7b081fce
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/membership-role-route/session.mjs
+@@ -0,0 +1,60 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++const scenario = new URLSearchParams(location.search).get('scenario') ?? 'healthy';
++const roleKey = location.pathname.split('/')[1];
++const role = { explorer: 'EXPLORER', pharmacist: 'PHARMACIST', otherstaff: 'OTHER_STAFF' }[roleKey];
++let generation = 1;
++let current = { user: { id: 77, role }, isLoading: false, identityGeneration: 1 };
++const listeners = new Set();
++const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); };
++const snapshot = () => current;
++const emit = () => { current = { ...current }; listeners.forEach(fn => fn()); };
++export const useAuth = () => useSyncExternalStore(subscribe, snapshot);
++export const useAhpra = () => ({ refresh: async () => { throw Error('Excluded from GET-only fixture'); } });
++export const getSessionGeneration = () => generation;
++export const watchSessionGeneration = subscribe;
++window.beginMembershipSwitch = () => { generation++; emit(); };
++window.commitMembershipSwitch = () => {
++  current = { user: { id: 88, role }, identityGeneration: generation, isLoading: false };
++  emit();
++};
++window.membershipCalls = [];
++window.membershipUnexpected = [];
++let releaseOld, releaseRetry;
++const heldOld = new Promise(resolve => { releaseOld = resolve; });
++const heldRetry = new Promise(resolve => { releaseRetry = resolve; });
++window.releaseOldMembership = releaseOld;
++window.releaseMembershipRetry = releaseRetry;
++let primaryReads = 0, inviteReads = 0;
++const MEMBERSHIPS = '/api/v1/my-memberships/';
++const INVITES = '/api/v1/pharmacy-admins/my-pending-invitations/';
++const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
++const row = (actor, kind) => ({id: actor + kind, status: kind === 1 ? 'ACCEPTED' : 'PENDING', role:'ASSISTANT', employment_type:'PART_TIME',
++  pharmacy_detail:{ name: `Synthetic ${actor === 77 ? 'first' : 'second'} ${kind === 1 ? 'member' : 'pending'} pharmacy`, suburb:'Example', state:'QLD', postcode:'4000' }});
++const transport = async (input, options = {}) => {
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const method = options.method ?? 'GET', actor = current.user.id;
++  const authorised = new Headers(options.headers).get('Authorization') === 'Bearer synthetic-' + actor;
++  const entry = { method, path: url.pathname, actor, authorised };
++  window.membershipCalls.push(entry);
++  if (url.origin !== 'https://fixture.invalid' || method !== 'GET' || !authorised || ![MEMBERSHIPS, INVITES].includes(url.pathname)) {
++    window.membershipUnexpected.push(entry);
++    return json(500, { detail: 'Unexpected membership fixture request' });
++  }
++  if (scenario === 'hold-old' && actor === 77) await heldOld;
++  if (url.pathname === MEMBERSHIPS) {
++    primaryReads++;
++    if (scenario === 'denied') return json(403, { detail: 'Internal fixture diagnostic' });
++    if (scenario === 'expired') return json(401, { detail: 'Internal fixture diagnostic' });
++    if (scenario === 'temporary' && primaryReads === 1) return json(503, { detail: 'Internal fixture diagnostic' });
++    if (scenario === 'temporary' && primaryReads === 2) await heldRetry;
++    if (scenario === 'malformed' && primaryReads === 1) return json(200, { results: 'malformed' });
++    return json(200, { results: scenario === 'empty' ? [] : [row(actor,1),row(actor,2)], next: null });
++  }
++  inviteReads++;
++  if (scenario === 'partial' && inviteReads === 1) return json(503, { detail: 'Internal fixture diagnostic' });
++  return json(200, scenario === 'empty' ? [] : [{ id: actor + 3, membership_id: actor + 2,
++    pharmacy_name: `Synthetic ${actor === 77 ? 'first' : 'second'} admin pharmacy`, admin_level: 'MANAGER', membership_status: 'PENDING' }]);
++};
++Object.defineProperty(window, 'fetch', { value: transport });
++configureApi({ baseURL: 'https://fixture.invalid/api/v1', fetchImpl: transport, getToken: async () => 'synthetic-' + current.user.id, getSessionGeneration });
+diff --git a/frontend_web/e2e/frontend-chat-workspace-journey.spec.mjs b/frontend_web/e2e/frontend-chat-workspace-journey.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..2ac284b84e1c51761274c6d8aeb55171a84502cf
+--- /dev/null
++++ b/frontend_web/e2e/frontend-chat-workspace-journey.spec.mjs
+@@ -0,0 +1,202 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const known = { id: 11, title: 'Synthetic first conversation', pharmacy: 101 };
++const later = { id: 22, title: 'Synthetic older conversation', pharmacy: 102 };
++const closedId = 44;
++const missingId = 55;
++const historyCopy = id => `Synthetic selected conversation ${id}`;
++const collection = results => ({ count: results.length, results, next: null, previous: null });
++const sites = [
++  { id: 101, name: 'Synthetic Harbour Pharmacy', owner: 1, organization: 301 },
++  { id: 102, name: 'Synthetic River Pharmacy', owner: 1, organization: 301 },
++];
++const room = row => ({
++  ...row, type: 'GROUP', participant_ids: [702, 704], my_membership_id: 702,
++  unread_count: 0, can_write: false, updated_at: '2026-10-10T09:00:00Z',
++});
++const message = id => ({
++  id: id + 100, conversation: id, body: historyCopy(id), sender: {
++    id: 704, pharmacy: id === known.id ? 101 : 102, user_details: { id: 8, first_name: 'Synthetic', last_name: 'Colleague' },
++  },
++  created_at: '2026-10-10T09:11:00Z', attachment_url: null, is_deleted: false,
++});
++
++async function install(page, baseURL, user, { holdLater = false, mismatchFirst = false } = {}) {
++  const origin = new URL(baseURL).origin;
++  if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Chat workspace evidence requires loopback.');
++  const reads = [], prohibitedWrites = [], readReceipts = [];
++  let laterLookups = 0;
++  let allowLater;
++  const hold = new Promise(resolve => { allowLater = resolve; });
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.fallback() : route.abort());
++  await installApiFixture(page, user, async (route, { path, url, method }) => {
++    if (url.origin !== origin) { await route.abort(); return true; }
++    if (path.endsWith('/users/ws-ticket/')) return json(route, {}, 503);
++    if (method !== 'GET' && !path.endsWith('/users/token/refresh/')) {
++      if (/\/rooms\/\d+\/read\/$/.test(path) && method === 'POST') {
++        readReceipts.push(path);
++        return json(route, { my_last_read_at: '2026-10-10T09:15:00Z' });
++      }
++      prohibitedWrites.push([method, path]);
++      return json(route, {}, 405);
++    }
++    if (path.endsWith('/pharmacies/')) return json(route, sites);
++    if (path === '/api/v1/rooms/' && url.searchParams.get('unread') !== '1') {
++      reads.push(['inbox']);
++      return json(route, { ...collection([room(known)]), count: 2, next: `${origin}/api/v1/rooms/?page=2` });
++    }
++    if (path.endsWith('/chat-participants/')) {
++      reads.push(['participants']);
++      return json(route, collection([]));
++    }
++    if (path.endsWith('/rooms/shift-contacts/')) { reads.push(['shift contacts']); return json(route, []); }
++    const match = path.match(/^\/api\/v1\/rooms\/(\d+)\/(?:(messages|mute)\/)?$/);
++    if (!match) return;
++    const id = Number(match[1]);
++    const action = match[2] || 'room';
++    reads.push([action, id]);
++    if (id === closedId) return json(route, { detail: 'Synthetic private denial diagnostic' }, 403);
++    const record = [known, later].find(row => row.id === id);
++    if (!record) return json(route, {}, 404);
++    if (action === 'messages') return json(route, collection([message(id)]));
++    if (action === 'mute') return json(route, {});
++    if (id === later.id) {
++      if (holdLater) await hold;
++      if (++laterLookups === 1 && mismatchFirst) return json(route, room(known));
++    }
++    return json(route, room(record));
++  });
++  return { reads, prohibitedWrites, readReceipts, allowLater };
++}
++
++test.use({ viewport: { width: 390, height: 900 }, reducedMotion: 'reduce' });
++
++const attendedIds = reads => reads.filter(([kind]) => kind === 'room' || kind === 'messages');
++const history = page => page.getByRole('log');
++const selected = (page, id) => history(page).getByText(historyCopy(id), { exact: true });
++const composer = page => page.getByRole('textbox', { name: 'Message', exact: true });
++const knownRoomButton = page => page.getByRole('button', { name: known.title, exact: true });
++
++test('delegated dashboard Chat opens the selected authorised conversation', async ({ page, baseURL }) => {
++  const { reads, prohibitedWrites, readReceipts } = await install(page, baseURL, roleUsers.admin);
++  await page.goto('/dashboard/admin/101/chat?conversationId=11');
++  await expect(selected(page, 11)).toBeVisible();
++  await expect(page).toHaveURL(url => url.pathname === '/dashboard/admin/101/chat'
++    && url.searchParams.get('workspace') === 'internal' && url.searchParams.get('pharmacy_id') === '101'
++    && !url.searchParams.has('conversationId'));
++  await expect(selected(page, 22)).toHaveCount(0);
++  await expect(composer(page)).toHaveCount(0);
++  expect(attendedIds(reads)).toHaveLength(2);
++  expect(attendedIds(reads).map(([, id]) => id)).toEqual([11, 11]);
++  expect(prohibitedWrites).toEqual([]);
++  expect(readReceipts).toEqual(['/api/v1/rooms/11/read/']);
++});
++
++test('the selected delegated pharmacy does not hide another account-authorised conversation', async ({ page, baseURL }) => {
++  const { reads, prohibitedWrites, readReceipts } = await install(page, baseURL, roleUsers.admin);
++  await page.goto('/dashboard/admin/101/chat?workspace=internal&pharmacy_id=101&conversationId=22');
++  await expect(selected(page, 22)).toBeVisible();
++  await expect(selected(page, 11)).toHaveCount(0);
++  await expect(page).toHaveURL(url => url.pathname === '/dashboard/admin/101/chat'
++    && url.searchParams.get('pharmacy_id') === '101' && !url.searchParams.has('conversationId'));
++  expect(attendedIds(reads)).toEqual([['room', 22], ['messages', 22]]);
++  expect(readReceipts).toEqual(['/api/v1/rooms/22/read/']);
++  expect(prohibitedWrites).toEqual([]);
++});
++
++test('owner Chat resolves an authorised older conversation not on the first inbox page', async ({ page, baseURL }) => {
++  const { reads, prohibitedWrites, readReceipts, allowLater } = await install(page, baseURL, roleUsers.owner, { holdLater: true });
++  await page.goto('/dashboard/owner/chat?conversationId=22');
++  try {
++    await expect.poll(() => attendedIds(reads).some(([kind]) => kind === 'room')).toBe(true);
++    await expect(page.getByRole('status', { name: 'Opening conversation' })).toBeVisible();
++    await expect(history(page)).toHaveCount(0);
++    expect.soft(attendedIds(reads)).toEqual([['room', 22]]);
++  } finally {
++    allowLater();
++  }
++  await expect(selected(page, 22)).toBeVisible();
++  await expect(selected(page, 11)).toHaveCount(0);
++  await expect(page).toHaveURL(url => url.pathname === '/dashboard/owner/chat'
++    && !url.searchParams.has('conversationId') && !url.searchParams.has('roomId'));
++  await expect(composer(page)).toHaveCount(0);
++  await page.getByRole('button', { name: 'Back to conversations', exact: true }).press('Enter');
++  await expect(knownRoomButton(page)).toBeVisible();
++  await knownRoomButton(page).press('Enter');
++  await expect(selected(page, 11)).toBeVisible();
++  await expect(selected(page, 22)).toHaveCount(0);
++  expect(attendedIds(reads).filter(([, id]) => id === 22)).toEqual([['room', 22], ['messages', 22]]);
++  expect(prohibitedWrites).toEqual([]);
++  expect(readReceipts).toEqual(['/api/v1/rooms/22/read/', '/api/v1/rooms/11/read/']);
++});
++
++for (const [reason, id] of [['no longer accessible', closedId], ['removed', missingId]]) {
++  test(`organisation Chat returns from a ${reason} conversation to authorised inbox`, async ({ page, baseURL }) => {
++    const { reads, prohibitedWrites, readReceipts } = await install(page, baseURL, roleUsers.organization);
++    await page.goto(`/dashboard/organization/chat?conversation_id=${id}`);
++    await expect(page.getByRole('heading', { name: 'This conversation is unavailable', exact: true })).toBeVisible();
++    await expect(history(page)).toHaveCount(0);
++    await expect(composer(page)).toHaveCount(0);
++    await expect(page.getByText('Synthetic private denial diagnostic')).toHaveCount(0);
++    expect(attendedIds(reads)).toEqual([['room', id]]);
++    expect(readReceipts).toEqual([]);
++    await page.getByRole('button', { name: 'Back to conversations', exact: true }).press('Enter');
++    await expect(knownRoomButton(page)).toBeVisible();
++    await expect(page).toHaveURL(url => url.pathname === '/dashboard/organization/chat'
++      && !url.searchParams.has('conversation_id'));
++    expect(prohibitedWrites).toEqual([]);
++  });
++}
++
++test('a mismatched Chat response cannot read or present another conversation and can retry the exact link', async ({ page, baseURL }) => {
++  const { reads, prohibitedWrites, readReceipts } = await install(page, baseURL, roleUsers.owner, { mismatchFirst: true });
++  await page.goto('/dashboard/owner/chat?roomId=22');
++  await expect(page.getByRole('heading', { name: 'Messages couldn’t load', exact: true })).toBeVisible();
++  await expect(history(page)).toHaveCount(0);
++  await expect(composer(page)).toHaveCount(0);
++  expect(attendedIds(reads)).toEqual([['room', 22]]);
++  expect(readReceipts).toEqual([]);
++  await page.getByRole('button', { name: 'Retry loading messages', exact: true }).press('Enter');
++  await expect(selected(page, 22)).toBeVisible();
++  await expect(selected(page, 11)).toHaveCount(0);
++  expect(attendedIds(reads)).toEqual([['room', 22], ['room', 22], ['messages', 22]]);
++  expect(readReceipts).toEqual(['/api/v1/rooms/22/read/']);
++  expect(prohibitedWrites).toEqual([]);
++});
++
++test('a malformed room link leaves an authorised inbox without reading any conversation', async ({ page, baseURL }) => {
++  const { reads, prohibitedWrites, readReceipts } = await install(page, baseURL, roleUsers.owner);
++  await page.goto('/dashboard/owner/chat?roomId=11.5');
++  await expect(knownRoomButton(page)).toBeVisible();
++  await expect(page).toHaveURL(url => url.pathname === '/dashboard/owner/chat'
++    && !url.searchParams.has('conversationId') && !url.searchParams.has('roomId'));
++  await expect(history(page)).toHaveCount(0);
++  expect(attendedIds(reads)).toEqual([]);
++  expect(readReceipts).toEqual([]);
++  expect(prohibitedWrites).toEqual([]);
++});
++
++for (const [name, user, path] of [
++  ['unassigned delegated pharmacy', roleUsers.admin, '/dashboard/admin/102/chat'],
++  ['wrong role on owner dashboard', roleUsers.pharmacist, '/dashboard/owner/chat'],
++  ['wrong role on organisation dashboard', roleUsers.pharmacist, '/dashboard/organization/chat'],
++]) {
++  test(`${name} never opens Chat or requests conversation content`, async ({ page, baseURL }) => {
++    const { reads, prohibitedWrites, readReceipts } = await install(page, baseURL, user);
++    await page.goto(`${path}?conversationId=11`);
++    if (path === '/dashboard/admin/102/chat') {
++      await expect(page).toHaveURL(url => url.pathname.startsWith('/dashboard/pharmacist') && !url.searchParams.has('conversationId'));
++    } else {
++      await expect(page.getByRole('heading', { name: 'Access unavailable' })).toBeVisible();
++    }
++    await expect(history(page)).toHaveCount(0);
++    await expect(composer(page)).toHaveCount(0);
++    // AuthContext has one existing account-wide room request for the global unread badge.
++    // A denied route must not add Chat's inbox request, participant list or room/history reads.
++    await expect.poll(() => reads).toEqual([['inbox']]);
++    expect(readReceipts).toEqual([]);
++    expect(prohibitedWrites).toEqual([]);
++  });
++}
+diff --git a/frontend_web/src/pages/dashboard/sidebar/chat/ChatPage.tsx b/frontend_web/src/pages/dashboard/sidebar/chat/ChatPage.tsx
+index f1b3071e548ac5fe505f053a2b0b2f82f348d271..ac3826eeb159892f66fdec4f9b28ed60843b34b5 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/chat/ChatPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/chat/ChatPage.tsx
+@@ -98,6 +98,8 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
+   const [memberCache, setMemberCache] = useState<MemberCache>({});
+   const [shiftContacts, setShiftContacts] = useState<ShiftContact[]>([]);
+   const [activeRoomId, setActiveRoomId] = useState<number | null>(null);
++  const activeRoom = rooms.find(r => r.id === activeRoomId) || null;
++  const activeRoomInInbox = Boolean(activeRoom);
+   const [messagesMap, setMessagesMap] = useState<Record<number, RoomMessagesState>>({});
+   const [myMembershipIdInActiveRoom, setMyMembershipIdInActiveRoom] = useState<number | null>(null);
+ 
+@@ -343,9 +345,15 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
+       if (deniedRooms.current.ids.has(activeRoomId)) { publish('unavailable'); return; }
+       setIsLoadingMore(false);
+       try {
+-        const [history, room] = await Promise.allSettled([
+-          watchAccess(fetchRoomMessagesService(activeRoomId)), watchAccess(fetchRoom(activeRoomId)),
+-        ]);
++        const detailRequest = watchAccess(fetchRoom(activeRoomId));
++        // An unlisted link has not been authorised by the inbox response. Resolve
++        // the exact room before requesting its history or opening its live channel.
++        const fetchHistory = () => watchAccess(fetchRoomMessagesService(activeRoomId));
++        const historyRequest = activeRoomInInbox ? fetchHistory() : detailRequest.then(room => {
++          if (!isCurrent() || room.id !== activeRoomId) throw new Error('Conversation did not match the link');
++          return fetchHistory();
++        });
++        const [history, room] = await Promise.allSettled([historyRequest, detailRequest]);
+         if (!isCurrent()) return;
+         if ((history.status === 'rejected' && lostRoomAccess(history.reason))
+           || (room.status === 'rejected' && lostRoomAccess(room.reason))) {
+@@ -384,7 +392,11 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
+             },
+           };
+         });
+-        setRooms(prev => prev.map(row => row.id === activeRoomId ? { ...row, ...refreshedRoom } : row));
++        setRooms(prev => prev.some(row => row.id === activeRoomId)
++          ? prev.map(row => row.id === activeRoomId ? { ...row, ...refreshedRoom } : row)
++          : [...prev, refreshedRoom].sort(
++            (a, b) => dayjs.utc(b.updated_at || 0).valueOf() - dayjs.utc(a.updated_at || 0).valueOf(),
++          ));
+         try {
+           const newLastRead = await markRoomAsReadService(activeRoomId);
+           if (!isCurrent()) return;
+@@ -404,6 +416,8 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
+ 
+     run();
+     return () => { cancelled = true; };
++    // The initial lookup may itself add the room to the inbox; don't reopen it.
++    // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [activeRoomId, roomReadKey, sessionGeneration]);
+ 
+   // Keep my membership id for the active room in sync without re-triggering the websocket effect.
+@@ -415,7 +429,7 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
+   useEffect(() => {
+     let isCancelled = false;
+     if (wsRef.current) wsRef.current.close();
+-    if (!activeRoomId || !user) return;
++    if (!activeRoomId || !activeRoomInInbox || !user) return;
+ 
+     const setupWs = async () => {
+       const ticket = await fetchWsTicket();
+@@ -584,7 +598,7 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
+       isCancelled = true;
+       if (wsRef.current) wsRef.current.close();
+     };
+-  }, [activeRoomId, refreshUnreadCount, resolveRoomName, pushToast, user?.id]);
++  }, [activeRoomId, activeRoomInInbox, refreshUnreadCount, resolveRoomName, pushToast, user?.id]);
+ 
+ 
+   useEffect(() => {
+@@ -616,27 +630,16 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
+   }, [searchParams, setSearchParams]);
+ 
+   useEffect(() => {
+-    const raw =
+-      searchParams.get('conversationId') ||
+-      searchParams.get('conversation_id') ||
+-      searchParams.get('roomId');
+-    if (!raw) return;
++    const keys = ['conversationId', 'conversation_id', 'roomId'];
++    const key = keys.find(name => searchParams.has(name));
++    if (!key || isLoading || loadFailed) return;
++    const raw = searchParams.get(key) ?? '';
+     const roomId = Number(raw);
+-    if (!Number.isFinite(roomId)) {
+-      searchParams.delete('conversationId');
+-      searchParams.delete('conversation_id');
+-      searchParams.delete('roomId');
+-      setSearchParams(searchParams);
+-      return;
+-    }
+-    if (rooms.some((room) => room.id === roomId) || !isLoading) {
+-      setActiveRoomId(roomId);
+-      searchParams.delete('conversationId');
+-      searchParams.delete('conversation_id');
+-      searchParams.delete('roomId');
+-      setSearchParams(searchParams);
+-    }
+-  }, [rooms, isLoading, searchParams, setSearchParams]);
++    setActiveRoomId(/^\d+$/.test(raw) && Number.isSafeInteger(roomId) && roomId > 0 ? roomId : null);
++    const next = new URLSearchParams(searchParams);
++    keys.forEach(name => next.delete(name));
++    setSearchParams(next, { replace: true });
++  }, [isLoading, loadFailed, searchParams, setSearchParams]);
+ 
+   const handleSendText = async (body: string) => {
+     if (!roomReady()) throw new Error('Load this conversation before sending.');
+@@ -942,7 +945,6 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
+     setTimeout(() => setEditingRoom(null), 300);
+   };
+ 
+-  const activeRoom = rooms.find(r => r.id === activeRoomId) || null;
+   const activeTypingMembers = activeRoomId ? typingState[activeRoomId] ?? [] : [];
+   const activeRoomMessagesState = activeRoom ? (messagesMap[activeRoom.id] || { messages: [], hasMore: false, nextUrl: null }) : { messages: [], hasMore: false, nextUrl: null };
+ 
+@@ -1066,10 +1068,14 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
+             typingMembers={activeTypingMembers}
+           />
+         ) : (
+-          status === 'failed' && activeRoomId ? <Box className="chatpage-main" sx={{ p: 2 }}>
+-            <DashboardContentState kind="error" title="Messages couldn’t load"
+-              description="Try again to open this conversation." actionLabel="Retry loading messages" onAction={retryRoomRead} />
+-            {isMobile && <Button onClick={() => setActiveRoomId(null)}>Back to conversations</Button>}
++          activeRoomId ? <Box className="chatpage-main" sx={{ p: 2 }}>
++            {status === 'failed' ? (
++              <DashboardContentState kind="error" title="Messages couldn’t load"
++                description="Try again to open this conversation." actionLabel="Retry loading messages" onAction={retryRoomRead} />
++            ) : (
++              <DashboardContentState kind="loading" title="Opening conversation" />
++            )}
++            <Button onClick={() => setActiveRoomId(null)}>Back to conversations</Button>
+           </Box> : !isMobile && (
+             <Box className="chatpage-empty" sx={{ gap: 1.25 }}>
+               <Box sx={{ width: 72, height: 72, borderRadius: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)' }} aria-hidden>
