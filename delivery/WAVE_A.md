@@ -351,3 +351,6 @@ Two fast identical Retry actions share a read. Changed account or filters still 
 
 ## Three profile Bio wrappers and one public Talent route
 Recover from scoped reads without enabling edits blindly, preserve draft privacy, and retain useful public board navigation.
+
+## Scoped pharmacy overview and repeated-hour attendance
+Three new actual Expo wrappers. Existing Web attendance and timesheet proof deepened without changing hours, payable rules or route count.
