@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**309 of 546 routes have scoped checks.** Five scoped Expo routes. Managers keep the right roster context; attendance notices and an exception link show honest recovery.
+**311 of 546 routes have scoped checks.** Two Expo roster tools preserve the selected pharmacy and week, and do not offer actions until the roster read is confirmed.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 140 / 304 |
+| Expo | 142 / 304 |
 | Vite | 120 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
@@ -164,3 +164,4 @@ Recovery and evidence, in replay order:
 145. [Verify offline saved changes and distinguish a failed read from empty](phase4-checkpoints/406d90428d1e72b90881743985b18471e6148e03/README.md) and [route evidence](phase4-checkpoints/406d90428d1e72b90881743985b18471e6148e03/route-evidence-delta.csv): 1 new scoped keys.
 146. [Verify selected pharmacy and week through Validate and Publish preflight](phase4-checkpoints/fb51ad5a17b4dc80d0ee807025c01051b8c5d369/README.md) and [route evidence](phase4-checkpoints/fb51ad5a17b4dc80d0ee807025c01051b8c5d369/route-evidence-delta.csv): 2 new scoped keys.
 147. [Verify attendance displays and manager staffing/template recovery](phase4-checkpoints/7fd2bae8119aa35bfee03fa18ddbc84eaed4d8b9/README.md) and [route evidence](phase4-checkpoints/7fd2bae8119aa35bfee03fa18ddbc84eaed4d8b9/route-evidence-delta.csv): 5 new scoped keys.
+148. [Verify copy week and shift editor stay in the selected roster context](phase4-checkpoints/7de28e59fe16208b4829572738ab7f48e9edc657/README.md) and [route evidence](phase4-checkpoints/7de28e59fe16208b4829572738ab7f48e9edc657/route-evidence-delta.csv): 2 new scoped keys.

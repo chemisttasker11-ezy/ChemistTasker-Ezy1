@@ -438,3 +438,6 @@ Two additional exact Expo route keys. Roster planner is an existing control and 
 
 ## Expo J06 staff/templates and J07 notice/exception scope
 Three disjoint batches, five exact entry keys. Expo J07 now has scoped evidence for every tracked entry, not end-to-end or installed acceptance.
+
+## Expo J06 Copy Week and Shift Editor entry
+Two new exact entry keys, not coverage of the actual copy, edit or publication outcome.

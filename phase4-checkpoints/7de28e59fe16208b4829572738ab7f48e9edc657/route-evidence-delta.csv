@@ -1,0 +1,3 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/manager/roster/copy-week,Synthetic roster manager,Actual planner link preserves the selected authorised pharmacy and Monday. A temporary outage retries the same read. A confirmed missing source is clearly “No saved roster”.,"Actual mounted Expo RN Web Chromium, synthetic pre-existing authenticated GET data only",yes
+expo,/manager/roster/shift-editor,Synthetic roster manager,Actual planner Add opens the correct pharmacy and Monday. A mismatched read hides unfinished controls and member reads until the same authorised roster is confirmed. Denial returns to an actual authorised surface.,"Actual mounted Expo RN Web Chromium, synthetic pre-existing authenticated GET data only",yes
