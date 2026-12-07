@@ -1,0 +1,383 @@
+diff --git a/frontend_mobile/app/explore/organization/[slug].tsx b/frontend_mobile/app/explore/organization/[slug].tsx
+index ef890b330f5af24736f982cc8703bb7469e17d08..ef90ddf1a7794f20b729b07cb4ed6b5db06823f4 100644
+--- a/frontend_mobile/app/explore/organization/[slug].tsx
++++ b/frontend_mobile/app/explore/organization/[slug].tsx
+@@ -10,43 +10,59 @@ import { colors, radius, space } from '@/constants/tokens';
+ import { publicWebOrigin, publicWebUrl, safePublicUrl } from '@/features/explore/webLinks';
+ 
+ type PublicOrganization = { id: number; name: string; slug: string; about?: string | null; cover_image_url?: string | null };
++type ProfileRead = { slug: string; state: 'loading' | 'temporary' | 'unavailable' }
++  | { slug: string; state: 'ready'; organization: PublicOrganization };
+ 
+ export default function PublicOrganizationScreen() {
+   const router = useRouter();
+   const params = useLocalSearchParams<{ slug: string }>();
+   const slug = String(params.slug || '');
+   const generation = useRef(0);
+-  const [organization, setOrganization] = useState<PublicOrganization | null>(null);
+-  const [loading, setLoading] = useState(true);
+-  const [error, setError] = useState('');
+-  const [notFound, setNotFound] = useState(false);
++  const pendingSlug = useRef<string | null>(null);
++  const [read, setRead] = useState<ProfileRead | null>(null);
+   const [showQr, setShowQr] = useState(false);
++  const current = read?.slug === slug ? read : null;
++  const organization = current?.state === 'ready' ? current.organization : null;
++  const loading = !current || current.state === 'loading';
++  const temporary = current?.state === 'temporary';
+ 
+   const load = useCallback(async () => {
++    if (pendingSlug.current === slug) return;
+     const request = ++generation.current;
+-    setError(''); setNotFound(false); setLoading(true); setOrganization(null);
++    pendingSlug.current = slug;
++    setRead({ slug, state: 'loading' });
+     try {
+-      if (!slug) throw new Error('Organisation not specified.');
+-      const result = await getPublicOrganization(slug) as PublicOrganization;
+-      if (request === generation.current) setOrganization(result);
+-    } catch (failure: any) {
+-      if (request === generation.current) { setError(failure?.message || 'Public organisation could not load.'); setNotFound(failure?.status === 404); }
+-    } finally { if (request === generation.current) setLoading(false); }
++      const result = slug ? await getPublicOrganization(slug) as PublicOrganization : null;
++      if (request === generation.current) {
++        setRead(result ? { slug, state: 'ready', organization: result } : { slug, state: 'unavailable' });
++      }
++    } catch (failure: unknown) {
++      if (request === generation.current) {
++        const status = (failure as { status?: number } | null)?.status;
++        setRead({ slug, state: status === 404 || status === 410 ? 'unavailable' : 'temporary' });
++      }
++    } finally {
++      if (request === generation.current) pendingSlug.current = null;
++    }
+   }, [slug]);
+   useEffect(() => {
+     let active = true;
+     // Defer initial load until after effects subscribe; stale generations cannot overwrite state.
+     void Promise.resolve().then(() => { if (active) void load(); });
+-    return () => { active = false; generation.current += 1; };
++    return () => { active = false; generation.current += 1; pendingSlug.current = null; };
+   }, [load]);
+ 
+   const photo = safePublicUrl(organization?.cover_image_url, true);
+   return <SafeAreaView style={styles.page} edges={['top','left','right','bottom']}>
+     <ScrollView contentContainerStyle={styles.content}>
+-      <Button mode="text" icon="arrow-left" onPress={() => router.canGoBack() ? router.back() : router.replace('/explore' as any)}>Explore</Button>
+-      {loading ? <ActivityIndicator /> : error ? <View style={styles.block}>
+-        <Text accessibilityRole="alert" style={styles.error}>{error}</Text>{notFound ? null : <Button onPress={() => void load()}>Retry</Button>}
+-      </View> : !organization ? <Text>Organisation not found.</Text> : <>
++      <Button mode="text" icon="arrow-left" contentStyle={!loading && !organization ? styles.touchTarget : undefined}
++        onPress={() => router.canGoBack() ? router.back() : router.replace('/explore' as any)}>Explore</Button>
++      {loading ? <ActivityIndicator /> : !organization ? <View style={styles.block}>
++        <Text accessibilityRole="alert" style={styles.error}>{temporary
++          ? 'This organisation profile couldn’t load.'
++          : 'This organisation profile is unavailable.'}</Text>
++        {temporary ? <Button contentStyle={styles.touchTarget} onPress={() => void load()}>Try again</Button> : null}
++      </View> : <>
+         {photo ? <Image source={{ uri: photo }} accessibilityLabel={organization.name} resizeMode="cover" style={styles.cover} /> : null}
+         <Text variant="headlineMedium" style={styles.title}>{organization.name}</Text>
+         <Card mode="outlined" style={styles.card}><Card.Content style={styles.block}>
+@@ -70,4 +86,5 @@ const styles = StyleSheet.create({
+   block: { gap: space.md },
+   body: { color: colors.textSecondary, lineHeight: 24, fontSize: 16 },
+   error: { color: colors.status.red.fg },
++  touchTarget: { minHeight: 44 },
+ });
+diff --git a/frontend_mobile/scripts/fixtures/public-organization-route/README.md b/frontend_mobile/scripts/fixtures/public-organization-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..6c5768ae0f48d3de2fa2ee59720820ffd84c487d
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/public-organization-route/README.md
+@@ -0,0 +1,5 @@
++# Public organisation route recovery
++
++Run `node frontend_mobile/scripts/fixtures/public-organization-route/check.mjs` with existing Expo, Shared Core, Vite and Playwright dependencies. Use `CT_CHROMIUM_PATH` for a local browser, `CT_PUBLIC_ORG_PORT` for loopback, `CT_PUBLIC_ORG_EVIDENCE` for matched captures, or `CT_PUBLIC_ORG_CASE` to select one profile.
++
++The real Expo organisation profile and Explore destination mount in React Native Web with the existing Paper theme. It exercises a service outage followed by one held same-slug keyboard retry, separate definitive 404/410 profiles with working Explore exit and no retry, and a healthy profile with a synthetic local cover. `--baseline` expects the old raw transport copy and a useless retry on 410. The fixture supplies only anonymous GETs through Shared Core and blocks all external requests. The QR and share controls are not activated. No real data, credentials, writes, installed-device, or destination-route coverage.
+diff --git a/frontend_mobile/scripts/fixtures/public-organization-route/check.mjs b/frontend_mobile/scripts/fixtures/public-organization-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..767e7b5dc089cde475afb51194425af31f652cf2
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/public-organization-route/check.mjs
+@@ -0,0 +1,112 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { get } from 'node:http';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const baseline = process.argv.includes('--baseline');
++const origin = 'http://127.0.0.1:' + (process.env.CT_PUBLIC_ORG_PORT ?? '4674');
++const evidence = process.env.CT_PUBLIC_ORG_EVIDENCE;
++const path = '/explore/organization/harbour-pharmacy';
++const expected = { method: 'GET', path: '/api/v1/organizations/public/harbour-pharmacy/', search: '', authorization: false };
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++const ready = () => new Promise(done => get(origin, res => { res.resume(); done(res.statusCode === 200); }).on('error', () => done(false)));
++let browser, logs = '';
++for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { logs = (logs + chunk).slice(-7500); });
++try {
++  if (evidence) await mkdir(evidence, { recursive: true });
++  for (let n = 0; !await ready(); n++) {
++    assert.equal(server.exitCode, null, logs);
++    if (n > 150) throw Error(logs);
++    await delay(100);
++  }
++  const profiles = [['retry', 320, 1.4], ['missing', 320, 1.4], ['withdrawn', 320, 1.4], ['healthy', 390, 1]];
++  for (const [scenario, width, scale] of profiles.filter(row => !process.env.CT_PUBLIC_ORG_CASE || process.env.CT_PUBLIC_ORG_CASE === row[0])) {
++    browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--disk-cache-size=1'] });
++    const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
++    page.setDefaultTimeout(18000);
++    const remote = [], errors = [];
++    page.on('pageerror', error => errors.push(error.message));
++    await page.routeWebSocket('**/*', socket => {
++      const url = new URL(socket.url());
++      if (url.origin !== origin.replace(/^http:/, 'ws:') || url.pathname !== '/' || !url.searchParams.has('token')) remote.push('unexpected websocket');
++      socket.close();
++    });
++    await page.route('**/*', entry => {
++      if (new URL(entry.request().url()).origin === origin && entry.request().method() === 'GET') return entry.continue();
++      remote.push(entry.request().url());
++      return entry.abort();
++    });
++    await page.goto(origin + path + '?scenario=' + scenario + '&scale=' + scale);
++    const byText = name => page.getByText(name, { exact: true });
++    const button = name => page.getByRole('button', { name, exact: true });
++    const calls = () => page.evaluate(() => window.organisationReads);
++    const keyboard = async locator => { await locator.focus(); await page.keyboard.press('Enter'); };
++    const actionFits = async locator => {
++      const box = await locator.boundingBox();
++      assert.ok(box && box.x >= 0 && box.x + box.width <= width + 1 && box.height >= 44, JSON.stringify(box));
++    };
++    const frame = async label => {
++      if (!evidence) return;
++      await page.evaluate(() => document.fonts.ready);
++      await page.evaluate(() => Promise.all([...document.images].map(img => img.decode().catch(() => {}))));
++      await page.screenshot({ path: resolve(evidence, scenario + '-' + label + '.png'), animations: 'disabled' });
++    };
++    const organization = byText('Harbour Pharmacy Group');
++    const temporary = byText('This organisation profile couldn’t load.');
++    const unavailable = byText('This organisation profile is unavailable.');
++    if (scenario === 'retry') {
++      await (baseline ? byText('Request failed with status 503') : temporary).waitFor();
++      assert.equal(await unavailable.count(), 0);
++      assert.equal(await organization.count(), 0);
++      await frame('outage');
++      const retry = button(baseline ? 'Retry' : 'Try again');
++      if (!baseline) await actionFits(retry);
++      await keyboard(retry);
++      await page.keyboard.press('Enter');
++      await page.waitForFunction(() => window.organisationReads.length >= 2);
++      assert.equal(await organization.count(), 0);
++      await page.evaluate(() => window.releaseOrganisationRetry());
++      await organization.waitFor();
++      assert.deepEqual(await calls(), [expected, expected]);
++    } else if (scenario === 'healthy') {
++      await organization.waitFor();
++      assert.deepEqual(await calls(), [expected]);
++    } else {
++      await (baseline ? byText('Synthetic ' + scenario + ' diagnostic') : unavailable).waitFor();
++      assert.equal(await temporary.count(), 0);
++      assert.equal(await organization.count(), 0);
++      assert.equal(await button(baseline ? 'Retry' : 'Try again').count(), baseline && scenario === 'withdrawn' ? 1 : 0);
++      await frame('unavailable');
++      const exit = button('Explore');
++      if (!baseline) await actionFits(exit);
++      await keyboard(exit);
++      await page.waitForURL(origin + '/explore');
++      await page.getByText('Explore ChemistTasker', { exact: true }).first().waitFor();
++      assert.deepEqual(await calls(), [expected]);
++    }
++    if (scenario === 'retry' || scenario === 'healthy') {
++      await byText('About Harbour Pharmacy Group').waitFor();
++      await byText('Independent pharmacies supporting their local communities.').waitFor();
++      await page.getByLabel('Harbour Pharmacy Group', { exact: true }).waitFor();
++      await button('See public shifts').waitFor();
++      await frame('ready');
++    }
++    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
++    assert.deepEqual(await page.evaluate(() => window.unexpectedOrganisationReads), []);
++    assert.deepEqual(remote, []);
++    assert.deepEqual(errors, []);
++    console.log('PASS', baseline ? 'baseline' : 'candidate', scenario, width, scale);
++    await browser.close();
++    browser = null;
++  }
++} catch (error) {
++  console.error(logs);
++  throw error;
++} finally {
++  await browser?.close();
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/public-organization-route/harbour-cover.svg b/frontend_mobile/scripts/fixtures/public-organization-route/harbour-cover.svg
+new file mode 100644
+index 0000000000000000000000000000000000000000..a0b56f81d6257a67481caf19a05ec14e706ba2d2
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/public-organization-route/harbour-cover.svg
+@@ -0,0 +1,6 @@
++<svg xmlns="http://www.w3.org/2000/svg" width="720" height="405" viewBox="0 0 720 405">
++  <rect width="720" height="405" fill="#172649"/>
++  <circle cx="585" cy="88" r="50" fill="#eed8f6"/>
++  <path d="M0 275 Q150 130 322 282 T720 226V405H0Z" fill="#73569a"/>
++  <path d="M0 338 Q185 240 358 337 T720 286V405H0Z" fill="#a393cb"/>
++</svg>
+diff --git a/frontend_mobile/scripts/fixtures/public-organization-route/index.html b/frontend_mobile/scripts/fixtures/public-organization-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..d23ea3fc20c4da4d74a0c6f85142430160352d96
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/public-organization-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Public organisation recovery route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/public-organization-route/mount.jsx b/frontend_mobile/scripts/fixtures/public-organization-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..04fac7ce25cbcf742d981819acbdac6e4c6a1b72
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/public-organization-route/mount.jsx
+@@ -0,0 +1,20 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import Explore from '../../../app/explore/index';
++import Organisation from '../../../app/explore/organization/[slug]';
++import './transport';
++
++const routes = { '/explore': Explore };
++const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = fonts.map(([path, url]) => `@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf', '')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++function Route() {
++  const path = usePathname();
++  const Screen = path.startsWith('/explore/organization/') ? Organisation : routes[path];
++  if (!Screen) throw new Error('Unexpected organisation fixture route');
++  return <Screen />;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/public-organization-route/navigation.jsx b/frontend_mobile/scripts/fixtures/public-organization-route/navigation.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..8bc0abff2b65f83f222d680ecc9aa9eec4cb145d
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/public-organization-route/navigation.jsx
+@@ -0,0 +1,7 @@
++import { router, usePathname } from '../manager-roster-route/navigation';
++export * from '../manager-roster-route/navigation';
++export function useLocalSearchParams() {
++  return { slug: decodeURIComponent(usePathname().split('/').at(-1)) };
++}
++// A cold app entry has no prior in-app route, regardless of Chromium's about:blank entry.
++export const useRouter = () => ({ ...router, canGoBack: () => false });
+diff --git a/frontend_mobile/scripts/fixtures/public-organization-route/server.mjs b/frontend_mobile/scripts/fixtures/public-organization-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4803c88c306d35853f45c9999f75e5dde722103a
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/public-organization-route/server.mjs
+@@ -0,0 +1,42 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const route=resolve(here,'navigation.jsx');
++const session=resolve(here,'transport.mjs');
++const seams=resolve(here,'../explorer-basic-info-route/seams.jsx');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:/^.*context\/AuthContext$/,replacement:session},
++      {find:'@/config/api',replacement:session},
++      {find:'expo-router/react-navigation',replacement:seams},
++      {find:'expo-constants',replacement:seams},
++      {find:'expo-web-browser',replacement:seams},
++      {find:'expo-router',replacement:route},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:seams},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-svg',replacement:resolve(here,'../admin-more-route/svg.jsx')},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^@expo\/vector-icons$/,replacement:seams},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','lucide-react-native','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:process.env.CT_PUBLIC_ORG_CACHE ?? resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_PUBLIC_ORG_PORT??4674),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_PUBLIC_ORG_WORKSPACE?[process.env.CT_PUBLIC_ORG_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/public-organization-route/transport.mjs b/frontend_mobile/scripts/fixtures/public-organization-route/transport.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c79613f5dd2166db3bb1a665b9ba8c6e464e604e
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/public-organization-route/transport.mjs
+@@ -0,0 +1,37 @@
++import { configureApi, createChemistTaskerApi } from '@chemisttasker/shared-core';
++
++const scenario = new URLSearchParams(location.search).get('scenario');
++const baseURL = 'https://fixture.invalid/api/v1';
++const path = '/api/v1/organizations/public/harbour-pharmacy/';
++const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
++const fixture = {
++  id: 31, slug: 'harbour-pharmacy', name: 'Harbour Pharmacy Group',
++  about: 'Independent pharmacies supporting their local communities.',
++  cover_image_url: location.origin + '/harbour-cover.svg',
++};
++window.organisationReads = [];
++window.unexpectedOrganisationReads = [];
++let reads = 0;
++let release;
++const held = new Promise(done => { release = done; });
++window.releaseOrganisationRetry = release;
++export const useAuth = () => ({ user: null });
++const transport = async (input, options = {}) => {
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const call = { method: options.method ?? 'GET', path: url.pathname, search: url.search,
++    authorization: new Headers(options.headers).has('Authorization') };
++  if (url.origin === 'https://fixture.invalid' && call.method === 'GET' && !call.authorization &&
++      !url.search && url.pathname === path && location.pathname === '/explore/organization/harbour-pharmacy') {
++    window.organisationReads.push(call);
++    reads++;
++    if (scenario === 'withdrawn') return json(410, { detail: 'Synthetic withdrawn diagnostic' });
++    if (scenario === 'missing') return json(404, { detail: 'Synthetic missing diagnostic' });
++    if (scenario === 'retry' && reads === 1) return json(503, { detail: 'Synthetic upstream diagnostic' });
++    if (scenario === 'retry' && reads === 2) await held;
++    return json(200, fixture);
++  }
++  window.unexpectedOrganisationReads.push(call);
++  return json(500, {});
++};
++configureApi({ baseURL, fetchImpl: transport, getToken: async () => null });
++export const chemistTaskerApi = createChemistTaskerApi({ baseUrl: baseURL, fetchImpl: transport });
+diff --git a/frontend_mobile/scripts/public-organizations-and-talent.test.cjs b/frontend_mobile/scripts/public-organizations-and-talent.test.cjs
+index e23b4a0cb5eb1bb632a44f9ff4fca531a4b28a8e..7c20983bf1429ef434dda8d7ae92a5f37c83fda5 100644
+--- a/frontend_mobile/scripts/public-organizations-and-talent.test.cjs
++++ b/frontend_mobile/scripts/public-organizations-and-talent.test.cjs
+@@ -10,10 +10,11 @@ test('public organization reads the established source without exposing account-
+   assert.match(src, /params: \{ organization: String\(organization\.id\) \}/);
+   assert.doesNotMatch(src, /email|bank_details|phone_number/);
+ });
+-test('public organization 404 shows the message without a useless Retry', () => {
++test('public organization preserves its Explore exit on definitive unavailable results', () => {
+   const src = read('app/explore/organization/[slug].tsx');
+-  assert.match(src, /setNotFound\(failure\?\.status === 404\)/);
+-  assert.match(src, /\{notFound \? null : <Button onPress=\{\(\) => void load\(\)\}>Retry<\/Button>\}/);
++  assert.match(src, /status === 404 \|\| status === 410 \? 'unavailable' : 'temporary'/);
++  assert.match(src, /router\.replace\('\/explore'/);
++  assert.match(src, /temporary \? <Button [^\n]*>Try again<\/Button>/);
+ });
+ const {talentHarness,datum,collect} = require('./m4-discovery-behaviour.cjs');
+ 

@@ -1,0 +1,2 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/explore/organization/:slug,Synthetic signed-out visitor,Actual route at 320px/140% gives one held exact credential-free GET retry and no raw diagnostic; true 404/410 have no futile retry and the original Explore path is usable. The real cover treatment stays visible at 390px.,Mounted Expo React Native Web Chromium,yes

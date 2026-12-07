@@ -514,3 +514,5 @@ Four exact keys, fixture-only. Existing dashboards and role-child controls not c
 ## Expo Learning and Marketplace with Vite legacy invoice entry
 
 ## Owner and organisation chain reads and cold Explorer History recovery
+
+## Expo public organisation recovery

@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**422 of 546 routes have scoped checks.** The Explorer History bookmark opens its existing Public board rather than a blank pane. Expo chain screens distinguish loading from genuine empty and retry the failed pharmacy member read without reloading the chain.
+**423 of 546 routes have scoped checks.** Temporarily unavailable organisations retry in place, and missing or withdrawn profiles give visitors a usable way back to Explore.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 191 / 304 |
+| Expo | 192 / 304 |
 | Vite | 182 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
@@ -192,3 +192,4 @@ Recovery and evidence, in replay order:
 173. [Make pharmacy list and staffing recovery truthful](phase4-checkpoints/a7322ef38f32dfeeadde247002bee1264a7310e7/README.md) and [route evidence](phase4-checkpoints/a7322ef38f32dfeeadde247002bee1264a7310e7/route-evidence-delta.csv): 2 new scoped keys.
 174. [Verify role learning, legacy invoices and listing recovery](phase4-checkpoints/160ff25c24d39ee76d04ce644b1d57ff5873ee63/README.md) and [route evidence](phase4-checkpoints/160ff25c24d39ee76d04ce644b1d57ff5873ee63/route-evidence-delta.csv): 9 new scoped keys.
 175. [Restore Explorer bookmarks and scoped pharmacy chain recovery](phase4-checkpoints/1220be873163262973e9c08e12167e45bed82d1c/README.md) and [route evidence](phase4-checkpoints/1220be873163262973e9c08e12167e45bed82d1c/route-evidence-delta.csv): 3 new scoped keys.
+176. [Verify public organisation recovery in Expo](phase4-checkpoints/8be5f9a2c24f636977dc7cd4451d2293dfd4324a/README.md) and [route evidence](phase4-checkpoints/8be5f9a2c24f636977dc7cd4451d2293dfd4324a/route-evidence-delta.csv): 1 new scoped keys.
