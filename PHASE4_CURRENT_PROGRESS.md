@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**204 of 546 routes have scoped checks.** The Public Board now has real seeded evidence from sign-in through one saved application and private readback.
+**204 of 546 routes have scoped checks.** Locally, all 815 Web and 82 Next Node tests selected by the isolated workflow passed. Hosted full acceptance remains open.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -128,3 +128,4 @@ Recovery and evidence, in replay order:
 109. [Carry forward the deterministic overnight roster verification](phase4-checkpoints/bba9d9ba41574dd126d7a3166bb1c2cd7fffdbfd/README.md) and [route evidence](phase4-checkpoints/bba9d9ba41574dd126d7a3166bb1c2cd7fffdbfd/route-evidence-delta.csv): 0 new scoped keys.
 110. [Verify shift applications and attendance recovery across Phase 4](phase4-checkpoints/974bcada4cfc8da4b8cfc4da2c411b28f18c2502/README.md) and [route evidence](phase4-checkpoints/974bcada4cfc8da4b8cfc4da2c411b28f18c2502/route-evidence-delta.csv): 2 new scoped keys.
 111. [Verify Public Board submission and align test fixtures with API audits](phase4-checkpoints/1bbf93ec1529f29bb423386e071181767128180d/README.md) and [route evidence](phase4-checkpoints/1bbf93ec1529f29bb423386e071181767128180d/route-evidence-delta.csv): 0 new scoped keys.
+112. [Restore remaining isolated Web and Next Node fixtures](phase4-checkpoints/57b8c3e7ce1fc8f34f86ef47e400f9fd353aa480/README.md) and [route evidence](phase4-checkpoints/57b8c3e7ce1fc8f34f86ef47e400f9fd353aa480/route-evidence-delta.csv): 0 new scoped keys.

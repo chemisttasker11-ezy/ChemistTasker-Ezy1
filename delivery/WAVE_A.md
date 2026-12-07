@@ -330,3 +330,6 @@ Expo J04 gains two scoped role routes. Web and Kiosk J07 deepen existing coverag
 
 ## Connected Public application and architecture checks
 A signed-out visitor can sign in, apply once in the original organisation, and see the private saved application after reload in the real synthetic stack. Existing route keys gain deeper proof only.
+
+## Isolated QA fixture recovery
+Restored representative test harnesses without changing product behavior or adding route coverage.

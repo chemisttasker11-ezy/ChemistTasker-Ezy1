@@ -1,0 +1,229 @@
+diff --git a/frontend_web/landing_next/shared/explorerLearning.test.mjs b/frontend_web/landing_next/shared/explorerLearning.test.mjs
+index ff175ccce35d5ef66c21877c5b17198041ea0544..1e66de4a767cac12123419eb35a3b161612e25d1 100644
+--- a/frontend_web/landing_next/shared/explorerLearning.test.mjs
++++ b/frontend_web/landing_next/shared/explorerLearning.test.mjs
+@@ -45,10 +45,16 @@ for (const platform of ['vite', 'next']) {
+     assert.ok(h.nodes.some(node => node.props.href?.endsWith('/blog/first-pharmacy-role'))); h.engine.unmount();
+   });
+   test(`${platform}: unavailable Career resources have retry recovery distinct from the empty published list`, async () => {
+-    const h = learning(platform); await h.settle(); await h.reject(0); assert.match(h.text, /can't load right now/);
++    const unavailable = platform === 'vite' ? /can't load right now/ : /We couldn't load learning resources/;
++    const h = learning(platform); await h.settle(); await h.reject(0); assert.match(h.text, unavailable);
++    assert.doesNotMatch(h.text, /No learning resources/);
+     if (platform === 'vite') h.nodes.find(node => node.type === 'DashboardContentState' && node.props.kind === 'error').props.onAction();
+-    else h.nodes.find(node => node.type === 'button' && text(node).includes('Try again')).props.onClick();
++    else {
++      assert.ok(h.nodes.some(node => node.props.role === 'alert'));
++      assert.ok(h.nodes.some(node => node.props.href === '/blog' && text(node).includes('Browse the journal')));
++      h.nodes.find(node => node.type === 'button' && text(node).includes('Try again')).props.onClick();
++    }
+     await h.settle(); assert.equal(h.calls[1].payload.topic, 'career'); await h.resolve(1, { results: [], next: null });
+-    assert.match(h.text, /No learning resources/); assert.doesNotMatch(h.text, /can't load right now/); h.engine.unmount();
++    assert.match(h.text, /No learning resources/); assert.doesNotMatch(h.text, unavailable); h.engine.unmount();
+   });
+ }
+diff --git a/frontend_web/scripts/auth-flow.test.mjs b/frontend_web/scripts/auth-flow.test.mjs
+index 6074bac52695d9fa129a38a8bdafc523c3b3fb37..2b054f11b0681c1b63898097ab8ad9e6eb1cec46 100644
+--- a/frontend_web/scripts/auth-flow.test.mjs
++++ b/frontend_web/scripts/auth-flow.test.mjs
+@@ -56,7 +56,7 @@ test('Next API fences a session change during CSRF lookup', async () => {
+ test('organization Invoices menu resolves the existing received workspace through the actual route guard', async () => {
+   const shared = await import('@chemisttasker/shared-core');
+   const ts = createRequire(import.meta.url)('typescript');
+-  const jsx = (type, props) => ({ type, props });
++  const jsx = (type, props, key) => ({ type, props, key });
+   const componentModule = id => new Proxy({ __esModule: true, default: id }, { get: (value, key) => value[key] ?? String(key) });
+   const react = { useEffect: () => {}, lazy: load => ({ load }) };
+   let user = null, loading = true, routes;
+@@ -102,7 +102,8 @@ test('organization Invoices menu resolves the existing received workspace throug
+   });
+   const issuerPolicy = execute('../src/utils/invoiceIssuer.ts', {});
+   const invoicePage = execute('../src/pages/dashboard/sidebar/Invoices/InvoiceManagePage.tsx', {
+-    'react-router-dom': { useLocation: () => location },
++    'react-router-dom': { useLocation: () => location, useSearchParams: () => [new URLSearchParams(location.search)] },
++    '../../../../../landing_next/shared/browser-session': { getSessionGeneration: () => 3 },
+     '../../../../contexts/AuthContext': auth, '../../../../utils/invoiceIssuer': issuerPolicy,
+     '../../../finance/FinanceWorkspace': componentModule('FinanceWorkspace'),
+     '../../../finance/FinanceTheme': componentModule('FinanceTheme'),
+@@ -136,6 +137,10 @@ test('organization Invoices menu resolves the existing received workspace throug
+     const page = invoicePage.default();
+     assert.equal(page.props.children.type, 'FinanceWorkspace');
+     assert.equal(page.props.children.props.receivedMode, true, 'organization persona must never become an invoice issuer');
++    assert.equal(page.props.children.key, 'received:71:3:/dashboard/organization/invoice:internal:all');
++    location.search = '?workspace=internal&pharmacy_id=104';
++    assert.equal(invoicePage.default().props.children.key, 'received:71:3:/dashboard/organization/invoice:internal:104');
++    location.search = '';
+   }
+   for (const role of ['PHARMACIST', 'OWNER', 'EXPLORER']) {
+     user = { id: 72, role, is_mobile_verified: true, memberships: [] };
+@@ -673,21 +678,37 @@ test('legacy invoice recipients follow the active dashboard, including worker ad
+ test('cached chat activation refreshes missed messages before marking them read', async () => {
+   const source = fs.readFileSync(new URL('../src/pages/dashboard/sidebar/chat/ChatPage.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+   const start = source.indexOf('  useEffect(() => {\n    if (!activeRoomId) return;');
+-  const end = source.indexOf('  }, [activeRoomId]);', start) + '  }, [activeRoomId]);'.length;
++  const boundary = '  }, [activeRoomId, roomReadKey, sessionGeneration]);';
++  const boundaryStart = source.indexOf(boundary, start);
++  assert.ok(start >= 0 && boundaryStart > start, 'the real room-activation effect must be evaluated');
++  const end = boundaryStart + boundary.length;
+   const output = ts.transpileModule(source.slice(start, end), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
+   const calls = [];
+   let state = { 11: { messages: [{ id: 20, body: 'Seen', created_at: '2026-10-26T00:00:00Z' }], nextUrl: null, hasMore: false } };
+-  const context = vm.createContext({ activeRoomId: 11, messagesMap: state, chatDomain,
+-    useEffect: fn => fn(), setTypingState: () => {}, setIsLoadingMessages: () => {},
++  let releaseRoom;
++  const room = new Promise(resolve => { releaseRoom = resolve; });
++  const readAuthority = { current: { key: '4:7:11', status: 'pending' } };
++  const context = vm.createContext({ activeRoomId: 11, roomReadKey: '4:7:11', sessionGeneration: 7, readAuthority, chatDomain,
++    getSessionGeneration: () => 7, deniedRooms: { current: { ids: new Set() } },
++    lostRoomAccess: error => error?.status === 403 || error?.status === 404,
++    useEffect: fn => fn(), setTypingState: () => {}, setIsLoadingMore: () => {}, setRoomRead: () => {},
+     setMessagesMap: update => { state = update(state); calls.push('render'); },
+-    fetchRoomMessagesService: async () => { calls.push('fetch'); return { messages: [{ id: 21, body: 'Missed', created_at: '2026-10-26T00:01:00Z' }, ...state[11].messages], next: '/page2' }; },
+-    fetchRoom: async () => ({ id: 11 }),
+-    markRoomAsReadService: async () => { calls.push('read'); return null; },
++    fetchRoomMessagesService: async id => {
++      assert.equal(id, 11);
++      calls.push('fetch');
++      return { messages: [{ id: 21, body: 'Missed', created_at: '2026-10-26T00:01:00Z' }, ...state[11].messages], next: '/page2' };
++    },
++    fetchRoom: async id => { assert.equal(id, 11); calls.push('authority'); return room; },
++    markRoomAsReadService: async id => { assert.equal(id, 11); calls.push('read'); return null; },
+     setRooms: () => {}, refreshUnreadCount: () => {}, console,
+   });
+   vm.runInContext(output, context);
+   await new Promise(resolve => setTimeout(resolve, 0));
+-  assert.deepEqual(calls, ['fetch', 'render', 'read']);
++  assert.deepEqual(calls, ['fetch', 'authority'], 'no read receipt before the room authority responds');
++  releaseRoom({ id: 11 });
++  await new Promise(resolve => setTimeout(resolve, 0));
++  assert.deepEqual(calls, ['fetch', 'authority', 'render', 'read']);
++  assert.equal(readAuthority.current.status, 'ready');
+   assert.deepEqual(Array.from(state[11].messages, msg => msg.body), ['Seen', 'Missed']);
+   assert.equal(state[11].nextUrl, '/page2');
+   assert.equal(state[11].hasMore, true, 'missed messages beyond the latest page must remain reachable');
+@@ -700,20 +721,26 @@ test('publishing workspace remounts private state on logout and account switch',
+   const module = { exports: {} };
+   const context = vm.createContext({ module, exports: module.exports, require: id => {
+     if (id.includes('session-provider')) return { useSession: () => session };
+-    if (id === 'react/jsx-runtime') return { jsx: (type, props, key) => ({ type, props, key }), jsxs: (type, props, key) => ({ type, props, key }) };
+-    if (id === 'react') return { useState: value => [typeof value === 'function' ? value() : value, () => {}], useEffect: () => {}, useCallback: value => value };
++    if (id === 'react/jsx-runtime') return { jsx: (type, props, key) => ({ type, props, key }), jsxs: (type, props, key) => ({ type, props, key }), Fragment: 'Fragment' };
++    if (id === 'react') return { useState: value => [typeof value === 'function' ? value() : value, () => {}], useEffect: () => {}, useCallback: value => value, useRef: current => ({ current }) };
+     if (id.includes('rich-content')) return { emptyDocument: {} };
+     return {};
+   }});
+   vm.runInContext(output, context);
+-  const signedIn = module.exports.default();
++  const workspaceFor = node => [node, ...[node?.props?.children].flat()].find(child =>
++    child?.type?.name === 'ContentWorkspace');
++  const signedIn = workspaceFor(module.exports.default());
++  assert.equal(signedIn?.key, 4);
++  assert.equal(signedIn.props.accountId, 4);
+   session = { user: null, status: 'anonymous' };
+   const signedOut = module.exports.default();
+-  assert.notEqual(signedIn.key, signedOut.key, 'logout must unmount the private workspace and its pending requests');
++  assert.equal(signedOut.type.name, 'WorkspaceWelcome');
++  assert.equal(workspaceFor(signedOut), undefined, 'logout must unmount the private workspace and its pending requests');
+   session = { user: { id: 5 }, status: 'authenticated' };
+-  const switched = module.exports.default();
+-  assert.notEqual(switched.key, signedIn.key, 'another user must receive a fresh workspace');
+-  assert.equal(module.exports.default().key, switched.key, 'the same signed-in user keeps their draft');
++  const switched = workspaceFor(module.exports.default());
++  assert.equal(switched?.key, 5, 'another user must receive a fresh workspace');
++  assert.notEqual(switched.key, signedIn.key);
++  assert.equal(workspaceFor(module.exports.default()).key, switched.key, 'the same signed-in user keeps their draft');
+ });
+ 
+ function loadTokenService({ localStorage, sessionStorage, window, refreshBrowserSession, watchSession }) {
+diff --git a/frontend_web/src/pages/dashboard/shiftCenter/m4Explorer.test.mjs b/frontend_web/src/pages/dashboard/shiftCenter/m4Explorer.test.mjs
+index 38633f9827adfe30825894b1250d9d29e0c4d658..c8f49dcbe9447ad340e054dcf26ab004db8ea152 100644
+--- a/frontend_web/src/pages/dashboard/shiftCenter/m4Explorer.test.mjs
++++ b/frontend_web/src/pages/dashboard/shiftCenter/m4Explorer.test.mjs
+@@ -55,6 +55,7 @@ function createHost(apiOverrides = {}) {
+     },
+     useMemo(fn) { stateIndex++; return fn(); },
+     useCallback(fn) { stateIndex++; return fn; },
++    useContext(context) { assert.equal(context, 'WorkerShiftRecoveryContext'); return null; },
+     useEffect(fn) { stateIndex++; effects.push(fn); },
+   };
+   react.default = react;
+@@ -110,6 +111,8 @@ function createHost(apiOverrides = {}) {
+     './ShiftsBoard/utils/submitCounterOffer': { submitCounterOfferDirect: async () => {} },
+     './ShiftsBoard/components/ShiftEngagementTermsDialog': { __esModule: true, default: 'ShiftEngagementTermsDialog' },
+     '../../../components/ui/PageHeader': { __esModule: true, default: 'PageHeader' },
++    '../../../components/dashboard/DashboardContentState': { __esModule: true, default: 'DashboardContentState' },
++    '../../../layouts/dashboardShell/WorkerShiftRecoveryContext': { WorkerShiftRecoveryContext: 'WorkerShiftRecoveryContext' },
+     '../../../components/ui/SegmentTabs': { __esModule: true, default: 'SegmentTabs', tabPanelProps },
+     '../shiftCenter/StaffShiftCentreTabs': tabs,
+   };
+@@ -244,7 +247,8 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action
+   const redirects = [];
+   let status = 'loading', user = null, personalCalls = 0;
+   const deferredEffects = [];
+-  const react = { useEffect: callback => deferredEffects.push(callback) };
++  const react = { useEffect: callback => deferredEffects.push(callback),
++    useRef: value => ({ current: value }), useState: value => [value, () => {}] };
+   react.default = react;
+   const session = { useSession: () => ({ status, user, reload: async () => {} }) };
+   const display = { window: { location: {
+@@ -278,6 +282,8 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action
+   const gate = execute('../../../../landing_next/app/dashboard/page.tsx', {
+     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+     'next/link': { __esModule: true, default: 'Link' },
++    'lucide-react': { LayoutDashboard: 'LayoutDashboard' },
++    './dashboard-gate.module.css': { __esModule: true, default: {} },
+     '@chemisttasker/shared-core': { authDomain: { accessRequestHref() { throw Error('Explorer must not be sent to access requests'); } } },
+     '@/shared/session-provider': session, '@/shared/browser-session': browser,
+     '@/migrated/utils/dashboardPath': dashboardPath,
+diff --git a/frontend_web/src/pages/dashboard/sidebar/owner/subscriptionGrace.test.mjs b/frontend_web/src/pages/dashboard/sidebar/owner/subscriptionGrace.test.mjs
+index 037ea372539330b91c779d850e3c6159f7d14a6b..b69d6ef5de9684d382203d3d6d2d237b26d0395c 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/owner/subscriptionGrace.test.mjs
++++ b/frontend_web/src/pages/dashboard/sidebar/owner/subscriptionGrace.test.mjs
+@@ -19,6 +19,11 @@ function harness(platform, { read = async () => snapshot(true), checkout = async
+   const file = platform === 'web' ? './OwnerBillingPage.tsx' : '../../../../../../frontend_mobile/roles/owner/subscription-seats.tsx';
+   const states = [], cleanups = [], calls = [], opened = [], alerts = [];
+   let cursor = 0, generation = 1;
++  const identityGeneration = generation;
++  const user = { id: 4, role: pharmacyId == null ? 'OWNER' : 'ORGANIZATION' };
++  const params = {};
++  const mobileRouter = { replace: url => opened.push(url),
++    setParams: updates => Object.assign(params, updates) };
+   const react = {
+     useState(initial) { const id = cursor++; if (!(id in states)) states[id] = typeof initial === 'function' ? initial() : initial;
+       return [states[id], value => { states[id] = typeof value === 'function' ? value(states[id]) : value; }]; },
+@@ -33,6 +38,7 @@ function harness(platform, { read = async () => snapshot(true), checkout = async
+       }
+     },
+     useMemo(fn) { cursor++; return fn(); },
++    useSyncExternalStore(_subscribe, getSnapshot) { cursor++; return getSnapshot(); },
+     useCallback(fn, deps = []) {
+       const id = cursor++;
+       if (platform === 'web') return fn;
+@@ -52,10 +58,12 @@ function harness(platform, { read = async () => snapshot(true), checkout = async
+     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
+     'lucide-react': Object.fromEntries('ArrowLeft Check CreditCard Minus Plus ReceiptText RefreshCw Users'.split(' ').map(name => [name, name])),
+     'react-router-dom': { useSearchParams: () => [new URLSearchParams()] },
+-    'expo-router': { useLocalSearchParams: () => ({}), useRouter: () => ({ replace: url => opened.push(url) }) },
++    'expo-router': { useLocalSearchParams: () => params, usePathname: () =>
++      pharmacyId == null ? '/owner/subscription-seats' : '/organization/subscription-seats',
++      useRouter: () => mobileRouter },
+     '../../../../../landing_next/shared/browser-session': { getSessionGeneration: () => generation },
+-    '@/utils/authSession': { getSessionGeneration: () => generation },
+-    '@/context/AuthContext': { useAuth: () => ({ user: { id: 4, role: pharmacyId == null ? 'OWNER' : 'ORGANIZATION' }, isLoading: false }) },
++    '@/utils/authSession': { getSessionGeneration: () => generation, watchSessionGeneration: () => () => {} },
++    '@/context/AuthContext': { useAuth: () => ({ user, identityGeneration, isLoading: false }) },
+     '@/features/explore/webLinks': { publicWebOrigin: () => website },
+     '@/constants/tokens': { colors: {}, radius: {}, space: {}, touch: { min: 44 } },
+     '../../../../contexts/ToastContext': { useToast: () => ({ showToast: (...args) => alerts.push(args) }) },
+diff --git a/frontend_web/src/pages/m4PublicDiscovery.test.mjs b/frontend_web/src/pages/m4PublicDiscovery.test.mjs
+index 1e5d870729a508b4f9217728a715d5fa9a596e12..1acdf1decb8dbe3f48afa3a41c5cf448307f6e15 100644
+--- a/frontend_web/src/pages/m4PublicDiscovery.test.mjs
++++ b/frontend_web/src/pages/m4PublicDiscovery.test.mjs
+@@ -411,6 +411,7 @@ function realLogin(next, rawNext, verified=true) {
+   const mocks={
+     react:ui.react,'react/jsx-runtime':{jsx,jsxs:jsx},
+     'react-router-dom':route,'@/public/navigation':route,
++    '@/public/auth-continuation':load('landing_next/public/auth-continuation.ts',{'@/shared/browser-session':browser},window),
+     'react-google-recaptcha':{default:'ReCAPTCHA'},
+     '@mui/material':material,'@mui/icons-material':icons,
+     '../constants/api':{API_BASE_URL:'/api/v1'},
