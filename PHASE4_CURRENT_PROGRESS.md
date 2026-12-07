@@ -1,6 +1,6 @@
 # ChemistTasker Phase 4 progress
 
-**221 of 546 routes have scoped checks.** Nine more Talent and availability routes gained scoped checks. Web and Expo preserve the exact browse page and filters on temporary failure.
+**221 of 546 routes have scoped checks.** Expo Discovery retries no longer restart an identical pending read; focused local paging and scope regressions pass.
 
 | Platform | Scoped / inventory |
 | --- | --- |
@@ -133,3 +133,4 @@ Recovery and evidence, in replay order:
 114. [Verify booking requirements, scoped rewards and kiosk recovery](phase4-checkpoints/69363fe88ed48faaf8a87af7dfde9a5f4b692ec0/README.md) and [route evidence](phase4-checkpoints/69363fe88ed48faaf8a87af7dfde9a5f4b692ec0/route-evidence-delta.csv): 5 new scoped keys.
 115. [Recover Public marketplace routes without sharing a draft between accounts](phase4-checkpoints/495416665c15ec4b4fc5987437ac2403db05fbb1/README.md) and [route evidence](phase4-checkpoints/495416665c15ec4b4fc5987437ac2403db05fbb1/route-evidence-delta.csv): 3 new scoped keys.
 116. [Verify private Talent Board roles and same-page recovery](phase4-checkpoints/158d290baa6746f351e54db53f55e589a3c7d2f4/README.md) and [route evidence](phase4-checkpoints/158d290baa6746f351e54db53f55e589a3c7d2f4/route-evidence-delta.csv): 9 new scoped keys.
+117. [Keep Expo Discovery retries to one in-flight read](phase4-checkpoints/7d2d2bbe7ff421e858f00089ef9b97cc725ffc50/README.md) and [route evidence](phase4-checkpoints/7d2d2bbe7ff421e858f00089ef9b97cc725ffc50/route-evidence-delta.csv): 0 new scoped keys.

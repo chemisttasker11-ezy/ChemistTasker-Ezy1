@@ -1,0 +1,493 @@
+diff --git a/frontend_mobile/roles/shared/talent-board/useTalentFeed.ts b/frontend_mobile/roles/shared/talent-board/useTalentFeed.ts
+index 8a88f7c7e49807d103e102b35eb67a05e0d605ba..57433042d24c71210299fc2db57c693cdc2ac8bb 100644
+--- a/frontend_mobile/roles/shared/talent-board/useTalentFeed.ts
++++ b/frontend_mobile/roles/shared/talent-board/useTalentFeed.ts
+@@ -8,6 +8,9 @@ type FeedState = {
+   key: string; scope: string; posts: Record<string, any>[]; totalCount: number;
+   facets: TalentFacets; loading: boolean; error: string | null; errorStatus: number | null;
+ };
++type PendingRead = {
++  key: string; abort: AbortController; sameSession: () => boolean; promise?: Promise<void>;
++};
+ const empty = (key: string, scope: string, loading = true): FeedState => ({
+   key, scope, posts: [], totalCount: 0, facets: EMPTY_TALENT_FACETS, loading, error: null, errorStatus: null,
+ });
+@@ -22,40 +25,57 @@ export const useTalentFeed = (options: {
+   const active = useRef(key);
+   active.current = key;
+   const sequence = useRef(0);
+-  const controller = useRef<AbortController | null>(null);
++  const pending = useRef<PendingRead | null>(null);
+   const [state, setState] = useState<FeedState>(() => empty(key, scope, enabled));
+   const load = useCallback(async () => {
+     if (active.current !== key) return;
+-    controller.current?.abort();
++    const previous = pending.current;
++    // Two taps can reach the same callback before React renders the loading state.
++    if (enabled && previous?.key === key && !previous.abort.signal.aborted && previous.sameSession()) {
++      return previous.promise;
++    }
++    previous?.abort.abort();
++    pending.current = null;
+     const request = ++sequence.current;
+     if (!enabled) { setState(empty(key, scope, false)); return; }
+     const abort = new AbortController();
+-    controller.current = abort;
+     const sameSession = talentFeedSessionIsCurrent();
++    const flight: PendingRead = { key, abort, sameSession };
++    pending.current = flight;
+     const current = () => active.current === key && sequence.current === request && !abort.signal.aborted && sameSession();
+     setState(previous => ({ ...empty(key, scope),
+       facets: previous.scope === scope ? previous.facets : EMPTY_TALENT_FACETS }));
+-    try {
+-      const params = JSON.parse(queryKey);
+-      const response: any = publicMode
+-        ? await getPublicTalentFeed(params, abort.signal)
+-        : await getExplorerPostFeed(params, abort.signal);
+-      if (!current()) return;
+-      if (!response || !Array.isArray(response.results) || !Number.isInteger(response.count)) {
+-        throw new Error('Talent results could not be read. Please retry.');
++    flight.promise = (async () => {
++      try {
++        const params = JSON.parse(queryKey);
++        const response: any = publicMode
++          ? await getPublicTalentFeed(params, abort.signal)
++          : await getExplorerPostFeed(params, abort.signal);
++        if (!current()) return;
++        if (!response || !Array.isArray(response.results) || !Number.isInteger(response.count)) {
++          throw new Error('Talent results could not be read. Please retry.');
++        }
++        setState({ key, scope, posts: response.results.map((post: any) => ({
++          ...normalizePublicTalentPost(post), verification: normalizeVerification(post.verification, post.ahpra),
++        })), totalCount: response.count, facets: response.facets ?? EMPTY_TALENT_FACETS, loading: false, error: null, errorStatus: null });
++      } catch (error: any) {
++        if (current()) setState(previous => ({ ...empty(key, scope, false), facets: previous.facets,
++          error: error?.message || 'Talent could not load. Your filters are saved; please retry.',
++          errorStatus: typeof error?.status === 'number' ? error.status : null }));
++      } finally {
++        if (pending.current === flight) pending.current = null;
+       }
+-      setState({ key, scope, posts: response.results.map((post: any) => ({
+-        ...normalizePublicTalentPost(post), verification: normalizeVerification(post.verification, post.ahpra),
+-      })), totalCount: response.count, facets: response.facets ?? EMPTY_TALENT_FACETS, loading: false, error: null, errorStatus: null });
+-    } catch (error: any) {
+-      if (current()) setState(previous => ({ ...empty(key, scope, false), facets: previous.facets,
+-        error: error?.message || 'Talent could not load. Your filters are saved; please retry.',
+-        errorStatus: typeof error?.status === 'number' ? error.status : null }));
+-    }
++    })();
++    return flight.promise;
+   }, [enabled, key, publicMode, queryKey, scope]);
+   useEffect(() => {
+     const timer = setTimeout(() => void load(), 200);
+-    return () => { clearTimeout(timer); sequence.current += 1; controller.current?.abort(); };
++    return () => {
++      clearTimeout(timer);
++      sequence.current += 1;
++      pending.current?.abort.abort();
++      pending.current = null;
++    };
+   }, [load]);
+   const visible = state.key === key ? state : {
+     ...empty(key, scope, enabled), facets: state.scope === scope ? state.facets : EMPTY_TALENT_FACETS,
+diff --git a/frontend_mobile/scripts/m4-discovery.test.cjs b/frontend_mobile/scripts/m4-discovery.test.cjs
+index 3dc196d290f585f144ddc5e40313c196b0f1d0a4..14d6aecc1cae6f831f2b983fc5da162aec74529c 100644
+--- a/frontend_mobile/scripts/m4-discovery.test.cjs
++++ b/frontend_mobile/scripts/m4-discovery.test.cjs
+@@ -76,7 +76,7 @@ function load(relative, modules) {
+   });
+   const module = { exports: {} };
+   vm.runInNewContext(outputText, {
+-    module, exports: module.exports, Date, Intl, URL, URLSearchParams,
++    module, exports: module.exports, Date, Intl, URL, URLSearchParams, AbortController,
+     process: { env: {} }, setTimeout: callback => { callback(); return 1; },
+     clearTimeout() {}, console,
+     require(name) {
+@@ -96,16 +96,26 @@ function collect(node, type, out=[]) {
+   collect(node.props?.children,type,out);
+   return out;
+ }
++// The public endpoint owns visible-card facets and filters before paginating.
++const facets = {
++  roles: ['Intern','Pharmacist','Technician'], states: ['NSW','QLD'], work_types: ['Casual','Placement'],
++  role_skills: {Intern:['WEBSTER_PACKING_DAA']}, software: [],
++};
++const publicPage = (results, {count = results.length, next = null} = {}) => ({count, next, results, facets});
++const visibleText = (tree, value) => collect(tree, 'Text').some(p => {
++  const text = Array.isArray(p.children) ? p.children.join('') : String(p.children);
++  return text.includes(value);
++});
+ const fixture = (id, role='Technician') => ({
+   id, role_title: role, role_category: 'OTHER_STAFF',
+   work_types: ['CASUAL'], location_state: 'QLD', location_suburb: 'Brisbane',
+   reference_code: 'REF-' + id, availability_days: [{ date: '2026-11-10' }],
+ });
+ function boardHarness() {
+-  const host=hooks(), calls=[], pages=[], routes=[];
+-  const user={current: null};
+-  const getPublicTalentFeed = async params => {
+-    calls.push(params);
++  const host=hooks(), calls=[], signals=[], pages=[], routes=[];
++  const user={current: null, generation: 1};
++  const getPublicTalentFeed = async (params, signal) => {
++    calls.push({...params}); signals.push(signal);
+     if (!pages.length) throw Error('Unqueued public talent page');
+     const reply=pages.shift();
+     return reply.promise || (reply instanceof Error ? Promise.reject(reply) : reply);
+@@ -114,12 +124,23 @@ function boardHarness() {
+   const realSkills=load('../shared-core/src/skills.ts',{});
+   const sharedTalent=load('../shared-core/src/talent.ts', {
+     './domains/talent/api': {}, './utils/serialization': {},
+-    './transport/application': { getSessionGeneration: () => undefined },
++    './transport/application': { getSessionGeneration: () => user.generation },
+   });
+   const presentation=load('../shared-core/src/domains/talent/presentation.ts', {
+     '../../skills': realSkills,
+     '../onboarding/newcomer':load('../shared-core/src/domains/onboarding/newcomer.ts', {}),
+   });
++  const verification=load('../shared-core/src/domains/onboarding/verification.ts', {});
++  const core={getPublicTalentFeed,...realSkills,...sharedTalent,...presentation,...verification};
++  const hook=load('roles/shared/talent-board/useTalentFeed.ts', {
++    react:host.react, '@chemisttasker/shared-core':core,
++  });
++  const preferences=load('roles/shared/talent-board/components/DiscoveryPreferences.tsx', {
++    react:host.react, 'react/jsx-runtime':{jsx,jsxs:jsx}, 'react-native':{View:'View'},
++    'react-native-paper':{Button:'Button',Checkbox:{Item:'CheckboxItem'},Text:'Text',TextInput:'TextInput'},
++    // Isolate the native location/Maps boundary while rendering the real controls.
++    '../../pharmacies/GooglePlacesInput':{default:'GooglePlacesInput'},
++  });
+   const module=load('app/explore/talent-board.tsx', {
+     react:host.react, 'react/jsx-runtime':{jsx,jsxs:jsx},
+     'react-native':{ScrollView:'ScrollView',StyleSheet:{create:x=>x},View:'View'},
+@@ -128,39 +149,60 @@ function boardHarness() {
+       useLocalSearchParams:()=>({})},
+     '@/components/ui/BrandActivityIndicator':{BrandActivityIndicator:'Spinner'},
+     'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
+-    '@chemisttasker/shared-core':{getPublicTalentFeed,...realSkills,...sharedTalent,...presentation},
++    '@chemisttasker/shared-core':core,
++    '@/roles/shared/talent-board/useTalentFeed':hook,
++    '@/roles/shared/talent-board/components/DiscoveryPreferences':preferences,
+     '@chemisttasker/shared-core/skills_registry.json':registry,
+     '@/context/AuthContext':{useAuth:()=>({user:user.current})},
+-    '@/constants/tokens':{colors:{pageBg:'white',textPrimary:'black',textSecondary:'gray',border:'gray',surfaceBg:'white',status:{red:{fg:'red'}}},radius:{card:4},space:{lg:16,md:8,sm:4,'3xl':32},touch:{min:40}},
++    '@/constants/tokens':{colors:{pageBg:'white',textPrimary:'black',textSecondary:'gray',border:'gray',surfaceBg:'white',status:{red:{fg:'red'},amber:{bg:'amber',fg:'black'}}},radius:{card:4},space:{lg:16,md:8,sm:4,'3xl':32},touch:{min:40}},
+   });
+-  return {host,calls,pages,routes,user,render:()=>host.render(module.default),collect,deferred};
++  return {host,calls,signals,pages,routes,user,render:()=>host.render(module.default),collect,deferred};
+ }
+ test('R public board exposes role/state/work type/skill/availability/travel/placement/search filters', async () => {
+   const h=boardHarness();
+-  h.pages.push({ count: 2, next: null, results: [fixture(1),fixture(2,'Pharmacist')] });
++  h.pages.push(publicPage([fixture(1),fixture(2,'Pharmacist')]));
+   const tree=await h.render();
+   const controls=[...collect(tree,'TextInput'),...collect(tree,'Chip'),...collect(tree,'Button')];
+   const labels=controls.map(p=>String(p.accessibilityLabel || p.placeholder || p.children || '')).join(' ');
+   for(const name of ['Search','Role','State','Work type','Skill','Travel','Placement','Availability']) {
+     assert.match(labels,new RegExp(name,'i'),'missing filter control: '+name);
+   }
++  collect(tree,'Button').find(p=>p.children==='Sign in to continue.').onPress();
++  assert.equal(h.routes[0].pathname,'/login');
++  assert.equal(h.routes[0].params.returnTo,'/explore/talent-board');
+   h.host.unmount();
+ });
+-test('C page-two failure keeps page-one rows WITHOUT clicking retry or refetching page one', async () => {
++test('C public Talent page-two failure does not refetch page one; Retry requests the exact page again', async () => {
+   const h=boardHarness();
+-  h.pages.push({count:2,next:'/api/v1/explorer-posts/public-feed/?page=2',results:[fixture(1)]});
+-  h.pages.push(Error('Page 2 offline'));
++  const pageOne=publicPage(Array.from({length:10}, (_, i) => fixture(i+1)), {count:11});
++  const pageTwo=publicPage([fixture(11,'Pharmacist')], {count:11});
++  h.pages.push(pageOne);
+   let tree=await h.render();
+-  // Older caller requested page 2 on demand; newer complete loader requests it automatically.
+-  if(h.calls.length === 1) {
+-    const pageTwo=collect(tree,'Button').find(x=>x.children==='Load more talent');
+-    assert.ok(pageTwo,'the original page-two action must be available');
+-    pageTwo.onPress();
+-    tree=await h.render();
+-  }
+-  assert.equal(h.calls.length,2,'page-two failure must not automatically refetch page one');
+-  assert.equal(collect(tree,'Card').length,1,'successful first page remains visible');
+-  assert.ok(collect(tree,'Text').some(p=>String(p.children).includes('Page 2 offline')));
++  assert.equal(collect(tree,'Card').length,10);
++  const next=collect(tree,'Button').find(p=>p.children==='Next results');
++  assert.ok(next,'a second bounded page is available');
++  h.pages.push(Error('Page 2 offline'));
++  next.onPress();
++  tree=await h.render();
++  assert.deepEqual(h.calls.map(call=>call.page),[1,2],'page-two failure must not automatically refetch page one');
++  assert.ok(collect(tree,'Text').some(p=>p.accessibilityRole==='alert' && /filters are unchanged/.test(p.children)));
++  assert.equal(visibleText(tree,'Page 2 offline'),false,'keep transport diagnostics out of the UI');
++  assert.equal(visibleText(tree,'No public candidates'),false,'failure must not present as an empty result');
++  assert.equal(visibleText(tree,'0 public candidates'),false,'failure does not verify a zero count');
++  const retry=collect(tree,'Button').find(p=>p.children==='Try again');
++  assert.ok(retry,'failure presents a working retry');
++  h.pages.push(pageTwo);
++  retry.onPress(); tree=await h.render();
++  assert.deepEqual(h.calls.map(call=>call.page),[1,2,2]);
++  assert.deepEqual(h.calls[2],h.calls[1],'retry retains the exact query');
++  assert.equal(collect(tree,'Card').length,1,'current page only; the server does not return an appended collection');
++  assert.ok(visibleText(tree,'Pharmacist'));
++  const previous=collect(tree,'Button').find(p=>p.children==='Previous results');
++  assert.ok(previous);
++  h.pages.push(pageOne);
++  previous.onPress(); tree=await h.render();
++  assert.deepEqual(h.calls.map(call=>call.page),[1,2,2,1]);
++  assert.equal(collect(tree,'Card').length,10,'the prior page remains reachable without restarting the search');
+   h.host.unmount();
+ });
+ 
+@@ -224,7 +266,16 @@ test('C failing article page two preserves first-page results and visible error'
+   collect(tree,'Button').find(p=>p.children==='Load more articles').onPress();
+   tree=await h.render();
+   assert.equal(collect(tree,'Card').length,1);
+-  assert.ok(collect(tree,'Text').some(p=>String(p.children).includes('News page offline')));
++  assert.ok(visibleText(tree,'Article 4'));
++  assert.ok(collect(tree,'Text').some(p=>p.accessibilityRole==='alert' && p.children==='More articles could not load.'));
++  assert.equal(visibleText(tree,'News page offline'),false);
++  const retry=collect(tree,'Button').find(p=>p.children==='Retry more articles');
++  assert.ok(retry);
++  h.pages.push({results:[{...article(5),kind:'news'}],next:null});
++  retry.onPress(); tree=await h.render();
++  assert.deepEqual(h.calls[2],h.calls[1],'retry retains the same kind and page');
++  assert.equal(collect(tree,'Card').length,2);
++  assert.ok(visibleText(tree,'Article 4') && visibleText(tree,'Article 5'));
+   h.host.unmount();
+ });
+ function learningHarness() {
+@@ -274,11 +325,14 @@ test('learning requests a supported career topic',async()=>{
+ 
+ test('R blank public title remains selectable as Pharmacist on native', async()=>{
+   const h=boardHarness();
+-  h.pages.push({count:1,next:null,results:[{...fixture(71,''),role_category:'PHARMACIST'}]});
++  const page=publicPage([{...fixture(71,''),role_category:'PHARMACIST'}]);
++  h.pages.push(page);
+   let tree=await h.render();
+   const role=collect(tree,'Chip').find(p=>p.children==='Pharmacist');
+   assert.ok(role,'Pharmacist role filter must exist');
++  h.pages.push(page);
+   role.onPress(); tree=await h.render();
++  assert.equal(h.calls.at(-1).roles,'["Pharmacist"]');
+   assert.equal(collect(tree,'Card').length,1);
+   assert.ok(collect(tree,'Text').some(p=>p.children==='Pharmacist'));
+   h.host.unmount();
+@@ -311,42 +365,58 @@ test('qualification: real STUDENT newcomer subtype uses the supported student le
+ });
+ 
+ 
+-test('R #1 actual native role/state/work/skill/date/travel/placement filters find page-two-only candidate and clear',async()=>{
++test('R #1 rendered public filters send exact bounded server queries and find an older matching card',async()=>{
+   const h=boardHarness();
+   const other={...fixture(1),location_state:'NSW',location_suburb:'Sydney',open_to_travel:false};
+-  const target={...fixture(2,'Intern'),work_types:['PLACEMENT'],skills:['WEBSTER_PACKING_DAA'],
++  const target={...fixture(12,'Intern'),work_types:['PLACEMENT'],skills:['WEBSTER_PACKING_DAA'],
+     open_to_travel:true,availability_days:[{date:'2027-03-10'}]};
+-  h.pages.push({count:2,next:'/api/v1/explorer-posts/public-feed/?page=2',results:[other]});
+-  h.pages.push({count:2,next:null,results:[other,target]}); // duplicate ID must be removed
++  const first=publicPage([other, ...Array.from({length:9}, (_, i) => fixture(i+2))], {count:12});
++  h.pages.push(first,publicPage([fixture(11),target], {count:12}));
+   let tree=await h.render();
+-  assert.equal(collect(tree,'Card').length,2,'all complete pages deduped before filtering');
+-  const choose=async label=>{
+-    const chip=collect(tree,'Chip').find(p=>p.children===label || p.accessibilityLabel==='Skill '+label);
++  assert.equal(collect(tree,'Card').length,10);
++  assert.equal(visibleText(tree,'Sydney'),true);
++  assert.equal(visibleText(tree,'Intern'),false,'unfiltered page one does not contain the target');
++  collect(tree,'Button').find(p=>p.children==='Next results').onPress();tree=await h.render();
++  assert.equal(collect(tree,'Card').length,2);
++  assert.ok(visibleText(tree,'Intern'));
++  assert.deepEqual(h.calls,[{page:1,page_size:10},{page:2,page_size:10}]);
++  const params={page:1,page_size:10};
++  const send=async (press,key,value)=>{
++    h.pages.push(publicPage(key==='availability_end' ? [target] : []));
++    const before=h.calls.length;
++    params[key]=value;
++    press(); tree=await h.render();
++    assert.equal(h.calls.length,before+1,'one bounded request per committed change: '+key);
++    assert.deepEqual(h.calls.at(-1),params);
++  };
++  const choose=async (label,key,value)=>{
++    const chip=collect(tree,'Chip').find(p=>p.accessibilityLabel===label || (!p.accessibilityLabel && p.children===label));
+     assert.ok(chip,'missing rendered filter chip '+label);
+-    chip.onPress(); tree=await h.render();
++    await send(chip.onPress,key,value);
+   };
+-  await choose('Intern'); await choose('QLD'); await choose('Placement');
+-  await choose('WEBSTER_PACKING_DAA'); await choose('Travel');
+-  const placementSwitch=collect(tree,'Chip').find(p=>p.children==='Placement' && !p.selected);
+-  assert.ok(placementSwitch,'placement seeker toggle must remain separately selectable');
+-  placementSwitch.onPress();tree=await h.render();
+-  let search=collect(tree,'TextInput').find(p=>p.accessibilityLabel==='Search talent');
+-  assert.ok(search);
+-  search.onChangeText('REF-2');tree=await h.render();
+-  for(const [label,value] of [
+-    ['Availability start (YYYY-MM-DD)','2027-03-09'],
+-    ['Availability end (YYYY-MM-DD)','2027-03-11'],
++  await choose('Role Intern','roles','["Intern"]');
++  await choose('State QLD','states','["QLD"]');
++  await choose('Work type Placement','work_types','["Placement"]');
++  await choose('Skill WEBSTER_PACKING_DAA','skills','["WEBSTER_PACKING_DAA"]');
++  await choose('Travel','willing_to_travel',true);
++  await choose('Placement','placement_seeker',true);
++  for(const [label,text,key,value] of [
++    ['Search talent','  REF-12  ','search','REF-12'],
++    ['Availability start','2027-03-09','availability_start','2027-03-09'],
++    ['Availability end','2027-03-11','availability_end','2027-03-11'],
+   ]){
+-    const input=collect(tree,'TextInput').find(p=>p.label===label);
+-    assert.ok(input,label);input.onChangeText(value);tree=await h.render();
++    const input=collect(tree,'TextInput').find(p=>p.accessibilityLabel===label);
++    assert.ok(input,label);
++    await send(()=>input.onChangeText(text),key,value);
+   }
+-  assert.equal(collect(tree,'Card').length,1,'only the second-page matching candidate remains');
+-  const count=collect(tree,'Text').map(p=>Array.isArray(p.children) ? p.children.join('') : String(p.children)).join(' ');
+-  assert.match(count,/1 public candidates/);
++  assert.equal(collect(tree,'Card').length,1,'server-filtered response contains the later-page matching candidate');
++  assert.ok(visibleText(tree,'Intern') && visibleText(tree,'1 public candidates'));
++  h.pages.push(first);
+   collect(tree,'Button').find(p=>p.children==='Clear filters').onPress();
+   tree=await h.render();
+-  assert.equal(collect(tree,'Card').length,2,'clear restores full deduplicated collection');
+-  assert.equal(h.calls.length,2,'client filtering does not issue unauthorized server filter URLs');
++  assert.deepEqual(h.calls.at(-1),{page:1,page_size:10});
++  assert.equal(collect(tree,'Card').length,10);
++  assert.equal(h.calls.length,12,'no automatic whole-feed traversal');
+   h.host.unmount();
+ });
+ 
+@@ -356,30 +426,90 @@ test('R #3 stale account response cannot overwrite new account, even on success'
+   let tree=await h.render();
+   assert.equal(h.calls.length,1);
+   h.user.current={id:99,role:'OWNER'};
+-  h.pages.push({count:1,results:[fixture(9,'Pharmacist')],next:null});
++  h.user.generation++;
++  h.pages.push(publicPage([fixture(9,'Pharmacist')]));
+   tree=await h.render();
+-  old.resolve({count:1,results:[fixture(1,'Technician')],next:null});
++  old.resolve(publicPage([fixture(1,'Technician')]));
+   tree=await h.render();
+   assert.equal(h.calls.length,2);
++  assert.equal(h.signals[0].aborted,true);
+   assert.equal(collect(tree,'Card').length,1);
+   assert.ok(collect(tree,'Text').some(p=>p.children==='Pharmacist'));
++  assert.equal(visibleText(tree,'Technician'),false);
++  collect(tree,'Button').find(p=>p.children==='Open talent workspace').onPress();
++  assert.deepEqual(h.routes,['/owner/talent-board']);
+   h.host.unmount();
+ });
+ 
+-test('R #3 same-render retry has one pending request and invalid next URL is never fetched',async()=>{
++test('R #3 same-render public Talent retry keeps one pending request',async()=>{
+   const h=boardHarness();
+   h.pages.push(Error('Initial public outage'));
+   let tree=await h.render();
+-  const retry=collect(tree,'Button').find(p=>/^(Retry|Load more talent)$/.test(String(p.children)));
++  const retry=collect(tree,'Button').find(p=>p.children==='Try again');
+   assert.ok(retry,'failure presents a working retry');
+-  const pending=deferred();
+-  h.pages.push(pending);
++  const pending=deferred(), unexpected=deferred();
++  h.pages.push(pending,unexpected);
+   retry.onPress(); retry.onPress(); // no render between attempts
+-  await h.render();
+-  assert.equal(h.calls.length,2,'synchronous pending mutex prevents a duplicate request');
+-  pending.resolve({count:1,next:'https://untrusted.example/feed/?page=999',results:[fixture(7)]});
++  try {
++    assert.deepEqual(
++      h.calls.slice(1).map((query,index)=>({query,aborted:h.signals[index+1].aborted})),
++      [{query:{page:1,page_size:10},aborted:false}],
++      'keep one live retry after the original failure; do not cancel and restart on a duplicate tap',
++    );
++    pending.resolve(publicPage([fixture(7)]));
++    tree=await h.render();
++    assert.equal(collect(tree,'Card').length,1);
++  } finally {
++    h.host.unmount();
++  }
++});
++
++test('R #3 a changed Talent query aborts its pending retry, and the new query can retry after failure',async()=>{
++  const h=boardHarness();
++  const stale=deferred(), replacement=deferred(), recovered=deferred();
++  h.pages.push(Error('Initial outage'),stale,replacement,recovered);
++  const retryFor=tree=>collect(tree,'Button').find(p=>p.children==='Try again');
++  const original={page:1,page_size:10};
++  const filtered={...original,search:'hospital'};
++  try {
++    let tree=await h.render();
++    retryFor(tree).onPress();
++    assert.deepEqual(h.calls,[original,original]);
++    collect(tree,'TextInput').find(p=>p.accessibilityLabel==='Search talent').onChangeText('hospital');
++    tree=await h.render();
++    assert.deepEqual(h.calls,[original,original,filtered]);
++    assert.equal(h.signals[1].aborted,true,'changing filters cancels the obsolete request');
++    assert.equal(h.signals[2].aborted,false,'the replacement request remains live');
++    stale.resolve(publicPage([fixture(11,'Technician')]));
++    tree=await h.render();
++    assert.equal(visibleText(tree,'Technician'),false,'late old results never appear for the new query');
++    replacement.reject(Error('Filtered outage'));
++    tree=await h.render();
++    const retry=retryFor(tree);
++    assert.ok(retry,'settling the failed new query releases it for an explicit retry');
++    retry.onPress();
++    retry.onPress();
++    assert.deepEqual(h.calls,[original,original,filtered,filtered]);
++    assert.equal(h.signals[3].aborted,false);
++    recovered.resolve(publicPage([fixture(12,'Pharmacist')]));
++    tree=await h.render();
++    assert.ok(visibleText(tree,'Pharmacist'));
++    assert.equal(visibleText(tree,'Technician'),false);
++  } finally { h.host.unmount(); }
++});
++
++test('R #3 public Talent pagination never trusts the server-provided next URL',async()=>{
++  const h=boardHarness();
++  h.pages.push(publicPage(Array.from({length:10}, (_, i) => fixture(i+1)), {
++    count:11,next:'https://untrusted.example/feed/?page=999',
++  }));
++  let tree=await h.render();
++  assert.deepEqual(h.calls,[{page:1,page_size:10}],'no autonomous next request');
++  h.pages.push(publicPage([fixture(11)],{count:11}));
++  collect(tree,'Button').find(p=>p.children==='Next results').onPress();
+   tree=await h.render();
+-  assert.equal(h.calls.length,2,'foreign pagination URL never drives a request');
++  assert.deepEqual(h.calls,[{page:1,page_size:10},{page:2,page_size:10}],
++    'explicit local page number wins over supplied URL and bogus page');
+   assert.equal(collect(tree,'Card').length,1);
+   h.host.unmount();
+ });
+@@ -480,15 +610,18 @@ test('R #5 switching OTHER_STAFF account ignores delayed old role-code response'
+ 
+ test('R #7 public talent skill chips display the canonical registry label while filtering by stable code',async()=>{
+   const h=boardHarness();
+-  h.pages.push({count:1,results:[{...fixture(1),skills:['WEBSTER_PACKING_DAA']}]});
++  const page=publicPage([{...fixture(1),skills:['WEBSTER_PACKING_DAA']}]);
++  h.pages.push(page);
+   const tree=await h.render();
+   const chips=collect(tree,'Chip');
+   const skill=chips.find(p=>p.accessibilityLabel==='Skill WEBSTER_PACKING_DAA');
+   assert.ok(skill,'skill filter retains the stable registry code as its accessibility label');
+   assert.equal(skill.children,'Webster / DAA packing',
+     'ordinary readers must see the same human label as the web Skill filter');
++  h.pages.push(page);
+   skill.onPress();
+   const filtered=await h.render();
++  assert.equal(h.calls.at(-1).skills,'["WEBSTER_PACKING_DAA"]');
+   assert.equal(collect(filtered,'Card').length,1);
+   h.host.unmount();
+ });
+@@ -496,8 +629,10 @@ test('R #7 failed public talent collection offers Retry, not a misleading Load m
+   const h=boardHarness();
+   h.pages.push(Error('Temporary discovery outage'));
+   const tree=await h.render();
+-  assert.ok(collect(tree,'Button').some(p=>p.children==='Retry'));
+-  assert.equal(collect(tree,'Button').some(p=>p.children==='Load more talent'),false);
+-  assert.ok(collect(tree,'Text').some(p=>String(p.children).includes('Temporary discovery outage')));
++  assert.ok(collect(tree,'Button').some(p=>p.children==='Try again'));
++  assert.equal(collect(tree,'Button').some(p=>/^(Next results|Load more talent)$/.test(p.children)),false);
++  assert.ok(collect(tree,'Text').some(p=>p.accessibilityRole==='alert' && /filters are unchanged/.test(p.children)));
++  assert.equal(visibleText(tree,'Temporary discovery outage'),false);
++  assert.equal(visibleText(tree,'No public candidates'),false);
+   h.host.unmount();
+ });

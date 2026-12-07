@@ -345,3 +345,6 @@ Catalogue and Transfers route proof; bounded seller recovery, no dead ends, no c
 
 ## Web and Expo Talent Board recovery
 Nine scoped route keys. Existing layout and role decisions preserved, without claiming a full J10 sign-off.
+
+## Expo Discovery retry protection
+Two fast identical Retry actions share a read. Changed account or filters still reject stale work. No new scoped routes.
