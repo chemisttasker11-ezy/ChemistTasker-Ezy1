@@ -1,0 +1,17 @@
+name: Phase 4 Focused Mobile
+
+on:
+  push:
+    branches:
+      - 'phase4/mobile-focused-*'
+
+permissions:
+  contents: read
+
+jobs:
+  focused-native:
+    uses: ./.github/workflows/native_mobile_acceptance.yml
+    with:
+      platform: both
+      suite: focused
+      tested_sha: ${{ github.sha }}

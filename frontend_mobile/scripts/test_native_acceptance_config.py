@@ -457,10 +457,12 @@ class NativeAcceptanceConfigurationTests(unittest.TestCase):
         # The hosted iOS hierarchy stayed on the list after a reported toolbar
         # tap. Bind that control among two same-label actions and distinguish
         # successful editor entry from data readiness in future diagnostics.
+        # Wait for the current invoice scope before entry, then prove editor
+        # entry separately from the accepted-shift picker becoming ready.
         self.assertEqual(workspace.count('testID="invoice-create-toolbar"'), 1)
         self.assertIn(
             '<IconButton icon="plus" accessibilityLabel="Create invoice" testID="invoice-create-toolbar" '
-            'disabled={loading || busy} onPress={() => setEditor({ key: key() })}',
+            'disabled={!issuedReady || loading || busy} onPress={() => setEditor({ key: key() })}',
             workspace,
         )
         self.assertIn('<Button mode="contained" onPress={() => setEditor({ key: key() })}>Create invoice</Button>', workspace)

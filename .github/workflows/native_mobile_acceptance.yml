@@ -8,18 +8,23 @@ on:
         required: false
         type: string
         default: both
+      suite:
+        required: false
+        type: string
+        default: full
       tested_sha:
         required: false
         type: string
 
 concurrency:
-  group: native-mobile-acceptance-${{ github.ref }}
+  group: native-mobile-acceptance-${{ github.ref }}-${{ inputs.suite || 'full' }}
   cancel-in-progress: true
 
 permissions:
   contents: read
 
 env:
+  NATIVE_SUITE: ${{ inputs.suite || 'full' }}
   TESTED_SHA: ${{ inputs.tested_sha || github.event.pull_request.head.sha || github.sha }}
   DJANGO_SETTINGS_MODULE: "core.native_smoke_settings"
   APP_ENV: "test"
@@ -70,6 +75,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          case "${NATIVE_SUITE:-full}" in full|focused) ;; *) exit 2 ;; esac
           test "$(git rev-parse HEAD)" = "$TESTED_SHA"
           git diff --quiet
           git diff --cached --quiet
@@ -364,8 +370,13 @@ jobs:
           # guidance and controls below the fold. Use a realistic Pixel 6-class screen.
           CONFIG_INI="$ANDROID_AVD_HOME/chemisttasker-native.avd/config.ini"
           sed -i -E '/^hw\.lcd\.(width|height|density)=/d' "$CONFIG_INI"
-          echo "hw.lcd.width=1080" >> "$CONFIG_INI"
-          echo "hw.lcd.height=2400" >> "$CONFIG_INI"
+          if [ "${NATIVE_SUITE:-full}" = focused ]; then
+            echo "hw.lcd.width=900" >> "$CONFIG_INI"
+            echo "hw.lcd.height=2000" >> "$CONFIG_INI"
+          else
+            echo "hw.lcd.width=1080" >> "$CONFIG_INI"
+            echo "hw.lcd.height=2400" >> "$CONFIG_INI"
+          fi
           echo "hw.lcd.density=420" >> "$CONFIG_INI"
           grep -E '^hw\.lcd\.' "$CONFIG_INI"
           "$EMULATOR" -list-avds | grep -Fx chemisttasker-native
@@ -561,12 +572,19 @@ jobs:
           adb -s "$ANDROID_SERIAL" logcat -v raw -s 'ChemistTaskerNativeFlags:I' '*:S' > /tmp/android-native-flags.txt 2> /tmp/android-native-flags-stderr.txt &
           ANDROID_NATIVE_FLAGS_PID=$!
           snapshot_android_host before || true
-          maestro --device "$ANDROID_SERIAL" test /tmp/native-acceptance.yaml
-          python backend/manage.py shell -c "from testing.package_c_native_fixture import verify_package_c_native; verify_package_c_native()"
-          # Preserve the C no-finance assertion before introducing engine fixtures.
-          python backend/manage.py shell -c "from testing.native_engine_fixture import seed_native_engine; seed_native_engine()"
-          maestro --device "$ANDROID_SERIAL" test /tmp/native-engine-acceptance.yaml
-          python backend/manage.py shell -c "from testing.native_engine_fixture import verify_native_engine; verify_native_engine()"
+          if [ "${NATIVE_SUITE:-full}" = focused ]; then
+            sed '/^- runFlow: \/tmp\/package-c-acceptance.yaml$/d' /tmp/native-acceptance.yaml > /tmp/focused-native-entry.yaml
+            test -s /tmp/focused-native-entry.yaml
+            if grep -Fq /tmp/package-c-acceptance.yaml /tmp/focused-native-entry.yaml; then exit 2; fi
+            maestro --device "$ANDROID_SERIAL" test /tmp/focused-native-entry.yaml
+          else
+            maestro --device "$ANDROID_SERIAL" test /tmp/native-acceptance.yaml
+            python backend/manage.py shell -c "from testing.package_c_native_fixture import verify_package_c_native; verify_package_c_native()"
+            # Preserve the C no-finance assertion before introducing engine fixtures.
+            python backend/manage.py shell -c "from testing.native_engine_fixture import seed_native_engine; seed_native_engine()"
+            maestro --device "$ANDROID_SERIAL" test /tmp/native-engine-acceptance.yaml
+            python backend/manage.py shell -c "from testing.native_engine_fixture import verify_native_engine; verify_native_engine()"
+          fi
           python frontend_mobile/scripts/native_android_invoice_transport.py "$ANDROID_SERIAL"
           maestro --device "$ANDROID_SERIAL" test /tmp/invoice-acceptance.yaml
           python backend/manage.py shell -c "from testing.invoice_acceptance_fixture import verify_invoice_work; verify_invoice_work()"
@@ -577,6 +595,11 @@ jobs:
           python backend/manage.py shell -c "from testing.native_profile_qr_fixture import seed_native_profile_qr; seed_native_profile_qr()"
           maestro --device "$ANDROID_SERIAL" test /tmp/native-profile-qr-acceptance.yaml
           python backend/manage.py shell -c "from testing.native_profile_qr_fixture import verify_native_profile_qr; verify_native_profile_qr()"
+          if [ "${NATIVE_SUITE:-full}" = focused ]; then
+            adb -s "$ANDROID_SERIAL" shell settings put system font_scale 2.0
+            test "$(adb -s "$ANDROID_SERIAL" shell settings get system font_scale | tr -d '\r')" = 2.0
+            maestro --device "$ANDROID_SERIAL" test frontend_mobile/.maestro/focused-large-text.yaml
+          fi
           # A disconnected collector must not silently certify a partial run.
           kill -0 "$ANDROID_NATIVE_FLAGS_PID"
 
@@ -655,6 +678,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          case "${NATIVE_SUITE:-full}" in full|focused) ;; *) exit 2 ;; esac
           test "$(git rev-parse HEAD)" = "$TESTED_SHA"
           git diff --quiet
           git diff --cached --quiet
@@ -1246,14 +1270,21 @@ jobs:
               timeout: 30000
           - runFlow: /tmp/package-c-acceptance.yaml
           YAML
-          # Preserve every common/C UI command while applying the two calendar
-          # transitions through Apple's supported simulator privacy command.
-          python frontend_mobile/scripts/run_ios_native_acceptance.py "$SIM_UDID" /tmp/native-acceptance.yaml /tmp/package-c-acceptance.yaml /tmp/ios-native-acceptance
-          python backend/manage.py shell -c "from testing.package_c_native_fixture import verify_package_c_native; verify_package_c_native()"
-          # Preserve the C no-finance assertion before introducing engine fixtures.
-          python backend/manage.py shell -c "from testing.native_engine_fixture import seed_native_engine; seed_native_engine()"
-          maestro --device "$SIM_UDID" test /tmp/native-engine-acceptance.yaml
-          python backend/manage.py shell -c "from testing.native_engine_fixture import verify_native_engine; verify_native_engine()"
+          if [ "${NATIVE_SUITE:-full}" = focused ]; then
+            sed '/^- runFlow: \/tmp\/package-c-acceptance.yaml$/d' /tmp/native-acceptance.yaml > /tmp/focused-native-entry.yaml
+            test -s /tmp/focused-native-entry.yaml
+            if grep -Fq /tmp/package-c-acceptance.yaml /tmp/focused-native-entry.yaml; then exit 2; fi
+            maestro --device "$SIM_UDID" test /tmp/focused-native-entry.yaml
+          else
+            # Preserve every common/C UI command while applying the two calendar
+            # transitions through Apple's supported simulator privacy command.
+            python frontend_mobile/scripts/run_ios_native_acceptance.py "$SIM_UDID" /tmp/native-acceptance.yaml /tmp/package-c-acceptance.yaml /tmp/ios-native-acceptance
+            python backend/manage.py shell -c "from testing.package_c_native_fixture import verify_package_c_native; verify_package_c_native()"
+            # Preserve the C no-finance assertion before introducing engine fixtures.
+            python backend/manage.py shell -c "from testing.native_engine_fixture import seed_native_engine; seed_native_engine()"
+            maestro --device "$SIM_UDID" test /tmp/native-engine-acceptance.yaml
+            python backend/manage.py shell -c "from testing.native_engine_fixture import verify_native_engine; verify_native_engine()"
+          fi
           maestro --device "$SIM_UDID" test /tmp/invoice-acceptance.yaml
 
       - name: Verify revision-2 PDF in actual iOS system share sheet
@@ -1279,6 +1310,10 @@ jobs:
           python backend/manage.py shell -c "from testing.native_profile_qr_fixture import seed_native_profile_qr; seed_native_profile_qr()"
           maestro --device "$SIM_UDID" test /tmp/native-profile-qr-acceptance.yaml
           python backend/manage.py shell -c "from testing.native_profile_qr_fixture import verify_native_profile_qr; verify_native_profile_qr()"
+          if [ "${NATIVE_SUITE:-full}" = focused ]; then
+            xcrun simctl ui "$SIM_UDID" content_size accessibility-extra-extra-extra-large
+            maestro --device "$SIM_UDID" test frontend_mobile/.maestro/focused-large-text.yaml
+          fi
 
       - name: Capture iOS diagnostics
         if: always()

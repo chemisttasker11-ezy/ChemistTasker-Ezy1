@@ -1,0 +1,23 @@
+appId: com.chemisttasker.app
+---
+# The workflow configures the OS accessibility font size before running this.
+- stopApp
+- launchApp:
+    stopApp: true
+- openLink: "frontendmobile://pharmacist/invoice"
+- runFlow:
+    when:
+      visible: 'Open in .*ChemistTasker.*'
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible:
+      id: "^invoice-create-toolbar$"
+      enabled: true
+    timeout: 30000
+- assertVisible: "Invoices & finances"
+- tapOn:
+    id: "^invoice-create-toolbar$"
+    enabled: true
+- assertVisible: "^New invoice$"
+- takeScreenshot: focused-large-text-invoice-editor
