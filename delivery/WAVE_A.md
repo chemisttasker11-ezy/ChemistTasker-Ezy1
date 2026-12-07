@@ -315,3 +315,6 @@ Cooled the teal, reduced the amount of green and strengthened text over a violet
 
 ## Shift access, cover publication and contrast
 Large text remains readable and sign-in stays reachable on the Expo public board. The Web fixture follows the same cover slot from hidden to visible after explicit publication, including manager recovery from a lost response. The exact public demo now has lasting checks for all five tier palettes.
+
+## Release regression and client boundaries
+The exact selected Expo CI regression files now pass, and the strict Shared Core audit against main is green. This checkpoint changes synthetic tests only; Public cold sign-in, full package and installed acceptance remain separate.

@@ -1,0 +1,279 @@
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-completion-route/session.mjs b/frontend_mobile/scripts/fixtures/marketplace-completion-route/session.mjs
+index c65b6c740f604d225d7370efffabed9de93b084f..b324c8414b4280733705893637e2874d24edde9f 100644
+--- a/frontend_mobile/scripts/fixtures/marketplace-completion-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/marketplace-completion-route/session.mjs
+@@ -27,7 +27,8 @@ const transport=async(input, options={})=>{
+  }
+  if(url.origin==='https://fixture.invalid'&&method==='GET'){
+   if(location.pathname==='/marketplace/exchanges'&&url.pathname==='/api/v1/marketplace/me/exchanges/')return response(200,[]);
+-  if(new URLSearchParams(location.search).get('legacy')==='1'&&url.pathname==='/api/v1/marketplace/me/exchanges/')return response(200,[current]);
++  const legacyCollection = new URLSearchParams(location.search).get('legacy') === '1';
++  if(legacyCollection&&url.pathname==='/api/v1/marketplace/me/exchanges/')return response(200,[current]);
+   if(url.pathname==='/api/v1/marketplace/exchanges/cabinet/messages/')return response(200,current.messages);
+   if(url.pathname==='/api/v1/marketplace/exchanges/cabinet/'){
+    if(state==='before')return response(200,current);
+diff --git a/frontend_mobile/scripts/leave-balance-presentation.test.cjs b/frontend_mobile/scripts/leave-balance-presentation.test.cjs
+index 00a510e3ddf8c424848a31d91ef9faa31adbae0c..7eaec41c0efe39d4ffc8718a6c95b1cd8ce34a74 100644
+--- a/frontend_mobile/scripts/leave-balance-presentation.test.cjs
++++ b/frontend_mobile/scripts/leave-balance-presentation.test.cjs
+@@ -7,6 +7,9 @@ const words = value => typeof value === 'string' || typeof value === 'number' ?
+ const text = tree => tree.map(words).join(' ').replace(/\s+/g, ' ');
+ const core = {
+   ...load('../shared-core/src/contracts/workforce.ts', {}),
++  ...load('../shared-core/src/transport/errors.ts', {
++    '../domains/onboarding/ahpra': load('../shared-core/src/domains/onboarding/ahpra.ts', {}),
++  }),
+   ...load('../shared-core/src/domains/workforce/leaveBalance.ts', {}),
+ };
+ const ui = names('ActionButtons ChoiceChips DataRow EmptyState Field InfoNote MetricGrid ParityPage PharmacyRequired Section');
+@@ -55,7 +58,8 @@ function harness(platform, manager, options = {}) {
+     Component = load(`../frontend_web/src/features/workforce/${manager ? 'ManagerLeavePage' : 'MyLeavePage'}.tsx`, {
+       ...common, '@mui/material': mui, './api': api,
+       '../../contexts/AuthContext': { useAuth: () => ({ user: env.user, hasCapability }) },
+-      'react-router-dom': { useSearchParams: () => [new URLSearchParams(env.search), next => { env.search = String(typeof next === 'function' ? next(new URLSearchParams(env.search)) : next); }] },
++      '../../utils/dashboardPath': load('../frontend_web/src/utils/dashboardPath.ts', {}),
++      'react-router-dom': { Link: 'Link', useSearchParams: () => [new URLSearchParams(env.search), next => { env.search = String(typeof next === 'function' ? next(new URLSearchParams(env.search)) : next); }] },
+       '../../components/ui/PageHeader': pageHeader,
+       './LeaveCoverActions': { __esModule: true, default: 'LeaveCoverActions', formatLeaveWindow: coverActions.formatLeaveWindow },
+       './LeavePayTreatment': { __esModule: true, default: 'LeavePayTreatment' },
+@@ -185,6 +189,35 @@ test('actual Expo worker leave preserves a confirmed balance with unread request
+   empty.engine.unmount();
+ });
+ 
++test('actual Web worker leave permission loss removes private balances and opens the correct role dashboard', async t => {
++  let denied = false;
++  const h = harness('web', false, {
++    env: { user: { id: 9, role: 'PHARMACIST', memberships: [] } },
++    balances: (_params, env) => denied
++      ? Promise.reject(new core.ApiError('Fixture private denial', 403, null))
++      : Promise.resolve(env.accounts),
++  });
++  t.after(h.engine.unmount);
++  let tree = await h.engine.settle(h.Page);
++  assert.match(text(tree), /Available: 8 hours/);
++  h.click(h.button(tree, 'Request leave'));
++  tree = await h.engine.settle(h.Page);
++  assert.equal(tree.find(row => row.type === 'Dialog').props.open, true);
++  denied = true;
++  h.refresh(tree);
++  tree = await h.engine.settle(h.Page);
++  assert.match(text(tree), /Leave access is unavailable/);
++  assert.doesNotMatch(text(tree), /Available: 8 hours|Current pharmacy|No leave requests yet|Fixture private denial/);
++  assert.equal(tree.find(row => row.type === 'Dialog').props.open, false);
++  assert.ok(!tree.some(row => row.type === 'Button' && /^(Request leave|Cancel request)$/.test(words(row.props.children))));
++  const recovery = h.button(tree, 'Open dashboard');
++  assert.equal(recovery.props.component, 'Link');
++  assert.equal(recovery.props.to, '/dashboard/pharmacist/overview');
++  assert.deepEqual(h.calls.leave, [undefined, undefined]);
++  assert.deepEqual(h.calls.balances, [undefined, undefined]);
++  assert.deepEqual(h.calls.decisions, []);
++});
++
+ for (const platform of ['web', 'native']) {
+   for (const manager of [false, true]) test(`actual ${platform} ${manager ? 'manager' : 'worker'} shows exact zero, unknown and history before any leave request`, async () => {
+     const zero = { ...account, posted: '0.000000', available: '0.000000' };
+diff --git a/frontend_mobile/scripts/leave-pay-treatment.test.cjs b/frontend_mobile/scripts/leave-pay-treatment.test.cjs
+index 9b4eb2a48d69aab1564b9c08ce12b9e82021c0c4..29f69a16681d514119e0b70322f82d0ba7cfc2fc 100644
+--- a/frontend_mobile/scripts/leave-pay-treatment.test.cjs
++++ b/frontend_mobile/scripts/leave-pay-treatment.test.cjs
+@@ -46,7 +46,8 @@ function leavePage(platform, manager, options = {}) {
+       ...common, '@mui/material': mui,
+       '@chemisttasker/shared-core': { ...core, fetchPharmaciesService: async () => [{ id: env.pharmacy, name: 'Pharmacy' }] },
+       '../../contexts/AuthContext': { useAuth: () => ({ user: env.user, hasCapability }) },
+-      'react-router-dom': { useSearchParams: () => [new URLSearchParams(), () => {}] },
++      '../../utils/dashboardPath': load('../frontend_web/src/utils/dashboardPath.ts', {}),
++      'react-router-dom': { Link: 'Link', useSearchParams: () => [new URLSearchParams(), () => {}] },
+       './api': { listWorkforceLeave: list, listWorkforceLeaveBalances: async () => [], createWorkforceLeave: async () => {}, decideWorkforceLeave: async () => {} },
+       '../../components/ui/PageHeader': pageHeader,
+       './LeaveCoverActions': { __esModule: true, default: 'LeaveCoverActions', formatLeaveWindow }, './LeavePayTreatment': view.web,
+diff --git a/frontend_mobile/scripts/login-biometric-prompt.test.cjs b/frontend_mobile/scripts/login-biometric-prompt.test.cjs
+index f024f7d3da33aec8d541d1abd5c8fc46be51d602..5ba4a5b15c4ed60881eb93987ea41571d18fe344 100644
+--- a/frontend_mobile/scripts/login-biometric-prompt.test.cjs
++++ b/frontend_mobile/scripts/login-biometric-prompt.test.cjs
+@@ -24,17 +24,32 @@ function personaStore(seed = []) {
+   return { persona, values, reads, writes };
+ }
+ 
+-function harness({ available = true, saved = null, verified = true, returnTo, expiredSession, user, store = personaStore(), ownerNextPath = null } = {}) {
++function harness({ available = true, saved = null, verified = true, returnTo, expiredSession, user, store = personaStore(), ownerNextPath = null, captchaSiteKey } = {}) {
+   const hooks = createHookScheduler();
+   const state = { user: user ?? { id: 1, email: 'first@example.test', role: 'PHARMACIST', is_mobile_verified: verified }, generation: 0,
+     alerts: [], routes: [], logins: [], credentials: [], enables: [], authentications: 0, storedLogins: 0,
+     authenticate: async () => true,
+     availability: async () => ({ available, label: 'device PIN or passcode' }) };
+   const router = { canGoBack: () => false, replace: route => state.routes.push(route), push: route => state.routes.push(route) };
++  const common = { react: hooks.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' } };
++  const native = { Alert: { alert: (title, body, buttons, options) => state.alerts.push({ title, body, buttons, options }) },
++    Modal: 'Modal', Platform: { OS: 'ios' }, Text: 'Text', View: 'View', StyleSheet: { create: value => value } };
++  const tokens = load('constants/tokens.ts', { 'react-native': native });
++  const guardedModal = load('components/security/GuardedModal.tsx', {
++    ...common, 'react-native': native,
++    'react-native-paper': { Button: 'PaperButton', Text: 'PaperText' },
++    'react-native-paper-dates': { DatePickerInput: 'DatePickerInput', DatePickerModal: 'DatePickerModal', TimePickerModal: 'TimePickerModal' },
++    '@/context/AuthContext': { useAuth: () => ({ user: null }) },
++    '@/utils/appLock': {
++      useAppLockState: () => ({ isLocked: Boolean(state.appLocked), activeUserId: null, status: 'ready' }),
++      getAppLockActions: () => null,
++    },
++    '@/constants/tokens': tokens,
++    '@/components/ui/BrandLoader': { BrandLoader: 'BrandLoader' },
++  });
+   const Component = load('app/login.tsx', {
+-    react: hooks.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+-    'react-native': { Alert: { alert: (title, body, buttons, options) => state.alerts.push({ title, body, buttons, options }) },
+-      Modal: 'Modal', Text: 'Text', View: 'View', StyleSheet: { create: value => value } },
++    ...common, 'react-native': native,
++    '@/components/security/GuardedModal': guardedModal,
+     'expo-router': { useRouter: () => router, useLocalSearchParams: () => ({ returnTo }) },
+     'react-native-webview': { WebView: 'WebView' }, 'lucide-react-native': { Fingerprint: 'Fingerprint' },
+     '../context/AuthContext': { useAuth: () => ({
+@@ -45,8 +60,7 @@ function harness({ available = true, saved = null, verified = true, returnTo, ex
+     }) },
+     '../components/AuthLayout': { __esModule: true, default: 'AuthLayout', AuthLink: 'AuthLink', AuthNotice: 'AuthNotice', AuthPrompt: 'AuthPrompt' },
+     '@/components/ui': { Button: 'Button', TextField: 'TextField' },
+-    '@/constants/tokens': { colors: { textSecondary: 'grey' }, font: { inter: { regular: 'regular' } },
+-      space: { xxs: 4, lg: 16 }, type: { bodySmall: { fontSize: 12, lineHeight: 16 } } },
++    '@/constants/tokens': tokens,
+     '@/features/explore/webLinks': { openWebPage: async () => {} },
+     '@/utils/authReturnRoute': load('utils/authReturnRoute.ts', {}),
+     '@chemisttasker/shared-core': { SESSION_ENDED_MESSAGE: 'Session ended', rememberRegistrationCorrection: () => {} },
+@@ -59,11 +73,11 @@ function harness({ available = true, saved = null, verified = true, returnTo, ex
+       enableBiometricLogin: async user => state.enables.push(user), disableBiometricLogin: async () => {},
+       authenticateWithBiometrics: async () => { state.authentications++; return state.authenticate(); },
+     },
+-  }, { process: { env: {} } }).default;
++  }, { process: { env: { EXPO_PUBLIC_RECAPTCHA_SITE_KEY: captchaSiteKey } } }).default;
+   let nodes = [];
+   const settle = async () => (nodes = await hooks.settle(Component));
+-  const press = async label => {
+-    const node = nodes.find(row => row.type === 'Button' && row.props.label === label);
++  const press = async (label, type = 'Button') => {
++    const node = nodes.find(row => row.type === type && row.props.label === label);
+     assert.ok(node, label); assert.notEqual(node.props.disabled, true); node.props.onPress(); await settle();
+   };
+   const login = async () => {
+@@ -181,6 +195,35 @@ test('a missed password input stays a validation failure before authentication o
+   h.unmount();
+ });
+ 
++test('actual Login CAPTCHA sheet stays open under app lock and supports dismissal after unlock', async t => {
++  const h = harness({ captchaSiteKey: 'synthetic-site-key' });
++  t.after(h.unmount);
++  h.state.loginResult = () => Promise.reject({ payload: { captcha_required: true, detail: 'Complete verification.' } });
++  await h.login();
++  let nodes = await h.settle();
++  const modal = () => nodes.find(row => row.type === 'Modal');
++  assert.equal(modal().props.visible, false);
++  await h.press('Complete verification check', 'AuthLink');
++  nodes = await h.settle();
++  assert.equal(modal().props.visible, true);
++  h.state.appLocked = true;
++  nodes = await h.settle();
++  assert.ok(nodes.some(row => row.type === 'View' && row.props.accessibilityLabel === 'ChemistTasker app lock'));
++  assert.ok(nodes.some(row => row.type === 'View' && row.props.accessibilityElementsHidden === true
++    && row.props.pointerEvents === 'none'));
++  modal().props.onRequestClose({});
++  nodes = await h.settle();
++  assert.equal(modal().props.visible, true);
++  h.state.appLocked = false;
++  nodes = await h.settle();
++  modal().props.onRequestClose({});
++  nodes = await h.settle();
++  assert.equal(modal().props.visible, false);
++  assert.deepEqual(h.state.logins, ['first@example.test']);
++  assert.deepEqual(h.state.routes, []);
++  assert.deepEqual(h.state.alerts, []);
++});
++
+ test('Not now is not remembered: new and returning accounts are offered enrollment on fresh password login', async () => {
+   const h = harness();
+   for (const [id, email] of [[1, 'first@example.test'], [2, 'second@example.test'], [1, 'first@example.test']]) {
+diff --git a/frontend_mobile/scripts/parity-p2-navigation.test.cjs b/frontend_mobile/scripts/parity-p2-navigation.test.cjs
+index df09f4edf71dea26de16157f35903846c81745cb..cd6cbadd57f478018c6eaf37b19a0663219c1760 100644
+--- a/frontend_mobile/scripts/parity-p2-navigation.test.cjs
++++ b/frontend_mobile/scripts/parity-p2-navigation.test.cjs
+@@ -63,12 +63,13 @@ function pillsJourney(role) {
+   });
+   const user = role === 'owner' ? { id: 71, role: 'OWNER' }
+     : { id: 72, role: 'ORG_STAFF', memberships: [{ organization_id: 8, role: 'ORG_ADMIN' }] };
+-  const state = { user, pharmacyId: undefined };
++  const state = { user, pharmacyId: undefined, fontScale: 1 };
+   const router = { push: route => routes.push(route), replace: route => routes.push(route), canGoBack: () => false };
+   const auth = { useAuth: () => ({ user: state.user, isLoading: false, hasCapability: () => false }) };
+   const components = names => Object.fromEntries(names.map(name => [name, name]));
+   const native = { ...components(['View', 'Text', 'Image', 'ScrollView', 'RefreshControl']),
+-    StyleSheet: { create: value => value }, Platform: { OS: 'android' } };
++    StyleSheet: { create: value => value }, Platform: { OS: 'android' },
++    useWindowDimensions: () => ({ width: 390, height: 780, scale: 1, fontScale: state.fontScale }) };
+   const paper = components(['Button', 'Chip', 'Divider', 'Surface', 'Text', 'Card']);
+   const base = {
+     react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
+@@ -145,8 +146,17 @@ for (const role of ['owner', 'organization']) {
+     const rewards = await h.engine.settle(h.RewardsRoute);
+     assert.ok(rewards.find(node => node.type === 'InfoNote' && node.props.title === 'Referral code'
+       && nodeText(node) === 'CT-TEST-17'));
+-    assert.ok(rewards.find(node => node.type === 'MetricGrid'
+-      && node.props.items.some(item => item.label === 'Balance' && item.value === 300)));
++    const metrics = nodes => nodes.filter(node => node.type === 'MetricGrid');
++    const hasBalance = nodes => metrics(nodes).some(node =>
++      node.props.items.some(item => item.label === 'Balance' && item.value === 300));
++    assert.ok(hasBalance(rewards));
++    assert.deepEqual(metrics(rewards).map(node => node.props.reflowText), [false, false]);
++    h.state.fontScale = 1.4;
++    const enlarged = await h.engine.settle(h.RewardsRoute);
++    assert.deepEqual(metrics(enlarged).map(node => node.props.reflowText), [true, true]);
++    assert.ok(hasBalance(enlarged));
++    assert.ok(enlarged.some(node => node.type === 'InfoNote' && node.props.title === 'Referral code'
++      && nodeText(node) === 'CT-TEST-17'));
+     assert.equal(h.calls.filter(call => call === 'referral-code').length, 1);
+     h.engine.unmount();
+   });
+diff --git a/frontend_mobile/scripts/roster-hours-warning.test.cjs b/frontend_mobile/scripts/roster-hours-warning.test.cjs
+index 6658bfd3f765338a0dccc58d4207fced0981a058..72f017622a1e7779b17d1834c6eee192ffced15a 100644
+--- a/frontend_mobile/scripts/roster-hours-warning.test.cjs
++++ b/frontend_mobile/scripts/roster-hours-warning.test.cjs
+@@ -104,7 +104,8 @@ test('Vite single-shift republish explicitly reviews the current leave warning a
+ test('Expo individually unpublished shifts preview a leave warning and acknowledge only the selected slot', async () => {
+   const engine = createHookScheduler(), writes = [];
+   const ui = names('ActionButtons ChoiceChips DataRow EmptyState Field InfoNote MetricGrid ParityPage PharmacyRequired ScreenLink Section');
+-  const assignments = [41, 42].map(slot_id => ({ slot_id, assignment_id: slot_id, worker_name: `Worker ${slot_id}`,
++  let assignments = [41, 42, 43].map(slot_id => ({ slot_id, shift_id: slot_id === 43 ? 0 : 314,
++    assignment_id: 900 + slot_id, worker_name: `Worker ${slot_id}`,
+     slot_date: '2026-12-01', start_time: '09:00', end_time: '17:00', role: 'PHARMACIST', is_unpublished: true }));
+   const { RosterParityScreen } = load('features/parity/roster.tsx', {
+     react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { View: 'View' },
+@@ -114,6 +115,8 @@ test('Expo individually unpublished shifts preview a leave warning and acknowled
+       republishShift: async (slotId, notify, keys) => {
+         writes.push([slotId, notify, keys && Array.from(keys)]);
+         if (!keys && slotId === 41) throw reviewConflict(leaveReview);
++        assignments = assignments.map(row => row.slot_id === slotId ? { ...row, is_unpublished: false } : row);
++        return { slot_id: slotId, is_unpublished: false };
+       },
+     } },
+     '@/features/workforce/PlannedBreakEditor': { __esModule: true, default: 'PlannedBreakEditor' },
+@@ -138,13 +141,23 @@ test('Expo individually unpublished shifts preview a leave warning and acknowled
+   let tree = await engine.settle(Page);
+   tree.find(row => row.type === 'ChoiceChips').props.onChange('team');
+   tree = await engine.settle(Page);
+-  tree.find(row => row.type === 'Button' && text(row) === 'Republish shift').props.onPress();
++  const republishButtons = nodes => nodes.filter(row => row.type === 'Button' && text(row) === 'Republish shift');
++  assert.equal(republishButtons(tree).length, 3);
++  // The third row lacks a verified shift identity. A slot ID alone is not authority.
++  republishButtons(tree).at(-1).props.onPress();
++  tree = await engine.settle(Page);
++  assert.deepEqual(writes, []);
++  assert.equal(tree.find(row => row.type === 'ParityPage').props.error,
++    'This shift could not be verified. Refresh the roster before republishing.');
++  republishButtons(tree)[0].props.onPress();
+   tree = await engine.settle(Page);
+   assert.deepEqual(writes, [[41, 'team', undefined]]);
+   assert.ok(tree.some(row => row.type === 'InfoNote' && text(row).includes(leaveReview.message)));
+   assert.equal(tree.filter(row => row.type === 'Button' && text(row) === 'Acknowledge and republish').length, 1);
+   tree.find(row => row.type === 'Button' && text(row) === 'Acknowledge and republish').props.onPress();
+-  await engine.settle(Page);
++  tree = await engine.settle(Page);
+   assert.deepEqual(writes, [[41, 'team', undefined], [41, 'team', ['approved-leave']]]);
++  assert.equal(republishButtons(tree).length, 2, 'Unrelated shifts stay unpublished after the confirmed readback');
++  assert.equal(tree.filter(row => row.type === 'Button' && text(row) === 'Unpublish for editing').length, 1);
+   engine.unmount();
+ });
