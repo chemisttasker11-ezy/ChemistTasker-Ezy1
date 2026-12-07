@@ -339,3 +339,6 @@ Test-only opt-in Maestro and disposable fixture. No route increase or installed 
 
 ## Booking requirements, Pill Rewards and queue recovery
 One Web plus four Expo keys scoped. Kiosk and visual depth do not increase route count.
+
+## Public ordinary-goods entry and draft privacy
+Catalogue and Transfers route proof; bounded seller recovery, no dead ends, no cross-account draft/receipt carryover.

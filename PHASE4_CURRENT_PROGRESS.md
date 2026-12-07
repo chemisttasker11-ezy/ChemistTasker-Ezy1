@@ -1,12 +1,12 @@
 # ChemistTasker Phase 4 progress
 
-**209 of 546 routes have scoped checks.** Five more routes now have scoped checks: Web booking requirements and four Expo Pill Rewards entries. Existing kiosk queue proof deepened.
+**212 of 546 routes have scoped checks.** Three Public ordinary-goods routes gained scoped checks. The new-listing flow now recovers from outages and clears private draft state when accounts change.
 
 | Platform | Scoped / inventory |
 | --- | --- |
 | Expo | 91 / 304 |
 | Vite | 79 / 193 |
-| Next | 38 / 48 |
+| Next | 41 / 48 |
 | Kiosk | 1 / 1 |
 
 The count is the distinct union of platform and canonical route, not a completion percentage. Kiosk has scoped renderer evidence, not installed acceptance. Full end-to-end journeys and installed Android, iOS and Windows testing remain open.
@@ -131,3 +131,4 @@ Recovery and evidence, in replay order:
 112. [Restore remaining isolated Web and Next Node fixtures](phase4-checkpoints/57b8c3e7ce1fc8f34f86ef47e400f9fd353aa480/README.md) and [route evidence](phase4-checkpoints/57b8c3e7ce1fc8f34f86ef47e400f9fd353aa480/route-evidence-delta.csv): 0 new scoped keys.
 113. [Prepare native Shift Board proof without changing the pilot](phase4-checkpoints/005d22784c5fd3987df37104ad5f962ad981f12f/README.md) and [route evidence](phase4-checkpoints/005d22784c5fd3987df37104ad5f962ad981f12f/route-evidence-delta.csv): 0 new scoped keys.
 114. [Verify booking requirements, scoped rewards and kiosk recovery](phase4-checkpoints/69363fe88ed48faaf8a87af7dfde9a5f4b692ec0/README.md) and [route evidence](phase4-checkpoints/69363fe88ed48faaf8a87af7dfde9a5f4b692ec0/route-evidence-delta.csv): 5 new scoped keys.
+115. [Recover Public marketplace routes without sharing a draft between accounts](phase4-checkpoints/495416665c15ec4b4fc5987437ac2403db05fbb1/README.md) and [route evidence](phase4-checkpoints/495416665c15ec4b4fc5987437ac2403db05fbb1/route-evidence-delta.csv): 3 new scoped keys.

@@ -1,0 +1,474 @@
+diff --git a/frontend_web/e2e/frontend-public-marketplace-entry-recovery.spec.mjs b/frontend_web/e2e/frontend-public-marketplace-entry-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..9d47bd8790637acb7bc830994a8d0baf6acdf87c
+--- /dev/null
++++ b/frontend_web/e2e/frontend-public-marketplace-entry-recovery.spec.mjs
+@@ -0,0 +1,132 @@
++import { resolve } from 'node:path';
++import { test, expect } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++
++const origin = process.env.CT_PUBLIC_MARKETPLACE_ENTRY_ORIGIN;
++test.skip(!origin, 'Run against an isolated local Next build.');
++
++const paths = {
++  options: '/marketplace/me/listing-options/',
++  catalogue: '/marketplace/catalogue/proposals/',
++  transfers: '/marketplace/me/internal-transfers/',
++};
++const noRecords = { results: [], count: 0, next: null, previous: null };
++const listingOptions = {
++  can_trade_personally: true, can_trade_for_pharmacy: false,
++  role_code: 'OWNER', role_label: 'Owner', blockers: [], eligible_pharmacies: [],
++  personal_categories: [], pharmacy_categories: [], role_guidance: [],
++};
++const privateDetail = 'Synthetic private diagnostic: do not display';
++
++async function fixture(page, { anonymous = false, replies = {} } = {}) {
++  const reads = [], writes = [];
++  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.fallback() : route.abort());
++  await installApiFixture(page, roleUsers.owner, (route, { path, method }) => {
++    if (anonymous && path.endsWith('/users/me/')) return json(route, { detail: 'Signed out' }, 401);
++    if (anonymous && path.endsWith('/users/token/refresh/')) return json(route, { detail: 'Signed out' }, 401);
++    if (!path.includes('/marketplace/')) return undefined;
++    if (method !== 'GET' && method !== 'HEAD') {
++      writes.push({ path, method });
++      return json(route, { detail: 'Read-only test' }, 405);
++    }
++    const endpoint = Object.keys(paths).find(key => path.endsWith(paths[key]));
++    if (!endpoint) return json(route, noRecords);
++    reads.push(endpoint);
++    const stack = replies[endpoint];
++    if (stack?.length) {
++      const [status, data] = stack.shift();
++      return json(route, data, status);
++    }
++    return json(route, endpoint === 'options' ? listingOptions : noRecords);
++  });
++  return { reads, writes };
++}
++
++for (const [pathname, heading, linkName] of [
++  ['/marketplace/catalogue', 'Catalogue suggestions', 'Sign in to suggest a product'],
++  ['/marketplace/new', 'Sign in to add an item', 'Sign in to list'],
++  ['/marketplace/transfers', 'Internal transfers', 'Sign in to view transfers'],
++]) {
++  test(`signed-out ${pathname} preserves the exact return without a private read or write`, async ({ page }) => {
++    await page.setViewportSize({ width: 390, height: 844 });
++    const audit = await fixture(page, { anonymous: true });
++    const response = await page.goto(pathname);
++    expect(response.status()).toBe(200);
++    const body = page.getByRole('main');
++    await expect(body.getByRole('heading', { name: heading, exact: true })).toBeVisible();
++    const link = body.getByRole('link', { name: linkName, exact: true });
++    const target = new URL(await link.getAttribute('href'), origin);
++    expect(target.pathname).toBe('/login');
++    expect(target.searchParams.get('next')).toBe(pathname);
++    await link.focus();
++    await link.press('Enter');
++    await expect(page).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('next') === pathname);
++    expect(audit.reads).toEqual([]);
++    expect(audit.writes).toEqual([]);
++  });
++}
++
++for (const [pathname, endpoint, button, empty] of [
++  ['/marketplace/catalogue', 'catalogue', 'Refresh suggestions', 'You have not submitted any suggestions.'],
++  ['/marketplace/transfers', 'transfers', 'Refresh', 'No transfers are available in your current pharmacy scope.'],
++]) {
++  test(`signed-in ${pathname} distinguishes a failed read from verified empty and recovers without writes`, async ({ page }) => {
++    const audit = await fixture(page, { replies: { [endpoint]: [[503, { detail: privateDetail }]] } });
++    await page.goto(pathname);
++    const body = page.getByRole('main');
++    await expect(body.getByRole('alert')).toBeVisible();
++    await expect(body.getByText(empty, { exact: true })).toHaveCount(0);
++    await expect(body.getByText(privateDetail)).toHaveCount(0);
++    const retry = body.getByRole('button', { name: button, exact: true });
++    await retry.focus();
++    await retry.press('Enter');
++    await expect(body.getByText(empty, { exact: true })).toBeVisible();
++    await expect(body.getByRole('alert')).toHaveCount(0);
++    await expect(body.getByRole('link', { name: 'Back to marketplace' })).toHaveAttribute('href', '/marketplace');
++    expect(audit.reads.filter(value => value === endpoint)).toHaveLength(2);
++    expect(audit.writes).toEqual([]);
++  });
++}
++
++test('listing options outage has a branded retry before the wizard is allowed to open', async ({ page }) => {
++  await page.setViewportSize({ width: 320, height: 844 });
++  const audit = await fixture(page, { replies: { options: [[503, { detail: privateDetail }]] } });
++  await page.goto('/marketplace/new');
++  const body = page.getByRole('main');
++  await expect(body.getByRole('heading', { name: 'Marketplace unavailable' })).toBeVisible();
++  await expect(body.getByText(privateDetail)).toHaveCount(0);
++  await expect(body.getByRole('button', { name: 'Personal item' })).toHaveCount(0);
++  await expect(body.getByRole('link', { name: 'Back to marketplace' })).toHaveAttribute('href', '/marketplace');
++  const retry = body.getByRole('button', { name: 'Try again' });
++  expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
++  const axeScript = process.env.CT_PUBLIC_MARKETPLACE_ENTRY_AXE;
++  if (axeScript) {
++    await page.addScriptTag({ path: axeScript });
++    const violations = await page.evaluate(async () => (await window.axe.run('main', {
++      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
++    })).violations);
++    expect(violations.map(({id}) => id)).toEqual([]);
++  }
++  if (process.env.CT_PUBLIC_MARKETPLACE_ENTRY_EVIDENCE) {
++    await page.evaluate(() => document.fonts.ready);
++    await page.screenshot({ path: resolve(process.env.CT_PUBLIC_MARKETPLACE_ENTRY_EVIDENCE, 'marketplace-new-recovery-320.png'), animations: 'disabled' });
++  }
++  await retry.focus();
++  await retry.press('Enter');
++  await expect(body.getByRole('heading', { name: 'What are you listing?' })).toBeVisible();
++  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
++  expect(audit.reads).toEqual(['options', 'options']);
++  expect(audit.writes).toEqual([]);
++});
++
++test('denied listing options have no retry or listing action and link back', async ({ page }) => {
++  const audit = await fixture(page, { replies: { options: [[403, { detail: privateDetail }]] } });
++  await page.goto('/marketplace/new');
++  const body = page.getByRole('main');
++  await expect(body.getByRole('heading', { name: 'Listing isn’t available for this account' })).toBeVisible();
++  await expect(body.getByRole('button')).toHaveCount(0);
++  await expect(body.getByText(privateDetail)).toHaveCount(0);
++  await expect(body.getByRole('link', { name: 'Back to marketplace' })).toHaveAttribute('href', '/marketplace');
++  expect(audit.reads).toEqual(['options']);
++  expect(audit.writes).toEqual([]);
++});
+diff --git a/frontend_web/landing_next/features/marketplace/add-item-wizard.tsx b/frontend_web/landing_next/features/marketplace/add-item-wizard.tsx
+index a4eb43fd3534056962ec76c65c4c79dc3a2e58f5..c1db0e856be1a72c957c49a77705c2b33b4e0264 100644
+--- a/frontend_web/landing_next/features/marketplace/add-item-wizard.tsx
++++ b/frontend_web/landing_next/features/marketplace/add-item-wizard.tsx
+@@ -62,6 +62,9 @@ const ROLE_LABELS: Record<string, string> = {
+   CAREER_SWITCHER: 'Career explorers',
+ };
+ 
++type OptionsFailure = 'retry' | 'denied' | 'sign-in';
++type OptionsResult = { account: string; value: ListingOptions } | { account: string; failure: OptionsFailure };
++
+ const STEP_TITLES = [
+   'What are you listing?',
+   'Listing mode',
+@@ -75,9 +78,16 @@ const STEP_TITLES = [
+ 
+ export default function AddItemWizard() {
+   const session = useSession();
++  // A different verified seller cannot inherit this seller’s fields, photos or result.
++  // Rechecking options for the same seller keeps their unsaved draft intact.
++  return <ListingForm key={session.user?.id ?? 'guest'} session={session} />;
++}
++
++function ListingForm({ session }: { session: ReturnType<typeof useSession> }) {
+   const router = useRouter();
+ 
+-  const [options, setOptions] = useState<ListingOptions>();
++  const [optionsResult, setOptionsResult] = useState<OptionsResult>();
++  const optionsRequest = useRef(0);
+   const [error, setError] = useState('');
+   const [context, setContext] = useState<Context>();
+   const [step, setStep] = useState(1);
+@@ -122,10 +132,15 @@ export default function AddItemWizard() {
+   const generation = useRef(0);
+   const account = String(session.user?.id ?? 'anonymous');
+   const accountRef = useRef(account);
++  const currentOptions = session.status === 'authenticated' && optionsResult?.account === account
++    ? optionsResult : undefined;
++  const options = currentOptions && 'value' in currentOptions ? currentOptions.value : undefined;
++  const optionsFailure = currentOptions && 'failure' in currentOptions ? currentOptions.failure : undefined;
+   if (accountRef.current !== account) {
+     // Changing identity invalidates both the in-flight continuation and any
+     // durable listing receipt; a new user must never PATCH the previous user's ID.
+     generation.current++;
++    optionsRequest.current++;
+     completing.current = false;
+     durable.current = null;
+     uploaded.current.clear();
+@@ -157,14 +172,29 @@ export default function AddItemWizard() {
+   }, []);
+ 
+   const refreshOptions = useCallback(async () => {
+-    const next = await marketplaceApi.getListingOptions();
+-    setOptions(next);
+-    setPharmacyId(next.eligible_pharmacies[0]?.id);
+-  }, []);
++    if (session.status !== 'authenticated') return;
++    const request = ++optionsRequest.current;
++    const ownsRequest = () => mounted.current && optionsRequest.current === request && accountRef.current === account;
++    setOptionsResult(undefined);
++    try {
++      const next = await marketplaceApi.getListingOptions();
++      if (!ownsRequest()) return;
++      setOptionsResult({ account, value: next });
++      setPharmacyId(next.eligible_pharmacies[0]?.id);
++    } catch (reason) {
++      if (!ownsRequest()) return;
++      const status = (reason as { status?: number } | null)?.status;
++      const failure = status === 401 ? 'sign-in' : status === 403 || status === 404 ? 'denied' : 'retry';
++      setOptionsResult({ account, failure });
++    }
++  }, [account, session.status]);
+ 
+   useEffect(() => {
+     if (session.status !== 'authenticated') return;
+-    void refreshOptions().catch((reason) => setError((reason as Error).message));
++    let active = true;
++    // Skip the read if this mount is synchronously discarded (e.g. Strict Mode).
++    void Promise.resolve().then(() => { if (active) return refreshOptions(); });
++    return () => { active = false; optionsRequest.current++; };
+   }, [session.status, refreshOptions]);
+ 
+   const categories = useMemo(
+@@ -339,10 +369,10 @@ export default function AddItemWizard() {
+     }
+   }
+ 
+-  if (session.status === 'loading' || (!options && session.status === 'authenticated')) {
++  if (session.status === 'loading' || (!options && !optionsFailure && session.status === 'authenticated')) {
+     return (
+       <main className="market-workspace">
+-        <div className="container workspace-loading">Preparing your marketplace listing options…</div>
++        <div className="container workspace-loading" role="status">Preparing your marketplace listing options…</div>
+       </main>
+     );
+   }
+@@ -365,12 +395,26 @@ export default function AddItemWizard() {
+   }
+ 
+   if (!options) {
++    const denied = optionsFailure === 'denied';
++    const signIn = optionsFailure === 'sign-in';
+     return (
+       <main className="market-workspace">
+         <div className="container">
+           <section className="workspace-panel">
+-            <h1>Marketplace unavailable</h1>
+-            <p>{error || 'Unable to load listing options.'}</p>
++            <PackagePlus aria-hidden="true" />
++            <h1>{denied ? 'Listing isn’t available for this account' : signIn ? 'Sign in to add an item' : 'Marketplace unavailable'}</h1>
++            <p role="status">{denied ? 'You can still browse the marketplace.' : signIn
++              ? 'Sign in again to open your listing options.' : session.status === 'unavailable'
++                ? 'We couldn’t check your account. Try again to continue.'
++                : 'We couldn’t load your listing options. Try again to continue.'}</p>
++            <div className={styles.actions}>
++              {!denied && !signIn && (
++                <button type="button" className="button primary"
++                  onClick={() => void (session.status === 'unavailable' ? session.reload() : refreshOptions())}>Try again</button>
++              )}
++              {signIn && <Link className="button primary" href={loginHref('/marketplace/new')}>Sign in to list</Link>}
++              <Link className="button secondary" href="/marketplace">Back to marketplace</Link>
++            </div>
+           </section>
+         </div>
+       </main>
+diff --git a/frontend_web/landing_next/features/marketplace/m4Review.test.mjs b/frontend_web/landing_next/features/marketplace/m4Review.test.mjs
+index 3dd34da91102f58bda12465d5fe2c4009d06ad99..1c4a5afc0a3b78ad62c6cf56e7b909e8721b6c54 100644
+--- a/frontend_web/landing_next/features/marketplace/m4Review.test.mjs
++++ b/frontend_web/landing_next/features/marketplace/m4Review.test.mjs
+@@ -12,8 +12,11 @@ const text = node => typeof node === 'string' || typeof node === 'number' ? Stri
+ 
+ function nextWizard(options = {}) {
+   const state = { session: 'authenticated', role: 'PHARMACIST', id: 101 };
+-  const calls = [], routes = [], slots = [], effects = [];
+-  let cursor = 0, uuid = 0;
++  const calls = [], routes = [], slots = [], effects = [], revoked = [];
++  const BrowserURL = class extends URL {
++    static revokeObjectURL(url) { revoked.push(url); URL.revokeObjectURL(url); }
++  };
++  let cursor = 0, uuid = 0, rootKey;
+   const equal = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
+   const react = {
+     useState(initial) {
+@@ -46,6 +49,10 @@ function nextWizard(options = {}) {
+         effects.push(() => {
+           previous?.cleanup?.();
+           slots[i].cleanup = fn();
++          if (!previous && options.strictMounts) {
++            slots[i].cleanup?.();
++            slots[i].cleanup = fn();
++          }
+         });
+       }
+     },
+@@ -68,7 +75,7 @@ function nextWizard(options = {}) {
+     ...options.access,
+   };
+   const api = {
+-    getListingOptions: async () => access,
++    getListingOptions: async () => options.readOptions ? options.readOptions(state.id, access) : access,
+     lookupCatalogue: async query => options.lookup ? options.lookup(query) : ({ results: [] }),
+     createListing: async body => {
+       calls.push({ method: 'create', body });
+@@ -100,14 +107,14 @@ function nextWizard(options = {}) {
+     'lucide-react': new Proxy({}, { get: (_, name) => String(name) }),
+     '@/shared/browser-session': { loginHref: next => '/login?next=' + encodeURIComponent(next) },
+     '@/shared/session-provider': { useSession: () => ({ status: state.session,
+-      user: state.session === 'authenticated' ? { id: state.id, role: state.role } : null }) },
++      user: ['authenticated', 'unavailable'].includes(state.session) ? { id: state.id, role: state.role } : null, reload: options.reload }) },
+     './api': { marketplaceApi: api },
+     './access-steps': { default: 'MarketplaceAccessSteps' },
+     './add-item-wizard.module.css': { default: {}, __esModule: true },
+   };
+   const module = { exports: {} };
+   vm.runInNewContext(compiled, {
+-    module, exports: module.exports, URL, FormData, Blob, console,
++    module, exports: module.exports, URL: BrowserURL, FormData, Blob, console,
+     crypto: { randomUUID: () => `5b3f8a60-bccb-4b66-988b-${String(++uuid).padStart(12, '0')}` },
+     require(id) {
+       if (!(id in modules)) throw Error('Unknown Next wizard import ' + id);
+@@ -124,7 +131,18 @@ function nextWizard(options = {}) {
+   }
+   function render() {
+     cursor = 0;
+-    return flatten(module.exports.default());
++    const root = module.exports.default();
++    if (typeof root.type === 'function' && root.key !== undefined) {
++      if (rootKey !== undefined && root.key !== rootKey) {
++        // A keyed React child mounts with fresh hooks and cleans up the discarded instance.
++        unmount();
++        slots.length = 0;
++        effects.length = 0;
++        cursor = 0;
++      }
++      rootKey = root.key;
++    }
++    return flatten(root);
+   }
+   async function flush() {
+     while (effects.length) effects.shift()();
+@@ -151,12 +169,15 @@ function nextWizard(options = {}) {
+     input.props.onChange({ target: { value } });
+     await flush();
+   }
+-  async function toFinal(withPhoto = false, pharmacy = false, barcode = '') {
++  async function toDetails(pharmacy = false) {
+     await click(pharmacy ? 'Pharmacy-owned item' : 'Personal item');
+     await click('Free');
+     await click('Continue to Category');
+     await click('Professional books');
+     await click('Continue to Details');
++  }
++  async function toFinal(withPhoto = false, pharmacy = false, barcode = '') {
++    await toDetails(pharmacy);
+     await fill('e.g. AMH 2024 Reference Guide', 'Used pharmacology textbook');
+     await fill('Describe condition, edition, markings, or included accessories...',
+       'Clean pages, no patient information');
+@@ -176,7 +197,7 @@ function nextWizard(options = {}) {
+     assert.ok(nodes.some(n => n.type === 'h2' && text(n).includes('Ready to finalize')));
+   }
+   function unmount() { for (const slot of slots) slot?.cleanup?.(); }
+-  return { state, calls, routes, access, api, stable, click, fill, toFinal, unmount };
++  return { state, calls, routes, access, api, stable, click, fill, toDetails, toFinal, unmount, revoked };
+ }
+ 
+ test('catalogue: approved lookup reference travels through the actual Next listing submission', async () => {
+@@ -401,3 +422,109 @@ for (const remove of [true, false]) test(`${remove ? 'R' : 'C'}: Next failed sub
+   assert.equal(app.calls.filter(c => c.method === 'upload').length - app.calls.filter(c => c.method === 'delete').length, visible);
+   assert.equal(app.calls.filter(c => c.method === 'submit').length, 2);
+ });
++
++test('initial listing options outage is actionable, not endless loading or a draft write', async () => {
++  let reads = 0;
++  const app = nextWizard({ strictMounts: true, readOptions: async (_id, access) => {
++    if (++reads === 1) throw Object.assign(Error('Synthetic private diagnostic'), { status: 503 });
++    return access;
++  }});
++  const unavailable = await app.stable();
++  assert.ok(unavailable.some(n => n.type === 'h1' && text(n).includes('Marketplace unavailable')));
++  assert.ok(!unavailable.some(n => text(n).includes('Synthetic private diagnostic')));
++  assert.ok(unavailable.some(n => n.props.href === '/marketplace'));
++  assert.ok(!unavailable.some(n => text(n).includes('What are you listing?')));
++  assert.equal(reads, 1);
++  await app.click('Try again');
++  assert.ok((await app.stable()).some(n => n.type === 'h1' && text(n).includes('What are you listing?')));
++  assert.equal(reads, 2);
++  assert.deepEqual(app.calls, []);
++});
++
++test('denied initial options have no listing or repeat action and offer a safe exit', async () => {
++  let reads = 0;
++  const app = nextWizard({readOptions: async () => {
++    reads++;
++    throw Object.assign(Error('Synthetic private permission diagnostic'), {status: 403});
++  }});
++  const unavailable = await app.stable();
++  assert.ok(unavailable.some(n => n.type === 'h1' && text(n) === 'Listing isn’t available for this account'));
++  assert.ok(!unavailable.some(n => n.type === 'button' && /try again|Personal item/i.test(text(n))));
++  assert.ok(!unavailable.some(n => text(n).includes('Synthetic private permission diagnostic')));
++  assert.ok(unavailable.some(n => n.props.href === '/marketplace'));
++  assert.equal(reads, 1);
++  assert.deepEqual(app.calls, []);
++});
++
++test('account change ignores old pending listing options and never opens the old wizard', async () => {
++  let acceptOld;
++  const initial = new Promise(resolve => { acceptOld = resolve; });
++  let firstAccess;
++  const reads = [];
++  const app = nextWizard({readOptions: (id, access) => {
++    reads.push(id);
++    if (id === 101) { firstAccess = access; return initial; }
++    return Promise.reject(Object.assign(Error('Synthetic denial'), {status: 403}));
++  }});
++  await app.stable();
++  app.state.id = 102;
++  const denied = await app.stable();
++  assert.ok(denied.some(n => n.type === 'h1' && text(n) === 'Listing isn’t available for this account'));
++  acceptOld(firstAccess);
++  assert.ok(!(await app.stable()).some(n => text(n).includes('What are you listing?')));
++  assert.deepEqual(reads, [101, 102]);
++  assert.deepEqual(app.calls, []);
++});
++
++test('verified identity change starts a blank listing and releases the previous seller photo', async () => {
++  const app = nextWizard();
++  await app.toFinal(true);
++  assert.equal(app.revoked.length, 0);
++  app.state.id = 102;
++  const next = await app.stable();
++  assert.ok(next.some(n => n.type === 'h1' && text(n) === 'What are you listing?'));
++  assert.ok(!next.some(n => /Ready to finalize|Used pharmacology textbook/.test(text(n))));
++  assert.equal(app.revoked.length, 1);
++  assert.deepEqual(app.calls, []);
++  await app.toDetails();
++  const details = await app.stable();
++  const title = details.find(n => n.type === 'input' && n.props.placeholder === 'e.g. AMH 2024 Reference Guide');
++  const description = details.find(n => n.type === 'textarea' && n.props.placeholder?.startsWith('Describe condition'));
++  assert.equal(title?.props.value, '');
++  assert.equal(description?.props.value, '');
++  assert.ok(!details.some(n => n.type === 'img' && n.props.src?.startsWith('blob:')));
++  assert.deepEqual(app.calls, []);
++});
++
++test('verified identity change hides prior saved receipt, but the same account keeps it', async () => {
++  const app = nextWizard();
++  await app.toFinal();
++  await app.click('Save as private draft');
++  assert.ok((await app.stable()).some(n => n.type === 'h1' && text(n) === 'Draft created'));
++  app.state.id = 102;
++  const next = await app.stable();
++  assert.ok(next.some(n => n.type === 'h1' && text(n) === 'What are you listing?'));
++  assert.ok(!next.some(n => text(n).includes('Draft created')));
++  assert.deepEqual(app.calls.map(call => call.method), ['create']);
++});
++
++test('same verified seller keeps an unsaved title across failed options re-check and retry', async () => {
++  let reads = 0;
++  const app = nextWizard({ readOptions: async (_id, access) => {
++    if (++reads === 2) throw Object.assign(Error('Synthetic connection failure'), { status: 503 });
++    return access;
++  }});
++  await app.toDetails();
++  await app.fill('e.g. AMH 2024 Reference Guide', 'Unsaved ordinary stationery');
++  app.state.session = 'unavailable';
++  assert.ok((await app.stable()).some(n => n.type === 'h1' && text(n) === 'Marketplace unavailable'));
++  app.state.session = 'authenticated';
++  assert.ok((await app.stable()).some(n => n.type === 'h1' && text(n) === 'Marketplace unavailable'));
++  await app.click('Try again');
++  const details = await app.stable();
++  const title = details.find(n => n.type === 'input' && n.props.placeholder === 'e.g. AMH 2024 Reference Guide');
++  assert.equal(title?.props.value, 'Unsaved ordinary stationery');
++  assert.equal(reads, 3);
++  assert.deepEqual(app.revoked, []);
++  assert.deepEqual(app.calls, []);
++});

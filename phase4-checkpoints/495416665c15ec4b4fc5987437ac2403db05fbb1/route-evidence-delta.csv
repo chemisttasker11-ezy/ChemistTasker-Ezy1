@@ -1,0 +1,4 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+next,/marketplace/catalogue,Synthetic signed-out visitor and authorised viewer,"Exact login return; temporary failure has keyboard retry and reads a confirmed empty catalogue after recovery, without a write.","Production Next Chromium, synthetic read-only API",yes
+next,/marketplace/new,"Synthetic seller, denied actor, and second account","Exact login return; temporary options failure recovers; denial exits safely. Same-account retry preserves the unsaved title; account switch clears draft, photo URLs and prior receipt.","Targeted Next Chromium plus exact mounted Node harness and Next TypeScript; synthetic, no listing write",yes
+next,/marketplace/transfers,Synthetic signed-out visitor and authorised viewer,Exact login return; temporary read failure offers keyboard retry and retains the true empty internal handoff state; no transfer action.,"Production Next Chromium, synthetic read-only API",yes
