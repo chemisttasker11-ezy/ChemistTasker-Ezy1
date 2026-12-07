@@ -1,0 +1,7 @@
+platform,canonical_route,actor,proof_scope,tier,new_key
+expo,/owner/shifts/:id,Synthetic owner,"Exact linked shift id retained, verified same-role Shift Centre exit for invalid data, temporary GET retries exact detail.","Actual Expo RN Web Chromium, synthetic scoped GETs",yes
+expo,/organization/shifts/:id,Synthetic organisation manager,"Verified organisation Shift Centre exit, legitimate linked detail and confirmed handoff remain usable.","Actual Expo RN Web Chromium, synthetic scoped GETs",yes
+expo,/admin/shifts/:id,Synthetic pharmacy delegate,Verified denial and unavailable UI give a scoped same-role destination; separate dashboard path tested as navigation only.,"Actual Expo RN Web Chromium, synthetic scoped GETs",yes
+vite,/dashboard/owner/shifts/confirmed,Synthetic owner,Failed read is not confirmed empty. Retry stays scoped and access denial leads to rendered overview.,"Production Vite Chromium, synthetic scoped GETs",yes
+vite,/dashboard/organization/shifts/confirmed,Synthetic organisation manager,Same-scope retry restores confirmed shifts; only verified empty links to active shifts.,"Production Vite Chromium, synthetic scoped GETs",yes
+vite,/dashboard/admin/:pharmacyId/shifts/confirmed,Synthetic pharmacy delegate,Existing selected pharmacy remains exact on retry and denial sends to rendered Pharmacy operations.,"Production Vite Chromium, synthetic scoped GETs",yes

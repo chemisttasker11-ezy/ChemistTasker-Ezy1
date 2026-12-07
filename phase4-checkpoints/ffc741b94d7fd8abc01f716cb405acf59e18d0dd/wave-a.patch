@@ -1,0 +1,875 @@
+diff --git a/frontend_mobile/roles/owner/shifts/[id].tsx b/frontend_mobile/roles/owner/shifts/[id].tsx
+index f3c42796726cf52ce037c12d412517c27b7e8890..10d99f62b63f295bcc6e65be99def87fd1aacdb4 100644
+--- a/frontend_mobile/roles/owner/shifts/[id].tsx
++++ b/frontend_mobile/roles/owner/shifts/[id].tsx
+@@ -1,26 +1,31 @@
+ import React from 'react';
+ import { StyleSheet, View } from 'react-native';
+-import { useLocalSearchParams } from 'expo-router';
++import { useLocalSearchParams, useRouter } from 'expo-router';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { ContentState } from '@/components/ui/ContentState';
+ import { colors, space } from '@/constants/tokens';
+ import ActiveShiftsPage from '@/roles/shared/shifts/ActiveShiftsPage';
+ import { useShiftSurface } from '@/roles/shared/shifts/useShiftSurface';
+-import { buildActiveShiftsScopeKey } from '@/roles/shared/shifts/ActiveShiftsPage/utils/activeShiftRuntime';
++import { buildActiveShiftsScopeKey, positiveShiftLinkId } from '@/roles/shared/shifts/ActiveShiftsPage/utils/activeShiftRuntime';
++import { shiftRoute } from '@/roles/shared/shifts/shiftSurface';
+ 
+ export default function ShiftDetailsScreen() {
+     const { id } = useLocalSearchParams<{ id?: string }>();
+-    const shiftId = id ? Number(id) : null;
++    const shiftId = typeof id === 'string' ? positiveShiftLinkId(id) : null;
+     const surface = useShiftSurface();
++    const router = useRouter();
++    const centre = surface.persona ? shiftRoute(surface.persona, {}) : null;
+ 
+-    if (!shiftId || Number.isNaN(shiftId)) {
++    if (shiftId == null) {
+         return (
+             <SafeAreaView style={styles.container} edges={['left', 'right']}>
+                 <View style={styles.messageContainer}>
+                     <ContentState
+                         kind="empty"
+-                        title="Shift not found"
+-                        description="The requested shift ID is invalid or missing."
++                        title="This shift link isn’t valid"
++                        description="Open your Shift Centre to find the shift."
++                        actionLabel={centre ? "Open Shift Centre" : undefined}
++                        onAction={centre ? () => router.replace(centre as any) : undefined}
+                     />
+                 </View>
+             </SafeAreaView>
+diff --git a/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/hooks/useShiftsData.ts b/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/hooks/useShiftsData.ts
+index 9ecba350df5e459d815558ce689e0d6ca6065a1e..bc985e513f91b482b0029065efb4c6e3866484ff 100644
+--- a/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/hooks/useShiftsData.ts
++++ b/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/hooks/useShiftsData.ts
+@@ -17,8 +17,9 @@ interface UseShiftsDataParams {
+ 
+ export function useShiftsData({ selectedPharmacyId, shiftId, scopeKey, notificationKey, enabled = true }: UseShiftsDataParams) {
+     const [shifts, setShifts] = useState<Shift[]>(EMPTY_SHIFTS);
+-    const [loading, setLoading] = useState(false);
++    const [loading, setLoading] = useState(shiftId != null);
+     const [error, setError] = useState<string | null>(null);
++    const [errorStatus, setErrorStatus] = useState<number | null>(null);
+     // The linked shift (shiftId) as the server returned it, before the pharmacy filter.
+     const [linked, setLinked] = useState<{ shift: Shift; booked: boolean } | null>(null);
+     const generationsRef = useRef<Record<string, number>>({});
+@@ -29,10 +30,13 @@ export function useShiftsData({ selectedPharmacyId, shiftId, scopeKey, notificat
+         setShifts(EMPTY_SHIFTS); // Never show a previous pharmacy's rows during load/error.
+         setLoading(true);
+         setError(null);
++        setErrorStatus(null);
++        setLinked(null);
+         try {
+             if (shiftId != null) {
+                 const found = await loadLinkedPosterShift(shiftId, fetchPosterShiftDetailService, fetchConfirmedShiftDetailService);
+                 if (!isLatestGeneration(generationsRef.current, genKey, generation)) return;
++                if (found.shift.id !== shiftId) return;
+                 setLinked(found);
+                 const result = found.booked ? EMPTY_SHIFTS : filterShiftsByPharmacy([found.shift], selectedPharmacyId);
+                 setShifts(result.length > 0 ? result : EMPTY_SHIFTS);
+@@ -45,6 +49,8 @@ export function useShiftsData({ selectedPharmacyId, shiftId, scopeKey, notificat
+         } catch (err: any) {
+             if (!isLatestGeneration(generationsRef.current, genKey, generation)) return;
+             console.error('Failed to load active shifts', err);
++            const status = err?.status ?? err?.response?.status;
++            setErrorStatus(typeof status === 'number' ? status : null);
+             setError(err?.message || 'Failed to load active shifts');
+         } finally {
+             if (isLatestGeneration(generationsRef.current, genKey, generation)) {
+@@ -68,6 +74,7 @@ export function useShiftsData({ selectedPharmacyId, shiftId, scopeKey, notificat
+         setShifts,
+         loading,
+         error,
++        errorStatus,
+         linked,
+         loadShifts,
+     };
+diff --git a/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx b/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx
+index c50ab6cdeb0bd029d2989fd9362e18069c0b0558..10c98cf092f139097a6c78e76375aec2e35cc22b 100644
+--- a/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx
++++ b/frontend_mobile/roles/shared/shifts/ActiveShiftsPage/index.tsx
+@@ -141,9 +141,10 @@ type ActiveShiftsCentreProps = {
+     routeSlotId: number | null;
+     notificationKey: string | null;
+     title: string;
++    explicitDetail?: boolean;
+ };
+ 
+-const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftId, routeSlotId, notificationKey, title }) => {
++const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftId, routeSlotId, notificationKey, title, explicitDetail = false }) => {
+     const router = useRouter();
+     const { user } = useAuth();
+     const selectedPharmacyId = surface.scopedPharmacyId;
+@@ -243,7 +244,7 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
+         // Content-size and row-layout events can arrive in either order on Android/iOS.
+         requestAnimationFrame(scrollToLinkedShift);
+     }, [shiftId, surface.scopeKey, scrollToLinkedShift]);
+-    const { shifts, setShifts, loading: shiftsLoading, error: shiftsError, linked, loadShifts } = useShiftsData({
++    const { shifts, setShifts, loading: shiftsLoading, error: shiftsError, errorStatus: shiftsErrorStatus, linked, loadShifts } = useShiftsData({
+         selectedPharmacyId,
+         shiftId,
+         scopeKey: surface.scopeKey,
+@@ -1200,7 +1201,8 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
+         return list;
+     }, [shifts, isDedicatedShift]);
+ 
+-    if (!surface.ready || (shiftsLoading && shifts.length === 0)) {
++    if (!surface.ready || (shiftsLoading && shifts.length === 0 && (!explicitDetail || surface.canManageShifts))
++        || (explicitDetail && surface.canManageShifts && linked?.booked)) {
+         return (
+             <SafeAreaView style={styles.container} edges={['left', 'right']}>
+                 <ContentState kind="loading" title="Loading active shifts…" style={styles.stateCard} />
+@@ -1208,6 +1210,30 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
+         );
+     }
+ 
++    if (explicitDetail && (!surface.canManageShifts || shiftsError || shifts.length === 0)) {
++        const denied = !surface.canManageShifts || shiftsErrorStatus === 401 || shiftsErrorStatus === 403;
++        const retry = !denied && shiftsError != null && shiftsErrorStatus !== 404;
++        const centre = surface.persona ? shiftRoute(surface.persona, {}) : null;
++        const dashboard = surface.persona === 'admin' ? '/admin'
++            : surface.persona === 'organization' ? '/organization/dashboard'
++            : surface.persona === 'owner' ? '/owner/dashboard' : null;
++        const destination = !surface.canManageShifts && dashboard ? dashboard : centre;
++        const actionLabel = destination === dashboard ? 'Open dashboard' : 'Open Shift Centre';
++        const openDestination = destination ? () => router.replace(destination as any) : undefined;
++        return (
++            <SafeAreaView style={[styles.container, { padding: space.lg }]} edges={['left', 'right']}>
++                <ContentState
++                    kind={retry ? 'error' : denied ? 'forbidden' : 'empty'}
++                    title={retry ? 'This shift couldn’t load' : 'Shift unavailable'}
++                    description={retry ? 'Try again to see the latest details.' : !surface.canManageShifts ? 'This workspace can’t open the shift.' : 'Open your Shift Centre to find a shift in this workspace.'}
++                    actionLabel={retry ? 'Try again' : openDestination ? actionLabel : undefined}
++                    onAction={retry ? loadShifts : openDestination}
++                    secondaryAction={retry && openDestination ? { label: actionLabel, onAction: openDestination } : undefined}
++                />
++            </SafeAreaView>
++        );
++    }
++
+     if (!surface.canManageShifts) {
+         return (
+             <SafeAreaView style={styles.container} edges={['left', 'right']}>
+@@ -1496,7 +1522,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
+     const surface = useShiftSurface();
+     const { user } = useAuth();
+     const params = useLocalSearchParams<{ shift_id?: string; slot_id?: string; notification_id?: string; _ntf?: string; payment?: string; checkout_id?: string }>();
+-    const activeShiftId = positiveShiftLinkId(params.shift_id) ?? shiftId;
++    const activeShiftId = shiftId ?? positiveShiftLinkId(params.shift_id);
+     const slotId = positiveShiftLinkId(params.slot_id);
+     const notificationKey = params.notification_id ?? params._ntf ?? null;
+     const centreKey = buildActiveShiftsScopeKey(surface.scopeKey, activeShiftId);
+@@ -1508,6 +1534,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
+         routeSlotId={slotId}
+         notificationKey={notificationKey}
+         title={title}
++        explicitDetail={shiftId != null}
+     />;
+     if (surface.ready && surface.canManageShifts && ['success', 'cancel', 'cancelled'].includes(params.payment ?? '')) {
+         return <View style={{ flex: 1 }}>
+diff --git a/frontend_mobile/scripts/fixtures/poster-shift-link-route/README.md b/frontend_mobile/scripts/fixtures/poster-shift-link-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..23e54f5d0fac42830278eb885700a87fac25bfa4
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/poster-shift-link-route/README.md
+@@ -0,0 +1,13 @@
++# Poster shift detail route recovery
++
++The fixture mounts the real Expo owner, organisation and delegated administrator shift detail wrappers in Chromium with React Native Web, plus their real Shift Centre exits. It blocks external browser requests and uses a local synthetic session and GET-only responses. The `/admin` dashboard destination is checked as a route, not re-mounted with its unrelated services. This is scoped browser evidence, not native acceptance or a whole booking journey.
++
++From the repository root with the existing Web, E2E and Expo dependencies installed:
++
++```sh
++CT_CHROMIUM_PATH=/path/to/chromium \
++  CT_POSTER_LINK_EVIDENCE=/tmp/poster-shift-link-evidence \
++  node frontend_mobile/scripts/fixtures/poster-shift-link-route/check.mjs
++```
++
++`CT_CHROMIUM_PATH` can be omitted to use Playwright's installed browser. Optionally choose an unused local `CT_POSTER_LINK_PORT` and use `CT_POSTER_LINK_CASE` to repeat one named case. `--baseline` is for the parent product code with the same fixture; it records the original invalid-link dead end, retry on denied reads, and one healthy visual match.
+diff --git a/frontend_mobile/scripts/fixtures/poster-shift-link-route/check.mjs b/frontend_mobile/scripts/fixtures/poster-shift-link-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..af4d910dc09dc4766b3788d0f5733610ffdf0036
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/poster-shift-link-route/check.mjs
+@@ -0,0 +1,130 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { get } from 'node:http';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { setTimeout as delay } from 'node:timers/promises';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const origin='http://127.0.0.1:'+(process.env.CT_POSTER_LINK_PORT??'47837');
++const ready=()=>new Promise(done=>{
++  const request=get(origin,response=>{response.resume();done(response.statusCode===200);});
++  request.on('error',()=>done(false));
++  request.setTimeout(1000,()=>request.destroy());
++});
++const baseline=process.argv.includes('--baseline');
++const evidence=process.env.CT_POSTER_LINK_EVIDENCE;
++const selected=process.env.CT_POSTER_LINK_CASE;
++const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
++let logs='',browser;
++for(const stream of [server.stdout,server.stderr])stream.on('data',chunk=>{logs=(logs+chunk).slice(-12000);});
++const cases=[
++  ['owner-healthy','owner','healthy','42'], ['owner-invalid','owner','invalid','bad'],
++  ['admin-denied','admin','denied','42'],
++  ...(baseline?[]:[
++    ['admin-invalid','admin','invalid','1e2'],
++    ['organization-invalid','organization','invalid','9007199254740992'],
++    ['organization-missing','organization','missing','42'],
++    ['organization-temporary','organization','temporary','42'],
++    ['admin-different-scope','admin','different-scope','42'],
++    ['admin-no-access','admin','no-access','42'],
++    ['owner-exact','owner','healthy','42','&shift_id=43'],
++    ['owner-booked','owner','booked','42'],
++  ]),
++].filter(([name])=>!selected||selected===name);
++assert.ok(cases.length);
++try{
++  if(evidence)await mkdir(evidence,{recursive:true});
++  for(let i=0;!(await ready());i++) {
++    assert.equal(server.exitCode,null,logs);assert.ok(i<170,logs);await delay(100);
++  }
++  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,args:['--disable-dev-shm-usage','--disable-gpu','--no-zygote','--renderer-process-limit=1','--disk-cache-size=1']});
++  for(const [name,persona,scenario,id,query=''] of cases){
++    const width=scenario==='invalid'||scenario==='temporary'?320:390;
++    const page=await browser.newPage({viewport:{width,height:920},reducedMotion:'reduce'});
++    const errors=[],outside=[];
++    page.setDefaultTimeout(18000);
++    page.on('pageerror',error=>{errors.push(error.message);logs+=(error.message+'\n');});
++    await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(outside.push(route.request().url()),route.abort()));
++    await page.clock.setFixedTime(new Date('2027-01-10T00:00:00Z'));
++    await page.goto(origin+'/'+persona+'/shifts/'+id+'?scenario='+scenario+'&scale='+(width===320?1.4:1)+query,{waitUntil:'commit'});
++    const button=name=>page.getByRole('button',{name,exact:true});
++    const text=name=>page.getByText(name,{exact:true});
++    const paths=()=>page.evaluate(()=>window.calls.map(call=>call.path));
++    const active='/api/v1/shifts/active/42/', confirmed='/api/v1/shifts/confirmed/42/';
++    const readIds=async()=> (await paths()).filter(path=>/\/shifts\/(active|confirmed)\/[^/]+\/$/.test(path));
++    const press=async action=>{
++      await action.waitFor(); const box=await action.boundingBox();
++      assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=width+1,JSON.stringify(box));
++      await action.focus();await page.keyboard.press('Enter');
++    };
++    const snap=async stamp=>{
++      if(!evidence)return;
++      await page.evaluate(()=>document.fonts.ready);await delay(450);
++      await page.screenshot({path:resolve(evidence,name+'-'+stamp+'.png'),animations:'disabled'});
++    };
++    const exit=async()=>{
++      await press(button('Open Shift Centre'));
++      await page.waitForURL(url=>url.pathname==='/'+persona+'/shifts');
++      await page.getByRole('heading',{name:'Shift Centre',exact:true}).waitFor();
++      assert.equal(new URL(page.url()).searchParams.has('shift_id'),false);
++    };
++    if(scenario==='healthy'){
++      await text('Synthetic linked pharmacy').waitFor();
++      await snap('healthy');
++      assert.deepEqual(await readIds(),[active]);
++      assert.equal((await paths()).includes('/api/v1/shifts/active/'),false);
++    }else if(scenario==='booked'){
++      await page.waitForURL(url=>url.pathname==='/owner/shifts'&&url.searchParams.get('section')==='confirmed');
++      await page.getByRole('heading',{name:'Shift Centre',exact:true}).waitFor();
++      await text('No confirmed shifts available.').waitFor();
++      assert.equal(await text('Shift unavailable').count(),0);
++      assert.deepEqual(await readIds(),[active,confirmed]);
++    }else if(scenario==='invalid'){
++      if(baseline){
++        await text('The requested shift ID is invalid or missing.').waitFor();
++        assert.equal(await button('Open Shift Centre').count(),0);
++      }else{
++        await text('This shift link isn’t valid').waitFor();await snap('recovery');
++        assert.deepEqual(await paths(),[]);
++        await exit();
++      }
++      assert.deepEqual(await readIds(),[]);
++    }else if(scenario==='temporary'){
++      const heading=page.getByRole('heading',{name:'This shift couldn’t load'});
++      await heading.waitFor();
++      const card=await heading.locator('..').boundingBox();
++      assert.ok(card&&card.x>0&&card.x+card.width<=width,JSON.stringify(card));
++      await snap('recovery');
++      assert.equal(await text('Synthetic private status detail').count(),0);
++      await press(button('Try again'));
++      await page.waitForFunction(path=>(window.calls??[]).filter(call=>call.path===path).length===2,active);
++      assert.equal(await text('No active shifts').count(),0);
++      await page.evaluate(()=>window.releaseRead());
++      await text('Synthetic linked pharmacy').waitFor();
++      assert.deepEqual(await readIds(),[active,active]);
++    }else if(baseline&&scenario==='denied'){
++      await button('Try again').waitFor();
++      assert.equal(await button('Open Shift Centre').count(),0);
++      assert.deepEqual(await readIds(),[active]);
++    }else{
++      await text('Shift unavailable').waitFor();
++      assert.equal(await button('Try again').count(),0);
++      assert.equal(await text('Synthetic private status detail').count(),0);
++      assert.equal(await text('Synthetic linked pharmacy').count(),0);
++      assert.deepEqual(await readIds(),scenario==='missing'?[active,confirmed]:scenario==='no-access'?[]:[active]);
++      if(scenario==='no-access'){
++        await press(button('Open dashboard'));
++        await page.waitForURL(url=>url.pathname==='/admin');
++        await text('Dashboard destination').waitFor();
++      }else await exit();
++    }
++    const result=await page.evaluate(()=>({calls:window.calls,unexpected:window.unexpected}));
++    assert.deepEqual(result.unexpected,[]);
++    assert.ok(result.calls.every(call=>call.method==='GET'&&call.authorised));
++    assert.deepEqual(errors,[]);assert.deepEqual(outside,[]);
++    console.log('PASS',baseline?'baseline':'candidate',name,width);
++    await page.close();
++  }
++}catch(error){console.error(logs);throw error;}finally{await browser?.close();server.kill();}
+diff --git a/frontend_mobile/scripts/fixtures/poster-shift-link-route/index.html b/frontend_mobile/scripts/fixtures/poster-shift-link-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..1064e5b5cb4bdccf671b27290169a68581d02415
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/poster-shift-link-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Poster shift link route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/poster-shift-link-route/mount.jsx b/frontend_mobile/scripts/fixtures/poster-shift-link-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..d3168184e5c9fe5f0f6a52456e5c6188bb844086
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/poster-shift-link-route/mount.jsx
+@@ -0,0 +1,27 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider, Text } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import OwnerLink from '../../../app/owner/shifts/[id]';
++import OrganizationLink from '../../../app/organization/shifts/[id]';
++import AdminLink from '../../../app/admin/shifts/[id]';
++import OwnerCentre from '../../../app/owner/shifts';
++import OrganizationCentre from '../../../app/organization/shifts';
++import AdminCentre from '../../../app/admin/shifts';
++import './session';
++
++const fonts=Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',{eager:true,query:'?url',import:'default'}));
++const style=document.createElement('style');
++style.textContent=fonts.map(([path,url])=>`@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf','')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++
++const linked={owner:OwnerLink,organization:OrganizationLink,admin:AdminLink};
++const centres={owner:OwnerCentre,organization:OrganizationCentre,admin:AdminCentre};
++function App() {
++  const [,persona,screen,id]=usePathname().split('/');
++  const Screen=screen==='shifts'&&(id?linked:centres)[persona];
++  if(!Screen && persona === 'admin' && !screen) return <Text>Dashboard destination</Text>;
++  if(!Screen)throw Error('Unexpected fixture destination');
++  return <Screen/>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><App/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/poster-shift-link-route/navigation.jsx b/frontend_mobile/scripts/fixtures/poster-shift-link-route/navigation.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..4c5faf2cf508bb5da558922a97c48cfe6d14afa7
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/poster-shift-link-route/navigation.jsx
+@@ -0,0 +1,11 @@
++import { router, usePathname, useLocalSearchParams as useSearch } from '../manager-roster-route/navigation.jsx';
++export * from '../manager-roster-route/navigation.jsx';
++router.setParams=fields=>{
++  const next=new URL(location.href);
++  for(const [key,value] of Object.entries(fields)) undefined===value?next.searchParams.delete(key):next.searchParams.set(key,value);
++  router.replace(next.pathname+next.search);
++};
++export function useLocalSearchParams() {
++  const query=useSearch(), path=usePathname().split('/');
++  return path.length===4&&path[2]==='shifts'?{...query,id:decodeURIComponent(path[3])}:query;
++}
+diff --git a/frontend_mobile/scripts/fixtures/poster-shift-link-route/seams.jsx b/frontend_mobile/scripts/fixtures/poster-shift-link-route/seams.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..adca9310f4660b529ae3c0bc3901a8c670713a8c
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/poster-shift-link-route/seams.jsx
+@@ -0,0 +1,21 @@
++// Native broadcasts and services are not part of this browser proof.
++const unsubscribe=()=>({remove(){}});
++const unavailable=()=>{throw Error('Native service outside read-only fixture');};
++export const subscribeShiftSlotActivity=unsubscribe;
++export const addNotificationResponseReceivedListener=unsubscribe;
++export const addNotificationReceivedListener=unsubscribe;
++export const openBrowserAsync=unavailable;
++export const openAuthSessionAsync=unavailable;
++export const maybeCompleteAuthSession=()=>{};
++export const useNetInfo=()=>({isConnected:true});
++export const fetch=async()=>({isConnected:true,isInternetReachable:true});
++export const requestForegroundPermissionsAsync=unavailable;
++export const getCurrentPositionAsync=unavailable;
++export const requestCalendarPermissionsAsync=unavailable;
++export const createEventAsync=unavailable;
++export const createURL=path=>new URL(path,location.origin).toString();
++export const addEventListener=unsubscribe;
++export const getInitialURL=async()=>null;
++export default {fetch,addEventListener};
++export const GooglePlacesAutocomplete=()=>null;
++export { default as MaterialCommunityIcons } from '../post-shift-route/papericons.jsx';
+diff --git a/frontend_mobile/scripts/fixtures/poster-shift-link-route/server.mjs b/frontend_mobile/scripts/fixtures/poster-shift-link-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e7f44cb96d3d6b090d67f5d145f0c49c537302ff
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/poster-shift-link-route/server.mjs
+@@ -0,0 +1,67 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const native=resolve(here,'../pharmacist-invoice-route/unused-native.jsx');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const route=resolve(here,'navigation.jsx');
++const session=resolve(here,'session.mjs');
++const seams=resolve(here,'seams.jsx');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  plugins:[{name:'expo-static-asset-urls',enforce:'pre',transform(code,id){
++    if(!id.startsWith(mobile+'/')||id.includes('/node_modules/'))return;
++    const next=code.replace(/require\((['"])([.][^'"]+\.(?:png|jpe?g|webp))\1\)/g,'new URL($1$2$1, import.meta.url).href');
++    if(next!==code)return {code:next,map:null};
++  }}],
++
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/context/AuthContext',replacement:session},
++      {find:/.*useUnsavedChangesGuard$/,replacement:platform},
++      {find:'@/roles/shared/forms/UnsavedChangesRegistryProvider',replacement:resolve(here,'../manager-roster-route/guard.jsx')},
++      {find:'@/context/WorkspaceContext',replacement:session},
++      {find:'@/context/AdminWorkspaceContext',replacement:session},
++      {find:'@/utils/pushNotifications',replacement:seams},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:'expo-notifications',replacement:seams},
++      {find:'expo-web-browser',replacement:seams},
++      {find:'expo-location',replacement:seams},
++      {find:'react-native-google-places-autocomplete',replacement:seams},
++      {find:'@react-native-community/slider',replacement:native},
++      {find:'expo-calendar',replacement:seams},
++      {find:'expo-linking',replacement:seams},
++      {find:'@react-native-community/netinfo',replacement:seams},
++
++      {find:'@/utils/authSession',replacement:session},
++      {find:'@/components/security/GuardedModal',replacement:resolve(here,'../manager-roster-route/date-seam.jsx')},
++      {find:'expo-file-system',replacement:native},
++      {find:'expo-sharing',replacement:native},
++      {find:'expo-image-picker',replacement:native},
++      {find:'expo-document-picker',replacement:native},
++      {find:/.*FinanceInvoiceEditor$/,replacement:native},
++      {find:/.*InvoiceReminderDialog$/,replacement:native},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'expo-router',replacement:route},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:"@expo/vector-icons",replacement:seams},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_POSTER_LINK_PORT??47837),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_POSTER_LINK_WORKSPACE?[process.env.CT_POSTER_LINK_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/poster-shift-link-route/session.mjs b/frontend_mobile/scripts/fixtures/poster-shift-link-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..84e1354a0491fb0ba2a4d523f5e02ed02a2f5c5f
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/poster-shift-link-route/session.mjs
+@@ -0,0 +1,57 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++const scenario=new URLSearchParams(location.search).get('scenario')??'healthy';
++const persona=location.pathname.split('/')[1];
++const user={id:77,role:persona==='owner'?'OWNER':persona==='organization'?'ORG_ADMIN':'PHARMACY_ADMIN',
++  memberships:persona==='organization'?[{organization_id:33,role:'ORG_ADMIN',capabilities:['manage_roster']}]:[]};
++const hasCapability=(name,pharmacyId)=>name==='MANAGE_ROSTER'&&pharmacyId===11&&scenario!=='no-access';
++const session={user,hasCapability,isLoading:false,identityGeneration:1};
++export const useAuth=()=>session;
++export const getSessionGeneration=()=>1;
++const listeners=new Set();
++const subscribe=fn=>{listeners.add(fn);return()=>listeners.delete(fn);};
++const setWorkspace=next=>{workspace={...workspace,...next};listeners.forEach(fn=>fn());};
++let workspace={selectedPharmacyId:11,selectedPharmacyName:'Synthetic linked pharmacy',isLoading:false,workspace:'internal',canUsePlatform:false,
++  setSelectedPharmacyId:id=>setWorkspace({selectedPharmacyId:id}),setSelectedPharmacyName:name=>setWorkspace({selectedPharmacyName:name})};
++export const useWorkspace=()=>useSyncExternalStore(subscribe,()=>workspace);
++const admin={activePharmacyId:11,isLoading:false};
++export const useOptionalAdminWorkspace=()=>admin;
++export const useAdminWorkspace=()=>admin;
++let release;
++const blocked=new Promise(resolve=>{release=resolve;});
++window.releaseRead=release;
++window.calls=[];window.unexpected=[];
++const baseURL='https://fixture.invalid/api/v1';
++const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
++let detailReads=0;
++const fixtureRow={id:42,role_needed:'PHARMACIST',employment_type:'LOCUM',visibility:'PLATFORM',status:'PUBLISHED',
++  pharmacy:scenario==='different-scope'?99:11,pharmacy_detail:{id:scenario==='different-scope'?99:11,name:'Synthetic linked pharmacy',timezone:'Australia/Brisbane'},
++  allowed_escalation_levels:['PLATFORM'],single_user_only:true,
++  slots:[{id:51,date:'2027-01-12',start_time:'09:00',end_time:'12:00',hourly_rate:'75.00'}],
++  description:'Synthetic linked shift'};
++const transport=async(input,options={})=>{
++  const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
++  const path=url.pathname, method=options.method??'GET';
++  const authorised=new Headers(options.headers).get('Authorization')==='Bearer synthetic-poster';
++  const record={method,path,authorised,query:Object.fromEntries(url.searchParams)};
++  window.calls.push(record);
++  if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
++    if(path==='/api/v1/shifts/active/42/'){
++      detailReads++;
++      if(scenario==='temporary'&&detailReads===1)return json(503,{detail:'Synthetic private status detail'});
++      if(scenario==='temporary'&&detailReads===2)await blocked;
++      if(scenario==='denied')return json(403,{detail:'Synthetic private status detail'});
++      if(scenario==='missing'||scenario==='booked')return json(404,{detail:'Synthetic active help detail'});
++      return json(200,fixtureRow);
++    }
++    if(path==='/api/v1/shifts/confirmed/42/'&&scenario==='missing')return json(404,{detail:'Synthetic confirmed help detail'});
++    if(path==='/api/v1/shifts/confirmed/42/'&&scenario==='booked')return json(200,fixtureRow);
++    if(scenario==='booked'&&(path==='/api/v1/shifts/confirmed/'||path==='/api/v1/shift-offers/'))return json(200,{results:[]});
++    if(path==='/api/v1/shifts/counter-offers-batch/')return json(200,{'42':[]});
++    if(path==='/api/v1/shift-interests/'||/^\/api\/v1\/shifts\/active\/42\/member_status\/$/.test(path))return json(200,{results:[]});
++    if(path==='/api/v1/shifts/active/')return json(200,{results:[]});
++  }
++  window.unexpected.push(record);
++  return json(500,{detail:'Unexpected fixture request'});
++};
++configureApi({baseURL,fetchImpl:transport,getToken:async()=> 'synthetic-poster',getSessionGeneration});
+diff --git a/frontend_web/e2e/frontend-confirmed-shifts-read-recovery.spec.mjs b/frontend_web/e2e/frontend-confirmed-shifts-read-recovery.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..13598b81f65d9666ab8e8d7dc656eaea08483cb8
+--- /dev/null
++++ b/frontend_web/e2e/frontend-confirmed-shifts-read-recovery.spec.mjs
+@@ -0,0 +1,167 @@
++import { expect, test } from '@playwright/test';
++import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
++import { pharmacyRecord, reviewApi } from './support/reviewFixture.mjs';
++
++const endpoint = '/api/v1/shifts/confirmed/';
++const ownerPath = '/dashboard/owner/shifts/confirmed';
++const orgPath = '/dashboard/organization/shifts/confirmed';
++const adminPath = '/dashboard/admin/101/shifts/confirmed';
++const local = 'Fixture Harbour Pharmacy';
++const other = 'Fixture Different Pharmacy';
++const region = page => page.getByRole('region', { name: /^(Pharmacy )?confirmed shifts$/i });
++const empty = page => page.getByRole('heading', { name: 'No confirmed shifts yet' });
++const retry = page => page.getByRole('button', { name: 'Retry confirmed shifts' });
++const coll = results => ({ count: results.length, next: null, previous: null, results });
++const shift = (id, pharmacyId, name) => ({
++  id, pharmacy: pharmacyId, pharmacy_detail: { ...pharmacyRecord, id: pharmacyId, name, timezone: 'Australia/Sydney' },
++  role_needed: 'PHARMACIST', employment_type: 'LOCUM',
++  slots: [{ id: id + 1, date: '2026-12-07', start_time: '23:30:00', end_time: '06:30:00' }],
++  slot_assignments: [{ slot_id: id + 1, user_id: 777, user: { first_name: 'Synthetic', last_name: 'Worker', role: 'PHARMACIST' } }],
++});
++
++test.use({ timezoneId: 'UTC', reducedMotion: 'reduce' });
++test.beforeEach(async ({ page, baseURL }) => {
++  const origin = new URL(baseURL).origin;
++  if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Confirmed shifts fixtures require loopback.');
++  await page.routeWebSocket('**/*', socket => socket.close());
++  await page.route('**/*', route => new URL(route.request().url()).origin === origin
++    ? route.fallback() : route.abort('blockedbyclient'));
++  await page.clock.setFixedTime(new Date('2026-12-07T03:00:00Z'));
++});
++
++async function fixture(page, actor, respond) {
++  const trace = { reads: [], writes: [] };
++  const review = reviewApi();
++  await installApiFixture(page, actor, (route, request) => {
++    const { path, method, url } = request;
++    if (method !== 'GET' && !/\/users\/(?:token\/refresh|csrf|ws-ticket)\/$/.test(path)) {
++      trace.writes.push([method, path]);
++      return json(route, {}, 405);
++    }
++    if (path === endpoint) {
++      trace.reads.push([method, url.search]);
++      return respond(route, trace.reads.length);
++    }
++    if (path === '/api/v1/owner/onboarding/me/') return json(route, { completed: true, id: 44 });
++    return review(route, request);
++  });
++  return trace;
++}
++
++test('owner outage keeps its scope and only shows verified bookings after retry', async ({ page }, testInfo) => {
++  let release;
++  const gate = new Promise(resolve => { release = resolve; });
++  const trace = await fixture(page, roleUsers.owner, async (route, count) => {
++    if (count === 1) return json(route, {}, 503);
++    await gate;
++    return json(route, coll([shift(801, 101, local)]));
++  });
++  try {
++    await page.goto(ownerPath);
++    await expect(retry(page)).toBeVisible();
++    await expect(empty(page)).toHaveCount(0);
++    await page.setViewportSize({ width: 320, height: 820 });
++    await page.evaluate(async () => { document.documentElement.style.zoom = '1.3'; await document.fonts.ready; });
++    expect(await retry(page).evaluate(node => {
++      const r = node.getBoundingClientRect();
++      return r.width >= 44 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth + 1;
++    })).toBe(true);
++    if (process.env.CT_AXE_SCRIPT) {
++      await page.addScriptTag({ path: process.env.CT_AXE_SCRIPT });
++      const violations = await region(page).evaluate(async node => (await window.axe.run(node, {
++        runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'],
++      })).violations.map(row => row.id));
++      await testInfo.attach('confirmed-shifts-axe', { body: JSON.stringify(violations), contentType: 'application/json' });
++      expect(violations).toEqual([]);
++    }
++    await retry(page).focus();
++    await expect(retry(page)).toBeFocused();
++    if (process.env.CT_CONFIRMED_ERROR_IMAGE) {
++      await region(page).screenshot({ path: process.env.CT_CONFIRMED_ERROR_IMAGE, animations: 'disabled' });
++    }
++    await retry(page).press('Enter');
++    await expect(region(page)).toBeFocused();
++    await expect(region(page).getByRole('status', { name: 'Loading confirmed shifts' })).toBeVisible();
++    await expect(empty(page)).toHaveCount(0);
++    await expect.poll(() => trace.reads.length).toBe(2);
++    release();
++    await expect(region(page).getByRole('heading', { name: local })).toBeVisible();
++    await region(page).getByRole('button', { name: 'View booked dates' }).press('Enter');
++    await expect(region(page).getByText('23:30 – 06:30', { exact: true })).toBeVisible();
++    await expect(page).toHaveURL(url => url.pathname === ownerPath);
++    expect(trace.reads).toEqual([['GET', ''], ['GET', '']]);
++    expect(trace.writes).toEqual([]);
++  } finally {
++    release();
++  }
++});
++
++test('organisation sees the normal empty state only after a successful retry', async ({ page }) => {
++  const trace = await fixture(page, roleUsers.organization, (route, count) =>
++    count === 1 ? json(route, {}, 503) : json(route, coll([])));
++  await page.goto(orgPath);
++  await expect(retry(page)).toBeVisible();
++  await expect(empty(page)).toHaveCount(0);
++  await retry(page).press('Enter');
++  await expect(empty(page)).toBeVisible();
++  await page.getByRole('button', { name: 'See active shifts' }).press('Enter');
++  await expect(page).toHaveURL(url => url.pathname === '/dashboard/organization/shifts/active');
++  expect(trace.reads).toEqual([['GET', ''], ['GET', '']]);
++  expect(trace.writes).toEqual([]);
++});
++
++test('owner denied read offers a working overview instead of an empty board or blind retry', async ({ page }) => {
++  const trace = await fixture(page, roleUsers.owner, route => json(route, {}, 403));
++  await page.goto(ownerPath);
++  await expect(page.getByText('Confirmed shifts aren’t available to you.')).toBeVisible();
++  await expect(empty(page)).toHaveCount(0);
++  await expect(retry(page)).toHaveCount(0);
++  await page.getByRole('link', { name: 'Go to dashboard overview' }).press('Enter');
++  await expect(page).toHaveURL(url => url.pathname === '/dashboard/owner/overview');
++  await expect(page.getByRole('heading', { name: /^(Pharmacy|Public shift) operations$/ })).toBeVisible();
++  expect(trace.reads[0]).toEqual(['GET', '']);
++  expect(trace.writes).toEqual([]);
++});
++
++test('delegated retry remains in its authorised pharmacy and filters another returned row', async ({ page }) => {
++  const trace = await fixture(page, roleUsers.admin, (route, count) => count === 1
++    ? json(route, {}, 503)
++    : json(route, coll([shift(801, 101, local), shift(901, 202, other)])));
++  await page.goto(adminPath);
++  await expect(retry(page)).toBeVisible();
++  await retry(page).press('Enter');
++  await expect(region(page).getByRole('heading', { name: local })).toBeVisible();
++  await expect(region(page).getByRole('heading', { name: other })).toHaveCount(0);
++  await expect(region(page).getByRole('article')).toHaveCount(1);
++  await expect(page).toHaveURL(url => url.pathname === adminPath);
++  expect(trace.reads).toEqual([['GET', ''], ['GET', '']]);
++  expect(trace.writes).toEqual([]);
++});
++
++test('delegated denied read keeps its exact pharmacy overview action', async ({ page }) => {
++  const trace = await fixture(page, roleUsers.admin, route => json(route, {}, 403));
++  await page.goto(adminPath);
++  await expect(region(page).getByText('Confirmed shifts aren’t available to you at Smoke Pharmacy.')).toBeVisible();
++  await expect(empty(page)).toHaveCount(0);
++  await expect(retry(page)).toHaveCount(0);
++  await region(page).getByRole('link', { name: 'Go to pharmacy overview' }).press('Enter');
++  await expect(page).toHaveURL(url => url.pathname === '/dashboard/admin/101/overview');
++  await expect(page.getByRole('heading', { name: 'Pharmacy operations', exact: true })).toBeVisible();
++  expect(trace.reads[0]).toEqual(['GET', '']);
++  expect(trace.writes).toEqual([]);
++});
++
++test('healthy confirmed shift keeps its card and existing booked details', async ({ page }) => {
++  const trace = await fixture(page, roleUsers.owner, route => json(route, coll([shift(801, 101, local)])));
++  await page.goto(ownerPath);
++  const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: local }) });
++  await expect(card).toBeVisible();
++  if (process.env.CT_CONFIRMED_HEALTHY_IMAGE) {
++    await page.evaluate(() => document.fonts.ready.then(() => undefined));
++    await card.screenshot({ path: process.env.CT_CONFIRMED_HEALTHY_IMAGE, animations: 'disabled' });
++  }
++  await card.getByRole('button', { name: 'View booked dates' }).press('Enter');
++  await expect(card.getByText('Synthetic Worker', { exact: true })).toBeVisible();
++  expect(trace.reads).toEqual([['GET', '']]);
++  expect(trace.writes).toEqual([]);
++});
+diff --git a/frontend_web/src/pages/dashboard/sidebar/ConfirmedShiftsPage.tsx b/frontend_web/src/pages/dashboard/sidebar/ConfirmedShiftsPage.tsx
+index ed9770403c982e22591e13c264007ba1130a4136..6e1c4843b7686d2d4ef00205e2d6cf9b90961a49 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/ConfirmedShiftsPage.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/ConfirmedShiftsPage.tsx
+@@ -1,6 +1,6 @@
+ import { visuallyHidden } from '@mui/utils';
+ import { useEffect, useRef, useState } from 'react';
+-import { Link } from 'react-router-dom';
++import { Link, useLocation } from 'react-router-dom';
+ import {
+   Alert,
+   Box,
+@@ -28,7 +28,9 @@ import DashboardContentState from '../../../components/dashboard/DashboardConten
+ import { getSessionGeneration } from '../../../../landing_next/shared/browser-session';
+ 
+ type DelegatedScope = { pharmacyId: number; pharmacyName?: string | null; session: number };
+-type DelegatedReadProblem = 'retry' | 'unavailable' | null;
++type ConfirmedRead = { scope: string } & (
++  { state: 'ready'; shifts: Shift[] } | { state: 'retry' | 'unavailable' }
++);
+ 
+ type DeferredPayrollOffer = {
+   id: number;
+@@ -48,7 +50,8 @@ type DeferredPayrollOffer = {
+ };
+ 
+ export default function ConfirmedShiftsPage({ delegatedScope }: { delegatedScope?: DelegatedScope } = {}) {
+-  const { activePersona, activeAdminPharmacyId } = useAuth();
++  const { user, activePersona, activeAdminPharmacyId } = useAuth();
++  const { pathname } = useLocation();
+   const scopedPharmacyId = delegatedScope?.pharmacyId ??
+     (activePersona === 'admin' && typeof activeAdminPharmacyId === 'number'
+       ? activeAdminPharmacyId
+@@ -56,11 +59,18 @@ export default function ConfirmedShiftsPage({ delegatedScope }: { delegatedScope
+   const delegatedSession = delegatedScope?.session;
+   const delegatedName = delegatedScope?.pharmacyName?.trim() || "this pharmacy";
+ 
+-  const [shifts, setShifts] = useState<Shift[]>([]);
+-  const [loadingShifts, setLoadingShifts] = useState(true);
+-  const [readProblem, setReadProblem] = useState<DelegatedReadProblem>(null);
++  const [read, setRead] = useState<ConfirmedRead | null>(null);
+   const [attempt, setAttempt] = useState(0);
+   const confirmedSurface = useRef<HTMLElement | null>(null);
++  const session = delegatedSession ?? getSessionGeneration();
++  const scope = JSON.stringify([user?.id, activePersona, scopedPharmacyId, session, attempt]);
++  const liveScope = useRef(scope);
++  liveScope.current = scope;
++  const currentRead = read?.scope === scope ? read : null;
++  const workspacePath = /^\/dashboard\/(?:owner|organization)(?=\/|$)/.exec(pathname)?.[0];
++  const overview = delegatedScope
++    ? `/dashboard/admin/${delegatedScope.pharmacyId}/overview`
++    : workspacePath ? `${workspacePath}/overview` : '/dashboard';
+   const [deferredPayrollOffers, setDeferredPayrollOffers] = useState<DeferredPayrollOffer[]>([]);
+   const [activatingPayrollOfferId, setActivatingPayrollOfferId] = useState<number | null>(null);
+   const [profile, setProfile] = useState<ShiftUser | null>(null);
+@@ -73,10 +83,8 @@ export default function ConfirmedShiftsPage({ delegatedScope }: { delegatedScope
+ 
+   useEffect(() => {
+     let active = true;
+-    const current = () => active && (delegatedSession === undefined || getSessionGeneration() === delegatedSession);
++    const current = () => active && liveScope.current === scope && getSessionGeneration() === session;
+     if (!current()) return;
+-    setLoadingShifts(true);
+-    setReadProblem(null);
+     fetchConfirmedShifts()
+       .then((data) => {
+         if (!current()) return;
+@@ -88,20 +96,15 @@ export default function ConfirmedShiftsPage({ delegatedScope }: { delegatedScope
+                 return Number(targetId ?? NaN) === scopedPharmacyId;
+               })
+             : data;
+-        setShifts(filtered);
++        setRead({ scope, state: 'ready', shifts: filtered });
+       })
+-      .catch((failure: unknown) => {
++      .catch((failure: { status?: number; response?: { status?: number } } | null) => {
+         if (!current()) return;
+-        if (delegatedSession === undefined) {
+-          setSnackbar({ open: true, msg: 'Failed to load confirmed shifts' });
+-          return;
+-        }
+-        const status = (failure as { status?: number } | null)?.status;
+-        setReadProblem(status === 401 || status === 403 || status === 404 ? 'unavailable' : 'retry');
+-      })
+-      .finally(() => { if (current()) setLoadingShifts(false); });
++        const status = failure?.status ?? failure?.response?.status;
++        setRead({ scope, state: status === 401 || status === 403 || status === 404 ? 'unavailable' : 'retry' });
++      });
+     return () => { active = false; };
+-  }, [scopedPharmacyId, delegatedSession, attempt]);
++  }, [scopedPharmacyId, session, scope]);
+ 
+   useEffect(() => {
+     let active = true;
+@@ -183,8 +186,8 @@ export default function ConfirmedShiftsPage({ delegatedScope }: { delegatedScope
+   const board = (
+     <OwnerAssignedShiftBoard
+       title="Confirmed Shifts"
+-      shifts={shifts}
+-      loading={loadingShifts}
++      shifts={currentRead?.state === 'ready' ? currentRead.shifts : []}
++      loading={currentRead === null}
+       emptyText="Shifts show here once a worker is booked and confirmed."
+       mode="confirmed"
+       onViewAssigned={openProfile}
+@@ -240,29 +243,27 @@ export default function ConfirmedShiftsPage({ delegatedScope }: { delegatedScope
+         </Stack>
+       )}
+ 
+-      {delegatedScope ? (
+-        <Box component="section" aria-label="Pharmacy confirmed shifts" ref={confirmedSurface} tabIndex={-1}
+-          sx={{ '&:focus': { outline: 'none' } }}>
+-          {readProblem === 'retry' ? (
+-            <DashboardContentState kind="error" title="Couldn’t load confirmed shifts"
+-              description={`Try again to check bookings at ${delegatedName}.`}
+-              actionLabel="Retry confirmed shifts" stableActionFocus onAction={() => {
+-                if (getSessionGeneration() !== delegatedScope.session) return;
+-                confirmedSurface.current?.focus({ preventScroll: true });
+-                setReadProblem(null);
+-                setLoadingShifts(true);
+-                setShifts([]);
+-                setAttempt(attempt + 1);
+-              }} />
+-          ) : readProblem === 'unavailable' ? (
+-            <Stack spacing={1.5}>
+-              <Alert severity="info">Confirmed shifts aren’t available to you at {delegatedName}.</Alert>
+-              <Button component={Link} to={`/dashboard/admin/${delegatedScope.pharmacyId}/overview`}
+-                sx={{ alignSelf: 'flex-start', minHeight: 44 }}>Go to pharmacy overview</Button>
+-            </Stack>
+-          ) : board}
+-        </Box>
+-      ) : board}
++      <Box component="section" aria-label={delegatedScope ? "Pharmacy confirmed shifts" : "Confirmed shifts"}
++        ref={confirmedSurface} tabIndex={-1} sx={{ '&:focus': { outline: 'none' } }}>
++        {currentRead?.state === 'retry' ? (
++          <DashboardContentState kind="error" title="Couldn’t load confirmed shifts"
++            description={delegatedScope ? `Try again to check bookings at ${delegatedName}.` : "Try again to check your bookings."}
++            actionLabel="Retry confirmed shifts" stableActionFocus onAction={() => {
++              if (liveScope.current !== scope || getSessionGeneration() !== session) return;
++              confirmedSurface.current?.focus({ preventScroll: true });
++              setAttempt(attempt + 1);
++            }} />
++        ) : currentRead?.state === 'unavailable' ? (
++          <Stack spacing={1.5}>
++            <Alert severity="info">{delegatedScope
++              ? `Confirmed shifts aren’t available to you at ${delegatedName}.`
++              : 'Confirmed shifts aren’t available to you.'}</Alert>
++            <Button component={Link} to={overview} sx={{ alignSelf: 'flex-start', minHeight: 44 }}>
++              {delegatedScope ? 'Go to pharmacy overview' : 'Go to dashboard overview'}
++            </Button>
++          </Stack>
++        ) : board}
++      </Box>
+ 
+       <Snackbar
+         open={snackbar.open}

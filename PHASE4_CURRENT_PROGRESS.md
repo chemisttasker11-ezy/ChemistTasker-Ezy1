@@ -1,11 +1,11 @@
 # ChemistTasker Phase 4 progress
 
-**273 of 546 routes have scoped checks.** Two Web private routes distinguish denied entry from temporary failure and give staff a working overview exit.
+**279 of 546 routes have scoped checks.** Six actual posting and booking continuation routes now have scoped recovery checks, preserving existing authority, time and business flows.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 123 / 304 |
-| Vite | 106 / 193 |
+| Expo | 126 / 304 |
+| Vite | 109 / 193 |
 | Next | 43 / 48 |
 | Kiosk | 1 / 1 |
 
@@ -152,3 +152,4 @@ Recovery and evidence, in replay order:
 133. [Verify current-account membership recovery across three Web routes](phase4-checkpoints/b47d8ba3f2fb99854fd57aa03f43a7788d7f056e/README.md) and [route evidence](phase4-checkpoints/b47d8ba3f2fb99854fd57aa03f43a7788d7f056e/route-evidence-delta.csv): 3 new scoped keys.
 134. [Verify current-account recovery across three Expo finance lists](phase4-checkpoints/82243a56e79b44411ea7e32f361a6a09dcfaf523/README.md) and [route evidence](phase4-checkpoints/82243a56e79b44411ea7e32f361a6a09dcfaf523/route-evidence-delta.csv): 3 new scoped keys.
 135. [Verify Other Staff availability and interests recovery](phase4-checkpoints/ea0aa3a7285a79d51c2c3846bdf3db767ff54212/README.md) and [route evidence](phase4-checkpoints/ea0aa3a7285a79d51c2c3846bdf3db767ff54212/route-evidence-delta.csv): 2 new scoped keys.
+136. [Verify linked and confirmed shifts across six Web and Expo routes](phase4-checkpoints/ffc741b94d7fd8abc01f716cb405acf59e18d0dd/README.md) and [route evidence](phase4-checkpoints/ffc741b94d7fd8abc01f716cb405acf59e18d0dd/route-evidence-delta.csv): 6 new scoped keys.

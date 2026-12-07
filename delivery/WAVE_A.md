@@ -402,3 +402,6 @@ Three actual Expo routes, account-scoped provider-free read evidence only.
 
 ## Web Other Staff availability and interests
 Two exact route keys. Protected Talent Board design and business rules unchanged.
+
+## J04 linked shift and confirmed shift recovery
+Six new scoped keys. No application, booking, payroll, attendance or provider actions.
