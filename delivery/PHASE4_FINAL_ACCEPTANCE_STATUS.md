@@ -5,6 +5,13 @@
 - Source `1b19cf9d1a588185c997eb0afc69febb50d59b92`, tree `9b759cc734e698a22643d69c1a89ea1a521eb59c`. [Exact roster and attendance receipt](../phase4-checkpoints/1b19cf9d1a588185c997eb0afc69febb50d59b92/README.md). Two test files only; no shipping changes, new scoped routes, or device claims.
 - **18/18 isolated Django checks passed**, covering consented same-slot roster replacement, auditable attendance correction and cross-site provisional approval. Disposable SQLite and locally executed product services; not full client/device or staging acceptance.
 
+## W218 follow-through: PostgreSQL roster and attendance
+
+- Kept W217 source and tree unchanged. **60 tests passed, zero skips** on local PostgreSQL 16.16 with a fresh disposable database and the real migration graph.
+- Targeted the maintained team-cover, vacancy, roster correction, approval-locking and cover-terms concurrency suites. This is separate from the 18 SQLite cases and may overlap earlier broad domain counts; do not add them to the route inventory.
+- Separately, **3/3 Chromium cases** on the unchanged production-built Vite client verified delegated overnight-row recovery and return, the locked read-only row, and staff permission denial. These cases use a synthetic API fixture and are not the PostgreSQL cases above.
+- No real shift, payment or provider was touched. Current native packaging/installation, independent integrated acceptance and staging are separate.
+
 ## Previous exact product checkpoint (W216)
 
 - Source `d984847260a8ab8b1e620785d569d051a01eb61a`, tree `afaa56fcb1c07f0d1de691a594c1becb9bd72309`. [Exact recovery and verification receipt](../phase4-checkpoints/d984847260a8ab8b1e620785d569d051a01eb61a/README.md). Six test files changed; no product or route inventory changes.

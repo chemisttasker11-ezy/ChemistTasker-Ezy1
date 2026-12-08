@@ -231,3 +231,4 @@ Recovery and evidence, in replay order:
 215. [Verify app lock and account-scoped journeys](phase4-checkpoints/376a0aef24276106889ca846834546b188aaec42/README.md): 1,672 of 1,676 local checks in project-isolated Node; Explorer keyboard continuity reverified.
 216. [Close the local Expo script sweep](phase4-checkpoints/d984847260a8ab8b1e620785d569d051a01eb61a/README.md): 1,677/1,677 passed with zero skips; 18 pharmacy editor browser checks reverified.
 217. [Verify roster cover and attendance on the local backend](phase4-checkpoints/1b19cf9d1a588185c997eb0afc69febb50d59b92/README.md): 18/18 connected integration checks; two outdated matrix scenarios restored.
+218. PostgreSQL roster and attendance: 60/60 local tests passed on the W217 source, including approval and terms concurrency; three separate browser controls also passed.
