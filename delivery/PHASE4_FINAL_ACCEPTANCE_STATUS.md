@@ -1,6 +1,11 @@
 # Phase 4 acceptance status
 
-## Latest exact product checkpoint (W213)
+## Latest exact product checkpoint (W214)
+
+- Source `6ca8ee87ecdda6e0bd14614ccd2eddba88e5b81c`, tree `4f944704c1d69d21252eb51ff538d56139b1a3c7`. [Recovered test coverage and bundle evidence](../phase4-checkpoints/6ca8ee87ecdda6e0bd14614ccd2eddba88e5b81c/README.md). Four test files changed; no runtime source changed.
+- Broad Expo script sweep: **1,661/1,676** with no skips, **15 unresolved**. The prior 208/208 focused result still applies to the unchanged invoice and notification runtime. Android and iOS compiled on the identical W213 app source. This is not full Senior Package or installed-device acceptance.
+
+## Previous exact product checkpoint (W213)
 
 - Source `9d1ef1a2f4ed37b5f09fd9366842165cd7a8f308`, tree `b8e145d73ea4b5a221cb14b5f7aac989481d3b7e`. [Referral fixtures and local sweep](../phase4-checkpoints/9d1ef1a2f4ed37b5f09fd9366842165cd7a8f308/README.md). Test-only change; both previously failing referral sharing cases now pass, including stale response suppression.
 - Focused Expo notification, ratings, invoice and finance regression: 208/208. Broader local Expo script sweep: 1,625/1,676; 51 unresolved failures. This sweep is not Senior Package Testing or installed-device acceptance. The W212 notification implementation is unchanged.

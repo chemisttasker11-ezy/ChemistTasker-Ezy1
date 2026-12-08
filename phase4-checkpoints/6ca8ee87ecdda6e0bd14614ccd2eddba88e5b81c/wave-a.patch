@@ -1,0 +1,84 @@
+diff --git a/frontend_mobile/scripts/employment-lifecycle.test.cjs b/frontend_mobile/scripts/employment-lifecycle.test.cjs
+index 7ef7d3a39c3a88abeb80f0f310de6a2e2399837f..f753600a91a06dad77bee221cb1c5dd1771308c6 100644
+--- a/frontend_mobile/scripts/employment-lifecycle.test.cjs
++++ b/frontend_mobile/scripts/employment-lifecycle.test.cjs
+@@ -27,7 +27,7 @@ function harness(screen = 'engagements') {
+     'MetricGrid', 'ParityPage', 'PharmacyRequired', 'ScreenLink', 'Section'].map(name => [name, name]));
+   const { WorkforceParityScreen } = load('features/parity/workforce.tsx', {
+     react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+-    'react-native': { View: 'View' },
++    'react-native': { View: 'View', useWindowDimensions: () => ({ width: 390, fontScale: 1 }) },
+     'react-native-paper': { Button: 'Button', Card: Object.assign('Card', { Content: 'Card.Content' }), Checkbox: 'Checkbox', Chip: 'Chip', IconButton: 'IconButton', Switch: 'Switch', Text: 'Text' },
+     '@/components/security/GuardedModal': { GuardedDatePickerInput: 'DatePickerInput' },
+     'expo-router': { useRouter: () => ({ push: path => pushes.push(path), replace: path => pushes.push(path) }), useLocalSearchParams: () => params },
+diff --git a/frontend_mobile/scripts/pharmacy-worker-block.test.cjs b/frontend_mobile/scripts/pharmacy-worker-block.test.cjs
+index 607afc2cb0a11f30d44d593baaf0abf2fd5b9577..ab458197ab08c418dd3aeb832b10a88d83fdd3ac 100644
+--- a/frontend_mobile/scripts/pharmacy-worker-block.test.cjs
++++ b/frontend_mobile/scripts/pharmacy-worker-block.test.cjs
+@@ -126,6 +126,7 @@ function fixture(platform) {
+           historySiteMatches() { throw Error('No booking-outcomes site selected in the worker profile fixture'); },
+         },
+         '../../../../landing_next/shared/browser-session': session,
++        '../../../components/dashboard/DashboardContentState': { __esModule: true, default: 'DashboardContentState' },
+         './OwnerAssignedShiftBoard': { __esModule: true, default: 'HistoryBoard' },
+         './ActiveShiftsPage/components/Dialogs/WorkerProfileDialog': profile,
+         '../../../features/ratings/PharmacyWorkerBlockControl': { __esModule: true, default: Component },
+diff --git a/frontend_mobile/scripts/profile-qr.test.cjs b/frontend_mobile/scripts/profile-qr.test.cjs
+index 25156ea3431d78fc98b17cd09c742d84af66c6f0..1af4d74568727c21190c43273a622ce0c8ac5656 100644
+--- a/frontend_mobile/scripts/profile-qr.test.cjs
++++ b/frontend_mobile/scripts/profile-qr.test.cjs
+@@ -57,7 +57,11 @@ function harness({ kind = 'worker', initial = undefined } = {}) {
+   const Own = load('features/profileQr/OwnProfileQr.tsx', modules).default;
+   const Connection = load('features/profileQr/ProfileQrConnection.tsx', modules).default;
+   const screen = load('features/profileQr/ProfileNetworkingScreen.tsx', { ...modules,
+-    'expo-router': { useFocusEffect: hooks.useFocusEffect, useLocalSearchParams: () => state.params }, '@/context/AuthContext': { useAuth: () => ({ user: state.user }) },
++    '@/components/ui': { ContentState: 'ContentState' },
++    '@/utils/mobilePersona': load('utils/mobilePersona.ts', {
++      '@react-native-async-storage/async-storage': {}, '@chemisttasker/shared-core': {},
++    }),
++    'expo-router': { useFocusEffect: hooks.useFocusEffect, useLocalSearchParams: () => state.params, useRouter: () => ({ replace: path => calls.push(['replace', path]) }) }, '@/context/AuthContext': { useAuth: () => ({ user: state.user }) },
+     '@/constants/tokens': { colors: { textPrimary: '#111' }, radius: { card: 12 }, space: { sm: 8 } },
+     'expo-camera': { CameraView: 'CameraView', useCameraPermissions: () => [{ granted: state.permission, status: state.permission ? 'granted' : 'denied' },
+       async () => { state.prompts++; if (state.pendingPermission) return state.pendingPermission.promise; state.permission = state.grant; return { granted: state.grant }; }] },
+@@ -139,7 +143,14 @@ test('account switch drops old resolve and mutation results', async () => {
+ test('Explorer and web never load codes or request camera permission', async () => {
+   for (const scenario of ['explorer', 'web']) {
+     const h = harness(); if (scenario === 'explorer') h.state.user.role = 'EXPLORER'; else h.native.Platform.OS = 'web';
+-    await h.settle(); assert.equal(h.calls.length, 0); assert.equal(h.state.prompts, 0); h.hooks.unmount();
++    const nodes = await h.settle();
++    assert.deepEqual(h.calls, []);
++    assert.equal(h.state.prompts, 0);
++    const state = nodes.find(node => node.type === 'ContentState');
++    assert.equal(state?.props.actionLabel, 'Back to my profile');
++    state.props.onAction();
++    assert.deepEqual(h.calls, [['replace', scenario === 'explorer' ? '/explorer/profile' : '/owner/profile']]);
++    h.hooks.unmount();
+   }
+ });
+ 
+diff --git a/frontend_mobile/scripts/roster-hours-warning.test.cjs b/frontend_mobile/scripts/roster-hours-warning.test.cjs
+index 72f017622a1e7779b17d1834c6eee192ffced15a..0bd9bb5e7c6d46318f56100ab4049e86c0ad0dc2 100644
+--- a/frontend_mobile/scripts/roster-hours-warning.test.cjs
++++ b/frontend_mobile/scripts/roster-hours-warning.test.cjs
+@@ -32,10 +32,10 @@ test('actual Expo publication renders the same comparison and submits only its a
+   const engine = createHookScheduler(), writes = [];
+   const ui = names('ActionButtons ChoiceChips DataRow EmptyState Field InfoNote MetricGrid ParityPage PharmacyRequired ScreenLink Section');
+   const { RosterParityScreen } = load('features/parity/roster.tsx', {
+-    react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { View: 'View' },
++    react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { View: 'View', useWindowDimensions: () => ({ width: 390, fontScale: 1 }) },
+     'react-native-paper': { ...names('Button Card Chip IconButton Text'), Checkbox: { Item: 'Checkbox.Item' } },
+     '@chemisttasker/shared-core': { ...commonCore, rosterV2: {
+-      getPeriod: async () => ({ period_id: 7, draft_revision: 3, status: 'DRAFT', assignments: [] }),
++      getPeriod: async (pharmacy_id, week_start) => ({ pharmacy_id, week_start, period_id: 7, draft_revision: 3, status: 'DRAFT', assignments: [] }),
+       validate: async () => validation, publish: async body => writes.push(body),
+     } },
+     '@/features/workforce/PlannedBreakEditor': { __esModule: true, default: 'PlannedBreakEditor' },
+@@ -108,7 +108,7 @@ test('Expo individually unpublished shifts preview a leave warning and acknowled
+     assignment_id: 900 + slot_id, worker_name: `Worker ${slot_id}`,
+     slot_date: '2026-12-01', start_time: '09:00', end_time: '17:00', role: 'PHARMACIST', is_unpublished: true }));
+   const { RosterParityScreen } = load('features/parity/roster.tsx', {
+-    react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { View: 'View' },
++    react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { View: 'View', useWindowDimensions: () => ({ width: 390, fontScale: 1 }) },
+     'react-native-paper': { ...names('Button Card Chip IconButton Text'), Checkbox: { Item: 'Checkbox.Item' } },
+     '@chemisttasker/shared-core': { ...commonCore, rosterV2: {
+       getPeriod: async () => ({ period_id: 7, draft_revision: 3, status: 'PUBLISHED', assignments }),

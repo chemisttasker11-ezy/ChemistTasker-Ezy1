@@ -1,0 +1,7 @@
+# Phase 4 W214: recover QR, employment and roster verification
+
+Source `6ca8ee87ecdda6e0bd14614ccd2eddba88e5b81c`, tree `4f944704c1d69d21252eb51ff538d56139b1a3c7`; parent `9d1ef1a2f4ed37b5f09fd9366842165cd7a8f308`, tree `b8e145d73ea4b5a221cb14b5f7aac989481d3b7e`. Recovery patch replayed exactly.
+
+Updated four stale test fixtures, not the production screens. The cases now exercise native QR consent and stale-session handling, contextual return for unsupported profiles, role- and pharmacy-scoped workforce reads, reviewed roster publishing and Vite worker feedback. The broad local script sweep re-ran all 1,676 cases with no skips: **1,661 passed, 15 failed**, down from 51 failures in W213. The remaining failures span two dependency checks, roster picker, sign-in return, Explorer browse, three Pills cases, one other-staff payment case, public-route and session expectations, app-lock, and timesheet selectors. These are not all confirmed product bugs, but they remain unresolved.
+
+Local offline Android and iOS Metro/Hermes exports completed on the W213 product source with synthetic loopback endpoints. This W214 delta contains only test files, so it does not change either shipped application. SHA-256: Android `df34b37d1e747db8173978bd34cb90055f3b30fa10b00763c14407bd42873374`; iOS `b0be213b93c2e73a801f1fde7fa90fe2409b276368ee72efa11a62f13cf0e681`. These are JavaScript bytecode/asset exports, not installers, physical device or Expo pushes. No original W208 APK was modified, and no deploy, merge or new route key was made.
