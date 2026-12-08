@@ -1,6 +1,6 @@
 # Phase 4 delivery tracker
 
-469 of 546 routes have scoped checks. No family or original journey below is marked fully verified on the basis of scoped checks alone. Installed Android, iOS and Windows acceptance is open.
+485 of 546 routes have scoped checks. No family or original journey below is marked fully verified on the basis of scoped checks alone. Installed Android, iOS and Windows acceptance is open.
 
 - [Accelerated delivery plan](delivery/ChemistTasker-Phase-4-Accelerated-Plan.md)
 - [Download the full tracker with all 546 route entries](delivery/ChemistTasker-Phase-4-Progress-Tracker.xlsx)
@@ -20,12 +20,12 @@
 | Expo-J05 | Booking and payment | A | 7 | 7 | Scoped evidence |
 | Expo-J06 | Roster, cover, leave | A | 28 | 28 | Scoped evidence |
 | Expo-J07 | Attendance and timesheets | A | 17 | 17 | Scoped evidence |
-| Expo-J08 | Finance and history | A | 30 | 29 | Scoped evidence |
+| Expo-J08 | Finance and history | A | 30 | 30 | Scoped evidence |
 | Expo-J09 | Change, cancel, dispute | B | 3 | 3 | Scoped evidence |
 | Expo-J10 | Talent and availability | B | 9 | 9 | Scoped evidence |
-| Expo-J11 | Marketplace | C | 32 | 8 | Scoped evidence |
+| Expo-J11 | Marketplace | C | 32 | 14 | Scoped evidence |
 | Expo-J12 | Chat, notifications and Hub | C | 38 | 29 | Scoped evidence |
-| Expo-J13 | Account/security | C | 31 | 11 | Scoped evidence |
+| Expo-J13 | Account/security | C | 31 | 20 | Scoped evidence |
 | Expo-J14 | Support/admin operations | C | 1 | 1 | Scoped evidence |
 | Expo-J15 | Public visitor | A | 11 | 11 | Scoped evidence |
 | Kiosk-J07 | Attendance and timesheets | A | 1 | 1 | Scoped evidence |

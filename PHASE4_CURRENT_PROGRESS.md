@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**469 of 546 routes have scoped checks.** Finance, public Hub and access recovery now have additional focused evidence; full journeys and installed devices remain open.
+**485 of 546 routes have scoped checks.** Expo now has scoped proof for listing editor, profile recovery and payroll export entries. Full journeys and installed devices remain open.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 227 / 304 |
+| Expo | 243 / 304 |
 | Vite | 193 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
@@ -204,3 +204,4 @@ Recovery and evidence, in replay order:
 185. [Verify Other Staff availability entries and name the Talent Board action](phase4-checkpoints/249fda75bc8ca89d5648c3ac538697cf7c00f34b/README.md) and [route evidence](phase4-checkpoints/249fda75bc8ca89d5648c3ac538697cf7c00f34b/route-evidence-delta.csv): 4 new scoped keys.
 186. [Make owner team recovery reliable and verify mobile inbox aliases](phase4-checkpoints/ed372b46793bd836a614ffec9d35891002440809/README.md) and [route evidence](phase4-checkpoints/ed372b46793bd836a614ffec9d35891002440809/route-evidence-delta.csv): 7 new scoped keys.
 187. [Verify Expo finance, Hub and access recovery entries](phase4-checkpoints/466b5018d4bf43b8df3261307f18505b7c07a040/README.md) and [route evidence](phase4-checkpoints/466b5018d4bf43b8df3261307f18505b7c07a040/route-evidence-delta.csv): 10 new scoped keys.
+188. [Verify Expo listing editor, profile recovery and payroll readiness](phase4-checkpoints/ab2f7e7515b266df278f7bc3a08b5e1245aae6c9/README.md) and [route evidence](phase4-checkpoints/ab2f7e7515b266df278f7bc3a08b5e1245aae6c9/route-evidence-delta.csv): 16 new scoped keys.

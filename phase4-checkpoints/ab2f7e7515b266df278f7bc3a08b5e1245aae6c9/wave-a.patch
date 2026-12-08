@@ -1,0 +1,2120 @@
+diff --git a/frontend_mobile/features/parity/ParityUI.tsx b/frontend_mobile/features/parity/ParityUI.tsx
+index c6bdb121f4e0bca4f3690ce3207fa7414cc37a4f..6efaf9ef06120110f0ccd4e88406a7c4d8a1a4e9 100644
+--- a/frontend_mobile/features/parity/ParityUI.tsx
++++ b/frontend_mobile/features/parity/ParityUI.tsx
+@@ -386,6 +386,7 @@ export function Field({
+       <TextInput
+         mode="outlined"
+         label={label}
++        accessibilityLabel={label}
+         value={value}
+         onChangeText={onChangeText}
+         keyboardType={keyboardType}
+diff --git a/frontend_mobile/features/parity/marketplace.tsx b/frontend_mobile/features/parity/marketplace.tsx
+index d700495e4743113057c089cbb386ba2e4169e94d..2bf46394b6a65e53d636f47c30f2d87070e43b37 100644
+--- a/frontend_mobile/features/parity/marketplace.tsx
++++ b/frontend_mobile/features/parity/marketplace.tsx
+@@ -18,6 +18,10 @@ import { ContentState } from '@/components/ui/ContentState';
+ 
+ type MarketplaceScreen='browse'|'item'|'seller'|'category'|'details'|'photos'|'audience'|'review'|'mine'|'mine-detail'|'exchanges'|'exchange-detail'|'report';
+ const api=chemistTaskerApi.marketplace;
++const editorTitles:Partial<Record<MarketplaceScreen,string>>={
++ seller:'Who is selling?',category:'Choose category',details:'Item details',
++ photos:'Photos',audience:'Audience & delivery',review:'Review listing',
++};
+ const completionAction='confirm-completion';
+ const exchangeUnavailable=(cause:unknown)=>[401,403,404,410].includes((cause as {status?:number}|null)?.status??0);
+ const exchangeVersion=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0;
+@@ -65,6 +69,7 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
+    setQuery('');setCategoryFilter('');setModeFilter('');
+    if(params.search!==undefined||params.category!==undefined||params.mode!==undefined)router.replace('/marketplace' as any);
+  };
++ const editorTitle=editorTitles[screen];
+  const requestRef=useRef(0),moreRequestRef=useRef(0),moreBusyRef=useRef(false);
+  useEffect(()=>{setQuery(String(params.search||''));setCategoryFilter(String(params.category||''));setModeFilter(normalizeBrowseMode(params.mode));},[params.search,params.category,params.mode]);
+  const load=useCallback(async()=>{const request=++requestRef.current;
+@@ -78,7 +83,7 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
+      if(id){const result=await api.getListing(id);if(sameSeller())setListing(result?.id===id?result:null);}
+    }
+    if(screen==='report'){const result=await api.getListing(id);if(request===requestRef.current)setListing(result);}
+-   if(['seller','category','details','photos','audience','review'].includes(screen)){const[d,o]=await Promise.all([loadMarketplaceDraft(draftScope),api.getListingOptions()]);if(request===requestRef.current){setDraft(d);setOptions(o);setCategories(categoriesForSellerContext(o,d.seller_context));}}
++   if(editorTitle){const[d,o]=await Promise.all([loadMarketplaceDraft(draftScope),api.getListingOptions()]);if(sameSeller()){setDraft(d);setOptions(o);setCategories(categoriesForSellerContext(o,d.seller_context));}}
+    if(screen==='mine'){
+      setMineDenied(false);
+      if(user?.id == null){setMine([]);setMineDenied(true);return;}
+@@ -124,11 +129,13 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
+        setExchange(null);
+        if(!exchangeUnavailable(e))setError('We couldn’t check this exchange right now.');
+      }
++   }else if(editorTitle){
++     if(sameSeller()){setOptions(null);setError('We couldn’t open the listing editor. Try again to check it.');}
+    }else if(request===requestRef.current){
+      if(screen==='browse'){setError('Marketplace listings could not load.');setListings([]);setListingCount(null);setBrowseResultKey(browseKey);}
+      else setError(errorMessage(e,'Unable to load Marketplace.'));
+    }
+- }finally{if(['mine','mine-detail','item'].includes(screen)?sameSeller():request===requestRef.current){setLoading(false);setRefreshing(false);}}},[screen,id,query,categoryFilter,modeFilter,browseKey,draftScope,user?.id]);
++ }finally{if(editorTitle||['mine','mine-detail','item'].includes(screen)?sameSeller():request===requestRef.current){setLoading(false);setRefreshing(false);}}},[screen,id,query,categoryFilter,modeFilter,browseKey,draftScope,user?.id,editorTitle]);
+  useEffect(()=>{void load();return()=>{requestRef.current+=1;moreRequestRef.current+=1;};},[load]);
+ 
+  const loadMore=async()=>{
+@@ -148,8 +155,13 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
+    finally{if(moreRequest===moreRequestRef.current){moreBusyRef.current=false;setLoadingMore(false);}}
+  };
+ 
+- // The server's new-listings switch is off: no editor, since saving would only fail (503 NEW_LISTINGS_DISABLED).
+- if(['seller','category','details','photos','audience','review'].includes(screen)&&options?.new_listings_enabled===false)return <ParityPage title="Create listing" subtitle="Marketplace"><EmptyState title={NEW_LISTINGS_CLOSED} body="You can still browse listings. Check back soon to list your own."/></ParityPage>;
++ // Do not mount an editable or publishable draft before its options have loaded.
++ const browseFromEditor=()=>router.replace('/marketplace' as any);
++ if(editorTitle&&(loading||error))return <ParityPage title={editorTitle} subtitle="Marketplace" loading={loading} error={error} onRetry={error?load:undefined}>
++   <Button mode="outlined" contentStyle={{minHeight:44}} onPress={browseFromEditor}>Browse Marketplace</Button>
++ </ParityPage>;
++ // The server's new-listings switch is off: no editor, since saving would only fail.
++ if(editorTitle&&options?.new_listings_enabled===false)return <ParityPage title="Create listing" subtitle="Marketplace"><EmptyState title={NEW_LISTINGS_CLOSED} body="You can still browse listings. Check back soon to list your own." actionLabel="Browse Marketplace" onAction={browseFromEditor}/></ParityPage>;
+  if(screen==='seller')return <SellerStep draft={draft} options={options} loading={loading} error={error} onReload={load}/>;
+  if(screen==='category')return <CategoryStep draft={draft} options={options} loading={loading} error={error}/>;
+  if(screen==='details')return <DetailsStep draft={draft} options={options} loading={loading} error={error}/>;
+diff --git a/frontend_mobile/features/parity/workforce.tsx b/frontend_mobile/features/parity/workforce.tsx
+index 91f956bfe5d49ac0b14921ff054b9324ffa8ba55..375497563f7d83f22fb45f81aab01ce3ffd4992d 100644
+--- a/frontend_mobile/features/parity/workforce.tsx
++++ b/frontend_mobile/features/parity/workforce.tsx
+@@ -1,11 +1,11 @@
+ import React, { useCallback, useEffect, useRef, useState } from 'react';
+-import { View } from 'react-native';
++import { useWindowDimensions, View } from 'react-native';
+ import { Button, Card, Checkbox, Chip, IconButton, Switch, Text } from 'react-native-paper';
+ import { GuardedDatePickerInput as DatePickerInput } from '@/components/security/GuardedModal';
+ import { useLocalSearchParams, useRouter } from 'expo-router';
+ import { File, Paths } from 'expo-file-system';
+ import * as Sharing from 'expo-sharing';
+-import { workforce, type WorkforceEmploymentEngagement } from '@chemisttasker/shared-core';
++import { workforce, type WorkforceEmploymentEngagement, type WorkforceTimesheetPeriod } from '@chemisttasker/shared-core';
+ import { useWorkspace } from '@/context/WorkspaceContext';
+ import { useAuth } from '@/context/AuthContext';
+ import { getSessionGeneration } from '@/utils/authSession';
+@@ -108,6 +108,7 @@ function usePharmacy() {
+ 
+ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+   const router = useRouter();
++  const { width, fontScale } = useWindowDimensions();
+   const { hasCapability, user } = useAuth();
+   const params = useLocalSearchParams<{ id?: string; membershipId?: string; supersedes?: string; edit?: string }>();
+   const { pharmacyId, pharmacyName, missing, missingView } = usePharmacy();
+@@ -121,7 +122,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+     ? params.id : null;
+   const setupEntry = screen === 'award-preview' || (screen === 'engagement-new' && !params.edit && !params.supersedes);
+   const scopedSettings = screen === 'engagements' || screen === 'work-settings'
+-    || screen === 'payroll-configuration' || engagementEntry || setupEntry;
++    || screen === 'payroll-configuration' || screen === 'payroll-export' || engagementEntry || setupEntry;
+   const settingsScope = scopedSettings && user && pharmacyId && (!engagementEntry || engagementId)
+     ? JSON.stringify([shareScope, getSessionGeneration(), screen, engagementId, setupEntry ? params.membershipId : null]) : null;
+   const settingsScopeRef = useRef(settingsScope);
+@@ -140,7 +141,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+   const [settingsRead, setSettingsRead] = useState<ScopedWorkforceRead | null>(null);
+   const [staff, setStaff] = useState<any[]>([]);
+   const [payroll, setPayroll] = useState<any>(null);
+-  const [periods, setPeriods] = useState<any[]>([]);
++  const [periods, setPeriods] = useState<WorkforceTimesheetPeriod[]>([]);
+   const [selectedPeriodId, setSelectedPeriodId] = useState<number | null>(null);
+   const exportPeriodRef = useRef(selectedPeriodId);
+   exportPeriodRef.current = selectedPeriodId;
+@@ -198,9 +199,13 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+       } else if (screen === 'payroll-export') {
+         const result = await workforce.listTimesheetPeriods(pharmacyId);
+         if (!current()) return;
+-        const rows = Array.isArray(result) ? result : Array.isArray((result as any)?.results) ? (result as any).results : [];
+-        setPeriods(rows);
+-        if (!selectedPeriodId && rows[0]?.id) setSelectedPeriodId(Number(rows[0].id));
++        if (!Array.isArray(result) || result.some(row => !row || !Number.isSafeInteger(row.id) || row.id <= 0
++          || row.pharmacy_id !== pharmacyId || !['OPEN', 'REVIEW', 'APPROVED', 'LOCKED'].includes(row.status)
++          || typeof row.start_date !== 'string' || typeof row.end_date !== 'string')) {
++          throw new Error('Unconfirmed payroll periods');
++        }
++        setPeriods(result);
++        setSelectedPeriodId(previous => result.some(row => row.id === previous) ? previous : result[0]?.id ?? null);
+       } else {
+         const rows = await workforce.listEmploymentEngagements(pharmacyId);
+         if (!current()) return;
+@@ -234,7 +239,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+     } finally {
+       if (current()) { setLoading(false); setRefreshing(false); }
+     }
+-  }, [pharmacyId, screen, selectedPeriodId, shareScope, historyScope, settingsScope, engagementEntry, engagementId, setupEntry]);
++  }, [pharmacyId, screen, shareScope, historyScope, settingsScope, engagementEntry, engagementId, setupEntry]);
+ 
+   useEffect(() => { void load(); }, [load]);
+ 
+@@ -264,13 +269,16 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+           : issue === 'gone' ? 'Engagement not found' : 'Employment terms are not available')
+           : setupEntry ? (issue === 'retry' ? 'Eligible staff not confirmed'
+             : issue === 'gone' ? 'Employment setup unavailable' : 'Employment setup is not available')
+-            : (issue === 'retry' ? 'Workforce settings not confirmed' : 'Workforce settings are not available')}
++            : screen === 'payroll-export' ? (issue === 'retry' ? 'Payroll periods not confirmed' : 'Payroll periods are not available')
++              : (issue === 'retry' ? 'Workforce settings not confirmed' : 'Workforce settings are not available')}
+         description={engagementEntry ? (issue === 'retry' ? 'Try again to check these terms in the selected pharmacy.'
+           : issue === 'gone' ? 'Check the selected pharmacy’s employment list.' : 'Return to choose a pharmacy or sign in to continue.')
+           : setupEntry ? (issue === 'retry' ? 'Try again to check eligible staff for the selected pharmacy.'
+             : issue === 'gone' ? 'Return to the selected pharmacy’s employment list.' : 'Return to choose a pharmacy or sign in to continue.')
+-            : (issue === 'retry' ? 'Try again to check the selected pharmacy. No settings have been changed.'
+-              : 'Return to choose a pharmacy or sign in to continue.')}
++            : screen === 'payroll-export' ? (issue === 'retry' ? 'Try again to check timesheet periods for this pharmacy. Nothing was exported.'
++              : 'Return to your workspace or sign in to continue.')
++              : (issue === 'retry' ? 'Try again to check the selected pharmacy. No settings have been changed.'
++                : 'Return to choose a pharmacy or sign in to continue.')}
+         actionLabel={issue === 'retry' ? 'Retry this pharmacy' : issue === 'gone' ? ((engagementEntry || setupEntry) ? 'Open employment list' : 'Open workforce settings')
+           : issue === 'sign-in' ? 'Sign in' : 'Open your dashboard'}
+         onAction={issue === 'retry' ? () => { void load(); } : issue === 'gone' && (engagementEntry || setupEntry)
+@@ -338,8 +346,9 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+   }
+ 
+   if (screen === 'payroll-export') {
++    const canExport = selectedPeriodId != null && periods.some(period => period.id === selectedPeriodId && period.status === 'LOCKED');
+     const exportRows = async () => {
+-      if (!selectedPeriodId || busy) return;
++      if (!selectedPeriodId || !canExport || busy) return;
+       setBusy(true);
+       setError('');
+       const generation = shareGeneration.current;
+@@ -367,18 +376,21 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
+     return (
+       <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]} loading={loading} error={error} onRetry={load}>
+         <Section title="Timesheet period">
+-          {periods.length ? periods.map((period: any) => (
++          {periods.length ? periods.map(period => (
+             <DataRow
+               key={period.id}
+-              title={period.label || `${period.start_date || period.start || ''} – ${period.end_date || period.end || ''}`}
+-              subtitle={`${replaceUnderscore(period.status || 'OPEN')} · ${period.timesheet_count ?? period.count ?? 0} timesheets`}
+-              status={selectedPeriodId === Number(period.id) ? 'Selected' : undefined}
+-              onPress={() => { if (!busy) setSelectedPeriodId(Number(period.id)); }}
++              title={`${period.start_date} – ${period.end_date}`}
++              subtitle={replaceUnderscore(period.status)}
++              status={selectedPeriodId === period.id ? 'Selected' : undefined}
++              wrapText
++              statusBelow={fontScale >= 1.4 || width <= 340}
++              onPress={() => { if (!busy) setSelectedPeriodId(period.id); }}
+             />
+-          )) : <EmptyState title="No timesheet periods" body="Open a timesheet period before exporting payroll-ready rows." />}
++          )) : <EmptyState title="No timesheet periods" body="Open Timesheets and choose this pharmacy to review its periods."
++            actionLabel="Open timesheets" onAction={() => router.replace('/workforce-timesheets')} />}
+         </Section>
+         <InfoNote title="Export rule">Lock the reviewed period first. The CSV contains frozen payroll assignment time and its audit reference. Contractor invoices and timesheet-only work are excluded. Pay, tax and leave entitlements remain with your payroll processor.</InfoNote>
+-        <Button mode="contained" icon="download" loading={busy} disabled={!selectedPeriodId || busy || !periods.some((period: any) => Number(period.id) === selectedPeriodId && period.status === 'LOCKED')} onPress={() => void exportRows()}>
++        <Button mode="contained" icon="download" loading={busy} disabled={!canExport || busy} onPress={() => void exportRows()}>
+           Export CSV
+         </Button>
+       </ParityPage>
+diff --git a/frontend_mobile/roles/explorer/profile-tabs/IdentityScreen.tsx b/frontend_mobile/roles/explorer/profile-tabs/IdentityScreen.tsx
+index 52abcebab67d07141cb75658ebd9c09fe4d02a07..c0c38b8f58b7b0f4ae32fd147f56a698a616d8ff 100644
+--- a/frontend_mobile/roles/explorer/profile-tabs/IdentityScreen.tsx
++++ b/frontend_mobile/roles/explorer/profile-tabs/IdentityScreen.tsx
+@@ -2,12 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
+ import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { Button, HelperText, Menu, Text, TextInput } from 'react-native-paper';
+-import { evidenceExplainer, getOnboardingDetail, updateOnboardingForm, type EvidenceState } from '@chemisttasker/shared-core';
++import { evidenceExplainer, updateOnboardingForm, type EvidenceState } from '@chemisttasker/shared-core';
+ import { API_BASE_URL } from '@/constants/api';
+ import { AUS_STATES, DOC_TYPES, pickSingleDocument, roleKey, toRNFile } from './shared';
+ import { EvidenceStatus } from '../../shared/skills/VerificationBadges';
+ import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
+-import { BrandLoader } from '@/components/ui';
++import { ProfileReadBoundary } from '../../shared/profile/ProfileReadBoundary';
+ 
+ type ApiData = {
+   government_id?: string | null;
+@@ -25,45 +25,31 @@ const fileUrl = (path?: string | null) => {
+ };
+ 
+ export default function PharmacistIdentityScreen() {
+-  const [loading, setLoading] = useState(true);
++  return (
++    <ProfileReadBoundary<ApiData> role={roleKey} page="identity">
++      {(data, isCurrent) => <IdentityForm initial={data} isCurrent={isCurrent} />}
++    </ProfileReadBoundary>
++  );
++}
++
++function IdentityForm({ initial, isCurrent }: { initial: ApiData; isCurrent: () => boolean }) {
+   const [saving, setSaving] = useState(false);
+   const [error, setError] = useState('');
+-  const [data, setData] = useState<ApiData>({});
+-  const [meta, setMeta] = useState<Record<string, string>>({});
++  const [data, setData] = useState<ApiData>(initial);
++  const [meta, setMeta] = useState<Record<string, string>>(initial.identity_meta || {});
+   const [docMenuVisible, setDocMenuVisible] = useState(false);
+   const [stateMenuVisible, setStateMenuVisible] = useState(false);
+   const [primaryFile, setPrimaryFile] = useState<any>(null);
+   const [secondaryFile, setSecondaryFile] = useState<any>(null);
+   const unsaved = useUnsavedChangesGuard(
+     { data, meta, primaryFile, secondaryFile },
+-    { enabled: !loading, onSave: () => save(false), saving }
++    { onSave: () => save(false), saving }
+   );
+ 
+   useEffect(() => {
+-    let mounted = true;
+-    const load = async () => {
+-      try {
+-        const res: any = await getOnboardingDetail(roleKey);
+-        if (!mounted) return;
+-        setData(res || {});
+-        setMeta((res?.identity_meta as Record<string, string>) || {});
+-        unsaved.markClean({
+-          data: res || {},
+-          meta: (res?.identity_meta as Record<string, string>) || {},
+-          primaryFile: null,
+-          secondaryFile: null,
+-        });
+-      } catch (err: any) {
+-        if (!mounted) return;
+-        setError(err?.response?.data?.detail || err?.message || 'Failed to load identity.');
+-      } finally {
+-        if (mounted) setLoading(false);
+-      }
+-    };
+-    void load();
+-    return () => {
+-      mounted = false;
+-    };
++    unsaved.markClean({ data, meta, primaryFile: null, secondaryFile: null });
++    // The keyed read boundary mounts this form once per successful account-scoped read.
++    // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
+ 
+   // Same rule as web IdentityV2: an upload is "check pending" until the document check records a result.
+@@ -78,6 +64,7 @@ export default function PharmacistIdentityScreen() {
+   const updateMeta = (k: string, v: string) => setMeta((p) => ({ ...p, [k]: v }));
+ 
+   const save = async (submitForVerification: boolean) => {
++    if (!isCurrent() || saving) return false;
+     setSaving(true);
+     setError('');
+     try {
+@@ -90,6 +77,7 @@ export default function PharmacistIdentityScreen() {
+       fd.append('identity_meta', JSON.stringify(meta || {}));
+ 
+       const res: any = await updateOnboardingForm(roleKey, fd as any);
++      if (!isCurrent()) return false;
+       setData(res || {});
+       setMeta((res?.identity_meta as Record<string, string>) || {});
+       setPrimaryFile(null);
+@@ -102,6 +90,7 @@ export default function PharmacistIdentityScreen() {
+       });
+       Alert.alert('Saved', submitForVerification ? 'Identity submitted for verification.' : 'Identity saved.');
+     } catch (err: any) {
++      if (!isCurrent()) return false;
+       const resp = err?.response?.data;
+       if (resp && typeof resp === 'object') {
+         setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
+@@ -110,30 +99,20 @@ export default function PharmacistIdentityScreen() {
+       }
+       return false;
+     } finally {
+-      setSaving(false);
++      if (isCurrent()) setSaving(false);
+     }
+   };
+ 
+   const pickPrimary = async () => {
+     const asset = await pickSingleDocument();
+-    if (asset) setPrimaryFile(asset);
++    if (asset && isCurrent()) setPrimaryFile(asset);
+   };
+ 
+   const pickSecondary = async () => {
+     const asset = await pickSingleDocument();
+-    if (asset) setSecondaryFile(asset);
++    if (asset && isCurrent()) setSecondaryFile(asset);
+   };
+ 
+-  if (loading) {
+-    return (
+-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-        <View style={styles.loader}>
+-          <BrandLoader size={44} accessibilityLabel="Loading identity…" />
+-        </View>
+-      </SafeAreaView>
+-    );
+-  }
+-
+   return (
+     <SafeAreaView style={styles.container} edges={['left', 'right']}>
+       <ScrollView contentContainerStyle={styles.content}>
+@@ -232,7 +211,6 @@ export default function PharmacistIdentityScreen() {
+ 
+ const styles = StyleSheet.create({
+   container: { flex: 1, backgroundColor: '#F9FAFB' },
+-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+   content: { padding: 16, gap: 12, paddingBottom: 32 },
+   title: { fontWeight: '700', color: '#111827' },
+   muted: { color: '#6B7280' },
+diff --git a/frontend_mobile/roles/explorer/profile-tabs/InterestsScreen.tsx b/frontend_mobile/roles/explorer/profile-tabs/InterestsScreen.tsx
+index b069887f5efe6668988d48430b319951fc8c5a7d..b0bd4e91686aaa17460cf4a5d7c0ac5dbba32dc7 100644
+--- a/frontend_mobile/roles/explorer/profile-tabs/InterestsScreen.tsx
++++ b/frontend_mobile/roles/explorer/profile-tabs/InterestsScreen.tsx
+@@ -1,10 +1,10 @@
+ import React, { useEffect, useState } from 'react';
+-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
++import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { Button, Checkbox, HelperText, Text } from 'react-native-paper';
+-import { getOnboardingDetail, updateOnboardingForm } from '@chemisttasker/shared-core';
++import { updateOnboardingForm } from '@chemisttasker/shared-core';
+ import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
+-import { BrandLoader } from '@/components/ui';
++import { ProfileReadBoundary } from '../../shared/profile/ProfileReadBoundary';
+ 
+ const INTEREST_CHOICES: Array<{ value: string; label: string }> = [
+   { value: 'SHADOWING', label: 'Shadowing' },
+@@ -15,32 +15,26 @@ const INTEREST_CHOICES: Array<{ value: string; label: string }> = [
+ 
+ const roleKey = 'explorer';
+ 
++type ApiData = { interests?: string[] | null };
++
+ export default function ExplorerInterestsScreen() {
+-  const [loading, setLoading] = useState(true);
++  return (
++    <ProfileReadBoundary<ApiData> role={roleKey} page="interests">
++      {(data, isCurrent) => <InterestsForm initial={data} isCurrent={isCurrent} />}
++    </ProfileReadBoundary>
++  );
++}
++
++function InterestsForm({ initial, isCurrent }: { initial: ApiData; isCurrent: () => boolean }) {
+   const [saving, setSaving] = useState(false);
+   const [error, setError] = useState('');
+-  const [selected, setSelected] = useState<string[]>([]);
+-  const unsaved = useUnsavedChangesGuard(selected, { enabled: !loading, onSave: () => save(), saving });
++  const [selected, setSelected] = useState<string[]>(initial.interests || []);
++  const unsaved = useUnsavedChangesGuard(selected, { onSave: () => save(), saving });
+ 
+   useEffect(() => {
+-    let mounted = true;
+-    const load = async () => {
+-      try {
+-        const res: any = await getOnboardingDetail(roleKey);
+-        if (!mounted) return;
+-        setSelected(res?.interests || []);
+-        unsaved.markClean(res?.interests || []);
+-      } catch (err: any) {
+-        if (!mounted) return;
+-        setError(err?.response?.data?.detail || err?.message || 'Failed to load interests.');
+-      } finally {
+-        if (mounted) setLoading(false);
+-      }
+-    };
+-    void load();
+-    return () => {
+-      mounted = false;
+-    };
++    unsaved.markClean(selected);
++    // The keyed read boundary mounts this form once per successful account-scoped read.
++    // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
+ 
+   const toggle = (code: string) => {
+@@ -48,6 +42,7 @@ export default function ExplorerInterestsScreen() {
+   };
+ 
+   const save = async () => {
++    if (!isCurrent() || saving) return false;
+     setSaving(true);
+     setError('');
+     try {
+@@ -55,10 +50,12 @@ export default function ExplorerInterestsScreen() {
+       fd.append('tab', 'interests');
+       fd.append('interests', JSON.stringify(selected));
+       const res: any = await updateOnboardingForm(roleKey, fd as any);
++      if (!isCurrent()) return false;
+       setSelected(res?.interests || []);
+       unsaved.markClean(res?.interests || []);
+       Alert.alert('Saved', 'Interests saved.');
+     } catch (err: any) {
++      if (!isCurrent()) return false;
+       const resp = err?.response?.data;
+       if (resp && typeof resp === 'object') {
+         setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
+@@ -67,28 +64,35 @@ export default function ExplorerInterestsScreen() {
+       }
+       return false;
+     } finally {
+-      setSaving(false);
++      if (isCurrent()) setSaving(false);
+     }
+   };
+ 
+-  if (loading) {
+-    return (
+-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-        <View style={styles.loader}><BrandLoader size={44} accessibilityLabel="Loading interests…" /></View>
+-      </SafeAreaView>
+-    );
+-  }
+-
+   return (
+     <SafeAreaView style={styles.container} edges={['left', 'right']}>
+       <ScrollView contentContainerStyle={styles.content}>
+         <Text variant="titleLarge" style={styles.title}>Interests</Text>
+-        {INTEREST_CHOICES.map((opt) => (
+-          <View key={opt.value} style={styles.row}>
+-            <Checkbox status={selected.includes(opt.value) ? 'checked' : 'unchecked'} onPress={() => toggle(opt.value)} />
+-            <Text style={styles.rowText}>{opt.label}</Text>
+-          </View>
+-        ))}
++        {INTEREST_CHOICES.map((opt) => {
++          const checked = selected.includes(opt.value);
++          const webKeys: Pick<React.ComponentProps<typeof Pressable>, 'onKeyDown'> = Platform.OS === 'web' ? {
++            onKeyDown: event => {
++              // React Native Web handles Enter but not Space for the checkbox role.
++              if (event.nativeEvent.key !== ' ') return;
++              event.preventDefault();
++              if (!event.nativeEvent.repeat) toggle(opt.value);
++            },
++          } : {};
++          return (
++            <Pressable key={opt.value} accessibilityLabel={opt.label} accessibilityRole="checkbox"
++              accessibilityState={{ checked }} aria-checked={checked} onPress={() => toggle(opt.value)} style={styles.row}
++              {...webKeys}>
++              <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
++                <Checkbox status={checked ? 'checked' : 'unchecked'} />
++              </View>
++              <Text style={styles.rowText}>{opt.label}</Text>
++            </Pressable>
++          );
++        })}
+         {error ? <HelperText type="error">{error}</HelperText> : null}
+         <Button mode="contained" onPress={save} loading={saving} disabled={saving}>Save</Button>
+       </ScrollView>
+@@ -98,9 +102,8 @@ export default function ExplorerInterestsScreen() {
+ 
+ const styles = StyleSheet.create({
+   container: { flex: 1, backgroundColor: '#F9FAFB' },
+-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+   content: { padding: 16, gap: 8, paddingBottom: 32 },
+   title: { fontWeight: '700', color: '#111827', marginBottom: 4 },
+-  row: { flexDirection: 'row', alignItems: 'center' },
++  row: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
+   rowText: { color: '#111827' },
+ });
+diff --git a/frontend_mobile/roles/otherstaff/profile-tabs/IdentityScreen.tsx b/frontend_mobile/roles/otherstaff/profile-tabs/IdentityScreen.tsx
+index 52abcebab67d07141cb75658ebd9c09fe4d02a07..c0c38b8f58b7b0f4ae32fd147f56a698a616d8ff 100644
+--- a/frontend_mobile/roles/otherstaff/profile-tabs/IdentityScreen.tsx
++++ b/frontend_mobile/roles/otherstaff/profile-tabs/IdentityScreen.tsx
+@@ -2,12 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
+ import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { Button, HelperText, Menu, Text, TextInput } from 'react-native-paper';
+-import { evidenceExplainer, getOnboardingDetail, updateOnboardingForm, type EvidenceState } from '@chemisttasker/shared-core';
++import { evidenceExplainer, updateOnboardingForm, type EvidenceState } from '@chemisttasker/shared-core';
+ import { API_BASE_URL } from '@/constants/api';
+ import { AUS_STATES, DOC_TYPES, pickSingleDocument, roleKey, toRNFile } from './shared';
+ import { EvidenceStatus } from '../../shared/skills/VerificationBadges';
+ import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
+-import { BrandLoader } from '@/components/ui';
++import { ProfileReadBoundary } from '../../shared/profile/ProfileReadBoundary';
+ 
+ type ApiData = {
+   government_id?: string | null;
+@@ -25,45 +25,31 @@ const fileUrl = (path?: string | null) => {
+ };
+ 
+ export default function PharmacistIdentityScreen() {
+-  const [loading, setLoading] = useState(true);
++  return (
++    <ProfileReadBoundary<ApiData> role={roleKey} page="identity">
++      {(data, isCurrent) => <IdentityForm initial={data} isCurrent={isCurrent} />}
++    </ProfileReadBoundary>
++  );
++}
++
++function IdentityForm({ initial, isCurrent }: { initial: ApiData; isCurrent: () => boolean }) {
+   const [saving, setSaving] = useState(false);
+   const [error, setError] = useState('');
+-  const [data, setData] = useState<ApiData>({});
+-  const [meta, setMeta] = useState<Record<string, string>>({});
++  const [data, setData] = useState<ApiData>(initial);
++  const [meta, setMeta] = useState<Record<string, string>>(initial.identity_meta || {});
+   const [docMenuVisible, setDocMenuVisible] = useState(false);
+   const [stateMenuVisible, setStateMenuVisible] = useState(false);
+   const [primaryFile, setPrimaryFile] = useState<any>(null);
+   const [secondaryFile, setSecondaryFile] = useState<any>(null);
+   const unsaved = useUnsavedChangesGuard(
+     { data, meta, primaryFile, secondaryFile },
+-    { enabled: !loading, onSave: () => save(false), saving }
++    { onSave: () => save(false), saving }
+   );
+ 
+   useEffect(() => {
+-    let mounted = true;
+-    const load = async () => {
+-      try {
+-        const res: any = await getOnboardingDetail(roleKey);
+-        if (!mounted) return;
+-        setData(res || {});
+-        setMeta((res?.identity_meta as Record<string, string>) || {});
+-        unsaved.markClean({
+-          data: res || {},
+-          meta: (res?.identity_meta as Record<string, string>) || {},
+-          primaryFile: null,
+-          secondaryFile: null,
+-        });
+-      } catch (err: any) {
+-        if (!mounted) return;
+-        setError(err?.response?.data?.detail || err?.message || 'Failed to load identity.');
+-      } finally {
+-        if (mounted) setLoading(false);
+-      }
+-    };
+-    void load();
+-    return () => {
+-      mounted = false;
+-    };
++    unsaved.markClean({ data, meta, primaryFile: null, secondaryFile: null });
++    // The keyed read boundary mounts this form once per successful account-scoped read.
++    // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
+ 
+   // Same rule as web IdentityV2: an upload is "check pending" until the document check records a result.
+@@ -78,6 +64,7 @@ export default function PharmacistIdentityScreen() {
+   const updateMeta = (k: string, v: string) => setMeta((p) => ({ ...p, [k]: v }));
+ 
+   const save = async (submitForVerification: boolean) => {
++    if (!isCurrent() || saving) return false;
+     setSaving(true);
+     setError('');
+     try {
+@@ -90,6 +77,7 @@ export default function PharmacistIdentityScreen() {
+       fd.append('identity_meta', JSON.stringify(meta || {}));
+ 
+       const res: any = await updateOnboardingForm(roleKey, fd as any);
++      if (!isCurrent()) return false;
+       setData(res || {});
+       setMeta((res?.identity_meta as Record<string, string>) || {});
+       setPrimaryFile(null);
+@@ -102,6 +90,7 @@ export default function PharmacistIdentityScreen() {
+       });
+       Alert.alert('Saved', submitForVerification ? 'Identity submitted for verification.' : 'Identity saved.');
+     } catch (err: any) {
++      if (!isCurrent()) return false;
+       const resp = err?.response?.data;
+       if (resp && typeof resp === 'object') {
+         setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
+@@ -110,30 +99,20 @@ export default function PharmacistIdentityScreen() {
+       }
+       return false;
+     } finally {
+-      setSaving(false);
++      if (isCurrent()) setSaving(false);
+     }
+   };
+ 
+   const pickPrimary = async () => {
+     const asset = await pickSingleDocument();
+-    if (asset) setPrimaryFile(asset);
++    if (asset && isCurrent()) setPrimaryFile(asset);
+   };
+ 
+   const pickSecondary = async () => {
+     const asset = await pickSingleDocument();
+-    if (asset) setSecondaryFile(asset);
++    if (asset && isCurrent()) setSecondaryFile(asset);
+   };
+ 
+-  if (loading) {
+-    return (
+-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-        <View style={styles.loader}>
+-          <BrandLoader size={44} accessibilityLabel="Loading identity…" />
+-        </View>
+-      </SafeAreaView>
+-    );
+-  }
+-
+   return (
+     <SafeAreaView style={styles.container} edges={['left', 'right']}>
+       <ScrollView contentContainerStyle={styles.content}>
+@@ -232,7 +211,6 @@ export default function PharmacistIdentityScreen() {
+ 
+ const styles = StyleSheet.create({
+   container: { flex: 1, backgroundColor: '#F9FAFB' },
+-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+   content: { padding: 16, gap: 12, paddingBottom: 32 },
+   title: { fontWeight: '700', color: '#111827' },
+   muted: { color: '#6B7280' },
+diff --git a/frontend_mobile/roles/otherstaff/profile-tabs/SkillsScreen.tsx b/frontend_mobile/roles/otherstaff/profile-tabs/SkillsScreen.tsx
+index 499e3998165fb5e0baa7e055c61b11347266e7a1..ed4221dc0943573e745e34adb5a8941625c6ed51 100644
+--- a/frontend_mobile/roles/otherstaff/profile-tabs/SkillsScreen.tsx
++++ b/frontend_mobile/roles/otherstaff/profile-tabs/SkillsScreen.tsx
+@@ -4,64 +4,50 @@ import { SoftwarePicker, SOFTWARE_GROUP, roleSoftware } from '../../shared/skill
+ import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { Button, Checkbox, Chip, HelperText, Searchbar, Text } from 'react-native-paper';
+-import { getOnboardingDetail, updateOnboardingForm, searchRoleSkillGroups, normalizeSavedSkillCodes, normalizeVerification, skillId, skillLabel, workerSkillRole, claimModeLabel, evidenceExplainer, evidenceStateLabel, type EvidenceState } from '@chemisttasker/shared-core';
++import { updateOnboardingForm, searchRoleSkillGroups, normalizeSavedSkillCodes, normalizeVerification, skillId, skillLabel, workerSkillRole, claimModeLabel, evidenceExplainer, evidenceStateLabel, type EvidenceState } from '@chemisttasker/shared-core';
+ import { SkillEvidenceIcon } from '../../shared/skills/VerificationBadges';
+ import { pickSingleDocument, roleKey, toRNFile } from './shared';
+ import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
+-import { BrandLoader } from '@/components/ui';
++import { ProfileReadBoundary } from '../../shared/profile/ProfileReadBoundary';
+ import { SegmentTabs, tabPanelProps } from '@/components/ui/SegmentTabs';
+ 
+ type CertRow = { skill_code: string; path?: string; url?: string | null; uploaded_at?: string | null };
+-type ApiData = { skills?: string[]; skill_certificates?: CertRow[]; role_type?: string | null };
++type ApiData = { skills?: string[]; skill_certificates?: CertRow[]; role_type?: string | null; verification?: unknown };
+ 
+ const registry = require('@chemisttasker/shared-core/skills_registry.json') as any;
+ 
+ export default function OtherStaffSkillsScreen() {
+-  const [subtype,setSubtype] = useState<string | null>(null);
++  return (
++    <ProfileReadBoundary<ApiData> role={roleKey} page="skills">
++      {(data, isCurrent) => <SkillsForm initial={data} isCurrent={isCurrent} />}
++    </ProfileReadBoundary>
++  );
++}
++
++function SkillsForm({ initial, isCurrent }: { initial: ApiData; isCurrent: () => boolean }) {
++  const [subtype] = useState<string | null>(initial.role_type || null);
+   const currentRole = workerSkillRole('otherstaff',subtype);
+   const [query, setQuery] = useState('');
+   const groups = useMemo(() => searchRoleSkillGroups(registry,currentRole,query).filter(group => group.key !== SOFTWARE_GROUP),[currentRole,query]);
+   const software = useMemo(() => roleSoftware(currentRole, query), [currentRole, query]);
+-  const [loading, setLoading] = useState(true);
+   const [saving, setSaving] = useState(false);
+   const [error, setError] = useState('');
+   const [tab, setTab] = useState('');
+-  const [selected, setSelected] = useState<string[]>([]);
+-  const [evidence, setEvidence] = useState<Record<string, EvidenceState>>({});
+-  const [existingCerts, setExistingCerts] = useState<Record<string, CertRow>>({});
++  const [selected, setSelected] = useState<string[]>(() => normalizeSavedSkillCodes(registry, initial.skills || []));
++  const [evidence, setEvidence] = useState<Record<string, EvidenceState>>(() => normalizeVerification(initial.verification)?.skillEvidence ?? {});
++  const [existingCerts, setExistingCerts] = useState<Record<string, CertRow>>(() => Object.fromEntries((initial.skill_certificates || []).map(row => [skillId(registry, row.skill_code) || row.skill_code, row])));
+   const [pendingFiles, setPendingFiles] = useState<Record<string, any>>({});
+   const unsaved = useUnsavedChangesGuard(
+     { selected, pendingFiles },
+-    { enabled: !loading, onSave: () => save(), saving }
++    { onSave: () => save(), saving }
+   );
+ 
+   const skillIndex = useMemo(() => new Map(registry.skills.map((item: any) => [item.code,item])),[]);
+ 
+   useEffect(() => {
+-    let mounted = true;
+-    const load = async () => {
+-      try {
+-        const res: ApiData = (await getOnboardingDetail(roleKey)) as any;
+-        if (!mounted) return;
+-        const skills = normalizeSavedSkillCodes(registry, res?.skills || []);
+-        setSubtype((res as any)?.role_type || null);
+-        setSelected(skills);
+-        const map: Record<string, CertRow> = {};
+-        (res?.skill_certificates || []).forEach((row) => { map[skillId(registry, row.skill_code) || row.skill_code] = row; });
+-        setExistingCerts(map);
+-        setEvidence(normalizeVerification((res as any)?.verification)?.skillEvidence ?? {});
+-        unsaved.markClean({ selected: skills, pendingFiles: {} });
+-      } catch (err: any) {
+-        if (!mounted) return;
+-        setError(err?.response?.data?.detail || err?.message || 'Failed to load skills.');
+-      } finally {
+-        if (mounted) setLoading(false);
+-      }
+-    };
+-    void load();
+-    return () => {
+-      mounted = false;
+-    };
++    unsaved.markClean({ selected, pendingFiles: {} });
++    // The keyed read boundary mounts this form once per successful account-scoped read.
++    // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
+ 
+   const requiresCert = (code: string) => {
+@@ -77,12 +63,13 @@ export default function OtherStaffSkillsScreen() {
+ 
+   const pickForSkill = async (code: string) => {
+     const asset = await pickSingleDocument();
+-    if (!asset) return;
++    if (!asset || !isCurrent()) return;
+     setPendingFiles((p) => ({ ...p, [code]: asset }));
+   };
+ 
+ 
+   const save = async () => {
++    if (!isCurrent() || saving) return false;
+     setSaving(true);
+     setError('');
+     try {
+@@ -93,6 +80,7 @@ export default function OtherStaffSkillsScreen() {
+         if (pendingFiles[code]) fd.append(code, toRNFile(pendingFiles[code]));
+       });
+       const res: ApiData = (await updateOnboardingForm(roleKey, fd as any)) as any;
++      if (!isCurrent()) return false;
+       setSelected(normalizeSavedSkillCodes(registry, res?.skills || []));
+       const map: Record<string, CertRow> = {};
+       (res?.skill_certificates || []).forEach((row) => { map[skillId(registry, row.skill_code) || row.skill_code] = row; });
+@@ -102,6 +90,7 @@ export default function OtherStaffSkillsScreen() {
+       unsaved.markClean({ selected: normalizeSavedSkillCodes(registry, res?.skills || []), pendingFiles: {} });
+       Alert.alert('Saved', 'Skills saved.');
+     } catch (err: any) {
++      if (!isCurrent()) return false;
+       const resp = err?.response?.data;
+       if (resp && typeof resp === 'object') {
+         setError(Object.entries(resp).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : String(v)}`).join('\n'));
+@@ -110,23 +99,13 @@ export default function OtherStaffSkillsScreen() {
+       }
+       return false;
+     } finally {
+-      setSaving(false);
++      if (isCurrent()) setSaving(false);
+     }
+   };
+ 
+   const activeTab = groups.some(g => g.key === tab) ? tab : groups[0]?.key;
+   const currentItems = query.trim() ? groups.flatMap(group => group.items) : groups.find(g => g.key === activeTab)?.items || [];
+ 
+-  if (loading) {
+-    return (
+-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-        <View style={styles.loader}>
+-          <BrandLoader size={44} accessibilityLabel="Loading skills…" />
+-        </View>
+-      </SafeAreaView>
+-    );
+-  }
+-
+   return (
+     <SafeAreaView style={styles.container} edges={['left', 'right']}>
+       <ScrollView contentContainerStyle={styles.content}>
+@@ -193,7 +172,6 @@ export default function OtherStaffSkillsScreen() {
+ 
+ const styles = StyleSheet.create({
+   container: { flex: 1, backgroundColor: '#F9FAFB' },
+-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+   content: { padding: 16, gap: 12, paddingBottom: 32 },
+   title: { fontWeight: '700', color: '#111827' },
+   help: { color: '#6B7280' },
+diff --git a/frontend_mobile/roles/pharmacist/profile-tabs/IdentityScreen.tsx b/frontend_mobile/roles/pharmacist/profile-tabs/IdentityScreen.tsx
+index 52abcebab67d07141cb75658ebd9c09fe4d02a07..c0c38b8f58b7b0f4ae32fd147f56a698a616d8ff 100644
+--- a/frontend_mobile/roles/pharmacist/profile-tabs/IdentityScreen.tsx
++++ b/frontend_mobile/roles/pharmacist/profile-tabs/IdentityScreen.tsx
+@@ -2,12 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
+ import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { Button, HelperText, Menu, Text, TextInput } from 'react-native-paper';
+-import { evidenceExplainer, getOnboardingDetail, updateOnboardingForm, type EvidenceState } from '@chemisttasker/shared-core';
++import { evidenceExplainer, updateOnboardingForm, type EvidenceState } from '@chemisttasker/shared-core';
+ import { API_BASE_URL } from '@/constants/api';
+ import { AUS_STATES, DOC_TYPES, pickSingleDocument, roleKey, toRNFile } from './shared';
+ import { EvidenceStatus } from '../../shared/skills/VerificationBadges';
+ import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
+-import { BrandLoader } from '@/components/ui';
++import { ProfileReadBoundary } from '../../shared/profile/ProfileReadBoundary';
+ 
+ type ApiData = {
+   government_id?: string | null;
+@@ -25,45 +25,31 @@ const fileUrl = (path?: string | null) => {
+ };
+ 
+ export default function PharmacistIdentityScreen() {
+-  const [loading, setLoading] = useState(true);
++  return (
++    <ProfileReadBoundary<ApiData> role={roleKey} page="identity">
++      {(data, isCurrent) => <IdentityForm initial={data} isCurrent={isCurrent} />}
++    </ProfileReadBoundary>
++  );
++}
++
++function IdentityForm({ initial, isCurrent }: { initial: ApiData; isCurrent: () => boolean }) {
+   const [saving, setSaving] = useState(false);
+   const [error, setError] = useState('');
+-  const [data, setData] = useState<ApiData>({});
+-  const [meta, setMeta] = useState<Record<string, string>>({});
++  const [data, setData] = useState<ApiData>(initial);
++  const [meta, setMeta] = useState<Record<string, string>>(initial.identity_meta || {});
+   const [docMenuVisible, setDocMenuVisible] = useState(false);
+   const [stateMenuVisible, setStateMenuVisible] = useState(false);
+   const [primaryFile, setPrimaryFile] = useState<any>(null);
+   const [secondaryFile, setSecondaryFile] = useState<any>(null);
+   const unsaved = useUnsavedChangesGuard(
+     { data, meta, primaryFile, secondaryFile },
+-    { enabled: !loading, onSave: () => save(false), saving }
++    { onSave: () => save(false), saving }
+   );
+ 
+   useEffect(() => {
+-    let mounted = true;
+-    const load = async () => {
+-      try {
+-        const res: any = await getOnboardingDetail(roleKey);
+-        if (!mounted) return;
+-        setData(res || {});
+-        setMeta((res?.identity_meta as Record<string, string>) || {});
+-        unsaved.markClean({
+-          data: res || {},
+-          meta: (res?.identity_meta as Record<string, string>) || {},
+-          primaryFile: null,
+-          secondaryFile: null,
+-        });
+-      } catch (err: any) {
+-        if (!mounted) return;
+-        setError(err?.response?.data?.detail || err?.message || 'Failed to load identity.');
+-      } finally {
+-        if (mounted) setLoading(false);
+-      }
+-    };
+-    void load();
+-    return () => {
+-      mounted = false;
+-    };
++    unsaved.markClean({ data, meta, primaryFile: null, secondaryFile: null });
++    // The keyed read boundary mounts this form once per successful account-scoped read.
++    // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
+ 
+   // Same rule as web IdentityV2: an upload is "check pending" until the document check records a result.
+@@ -78,6 +64,7 @@ export default function PharmacistIdentityScreen() {
+   const updateMeta = (k: string, v: string) => setMeta((p) => ({ ...p, [k]: v }));
+ 
+   const save = async (submitForVerification: boolean) => {
++    if (!isCurrent() || saving) return false;
+     setSaving(true);
+     setError('');
+     try {
+@@ -90,6 +77,7 @@ export default function PharmacistIdentityScreen() {
+       fd.append('identity_meta', JSON.stringify(meta || {}));
+ 
+       const res: any = await updateOnboardingForm(roleKey, fd as any);
++      if (!isCurrent()) return false;
+       setData(res || {});
+       setMeta((res?.identity_meta as Record<string, string>) || {});
+       setPrimaryFile(null);
+@@ -102,6 +90,7 @@ export default function PharmacistIdentityScreen() {
+       });
+       Alert.alert('Saved', submitForVerification ? 'Identity submitted for verification.' : 'Identity saved.');
+     } catch (err: any) {
++      if (!isCurrent()) return false;
+       const resp = err?.response?.data;
+       if (resp && typeof resp === 'object') {
+         setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
+@@ -110,30 +99,20 @@ export default function PharmacistIdentityScreen() {
+       }
+       return false;
+     } finally {
+-      setSaving(false);
++      if (isCurrent()) setSaving(false);
+     }
+   };
+ 
+   const pickPrimary = async () => {
+     const asset = await pickSingleDocument();
+-    if (asset) setPrimaryFile(asset);
++    if (asset && isCurrent()) setPrimaryFile(asset);
+   };
+ 
+   const pickSecondary = async () => {
+     const asset = await pickSingleDocument();
+-    if (asset) setSecondaryFile(asset);
++    if (asset && isCurrent()) setSecondaryFile(asset);
+   };
+ 
+-  if (loading) {
+-    return (
+-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-        <View style={styles.loader}>
+-          <BrandLoader size={44} accessibilityLabel="Loading identity…" />
+-        </View>
+-      </SafeAreaView>
+-    );
+-  }
+-
+   return (
+     <SafeAreaView style={styles.container} edges={['left', 'right']}>
+       <ScrollView contentContainerStyle={styles.content}>
+@@ -232,7 +211,6 @@ export default function PharmacistIdentityScreen() {
+ 
+ const styles = StyleSheet.create({
+   container: { flex: 1, backgroundColor: '#F9FAFB' },
+-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+   content: { padding: 16, gap: 12, paddingBottom: 32 },
+   title: { fontWeight: '700', color: '#111827' },
+   muted: { color: '#6B7280' },
+diff --git a/frontend_mobile/roles/pharmacist/profile-tabs/SkillsScreen.tsx b/frontend_mobile/roles/pharmacist/profile-tabs/SkillsScreen.tsx
+index e9c6d7bd0df85fb374b8d25695ad82add17bbe81..1b91f2ce6c06bad9e36fa748e177da664818a14e 100644
+--- a/frontend_mobile/roles/pharmacist/profile-tabs/SkillsScreen.tsx
++++ b/frontend_mobile/roles/pharmacist/profile-tabs/SkillsScreen.tsx
+@@ -4,62 +4,49 @@ import { SoftwarePicker, SOFTWARE_GROUP, roleSoftware } from '../../shared/skill
+ import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { Button, Checkbox, Chip, HelperText, Searchbar, Text } from 'react-native-paper';
+-import { getOnboardingDetail, updateOnboardingForm, searchRoleSkillGroups, normalizeSavedSkillCodes, normalizeVerification, skillId, skillLabel, workerSkillRole, claimModeLabel, evidenceExplainer, evidenceStateLabel, type EvidenceState } from '@chemisttasker/shared-core';
++import { updateOnboardingForm, searchRoleSkillGroups, normalizeSavedSkillCodes, normalizeVerification, skillId, skillLabel, workerSkillRole, claimModeLabel, evidenceExplainer, evidenceStateLabel, type EvidenceState } from '@chemisttasker/shared-core';
+ import { SkillEvidenceIcon } from '../../shared/skills/VerificationBadges';
+ import { pickSingleDocument, roleKey, toRNFile } from './shared';
+ import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
+-import { BrandLoader } from '@/components/ui';
++import { ProfileReadBoundary } from '../../shared/profile/ProfileReadBoundary';
+ import { SegmentTabs, tabPanelProps } from '@/components/ui/SegmentTabs';
+ 
+ type CertRow = { skill_code: string; path?: string; url?: string | null; uploaded_at?: string | null };
+-type ApiData = { skills?: string[]; skill_certificates?: CertRow[]; role_type?: string | null };
++type ApiData = { skills?: string[]; skill_certificates?: CertRow[]; role_type?: string | null; verification?: unknown };
+ 
+ const registry = require('@chemisttasker/shared-core/skills_registry.json') as any;
+ 
+ export default function PharmacistSkillsScreen() {
++  return (
++    <ProfileReadBoundary<ApiData> role={roleKey} page="skills">
++      {(data, isCurrent) => <SkillsForm initial={data} isCurrent={isCurrent} />}
++    </ProfileReadBoundary>
++  );
++}
++
++function SkillsForm({ initial, isCurrent }: { initial: ApiData; isCurrent: () => boolean }) {
+   const currentRole = workerSkillRole('pharmacist');
+   const [query, setQuery] = useState('');
+   const groups = useMemo(() => searchRoleSkillGroups(registry,currentRole,query).filter(group => group.key !== SOFTWARE_GROUP),[currentRole,query]);
+   const software = useMemo(() => roleSoftware(currentRole, query), [currentRole, query]);
+-  const [loading, setLoading] = useState(true);
+   const [saving, setSaving] = useState(false);
+   const [error, setError] = useState('');
+   const [tab, setTab] = useState('');
+-  const [selected, setSelected] = useState<string[]>([]);
+-  const [evidence, setEvidence] = useState<Record<string, EvidenceState>>({});
+-  const [existingCerts, setExistingCerts] = useState<Record<string, CertRow>>({});
++  const [selected, setSelected] = useState<string[]>(() => normalizeSavedSkillCodes(registry, initial.skills || []));
++  const [evidence, setEvidence] = useState<Record<string, EvidenceState>>(() => normalizeVerification(initial.verification)?.skillEvidence ?? {});
++  const [existingCerts, setExistingCerts] = useState<Record<string, CertRow>>(() => Object.fromEntries((initial.skill_certificates || []).map(row => [skillId(registry, row.skill_code) || row.skill_code, row])));
+   const [pendingFiles, setPendingFiles] = useState<Record<string, any>>({});
+   const unsaved = useUnsavedChangesGuard(
+     { selected, pendingFiles },
+-    { enabled: !loading, onSave: () => save(), saving }
++    { onSave: () => save(), saving }
+   );
+ 
+   const skillIndex = useMemo(() => new Map(registry.skills.map((item: any) => [item.code,item])),[]);
+ 
+   useEffect(() => {
+-    let mounted = true;
+-    const load = async () => {
+-      try {
+-        const res: ApiData = (await getOnboardingDetail(roleKey)) as any;
+-        if (!mounted) return;
+-        const skills = normalizeSavedSkillCodes(registry, res?.skills || []);
+-        setSelected(skills);
+-        const map: Record<string, CertRow> = {};
+-        (res?.skill_certificates || []).forEach((row) => { map[skillId(registry, row.skill_code) || row.skill_code] = row; });
+-        setExistingCerts(map);
+-        setEvidence(normalizeVerification((res as any)?.verification)?.skillEvidence ?? {});
+-        unsaved.markClean({ selected: skills, pendingFiles: {} });
+-      } catch (err: any) {
+-        if (!mounted) return;
+-        setError(err?.response?.data?.detail || err?.message || 'Failed to load skills.');
+-      } finally {
+-        if (mounted) setLoading(false);
+-      }
+-    };
+-    void load();
+-    return () => {
+-      mounted = false;
+-    };
++    unsaved.markClean({ selected, pendingFiles: {} });
++    // The keyed read boundary mounts this form once per successful account-scoped read.
++    // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
+ 
+   const requiresCert = (code: string) => {
+@@ -75,12 +62,13 @@ export default function PharmacistSkillsScreen() {
+ 
+   const pickForSkill = async (code: string) => {
+     const asset = await pickSingleDocument();
+-    if (!asset) return;
++    if (!asset || !isCurrent()) return;
+     setPendingFiles((p) => ({ ...p, [code]: asset }));
+   };
+ 
+ 
+   const save = async () => {
++    if (!isCurrent() || saving) return false;
+     setSaving(true);
+     setError('');
+     try {
+@@ -91,6 +79,7 @@ export default function PharmacistSkillsScreen() {
+         if (pendingFiles[code]) fd.append(code, toRNFile(pendingFiles[code]));
+       });
+       const res: ApiData = (await updateOnboardingForm(roleKey, fd as any)) as any;
++      if (!isCurrent()) return false;
+       setSelected(normalizeSavedSkillCodes(registry, res?.skills || []));
+       const map: Record<string, CertRow> = {};
+       (res?.skill_certificates || []).forEach((row) => { map[skillId(registry, row.skill_code) || row.skill_code] = row; });
+@@ -100,6 +89,7 @@ export default function PharmacistSkillsScreen() {
+       unsaved.markClean({ selected: normalizeSavedSkillCodes(registry, res?.skills || []), pendingFiles: {} });
+       Alert.alert('Saved', 'Skills saved.');
+     } catch (err: any) {
++      if (!isCurrent()) return false;
+       const resp = err?.response?.data;
+       if (resp && typeof resp === 'object') {
+         setError(Object.entries(resp).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : String(v)}`).join('\n'));
+@@ -108,23 +98,13 @@ export default function PharmacistSkillsScreen() {
+       }
+       return false;
+     } finally {
+-      setSaving(false);
++      if (isCurrent()) setSaving(false);
+     }
+   };
+ 
+   const activeTab = groups.some(g => g.key === tab) ? tab : groups[0]?.key;
+   const currentItems = query.trim() ? groups.flatMap(group => group.items) : groups.find(g => g.key === activeTab)?.items || [];
+ 
+-  if (loading) {
+-    return (
+-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-        <View style={styles.loader}>
+-          <BrandLoader size={44} accessibilityLabel="Loading skills…" />
+-        </View>
+-      </SafeAreaView>
+-    );
+-  }
+-
+   return (
+     <SafeAreaView style={styles.container} edges={['left', 'right']}>
+       <ScrollView contentContainerStyle={styles.content}>
+@@ -191,7 +171,6 @@ export default function PharmacistSkillsScreen() {
+ 
+ const styles = StyleSheet.create({
+   container: { flex: 1, backgroundColor: '#F9FAFB' },
+-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+   content: { padding: 16, gap: 12, paddingBottom: 32 },
+   title: { fontWeight: '700', color: '#111827' },
+   help: { color: '#6B7280' },
+diff --git a/frontend_mobile/roles/shared/profile/ProfileReadBoundary.tsx b/frontend_mobile/roles/shared/profile/ProfileReadBoundary.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..8d2dec8d6545e490bec4b6db3f3ce60ad5f74112
+--- /dev/null
++++ b/frontend_mobile/roles/shared/profile/ProfileReadBoundary.tsx
+@@ -0,0 +1,117 @@
++import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
++import { ScrollView, StyleSheet, View } from 'react-native';
++import { SafeAreaView } from 'react-native-safe-area-context';
++import { useRouter } from 'expo-router';
++import { getOnboardingDetail } from '@chemisttasker/shared-core';
++import { BrandLoader, ContentState } from '@/components/ui';
++import { useAuth } from '@/context/AuthContext';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
++
++const accountRoles = { explorer: 'EXPLORER', otherstaff: 'OTHER_STAFF', pharmacist: 'PHARMACIST' } as const;
++type Role = keyof typeof accountRoles;
++type Read<T> = { state: 'loading' | 'retry' | 'unavailable' | 'sign-in' } | { state: 'ready'; data: T };
++type Props<T> = {
++  role: Role;
++  page: 'identity' | 'interests' | 'referees' | 'skills';
++  children: (data: T, isCurrent: () => boolean) => React.ReactNode;
++};
++
++export function ProfileReadBoundary<T extends object>({ role, page, children }: Props<T>) {
++  const router = useRouter();
++  const { user, isLoading, identityGeneration } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  const signIn = () => router.replace({ pathname: '/login', params: { returnTo: `/${role}/profile-${page}` } });
++  const goToProfile = () => router.replace(`/${role}/profile`);
++  if (isLoading || (user && identityGeneration !== generation)) return <ProfileLoading page={page} />;
++  if (!user || typeof user.id !== 'number' || user.role !== accountRoles[role]) {
++    return <Recovery title={user ? 'Profile section unavailable' : 'Sign in to see your profile'}
++      action={user ? 'Go to dashboard' : 'Sign in'} onAction={user ? () => router.replace('/') : signIn} />;
++  }
++  return <ScopedProfileRead key={JSON.stringify([generation, user.id, role, page])}
++    role={role} page={page} generation={generation} goToProfile={goToProfile} signIn={signIn}>
++    {children}
++  </ScopedProfileRead>;
++}
++
++function ScopedProfileRead<T extends object>({ role, page, generation, children, goToProfile, signIn }: Props<T> & {
++  generation: number; goToProfile: () => void; signIn: () => void;
++}) {
++  const [read, setRead] = useState<Read<T>>({ state: 'loading' });
++  const [attempt, setAttempt] = useState(0);
++  const inFlight = useRef(false);
++  const mounted = useRef(false);
++  useEffect(() => {
++    mounted.current = true;
++    return () => { mounted.current = false; };
++  }, []);
++  const isCurrent = () => mounted.current && generation === getSessionGeneration();
++
++  useEffect(() => {
++    let active = true;
++    const current = () => active && generation === getSessionGeneration();
++    async function load() {
++      if (!current()) return;
++      try {
++        const data: unknown = await getOnboardingDetail(role);
++        if (!current()) return;
++        // All three onboarding serializers provide a username key, even for an otherwise empty profile.
++        if (data && typeof data === 'object' && !Array.isArray(data) && 'username' in data) {
++          setRead({ state: 'ready', data: data as T });
++        } else setRead({ state: 'retry' });
++      } catch (error) {
++        if (!current()) return;
++        const status = error && typeof error === 'object' && 'status' in error ? error.status : null;
++        setRead({ state: status === 401 ? 'sign-in' : status === 403 || status === 404 ? 'unavailable' : 'retry' });
++      } finally {
++        if (current()) inFlight.current = false;
++      }
++    }
++    void load();
++    return () => { active = false; };
++  }, [attempt, generation, role]);
++
++  if (read.state === 'loading') return <ProfileLoading page={page} />;
++  if (read.state === 'retry') return <Recovery
++    title={`Couldn’t load ${page}`} description="Your saved details haven’t changed."
++    action="Try again" onAction={() => {
++      if (inFlight.current || !isCurrent()) return;
++      inFlight.current = true;
++      setRead({ state: 'loading' });
++      setAttempt(n => n + 1);
++    }} goToProfile={goToProfile} />;
++  if (read.state === 'sign-in') return <Recovery title="Sign in to see your profile"
++    action="Sign in" onAction={signIn} />;
++  if (read.state === 'unavailable') return <Recovery title="Profile section unavailable"
++    action="Back to profile" onAction={goToProfile} />;
++  if (read.state === 'ready') return <>{children(read.data, isCurrent)}</>;
++  return null;
++}
++
++function ProfileLoading({ page }: { page: Props<object>['page'] }) {
++  return (
++    <SafeAreaView style={styles.container} edges={['left', 'right']}>
++      <View style={styles.loader}><BrandLoader size={44} accessibilityLabel={`Loading ${page}…`} /></View>
++    </SafeAreaView>
++  );
++}
++
++function Recovery({ title, description, action, onAction, goToProfile }: {
++  title: string; description?: string; action: string; onAction: () => void; goToProfile?: () => void;
++}) {
++  return (
++    <SafeAreaView style={styles.container} edges={['left', 'right']}>
++      <ScrollView contentContainerStyle={styles.content}>
++        <ContentState kind={goToProfile ? 'error' : 'forbidden'} compact title={title} description={description ??
++          (action === 'Sign in' ? 'Open the saved details for your account.' : 'This section is not available to your account.')}
++          actionLabel={action} onAction={onAction}
++          secondaryAction={goToProfile ? { label: 'Back to profile', onAction: goToProfile } : undefined} />
++      </ScrollView>
++    </SafeAreaView>
++  );
++}
++
++const styles = StyleSheet.create({
++  container: { flex: 1 },
++  loader: { flex: 1, alignItems: 'center', justifyContent: 'center' },
++  content: { padding: 16 },
++});
+diff --git a/frontend_mobile/roles/shared/profile/RefereesScreen.tsx b/frontend_mobile/roles/shared/profile/RefereesScreen.tsx
+index b28eaa1b79b2b25d25ca891f439f0b9cc74dd3f9..aed30d77594ab523510e12d3c29d3737048a0122 100644
+--- a/frontend_mobile/roles/shared/profile/RefereesScreen.tsx
++++ b/frontend_mobile/roles/shared/profile/RefereesScreen.tsx
+@@ -2,9 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
+ import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { Button, Chip, HelperText, Menu, Text, TextInput, useTheme } from 'react-native-paper';
+-import { getOnboardingDetail, updateOnboardingForm } from '@chemisttasker/shared-core';
++import { updateOnboardingForm } from '@chemisttasker/shared-core';
+ import { useUnsavedChangesGuard } from '../forms/useUnsavedChangesGuard';
+-import { BrandLoader } from '@/components/ui';
++import { ProfileReadBoundary } from './ProfileReadBoundary';
+ 
+ const REL_CHOICES = [
+   { value: 'manager', label: 'Manager' },
+@@ -40,34 +40,26 @@ function RefStatus({ confirmed, rejected }: { confirmed?: boolean | null; reject
+ }
+ 
+ export default function RefereesScreen({ roleKey }: { roleKey: RefereeRoleKey }) {
++  return (
++    <ProfileReadBoundary<ApiData> role={roleKey} page="referees">
++      {(data, isCurrent) => <RefereesForm roleKey={roleKey} initial={data} isCurrent={isCurrent} />}
++    </ProfileReadBoundary>
++  );
++}
++
++function RefereesForm({ roleKey, initial, isCurrent }: { roleKey: RefereeRoleKey; initial: ApiData; isCurrent: () => boolean }) {
+   const theme = useTheme();
+-  const [loading, setLoading] = useState(true);
+   const [saving, setSaving] = useState(false);
+   const [error, setError] = useState('');
+-  const [data, setData] = useState<ApiData>({});
++  const [data, setData] = useState<ApiData>(initial);
+   const [menu1, setMenu1] = useState(false);
+   const [menu2, setMenu2] = useState(false);
+-  const unsaved = useUnsavedChangesGuard(data, { enabled: !loading, onSave: () => save(false), saving });
++  const unsaved = useUnsavedChangesGuard(data, { onSave: () => save(false), saving });
+ 
+   useEffect(() => {
+-    let mounted = true;
+-    const load = async () => {
+-      try {
+-        const res: any = await getOnboardingDetail(roleKey);
+-        if (!mounted) return;
+-        setData(res || {});
+-        unsaved.markClean(res || {});
+-      } catch (err: any) {
+-        if (!mounted) return;
+-        setError(err?.response?.data?.detail || err?.message || 'Failed to load referees.');
+-      } finally {
+-        if (mounted) setLoading(false);
+-      }
+-    };
+-    void load();
+-    return () => {
+-      mounted = false;
+-    };
++    unsaved.markClean(data);
++    // The keyed read boundary mounts this form once per successful account-scoped read.
++    // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
+ 
+   const setField = (k: keyof ApiData, v: any) => setData((p) => ({ ...p, [k]: v }));
+@@ -78,6 +70,7 @@ export default function RefereesScreen({ roleKey }: { roleKey: RefereeRoleKey })
+   }, [data]);
+ 
+   const save = async (sendForVerification: boolean) => {
++    if (!isCurrent() || saving) return false;
+     setSaving(true);
+     setError('');
+     try {
+@@ -92,10 +85,12 @@ export default function RefereesScreen({ roleKey }: { roleKey: RefereeRoleKey })
+         if (v !== undefined && v !== null) fd.append(k, String(v));
+       });
+       const res: any = await updateOnboardingForm(roleKey, fd as any);
++      if (!isCurrent()) return false;
+       setData(res || {});
+       unsaved.markClean(res || {});
+       Alert.alert('Saved', sendForVerification ? 'Reference requests sent.' : 'Referees saved.');
+     } catch (err: any) {
++      if (!isCurrent()) return false;
+       const resp = err?.response?.data;
+       if (resp && typeof resp === 'object') {
+         setError(Object.entries(resp).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : String(v)}`).join('\n'));
+@@ -104,20 +99,10 @@ export default function RefereesScreen({ roleKey }: { roleKey: RefereeRoleKey })
+       }
+       return false;
+     } finally {
+-      setSaving(false);
++      if (isCurrent()) setSaving(false);
+     }
+   };
+ 
+-  if (loading) {
+-    return (
+-      <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['left', 'right']}>
+-        <View style={styles.loader}>
+-          <BrandLoader size={44} accessibilityLabel="Loading referees…" />
+-        </View>
+-      </SafeAreaView>
+-    );
+-  }
+-
+   return (
+     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['left', 'right']}>
+       <ScrollView contentContainerStyle={styles.content}>
+@@ -164,7 +149,6 @@ export default function RefereesScreen({ roleKey }: { roleKey: RefereeRoleKey })
+ 
+ const styles = StyleSheet.create({
+   container: { flex: 1 },
+-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+   content: { padding: 16, gap: 12, paddingBottom: 32 },
+   title: { fontWeight: '800' },
+   card: { borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 },
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-editor-route/README.md b/frontend_mobile/scripts/fixtures/marketplace-editor-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..37d20a0a74d8adb6d4e903539653b3883c576d20
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-editor-route/README.md
+@@ -0,0 +1,13 @@
++# Expo ordinary Marketplace listing editor
++
++Run from `frontend_mobile`:
++
++```sh
++CT_CHROMIUM_PATH=/path/to/chromium node scripts/fixtures/marketplace-editor-route/check.mjs
++```
++
++Set `CT_MARKETPLACE_EDITOR_EVIDENCE` to an optional screenshot directory.
++
++The fixture mounts all six actual `/marketplace/new/*` Expo modules in Chromium through React Native Web. At 320 px and 140% text it checks that each step hides its editor when the options read fails, retries that same read without changing route, and routes to the actual Marketplace when new listings are closed. A linked journey enters an ordinary reference book, carries local draft data through category, details, photos and audience, and checks that review shows the same title, location and no photos. The flow stops at review.
++
++Navigation, auth, transport, native media and device APIs are seamed. Draft reads and edits use the actual draft logic with in-memory AsyncStorage. The fixture rejects external requests and unexpected calls. It neither saves a server draft nor publishes, uploads or reads real photos. It does not verify a regulated Marketplace flow, installed-device behaviour, or full journey acceptance.
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-editor-route/check.mjs b/frontend_mobile/scripts/fixtures/marketplace-editor-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c7066bb43e2b26576bb39cb8d610cb056b1f8c70
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-editor-route/check.mjs
+@@ -0,0 +1,121 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { get } from 'node:http';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const base='http://127.0.0.1:'+(process.env.CT_MARKETPLACE_EDITOR_FIXTURE_PORT??'4674');
++const evidence=process.env.CT_MARKETPLACE_EDITOR_EVIDENCE;
++const read={method:'GET',path:'/api/v1/marketplace/me/listing-options/'};
++const steps={
++ seller:['Who is selling?','Continue'],
++ category:['Choose category','Continue'],
++ details:['Item details','Continue'],
++ photos:['Photos','Add photos'],
++ audience:['Audience & delivery','Review'],
++ review:['Review listing','Save private draft'],
++};
++const ready=()=>new Promise(done=>{
++ const request=get(base,r=>{r.resume();done(r.statusCode===200);});
++ request.on('error',()=>done(false));request.setTimeout(750,()=>request.destroy());
++});
++let logs='',browser;
++const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
++for(const stream of [server.stdout,server.stderr])stream.on('data',chunk=>{logs=(logs+chunk).slice(-10000);});
++try{
++ if(evidence)await mkdir(evidence,{recursive:true});
++ for(let count=0;!(await ready());count++){assert.equal(server.exitCode,null,logs);if(count>120)throw Error(logs);await delay(100);}
++ browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:['--disable-dev-shm-usage','--disable-gpu','--disk-cache-size=1']});
++ async function run(scenario,step,script){
++   const page=await browser.newPage({viewport:{width:320,height:900},reducedMotion:'reduce'});
++   page.setDefaultTimeout(6000);
++   const errors=[],remote=[];
++   page.on('pageerror',error=>errors.push(error.message));
++   await page.route('**/*',route=>new URL(route.request().url()).origin===base&&route.request().method()==='GET'
++     ?route.continue():(remote.push(route.request().url()),route.abort()));
++   await page.routeWebSocket('**/*',socket=>{
++     if(new URL(socket.url()).origin!==base.replace(/^http:/,'ws:'))remote.push(socket.url()); socket.close();
++   });
++   const button=name=>page.getByRole('button',{name,exact:true});
++   const heading=name=>page.getByRole('heading',{name,exact:true});
++   const keyboard=async(target)=>{await target.focus();await page.keyboard.press('Enter');};
++   const bounded=async(target)=>{
++     await target.scrollIntoViewIfNeeded();
++     const box=await target.boundingBox();
++     assert.ok(box&&box.x>=0&&box.x+box.width<=320&&box.height>=44,JSON.stringify(box));
++   };
++   const calls=()=>page.evaluate(()=>window.calls);
++   const screenshot=async name=>{if(!evidence)return;await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:resolve(evidence,name+'.png'),animations:'disabled'});};
++   await page.goto(base+'/marketplace/new/'+step+'?scenario='+scenario+'&scale=1.4');
++   try {
++     await script({page,button,heading,keyboard,bounded,calls,screenshot});
++     assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
++     assert.deepEqual(errors,[]);
++     assert.deepEqual(remote,[]);
++   } catch(error) {
++     console.error('BODY', (await page.locator('body').innerText()).slice(0,2000));
++     console.error('INPUTS',await page.locator('input,textarea').evaluateAll(nodes=>nodes.map(n=>({type:n.type,aria:n.getAttribute('aria-label'),id:n.id}))));
++     throw error;
++   } finally {await page.close();}
++   console.log('PASS',scenario,'/marketplace/new/'+step,'320px/140%');
++ }
++ if(!process.argv.includes("--journey-only"))for(const [step,[title,action]] of Object.entries(steps)){
++   await run('retry',step,async({page,button,heading,keyboard,bounded,calls,screenshot})=>{
++     await heading(title).waitFor();
++     await page.getByText('We couldn’t open the listing editor. Try again to check it.',{exact:true}).waitFor();
++     assert.equal(await page.getByText('Private synthetic diagnostic',{exact:true}).count(),0);
++     assert.equal(await button(action).count(),0);
++     assert.equal(await page.getByRole('textbox').count(),0);
++     assert.deepEqual(await calls(),[read]);
++     const retry=button('Try again');await bounded(retry);
++     if(step==='review')await screenshot('review-retry');
++     await keyboard(retry);
++     await button(action).waitFor();
++     assert.equal(new URL(page.url()).pathname,'/marketplace/new/'+step);
++     assert.deepEqual(await calls(),[read,read]);
++   });
++   await run('closed',step,async({page,button,heading,keyboard,bounded,calls})=>{
++     await heading("New listings aren't open yet").waitFor();
++     assert.equal(await button(action).count(),0);
++     assert.equal(await page.getByRole('textbox').count(),0);
++     assert.deepEqual(await calls(),[read]);
++     const browse=button('Browse Marketplace');await bounded(browse);await keyboard(browse);
++     await page.waitForURL(url=>url.pathname==='/marketplace');
++     await heading('Marketplace').waitFor();
++     await page.getByText('No listings yet',{exact:true}).waitFor();
++     assert.deepEqual(await calls(),[read,{method:'GET',path:'/api/v1/marketplace/listings/'},{method:'GET',path:'/api/v1/marketplace/categories/'}]);
++   });
++ }
++ await run('journey','seller',async({page,button,heading,keyboard,calls,screenshot})=>{
++   const to=async step=>{await page.waitForURL(url=>url.pathname==='/marketplace/new/'+step);await heading(steps[step][0]).waitFor();await button(steps[step][1]).waitFor();};
++   await to('seller'); await keyboard(button('Continue'));await to('category');
++   assert.ok(await button('Continue').isDisabled());
++   const category=page.getByText('Books',{exact:true});
++   await keyboard(category.locator('xpath=ancestor::*[@role="button"][1]'));
++   await page.waitForFunction(()=>window.fixtureStorageWrites.includes('set'));
++   await keyboard(button('Continue'));await to('details');
++   assert.ok(await button('Continue').isDisabled());
++   const fill=async(name,value)=>{
++     const input=page.getByRole('textbox',{name,exact:true});
++     await input.fill(value);
++   };
++   await fill('Title','Desk reference book');
++   await fill('Description','Ordinary non-medicine reference book');
++   await fill('Suburb','Southport');
++   await keyboard(button('Continue'));await to('photos');
++   await keyboard(button('Continue'));await to('audience');
++   assert.match(await page.getByText('PHARMACIST',{exact:false}).first().innerText(),/pharmacist/i);
++   await keyboard(button('Review'));await to('review');
++   await heading('Desk reference book').waitFor();
++   await page.getByText('Free',{exact:false}).first().waitFor();
++   await page.getByText('Southport, QLD',{exact:false}).waitFor();
++   await page.getByText('0 selected',{exact:true}).waitFor();
++   assert.ok(await button('Save private draft').isEnabled());
++   assert.ok(await button('Publish listing').isEnabled());
++   assert.deepEqual(await calls(),Object.keys(steps).map(()=>read));
++   await screenshot('review-local-draft');
++ });
++}finally{await browser?.close();server.kill();}
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-editor-route/index.html b/frontend_mobile/scripts/fixtures/marketplace-editor-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..5c10d012430583493efd92d1c7554ac4f351a7d3
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-editor-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Marketplace editor fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-editor-route/mount.jsx b/frontend_mobile/scripts/fixtures/marketplace-editor-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..a27145e5b7b7e78ebf6ff869cd2bc1a364e6d7e1
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-editor-route/mount.jsx
+@@ -0,0 +1,34 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { theme } from "../../../constants/theme";
++import { usePathname } from '../manager-roster-route/navigation';
++import Seller from '../../../app/marketplace/new/seller';
++import Category from '../../../app/marketplace/new/category';
++import Details from '../../../app/marketplace/new/details';
++import Photos from '../../../app/marketplace/new/photos';
++import Audience from '../../../app/marketplace/new/audience';
++import Review from '../../../app/marketplace/new/review';
++import Browse from '../../../app/marketplace/index';
++import './session';
++const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = brandFonts.map(([file, url]) => {
++    const family = file.split('/').at(-1)?.replace('.ttf', '');
++    return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
++}).join('');
++document.head.append(style);
++const routes = {
++    '/marketplace': Browse,
++    '/marketplace/new/seller': Seller,
++    '/marketplace/new/category': Category,
++    '/marketplace/new/details': Details,
++    '/marketplace/new/photos': Photos,
++    '/marketplace/new/audience': Audience,
++    '/marketplace/new/review': Review,
++};
++function FixtureRoute() {
++    const pathname = usePathname();
++    const Screen = routes[pathname];
++    return Screen ? <Screen key={pathname} /> : <main>Fixture destination: {pathname}</main>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><FixtureRoute /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-editor-route/server.mjs b/frontend_mobile/scripts/fixtures/marketplace-editor-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ec4404dcff681045d72b77a96f32b98299d99fc9
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-editor-route/server.mjs
+@@ -0,0 +1,44 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const stub=(name)=>resolve(here,name+'.jsx');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const session=resolve(here,'session.mjs');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/context/AuthContext',replacement:session},
++      {find:'@/config/api',replacement:session},
++      {find:'expo-image-picker',replacement:stub('unused-native')},
++      {find:'expo-file-system',replacement:stub('unused-native')},
++      {find:'@/context/WorkspaceContext',replacement:session},
++      {find:'@/components/security/GuardedModal',replacement:resolve(here,'../manager-roster-route/date-seam.jsx')},
++      {find:'@/utils/authSession',replacement:session},
++      {find:/.*useUnsavedChangesGuard$/,replacement:platform},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:'@/roles/shared/forms/UnsavedChangesRegistryProvider',replacement:resolve(here,'../manager-roster-route/guard.jsx')},
++      {find:'expo-router',replacement:resolve(here,'../manager-roster-route/navigation.jsx')},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_MARKETPLACE_EDITOR_FIXTURE_PORT??4674),strictPort:true,
++    fs:{allow:[repo,...(process.env.CT_MARKETPLACE_EDITOR_FIXTURE_WORKSPACE?[process.env.CT_MARKETPLACE_EDITOR_FIXTURE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-editor-route/session.mjs b/frontend_mobile/scripts/fixtures/marketplace-editor-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..af95759bb3fe37ec0b1215b08f64e62721a8bbc9
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-editor-route/session.mjs
+@@ -0,0 +1,32 @@
++import { configureApi, createChemistTaskerApi } from '@chemisttasker/shared-core';
++const scenario = new URLSearchParams(location.search).get('scenario') ?? 'journey';
++const user = { id: 77, role: 'PHARMACIST', is_mobile_verified: true };
++export const useAuth = () => ({user});
++export const useWorkspace = () => ({ workspace: 'internal' });
++export const getSessionGeneration = () => 1;
++const baseURL = 'https://fixture.invalid/api/v1';
++const category = { id: 23, name: 'Books', slug: 'books', description: 'Reference books', context:'PERSONAL', permitted_modes:['FREE'], maximum_buyer_roles:['PHARMACIST'], field_schema:{}, policy_version:'1' };
++const options = { new_listings_enabled:scenario!=='closed', can_trade_personally:true, can_trade_for_pharmacy:false, role_code:'PHARMACIST',
++  blockers:[], eligible_pharmacies:[], role_guidance:[], personal_categories:[category], pharmacy_categories:[], seller_policy_version:'v1' };
++window.calls=[];
++window.unexpected=[];
++let reads=0;
++const response=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
++const transport=async(input, request={})=>{
++ const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
++ const method=request.method??'GET';
++ const call={method,path:url.pathname}; window.calls.push(call);
++ if(url.origin==='https://fixture.invalid'&&method==='GET'){
++  if(url.pathname==='/api/v1/marketplace/me/listing-options/'){
++    reads+=1;
++    if(scenario==='retry'&&reads===1)return response(503,{detail:'Private synthetic diagnostic'});
++    return response(200,options);
++  }
++  if(url.pathname==='/api/v1/marketplace/listings/')return response(200,{results:[],count:0,next:null});
++  if(url.pathname==='/api/v1/marketplace/categories/')return response(200,[category]);
++ }
++ window.unexpected.push(call);return response(500,{detail:'Unexpected ordinary editor fixture request'});
++};
++Object.defineProperty(window,'fetch',{value:transport});
++configureApi({baseURL,fetchImpl:transport,getToken:async()=> 'synthetic-only',getSessionGeneration});
++export const chemistTaskerApi=createChemistTaskerApi({baseUrl:baseURL,fetchImpl:transport,getAuthToken:async()=> 'synthetic-only',getSessionGeneration});
+diff --git a/frontend_mobile/scripts/fixtures/marketplace-editor-route/unused-native.jsx b/frontend_mobile/scripts/fixtures/marketplace-editor-route/unused-native.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..08834c1ab490a48679c01cc0cd417c54b2090a20
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/marketplace-editor-route/unused-native.jsx
+@@ -0,0 +1,3 @@
++export const File = class { constructor(){throw Error('Unexpected file access in ordinary listing editor fixture');} };
++export const Paths = {};
++export const launchImageLibraryAsync = () => {throw Error('Unexpected photo picker in ordinary listing editor fixture');};
+diff --git a/frontend_mobile/scripts/fixtures/profile-section-route/README.md b/frontend_mobile/scripts/fixtures/profile-section-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..0dd2fd70fa76872c60d0bbdb13eae7094192363d
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/profile-section-route/README.md
+@@ -0,0 +1,5 @@
++# Expo scoped profile section recovery
++
++Run from `frontend_mobile`: `CT_CHROMIUM_PATH=/tmp/chromium node scripts/fixtures/profile-section-route/check.mjs`. Optional `CT_PROFILE_SECTION_EVIDENCE` captures compact recovery and restored-form screenshots. The fixture mounts the exact nine `app/{explorer,otherstaff,pharmacist}/profile-*` aliases listed in the runner and renders them using React Native Web with the app theme. The 320px viewport and 140% scaling seam exercise compact text and keyboard actions; this is not native rendering evidence.
++
++The synthetic API rejects all writes and unexpected reads. All nine flows hide forms after a temporary failure, retry once by keyboard against the same role endpoint, and restore the saved starting state. Separate controls cover denied access, signed-out and wrong-role entry, expired session, empty response, and a late previous-account response. Navigation fallbacks are recorded in the router seam; destinations are not independently mounted here. Healthy identity upload and verification, actual skill/reference saves, sending emails, OS surfaces, and full device acceptance are outside scope.
+diff --git a/frontend_mobile/scripts/fixtures/profile-section-route/check.mjs b/frontend_mobile/scripts/fixtures/profile-section-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..033d12259f52a4a9a33e321e9d17c673db0721c9
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/profile-section-route/check.mjs
+@@ -0,0 +1,115 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const base = 'http://127.0.0.1:' + (process.env.CT_PROFILE_SECTION_PORT ?? 5731);
++const evidence = process.env.CT_PROFILE_SECTION_EVIDENCE;
++let logs = '', browser;
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++for (const out of [server.stdout, server.stderr]) out.on('data', chunk => { logs = (logs + chunk).slice(-16000); });
++try {
++  if (evidence) await mkdir(evidence, { recursive: true });
++  for (let count = 0; ; count++) {
++    assert.equal(server.exitCode, null, logs);
++    if (await fetch(base).then(r => r.ok).catch(() => false)) break;
++    if (count > 150) throw Error(logs);
++    await delay(100);
++  }
++  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, args:['--disable-dev-shm-usage', '--disable-gpu'] });
++  const routes = [
++    ['explorer', 'identity'], ['explorer', 'interests'], ['explorer', 'referees'],
++    ['otherstaff', 'identity'], ['otherstaff', 'referees'], ['otherstaff', 'skills'],
++    ['pharmacist', 'identity'], ['pharmacist', 'referees'], ['pharmacist', 'skills'],
++  ];
++  const cases = [...routes.map(path => [...path, 'temporary']), ['explorer','referees','denied'],
++    ['otherstaff','identity','signed-out'], ['pharmacist','identity','mismatch'],
++    ['pharmacist','referees','late'], ['explorer','interests','invalid'], ['otherstaff', 'skills','expired']];
++  for (const [role,section,scenario] of cases.filter(entry => !process.env.CT_PROFILE_SECTION_CASE || entry.join(':').includes(process.env.CT_PROFILE_SECTION_CASE))) {
++    const page = await browser.newPage({ viewport:{ width:320,height:880 }, reducedMotion:'reduce' });
++    const errors=[], remote=[];
++    page.setDefaultTimeout(17000);
++    page.on('pageerror', error => { errors.push(error.message); console.error('Browser:', error.message); });
++    await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : (remote.push(route.request().url()),route.abort()));
++    const path = '/'+role+'/profile-'+section;
++    await page.goto(base+path+'?scenario='+scenario+'&scale=1.4',{waitUntil:'domcontentloaded',timeout:45000});
++    const button = name => page.getByRole('button',{name,exact:true});
++    const waitReads = n => page.waitForFunction(n=>window.calls.length===n,n);
++    const noForm = async () => {
++      assert.equal(await button('Save').count() + await button('Save Skills').count(),0);
++      assert.equal(await page.locator('input:visible').count(),0);
++    };
++    const press = async action => { await action.focus(); await page.keyboard.press('Enter'); };
++    const fits = async action => {
++      const box = await action.boundingBox();
++      assert.ok(box && box.x >= 0 && box.x + box.width <= 321 && box.height >= 44, JSON.stringify(box));
++    };
++    const frame = async suffix => {
++      if (!evidence) return;
++      await page.evaluate(()=>document.fonts.ready);
++      await page.screenshot({path:resolve(evidence,[role,section,scenario,suffix].join('-')+'.png'),animations:'disabled'});
++    };
++    const form = async (refName='Synthetic First Reference') => {
++      await button(section==='skills'?'Save Skills':'Save').waitFor();
++      if (section==='identity') {
++        await button('Age Proof Card').waitFor();
++        assert.equal(await button('Submit & Verify').isEnabled(),false);
++      } else if (section==='referees') {
++        const name = page.locator('input').filter({visible:true}).first();
++        assert.equal(await name.inputValue(),refName);
++        assert.equal(await name.evaluate(input => input.readOnly),true);
++        assert.equal(await button('Send / Resend Requests').isEnabled(),false);
++      } else if (section==='interests') {
++        const interest = page.getByRole('checkbox',{name:'Shadowing'});
++        assert.equal(await interest.getAttribute('aria-checked'),'true');
++        await interest.focus(); await page.keyboard.press('Space');
++        assert.equal(await interest.getAttribute('aria-checked'),'false');
++      } else if (section==='skills') {
++        const search = page.getByRole('searchbox',{name:'Search skills or software'}).or(page.getByLabel('Search skills or software'));
++        await search.fill('zz-no-fixture-match');
++        await page.getByText('Nothing matches.',{exact:false}).waitFor();
++      }
++    };
++    let expectedIds;
++    if (scenario==='temporary' || scenario==='invalid') {
++      const retry=button('Try again');
++      await retry.waitFor(); await noForm(); await fits(retry); await fits(button('Back to profile'));
++      assert.equal(await page.getByText('Synthetic private server detail',{exact:true}).count(),0);
++      await frame('recovery'); await press(retry); await form(); await frame('loaded');
++      expectedIds=[77,77];
++    } else if (scenario==='denied') {
++      const recover=button('Back to profile');
++      await recover.waitFor(); await noForm(); await fits(recover); assert.equal(await button('Try again').count(),0);
++      await press(recover); await page.waitForURL(base+'/'+role+'/profile');
++      expectedIds=[77];
++    } else if (scenario==='signed-out' || scenario==='mismatch' || scenario==='expired') {
++      const action=button(scenario==='mismatch'?'Go to dashboard':'Sign in');
++      await action.waitFor(); await noForm(); await fits(action);
++      await press(action);
++      await page.waitForURL(url=>scenario==='mismatch'?url.pathname==='/':url.pathname==='/login'&&url.searchParams.get('returnTo')===path);
++      expectedIds=scenario==='expired'?[77]:[];
++    } else {
++      await waitReads(1); await noForm(); await page.evaluate(()=>window.beginRoleSwitch());
++      await noForm(); await page.evaluate(()=>window.finishRoleSwitch());
++      await form('Synthetic Second Reference');
++      await page.evaluate(()=>window.releaseRead());
++      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
++      await form('Synthetic Second Reference');
++      expectedIds=[77,88];
++    }
++    assert.deepEqual(await page.evaluate(()=>window.calls),expectedIds.map(id=>({method:'GET',path:'/api/v1/'+role+'/onboarding/me/',id,authorised:true})));
++    assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
++    assert.deepEqual(errors,[]); assert.deepEqual(remote,[]);
++    console.log('PASS',path,scenario,320,'140%');
++    await page.close();
++  }
++} catch (error) {
++  if (logs) console.error(logs);
++  throw error;
++} finally {
++  await browser?.close();
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/profile-section-route/index.html b/frontend_mobile/scripts/fixtures/profile-section-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..5b1fd3ac8d1cea479ee87169db34e6a2b6ab7e9d
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/profile-section-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Expo profile section recovery fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/profile-section-route/mount.jsx b/frontend_mobile/scripts/fixtures/profile-section-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..13125835bdf2317e4e4717fcc0924c09d5d39c2f
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/profile-section-route/mount.jsx
+@@ -0,0 +1,36 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider, Text } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import ExplorerIdentity from '../../../app/explorer/profile-identity';
++import ExplorerInterests from '../../../app/explorer/profile-interests';
++import ExplorerReferees from '../../../app/explorer/profile-referees';
++import OtherStaffIdentity from '../../../app/otherstaff/profile-identity';
++import OtherStaffReferees from '../../../app/otherstaff/profile-referees';
++import OtherStaffSkills from '../../../app/otherstaff/profile-skills';
++import PharmacistIdentity from '../../../app/pharmacist/profile-identity';
++import PharmacistReferees from '../../../app/pharmacist/profile-referees';
++import PharmacistSkills from '../../../app/pharmacist/profile-skills';
++import './session';
++
++const routes = {
++  '/explorer/profile-identity': ExplorerIdentity,
++  '/explorer/profile-interests': ExplorerInterests,
++  '/explorer/profile-referees': ExplorerReferees,
++  '/otherstaff/profile-identity': OtherStaffIdentity,
++  '/otherstaff/profile-referees': OtherStaffReferees,
++  '/otherstaff/profile-skills': OtherStaffSkills,
++  '/pharmacist/profile-identity': PharmacistIdentity,
++  '/pharmacist/profile-referees': PharmacistReferees,
++  '/pharmacist/profile-skills': PharmacistSkills,
++};
++const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = fonts.map(([path, url]) => `@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf', '')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++function Route() {
++  const path = usePathname();
++  const Screen = routes[path];
++  return Screen ? <Screen/> : <Text>Recorded navigation: {path}</Text>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/profile-section-route/server.mjs b/frontend_mobile/scripts/fixtures/profile-section-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b009d2de8f68809e737c476453401c16c6ef2fa7
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/profile-section-route/server.mjs
+@@ -0,0 +1,56 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const route=resolve(here,'../manager-roster-route/navigation.jsx');
++const session=resolve(here,'session.mjs');
++const seams=resolve(here,'../explorer-basic-info-route/seams.jsx');
++const server=await createServer({
++  plugins:[{ name:'local-artwork-for-browser', enforce:'pre', transform(code, id) {
++    if (!id.startsWith(mobile + '/') || id.includes('/node_modules/') || !code.includes('require(')) return;
++    const imports=[];
++    const out=code.replace(/require\(['"](\.{1,2}\/[^'"]+\.png|@chemisttasker\/shared-core\/skills_registry\.json)['"]\)/g, (_, asset) => {
++      const name='fixtureAsset'+imports.length;
++      imports.push('import '+name+' from '+JSON.stringify(asset)+';');
++      return asset.endsWith('.png') ? '({uri:'+name+'})' : name;
++    });
++    return imports.join('\n')+'\n'+out;
++  }}],
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis','process.env.EXPO_PUBLIC_API_URL':'""'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/utils/authSession',replacement:session},
++      {find:/^.*context\/AhpraContext$/,replacement:session},
++      {find:'expo-document-picker',replacement:seams},
++      {find:/^.*context\/AuthContext$/,replacement:session},
++      {find:'expo-router/react-navigation',replacement:seams},
++      {find:'expo-constants',replacement:seams},
++      {find:'expo-image-picker',replacement:seams},
++      {find:'expo-web-browser',replacement:seams},
++      {find:/^.*\/GooglePlacesInput$/,replacement:seams},
++      {find:/^.*\/AccountLifecyclePanel$/,replacement:seams},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'expo-router',replacement:route},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:seams},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^@expo\/vector-icons$/,replacement:seams},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','lucide-react-native','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite-'+(process.env.CT_PROFILE_SECTION_PORT??5731)),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_PROFILE_SECTION_PORT??5731),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_PROFILE_SECTION_WORKSPACE?[process.env.CT_PROFILE_SECTION_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/profile-section-route/session.mjs b/frontend_mobile/scripts/fixtures/profile-section-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d2308dd90326533b83f1e4d65fad6ae7698f8ecd
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/profile-section-route/session.mjs
+@@ -0,0 +1,53 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++
++const scenario = new URLSearchParams(location.search).get('scenario') ?? 'temporary';
++const rolePath = location.pathname.split('/')[1];
++const role = { explorer:'EXPLORER', pharmacist:'PHARMACIST', otherstaff:'OTHER_STAFF' }[rolePath];
++let generation = 1;
++const makeUser = id => ({ id, role: scenario === 'mismatch' ? 'OWNER' : role });
++let session = { user: scenario === 'signed-out' ? null : makeUser(77), identityGeneration: generation, isLoading: false };
++const listeners = new Set();
++const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); };
++const snapshot = () => session;
++const notify = () => { session = { ...session }; listeners.forEach(fn => fn()); };
++export const useAuth = () => useSyncExternalStore(subscribe, snapshot);
++export const getSessionGeneration = () => generation;
++export const watchSessionGeneration = subscribe;
++window.beginRoleSwitch = () => { generation++; notify(); };
++window.finishRoleSwitch = () => {
++  session = { user: makeUser(88), identityGeneration: generation, isLoading: false };
++  notify();
++};
++let unblock;
++const blocked = new Promise(resolve => { unblock = resolve; });
++window.releaseRead = unblock;
++window.calls = [];
++window.unexpected = [];
++const baseURL = 'https://fixture.invalid/api/v1';
++const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
++const transport = async (input, options = {}) => {
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const id = session.user?.id;
++  const method = options.method ?? 'GET';
++  const authorised = new Headers(options.headers).get('Authorization') === 'Bearer synthetic-' + id && id != null;
++  const record = { method, path: url.pathname, id, authorised };
++  window.calls.push(record);
++  if (url.origin !== 'https://fixture.invalid' || method !== 'GET' || !authorised || url.pathname !== '/api/v1/' + rolePath + '/onboarding/me/') {
++    window.unexpected.push(record);
++    return json(500, { detail: 'Unexpected fixture request' });
++  }
++  if (scenario === 'denied') return json(403, { detail: 'Synthetic private server detail' });
++  if (scenario === 'expired') return json(401, { detail: 'Synthetic private server detail' });
++  if (scenario === 'temporary' && window.calls.length === 1) return json(503, { detail: 'Synthetic private server detail' });
++  if (scenario === 'invalid' && window.calls.length === 1) return json(200, {});
++  if (scenario === 'late' && id === 77) await blocked;
++  return json(200, {
++    username: 'synthetic-account', government_id_type: 'AGE_PROOF',
++    interests: ['SHADOWING'],
++    referee1_name: id === 77 ? 'Synthetic First Reference' : 'Synthetic Second Reference',
++    referee1_confirmed: true, role_type: 'ASSISTANT', skills: [],
++  });
++};
++Object.defineProperty(window, 'fetch', { value: transport });
++configureApi({ baseURL, fetchImpl: transport, getToken: async () => 'synthetic-' + session.user?.id, getSessionGeneration });
+diff --git a/frontend_mobile/scripts/fixtures/workforce-settings-route/README.md b/frontend_mobile/scripts/fixtures/workforce-settings-route/README.md
+index b049acd368a39b32acf5eb815142510a64a266e9..a05ceed26833dc1c71d3cd7ab58f8ad5809ab49f 100644
+--- a/frontend_mobile/scripts/fixtures/workforce-settings-route/README.md
++++ b/frontend_mobile/scripts/fixtures/workforce-settings-route/README.md
+@@ -7,3 +7,5 @@ This mounts the actual workforce settings hub, employment engagements, work sett
+ Select `CT_WORKFORCE_SETTINGS_CASE=engagement` for the actual employment list-to-detail link and the separate direct agreed-rates view. These cases check the selected pharmacy, transient and mismatched reads, verified absence, denied access, and complete effective dates at both browser profiles. No edit, history change, rate calculation or save is triggered.
+ 
+ Select `CT_WORKFORCE_SETTINGS_CASE=setup` for the existing links into plain New engagement and Award preview. The three isolated profiles check failed and malformed input reads, exact same-pharmacy retry and return, and a confirmed list with no eligible staff. No worker data is edited, and neither form sends a preview or save request.
++
++`CT_WORKFORCE_SETTINGS_CASE=export` mounts the real Expo payroll export entry and exercises three synthetic read-only paths: recovered outage and rejection of an inconsistent pharmacy response, verified empty with direct navigation into the real Timesheets screen and pharmacy picker, and access denial. Keyboard selection of a verified locked period enables the export button; an open one does not. The 320px / 140% viewport keeps the selected dates visible. The fixture does not activate export, write or share files, or verify an installed build.
+diff --git a/frontend_mobile/scripts/fixtures/workforce-settings-route/check.mjs b/frontend_mobile/scripts/fixtures/workforce-settings-route/check.mjs
+index 1ac71179cf12956eb5fd559a7683bbd13ac3cd03..e0512e2369fd75f03250cad77530683dac9b4ecb 100644
+--- a/frontend_mobile/scripts/fixtures/workforce-settings-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/workforce-settings-route/check.mjs
+@@ -38,9 +38,11 @@ try {
+   for (const [name,width,scale] of [
+     ['linked',320,1.4],['empty',390,1],['denied',390,1],
+     ['terms-linked',320,1.4],['rates-direct',390,1],['terms-empty',390,1],['rates-denied',390,1],
++    ['export-retry',320,1.4],['export-empty',390,1],['export-denied',390,1],
+     ['new-setup',320,1.4],['award-inputs',390,1],['award-empty',390,1],
+   ].filter(([name]) => !selected || selected === name
+     || selected === 'engagement' && /^(terms|rates)-/.test(name)
++    || selected === 'export' && name.startsWith('export-')
+     || selected === 'setup' && /^(new|award)-/.test(name))) {
+     const browser = await chromium.launch({ executablePath:process.env.CT_CHROMIUM_PATH, args:[
+       '--no-sandbox','--disable-dev-shm-usage','--renderer-process-limit=1','--disable-gpu',
+@@ -238,6 +240,65 @@ try {
+         await label(isNew ? 'No employment engagements' : 'Taylor Fixture').waitFor();
+         exact.push(checked('employment-engagements',11,engagements));
+         assert.deepEqual((await receipt()).calls,exact);
++      } else if (name.startsWith('export-')) {
++        const entry=base+'/payroll-export';
++        await page.goto(origin+entry+scope+'&'+query,{waitUntil:'domcontentloaded'});
++        const requests=[];
++        const record=()=>requests.push(checked('timesheet-periods',11,entry));
++        record();
++        if (name === 'export-retry') {
++          const checkUnavailable=async()=>{
++            await label('Payroll periods not confirmed').waitFor();
++            assert.equal(await label('No timesheet periods').count(),0);
++            assert.equal(await label(/2026-02-01/).count(),0);
++            assert.equal(await button('Export CSV').count(),0);
++            assert.equal(await label('Synthetic private diagnostic').count(),0);
++          };
++          await checkUnavailable();
++          await capture('unavailable');
++          await activate(button('Retry this pharmacy'));
++          await page.waitForFunction(()=>window.calls.length===2);
++          await checkUnavailable();
++          record();
++          await activate(button('Retry this pharmacy'));
++          await label('2026-03-01 – 2026-03-07').waitFor();
++          assert.equal(await button('Export CSV').isEnabled(),false);
++          assert.equal(await label(/0 timesheets/).count(),0);
++          await activate(button(/^2026-04-01/));
++          assert.equal(await button('Export CSV').isEnabled(),true);
++          const lockedDate=label('2026-04-01 – 2026-04-07');
++          assert.ok(await lockedDate.evaluate(element => {
++            const range=document.createRange();
++            range.selectNodeContents(element);
++            return getComputedStyle(element).webkitLineClamp==='none'
++              && [...range.getClientRects()].every(rect=>rect.left>=0 && rect.right<=innerWidth);
++          }), 'The complete selected period date is readable');
++          await capture('locked-selected');
++          await activate(button(/^2026-03-01/));
++          assert.equal(await button('Export CSV').isEnabled(),false);
++          record();
++        } else if (name === 'export-empty') {
++          await label('No timesheet periods').waitFor();
++          assert.equal(await button('Export CSV').isEnabled(),false);
++          await activate(button('Open timesheets'));
++          const timesheets='/workforce-timesheets';
++          await page.waitForURL(origin+timesheets);
++          await label('Timesheets').waitFor();
++          await page.waitForFunction(()=>window.calls.some(call=>call.route==='/workforce-timesheets' && call.path.endsWith('/timesheet-periods/')));
++          await activate(button('Change pharmacy'));
++          await activate(page.getByRole('radio',{name:'Fixture Harbour Pharmacy',exact:true}));
++          await label('Current: Fixture Harbour Pharmacy').waitFor();
++          await page.waitForFunction(()=>window.calls.some(call=>call.route==='/workforce-timesheets' && call.query.pharmacy_id==='11'));
++          requests.push({method:'GET',path:'/api/v1/pharmacies/',query:{page:'1'},route:timesheets},
++            checked('timesheet-periods',12,timesheets),checked('timesheet-periods',11,timesheets));
++        } else {
++          await label('Payroll periods are not available').waitFor();
++          assert.equal(await button('Retry this pharmacy').count(),0);
++          assert.equal(await button('Export CSV').count(),0);
++          await activate(button('Open your dashboard'));
++          await page.waitForURL(origin+'/owner/dashboard');
++        }
++        assert.deepEqual((await receipt()).calls, requests);
+       } else {
+         await page.goto(origin + base + '/payroll-configuration' + scope + '&' + query,{waitUntil:'domcontentloaded'});
+         await label('Workforce settings are not available').waitFor();
+diff --git a/frontend_mobile/scripts/fixtures/workforce-settings-route/mount.jsx b/frontend_mobile/scripts/fixtures/workforce-settings-route/mount.jsx
+index 2dfca499ae3f53f91f82c9c0cd1cac2165da3891..1f9599407ab54aaefc63b6c4cb2f960a625eb89d 100644
+--- a/frontend_mobile/scripts/fixtures/workforce-settings-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/workforce-settings-route/mount.jsx
+@@ -10,6 +10,8 @@ import AwardPreview from '../../../app/workforce/award-preview';
+ import AgreedRates from '../../../app/workforce/employment-engagements/[id]/rates';
+ import WorkSettings from '../../../app/workforce/work-settings';
+ import PayrollSettings from '../../../app/workforce/payroll-configuration';
++import PayrollExport from '../../../app/workforce/payroll-export';
++import Timesheets from '../../../app/workforce-timesheets';
+ import './session.mjs';
+ 
+ const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
+@@ -19,9 +21,9 @@ style.textContent = brandFonts.map(([file, url]) => {
+   return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
+ }).join('');
+ document.head.append(style);
+-const routes = {'/workforce-settings':Hub,'/workforce/employment-engagements':Engagements,
++const routes = {'/workforce-timesheets':Timesheets,'/workforce-settings':Hub,'/workforce/employment-engagements':Engagements,
+   '/workforce/employment-engagements/new':NewEngagement,'/workforce/award-preview':AwardPreview,
+-  '/workforce/work-settings':WorkSettings,'/workforce/payroll-configuration':PayrollSettings};
++  '/workforce/payroll-export':PayrollExport,'/workforce/work-settings':WorkSettings,'/workforce/payroll-configuration':PayrollSettings};
+ function FixtureRoute() {
+   const path = usePathname();
+   const dynamic = /^\/workforce\/employment-engagements\/[^/]+(?:\/(rates))?$/.exec(path);
+diff --git a/frontend_mobile/scripts/fixtures/workforce-settings-route/session.mjs b/frontend_mobile/scripts/fixtures/workforce-settings-route/session.mjs
+index 6b4bb5bb22ac96aa82d2f73721e75812eb754413..68916af868e50d258959964f20d466cb738a7dfd 100644
+--- a/frontend_mobile/scripts/fixtures/workforce-settings-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/workforce-settings-route/session.mjs
+@@ -16,6 +16,7 @@ const allowedPaths = new Set([
+   '/api/v1/workforce/employment-engagements/',
+   '/api/v1/workforce/work-settings/',
+   '/api/v1/workforce/payroll-configuration/',
++  '/api/v1/workforce/timesheet-periods/',
+ ]);
+ const staff = { membership_id: 17, worker_id: 107, worker_name: 'Taylor Fixture', role: 'PHARMACIST',
+   employment_type: 'PART_TIME', contracted_weekly_minutes: 1800, employment_engagement_eligible: true,
+@@ -49,6 +50,14 @@ configureApi({
+     if (path === '/api/v1/pharmacies/') return json(200, [
+       { id: 11, name: 'Fixture Harbour Pharmacy' }, { id: 12, name: 'Fixture Branch Pharmacy' },
+     ]);
++    if (path.endsWith('/timesheet-periods/')) {
++      if (scenario === 'export-denied') return json(403, { detail:'Synthetic private diagnostic' });
++      if (scenario === 'export-empty') return json(200, []);
++      if (attempt === 1) return json(503, { detail:'Synthetic private diagnostic' });
++      const period = (id, pharmacy_id, start_date, end_date, status) => ({ id, pharmacy_id, start_date, end_date, status, timezone:'Australia/Brisbane' });
++      if (attempt === 2) return json(200, [period(64, 12, '2026-02-01', '2026-02-07', 'LOCKED')]);
++      return json(200, [period(12, id, '2026-03-01', '2026-03-07', 'OPEN'),period(13, id, '2026-04-01', '2026-04-07', 'LOCKED')]);
++    }
+     if (scenario === 'linked' && record.route === '/workforce-settings' && id === 11
+       && path.endsWith('/work-settings/') && attempt === 1) return json(503, { detail:'Synthetic private diagnostic' });
+     if (scenario === 'denied' && path.endsWith('/payroll-configuration/')) {
+diff --git a/frontend_mobile/scripts/horizontal-tab-consumers.test.cjs b/frontend_mobile/scripts/horizontal-tab-consumers.test.cjs
+index 514a6dae7fb3f90aec3f0361dbc76f454a1da2fb..3ae9cc396806455827b537a677f82040bde1379a 100644
+--- a/frontend_mobile/scripts/horizontal-tab-consumers.test.cjs
++++ b/frontend_mobile/scripts/horizontal-tab-consumers.test.cjs
+@@ -42,7 +42,7 @@ function harness(relative, initial = {}, extra = {}, exportName) {
+   react.default = react;
+   const shared = {
+     ...proprietor,
+-    workerSkillRole: () => 'PHARMACIST', searchRoleSkillGroups: () => groups,
++    workerSkillRole: () => 'PHARMACIST', searchRoleSkillGroups: () => groups, normalizeSavedSkillCodes: (_registry, values) => values, normalizeVerification: () => null,
+     financeToday: () => '2026-11-06', financeStatus: () => 'Saved', finance: {},
+   };
+   const mocks = {
+@@ -76,19 +76,25 @@ function harness(relative, initial = {}, extra = {}, exportName) {
+   vm.runInContext(js, context);
+   return { render: props => { si = 0; ri = 0; return (exportName ? module.exports[exportName] : module.exports.default || module.exports.AnonymousShiftBoardScreen)(props || {}); }, slots };
+ }
+-for (const [role, loadingIndex] of [['pharmacist', 1], ['otherstaff', 2]]) {
++for (const role of ['pharmacist', 'otherstaff']) {
+   test(`${role} skills categories show full labels and change selected category`, () => {
+-    const h = harness(`roles/${role}/profile-tabs/SkillsScreen.tsx`, { [loadingIndex]: false });
+-    let control = find(h.render(), n => n.type === segment);
++    // The browser fixture mounts the full route and account read boundary.
++    // This narrow VM test exercises category changes on the confirmed form.
++    const h = harness(`roles/${role}/profile-tabs/SkillsScreen.tsx`, {}, {}, 'SkillsForm');
++    const props = { initial: { skills: [], software: [] }, isCurrent: () => true };
++    let control = find(h.render(props), n => n.type === segment);
+     assert.deepEqual(Array.from(control.props.tabs, t => t.label), groups.map(g => g.label));
+     assert.equal(control.props.value, 'clinical');
+     control.props.onChange('operations');
+-    control = find(h.render(), n => n.type === segment);
++    control = find(h.render(props), n => n.type === segment);
+     assert.equal(control.props.value, 'operations');
+   });
+ }
+ test('finance changes section and status through production callbacks', () => {
+-  const h = harness('roles/shared/invoices/FinanceWorkspace.tsx', { 9: false });
++  // Simulate a completed issued-invoice read for the signed-in fixture scope.
++  const h = harness('roles/shared/invoices/FinanceWorkspace.tsx', { 7: '77:issued:0:', 11: false }, {
++    '@/context/AuthContext': { useAuth: () => ({ user: { id: 77, role: 'PHARMACIST' }, identityGeneration: 0 }) },
++  });
+   let tree = h.render({});
+   let status = find(tree, n => n.type === choices);
+   status.props.onValueChange('Approved for payment');
+diff --git a/frontend_mobile/scripts/marketplace-new-listings-closed.test.cjs b/frontend_mobile/scripts/marketplace-new-listings-closed.test.cjs
+index 59054aa10c49ff4220f3b857a2f4431b66abe3e6..00a3373071f87552377c394a61620546dc0dc458 100644
+--- a/frontend_mobile/scripts/marketplace-new-listings-closed.test.cjs
++++ b/frontend_mobile/scripts/marketplace-new-listings-closed.test.cjs
+@@ -15,6 +15,7 @@ test('R with new listings switched off every editor step shows the closed notice
+     const nodes = h.currentNodes();
+     assert.ok(texts(nodes).includes("New listings aren't open yet"), screen);
+     assert.equal(nodes.some(node => node.type === 'Field' || node.type === 'Button'), false, screen);
++    assert.equal(nodes.find(node => node.type === 'EmptyState' && node.props?.title === "New listings aren't open yet")?.props.actionLabel, 'Browse Marketplace', screen);
+     h.unmount();
+   }
+   // Switched on (or an older server without the field): the editor shows.

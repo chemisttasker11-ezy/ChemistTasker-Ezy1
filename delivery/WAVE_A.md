@@ -538,3 +538,5 @@ Four exact keys, fixture-only. Existing dashboards and role-child controls not c
 ## Expo Owner team and inbox recovery
 
 ## Expo finance, Hub and access recovery
+
+## Verify Expo listing editor, profile recovery and payroll readiness
