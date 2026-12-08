@@ -18,6 +18,12 @@
 - **12/12 Expo owner setup React Native Web checks** at 320 px and the fixture's 140% text setting. Real current owner screens preserve draft edits on Back, retry failed reads, do not carry a held prior-account request forward, and open from four old step links and the legacy context redirect. The harness uses synthetic auth/read responses and animation seams. Compact visual samples are local spot checks, not motion or installed-device acceptance.
 - W217 product tree and the 546-route scope are unchanged. These results do not prove full registration, SMS, invite delivery, an installed client or staging.
 
+## W220 follow-through: invitations and membership authority
+
+- **30/30 local PostgreSQL checks passed**, with a fresh migrated database and no skips. The maintained suites cover pharmacy-scoped manager onboarding, preservation of existing roles, and Explorer upgrades that require explicit consent for the current invitation. No real emails or accounts were used.
+- Separately, **7/7 production-built Vite browser checks** with synthetic API responses verified same-link retry, useful expired-link recovery, role-correct actions, and withholding partial results when both membership lists could not be checked. No browser invitation or acceptance was submitted.
+- Product source and scoped route coverage are unchanged. These are complementary local checks, not a single cross-platform journey or staging/device approval.
+
 ## Previous exact product checkpoint (W216)
 
 - Source `d984847260a8ab8b1e620785d569d051a01eb61a`, tree `afaa56fcb1c07f0d1de691a594c1becb9bd72309`. [Exact recovery and verification receipt](../phase4-checkpoints/d984847260a8ab8b1e620785d569d051a01eb61a/README.md). Six test files changed; no product or route inventory changes.
