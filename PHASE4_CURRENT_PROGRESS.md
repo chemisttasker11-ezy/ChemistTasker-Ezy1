@@ -238,3 +238,4 @@ Recovery and evidence, in replay order:
 222. Verified Explorer invitation consent, active Assistant membership and role handoff in one local real-stack browser journey.
 223. Real unpaid-leave workflow passed same-zone. Found a persisted cross-zone time error for a travelling worker; acceptance stays open.
 224. [Fixed worker leave timezone on Web and Expo](phase4-checkpoints/64c3a1531423eba5081b541dc0a38dee57d48a0e/README.md): real Web cross-zone approval passed, with database and native-host regression coverage.
+225. Refreshed and verified the W224 Android test APK and iOS bundle. No handset run.

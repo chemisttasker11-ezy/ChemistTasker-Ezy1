@@ -5,6 +5,13 @@
 - Source `64c3a1531423eba5081b541dc0a38dee57d48a0e`, tree `d8cdbc113399a74903d2492b783ef8fff2522837`. [Exact recovery and leave verification](../phase4-checkpoints/64c3a1531423eba5081b541dc0a38dee57d48a0e/README.md). Supersedes the W223 cross-zone failure: a Perth browser and owner now both see the correct Melbourne time, including after approval. Unresolvable clock-change times are refused without discarding the draft.
 - One real local stack Chromium journey, seven separate browser fixture cases, 26 PostgreSQL leave checks and **1,677 Expo script cases** passed. Expo typecheck passed; installed acceptance did not run. W221 Android packaging was for the previous Expo source and must be refreshed for this change. Route inventory, main and staging are unchanged.
 
+## W225 follow-through: updated Android package and iOS bundle
+
+- W224 also built offline with R8 into a locally test-signed ARM64 APK, 58,206,508 bytes. Verified that the APK and embedded bundle differ from the previous W221 package, which remains preserved.
+- APK SHA-256: `ce495e6319fd6d42f3de2cf92f7089143378c10fb2212475ee5508f493aa3412`. Embedded Hermes SHA-256: `cda699b7f3bfe3a77415cbecb973796ef2eab000aec8820876a99682fa6ea87c`. Verified 16 KB ZIP alignment, the expected test certificate and v2/v3 signatures, ARM64 manifest metadata and disabled Expo Updates, Crashlytics collection and messaging auto-initialisation. This is a loopback-only synthetic test build, not a Play Store or production-signed build.
+- The W224 iOS Metro/Hermes export also completed offline; iOS bytecode SHA-256: `d1a643738185c0d405bd8f93fac8ce8be323945177b4cdc55e7dd0190363833f`. This is not a signed or installable iPhone build.
+- No hosted phone was reserved and no upload, install, launch, device sign-in or installed acceptance took place. iPhone, Windows and controlled staging remain separate release gates.
+
 ## Previous exact product checkpoint (W217)
 
 - Source `1b19cf9d1a588185c997eb0afc69febb50d59b92`, tree `9b759cc734e698a22643d69c1a89ea1a521eb59c`. [Exact roster and attendance receipt](../phase4-checkpoints/1b19cf9d1a588185c997eb0afc69febb50d59b92/README.md). Two test files only; no shipping changes, new scoped routes, or device claims.
