@@ -24,6 +24,12 @@
 - **117/117 separate PostgreSQL 16.16 checks passed** across worker approval, mutual agreement, cancellation race handling, whole-post preview, booking-fee consent, cancellation finance and policy evidence. These focused checks may overlap earlier regressions. The Chromium proof used an isolated synthetic database and no external provider; it does not verify payments, refunds, the full cross-platform journey or a staging release.
 - The exact product candidate and route coverage are unchanged. No production account, install or deploy.
 
+## W228 follow-through: worker request through pharmacy approval
+
+- **One real local production-build Chromium workflow passed** using separate booked worker, unrelated pharmacist and pharmacy owner sessions. A worker at 390 px could review and submit a request without horizontal overflow. The owner saw the pending case; a separate database check confirmed the accepted assignment was still unreleased. The unrelated worker could not see the request or approve it.
+- The pharmacy owner supplied a reason and explicitly approved. The worker re-opened the same case and saw the recorded decision. Read-only database checks confirmed one approval action and a release of the original assignment with no fee or invoice.
+- This supplements W227's 117 backend checks; it does not add 117 new tests, claim payment-provider verification or count as an entire cross-platform journey. Runtime, route scope and installed-device status are unchanged. No merge or deployment.
+
 ## Previous exact product checkpoint (W217)
 
 - Source `1b19cf9d1a588185c997eb0afc69febb50d59b92`, tree `9b759cc734e698a22643d69c1a89ea1a521eb59c`. [Exact roster and attendance receipt](../phase4-checkpoints/1b19cf9d1a588185c997eb0afc69febb50d59b92/README.md). Two test files only; no shipping changes, new scoped routes, or device claims.

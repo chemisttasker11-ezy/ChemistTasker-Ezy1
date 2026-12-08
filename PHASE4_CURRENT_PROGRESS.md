@@ -241,3 +241,4 @@ Recovery and evidence, in replay order:
 225. Refreshed and verified the W224 Android test APK and iOS bundle. No handset run.
 226. Verified real local owner-to-browser kiosk pairing and code reuse refusal, plus 52 PostgreSQL authorization and offline-evidence cases.
 227. Verified real local Web early cancellation and persistent no-fee outcome, plus 117 PostgreSQL cancellation, consent and finance checks.
+228. Verified the worker-to-pharmacy cancellation approval handoff in three isolated browser sessions, with retained booking while pending and one approval/release afterward.
