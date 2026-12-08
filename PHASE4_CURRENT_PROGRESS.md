@@ -221,3 +221,4 @@ Recovery and evidence, in replay order:
 203. [Update the local acceptance results without changing the candidate](delivery/PHASE4_FINAL_ACCEPTANCE_STATUS.md): zero new route keys.
 204. [Rehearse exact-candidate PostgreSQL restore and rollback](delivery/PHASE4_FINAL_ACCEPTANCE_STATUS.md): 282 tables compared, no product change.
 205. [Preserve mobile build and signing acceptance boundaries](delivery/PHASE4_REMOTE_DEVICE_ACCEPTANCE.md): no product change and no new route keys.
+208. [Verify the offline Android test APK](delivery/PHASE4_REMOTE_DEVICE_ACCEPTANCE.md): no product change, device test or new route keys.
