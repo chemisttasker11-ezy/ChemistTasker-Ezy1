@@ -6,6 +6,7 @@
 - [Download the full tracker with all 546 route entries](delivery/ChemistTasker-Phase-4-Progress-Tracker.xlsx)
 - [Current progress and checkpoint chain](PHASE4_CURRENT_PROGRESS.md)
 - [Remote device acceptance options](delivery/PHASE4_REMOTE_DEVICE_ACCEPTANCE.md)
+- [Current connected and installed acceptance status](delivery/PHASE4_FINAL_ACCEPTANCE_STATUS.md)
 
 [Wave A workstreams and ownership](delivery/WAVE_A.md) · [23 enriched historical proof scopes](delivery/WAVE_A_BASELINE_EVIDENCE.csv)
 
