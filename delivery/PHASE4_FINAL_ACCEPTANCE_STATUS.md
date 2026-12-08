@@ -1,6 +1,11 @@
 # Phase 4 acceptance status
 
-## Latest exact product checkpoint (W212)
+## Latest exact product checkpoint (W213)
+
+- Source `9d1ef1a2f4ed37b5f09fd9366842165cd7a8f308`, tree `b8e145d73ea4b5a221cb14b5f7aac989481d3b7e`. [Referral fixtures and local sweep](../phase4-checkpoints/9d1ef1a2f4ed37b5f09fd9366842165cd7a8f308/README.md). Test-only change; both previously failing referral sharing cases now pass, including stale response suppression.
+- Focused Expo notification, ratings, invoice and finance regression: 208/208. Broader local Expo script sweep: 1,625/1,676; 51 unresolved failures. This sweep is not Senior Package Testing or installed-device acceptance. The W212 notification implementation is unchanged.
+
+## Previous exact product checkpoint (W212)
 
 - Source `06f1e16d2efd1684cc925c4d4dd5e0d273412031`, tree `91931aa633914fd3dea4fd86f07282c0bfba22dc`. [Expo invoice-review notification checks and recovery patch](../phase4-checkpoints/06f1e16d2efd1684cc925c4d4dd5e0d273412031/README.md).
 - Expo inbox and redacted device-response harnesses verify the signed-in worker’s own receipt before opening the matching invoice. Workspace proof reaches the existing editor with the same invoice. Full Expo TypeScript no-emit passed. Two unrelated referral test-harness failures reproduce on W211; the full suite is not green.

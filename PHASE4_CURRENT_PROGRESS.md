@@ -226,3 +226,4 @@ Recovery and evidence, in replay order:
 210. [Verify delegated sign-out and the local notification connection](delivery/PHASE4_FINAL_ACCEPTANCE_STATUS.md): no product change or new route keys.
 211. [Make an invoice correction alert open the existing editor](phase4-checkpoints/459dd3e3a3c7e2379dce71c4cd483e872242810c/README.md): live local symptom reproduced and fixed; no new route keys.
 212. [Open the matching issued invoice from an Expo review alert](phase4-checkpoints/06f1e16d2efd1684cc925c4d4dd5e0d273412031/README.md): own-account receipt and role checks passed; no new route keys.
+213. [Restore owner and organisation referral regression checks](phase4-checkpoints/9d1ef1a2f4ed37b5f09fd9366842165cd7a8f308/README.md): all 208 focused checks pass; tracked broad sweep remains open.
