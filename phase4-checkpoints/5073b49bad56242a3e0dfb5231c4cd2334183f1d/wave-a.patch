@@ -1,0 +1,109 @@
+diff --git a/frontend_web/e2e/frontend-session-seeded.spec.mjs b/frontend_web/e2e/frontend-session-seeded.spec.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e28c885633a1557ea3390a3652af6104370464e3
+--- /dev/null
++++ b/frontend_web/e2e/frontend-session-seeded.spec.mjs
+@@ -0,0 +1,60 @@
++import { test, expect } from '@playwright/test';
++
++test('owner signs out from the dashboard profile menu in both open tabs', async ({ page, context }) => {
++  test.skip(process.env.CT_RUN_SEEDED_STACK !== '1', 'Requires the disposable seeded backend and live Next/Vite servers.');
++  test.setTimeout(120_000);
++
++  const publicOrigin = process.env.CT_SEEDED_NEXT_ORIGIN;
++  const dashboardOrigin = process.env.CT_SEEDED_VITE_ORIGIN;
++  const destination = '/dashboard/alerts/settings';
++  const login = url => [publicOrigin, dashboardOrigin].includes(url.origin) && url.pathname === '/login';
++  const protectedHeading = tab => tab.getByRole('heading', { name: 'Alert settings', exact: true });
++  const atDestination = url => url.origin === dashboardOrigin && url.pathname === destination;
++  const hasRefreshCookie = async () => (await context.cookies()).some(cookie => cookie.name === 'ct_refresh');
++
++  await page.goto(dashboardOrigin + destination);
++  await page.waitForURL(login);
++  expect(new URL(page.url()).searchParams.get('next')).toBe(destination);
++  await expect(protectedHeading(page)).toHaveCount(0);
++
++  if (new URL(page.url()).origin !== publicOrigin) {
++    await page.goto(publicOrigin + '/login?next=' + encodeURIComponent(destination));
++  }
++  await page.getByLabel('Email', { exact: true }).fill(process.env.CT_SEEDED_EMAIL);
++  await page.getByLabel('Password', { exact: true }).fill(process.env.CT_SEEDED_PASSWORD);
++  const signedIn = page.waitForResponse(response => {
++    const url = new URL(response.url());
++    return url.origin === publicOrigin && url.pathname === '/api/platform/users/login/'
++      && response.request().method() === 'POST';
++  });
++  await page.getByRole('button', { name: 'Login', exact: true }).click();
++  expect((await signedIn).status()).toBe(200);
++  await page.waitForURL(atDestination);
++  await expect(protectedHeading(page)).toBeVisible();
++  expect((await context.cookies()).find(cookie => cookie.name === 'ct_refresh')?.httpOnly).toBe(true);
++
++  const second = await context.newPage();
++  await second.goto(dashboardOrigin + destination);
++  await expect(protectedHeading(second)).toBeVisible();
++
++  await page.getByRole('button', { name: 'profile menu', exact: true }).click();
++  const loggedOut = page.waitForResponse(response => {
++    const url = new URL(response.url());
++    return url.origin === dashboardOrigin && url.pathname === '/api/v1/users/logout/'
++      && response.request().method() === 'POST';
++  }, { timeout: 12_000 });
++  await page.getByRole('menuitem', { name: 'Logout', exact: true }).click();
++  expect((await loggedOut).status()).toBe(200);
++  await expect.poll(hasRefreshCookie).toBe(false);
++  await page.waitForURL(login);
++  await second.waitForURL(login);
++  await expect(protectedHeading(page)).toHaveCount(0);
++  await expect(protectedHeading(second)).toHaveCount(0);
++  const next = new URL(second.url()).searchParams.get('next');
++  expect(next).not.toBeNull();
++  expect(new URL(next, dashboardOrigin).pathname).toBe(destination);
++
++  await second.goto(dashboardOrigin + destination);
++  await second.waitForURL(login);
++  await expect(protectedHeading(second)).toHaveCount(0);
++});
+diff --git a/frontend_web/e2e/playwright.seeded.config.mjs b/frontend_web/e2e/playwright.seeded.config.mjs
+index 348974698cbc05cbedea5e31b61ac90aa6ab786c..f22f5a68cded9eacb55ce7bd6988539d06dfb341 100644
+--- a/frontend_web/e2e/playwright.seeded.config.mjs
++++ b/frontend_web/e2e/playwright.seeded.config.mjs
+@@ -9,6 +9,7 @@ export default defineConfig({
+   ...base,
+   testMatch: [
+     'frontend-seeded-acceptance.spec.mjs',
++    'frontend-session-seeded.spec.mjs',
+     'frontend-marketplace-seeded.spec.mjs',
+     'frontend-availability-seeded.spec.mjs',
+     'frontend-alert-preferences-seeded.spec.mjs',
+diff --git a/frontend_web/src/layouts/TopBarActions.tsx b/frontend_web/src/layouts/TopBarActions.tsx
+index eafdcc2c4ec8233b822c06bbfff30cb49d2ce881..27a4f92f73ea779069fb94592b850944a15d4e0d 100644
+--- a/frontend_web/src/layouts/TopBarActions.tsx
++++ b/frontend_web/src/layouts/TopBarActions.tsx
+@@ -80,7 +80,6 @@ export default function TopBarActions({
+   const { mode, toggleColorMode } = useColorMode();
+   const {
+     user,
+-    logout,
+     refreshUnreadCount,
+     adminAssignments,
+     activePersona,
+@@ -352,10 +351,15 @@ export default function TopBarActions({
+     [activePersonaKey, adminAssignments, navigate, selectAdminPersona, selectRolePersona, setActivePersona]
+   );
+ 
+-  const handleLogout = React.useCallback(async () => {
++  const handleLogout = React.useCallback(() => {
+     handleCloseProfileMenu();
+-    if(await logout())window.location.replace("/login");
+-  }, [handleCloseProfileMenu, logout, navigate]);
++    // Enter the existing unguarded logout page before clearing the auth state.
++    // A protected dashboard would otherwise redirect and interrupt revocation.
++    const logoutRoute = dashboardRoute === "/dashboard"
++      ? (hasOrganizationAccess(user) ? "/dashboard/organization/logout" : "/dashboard/explorer/logout")
++      : dashboardRoute.replace(/\/overview$/, "/logout");
++    navigate(logoutRoute, { replace: true });
++  }, [dashboardRoute, handleCloseProfileMenu, navigate, user]);
+ 
+   const options = React.useMemo<SearchOption[]>(() => {
+     const collected: SearchOption[] = [];

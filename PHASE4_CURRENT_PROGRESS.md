@@ -222,3 +222,4 @@ Recovery and evidence, in replay order:
 204. [Rehearse exact-candidate PostgreSQL restore and rollback](delivery/PHASE4_FINAL_ACCEPTANCE_STATUS.md): 282 tables compared, no product change.
 205. [Preserve mobile build and signing acceptance boundaries](delivery/PHASE4_REMOTE_DEVICE_ACCEPTANCE.md): no product change and no new route keys.
 208. [Verify the offline Android test APK](delivery/PHASE4_REMOTE_DEVICE_ACCEPTANCE.md): no product change, device test or new route keys.
+209. [Complete Web sign-out from the profile menu](phase4-checkpoints/5073b49bad56242a3e0dfb5231c4cd2334183f1d/README.md): real local two-tab regression; no new route keys.

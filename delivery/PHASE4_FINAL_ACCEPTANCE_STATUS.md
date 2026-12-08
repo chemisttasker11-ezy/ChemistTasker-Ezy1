@@ -1,5 +1,11 @@
 # Phase 4 acceptance status
 
+## Latest exact product checkpoint (W209)
+
+- Source `5073b49bad56242a3e0dfb5231c4cd2334183f1d`, tree `5008a6e5e9627627ecbff77b04c5c08c7aeeb9f3`. [Recovered patch and signed-out browser receipt](../phase4-checkpoints/5073b49bad56242a3e0dfb5231c4cd2334183f1d/README.md).
+- A seeded owner could see the login page before the server-side sign-out completed. The existing terminal logout page passed as a control. After routing the menu through it, the local production-build Chromium regression passed: backend HTTP 200, refresh cookie cleared, both tabs returned to login and a protected revisit still required authentication.
+- W209 changes only the Vite dashboard profile-menu wiring and seeded browser coverage. The preflight below is the previous source baseline; its mobile, kiosk, backend and Shared Core code is unchanged. Web/browser and full integrated acceptance must still be completed on the new exact candidate. W209 does not increase the count of 546 scoped route entries and does not claim notification/WebSocket, installed-device or staging evidence.
+
 ## Candidate
 
 - Source `939174816c6860cf4253a4294ff4add470b6ca58`, tree `4bf1950dbc2b92cc5a631c12fc6e9a32065af4cc`. The source delta after the complete route-sweep checkpoint changes three test harnesses and two compact Expo label treatments with their focused tests. Web, backend, kiosk and Public Next product subtrees were unchanged for the corresponding checks.
