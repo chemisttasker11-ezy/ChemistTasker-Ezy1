@@ -6,6 +6,12 @@
 - A seeded owner could see the login page before the server-side sign-out completed. The existing terminal logout page passed as a control. After routing the menu through it, the local production-build Chromium regression passed: backend HTTP 200, refresh cookie cleared, both tabs returned to login and a protected revisit still required authentication.
 - W209 changes only the Vite dashboard profile-menu wiring and seeded browser coverage. The preflight below is the previous source baseline; its mobile, kiosk, backend and Shared Core code is unchanged. Web/browser and full integrated acceptance must still be completed on the new exact candidate. W209 does not increase the count of 546 scoped route entries and does not claim notification/WebSocket, installed-device or staging evidence.
 
+## W210 follow-through: delegated manager and real local notification connection
+
+- No product-source change from W209. With the production-built Web client and a loopback proxy that sends WebSocket upgrades directly to local Daphne with the original path intact, the browser received the server's notification-ready frame. An independently connected observer received the server's close on ordinary logout. The owner flow still closed both tabs and removed the browser session.
+- A separate seeded delegated manager check passed: the assigned pharmacy was available, another pharmacy was denied, and the same profile-menu action signed out both tabs. These are two local Chromium scenarios with real isolated Django, not deployed Nginx or general real-time notification delivery proof.
+- **23 existing PostgreSQL session-revocation and notification WebSocket checks passed** on the exact source using a disposable local database. The earlier local Next-only fallback did not model the repository gateway's direct WebSocket route. Controlled staging, provider delivery, other browsers, all journeys and installed devices remain open.
+
 ## Candidate
 
 - Source `939174816c6860cf4253a4294ff4add470b6ca58`, tree `4bf1950dbc2b92cc5a631c12fc6e9a32065af4cc`. The source delta after the complete route-sweep checkpoint changes three test harnesses and two compact Expo label treatments with their focused tests. Web, backend, kiosk and Public Next product subtrees were unchanged for the corresponding checks.
