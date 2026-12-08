@@ -1,6 +1,11 @@
 # Phase 4 acceptance status
 
-## Latest exact product checkpoint (W216)
+## Latest exact product checkpoint (W217)
+
+- Source `1b19cf9d1a588185c997eb0afc69febb50d59b92`, tree `9b759cc734e698a22643d69c1a89ea1a521eb59c`. [Exact roster and attendance receipt](../phase4-checkpoints/1b19cf9d1a588185c997eb0afc69febb50d59b92/README.md). Two test files only; no shipping changes, new scoped routes, or device claims.
+- **18/18 isolated Django checks passed**, covering consented same-slot roster replacement, auditable attendance correction and cross-site provisional approval. Disposable SQLite and locally executed product services; not full client/device or staging acceptance.
+
+## Previous exact product checkpoint (W216)
 
 - Source `d984847260a8ab8b1e620785d569d051a01eb61a`, tree `afaa56fcb1c07f0d1de691a594c1becb9bd72309`. [Exact recovery and verification receipt](../phase4-checkpoints/d984847260a8ab8b1e620785d569d051a01eb61a/README.md). Six test files changed; no product or route inventory changes.
 - Local Expo script sweep: **1,677/1,677 passed, zero skips** under project-isolated Node resolution. The four remaining checks now pass and one account-switch case was added.
