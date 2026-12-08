@@ -228,3 +228,4 @@ Recovery and evidence, in replay order:
 212. [Open the matching issued invoice from an Expo review alert](phase4-checkpoints/06f1e16d2efd1684cc925c4d4dd5e0d273412031/README.md): own-account receipt and role checks passed; no new route keys.
 213. [Restore owner and organisation referral regression checks](phase4-checkpoints/9d1ef1a2f4ed37b5f09fd9366842165cd7a8f308/README.md): all 208 focused checks pass; tracked broad sweep remains open.
 214. [Recover QR, employment and roster regression checks](phase4-checkpoints/6ca8ee87ecdda6e0bd14614ccd2eddba88e5b81c/README.md): broad local sweep improved to 1,661 of 1,676; Android and iOS bundle exports complete.
+215. [Verify app lock and account-scoped journeys](phase4-checkpoints/376a0aef24276106889ca846834546b188aaec42/README.md): 1,672 of 1,676 local checks in project-isolated Node; Explorer keyboard continuity reverified.

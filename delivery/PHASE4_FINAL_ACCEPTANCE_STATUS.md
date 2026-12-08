@@ -1,6 +1,12 @@
 # Phase 4 acceptance status
 
-## Latest exact product checkpoint (W214)
+## Latest exact product checkpoint (W215)
+
+- Source `376a0aef24276106889ca846834546b188aaec42`, tree `c11c852eb1582053b77178d6957d8cdaf21f7fb6`. [Focused fixtures, broad results and Explorer browser evidence](../phase4-checkpoints/376a0aef24276106889ca846834546b188aaec42/README.md). Changed six test files only.
+- Broad suite **1,672/1,676** with zero skips in project-isolated Node resolution. The ordinary host shell gave 1,670; two original dependency checks were affected by a global-only package and passed without verifier changes after isolating resolution. Four functional-contract checks remain open.
+- Browser fixture verifies Explorer Shift Centre recovery and keyboard board-to-detail on both tested sizes. No fresh route inventory, installer or release readiness claim.
+
+## Previous exact product checkpoint (W214)
 
 - Source `6ca8ee87ecdda6e0bd14614ccd2eddba88e5b81c`, tree `4f944704c1d69d21252eb51ff538d56139b1a3c7`. [Recovered test coverage and bundle evidence](../phase4-checkpoints/6ca8ee87ecdda6e0bd14614ccd2eddba88e5b81c/README.md). Four test files changed; no runtime source changed.
 - Broad Expo script sweep: **1,661/1,676** with no skips, **15 unresolved**. The prior 208/208 focused result still applies to the unchanged invoice and notification runtime. Android and iOS compiled on the identical W213 app source. This is not full Senior Package or installed-device acceptance.
