@@ -542,3 +542,5 @@ Four exact keys, fixture-only. Existing dashboards and role-child controls not c
 ## Verify Expo listing editor, profile recovery and payroll readiness
 
 ## Verify Expo pharmacy entry, delegated posting and QR recovery
+
+## Verify Expo setup, verification and mobile settings recovery
