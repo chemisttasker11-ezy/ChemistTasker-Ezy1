@@ -30,6 +30,12 @@
 - The pharmacy owner supplied a reason and explicitly approved. The worker re-opened the same case and saw the recorded decision. Read-only database checks confirmed one approval action and a release of the original assignment with no fee or invoice.
 - This supplements W227's 117 backend checks; it does not add 117 new tests, claim payment-provider verification or count as an entire cross-platform journey. Runtime, route scope and installed-device status are unchanged. No merge or deployment.
 
+## W229 follow-through: cross-border holiday preview
+
+- **Two local production-build Chromium cases passed** against the real isolated Django API. A browser on Perth time reviewed synthetic assistant shifts with equal UTC windows. For 24 December 2026 the Gold Coast posting kept 17:00–20:00 AEST and its pricing response classified two holiday hours; the Tweed posting kept 18:00–21:00 AEDT and classified none. The Review step kept the correct pharmacy and time range. No posting was submitted.
+- **17/17 maintained holiday tests passed**, plus four direct December calendar/pricing probes. On the 28 December positive control both store calendars classified all three hours as holiday time. The direct probes supported the exact UTC conversions; they do not represent a second browser journey.
+- This is the owner preview, not locked worker terms, payroll, individual entitlement, installed-device acceptance or staging. No release source or company records changed.
+
 ## Previous exact product checkpoint (W217)
 
 - Source `1b19cf9d1a588185c997eb0afc69febb50d59b92`, tree `9b759cc734e698a22643d69c1a89ea1a521eb59c`. [Exact roster and attendance receipt](../phase4-checkpoints/1b19cf9d1a588185c997eb0afc69febb50d59b92/README.md). Two test files only; no shipping changes, new scoped routes, or device claims.
