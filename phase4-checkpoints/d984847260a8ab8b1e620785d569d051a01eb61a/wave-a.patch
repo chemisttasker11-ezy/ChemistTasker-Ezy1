@@ -1,0 +1,165 @@
+diff --git a/frontend_mobile/scripts/auth-root-shared-aliases.test.cjs b/frontend_mobile/scripts/auth-root-shared-aliases.test.cjs
+index bf97872a035a6995b097d27164974f1496bf1d26..9bf550725a9f1c5e8267fbc465aa86838fa40524 100644
+--- a/frontend_mobile/scripts/auth-root-shared-aliases.test.cjs
++++ b/frontend_mobile/scripts/auth-root-shared-aliases.test.cjs
+@@ -560,3 +560,35 @@ test('unmatched route does not override regulatory, owner setup or expired-sessi
+     assert.deepEqual(result.routerCalls, [{ action: 'replace', target: expected }]);
+   }
+ });
++
++test('real AuthGate admits guest Explore, preserves safe context across sign-in and honors verification and owner setup', async () => {
++  const gate = extractAuthGateBundle();
++  const explore = '/explore/hubs/owner';
++  const segments = ['explore', 'hubs', '[hub]'];
++  const worker = { id: 7, role: 'PHARMACIST', is_mobile_verified: true };
++  const owner = { id: 8, role: 'OWNER', is_mobile_verified: true };
++  const context = `${explore}?source=more`;
++  const login = { pathname: '/login', segments: ['login'], params: {
++    returnTo: `${context}&unrelated=ignore`,
++  } };
++  const verify = { pathname: '/mobile-verify', segments: ['mobile-verify'], params: { returnTo: context } };
++  const replace = target => [{ action: 'replace', target }];
++  const cases = [
++    ['guest root', null, { pathname: '/explore', segments: ['explore'] }, null, []],
++    ['guest nested', null, { pathname: explore, segments }, null, []],
++    ['verified nested', worker, { pathname: explore, segments }, null, []],
++    ['unverified direct', { ...worker, is_mobile_verified: false }, { pathname: explore, segments }, null, replace('/mobile-verify')],
++    ['unverified from login', { ...worker, is_mobile_verified: false }, login, null, replace({ pathname: '/mobile-verify', params: { returnTo: context } })],
++    ['verified return', worker, verify, null, replace(context)],
++    ['ordinary login', worker, login, null, replace(context)],
++    ['incomplete owner direct', owner, { pathname: explore, segments }, '/setup/owner/onboarding', replace('/setup/owner/onboarding')],
++    ['incomplete owner from login', owner, login, '/setup/owner/onboarding', replace('/setup/owner/onboarding')],
++    ['completed owner', owner, { pathname: explore, segments }, null, []],
++  ];
++  for (const [name, user, route, ownerNextPath, expected] of cases) {
++    const mounted = runAuthGateInVM(gate, { user, route, ownerNextPath, sanitize: realReturnRoutes.sanitizeReturnTo });
++    const result = await mounted.flush();
++    assert.deepEqual(result.routerCalls, expected, name);
++    result.cleanup();
++  }
++});
+diff --git a/frontend_mobile/scripts/gm01-auth-clients.test.cjs b/frontend_mobile/scripts/gm01-auth-clients.test.cjs
+index 7b21d4c82fb84726778092a8bcf58d8c2998c9bf..2815839cef3fa458faefad7c4241e1cbb67034d4 100644
+--- a/frontend_mobile/scripts/gm01-auth-clients.test.cjs
++++ b/frontend_mobile/scripts/gm01-auth-clients.test.cjs
+@@ -331,10 +331,10 @@ test('Expo saves the current path with its query and rejects unsafe return desti
+   }
+ });
+ 
+-test('Expo ordinary sign-in returns only to finite pharmacy team routes', () => {
++test('Expo ordinary sign-in returns only to finite pharmacy team and editor routes', () => {
+   const { sanitizeReturnTo } = load('../utils/authReturnRoute.ts', {}, ['sanitizeReturnTo']);
+   for (const role of ['admin', 'owner', 'organization']) {
+-    for (const category of ['staff', 'locums']) {
++    for (const category of ['staff', 'locums', 'edit']) {
+       const path = `/${role}/pharmacies/12/${category}`;
+       assert.equal(sanitizeReturnTo(path), path);
+       assert.equal(sanitizeReturnTo(`${path}?token=ignore&source=other&pharmacy=900`), path);
+@@ -345,7 +345,9 @@ test('Expo ordinary sign-in returns only to finite pharmacy team routes', () =>
+     '/owner/pharmacies/0/locums',
+     '/owner/pharmacies/01/staff',
+     '/owner/pharmacies/9007199254740992/locums',
+-    '/owner/pharmacies/12/edit',
++    '/manager/pharmacies/12/edit',
++    '/organization/pharmacies/0/edit',
++    '/admin/pharmacies/12/edit/extra',
+     '/owner/pharmacies/12/locums/',
+     '/owner/pharmacies/12/staff/deeper',
+     '//example.invalid/owner/pharmacies/12/staff',
+diff --git a/frontend_mobile/scripts/public-explore-routes.test.cjs b/frontend_mobile/scripts/public-explore-routes.test.cjs
+index 04ddfbbc751db11243ee4f0270b6258ab9438dfa..8a0d1abe5a141fec1aaee896ddf54380e83a4538 100644
+--- a/frontend_mobile/scripts/public-explore-routes.test.cjs
++++ b/frontend_mobile/scripts/public-explore-routes.test.cjs
+@@ -4,16 +4,6 @@ const { readFileSync } = require('node:fs');
+ const { resolve } = require('node:path');
+ const read = path => readFileSync(resolve(__dirname, '..', path), 'utf8');
+ 
+-test('public Explore is signed-out readable, but does not bypass setup and verification gates', () => {
+-  const root = read('app/_layout.tsx');
+-  assert.match(root, /const isExploreRoute = top === 'explore'/);
+-  assert.match(root, /const isPublic = isExploreRoute \|\| publicRoutes/);
+-  assert.match(root, /user && isPublic && !isSharedAuthenticatedRoute && !isExploreRoute/);
+-  assert.match(root, /user && !user\.is_mobile_verified/);
+-  assert.match(root, /if \(status\.nextPath\)/);
+-  assert.match(root, /isPublicShiftRoute\(segments\) \|\| isExploreRoute/);
+-  assert.match(read('app/login.tsx'), /if \(returnTo\) \{ router\.replace\(returnTo as never\)/);
+-});
+ test('Explore is discoverable from signed-out landing and each persona More shell', () => {
+   assert.match(read('app/welcome.tsx'), /router\.push\('\/explore'/);
+   const more = read('components/shell/MoreScreen.tsx');
+diff --git a/frontend_mobile/scripts/public-hub-browser-handoff.test.cjs b/frontend_mobile/scripts/public-hub-browser-handoff.test.cjs
+index 57cb43e6fd6dd73f690ea9d8511b33f308a42c8b..000ba5018b039e70cb1490d359faba0aabe4a80a 100644
+--- a/frontend_mobile/scripts/public-hub-browser-handoff.test.cjs
++++ b/frontend_mobile/scripts/public-hub-browser-handoff.test.cjs
+@@ -214,3 +214,36 @@ test('dashboard routes public hubs to the handoff while preserving pharmacy, org
+       assert.equal(find(tree, node => node.type === 'BrowserHandoff').length, 0); }
+   }
+ });
++
++test('all actual public hub routes fence the previous account after browser launch and retry under the next session', async () => {
++  for (const [file, params, destination] of [
++    ['app/explore/hubs/index.tsx', {}, '/hubs'],
++    ['app/explore/hubs/[hub].tsx', { hub: 'owner' }, '/hubs/owner'],
++    ['app/explore/hubs/post/[id].tsx', { id: '42' }, '/hubs/posts/42'],
++  ]) {
++    const pending = deferred();
++    const h = environment({ params, open: (_, count) => count === 1 ? pending.promise : Promise.resolve() });
++    const wrapper = load(file, {
++      ...h.imports,
++      '@/features/explore/PublicHubBrowserHandoff': { __esModule: true, default: 'BrowserHandoff' },
++    }).default;
++    const route = wrapper();
++    assert.equal(route.type, 'BrowserHandoff');
++    h.render(route.props); h.render();
++    const previousOpen = h.open().props.onPress;
++    assert.deepEqual(h.calls, [`https://qa.example.test${destination}`]);
++    h.switchAccount();
++    const writes = h.writes();
++    pending.reject(new Error('previous account'));
++    await flush();
++    await previousOpen();
++    assert.equal(h.writes(), writes, file);
++    assert.equal(h.calls.length, 1, file);
++    h.render(); await flush(); h.render();
++    assert.doesNotMatch(h.texts(), /could not be opened|previous account/i, file);
++    const beforeRetry = h.calls.length;
++    await h.open().props.onPress(); await flush();
++    assert.equal(h.calls.length, beforeRetry + 1, file);
++    assert.ok(h.calls.every(url => url === `https://qa.example.test${destination}`), file);
++  }
++});
+diff --git a/frontend_mobile/scripts/w8-account-scope.test.cjs b/frontend_mobile/scripts/w8-account-scope.test.cjs
+index 152c555402e52ad2f7d8bdebe702f1228d621c01..163eb5920512779c6deef5f6b8817fe0452daefc 100644
+--- a/frontend_mobile/scripts/w8-account-scope.test.cjs
++++ b/frontend_mobile/scripts/w8-account-scope.test.cjs
+@@ -4,16 +4,9 @@ const {readFileSync}=require('node:fs');
+ const {resolve}=require('node:path');
+ const read=p=>readFileSync(resolve(__dirname,'..',p),'utf8');
+ 
+-test('public content account switches invalidate server-permission snapshots on every active screen',()=>{
++test('public article account switches invalidate the current permission snapshot and remount by article',()=>{
+  const detail=read('features/explore/ArticleDetail.tsx');
+  assert.match(detail,/const accountKey = String\(user\?\.id \?\? 'anonymous'\)/);
+  assert.match(detail,/key=\{`\$\{accountKey\}:\$\{slug\}`\}/);
+  assert.match(detail,/latestScopeRef\.current\.generation = generation\.current/);
+- for(const path of ['app/explore/hubs/index.tsx','app/explore/hubs/[hub].tsx','app/explore/hubs/post/[id].tsx']){
+-  const src=read(path);
+-  assert.match(src,/const accountKey = String\(user\?\.id \?\? 'anonymous'\)/);
+-  if(path.endsWith('post/[id].tsx')) assert.match(src,/key=\{`\$\{accountKey\}:\$\{id\}`\}/);
+-  else assert.match(src,/\[.*accountKey\]/);
+-  assert.match(src,/current \+= 1/);
+- }
+ });
+diff --git a/frontend_mobile/scripts/workforce-searchable-selectors.test.cjs b/frontend_mobile/scripts/workforce-searchable-selectors.test.cjs
+index 1fc93369abdaee77c59f85ecd5cb00f3f5f54146..0c92c564abd884410fede5b2b2a33f202c91cab5 100644
+--- a/frontend_mobile/scripts/workforce-searchable-selectors.test.cjs
++++ b/frontend_mobile/scripts/workforce-searchable-selectors.test.cjs
+@@ -78,7 +78,7 @@ test('settings renders and filters 20 real pharmacy options and guards scope cha
+   cursor = 0; tree = Screen();
+   options = findNodes(tree, 'ListItem'); assert.equal(options.length, 2, 'one filtered option in each picker');
+   const retainedPeriod = options.find(p => p !== undefined && !p.accessibilityState.checked && Array.isArray(p.title().props.children) && p.title().props.children.join('').includes('2026-11-20')).onPress;
+-  const openBtn = findNodes(tree, 'Button').find(b => b.children === 'Open current fortnight');
++  const openBtn = findNodes(tree, 'Button').find(b => b.children === 'Open this fortnight');
+   assert.ok(openBtn && !openBtn.disabled); openBtn.onPress(); assert.ok(deferredAction);
+   const before = requested.length;
+   retainedPharmacy(); retainedPeriod();

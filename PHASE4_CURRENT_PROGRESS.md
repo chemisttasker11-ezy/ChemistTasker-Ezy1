@@ -229,3 +229,4 @@ Recovery and evidence, in replay order:
 213. [Restore owner and organisation referral regression checks](phase4-checkpoints/9d1ef1a2f4ed37b5f09fd9366842165cd7a8f308/README.md): all 208 focused checks pass; tracked broad sweep remains open.
 214. [Recover QR, employment and roster regression checks](phase4-checkpoints/6ca8ee87ecdda6e0bd14614ccd2eddba88e5b81c/README.md): broad local sweep improved to 1,661 of 1,676; Android and iOS bundle exports complete.
 215. [Verify app lock and account-scoped journeys](phase4-checkpoints/376a0aef24276106889ca846834546b188aaec42/README.md): 1,672 of 1,676 local checks in project-isolated Node; Explorer keyboard continuity reverified.
+216. [Close the local Expo script sweep](phase4-checkpoints/d984847260a8ab8b1e620785d569d051a01eb61a/README.md): 1,677/1,677 passed with zero skips; 18 pharmacy editor browser checks reverified.

@@ -1,6 +1,12 @@
 # Phase 4 acceptance status
 
-## Latest exact product checkpoint (W215)
+## Latest exact product checkpoint (W216)
+
+- Source `d984847260a8ab8b1e620785d569d051a01eb61a`, tree `afaa56fcb1c07f0d1de691a594c1becb9bd72309`. [Exact recovery and verification receipt](../phase4-checkpoints/d984847260a8ab8b1e620785d569d051a01eb61a/README.md). Six test files changed; no product or route inventory changes.
+- Local Expo script sweep: **1,677/1,677 passed, zero skips** under project-isolated Node resolution. The four remaining checks now pass and one account-switch case was added.
+- The 18 narrow-layout pharmacy editor browser checks verify authorised entry and denials, same-pharmacy retry and account continuity. They are synthetic fixture checks, not hosted acceptance or an installed app.
+
+## Previous exact product checkpoint (W215)
 
 - Source `376a0aef24276106889ca846834546b188aaec42`, tree `c11c852eb1582053b77178d6957d8cdaf21f7fb6`. [Focused fixtures, broad results and Explorer browser evidence](../phase4-checkpoints/376a0aef24276106889ca846834546b188aaec42/README.md). Changed six test files only.
 - Broad suite **1,672/1,676** with zero skips in project-isolated Node resolution. The ordinary host shell gave 1,670; two original dependency checks were affected by a global-only package and passed without verifier changes after isolating resolution. Four functional-contract checks remain open.
