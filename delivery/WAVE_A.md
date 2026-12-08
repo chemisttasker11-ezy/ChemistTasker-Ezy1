@@ -546,3 +546,5 @@ Four exact keys, fixture-only. Existing dashboards and role-child controls not c
 ## Verify Expo setup, verification and mobile settings recovery
 
 ## Verify Expo message recovery, profiles and ratings
+
+## Close scoped Expo route inventory with access and calendar checks
