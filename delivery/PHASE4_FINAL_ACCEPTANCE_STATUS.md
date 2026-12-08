@@ -36,6 +36,12 @@
 - Agreeing made one successful acceptance request, opened Other Staff onboarding and left the Assistant membership visible as active after browser reload. An independent database read confirmed exactly one accepted membership and consent receipt, the original synthetic CV path preserved, and no membership or role change for the other Explorer.
 - The invitation was created through the actual membership API during deterministic fixture setup, with outbound setup work suppressed. The browser used the real local application and no mocked API. This verifies the recipient's Web handoff, not the sender UI, mail delivery, Expo parity, a hosted device or staging. No product code or route totals changed.
 
+## W223 follow-through: real Web leave workflow and open timezone defect
+
+- **The same-zone worker to owner leave flow passed** in local production Chromium with current Django and disposable SQLite: one unpaid request, owner review of 11 am–1 pm AEDT in a Perth browser, approval, and the worker seeing the approval and unpaid classification after reload. No actual email, payroll operation or production data.
+- **The additional cross-zone scenario failed.** With the worker in Perth and the pharmacy in Melbourne, the same 11 am input was accepted as 03:00 UTC rather than 00:00 UTC. The pharmacy therefore receives 2 pm AEDT although the worker entered 11 am. This is a real persisted three-hour error in the worker's Web leave request, not a failure of manager formatting.
+- Keep this journey open. The worker's Web form currently uses the browser timezone for input and display. Expo source also converts new leave inputs through the device zone; that platform has not been runtime-reproduced in this check. Fix pharmacy-local input and readback, preserve draft values when times cannot be resolved, and rerun with worker and site in different zones and at DST boundaries. Source and route totals are unchanged.
+
 ## Previous exact product checkpoint (W216)
 
 - Source `d984847260a8ab8b1e620785d569d051a01eb61a`, tree `afaa56fcb1c07f0d1de691a594c1becb9bd72309`. [Exact recovery and verification receipt](../phase4-checkpoints/d984847260a8ab8b1e620785d569d051a01eb61a/README.md). Six test files changed; no product or route inventory changes.

@@ -236,3 +236,4 @@ Recovery and evidence, in replay order:
 220. Invitations and membership authority: 30 PostgreSQL checks and seven local Vite browser checks on unchanged candidate.
 221. Built and locally verified the current Android test APK. No handset run.
 222. Verified Explorer invitation consent, active Assistant membership and role handoff in one local real-stack browser journey.
+223. Real unpaid-leave workflow passed same-zone. Found a persisted cross-zone time error for a travelling worker; acceptance stays open.
