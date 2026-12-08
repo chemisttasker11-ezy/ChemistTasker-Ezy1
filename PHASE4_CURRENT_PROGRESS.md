@@ -210,3 +210,4 @@ Recovery and evidence, in replay order:
 191. [Verify Expo message recovery, profiles and ratings](phase4-checkpoints/59051d6dc57f4799bbd4b0d0d7b2c2dde78adf76/README.md) and [route evidence](phase4-checkpoints/59051d6dc57f4799bbd4b0d0d7b2c2dde78adf76/route-evidence-delta.csv): 13 new scoped keys.
 192. [Close scoped Expo route inventory with access and calendar checks](phase4-checkpoints/968159963f2091e91d2e5a5461805ead9b5385cb/README.md) and [route evidence](phase4-checkpoints/968159963f2091e91d2e5a5461805ead9b5385cb/route-evidence-delta.csv): 25 new scoped keys.
 193. [Verify Phase 4 acceptance preflight and repair host harnesses](phase4-checkpoints/f4d7f832ee9de8142eb31ce070967a87b32e8268/README.md): zero new route keys; separate acceptance results.
+194. [Verify Phase 4 visual closeout and local acceptance](phase4-checkpoints/b83ee1e2edb6f8a55db8f70d2c95eef5c62be0e9/README.md): zero new route keys; separate acceptance results.

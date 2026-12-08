@@ -1,0 +1,84 @@
+diff --git a/frontend_mobile/roles/otherstaff/profile-tabs/RegulatoryScreen.tsx b/frontend_mobile/roles/otherstaff/profile-tabs/RegulatoryScreen.tsx
+index e883ea0f1c0be145f818c96cc69801a200811ec8..140678b80a452c85dd97e3995360847940ade1c5 100644
+--- a/frontend_mobile/roles/otherstaff/profile-tabs/RegulatoryScreen.tsx
++++ b/frontend_mobile/roles/otherstaff/profile-tabs/RegulatoryScreen.tsx
+@@ -185,11 +185,11 @@ function RegulatoryForm({ initial, isCurrent }: { initial: ApiData; isCurrent: (
+             </Menu>
+             <Text style={styles.help}>{fieldErrors.classification_level || otherStaffQualificationLevels.find(item => item.value === data.classification_level)?.explainer || 'The level you are paid at under the Pharmacy Industry Award.'}</Text>
+             <Menu visible={menu === 'dispensing'} onDismiss={() => setMenu(null)}
+-              anchor={<Button mode="outlined" onPress={() => setMenu('dispensing')} contentStyle={styles.select}>{dispensaryQualifications.find(item => item.value === data.dispensary_qualification)?.label || 'Dispensing training (optional)'}</Button>}>
++              anchor={<Button mode="outlined" onPress={() => setMenu('dispensing')} contentStyle={styles.select}>{dispensaryQualifications.find(item => item.value === data.dispensary_qualification)?.label || 'Dispensing training'}</Button>}>
+               <Menu.Item title="None" onPress={() => { set({ dispensary_qualification: '' }); setMenu(null); }} />
+               {dispensaryQualifications.map(item => <Menu.Item key={item.value} title={item.label} onPress={() => { set({ dispensary_qualification: item.value }); setMenu(null); }} />)}
+             </Menu>
+-            <Text style={styles.help}>{dispensaryQualifications.find(item => item.value === data.dispensary_qualification)?.explainer || 'Claim it if you have it. Pharmacies see it as Not verified until we check your certificate.'}</Text>
++            <Text style={styles.help}>{dispensaryQualifications.find(item => item.value === data.dispensary_qualification)?.explainer || 'Optional. Pharmacies see your training as unverified until we check your certificate.'}</Text>
+           </>
+         ) : null}
+ 
+diff --git a/frontend_mobile/roles/owner/profile.tsx b/frontend_mobile/roles/owner/profile.tsx
+index 14bd14721536bc92392532d0325b251b2e54f387..7cfb81842e943b0e9d163005deac9f799baa27f1 100644
+--- a/frontend_mobile/roles/owner/profile.tsx
++++ b/frontend_mobile/roles/owner/profile.tsx
+@@ -277,6 +277,7 @@ function OwnerProfileContent({ initialProfile, isCurrent }: { initialProfile: Ow
+             <Divider />
+             <List.Item
+               title="Terms of Service"
++              titleNumberOfLines={2}
+               left={props => <List.Icon {...props} icon="file-document" />}
+               right={props => <List.Icon {...props} icon="chevron-right" />}
+               onPress={() => {
+@@ -286,6 +287,7 @@ function OwnerProfileContent({ initialProfile, isCurrent }: { initialProfile: Ow
+             <Divider />
+             <List.Item
+               title="Privacy Policy"
++              titleNumberOfLines={2}
+               left={props => <List.Icon {...props} icon="shield-check" />}
+               right={props => <List.Icon {...props} icon="chevron-right" />}
+               onPress={() => {
+diff --git a/frontend_mobile/scripts/fixtures/owner-profile-route/check.mjs b/frontend_mobile/scripts/fixtures/owner-profile-route/check.mjs
+index ca1cfe82a2b9aa999b267dc7d7d77cd300258062..ef96268d3629b3f31aec2700e4422f989728946a 100644
+--- a/frontend_mobile/scripts/fixtures/owner-profile-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/owner-profile-route/check.mjs
+@@ -41,7 +41,7 @@ try {
+     page.setDefaultTimeout(10000);
+     page.on('pageerror', error => { pageErrors.push(error.message);console.error(error.stack); });
+     await page.route('**/*',route=>new URL(route.request().url()).origin===base ? route.continue() : (remote.push(route.request().url()),route.abort()));
+-    await page.goto(base+path+'?scenario='+scenario+'&scale=1.4',{waitUntil:'domcontentloaded'});
++    await page.goto(base+path+'?scenario='+scenario+'&scale=1.4',{waitUntil:'domcontentloaded',timeout:45000});
+     const button=name=>page.getByRole('button',{name,exact:true});
+     const press=async action=>{await action.focus();await page.keyboard.press('Enter');};
+     const capture=async state=>{
+@@ -82,6 +82,15 @@ try {
+         assert.deepEqual(await reads(),[read(),read()]);
+       } else {
+         await page.getByText('Fixture Owner',{exact:true}).waitFor();
++        for (const name of ['Terms of Service','Privacy Policy']) {
++          const label = page.getByText(name,{exact:true});
++          assert.ok(await label.evaluate(node => {
++            const range=document.createRange();
++            range.selectNodeContents(node);
++            const rect=node.getBoundingClientRect();
++            return [...range.getClientRects()].every(part=>part.right<=rect.right+1 && part.bottom<=rect.bottom+1);
++          }), name+' stays within its visible label at larger text');
++        }
+         await page.getByText(scenario==='profile-malformed'?'View subscription and seats.':'Active with 17 seats (12 extra).',{exact:true}).waitFor();
+         assert.deepEqual(await reads(),[read(),read(),billing()]);
+         if (scenario==='profile-retry') {
+diff --git a/frontend_mobile/scripts/fixtures/worker-profile-settings-route/check.mjs b/frontend_mobile/scripts/fixtures/worker-profile-settings-route/check.mjs
+index 9feeb1df7c83f58be9f9c6f8fcaf81ef917eaa16..c05b2cff2ed820aba00bf5184f1f2a1581de5ee8 100644
+--- a/frontend_mobile/scripts/fixtures/worker-profile-settings-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/worker-profile-settings-route/check.mjs
+@@ -58,6 +58,12 @@ try {
+         await role.waitFor();
+         assert.equal(await role.isEnabled(),false);
+         if(afterSwitch) assert.equal(await button('Pharmacy Assistant').count(),0);
++        else {
++          const training = page.getByText('Dispensing training',{exact:true});
++          await training.waitFor();
++          assert.ok(await training.evaluate(label=>label.scrollWidth<=label.clientWidth+1), 'Dispensing training label is not clipped');
++          await page.getByText(/^Optional\. Pharmacies see your training/).waitFor();
++        }
+       } else if (section==='rate') {
+         const field = page.getByRole('textbox',{name:'Early Morning (< 8 am)',exact:true});
+         await field.waitFor();
