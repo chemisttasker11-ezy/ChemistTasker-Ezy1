@@ -24,6 +24,12 @@
 - Separately, **7/7 production-built Vite browser checks** with synthetic API responses verified same-link retry, useful expired-link recovery, role-correct actions, and withholding partial results when both membership lists could not be checked. No browser invitation or acceptance was submitted.
 - Product source and scoped route coverage are unchanged. These are complementary local checks, not a single cross-platform journey or staging/device approval.
 
+## W221 follow-through: current Android test package
+
+- The current Expo and Shared Core code (unchanged from W216 to W217) built offline with R8 into a locally test-signed ARM64 APK, 58,206,508 bytes. The packaged Hermes bytecode differs from the older W208 identity-pilot package.
+- APK SHA-256: `791fa8ac8636eaa927232c8abdbe234d6b937ce7a15124f624000a7a4622f1f8`. Embedded Hermes SHA-256: `d766a002d6f58d93ce30a32b90c3a0fa21e30b507bf1620f6f05917ee5d371c3`. Verified 16 KB ZIP alignment, the expected test certificate and v2/v3 signatures, ARM64 manifest metadata and disabled Expo Updates, Crashlytics collection and messaging auto-initialisation. This is a loopback-only synthetic test build, not a Play Store or production-signed build.
+- No hosted phone was reserved and no upload, install, launch, device sign-in or installed acceptance took place. iPhone, Windows and controlled staging remain separate release gates.
+
 ## Previous exact product checkpoint (W216)
 
 - Source `d984847260a8ab8b1e620785d569d051a01eb61a`, tree `afaa56fcb1c07f0d1de691a594c1becb9bd72309`. [Exact recovery and verification receipt](../phase4-checkpoints/d984847260a8ab8b1e620785d569d051a01eb61a/README.md). Six test files changed; no product or route inventory changes.
