@@ -18,6 +18,12 @@
 - **52/52 separate PostgreSQL 16.16 checks passed**, pairing and manager review plus offline renewal, provisional evidence and revocation controls. Browser proof used a private synthetic SQLite stack and a loopback gateway that followed the repository's direct Vite kiosk route. It did not run a deployed proxy, installed Windows kiosk, camera or real worker clock-in.
 - The product source, mobile artifacts and scoped route count are unchanged. No production terminal, account or stage was touched.
 
+## W227 follow-through: early booking cancellation
+
+- **One real local production-build Chromium workflow passed**: a signed-in pharmacy owner loaded the exact confirmed assignment, reviewed the no-fee preview, supplied an explicit reason and confirmed the cancellation. Reload showed one case and the booking was removed from current confirmed work. An independent SQLite read confirmed one cancellation for the original assignment with zero cancellation pay and no invoice.
+- **117/117 separate PostgreSQL 16.16 checks passed** across worker approval, mutual agreement, cancellation race handling, whole-post preview, booking-fee consent, cancellation finance and policy evidence. These focused checks may overlap earlier regressions. The Chromium proof used an isolated synthetic database and no external provider; it does not verify payments, refunds, the full cross-platform journey or a staging release.
+- The exact product candidate and route coverage are unchanged. No production account, install or deploy.
+
 ## Previous exact product checkpoint (W217)
 
 - Source `1b19cf9d1a588185c997eb0afc69febb50d59b92`, tree `9b759cc734e698a22643d69c1a89ea1a521eb59c`. [Exact roster and attendance receipt](../phase4-checkpoints/1b19cf9d1a588185c997eb0afc69febb50d59b92/README.md). Two test files only; no shipping changes, new scoped routes, or device claims.
