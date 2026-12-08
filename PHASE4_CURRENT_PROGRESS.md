@@ -235,3 +235,4 @@ Recovery and evidence, in replay order:
 219. Sign-in and owner setup: six production Web fixture checks and 12 Expo browser fixture checks reverified on the unchanged candidate.
 220. Invitations and membership authority: 30 PostgreSQL checks and seven local Vite browser checks on unchanged candidate.
 221. Built and locally verified the current Android test APK. No handset run.
+222. Verified Explorer invitation consent, active Assistant membership and role handoff in one local real-stack browser journey.

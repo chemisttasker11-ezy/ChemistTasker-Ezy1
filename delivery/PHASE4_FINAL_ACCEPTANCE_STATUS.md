@@ -30,6 +30,12 @@
 - APK SHA-256: `791fa8ac8636eaa927232c8abdbe234d6b937ce7a15124f624000a7a4622f1f8`. Embedded Hermes SHA-256: `d766a002d6f58d93ce30a32b90c3a0fa21e30b507bf1620f6f05917ee5d371c3`. Verified 16 KB ZIP alignment, the expected test certificate and v2/v3 signatures, ARM64 manifest metadata and disabled Expo Updates, Crashlytics collection and messaging auto-initialisation. This is a loopback-only synthetic test build, not a Play Store or production-signed build.
 - No hosted phone was reserved and no upload, install, launch, device sign-in or installed acceptance took place. iPhone, Windows and controlled staging remain separate release gates.
 
+## W222 follow-through: real Web Explorer consent and workspace handoff
+
+- **One connected Chromium journey passed** at a 390 px starting viewport using the existing production Next/Vite assets and the current Django source with an isolated synthetic SQLite copy. The Explorer signed in and returned to Memberships. A second signed-in Explorer could not see that invitation. Closing the consent dialog left the first invitation pending with no acceptance request.
+- Agreeing made one successful acceptance request, opened Other Staff onboarding and left the Assistant membership visible as active after browser reload. An independent database read confirmed exactly one accepted membership and consent receipt, the original synthetic CV path preserved, and no membership or role change for the other Explorer.
+- The invitation was created through the actual membership API during deterministic fixture setup, with outbound setup work suppressed. The browser used the real local application and no mocked API. This verifies the recipient's Web handoff, not the sender UI, mail delivery, Expo parity, a hosted device or staging. No product code or route totals changed.
+
 ## Previous exact product checkpoint (W216)
 
 - Source `d984847260a8ab8b1e620785d569d051a01eb61a`, tree `afaa56fcb1c07f0d1de691a594c1becb9bd72309`. [Exact recovery and verification receipt](../phase4-checkpoints/d984847260a8ab8b1e620785d569d051a01eb61a/README.md). Six test files changed; no product or route inventory changes.
