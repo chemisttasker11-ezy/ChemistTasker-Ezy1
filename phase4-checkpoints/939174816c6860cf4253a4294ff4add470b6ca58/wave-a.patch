@@ -1,0 +1,18 @@
+diff --git a/frontend_mobile/scripts/test_native_acceptance_config.py b/frontend_mobile/scripts/test_native_acceptance_config.py
+index e03e64b16a33189f919116a8bc8ea00c894cd402..cc8bda5526aac4ad7eadaf60d8b9b6e28fb53a38 100644
+--- a/frontend_mobile/scripts/test_native_acceptance_config.py
++++ b/frontend_mobile/scripts/test_native_acceptance_config.py
+@@ -457,10 +457,12 @@ class NativeAcceptanceConfigurationTests(unittest.TestCase):
+         # The hosted iOS hierarchy stayed on the list after a reported toolbar
+         # tap. Bind that control among two same-label actions and distinguish
+         # successful editor entry from data readiness in future diagnostics.
++        # Issued access must be confirmed before opening the editor; the
++        # accepted-shift source readiness below is a separate in-editor read.
+         self.assertEqual(workspace.count('testID="invoice-create-toolbar"'), 1)
+         self.assertIn(
+             '<IconButton icon="plus" accessibilityLabel="Create invoice" testID="invoice-create-toolbar" '
+-            'disabled={loading || busy} onPress={() => setEditor({ key: key() })}',
++            'disabled={!issuedReady || loading || busy} onPress={() => setEditor({ key: key() })}',
+             workspace,
+         )
+         self.assertIn('<Button mode="contained" onPress={() => setEditor({ key: key() })}>Create invoice</Button>', workspace)

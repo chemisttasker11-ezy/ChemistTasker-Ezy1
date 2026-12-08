@@ -2,7 +2,7 @@
 
 ## Candidate
 
-- Source `b83ee1e2edb6f8a55db8f70d2c95eef5c62be0e9`, tree `5fdcf52bb913d2fe816a5b429e150b1709e3dcb0`. The source delta after the complete route-sweep checkpoint changes two test harnesses and two compact Expo label treatments with their focused tests. Web, backend, kiosk and Public Next product subtrees were unchanged for the corresponding checks.
+- Source `939174816c6860cf4253a4294ff4add470b6ca58`, tree `4bf1950dbc2b92cc5a631c12fc6e9a32065af4cc`. The source delta after the complete route-sweep checkpoint changes three test harnesses and two compact Expo label treatments with their focused tests. Web, backend, kiosk and Public Next product subtrees were unchanged for the corresponding checks.
 - **546/546 inventoried client-route entries have a scoped check:** 304 Expo, 193 Vite, 48 Public Next, and one kiosk renderer route. Some entries have permission-denial, redirect, or browser-fallback evidence only. The count does not close the 15 cross-platform journeys or prove release readiness.
 
 ## Verified local candidate preflight
@@ -16,7 +16,8 @@
 | Expo scoped browser and type checking | **Passed** | Exact 8 worker-settings and 7 owner-profile browser checks re-ran after compact visual fixes. See the separate exact Android/iPhone bundle receipt below. Scope tests and bundles are not installed builds. |
 | Targeted Django SQLite | **66 passed, 28 skipped** | 94 targeted cases discovered, with PostgreSQL-only and other explicit skips not accepted as passes. Exact unchanged backend scope: payroll, roster recovery and authority, cover terms, timesheet read audit, time zones and push preferences. |
 | Targeted PostgreSQL 16.16 contracts | **111 passed** | Isolated loopback database: roster/attendance locking and publication, authority, team cover and payroll. Migration drift reported no changes. The broader serializer/domain suite is running separately. |
-| Exact Expo Android and iPhone bundle preflight | **Both passed** | Clean source above, local loopback test targets, Metro/Hermes exported both platforms. This is bytecode/assets rather than a signed APK, IPA or installed-device run. Android SHA-256 `dc71c3d6d5764ba311ab4a14efed6a5cab1089a71491d5bbf43dfd4280ad27ad`; iOS `685ba49400569c9aa3ad81183943c577481865d4bc75c76ce9942ce440ca7621`. |
+| Native acceptance host-test contracts | **70 passed** | Full local Python host-test suite. Updated a stale test expectation to assert the existing stricter appointment-save guard; no app code or runtime requirement changed. Not a device run. |
+| Exact Expo Android and iPhone bundle preflight | **Both passed** | Clean source `b83ee1e2edb6f8a55db8f70d2c95eef5c62be0e9`; only the Python test harness changed on the current source. Local loopback test targets, Metro/Hermes exported both platforms. This is bytecode/assets rather than a signed APK, IPA or installed-device run. Android SHA-256 `dc71c3d6d5764ba311ab4a14efed6a5cab1089a71491d5bbf43dfd4280ad27ad`; iOS `685ba49400569c9aa3ad81183943c577481865d4bc75c76ce9942ce440ca7621`. |
 | Real Django seeded browser, development-app run | **8 passed; 3 unresolved renderer crashes** | Fresh isolated SQLite and synthetic accounts/captured mail. The three interrupted tests did not supply product pass/fail evidence; no waiver. A new otherwise identical local cohort uses production Web/Next builds to reduce resource pressure. |
 | Independent browser design spot review | **Reviewed; two compact fixes verified** | Public photos and headline, pale teal escalation, lavender app promo and navy footer, and 320/1280 kiosk ready and recovery samples. At 320px/140%, the qualifications dropdown label now fits and owner Terms/Privacy can wrap. This is visual sample evidence, not native design sign-off. |
 
