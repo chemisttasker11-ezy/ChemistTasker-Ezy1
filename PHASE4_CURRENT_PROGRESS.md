@@ -232,3 +232,4 @@ Recovery and evidence, in replay order:
 216. [Close the local Expo script sweep](phase4-checkpoints/d984847260a8ab8b1e620785d569d051a01eb61a/README.md): 1,677/1,677 passed with zero skips; 18 pharmacy editor browser checks reverified.
 217. [Verify roster cover and attendance on the local backend](phase4-checkpoints/1b19cf9d1a588185c997eb0afc69febb50d59b92/README.md): 18/18 connected integration checks; two outdated matrix scenarios restored.
 218. PostgreSQL roster and attendance: 60/60 local tests passed on the W217 source, including approval and terms concurrency; three separate browser controls also passed.
+219. Sign-in and owner setup: six production Web fixture checks and 12 Expo browser fixture checks reverified on the unchanged candidate.

@@ -12,6 +12,12 @@
 - Separately, **3/3 Chromium cases** on the unchanged production-built Vite client verified delegated overnight-row recovery and return, the locked read-only row, and staff permission denial. These cases use a synthetic API fixture and are not the PostgreSQL cases above.
 - No real shift, payment or provider was touched. Current native packaging/installation, independent integrated acceptance and staging are separate.
 
+## W219 follow-through: sign-in and owner setup
+
+- **6/6 production-built Vite browser checks** reverified password-help return, signed-out email/phone verification recovery with no code sent, no sign-in loops, original card branding and organisation invite options recovering without sending an invitation.
+- **12/12 Expo owner setup React Native Web checks** at 320 px and the fixture's 140% text setting. Real current owner screens preserve draft edits on Back, retry failed reads, do not carry a held prior-account request forward, and open from four old step links and the legacy context redirect. The harness uses synthetic auth/read responses and animation seams. Compact visual samples are local spot checks, not motion or installed-device acceptance.
+- W217 product tree and the 546-route scope are unchanged. These results do not prove full registration, SMS, invite delivery, an installed client or staging.
+
 ## Previous exact product checkpoint (W216)
 
 - Source `d984847260a8ab8b1e620785d569d051a01eb61a`, tree `afaa56fcb1c07f0d1de691a594c1becb9bd72309`. [Exact recovery and verification receipt](../phase4-checkpoints/d984847260a8ab8b1e620785d569d051a01eb61a/README.md). Six test files changed; no product or route inventory changes.
