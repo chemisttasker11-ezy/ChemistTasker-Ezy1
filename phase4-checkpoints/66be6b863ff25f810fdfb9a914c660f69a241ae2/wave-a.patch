@@ -1,0 +1,1669 @@
+diff --git a/frontend_mobile/app/admin/pharmacies/[id]/edit.tsx b/frontend_mobile/app/admin/pharmacies/[id]/edit.tsx
+index e8e550aff33b46da81fb1e0be4beb72b42a1b696..e04104a2f018754200dd1e2e9104cda9959bea44 100644
+--- a/frontend_mobile/app/admin/pharmacies/[id]/edit.tsx
++++ b/frontend_mobile/app/admin/pharmacies/[id]/edit.tsx
+@@ -1,19 +1,6 @@
+ import React from 'react';
+-import { useLocalSearchParams, useRouter } from 'expo-router';
+-import PharmacyForm from '@/roles/shared/pharmacies/PharmacyForm';
++import EditPharmacyRoute from '@/roles/shared/pharmacies/EditPharmacyRoute';
+ 
+ export default function AdminEditPharmacyScreen() {
+-  const { id } = useLocalSearchParams<{ id: string }>();
+-  const router = useRouter();
+-
+-  if (!id) return null;
+-
+-  return (
+-    <PharmacyForm
+-      mode="edit"
+-      pharmacyId={String(id)}
+-      onSuccess={() => router.back()}
+-      onCancel={() => router.back()}
+-    />
+-  );
++  return <EditPharmacyRoute role="admin" />;
+ }
+diff --git a/frontend_mobile/app/admin/pharmacies/add.tsx b/frontend_mobile/app/admin/pharmacies/add.tsx
+index 67efd78cd9f747a8a4a9c44b87cc64d80a444d34..5cdaa6c404c9a9020a34f30f3c125223eca1b96d 100644
+--- a/frontend_mobile/app/admin/pharmacies/add.tsx
++++ b/frontend_mobile/app/admin/pharmacies/add.tsx
+@@ -9,7 +9,7 @@ export default function AdminAddPharmacyScreen() {
+     <PharmacyForm
+       mode="create"
+       onSuccess={() => router.push('/admin/pharmacies')}
+-      onCancel={() => router.back()}
++      onCancel={() => router.canGoBack() ? router.back() : router.replace('/admin/pharmacies')}
+     />
+   );
+ }
+diff --git a/frontend_mobile/app/organization/pharmacies/[id]/edit.tsx b/frontend_mobile/app/organization/pharmacies/[id]/edit.tsx
+index aae27e19bb5766349d8bf5e7c055d414754a8062..f47dba07a37780b062f9abe9db73605d50efc6ff 100644
+--- a/frontend_mobile/app/organization/pharmacies/[id]/edit.tsx
++++ b/frontend_mobile/app/organization/pharmacies/[id]/edit.tsx
+@@ -1,21 +1,6 @@
+ import React from 'react';
+-import { useLocalSearchParams, useRouter } from 'expo-router';
+-import PharmacyForm from '@/roles/shared/pharmacies/PharmacyForm';
+-import { useGuardedNavigation } from '@/roles/shared/forms/UnsavedChangesRegistryProvider';
++import EditPharmacyRoute from '@/roles/shared/pharmacies/EditPharmacyRoute';
+ 
+ export default function OrganizationEditPharmacyScreen() {
+-  const { id } = useLocalSearchParams<{ id: string }>();
+-  const router = useRouter();
+-  const guardedNavigation = useGuardedNavigation();
+-
+-  if (!id) return null;
+-
+-  return (
+-    <PharmacyForm
+-      mode="edit"
+-      pharmacyId={String(id)}
+-      onSuccess={() => router.back()}
+-      onCancel={() => guardedNavigation(() => router.back())}
+-    />
+-  );
++  return <EditPharmacyRoute role="organization" />;
+ }
+diff --git a/frontend_mobile/app/organization/pharmacies/add.tsx b/frontend_mobile/app/organization/pharmacies/add.tsx
+index 6dd4dcdbd358faa5c8e9f2ee76f12e5aaeb5690d..5b61a0c491611b514bb33b8afb8099d4db1d02d7 100644
+--- a/frontend_mobile/app/organization/pharmacies/add.tsx
++++ b/frontend_mobile/app/organization/pharmacies/add.tsx
+@@ -11,7 +11,7 @@ export default function OrganizationAddPharmacyScreen() {
+     <PharmacyForm
+       mode="create"
+       onSuccess={() => router.push('/organization/pharmacies')}
+-      onCancel={() => guardedNavigation(() => router.back())}
++      onCancel={() => guardedNavigation(() => router.canGoBack() ? router.back() : router.replace('/organization/pharmacies'))}
+     />
+   );
+ }
+diff --git a/frontend_mobile/app/share/scan.tsx b/frontend_mobile/app/share/scan.tsx
+index 1f08daf913cd5bdec33a0c9a8816c8c16176bb64..6684d5a76fe4214fa987752083476d3ccee29217 100644
+--- a/frontend_mobile/app/share/scan.tsx
++++ b/frontend_mobile/app/share/scan.tsx
+@@ -9,10 +9,11 @@ import { parseChemistTaskerShareCode, safeShareCodeLabel, type ShareCode } from
+ import { saveContact } from '@/features/share/savedContacts';
+ import InviteFromWorkerQr from '@/features/share/InviteFromWorkerQr';
+ import { colors, radius, space } from '@/constants/tokens';
++import { getRoleHome } from '@/utils/mobilePersona';
+ 
+ export default function ShareCodeScanner() {
+   const router = useRouter();
+-  const { user } = useAuth();
++  const { user, isLoading } = useAuth();
+   const [permission, requestPermission] = useCameraPermissions();
+   const [scanning, setScanning] = useState(false);
+   const [processing, setProcessing] = useState(false);
+@@ -43,7 +44,7 @@ export default function ShareCodeScanner() {
+     setProcessing(true); inspect(data);
+   };
+   const save = async () => {
+-    if (user?.id == null || !code) return;
++    if (isLoading || user?.id == null || !code) return;
+     try {
+       const rows=await saveContact(user.id, code);
+       const selected=rows.find(item=>item.url===code.url);
+@@ -58,26 +59,33 @@ export default function ShareCodeScanner() {
+       return;
+     }
+     try { await Linking.openURL(code.url); }
+-    catch { setError('This contact could not be opened. You can save it for later.'); }
++    catch { setError(user?.id == null ? 'This contact could not be opened. Check the link and try again.' : 'This contact could not be opened. You can save it for later.'); }
+   };
+ 
+   return <SafeAreaView style={styles.page} edges={['top','left','right','bottom']}>
+     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+-      <Button icon="arrow-left" onPress={() => router.back()}>Back</Button>
++      <Button icon="arrow-left" contentStyle={styles.action} onPress={() => {
++        if (router.canGoBack()) router.back();
++        else router.replace(user ? getRoleHome(user.role) : '/explore');
++      }}>Back</Button>
+       <Text variant="headlineMedium" style={styles.title}>Scan a ChemistTasker code</Text>
+       <Text style={styles.muted}>Scan a worker&apos;s public listing, a pharmacy membership invitation or an organisation profile. You will review the result before opening or saving it.</Text>
+       {scanning ? <View style={styles.scanner}>
+         <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={processing ? undefined : scanned} />
+         <Button mode="contained" onPress={() => setScanning(false)} style={styles.close}>Close camera</Button>
+       </View> : <Button mode="contained" onPress={() => void start()}>Scan QR with camera</Button>}
+-      <TextInput mode="outlined" autoCapitalize="none" label="Or paste a ChemistTasker link" value={manual} onChangeText={setManual} multiline />
++      <TextInput mode="outlined" autoCapitalize="none" label="Or paste a ChemistTasker link" accessibilityLabel="Paste a ChemistTasker link" value={manual} onChangeText={setManual} multiline />
+       <Button mode="outlined" disabled={!manual.trim()} onPress={() => inspect(manual)}>Review link</Button>
+       {code ? <Card mode="outlined" style={styles.card}><Card.Content style={styles.contentInner}>
+         <Text variant="titleMedium">{safeShareCodeLabel(code)}</Text>
+         <Text selectable style={styles.muted}>{code.url}</Text>
+         <Text style={styles.muted}>A QR is not proof of employment or verification. Pharmacy admission, favourite status and invitations require existing server approval.</Text>
+         <Button mode="contained" onPress={() => void open()}>{code.kind === 'pharmacy-invitation' ? 'Review membership application' : 'View public details'}</Button>
+-        <Button mode="outlined" onPress={() => void save()}>Save privately for later</Button>
++        {!isLoading && (user?.id == null ? <>
++          <Text style={styles.muted}>To save this contact privately, sign in, then paste the link again.</Text>
++          <Button mode="outlined" contentStyle={styles.action}
++            onPress={() => router.push({ pathname: '/login', params: { returnTo: '/share/scan' } })}>Sign in to save</Button>
++        </> : <Button mode="outlined" contentStyle={styles.action} onPress={() => void save()}>Save privately for later</Button>)}
+         {user && code.kind === 'worker-public-listing' ? <InviteFromWorkerQr key={`${user.id}:${code.referenceCode}`} referenceCode={code.referenceCode} /> : null}
+       </Card.Content></Card> : null}
+       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+@@ -89,6 +97,7 @@ const styles = StyleSheet.create({
+   page: { flex: 1, backgroundColor: colors.pageBg },
+   content: { padding: space.lg, gap: space.lg, paddingBottom: space['3xl'] },
+   contentInner: { gap: space.md },
++  action: { minHeight: 44 },
+   title: { color: colors.textPrimary, fontWeight: '700' },
+   muted: { color: colors.textSecondary, lineHeight: 22 },
+   card: { backgroundColor: colors.surfaceBg, borderColor: colors.border, borderRadius: radius.card },
+diff --git a/frontend_mobile/app/share/worker.tsx b/frontend_mobile/app/share/worker.tsx
+index c3d4962ed3fd0b378685e719411fcde10b1aff03..90d30d6bb70de6af224c35a521036b833a4864e1 100644
+--- a/frontend_mobile/app/share/worker.tsx
++++ b/frontend_mobile/app/share/worker.tsx
+@@ -1,4 +1,4 @@
+-import React, { useCallback, useEffect, useRef, useState } from 'react';
++import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+ import { Share, ScrollView, StyleSheet } from 'react-native';
+ import { useRouter } from 'expo-router';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+@@ -9,73 +9,109 @@ import { getPublicTalentFeed, type ExplorerPostApi } from '@chemisttasker/shared
+ import { useAuth } from '@/context/AuthContext';
+ import { colors, radius, space } from '@/constants/tokens';
+ import { publicWebOrigin } from '@/features/explore/webLinks';
+-import { getSessionGeneration } from '@/utils/authSession';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
++import { getRoleHome } from '@/utils/mobilePersona';
+ 
+ function nextPageUrl(next: string | null | undefined): number | null {
+   const match = /[?&]page=(\d+)(?:[&#]|$)/.exec(next || '');
+   return match && Number(match[1]) > 1 ? Number(match[1]) : null;
+ }
+ 
++const workerDestinations = {
++  PHARMACIST: { profile: '/pharmacist/profile', talent: '/pharmacist/talent-board' },
++  OTHER_STAFF: { profile: '/otherstaff/profile', talent: '/otherstaff/talent-board' },
++  EXPLORER: { profile: '/explorer/profile', talent: '/explorer/talent-board' },
++} as const;
++
++function workerDestination(role?: string) {
++  return Object.prototype.hasOwnProperty.call(workerDestinations, role ?? '')
++    ? workerDestinations[role as keyof typeof workerDestinations] : null;
++}
++
+ export default function ShareWorkerQr() {
++  const { user, isLoading, identityGeneration } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  const pending = isLoading || Boolean(user && identityGeneration !== generation);
++  return <WorkerQrBody key={JSON.stringify([user?.id, pending, generation])}
++    userId={Number(user?.id)} role={user?.role} pending={pending} generation={generation} />;
++}
++
++function WorkerQrBody({ userId, role, pending, generation }: { userId: number; role?: string; pending: boolean; generation: number }) {
+   const router = useRouter();
+-  const { user } = useAuth();
+   const [post, setPost] = useState<ExplorerPostApi | null>(null);
+   const [loading, setLoading] = useState(true);
+   const [error, setError] = useState('');
+   const [notice, setNotice] = useState('');
+   const [showQr, setShowQr] = useState(false);
+   const requestRef = useRef(0);
+-  const userId = Number(user?.id);
++  const signedIn = Number.isSafeInteger(userId) && userId > 0;
++  const destination = workerDestination(role);
++  const signIn = () => router.push({ pathname: '/login', params: { returnTo: '/share/worker' } });
++  const goBack = () => {
++    if (router.canGoBack()) router.back();
++    else if (destination) router.replace(destination.profile);
++    else router.replace(signedIn ? getRoleHome(role) : '/explore');
++  };
+   const load = useCallback(async () => {
+-    const sessionGeneration = getSessionGeneration();
++    if (!signedIn || pending || !destination || generation !== getSessionGeneration()) return;
+     const request = ++requestRef.current;
+-    setLoading(true); setError(''); setPost(null);
++    const current = () => request === requestRef.current && generation === getSessionGeneration();
++    setLoading(true); setError(''); setPost(null); setShowQr(false); setNotice('');
+     try {
+-      if (!Number.isSafeInteger(userId) || userId <= 0) throw new Error('Sign in to share your public listing.');
+       // Only data already present in the *public* talent feed may be QR-shared.
+       // Private onboarding and identity documents are never exported.
+       let page: number | null = 1;
+       let found: ExplorerPostApi | null = null;
+       for (let index = 0; index < 10 && page !== null && !found; index++) {
+-        if (sessionGeneration !== getSessionGeneration()) return;
++        if (!current()) return;
+         const response = await getPublicTalentFeed({ page, page_size: 100 }) as { results?: ExplorerPostApi[]; next?: string | null } | ExplorerPostApi[];
+-        if (request !== requestRef.current) return;
+-        const rows = Array.isArray(response) ? response : response.results || [];
+-        found = rows.find(row => Number(row.author_user_id) === userId && typeof row.reference_code === 'string' && /^[A-Za-z0-9_-]{4,100}$/.test(row.reference_code)) || null;
++        if (!current()) return;
++        const rows = Array.isArray(response) ? response : response?.results;
++        if (!Array.isArray(rows)) throw new Error('Unconfirmed public talent feed');
++        found = rows.find(row => row && Number(row.author_user_id) === userId && typeof row.reference_code === 'string' && /^[A-Za-z0-9_-]{4,100}$/.test(row.reference_code)) || null;
+         page = Array.isArray(response) ? null : nextPageUrl(response.next);
+       }
+-      if (request === requestRef.current) setPost(found);
+-    } catch (failure: any) {
+-      if (request === requestRef.current) setError(failure?.message || 'Public talent listing could not be verified.');
+-    } finally { if (request === requestRef.current) setLoading(false); }
+-  }, [userId]);
++      if (!found && page !== null) throw new Error('Public talent feed search incomplete');
++      if (current()) setPost(found);
++    } catch {
++      if (current()) setError('We couldn’t check your public listing right now. Try again or open the Talent Board.');
++    } finally { if (current()) setLoading(false); }
++  }, [userId, signedIn, pending, destination, generation]);
+   useEffect(() => { void load(); return () => { requestRef.current += 1; }; }, [load]);
+ 
+   const code = post?.reference_code || '';
+   const profileLink = code ? publicWebOrigin() + '/talent/public-board?reference_code=' + encodeURIComponent(code) : '';
+   const share = async () => {
+-    if (!profileLink) return;
++    if (!profileLink || generation !== getSessionGeneration()) return;
+     try { await Share.share({ message: profileLink }); }
+     catch { setNotice('Sharing is not available on this device.'); }
+   };
+ 
+   return <SafeAreaView style={styles.page} edges={['top','left','right','bottom']}>
+     <ScrollView contentContainerStyle={styles.content}>
+-      <Button icon="arrow-left" mode="text" onPress={() => router.back()}>Profile</Button>
++      <Button icon="arrow-left" mode="text" onPress={goBack} contentStyle={styles.action}>{destination ? 'Back to profile' : 'Back'}</Button>
+       <Text variant="headlineMedium" style={styles.title}>Share my public worker card</Text>
+       <Text style={styles.muted}>Only a listing already published to the public talent board may be shared. Private AHPRA, ID, payment and referee details are never included.</Text>
+-      {loading ? <ActivityIndicator accessibilityLabel="Checking published talent listing" /> :
+-       error ? <><Text accessibilityRole="alert" style={styles.error}>{error}</Text><Button onPress={() => void load()}>Retry</Button></> :
++      {pending ? <ActivityIndicator accessibilityLabel="Checking your account" /> :
++       !signedIn ? <><Text style={styles.muted}>Sign in to share your public Talent Board listing.</Text>
++        <Button mode="contained" contentStyle={styles.action} onPress={signIn}>Sign in</Button></> :
++       !destination ? <><Text style={styles.muted}>This account doesn’t have a worker profile to share.</Text>
++        <Button mode="outlined" contentStyle={styles.action} onPress={() => router.replace(getRoleHome(role))}>Open your dashboard</Button></> :
++       loading ? <ActivityIndicator accessibilityLabel="Checking published talent listing" /> :
++       error ? <><Text accessibilityRole="alert" style={styles.error}>{error}</Text>
++        <Button mode="contained" contentStyle={styles.action} onPress={() => void load()}>Try again</Button>
++        <Button mode="outlined" contentStyle={styles.action} onPress={() => router.push(destination.talent)}>Open Talent Board</Button></> :
+        post ? <Card mode="outlined" style={styles.card}><Card.Content style={styles.group}>
+         <Text variant="titleMedium">{post.role_title || post.headline || 'Pharmacy worker'}</Text>
+         <Text style={styles.muted}>{[post.location_suburb,post.location_state].filter(Boolean).join(', ')}</Text>
+         <Text selectable style={styles.muted}>{profileLink}</Text>
+         <Button mode="contained" icon="qrcode" accessibilityLabel={showQr ? 'Hide my QR code' : 'Show my QR code'} contentStyle={{ minHeight: 44 }} onPress={() => setShowQr(!showQr)}>{showQr ? 'Hide my QR code' : 'Show my QR code'}</Button>
+         {showQr ? <ShareQr kind="worker" value={code} origin={publicWebOrigin()} /> : null}
+-        <Button mode="outlined" icon="share-variant" onPress={() => void share()}>Share public link</Button>
++        <Button mode="outlined" icon="share-variant" contentStyle={styles.action} onPress={() => void share()}>Share public link</Button>
+       </Card.Content></Card> : <>
+-        <Text style={styles.muted}>No shareable public listing was found for this account. Publish a talent listing first and refresh. Anonymous or unpublished profiles cannot be shared by QR.</Text>
+-        <Button mode="outlined" onPress={() => void load()}>Check again</Button>
++        <Text style={styles.muted}>You don’t have a public listing to share yet. Open the Talent Board to create or check your listing. Anonymous and unpublished listings can’t be shared by QR.</Text>
++        <Button mode="contained" contentStyle={styles.action} onPress={() => router.push(destination.talent)}>Open Talent Board</Button>
++        <Button mode="outlined" contentStyle={styles.action} onPress={() => void load()}>Check again</Button>
+       </>}
+       {notice ? <Text accessibilityRole="alert" style={styles.error}>{notice}</Text> : null}
+     </ScrollView>
+@@ -88,5 +124,6 @@ const styles = StyleSheet.create({
+   muted: { color: colors.textSecondary, lineHeight: 22 },
+   card: { backgroundColor: colors.surfaceBg, borderColor: colors.border, borderRadius: radius.card },
+   group: { gap: space.md },
++  action: { minHeight: 44 },
+   error: { color: colors.status.red.fg },
+ });
+diff --git a/frontend_mobile/roles/owner/pharmacies/[id]/edit.tsx b/frontend_mobile/roles/owner/pharmacies/[id]/edit.tsx
+index 0a29c38f515e8c398990558995b01adf473e6fc6..1c60ae2cde1e50f0b63f343a3e5fa0db417bf05d 100644
+--- a/frontend_mobile/roles/owner/pharmacies/[id]/edit.tsx
++++ b/frontend_mobile/roles/owner/pharmacies/[id]/edit.tsx
+@@ -1,21 +1,6 @@
+ import React from 'react';
+-import { useLocalSearchParams, useRouter } from 'expo-router';
+-import PharmacyForm from '@/roles/shared/pharmacies/PharmacyForm';
+-import { useGuardedNavigation } from '@/roles/shared/forms/UnsavedChangesRegistryProvider';
++import EditPharmacyRoute from '@/roles/shared/pharmacies/EditPharmacyRoute';
+ 
+ export default function OwnerEditPharmacyScreen() {
+-  const { id } = useLocalSearchParams<{ id: string }>();
+-  const router = useRouter();
+-  const guardedNavigation = useGuardedNavigation();
+-
+-  if (!id) return null;
+-
+-  return (
+-    <PharmacyForm
+-      mode="edit"
+-      pharmacyId={String(id)}
+-      onSuccess={() => router.back()}
+-      onCancel={() => guardedNavigation(() => router.back())}
+-    />
+-  );
++  return <EditPharmacyRoute role="owner" />;
+ }
+diff --git a/frontend_mobile/roles/owner/pharmacies/add.tsx b/frontend_mobile/roles/owner/pharmacies/add.tsx
+index c25aaba393bbb7191712a3cbdaf6766f522a0cd7..d09380097a7f2d54c549088f44e0bc23f29e56f9 100644
+--- a/frontend_mobile/roles/owner/pharmacies/add.tsx
++++ b/frontend_mobile/roles/owner/pharmacies/add.tsx
+@@ -11,7 +11,7 @@ export default function OwnerAddPharmacyScreen() {
+     <PharmacyForm
+       mode="create"
+       onSuccess={() => router.push('/owner/pharmacies')} // Go back to list
+-      onCancel={() => guardedNavigation(() => router.back())}
++      onCancel={() => guardedNavigation(() => router.canGoBack() ? router.back() : router.replace('/owner/pharmacies'))}
+     />
+   );
+ }
+diff --git a/frontend_mobile/roles/owner/pharmacy.tsx b/frontend_mobile/roles/owner/pharmacy.tsx
+index 503bccffb68656e8fc846eb0a46abdc157f67977..e2054753080c1794701f1e6ad798bd2e47d765ce 100644
+--- a/frontend_mobile/roles/owner/pharmacy.tsx
++++ b/frontend_mobile/roles/owner/pharmacy.tsx
+@@ -1,9 +1,2 @@
+-import { View, Text } from 'react-native';
+-
+-export default function TabNameScreen() {
+-  return (
+-    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+-      <Text>Owner - Pharmacy</Text>
+-    </View>
+-  );
+-}
++// Keep older owner links useful by showing the current My Pharmacies screen.
++export { default } from './pharmacies/index';
+diff --git a/frontend_mobile/roles/shared/pharmacies/EditPharmacyRoute.tsx b/frontend_mobile/roles/shared/pharmacies/EditPharmacyRoute.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..25ea1bb8770896a071517d87dde348e340d5816f
+--- /dev/null
++++ b/frontend_mobile/roles/shared/pharmacies/EditPharmacyRoute.tsx
+@@ -0,0 +1,42 @@
++import React, { useSyncExternalStore } from 'react';
++import { ScrollView, View } from 'react-native';
++import { useLocalSearchParams, useRouter } from 'expo-router';
++import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
++import { ContentState } from '@/components/ui';
++import { useAuth } from '@/context/AuthContext';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
++import { useGuardedNavigation } from '@/roles/shared/forms/UnsavedChangesRegistryProvider';
++import PharmacyForm from './PharmacyForm';
++
++type Role = 'admin' | 'organization' | 'owner';
++
++export default function EditPharmacyRoute({ role }: { role: Role }) {
++    const { id } = useLocalSearchParams<{ id: string }>();
++    const router = useRouter();
++    const guardedNavigation = useGuardedNavigation();
++    const { user, isLoading, identityGeneration } = useAuth();
++    const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++    const pharmacyId = typeof id === 'string' && /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)) ? id : null;
++    const backToPharmacies = () => router.replace(`/${role}/pharmacies`);
++    const signIn = () => router.replace({ pathname: '/login', params: { returnTo: `/${role}/pharmacies/${pharmacyId}/edit` } });
++    const leave = () => router.canGoBack() ? router.back() : backToPharmacies();
++
++    if (isLoading || (user && identityGeneration !== generation)) {
++        return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator accessibilityLabel="Checking access to this pharmacy" /></View>;
++    }
++    if (!pharmacyId || !user) {
++        return (
++            <ScrollView contentContainerStyle={{ padding: 16 }}>
++                <ContentState kind="forbidden" title={pharmacyId ? 'Sign in to edit this pharmacy' : 'Pharmacy link unavailable'}
++                    description={pharmacyId ? 'Open the pharmacy again with an account that can edit it.' : 'Choose a pharmacy from your workspace.'}
++                    actionLabel={pharmacyId ? 'Sign in' : 'Back to pharmacies'}
++                    onAction={pharmacyId ? signIn : backToPharmacies} />
++            </ScrollView>
++        );
++    }
++    return (
++        <PharmacyForm key={JSON.stringify([generation, user.id, role, pharmacyId])}
++            mode="edit" pharmacyId={pharmacyId} onSuccess={leave}
++            onCancel={() => guardedNavigation(leave)} onBackToPharmacies={backToPharmacies} onEditSignIn={signIn} />
++    );
++}
+diff --git a/frontend_mobile/roles/shared/pharmacies/PharmaciesListView.tsx b/frontend_mobile/roles/shared/pharmacies/PharmaciesListView.tsx
+index dadbeeb4ff2d007860b8467e5f97112693c72fee..4880901248f23f0bbf849f134d5ee0011f490a1c 100644
+--- a/frontend_mobile/roles/shared/pharmacies/PharmaciesListView.tsx
++++ b/frontend_mobile/roles/shared/pharmacies/PharmaciesListView.tsx
+@@ -2,7 +2,7 @@
+ // Displays grid of pharmacy cards with Open, Edit, Delete actions
+ 
+ import React, { useEffect, useRef } from 'react';
+-import { Platform, View, StyleSheet, ScrollView } from 'react-native';
++import { Platform, View, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
+ import { Card, Text, Button, Surface, Icon, IconButton, Chip, Divider } from 'react-native-paper';
+ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+ import { PharmacyDTO, surfaceTokens } from './types';
+@@ -67,6 +67,8 @@ export default function PharmaciesListView({
+     onDeletePharmacy,
+     onAddPharmacy,
+ }: PharmaciesListViewProps) {
++    const { width, fontScale } = useWindowDimensions();
++    const reflow = width <= 340 || fontScale >= 1.4;
+     const openControls = useRef(new Map<string, React.ComponentRef<typeof Button>>());
+     const restoreFocusTo = useRef<string | null>(null);
+     useEffect(() => {
+@@ -209,7 +211,7 @@ export default function PharmaciesListView({
+ 
+                 return (
+                     <Card key={pharmacy.id} style={styles.card} mode="outlined">
+-                        <Card.Content style={styles.cardContent}>
++                        <Card.Content style={[styles.cardContent, reflow && styles.compactCardContent]}>
+                             {/* Icon */}
+                             <Surface style={styles.iconContainer} elevation={0}>
+                                 {onRetryStaffCount ? (
+@@ -255,7 +257,7 @@ export default function PharmaciesListView({
+                             </View>
+ 
+                             {/* Actions */}
+-                            <View style={styles.actionsContainer}>
++                            <View style={[styles.actionsContainer, reflow && styles.compactActions]}>
+                                 <Button
+                                     mode="outlined"
+                                     compact
+@@ -459,6 +461,16 @@ const styles = StyleSheet.create({
+         gap: 12,
+         padding: 16,
+     },
++    compactCardContent: {
++        flexWrap: 'wrap',
++    },
++    compactActions: {
++        width: '100%',
++        flexDirection: 'row',
++        flexWrap: 'wrap',
++        alignItems: 'center',
++        justifyContent: 'flex-end',
++    },
+     iconContainer: {
+         backgroundColor: surfaceTokens.hover,
+         borderRadius: 8,
+diff --git a/frontend_mobile/roles/shared/pharmacies/PharmacyForm.config.ts b/frontend_mobile/roles/shared/pharmacies/PharmacyForm.config.ts
+index 748247569c3470319614837137ea9b5a1e7935a1..8451fec583750341d66c81b2839be6b515bd0f10 100644
+--- a/frontend_mobile/roles/shared/pharmacies/PharmacyForm.config.ts
++++ b/frontend_mobile/roles/shared/pharmacies/PharmacyForm.config.ts
+@@ -5,6 +5,8 @@ export type PharmacyFormProps = {
+     pharmacyId?: string;
+     onSuccess?: () => void;
+     onCancel?: () => void;
++    onBackToPharmacies?: () => void;
++    onEditSignIn?: () => void;
+     onContinueLater?: () => void | Promise<void>;
+     showSetupHero?: boolean;
+ };
+diff --git a/frontend_mobile/roles/shared/pharmacies/PharmacyForm.tsx b/frontend_mobile/roles/shared/pharmacies/PharmacyForm.tsx
+index 9bb4d2ccd88158a3367a6a698d3be41452aa6bdb..aaaf97b48b25a4af1359bb9860647cf94827959d 100644
+--- a/frontend_mobile/roles/shared/pharmacies/PharmacyForm.tsx
++++ b/frontend_mobile/roles/shared/pharmacies/PharmacyForm.tsx
+@@ -26,6 +26,8 @@ import {
+   Menu,
+   Portal,
+ } from 'react-native-paper';
++import { ContentState } from '@/components/ui';
++import { getSessionGeneration } from '@/utils/authSession';
+ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+ import { GuardedTimePickerModal as TimePickerModal } from '@/components/security/GuardedModal';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+@@ -77,6 +79,8 @@ export default function PharmacyForm({
+     pharmacyId,
+     onSuccess,
+     onCancel,
++    onBackToPharmacies,
++    onEditSignIn,
+     onContinueLater,
+     showSetupHero = false,
+ }: PharmacyFormProps) {
+@@ -147,6 +151,8 @@ export default function PharmacyForm({
+     const [proprietor, setProprietor] = useState(emptyProprietorInput);
+     const [proprietorStatus, setProprietorStatus] = useState<PharmacyProprietorStatus | null>(null);
+     const [loading, setLoading] = useState(mode === 'edit');
++    const [editRead, setEditRead] = useState<'ready' | 'retry' | 'unavailable' | 'sign-in' | null>(null);
++    const [editAttempt, setEditAttempt] = useState(0);
+     const [saving, setSaving] = useState(false);
+     const [error, setError] = useState('');
+     const [currentPharmacyId, setCurrentPharmacyId] = useState<string | null>(initialPharmacyId);
+@@ -256,7 +262,7 @@ export default function PharmacyForm({
+     };
+     const unsaved = useUnsavedChangesGuard(
+         { form, employmentTypes, rolesNeeded, software, pharmacyProfile, proprietor, files },
+-        { enabled: !loading, onDiscard: resetToSavedState, saving }
++        { enabled: !loading && (mode === 'create' || editRead === 'ready'), onDiscard: resetToSavedState, saving }
+     );
+ 
+     const applyAbnMeta = (data?: any) => {
+@@ -279,26 +285,40 @@ export default function PharmacyForm({
+     const [bookingDates, setBookingDates] = useState<string[]>([]);
+     useEffect(() => {
+         let current = true;
++        const generation = getSessionGeneration();
+         setBookingDates([]);
+-        if (mode === 'edit' && pharmacyId) {
++        if (mode === 'edit' && pharmacyId && editRead === 'ready') {
+             void getPharmacyBookingImpact(pharmacyId).then(({ bookings }) => {
+-                if (current) setBookingDates([...new Set(bookings.map(booking => booking.date))]);
++                if (current && generation === getSessionGeneration()) setBookingDates([...new Set(bookings.map(booking => booking.date))]);
+             }).catch(() => undefined);
+         }
+         return () => { current = false; };
+-    }, [mode, pharmacyId]);
++    }, [mode, pharmacyId, editRead]);
+ 
+-    // Initial Load
++    // Initial load: never render blank edit controls while authority is unconfirmed.
+     useEffect(() => {
+-        if (mode !== 'edit' || !pharmacyId) return;
+-        let cancelled = false;
++        if (mode !== 'edit') return;
++        if (!pharmacyId) {
++            setEditRead('unavailable');
++            setLoading(false);
++            return;
++        }
++        const request = new AbortController();
++        const generation = getSessionGeneration();
++        const current = () => !request.signal.aborted && generation === getSessionGeneration();
++        setLoading(true);
++        setEditRead(null);
+         (async () => {
+             try {
+-                const data = (await getPharmacyById(pharmacyId)) as any;
+-                if (cancelled || !data) return;
+-                // A direct link to the edit route must not open the form for users the API would refuse.
+-                if (data.can_edit === false) {
+-                    if (onCancel) onCancel(); else router.back();
++                const data = (await getPharmacyById(pharmacyId, request.signal)) as any;
++                if (!current()) return;
++                if (!data || String(data.id) !== pharmacyId || typeof data.name !== 'string' ||
++                    typeof data.can_edit !== 'boolean') {
++                    setEditRead('retry');
++                    return;
++                }
++                if (data.can_edit !== true) {
++                    setEditRead('unavailable');
+                     return;
+                 }
+ 
+@@ -391,14 +411,17 @@ export default function PharmacyForm({
+                     files: { approval: null, sops: null, induction: null, sump: null },
+                 });
+ 
+-            } catch (err: any) {
+-                if (!cancelled) setError(err?.message || 'Failed to load pharmacy');
++                setEditRead('ready');
++            } catch (err: unknown) {
++                if (!current()) return;
++                const status = err && typeof err === 'object' && 'status' in err ? err.status : undefined;
++                setEditRead(status === 401 ? 'sign-in' : [403, 404, 410].some(code => code === status) ? 'unavailable' : 'retry');
+             } finally {
+-                if (!cancelled) setLoading(false);
++                if (current()) setLoading(false);
+             }
+         })();
+-        return () => { cancelled = true; };
+-    }, [mode, pharmacyId]);
++        return () => request.abort();
++    }, [mode, pharmacyId, editAttempt]);
+ 
+     useEffect(() => {
+         if (mode !== 'create') return;
+@@ -629,7 +652,7 @@ export default function PharmacyForm({
+     const pathname = usePathname();
+ 
+     const persistPharmacy = async ({ afterSave }: { afterSave?: () => void } = {}) => {
+-        if (saving) return false;
++        if (saving || (mode === 'edit' && editRead !== 'ready')) return false;
+         if (!pendingReadbackRef.current && !validate()) return false;
+         setSaving(true);
+         setError('');
+@@ -856,6 +879,12 @@ export default function PharmacyForm({
+     };
+ 
+     const title = useMemo(() => (mode === 'edit' ? 'Edit Pharmacy' : 'Add Pharmacy'), [mode]);
++    const backToPharmacies = onBackToPharmacies ?? onCancel;
++    const retryEdit = () => {
++        setLoading(true);
++        setEditRead(null);
++        setEditAttempt(attempt => attempt + 1);
++    };
+ 
+     return (
+         <SafeAreaView style={styles.container} edges={['left', 'right']}>
+@@ -913,8 +942,20 @@ export default function PharmacyForm({
+                 {loading ? (
+                     <View style={styles.centered}>
+                         <ActivityIndicator size="large" color={surfaceTokens.primary} />
+-                        <Text>Loading...</Text>
++                        <Text>{mode === 'edit' ? 'Loading pharmacy…' : 'Loading…'}</Text>
+                     </View>
++                ) : mode === 'edit' && editRead !== 'ready' ? (
++                    <ScrollView contentContainerStyle={styles.content}>
++                        <ContentState
++                            kind={editRead === 'retry' ? 'error' : 'forbidden'}
++                            title={editRead === 'retry' ? 'Could not load this pharmacy' : editRead === 'sign-in' ? 'Sign in to edit this pharmacy' : 'Pharmacy cannot be edited'}
++                            description={editRead === 'retry' ? 'Try again to open the saved pharmacy details. Nothing has changed.' :
++                                editRead === 'sign-in' ? 'Sign in again to open the saved pharmacy details.' : 'Choose a pharmacy you can edit.'}
++                            actionLabel={editRead === 'retry' ? 'Try again' : editRead === 'sign-in' ? 'Sign in' : 'Back to pharmacies'}
++                            onAction={editRead === 'retry' ? retryEdit : editRead === 'sign-in' ? onEditSignIn : backToPharmacies}
++                            secondaryAction={editRead === 'retry' && backToPharmacies ? { label: 'Back to pharmacies', onAction: backToPharmacies } : undefined}
++                        />
++                    </ScrollView>
+                 ) : (
+                     <ScrollView
+                         contentContainerStyle={[styles.content, { paddingBottom: 50 }]}
+diff --git a/frontend_mobile/roles/shared/shifts/PostShiftScreen.helpers.ts b/frontend_mobile/roles/shared/shifts/PostShiftScreen.helpers.ts
+index 6a4ff16e9382909769de3731c30423ee87446d6f..119b5e383d0360e95366ff562b8cf52663bcb716 100644
+--- a/frontend_mobile/roles/shared/shifts/PostShiftScreen.helpers.ts
++++ b/frontend_mobile/roles/shared/shifts/PostShiftScreen.helpers.ts
+@@ -446,11 +446,12 @@ export function canAccessPostShift(
+     hasCapability?: (capability: string, pharmacyId?: number | null) => boolean,
+ ): boolean {
+     if (!surface.ready) return true;
+-    if (surface.canManageShifts) return true;
+-    if (surface.persona === 'admin' && routePharmacyId != null && hasCapability?.('MANAGE_ROSTER', routePharmacyId)) {
+-        return true;
++    // A delegated link names the pharmacy to act in. Rights in the currently
++    // selected workspace do not establish rights in a different named pharmacy.
++    if (surface.persona === 'admin' && routePharmacyId != null) {
++        return Boolean(hasCapability?.('MANAGE_ROSTER', routePharmacyId));
+     }
+-    return false;
++    return surface.canManageShifts;
+ }
+ 
+ export type PostShiftInitScope = {
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-details-route/README.md b/frontend_mobile/scripts/fixtures/pharmacy-details-route/README.md
+index 12d29d6dbd056bc7a84f9b6c486a57f83f1046cf..ca80ac6f28e7b81e0227a535074fd094be736ed7 100644
+--- a/frontend_mobile/scripts/fixtures/pharmacy-details-route/README.md
++++ b/frontend_mobile/scripts/fixtures/pharmacy-details-route/README.md
+@@ -50,3 +50,5 @@ then checks the expected employees or locums, with management tools hidden
+ until the list is known. With no pharmacy selected the workspace choice
+ opens the actual My pharmacies screen, without a membership read on the
+ index. No invitations, messages or member actions are sent.
++
++`--owner-legacy` mounts the exact older `/owner/pharmacy` Expo entry. It renders the existing owner pharmacy list, verifies its per-pharmacy count retry and confirms that the compact card keeps the pharmacy name readable at 320 px / 140% text. All requests are synthetic reads; no claim, edit, deletion or invitation is performed.
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-details-route/check.mjs b/frontend_mobile/scripts/fixtures/pharmacy-details-route/check.mjs
+index cba95f52558a3a0ee6e4e04e00ebf8bc427d30ff..4c3a1eff173ff3ebbb451448b7824591933b2f85 100644
+--- a/frontend_mobile/scripts/fixtures/pharmacy-details-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/pharmacy-details-route/check.mjs
+@@ -33,7 +33,8 @@ try {
+   const roles = ['admin', 'owner', 'organization'];
+   const teamKinds = ['staff', 'locums'];
+   const ownerIndex = process.argv.includes('--owner-team-index');
+-  const cases = ownerIndex ? teamKinds.flatMap(team=>[
++  const ownerLegacy = process.argv.includes('--owner-legacy');
++  const cases = ownerLegacy ? [['owner','list-count',320,'']] : ownerIndex ? teamKinds.flatMap(team=>[
+     ['owner','owner-team-retry',320,12,team], ['owner','owner-team-no-scope',390,'',team],
+   ]) : (process.argv.includes('--toolbar') || roleBadges) ? roles.flatMap(role=>teamKinds.flatMap(team=>
+     [320,390].map(width=>[role,'members-toolbar',width,12,team]))) : process.argv.includes('--members') ? [
+@@ -51,12 +52,12 @@ try {
+       && (!process.env.CT_PHARMACY_CASE || [row[1], row[0]+':'+row[1], row[0]+':'+row[4]+':'+row[1]].includes(process.env.CT_PHARMACY_CASE)))) {
+     const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+     const errors = [], remote = [], consoleErrors = [];
+-    const scale = width === 320 ? (team || scenario === 'list-recovery' ? 1.4 : 1.5) : 1;
++    const scale = width === 320 ? (team || ownerLegacy || scenario === 'list-recovery' ? 1.4 : 1.5) : 1;
+     page.setDefaultTimeout(18000);
+     page.on('pageerror', error => errors.push(error.message));
+     page.on('console', msg => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
+     await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : (remote.push(route.request().url()),route.abort()));
+-    await page.goto(base + (ownerIndex ? '/owner/'+team : '/' + role + '/pharmacies' + (id === '' ? '' : '/' + id) + (team ? '/' + team : '')) + '?scenario=' + scenario + '&scale=' + scale,
++    await page.goto(base + (ownerLegacy ? '/owner/pharmacy' : ownerIndex ? '/owner/'+team : '/' + role + '/pharmacies' + (id === '' ? '' : '/' + id) + (team ? '/' + team : '')) + '?scenario=' + scenario + '&scale=' + scale,
+       { waitUntil: 'domcontentloaded', timeout: 45000 });
+     const capture = async suffix => {
+       if (!evidence) return;
+@@ -275,6 +276,20 @@ try {
+         await get('Staff: 1').waitFor();
+         assert.equal(await get('Staff count unavailable').count(),0);
+         const calls = await values();
++        if (ownerLegacy) {
++          assert.equal(await get('Owner - Pharmacy').count(),0);
++          assert.equal(await page.getByRole('button',{name:'Add Pharmacy',exact:true}).count(),1);
++          const textFits=await get('Banksia Pharmacy').evaluate(node => {
++            const content=node.firstChild;
++            const [start,end]=[content.textContent.indexOf('Pharmacy'),content.length];
++            const range=document.createRange();
++            range.setStart(content,start);range.setEnd(content,end);
++            const boxes=[...range.getClientRects()].filter(box=>box.width>0);
++            return boxes.length===1 && boxes[0].right<=innerWidth;
++          });
++          assert.ok(textFits,'the pharmacy name must wrap between words, not through Pharmacy');
++          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
++        }
+         assert.equal(calls.filter(c=>c.endpoint==='pharmacies').length,1);
+         assert.equal(calls.filter(c=>c.endpoint==='pharmacy-claims').length,1);
+         assert.deepEqual(calls.filter(c=>c.endpoint==='memberships').map(c=>c.pharmacy),[12,12]);
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-details-route/mount.jsx b/frontend_mobile/scripts/fixtures/pharmacy-details-route/mount.jsx
+index 01d05a22091471a9650ea4ca75b3a67d408489fb..a392773c2457c5267614a32b8698c777e94514cb 100644
+--- a/frontend_mobile/scripts/fixtures/pharmacy-details-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/pharmacy-details-route/mount.jsx
+@@ -6,6 +6,7 @@ import Owner from '../../../app/owner/pharmacies/[id]';
+ import Organization from '../../../app/organization/pharmacies/[id]';
+ import Admin from '../../../app/admin/pharmacies/[id]';
+ import OwnerList from '../../../app/owner/pharmacies/index';
++import OwnerLegacyPharmacy from '../../../app/owner/pharmacy';
+ import AdminList from '../../../app/admin/pharmacies/index';
+ import AdminStaff from '../../../app/admin/pharmacies/[id]/staff';
+ import AdminLocums from '../../../app/admin/pharmacies/[id]/locums';
+@@ -32,6 +33,7 @@ document.head.append(style);
+ function Route() {
+   const path = usePathname();
+   const [, role, family, id, team] = path.split('/');
++  if(path==='/owner/pharmacy')return <OwnerLegacyPharmacy/>;
+   if(path==='/owner/staff')return <OwnerStaffIndex/>;
+   if(path==='/owner/locums')return <OwnerLocumIndex/>;
+   if (teamFixture && !team) return <Text>Fixture navigation destination: {path}</Text>;
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-editor-route/README.md b/frontend_mobile/scripts/fixtures/pharmacy-editor-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..0eb56d4105385569abfc4b6bfdd80a2e924b3113
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/pharmacy-editor-route/README.md
+@@ -0,0 +1,13 @@
++# Expo pharmacy form entry and recovery
++
++From `frontend_mobile`, run:
++
++```sh
++CT_CHROMIUM_PATH=/path/to/chromium node scripts/fixtures/pharmacy-editor-route/check.mjs
++```
++
++Set `CT_PHARMACY_EDITOR_EVIDENCE` to a screenshot directory. Set `CT_PHARMACY_EDITOR_CASE` to a scenario or a `role:scenario` filter.
++
++The fixture mounts all six actual role routes, not fallback components. Each edit alias first recovers a synthetic 503 by keyboard at 320 px and 140% text, retries the same pharmacy, then renders that confirmed name and the existing booking warning. Before the read confirms that pharmacy and edit authority, Save, edit fields and booking-impact reads are absent. Validated success retains the existing separate proprietor read. Controls cover missing or false permission, mismatched or null data, 403/404, bad IDs, signed-out/expired return routing, and late prior-pharmacy or account reads. Each role's Add screen starts empty without an edit read and Cancel targets that role's list; Owner's list itself is mounted. Admin and Organization list handoffs check only the route, not destination rendering.
++
++Auth, navigator, backend, and device-only inputs are seamed. The fixture permits synthetic GETs only and aborts external requests. No clinic data, file submission, pharmacy save, permission change or actual login is involved. It is scoped route evidence, not installed-device or full journey acceptance.
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-editor-route/check.mjs b/frontend_mobile/scripts/fixtures/pharmacy-editor-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b36bfad681ed70e53bafc7b3b5b37c180bf4ede4
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/pharmacy-editor-route/check.mjs
+@@ -0,0 +1,131 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { connect } from 'node:net';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const port = Number(process.env.CT_PHARMACY_EDITOR_PORT ?? 5673);
++const base = 'http://127.0.0.1:' + port;
++const evidence = process.env.CT_PHARMACY_EDITOR_EVIDENCE;
++const selected = process.env.CT_PHARMACY_EDITOR_CASE;
++let logs = '', browser, stage='';
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++for (const out of [server.stdout, server.stderr]) out.on('data', chunk => { logs = (logs + chunk).slice(-12000); });
++const listening = () => new Promise(resolve => {
++  const socket = connect(port, '127.0.0.1');
++  socket.once('connect', () => { socket.destroy(); resolve(true); });
++  socket.once('error', () => { socket.destroy(); resolve(false); });
++});
++try {
++  if (evidence) await mkdir(evidence, { recursive: true });
++  for (let count = 0; ; count++) {
++    assert.equal(server.exitCode, null, logs);
++    if (await listening()) break;
++    if (count > 160) throw Error(logs);
++    await delay(100);
++  }
++  browser = await chromium.launch({ executablePath:process.env.CT_CHROMIUM_PATH,args:['--disable-gpu','--disable-dev-shm-usage'] });
++  const roles = ['admin','organization','owner'];
++  const cases = [
++    ...roles.flatMap(role => [[role,'temporary'],[role,'add']]),
++    ['admin','healthy'],['owner','false-flag'],['admin','denied'],['organization','not-found'],
++    ['owner','mismatch'],['admin','missing-flag'],['organization','null-data'],
++    ['organization','scope'],['admin','account'],['owner','expired'],['admin','guest'],['organization','missing'],
++  ];
++  for (const [role,scenario] of cases.filter(row => !selected || [row[1],row.join(':')].includes(selected))) {
++    stage=role+':'+scenario;
++    const page=await browser.newPage({ viewport:{width:320,height:900}, reducedMotion:'reduce' });
++    const pageErrors=[], remote=[];
++    page.setDefaultTimeout(14000);
++    page.on('pageerror', error=>{pageErrors.push(error.message); console.error(error.message);});
++    await page.route('**/*',route=>new URL(route.request().url()).origin===base ? route.continue() : (remote.push(route.request().url()),route.abort()));
++    const family='/'+role+'/pharmacies';
++    const path=family+(scenario==='add'?'/add':scenario==='missing'?'/missing/edit':'/12/edit');
++    await page.goto(base+path+'?scenario='+scenario+'&scale=1.4',{waitUntil:'domcontentloaded'});
++    const button=name=>page.getByRole('button',{name,exact:true});
++    const press=async action=>{await action.focus();await page.keyboard.press('Enter');};
++    const capture=async state=>{
++      if (evidence) await page.screenshot({path:resolve(evidence,[role,scenario,state].join('-')+'.png'),animations:'disabled'});
++    };
++    const fits=async action=>{
++      const box=await action.boundingBox();
++      assert.ok(box && box.x>=0 && box.x+box.width<=321 && box.height>=40,JSON.stringify(box));
++    };
++    const calls=()=>page.evaluate(()=>window.pharmacyCalls);
++    const read=(id=12,actor=77)=>['GET','pharmacies',id,actor];
++    const impact=(id=12,actor=77)=>['GET','booking-impact',id,actor];
++    const noEditor=async()=>{
++      assert.equal(await button('Save Changes').count(),0);
++      assert.equal(await page.getByRole('textbox').count(),0);
++      assert.equal(await page.getByText('Private diagnostic',{exact:true}).count(),0);
++      assert.equal(await page.getByText('Private wrong-scope marker',{exact:true}).count(),0);
++    };
++    const form=async id=>{
++      await button('Save Changes').waitFor();
++      const input=page.locator('input[value="Synthetic Pharmacy '+id+'"]');
++      await input.waitFor();
++      await page.getByText(/Changes to the address or opening hours will notify booked workers/).waitFor();
++    };
++    if (scenario==='healthy') {
++      await form(12);
++      assert.deepEqual(await calls(),[read(),read(),impact()]);
++      await capture('confirmed');
++    } else if (scenario==='temporary' || scenario==='mismatch') {
++      await button('Try again').waitFor(); await noEditor();
++      await fits(button('Try again')); await fits(button('Back to pharmacies'));
++      assert.deepEqual(await calls(),[read()]);
++      await capture('unavailable');
++      await press(button('Try again')); await form(12);
++      assert.deepEqual(await calls(),[read(),read(),read(),impact()]);
++      await capture('confirmed');
++    } else if (['false-flag','denied','not-found','missing'].includes(scenario)) {
++      await button('Back to pharmacies').waitFor(); await noEditor();
++      assert.equal(await button('Try again').count(),0);
++      assert.deepEqual(await calls(),scenario==='missing'?[]:[read()]);
++      await press(button('Back to pharmacies'));
++      await page.waitForURL(base+family);
++      if (role==='owner') await page.getByText('Synthetic Pharmacy 12',{exact:true}).waitFor();
++    } else if (scenario==='missing-flag' || scenario==='null-data') {
++      await button('Try again').waitFor(); await noEditor();
++      assert.deepEqual(await calls(),[read()]);
++    } else if (scenario==='scope' || scenario==='account') {
++      await page.waitForFunction(()=>window.pharmacyCalls.length===1);
++      await noEditor();
++      if (scenario==='scope') {
++        await page.evaluate(()=>window.switchPharmacy()); await form(28);
++        await page.evaluate(()=>window.releasePharmacy());
++        assert.deepEqual(await calls(),[read(),read(28),read(28),impact(28)]);
++        assert.equal(await page.locator('input[value="Synthetic Pharmacy 12"]').count(),0);
++      } else {
++        await page.evaluate(()=>window.switchAccount()); await button('Back to pharmacies').waitFor();
++        await page.evaluate(()=>window.releasePharmacy()); await noEditor();
++        assert.deepEqual(await calls(),[read(),read(12,88)]);
++      }
++    } else if (scenario==='expired' || scenario==='guest') {
++      await button('Sign in').waitFor(); await noEditor();
++      assert.deepEqual(await calls(),scenario==='expired'?[read()]:[]);
++      await press(button('Sign in'));
++      await page.waitForURL(url=>url.pathname==='/login'&&url.searchParams.get('returnTo')===path);
++      assert.equal(await page.evaluate(()=>window.fixtureReturn()),path);
++    } else if (scenario==='add') {
++      await button('Cancel').waitFor();
++      assert.equal(await button('Save Changes').count(),0);
++      const name=page.locator('input').first();
++      await name.waitFor();
++      assert.equal(await name.inputValue(),'');
++      await press(button('Cancel'));
++      await page.waitForURL(base+family);
++      if (role==='owner') await page.getByText('Synthetic Pharmacy 12',{exact:true}).waitFor();
++    }
++    assert.deepEqual(remote,[]);
++    assert.deepEqual(pageErrors,[]);
++    assert.deepEqual(await page.evaluate(()=>window.pharmacyUnexpected),[]);
++    if(scenario==='add') assert.equal((await calls()).filter(c=>c[1]==='pharmacies'||c[1]==='booking-impact').length,0);
++    console.log('PASS',path,scenario,'320px/140%',JSON.stringify(await calls()));
++    await page.close();
++  }
++} catch (error) { console.error(stage,logs); throw error; }
++finally { await browser?.close(); server.kill(); }
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-editor-route/index.html b/frontend_mobile/scripts/fixtures/pharmacy-editor-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..cd61f319bc80744a61cf35eddf9939881c42da0a
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/pharmacy-editor-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Expo Pharmacy editor fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex}#root>*{flex:1}</style></head><body><div id="root"></div><script type="module" src="./mount.jsx"></script></body></html>
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-editor-route/mount.jsx b/frontend_mobile/scripts/fixtures/pharmacy-editor-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..4272d7ff512cafcdf6d3c87af525709aebfd402d
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/pharmacy-editor-route/mount.jsx
+@@ -0,0 +1,28 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider, Text } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import OwnerEdit from '../../../app/owner/pharmacies/[id]/edit';
++import OrganizationEdit from '../../../app/organization/pharmacies/[id]/edit';
++import AdminEdit from '../../../app/admin/pharmacies/[id]/edit';
++import OwnerAdd from '../../../app/owner/pharmacies/add';
++import OrganizationAdd from '../../../app/organization/pharmacies/add';
++import AdminAdd from '../../../app/admin/pharmacies/add';
++import OwnerList from '../../../app/owner/pharmacies/index';
++import { sanitizeReturnTo } from '../../../utils/authReturnRoute';
++import './session';
++
++const routes = { owner:{edit:OwnerEdit, add:OwnerAdd}, organization:{edit:OrganizationEdit, add:OrganizationAdd}, admin:{edit:AdminEdit, add:AdminAdd} };
++const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = fonts.map(([path, url]) => `@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf', '')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++window.fixtureReturn = () => sanitizeReturnTo(new URLSearchParams(location.search).get('returnTo'));
++function Route() {
++  const path = usePathname();
++  const [, role, family, id, step] = path.split('/');
++  if (path === '/owner/pharmacies') return <OwnerList />;
++  const Screen = family === 'pharmacies' && (id === 'add' ? routes[role]?.add : step === 'edit' ? routes[role]?.edit : undefined);
++  return Screen ? <Screen/> : <Text>Fixture handoff: {path}</Text>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-editor-route/navigation.jsx b/frontend_mobile/scripts/fixtures/pharmacy-editor-route/navigation.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..47e1616e46ec5fbec0917f5257e002169d1a59f1
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/pharmacy-editor-route/navigation.jsx
+@@ -0,0 +1,11 @@
++export * from '../manager-roster-route/navigation.jsx';
++import { router, useLocalSearchParams as useQuery, usePathname } from '../manager-roster-route/navigation.jsx';
++export function useLocalSearchParams() {
++  const query = useQuery();
++  const id = usePathname().split('/')[3];
++  return { ...query, id: id === 'missing' ? undefined : id };
++}
++export const useNavigation = () => router;
++router.setOptions = () => {};
++// Ignore the fixture browser's initial about:blank as an app stack entry.
++router.canGoBack = () => window.fixtureRoutes.length > 0;
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-editor-route/seams.jsx b/frontend_mobile/scripts/fixtures/pharmacy-editor-route/seams.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..ce45609774f67ccc6d3403acd99c15b0eabdfb06
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/pharmacy-editor-route/seams.jsx
+@@ -0,0 +1,10 @@
++export * from '../explorer-basic-info-route/seams.jsx';
++export { default } from '../explorer-basic-info-route/seams.jsx';
++export const useNetInfo = () => ({ isConnected: true, isInternetReachable: true });
++export const setStringAsync = async () => { throw new Error('Clipboard not authorised in this fixture'); };
++
++export const ShareQr = () => null;
++
++export const SkillIcon = () => null;
++export const SKILL_SYMBOLS = {};
++export const PharmacySoftwareFields = () => null;
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-editor-route/server.mjs b/frontend_mobile/scripts/fixtures/pharmacy-editor-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..12b7202c30c5edd946847fc2c6df6eae5ed5e26f
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/pharmacy-editor-route/server.mjs
+@@ -0,0 +1,54 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const route=resolve(here,'navigation.jsx');
++const session=resolve(here,'session.mjs');
++const seams=resolve(here,'seams.jsx');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis','process.env.EXPO_PUBLIC_API_URL':'"https://fixture.invalid/api/v1"'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:/^@chemisttasker\/shared-core$/,replacement:resolve(repo,'shared-core/dist/index.js')},
++      {find:'@/utils/authSession',replacement:session},
++      {find:/^.*context\/AuthContext$/,replacement:session},
++      {find:'@/context/WorkspaceContext',replacement:session},
++      {find:'expo-router/react-navigation',replacement:seams},
++      {find:'expo-constants',replacement:seams},
++      {find:'expo-image-picker',replacement:seams},
++      {find:'expo-document-picker',replacement:seams},
++      {find:'expo-web-browser',replacement:seams},
++      {find:/^.*\/GooglePlacesInput$/,replacement:seams},
++      {find:/^.*\/AccountLifecyclePanel$/,replacement:seams},
++      {find:/^.*\/assets\/skill-symbols$/,replacement:seams},
++      {find:/^.*\/components\/SkillIcon$/,replacement:seams},
++      {find:/^.*\/PharmacySoftwareFields$/,replacement:seams},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'expo-router',replacement:route},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'@/components/security/GuardedModal',replacement:resolve(here,'../manager-roster-route/date-seam.jsx')},
++      {find:'expo-clipboard',replacement:seams},
++      {find:'@/features/parity/ShareQr',replacement:seams},
++      {find:'@react-native-community/netinfo',replacement:seams},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:seams},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^@expo\/vector-icons$/,replacement:seams},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','lucide-react-native','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite-'+(process.env.CT_PHARMACY_EDITOR_PORT??5673)),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_PHARMACY_EDITOR_PORT??5673),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_PHARMACY_EDITOR_WORKSPACE?[process.env.CT_PHARMACY_EDITOR_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/pharmacy-editor-route/session.mjs b/frontend_mobile/scripts/fixtures/pharmacy-editor-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ca506be298ca37b8faf44d401d5773dc669a6ed9
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/pharmacy-editor-route/session.mjs
+@@ -0,0 +1,65 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++import { router } from './navigation';
++const scenario = new URLSearchParams(location.search).get('scenario');
++const roleKey = location.pathname.split('/')[1];
++const role = { owner: 'OWNER', organization: 'OWNER', admin: 'PHARMACIST' }[roleKey];
++let generation = 1;
++let current = { user: scenario === 'guest' ? null : { id: 77, role }, isLoading: false, identityGeneration: 1 };
++const listeners = new Set();
++const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); };
++const snapshot = () => current;
++const emit = () => { current = { ...current }; listeners.forEach(fn => fn()); };
++export const useAuth = () => useSyncExternalStore(subscribe, snapshot);
++const workspace = { selectedPharmacyId:12, selectedPharmacyName:'Synthetic Pharmacy 12' };
++export const useWorkspace = () => workspace;
++export const getSessionGeneration = () => generation;
++export const watchSessionGeneration = subscribe;
++window.switchPharmacy = () => router.push('/' + roleKey + '/pharmacies/28/edit?scenario=' + scenario + '&scale=1.4');
++window.switchAccount = () => {
++  generation++;
++  current = { ...current, user:{ id:88, role }, identityGeneration:generation };
++  emit();
++};
++window.pharmacyCalls = [];
++window.pharmacyUnexpected = [];
++let release;
++const delayed = new Promise(resolve => { release = resolve; });
++window.releasePharmacy = release;
++const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type':'application/json' } });
++let reads = 0;
++const transport = async (input, options = {}) => {
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const method = options.method ?? 'GET';
++  const actor = current.user?.id;
++  const allowed = url.origin === 'https://fixture.invalid' && method === 'GET' && new Headers(options.headers).get('Authorization') === 'Bearer synthetic-' + actor;
++  const item = /^\/api\/v1\/pharmacies\/(12|28)\/(booking-impact\/)?$/.exec(url.pathname);
++  const pharmacy = Number(item?.[1]);
++  const record = [method, item ? item[2] ? 'booking-impact' : 'pharmacies' : url.pathname, pharmacy || null, actor];
++  window.pharmacyCalls.push(record);
++  const fixture = { id: pharmacy || 12, name: 'Synthetic Pharmacy ' + (pharmacy || 12), can_edit: true,
++    street_address:'12 Fixture Street', suburb:'Fixture Coast', postcode:'4000', state:'QLD', google_place_id:'synthetic' };
++  if (allowed && location.pathname === '/owner/pharmacies') {
++    if (url.pathname === '/api/v1/pharmacies/') return json(200,{results:[fixture],count:1,next:null,previous:null});
++    if (['/api/v1/pharmacy-claims/','/api/v1/memberships/'].includes(url.pathname)) return json(200,{results:[],count:0,next:null,previous:null});
++  }
++  if (allowed && item?.[2]) return json(200, { bookings:[{shift_id:1,date:'2026-12-20'}] });
++  if (allowed && item && !item[2]) {
++    reads++;
++    if (scenario === 'temporary' && reads === 1) return json(503,{detail:'Private diagnostic'});
++    if (scenario === 'mismatch' && reads === 1) return json(200,{...fixture,id:28,name:'Private wrong-scope marker'});
++    if (scenario === 'missing-flag') return json(200,{id:pharmacy,name:fixture.name});
++    if (scenario === 'null-data') return json(200,null);
++    if (scenario === 'not-found') return json(404,{detail:'Private diagnostic'});
++    if (scenario === 'denied') return json(403,{detail:'Private diagnostic'});
++    if (scenario === 'false-flag') return json(200,{...fixture,can_edit:false});
++    if (scenario === 'expired') return json(401,{detail:'Private diagnostic'});
++    if ((scenario === 'scope' && pharmacy === 12) || (scenario === 'account' && actor === 77)) await delayed;
++    if (scenario === 'account' && actor === 88) return json(403,{detail:'Private diagnostic'});
++    return json(200,fixture);
++  }
++  window.pharmacyUnexpected.push(record);
++  return json(500,{detail:'Unexpected pharmacy fixture request'});
++};
++Object.defineProperty(window,'fetch',{value:transport});
++configureApi({ baseURL:'https://fixture.invalid/api/v1', fetchImpl:transport, getToken:async () => current.user ? 'synthetic-'+current.user.id : null, getSessionGeneration });
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/README.md b/frontend_mobile/scripts/fixtures/post-shift-route/README.md
+index 1fa7d8f58ec8fa5a714a5c33a287575623e52620..a9b9c714a9cf6f5caf2ca6a888eb0d802037b264 100644
+--- a/frontend_mobile/scripts/fixtures/post-shift-route/README.md
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/README.md
+@@ -13,3 +13,5 @@ The renderer mounts the exact Expo file-route exports for owner, organization an
+ Use `--draft` for the workspace readiness, scoped private save and exact unconfirmed draft retry checks; use `--review` for keyboard selection and recovery at a missing/invalid date, exact preview requests, the existing expanded read-only board date and Back preserving the slot. The normal invocation runs both. The fixture renders the actual board preview; it does not accept or exercise the worker board outside that preview, native date pickers, installed Android/iOS, complete role sign-in, purchase, live posting, notifications, or the full connected posting journey.
+ 
+ Use `--legacy` to mount the actual owner `/owner/shifts/create` file-route and follow its redirect into the real Post Shift entry. This checks the default pharmacy and a second already-authorised pharmacy after a retry at compact text. It starts with a clean local context, allows only the pharmacy and read-only description-template GETs, and asserts that the blank form entry does not save a draft, write storage or reach any review or posting action. It does not exercise the owner shell’s sign-in, legal/financial calculations, or any native-device behavior.
++
++`--delegated` mounts the exact nested `/admin/:pharmacyId/post-shift` app entry at 320 px / 140% text. A synthetic pharmacy read temporarily fails, retries by keyboard and restores the named authorized pharmacy. A separate route names a pharmacy outside the delegated user's roster scope while their active workspace still has access; the screen offers Back without any API calls. No draft save, submission, publishing or device acceptance.
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/check.mjs b/frontend_mobile/scripts/fixtures/post-shift-route/check.mjs
+index d483792158b4838ddae3bb9d06feb1e9937eb3a5..c563d9cef1383b2f328716386325178bc9be96ff 100644
+--- a/frontend_mobile/scripts/fixtures/post-shift-route/check.mjs
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/check.mjs
+@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
+ import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
+ 
+ const modes = process.argv.slice(2);
+-assert.ok(modes.length <= 1 && modes.every(m => ['--draft', '--review', '--legacy'].includes(m)), 'Use no option, --draft, --review or --legacy');
++assert.ok(modes.length <= 1 && modes.every(m => ['--draft', '--review', '--legacy', '--delegated'].includes(m)), 'Use no option, --draft, --review, --legacy or --delegated');
+ const port = process.env.CT_POST_SHIFT_FIXTURE_PORT ?? '4429';
+ const base = 'http://127.0.0.1:' + port;
+ const evidence = process.env.CT_POST_SHIFT_EVIDENCE ? resolve(process.env.CT_POST_SHIFT_EVIDENCE) : undefined;
+@@ -54,6 +54,43 @@ try {
+     await page.screenshot({path:resolve(evidence,name+'.png'),animations:'disabled'});
+   };
+ 
++  if (modes.includes('--delegated')) {
++    const current = {method:'GET',path:'/api/v1/pharmacies/',query:{page:'1'},body:null};
++    const calls = page => page.evaluate(() => window.calls);
++    const activate = async button => { await button.focus(); await button.press('Enter'); };
++    for (const [site,scenario] of [[9,'delegated-read'],[17,'delegated-wrong-scope']]) {
++      const {page,finish}=await pageFor('admin/'+site+'/post-shift',320,scenario);
++      if (site===9) {
++        await page.getByText('Could not load pharmacies',{exact:true}).waitFor();
++        assert.equal(await input(page).count(),0);
++        assert.equal(await page.getByText('Synthetic private diagnostic',{exact:true}).count(),0);
++        assert.deepEqual(await calls(page),[current]);
++        await activate(page.getByRole('button',{name:'Try again',exact:true}));
++        await page.getByText(/^(Pharmacy: )?Synthetic pharmacy 9$/).first().waitFor().catch(async error => {
++          console.error(await page.evaluate(() => ({text:document.body.innerText,calls:window.calls,unexpected:window.unexpected})));
++          throw error;
++        });
++        assert.equal(await page.getByText(/^Pharmacy: Synthetic pharmacy 17$/).count(),0);
++        await input(page).fill('Synthetic only: do not save');
++        await page.waitForFunction(() => window.calls.some(call => call.path.endsWith('/shift-description-templates/')));
++        const observed=await calls(page);
++        assert.deepEqual(observed.slice(0,2),[current,current]);
++        assert.ok(observed.every(call => call.method==='GET'));
++        assert.ok(observed.some(call=>call.query?.pharmacy==='9'));
++        assert.equal(await page.evaluate(()=>window.fixtureStorageWrites.length),0);
++      } else {
++        await page.getByText('No access',{exact:true}).waitFor();
++        assert.equal(await input(page).count()+await save(page).count(),0);
++        await activate(page.getByRole('button',{name:'Go back',exact:true}));
++        assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),['/admin']);
++        assert.deepEqual(await calls(page),[]);
++      }
++      await frame(page,scenario);
++      await finish();
++      console.log('PASS exact Expo delegated post-shift site',site,scenario);
++    }
++  }
++
+   if (modes.includes('--legacy')) {
+     for (const [scenario, width, site, query] of [
+       ['legacy-default',390,7,''], ['legacy-scoped',320,17,'&pharmacy_id=17'],
+@@ -93,7 +130,7 @@ try {
+       console.log('PASS legacy Expo /owner/shifts/create → exact existing Post Shift entry',scenario,width,site);
+     }
+   }
+-  if (!modes.includes('--review') && !modes.includes('--legacy')) {
++  if (!modes.includes('--review') && !modes.includes('--legacy') && !modes.includes('--delegated')) {
+   for (const [who,site,width] of [['owner',7,390],['owner',7,320],['organization',8,390],['admin',9,390]]) {
+     const {page,finish} = await pageFor(who+'/post-shift',width,'normal');
+     await page.getByText('Pharmacy: Synthetic pharmacy '+site,{exact:true}).waitFor();
+@@ -170,7 +207,7 @@ try {
+     console.log('PASS /owner/post-shift holds newer inputs, replays exact unconfirmed draft, then saves newer revision separately');
+   }
+   }
+-  if (!modes.includes('--draft') && !modes.includes('--legacy')) {
++  if (!modes.includes('--draft') && !modes.includes('--legacy') && !modes.includes('--delegated')) {
+     for (const [who, site, width] of [['owner', 7, 320], ['organization', 8, 390], ['admin', 9, 320]]) {
+       const {page,finish} = await pageFor(who+'/post-shift', width, 'review');
+       const next = page.getByRole('button', { name: 'Next', exact: true });
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/mount.jsx b/frontend_mobile/scripts/fixtures/post-shift-route/mount.jsx
+index 098a821b1cac5c471386387ea97084a0ed02a208..53a1bb1e170f17a0cbac7fb750707305b3377674 100644
+--- a/frontend_mobile/scripts/fixtures/post-shift-route/mount.jsx
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/mount.jsx
+@@ -5,6 +5,7 @@ import LegacyOwnerCreate from '../../../app/owner/shifts/create';
+ import Owner from '../../../app/owner/post-shift';
+ import Organization from '../../../app/organization/post-shift';
+ import Admin from '../../../app/admin/post-shift';
++import DelegatedAdmin from '../../../app/admin/[pharmacyId]/post-shift';
+ import './session';
+ const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
+ const style = document.createElement('style');
+@@ -14,7 +15,7 @@ style.textContent = brandFonts.map(([file, url]) => {
+ }).join('');
+ document.head.append(style);
+ const routes = { '/owner/shifts/create': LegacyOwnerCreate, '/owner/post-shift': Owner, '/organization/post-shift': Organization, '/admin/post-shift': Admin };
+-const Screen = routes[location.pathname];
++const Screen = /^\/admin\/[^/]+\/post-shift$/.test(location.pathname) ? DelegatedAdmin : routes[location.pathname];
+ if (!Screen)
+     throw Error('Unknown post-shift fixture route');
+ createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Screen /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/platform.jsx b/frontend_mobile/scripts/fixtures/post-shift-route/platform.jsx
+index 57a04d7d495a3fd831aca2657dc344e3bb545a7e..82ebb6893b4de2173f58fad94aafe6b07e7f8f3b 100644
+--- a/frontend_mobile/scripts/fixtures/post-shift-route/platform.jsx
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/platform.jsx
+@@ -2,7 +2,8 @@ import { forwardRef, useCallback, useEffect } from 'react';
+ import { StyleSheet, Text as WebText, View } from 'react-native-web';
+ export function useFocusEffect(effect) { useEffect(effect, [effect]); }
+ const search = new URLSearchParams(location.search);
+-const params = Object.fromEntries(search);
++const nestedAdmin = /^\/admin\/([^/]+)\/post-shift$/.exec(location.pathname);
++const params = { ...Object.fromEntries(search), ...(nestedAdmin ? { pharmacyId: nestedAdmin[1] } : {}) };
+ const routes = window.fixtureRoutes = [];
+ const router = { canGoBack: () => search.get('scenario') === 'denied-history', back: () => routes.push('back'), push: (path) => routes.push(path), replace: (path) => routes.push(path) };
+ export const useLocalSearchParams = () => params;
+diff --git a/frontend_mobile/scripts/fixtures/post-shift-route/session.mjs b/frontend_mobile/scripts/fixtures/post-shift-route/session.mjs
+index 81384faba255c7d3639488d4b17994e56ecacb38..ed63dc0ff90711b76f5c5843d23bfcc4a46b8085 100644
+--- a/frontend_mobile/scripts/fixtures/post-shift-route/session.mjs
++++ b/frontend_mobile/scripts/fixtures/post-shift-route/session.mjs
+@@ -31,12 +31,27 @@ const pharmacy = (pharmacyId) => ({
+     allowed_escalation_levels: ['FULL_PART_TIME', 'LOCUM_CASUAL'], region: 'QLD',
+ });
+ const legacy = scenario === 'legacy-default' || scenario === 'legacy-scoped';
++const delegatedEntry = scenario === 'delegated-read' || scenario === 'delegated-wrong-scope';
+ const transport = async (input, options = {}) => {
+     const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
+     const method = options.method ?? 'GET';
+     const body = options.body ? JSON.parse(options.body) : null;
+     const query = Object.fromEntries(url.searchParams);
+-    fixture.calls.push(legacy ? { method, path: url.pathname, body, query } : { method, path: url.pathname, body });
++    fixture.calls.push(legacy || delegatedEntry ? { method, path: url.pathname, body, query } : { method, path: url.pathname, body });
++    if (delegatedEntry) {
++        const allowed = url.origin === 'https://fixture.invalid' && method === 'GET' && body === null
++            && new Headers(options.headers).get('authorization') === 'Bearer synthetic-only';
++        if (allowed && scenario === 'delegated-read' && url.pathname === '/api/v1/pharmacies/') {
++            if (++pharmacyReads === 1) return response(503, { detail: 'Synthetic private diagnostic' });
++            return response(200, { results: [pharmacy(17),pharmacy(id)], next: null });
++        }
++        if (allowed && scenario === 'delegated-read' && url.pathname === '/api/v1/shift-description-templates/'
++            && query.pharmacy === String(id) && query.role_needed === 'PHARMACIST') return response(200, []);
++        if (allowed && scenario === 'delegated-read' && url.pathname === '/api/v1/shift-posting-purchases/capability/')
++            return response(200, { enabled:false });
++        fixture.unexpected.push({ method, path: url.pathname, query });
++        return response(500, { detail: 'Unexpected request in delegated entry' });
++    }
+     if (legacy) {
+         const allowed = url.origin === 'https://fixture.invalid' && method === 'GET' && body === null
+             && new Headers(options.headers).get('authorization') === 'Bearer synthetic-only';
+diff --git a/frontend_mobile/scripts/fixtures/share-qr-route/README.md b/frontend_mobile/scripts/fixtures/share-qr-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..da70052e86e213d3ebbe125163a464f1b5c42ebe
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/share-qr-route/README.md
+@@ -0,0 +1,11 @@
++# Expo QR routes, local Chromium
++
++From `frontend_mobile`, run:
++
++```sh
++CT_CHROMIUM_PATH=/path/to/chromium node scripts/fixtures/share-qr-route/check.mjs
++```
++
++The fixture mounts the exact `/share/worker` and `/share/scan` modules at 320px with 140% text scaling. It uses the real public-feed client against an in-memory transport and the real trusted-link parser. It checks no-match navigation into the actual Pharmacist Talent Board, temporary worker-card failure and same-feed keyboard retry, QR display for the current actor only, and rejection of a late previous-account read. It also checks denied-camera paste, rejection of an unsupported link, the review decision before any open, and distinct sign-in vs private-save affordances. Direct Profile and sign-in paths are asserted at the router seam; they are not mounted. The normal app shell can redirect a signed-out direct entry before this component mounts, so guest component checks are defensive coverage. The actual return-path sanitizer is verified without carrying a pasted token.
++
++Camera, navigation, transport, SVG platform bindings and OS sharing are seamed. No app data, external calls, link opening, camera hardware, save, share, sign-in, publishing, invitation, or installed-device testing occurs.
+diff --git a/frontend_mobile/scripts/fixtures/share-qr-route/check.mjs b/frontend_mobile/scripts/fixtures/share-qr-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..52e653d3258119e030ea2050d4cb2ba1b6b7a9fa
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/share-qr-route/check.mjs
+@@ -0,0 +1,123 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { setTimeout as delay } from 'node:timers/promises';
++import { get } from 'node:http';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const origin='http://127.0.0.1:'+(process.env.CT_QR_FIXTURE_PORT??4974);
++const evidence=process.env.CT_QR_FIXTURE_EVIDENCE;
++const selected=process.env.CT_QR_FIXTURE_CASE;
++const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
++let logs='';
++for(const stream of [server.stdout,server.stderr])stream.on('data',data=>{logs=(logs+data).slice(-18000);});
++const ready=()=>new Promise(resolve=>{
++ const request=get(origin,response=>{response.resume();resolve(response.statusCode===200);});
++ request.on('error',()=>resolve(false));
++});
++const paths={worker:'/share/worker',scan:'/share/scan'};
++const publicFeed='/api/v1/explorer-posts/public-feed/';
++const expectedPublic={method:'GET',path:publicFeed,authorization:null,search:'?page=1&page_size=100'};
++let browser;
++try {
++ for(let i=0;!await ready();i++){assert.equal(server.exitCode,null,logs);assert.ok(i<130,logs);await delay(100);}
++ if(evidence)await mkdir(evidence,{recursive:true});
++ browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH, args:['--no-sandbox','--disable-dev-shm-usage','--proxy-server=http://127.0.0.1:1','--proxy-bypass-list=127.0.0.1']});
++ for(const scenario of ['worker-guest','worker-empty','worker-retry','worker-switch','scan-guest','scan-account'].filter(x=>!selected||x===selected)) {
++  const entry=paths[scenario.split('-')[0]];
++  const context=await browser.newContext({viewport:{width:320,height:880},reducedMotion:'reduce',serviceWorkers:'block'});
++  const page=await context.newPage();
++  const remote=[],errors=[];
++  page.setDefaultTimeout(16000);
++  page.on('pageerror',error=>{errors.push(error.message);console.error('Browser:',String(error),error.stack);});
++  await page.route('**/*',route=>{
++   const request=route.request();
++   if(new URL(request.url()).origin===origin&&request.method()==='GET')return route.continue();
++   remote.push([request.method(),request.url()]);
++   return route.abort();
++  });
++  await page.routeWebSocket('**/*',socket=>socket.close());
++  await page.goto(origin+entry+'?'+new URLSearchParams({scenario,scale:1.4}),{waitUntil:'domcontentloaded'});
++  const button=name=>page.getByRole('button',{name,exact:true});
++  const label=phrase=>page.getByText(phrase,{exact:typeof phrase==='string'}).first();
++  const activate=async action=>{await action.focus();await page.keyboard.press('Enter');};
++  const fits=async action=>{const box=await action.boundingBox();assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=321,JSON.stringify(box));};
++  const capture=async suffix=>{
++   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
++   if(evidence){await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:resolve(evidence,scenario+'-'+suffix+'.png'),animations:'disabled'});}
++  };
++  const data=()=>page.evaluate(()=>({calls:window.calls,device:window.deviceCalls,nav:window.fixtureRoutes,unexpected:window.unexpected}));
++  if(scenario==='worker-guest') {
++   await button('Sign in').waitFor();await fits(button('Sign in'));await capture('guest');
++   await activate(button('Sign in'));
++   const {calls,nav}=await data();assert.deepEqual(calls,[]);
++   assert.deepEqual(nav,['/login?returnTo=%2Fshare%2Fworker']);
++   assert.equal(await page.evaluate(()=>window.fixtureSanitizeReturn('/share/worker')),'/share/worker');
++  } else if(scenario==='worker-empty') {
++   await button('Open Talent Board').waitFor();await fits(button('Open Talent Board'));await capture('empty');
++   assert.deepEqual((await data()).calls,[expectedPublic]);
++   await activate(button('Back to profile'));
++   assert.deepEqual((await data()).nav,['/pharmacist/profile']);
++   await activate(button('Open Talent Board'));
++   await page.waitForURL(origin+'/pharmacist/talent-board');
++   await button('Pitch yourself').waitFor();
++   assert.deepEqual((await data()).nav,['/pharmacist/profile','/pharmacist/talent-board']);
++  } else if(scenario==='worker-retry') {
++   await label(/couldn’t check your public listing/).waitFor();await fits(button('Try again'));await capture('unavailable');
++   assert.equal(await label('Synthetic private transport diagnostic').count(),0);
++   await activate(button('Try again'));
++   await label('Synthetic public pharmacist').waitFor();await fits(button('Show my QR code'));
++   assert.equal(await label('Other fixture account').count(),0);
++   assert.equal(await label('https://chemisttasker.com.au/talent/public-board?reference_code=SYNTH-66').count(),1);
++   await activate(button('Show my QR code'));
++   await page.locator('svg[viewBox]').last().waitFor();
++   await capture('verified');
++   assert.equal(await button('Hide my QR code').count(),1);
++   assert.deepEqual((await data()).calls,[expectedPublic,expectedPublic]);
++  } else if(scenario==='worker-switch') {
++   await page.waitForFunction(()=>Boolean(window.releasePriorRead));
++   await page.evaluate(()=>window.replaceFixtureAccount());
++   await button('Open Talent Board').waitFor();
++   await page.evaluate(()=>window.releasePriorRead());
++   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
++   assert.equal(await label('Synthetic public pharmacist').count(),0);
++   assert.equal(await button('Show my QR code').count(),0);
++   assert.deepEqual((await data()).calls,[expectedPublic,expectedPublic]);
++  } else {
++   const field=page.getByRole('textbox',{name:'Paste a ChemistTasker link'});
++   await field.waitFor();
++   if(scenario==='scan-guest') {
++    await activate(button('Scan QR with camera'));
++    await label(/Camera permission denied/).waitFor();
++    await field.fill('https://fixture.invalid/organization/synthetic-test');
++    await activate(button('Review link'));
++    await label(/not a supported ChemistTasker contact QR link/).waitFor();
++    assert.equal(await button('View public details').count(),0);
++   }
++   await field.fill('https://chemisttasker.com.au/organization/synthetic-pharmacy');
++   await activate(button('Review link'));
++   await label('Public organisation profile').waitFor();
++   assert.equal(await button('View public details').count(),1);
++   if(scenario==='scan-guest') {
++    assert.equal(await button('Save privately for later').count(),0);
++    await fits(button('Sign in to save'));await capture('review');
++    await activate(button('Sign in to save'));
++    const {calls,nav,device}=await data();
++    assert.deepEqual(nav,['/login?returnTo=%2Fshare%2Fscan']);assert.deepEqual(calls,[]);
++    assert.deepEqual(device,['request-camera-permission']);
++    assert.equal(await page.evaluate(()=>window.fixtureSanitizeReturn('/share/scan?token=synthetic-private')),'/share/scan');
++   } else {
++    assert.equal(await button('Sign in to save').count(),0);
++    await fits(button('Save privately for later'));await capture('review');
++    const {calls,nav,device}=await data();assert.deepEqual([calls,nav,device],[[],[],[]]);
++   }
++  }
++  assert.deepEqual((await data()).unexpected,[]);assert.deepEqual(remote,[]);assert.deepEqual(errors,[]);
++  if(scenario.startsWith('worker'))assert.deepEqual((await data()).device,[]);
++  console.log('PASS',scenario,entry,'320px/140%');
++  await context.close();
++ }
++} catch(error) { if(logs)console.error(logs);throw error; }
++finally {await browser?.close();server.kill();}
+diff --git a/frontend_mobile/scripts/fixtures/share-qr-route/device.jsx b/frontend_mobile/scripts/fixtures/share-qr-route/device.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..7a46fa2e98e3f347a7c993da157e45800cd61750
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/share-qr-route/device.jsx
+@@ -0,0 +1,12 @@
++export function useCameraPermissions() {
++  return [{ granted:false, canAskAgain:true }, async () => {
++    window.deviceCalls.push('request-camera-permission');
++    return { granted:false, canAskAgain:true };
++  }];
++}
++export function CameraView() { throw Error('The denied fixture must not open a camera.'); }
++export function openBrowserAsync() { throw Error('The browser must not be opened.'); }
++export const BrandActivityIndicator = ({accessibilityLabel}) => <div role="status">{accessibilityLabel}</div>;
++export function getItemAsync() {window.deviceCalls.push('secure-read');throw Error('No secure store reads in this fixture.');}
++export function setItemAsync() {window.deviceCalls.push('secure-write');throw Error('No secure store writes in this fixture.');}
++export function deleteItemAsync() {window.deviceCalls.push('secure-delete');throw Error('No secure store deletions in this fixture.');}
+diff --git a/frontend_mobile/scripts/fixtures/share-qr-route/index.html b/frontend_mobile/scripts/fixtures/share-qr-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..a444428e15d18b5cfe249f050ff8e4cf4accdb76
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/share-qr-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Share QR route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/share-qr-route/mount.jsx b/frontend_mobile/scripts/fixtures/share-qr-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..828634bdc5f94528c0338ff3b9cec035af56dc38
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/share-qr-route/mount.jsx
+@@ -0,0 +1,22 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import Worker from '../../../app/share/worker';
++import Scan from '../../../app/share/scan';
++import Talent from '../../../app/pharmacist/talent-board';
++import { sanitizeReturnTo } from '../../../utils/authReturnRoute';
++import './session';
++window.fixtureSanitizeReturn=sanitizeReturnTo;
++const routes={'/share/worker':Worker,'/share/scan':Scan,'/pharmacist/talent-board':Talent};
++const fonts=Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',{eager:true,query:'?url',import:'default'}));
++const style=document.createElement('style');
++style.textContent=fonts.map(([path,url])=>`@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf','')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++function Route() {
++  const path=usePathname();
++  const Screen=routes[path];
++  if(!Screen)throw Error('Unexpected QR fixture navigation: '+path);
++  return <Screen key={path}/>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/share-qr-route/navigation.jsx b/frontend_mobile/scripts/fixtures/share-qr-route/navigation.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..e28e4005a272b2da311f002b17823467e73971a7
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/share-qr-route/navigation.jsx
+@@ -0,0 +1,28 @@
++import { useEffect, useSyncExternalStore } from 'react';
++const listeners=new Set();
++const url=()=>location.pathname+location.search;
++const subscribe=fn=>{listeners.add(fn);return()=>listeners.delete(fn);};
++window.addEventListener('popstate',()=>listeners.forEach(fn=>fn()));
++window.fixtureRoutes=[];
++function open(destination,method) {
++  const next=typeof destination==='string'?destination:destination.pathname+(destination.params?'?'+new URLSearchParams(destination.params):'');
++  const target=new URL(next,location.origin);
++  if(target.origin!==location.origin)throw Error('Fixture cannot leave the origin.');
++  window.fixtureRoutes.push(target.pathname+target.search);
++  if(target.pathname==='/pharmacist/talent-board') {
++    history[method]({},'',target.pathname+target.search);
++    listeners.forEach(fn=>fn());
++  }
++}
++export const router={push:path=>open(path,'pushState'),replace:path=>open(path,'replaceState'),
++  canGoBack:()=>false,back:()=>{throw Error('Direct entry has no back stack');},setParams:()=>{}};
++export const useRouter=()=>router;
++export const usePathname=()=>useSyncExternalStore(subscribe,url).split('?')[0];
++export const useLocalSearchParams=()=>Object.fromEntries(new URL(useSyncExternalStore(subscribe,url),location.origin).searchParams);
++export const useSegments=()=>usePathname().split('/').filter(Boolean);
++export const useNavigation=()=>router;
++export const useIsFocused=()=>true;
++export { useFocusEffect } from '../post-shift-route/platform';
++const Screen=()=>null;
++export const Stack={Screen};export const Tabs={Screen};
++export function Redirect({href}) {useEffect(()=>router.replace(href),[href]);return null;}
+diff --git a/frontend_mobile/scripts/fixtures/share-qr-route/rn.mjs b/frontend_mobile/scripts/fixtures/share-qr-route/rn.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..8b12834aac4703fb693545d533d596a9f8ee1c6b
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/share-qr-route/rn.mjs
+@@ -0,0 +1,3 @@
++export * from '../post-shift-route/rn.mjs';
++export const Linking={openURL:async()=>{window.deviceCalls.push('open-url');throw Error('No OS open allowed in fixture.');}};
++export const Share={share:async()=>{window.deviceCalls.push('share');throw Error('No OS share allowed in fixture.');}};
+diff --git a/frontend_mobile/scripts/fixtures/share-qr-route/seams.jsx b/frontend_mobile/scripts/fixtures/share-qr-route/seams.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..5264b3af6fec286b70fe7d8d3c671f072ed44aa4
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/share-qr-route/seams.jsx
+@@ -0,0 +1,6 @@
++export { default } from '../availability-review-route/unused-native';
++export { default as MaterialCommunityIcons } from '../post-shift-route/papericons.jsx';
++
++export function useUnsavedChangesGuard() {
++  return { markClean: () => {}, confirmDiscard: run => run(), isDirty: false };
++}
+diff --git a/frontend_mobile/scripts/fixtures/share-qr-route/server.mjs b/frontend_mobile/scripts/fixtures/share-qr-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..10e8431d227728bc8eee7a145cf3b4da7b1e8646
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/share-qr-route/server.mjs
+@@ -0,0 +1,60 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const seam=resolve(here,'seams.jsx');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const session=resolve(here,'session.mjs');
++const server=await createServer({
++  plugins:[{ name:'local-artwork-for-browser', enforce:'pre', transform(code, id) {
++    if (!id.startsWith(mobile + '/') || id.includes('/node_modules/') || !code.includes('require(')) return;
++    const imports=[];
++    const out=code.replace(/require\(['"](\.{1,2}\/[^'"]+\.png|@chemisttasker\/shared-core\/skills_registry\.json)['"]\)/g, (_, asset) => {
++      const name='fixtureAsset'+imports.length;
++      imports.push('import '+name+' from '+JSON.stringify(asset)+';');
++      return asset.endsWith('.png') ? '({uri:'+name+'})' : name;
++    });
++    return imports.join('\n')+'\n'+out;
++  }}],
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis',
++    ...Object.fromEntries(['WEB_URL','API_URL','WEB_PLACES','IOS_PLACES','ANDROID_PLACES','PLACES_KEY','MAPS_API_KEY','ENABLE_NATIVE_MAP_PREVIEW'].map(key=>['process.env.EXPO_PUBLIC_'+key,'""']))},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/context/AuthContext',replacement:session},
++      {find:'@/components/security/GuardedModal',replacement:resolve(here,'../manager-roster-route/date-seam.jsx')},
++      {find:new RegExp("^.*context/AuthContext$"),replacement:session},
++      {find:/.*GooglePlacesInput$/,replacement:seam},
++      {find:new RegExp('^.*utils/authSession$'),replacement:session},
++      {find:'expo-secure-store',replacement:resolve(here,'device.jsx')},
++      {find:/.*useUnsavedChangesGuard$/,replacement:seam},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:/^@expo\/vector-icons$/,replacement:seam},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:'expo-router',replacement:resolve(here,'navigation.jsx')},
++      {find:'@/context/WorkspaceContext',replacement:session},
++      {find:'expo-camera',replacement:resolve(here,'device.jsx')},
++      {find:'expo-web-browser',replacement:resolve(here,'device.jsx')},
++      {find:'react-native-svg',replacement:resolve(here,'../admin-more-route/svg.jsx')},
++      {find:/^.*BrandActivityIndicator$/,replacement:resolve(here,'device.jsx')},
++      {find:'expo-constants',replacement:resolve(here,'../explorer-basic-info-route/seams.jsx')},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_QR_FIXTURE_PORT??4974),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_QR_FIXTURE_WORKSPACE?[process.env.CT_QR_FIXTURE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/share-qr-route/session.mjs b/frontend_mobile/scripts/fixtures/share-qr-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..230271cf61f122fa184e57f65603dde68e9d8878
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/share-qr-route/session.mjs
+@@ -0,0 +1,43 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++const scenario=new URLSearchParams(location.search).get('scenario')??'worker-empty';
++const account=id=>({id,role:'PHARMACIST',is_active:true,is_mobile_verified:true});
++let user=scenario.includes('guest')?null:account(66);
++let generation=1,identity=1;
++const listeners=new Set();
++const subscribe=fn=>{listeners.add(fn);return()=>listeners.delete(fn);};
++const snapshot=()=>JSON.stringify([generation,user,identity]);
++export const getSessionGeneration=()=>generation;
++export const watchSessionGeneration=subscribe;
++export const useAuth=()=>{useSyncExternalStore(subscribe,snapshot);return {user,isLoading:false,identityGeneration:identity,hasCapability:()=>false};};
++export const useWorkspace=()=>({selectedPharmacyId:null});
++window.replaceFixtureAccount=()=>{
++  generation++;user=account(67);identity=generation;listeners.forEach(fn=>fn());
++};
++window.calls=[];window.unexpected=[];window.deviceCalls=[];
++let reads=0;
++const publicRow={id:12,author_user_id:66,reference_code:'SYNTH-66',headline:'Synthetic public pharmacist',location_suburb:'Robina',location_state:'QLD'};
++const otherRow={id:13,author_user_id:90,reference_code:'SYNTH-90',headline:'Other fixture account'};
++const facets={roles:[],states:[],work_types:[],role_skills:{},software:[]};
++const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
++const baseURL='https://fixture.invalid/api/v1';
++const transport=async(input,init={})=>{
++ const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
++ const method=init.method??'GET',path=url.pathname,authorization=new Headers(init.headers).get('authorization');
++ window.calls.push({method,path,authorization,search:url.search});
++ if(url.origin===new URL(baseURL).origin&&method==='GET'){
++  if(path==='/api/v1/explorer-posts/public-feed/'&&!authorization){
++   const attempt=++reads;
++   if(scenario==='worker-retry'&&attempt===1)return json(503,{detail:'Synthetic private transport diagnostic'});
++   if(scenario==='worker-switch'&&attempt===1)await new Promise(resolve=>{window.releasePriorRead=resolve;});
++   return json(200,{count:2,results:scenario==='worker-empty'||(scenario==='worker-switch'&&attempt>1)?[otherRow]:[otherRow,publicRow],next:null});
++  }
++  if(path==='/api/v1/explorer-posts/feed/'&&authorization==='Bearer synthetic-66')
++    return json(200,{count:0,results:[],facets});
++  if(path==='/api/v1/pharmacist/onboarding/me/'&&authorization==='Bearer synthetic-66')
++    return json(200,{id:66,verified:true,ahpra_verified:true,ahpra_expiry_date:'2027-12-01'});
++ }
++ window.unexpected.push({method,path});return json(500,{detail:'Unexpected QR fixture request'});
++};
++Object.defineProperty(window,'fetch',{value:transport});
++configureApi({baseURL,fetchImpl:transport,getToken:async()=>user?'synthetic-'+user.id:null,getSessionGeneration});
+diff --git a/frontend_mobile/scripts/m5-post-shift.test.cjs b/frontend_mobile/scripts/m5-post-shift.test.cjs
+index da9e977dfae00ea041a85468e8a6a6d17fff146d..5c66ca29f11e2a8adac47b1e1625a6dc56fb6a9d 100644
+--- a/frontend_mobile/scripts/m5-post-shift.test.cjs
++++ b/frontend_mobile/scripts/m5-post-shift.test.cjs
+@@ -99,3 +99,15 @@ test('posting screen supplies pharmacy date at every window decision', () => {
+     assert.notEqual(helper.validateSlotEntries([slot], helper.pharmacyPostingDate('Australia/Perth', instant)), null);
+   }
+ });
++
++test('delegated posting checks the named pharmacy rather than the active workspace', () => {
++  const { canAccessPostShift } = loadHelpers();
++  const delegated = { persona: 'admin', canManageShifts: true, ready: true };
++  const manageOnlyNine = (capability, pharmacyId) => capability === 'MANAGE_ROSTER' && pharmacyId === 9;
++  assert.equal(canAccessPostShift(delegated, 9, manageOnlyNine), true);
++  assert.equal(canAccessPostShift(delegated, 17, manageOnlyNine), false);
++  assert.equal(canAccessPostShift(delegated, 17), false);
++  assert.equal(canAccessPostShift(delegated, null, manageOnlyNine), true);
++  assert.equal(canAccessPostShift({ ...delegated, canManageShifts:false }, 9, manageOnlyNine), true);
++  assert.equal(canAccessPostShift({ ...delegated, persona:'owner' }, 17, manageOnlyNine), true);
++});
+diff --git a/frontend_mobile/utils/authReturnRoute.ts b/frontend_mobile/utils/authReturnRoute.ts
+index cacc6cfb3fd26fcc34d0e7f9ac459bed98795b15..c04cdfa43aa4a04fa54a3344bb951a1f2daca2a1 100644
+--- a/frontend_mobile/utils/authReturnRoute.ts
++++ b/frontend_mobile/utils/authReturnRoute.ts
+@@ -42,7 +42,7 @@ const SAFE_QUERY_PARAMS = new Set([
+  * - /admin-invitations
+  * - /explore and /explore/*
+  * - /offer-requirements/[positive offer id] (current account is checked by its detail API)
+- * - /{admin,owner,organization}/pharmacies/[positive pharmacy id]/{staff,locums}
++ * - /{admin,owner,organization}/pharmacies/[positive pharmacy id]/{staff,locums,edit}
+  * Rejects external, protocol-relative, backslash, traversal, and encoded escape routes.
+  */
+ export function sanitizeReturnTo(raw: unknown, mode?: 'session'): string | null {
+@@ -87,6 +87,7 @@ export function sanitizeReturnTo(raw: unknown, mode?: 'session'): string | null
+   const cancellationCase = /^\/booking-cancellations\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(pathPart);
+   if (cancellationCase) return pathPart;
+   if (pathPart === '/booking-cancellations' || pathPart === '/personal-calendar' || pathPart === '/notifications') return pathPart;
++  if (pathPart === '/share/worker' || pathPart === '/share/scan') return pathPart;
+   if (pathPart === '/booking-cancellations/referral') {
+     const params = new URLSearchParams(queryPart || '');
+     const values = params.getAll('token');
+@@ -100,7 +101,7 @@ export function sanitizeReturnTo(raw: unknown, mode?: 'session'): string | null
+ 
+   // These protected routes still require the workspace and membership API
+   // to authorize the current account. Never carry query context into them.
+-  const team = /^\/(?:admin|owner|organization)\/pharmacies\/([1-9]\d*)\/(?:staff|locums)$/.exec(pathPart);
++  const team = /^\/(?:admin|owner|organization)\/pharmacies\/([1-9]\d*)\/(?:staff|locums|edit)$/.exec(pathPart);
+   if (team) return Number.isSafeInteger(Number(team[1])) ? pathPart : null;
+ 
+   const isAllowedPath =
