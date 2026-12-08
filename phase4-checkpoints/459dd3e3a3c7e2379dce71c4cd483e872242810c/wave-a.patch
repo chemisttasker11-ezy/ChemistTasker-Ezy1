@@ -1,0 +1,108 @@
+diff --git a/frontend_web/src/features/notifications/invoiceAlertDestination.test.mjs b/frontend_web/src/features/notifications/invoiceAlertDestination.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..94bd9e9df20be3521770e559d1b92dafd6072349
+--- /dev/null
++++ b/frontend_web/src/features/notifications/invoiceAlertDestination.test.mjs
+@@ -0,0 +1,20 @@
++import assert from 'node:assert/strict';
++import test from 'node:test';
++import { invoiceAlertDestination as resolve } from './invoiceAlertDestination.ts';
++
++const inboxPath = '/dashboard/invoices';
++const notice = { kind: 'invoice_revision_requested', finance_invoice_id: 12, invoice_id: 12 };
++test('legacy invoice notices use the signed-in issuer role and canonical invoice ID', () => {
++  assert.equal(resolve(inboxPath, notice, 'PHARMACIST'), '/dashboard/pharmacist/invoice?invoice=12');
++  assert.equal(resolve(inboxPath, { kind: 'invoice_approved_for_payment', invoice_id: '12' }, 'OTHER_STAFF'), '/dashboard/otherstaff/invoice?invoice=12');
++  assert.equal(resolve(inboxPath, notice, 'OWNER'), '/dashboard/alerts');
++  assert.equal(resolve(inboxPath, notice, 'EXPLORER'), '/dashboard/alerts');
++});
++test('invalid invoice references never become URLs and unrelated notices keep their existing path', () => {
++  for (const finance_invoice_id of [undefined, '12&role=admin', 0, -2, 12.3, false, '999999999999999999']) {
++    assert.equal(resolve(inboxPath, { kind: notice.kind, finance_invoice_id }, 'PHARMACIST'), '/dashboard/pharmacist/invoice');
++  }
++  assert.equal(resolve(inboxPath, { ...notice, invoice_id: 13 }, 'PHARMACIST'), '/dashboard/pharmacist/invoice');
++  assert.equal(resolve('/dashboard/alerts', notice, 'PHARMACIST'), undefined);
++  assert.equal(resolve(inboxPath, {kind:'booking_note_added'}, 'PHARMACIST'), undefined);
++});
+diff --git a/frontend_web/src/features/notifications/invoiceAlertDestination.ts b/frontend_web/src/features/notifications/invoiceAlertDestination.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..87adb63adf3c6e82fb9179f54b23f8b670e14d2c
+--- /dev/null
++++ b/frontend_web/src/features/notifications/invoiceAlertDestination.ts
+@@ -0,0 +1,18 @@
++const legacyKinds = new Set(['invoice_issue', 'invoice_revision_requested', 'invoice_approved_for_payment']);
++
++function invoiceId(value: unknown): string | null {
++  if (!(typeof value === 'number' || typeof value === 'string')) return null;
++  const id = String(value);
++  return /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)) ? id : null;
++}
++
++/** Map persisted worker-finance alerts onto the issuer's existing invoice workspace. */
++export function invoiceAlertDestination(actionUrl: unknown, payload: Record<string, unknown> | null | undefined, role: unknown): string | undefined {
++  if (actionUrl !== '/dashboard/invoices' || typeof payload?.kind !== 'string' || !legacyKinds.has(payload.kind)) return undefined;
++  const segment = role === 'PHARMACIST' ? 'pharmacist' : role === 'OTHER_STAFF' ? 'otherstaff' : null;
++  if (!segment) return '/dashboard/alerts';
++  const base = '/dashboard/' + segment + '/invoice';
++  const id = invoiceId(payload.finance_invoice_id ?? payload.invoice_id);
++  if (!id || (payload.finance_invoice_id != null && payload.invoice_id != null && invoiceId(payload.invoice_id) !== id)) return base;
++  return base + '?invoice=' + id;
++}
+diff --git a/frontend_web/src/layouts/TopBarActions.tsx b/frontend_web/src/layouts/TopBarActions.tsx
+index 27a4f92f73ea779069fb94592b850944a15d4e0d..74e252e3e7833a1f5085aee481ee13b0d1cb1444 100644
+--- a/frontend_web/src/layouts/TopBarActions.tsx
++++ b/frontend_web/src/layouts/TopBarActions.tsx
+@@ -48,6 +48,7 @@ import { fetchRooms, getOnboarding, getAlertById, hasOrganizationAccess } from "
+ import { useLegalAgreementPrompt } from '../components/LegalAgreementsPanel';
+ import { getSessionGeneration } from '../../landing_next/shared/browser-session';
+ import { marketplaceAlertPath } from '../features/notifications/marketplaceNotification';
++import { invoiceAlertDestination } from '../features/notifications/invoiceAlertDestination';
+ import { API_BASE_URL } from "../constants/api";
+ import { dashboardGreetingName } from "../utils/displayName";
+ import { adminAssignmentLabel, otherStaffRoleLabel, userRoleLabel } from "../utils/roleLabels";
+@@ -841,7 +842,10 @@ export default function TopBarActions({
+           navigate(`${path}?${params.toString()}${hash ? `#${hash}` : ""}`);
+         }
+       };
+-      if (conversationId) {
++      const financeDestination = invoiceAlertDestination(item.actionUrl, payload, user?.role);
++      if (financeDestination) {
++        navigateToActionUrl(financeDestination);
++      } else if (conversationId) {
+         navigate(`${chatRoute}?conversationId=${conversationId}`);
+       } else if (offerId || shiftId) {
+         const role = String(user?.role || "").toUpperCase();
+diff --git a/frontend_web/src/pages/AlertsPage.tsx b/frontend_web/src/pages/AlertsPage.tsx
+index 622ff840e539f64af4cea0d98f149fd4002b30f6..3f5e36b542a1af676a06772fde3e5368777edc55 100644
+--- a/frontend_web/src/pages/AlertsPage.tsx
++++ b/frontend_web/src/pages/AlertsPage.tsx
+@@ -8,6 +8,7 @@ import { useAuth } from '../contexts/AuthContext';
+ import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertPreferences, updateAlertEventPreference } from '@chemisttasker/shared-core';
+ import { getSessionGeneration } from '../../landing_next/shared/browser-session';
+ import { verifiedAccountAlertPath, verifiedAccountAlertFamily } from '../features/notifications/marketplaceNotification';
++import { invoiceAlertDestination } from '../features/notifications/invoiceAlertDestination';
+ 
+ type Row = { id: number; title: string; body: string; read_at: string | null; created_at: string; action_url: string | null; payload?: Record<string, unknown> };
+ type Preferences = Awaited<ReturnType<typeof getAlertPreferences>>;
+@@ -65,10 +66,11 @@ function AlertsContent() {
+     try { await markAlertsRead(ids); if (!active.current) return; await load(); if (active.current) window.dispatchEvent(new Event('chemisttasker-alert-changed')); }
+     catch { if (active.current) setError('Read status could not be saved. Try again.'); }
+   };
++  const ordinaryDestination = (row: Row) => invoiceAlertDestination(row.action_url, row.payload, user?.role) ?? safeAlertPath(row.action_url);
+   const openAlert = async (row: Row) => {
+     const marketplace = verifiedAccountAlertPath(row.action_url, row.payload);
+     if (marketplace === undefined) {
+-      const path = safeAlertPath(row.action_url);
++      const path = ordinaryDestination(row);
+       if (path && current()) { void read([row.id]); navigate(path); }
+       return;
+     }
+@@ -108,7 +110,7 @@ function AlertsContent() {
+         action={<Button sx={{ minHeight: 44, mt: -1 }} onClick={() => void read()}>Mark all read</Button>}>
+         <List disablePadding>{rows.map(row => {
+           const marketplace = verifiedAccountAlertPath(row.action_url, row.payload);
+-          const destination = marketplace === undefined ? safeAlertPath(row.action_url) : marketplace;
++          const destination = marketplace === undefined ? ordinaryDestination(row) : marketplace;
+           return <ListItem key={row.id} disableGutters divider
+             sx={{ display: 'block', px: { xs: 2, sm: 3 }, py: 2, '&:last-of-type': { borderBottom: 0 } }}>
+             <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ sm: 'flex-start' }} spacing={1}>

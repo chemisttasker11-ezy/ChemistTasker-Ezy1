@@ -1,6 +1,12 @@
 # Phase 4 acceptance status
 
-## Latest exact product checkpoint (W209)
+## Latest exact product checkpoint (W211)
+
+- Source `459dd3e3a3c7e2379dce71c4cd483e872242810c`, tree `372ad6c86294ba653e537e4177bd5c5869681f93`. [Recovery patch and invoice handoff proof](../phase4-checkpoints/459dd3e3a3c7e2379dce71c4cd483e872242810c/README.md).
+- Seeded local Django and production-built Chromium verified issued invoices (save, version history, PDF, locally captured delivery and duplicate protection), received invoices (only sent revision visible and a real correction request), and both Web alert controls reaching the same editable invoice afterward. An old notification path had led to a dead end.
+- Only Web alert navigation and its helper tests changed. Expo, kiosk, backend and Shared Core are unchanged. The previous W209/W210 checks below keep their prior scope; full acceptance on this product tree remains open.
+
+## Previous exact product checkpoint (W209)
 
 - Source `5073b49bad56242a3e0dfb5231c4cd2334183f1d`, tree `5008a6e5e9627627ecbff77b04c5c08c7aeeb9f3`. [Recovered patch and signed-out browser receipt](../phase4-checkpoints/5073b49bad56242a3e0dfb5231c4cd2334183f1d/README.md).
 - A seeded owner could see the login page before the server-side sign-out completed. The existing terminal logout page passed as a control. After routing the menu through it, the local production-build Chromium regression passed: backend HTTP 200, refresh cookie cleared, both tabs returned to login and a protected revisit still required authentication.
