@@ -12,6 +12,12 @@
 - The W224 iOS Metro/Hermes export also completed offline; iOS bytecode SHA-256: `d1a643738185c0d405bd8f93fac8ce8be323945177b4cdc55e7dd0190363833f`. This is not a signed or installable iPhone build.
 - No hosted phone was reserved and no upload, install, launch, device sign-in or installed acceptance took place. iPhone, Windows and controlled staging remain separate release gates.
 
+## W226 follow-through: kiosk authorization and connected browser pairing
+
+- **One real local production-build Chromium workflow passed**: signed-in owner issued an online kiosk code for the selected pharmacy; a separate signed-out context redeemed it and displayed that pharmacy while receiving its scoped QR credential. Reload renewed the QR without a user session. A second browser could not reuse the code. An independent SQLite read confirmed one paired online device and a single consumed authorization, with no duplicate device.
+- **52/52 separate PostgreSQL 16.16 checks passed**, pairing and manager review plus offline renewal, provisional evidence and revocation controls. Browser proof used a private synthetic SQLite stack and a loopback gateway that followed the repository's direct Vite kiosk route. It did not run a deployed proxy, installed Windows kiosk, camera or real worker clock-in.
+- The product source, mobile artifacts and scoped route count are unchanged. No production terminal, account or stage was touched.
+
 ## Previous exact product checkpoint (W217)
 
 - Source `1b19cf9d1a588185c997eb0afc69febb50d59b92`, tree `9b759cc734e698a22643d69c1a89ea1a521eb59c`. [Exact roster and attendance receipt](../phase4-checkpoints/1b19cf9d1a588185c997eb0afc69febb50d59b92/README.md). Two test files only; no shipping changes, new scoped routes, or device claims.

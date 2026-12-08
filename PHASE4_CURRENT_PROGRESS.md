@@ -239,3 +239,4 @@ Recovery and evidence, in replay order:
 223. Real unpaid-leave workflow passed same-zone. Found a persisted cross-zone time error for a travelling worker; acceptance stays open.
 224. [Fixed worker leave timezone on Web and Expo](phase4-checkpoints/64c3a1531423eba5081b541dc0a38dee57d48a0e/README.md): real Web cross-zone approval passed, with database and native-host regression coverage.
 225. Refreshed and verified the W224 Android test APK and iOS bundle. No handset run.
+226. Verified real local owner-to-browser kiosk pairing and code reuse refusal, plus 52 PostgreSQL authorization and offline-evidence cases.
