@@ -1,10 +1,10 @@
 # ChemistTasker Phase 4 progress
 
-**508 of 546 routes have scoped checks.** Expo setup, verification, referral and mobile settings have more focused checks. Full journeys and installed devices remain open.
+**521 of 546 routes have scoped checks.** Expo message access, profile menus and rating recovery have additional focused checks. Full journeys and installed devices remain open.
 
 | Platform | Scoped / inventory |
 | --- | --- |
-| Expo | 266 / 304 |
+| Expo | 279 / 304 |
 | Vite | 193 / 193 |
 | Next | 48 / 48 |
 | Kiosk | 1 / 1 |
@@ -207,3 +207,4 @@ Recovery and evidence, in replay order:
 188. [Verify Expo listing editor, profile recovery and payroll readiness](phase4-checkpoints/ab2f7e7515b266df278f7bc3a08b5e1245aae6c9/README.md) and [route evidence](phase4-checkpoints/ab2f7e7515b266df278f7bc3a08b5e1245aae6c9/route-evidence-delta.csv): 16 new scoped keys.
 189. [Verify Expo pharmacy entry, delegated posting and QR recovery](phase4-checkpoints/66be6b863ff25f810fdfb9a914c660f69a241ae2/README.md) and [route evidence](phase4-checkpoints/66be6b863ff25f810fdfb9a914c660f69a241ae2/route-evidence-delta.csv): 10 new scoped keys.
 190. [Verify Expo setup, verification and mobile settings recovery](phase4-checkpoints/d282128fde980fb2612ca820252fe94e08fafe21/README.md) and [route evidence](phase4-checkpoints/d282128fde980fb2612ca820252fe94e08fafe21/route-evidence-delta.csv): 13 new scoped keys.
+191. [Verify Expo message recovery, profiles and ratings](phase4-checkpoints/59051d6dc57f4799bbd4b0d0d7b2c2dde78adf76/README.md) and [route evidence](phase4-checkpoints/59051d6dc57f4799bbd4b0d0d7b2c2dde78adf76/route-evidence-delta.csv): 13 new scoped keys.

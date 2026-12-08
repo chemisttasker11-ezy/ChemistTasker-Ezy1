@@ -1,0 +1,2724 @@
+diff --git a/frontend_mobile/app/profile/ratings/index.tsx b/frontend_mobile/app/profile/ratings/index.tsx
+index cd016948238e151b4194e29bcd0c06289fd86c03..4cd316aea56feeb340d6f290a613aceada1dfc1c 100644
+--- a/frontend_mobile/app/profile/ratings/index.tsx
++++ b/frontend_mobile/app/profile/ratings/index.tsx
+@@ -1,3 +1 @@
+-import React from 'react';
+-import { TrustRewardsScreen } from '@/features/parity/trustRewards';
+-export default function Screen(){ return <TrustRewardsScreen screen="ratings"/>; }
++export { default } from '@/features/ratings/RatingsSummaryScreen';
+diff --git a/frontend_mobile/app/rewards/pills.tsx b/frontend_mobile/app/rewards/pills.tsx
+index 7e5b6218298e724c8aadb2e33f3600c9126d3ca1..ef9ff19d25a37b5d41fc12b766465d0d05e871f4 100644
+--- a/frontend_mobile/app/rewards/pills.tsx
++++ b/frontend_mobile/app/rewards/pills.tsx
+@@ -1,3 +1,3 @@
+ import React from 'react';
+ import { TrustRewardsScreen } from '@/features/parity/trustRewards';
+-export default function Screen(){ return <TrustRewardsScreen screen="pills"/>; }
++export default function Screen(){ return <TrustRewardsScreen/>; }
+diff --git a/frontend_mobile/features/parity/trustRewards.tsx b/frontend_mobile/features/parity/trustRewards.tsx
+index 390a8135aefa9aeb3e5060af172c823527e0149d..0e59b24ce6e75bc4772875dbd2e4683a509cb27d 100644
+--- a/frontend_mobile/features/parity/trustRewards.tsx
++++ b/frontend_mobile/features/parity/trustRewards.tsx
+@@ -1,22 +1,18 @@
+ import React,{useCallback,useEffect,useMemo,useState}from'react';
+-import{useRouter}from'expo-router';
+ import{useWindowDimensions}from'react-native';
+-import{fetchRatingsSummaryService,fetchRatingsPageService,fetchPillBalanceService,fetchPillHistoryService,fetchPillReferralCodeService,fetchPillReferralsService}from'@chemisttasker/shared-core';
+ import{useAuth}from'@/context/AuthContext';
+-import{DataRow,EmptyState,InfoNote,MetricGrid,ParityPage,ScreenLink,Section}from'./ParityUI';
++import{fetchPillBalanceService,fetchPillHistoryService,fetchPillReferralCodeService,fetchPillReferralsService}from'@chemisttasker/shared-core';
++import{DataRow,EmptyState,InfoNote,MetricGrid,ParityPage,Section}from'./ParityUI';
+ import{asArray,dateLabel,errorMessage,replaceUnderscore}from'./utils';
+ 
+-type TrustScreen='ratings'|'pills';
+-
+-export function TrustRewardsScreen({screen}:{screen:TrustScreen}){
+- const router=useRouter();const{user}=useAuth();
++export function TrustRewardsScreen(){
++ const {user}=useAuth();
+  // Keep the compact summary at standard sizes; let the existing grid reflow for larger text.
+  const reflowPillMetrics=useWindowDimensions().fontScale>=1.4;
+- const[summary,setSummary]=useState<any>(null),[ratings,setRatings]=useState<any[]>([]),[balance,setBalance]=useState<any>(null),[history,setHistory]=useState<any[]>([]),[referral,setReferral]=useState<any>(null),[referrals,setReferrals]=useState<any[]>([]),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[error,setError]=useState('');
++ const[balance,setBalance]=useState<any>(null),[history,setHistory]=useState<any[]>([]),[referral,setReferral]=useState<any>(null),[referrals,setReferrals]=useState<any[]>([]),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[error,setError]=useState('');
+  const load=useCallback(async()=>{setError('');try{
+-   if(screen==='ratings'&&user?.id){const[s,p]=await Promise.all([fetchRatingsSummaryService({targetType:'worker',targetId:user.id}),fetchRatingsPageService({targetType:'worker',targetId:user.id,page:1})]);setSummary(s);setRatings(asArray((p as any)?.results??p));}
+-   if(screen==='pills'){const[b,h,rc,refs]=await Promise.all([fetchPillBalanceService(),fetchPillHistoryService({page:1}),fetchPillReferralCodeService(),fetchPillReferralsService({page:1})]);setBalance(b);setHistory(asArray((h as any)?.results??h));setReferral(rc);setReferrals(asArray((refs as any)?.results??refs));}
+- }catch(e){setError(errorMessage(e,'Unable to load trust and rewards data.'));}finally{setLoading(false);setRefreshing(false);}},[screen,user?.id]);
++   const[b,h,rc,refs]=await Promise.all([fetchPillBalanceService(),fetchPillHistoryService({page:1}),fetchPillReferralCodeService(),fetchPillReferralsService({page:1})]);setBalance(b);setHistory(asArray((h as any)?.results??h));setReferral(rc);setReferrals(asArray((refs as any)?.results??refs));
++ }catch(e){setError(errorMessage(e,'Unable to load trust and rewards data.'));}finally{setLoading(false);setRefreshing(false);}},[user?.id]);
+  useEffect(()=>{void load();},[load]);
+  const earned=useMemo(()=>history.filter((entry:any)=>Number(entry.delta??0)>0).reduce((sum:number,entry:any)=>sum+Number(entry.delta??0),0),[history]);
+  const spent=useMemo(()=>Math.abs(history.filter((entry:any)=>Number(entry.delta??0)<0).reduce((sum:number,entry:any)=>sum+Number(entry.delta??0),0)),[history]);
+@@ -26,7 +22,7 @@ export function TrustRewardsScreen({screen}:{screen:TrustScreen}){
+  const sharedFriendLinks=useMemo(()=>sharedReferralLinks.filter((event:any)=>String(event.referral_type||'').toUpperCase()==='FRIEND'),[sharedReferralLinks]);
+  const awardedReferrals=useMemo(()=>referrals.filter((event:any)=>String(event.status||'').toUpperCase()==='AWARDED'),[referrals]);
+  const latestSharedLink=sharedReferralLinks[0];
+- if(screen==='pills')return <ParityPage title="Pill rewards" subtitle="Track every pill earned from referrals and every pill spent on eligible actions." loading={loading} error={error} onRetry={load} onRefresh={()=>{setRefreshing(true);void load();}} refreshing={refreshing}>
++ return <ParityPage title="Pill rewards" subtitle="Track every pill earned from referrals and every pill spent on eligible actions." loading={loading} error={error} onRetry={load} onRefresh={()=>{setRefreshing(true);void load();}} refreshing={refreshing}>
+    <MetricGrid reflowText={reflowPillMetrics} items={[
+      {label:'Balance',value:balance?.balance??0,tone:'success'},
+      {label:'Earned',value:earned,tone:'success'},
+@@ -50,5 +46,4 @@ export function TrustRewardsScreen({screen}:{screen:TrustScreen}){
+      {history.length?history.map((r:any,i:number)=><DataRow key={r.id||i} title={r.description||replaceUnderscore(r.source||'Reward activity')} subtitle={`${replaceUnderscore(r.source||'reward')} ${r.shift_id?`· Shift #${r.shift_id} `:''}· ${dateLabel(r.created_at)} · Balance after ${r.balance_after??'—'}`} status={`${Number(r.delta??0)>=0?'+':''}${Number(r.delta??0)} pills`}/>):<EmptyState title="No pill activity yet" body="Referrals and future pill payments will appear here."/>}
+    </Section>
+  </ParityPage>;
+- return <ParityPage title="My ratings" subtitle="Your ChemistTasker relationship-level reputation." loading={loading} error={error} onRetry={load}><MetricGrid items={[{label:'Average',value:Number(summary?.average??0).toFixed(1)+' / 5',tone:'success'},{label:'Reviews',value:summary?.count??0}]}/><InfoNote title="Relationship ratings">Ratings are relationship-level rather than per-shift. Eligible owners/admins can maintain one editable rating for a worker relationship.</InfoNote><ScreenLink title="Rating history" subtitle="Read rating comments and report a rating you received." onPress={()=>router.push('/profile/ratings/history' as any)}/><ScreenLink title="Pill rewards" subtitle="View reward balance and referral activity." onPress={()=>router.push('/rewards/pills' as any)}/></ParityPage>;
+ }
+diff --git a/frontend_mobile/features/ratings/RatingsSummaryScreen.tsx b/frontend_mobile/features/ratings/RatingsSummaryScreen.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..906b2b01df28fb76572cecc05fbd8403bd47cdeb
+--- /dev/null
++++ b/frontend_mobile/features/ratings/RatingsSummaryScreen.tsx
+@@ -0,0 +1,84 @@
++import React, { useEffect, useState, useSyncExternalStore } from 'react';
++import { useWindowDimensions } from 'react-native';
++import { useRouter } from 'expo-router';
++import { fetchRatingsSummaryService } from '@chemisttasker/shared-core';
++import { ContentState } from '@/components/ui';
++import { useAuth } from '@/context/AuthContext';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
++import { InfoNote, MetricGrid, ParityPage, ScreenLink } from '@/features/parity/ParityUI';
++
++type SummaryState =
++  | { kind: 'loading' | 'retry' | 'sign-in' | 'unavailable' }
++  | { kind: 'ready'; average: number; count: number };
++const title = 'My ratings';
++const subtitle = 'See the feedback pharmacy teams have left about working with you.';
++
++export default function RatingsSummaryScreen() {
++  const { user, isLoading, identityGeneration } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  if (isLoading || (user && identityGeneration !== generation)) {
++    return <ParityPage title={title} subtitle={subtitle} loading>{null}</ParityPage>;
++  }
++  const id = Number(user?.id);
++  return Number.isSafeInteger(id) && id > 0
++    ? <Summary key={JSON.stringify([id, generation])} id={id} generation={generation} />
++    : <SummaryPage state={{ kind: 'sign-in' }} />;
++}
++
++function Summary({ id, generation }: { id: number; generation: number }) {
++  const [state, setState] = useState<SummaryState>({ kind: 'loading' });
++  const [attempt, setAttempt] = useState(0);
++  useEffect(() => {
++    let active = true;
++    const current = () => active && generation === getSessionGeneration();
++    if (!current()) return;
++    void fetchRatingsSummaryService({ targetType: 'worker', targetId: id })
++      .then(result => {
++        if (!current()) return;
++        if (!result || !Number.isFinite(result.average) || result.average < 0 || result.average > 5
++          || !Number.isSafeInteger(result.count) || result.count < 0) {
++          setState({ kind: 'retry' });
++          return;
++        }
++        setState({ kind: 'ready', average: result.average, count: result.count });
++      })
++      .catch((error: unknown) => {
++        if (!current()) return;
++        const status = (error as { status?: number } | null)?.status;
++        setState({ kind: status === 401 ? 'sign-in' : status === 403 || status === 404 || status === 410 ? 'unavailable' : 'retry' });
++      });
++    return () => { active = false; };
++  }, [attempt, generation, id]);
++  return <SummaryPage state={state} retry={() => {
++    setState({ kind: 'loading' });
++    setAttempt(value => value + 1);
++  }} />;
++}
++
++function SummaryPage({ state, retry }: { state: SummaryState; retry?: () => void }) {
++  const router = useRouter();
++  const { width, fontScale } = useWindowDimensions();
++  const history = () => router.push('/profile/ratings/history');
++  return <ParityPage title={title} subtitle={subtitle} loading={state.kind === 'loading'}>
++    {state.kind === 'ready' ? state.count > 0 ? <>
++      <MetricGrid reflowText={width <= 340 || fontScale >= 1.4} items={[
++        { label: 'Average', value: state.average.toFixed(1) + ' / 5', tone: 'success' },
++        { label: 'Reviews', value: state.count },
++      ]}/>
++      <InfoNote title="Relationship ratings">Pharmacy teams can review their working relationship with you, rather than rate each shift.</InfoNote>
++    </> : <ContentState kind="empty" compact title="No ratings yet"
++      description="When a pharmacy team rates its experience working with you, it will appear here."
++      actionLabel="Open rating history" onAction={history} /> : state.kind === 'retry' ? <ContentState kind="error" compact
++        title="Couldn’t load ratings" description="Try again to check your current ratings."
++        actionLabel="Try again" onAction={retry} /> : state.kind === 'sign-in' ? <ContentState kind="forbidden" compact
++        title="Sign in to see ratings" description="Sign in to check your feedback."
++        actionLabel="Sign in" onAction={() => router.replace('/login')} /> : state.kind === 'unavailable' ? <ContentState kind="forbidden" compact
++        title="Ratings unavailable" description="This summary isn’t available to this account."
++        actionLabel="Open your dashboard" onAction={() => router.replace('/')} /> : null}
++    {(state.kind === 'ready' || state.kind === 'retry') ? <>
++      {(state.kind === 'retry' || (state.kind === 'ready' && state.count > 0)) ?
++        <ScreenLink title="Rating history" subtitle="Read feedback left by pharmacy teams." onPress={history} /> : null}
++      <ScreenLink title="Pill rewards" subtitle="View reward balance and referral activity." onPress={() => router.push('/rewards/pills')} />
++    </> : null}
++  </ParityPage>;
++}
+diff --git a/frontend_mobile/roles/organization/profile.tsx b/frontend_mobile/roles/organization/profile.tsx
+index ccfa6220b854e810f1cbb236efa397c67bb36651..89d683974a14e12090e6453254438dcf05be2a71 100644
+--- a/frontend_mobile/roles/organization/profile.tsx
++++ b/frontend_mobile/roles/organization/profile.tsx
+@@ -1,8 +1,7 @@
+ import AccountLifecyclePanel from '../shared/AccountLifecyclePanel';
+-import { createFriendPillReferralService } from '@chemisttasker/shared-core';
+-import { getSessionGeneration } from '@/utils/authSession';
+-import { fetchPillBalanceService } from '@chemisttasker/shared-core';
+-import React, { useEffect, useMemo, useRef, useState } from 'react';
++import { createFriendPillReferralService, fetchPillBalanceService, getOrganizationMembership } from '@chemisttasker/shared-core';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
++import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+ import { Alert, ScrollView, Share, StyleSheet, View } from 'react-native';
+ import { openWebPage } from '@/features/explore/webLinks';
+ import {
+@@ -13,22 +12,23 @@ import {
+   IconButton,
+   List,
+   Surface,
+-  Switch,
+   Text,
+ } from 'react-native-paper';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { LinearGradient } from 'expo-linear-gradient';
+ import Constants from 'expo-constants';
+ import { useLocalSearchParams, useRouter } from 'expo-router';
+-import { getOrganizationMembership } from '@chemisttasker/shared-core';
+ import { useAuth } from '@/context/AuthContext';
+ import { orgCapabilities } from '@/roles/shared/dashboard/ManagerHome';
+-import apiClient from '@/utils/apiClient';
+ import OrganizationBillingScreen from './billing';
+ import RegionalEscalationPolicy from '../shared/pharmacies/RegionalEscalationPolicy';
+ 
+ const webBaseUrl = 'https://www.chemisttasker.com.au';
+ 
++type PillSummary =
++  | { key: string; status: 'loading' | 'unavailable' }
++  | { key: string; status: 'ready'; balance: number; postingCost: number };
++
+ const getOrganizationName = (user: any) => {
+   const memberships = Array.isArray(user?.memberships) ? user.memberships : [];
+   const orgMembership = memberships.find((membership: any) => membership?.organization_name || membership?.organizationName);
+@@ -45,13 +45,23 @@ const getOrganizationName = (user: any) => {
+ export default function OrganizationProfileScreen() {
+   const router = useRouter();
+   const { billing } = useLocalSearchParams<{ billing?: string }>();
+-  const { user, logout } = useAuth();
++  const { user, identityGeneration } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+   const can = orgCapabilities(user);
+-  const canManageBilling = getOrganizationMembership(user)?.role === 'ORG_ADMIN';
++  const membership = getOrganizationMembership(user);
++  const canManageBilling = membership?.role === 'ORG_ADMIN';
++  const pillKey = billing !== '1' && user?.id != null && membership && generation === identityGeneration
++    ? JSON.stringify([generation, user.id, membership.organization_id, membership.role])
++    : null;
++  const activePillKey = useRef(pillKey);
++  activePillKey.current = pillKey;
+   const [referralLoading, setReferralLoading] = useState(false);
+   const referralLifetime = useRef(0);
+   useEffect(() => () => { referralLifetime.current += 1; }, []);
+-  const [pillSummary, setPillSummary] = useState({ balance: 0, shift_post_cost: 0 });
++  const [pillRead, setPillRead] = useState<PillSummary | null>(null);
++  const [pillAttempt, setPillAttempt] = useState(0);
++  const pillSummary = pillKey && pillRead?.key === pillKey ? pillRead : null;
++  const pillStatus = pillSummary?.status ?? (pillKey ? 'loading' : 'unavailable');
+ 
+   const appVersion = typeof Constants?.expoConfig?.version === 'string' ? Constants.expoConfig.version : '';
+   const organizationName = useMemo(() => getOrganizationName(user), [user]);
+@@ -70,22 +80,30 @@ export default function OrganizationProfileScreen() {
+     .toUpperCase() || 'O';
+ 
+   useEffect(() => {
++    if (!pillKey) return;
+     let mounted = true;
++    const current = () => mounted && activePillKey.current === pillKey && getSessionGeneration() === generation;
++    setPillRead({ key: pillKey, status: 'loading' });
+     fetchPillBalanceService()
+       .then((data) => {
+-        if (!mounted) return;
+-        setPillSummary({
+-          balance: Number(data?.balance ?? 0),
+-          shift_post_cost: Number(data?.shift_post_cost ?? 0),
+-        });
++        if (!current()) return;
++        if (Number.isFinite(data?.balance) && Number.isFinite(data?.shift_post_cost)) {
++          setPillRead({ key: pillKey, status: 'ready', balance: data.balance, postingCost: data.shift_post_cost });
++        } else {
++          setPillRead({ key: pillKey, status: 'unavailable' });
++        }
+       })
+       .catch(() => {
+-        if (mounted) setPillSummary({ balance: 0, shift_post_cost: 0 });
++        if (current()) setPillRead({ key: pillKey, status: 'unavailable' });
+       });
+-    return () => {
+-      mounted = false;
+-    };
+-  }, []);
++    return () => { mounted = false; };
++  }, [generation, pillAttempt, pillKey]);
++
++  const retryPills = () => {
++    if (!pillKey || activePillKey.current !== pillKey || getSessionGeneration() !== generation) return;
++    setPillRead({ key: pillKey, status: 'loading' });
++    setPillAttempt((attempt) => attempt + 1);
++  };
+ 
+   const shareFriendReferral = async () => {
+     const lifetime = referralLifetime.current;
+@@ -125,7 +143,8 @@ export default function OrganizationProfileScreen() {
+     },
+     {
+       title: 'Pill Rewards',
+-      description: `${pillSummary.balance} pills available`,
++      description: pillSummary?.status === 'ready' ? `${pillSummary.balance} pills available`
++        : pillStatus === 'loading' ? 'Checking pill balance…' : 'Pill balance unavailable',
+       icon: 'pill',
+       route: '/organization/pills',
+       visible: true,
+@@ -185,6 +204,9 @@ export default function OrganizationProfileScreen() {
+               </Card.Content>
+             </Card>
+           ))}
++          {pillKey && pillStatus === 'unavailable' ? (
++            <Button mode="outlined" contentStyle={styles.pillRetryContent} onPress={retryPills}>Retry pill balance</Button>
++          ) : null}
+         </View>
+ 
+         <View style={styles.section}>
+@@ -263,7 +285,8 @@ export default function OrganizationProfileScreen() {
+               <View style={{ flex: 1 }}>
+                 <Text variant="titleMedium" style={styles.menuTitle}>Organization pills</Text>
+                 <Text variant="bodySmall" style={styles.menuDesc}>
+-                  {pillSummary.shift_post_cost} pills per shift post.
++                  {pillSummary?.status === 'ready' ? `${pillSummary.postingCost} pills per shift post.`
++                    : pillStatus === 'loading' ? 'Checking shift posting cost…' : 'Shift posting cost unavailable'}
+                 </Text>
+               </View>
+               <IconButton icon="chevron-right" size={24} iconColor="#9CA3AF" />
+@@ -344,6 +367,7 @@ const styles = StyleSheet.create({
+     gap: 12,
+     marginBottom: 24,
+   },
++  pillRetryContent: { minHeight: 44 },
+   section: {
+     paddingHorizontal: 16,
+     marginBottom: 24,
+diff --git a/frontend_mobile/roles/otherstaff/profile.tsx b/frontend_mobile/roles/otherstaff/profile.tsx
+index b4e36fa12a3a709a75d1b49a2a8ee9919808f2ae..9c97ccb1eab66e1a120a639a7f8a81c510b06636 100644
+--- a/frontend_mobile/roles/otherstaff/profile.tsx
++++ b/frontend_mobile/roles/otherstaff/profile.tsx
+@@ -1,5 +1,5 @@
+ import AccountLifecyclePanel from '../shared/AccountLifecyclePanel';
+-import React, { useEffect, useState } from 'react';
++import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+ import { ScrollView, StyleSheet, View, Alert } from 'react-native';
+ import { openWebPage } from '@/features/explore/webLinks';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+@@ -20,11 +20,29 @@ import { updateOnboardingForm } from '@chemisttasker/shared-core';
+ import * as ImagePicker from 'expo-image-picker';
+ import { LinearGradient } from 'expo-linear-gradient';
+ import { ProfileVerificationCard } from '../shared/skills/ProfileVerificationCard';
++import { ContentState } from '@/components/ui/ContentState';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+ 
+ export default function OtherStaffProfileScreen() {
++  const { user, identityGeneration, isLoading } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  if (isLoading || !user || user.role !== 'OTHER_STAFF' || identityGeneration !== generation) {
++    return <ContentState kind="loading" title="Loading your profile…" />;
++  }
++  return <ScopedProfile key={`${generation}:${user.id ?? user.username}`} generation={generation} />;
++}
++
++function ScopedProfile({ generation }: { generation: number }) {
+   const router = useRouter();
+-  const { user, logout, refreshUser, updateUserProfilePhoto } = useAuth();
+-  const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
++  const { user, refreshUser, updateUserProfilePhoto } = useAuth();
++  const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
++  const profilePhoto = previewPhoto || user?.profile_photo || user?.profile_photo_url || (user as any)?.profilePhoto;
++  const mounted = useRef(false);
++  useEffect(() => {
++    mounted.current = true;
++    return () => { mounted.current = false; };
++  }, []);
++  const ownsScope = () => mounted.current && getSessionGeneration() === generation;
+   const [uploading, setUploading] = useState(false);
+   const appVersion = typeof Constants?.expoConfig?.version === 'string' ? Constants.expoConfig.version : '';
+   const imageMediaTypes = (ImagePicker as any).MediaType?.Images ?? ImagePicker.MediaTypeOptions.Images;
+@@ -45,19 +63,8 @@ export default function OtherStaffProfileScreen() {
+     { title: 'App preferences', description: 'Notifications and communication settings', icon: 'cog-outline', route: '/app-preferences' },
+   ];
+ 
+-  useEffect(() => {
+-    const photo =
+-      (user as any)?.profile_photo ||
+-      (user as any)?.profile_photo_url ||
+-      (user as any)?.profilePhoto ||
+-      null;
+-    if (photo && !profilePhoto) {
+-      setProfilePhoto(photo);
+-    }
+-  }, [user, profilePhoto]);
+-
+   const uploadProfilePhoto = async (asset: ImagePicker.ImagePickerAsset) => {
+-    if (!asset?.uri) return;
++    if (!asset?.uri || !ownsScope()) return;
+     const filename = asset.fileName || `profile-photo-${Date.now()}.jpg`;
+     const type = asset.mimeType || 'image/jpeg';
+     const formData = new FormData();
+@@ -70,20 +77,22 @@ export default function OtherStaffProfileScreen() {
+     setUploading(true);
+     try {
+       const updated: any = await updateOnboardingForm('other_staff', formData);
++      if (!ownsScope()) return;
+       const newUrl = updated?.profile_photo_url || updated?.profile_photo || null;
+-      if (newUrl) {
+-        setProfilePhoto(newUrl);
+-        await updateUserProfilePhoto(newUrl);
+-      }
+-      await refreshUser();
+-    } catch (err: any) {
+-      Alert.alert('Upload failed', err?.message || 'Failed to upload profile photo.');
++      if (newUrl) await updateUserProfilePhoto(newUrl);
++      if (ownsScope()) await refreshUser();
++    } catch {
++      if (ownsScope()) Alert.alert('Upload failed', 'We couldn’t update your photo. Try again.');
+     } finally {
+-      setUploading(false);
++      if (ownsScope()) {
++        setPreviewPhoto(null);
++        setUploading(false);
++      }
+     }
+   };
+ 
+   const pickImage = async () => {
++    if (!ownsScope() || uploading) return;
+     Alert.alert(
+       'Update Profile Photo',
+       'Choose an option',
+@@ -91,7 +100,9 @@ export default function OtherStaffProfileScreen() {
+         {
+           text: 'Take Photo',
+           onPress: async () => {
++            if (!ownsScope()) return;
+             const { status } = await ImagePicker.requestCameraPermissionsAsync();
++            if (!ownsScope()) return;
+             if (status !== 'granted') {
+               Alert.alert('Permission needed', 'Camera access is required');
+               return;
+@@ -102,8 +113,8 @@ export default function OtherStaffProfileScreen() {
+               aspect: [1, 1],
+               quality: 0.8,
+             });
+-            if (!result.canceled && result.assets[0]) {
+-              setProfilePhoto(result.assets[0].uri);
++            if (ownsScope() && !result.canceled && result.assets[0]) {
++              setPreviewPhoto(result.assets[0].uri);
+               await uploadProfilePhoto(result.assets[0]);
+             }
+           },
+@@ -111,7 +122,9 @@ export default function OtherStaffProfileScreen() {
+         {
+           text: 'Choose from Library',
+           onPress: async () => {
++            if (!ownsScope()) return;
+             const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
++            if (!ownsScope()) return;
+             if (status !== 'granted') {
+               Alert.alert('Permission needed', 'Photo library access is required');
+               return;
+@@ -122,8 +135,8 @@ export default function OtherStaffProfileScreen() {
+               aspect: [1, 1],
+               quality: 0.8,
+             });
+-            if (!result.canceled && result.assets[0]) {
+-              setProfilePhoto(result.assets[0].uri);
++            if (ownsScope() && !result.canceled && result.assets[0]) {
++              setPreviewPhoto(result.assets[0].uri);
+               await uploadProfilePhoto(result.assets[0]);
+             }
+           },
+@@ -166,6 +179,7 @@ export default function OtherStaffProfileScreen() {
+                 iconColor="#4338CA"
+                 containerColor="#FFFFFF"
+                 style={styles.cameraButton}
++                accessibilityLabel="Change profile photo"
+                 onPress={pickImage}
+                 disabled={uploading}
+               />
+@@ -182,8 +196,8 @@ export default function OtherStaffProfileScreen() {
+           </LinearGradient>
+         </Card>
+ 
+-        <Button mode="outlined" icon="qrcode" onPress={() => router.push('/share/worker' as any)} style={{ marginHorizontal: 16, marginVertical: 8 }}>
+-          Show my public worker QR
++        <Button mode="outlined" icon="qrcode" accessibilityLabel="Show my public worker QR" onPress={() => router.push('/share/worker' as any)} style={{ marginHorizontal: 16, marginVertical: 8 }}>
++          Public worker QR
+         </Button>
+         <ProfileVerificationCard roleKey="otherstaff" routes={{ mobile: '/mobile-verify?source=profile', ahpra: '/otherstaff/profile-regulatory', role: '/otherstaff/profile-regulatory', gov_id: '/otherstaff/profile-identity', referees: '/otherstaff/profile-referees' }} />
+ 
+diff --git a/frontend_mobile/roles/owner/OwnerProfileReadBoundary.tsx b/frontend_mobile/roles/owner/OwnerProfileReadBoundary.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..600670ea6e62bb0d87dcb0b61066d8ee89fc2e17
+--- /dev/null
++++ b/frontend_mobile/roles/owner/OwnerProfileReadBoundary.tsx
+@@ -0,0 +1,133 @@
++import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
++import { ScrollView, StyleSheet, View } from 'react-native';
++import { SafeAreaView } from 'react-native-safe-area-context';
++import { useRouter } from 'expo-router';
++import { getOnboarding, type OnboardingApi } from '@chemisttasker/shared-core';
++import { BrandLoader, ContentState } from '@/components/ui';
++import { useAuth } from '@/context/AuthContext';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
++
++export type OwnerProfileRead = OnboardingApi & {
++  username: string;
++  first_name: string;
++  last_name: string;
++  email?: string;
++  role?: string;
++  profile_photo?: string | null;
++  profile_photo_url?: string | null;
++};
++
++type Read =
++  | { state: 'loading' | 'retry' | 'unavailable' | 'sign-in' }
++  | { state: 'ready'; data: OwnerProfileRead };
++
++type Props = {
++  detail?: boolean;
++  children: (data: OwnerProfileRead, isCurrent: () => boolean) => React.ReactNode;
++};
++
++export function confirmedOwnerProfile(data: unknown): data is OwnerProfileRead {
++  if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
++  const record = data as Record<string, unknown>;
++  // These fields are always present even when the owner is completing an empty profile.
++  return ['username', 'first_name', 'last_name'].every(key => typeof record[key] === 'string');
++}
++
++export function OwnerProfileReadBoundary({ detail = false, children }: Props) {
++  const { user, isLoading, identityGeneration } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  const router = useRouter();
++  const contextualBack = () => router.replace(detail ? '/owner/profile' : '/owner/dashboard');
++  const signIn = () => router.replace('/login');
++  if (isLoading || (user && identityGeneration !== generation)) return <Loading />;
++  if (!user) return <Recovery title="Sign in to see your profile" action="Sign in" onAction={signIn} />;
++  if (user.role !== 'OWNER' || typeof user.id !== 'number') {
++    return <Recovery title="Owner profile unavailable" action="Go to dashboard" onAction={() => router.replace('/')} />;
++  }
++
++  return <ScopedRead key={JSON.stringify([user.id, generation, detail])} generation={generation}
++    detail={detail} contextualBack={contextualBack} signIn={signIn}>{children}</ScopedRead>;
++}
++
++function ScopedRead({ detail, children, generation, contextualBack, signIn }: Props & {
++  generation: number; contextualBack: () => void; signIn: () => void;
++}) {
++  const [read, setRead] = useState<Read>({ state: 'loading' });
++  const [attempt, setAttempt] = useState(0);
++  const retrying = useRef(false);
++  const mounted = useRef(false);
++  useEffect(() => {
++    mounted.current = true;
++    return () => { mounted.current = false; };
++  }, []);
++  const isCurrent = () => mounted.current && generation === getSessionGeneration();
++
++  useEffect(() => {
++    let active = true;
++    const current = () => active && generation === getSessionGeneration();
++    (async () => {
++      if (!current()) return;
++      try {
++        const data = await getOnboarding('owner');
++        if (current()) setRead(confirmedOwnerProfile(data) ? { state: 'ready', data } : { state: 'retry' });
++      } catch (error) {
++        if (!current()) return;
++        const status = error && typeof error === 'object' && 'status' in error ? error.status : null;
++        setRead({ state: status === 401 ? 'sign-in' : status === 403 || status === 404 ? 'unavailable' : 'retry' });
++      } finally {
++        if (current()) retrying.current = false;
++      }
++    })();
++    return () => { active = false; };
++  }, [attempt, generation]);
++
++  if (read.state === 'ready') return <>{children(read.data, isCurrent)}</>;
++  if (read.state === 'loading') return <Loading />;
++  if (read.state === 'sign-in') return <Recovery title="Sign in to see your profile" action="Sign in" onAction={signIn} />;
++  const backLabel = detail ? 'Back to profile' : 'Back to dashboard';
++  if (read.state === 'unavailable') {
++    return <Recovery title="Owner profile unavailable" action={backLabel} onAction={contextualBack} />;
++  }
++  return <Recovery
++    title={detail ? 'Couldn’t load your profile details' : 'Couldn’t load your profile'}
++    action="Try again"
++    onAction={() => {
++      if (retrying.current || !isCurrent()) return;
++      retrying.current = true;
++      setRead({ state: 'loading' });
++      setAttempt(value => value + 1);
++    }}
++    backLabel={backLabel}
++    onBack={contextualBack}
++  />;
++}
++
++function Loading() {
++  return <SafeAreaView style={styles.page} edges={['left', 'right']}>
++    <View style={styles.center}><BrandLoader size={44} accessibilityLabel="Loading profile…" /></View>
++  </SafeAreaView>;
++}
++
++function Recovery({ title, action, onAction, backLabel, onBack }: {
++  title: string; action: string; onAction: () => void; backLabel?: string; onBack?: () => void;
++}) {
++  return <SafeAreaView style={styles.page} edges={['left', 'right']}>
++    <ScrollView contentContainerStyle={styles.content}>
++      <ContentState
++        compact kind={onBack ? 'error' : 'forbidden'}
++        title={title}
++        description={onBack ? 'Your saved details haven’t changed.' : action === 'Sign in'
++          ? 'Open the saved details for your account.' : 'This section is not available to your account.'}
++        actionLabel={action}
++        onAction={onAction}
++        secondaryAction={backLabel && onBack ? { label: backLabel, onAction: onBack } : undefined}
++      />
++    </ScrollView>
++  </SafeAreaView>;
++}
++
++const styles = StyleSheet.create({
++  page: { flex: 1, backgroundColor: '#F9FAFB' },
++  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
++  content: { padding: 16 },
++});
+diff --git a/frontend_mobile/roles/owner/profile-detail.tsx b/frontend_mobile/roles/owner/profile-detail.tsx
+index 870124a3619225a99b05d988177912d69fcb14dd..f3ca19c0d085027eb8f1bd7584db75d9717fd936 100644
+--- a/frontend_mobile/roles/owner/profile-detail.tsx
++++ b/frontend_mobile/roles/owner/profile-detail.tsx
+@@ -4,14 +4,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
+ import { Alert, Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import { Avatar, Button, Card, Chip, HelperText, IconButton, Menu, Text, TextInput } from 'react-native-paper';
+-import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+ import * as ImagePicker from 'expo-image-picker';
+ import { LinearGradient } from 'expo-linear-gradient';
+-import { getOnboarding, updateOnboardingForm } from '@chemisttasker/shared-core';
++import { updateOnboardingForm } from '@chemisttasker/shared-core';
+ import { useRouter } from 'expo-router';
+ import { useAuth } from '../../context/AuthContext';
+ import { useUnsavedChangesGuard } from '../shared/forms/useUnsavedChangesGuard';
+ import { AHPRA_CONSENT_TEXT } from '../../constants/ahpraConsent';
++import { OwnerProfileReadBoundary, type OwnerProfileRead } from './OwnerProfileReadBoundary';
+ 
+ type OwnerRole = 'MANAGER' | 'PHARMACIST';
+ 
+@@ -63,40 +63,49 @@ const inputTheme = {
+   },
+ };
+ 
+-export default function OwnerProfileDetailScreen({
++export default function OwnerProfileDetailScreen(props: Props) {
++  return <OwnerProfileReadBoundary detail>
++    {(data, isCurrent) => <OwnerProfileDetailForm {...props} data={data} isCurrent={isCurrent} />}
++  </OwnerProfileReadBoundary>;
++}
++
++function OwnerProfileDetailForm({
++  data,
++  isCurrent,
+   standalone = false,
+   onSuccessPath,
+   onCancelPath,
+-}: Props) {
++}: Props & { data: OwnerProfileRead; isCurrent: () => boolean }) {
+   const router = useRouter();
+   const ahpra = useAhpra();
+   const { user, refreshUser } = useAuth();
+   const imageMediaTypes = (ImagePicker as any).MediaType?.Images ?? ImagePicker.MediaTypeOptions.Images;
+ 
+-  const [loading, setLoading] = useState(true);
+   const [saving, setSaving] = useState(false);
+   const [error, setError] = useState('');
+   const [roleMenuVisible, setRoleMenuVisible] = useState(false);
+   const [genderMenuVisible, setGenderMenuVisible] = useState(false);
+-  const [lockedNames, setLockedNames] = useState({ first: false, last: false });
+-  const [profilePhotoPreview, setProfilePhotoPreview] = useState<string | null>(null);
++  const buildFormFromResponse = (data: any): OwnerFormData => ({
++    username: data?.username || '',
++    first_name: data?.first_name || '',
++    last_name: data?.last_name || '',
++    phone_number: data?.phone_number || user?.mobile_number || '',
++    gender: data?.gender || '',
++    role: (data?.role as OwnerRole) || 'MANAGER',
++    chain_pharmacy: Boolean(data?.chain_pharmacy),
++    number_of_pharmacies: Math.max(1, Number(data?.number_of_pharmacies) || 1),
++    ahpra_number: data?.ahpra_number || '',
++    ahpra_years_since_first_registration: data?.ahpra_years_since_first_registration ?? null,
++    ahpra_verified: typeof data?.ahpra_verified === 'boolean' ? data.ahpra_verified : null,
++    ahpra_verification_note: data?.ahpra_verification_note || null,
++    profile_photo_url: data?.profile_photo_url || data?.profile_photo || null,
++  });
++
++  const [form, setForm] = useState<OwnerFormData>(() => buildFormFromResponse(data));
++  const lockedNames = { first: Boolean(data.first_name), last: Boolean(data.last_name) };
++  const [profilePhotoPreview, setProfilePhotoPreview] = useState<string | null>(form.profile_photo_url || null);
+   const [profilePhotoAsset, setProfilePhotoAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
+   const saveRef = useRef<(() => Promise<boolean | void>) | null>(null);
+-  const [form, setForm] = useState<OwnerFormData>({
+-    username: '',
+-    first_name: '',
+-    last_name: '',
+-    phone_number: '',
+-    gender: '',
+-    role: 'MANAGER',
+-    chain_pharmacy: false,
+-    number_of_pharmacies: 1,
+-    ahpra_number: '',
+-    ahpra_years_since_first_registration: null,
+-    ahpra_verified: null,
+-    ahpra_verification_note: null,
+-    profile_photo_url: null,
+-  });
+ 
+   const isMobileVerified = Boolean(user?.is_mobile_verified);
+ 
+@@ -107,7 +116,6 @@ export default function OwnerProfileDetailScreen({
+       profilePhotoUri: profilePhotoAsset?.uri ?? null,
+     },
+     {
+-      enabled: !loading,
+       onSave: () => saveRef.current?.(),
+       saving,
+     }
+@@ -128,50 +136,16 @@ export default function OwnerProfileDetailScreen({
+   const showAhpra = form.role === 'PHARMACIST' || Boolean(form.ahpra_number);
+   const isAhpraVerified = form.ahpra_verified === true && (!ahpra.summary || ahpra.summary.state === 'ok');
+ 
+-  const buildFormFromResponse = (data: any): OwnerFormData => ({
+-    username: data?.username || '',
+-    first_name: data?.first_name || '',
+-    last_name: data?.last_name || '',
+-    phone_number: data?.phone_number || user?.mobile_number || '',
+-    gender: data?.gender || '',
+-    role: (data?.role as OwnerRole) || 'MANAGER',
+-    chain_pharmacy: Boolean(data?.chain_pharmacy),
+-    number_of_pharmacies: Math.max(1, Number(data?.number_of_pharmacies) || 1),
+-    ahpra_number: data?.ahpra_number || '',
+-    ahpra_years_since_first_registration: data?.ahpra_years_since_first_registration ?? null,
+-    ahpra_verified: typeof data?.ahpra_verified === 'boolean' ? data.ahpra_verified : null,
+-    ahpra_verification_note: data?.ahpra_verification_note || null,
+-    profile_photo_url: data?.profile_photo_url || data?.profile_photo || null,
+-  });
+-
+   useEffect(() => {
+-    const load = async () => {
+-      try {
+-        const data: any = await getOnboarding('owner');
+-        const nextForm = buildFormFromResponse(data);
+-        setForm(nextForm);
+-        setLockedNames({
+-          first: Boolean(data?.first_name),
+-          last: Boolean(data?.last_name),
+-        });
+-        setProfilePhotoPreview(nextForm.profile_photo_url || null);
+-        setProfilePhotoAsset(null);
+-        unsaved.markClean({
+-          form: nextForm,
+-          profilePhotoPreview: nextForm.profile_photo_url || null,
+-          profilePhotoUri: null,
+-        });
+-      } catch (err: any) {
+-        setError(err?.response?.data?.detail || err?.message || 'Unable to load owner profile detail.');
+-      } finally {
+-        setLoading(false);
+-      }
+-    };
+-    void load();
+-  }, [user?.mobile_number]);
++    unsaved.markClean({ form, profilePhotoPreview, profilePhotoUri: null });
++    // The owning read boundary remounts this form for each verified identity.
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, []);
+ 
+   const pickImage = async () => {
++    if (!isCurrent()) return;
+     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
++    if (!isCurrent()) return;
+     if (status !== 'granted') {
+       Alert.alert('Permission needed', 'Photo library access is required to upload a profile photo.');
+       return;
+@@ -184,7 +158,7 @@ export default function OwnerProfileDetailScreen({
+       quality: 0.8,
+     });
+ 
+-    if (!result.canceled && result.assets[0]) {
++    if (isCurrent() && !result.canceled && result.assets[0]) {
+       setProfilePhotoAsset(result.assets[0]);
+       setProfilePhotoPreview(result.assets[0].uri);
+     }
+@@ -192,6 +166,7 @@ export default function OwnerProfileDetailScreen({
+ 
+   // Saves only; the unsaved-changes dialog calls this and the guard does the navigating.
+   const persist = async () => {
++    if (!isCurrent()) return false;
+     setError('');
+     if (!form.first_name || !form.last_name || !form.username || !form.phone_number) {
+       setError('Please complete first name, last name, username, and phone number.');
+@@ -226,12 +201,14 @@ export default function OwnerProfileDetailScreen({
+     setSaving(true);
+     try {
+       await updateOnboardingForm('owner', payload);
++      if (!isCurrent()) return false;
+       setProfilePhotoAsset(null);
+       // The save is done; a failed refresh must not report it as failed.
+       try {
+         await ahpra.refresh();
+-        await refreshUser();
++        if (isCurrent()) await refreshUser();
+       } catch {}
++      if (!isCurrent()) return false;
+       // Last, right before the caller navigates: marking clean releases the save lock, so nothing may leave earlier.
+       unsaved.markClean({
+         form,
+@@ -240,20 +217,25 @@ export default function OwnerProfileDetailScreen({
+       });
+       return true;
+     } catch (err: any) {
+-      setError(err?.response?.data?.detail || err?.message || 'Failed to save owner profile detail.');
++      if (isCurrent()) setError(err?.response?.data?.detail || err?.message || 'Failed to save owner profile detail.');
+       return false;
+     } finally {
+-      setSaving(false);
++      if (isCurrent()) setSaving(false);
+     }
+   };
+ 
++  const leaveDetail = () => {
++    if (router.canGoBack()) router.back();
++    else router.replace('/owner/profile');
++  };
++
+   const submit = async () => {
+-    if (!(await persist())) return;
++    if (!(await persist()) || !isCurrent()) return;
+     if (standalone && onSuccessPath) {
+       router.replace(onSuccessPath as any);
+     } else {
+       Alert.alert('Saved', 'Owner profile detail updated.');
+-      router.back();
++      leaveDetail();
+     }
+   };
+ 
+@@ -261,16 +243,6 @@ export default function OwnerProfileDetailScreen({
+     saveRef.current = persist;
+   });
+ 
+-  if (loading) {
+-    return (
+-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-        <View style={styles.loader}>
+-          <ActivityIndicator />
+-        </View>
+-      </SafeAreaView>
+-    );
+-  }
+-
+   return (
+     <SafeAreaView style={styles.container} edges={['left', 'right']}>
+       <ScrollView contentContainerStyle={styles.content}>
+@@ -331,6 +303,7 @@ export default function OwnerProfileDetailScreen({
+           <TextInput
+             mode="outlined"
+             label="First Name"
++            accessibilityLabel="First Name"
+             value={form.first_name}
+             onChangeText={(value) => setForm((prev) => ({ ...prev, first_name: value }))}
+             editable={!lockedNames.first}
+@@ -343,6 +316,7 @@ export default function OwnerProfileDetailScreen({
+           <TextInput
+             mode="outlined"
+             label="Last Name"
++            accessibilityLabel="Last Name"
+             value={form.last_name}
+             onChangeText={(value) => setForm((prev) => ({ ...prev, last_name: value }))}
+             editable={!lockedNames.last}
+@@ -355,6 +329,7 @@ export default function OwnerProfileDetailScreen({
+           <TextInput
+             mode="outlined"
+             label="Username"
++            accessibilityLabel="Username"
+             value={form.username}
+             onChangeText={(value) => setForm((prev) => ({ ...prev, username: value }))}
+             theme={inputTheme}
+@@ -364,6 +339,7 @@ export default function OwnerProfileDetailScreen({
+           <TextInput
+             mode="outlined"
+             label="Phone Number"
++            accessibilityLabel="Phone Number"
+             value={form.phone_number}
+             onChangeText={(value) => setForm((prev) => ({ ...prev, phone_number: value }))}
+             editable={!isMobileVerified}
+@@ -441,6 +417,7 @@ export default function OwnerProfileDetailScreen({
+             <TextInput
+               mode="outlined"
+               label="Number of Pharmacies"
++              accessibilityLabel="Number of Pharmacies"
+               value={String(form.number_of_pharmacies || 1)}
+               onChangeText={(value) => {
+                 const digits = value.replace(/\D/g, '');
+@@ -482,6 +459,7 @@ export default function OwnerProfileDetailScreen({
+               <TextInput
+                 mode="outlined"
+                 label="AHPRA Number"
++                accessibilityLabel="AHPRA Number"
+                 value={form.ahpra_number}
+                 onChangeText={(value) => setForm((prev) => ({ ...prev, ahpra_number: value }))}
+                 editable={!isAhpraVerified}
+@@ -493,6 +471,7 @@ export default function OwnerProfileDetailScreen({
+               <TextInput
+                 mode="outlined"
+                 label="Years Since First Registration"
++                accessibilityLabel="Years Since First Registration"
+                 value={form.ahpra_years_since_first_registration != null ? String(form.ahpra_years_since_first_registration) : ''}
+                 editable={false}
+                 theme={inputTheme}
+@@ -525,7 +504,7 @@ export default function OwnerProfileDetailScreen({
+                     router.replace(onCancelPath as any);
+                     return;
+                   }
+-                  router.back();
++                  leaveDetail();
+                 });
+               }}
+               disabled={saving}
+diff --git a/frontend_mobile/roles/owner/profile.tsx b/frontend_mobile/roles/owner/profile.tsx
+index 3de1365248a56e8817e5bd09aedcf96905093979..14bd14721536bc92392532d0325b251b2e54f387 100644
+--- a/frontend_mobile/roles/owner/profile.tsx
++++ b/frontend_mobile/roles/owner/profile.tsx
+@@ -3,9 +3,9 @@ import { createFriendPillReferralService } from '@chemisttasker/shared-core';
+ import { getSessionGeneration } from '@/utils/authSession';
+ import React, { useEffect, useRef, useState } from 'react';
+ import { View, StyleSheet, ScrollView, Alert, Share } from 'react-native';
+-import { BrandLoader } from '@/components/ui/BrandLoader';
+ import { openWebPage } from '@/features/explore/webLinks';
+-import { Text, Avatar, List, Button, Surface, Divider, Switch, IconButton, Card } from 'react-native-paper';
++import { ScalePressable } from '@/components/ui';
++import { Text, Avatar, List, Button, Surface, Divider, Icon, IconButton, Card } from 'react-native-paper';
+ import { useRouter } from 'expo-router';
+ import { SafeAreaView } from 'react-native-safe-area-context';
+ import Constants from 'expo-constants';
+@@ -13,24 +13,19 @@ import { useAuth } from '../../context/AuthContext';
+ import { getOnboarding, updateOnboardingForm, getCurrentSubscription } from '@chemisttasker/shared-core';
+ import * as ImagePicker from 'expo-image-picker';
+ import { LinearGradient } from 'expo-linear-gradient';
+-import apiClient from '../../utils/apiClient';
++import { OwnerProfileReadBoundary, confirmedOwnerProfile, type OwnerProfileRead } from './OwnerProfileReadBoundary';
+ 
+-interface UserProfile {
+-  id: number;
+-  email: string;
+-  first_name: string;
+-  last_name: string;
+-  phone_number?: string;
+-  profile_photo?: string;
+-  role: string;
++export default function OwnerProfileScreen() {
++  return <OwnerProfileReadBoundary>
++    {(data, isCurrent) => <OwnerProfileContent initialProfile={data} isCurrent={isCurrent} />}
++  </OwnerProfileReadBoundary>;
+ }
+ 
+-export default function OwnerProfileScreen() {
++function OwnerProfileContent({ initialProfile, isCurrent }: { initialProfile: OwnerProfileRead; isCurrent: () => boolean }) {
+   const router = useRouter();
+-  const { logout, refreshUser, updateUserProfilePhoto } = useAuth();
+-  const [profile, setProfile] = useState<UserProfile | null>(null);
+-  const [loading, setLoading] = useState(true);
+-  const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
++  const { user, refreshUser, updateUserProfilePhoto } = useAuth();
++  const [profile, setProfile] = useState(initialProfile);
++  const [profilePhoto, setProfilePhoto] = useState(initialProfile.profile_photo_url || initialProfile.profile_photo || null);
+   const [uploading, setUploading] = useState(false);
+   const [referralLoading, setReferralLoading] = useState(false);
+   const referralLifetime = useRef(0);
+@@ -55,12 +50,10 @@ export default function OwnerProfileScreen() {
+   ];
+ 
+   useEffect(() => {
+-    fetchProfile();
+-  }, []);
+-
+-  useEffect(() => {
++    let active = true;
+     getCurrentSubscription()
+       .then((data) => {
++        if (!active || !isCurrent()) return;
+         setSubscriptionSummary({
+           active: !!data?.active,
+           status: data?.status || 'inactive',
+@@ -68,25 +61,14 @@ export default function OwnerProfileScreen() {
+           extraSeatCount: data?.extraSeatCount ?? 0,
+         });
+       })
+-      .catch(() => setSubscriptionSummary(null));
++      .catch(() => { if (active && isCurrent()) setSubscriptionSummary(null); });
++    return () => { active = false; };
++    // The read boundary remounts this content on every account/session change.
++    // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
+ 
+-  const fetchProfile = async () => {
+-    try {
+-      const response = await getOnboarding('owner');
+-      setProfile(response as UserProfile);
+-      const photo = (response as any)?.profile_photo_url || (response as any)?.profile_photo || null;
+-      if (photo) setProfilePhoto(photo);
+-    } catch (error) {
+-      console.error('Error fetching profile:', error);
+-      Alert.alert('Error', 'Failed to load profile data');
+-    } finally {
+-      setLoading(false);
+-    }
+-  };
+-
+   const uploadProfilePhoto = async (asset: ImagePicker.ImagePickerAsset) => {
+-    if (!asset?.uri) return;
++    if (!asset?.uri || !isCurrent()) return;
+     const filename = asset.fileName || `profile-photo-${Date.now()}.jpg`;
+     const type = asset.mimeType || 'image/jpeg';
+     const formData = new FormData();
+@@ -99,26 +81,35 @@ export default function OwnerProfileScreen() {
+     setUploading(true);
+     try {
+       const updated: any = await updateOnboardingForm('owner', formData);
++      if (!isCurrent()) return;
+       const newUrl = updated?.profile_photo_url || updated?.profile_photo || null;
+       if (newUrl) {
+         setProfilePhoto(newUrl);
+         await updateUserProfilePhoto(newUrl);
+       }
++      if (!isCurrent()) return;
+       await refreshUser();
+-      await fetchProfile();
++      if (!isCurrent()) return;
++      const fresh = await getOnboarding('owner').catch(() => null);
++      if (isCurrent() && confirmedOwnerProfile(fresh)) {
++        setProfile(fresh);
++        setProfilePhoto(fresh.profile_photo_url || fresh.profile_photo || null);
++      }
+     } catch (err: any) {
+-      Alert.alert('Upload failed', err?.message || 'Failed to upload profile photo.');
++      if (isCurrent()) Alert.alert('Upload failed', err?.message || 'Failed to upload profile photo.');
+     } finally {
+-      setUploading(false);
++      if (isCurrent()) setUploading(false);
+     }
+   };
+ 
+   const pickImage = async () => {
++    if (!isCurrent() || uploading) return;
+     Alert.alert('Update Profile Photo', 'Choose an option', [
+       {
+         text: 'Take Photo',
+         onPress: async () => {
+           const { status } = await ImagePicker.requestCameraPermissionsAsync();
++          if (!isCurrent()) return;
+           if (status !== 'granted') {
+             Alert.alert('Permission needed', 'Camera access is required');
+             return;
+@@ -129,7 +120,7 @@ export default function OwnerProfileScreen() {
+             aspect: [1, 1],
+             quality: 0.8,
+           });
+-          if (!result.canceled && result.assets[0]) {
++          if (isCurrent() && !result.canceled && result.assets[0]) {
+             setProfilePhoto(result.assets[0].uri);
+             await uploadProfilePhoto(result.assets[0]);
+           }
+@@ -139,6 +130,7 @@ export default function OwnerProfileScreen() {
+         text: 'Choose from Library',
+         onPress: async () => {
+           const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
++          if (!isCurrent()) return;
+           if (status !== 'granted') {
+             Alert.alert('Permission needed', 'Photo library access is required');
+             return;
+@@ -149,7 +141,7 @@ export default function OwnerProfileScreen() {
+             aspect: [1, 1],
+             quality: 0.8,
+           });
+-          if (!result.canceled && result.assets[0]) {
++          if (isCurrent() && !result.canceled && result.assets[0]) {
+             setProfilePhoto(result.assets[0].uri);
+             await uploadProfilePhoto(result.assets[0]);
+           }
+@@ -179,16 +171,6 @@ export default function OwnerProfileScreen() {
+     }
+   };
+ 
+-  if (loading) {
+-    return (
+-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
+-        <View style={styles.centerContent}>
+-          <BrandLoader size={44} accessibilityLabel="Loading profile…" />
+-        </View>
+-      </SafeAreaView>
+-    );
+-  }
+-
+   return (
+     <SafeAreaView style={styles.container} edges={['left', 'right']}>
+       <ScrollView style={styles.scrollView}>
+@@ -226,7 +208,7 @@ export default function OwnerProfileScreen() {
+                 {profile?.first_name} {profile?.last_name}
+               </Text>
+               <Text variant="bodyMedium" style={styles.email}>
+-                {profile?.email}
++                {profile.email ?? user?.email}
+               </Text>
+               <View style={styles.roleBadge}>
+                 <Text variant="labelSmall" style={styles.roleText}>
+@@ -238,19 +220,29 @@ export default function OwnerProfileScreen() {
+         </Card>
+ 
+         <View style={styles.menuContainer}>
+-          {menuItems.map((item, index) => (
+-            <Card key={index} style={styles.menuCard} onPress={() => router.push(item.route as any)}>
+-              <Card.Content style={styles.menuContent}>
+-                <View style={styles.menuIcon}>
+-                  <IconButton icon={item.icon} size={24} iconColor="#6366F1" />
+-                </View>
+-                <View style={{ flex: 1 }}>
+-                  <Text variant="titleMedium" style={styles.menuTitle}>{item.title}</Text>
+-                  <Text variant="bodySmall" style={styles.menuDesc}>{item.description}</Text>
+-                </View>
+-                <IconButton icon="chevron-right" size={24} iconColor="#9CA3AF" />
+-              </Card.Content>
+-            </Card>
++          {menuItems.map(item => (
++            <ScalePressable
++              key={item.route}
++              static
++              accessibilityLabel={item.title}
++              accessibilityHint={item.description}
++              onPress={() => router.push(item.route as any)}
++            >
++              <Card style={styles.menuCard}>
++                <Card.Content style={styles.menuContent}>
++                  <View style={styles.menuIcon} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
++                    <Icon source={item.icon} size={24} color="#6366F1" />
++                  </View>
++                  <View style={{ flex: 1 }}>
++                    <Text variant="titleMedium" style={styles.menuTitle}>{item.title}</Text>
++                    <Text variant="bodySmall" style={styles.menuDesc}>{item.description}</Text>
++                  </View>
++                  <View style={styles.menuChevron} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
++                    <Icon source="chevron-right" size={24} color="#9CA3AF" />
++                  </View>
++                </Card.Content>
++              </Card>
++            </ScalePressable>
+           ))}
+         </View>
+ 
+@@ -333,7 +325,7 @@ export default function OwnerProfileScreen() {
+                 <Text variant="bodySmall" style={styles.menuDesc}>
+                   {subscriptionSummary?.active
+                     ? `Active with ${subscriptionSummary.staffCount} seats (${subscriptionSummary.extraSeatCount} extra).`
+-                    : 'Open subscription first, then manage extra seats here.'}
++                    : subscriptionSummary ? 'Open subscription first, then manage extra seats here.' : 'View subscription and seats.'}
+                 </Text>
+               </View>
+               <IconButton icon="chevron-right" size={24} iconColor="#9CA3AF" />
+@@ -462,6 +454,7 @@ const styles = StyleSheet.create({
+     justifyContent: 'center',
+     alignItems: 'center',
+   },
++  menuChevron: { width: 52, alignItems: 'center' },
+   menuTitle: {
+     fontWeight: '600',
+     color: '#111827',
+diff --git a/frontend_mobile/roles/pharmacist/profile.tsx b/frontend_mobile/roles/pharmacist/profile.tsx
+index 83c5cfc62b0b0478ceec6d4f7aefb56261b9cc55..d152bbb612440c9db5109c70910946207e9ed9e0 100644
+--- a/frontend_mobile/roles/pharmacist/profile.tsx
++++ b/frontend_mobile/roles/pharmacist/profile.tsx
+@@ -1,5 +1,5 @@
+ import AccountLifecyclePanel from '../shared/AccountLifecyclePanel';
+-import React, { useEffect, useState } from 'react';
++import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+ import { View, StyleSheet, ScrollView, Alert } from 'react-native';
+ import { openWebPage } from '@/features/explore/webLinks';
+ import { Card, Text, Button, Divider, Avatar, IconButton, List, Surface, Switch } from 'react-native-paper';
+@@ -11,31 +11,35 @@ import { LinearGradient } from 'expo-linear-gradient';
+ import * as ImagePicker from 'expo-image-picker';
+ import { updateOnboardingForm } from '@chemisttasker/shared-core';
+ import { ProfileVerificationCard } from '../shared/skills/ProfileVerificationCard';
++import { ContentState } from '@/components/ui/ContentState';
++import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+ 
+ export default function PharmacistProfileScreen() {
+-  const { user, logout, refreshUser, updateUserProfilePhoto } = useAuth();
++  const { user, identityGeneration, isLoading } = useAuth();
++  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
++  if (isLoading || !user || user.role !== 'PHARMACIST' || identityGeneration !== generation) {
++    return <ContentState kind="loading" title="Loading your profile…" />;
++  }
++  return <ScopedProfile key={`${generation}:${user.id ?? user.username}`} generation={generation} />;
++}
++
++function ScopedProfile({ generation }: { generation: number }) {
++  const { user, refreshUser, updateUserProfilePhoto } = useAuth();
+   const router = useRouter();
+-  const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
++  const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
++  const profilePhoto = previewPhoto || user?.profile_photo || user?.profile_photo_url || (user as any)?.profilePhoto;
++  const mounted = useRef(false);
++  useEffect(() => {
++    mounted.current = true;
++    return () => { mounted.current = false; };
++  }, []);
++  const ownsScope = () => mounted.current && getSessionGeneration() === generation;
+   const [uploading, setUploading] = useState(false);
+   const appVersion = typeof Constants?.expoConfig?.version === 'string' ? Constants.expoConfig.version : '';
+   const imageMediaTypes = (ImagePicker as any).MediaType?.Images ?? ImagePicker.MediaTypeOptions.Images;
+ 
+-  // Seed local photo from user profile (including onboarding photo) when available
+-  useEffect(() => {
+-    const photo =
+-      (user as any)?.profile_photo ||
+-      (user as any)?.profile_photo_url ||
+-      (user as any)?.profilePhoto ||
+-      null;
+-    if (photo && !profilePhoto) {
+-      setProfilePhoto(photo);
+-    }
+-  }, [user, profilePhoto]);
+-
+-  // Profile refresh is handled centrally in AuthContext to avoid repeated calls.
+-
+   const uploadProfilePhoto = async (asset: ImagePicker.ImagePickerAsset) => {
+-    if (!asset?.uri) return;
++    if (!asset?.uri || !ownsScope()) return;
+     const filename = asset.fileName || `profile-photo-${Date.now()}.jpg`;
+     const type = asset.mimeType || 'image/jpeg';
+     const formData = new FormData();
+@@ -48,20 +52,22 @@ export default function PharmacistProfileScreen() {
+     setUploading(true);
+     try {
+       const updated: any = await updateOnboardingForm('pharmacist', formData);
++      if (!ownsScope()) return;
+       const newUrl = updated?.profile_photo_url || updated?.profile_photo || null;
+-      if (newUrl) {
+-        setProfilePhoto(newUrl);
+-        await updateUserProfilePhoto(newUrl);
+-      }
+-      await refreshUser();
+-    } catch (err: any) {
+-      Alert.alert('Upload failed', err?.message || 'Failed to upload profile photo.');
++      if (newUrl) await updateUserProfilePhoto(newUrl);
++      if (ownsScope()) await refreshUser();
++    } catch {
++      if (ownsScope()) Alert.alert('Upload failed', 'We couldn’t update your photo. Try again.');
+     } finally {
+-      setUploading(false);
++      if (ownsScope()) {
++        setPreviewPhoto(null);
++        setUploading(false);
++      }
+     }
+   };
+ 
+   const pickImage = async () => {
++    if (!ownsScope() || uploading) return;
+     Alert.alert(
+       'Update Profile Photo',
+       'Choose an option',
+@@ -69,7 +75,9 @@ export default function PharmacistProfileScreen() {
+         {
+           text: 'Take Photo',
+           onPress: async () => {
++            if (!ownsScope()) return;
+             const { status } = await ImagePicker.requestCameraPermissionsAsync();
++            if (!ownsScope()) return;
+             if (status !== 'granted') {
+               Alert.alert('Permission needed', 'Camera access is required');
+               return;
+@@ -80,8 +88,8 @@ export default function PharmacistProfileScreen() {
+               aspect: [1, 1],
+               quality: 0.8,
+             });
+-            if (!result.canceled && result.assets[0]) {
+-              setProfilePhoto(result.assets[0].uri);
++            if (ownsScope() && !result.canceled && result.assets[0]) {
++              setPreviewPhoto(result.assets[0].uri);
+               await uploadProfilePhoto(result.assets[0]);
+             }
+           },
+@@ -89,7 +97,9 @@ export default function PharmacistProfileScreen() {
+         {
+           text: 'Choose from Library',
+           onPress: async () => {
++            if (!ownsScope()) return;
+             const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
++            if (!ownsScope()) return;
+             if (status !== 'granted') {
+               Alert.alert('Permission needed', 'Photo library access is required');
+               return;
+@@ -100,8 +110,8 @@ export default function PharmacistProfileScreen() {
+               aspect: [1, 1],
+               quality: 0.8,
+             });
+-            if (!result.canceled && result.assets[0]) {
+-              setProfilePhoto(result.assets[0].uri);
++            if (ownsScope() && !result.canceled && result.assets[0]) {
++              setPreviewPhoto(result.assets[0].uri);
+               await uploadProfilePhoto(result.assets[0]);
+             }
+           },
+@@ -230,7 +240,9 @@ export default function PharmacistProfileScreen() {
+                 iconColor="#4338CA"
+                 containerColor="#FFFFFF"
+                 style={styles.cameraButton}
++                accessibilityLabel="Change profile photo"
+                 onPress={pickImage}
++                disabled={uploading}
+               />
+             </View>
+             <Text variant="headlineSmall" style={styles.userName}>{user?.username || 'Pharmacist'}</Text>
+@@ -241,8 +253,8 @@ export default function PharmacistProfileScreen() {
+           </LinearGradient>
+         </Card>
+ 
+-        <Button mode="outlined" icon="qrcode" onPress={() => router.push('/share/worker' as any)} style={{ marginHorizontal: 16, marginVertical: 8 }}>
+-          Show my public worker QR
++        <Button mode="outlined" icon="qrcode" accessibilityLabel="Show my public worker QR" onPress={() => router.push('/share/worker' as any)} style={{ marginHorizontal: 16, marginVertical: 8 }}>
++          Public worker QR
+         </Button>
+         <ProfileVerificationCard roleKey="pharmacist" role="PHARMACIST" routes={{ mobile: '/mobile-verify?source=profile', ahpra: '/pharmacist/profile-basic-info', gov_id: '/pharmacist/profile-identity', referees: '/pharmacist/profile-referees' }} />
+ 
+diff --git a/frontend_mobile/scripts/fixtures/chat-detail-route/README.md b/frontend_mobile/scripts/fixtures/chat-detail-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..27008b8369421fa93e2fe6397602beae7d461313
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/chat-detail-route/README.md
+@@ -0,0 +1,8 @@
++# Expo message-link fallback fixture
++
++Run `CT_CHROMIUM_PATH=/path/to/chromium node scripts/fixtures/chat-detail-route/check.mjs`.
++Optional `CT_CHAT_DETAIL_PROFILE` selects one exact route alias and `CT_CHAT_DETAIL_EVIDENCE` saves local screenshots.
++
++Mounts the seven actual admin, explorer, organization, otherstaff, owner, pharmacist, and shared `/messages/:id` Expo entry modules. At 320 px / 140% text, a malformed link does not read a room. A named synthetic room failing with a 503 retries the same two GETs by keyboard, then stops retrying when denied or unavailable. In both cases the Back to messages action opens that persona's real inbox. Raw transport diagnostics, an untrusted URL title, and the composer are not rendered in these states.
++
++The router, device integrations, and authenticated transport are fixture seams. Only exact synthetic GETs are accepted. This intentionally never supplies verified matching room content: it would begin live-room activity and acknowledgements. The suite rejects mutation, room sockets, media and external requests and does not establish successful room, real account, device, or full journey acceptance.
+diff --git a/frontend_mobile/scripts/fixtures/chat-detail-route/check.mjs b/frontend_mobile/scripts/fixtures/chat-detail-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a1b0012fabe8540fe3c20af1ccdc8f643136903a
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/chat-detail-route/check.mjs
+@@ -0,0 +1,81 @@
++import assert from 'node:assert/strict';
++import {spawn} from 'node:child_process';
++import {get} from 'node:http';
++import {setTimeout as delay} from 'node:timers/promises';
++import {fileURLToPath} from 'node:url';
++import {mkdir} from 'node:fs/promises';
++import {join} from 'node:path';
++import {chromium} from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const origin='http://127.0.0.1:'+(process.env.CT_CHAT_DETAIL_PORT??'4967');
++const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
++let logs='',browser;
++for(const stream of [server.stdout,server.stderr])stream.on('data',chunk=>{logs=(logs+chunk).slice(-9000);});
++const ready=()=>new Promise(resolve=>get(origin,res=>{res.resume();resolve(res.statusCode===200);}).on('error',()=>resolve(false)));
++const plates=process.env.CT_CHAT_DETAIL_EVIDENCE;
++const selected=Object.entries({pharmacist:107,explorer:109,admin:111,organization:113,otherstaff:115,owner:117,shared:119})
++  .filter(([alias])=>!process.env.CT_CHAT_DETAIL_PROFILE || process.env.CT_CHAT_DETAIL_PROFILE===alias);
++assert.ok(selected.length,'Expected at least one exact message detail route');
++const press=async(page,button)=>{await button.focus();await page.keyboard.press('Enter');};
++try {
++  for(let i=0;!(await ready());i++){if(i>120||server.exitCode!==null)throw Error(logs);await delay(100);}
++  if(plates)await mkdir(plates,{recursive:true});
++  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:['--disable-dev-shm-usage','--disable-gpu','--disk-cache-size=1']});
++  for(const [alias,account] of selected)for(const scenario of ['invalid','retry']){
++    const page=await browser.newPage({viewport:{width:320,height:880},reducedMotion:'reduce'});
++    const unwanted=[],errors=[];
++    page.on('pageerror',error=>errors.push(error.message));
++    await page.routeWebSocket('**/*',socket=>{
++      const url=new URL(socket.url());
++      if(url.origin!==origin.replace(/^http:/,'ws:')||url.pathname!=='/'||!url.searchParams.has('token'))unwanted.push('unexpected websocket');
++      socket.close();
++    });
++    await page.route('**/*',route=>{
++      if(new URL(route.request().url()).origin===origin&&route.request().method()==='GET')return route.continue();
++      unwanted.push(route.request().url());return route.abort();
++    });
++    const key='/'+alias+'/messages/'+(scenario==='retry'?'71':'bad-link');
++    try {
++      await page.goto(origin+key+'?scale=1.4&case='+scenario+'&name=Synthetic+private+link+label');
++      const title=page.getByText(scenario==='retry'?'Couldn’t load this conversation':'This conversation link is invalid',{exact:true});
++      await title.waitFor({timeout:8000});
++      const roomReads=()=>page.evaluate(()=>window.inboxReads.filter(([,path])=>path.startsWith('/api/v1/rooms/71/')));
++      const asserted=['/api/v1/rooms/71/','/api/v1/rooms/71/messages/'].sort();
++      const back=page.getByRole('button',{name:'Back to messages',exact:true});
++      const retry=page.getByRole('button',{name:'Try again',exact:true});
++      const box=await (scenario==='retry'?retry:back).boundingBox();
++      assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=321,JSON.stringify(box));
++      assert.equal(await page.getByText('Synthetic private link label',{exact:true}).count(),0);
++      assert.equal(await page.getByText('Synthetic private room detail',{exact:true}).count(),0);
++      assert.equal(await page.getByRole('textbox').count(),0);
++      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
++      if(scenario==='retry'){
++        const first=await roomReads();
++        assert.deepEqual(first.map(([,path])=>path).sort(),asserted);
++        await press(page,retry);
++        await page.getByText('Conversation unavailable',{exact:true}).waitFor({timeout:5000});
++        assert.equal(await retry.count(),0);
++        assert.equal(await page.getByRole('textbox').count(),0);
++        const second=await roomReads();
++        assert.deepEqual(second,[...first,...first]);
++      }else{
++        assert.equal(await retry.count(),0);
++        assert.deepEqual(await roomReads(),[]);
++      }
++      if(plates){await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:join(plates,alias+'-'+scenario+'.png')});}
++      await press(page,back);
++      await page.getByText(alias==='explorer'?'No conversations found':'Synthetic team '+alias,{exact:true}).waitFor({timeout:8000});
++      assert.equal(new URL(page.url()).pathname,'/'+alias+'/chat');
++      const reads=await page.evaluate(()=>window.inboxReads);
++      assert.ok(reads.some(([,path])=>path==='/api/v1/rooms/'));
++      assert.ok(reads.every(([method,,subject])=>method==='GET'&&subject===account));
++      assert.deepEqual(await page.evaluate(()=>[window.inboxUnexpected,window.roomForbidden]),[[],[]]);
++      assert.deepEqual(unwanted,[]);
++      assert.deepEqual(errors,[]);
++      console.log('PASS exact Expo '+key.replace(/\/[^/]+$/,'/:id'),'case='+scenario,'320px/140%','account='+account);
++    }catch(error){throw new Error(JSON.stringify({key,scenario,errors})+'\n'+logs,{cause:error});}
++    finally{await page.close();}
++  }
++}finally{
++  await browser?.close();server.kill('SIGTERM');
++}
+diff --git a/frontend_mobile/scripts/fixtures/chat-detail-route/index.html b/frontend_mobile/scripts/fixtures/chat-detail-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..71a14f9cf5e45ba5b94d4fffc8f54c911f59bb43
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/chat-detail-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Chat detail route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/chat-detail-route/mount.jsx b/frontend_mobile/scripts/fixtures/chat-detail-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..f4f42749ddf63290615fa147383ae89ef1a7e5e7
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/chat-detail-route/mount.jsx
+@@ -0,0 +1,43 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import Pharmacist from '../../../app/pharmacist/chat';
++import Explorer from '../../../app/explorer/chat';
++import Admin from '../../../app/admin/chat';
++import Organization from '../../../app/organization/chat';
++import OtherStaff from '../../../app/otherstaff/chat';
++import Owner from '../../../app/owner/chat';
++import Shared from '../../../app/shared/chat';
++import PharmacistDetail from '../../../app/pharmacist/messages/[id]';
++import ExplorerDetail from '../../../app/explorer/messages/[id]';
++import AdminDetail from '../../../app/admin/messages/[id]';
++import OrganizationDetail from '../../../app/organization/messages/[id]';
++import OtherStaffDetail from '../../../app/otherstaff/messages/[id]';
++import OwnerDetail from '../../../app/owner/messages/[id]';
++import SharedDetail from '../../../app/shared/messages/[id]';
++import './session';
++
++const routes = {
++  '/pharmacist/chat': Pharmacist,
++  '/explorer/chat': Explorer,
++  '/admin/chat': Admin,
++  '/organization/chat': Organization,
++  '/otherstaff/chat': OtherStaff,
++  '/owner/chat': Owner,
++  '/shared/chat': Shared,
++};
++const detailRoutes = {pharmacist: PharmacistDetail, explorer: ExplorerDetail, admin: AdminDetail, organization: OrganizationDetail, otherstaff: OtherStaffDetail, owner: OwnerDetail, shared: SharedDetail};
++const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',
++  { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = fonts.map(([path, url]) =>
++  `@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf', '')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++function Route() {
++  const path = usePathname();
++  const detail = /^\/([^/]+)\/messages\/[^/]+$/.exec(path);
++  const Screen = detail ? detailRoutes[detail[1]] : routes[path];
++  return Screen ? <Screen /> : null;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/chat-detail-route/navigation.jsx b/frontend_mobile/scripts/fixtures/chat-detail-route/navigation.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..83f75037bc055978d6b394deaab26d7069d93e04
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/chat-detail-route/navigation.jsx
+@@ -0,0 +1,8 @@
++export * from '../manager-roster-route/navigation';
++import { usePathname, useLocalSearchParams as useParams } from '../manager-roster-route/navigation';
++export function useLocalSearchParams() {
++  const path = usePathname();
++  const params = useParams();
++  const match = /^\/[^/]+\/messages\/([^/]+)$/.exec(path);
++  return match ? { ...params, id:decodeURIComponent(match[1]) } : params;
++}
+diff --git a/frontend_mobile/scripts/fixtures/chat-detail-route/seams.jsx b/frontend_mobile/scripts/fixtures/chat-detail-route/seams.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..6a2e62b306adaf3a2f74419b047a3f0f63ee2fb6
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/chat-detail-route/seams.jsx
+@@ -0,0 +1,22 @@
++export default function UnopenedControl() { return null; }
++const subscribe = () => ({ remove() {} });
++export const subscribeChatNavigation = subscribe;
++export const subscribeUnreadBump = subscribe;
++export const subscribeUnreadCount = subscribe;
++export async function fetchUnreadCount() { throw new Error('Push is disabled in this local fixture'); }
++const forbidden = label => () => {
++  (window.roomForbidden ??= []).push(label);
++  throw new Error('Unexpected non-read room operation: '+label);
++};
++export const useLiveMessages = id => {
++  if (id != null) forbidden('room socket')();
++  return {current:null};
++};
++export const triggerUnreadBump = forbidden('unread mutation');
++export const getDocumentAsync = forbidden('document pick');
++export const shareAsync = forbidden('share');
++export const isAvailableAsync = forbidden('share capability');
++export const nativeFileBytes = forbidden('media bytes');
++export const File = forbidden('file access');
++export const Paths = {};
++export const BlockContactDialog = forbidden('contact moderation');
+diff --git a/frontend_mobile/scripts/fixtures/chat-detail-route/server.mjs b/frontend_mobile/scripts/fixtures/chat-detail-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d96219b5f568e49c56d80624fe5deff8956a4cf0
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/chat-detail-route/server.mjs
+@@ -0,0 +1,43 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here = dirname(fileURLToPath(import.meta.url));
++const mobile = resolve(here, '../../..');
++const repo = resolve(mobile, '..');
++const platform = resolve(here, '../post-shift-route/platform.jsx');
++const seams = resolve(here, './seams.jsx');
++const session = resolve(here, './session.mjs');
++const port = Number(process.env.CT_CHAT_DETAIL_PORT ?? 4967);
++const server = await createServer({
++  root: here, configFile: false, define: { __DEV__: 'true', global: 'globalThis', 'process.env.EXPO_PUBLIC_WEB_URL': 'undefined' },
++  resolve: { extensions: ['.web.mjs', '.web.js', '.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json'],
++    dedupe: ['react','react-dom','react-native-web','react-native-paper'],
++    alias: [
++      { find: /.*context\/AuthContext$/, replacement: session },
++      { find: '@/utils/authSession', replacement: session },
++      { find: /^\.\/(?:ChatMuteControl|NewChatModal|NewGroupModal|GroupManageModal)$/, replacement: seams },
++      { find: '@/utils/pushNotifications', replacement: seams },
++      { find: '@/utils/unread', replacement: seams },
++      { find: '@react-native-async-storage/async-storage', replacement: platform },
++      { find: /^.*BrandLoader$/, replacement: platform },
++      { find: /^lucide-react-native$/, replacement: resolve(repo, "frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js") },
++      { find: 'expo-router', replacement: resolve(here, './navigation.jsx') },
++      { find: './useLiveMessages', replacement: seams },
++      { find: /^(?:\.\.\/chat\/(?:ChatMuteControl|ChatReportDialog|ChatPrivacyControls)|@\/features\/parity\/nativeFileBytes|expo-(?:file-system|sharing|document-picker))$/, replacement: seams },
++      { find: 'expo-haptics', replacement: resolve(here, '../manager-roster-route/haptics.jsx') },
++      { find: 'expo-linear-gradient', replacement: platform },
++      { find: 'react-native-safe-area-context', replacement: platform },
++      { find: 'react-native-reanimated', replacement: resolve(here, '../post-shift-route/animations.jsx') },
++      { find: '@expo/vector-icons/MaterialCommunityIcons', replacement: resolve(here, '../post-shift-route/papericons.jsx') },
++      { find: /^react-native$/, replacement: resolve(here, '../post-shift-route/rn.mjs') },
++      { find: '@', replacement: mobile },
++    ] },
++  optimizeDeps: { noDiscovery: true, include: ['react-native-paper', 'lodash.debounce', 'color', 'react', 'react-dom',
++    'react-dom/client', 'react-native-web', 'react/jsx-runtime', 'react/jsx-dev-runtime', 'merge-options'], exclude: ['react-native-svg'] },
++  esbuild: { jsx: 'automatic' },
++  cacheDir: resolve(here, 'node_modules', '.vite-'+port),
++  server: { host: '127.0.0.1', port, strictPort: true, hmr: false,
++    fs: { allow: [repo, ...(process.env.CT_CHAT_DETAIL_WORKSPACE ? [process.env.CT_CHAT_DETAIL_WORKSPACE] : [])] } },
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/chat-detail-route/session.mjs b/frontend_mobile/scripts/fixtures/chat-detail-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..6d4164aadc6e161afa66380cdc754d56e927ed47
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/chat-detail-route/session.mjs
+@@ -0,0 +1,47 @@
++import { configureApi } from '@chemisttasker/shared-core';
++
++const scenario = new URLSearchParams(location.search).get('case');
++const alias = location.pathname.split('/')[1];
++const profiles = {
++  pharmacist: [107, 'PHARMACIST'],
++  explorer: [109, 'EXPLORER'],
++  admin: [111, 'PHARMACIST'],
++  organization: [113, 'ORG_ADMIN'],
++  otherstaff: [115, 'OTHER_STAFF'],
++  owner: [117, 'OWNER'],
++  shared: [119, 'OTHER_STAFF'],
++};
++if (!Object.hasOwn(profiles, alias)) throw new Error('Unknown synthetic inbox profile');
++const [id, role] = profiles[alias];
++const user = { id, role };
++const accessToken = 'synthetic-inbox-' + id;
++export const useAuth = () => ({ user, access: accessToken, isLoading: false });
++export const getSessionGeneration = () => 1;
++const origin = 'https://fixture.invalid';
++const requests = window.inboxReads = [];
++const unexpected = window.inboxUnexpected = [];
++window.roomForbidden = [];
++const roomReads = new Map();
++const json = (code,value) => new Response(JSON.stringify(value), { status:code,headers:{'Content-Type':'application/json'} });
++const transport = (input, options = {}) => {
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const method = options.method ?? 'GET';
++  const auth = new Headers(options.headers).get('Authorization') === 'Bearer ' + accessToken;
++  const key = url.pathname;
++  const detail = ['/api/v1/rooms/71/','/api/v1/rooms/71/messages/'].includes(key);
++  const inbox = ['/api/v1/rooms/','/api/v1/rooms/shift-contacts/','/api/v1/my-memberships/'].includes(key);
++  if (url.origin !== origin || !auth || method !== 'GET' || !(detail || inbox) || (detail && scenario !== 'retry')) {
++    unexpected.push([method,key]); return Promise.resolve(json(500,{}));
++  }
++  requests.push([method,key,id,url.search]);
++  if (detail) {
++    const reads=1+(roomReads.get(key)??0);
++    roomReads.set(key,reads);
++    if (reads===1) return Promise.resolve(json(503,{detail:'Synthetic private room detail'}));
++    return Promise.resolve(json(alias==='shared'?404:403,{detail:'Synthetic private room detail'}));
++  }
++  if (key !== '/api/v1/rooms/') return Promise.resolve(json(200,{results:[],next:null}));
++  const results = role === 'EXPLORER' ? [] : [{id:id+100,type:'GROUP',title:'Synthetic team '+alias,is_pinned:false,unread_count:0}];
++  return Promise.resolve(json(200,{results,next:null}));
++};
++configureApi({baseURL:origin+'/api/v1',fetchImpl:transport,getToken:async () => accessToken,getSessionGeneration});
+diff --git a/frontend_mobile/scripts/fixtures/organization-profile-route/README.md b/frontend_mobile/scripts/fixtures/organization-profile-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..6121a532532ae6043ede197f4056cd61189272dc
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/organization-profile-route/README.md
+@@ -0,0 +1,13 @@
++# Exact Expo organisation profile reward read
++
++Run from `frontend_mobile`:
++
++```sh
++CT_CHROMIUM_PATH=/tmp/chromium node scripts/fixtures/organization-profile-route/check.mjs
++```
++
++Set `CT_ORG_PROFILE_EVIDENCE` to an optional local screenshot directory.
++
++The actual `/organization/profile` module and ordinary regional manager membership run in Chromium/React Native Web at 320 px and 140% text. Temporary and malformed responses show unknown counts rather than false zeros. Keyboard retry repeats the exact read and displays a genuine zero only after confirmation. A held prior result cannot appear after an organisation or authentication switch. The matching branded menu remains on screen. No route action other than retry occurs.
++
++Only in-memory, fixture-only `GET /api/v1/pill-rewards/balance/` requests are accepted. Billing and regional policy mounting are forbidden in this fixture, account lifecycle is unmounted, and device/OS effects are not exercised. No referral, payment, authentication, invite, write, or live data is used. This receipt does not cover native phones or the full rewards journey.
+diff --git a/frontend_mobile/scripts/fixtures/organization-profile-route/check.mjs b/frontend_mobile/scripts/fixtures/organization-profile-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..bf262a97c15ed0f78104d1a4124330c6e1c7e9ed
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/organization-profile-route/check.mjs
+@@ -0,0 +1,89 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { setTimeout as delay } from 'node:timers/promises';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const base='http://127.0.0.1:'+(process.env.CT_ORG_PROFILE_PORT??4986);
++const evidence=process.env.CT_ORG_PROFILE_EVIDENCE;
++const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
++let out='', browser;
++for(const stream of [server.stdout,server.stderr]) stream.on('data',chunk=>{out=(out+chunk).slice(-12000);});
++try {
++  if(evidence)await mkdir(evidence,{recursive:true});
++  for(let i=0;!await fetch(base).then(r=>r.ok).catch(()=>false);i++){
++    if(server.exitCode!=null||i>150)throw Error(out);
++    await delay(100);
++  }
++  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']});
++  for(const scenario of ['retry','invalid','org-switch','identity-switch']){
++    const page=await browser.newPage({viewport:{width:320,height:960},reducedMotion:'reduce'});
++    const remote=[], errors=[];
++    page.setDefaultTimeout(14000);
++    page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
++    await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():(remote.push(route.request().url()),route.abort()));
++    await page.goto(base+'/organization/profile?scale=1.4&scenario='+scenario,{waitUntil:'domcontentloaded'});
++    const text=(value)=>page.getByText(value,{exact:true});
++    const retry=page.getByRole('button',{name:'Retry pill balance'});
++    const shot=async name=>{
++      if(!evidence)return;
++      await page.evaluate(()=>document.fonts.ready);
++      await page.screenshot({path:resolve(evidence,scenario+'-'+name+'.png'),animations:'disabled'});
++    };
++    let expected;
++    await text('Fixture group 11').waitFor();
++    await text('Manage Pharmacies').waitFor();
++    assert.equal(await text('Invite Staff').count(),0);
++    assert.equal(await page.getByRole('button',{name:'Billing & subscription'}).count(),0);
++    if(['retry','invalid'].includes(scenario)){
++      await text('Pill balance unavailable').waitFor();
++      await text('Shift posting cost unavailable').waitFor();
++      assert.equal(await text('0 pills available').count(),0);
++      assert.equal(await text('0 pills per shift post.').count(),0);
++      assert.equal(await text('Synthetic private balance diagnostic').count(),0);
++      const box=await retry.boundingBox();
++      assert.ok(box.width>100&&box.x>=0&&box.x+box.width<=321&&box.height>=44,JSON.stringify(box));
++      await shot('unavailable');
++      await retry.focus();await page.keyboard.press('Enter');
++      await text('0 pills available').waitFor();
++      await text('2 pills per shift post.').waitFor();
++      assert.equal(await retry.count(),0);
++      expected=['77-11','77-11'];
++    }else{
++      await page.waitForFunction(()=>window.calls.length===1);
++      await text('Checking pill balance…').waitFor();
++      if(scenario==='org-switch'){
++        await page.evaluate(()=>window.switchOrg());
++        await text('Fixture group 22').waitFor();
++        await text('17 pills available').waitFor();
++        await text('4 pills per shift post.').waitFor();
++        expected=['77-11','77-22'];
++      }else{
++        await page.evaluate(()=>window.beginIdentity());
++        await text('Pill balance unavailable').waitFor();
++        assert.equal(await retry.count(),0);
++        assert.deepEqual(await page.evaluate(()=>window.calls.map(x=>x.token)),['77-11']);
++        await page.evaluate(()=>window.finishIdentity());
++        await text('Fixture group 33').waitFor();
++        await text('26 pills available').waitFor();
++        await text('9 pills per shift post.').waitFor();
++        expected=['77-11','88-33'];
++      }
++      await page.evaluate(()=>window.releaseFormer());
++      await page.waitForTimeout(150);
++      assert.equal(await text('0 pills available').count(),0);
++      assert.equal(await text('2 pills per shift post.').count(),0);
++    }
++    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
++    assert.deepEqual(await page.evaluate(()=>({calls:window.calls,unexpected:window.unexpected})),{
++      calls:expected.map(token=>({token,method:'GET',path:'/api/v1/pill-rewards/balance/'})),unexpected:[]
++    });
++    assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);
++    assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),[]);
++    await shot('ready');
++    await page.close(); console.log('PASS exact Expo /organization/profile',scenario,'320/140%');
++  }
++}catch(error){console.error(out);throw error;}
++finally{await browser?.close();server.kill();}
+diff --git a/frontend_mobile/scripts/fixtures/organization-profile-route/forbidden.mjs b/frontend_mobile/scripts/fixtures/organization-profile-route/forbidden.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5e1a5c05a230a246d59cfe00bbd6b521af2b5ab1
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/organization-profile-route/forbidden.mjs
+@@ -0,0 +1,4 @@
++export default function UnexpectedRoute() {
++  window.unexpected.push('billing or policy mounted');
++  throw Error('This organization fixture does not mount billing or policy');
++}
+diff --git a/frontend_mobile/scripts/fixtures/organization-profile-route/index.html b/frontend_mobile/scripts/fixtures/organization-profile-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..3ed1965104e73e100f519efed97e9d94df899921
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/organization-profile-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Organization profile fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/organization-profile-route/mount.jsx b/frontend_mobile/scripts/fixtures/organization-profile-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..550e3ce3cf8b6e2f2a62fc170b21fc3053571abb
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/organization-profile-route/mount.jsx
+@@ -0,0 +1,11 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { theme } from '../../../constants/theme';
++import OrganizationProfile from '../../../app/organization/profile';
++import './session.mjs';
++const fontPaths=import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',{eager:true,query:'?url',import:'default'});
++const styles=document.createElement('style');
++styles.textContent=Object.entries(fontPaths).map(([path,url])=>`@font-face{font-family:'${path.split('/').at(-1).replace('.ttf','')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(styles);
++if (location.pathname!=='/organization/profile') throw Error('Unknown profile entry');
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><OrganizationProfile/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/organization-profile-route/seams.jsx b/frontend_mobile/scripts/fixtures/organization-profile-route/seams.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..f11b39e596aa5f40f4e4648b2fca1f73617c9bda
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/organization-profile-route/seams.jsx
+@@ -0,0 +1,5 @@
++export default function AccountLifecyclePanel() { return null; }
++export const openWebPage = () => {
++  window.unexpected.push('external link');
++  throw Error('No external links in this fixture');
++};
+diff --git a/frontend_mobile/scripts/fixtures/organization-profile-route/server.mjs b/frontend_mobile/scripts/fixtures/organization-profile-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..c61199b492f3692304b94e2b8ce76ba5b16b1b38
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/organization-profile-route/server.mjs
+@@ -0,0 +1,51 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const route=resolve(here,'../manager-roster-route/navigation.jsx');
++const session=resolve(here,'session.mjs');
++const seams=resolve(here,'seams.jsx');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  plugins:[{name:'expo-static-images',enforce:'pre',transform(code,id){
++    if(!id.startsWith(mobile+'/')||id.includes('/node_modules/'))return;
++    const next=code.replace(/require\((['"])([.][^'"]+\.(?:png|jpe?g|webp))\1\)/g,'new URL($1$2$1, import.meta.url).href');
++    if(next!==code)return {code:next,map:null};
++  }}],
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/context/AuthContext',replacement:session},
++      {find:/.*\/AccountLifecyclePanel$/,replacement:seams},
++      {find:/^\.\/billing$/,replacement:resolve(here,'forbidden.mjs')},
++      {find:/.*\/RegionalEscalationPolicy$/,replacement:resolve(here,'forbidden.mjs')},
++      {find:'@/features/explore/webLinks',replacement:seams},
++      {find:'expo-constants',replacement:seams},
++      {find:'@/context/WorkspaceContext',replacement:session},
++      {find:'@/context/AdminWorkspaceContext',replacement:session},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:/^@chemisttasker\/shared-core$/,replacement:resolve(repo,'shared-core/dist/index.js')},
++      {find:'@/utils/authSession',replacement:session},
++      {find:'expo-router',replacement:route},
++      {find:'expo-status-bar',replacement:resolve(here,'../admin-home-route/chrome.jsx')},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:resolve(mobile,'node_modules/expo-linear-gradient/build/LinearGradient.js')},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite'),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_ORG_PROFILE_PORT??4986),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_ORG_PROFILE_WORKSPACE?[process.env.CT_ORG_PROFILE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/organization-profile-route/session.mjs b/frontend_mobile/scripts/fixtures/organization-profile-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..cdc222b8eb93b39c04bd31fd62f68155f25cebab
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/organization-profile-route/session.mjs
+@@ -0,0 +1,59 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++
++const scenario=new URLSearchParams(location.search).get('scenario');
++const subscribers=new Set();
++const subscribe=notify=>{ subscribers.add(notify); return ()=>subscribers.delete(notify); };
++const member=(id,org)=> ({
++  id, role:'REGION_ADMIN', email:`manager-${id}@fixture.invalid`,
++  memberships:[{ role:'REGION_ADMIN', organization_id:org, organization_name:`Fixture group ${org}`, capabilities:['manage_staff','manage_communications'] }]
++});
++let generation=1;
++let auth={ user:member(77,11), identityGeneration:1, isLoading:false };
++const broadcast=()=>{ for(const notify of subscribers) notify(); };
++window.switchOrg=()=>{
++  auth={ ...auth, user:member(77,22) };
++  broadcast();
++};
++window.beginIdentity=()=>{
++  generation=2;
++  broadcast();
++};
++window.finishIdentity=()=>{
++  auth={ user:member(88,33), identityGeneration:2, isLoading:false };
++  broadcast();
++};
++export const useAuth=()=>useSyncExternalStore(subscribe,()=>auth);
++export const useWorkspace=()=>({});
++export const useAdminWorkspace=()=>({});
++export const useOptionalAdminWorkspace=()=>null;
++export const getSessionGeneration=()=>generation;
++export const watchSessionGeneration=subscribe;
++
++window.calls=[];
++window.unexpected=[];
++let release;
++const held=new Promise(resolve=>{ release=resolve; });
++window.releaseFormer=()=>release();
++const response=(status,body)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
++configureApi({
++  baseURL:'https://fixture.invalid/api/v1',
++  getToken:async()=>`fixture-balance-${auth.user.id}-${auth.user.memberships[0].organization_id}`,
++  getSessionGeneration,
++  async fetchImpl(input,options={}) {
++    const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
++    const method=options.method??'GET';
++    const token=String(new Headers(options.headers).get('authorization')).match(/^Bearer fixture-balance-(77-11|77-22|88-33)$/)?.[1];
++    const record={token,method,path:url.pathname};
++    window.calls.push(record);
++    if (url.origin!=='https://fixture.invalid'||url.pathname!=='/api/v1/pill-rewards/balance/'||method!=='GET'||!token||url.search) {
++      window.unexpected.push(record);
++      return response(500,{detail:'Unexpected organization profile request'});
++    }
++    if (window.calls.length===1 && scenario==='retry') return response(503,{detail:'Synthetic private balance diagnostic'});
++    if (window.calls.length===1 && scenario==='invalid') return response(200,{balance:null,shift_post_cost:null});
++    if (token==='77-11' && ['org-switch','identity-switch'].includes(scenario)) await held;
++    const totals={ '77-11':{balance:0,shift_post_cost:2}, '77-22':{balance:17,shift_post_cost:4}, '88-33':{balance:26,shift_post_cost:9} };
++    return response(200,totals[token]);
++  },
++});
+diff --git a/frontend_mobile/scripts/fixtures/owner-profile-route/README.md b/frontend_mobile/scripts/fixtures/owner-profile-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..723ad6f3250a32e9c9bf2e2cc090ed0e51058bf5
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/owner-profile-route/README.md
+@@ -0,0 +1,23 @@
++# Owner profile exact route fixture
++
++From `frontend_mobile`:
++
++```sh
++CT_CHROMIUM_PATH=/path/to/chromium node scripts/fixtures/owner-profile-route/check.mjs
++```
++
++`CT_OWNER_PROFILE_EVIDENCE=/tmp/owner-profile` writes fixture screenshots.
++`CT_OWNER_PROFILE_CASE=detail-retry` selects a scenario.
++
++This mounts the actual `/owner/profile` and `/owner/profile-detail` Expo entry modules at
++320px with 140% text. It exercises keyboard retry on the same saved profile, malformed and
++denied replies, an expired session's Login pointer, and a late prior-account detail or
++subscription response. Owner Profile Detail opens the actual detail screen by keyboard,
++and unavailable detail goes back to the actual profile page. The detail draft is not
++submitted. Login/Dashboard destinations are navigation pointers, not mounted screens.
++
++The only permitted requests are in-memory synthetic GETs for the owner onboarding profile
++and a synthetic subscription summary. Device APIs, nested account lifecycle controls,
++external navigation, real authentication, profile/save operations, photo uploads,
++subscriptions and payment are not under this fixture. The theme and gradient are mounted
++through React Native Web, not on installed Android or iOS.
+diff --git a/frontend_mobile/scripts/fixtures/owner-profile-route/check.mjs b/frontend_mobile/scripts/fixtures/owner-profile-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..ca1cfe82a2b9aa999b267dc7d7d77cd300258062
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/owner-profile-route/check.mjs
+@@ -0,0 +1,141 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { connect } from 'node:net';
++import { setTimeout as delay } from 'node:timers/promises';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const port = Number(process.env.CT_OWNER_PROFILE_PORT ?? 5698);
++const base = 'http://127.0.0.1:' + port;
++const evidence = process.env.CT_OWNER_PROFILE_EVIDENCE;
++const selected = process.env.CT_OWNER_PROFILE_CASE;
++let logs = '', browser, stage='';
++const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
++for (const out of [server.stdout, server.stderr]) out.on('data', chunk => { logs = (logs + chunk).slice(-12000); });
++const listening = () => new Promise(resolve => {
++  const socket = connect(port, '127.0.0.1');
++  socket.once('connect', () => { socket.destroy(); resolve(true); });
++  socket.once('error', () => { socket.destroy(); resolve(false); });
++});
++try {
++  if (evidence) await mkdir(evidence, { recursive: true });
++  for (let count = 0; ; count++) {
++    assert.equal(server.exitCode, null, logs);
++    if (await listening()) break;
++    if (count > 160) throw Error(logs);
++    await delay(100);
++  }
++  browser = await chromium.launch({ executablePath:process.env.CT_CHROMIUM_PATH,args:['--disable-gpu','--disable-dev-shm-usage'] });
++  const profile = '/owner/profile';
++  const detail = '/owner/profile-detail';
++  const cases = [
++    [profile,'profile-retry'],[profile,'profile-malformed'],[profile,'profile-switch'],[profile,'profile-expired'],
++    [detail,'detail-retry'],[detail,'detail-denied'],[detail,'detail-switch'],
++  ];
++  for (const [path,scenario] of cases.filter(row => !selected || row[1] === selected)) {
++    stage=scenario+':'+path;
++    const page=await browser.newPage({ viewport:{width:320,height:900}, reducedMotion:'reduce' });
++    const pageErrors=[],remote=[];
++    page.setDefaultTimeout(10000);
++    page.on('pageerror', error => { pageErrors.push(error.message);console.error(error.stack); });
++    await page.route('**/*',route=>new URL(route.request().url()).origin===base ? route.continue() : (remote.push(route.request().url()),route.abort()));
++    await page.goto(base+path+'?scenario='+scenario+'&scale=1.4',{waitUntil:'domcontentloaded'});
++    const button=name=>page.getByRole('button',{name,exact:true});
++    const press=async action=>{await action.focus();await page.keyboard.press('Enter');};
++    const capture=async state=>{
++      if (evidence) {
++        await page.evaluate(()=>document.fonts.ready);
++        await page.screenshot({path:resolve(evidence,[scenario,state].join('-')+'.png'),animations:'disabled'});
++      }
++    };
++    const fits=async action=>{
++      const box=await action.boundingBox();
++      assert.ok(box && box.x>=0 && box.x+box.width<=321 && box.height>=44,JSON.stringify(box));
++    };
++    const reads=()=>page.evaluate(()=>window.profileCalls);
++    const read=(actor=77)=>['GET','/api/v1/owner/onboarding/me/','',actor];
++    const billing=(actor=77)=>['GET','/api/v1/billing/subscription/','',actor];
++    const field=name=>page.getByRole('textbox',{name:new RegExp('^'+name)});
++    const noForm=async()=>{
++      assert.equal(await page.getByRole('textbox').count(),0);
++      assert.equal(await button('Save').count(),0);
++      assert.equal(await page.getByText('Profile Detail',{exact:true}).count(),0);
++      assert.equal(await page.getByText('Private diagnostic marker',{exact:false}).count(),0);
++    };
++    if (scenario.endsWith('-retry') || scenario==='profile-malformed') {
++      const retry=button('Try again');
++      await retry.waitFor();
++      await page.getByText(path===detail?'Couldn’t load your profile details':'Couldn’t load your profile',{exact:true}).waitFor();
++      await noForm(); await fits(retry);
++      await fits(button(path===detail?'Back to profile':'Back to dashboard'));
++      assert.deepEqual(await reads(), [read()]);
++      await capture('retry');
++      await press(retry);
++      if (path===detail) {
++        await field('Username').waitFor();
++        assert.equal(await field('Username').inputValue(),'fixture-owner');
++        assert.equal(await field('First Name').isEditable(), false);
++        await field('Username').fill('unsaved-profile');
++        assert.equal(await field('Username').inputValue(),'unsaved-profile');
++        assert.deepEqual(await reads(),[read(),read()]);
++      } else {
++        await page.getByText('Fixture Owner',{exact:true}).waitFor();
++        await page.getByText(scenario==='profile-malformed'?'View subscription and seats.':'Active with 17 seats (12 extra).',{exact:true}).waitFor();
++        assert.deepEqual(await reads(),[read(),read(),billing()]);
++        if (scenario==='profile-retry') {
++          await press(page.getByRole('button',{name:/Profile Detail/}));
++          await page.waitForURL(url=>url.pathname===detail);
++          await field('Username').waitFor();
++          assert.equal(await field('Username').inputValue(),'fixture-owner');
++          assert.deepEqual(await reads(),[read(),read(),billing(),read()]);
++        }
++      }
++      await capture('confirmed');
++    } else if (scenario==='detail-switch' || scenario==='profile-switch') {
++      await page.waitForFunction(n=>window.profileCalls.length===n, path===detail?1:2);
++      if (path===detail) await noForm();
++      else await page.getByText('Fixture Owner',{exact:true}).waitFor();
++      await page.evaluate(()=>window.switchOwner());
++      if (path===detail) {
++        await field('Username').waitFor();
++        assert.equal(await field('Username').inputValue(),'second-owner');
++      } else await page.getByText('Active with 8 seats (3 extra).',{exact:true}).waitFor();
++      await page.evaluate(()=>window.releaseOwnerProfileRead());
++      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
++      if (path===detail) assert.equal(await field('Username').inputValue(),'second-owner');
++      else assert.equal(await page.getByText('Active with 17 seats (12 extra).',{exact:true}).count(),0);
++      assert.equal(await page.getByText('Fixture Owner',{exact:true}).count(),0);
++      assert.deepEqual(await reads(),path===detail?[read(),read(88)]:[read(),billing(),read(88),billing(88)]);
++    } else if (scenario==='detail-denied') {
++      const back=button('Back to profile');
++      await page.getByText('Owner profile unavailable',{exact:true}).waitFor();
++      await noForm(); await fits(back);
++      assert.equal(await button('Try again').count(),0);
++      await press(back);
++      await page.waitForURL(url=>url.pathname===profile);
++      await page.getByText('Fixture Owner',{exact:true}).waitFor();
++      await page.getByText('Active with 17 seats (12 extra).',{exact:true}).waitFor();
++      assert.deepEqual(await reads(),[read(),read(),billing()]);
++    } else {
++      await noForm();
++      const signIn=button('Sign in');
++      await signIn.waitFor();await fits(signIn);await press(signIn);
++      assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),['/login']);
++      assert.deepEqual(await reads(),[read()]);
++    }
++    assert.deepEqual(await page.evaluate(()=>window.profileUnexpected),[]);
++    assert.deepEqual(remote,[]);
++    assert.deepEqual(pageErrors,[]);
++    console.log('PASS',scenario,path,'320/140%');
++    await page.close();
++  }
++} catch (error) {
++  if (logs) console.error(logs);
++  console.error(stage);
++  throw error;
++} finally {
++  await browser?.close();
++  server.kill();
++}
+diff --git a/frontend_mobile/scripts/fixtures/owner-profile-route/index.html b/frontend_mobile/scripts/fixtures/owner-profile-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..0b1e029e33ab63ec1e9ec38b797988e4d37a2080
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/owner-profile-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Owner profile route verification</title><style>html,body,#root{height:100%;margin:0}#root{display:flex}#root>*{flex:1}</style></head><body><div id="root"></div><script type="module" src="./mount.jsx"></script></body></html>
+diff --git a/frontend_mobile/scripts/fixtures/owner-profile-route/mount.jsx b/frontend_mobile/scripts/fixtures/owner-profile-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..97fd597f8378f8e42e3e2df81a8142c1696e390d
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/owner-profile-route/mount.jsx
+@@ -0,0 +1,21 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import OwnerProfile from '../../../app/owner/profile';
++import OwnerProfileDetail from '../../../app/owner/profile-detail';
++import './session.mjs';
++
++const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = fonts.map(([path, url]) => `@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf', '')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++
++function Route() {
++  const path = usePathname();
++  if (path === '/owner/profile') return <OwnerProfile />;
++  if (path === '/owner/profile-detail') return <OwnerProfileDetail />;
++  if (path === '/owner/dashboard' || path === '/login') return <div>Fixture destination: {path}</div>;
++  throw Error('Unexpected route: ' + path);
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/owner-profile-route/seams.jsx b/frontend_mobile/scripts/fixtures/owner-profile-route/seams.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..aebac8f3c93e4437282e29be7d35161b4169c9f0
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/owner-profile-route/seams.jsx
+@@ -0,0 +1,6 @@
++export * from '../owner-setup-route/seams.jsx';
++export { default } from '../owner-setup-route/seams.jsx';
++const blocked = async () => { throw Error('Unexpected device, image or website action'); };
++export const requestCameraPermissionsAsync = blocked;
++export const launchCameraAsync = blocked;
++export const openWebPage = blocked;
+diff --git a/frontend_mobile/scripts/fixtures/owner-profile-route/server.mjs b/frontend_mobile/scripts/fixtures/owner-profile-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..b5fd0f62daef503c49ce3996409595e162f0bf18
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/owner-profile-route/server.mjs
+@@ -0,0 +1,63 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const route=resolve(here,'../owner-setup-route/navigation.jsx');
++const session=resolve(here,'session.mjs');
++const seams=resolve(here,'seams.jsx');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis','process.env.EXPO_PUBLIC_API_URL':'"https://fixture.invalid/api/v1"'},
++  plugins:[{name:'expo-static-asset-urls',enforce:'pre',transform(code,id){
++    if(!id.startsWith(mobile+'/')||id.includes('/node_modules/'))return;
++    const next=code.replace(/require\((['"])([.][^'"]+\.(?:png|jpe?g|webp))\1\)/g,'new URL($1$2$1, import.meta.url).href');
++    if(next!==code)return {code:next,map:null};
++  }}],
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:/^@chemisttasker\/shared-core$/,replacement:resolve(repo,'shared-core/dist/index.js')},
++      {find:'@/utils/authSession',replacement:session},
++      {find:/^.*context\/AhpraContext$/,replacement:session},
++      {find:'@react-native-async-storage/async-storage',replacement:resolve(here,'../owner-setup-route/storage.mjs')},
++      {find:/^.*context\/AuthContext$/,replacement:session},
++      {find:'@/context/WorkspaceContext',replacement:session},
++      {find:'expo-router/react-navigation',replacement:seams},
++      {find:'expo-constants',replacement:seams},
++      {find:'expo-image-picker',replacement:seams},
++      {find:'expo-status-bar',replacement:seams},
++      {find:/^.*features\/explore\/webLinks$/,replacement:seams},
++      {find:'expo-document-picker',replacement:seams},
++      {find:'expo-web-browser',replacement:seams},
++      {find:/^.*\/GooglePlacesInput$/,replacement:seams},
++      {find:/^.*\/AccountLifecyclePanel$/,replacement:seams},
++      {find:/^.*\/assets\/skill-symbols$/,replacement:seams},
++      {find:/^.*\/components\/SkillIcon$/,replacement:seams},
++      {find:/^.*\/PharmacySoftwareFields$/,replacement:seams},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'expo-router',replacement:route},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'@/components/security/GuardedModal',replacement:resolve(here,'../manager-roster-route/date-seam.jsx')},
++      {find:'expo-clipboard',replacement:seams},
++      {find:'@/features/parity/ShareQr',replacement:seams},
++      {find:'@react-native-community/netinfo',replacement:seams},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:seams},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../owner-setup-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^@expo\/vector-icons$/,replacement:seams},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../owner-setup-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','lucide-react-native','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite-'+(process.env.CT_OWNER_PROFILE_PORT??5698)),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_OWNER_PROFILE_PORT??5698),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_OWNER_PROFILE_WORKSPACE?[process.env.CT_OWNER_PROFILE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/owner-profile-route/session.mjs b/frontend_mobile/scripts/fixtures/owner-profile-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..53cf9f6ba15b11099e8f290b0df21db403db6b87
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/owner-profile-route/session.mjs
+@@ -0,0 +1,56 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++const scenario = new URLSearchParams(location.search).get('scenario');
++let generation = 1;
++const user = id => ({ id, role:'OWNER', email:'owner'+id+'@example.invalid', mobile_number:'+61123456789', is_mobile_verified:true });
++const blocked = async () => { throw Error('Unexpected refresh or mutation'); };
++let current = { user:user(77), identityGeneration:generation, isLoading:false, refreshUser:blocked, updateUserProfilePhoto:blocked, logout:blocked };
++const listeners = new Set();
++export const watchSessionGeneration = fn => { listeners.add(fn); return () => listeners.delete(fn); };
++export const getSessionGeneration = () => generation;
++export const useAuth = () => useSyncExternalStore(watchSessionGeneration, () => current);
++const ahpra = { summary:null, refresh:blocked };
++export const useAhpra = () => ahpra;
++window.switchOwner = () => {
++  generation++;
++  current = { ...current, user:user(88), identityGeneration:generation };
++  listeners.forEach(fn => fn());
++};
++let releaseHold;
++const held = new Promise(resolve => { releaseHold = resolve; });
++window.releaseOwnerProfileRead = releaseHold;
++window.profileCalls = [];
++window.profileUnexpected = [];
++let profileReads = 0;
++const profile = actor => ({
++  first_name:actor === 77 ? 'Fixture' : 'Second', last_name:'Owner', role:'MANAGER', number_of_pharmacies:2,
++  phone_number:'+61123456789', username:actor === 77 ? 'fixture-owner' : 'second-owner', submitted_for_verification:false,
++});
++const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type':'application/json' } });
++const transport = async (input, options = {}) => {
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const method = options.method ?? 'GET';
++  const actor = current.user.id;
++  const record = [method,url.pathname,url.search,actor];
++  window.profileCalls.push(record);
++  const allowed = url.origin === 'https://fixture.invalid' && method === 'GET' && !url.search &&
++    new Headers(options.headers).get('Authorization') === 'Bearer synthetic-' + actor;
++  if (allowed && url.pathname === '/api/v1/owner/onboarding/me/') {
++    profileReads++;
++    if (scenario === 'detail-switch' && actor===77) await held;
++    if (scenario === 'detail-denied' && profileReads===1) return json(403,{detail:'Private diagnostic marker'});
++    if (scenario === 'profile-expired') return json(401,{detail:'Private diagnostic marker'});
++    if (scenario === 'profile-malformed' && profileReads===1) return json(200, {});
++    if (scenario.endsWith('-retry') && profileReads===1) return json(503,{detail:'Private diagnostic marker'});
++    return json(200,profile(actor));
++  }
++  if (allowed && url.pathname === '/api/v1/billing/subscription/') {
++    if (scenario === 'profile-switch' && actor===77) await held;
++    if (scenario === 'profile-malformed') return json(503,{detail:'Private diagnostic marker'});
++    return json(200,{ active:true, status:'active', staffCount:actor === 77 ? 17 : 8, extraSeatCount:actor === 77 ? 12 : 3 });
++  }
++  window.profileUnexpected.push(record);
++  return json(500,{detail:'Unexpected fixture request'});
++};
++Object.defineProperty(window,'fetch',{value:transport});
++configureApi({ baseURL:'https://fixture.invalid/api/v1',fetchImpl:transport,getToken:async () => 'synthetic-'+current.user.id,getSessionGeneration });
+diff --git a/frontend_mobile/scripts/fixtures/ratings-summary-route/README.md b/frontend_mobile/scripts/fixtures/ratings-summary-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..4ae5810fb2c07f5f8c6326494f69c6a144d5dad1
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/ratings-summary-route/README.md
+@@ -0,0 +1,7 @@
++# Expo ratings summary recovery
++
++Run from frontend_mobile with `CT_CHROMIUM_PATH=/path/to/chromium node scripts/fixtures/ratings-summary-route/check.mjs`. Set `CT_RATINGS_SUMMARY_EVIDENCE` for local screenshots.
++
++The exact Expo ratings summary mounts in Chromium/React Native Web at 320 px / 140% text. A temporary failure is not a zero score and retries only the same synthetic aggregate. A confirmed empty summary links to the real (independently scoped) Rating History. A held previous-account read cannot populate the current account. The actual neighboring Pill Rewards route still renders its synthetic balance and activity from the same four reads.
++
++Auth and network are in-memory synthetic seams. No rating, report, referral, account, financial action, or external request is made. This is not installed-device or complete journey evidence.
+diff --git a/frontend_mobile/scripts/fixtures/ratings-summary-route/check.mjs b/frontend_mobile/scripts/fixtures/ratings-summary-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..189f0a4aee085bf833d30dae7243410a0a649fc9
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/ratings-summary-route/check.mjs
+@@ -0,0 +1,74 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { setTimeout as delay } from 'node:timers/promises';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const base='http://127.0.0.1:'+(process.env.CT_RATINGS_SUMMARY_PORT??4964);
++const evidence=process.env.CT_RATINGS_SUMMARY_EVIDENCE;
++const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
++let out='',browser;
++for(const stream of [server.stdout,server.stderr])stream.on('data',b=>{out=(out+b).slice(-10000);});
++try{
++ if(evidence)await mkdir(evidence,{recursive:true});
++ for(let i=0;!await fetch(base).then(r=>r.ok).catch(()=>false);i++){if(i>150||server.exitCode!=null)throw Error(out);await delay(100);}
++ browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']});
++ for(const scenario of ['retry','empty','late','pills']){
++  const page=await browser.newPage({viewport:{width:320,height:900},reducedMotion:'reduce'});
++  page.setDefaultTimeout(16000);
++  const remote=[], errors=[];
++  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
++  await page.route('**/*',route=>new URL(route.request().url()).origin===base?route.continue():(remote.push(route.request().url()),route.abort()));
++  const route=scenario==='pills'?'/rewards/pills':'/profile/ratings';
++  await page.goto(base+route+'?scale=1.4&scenario='+scenario,{waitUntil:'domcontentloaded'});
++  const get=text=>page.getByText(text,{exact:true});
++  const frame=async name=>{if(evidence)await page.screenshot({path:resolve(evidence,scenario+'-'+name+'.png')});};
++  const activate=async name=>{const element=page.getByRole('button',{name,exact:true});await element.focus();await element.press('Enter');};
++  const record=(account,path='/api/v1/ratings/summary/',query={target_id:String(account),target_type:'worker'})=>({account,method:'GET',path,query});
++  const calls=()=>page.evaluate(()=>window.calls);
++  let expected;
++  if(scenario==='retry'){
++   await get('Couldn’t load ratings').waitFor();
++   assert.equal(await get('0.0 / 5').count(),0);
++   assert.equal(await get('No ratings yet').count(),0);
++   assert.equal(await get('Synthetic private diagnostic').count(),0);
++   await frame('retry');
++   await activate('Try again');await get('4.6 / 5').waitFor();
++   await get('9').waitFor();
++   expected=[record(77),record(77)];
++  }else if(scenario==='empty'){
++   await get('No ratings yet').waitFor();
++   assert.equal(await get('0.0 / 5').count(),0);
++   await activate('Open rating history');
++   await page.waitForURL(base+'/profile/ratings/history');
++   await get('Rating history').waitFor();
++   await get('No ratings yet').waitFor();
++   expected=[record(77),record(77,'/api/v1/ratings/received/',{page:'1'})];
++  }else if(scenario==='late'){
++   await page.waitForFunction(()=>window.calls.length===1);
++   assert.equal(await get('0.0 / 5').count(),0);
++   await page.evaluate(()=>window.changeRatingAccount());
++   await get('3.1 / 5').waitFor();
++   await page.evaluate(()=>window.releaseRatingRead());
++   await page.waitForTimeout(100);
++   assert.equal(await get('4.6 / 5').count(),0);
++   assert.equal(await get('3.1 / 5').count(),1);
++   expected=[record(77),record(88)];
++  }else{
++   await get('17').waitFor();
++   await get('Pill activity').waitFor();
++   expected=['balance','history','referral-code','referrals'].map(slug=>record(77,'/api/v1/pill-rewards/'+slug+'/',
++    ['history','referrals'].includes(slug)?{page:'1'}:{}));
++  }
++  assert.deepEqual(await calls(),expected);
++  assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
++  assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);
++  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
++  await frame('verified');
++  console.log('PASS Expo exact',route,scenario,'320/140%');
++  await page.close();
++ }
++}catch(error){console.error(out);throw error;}
++finally{await browser?.close();server.kill();}
+diff --git a/frontend_mobile/scripts/fixtures/ratings-summary-route/index.html b/frontend_mobile/scripts/fixtures/ratings-summary-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..d4c9daab484525863c55d3516089c2d2e984620e
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/ratings-summary-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Ratings summary recovery route fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/ratings-summary-route/mount.jsx b/frontend_mobile/scripts/fixtures/ratings-summary-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..87f93f2652c4e8e914b82f40fa2b5bcf15aadc75
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/ratings-summary-route/mount.jsx
+@@ -0,0 +1,20 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider } from 'react-native-paper';
++import { theme } from '../../../constants/theme';
++import { usePathname } from 'expo-router';
++import Ratings from '../../../app/profile/ratings/index';
++import History from '../../../app/profile/ratings/history';
++import Pills from '../../../app/rewards/pills';
++import './session.mjs';
++const fontPaths=import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',{eager:true,query:'?url',import:'default'});
++const styles=document.createElement('style');
++styles.textContent=Object.entries(fontPaths).map(([path,url])=>`@font-face{font-family:'${path.split('/').at(-1).replace('.ttf','')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(styles);
++function Fixture() {
++ const path=usePathname();
++ if(path==='/profile/ratings/history')return <History />;
++ if(path==='/profile/ratings')return <Ratings />;
++ if(path==='/rewards/pills')return <Pills />;
++ throw Error('Unexpected ratings route');
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Fixture/></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/ratings-summary-route/server.mjs b/frontend_mobile/scripts/fixtures/ratings-summary-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e86e4524485290f5e1bda9c99344dcf94a9cab86
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/ratings-summary-route/server.mjs
+@@ -0,0 +1,41 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const route=resolve(here,'../manager-roster-route/navigation.jsx');
++const session=resolve(here,'session.mjs');
++const server=await createServer({
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/context/AuthContext',replacement:session},
++      {find:'@/utils/authSession',replacement:session},
++      {find:/.*\/GuardedModal$/,replacement:platform},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'expo-router',replacement:route},
++      {find:'expo-haptics',replacement:platform},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:platform},
++      {find:'@react-native-async-storage/async-storage',replacement:platform},
++      {find:/.*useUnsavedChangesGuard$/,replacement:platform},
++      {find:'@/roles/shared/forms/UnsavedChangesRegistryProvider',replacement:resolve(here,'../feedback-route/guard.jsx')},
++      {find:/^@chemisttasker\/shared-core$/,replacement:resolve(repo,'shared-core/dist/index.js')},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','lucide-react-native','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite-'+(process.env.CT_RATINGS_SUMMARY_PORT??4964)),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_RATINGS_SUMMARY_PORT??4964),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_RATINGS_SUMMARY_WORKSPACE?[process.env.CT_RATINGS_SUMMARY_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/ratings-summary-route/session.mjs b/frontend_mobile/scripts/fixtures/ratings-summary-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e27311b5d90890515d08fc8da23c41756ebd1343
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/ratings-summary-route/session.mjs
+@@ -0,0 +1,46 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++const scenario = new URLSearchParams(location.search).get('scenario');
++let id=77;
++const listeners=new Set();
++export const getSessionGeneration=()=>id;
++export const watchSessionGeneration=fn=>{listeners.add(fn);return()=>listeners.delete(fn);};
++export const useAuth=()=>{const userId=useSyncExternalStore(watchSessionGeneration,getSessionGeneration);return {user:{id:userId,role:'PHARMACIST'},isLoading:false,identityGeneration:userId};};
++window.calls=[];window.unexpected=[];
++let release;
++const held=new Promise(resolve=>{release=resolve;});
++window.changeRatingAccount=()=>{id=88;listeners.forEach(fn=>fn());};
++window.releaseRatingRead=()=>release();
++const json=(status,body)=>new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
++const rewards={
++ 'balance':{balance:17,shift_post_cost:3},
++ 'history':{count:0,results:[],next:null,previous:null},
++ 'referral-code':{},
++ 'referrals':{count:0,results:[],next:null,previous:null},
++};
++configureApi({baseURL:'https://fixture.invalid/api/v1',getSessionGeneration,getToken:async()=>`test-${id}`,
++ fetchImpl:async(input,options={})=>{
++  const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
++  const account=Number(String(new Headers(options.headers).get('authorization')).match(/^Bearer test-(77|88)$/)?.[1]);
++  const path=url.pathname;
++  const method=options.method??'GET';
++  const query=Object.fromEntries(url.searchParams);
++  const record={account,method,path,query};window.calls.push(record);
++  const unexpected=()=>{window.unexpected.push(record);return json(500,{detail:'unexpected fixture read'});};
++  if(url.origin!=='https://fixture.invalid'||method!=='GET'||!account)return unexpected();
++  if(path==='/api/v1/ratings/summary/'&&query.target_type==='worker'&&query.target_id===String(account)&&Object.keys(query).length===2){
++   if(scenario==='retry'&&window.calls.length===1)return json(503,{detail:'Synthetic private diagnostic'});
++   if(scenario==='late'&&account===77)await held;
++   const average=scenario==='empty'?0:account===77?4.6:3.1;
++   const count=scenario==='empty'?0:account===77?9:4;
++   return json(200,{average,count,would_work_again_yes:0,would_work_again_no:0});
++  }
++  if(path==='/api/v1/ratings/received/'&&query.page==='1'&&Object.keys(query).length===1){
++   return json(200,{target_type:'worker',target_id:account,count:0,next:null,previous:null,results:[]});
++  }
++  if(scenario==='pills'){
++   const slug=/^\/api\/v1\/pill-rewards\/([^/]+)\/$/.exec(path)?.[1];
++   if(slug&&Object.hasOwn(rewards,slug))return json(200,rewards[slug]);
++  }
++  return unexpected();
++ }});
+diff --git a/frontend_mobile/scripts/fixtures/worker-profile-menu-route/README.md b/frontend_mobile/scripts/fixtures/worker-profile-menu-route/README.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..ba07133ac65e03c58ef46612f5d5dabb81279f23
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/worker-profile-menu-route/README.md
+@@ -0,0 +1,11 @@
++# Expo worker profile menu scope
++
++Run from `frontend_mobile`:
++
++```sh
++CT_CHROMIUM_PATH=/path/to/chromium node scripts/fixtures/worker-profile-menu-route/check.mjs
++```
++
++The exact pharmacist/other-staff profile entries mount their real worker menus and the existing verification card. In Chromium React Native Web at 320 px / 140% text, each role switches from a synthetic account with a stand-in avatar to an account with no avatar or a different avatar; neither a stale account nor its held verification response can appear across the session boundary. A same-account profile refresh updates its stand-in avatar. The public worker QR button stays readable and opens the exact route pointer with Enter. The QR destination is not mounted in this fixture.
++
++All data and image swatches are synthetic. The fixture seams account identity, Expo native modules, icons and account lifecycle. It permits only in-memory verification-detail GETs, not camera/picker actions, uploads, sharing, login/logout, real records or installed-device credit.
+diff --git a/frontend_mobile/scripts/fixtures/worker-profile-menu-route/check.mjs b/frontend_mobile/scripts/fixtures/worker-profile-menu-route/check.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..31c347302b7cc54e0cbcd67bf3120865ded6f038
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/worker-profile-menu-route/check.mjs
+@@ -0,0 +1,82 @@
++import assert from 'node:assert/strict';
++import { spawn } from 'node:child_process';
++import { mkdir } from 'node:fs/promises';
++import { resolve } from 'node:path';
++import { setTimeout as delay } from 'node:timers/promises';
++import { fileURLToPath } from 'node:url';
++import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
++
++const base='http://127.0.0.1:'+(process.env.CT_WORKER_PROFILE_PORT??4968);
++const evidence=process.env.CT_WORKER_PROFILE_EVIDENCE;
++const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
++let logs='',browser;
++for(const stream of [server.stdout,server.stderr]) stream.on('data',chunk=>{logs=(logs+chunk).slice(-12000);});
++try {
++ if(evidence)await mkdir(evidence,{recursive:true});
++ for(let i=0;!await fetch(base).then(r=>r.ok).catch(()=>false);i++){
++  if(server.exitCode!=null||i>150)throw Error(logs);
++  await delay(100);
++ }
++ browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']});
++ for(const role of ['pharmacist','otherstaff']) for(const scenario of ['empty','replacement']){
++  const page=await browser.newPage({viewport:{width:320,height:950},reducedMotion:'reduce'});
++  const remote=[],errors=[];
++  page.setDefaultTimeout(15000);
++  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message);});
++  await page.route('**/*',route=> {
++   const url=new URL(route.request().url());
++   if(url.origin===base || url.protocol==='data:')return route.continue();
++   remote.push(url.href);return route.abort();
++  });
++  const exact = '/'+role+'/profile';
++  await page.goto(base+exact+'?scale=1.4&scenario='+scenario,{waitUntil:'domcontentloaded'});
++  const name=id=>page.getByText('Worker '+id,{exact:true});
++  const photoVisible=i=>page.evaluate(index=> {
++   const uri=window.fixturePhotos[index];
++   return [...document.querySelectorAll('img')].some(img=>img.src===uri&&img.getClientRects().length>0);
++  },i);
++  const waitPhoto=i=>page.waitForFunction(index=> {
++   const uri=window.fixturePhotos[index];
++   return [...document.querySelectorAll('img')].some(img=>img.src===uri&&img.getClientRects().length>0);
++  },i);
++  await name(77).waitFor();
++  await waitPhoto(0);
++  await page.waitForFunction(()=>window.calls.length===1);
++  await page.evaluate(()=>window.beginProfileSwitch());
++  await page.getByText('Loading your profile…',{exact:true}).waitFor();
++  assert.equal(await name(77).count(),0);
++  assert.equal(await photoVisible(0),false);
++  await page.evaluate(()=>window.finishProfileSwitch());
++  await name(88).waitFor();
++  if(scenario==='replacement')await waitPhoto(1);
++  else {
++    await page.getByText('WO',{exact:true}).waitFor();
++    assert.equal(await photoVisible(1),false);
++  }
++  assert.equal(await photoVisible(0),false);
++  await page.waitForFunction(()=>window.calls.length===2);
++  await page.evaluate(()=>window.releaseFirstProfileRead());
++  await page.waitForFunction(()=>document.body.innerText.includes('To get verified'));
++  assert.equal(await page.getByText('Verification status unavailable',{exact:true}).count(),0);
++  await page.evaluate(()=>window.updateFixturePhoto());
++  await waitPhoto(2);
++  assert.equal(await photoVisible(1),false);
++  assert.equal(await photoVisible(0),false);
++  const trigger=page.getByRole('button',{name:'Show my public worker QR',exact:true});
++  const bounds=await trigger.boundingBox();
++  assert.ok(bounds&&bounds.x>=0&&bounds.x+bounds.width<=321&&bounds.height>=44);
++  assert.ok(await page.getByText('Public worker QR',{exact:true}).evaluate(node=>node.scrollWidth<=node.clientWidth+1),
++   'QR CTA fully readable at 320px / 140%');
++  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
++  if(evidence){await page.evaluate(()=>document.fonts.ready);await page.screenshot({path:resolve(evidence,role+'-'+scenario+'.png')});}
++  await trigger.focus();await page.keyboard.press('Enter');
++  await page.waitForURL(base+'/share/worker');
++  await page.getByText('Navigation pointer: /share/worker',{exact:true}).waitFor();
++  assert.deepEqual(await page.evaluate(()=>window.calls),[77,88].map(id=>({id,method:'GET',path:'/api/v1/'+role+'/onboarding/me/'})));
++  assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
++  assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);
++  await page.close();
++  console.log('PASS exact Expo worker menu',exact,scenario,'320/140%', 'reads only, scoped photos and QR pointer');
++ }
++}catch(e){console.error(logs);throw e;}
++finally{await browser?.close();server.kill();}
+diff --git a/frontend_mobile/scripts/fixtures/worker-profile-menu-route/index.html b/frontend_mobile/scripts/fixtures/worker-profile-menu-route/index.html
+new file mode 100644
+index 0000000000000000000000000000000000000000..4d34da09b16da3327bdb8e60dd3579815298eec7
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/worker-profile-menu-route/index.html
+@@ -0,0 +1 @@
++<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Expo worker profile menu fixture</title><style>html,body,#root{height:100%;margin:0}#root{display:flex;flex-direction:column}</style><div id="root"></div><script>globalThis.global=globalThis;</script><script type="module" src="/mount.jsx"></script></html>
+diff --git a/frontend_mobile/scripts/fixtures/worker-profile-menu-route/mount.jsx b/frontend_mobile/scripts/fixtures/worker-profile-menu-route/mount.jsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..841541c3087ca8b1716a5fccff8797d7391a7a24
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/worker-profile-menu-route/mount.jsx
+@@ -0,0 +1,20 @@
++import { createRoot } from 'react-dom/client';
++import { PaperProvider, Text } from 'react-native-paper';
++import { usePathname } from 'expo-router';
++import { theme } from '../../../constants/theme';
++import OtherStaff from '../../../app/otherstaff/profile';
++import Pharmacist from '../../../app/pharmacist/profile';
++import './session.mjs';
++
++const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
++const style = document.createElement('style');
++style.textContent = brandFonts.map(([file, url]) => `@font-face{font-family:'${file.split('/').at(-1)?.replace('.ttf', '')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
++document.head.append(style);
++
++function Route() {
++  const path = usePathname();
++  if (path === '/otherstaff/profile') return <OtherStaff />;
++  if (path === '/pharmacist/profile') return <Pharmacist />;
++  return <Text>Navigation pointer: {path}</Text>;
++}
++createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route /></PaperProvider>);
+diff --git a/frontend_mobile/scripts/fixtures/worker-profile-menu-route/server.mjs b/frontend_mobile/scripts/fixtures/worker-profile-menu-route/server.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..cfa2c06098127a2ef6ed27d07aa70e7d8887b3a4
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/worker-profile-menu-route/server.mjs
+@@ -0,0 +1,56 @@
++import { createServer } from '../../../../frontend_web/node_modules/vite/dist/node/index.js';
++import { dirname, resolve } from 'node:path';
++import { fileURLToPath } from 'node:url';
++const here=dirname(fileURLToPath(import.meta.url));
++const mobile=resolve(here,'../../..');
++const repo=resolve(mobile,'..');
++const platform=resolve(here,'../post-shift-route/platform.jsx');
++const route=resolve(here,'../manager-roster-route/navigation.jsx');
++const session=resolve(here,'session.mjs');
++const seams=resolve(here,'../explorer-basic-info-route/seams.jsx');
++const server=await createServer({
++  plugins:[{ name:'local-artwork-for-browser', enforce:'pre', transform(code, id) {
++    if (!id.startsWith(mobile + '/') || id.includes('/node_modules/') || !code.includes('require(')) return;
++    const imports=[];
++    const out=code.replace(/require\(['"](\.{1,2}\/[^'"]+\.png|@chemisttasker\/shared-core\/skills_registry\.json)['"]\)/g, (_, asset) => {
++      const name='fixtureAsset'+imports.length;
++      imports.push('import '+name+' from '+JSON.stringify(asset)+';');
++      return asset.endsWith('.png') ? '({uri:'+name+'})' : name;
++    });
++    return imports.join('\n')+'\n'+out;
++  }}],
++  root:here,configFile:false,define:{__DEV__:'true',global:'globalThis','process.env.EXPO_PUBLIC_API_URL':'""'},
++  resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
++    dedupe:['react','react-dom','react-native-web','react-native-paper'],
++    alias:[
++      {find:'@/utils/authSession',replacement:session},
++      {find:/^.*context\/AhpraContext$/,replacement:session},
++      {find:'expo-document-picker',replacement:seams},
++      {find:/^.*context\/AuthContext$/,replacement:session},
++      {find:'expo-router/react-navigation',replacement:seams},
++      {find:'expo-constants',replacement:seams},
++      {find:'expo-image-picker',replacement:seams},
++      {find:'expo-web-browser',replacement:seams},
++      {find:/^.*\/GooglePlacesInput$/,replacement:seams},
++      {find:/^.*\/AccountLifecyclePanel$/,replacement:seams},
++      {find:/^.*BrandLoader$/,replacement:platform},
++      {find:'expo-router',replacement:route},
++      {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
++      {find:'expo-image',replacement:platform},
++      {find:'expo-linear-gradient',replacement:seams},
++      {find:'react-native-safe-area-context',replacement:platform},
++      {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
++      {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
++      {find:/^@expo\/vector-icons$/,replacement:seams},
++      {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
++      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
++      {find:'@',replacement:mobile},
++    ]},
++  optimizeDeps:{noDiscovery:true,include:['react-native-paper','lucide-react-native','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},
++  esbuild:{jsx:'automatic'},
++  cacheDir:resolve(here,'node_modules','.vite-'+(process.env.CT_WORKER_PROFILE_PORT??4968)),
++  server:{host:'127.0.0.1',port:Number(process.env.CT_WORKER_PROFILE_PORT??4968),strictPort:true,hmr:false,
++    fs:{allow:[repo,...(process.env.CT_WORKER_PROFILE_WORKSPACE?[process.env.CT_WORKER_PROFILE_WORKSPACE]:[])]}},
++});
++await server.listen();
++server.printUrls();
+diff --git a/frontend_mobile/scripts/fixtures/worker-profile-menu-route/session.mjs b/frontend_mobile/scripts/fixtures/worker-profile-menu-route/session.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..a526a42d7df3115be3031457bb0b5b5c2a40a770
+--- /dev/null
++++ b/frontend_mobile/scripts/fixtures/worker-profile-menu-route/session.mjs
+@@ -0,0 +1,51 @@
++import { useSyncExternalStore } from 'react';
++import { configureApi } from '@chemisttasker/shared-core';
++
++const rolePath = location.pathname.split('/')[1];
++const role = rolePath === 'pharmacist' ? 'PHARMACIST' : 'OTHER_STAFF';
++const scenario = new URLSearchParams(location.search).get('scenario');
++const photo = fill => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="72" height="72"><rect width="72" height="72" fill="${fill}"/></svg>`);
++const colors = ['#7452d6', '#364bc1', '#329380'];
++const user = (id, profile_photo_url) => ({
++  id, username: 'Worker ' + id, email: `worker-${id}@example.invalid`, role, profile_photo_url,
++});
++let generation = 1;
++let auth = { user: user(77,photo(colors[0])), isLoading: false, identityGeneration: generation };
++const listeners = new Set();
++const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); };
++const snapshot = () => auth;
++const notify = () => { auth = { ...auth }; listeners.forEach(fn => fn()); };
++export const useAuth = () => useSyncExternalStore(subscribe,snapshot);
++export const getSessionGeneration = () => generation;
++export const watchSessionGeneration = subscribe;
++window.fixturePhotos = colors.map(photo);
++window.beginProfileSwitch = () => { generation++; notify(); };
++window.finishProfileSwitch = () => { auth = { user:user(88,scenario==='empty'?null:photo(colors[1])),isLoading:false,identityGeneration:generation }; notify(); };
++window.updateFixturePhoto = () => { auth = {...auth,user:user(88,photo(colors[2]))};notify(); };
++
++let release;
++const held = new Promise(resolve => { release=resolve; });
++window.releaseFirstProfileRead = release;
++window.calls = [];
++window.unexpected = [];
++const response = (status, body) => new Response(JSON.stringify(body),{status,headers:{'content-type':'application/json'}});
++const transport = async (input, options={}) => {
++  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
++  const path = '/api/v1/'+rolePath+'/onboarding/me/';
++  const id = auth.user?.id;
++  const record = { method:options.method??'GET', path:url.pathname, id };
++  window.calls.push(record);
++  if (url.origin !== 'https://fixture.invalid' || record.method !== 'GET' || record.path !== path || url.search ||
++      new Headers(options.headers).get('Authorization') !== 'Bearer synthetic-'+id) {
++    window.unexpected.push(record);
++    return response(500,{detail:'Unexpected worker menu request'});
++  }
++  if (id===77) await held;
++  return response(id===77?503:200,id===77?{detail:'Synthetic old read'}:{ username:'Worker 88', role_type:'ASSISTANT' });
++};
++configureApi({
++  baseURL:'https://fixture.invalid/api/v1',
++  fetchImpl:transport,
++  getToken:async()=> 'synthetic-'+auth.user?.id,
++  getSessionGeneration,
++});
