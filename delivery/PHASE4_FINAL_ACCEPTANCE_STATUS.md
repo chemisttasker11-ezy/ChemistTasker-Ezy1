@@ -1,6 +1,11 @@
 # Phase 4 acceptance status
 
-## Latest exact product checkpoint (W217)
+## Latest exact product checkpoint (W224)
+
+- Source `64c3a1531423eba5081b541dc0a38dee57d48a0e`, tree `d8cdbc113399a74903d2492b783ef8fff2522837`. [Exact recovery and leave verification](../phase4-checkpoints/64c3a1531423eba5081b541dc0a38dee57d48a0e/README.md). Supersedes the W223 cross-zone failure: a Perth browser and owner now both see the correct Melbourne time, including after approval. Unresolvable clock-change times are refused without discarding the draft.
+- One real local stack Chromium journey, seven separate browser fixture cases, 26 PostgreSQL leave checks and **1,677 Expo script cases** passed. Expo typecheck passed; installed acceptance did not run. W221 Android packaging was for the previous Expo source and must be refreshed for this change. Route inventory, main and staging are unchanged.
+
+## Previous exact product checkpoint (W217)
 
 - Source `1b19cf9d1a588185c997eb0afc69febb50d59b92`, tree `9b759cc734e698a22643d69c1a89ea1a521eb59c`. [Exact roster and attendance receipt](../phase4-checkpoints/1b19cf9d1a588185c997eb0afc69febb50d59b92/README.md). Two test files only; no shipping changes, new scoped routes, or device claims.
 - **18/18 isolated Django checks passed**, covering consented same-slot roster replacement, auditable attendance correction and cross-site provisional approval. Disposable SQLite and locally executed product services; not full client/device or staging acceptance.

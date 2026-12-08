@@ -1,0 +1,415 @@
+diff --git a/backend/workforce/leave_service.py b/backend/workforce/leave_service.py
+index 35d586abfe0d9a9a742b7ad3a24f239e0bf6c26f..68bfbb797144b2a78a5354c5195f8936578775d2 100644
+--- a/backend/workforce/leave_service.py
++++ b/backend/workforce/leave_service.py
+@@ -1,5 +1,5 @@
+ from __future__ import annotations
+-
++import re
+ from django.core.exceptions import PermissionDenied, ValidationError
+ from django.db import transaction
+ from django.db.models import Case, IntegerField, Q, Value, When
+@@ -9,7 +9,7 @@ from django.utils.dateparse import parse_datetime
+ from memberships.models import Membership
+ from organizations.models import PharmacyAdmin
+ from shifts.models import ShiftSlotAssignment
+-from organizations.timezone import get_booking_timezone, get_pharmacy_timezone
++from organizations.timezone import get_booking_timezone, get_known_pharmacy_timezone, get_pharmacy_timezone, unambiguous_wall_time_utc
+ from shifts.emails import build_roster_email_link
+ from users.task_dispatch import async_task
+ from users.models import OrganizationMembership, User
+@@ -37,6 +37,32 @@ def _required_datetime(value, label):
+     return parsed
+ 
+ 
++def _requested_leave_interval(payload, pharmacy):
++    local_keys = {"pharmacy_local_start", "pharmacy_local_end"}
++    if not local_keys.intersection(payload):
++        return _required_datetime(payload.get("start_at"), "start_at"), _required_datetime(payload.get("end_at"), "end_at")
++    if {"start_at", "end_at"}.intersection(payload):
++        raise ValidationError("Enter one start and end time for this leave request.")
++    zone = get_known_pharmacy_timezone(pharmacy)
++    if zone is None:
++        raise ValidationError("This pharmacy’s time zone is not available. Ask your pharmacy to check its location before you submit.")
++    def resolve(key, name):
++        raw = payload.get(key)
++        if not isinstance(raw, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", raw):
++            raise ValidationError(f"Enter a valid {name} date and time at the pharmacy.")
++        try:
++            local = parse_datetime(raw)
++        except ValueError:
++            local = None
++        if local is None:
++            raise ValidationError(f"Enter a valid {name} date and time at the pharmacy.")
++        try:
++            return unambiguous_wall_time_utc(local, zone)
++        except ValueError:
++            raise ValidationError(f"Choose a different {name} time. This time is skipped or occurs twice when the pharmacy’s clocks change.")
++    return resolve("pharmacy_local_start", "start"), resolve("pharmacy_local_end", "end")
++
++
+ def _membership_for_assignment(user, pharmacy):
+     queryset = Membership.objects.filter(user=user, pharmacy=pharmacy)
+     return (
+@@ -235,6 +261,8 @@ def create_leave(user, payload):
+     note = str(payload.get("note") or "").strip()
+ 
+     if raw_assignment_id:
++        if {"pharmacy_local_start", "pharmacy_local_end"}.intersection(payload):
++            raise ValidationError("Use the rostered shift’s own time when requesting leave for that shift.")
+         try:
+             assignment = (
+                 ShiftSlotAssignment.objects.select_for_update()
+@@ -278,8 +306,7 @@ def create_leave(user, payload):
+         except Membership.DoesNotExist:
+             raise PermissionDenied("Select one of your active pharmacy memberships.")
+ 
+-        start_at = _required_datetime(payload.get("start_at"), "start_at")
+-        end_at = _required_datetime(payload.get("end_at"), "end_at")
++        start_at, end_at = _requested_leave_interval(payload, membership.pharmacy)
+         if end_at <= start_at:
+             raise ValidationError("end_at must be after start_at.")
+ 
+diff --git a/backend/workforce/tests/test_leave_pharmacy_wall_time.py b/backend/workforce/tests/test_leave_pharmacy_wall_time.py
+new file mode 100644
+index 0000000000000000000000000000000000000000..e9646b1f43ca703f3dc0f232e214da16ac1dcced
+--- /dev/null
++++ b/backend/workforce/tests/test_leave_pharmacy_wall_time.py
+@@ -0,0 +1,63 @@
++from datetime import datetime, timezone
++from unittest.mock import patch
++
++from django.test import TestCase
++
++from client_profile.characterization_support import client_for
++from workforce.models import WorkforceLeaveRequest
++from workforce.tests.test_leave_pay_treatment import LeaveTreatmentFixture
++
++
++class PharmacyLocalLeaveContracts(LeaveTreatmentFixture, TestCase):
++    def post(self, start='2030-01-07T11:00', end='2030-01-07T13:00', **extra):
++        with patch('workforce.leave_service.async_task'):
++            return client_for(self.worker).post('/api/v1/workforce/leave/', {
++                'membership_id': self.member.pk, 'leave_type': 'UNPAID',
++                'pharmacy_local_start': start, 'pharmacy_local_end': end, **extra,
++            }, format='json')
++
++    def test_equal_wall_times_use_membership_pharmacy_zone(self):
++        for site_zone, start_hour in (('Australia/Melbourne', 0), ('Australia/Brisbane', 1)):
++            self.pharmacy.timezone = site_zone
++            self.pharmacy.save(update_fields=['timezone'])
++            response = self.post()
++            self.assertEqual(response.status_code, 201, response.content)
++            row = WorkforceLeaveRequest.objects.get(pk=response.data['id'])
++            self.assertEqual(row.start_at, datetime(2030, 1, 7, start_hour, tzinfo=timezone.utc))
++            self.assertEqual(row.end_at, datetime(2030, 1, 7, start_hour + 2, tzinfo=timezone.utc))
++            self.assertEqual(response.data['timezone'], site_zone)
++
++    def test_rejects_nonexistent_repeated_and_invalid_wall_times(self):
++        self.pharmacy.timezone = 'Australia/Melbourne'
++        self.pharmacy.save(update_fields=['timezone'])
++        for start, end in (
++            ('2026-10-04T02:30', '2026-10-04T04:00'),
++            ('2026-04-05T02:30', '2026-04-05T04:00'),
++            ('2030-02-29T11:00', '2030-03-01T13:00'),
++            ('2030-01-07T11:00+08:00', '2030-01-07T13:00'),
++            ('2030-01-07T13:00', '2030-01-07T11:00'),
++        ):
++            self.assertEqual(self.post(start, end).status_code, 400)
++        self.assertFalse(WorkforceLeaveRequest.objects.exists())
++
++    def test_rejects_mixed_formats_and_missing_zone(self):
++        mixed = self.post(start_at='2030-01-07T11:00:00Z')
++        self.assertEqual(mixed.status_code, 400)
++        self.pharmacy.timezone = ''
++        self.pharmacy.state = ''
++        self.pharmacy.postcode = ''
++        self.pharmacy.save(update_fields=['timezone', 'state', 'postcode'])
++        refused = self.post()
++        self.assertEqual(refused.status_code, 400)
++        self.assertIn('time zone is not available', str(refused.data))
++        self.assertFalse(WorkforceLeaveRequest.objects.exists())
++
++    def test_legacy_clients_can_still_submit_absolute_instants(self):
++        with patch('workforce.leave_service.async_task'):
++            response = client_for(self.worker).post('/api/v1/workforce/leave/', {
++                'membership_id': self.member.pk, 'leave_type': 'UNPAID',
++                'start_at': '2030-01-07T01:00:00Z', 'end_at': '2030-01-07T03:00:00Z',
++            }, format='json')
++        self.assertEqual(response.status_code, 201, response.content)
++        self.assertEqual(WorkforceLeaveRequest.objects.get(pk=response.data['id']).start_at,
++                         datetime(2030, 1, 7, 1, tzinfo=timezone.utc))
+diff --git a/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json b/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
+index 75ec00e3bdfc625bf70cd0c8c3ad064d75730d2d..101be18440a01830c0c32b2f4eb358332ca8d344 100644
+--- a/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
++++ b/docs/architecture/RUNTIME_CYCLE_LEDGER_20261029.json
+@@ -2883,19 +2883,19 @@
+         },
+         {
+           "path": "workforce/roster/v2_views.py",
+-          "line": 5,
++          "line": 6,
+           "import": "shifts.models",
+           "kind": "module"
+         },
+         {
+           "path": "workforce/roster/v2_views.py",
+-          "line": 6,
++          "line": 7,
+           "import": "shifts.occurrences",
+           "kind": "module"
+         },
+         {
+           "path": "workforce/roster/v2_views.py",
+-          "line": 7,
++          "line": 8,
+           "import": "shifts.breaks",
+           "kind": "module"
+         },
+@@ -3123,13 +3123,13 @@
+         },
+         {
+           "path": "workforce/roster/v2_views.py",
+-          "line": 210,
++          "line": 211,
+           "import": "shifts.models",
+           "kind": "delayed"
+         },
+         {
+           "path": "workforce/roster/v2_views.py",
+-          "line": 229,
++          "line": 230,
+           "import": "shifts.models",
+           "kind": "delayed"
+         },
+diff --git a/frontend_mobile/app/my-leave.tsx b/frontend_mobile/app/my-leave.tsx
+index eb6cdee386f268cf99c78bed373d0ddb89df7c7c..1fb97e5596aa3bd6f8931f672467556e31aed2a0 100644
+--- a/frontend_mobile/app/my-leave.tsx
++++ b/frontend_mobile/app/my-leave.tsx
+@@ -32,9 +32,10 @@ const combine = (day: Date | undefined, text: string) => {
+   if (!day) return null;
+   const time = parseTime(text);
+   if (!time) return null;
+-  const next = new Date(day);
+-  next.setHours(time.h, time.m, 0, 0);
+-  return next;
++  // The picker supplies calendar fields, not an instant in the pharmacy.
++  if (!Number.isFinite(day.getTime())) return null;
++  const two = (value: number) => String(value).padStart(2, '0');
++  return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}T${two(time.h)}:${two(time.m)}`;
+ };
+ 
+ const pharmacyName = (membership: any) =>
+@@ -62,8 +63,8 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user:
+   const [visible, setVisible] = useState(false);
+   const [membershipId, setMembershipId] = useState<number | null>(() => validateMembershipSelection(memberships, null));
+   const [type, setType] = useState<WorkforceLeaveType>('ANNUAL');
+-  const [startDate, setStartDate] = useState<Date | undefined>(new Date());
+-  const [endDate, setEndDate] = useState<Date | undefined>(new Date());
++  const [startDate, setStartDate] = useState<Date | undefined>(undefined);
++  const [endDate, setEndDate] = useState<Date | undefined>(undefined);
+   const [startTime, setStartTime] = useState('09:00');
+   const [endTime, setEndTime] = useState('17:00');
+   const [timeTarget, setTimeTarget] = useState<'start' | 'end' | null>(null);
+@@ -142,8 +143,8 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user:
+       await workforce.createLeave({
+         membership_id: membershipId,
+         leave_type: type,
+-        start_at: start.toISOString(),
+-        end_at: end.toISOString(),
++        pharmacy_local_start: start,
++        pharmacy_local_end: end,
+         note: note.trim(),
+       });
+       if (!isCurrent()) return;
+@@ -192,7 +193,7 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user:
+     <ParityPage
+       title="My leave"
+       loading={loading}
+-      error={error || readError}
++      error={(visible ? '' : error) || readError}
+       onRetry={load}
+       headerContent={
+         <View style={introStyles.panel}>
+@@ -260,6 +261,8 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user:
+                 ))}
+               </Menu>
+ 
++              <InfoNote title="Pharmacy time">Enter both times in the selected pharmacy’s local time.</InfoNote>
++              {error ? <InfoNote title="Couldn’t submit leave" tone="warning">{error}</InfoNote> : null}
+               <ChoiceChips value={type} options={WORKFORCE_LEAVE_TYPE_OPTIONS} onChange={(value) => setType(value as WorkforceLeaveType)} disabled={busy} />
+               <DatePickerInput locale="en-AU" label="Start date" value={startDate} onChange={setStartDate} inputMode="start" />
+               <Button mode="outlined" icon="clock-outline" disabled={busy} onPress={() => setTimeTarget('start')}>
+diff --git a/frontend_mobile/scripts/leave-balance-presentation.test.cjs b/frontend_mobile/scripts/leave-balance-presentation.test.cjs
+index 7eaec41c0efe39d4ffc8718a6c95b1cd8ce34a74..f5c3af8a8c5c50135b0927d06174fbe98bc81139 100644
+--- a/frontend_mobile/scripts/leave-balance-presentation.test.cjs
++++ b/frontend_mobile/scripts/leave-balance-presentation.test.cjs
+@@ -11,6 +11,7 @@ const core = {
+     '../domains/onboarding/ahpra': load('../shared-core/src/domains/onboarding/ahpra.ts', {}),
+   }),
+   ...load('../shared-core/src/domains/workforce/leaveBalance.ts', {}),
++  ...load('../shared-core/src/domains/shifts/postingWindow.ts', {}),
+ };
+ const ui = names('ActionButtons ChoiceChips DataRow EmptyState Field InfoNote MetricGrid ParityPage PharmacyRequired Section');
+ const mui = names('Alert Box Button Chip CircularProgress Container Dialog DialogActions DialogContent DialogTitle FormControl InputLabel MenuItem Paper Select Stack TextField Typography');
+diff --git a/frontend_mobile/scripts/leave-pay-treatment.test.cjs b/frontend_mobile/scripts/leave-pay-treatment.test.cjs
+index 29f69a16681d514119e0b70322f82d0ba7cfc2fc..856a6fadf9911fa4ccbbcb5bb2c46dd2dad633bd 100644
+--- a/frontend_mobile/scripts/leave-pay-treatment.test.cjs
++++ b/frontend_mobile/scripts/leave-pay-treatment.test.cjs
+@@ -4,10 +4,10 @@ const { load, jsx, createHookScheduler, deferred } = require('./m4-notification-
+ const names = value => Object.fromEntries(value.split(' ').map(name => [name, name]));
+ const words = value => typeof value === 'string' ? value : Array.isArray(value) ? value.map(words).join(' ') : words(value?.props?.children || '');
+ const allWords = tree => tree.map(words).join(' ');
+-const core = { ...load('../shared-core/src/contracts/workforce.ts', {}), ...load('../shared-core/src/domains/workforce/leavePayTreatment.ts', {}), ...load('../shared-core/src/domains/workforce/leaveBalance.ts', {}) };
++const core = { ...load('../shared-core/src/contracts/workforce.ts', {}), ...load('../shared-core/src/domains/workforce/leavePayTreatment.ts', {}), ...load('../shared-core/src/domains/workforce/leaveBalance.ts', {}), ...load('../shared-core/src/domains/shifts/postingWindow.ts', {}) };
+ const paid = { version: 1, policy: 'EMPLOYMENT_LEAVE_CLASSIFICATION_V1', classification: 'PAID', timezone: 'Australia/Perth', intervals: [] };
+ const rows = [{ id: 4, pharmacy_name: 'Historical pharmacy', worker_name: 'Mia', leave_type: 'ANNUAL',
+-  status: 'APPROVED', start_at: '2030-01-07T01:00:00Z', end_at: '2030-01-07T09:00:00Z',
++  status: 'APPROVED', timezone: 'Australia/Perth', start_at: '2030-01-07T01:00:00Z', end_at: '2030-01-07T09:00:00Z',
+   affected_assignments: [], staffing_decisions: [], pay_treatment: paid },
+   { id: 5, pharmacy_name: 'Historical pharmacy', worker_name: 'Mia', leave_type: 'SICK', status: 'APPROVED',
+     start_at: '2025-01-07T01:00:00Z', end_at: '2025-01-07T09:00:00Z' }];
+@@ -98,6 +98,10 @@ for (const platform of ['web', 'native']) {
+     assert.ok(text.includes('Leave pay classification: Paid.'));
+     assert.ok(text.includes('Leave pay classification: Unknown.'));
+     assert.ok(text.includes('This historical approval has no saved pay classification.'));
++    if (platform === 'web' && !manager) {
++      assert.ok(text.includes('9:00 am AWST'));
++      assert.ok(text.includes('Start time unavailable'));
++    }
+     assert.ok(text.includes('does not add leave pay to reviewed hours or payroll exports'));
+     if (!manager) {
+       env.user = null;
+diff --git a/frontend_mobile/scripts/workforce-request-isolation.test.cjs b/frontend_mobile/scripts/workforce-request-isolation.test.cjs
+index 8bb1a463bdac70ecf1fad95f1b7cd3c74582c491..74dfeb547b696f8cffd74fe214bb318c6a824bfd 100644
+--- a/frontend_mobile/scripts/workforce-request-isolation.test.cjs
++++ b/frontend_mobile/scripts/workforce-request-isolation.test.cjs
+@@ -84,10 +84,11 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
+   });
+ 
+   let createReject = null;
++  let submitted = null;
+   const workforceMock = {
+     listLeaveBalances: async () => [],
+     listLeave: async () => [],
+-    createLeave: async () => new Promise((_, rej) => { createReject = rej; }),
++    createLeave: async (params) => new Promise((_, rej) => { submitted = params; createReject = rej; }),
+     decideLeave: async () => {},
+   };
+ 
+@@ -155,6 +156,13 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
+   assert.ok(noteField, 'Must render Note field');
+   noteField.onChangeText('Preserve this draft on failure');
+ 
++  const dates = findNodes(tree, 'DatePickerInput');
++  assert.equal(dates[0].value, undefined, 'Do not default a pharmacy day from the device clock');
++  dates[0].onChange(new Date(2030, 0, 7));
++  dates[1].onChange(new Date(2030, 0, 7));
++  harness.reset();
++  tree = MyLeaveAccountScreen({ accountKey: 'user-1', user: { id: 1, memberships: [{ id: 10 }] } });
++
+   // Submit leave
+   const buttons = findNodes(tree, 'Button');
+   const submitBtn = buttons.find(b => b.children === 'Submit');
+@@ -163,6 +171,9 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
+ 
+   // Fail the network call on current scope
+   assert.ok(createReject, 'createLeave must have been invoked');
++  assert.equal(submitted.pharmacy_local_start, '2030-01-07T09:00');
++  assert.equal(submitted.pharmacy_local_end, '2030-01-07T17:00');
++  assert.equal('start_at' in submitted, false);
+   createReject({ payload: { error: 'Network failure' } });
+   await new Promise(setImmediate);
+ 
+diff --git a/frontend_web/e2e/frontend-leave-connected-journey.spec.mjs b/frontend_web/e2e/frontend-leave-connected-journey.spec.mjs
+index 0967b39e5fc50255acfb24ea32f395ebc81695dc..6d7f4def19dc0264c480bb36ffb5244614bb0846 100644
+--- a/frontend_web/e2e/frontend-leave-connected-journey.spec.mjs
++++ b/frontend_web/e2e/frontend-leave-connected-journey.spec.mjs
+@@ -13,6 +13,8 @@ const workerPath = '/dashboard/my-leave';
+ const managerPath = '/dashboard/workforce/leave?pharmacy_id=101';
+ const start = '2030-01-07T01:00:00.000Z';
+ const end = '2030-01-07T03:00:00.000Z';
++const pharmacyLocalStart = '2030-01-07T11:00';
++const pharmacyLocalEnd = '2030-01-07T13:00';
+ const leaveId = 31;
+ const note = 'Fixture: appointment';
+ const managerNote = 'Fixture: confirmed';
+@@ -133,9 +135,13 @@ async function verifyConnectedLeave({ browser, baseURL }, info, action) {
+         if (role === 'pharmacist' && method === 'POST' && path === requestsPath && !leave) {
+           const body = route.request().postDataJSON();
+           allowedWrites.push([role, path, body]);
++          if (body.pharmacy_local_start !== pharmacyLocalStart || body.pharmacy_local_end !== pharmacyLocalEnd || 'start_at' in body || 'end_at' in body) {
++            return json(route, { detail: 'Request must send pharmacy wall time.' }, 400);
++          }
+           leave = {
+             id: leaveId, pharmacy_id: 101, user_id: 4, pharmacy_name: 'Smoke Pharmacy', worker_name: 'Connected fixture worker',
+-            ...body, timezone: 'Australia/Brisbane', status: 'PENDING', affected_assignments: [assignment],
++            leave_type: body.leave_type, note: body.note, start_at: start, end_at: end,
++            timezone: 'Australia/Brisbane', status: 'PENDING', affected_assignments: [assignment],
+             leave_balance: { status: 'READY', account, requested_quantity: '2', unit: 'hours', approval_token: estimateToken },
+           };
+           return json(route, leave, 201);
+@@ -343,7 +349,7 @@ async function verifyConnectedLeave({ browser, baseURL }, info, action) {
+     await expect(worker.getByRole('button', { name: 'Cancel request', exact: true })).toHaveCount(0);
+     expect(await worker.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+     expect(allowedWrites).toEqual([
+-      ['pharmacist', requestsPath, { membership_id: 702, leave_type: 'ANNUAL', start_at: start, end_at: end, note }],
++      ['pharmacist', requestsPath, { membership_id: 702, leave_type: 'ANNUAL', pharmacy_local_start: pharmacyLocalStart, pharmacy_local_end: pharmacyLocalEnd, note }],
+       ['owner', `${requestsPath}${leaveId}/decision/`, {
+         decision: 'APPROVED', manager_note: managerNote, staffing_decisions: [{
+           assignment_id: 901, start_at: start, end_at: end, action,
+diff --git a/frontend_web/src/features/workforce/MyLeavePage.tsx b/frontend_web/src/features/workforce/MyLeavePage.tsx
+index ba05ec08940c6b3676f2e608fe2d88423d64b252..d1b2cb409d4361108ebff3b18ddd311dcada9dbc 100644
+--- a/frontend_web/src/features/workforce/MyLeavePage.tsx
++++ b/frontend_web/src/features/workforce/MyLeavePage.tsx
+@@ -1,7 +1,7 @@
+ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+ import { Link } from 'react-router-dom';
+ import { Alert, Box, Button, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, InputLabel, MenuItem, Paper, Select, Stack, TextField, Typography } from '@mui/material';
+-import { ApiError, leaveRequestMemberships, WORKFORCE_LEAVE_TYPE_OPTIONS, type WorkforceLeaveBalanceAccount } from '@chemisttasker/shared-core';
++import { ApiError, formatPharmacyShiftInstant, leaveRequestMemberships, WORKFORCE_LEAVE_TYPE_OPTIONS, type WorkforceLeaveBalanceAccount } from '@chemisttasker/shared-core';
+ import { useAuth } from '../../contexts/AuthContext';
+ import { resolveDashboardPath } from '../../utils/dashboardPath';
+ import { createWorkforceLeave, decideWorkforceLeave, listWorkforceLeave, listWorkforceLeaveBalances } from './api';
+@@ -55,10 +55,10 @@ function MyLeaveAccount({ accountKey, user }: { accountKey: string; user: any })
+     if (!mounted.current || !accountKey || writing.current) return;
+     writing.current = true; setBusy(true); setError('');
+     try { await action(); if (mounted.current) { complete?.(); await load(); } }
+-    catch (e: any) { if (mounted.current) setError(e?.response?.data?.error || e?.message || 'Unable to update leave.'); }
++    catch (e: any) { if (mounted.current) setError(e?.response?.data?.error || e?.payload?.error || e?.message || 'Unable to update leave.'); }
+     finally { if (mounted.current) { writing.current = false; setBusy(false); } }
+   };
+-  const submit = () => mutate(() => createWorkforceLeave({membership_id:Number(form.membership_id),leave_type:form.leave_type,start_at:new Date(form.start_at).toISOString(),end_at:new Date(form.end_at).toISOString(),note:form.note}),
++  const submit = () => mutate(() => createWorkforceLeave({membership_id:Number(form.membership_id),leave_type:form.leave_type,pharmacy_local_start:form.start_at,pharmacy_local_end:form.end_at,note:form.note}),
+     () => { setOpen(false); setForm(f=>({...f,start_at:'',end_at:'',note:''})); });
+   return <Container maxWidth="md" sx={{ py: 3 }}>
+     <Stack spacing={2}>
+@@ -71,7 +71,7 @@ function MyLeaveAccount({ accountKey, user }: { accountKey: string; user: any })
+           <Button variant="contained" onClick={() => setOpen(true)}>Request leave</Button>
+         )}
+       </Stack>
+-      {error && <Alert severity="error" action={<Button disabled={loading || busy} onClick={() => void load()}>Refresh</Button>} onClose={() => setError('')}>{error}</Alert>}
++      {error && !open && <Alert severity="error" action={<Button disabled={loading || busy} onClick={() => void load()}>Refresh</Button>} onClose={() => setError('')}>{error}</Alert>}
+       {readFailure ? (
+         <Alert severity={readFailure === 'denied' ? 'warning' : 'error'}>
+           <Typography fontWeight={700}>{readFailure === 'denied' ? 'Leave access is unavailable' : 'We couldn’t load your leave'}</Typography>
+@@ -86,5 +86,5 @@ function MyLeaveAccount({ accountKey, user }: { accountKey: string; user: any })
+         </Alert>
+       ) : <LeaveBalanceAccounts accounts={balances} loading={loading} disabled={busy} onRefresh={() => void load()} />}
+       {!loading && !readFailure && !error && !rows.length && <Alert severity="info">No leave requests yet.</Alert>}
+-      {rows.map(row=><Paper key={row.id} variant="outlined" sx={{p:2,borderRadius:3}}><Stack direction={{xs:'column',sm:'row'}} spacing={1} alignItems={{sm:'center'}}><Box flex={1}><Typography fontWeight={900}>{row.pharmacy_name} · {row.leave_type}</Typography><Typography variant="body2">{new Date(row.start_at).toLocaleString()} – {new Date(row.end_at).toLocaleString()}</Typography><Typography variant="body2" color="text.secondary">{row.status}{row.manager_note?` · ${row.manager_note}`:''}</Typography></Box>{row.status==='PENDING'&&<Button color="warning" disabled={busy} onClick={()=>void mutate(()=>decideWorkforceLeave(row.id,'CANCELLED','Cancelled by worker'))}>Cancel request</Button>}</Stack><LeaveBalanceEstimate value={row.leave_balance}/>{row.status==='APPROVED'&&<LeavePayTreatment value={row.pay_treatment}/>}</Paper>)}</Stack><Dialog open={open} onClose={()=>setOpen(false)} maxWidth="sm" fullWidth><DialogTitle>Request leave</DialogTitle><DialogContent dividers><Stack spacing={2} pt={0.5}><FormControl><InputLabel id="my-leave-pharmacy-label">Pharmacy</InputLabel><Select labelId="my-leave-pharmacy-label" label="Pharmacy" value={form.membership_id} onChange={e=>setForm(f=>({...f,membership_id:String(e.target.value)}))}>{memberships.map((m:any)=><MenuItem key={m.id} value={String(m.id)}>{m.pharmacy_name||m.pharmacy?.name||`Pharmacy #${m.pharmacy_id||m.pharmacy?.id}`}</MenuItem>)}</Select></FormControl><FormControl><InputLabel id="my-leave-type-label">Leave type</InputLabel><Select labelId="my-leave-type-label" label="Leave type" value={form.leave_type} onChange={e=>setForm(f=>({...f,leave_type:String(e.target.value)}))}>{WORKFORCE_LEAVE_TYPE_OPTIONS.map(({ value, label })=><MenuItem key={value} value={value}>{label}</MenuItem>)}</Select></FormControl><TextField type="datetime-local" label="Start" InputLabelProps={{shrink:true}} value={form.start_at} onChange={e=>setForm(f=>({...f,start_at:e.target.value}))}/><TextField type="datetime-local" label="End" InputLabelProps={{shrink:true}} value={form.end_at} onChange={e=>setForm(f=>({...f,end_at:e.target.value}))}/><TextField multiline minRows={2} label="Note" value={form.note} onChange={e=>setForm(f=>({...f,note:e.target.value}))}/></Stack></DialogContent><DialogActions><Button onClick={()=>setOpen(false)}>Cancel</Button><Button variant="contained" disabled={busy||!form.membership_id||!form.start_at||!form.end_at} onClick={submit}>Submit</Button></DialogActions></Dialog></Container>;
++      {rows.map(row=><Paper key={row.id} variant="outlined" sx={{p:2,borderRadius:3}}><Stack direction={{xs:'column',sm:'row'}} spacing={1} alignItems={{sm:'center'}}><Box flex={1}><Typography fontWeight={900}>{row.pharmacy_name} · {row.leave_type}</Typography><Typography variant="body2">{formatPharmacyShiftInstant(row.start_at, row.timezone) || 'Start time unavailable'} – {formatPharmacyShiftInstant(row.end_at, row.timezone) || 'End time unavailable'}</Typography><Typography variant="body2" color="text.secondary">{row.status}{row.manager_note?` · ${row.manager_note}`:''}</Typography></Box>{row.status==='PENDING'&&<Button color="warning" disabled={busy} onClick={()=>void mutate(()=>decideWorkforceLeave(row.id,'CANCELLED','Cancelled by worker'))}>Cancel request</Button>}</Stack><LeaveBalanceEstimate value={row.leave_balance}/>{row.status==='APPROVED'&&<LeavePayTreatment value={row.pay_treatment}/>}</Paper>)}</Stack><Dialog open={open} onClose={()=>setOpen(false)} maxWidth="sm" fullWidth><DialogTitle>Request leave</DialogTitle><DialogContent dividers><Stack spacing={2} pt={0.5}>{error && <Alert severity="error">{error}</Alert>}<Typography color="text.secondary" variant="body2">Enter both times in the selected pharmacy’s local time.</Typography><FormControl><InputLabel id="my-leave-pharmacy-label">Pharmacy</InputLabel><Select labelId="my-leave-pharmacy-label" label="Pharmacy" value={form.membership_id} onChange={e=>setForm(f=>({...f,membership_id:String(e.target.value)}))}>{memberships.map((m:any)=><MenuItem key={m.id} value={String(m.id)}>{m.pharmacy_name||m.pharmacy?.name||`Pharmacy #${m.pharmacy_id||m.pharmacy?.id}`}</MenuItem>)}</Select></FormControl><FormControl><InputLabel id="my-leave-type-label">Leave type</InputLabel><Select labelId="my-leave-type-label" label="Leave type" value={form.leave_type} onChange={e=>setForm(f=>({...f,leave_type:String(e.target.value)}))}>{WORKFORCE_LEAVE_TYPE_OPTIONS.map(({ value, label })=><MenuItem key={value} value={value}>{label}</MenuItem>)}</Select></FormControl><TextField type="datetime-local" label="Start" InputLabelProps={{shrink:true}} value={form.start_at} onChange={e=>setForm(f=>({...f,start_at:e.target.value}))}/><TextField type="datetime-local" label="End" InputLabelProps={{shrink:true}} value={form.end_at} onChange={e=>setForm(f=>({...f,end_at:e.target.value}))}/><TextField multiline minRows={2} label="Note" value={form.note} onChange={e=>setForm(f=>({...f,note:e.target.value}))}/></Stack></DialogContent><DialogActions><Button onClick={()=>setOpen(false)}>Cancel</Button><Button variant="contained" disabled={busy||!form.membership_id||!form.start_at||!form.end_at} onClick={submit}>Submit</Button></DialogActions></Dialog></Container>;
+ }
+diff --git a/frontend_web/src/features/workforce/api.ts b/frontend_web/src/features/workforce/api.ts
+index ad0e4c9a72c772d5f79854c90c7c28a4b120318d..52ef92f74a52995814491427aabe14e240de0bad 100644
+--- a/frontend_web/src/features/workforce/api.ts
++++ b/frontend_web/src/features/workforce/api.ts
+@@ -31,7 +31,7 @@ export const listWorkSettings = (pharmacyId: number) => workforce.listWorkSettin
+ export const saveWorkSettings = (payload: { membership_id: number; contracted_weekly_minutes: number | null; effective_from?: string | null; work_pattern?: Record<string, unknown> }) => workforce.saveWorkSettings(payload);
+ export const listWorkforceLeave = (params?: { pharmacy_id?: number; status?: string }) => workforce.listLeave(params);
+ export const listWorkforceLeaveBalances = (params?: { pharmacy_id?: number }) => workforce.listLeaveBalances(params);
+-export const createWorkforceLeave = (payload: { membership_id: number; leave_type: string; start_at: string; end_at: string; note?: string }) => workforce.createLeave(payload);
++export const createWorkforceLeave = (payload: { membership_id: number; leave_type: string; pharmacy_local_start: string; pharmacy_local_end: string; note?: string }) => workforce.createLeave(payload);
+ export const decideWorkforceLeave = (id: number, decision: 'APPROVED' | 'REJECTED' | 'CANCELLED', managerNote = '', staffingDecisions?: LeaveStaffingChoice[], balanceToken?: string | null) => workforce.decideLeave(id, decision, managerNote, staffingDecisions, balanceToken);
+ 
+ export const listEmploymentEngagements = (pharmacyId: number, membershipId?: number) => workforce.listEmploymentEngagements(pharmacyId, membershipId);
