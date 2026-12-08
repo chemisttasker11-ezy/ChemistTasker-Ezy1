@@ -225,3 +225,4 @@ Recovery and evidence, in replay order:
 209. [Complete Web sign-out from the profile menu](phase4-checkpoints/5073b49bad56242a3e0dfb5231c4cd2334183f1d/README.md): real local two-tab regression; no new route keys.
 210. [Verify delegated sign-out and the local notification connection](delivery/PHASE4_FINAL_ACCEPTANCE_STATUS.md): no product change or new route keys.
 211. [Make an invoice correction alert open the existing editor](phase4-checkpoints/459dd3e3a3c7e2379dce71c4cd483e872242810c/README.md): live local symptom reproduced and fixed; no new route keys.
+212. [Open the matching issued invoice from an Expo review alert](phase4-checkpoints/06f1e16d2efd1684cc925c4d4dd5e0d273412031/README.md): own-account receipt and role checks passed; no new route keys.

@@ -1,0 +1,169 @@
+diff --git a/frontend_mobile/features/ratings/RatingNotificationGate.tsx b/frontend_mobile/features/ratings/RatingNotificationGate.tsx
+index 569195b285bad417d1ab7a9bd6989d7855eaf1f9..54398388a0fdcc79a44664bfac2666fbfb3042ab 100644
+--- a/frontend_mobile/features/ratings/RatingNotificationGate.tsx
++++ b/frontend_mobile/features/ratings/RatingNotificationGate.tsx
+@@ -5,7 +5,7 @@ import { getAlertById } from '@chemisttasker/shared-core';
+ import { useAuth } from '@/context/AuthContext';
+ import { useUnsavedChangesRegistry } from '@/roles/shared/forms/UnsavedChangesRegistryProvider';
+ import { getSessionGeneration } from '@/utils/authSession';
+-import { verifiedAccountNotificationFamily, resolveVerifiedAccountNotificationRoute, resolveRatingNotificationRoute } from '@/utils/notificationNavigation';
++import { canVerifyWorkerFinanceInvoicePush, verifiedAccountNotificationFamily, resolveVerifiedAccountNotificationRoute, resolveRatingNotificationRoute } from '@/utils/notificationNavigation';
+ 
+ const alertDestination = (actionUrl: string | null | undefined, payload: Record<string, any> | null | undefined, userRole?: string) => {
+   const marketplace = resolveVerifiedAccountNotificationRoute({ actionUrl, payload, userRole });
+@@ -31,8 +31,9 @@ export default function RatingNotificationGate() {
+     const receive = async (response: Notifications.NotificationResponse | null) => {
+       if (!response || !current()) return;
+       const data = response?.notification?.request?.content?.data || {};
+-      const intent = alertDestination(typeof data.action_url === 'string' ? data.action_url : typeof data.actionUrl === 'string' ? data.actionUrl : null, data, user.role);
+-      if (!intent.route) return;
++      const actionUrl = typeof data.action_url === 'string' ? data.action_url : typeof data.actionUrl === 'string' ? data.actionUrl : null;
++      const intent = alertDestination(actionUrl, data, user.role);
++      if (!intent.route && !canVerifyWorkerFinanceInvoicePush({ actionUrl, payload: data, userRole: user.role })) return;
+       const rawId = data.notification_id;
+       const id = typeof rawId === 'number' || (typeof rawId === 'string' && /^[1-9]\d*$/.test(rawId)) ? Number(rawId) : NaN;
+       if (!Number.isSafeInteger(id) || id <= 0) return;
+diff --git a/frontend_mobile/scripts/m4-finance.test.cjs b/frontend_mobile/scripts/m4-finance.test.cjs
+index f1787624fadd2c3872c64e7d462524893c491bd4..cc293774b40dcdc8942ef4694d5c5e20119ba7ff 100644
+--- a/frontend_mobile/scripts/m4-finance.test.cjs
++++ b/frontend_mobile/scripts/m4-finance.test.cjs
+@@ -414,6 +414,26 @@ const click = async (app, label) => {
+   await action.props.onPress(); await app.h.flush();
+ };
+ 
++test('the issued invoice handoff waits for the authorized list and opens the matching editor', async () => {
++  const app = financeWorkspace({ issuedAccessReturnTo: '/pharmacist/dashboard' });
++  const waiting = later();
++  app.state.invoice = '51';
++  app.finance.invoices = () => waiting.promise;
++  let nodes = await app.render();
++  assert.equal(button(nodes, 'Edit invoice'), undefined);
++  waiting.resolve(app.list);
++  nodes = await app.render();
++  const detail = nodes.find(node => node.type === 'Modal' && node.props.visible);
++  assert.ok(detail);
++  assert.match(text(detail), /INV-51/);
++  assert.doesNotMatch(text(detail), /INV-1(?:\D|$)/);
++  await click(app, 'Edit invoice');
++  nodes = await app.render();
++  const editor = nodes.find(node => node.type === 'FinanceInvoiceEditor');
++  assert.equal(editor?.props.initial.id, 51);
++  app.h.unmount();
++});
++
+ test('issued invoice empty filters have a local reset without refetching', async () => {
+   const app = financeWorkspace();
+   let reads = 0;
+diff --git a/frontend_mobile/scripts/marketplace-notifications.test.cjs b/frontend_mobile/scripts/marketplace-notifications.test.cjs
+index a83b144927000c09eba9e6f7e690476bb59e516a..a9c39f8e579c08027ef0f2eb15469fdc2242c80c 100644
+--- a/frontend_mobile/scripts/marketplace-notifications.test.cjs
++++ b/frontend_mobile/scripts/marketplace-notifications.test.cjs
+@@ -61,7 +61,7 @@ test('marketplace kinds accept only the six finite relative destinations', () =>
+ 
+ function gate(options = {}) {
+   const engine = createHookScheduler();
+-  const state = { user: options.signedOut ? null : { id: 4 }, session: 0, routes: [], pending: [], requests: [], listeners: [], last: options.last || null, cleared: 0 };
++  const state = { user: options.signedOut ? null : { id: 4, role: options.role }, session: 0, routes: [], pending: [], requests: [], listeners: [], last: options.last || null, cleared: 0 };
+   const router = { push: value => state.routes.push(value) };
+   const registry = { requestNavigation: callback => {
+     if (!options.defer) { callback(); return Promise.resolve(true); }
+@@ -373,3 +373,55 @@ test('correction routes retain exact own or manager destination and reject malfo
+     }
+   }
+ });
++
++const workerInvoiceAction = '/dashboard/invoices';
++const revisionKind = 'invoice_revision_requested';
++
++test('worker invoice responses use only the current account receipt and role, not push invoice data', async () => {
++  for (const [role, segment, kind] of [
++    ['PHARMACIST', 'pharmacist', revisionKind],
++    ['OTHER_STAFF', 'otherstaff', 'invoice_approved_for_payment'],
++  ]) {
++    const last = response(901, workerInvoiceAction, { kind, category: 'money' });
++    const h = gate({ role, last }); await h.settle();
++    assert.deepEqual(h.state.requests.map(r => r.id), [901]); assert.deepEqual(h.state.routes, []);
++    h.state.listeners[0](response(901, workerInvoiceAction, { kind, category: 'money', invoice_id: 99 }));
++    h.state.requests[0].resolve(row(901, workerInvoiceAction, { kind, finance_invoice_id: 27, invoice_id: 27 }));
++    await h.settle();
++    assert.deepEqual(h.state.routes, [`/${segment}/invoice?invoice=27`]);
++    assert.equal(h.state.cleared, 1); assert.equal(h.state.requests.length, 1); h.unmount();
++  }
++});
++
++test('worker invoice pushes reject foreign or stale receipts, mismatched references and unauthorized roles', async () => {
++  for (const control of ['foreign', 'wrong kind', 'wrong id', 'conflict', 'missing', 'account', 'session']) {
++    const h = gate({ role: 'PHARMACIST' }); await h.settle();
++    h.state.listeners[0](response(901, workerInvoiceAction, { kind: revisionKind, category: 'money' }));
++    assert.equal(h.state.requests.length, 1);
++    if (control === 'account') { h.state.user = { id: 8, role: 'PHARMACIST' }; await h.settle(); }
++    if (control === 'session') h.state.session++;
++    if (control === 'foreign') h.state.requests[0].reject(Object.assign(new Error('Unavailable'), { status: 404 }));
++    else h.state.requests[0].resolve(row(control === 'wrong id' ? 902 : 901, workerInvoiceAction,
++      { kind: control === 'wrong kind' ? 'invoice_approved_for_payment' : revisionKind,
++        ...(control === 'missing' ? {} : { finance_invoice_id: 27, invoice_id: control === 'conflict' ? 28 : 27 }) }));
++    await h.settle(); assert.deepEqual(h.state.routes, [], control); h.unmount();
++  }
++  for (const [role, actionUrl] of [
++    ['OWNER', workerInvoiceAction], ['PHARMACIST', '/dashboard/invoices?invoice=27'],
++    ['PHARMACIST', 'https://chemisttasker.com.au/dashboard/invoices'],
++  ]) {
++    const h = gate({ role, last: response(901, actionUrl, { kind: revisionKind, category: 'money' }) });
++    await h.settle();
++    assert.deepEqual(h.state.requests, []); assert.deepEqual(h.state.routes, []); h.unmount();
++  }
++});
++
++test('in-app invoice correction opens the existing issued workspace after authenticated verification', async () => {
++  const record = row(901, workerInvoiceAction, { kind: revisionKind, finance_invoice_id: 27, invoice_id: '27' });
++  const h = createInbox(), request = deferred();
++  h.waitFor(1, { results: [record], next: null }); h.waitForAlert(901, request);
++  await h.focus(); await h.press(901); assert.deepEqual(h.routes, []);
++  assert.ok(h.calls.some(call => call[0] === 'GET_ALERT' && call[1] === 901));
++  request.resolve(record); await h.settle();
++  assert.deepEqual(h.routes, ['/pharmacist/invoice?invoice=27']); h.unmount();
++});
+diff --git a/frontend_mobile/utils/notificationNavigation.ts b/frontend_mobile/utils/notificationNavigation.ts
+index bb7ee2c5a934c913ff705ee424f29e07c39630d4..58315a34bbad31887acea3d10ef72a5c11793113 100644
+--- a/frontend_mobile/utils/notificationNavigation.ts
++++ b/frontend_mobile/utils/notificationNavigation.ts
+@@ -89,12 +89,38 @@ export const resolveMarketplaceNotificationRoute = ({ actionUrl, payload }: Reso
+   return actionUrl === '/terms-of-service' ? '/marketplace' : actionUrl;
+ };
+ 
++const workerFinanceInvoiceKinds = new Set(['invoice_revision_requested', 'invoice_approved_for_payment']);
++const workerFinanceInvoicePath = '/dashboard/invoices';
++const workerFinanceInvoiceBase = (role: ResolveRouteInput['userRole']): string | null =>
++  role === 'PHARMACIST' ? '/pharmacist/invoice' : role === 'OTHER_STAFF' ? '/otherstaff/invoice' : null;
++
++/** A redacted device response may request verification, but can never choose the invoice. */
++export const canVerifyWorkerFinanceInvoicePush = ({ actionUrl, payload, userRole }: ResolveRouteInput): boolean =>
++  workerFinanceInvoiceKinds.has(String(payload?.kind))
++    && actionUrl === workerFinanceInvoicePath && workerFinanceInvoiceBase(userRole) !== null;
++
++const positiveInvoiceReference = (value: unknown): string | null => {
++  if (typeof value !== 'number' && typeof value !== 'string') return null;
++  const id = String(value);
++  return /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)) ? id : null;
++};
++
+ export const verifiedAccountNotificationFamily = (payload?: NotificationPayload | null): string =>
+-  ['referee_request', 'booking_cancellation_update', 'booking_reliability_warning', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'timesheet_correction_requested', 'timesheet_correction_responded', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
++  workerFinanceInvoiceKinds.has(String(payload?.kind)) || ['referee_request', 'booking_cancellation_update', 'booking_reliability_warning', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'timesheet_correction_requested', 'timesheet_correction_responded', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
+ 
+ /** Finite account destinations also use the authenticated receipt lookup before opening. */
+ export const resolveVerifiedAccountNotificationRoute = (input: ResolveRouteInput): string | null | undefined => {
+   const { actionUrl, payload, userRole } = input;
++  if (workerFinanceInvoiceKinds.has(String(payload?.kind))) {
++    const base = workerFinanceInvoiceBase(userRole);
++    if (!base || actionUrl !== workerFinanceInvoicePath) return null;
++    // Only receipt data may select an invoice; 'invoice_issue' uses a different invoice model.
++    const primary = payload?.finance_invoice_id;
++    const alias = payload?.invoice_id;
++    const id = positiveInvoiceReference(primary ?? alias);
++    if (!id || (primary != null && alias != null && positiveInvoiceReference(alias) !== id)) return null;
++    return `${base}?invoice=${id}`;
++  }
+   if (String(payload?.kind).startsWith('booking_cancellation') || payload?.kind === 'booking_reliability_warning') {
+     if (payload?.kind === 'booking_reliability_warning') return actionUrl === '/dashboard/booking-cancellations/' ? '/booking-cancellations' : null;
+     if (payload?.kind !== 'booking_cancellation_update' || typeof actionUrl !== 'string') return null;

@@ -1,6 +1,12 @@
 # Phase 4 acceptance status
 
-## Latest exact product checkpoint (W211)
+## Latest exact product checkpoint (W212)
+
+- Source `06f1e16d2efd1684cc925c4d4dd5e0d273412031`, tree `91931aa633914fd3dea4fd86f07282c0bfba22dc`. [Expo invoice-review notification checks and recovery patch](../phase4-checkpoints/06f1e16d2efd1684cc925c4d4dd5e0d273412031/README.md).
+- Expo inbox and redacted device-response harnesses verify the signed-in worker’s own receipt before opening the matching invoice. Workspace proof reaches the existing editor with the same invoice. Full Expo TypeScript no-emit passed. Two unrelated referral test-harness failures reproduce on W211; the full suite is not green.
+- Expo changed after the frozen W208 APK. That build remains valid only for its original identity pilot and cannot verify this candidate or the new invoice route. No provider, installation, full journey or deployed acceptance is implied.
+
+## Previous exact product checkpoint (W211)
 
 - Source `459dd3e3a3c7e2379dce71c4cd483e872242810c`, tree `372ad6c86294ba653e537e4177bd5c5869681f93`. [Recovery patch and invoice handoff proof](../phase4-checkpoints/459dd3e3a3c7e2379dce71c4cd483e872242810c/README.md).
 - Seeded local Django and production-built Chromium verified issued invoices (save, version history, PDF, locally captured delivery and duplicate protection), received invoices (only sent revision visible and a real correction request), and both Web alert controls reaching the same editable invoice afterward. An old notification path had led to a dead end.
