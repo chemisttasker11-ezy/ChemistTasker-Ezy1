@@ -124,18 +124,18 @@ function ContactForm({ user, accessRequest }: { user: ReturnType<typeof useAuth>
           <View style={styles.topics}>
             {topics.map(topic => <Chip key={topic} compact selected={form.subject === topic} onPress={() => updateField('subject')(topic)} disabled={submitting}>{topic}</Chip>)}
           </View>
-          <TextInput mode="outlined" label="Subject" value={form.subject} onChangeText={updateField('subject')} maxLength={200} error={!!errors.subject} disabled={submitting} />
+          <TextInput mode="outlined" label="Subject" accessibilityLabel="Subject" value={form.subject} onChangeText={updateField('subject')} maxLength={200} error={!!errors.subject} disabled={submitting} />
           {errors.subject ? <HelperText type="error">{errors.subject}</HelperText> : null}
-          <TextInput mode="outlined" label="Your message" value={form.message} onChangeText={updateField('message')} multiline numberOfLines={6} maxLength={5000} style={styles.message} error={!!errors.message} disabled={submitting} />
+          <TextInput mode="outlined" label="Your message" accessibilityLabel="Your message" value={form.message} onChangeText={updateField('message')} multiline numberOfLines={6} maxLength={5000} style={styles.message} error={!!errors.message} disabled={submitting} />
           {errors.message ? <HelperText type="error">{errors.message}</HelperText> : null}
         </Card.Content></Card>
         <Card mode="outlined" style={styles.card}><Card.Content style={styles.form}>
           <Text variant="titleMedium" style={styles.sectionTitle}>Your contact details</Text>
-          <TextInput mode="outlined" label="Full name" value={form.name} onChangeText={updateField('name')} error={!!errors.name} disabled={submitting} autoComplete="name" />
+          <TextInput mode="outlined" label="Full name" accessibilityLabel="Full name" value={form.name} onChangeText={updateField('name')} error={!!errors.name} disabled={submitting} autoComplete="name" />
           {errors.name ? <HelperText type="error">{errors.name}</HelperText> : null}
-          <TextInput mode="outlined" label="Email address" value={form.email} onChangeText={updateField('email')} autoCapitalize="none" keyboardType="email-address" autoComplete="email" error={!!errors.email} disabled={submitting} />
+          <TextInput mode="outlined" label="Email address" accessibilityLabel="Email address" value={form.email} onChangeText={updateField('email')} autoCapitalize="none" keyboardType="email-address" autoComplete="email" error={!!errors.email} disabled={submitting} />
           {errors.email ? <HelperText type="error">{errors.email}</HelperText> : null}
-          <TextInput mode="outlined" label="Phone (optional)" value={form.phone} onChangeText={updateField('phone')} keyboardType="phone-pad" disabled={submitting} />
+          <TextInput mode="outlined" label="Phone (optional)" accessibilityLabel="Phone (optional)" value={form.phone} onChangeText={updateField('phone')} keyboardType="phone-pad" disabled={submitting} />
         </Card.Content></Card>
         {feedback ? <Text accessibilityRole="alert" style={feedback.type === 'success' ? styles.success : styles.error}>{feedback.text}</Text> : null}
         <Button mode="contained" onPress={() => void handleSubmit()} loading={submitting} disabled={submitting} contentStyle={styles.action}>{accessRequest ? 'Submit access request' : 'Send message'}</Button>
