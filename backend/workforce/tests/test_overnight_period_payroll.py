@@ -431,6 +431,8 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         from django.utils import timezone
         kept_day = timezone.localdate() + timedelta(days=10)
         self.roster_assignment(self.week_a, kept_day, time(9), time(17))  # work the manager kept at removal
+        released = self.roster_assignment(self.week_a, kept_day + timedelta(days=5), time(9), time(17))
+        ShiftSlotAssignment.objects.filter(pk=released.pk).update(cover_released_at=timezone.now())  # not kept
         engagement = self.engagement(self.week_a)
         later = self.engagement(kept_day + timedelta(days=30))  # starts after the last day: kept, unused
         self.membership.remove()
@@ -446,6 +448,15 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         self.assertEqual(response.status_code, 200, response.content)
         engagement.refresh_from_db()
         self.assertEqual(engagement.effective_to, timezone.localdate())
+
+    def test_manager_edit_that_keeps_the_member_leaves_agreements_open(self):
+        from client_profile.characterization_support import client_for
+        engagement = self.engagement(self.week_a)
+        response = client_for(self.owner).patch(
+            f"/api/v1/memberships/{self.membership.pk}/", {"job_title": "Senior Pharmacist"}, format="json")
+        self.assertEqual(response.status_code, 200, response.content)
+        engagement.refresh_from_db()
+        self.assertIsNone(engagement.effective_to)
 
     def assert_leaver_keeps_engagement(self, **membership_state):
         saturday, sunday = self.week_b - timedelta(days=2), self.week_b - timedelta(days=1)
