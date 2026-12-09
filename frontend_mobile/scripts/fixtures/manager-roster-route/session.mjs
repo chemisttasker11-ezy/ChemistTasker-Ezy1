@@ -1,14 +1,23 @@
+import { useSyncExternalStore } from 'react';
 import { configureApi } from '@chemisttasker/shared-core';
 const fixture = window;
 const scenario = new URLSearchParams(location.search).get('scenario');
 const publication = scenario?.startsWith('publication-');
+const inspection = scenario?.startsWith('inspection-');
 const site = 11;
 const user = { id: 77, role: 'PHARMACY_MANAGER', is_mobile_verified: true };
 const auth = { user, hasCapability: (permission, pharmacyId) => permission === 'MANAGE_ROSTER' && pharmacyId === site };
-const workspace = { workspace: 'internal', selectedPharmacyId: scenario === 'no-site' ? null : site,
+let workspace = { workspace: 'internal', selectedPharmacyId: scenario === 'no-site' ? null : site,
   selectedPharmacyName: 'Synthetic Sydney Pharmacy', isLoading: false };
 export const useAuth = () => auth;
-export const useWorkspace = () => workspace;
+const workspaceListeners = new Set();
+const subscribeWorkspace = fn => { workspaceListeners.add(fn); return () => workspaceListeners.delete(fn); };
+const snapshotWorkspace = () => workspace;
+export const useWorkspace = () => useSyncExternalStore(subscribeWorkspace, snapshotWorkspace);
+fixture.selectInspectionPharmacy = () => {
+  workspace = {...workspace, selectedPharmacyId: 12, selectedPharmacyName: 'Synthetic Brisbane Pharmacy'};
+  workspaceListeners.forEach(fn => fn());
+};
 export const getSessionGeneration = () => 1;
 const response = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
 const assignment = { id: 311, assignment_id: 311, worker_name: 'Taylor Fixture',
@@ -28,6 +37,37 @@ const transport = async (input, options = {}) => {
   const query = Object.fromEntries(url.searchParams);
   const key = url.pathname;
   fixture.calls.push({ method, path:key, query });
+  if (inspection) {
+    const pharmacy = workspace.selectedPharmacyId;
+    const session = new Headers(options.headers).get('Authorization');
+    if (url.origin === 'https://fixture.invalid' && method === 'GET' && session === 'Bearer synthetic-only') {
+      const reads = fixture.calls.filter(row=>row.path===key&&row.query.pharmacy_id===query.pharmacy_id).length;
+      if (key === '/api/v1/attendance/roster/period/' && Number(query.pharmacy_id) === pharmacy) {
+        if (scenario === 'inspection-audit-direct') return response(503,{ detail:'Private weekly diagnostic' });
+        return response(200,{period_id:scenario==='inspection-ack-unpublished'?null:101,pharmacy_id:pharmacy,
+          week_start:query.week_start,status:scenario==='inspection-ack-unpublished'?'DRAFT':'PUBLISHED'});
+      }
+      if (key === '/api/v1/attendance/roster/audits/' && Number(query.pharmacy_id) === pharmacy) {
+        const row = { id:441, action_type:'ROSTER_PUBLISHED', performed_by: pharmacy===11?'Sydney fixture manager':'Brisbane fixture manager',
+          target_user:null,created_at:'2027-01-13T01:15:00Z' };
+        if (scenario === 'inspection-audit-scope' && pharmacy===11)
+          await new Promise(resolve => { fixture.releaseInspectionRead = resolve; });
+        if (scenario === 'inspection-audit-denied') return response(403,{ detail:'Private audit authority diagnostic' });
+        if (scenario === 'inspection-audit-malformed' && reads===1) return response(200,{unavailable:true});
+        return response(200,{audits:scenario==='inspection-audit-empty'?[]:[row]});
+      }
+      if (key === '/api/v1/attendance/roster/acknowledgements/101/' && pharmacy===11) {
+        if (scenario==='inspection-ack-retry'&&reads===1) return response(503,{detail:'Private acknowledgement diagnostic'});
+        if (scenario==='inspection-ack-malformed'&&reads===1) return response(200,{period_id:101,workers:null});
+        return response(200,{period_id:101, status:'PUBLISHED', total_workers:2, acknowledged_count:1, pending_count:1, workers:[
+          {id:411,name:'Jordan fixture',is_acknowledged:true,acknowledged_at:'2027-01-13T01:15:00Z'},
+          {id:412,name:'Drew fixture',is_acknowledged:false,acknowledged_at:null},
+        ]});
+      }
+    }
+    fixture.unexpected.push(fixture.calls.at(-1));
+    return response(500,{detail:'Unexpected inspection request'});
+  }
   // Only the explicitly selected synthetic publication scenarios permit this exact in-memory command.
   if (publication && url.origin === 'https://fixture.invalid' && method === 'POST'
       && key === '/api/v1/attendance/roster/shift/republish/') {

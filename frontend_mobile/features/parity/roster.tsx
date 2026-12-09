@@ -123,6 +123,8 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [readFailure, setReadFailure] = useState<RosterReadFailure | null>(null);
+  const isInspection = screen === 'audit' || screen === 'acknowledgements';
+  const inspectionPending = useRef(false);
   const [republishNotify, setRepublishNotify] = useState<RepublishNotify>('worker');
   const [republishReview, setRepublishReview] = useState<{ slotId: number; warnings: RosterRepublishWarning[] } | null>(null);
   const [republishRecoveries, setRepublishRecoveries] = useState<Record<string, RepublishRecovery>>({});
@@ -153,7 +155,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
   };
 
   const load = useCallback(async () => {
-    if (!authorityCurrent() || slotMutation.current) return;
+    if (!authorityCurrent() || slotMutation.current || (isInspection && inspectionPending.current)) return;
     setCoverAssignment(null);
     const ticket = requestScope.begin('load');
     if (!ticket.isCurrent()) return;
@@ -176,9 +178,26 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
     setRepublishReview(null);
     publicationAttempt.current = undefined;
     if (!pharmacyId) { setRefreshing(false); return; }
+    if (isInspection) inspectionPending.current = true;
     try {
+      if (screen === 'audit') {
+        const result = await ticket.run(() => roster.getAudits(pharmacyId));
+        if (!authorityCurrent()) return;
+        const rows = (result as any)?.audits ?? (result as any)?.results ?? (result as any)?.data ?? result;
+        if (!Array.isArray(rows) || rows.some(row => row == null || typeof row !== 'object' || row.id == null)) {
+          throw new Error('Unconfirmed roster audit response.');
+        }
+        setAudits(rows);
+        return;
+      }
       const p = await ticket.run(() => roster.getPeriod(pharmacyId, weekStart));
       if (!authorityCurrent()) return;
+      if (screen === 'acknowledgements' && (p?.pharmacy_id !== pharmacyId || p?.week_start !== weekStart
+        || (p.status !== 'DRAFT' && p.status !== 'PUBLISHED' && p.status !== 'ARCHIVED')
+        || (p.period_id !== null && (!Number.isSafeInteger(p.period_id) || p.period_id <= 0))
+        || (p.period_id === null && p.status !== 'DRAFT'))) {
+        throw new Error('Unconfirmed roster week.');
+      }
       setPeriod(p);
       if (screen === 'coverage') {
         const rows = await ticket.run(() => workforce.listCoverageRequirements(pharmacyId));
@@ -197,25 +216,27 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
           .filter((row) => String(row.status || '').toUpperCase() === 'PENDING');
         setRequests(rows);
       }
-      if (screen === 'audit') {
-        const result = await ticket.run(() => roster.getAudits(pharmacyId));
-        if (!authorityCurrent()) return;
-        setAudits(asArray((result as any)?.audits ?? result));
-      }
       if (screen === 'acknowledgements' && p?.period_id) {
         const result = await ticket.run(() => roster.getAcknowledgements(Number(p.period_id)));
         if (!authorityCurrent()) return;
-        setAcknowledgements(result);
+        const payload = result as { period_id?: unknown; workers?: unknown; acknowledgements?: unknown; results?: unknown } | undefined;
+        const rows = payload?.workers ?? payload?.acknowledgements ?? payload?.results;
+        if (payload?.period_id !== p.period_id || !Array.isArray(rows)
+          || rows.some(row => row == null || typeof row !== 'object' || (row.user_id ?? row.id) == null)) {
+          throw new Error('Unconfirmed roster acknowledgement response.');
+        }
+        setAcknowledgements({ ...payload, workers: rows });
       }
     } catch (e) {
       if (ticket.isCurrent() && authorityCurrent()) {
-        if (screen === 'workspace') setReadFailure(rosterReadFailure(e));
+        if (screen === 'workspace' || isInspection) setReadFailure(rosterReadFailure(e));
         else setError(errorMessage(e, 'Unable to load roster data.'));
       }
     } finally {
+      if (isInspection) inspectionPending.current = false;
       if (ticket.isCurrent() && authorityCurrent()) { setLoading(false); setRefreshing(false); }
     }
-  }, [requestScope, pharmacyId, screen, weekStart, authorityCurrent]);
+  }, [requestScope, pharmacyId, screen, weekStart, authorityCurrent, isInspection]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -225,7 +246,10 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
 
   if (readFailure) {
     return <RosterEntryRecovery title={titles[screen]} pharmacyName={pharmacyName} failure={readFailure}
-      onRetry={load} onDashboard={() => router.replace(dashboard)} />;
+      onRetry={load} onDashboard={() => router.replace(dashboard)}
+      retryDescription={screen === 'audit' ? 'We couldn’t load this pharmacy’s roster history. Try again to see recent actions.'
+        : screen === 'acknowledgements' ? 'We couldn’t check which workers have seen this roster. Try again to see the latest responses.'
+        : undefined} />;
   }
 
   const assignments = flattenAssignments(period);
@@ -497,6 +521,9 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
   if (screen === 'approvals') {
     return <ApprovalsScreen pharmacyId={pharmacyId} rows={requests} loading={loading} error={error} onReload={load} />;
   }
+  const openInspectionRoster = () => router.push({
+    pathname: '/manager/roster', params: { pharmacyId: String(pharmacyId) },
+  });
   if (screen === 'audit') {
     return (
       <ParityPage title={titles[screen]} subtitle="Immutable roster action history for the selected pharmacy." loading={loading} error={error} onRetry={load}>
@@ -506,7 +533,10 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
             title={replaceUnderscore(row.action_type || row.action || 'Roster action')}
             subtitle={`${row.performed_by || 'System'} · ${dateLabel(row.created_at)}`}
             status={row.target_user || undefined}
-          />) : <EmptyState title="No audit activity" body="Roster changes and approvals will appear here." />}
+          />) : <>
+            <EmptyState title="No audit activity" body="Roster changes and approvals will appear here." />
+            <ScreenLink title="Open this pharmacy’s roster" onPress={openInspectionRoster} />
+          </>}
         </Section>
       </ParityPage>
     );
@@ -515,12 +545,15 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
     const rows = asArray<any>(acknowledgements?.workers || acknowledgements?.acknowledgements || acknowledgements?.results);
     return (
       <ParityPage title={titles[screen]} subtitle="Published-roster acknowledgement status." loading={loading} error={error} onRetry={load}>
-        <MetricGrid items={[
+        {acknowledgements && <MetricGrid items={[
           { label: 'Acknowledged', value: acknowledgements?.acknowledged_count ?? rows.filter((x:any)=>x.acknowledged_at || x.is_acknowledged).length, tone: 'success' },
           { label: 'Pending', value: acknowledgements?.pending_count ?? rows.filter((x:any)=>!(x.acknowledged_at || x.is_acknowledged)).length, tone: 'warning' },
-        ]} />
+        ]} />}
         <Section title="Workers">
-          {rows.length ? rows.map((row:any,index:number)=><DataRow key={row.user_id || row.id || index} title={row.worker_name || row.user_name || row.name || `Worker ${index+1}`} subtitle={row.acknowledged_at ? dateLabel(row.acknowledged_at) : 'Awaiting acknowledgement'} status={row.acknowledged_at || row.is_acknowledged ? 'Acknowledged' : 'Pending'} />) : <EmptyState title="No acknowledgement data" body={period?.status === 'PUBLISHED' ? 'No worker acknowledgement rows were returned.' : 'Publish the roster before collecting acknowledgements.'} />}
+          {rows.length ? rows.map((row:any,index:number)=><DataRow key={row.user_id || row.id || index} title={row.worker_name || row.user_name || row.name || `Worker ${index+1}`} subtitle={row.acknowledged_at ? dateLabel(row.acknowledged_at) : 'Awaiting acknowledgement'} status={row.acknowledged_at || row.is_acknowledged ? 'Acknowledged' : 'Pending'} />) : <>
+            <EmptyState title="No acknowledgement data" body={period?.status === 'DRAFT' ? 'Publish the roster before collecting acknowledgements.' : 'No workers are listed for this roster.'} />
+            <ScreenLink title="Open this pharmacy’s roster" onPress={openInspectionRoster} />
+          </>}
         </Section>
       </ParityPage>
     );
