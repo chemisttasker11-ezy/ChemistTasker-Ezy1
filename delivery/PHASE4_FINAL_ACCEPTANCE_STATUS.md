@@ -70,6 +70,12 @@
 - **47/47 separate support and admin Django cases passed, zero skips** on SQLite. They exercise local application views and authority/history contracts, not an operator browser or deployed admin gateway.
 - The current scope stays fixed. Complete the end-to-end pass first, reconcile verified work into one agreed candidate second, and run installed-device testing only on the exact integrated build. No source change, merge, device action, or deployment.
 
+## W242 follow-through: public Talent links and sign-in
+
+- **2/2 connected production-build Next.js Chromium cases passed** at 390 px with reduced motion and isolated Django/SQLite. An anonymous shared card omitted its synthetic author identity. Keyboard activation of Save profile prompted sign-in without saving; signing in returned the person to the exact reference, still without revealing the author. The test used the real public and authenticated feeds.
+- Expired and moderated references returned empty results, did not reveal their cards, and provided a keyboard-operable route back to the public board. An independent database read confirmed no new saves, reactions, or engagement counts.
+- **26/26 maintained PostgreSQL 16.16 cases passed, zero skips**, separately covering public discovery, private saved contacts, availability eligibility, and the public slot contract. No product code, route count, devices, merge or deployment changed.
+
 ## Previous exact product checkpoint (W224)
 
 - Source `64c3a1531423eba5081b541dc0a38dee57d48a0e`, tree `d8cdbc113399a74903d2492b783ef8fff2522837`. [Exact recovery and leave verification](../phase4-checkpoints/64c3a1531423eba5081b541dc0a38dee57d48a0e/README.md). Supersedes the W223 cross-zone failure: a Perth browser and owner now both see the correct Melbourne time, including after approval. Unresolvable clock-change times are refused without discarding the draft.
