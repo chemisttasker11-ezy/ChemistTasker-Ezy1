@@ -1,5 +1,11 @@
 # Phase 4 acceptance status
 
+## W249 follow-through: one internal shift posted and reopened
+
+- **1/1 connected Chromium case passed** at 390 px with reduced motion and a Perth browser, using actual local Next/Vite development clients and an isolated Django/SQLite database on exact W247. After signing in, an owner completed the wizard for the Bendigo pharmacy, selected its internal team and a pharmacist LOCUM shift, entered a 10 am–4 pm pharmacy-local slot with a $75 hourly rate, and submitted once. The real API returned 201 and a fresh ID outside the baseline. The owner was returned to Shift Centre and reopened the same shift editor after a reload. A separate database read confirmed one new shift, one matching slot, and no new posting purchase, private draft or assignment.
+- **15/15 separate PostgreSQL 16.16 checks passed, zero skips**, on the same product tree. A change cannot replace a slot with a current application, counter-offer or pending offer. The original references and terms stay intact. A cosmetic edit can notify the existing applicant without replacing their slot. Role changes require a new advertisement; booked and stale offer protections still hold.
+- **Keep GM-10-Q06 split.** The ordinary editor's reference guard is not renewed agreement to material advertised changes. Confirmed occurrences have a distinct propose/agree route wired in Web and Expo; existing backend contracts model signed-in counterparties and the versioned booking note. A new connected confirmed-booking amendment and the wider advertised-edit reconfirmation are not proved by W249. No actual booking, payment, external delivery, integrated acceptance or device run took place.
+
 ## W248 follow-through: first password, dated invitation and handoff
 
 - On the unchanged W247 product tree, **1/1 connected local Chromium case passed** at 390 px with reduced motion, using the actual Next development app and disposable Django/SQLite. The real invitation service generated the local synthetic first-password link; the fixture captured the task arguments without sending any message.
@@ -19,7 +25,7 @@ The route sweep (546/546) is closed. The rows below identify connected local evi
 | --- | --- | --- |
 | J01 Register, verify, role/workspace | W238 ordinary password reset and sign-in; W219 sign-in and owner setup samples | W248 verifies invited first password separately from reset; check supported registration and role/workspace handoffs; authorized OTP delivery/native links separately |
 | J02 Pharmacy and invitations | W247 one staff invitation through explicit Explorer consent and scoped CV link; W222 recipient negative | Preserve generic consent copy and replay owner/recipient, denied viewer and role/context after integration |
-| J03 Post, edit, draft | W243 one private draft and reload/edit, other pharmacy denied; W229 cross-border preview | Verify eligible submit/reload of exactly one posting and material-edit reconfirmation, without duplicating private draft checks |
+| J03 Post, edit, draft | W243 private same-ID draft and wrong-pharmacy denial; W229 cross-border preview; W249 one actual internal LOCUM post/reload and separate referenced-slot contracts | Replay on integrated source; keep ordinary material-edit reconfirmation distinct from confirmed-booking amendment |
 | J04 Browse, apply, offers | Production public application and W230 dated worker consent against Django | Replay current terms, response and seller/owner visibility; stale/overlap and each supported audience remain distinct |
 | J05 Booking and payment | W60 original-dates booking during a pending reduction, no fee; W239 unpaid/expired return | Replay both on the integrated candidate; authorized payment, settlement and installed return remain distinct |
 | J06 Roster, cover, leave | W224 pharmacy-local leave; W233–235 named cover consent through original-slot manager approval | Replay leave-to-cover/republish and roster state; include wrong-site, stale terms, DST and integrated native behavior |
