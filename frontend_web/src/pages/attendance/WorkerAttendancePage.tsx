@@ -53,6 +53,21 @@ export interface WorkerRosterShift {
 
 type RenderedWorkerRoster = { account: string; generation: number; verifiedWorker: boolean; shifts: WorkerRosterShift[] };
 
+type WorkerClockStatus = {
+  has_active_session: boolean;
+  session_id?: number | null;
+  pharmacy_id?: number | null;
+  pharmacy_name?: string | null;
+  started_at?: string | null;
+  is_provisional?: boolean;
+  is_on_break?: boolean;
+  cover_type?: string | null;
+};
+type ClockScope = { account: string; generation: number };
+type ClockStatusRead = ClockScope & (
+  { kind: "pending" | "failed" } | { kind: "confirmed"; status: WorkerClockStatus }
+);
+
 // The cover-terms API is snake_case; the shared terms dialog reads the camelCase offer preview.
 const camelize = (value: unknown): unknown =>
   Array.isArray(value)
@@ -75,7 +90,13 @@ export default function WorkerAttendancePage() {
   const clockBusy = useRef(false);
   const roleSegment = user?.role === "OTHER_STAFF" ? "otherstaff" : user?.role === "PHARMACIST" ? "pharmacist" : null;
   const openPaymentProfile = roleSegment ? () => navigate(`/dashboard/${roleSegment}/onboarding?step=payment`) : undefined;
-  const [loading, setLoading] = useState(true);
+  const rosterGeneration = getSessionGeneration();
+  const [clockStatusRead, setClockStatusRead] = useState<ClockStatusRead | null>(null);
+  const clockStatusRequest = useRef<ClockScope | null>(null);
+  const currentClockRead = clockStatusRead?.account === accountKey && clockStatusRead.generation === rosterGeneration
+    ? clockStatusRead : null;
+  const statusInfo = currentClockRead?.kind === "confirmed" ? currentClockRead.status : null;
+  const statusFailed = currentClockRead?.kind === "failed";
   const [covers, setCovers] = useState<WorkerCoverTerms[]>([]);
   const [coversFailed, setCoversFailed] = useState(false);
   const [coverDialogId, setCoverDialogId] = useState<number | null>(null);
@@ -86,17 +107,6 @@ export default function WorkerAttendancePage() {
     () => (dialogCover ? ([{ engagementTermsPreview: camelize(dialogCover.engagement_terms_preview) }] as unknown as ShiftOffer[]) : null),
     [dialogCover],
   );
-  const [statusInfo, setStatusInfo] = useState<{
-    has_active_session: boolean;
-    session_id?: number | null;
-    pharmacy_id?: number | null;
-    pharmacy_name?: string | null;
-    started_at?: string | null;
-    is_provisional?: boolean;
-    is_on_break?: boolean;
-    cover_type?: string | null;
-  } | null>(null);
-
   const [elapsedDuration, setElapsedDuration] = useState<string>(() => formatAttendanceMinutes(0));
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -158,7 +168,6 @@ export default function WorkerAttendancePage() {
   }, [pinModalOpen, pinReadAttempt]);
 
   // Published Roster Shifts state
-  const rosterGeneration = getSessionGeneration();
   const [renderedRoster, setRenderedRoster] = useState<RenderedWorkerRoster | null>(null);
   const rosterRef = useRef<RenderedWorkerRoster | null>(null);
   const rosterRequest = useRef(0);
@@ -167,7 +176,6 @@ export default function WorkerAttendancePage() {
   const rosterShifts = currentRoster?.shifts ?? [];
   const [loadingShifts, setLoadingShifts] = useState(false);
   const [shiftsFailed, setShiftsFailed] = useState(false);
-  const [statusFailed, setStatusFailed] = useState(false);
   const [acknowledgingPeriodId, setAcknowledgingPeriodId] = useState<number | null>(null);
   const [rosterNotice, setRosterNotice] = useState<{ severity: 'info' | 'error' | 'success'; text: string } | null>(null);
 
@@ -197,19 +205,26 @@ export default function WorkerAttendancePage() {
     }
   };
 
-  // Fetch current session status
+  // Read before showing a clock action. A missing flag is not an inactive session.
   const fetchStatus = async () => {
+    if (accountRef.current !== accountKey || getSessionGeneration() !== rosterGeneration) return;
+    const previous = clockStatusRequest.current;
+    if (previous?.account === accountKey && previous.generation === rosterGeneration) return;
+    const scope = { account: accountKey, generation: rosterGeneration };
+    clockStatusRequest.current = scope;
+    const isCurrent = () => clockStatusRequest.current === scope && accountRef.current === scope.account
+      && getSessionGeneration() === scope.generation;
+    setClockStatusRead({ ...scope, kind: "pending" });
+    setErrorMsg(null);
     try {
-      setLoading(true);
-      setErrorMsg(null);
-      const data = await attendance.getWorkerStatus();
-      setStatusInfo(data as typeof statusInfo);
-      setStatusFailed(false);
-    } catch (err: any) {
-      setErrorMsg("Failed to retrieve current attendance state.");
-      setStatusFailed(true);
+      const status = await attendance.getWorkerStatus();
+      if (!isCurrent()) return;
+      if (typeof status?.has_active_session !== "boolean") throw new Error("Invalid clock status");
+      setClockStatusRead({ ...scope, kind: "confirmed", status });
+    } catch {
+      if (isCurrent()) setClockStatusRead({ ...scope, kind: "failed" });
     } finally {
-      setLoading(false);
+      if (clockStatusRequest.current === scope) clockStatusRequest.current = null;
     }
   };
 
@@ -326,8 +341,12 @@ export default function WorkerAttendancePage() {
   };
 
   useEffect(() => {
-    fetchStatus();
-    fetchCovers();
+    void fetchStatus();
+    return () => { clockStatusRequest.current = null; };
+  }, [accountKey, rosterGeneration]);
+
+  useEffect(() => {
+    void fetchCovers();
   }, []);
 
   useEffect(() => {
@@ -467,7 +486,7 @@ export default function WorkerAttendancePage() {
     }
   };
 
-  if (loading && !statusInfo) {
+  if (!clockStatusRead || !currentClockRead) {
     return (
       <Box>
         <PageHeader title="My attendance" subtitle={PAGE_SUBTITLE} />
@@ -526,12 +545,15 @@ export default function WorkerAttendancePage() {
 
       <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", md: "minmax(0, 1.6fr) minmax(0, 1fr)" }, alignItems: "start" }}>
         {/* Clock-in status */}
-        {statusFailed ? (
+        {currentClockRead.kind === "pending" ? (
+          <DashboardContentState kind="loading" title="Checking your clock-in status…" />
+        ) : statusFailed ? (
           <DashboardContentState
             kind="error"
             title="We couldn't check whether you're clocked in"
             description="Try again before clocking in or out."
             actionLabel="Try again"
+            stableActionFocus
             onAction={() => void fetchStatus()}
           />
         ) : (
