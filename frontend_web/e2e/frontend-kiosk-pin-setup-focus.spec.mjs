@@ -8,7 +8,8 @@ const pharmacy = 'Synthetic Counter Pharmacy';
 const pinStatus = '/api/v1/attendance/kiosk/worker-pin/status/';
 const qrPath = '/api/v1/attendance/kiosk/qr/';
 const csrfPath = '/api/v1/users/csrf/';
-// The standard hermetic Vite runner points at this loopback API origin. It is
+// The hermetic Vite runner serves the API same-origin (/api/v1); this loopback
+// origin is still accepted for external builds that set VITE_API_URL to it. It is
 // never fetched: exact fixture requests are fulfilled here and all others blocked.
 const viteFixtureApi = 'http://127.0.0.1:8000';
 

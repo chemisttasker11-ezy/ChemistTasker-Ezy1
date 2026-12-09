@@ -34,7 +34,7 @@ function fixture(t) {
   const inspect = (base) => spawnSync(process.execPath, [path.join(root, 'scripts/audit-shared-core-boundary.mjs'), '--strict'], {
     cwd: root, encoding: 'utf8', env: { ...process.env, SHARED_CORE_AUDIT_BASE: base },
   });
-  return { root, git, base, good, bad, head, resolve, inspect };
+  return { root, git, base, good, bad, head, commit, resolve, inspect };
 }
 
 test('push compares the complete range, not HEAD^; the strict audit catches a bypass in an earlier commit', t => {
@@ -56,6 +56,17 @@ test('manual branch run resolves main merge base, explicit SHA takes precedence,
   const resolved = f.resolve('workflow_dispatch');
   assert.equal(resolved.status, 0, resolved.stderr);
   assert.equal(f.inspect(resolved.stdout.trim()).status, 0);
+});
+
+test('the searchParams.get exemption does not exempt client .get route calls', t => {
+  const f = fixture(t);
+  for (const line of ["x.get('/api/v1/pharmacies/');", "apiClient.get('/shifts/board/');", "params.get('/api/v1/pharmacies/');"]) {
+    f.git('checkout', '-q', '--detach', f.good);
+    f.commit(line, `bypass ${line}`);
+    const result = f.inspect(f.good);
+    assert.equal(result.status, 1, `${line} passed the audit: ${result.stdout}${result.stderr}`);
+    assert.ok(result.stderr.includes(line), result.stderr);
+  }
 });
 
 test('missing, zero, invalid, non-ancestor and identical bases fail closed', t => {

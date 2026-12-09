@@ -55,8 +55,24 @@ if (kioskOrigin) {
   if (kioskBuild.status !== 0) process.exit(kioskBuild.status ?? 1);
 }
 
+// Browser route mocks answer before the server sees a request, so this only catches
+// unmocked same-origin API calls, which would otherwise reach the dev proxy or index.html.
+const unmockedApi = {
+  name: 'hermetic-unmocked-api',
+  configurePreviewServer(previewServer) {
+    previewServer.middlewares.use('/api', (req, res) => {
+      const detail = `Unmocked API request in hermetic e2e: ${req.method} ${req.originalUrl}`;
+      console.error(`[hermetic] ${detail}`);
+      res.statusCode = 404;
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ detail }));
+    });
+  },
+};
+
 const server = await preview({
   root: projectRoot,
+  plugins: [unmockedApi],
   preview: { host: '127.0.0.1', port, strictPort: true },
 });
 let kioskServer;
@@ -65,6 +81,7 @@ try {
     kioskServer = await preview({
       root: projectRoot,
       appType: 'mpa',
+      plugins: [unmockedApi],
       build: { outDir: 'dist-kiosk' },
       preview: { host: '127.0.0.1', port: kioskPort, strictPort: true, proxy: {} },
     });
