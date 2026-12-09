@@ -48,6 +48,14 @@
 - **5/5 maintained PostgreSQL 16.16 cases passed, zero skips**: separate regular and invitation expiry limits, generic invalid responses, non-consuming validation, confirmation-time recheck, and throttling. The invitation membership side effect was mocked in these backend checks.
 - No customer account, product source, scoped route count, deployment or installed-device acceptance changed.
 
+## W239 follow-through: checkout return does not imply a booking
+
+- **One connected production-build dashboard Chromium case passed** on W232 with real isolated Django/SQLite, at 390 px with reduced motion. A synthetic owner followed a success-labelled link into an unpaid pending attempt. The page did not show a confirmed booking, and keyboard recheck made the same status GET. A second success-labelled link to an expired unpaid attempt offered keyboard navigation to Active shifts instead of retrying payment.
+- The browser saw three exact checkout-status GETs and no charge requests. A separate read confirmed the two original attempts and their hold states stayed unchanged, with no new attempt, payment or assignment. Browser requests were loopback-only and the returned status was private and non-cacheable.
+- **75/75 separate mounted Web/Expo cases passed, zero skips**, covering Shift Centre scope, exact multi-date consent, charge deduplication, and status/recovery. These are host tests with fixture responses, not installed Expo.
+- **68/68 maintained PostgreSQL 16.16 cases passed, zero skips**, spanning provider-stubbed reservation concurrency, same-attempt retry, paid-outcome reconciliation, precise release of cancelled work, and return-link contracts. The database suite is separate from the browser workflow and does not connect to a live provider.
+- No live payment provider, product source, scoped route count, device, staging or deployment changed.
+
 ## Previous exact product checkpoint (W224)
 
 - Source `64c3a1531423eba5081b541dc0a38dee57d48a0e`, tree `d8cdbc113399a74903d2492b783ef8fff2522837`. [Exact recovery and leave verification](../phase4-checkpoints/64c3a1531423eba5081b541dc0a38dee57d48a0e/README.md). Supersedes the W223 cross-zone failure: a Perth browser and owner now both see the correct Melbourne time, including after approval. Unresolvable clock-change times are refused without discarding the draft.
