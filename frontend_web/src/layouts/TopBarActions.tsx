@@ -48,6 +48,7 @@ import { fetchRooms, getOnboarding, getAlertById, hasOrganizationAccess } from "
 import { useLegalAgreementPrompt } from '../components/LegalAgreementsPanel';
 import { getSessionGeneration } from '../../landing_next/shared/browser-session';
 import { marketplaceAlertPath } from '../features/notifications/marketplaceNotification';
+import { invoiceAlertDestination } from '../features/notifications/invoiceAlertDestination';
 import { API_BASE_URL } from "../constants/api";
 import { dashboardGreetingName } from "../utils/displayName";
 import { adminAssignmentLabel, otherStaffRoleLabel, userRoleLabel } from "../utils/roleLabels";
@@ -841,7 +842,10 @@ export default function TopBarActions({
           navigate(`${path}?${params.toString()}${hash ? `#${hash}` : ""}`);
         }
       };
-      if (conversationId) {
+      const financeDestination = invoiceAlertDestination(item.actionUrl, payload, user?.role);
+      if (financeDestination) {
+        navigateToActionUrl(financeDestination);
+      } else if (conversationId) {
         navigate(`${chatRoute}?conversationId=${conversationId}`);
       } else if (offerId || shiftId) {
         const role = String(user?.role || "").toUpperCase();

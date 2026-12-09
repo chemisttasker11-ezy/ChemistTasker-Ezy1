@@ -8,6 +8,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { getAlerts, getAlertById, markAlertsRead, getAlertPreferences, updateAlertPreferences, updateAlertEventPreference } from '@chemisttasker/shared-core';
 import { getSessionGeneration } from '../../landing_next/shared/browser-session';
 import { verifiedAccountAlertPath, verifiedAccountAlertFamily } from '../features/notifications/marketplaceNotification';
+import { invoiceAlertDestination } from '../features/notifications/invoiceAlertDestination';
 
 type Row = { id: number; title: string; body: string; read_at: string | null; created_at: string; action_url: string | null; payload?: Record<string, unknown> };
 type Preferences = Awaited<ReturnType<typeof getAlertPreferences>>;
@@ -65,10 +66,11 @@ function AlertsContent() {
     try { await markAlertsRead(ids); if (!active.current) return; await load(); if (active.current) window.dispatchEvent(new Event('chemisttasker-alert-changed')); }
     catch { if (active.current) setError('Read status could not be saved. Try again.'); }
   };
+  const ordinaryDestination = (row: Row) => invoiceAlertDestination(row.action_url, row.payload, user?.role) ?? safeAlertPath(row.action_url);
   const openAlert = async (row: Row) => {
     const marketplace = verifiedAccountAlertPath(row.action_url, row.payload);
     if (marketplace === undefined) {
-      const path = safeAlertPath(row.action_url);
+      const path = ordinaryDestination(row);
       if (path && current()) { void read([row.id]); navigate(path); }
       return;
     }
@@ -108,7 +110,7 @@ function AlertsContent() {
         action={<Button sx={{ minHeight: 44, mt: -1 }} onClick={() => void read()}>Mark all read</Button>}>
         <List disablePadding>{rows.map(row => {
           const marketplace = verifiedAccountAlertPath(row.action_url, row.payload);
-          const destination = marketplace === undefined ? safeAlertPath(row.action_url) : marketplace;
+          const destination = marketplace === undefined ? ordinaryDestination(row) : marketplace;
           return <ListItem key={row.id} disableGutters divider
             sx={{ display: 'block', px: { xs: 2, sm: 3 }, py: 2, '&:last-of-type': { borderBottom: 0 } }}>
             <Stack direction={{ xs: 'column', sm: 'row' }} alignItems={{ sm: 'flex-start' }} spacing={1}>
