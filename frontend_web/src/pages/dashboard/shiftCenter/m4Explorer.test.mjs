@@ -180,11 +180,12 @@ test('R: Vite direct Explorer Community/Confirmed/History routes redirect to Pub
   let registered;
   const react = { lazy: () => 'LazyPage', Suspense: 'Suspense', StrictMode: 'StrictMode' };
   react.default = react;
-  const location = { search: '?ref=notice', hash: '' };
+  const location = { pathname: '/dashboard/explorer/shifts/history', search: '?ref=notice', hash: '#reviewed' };
+  const navigation = { location: undefined };
   const router = {
     Outlet: 'Outlet', Navigate: 'Navigate', RouterProvider: 'RouterProvider',
-    useLocation: () => location,
-    createBrowserRouter: routes => { registered = routes; return { routes }; },
+    replace: target => ({ target, replace: true }),
+    createBrowserRouter: routes => { registered = routes; return { routes, state: { navigation } }; },
   };
   // Only known application imports and stylesheet imports are stubbed.
   // Unrecognized external dependencies fail module loading.
@@ -215,7 +216,7 @@ test('R: Vite direct Explorer Community/Confirmed/History routes redirect to Pub
       throw new Error('Unexpected main.tsx import: ' + fileName);
     }
   }
-  execute('../../../main.tsx', core);
+  execute('../../../main.tsx', core, { window: { location } });
   assert.ok(registered, 'the real createBrowserRouter must be called');
   const root = registered.find(node => node.children?.some(child => child.path === 'dashboard/explorer'));
   assert.ok(root, 'dashboard routes must remain inside the application root');
@@ -227,20 +228,20 @@ test('R: Vite direct Explorer Community/Confirmed/History routes redirect to Pub
   for (const section of ['community', 'confirmed', 'history']) {
     const target = shifts.children.find(node => node.path === section);
     assert.ok(target, 'direct URL retains explicit safe route for ' + section);
-    const redirected = typeof target.element.type === 'function'
-      ? target.element.type(target.element.props) : target.element;
-    assert.equal(redirected.type, 'Navigate', 'must redirect before personal component mounts');
-    assert.equal(redirected.props.replace, true, 'avoid forbidden back-loop');
-    assert.equal(redirected.props.to, '/dashboard/explorer/shifts/public?ref=notice');
+    assert.equal(typeof target.loader, 'function', 'redirect before the workspace shell can mount');
+    assert.equal(target.element, undefined, 'do not render a navigating component inside the shell');
+    const request = { url: 'https://fixture.invalid/dashboard/explorer/shifts/' + section + '?ref=notice' };
+    const redirected = target.loader({ request });
+    assert.equal(redirected.replace, true, 'avoid forbidden back-loop');
+    assert.equal(redirected.target, '/dashboard/explorer/shifts/public' +
+      (section === 'history' ? '?ref=notice#reviewed' : ''));
   }
-  for (const section of ['public', 'community']) {
-    assert.ok(shifts.children.find(node => node.path === section));
-  }
-  location.hash = '#reviewed';
+  navigation.location = { pathname: location.pathname, search: '?ref=next', hash: '#in-app' };
   const retained = shifts.children.find(node => node.path === 'history');
-  const withHash = retained.element.type(retained.element.props);
-  assert.equal(withHash.props.to, '/dashboard/explorer/shifts/public?ref=notice#reviewed',
-    'R: direct-route redirect preserves the original fragment');
+  assert.equal(retained.loader({ request: { url: 'https://fixture.invalid/dashboard/explorer/shifts/history?ref=next' } }).target,
+    '/dashboard/explorer/shifts/public?ref=next#in-app', 'the matching in-app fragment survives');
+  assert.equal(retained.loader({ request: { url: 'https://fixture.invalid/dashboard/explorer/shifts/history?ref=another' } }).target,
+    '/dashboard/explorer/shifts/public?ref=another', 'never borrow a fragment from another location');
 });
 
 test('R: real Next public entry -> Explorer overview -> real opportunity action -> allowed Vite board without personal calls', async () => {

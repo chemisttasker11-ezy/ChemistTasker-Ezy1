@@ -36,6 +36,12 @@ window.releaseExplorerDashboard=()=>{explorerRecovered=true;};
 window.releaseWorkerRoster=()=>{workforceRecovered=true;};
 let organizationRecovered=false;
 window.releaseOrganizationActivity=()=>{organizationRecovered=true;};
+let chainReady=false, chainStaffReady=false;
+window.releaseChain=()=>{chainReady=true;};
+window.releaseChainStaff=()=>{chainStaffReady=true;};
+let finishChainStaff;
+const heldStaff = new Promise(resolve=>{finishChainStaff=resolve;});
+window.finishChainStaff=()=>finishChainStaff();
 let resourcesReady=false, pathwayReady=false;
 window.releaseLearningResources=()=>{resourcesReady=true;};
 window.releaseLearningPathway=()=>{pathwayReady=true;};
@@ -52,6 +58,22 @@ const transport=async (input,init={})=>{
     return json(200,{results:[],next:null});
   }
   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
+    if(mode==='chain-owner'||mode==='chain-organization'){
+      if(path==='/api/v1/chains/'&&!search){
+        if(mode==='chain-organization'&&!chainReady)return json(503,{detail:'Synthetic chain failure'});
+        return json(200,[{id:9,name:'Fixture Pharmacy Group'}]);
+      }
+      const linked=[{id:101,name:'Casuarina Pharmacy'},{id:102,name:'Banksia Pharmacy'}];
+      if(path==='/api/v1/pharmacies/'&&search==='?page=1')return json(200,{results:linked,next:null});
+      if(path==='/api/v1/chains/9/pharmacies/'&&!search)return json(200,linked);
+      if(path==='/api/v1/memberships/'&&/^\?pharmacy_id=10[12]&page=1$/.test(search)){
+        if(mode==='chain-owner'&&search.includes('101')){
+          if(!chainStaffReady)return json(503,{detail:'Synthetic staffing failure'});
+          await heldStaff;
+        }
+        return json(200,{results:[],next:null});
+      }
+    }
     if(mode==='owner-home'){
       if(path==='/api/v1/owner/onboarding/me/'&&!search)return json(200,{progress_percent:100});
       if(path==='/api/v1/attendance/manager/pending/'&&search==='?pharmacy_id=101')

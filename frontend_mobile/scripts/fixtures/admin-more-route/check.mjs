@@ -13,11 +13,12 @@ const dash=process.argv.includes('--role-homes');
 const home=process.argv.includes('--worker-roots');
 const worker=process.argv.includes('--learner-menus');
 const library=process.argv.includes('--learning-direct');
+const chain=process.argv.includes('--chain-read');
 const target=process.env.CT_ADMIN_MORE_EVIDENCE;
 const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
 let logs='',browser;
 for(const stream of [server.stdout,server.stderr]) stream.on('data',chunk=>{logs=(logs+chunk).slice(-8000);});
-const all=library ? [['learning-resources',320,1.4,'explorer'],['learning-pathway',390,1,'pharmacist'],['learning-owner',390,1,'owner'],['learning-organization',320,1.4,'organization']] : dash ? [['owner-home',390,1,'owner'],['explorer-home',320,1.4,'explorer']] : home ? [['pharmacist-root',390,1,'pharmacist'],['otherstaff-root',320,1.4,'otherstaff']] : worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
+const all=chain ? [['chain-owner',390,1,'owner'],['chain-organization',320,1.4,'organization']] : library ? [['learning-resources',320,1.4,'explorer'],['learning-pathway',390,1,'pharmacist'],['learning-owner',390,1,'owner'],['learning-organization',320,1.4,'organization']] : dash ? [['owner-home',390,1,'owner'],['explorer-home',320,1.4,'explorer']] : home ? [['pharmacist-root',390,1,'pharmacist'],['otherstaff-root',320,1.4,'otherstaff']] : worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
   : manager ? [['owner-menu',390,1,'owner'],['organization-menu',320,1.4,'organization']]
   : [['healthy',390,1,'admin'],['retry',390,1,'admin'],['unselected',320,1.4,'admin']];
 const profiles=selected?all.filter(([scenario])=>scenario===selected):all;
@@ -29,14 +30,14 @@ try{
     if(i>140) throw Error(logs);
     await delay(100);
   }
-  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker||home||dash||library?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
+  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker||home||dash||library||chain?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
   for(const [scenario,width,scale,persona] of profiles){
     const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'});
     const errors=[],remote=[];
     page.on('pageerror',error=>errors.push(error.stack??error.message));
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(remote.push(route.request().url()),route.abort()));
     await page.clock.setFixedTime(new Date('2027-01-13T12:00:00Z'));
-    await page.goto(origin+'/'+persona+(library?'/learning':dash?'/dashboard':home?'':'/more')+'?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
+    await page.goto(origin+'/'+persona+(chain?'/chain':library?'/learning':dash?'/dashboard':home?'':'/more')+'?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
     const frame=async label=>{
       if(!target) return;
       await page.evaluate(()=>document.fonts.ready);
@@ -44,7 +45,48 @@ try{
     };
     const findReads=()=>page.evaluate(()=>window.calls.filter(c=>c.path==='/api/v1/dashboard/owner/'));
     const keyboard=async target=>{await target.focus();await page.keyboard.press('Enter');};
-    if(library){
+    if(chain){
+      const text=name=>page.getByText(name,{exact:true});
+      const button=name=>page.getByRole('button',{name,exact:true});
+      const read=()=>page.evaluate(()=>window.calls);
+      if(persona==='organization'){
+        await text('Unable to load your chain').waitFor();
+        assert.equal(await text('No pharmacies linked').count(),0);
+        const retries=await read();
+        await page.evaluate(()=>window.releaseChain());
+        await keyboard(button('Try again'));
+        await text('Fixture Pharmacy Group').waitFor();
+        assert.equal((await read()).filter(item=>item.path==='/api/v1/chains/').length,retries.filter(item=>item.path==='/api/v1/chains/').length+1);
+      }
+      await text('Casuarina Pharmacy').waitFor();
+      await text('Banksia Pharmacy').waitFor();
+      if(persona==='owner'){
+        await text('Staff unavailable').waitFor();
+        assert.equal(await text('0 team members').count(),1);
+        await frame('one-staff-unavailable');
+        const before=await read();
+        const scoped=before.filter(item=>item.path==='/api/v1/memberships/'&&item.search.includes('101'));
+        assert.equal(scoped.length,1);
+        await page.evaluate(()=>window.releaseChainStaff());
+        await keyboard(button('Retry staff load'));
+        await page.waitForFunction(n=>window.calls.length>n,before.length);
+        if(!process.argv.includes('--chain-read-baseline')){
+          await text('Loading staff...').waitFor();
+          assert.equal(await text('0 team members').count(),1);
+          await text('Banksia Pharmacy').waitFor();
+        }
+        await page.evaluate(()=>window.finishChainStaff());
+        await text('Staff unavailable').waitFor({state:'hidden'});
+        await text('0 team members').nth(1).waitFor();
+        const after=(await read()).slice(before.length);
+        if(process.argv.includes('--chain-read-baseline'))assert.ok(after.some(item=>item.path==='/api/v1/chains/'));
+        else assert.deepEqual(after,scoped);
+      }else await text('0 team members').nth(1).waitFor();
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+      assert.deepEqual(await page.evaluate(()=>window.fixtureStorageWrites),[]);
+      assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),[]);
+      await frame('ready');
+    }else if(library){
       const text=name=>page.getByText(name,{exact:true});
       const button=name=>page.getByRole('button',{name,exact:true});
       const read=()=>page.evaluate(()=>window.calls);

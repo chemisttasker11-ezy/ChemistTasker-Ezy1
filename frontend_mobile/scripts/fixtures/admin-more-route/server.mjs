@@ -36,6 +36,7 @@ const server=await createServer({
       {find:'expo-router',replacement:route},
       {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
       {find:'expo-image',replacement:platform},
+      {find:'expo-image-picker',replacement:native},
       {find:'expo-linear-gradient',replacement:resolve(mobile,'node_modules/expo-linear-gradient/build/LinearGradient.js')},
       {find:'react-native-safe-area-context',replacement:platform},
       {find:'react-native-svg',replacement:resolve(here,'svg.jsx')},

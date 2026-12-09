@@ -3,6 +3,8 @@ import { ShellContext } from '../../../components/shell/ShellContext';
 export { useWorkerShell } from '../../../components/shell/useWorkerShell';
 export { useShell } from '../../../components/shell/ShellContext';
 export { MoreScreen } from '../../../components/shell/MoreScreen';
+import OwnerChain from '../../../app/owner/chain';
+import OrganizationChain from '../../../app/organization/chain';
 import OwnerMore from '../../../app/owner/more';
 import OrganizationMore from '../../../app/organization/more';
 import PharmacistMore from '../../../app/pharmacist/more';
@@ -23,6 +25,7 @@ import OwnerDashboard from '../../../app/owner/dashboard';
 import ExplorerDashboard from '../../../app/explorer/dashboard';
 
 const routes={
+  '/owner/chain':OwnerChain,'/organization/chain':OrganizationChain,
   '/owner/dashboard':OwnerDashboard,'/explorer/dashboard':ExplorerDashboard,
   '/pharmacist':PharmacistEntry,'/otherstaff':OtherStaffEntry,
   '/pharmacist/dashboard':PharmacistDashboard,'/otherstaff/dashboard':OtherStaffDashboard,

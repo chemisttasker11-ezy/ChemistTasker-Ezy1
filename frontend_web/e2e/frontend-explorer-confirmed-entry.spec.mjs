@@ -3,6 +3,7 @@ import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
 
 const publicBoard = '/dashboard/explorer/shifts/public';
 const confirmedBookmark = '/dashboard/explorer/shifts/confirmed';
+const historyBookmark = '/dashboard/explorer/shifts/history';
 const publicShifts = '/api/v1/public-shifts/';
 const scopedPharmacy = 'Fixture Explorer training pharmacy';
 const tabs = page => page.getByRole('tablist', { name: 'Shift Centre sections' });
@@ -36,7 +37,7 @@ async function fixture(page, respond) {
       reads.push(query);
       return respond(route, query, reads.length);
     }
-    if (path === '/api/v1/community-shifts/' || path === '/api/v1/shift-offers/') {
+    if (['/api/v1/community-shifts/', '/api/v1/shift-offers/', '/api/v1/my-history-shifts/'].includes(path)) {
       otherBoardReads.push(path);
       return json(route, [], 403);
     }
@@ -110,9 +111,28 @@ test('signed-in Explorer without a Confirmed tab lands on the normal Public boar
   await tabs(page).screenshot({ path: testInfo.outputPath('forwarded-public-tabs.png'), animations: 'disabled' });
 });
 
+for (const workspace of ['internal', 'platform']) {
+  test(`Explorer History cold bookmark with ${workspace} reaches the real Public board`, async ({ page }) => {
+    const trace = await fixture(page, (route, query) => {
+      expect(query.pharmacy).toBeUndefined();
+      return json(route, results(shift(920, 'Fixture original opening')));
+    });
+    await page.goto(`${historyBookmark}?workspace=${workspace}&presentation=old#saved`);
+    await expect(page).toHaveURL(url => url.pathname === publicBoard &&
+      url.searchParams.get('presentation') === 'old' && url.hash === '#saved');
+    await expect(tabs(page).getByRole('tab')).toHaveCount(1);
+    await expect(tabs(page).getByRole('tab', { name: 'Public', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByText('Fixture original opening', { exact: true })).toBeVisible();
+    expect(trace.reads).toHaveLength(1);
+    expect(trace.otherBoardReads).toEqual([]);
+    expect(trace.writes).toEqual([]);
+  });
+}
+
 for (const [name, path] of [
   ['Public', publicBoard],
   ['Confirmed bookmark', `${confirmedBookmark}?workspace=internal&presentation=old`],
+  ['History bookmark', `${historyBookmark}?presentation=old#saved`],
 ]) {
   test(`signed-out Explorer ${name} uses normal sign-in before any board read`, async ({ page }) => {
     const privateReads = [];
@@ -123,7 +143,7 @@ for (const [name, path] of [
       return json(route, {}, 401);
     });
     await page.goto(path);
-    await expect(page).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('next') === publicBoard);
+    await expect(page).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('next') === (name === 'History bookmark' ? publicBoard + '?presentation=old#saved' : publicBoard));
     await expect(tabs(page)).toHaveCount(0);
     expect(privateReads).toEqual([]);
   });

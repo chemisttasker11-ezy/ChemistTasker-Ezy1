@@ -6,7 +6,7 @@ import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
 import '@fontsource/outfit/500.css';
 import '@fontsource/outfit/600.css';
-import { Outlet, Navigate, useLocation } from 'react-router-dom';
+import { Outlet, Navigate } from 'react-router-dom';
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider';
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs';
 import { WorkspaceProvider } from './contexts/WorkspaceContext'; // Add this import
@@ -36,9 +36,14 @@ function bookingReminderLinkLoader({ request }: { request: Request }) {
 // paths before the dashboard shell can apply a pharmacy workspace to the URL.
 const explorerPublicBoardLoader = () => replace('/dashboard/explorer/shifts/public');
 
-function ExplorerShiftBoardRedirect() {
-  const { search, hash } = useLocation();
-  return <Navigate to={`/dashboard/explorer/shifts/public${search}${hash}`} replace />;
+let readPendingRouteLocation: () => Pick<Location, 'pathname' | 'search' | 'hash'> | undefined = () => undefined;
+function explorerHistoryLoader({ request }: { request: Request }) {
+  const url = new URL(request.url);
+  // Router loader requests omit fragments. Match the pending navigation first,
+  // then the address bar for cold bookmarks, without borrowing a different URL's hash.
+  const hash = [readPendingRouteLocation(), window.location]
+    .find(location => location?.pathname === url.pathname && location.search === url.search)?.hash ?? '';
+  return replace(`/dashboard/explorer/shifts/public${url.search}${hash}`);
 }
 import { shiftCenterIndexLoader } from './pages/dashboard/shiftCenter/ShiftCenterNavigation';
 import RouteLoadingState from './components/ui/RouteLoadingState';
@@ -661,7 +666,7 @@ const router = createBrowserRouter([
               { path: 'public', lazy: loadWorkerPublicShifts },
               { path: 'community', loader: explorerPublicBoardLoader },
               { path: 'confirmed', loader: explorerPublicBoardLoader },
-              { path: 'history', element: <ExplorerShiftBoardRedirect /> },
+              { path: 'history', loader: explorerHistoryLoader },
               { path: ':id', element: <WorkerShiftDetailPage /> },
             ],
           },
@@ -676,6 +681,8 @@ const router = createBrowserRouter([
     ],
   },
 ]);
+
+readPendingRouteLocation = () => router.state.navigation.location;
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
