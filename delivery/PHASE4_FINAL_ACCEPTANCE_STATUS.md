@@ -12,6 +12,11 @@
 - The invited worker reviewed the current pharmacy-local terms and explicitly accepted the exact returned terms version. The interface showed that manager approval was still needed; a reload did not offer another acceptance. An independent read confirmed one recipient-specific invitation alert, one consent snapshot, and an unreleased original assignment.
 - The invitation was seeded through the real application service; the acceptance was submitted from the browser. The test did not exercise the manager’s invitation or final approval UI, paid delivery, device push, installed native apps, or staging. No product source or scoped route count changed.
 
+## W234 follow-through: notification boundaries in PostgreSQL
+
+- **73/73 maintained tests passed, zero skips**, in a fresh local PostgreSQL 16.16 database. Scope: alert preferences and mandatory channels, persisted and queued team-cover receipts after membership revocation, Marketplace notice producers, and onboarding and shift credential alerts. Tests use synthetic data and local or stubbed transports; they do not establish any provider or device delivery.
+- Exact product source, scoped route count and outstanding native and staging acceptance are unchanged.
+
 ## Previous exact product checkpoint (W224)
 
 - Source `64c3a1531423eba5081b541dc0a38dee57d48a0e`, tree `d8cdbc113399a74903d2492b783ef8fff2522837`. [Exact recovery and leave verification](../phase4-checkpoints/64c3a1531423eba5081b541dc0a38dee57d48a0e/README.md). Supersedes the W223 cross-zone failure: a Perth browser and owner now both see the correct Melbourne time, including after approval. Unresolvable clock-change times are refused without discarding the draft.
