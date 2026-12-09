@@ -9,7 +9,7 @@ async function anonymous(page, extra = () => undefined) {
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.fallback() : route.abort());
   await installApiFixture(page, null, (route, request) => {
     const { path, method } = request;
-    if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/') || path === '/api/auth/session') {
+    if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/')) {
       return json(route, { detail: 'No active account' }, 401);
     }
     if (method !== 'GET' && method !== 'HEAD') return json(route, {});

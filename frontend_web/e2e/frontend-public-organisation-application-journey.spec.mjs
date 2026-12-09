@@ -50,7 +50,6 @@ for (const width of [320, 1440]) {
       if (path.endsWith('/users/me/')) {
         return authenticated ? json(route, user) : json(route, { detail: 'No active synthetic session' }, 401);
       }
-      if (path === '/api/auth/session') return json(route, { detail: 'No active synthetic session' }, 401);
       if (method !== 'GET' && method !== 'HEAD') {
         writes.push({ path, method });
         return json(route, { detail: 'Fixture does not submit applications' }, 405);

@@ -21,7 +21,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 960 
         submitted.push(route.request().postDataJSON());
         return json(route, { detail: 'Email verified.' });
       }
-      if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/') || path === '/api/auth/session') {
+      if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/')) {
         return json(route, { detail: 'No active synthetic account' }, 401);
       }
       return undefined;

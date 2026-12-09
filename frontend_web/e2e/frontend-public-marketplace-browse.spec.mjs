@@ -6,7 +6,7 @@ const screenshots = process.env.CT_MARKETPLACE_BROWSE_EVIDENCE;
 const axeScript = process.env.CT_MARKETPLACE_BROWSE_AXE;
 const pagePath = '/marketplace';
 const id = 'aa8b8439-58d0-4a4f-8aed-76f041b8ea5e';
-const photo = '/api/marketplace/images/298/';
+const photo = '/api/platform/marketplace/images/298/';
 const listingsPath = '/api/platform/marketplace/listings/';
 const listing = {
   id, slug: 'riverside-display-cabinet', title: 'Riverside display cabinet',
@@ -35,8 +35,7 @@ async function fixture(page, profile, width) {
       return;
     }
     if (path.endsWith('/users/csrf/') && method === 'GET') return json(route, { csrfToken: 'local-fixture' });
-    if (['/api/auth/session', '/api/auth/session/'].includes(path) && method === 'GET' ||
-        path.endsWith('/users/token/refresh/') && method === 'POST' ||
+    if (path.endsWith('/users/token/refresh/') && method === 'POST' ||
         path.endsWith('/users/me/') && method === 'GET') {
       return json(route, { detail: 'No active account' }, 401);
     }

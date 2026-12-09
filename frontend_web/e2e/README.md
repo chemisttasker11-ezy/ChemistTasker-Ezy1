@@ -86,24 +86,25 @@ npx playwright install --with-deps chromium
 npm run test:e2e:seeded
 ```
 
-This selects exactly the two existing cases in `frontend-seeded-acceptance.spec.mjs`.
+This includes the cases in `frontend-seeded-acceptance.spec.mjs`.
 The launcher supplies `CT_RUN_SEEDED_STACK=1`, random loopback ports, a fresh synthetic
 owner password, and the Next/Vite origins. The same guarded authenticated-stack seed
 adds two current pharmacy-student profiles, including a retained old pharmacist profile
 to test current-role selection. One interest is already revealed; the counter-offer
 remains private until the manager explicitly reveals it through the real API.
 
-The first journey uses actual Django login, session cookies, interest serialization,
-and candidate reveal. The second uses a live isolated Next app and the existing API
-fixture to check that server ordering and organization/search/role/urgency filters are
-preserved. Identity checks require the current accessible verified badge and the real
-API's verified state. The role, privacy, session, and reveal checks remain in place.
+The candidate journey uses actual Django login, session cookies, interest serialization,
+and candidate reveal. The ordering case uses a live isolated Next app with an API
+fixture for organization, search, role, and urgency filters. The public application
+journey uses real synthetic Django data: a worker logs in from the scoped board,
+applies, and sees the same saved receipt after a fresh browser read. A second worker
+cannot see the first worker's application state.
 Reports, traces, and screenshots
 are written under `.e2e/seeded-report` and `.e2e/seeded-results`.
 
 `E2E Runner Smoke` runs this after its authenticated acceptance step, on the exact
 checked-out pull-request head. It reuses the Docker dependency image while creating a
-separate database and mounting that checkout's backend source. It requires both cases
+separate database and mounting that checkout's backend source. It requires the seeded cases
 to pass; the dedicated config refuses a launch that would leave their seeded gate off.
 
 For local environments with the backend requirements already installed, an explicit

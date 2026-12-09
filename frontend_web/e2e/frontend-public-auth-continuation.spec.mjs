@@ -20,7 +20,7 @@ async function setup(page, viewport, handlers = {}) {
       if (writesAllowed.has(ep)) operations.push(ep);
       return handlers[ep](route);
     }
-    if (path === '/api/auth/session' || ep.endsWith('/users/me/') || passiveWrites.includes(ep)) {
+    if (ep.endsWith('/users/me/') || passiveWrites.includes(ep)) {
       return json(route, { detail: 'No active synthetic session' }, 401);
     }
     if (!['GET', 'HEAD'].includes(method)) {

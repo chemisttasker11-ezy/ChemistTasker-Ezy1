@@ -7,7 +7,7 @@ async function openLanding(page) {
   const origin = new URL(process.env.CT_PUBLIC_POLISH_ORIGIN || 'http://127.0.0.1:43979').origin;
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.fallback() : route.abort());
   await installApiFixture(page, null, (route, { path }) => {
-    if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/') || path === '/api/auth/session') {
+    if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/')) {
       return json(route, { detail: 'No active account' }, 401);
     }
     return undefined;

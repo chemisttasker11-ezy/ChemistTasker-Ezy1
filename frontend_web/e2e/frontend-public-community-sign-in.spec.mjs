@@ -22,7 +22,7 @@ async function fixture(page, viewport, {initiallySignedIn = false, verified = tr
   await installApiFixture(page, identity, async (route, { path, method }) => {
     const ep = path.replace(/^\/api\/(?:v1|platform)/, '');
     const noSession = () => json(route, { detail: 'No active synthetic session' }, 401);
-    if (path === '/api/auth/session' || ep === '/users/me/') {
+    if (ep === '/users/me/') {
       return signedIn ? json(route, identity) : noSession();
     }
     if (ep === '/users/token/refresh/') {

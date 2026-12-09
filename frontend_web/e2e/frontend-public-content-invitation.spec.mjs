@@ -21,7 +21,7 @@ async function setup(page, { width, height, zoom }, { signedIn = false, outcome 
   const writes = [];
   await installApiFixture(page, user, (route, { path, method }) => {
     const ep = path.replace(/^\/api\/(?:v1|platform)/, '');
-    if (ep === '/users/me/' || path === '/api/auth/session') {
+    if (ep === '/users/me/') {
       if (disconnected) return json(route, { detail: 'Synthetic session outage' }, 503);
       return signedIn ? json(route, user) : json(route, { detail: 'No synthetic session' }, 401);
     }
