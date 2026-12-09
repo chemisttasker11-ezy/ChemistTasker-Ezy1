@@ -56,8 +56,10 @@ export function AnonymousShiftBoardScreen() {
 function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneration: number }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const compact = width < 400;
+  const largeText = fontScale >= 1.3;
+  const reflowDetails = width < 360 || largeText;
   const { user, hasCapability } = useAuth();
   const { isLoading: workspaceLoading, selectedPharmacyId } = useWorkspace();
   const viewerEligibility = user?.role === 'EXPLORER';
@@ -220,6 +222,13 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
     referral_shift_id: selectedShift?.id ? String(selectedShift.id) : referralShiftId,
   });
 
+  const guestActions = !user ? (
+    <View style={[styles.sheetButtonStack, largeText && styles.sheetFooterActions]}>
+      <Button haptic="medium" icon={<UserPlus />} label="Create account" onPress={() => { setSelectedShift(null); router.push({ pathname: '/register', params: sheetAuthParams }); }} variant="primary" />
+      <Button icon={<LogIn />} label="Sign in" onPress={() => { setSelectedShift(null); router.push({ pathname: '/login', params: sheetAuthParams }); }} variant="outlined" />
+    </View>
+  ) : null;
+
   const renderShiftItem = ({ item }: { item: Shift }) => (
     <View style={styles.cardContainer}>
       <ShiftSummary
@@ -231,6 +240,7 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
         }
         onPress={() => handleCardPress(item)}
         shift={item}
+        reflowDetails={reflowDetails}
       />
     </View>
   );
@@ -254,21 +264,26 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
       </View>
   );
 
+  const boardTitle = (
+    <View style={largeText ? styles.titleColumnLargeText : styles.titleColumn}>
+      <Text accessibilityRole="header" numberOfLines={reflowDetails ? undefined : 1} style={styles.topBarTitle}>Public Shift Board</Text>
+      <Text numberOfLines={reflowDetails ? undefined : 1} style={styles.topBarSubtitle}>Open pharmacy shifts across Australia</Text>
+    </View>
+  );
+
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.container}>
-      <View style={styles.topBar}>
+      <View style={[styles.topBar, reflowDetails ? styles.topBarReflow : styles.topBarSingleRow, largeText && styles.topBarLargeText]}>
         <ScalePressable accessibilityLabel="Back" accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
           <ArrowLeft color={colors.accentStrong} size={20} />
         </ScalePressable>
-        <View style={styles.titleColumn}>
-          <Text numberOfLines={1} style={styles.topBarTitle}>Public Shift Board</Text>
-          <Text numberOfLines={1} style={styles.topBarSubtitle}>Open pharmacy shifts across Australia</Text>
-        </View>
+        {largeText ? null : boardTitle}
         {!user ? (
           <ScalePressable accessibilityLabel="Sign in" accessibilityRole="button" onPress={() => router.push({ pathname: '/login', params: sheetAuthParams })} style={styles.signInButton}>
             <Text style={styles.signInButtonText}>Sign in</Text>
           </ScalePressable>
         ) : <View style={styles.backButton} />}
+        {largeText ? boardTitle : null}
       </View>
 
         <FlatList
@@ -312,6 +327,7 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
         />
 
       <BottomSheet
+        footer={largeText ? guestActions : null}
         onClose={() => setSelectedShift(null)}
         open={selectedShift !== null}
         subtitle={selectedShift ? [selectedShift.roleNeeded || selectedShift.roleLabel, selectedShift.uiLocationCity].filter(Boolean).join(' · ') : undefined}
@@ -322,10 +338,7 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
           {explorerSheetMessage === EXPLORER_ELIGIBILITY_UNKNOWN && (
             <Button label="Refresh shifts" onPress={() => { setSelectedShift(null); void loadShifts(true); }} variant="outlined" />
           )}
-          {!user && <View style={styles.sheetButtonStack}>
-            <Button haptic="medium" icon={<UserPlus />} label="Create account" onPress={() => { setSelectedShift(null); router.push({ pathname: '/register', params: sheetAuthParams }); }} variant="primary" />
-            <Button icon={<LogIn />} label="Sign in" onPress={() => { setSelectedShift(null); router.push({ pathname: '/login', params: sheetAuthParams }); }} variant="outlined" />
-          </View>}
+          {largeText ? null : guestActions}
         </View>
       </BottomSheet>
     </SafeAreaView>
@@ -334,7 +347,11 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.pageBg },
-  topBar: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.surfaceBg },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.surfaceBg },
+  topBarSingleRow: { height: 56 },
+  topBarReflow: { minHeight: 56, paddingVertical: space.sm },
+  topBarLargeText: { flexWrap: 'wrap', rowGap: space.xs },
+  titleColumnLargeText: { width: '100%' },
   titleColumn: { flex: 1, paddingHorizontal: space.sm },
   topBarTitle: { fontFamily: font.outfit.semiBold, fontSize: type.titleMedium.fontSize, lineHeight: type.titleMedium.lineHeight, color: colors.textPrimary },
   topBarSubtitle: { fontFamily: font.inter.regular, fontSize: 12, lineHeight: 16, color: colors.textSecondary },
@@ -356,6 +373,7 @@ const styles = StyleSheet.create({
   sheetContent: { padding: space.lg, gap: space.lg },
   sheetMessage: { fontFamily: font.inter.regular, fontSize: type.bodyMedium.fontSize, lineHeight: type.bodyMedium.lineHeight, color: colors.textSecondary },
   sheetButtonStack: { gap: space.md, marginTop: space.sm },
+  sheetFooterActions: { marginTop: 0 },
   footerLoading: { paddingVertical: space.md, alignItems: 'center', justifyContent: 'center', gap: space.xs },
   footerLoadingText: { fontFamily: font.inter.regular, fontSize: type.bodySmall.fontSize, color: colors.textSecondary },
   loadMoreWrap: { paddingVertical: space.md, alignItems: 'center' },

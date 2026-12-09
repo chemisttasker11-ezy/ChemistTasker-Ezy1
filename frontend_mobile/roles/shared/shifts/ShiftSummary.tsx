@@ -101,6 +101,8 @@ export type ShiftSummaryProps = {
   children?: ReactNode;
   /** Actions at the bottom (Apply, Counter offer, Manage). */
   footer?: ReactNode;
+  /** Stack slot details and let text wrap when the board has less reading space. */
+  reflowDetails?: boolean;
   now?: Date;
   style?: StyleProp<ViewStyle>;
 };
@@ -117,6 +119,7 @@ export const ShiftSummary = memo(function ShiftSummary({
   onPress,
   children,
   footer,
+  reflowDetails = false,
   now,
   style,
 }: ShiftSummaryProps) {
@@ -141,8 +144,8 @@ export const ShiftSummary = memo(function ShiftSummary({
 
   const title = (
     <View style={styles.titleBlock}>
-      <Text style={styles.name} numberOfLines={2}>{name}</Text>
-      {meta ? <Text style={styles.meta} numberOfLines={1}>{meta}</Text> : null}
+      <Text style={styles.name} numberOfLines={reflowDetails ? undefined : 2}>{name}</Text>
+      {meta ? <Text style={styles.meta} numberOfLines={reflowDetails ? undefined : 1}>{meta}</Text> : null}
     </View>
   );
 
@@ -185,13 +188,13 @@ export const ShiftSummary = memo(function ShiftSummary({
             return (
               <View
                 key={`${slot.id}-${slot.date}-${index}`}
-                style={[styles.slotRow, index > 0 ? styles.slotDivider : null]}
+                style={[styles.slotRow, reflowDetails && styles.slotRowReflow, index > 0 && styles.slotDivider]}
                 accessible
                 accessibilityLabel={[day, time, rate?.replace('/hr', ' an hour')].filter(Boolean).join(', ')}
               >
-                <Text style={styles.slotDay} numberOfLines={1}>{day}</Text>
-                <Text style={styles.slotTime} numberOfLines={1}>{time}</Text>
-                {rate ? <Text style={styles.slotRate} numberOfLines={1}>{rate}</Text> : null}
+                <Text style={[styles.slotDay, reflowDetails && styles.slotTextReflow]} numberOfLines={reflowDetails ? undefined : 1}>{day}</Text>
+                <Text style={[styles.slotTime, reflowDetails && styles.slotTextReflow]} numberOfLines={reflowDetails ? undefined : 1}>{time}</Text>
+                {rate ? <Text style={[styles.slotRate, reflowDetails && styles.slotTextReflow]} numberOfLines={reflowDetails ? undefined : 1}>{rate}</Text> : null}
               </View>
             );
           })}
@@ -243,6 +246,8 @@ const styles = StyleSheet.create({
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs + 2 },
   slots: { borderRadius: radius.nested, borderCurve: 'continuous', backgroundColor: colors.subtleBg, paddingHorizontal: space.md },
   slotRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 40, paddingVertical: space.sm },
+  slotRowReflow: { flexDirection: 'column', alignItems: 'stretch', gap: space.xxs },
+  slotTextReflow: { flex: 0, textAlign: 'left' },
   slotDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
   slotDay: { flex: 1.1, ...text(type.labelLarge), color: colors.textPrimary },
   slotTime: { flex: 1, ...text(type.bodyMedium), color: colors.textSecondary, fontVariant: ['tabular-nums'] },

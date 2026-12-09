@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
-import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
+import { chromium, devices } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
 
 const token = '837c52a2-c53a-4361-8983-c34576998734';
 const origin = 'http://127.0.0.1:' + (process.env.CT_SHIFT_SIGNIN_PORT ?? '4691');
@@ -170,6 +170,85 @@ try {
     ] : [scope, scope, scope, scope];
     assert.deepEqual(receipt.calls, expected.map(query => ({ method:'GET', path:boardEndpoint, query, auth:false })));
     console.log('PASS', scenario, width, JSON.stringify(receipt.calls));
+    await page.close();
+  }
+  for (const [width, height, scale] of [[390, 780, 1], [320, 780, 2], [320, 780, 1], [390, 680, 2]]) {
+    const page = await browser.newPage({
+      ...devices['Pixel 5'], viewport: {width, height}, deviceScaleFactor: 1,
+      locale:'en-AU', timezoneId:'Australia/Brisbane', reducedMotion:'reduce', serviceWorkers:'block',
+    });
+    page.setDefaultTimeout(20000);
+    const errors = [], remote = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('**/*', request => new URL(request.request().url()).origin === origin
+      ? request.continue() : (remote.push(request.request().url()), request.abort()));
+    await page.routeWebSocket('**/*', socket => socket.close());
+    await page.goto(origin + '/shifts/public-board?scenario=board-filtered&organization=42'
+      + '&referral_code=fixture-board&referral_event_id=7&scale=' + scale);
+    const apply = page.getByRole('button', {name:'Apply for shift', exact:true});
+    await apply.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const capture = async part => {
+      if (evidence) await page.screenshot({path:resolve(evidence, 'board-' + width + '-' + scale + '-' + part + '.png'), animations:'disabled'});
+    };
+    const boardTitle = page.getByText(/^(Public Shift Board|Open pharmacy shifts across Australia)$/);
+    const slot = page.getByLabel(/^Fri 2 Jan, 3pm-8pm,/);
+    const reading = boardTitle.or(slot.getByText(/^(Fri 2 Jan|3pm-8pm|\$70\/hr)$/));
+    const lines = await reading.evaluateAll(elements => elements.map(element => {
+      const label = element.textContent;
+      // The text node can measure wider/taller than a fixed-height header;
+      // also check its visible bounds, not just the text element itself.
+      const target = element.getBoundingClientRect();
+      const header = /^(Public Shift Board|Open pharmacy shifts across Australia)$/.test(label)
+        ? element.parentElement.parentElement.getBoundingClientRect() : target;
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const text = [...range.getClientRects()];
+      return {label, inside:text.length > 0 && text.every(rect =>
+        rect.left >= Math.max(target.left, header.left, 0) - 1
+        && rect.right <= Math.min(target.right, header.right, innerWidth) + 1
+        && rect.top >= Math.max(target.top, header.top) - 1
+        && rect.bottom <= Math.min(target.bottom, header.bottom) + 1)};
+    }));
+    await capture('ready');
+    assert.equal(lines.length, 5, JSON.stringify(lines));
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await apply.tap();
+    const create = page.getByRole('button', {name:'Create account', exact:true});
+    const signIn = page.getByRole('button', {name:'Sign in', exact:true}).last();
+    await create.waitFor();
+    const actions = await Promise.all([create, signIn].map(action => action.evaluate(element => {
+      const {left, top, right, bottom, height, width} = element.getBoundingClientRect();
+      const hit = document.elementFromPoint((left + right) / 2, (top + bottom) / 2);
+      return {label:element.textContent, visible:element.contains(hit)
+        && left >= 0 && top >= 0 && right <= innerWidth && bottom <= innerHeight, height, width};
+    })));
+    await capture('apply');
+    assert.deepEqual({
+      clipped: lines.filter(line => !line.inside),
+      unreachable: actions.filter(action => !action.visible || action.height < 44 || action.width < 44),
+    }, {clipped:[], unreachable:[]}, 'Board text or its next actions are not fully visible');
+    if (width === 390 && scale === 2) {
+      await create.focus();
+      await page.keyboard.press('Tab');
+      assert.equal(await signIn.evaluate(element => element === document.activeElement), true);
+      await page.keyboard.press('Enter');
+    } else {
+      // Tap as a person would: locator.tap would auto-scroll and conceal an off-screen action.
+      const box = await signIn.boundingBox();
+      await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+    }
+    await page.waitForURL(url => url.pathname === '/login' && url.searchParams.get('referral_shift_id') === '314');
+    await page.getByLabel('Email', {exact:true}).waitFor();
+    const receipt = await page.evaluate(() => ({calls:window.calls, unexpected:window.unexpected, navigation:window.navigationReceipts}));
+    assert.deepEqual(receipt.navigation, [['pushState','/login',{
+      referral_code:'fixture-board', referral_event_id:'7', referral_shift_id:'314',
+    }]]);
+    assert.deepEqual(receipt.calls, [{method:'GET', path:boardEndpoint, query:{page:'1', organization:'42'}, auth:false}]);
+    assert.deepEqual(receipt.unexpected, []);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(remote, []);
+    console.log('PASS board apply handoff', width, height, scale, JSON.stringify({lines, actions, navigation:receipt.navigation}));
     await page.close();
   }
 } catch (error) {
