@@ -12,7 +12,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.fields import CharField, IntegerField, TimeField
 
 from organizations.access import user_can_manage_pharmacy
-from organizations.timezone import get_booking_timezone
+from organizations.timezone import get_booking_timezone, get_known_booking_timezone
 from shifts.booking import ensure_worker_booking_available, lock_booking_workers, lock_offer_for_acceptance
 from shifts.events import publish_active_shift_alert
 from shifts.history import _protect_assignment_history
@@ -86,8 +86,11 @@ def upcoming_booking_changes(shift, viewer):
         zone = get_booking_timezone(shift.pharmacy, assignment.engagement_terms_snapshot)
         if datetime.combine(day, start, zone) <= timezone.now():
             continue
+        display_zone = get_known_booking_timezone(shift.pharmacy, assignment.engagement_terms_snapshot)
         rows.append({
-            **terms, 'date': str(day), 'assignment_id': assignment.pk, 'offer_id': assignment.source_offer_id,
+            **terms, 'date': str(day),
+            'display_timezone': display_zone.key if display_zone is not None else None,
+            'assignment_id': assignment.pk, 'offer_id': assignment.source_offer_id,
             'worker_name': assignment.user.get_full_name() if manager else None,
             'timing_changes_allowed': (
                 not assignment.slot.is_recurring and assignment.settlement_channel != 'PAYROLL'
