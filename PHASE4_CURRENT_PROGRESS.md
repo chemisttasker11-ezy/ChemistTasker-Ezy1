@@ -243,3 +243,4 @@ Recovery and evidence, in replay order:
 227. Verified real local Web early cancellation and persistent no-fee outcome, plus 117 PostgreSQL cancellation, consent and finance checks.
 228. Verified the worker-to-pharmacy cancellation approval handoff in three isolated browser sessions, with retained booking while pending and one approval/release afterward.
 229. Verified both pharmacy clocks and QLD/NSW Christmas Eve classification through the actual Web posting preview, plus the maintained holiday suite and calendar controls.
+230. Rechecked offer review and stale-consent protection: 10 dashboard fixture tests and 45 PostgreSQL checks passed.

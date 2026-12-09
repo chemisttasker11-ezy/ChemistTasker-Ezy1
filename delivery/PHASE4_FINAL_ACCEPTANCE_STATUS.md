@@ -36,6 +36,13 @@
 - **17/17 maintained holiday tests passed**, plus four direct December calendar/pricing probes. On the 28 December positive control both store calendars classified all three hours as holiday time. The direct probes supported the exact UTC conversions; they do not represent a second browser journey.
 - This is the owner preview, not locked worker terms, payroll, individual entitlement, installed-device acceptance or staging. No release source or company records changed.
 
+## W230 follow-through: offer review, consent and stale terms
+
+- **10 local Chromium fixture cases passed** on the production dashboard build, covering dated offer recovery, expired/overlapping/overnight choices, private requirements recovery, account loss, safe exits and separate consent proofs for original dates. Fixture responses do not prove a server write.
+- **45/45 maintained PostgreSQL checks passed** for concurrent terms revision, frozen accepted recruitment terms, worker pay review, exact offer requirements and owner-to-worker offers. They exercised the real backend with synthetic data, not a live payment provider.
+- **One connected production-build Chromium case passed**, using real isolated Django and a 390 px browser. The workforce account saw the exact rate and date; deliberate consent unlocked the submit action; the signed-in read after reload matched the saved terms. The offer was awaiting pharmacy confirmation. No payment or live provider was used.
+- No source changes, native installs, staging deployment or merge.
+
 ## Previous exact product checkpoint (W217)
 
 - Source `1b19cf9d1a588185c997eb0afc69febb50d59b92`, tree `9b759cc734e698a22643d69c1a89ea1a521eb59c`. [Exact roster and attendance receipt](../phase4-checkpoints/1b19cf9d1a588185c997eb0afc69febb50d59b92/README.md). Two test files only; no shipping changes, new scoped routes, or device claims.
