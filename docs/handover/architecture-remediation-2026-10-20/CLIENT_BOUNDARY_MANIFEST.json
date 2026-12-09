@@ -178,5 +178,10 @@
     "classification": "false-positive",
     "owner": "Phase 4 Expo test fixtures",
     "rationale": "Standalone Expo browser test probes its synthetic loopback fixture server for readiness. No product API or runtime client transport."
+  },
+  "frontend_mobile/scripts/fixtures/worker-basic-info-route/check.mjs|unresolved-client-transport|fetch|http://127.0.0.1:${...}#1": {
+    "classification": "false-positive",
+    "owner": "Phase 4 Expo test fixtures",
+    "rationale": "Standalone Expo browser test probes its synthetic loopback fixture server for readiness. No product API or runtime client transport."
   }
 }

@@ -96,6 +96,9 @@ function calendarLinkDate(value: string | null): Date | null {
 type CalendarAssignee = Awaited<ReturnType<typeof fetchMembershipsByPharmacy>>[number];
 type AssigneeDirectory = { status: "loading" | "retryable" | "unavailable" } | { status: "ready"; members: CalendarAssignee[] };
 const NO_ASSIGNEES: CalendarAssignee[] = [];
+const NO_CALENDAR_ITEMS: CalendarItem[] = [];
+type CalendarFeedState = { month: string; status: "loading" | "failed" }
+    | { month: string; status: "ready"; items: CalendarItem[] };
 
 function CalendarContent({ scopes: memberships, scope, checking, select: setSelectedPharmacyId, refresh: refreshScope, delegated = false, ownerCalendar = false }: CalendarScopeProps & { delegated?: boolean; ownerCalendar?: boolean }) {
     const selectedPharmacyId = scope.pharmacy_id;
@@ -127,9 +130,8 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     const [filterType, setFilterType] = useState<ItemType>("all");
     const [assignees, setAssignees] = useState<AssigneeDirectory>({ status: "loading" });
     const memberGeneration = useRef(0);
-    const [items, setItems] = useState<CalendarItem[]>([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [feed, setFeed] = useState<CalendarFeedState | null>(null);
+    const [changeError, setChangeError] = useState<string | null>(null);
     const [eventModalOpen, setEventModalOpen] = useState(false);
     const [noteModalOpen, setNoteModalOpen] = useState(false);
     const [eventSaving, setEventSaving] = useState(false);
@@ -234,16 +236,18 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         };
     }, [currentMonth]);
 
+    // An empty day is known only after this pharmacy's current month has loaded.
+    const currentFeed = !checking && feed?.month === dateRange.from ? feed : null;
+    const items = currentFeed?.status === "ready" ? currentFeed.items : NO_CALENDAR_ITEMS;
+    const loading = !checking && (!currentFeed || currentFeed.status === "loading");
+
     const loadFeed = useCallback(async () => {
         const request = ++feedGeneration.current;
         const current = () => isCurrent() && request === feedGeneration.current;
-        setItems([]);
-        if (!selectedPharmacyId || checking || !isCurrent()) {
-            setItems([]);
-            return;
-        }
-        setLoading(true);
-        setError(null);
+        if (!selectedPharmacyId || checking || !isCurrent()) return;
+        const month = dateRange.from;
+        setFeed({ month, status: "loading" });
+        setChangeError(null);
         try {
             const feed = await getCalendarFeed({
                 pharmacy_id: selectedPharmacyId,
@@ -307,14 +311,11 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
             });
 
             const combined = [...mappedEvents, ...mappedNotes].filter(item => scope.working_dates === null || (item.type !== "birthday" && scope.working_dates.includes(format(item.date, "yyyy-MM-dd"))));
-            if (current()) setItems(combined);
+            if (current()) setFeed({ month, status: "ready", items: combined });
         } catch (e: any) {
             if (!current()) return;
-            setError("Unable to load calendar data.");
-            setItems([]);
+            setFeed({ month, status: "failed" });
             if (e?.status === 403) void refreshScope();
-        } finally {
-            if (current()) setLoading(false);
         }
     }, [selectedPharmacyId, dateRange.from, dateRange.to, checking, session, refreshScope]);
 
@@ -776,9 +777,9 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
             </Alert>}
             {!checking && scope.working_dates === null && !scope.can_manage && <Alert severity="info" sx={{ mb: 2 }}>Events are read-only. {scope.can_write_notes ? "You can manage work notes." : "Work notes are read-only."}</Alert>}
             {!checking && <CalendarOperationsPanel scope={scope} date={format(selectedDay, "yyyy-MM-dd")} onDenied={refreshScope} />}
-            {error && (
+            {(currentFeed?.status === "failed" || (!checking && changeError)) && (
                 <Alert severity="error" action={<Button onClick={() => void loadFeed()}>Retry calendar</Button>} sx={{ mb: 3, borderRadius: 2 }}>
-                    {error}
+                    {currentFeed?.status === "failed" ? "Unable to load calendar data." : changeError}
                 </Alert>
             )}
 
@@ -1222,7 +1223,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                                                         await deleteCalendarEvent(baseId);
                                                                         if (isCurrent()) void loadFeed();
                                                                     } catch (e) {
-                                                                        if (isCurrent()) setError("This calendar change could not be saved. Please retry.");
+                                                                        if (isCurrent()) setChangeError("This calendar change could not be saved. Please retry.");
                                                                     }
                                                                 }}
                                                             >
@@ -1255,7 +1256,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                                                         await deleteWorkNote(baseId);
                                                                         if (isCurrent()) void loadFeed();
                                                                     } catch (e) {
-                                                                        if (isCurrent()) setError("This calendar change could not be saved. Please retry.");
+                                                                        if (isCurrent()) setChangeError("This calendar change could not be saved. Please retry.");
                                                                     }
                                                                 }}
                                                             >
@@ -1280,7 +1281,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                                                             );
                                                                             if (isCurrent()) void loadFeed();
                                                                         } catch (e) {
-                                                                            if (isCurrent()) setError("This calendar change could not be saved. Please retry.");
+                                                                            if (isCurrent()) setChangeError("This calendar change could not be saved. Please retry.");
                                                                         }
                                                                     }}
                                                                 >
@@ -1296,7 +1297,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                 </Card>
                             ))}
 
-                            {filteredItems.length === 0 && (
+                            {currentFeed?.status === "ready" && filteredItems.length === 0 && (
                                 <Box
                                     sx={{
                                         textAlign: "center",
