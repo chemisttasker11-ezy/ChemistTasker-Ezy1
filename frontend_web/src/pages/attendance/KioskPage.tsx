@@ -312,6 +312,10 @@ export default function KioskPage() {
   const [setupNewPin, setSetupNewPin] = useState<string>("");
   const [setupConfirmPin, setSetupConfirmPin] = useState<string>("");
   const [activeSetupField, setActiveSetupField] = useState<"OTP" | "PIN" | "CONFIRM">("OTP");
+  const setupOtpInput = useRef<HTMLInputElement | null>(null);
+  const setupNewPinInput = useRef<HTMLInputElement | null>(null);
+  const setupConfirmPinInput = useRef<HTMLInputElement | null>(null);
+  const returnToStaffIdentifier = useRef(false);
   const [setupLoading, setSetupLoading] = useState<boolean>(false);
 
   // Break Station State
@@ -344,6 +348,14 @@ export default function KioskPage() {
   const [actionReceipt, setActionReceipt] = useState<AttendanceReceipt | null>(null);
   const receiptRegion = useRef<HTMLElement | null>(null);
   const staffIdentifierInput = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (setupStep === "SETUP_REQUIRED") {
+      setupOtpInput.current?.focus();
+    } else if (returnToStaffIdentifier.current) {
+      returnToStaffIdentifier.current = false;
+      staffIdentifierInput.current?.focus();
+    }
+  }, [setupStep]);
   const publishReceipt = (receipt: AttendanceReceipt) => {
     if (clockScope.current === receipt.clockScope) setActionReceipt(receipt);
   };
@@ -876,6 +888,7 @@ export default function KioskPage() {
   };
 
   const handleCancelSetup = () => {
+    returnToStaffIdentifier.current = true;
     setSetupStep("IDLE");
     setSetupOtp("");
     setSetupNewPin("");
@@ -1624,19 +1637,19 @@ export default function KioskPage() {
 
                   <TextField
                     label="6-Digit Verification Code"
-                    placeholder="Enter 6-digit code from email"
+                    placeholder="6-digit email code"
                     value={setupOtp}
+                    inputRef={setupOtpInput}
                     onClick={() => setActiveSetupField("OTP")}
                     onFocus={() => setActiveSetupField("OTP")}
                     onChange={(e) => {
                       const val = e.target.value.replace(/[^0-9]/g, "").slice(0, 6);
                       setSetupOtp(val);
-                      if (val.length === 6) setActiveSetupField("PIN");
                     }}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) {
+                      if (e.key === "Enter") {
                         e.preventDefault();
-                        setActiveSetupField("PIN");
+                        setupNewPinInput.current?.focus();
                       }
                     }}
                     fullWidth
@@ -1688,9 +1701,10 @@ export default function KioskPage() {
                       <TextField
                         label="New PIN (4-6 digits)"
                         helperText="Do not use your birth year."
-                        placeholder="Type PIN"
+                        placeholder="New PIN"
                         type="password"
                         value={setupNewPin}
+                        inputRef={setupNewPinInput}
                         onClick={() => setActiveSetupField("PIN")}
                         onFocus={() => setActiveSetupField("PIN")}
                         onChange={(e) => {
@@ -1698,9 +1712,9 @@ export default function KioskPage() {
                           setSetupNewPin(val);
                         }}
                         onKeyDown={(e) => {
-                          if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) {
+                          if (e.key === "Enter") {
                             e.preventDefault();
-                            setActiveSetupField("CONFIRM");
+                            setupConfirmPinInput.current?.focus();
                           }
                         }}
                         fullWidth
@@ -1750,9 +1764,10 @@ export default function KioskPage() {
                     <Grid size={{ xs: 6 }}>
                       <TextField
                         label="Confirm PIN"
-                        placeholder="Re-enter PIN"
+                        placeholder="Again"
                         type="password"
                         value={setupConfirmPin}
+                        inputRef={setupConfirmPinInput}
                         onClick={() => setActiveSetupField("CONFIRM")}
                         onFocus={() => setActiveSetupField("CONFIRM")}
                         onChange={(e) => {
