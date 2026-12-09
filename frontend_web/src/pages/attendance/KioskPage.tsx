@@ -55,7 +55,7 @@ import {
   KIOSK_PHARMACY_ID_KEY,
 } from "./KioskPage.runtime";
 import KioskActivationView from "./KioskActivationView";
-import KioskBreakDialog from "./KioskBreakDialog";
+import KioskBreakDialog, { type KioskStaffLookup } from "./KioskBreakDialog";
 
 // The shared counter runs at a distance and in changing pharmacy lighting.
 const counter = {
@@ -329,7 +329,8 @@ export default function KioskPage() {
     break_elapsed_seconds: number;
     has_pin: boolean;
   }>>([]);
-  const [loadingActiveStaff, setLoadingActiveStaff] = useState<boolean>(false);
+  const [staffLookup, setStaffLookup] = useState<KioskStaffLookup>("loading");
+  const activeStaffRequest = useRef<object | null>(null);
   const [selectedStaffForBreak, setSelectedStaffForBreak] = useState<{
     worker_id: number;
     worker_name: string;
@@ -1082,10 +1083,17 @@ export default function KioskPage() {
     setDoubleClockDialog(null);
   };
 
-  // Fetch active clocked in staff for this kiosk
+  // Look up current staff without retaining a previous list after an uncertain read.
   const fetchActiveStaff = useCallback(async () => {
     if (!deviceToken) return;
-    setLoadingActiveStaff(true);
+    const request = {};
+    const scope = clockScope.current;
+    activeStaffRequest.current = request;
+    const current = () => activeStaffRequest.current === request && clockScope.current === scope;
+    setStaffLookup("loading");
+    setActiveStaffList([]);
+    setSelectedStaffForBreak(null);
+    setBreakConfirmPin("");
     setBreakError(null);
     try {
       const res = await kioskClient.post(
@@ -1093,13 +1101,28 @@ export default function KioskPage() {
         {},
         { headers: { "X-Device-Token": deviceToken } }
       );
-      setActiveStaffList(res.data.staff || []);
+      if (!current()) return;
+      if (!Array.isArray(res.data?.staff)) {
+        setStaffLookup("unavailable");
+        return;
+      }
+      setActiveStaffList(res.data.staff);
+      setStaffLookup("ready");
     } catch (err: any) {
-      setBreakError(err.response?.data?.error || "Failed to load active staff.");
-    } finally {
-      setLoadingActiveStaff(false);
+      if (!current()) return;
+      const status = err.response?.status;
+      setStaffLookup(status === 401 || status === 403 ? "denied" : "unavailable");
     }
   }, [deviceToken]);
+
+  const closeBreakDialog = () => {
+    activeStaffRequest.current = null;
+    setBreakDialogOpen(false);
+    setActiveStaffList([]);
+    setSelectedStaffForBreak(null);
+    setBreakConfirmPin("");
+    setBreakError(null);
+  };
 
   // Open break modal with selected break type
   const handleOpenBreakDialog = (type: "LUNCH_30" | "TEA_10" | "END") => {
@@ -1125,7 +1148,7 @@ export default function KioskPage() {
 
   // Submit break action (START or END)
   const handleConfirmBreakAction = async () => {
-    if (!selectedStaffForBreak) return;
+    if (staffLookup !== "ready" || !selectedStaffForBreak) return;
     if (selectedStaffForBreak.has_pin && !breakConfirmPin) {
       setBreakError("Please enter your PIN to confirm.");
       return;
@@ -1156,10 +1179,7 @@ export default function KioskPage() {
         customMessage: res.data.message,
       });
 
-      setSelectedStaffForBreak(null);
-      setBreakConfirmPin("");
-      setBreakDialogOpen(false);
-      fetchActiveStaff();
+      closeBreakDialog();
     } catch (err: any) {
       setBreakError(err.response?.status < 500
         ? err.response?.data?.error || "The break action was declined. Ask your manager to check attendance."
@@ -2306,12 +2326,13 @@ export default function KioskPage() {
 
       <KioskBreakDialog
         breakDialogOpen={breakDialogOpen}
-        setBreakDialogOpen={setBreakDialogOpen}
+        closeBreakDialog={closeBreakDialog}
         breakActionType={breakActionType}
         setBreakActionType={setBreakActionType}
         setBreakError={setBreakError}
         breakError={breakError}
-        loadingActiveStaff={loadingActiveStaff}
+        staffLookup={staffLookup}
+        retryActiveStaff={fetchActiveStaff}
         activeStaffList={activeStaffList}
         pharmacyTimeZone={pharmacyTimeZone}
         selectedStaffForBreak={selectedStaffForBreak}
