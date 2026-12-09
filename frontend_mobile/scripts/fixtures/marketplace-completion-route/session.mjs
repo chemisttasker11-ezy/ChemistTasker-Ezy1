@@ -27,7 +27,8 @@ const transport=async(input, options={})=>{
  }
  if(url.origin==='https://fixture.invalid'&&method==='GET'){
   if(location.pathname==='/marketplace/exchanges'&&url.pathname==='/api/v1/marketplace/me/exchanges/')return response(200,[]);
-  if(new URLSearchParams(location.search).get('legacy')==='1'&&url.pathname==='/api/v1/marketplace/me/exchanges/')return response(200,[current]);
+  const legacyCollection = new URLSearchParams(location.search).get('legacy') === '1';
+  if(legacyCollection&&url.pathname==='/api/v1/marketplace/me/exchanges/')return response(200,[current]);
   if(url.pathname==='/api/v1/marketplace/exchanges/cabinet/messages/')return response(200,current.messages);
   if(url.pathname==='/api/v1/marketplace/exchanges/cabinet/'){
    if(state==='before')return response(200,current);

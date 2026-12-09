@@ -104,7 +104,8 @@ test('Vite single-shift republish explicitly reviews the current leave warning a
 test('Expo individually unpublished shifts preview a leave warning and acknowledge only the selected slot', async () => {
   const engine = createHookScheduler(), writes = [];
   const ui = names('ActionButtons ChoiceChips DataRow EmptyState Field InfoNote MetricGrid ParityPage PharmacyRequired ScreenLink Section');
-  const assignments = [41, 42].map(slot_id => ({ slot_id, assignment_id: slot_id, worker_name: `Worker ${slot_id}`,
+  let assignments = [41, 42, 43].map(slot_id => ({ slot_id, shift_id: slot_id === 43 ? 0 : 314,
+    assignment_id: 900 + slot_id, worker_name: `Worker ${slot_id}`,
     slot_date: '2026-12-01', start_time: '09:00', end_time: '17:00', role: 'PHARMACIST', is_unpublished: true }));
   const { RosterParityScreen } = load('features/parity/roster.tsx', {
     react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { View: 'View' },
@@ -114,6 +115,8 @@ test('Expo individually unpublished shifts preview a leave warning and acknowled
       republishShift: async (slotId, notify, keys) => {
         writes.push([slotId, notify, keys && Array.from(keys)]);
         if (!keys && slotId === 41) throw reviewConflict(leaveReview);
+        assignments = assignments.map(row => row.slot_id === slotId ? { ...row, is_unpublished: false } : row);
+        return { slot_id: slotId, is_unpublished: false };
       },
     } },
     '@/features/workforce/PlannedBreakEditor': { __esModule: true, default: 'PlannedBreakEditor' },
@@ -138,13 +141,23 @@ test('Expo individually unpublished shifts preview a leave warning and acknowled
   let tree = await engine.settle(Page);
   tree.find(row => row.type === 'ChoiceChips').props.onChange('team');
   tree = await engine.settle(Page);
-  tree.find(row => row.type === 'Button' && text(row) === 'Republish shift').props.onPress();
+  const republishButtons = nodes => nodes.filter(row => row.type === 'Button' && text(row) === 'Republish shift');
+  assert.equal(republishButtons(tree).length, 3);
+  // The third row lacks a verified shift identity. A slot ID alone is not authority.
+  republishButtons(tree).at(-1).props.onPress();
+  tree = await engine.settle(Page);
+  assert.deepEqual(writes, []);
+  assert.equal(tree.find(row => row.type === 'ParityPage').props.error,
+    'This shift could not be verified. Refresh the roster before republishing.');
+  republishButtons(tree)[0].props.onPress();
   tree = await engine.settle(Page);
   assert.deepEqual(writes, [[41, 'team', undefined]]);
   assert.ok(tree.some(row => row.type === 'InfoNote' && text(row).includes(leaveReview.message)));
   assert.equal(tree.filter(row => row.type === 'Button' && text(row) === 'Acknowledge and republish').length, 1);
   tree.find(row => row.type === 'Button' && text(row) === 'Acknowledge and republish').props.onPress();
-  await engine.settle(Page);
+  tree = await engine.settle(Page);
   assert.deepEqual(writes, [[41, 'team', undefined], [41, 'team', ['approved-leave']]]);
+  assert.equal(republishButtons(tree).length, 2, 'Unrelated shifts stay unpublished after the confirmed readback');
+  assert.equal(tree.filter(row => row.type === 'Button' && text(row) === 'Unpublish for editing').length, 1);
   engine.unmount();
 });
