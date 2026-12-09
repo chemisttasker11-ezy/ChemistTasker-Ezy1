@@ -922,6 +922,17 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
   };
 
   const renderCandidateList = () => {
+    if (serverFeed && !publicMode && feed.accessDenied && isOtherStaff &&
+      /^\/dashboard\/otherstaff\/interests\/?$/.test(location.pathname)) {
+      return <DashboardContentState
+        kind="error"
+        title="Talent profiles aren’t available for this sign-in"
+        description="You can still open your staff overview."
+        actionLabel="Open overview"
+        onAction={() => navigate('/dashboard/otherstaff/overview')}
+        stableActionFocus
+      />;
+    }
     if (pagedCandidates.length > 0) {
       return pagedCandidates.map((candidate) => (
         <TalentCardV2

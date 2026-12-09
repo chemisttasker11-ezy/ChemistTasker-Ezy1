@@ -1,4 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -35,6 +36,7 @@ import AvailabilityDatesOffPanel from '../../../features/talent/AvailabilityDate
 import PersonalCalendarBusyPanel from '../../../features/talent/PersonalCalendarBusyPanel';
 import { useAuth } from '../../../contexts/AuthContext';
 import DashboardContentState from '../../../components/dashboard/DashboardContentState';
+import { resolveDashboardPath } from '../../../utils/dashboardPath';
 import { getSessionGeneration, watchSession } from '../../../../landing_next/shared/browser-session';
 import { GoogleMap, Marker, Circle, Autocomplete, useJsApiLoader } from '@react-google-maps/api';
 
@@ -581,7 +583,15 @@ function AvailabilityPage({ role }: { role: string }) {
                 : 'Previously loaded availability is shown below. Refresh before saving changes.'}
             actionLabel="Refresh saved availability" onAction={retryAvailability} />
         </Box>}
-        {readStatus === 'denied' && <Alert severity="error" sx={{ mb: 2 }}>Saved availability isn’t accessible for this sign-in.</Alert>}
+        {readStatus === 'denied' && <Alert severity="error" sx={{ mb: 2 }}>
+          Saved availability isn’t accessible for this sign-in.
+          <Box sx={{ mt: 0.5 }}>
+            <Button component={RouterLink} to={resolveDashboardPath(role)} color="inherit" size="small"
+              sx={{ minHeight: 44, '&.Mui-focusVisible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2 } }}>
+              Open overview
+            </Button>
+          </Box>
+        </Alert>}
         {readStatus === 'reading' && <Typography role="status" sx={{ mb: 1, color: 'text.secondary' }}>Checking saved availability…</Typography>}
         <AvailabilityDatesOffPanel entries={savedEntries} readStatus={readStatus} readRevision={readRevision}
           writing={writing} beginWrite={beginAvailabilityWrite} onRefresh={refreshAvailability} onManualRefresh={retryAvailability} onAccessDenied={clearInaccessibleAvailability} />

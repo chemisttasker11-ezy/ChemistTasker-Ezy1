@@ -6,10 +6,10 @@ import {
 
 type FeedState = {
   key: string; scope: string; posts: Record<string, any>[]; totalCount: number;
-  facets: TalentFacets; loading: boolean; error: string | null; retrySamePage: boolean;
+  facets: TalentFacets; loading: boolean; error: string | null; retrySamePage: boolean; accessDenied: boolean;
 };
 const empty = (key: string, scope: string, loading = true): FeedState => ({
-  key, scope, posts: [], totalCount: 0, facets: EMPTY_TALENT_FACETS, loading, error: null, retrySamePage: false,
+  key, scope, posts: [], totalCount: 0, facets: EMPTY_TALENT_FACETS, loading, error: null, retrySamePage: false, accessDenied: false,
 });
 export const useTalentFeed = (options: {
   enabled?: boolean; publicMode?: boolean; params?: Record<string, unknown>; scopeKey?: string;
@@ -46,14 +46,14 @@ export const useTalentFeed = (options: {
       }
       setState({ key, scope, posts: response.results.map((post: any) => ({
         ...normalizePublicTalentPost(post), verification: normalizeVerification(post.verification, post.ahpra),
-      })), totalCount: response.count, facets: response.facets ?? EMPTY_TALENT_FACETS, loading: false, error: null, retrySamePage: false });
+      })), totalCount: response.count, facets: response.facets ?? EMPTY_TALENT_FACETS, loading: false, error: null, retrySamePage: false, accessDenied: false });
     } catch (error: any) {
       const status = error?.status;
       const retrySamePage = publicMode && (status === 408 || status === 429 ||
         (typeof status === 'number' && status >= 500 && status < 600) ||
         (status == null && error instanceof TypeError));
       if (current()) setState(previous => ({ ...empty(key, scope, false), facets: previous.facets, retrySamePage,
-        error: error?.message || 'Talent could not load. Your filters are saved; please retry.' }));
+        accessDenied: !publicMode && status === 403, error: error?.message || 'Talent could not load. Your filters are saved; please retry.' }));
     }
   }, [enabled, key, publicMode, queryKey, scope]);
   useEffect(() => {
