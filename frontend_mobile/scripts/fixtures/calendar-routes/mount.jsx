@@ -4,9 +4,16 @@ import { usePathname } from 'expo-router';
 import { theme } from '../../../constants/theme';
 import Admin from '../../../app/admin/calendar';
 import Explorer from '../../../app/explorer/calendar';
+import Owner from '../../../app/owner/calendar';
+import Organisation from '../../../app/organization/calendar';
+import Pharmacist from '../../../app/pharmacist/calendar';
+import OtherStaff from '../../../app/otherstaff/calendar';
 import './session';
 
-const routes = { '/admin/calendar': Admin, '/explorer/calendar': Explorer };
+const routes = {
+  '/admin/calendar': Admin, '/explorer/calendar': Explorer, '/owner/calendar': Owner,
+  '/organization/calendar': Organisation, '/pharmacist/calendar': Pharmacist, '/otherstaff/calendar': OtherStaff,
+};
 const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',
   { eager: true, query: '?url', import: 'default' }));
 const style = document.createElement('style');

@@ -1,10 +1,14 @@
 import { configureApi } from '@chemisttasker/shared-core';
 
-const actor = location.pathname.startsWith('/admin/') ? 'admin' : 'explorer';
+const actor = location.pathname.split('/')[1];
+const roles = { admin: 'PHARMACIST', explorer: 'EXPLORER', owner: 'OWNER', organization: 'ORG_ADMIN',
+  pharmacist: 'PHARMACIST', otherstaff: 'OTHER_STAFF' };
+if (!Object.hasOwn(roles, actor)) throw new Error('Unsupported calendar fixture role');
+const fullScope = ['admin', 'owner', 'organization'].includes(actor);
 const params = new URLSearchParams(location.search);
 const detail = params.get('case');
 const user = {
-  id: actor === 'admin' ? 774 : 775, role: actor === 'admin' ? 'PHARMACIST' : 'EXPLORER',
+  id: 774 + Object.keys(roles).indexOf(actor), role: roles[actor],
   memberships: [], admin_assignments: actor === 'admin' ? [{ pharmacy_id: 202 }] : [],
 };
 const auth = { user, isLoading: false };
@@ -14,10 +18,10 @@ const date = '2026-12-07';
 const scope = (id, name) => ({
   id, pharmacy_id: id, name, timezone: 'Australia/Brisbane',
   can_manage: false, can_write_notes: false, can_daily_overview: false,
-  working_dates: actor === 'admin' ? null : [date],
+  working_dates: fullScope ? null : [date],
 });
-const scopes = actor === 'admin' ? [scope(101, 'Banksia Pharmacy'), scope(202, 'Wattle Pharmacy')] : [scope(303, 'Casuarina Pharmacy')];
-const selected = actor === 'admin' ? 202 : 303;
+const scopes = fullScope ? [scope(101, 'Banksia Pharmacy'), scope(202, 'Wattle Pharmacy')] : [scope(303, 'Casuarina Pharmacy')];
+const selected = fullScope ? 202 : 303;
 const call = [];
 const unexpected = [];
 let release;
@@ -43,11 +47,11 @@ function transport(input, init = {}) {
     return Promise.resolve(json(500, {}));
   }
   const feeds = call.filter(([path]) => path === '/api/v1/calendar-feed/').length;
-  if (actor === 'admin' && detail === 'retry') {
+  if (fullScope && detail === 'retry') {
     if (feeds === 1) return Promise.resolve(json(503, { detail: 'Synthetic upstream outage' }));
     return held.then(() => json(200, { events: [], work_notes: [] }));
   }
-  const events = actor === 'explorer' ? [
+  const events = !fullScope ? [
     event(1, 'Scheduled orientation', 'manual'),
     event(2, 'Private coworker birthday', 'birthday'),
     event(3, 'Event outside confirmed assignment', 'manual', '2026-12-08'),

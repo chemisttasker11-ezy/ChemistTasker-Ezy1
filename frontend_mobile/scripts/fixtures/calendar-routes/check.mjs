@@ -33,6 +33,12 @@ try {
     ['admin', 'retry', 320, 1.4, 202, '2026-12-07'],
     ['explorer', 'confirmed-day', 390, 1, 303, '2026-12-07'],
     ['explorer', 'outside-day', 390, 1, 303, '2026-12-08'],
+    ['owner', 'retry', 320, 1.4, 202, '2026-12-07'],
+    ['organization', 'retry', 320, 1.4, 202, '2026-12-07'],
+    ...['pharmacist', 'otherstaff'].flatMap(role => [
+      [role, 'confirmed-day', 390, 1, 303, '2026-12-07'],
+      [role, 'outside-day', 390, 1, 303, '2026-12-08'],
+    ]),
   ].filter(([role, scenario]) => !process.env.CT_EXPO_CALENDAR_CASE || [role, scenario].includes(process.env.CT_EXPO_CALENDAR_CASE));
   for (const [role, scenario, width, zoom, site, date] of cases) {
     const page = await browser.newPage({ viewport:{width,height:900}, timezoneId:'Australia/Brisbane', reducedMotion:'reduce' });
@@ -51,7 +57,7 @@ try {
     const text = name => page.getByText(name, { exact:true });
     const button = name => page.getByRole('button', { name, exact:true });
     const empty = text('No items scheduled for this day');
-    const selected = button(role === 'admin' ? 'Wattle Pharmacy' : 'Casuarina Pharmacy');
+    const selected = button(scenario === 'retry' ? 'Wattle Pharmacy' : 'Casuarina Pharmacy');
     await selected.waitFor();
     assert.equal(await button('Add Event').isDisabled(), true);
     assert.equal(await button('Add Work Note').isDisabled(), true);
@@ -60,9 +66,9 @@ try {
     const capture = async label => {
       if (!evidence) return;
       await page.evaluate(() => document.fonts.ready);
-      await page.screenshot({ path:resolve(evidence,scenario+'-'+label+'.png'), animations:'disabled' });
+      await page.screenshot({ path:resolve(evidence,role+'-'+scenario+'-'+label+'.png'), animations:'disabled' });
     };
-    if (role === 'admin') {
+    if (scenario === 'retry') {
       const retry = button('Retry calendar');
       await retry.waitFor();
       if (baseline) await empty.waitFor();
@@ -83,6 +89,7 @@ try {
       await page.evaluate(() => window.calendarAudit.release());
       await empty.waitFor();
       assert.equal(await retry.count(), 0);
+      await text('Events are read-only. Work notes are read-only.').waitFor();
       assert.deepEqual(await reads(), [['/api/v1/calendar-scope/', '', 'GET'], scoped, scoped]);
     } else {
       const work = text('Scheduled orientation');
