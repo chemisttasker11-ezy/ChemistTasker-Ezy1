@@ -1,6 +1,12 @@
 # Phase 4 acceptance status
 
-## Latest exact product checkpoint (W232)
+## Latest exact product checkpoint (W245)
+
+- Source `d336092c779a8a2ec07552f489094879acbd917f`, tree `294e7faf145e654a70a1b8ad165608d18234d175`. [Independently replayed recovery patch](../phase4-checkpoints/d336092c779a8a2ec07552f489094879acbd917f/README.md). This fixes W244's support case-export dead end. Staff without history-view permission see what access they need and a keyboard-usable return link before entering case details. Submission without that permission remains denied and audited.
+- **2/2 connected compact Chromium cases, 47/47 SQLite and 36/36 PostgreSQL 16.16 support and admin checks passed**, zero skips. Database suites overlap. The authorized OTP staff member could still download one confirmed, private and redacted case; the limited staff member could not start an export. The browser used actual local Django and synthetic staff, not the deployed proxy or installed devices.
+- Repo integration is still pending. Current #294 head `c645e580c3ff90af9ebc9696d36037d44a257a72` includes fixes for the earlier mounted tests: [hosted web and mobile jobs](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/48259170077) passed when checked; broader backend jobs were still outstanding. Latest #299 adds an independent-reviewer boundary to support history. Keep that restriction and W245's permission guidance together. No merge, deployment, installed-device work or scoped-route change.
+
+## Previous exact product checkpoint (W232)
 
 - Source `0dce89cb812a8df5df39624fdb7b5183ed54290f`, tree `24843389978f23d1cd781db8c679c6ffa00c37a7`. [Recovery patch and verification](../phase4-checkpoints/0dce89cb812a8df5df39624fdb7b5183ed54290f/README.md). Web staff PIN scope now matches Expo; roster-only managers keep their attendance and timesheet actions without seeing an unrelated connection error.
 - Local production-build Chromium passed the actual Django overnight flow after the fix, including roster-only no-PIN, unrelated manager refusal and authorized owner PIN controls. Web TypeScript, production build and 26 component cases passed. Mobile source, Android build inputs and iOS bundle inputs are unchanged from W224; actual hardware and staging remain open.

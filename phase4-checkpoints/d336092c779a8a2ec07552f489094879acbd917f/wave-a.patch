@@ -1,0 +1,100 @@
+diff --git a/backend/support/admin.py b/backend/support/admin.py
+index f57e137e7114a3bb9efa27627012bde086a4ca4a..a7a382880d227421530b74916cd5b93f2fdd0bab 100644
+--- a/backend/support/admin.py
++++ b/backend/support/admin.py
+@@ -2,7 +2,7 @@ import json
+ 
+ from django import forms
+ from django.contrib import admin
+-from django.core.exceptions import ValidationError
++from django.core.exceptions import PermissionDenied, ValidationError
+ from django.core.serializers.json import DjangoJSONEncoder
+ from django.http import HttpResponse, HttpResponseBadRequest
+ from django.template.response import TemplateResponse
+@@ -106,8 +106,11 @@ class DomainActionAdmin(admin.ModelAdmin):
+     def export_case(self, request):
+         from support.admin_history import require_admin_permission
+         actor = require_admin_permission(request, "support.export_domainaction")
+-        form = CaseExportForm(request.POST if request.method == "POST" else None)
+-        if request.method == "POST" and form.is_valid():
++        can_view_history = actor.has_perm("support.view_domainaction")
++        if request.method == "POST" and not can_view_history:
++            raise PermissionDenied("Viewing domain history is required before exporting it.")
++        form = CaseExportForm(request.POST if request.method == "POST" else None) if can_view_history else None
++        if request.method == "POST" and form is not None and form.is_valid():
+             try:
+                 result = export_case_history(request=request, **{
+                     key: form.cleaned_data[key] for key in ("target_type", "target_reference", "subject_reference")
+@@ -125,7 +128,8 @@ class DomainActionAdmin(admin.ModelAdmin):
+             **self.admin_site.each_context(request), "title": "Export affected account case history", "form": form,
+             "opts": self.model._meta,
+             "case_activity_url": reverse(f"{self.admin_site.name}:support_domainaction_changelist")
+-            if actor.has_perm("support.view_domainaction") else None,
++            if can_view_history else None,
++            "admin_home_url": reverse(f"{self.admin_site.name}:index"),
+         })
+         response["Cache-Control"] = "private, no-store"
+         return response
+diff --git a/backend/support/test_domain_admin_routes.py b/backend/support/test_domain_admin_routes.py
+index 9bec47a27a45cd098b67ef0a4be31421f4637c92..78dfad0eb5122686953884de72280c890e042f0d 100644
+--- a/backend/support/test_domain_admin_routes.py
++++ b/backend/support/test_domain_admin_routes.py
+@@ -58,15 +58,31 @@ class SensitiveAdministrationRouteTests(TestCase):
+         list_url = reverse('otpadmin:support_domainaction_changelist')
+ 
+         export_only = client.get(self.export_url, secure=True)
+-        self.assertContains(export_only, 'Export requested case history')
++        self.assertContains(export_only, 'You need permission to view case history before you can export it.')
++        self.assertContains(export_only, 'Back to administration')
++        self.assertNotContains(export_only, 'Export requested case history')
++        self.assertNotContains(export_only, 'name="target_type"')
+         self.assertNotContains(export_only, 'View the case activity list')
+         self.assertIsNone(export_only.context['case_activity_url'])
+         self.assertContains(export_only, reverse('otpadmin:index'))
++        self.assertTrue({'private', 'no-store'}.issubset(set(export_only['Cache-Control'].split(', '))))
++
++        denied = client.post(self.export_url, {
++            'target_type': 'users.User', 'target_reference': self.subject.pk,
++            'subject_reference': self.subject.pk, 'requested_by_account': 'on',
++            'csrfmiddlewaretoken': client.cookies['csrftoken'].value,
++        }, secure=True, HTTP_REFERER=f'https://testserver{self.export_url}')
++        self.assertEqual(denied.status_code, 403)
++        self.assertNotIn('Content-Disposition', denied)
++        self.assertEqual(AdminAction.objects.filter(
++            actor_reference=str(staff.pk), operation='support_domainaction_export_case', response_status=403,
++        ).count(), 1)
+ 
+         staff.user_permissions.add(permissions.get(codename='view_domainaction'))
+         with_view = client.get(self.export_url, {'q': 'fictional-case'}, secure=True)
+         self.assertContains(with_view, 'View the case activity list')
+         self.assertEqual(with_view.context['case_activity_url'], list_url)
++        self.assertContains(with_view, 'Export requested case history')
+         self.assertContains(with_view, 'name="csrfmiddlewaretoken"')
+         self.assertTrue({'private', 'no-store'}.issubset(set(with_view['Cache-Control'].split(', '))))
+         self.assertEqual(client.get(list_url, secure=True).status_code, 200)
+diff --git a/backend/templates/admin/support/domainaction_export.html b/backend/templates/admin/support/domainaction_export.html
+index 409374cfd0623eeef44c216eb7c1eae97883ac4e..a3eacca0a88dc7b75ca902aa19070d8b4818a225 100644
+--- a/backend/templates/admin/support/domainaction_export.html
++++ b/backend/templates/admin/support/domainaction_export.html
+@@ -1,11 +1,15 @@
+ {% extends "admin/base_site.html" %}
+ {% block content %}
+-  {% if case_activity_url %}
++  {% if form %}
+     <p><a href="{{ case_activity_url }}" style="display: inline-flex; align-items: center; min-height: 44px;">View the case activity list</a></p>
++    <p>Choose one case and the account that requested its history. The export contains only that account's relevant action facts. Personal documents, staff identities and unrelated accounts are excluded.</p>
++    <form method="post">{% csrf_token %}
++      {{ form.as_p }}
++      <input type="submit" value="Export requested case history">
++    </form>
++  {% else %}
++    <p>You need permission to view case history before you can export it.</p>
++    <p>If you need to complete this request, ask your administrator for case-history access.</p>
++    <p><a href="{{ admin_home_url }}" style="display: inline-flex; align-items: center; min-height: 44px;">Back to administration</a></p>
+   {% endif %}
+-  <p>Choose one case and the account that requested its history. The export contains only that account's relevant action facts. Personal documents, staff identities and unrelated accounts are excluded.</p>
+-  <form method="post">{% csrf_token %}
+-    {{ form.as_p }}
+-    <input type="submit" value="Export requested case history">
+-  </form>
+ {% endblock %}
