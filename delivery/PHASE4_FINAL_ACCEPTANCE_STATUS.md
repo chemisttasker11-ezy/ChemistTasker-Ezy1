@@ -83,6 +83,13 @@
 - **34/34 maintained PostgreSQL 16.16 cases passed, zero skips**, covering author and pharmacy scope, revision contention, deleted-draft replay, named templates, and copying posts without creating one.
 - PR #294 at `4a3f3a438192b9a18b72c0850515c9d9c53791c7` now has a passing [hosted frontend verification run](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/48236323097), including Vite Playwright, appearance, live cross-app and snapshot jobs. [Shared Core remains red](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/48236323205) on the already identified membership/referee harnesses. No product code changes, route-count movement, merge, device use, or deployment.
 
+## W244 follow-through: OTP support case export and permission recovery
+
+- **2/2 connected Chromium cases passed** on exact W232 Django and isolated SQLite at 390 px. Both synthetic staff used the ordinary password and authenticator-code sign-in. A staff member with case-view and export authority downloaded the explicitly confirmed case, with a private non-cacheable response and no account names, emails or staff identifiers in the body.
+- A synthetic export-only staff member had no access to the activity list and received a 403 with no file on submission. An independent database read confirmed the denied attempt was audited, no successful export was attributed to that actor, and the authorized download produced exactly one scoped export and one success audit entry.
+- **Open usability defect:** the export-only staff member can still open and fill the form, then reaches a generic Forbidden page when submitting. The authorization is correct and must stay unchanged. Show the missing permission and a useful way back before the form can be filled, and keep the server-side denial and audit as the backstop. This is scoped local browser evidence, not an admin visual sign-off or deployed gateway check.
+- No product code, route count, merge, deployment or device use changed.
+
 ## Previous exact product checkpoint (W224)
 
 - Source `64c3a1531423eba5081b541dc0a38dee57d48a0e`, tree `d8cdbc113399a74903d2492b783ef8fff2522837`. [Exact recovery and leave verification](../phase4-checkpoints/64c3a1531423eba5081b541dc0a38dee57d48a0e/README.md). Supersedes the W223 cross-zone failure: a Perth browser and owner now both see the correct Melbourne time, including after approval. Unresolvable clock-change times are refused without discarding the draft.
