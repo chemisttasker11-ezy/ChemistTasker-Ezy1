@@ -1,0 +1,5 @@
+# Expo pharmacy calendar: browser-scoped read receipts
+
+Run `CT_CHROMIUM_PATH=/path/to/chromium node frontend_mobile/scripts/fixtures/calendar-routes/check.mjs` with restored Expo, Shared Core, Vite and Playwright dependencies. Optional `CT_EXPO_CALENDAR_CASE` selects a role or scenario and `CT_EXPO_CALENDAR_EVIDENCE` writes capture PNGs. `--baseline` expects the previous false-empty state on the Admin route.
+
+The fixture mounts the real `/admin/calendar` and `/explorer/calendar` wrappers, common Pharmacy Calendar and authority gate in Expo React Native Web. It supplies already-committed synthetic users, isolated router/device seams and a GET-only in-memory Shared Core transport. The Admin chooses pharmacy 202, distinct from the first allowed site, and checks a held same-pharmacy/month retry after a 503 at 320px with enlarged text. Explorer verifies that working-day events are visible but birthdays and events outside authorised days are not; both roles retain read-only controls. There are no device calendar operations, access requests, mutations, real accounts or live networking, and no installed-device or end-to-end journey claims.
