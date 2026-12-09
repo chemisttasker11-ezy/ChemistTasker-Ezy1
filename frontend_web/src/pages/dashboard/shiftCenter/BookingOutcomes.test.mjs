@@ -84,6 +84,7 @@ function mount(initial = {}) {
   });
   const manager = run('../sidebar/HistoryShiftsPage.tsx', {
     ...sharedHost, '@mui/icons-material/Close': 'CloseIcon',
+    '../../../components/dashboard/DashboardContentState': 'Feedback',
     './OwnerAssignedShiftBoard': 'OwnerBoard',
     './ActiveShiftsPage/components/Dialogs/WorkerProfileDialog': { WorkerProfileDialog: 'WorkerProfileDialog' },
     '../../../features/ratings/PharmacyWorkerBlockControl': 'PharmacyWorkerBlockControl',

@@ -688,7 +688,7 @@ test('cached chat activation refreshes missed messages before marking them read'
   let releaseRoom;
   const room = new Promise(resolve => { releaseRoom = resolve; });
   const readAuthority = { current: { key: '4:7:11', status: 'pending' } };
-  const context = vm.createContext({ activeRoomId: 11, roomReadKey: '4:7:11', sessionGeneration: 7, readAuthority, chatDomain,
+  const context = vm.createContext({ activeRoomId: 11, activeRoomInInbox: true, roomReadKey: '4:7:11', sessionGeneration: 7, readAuthority, chatDomain,
     getSessionGeneration: () => 7, deniedRooms: { current: { ids: new Set() } },
     lostRoomAccess: error => error?.status === 403 || error?.status === 404,
     useEffect: fn => fn(), setTypingState: () => {}, setIsLoadingMore: () => {}, setRoomRead: () => {},
@@ -704,10 +704,11 @@ test('cached chat activation refreshes missed messages before marking them read'
   });
   vm.runInContext(output, context);
   await new Promise(resolve => setTimeout(resolve, 0));
-  assert.deepEqual(calls, ['fetch', 'authority'], 'no read receipt before the room authority responds');
+  // Phase 4 (32eb462a) starts the room authority read first; the history read still runs in parallel for inbox rooms.
+  assert.deepEqual(calls, ['authority', 'fetch'], 'no read receipt before the room authority responds');
   releaseRoom({ id: 11 });
   await new Promise(resolve => setTimeout(resolve, 0));
-  assert.deepEqual(calls, ['fetch', 'authority', 'render', 'read']);
+  assert.deepEqual(calls, ['authority', 'fetch', 'render', 'read']);
   assert.equal(readAuthority.current.status, 'ready');
   assert.deepEqual(Array.from(state[11].messages, msg => msg.body), ['Seen', 'Missed']);
   assert.equal(state[11].nextUrl, '/page2');

@@ -2,12 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { createRequire } from 'node:module';
 import ts from 'typescript';
+
+const { createHookScheduler } = createRequire(import.meta.url)('../../frontend_mobile/scripts/m4-notification-harness.cjs');
 
 const root = new URL('../../', import.meta.url);
 const tick = () => new Promise(setImmediate);
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
-const jsx = (type, props) => ({ type, props });
+const jsx = (type, props, key) => ({ type, props, key });
 const nodes = (tree, kind) => !tree || typeof tree !== 'object' ? [] : Array.isArray(tree)
   ? tree.flatMap(row => nodes(row, kind))
   : [...(tree.type === kind ? [tree.props] : []), ...nodes(tree.props?.children, kind)];
@@ -25,11 +28,17 @@ function hooks() {
     unmount() { cleanup.forEach(fn => fn?.()); },
   };
 }
+// The Expo screen renders a keyed child per session and account, so it needs the shared fiber scheduler.
+function nativeHooks() {
+  const engine = createHookScheduler();
+  return { react: engine.react, unmount: engine.unmount,
+    render(component) { const value = engine.render(component); void engine.flush(); return value; } };
+}
 const member = { id: 7, status: 'PENDING', role: 'ASSISTANT', employment_type: 'CASUAL', pharmacy_detail: { name: 'Test pharmacy' }, explorer_upgrade: {
   target_account_role: 'OTHER_STAFF', token: 'reviewed-version', notice: 'Upgrade requires your consent. CV and contacts are shared after connecting.', requires_consent: true,
 } };
 function panel(native) {
-  const h = hooks(), loads = [], saves = [], navigations = [], alerts = [], refreshes = [];
+  const h = native ? nativeHooks() : hooks(), loads = [], saves = [], navigations = [], alerts = [], refreshes = [];
   let user = { id: 1, role: 'EXPLORER' };
   const core = {
     getMyMemberships: () => { const pending = deferred(); loads.push(pending); return pending.promise; },
@@ -38,7 +47,7 @@ function panel(native) {
     getMembershipErrorMessage: (err, fallback) => err.message || fallback,
     getCurrentUser: async () => { refreshes.push(user.id); return { ...user, role: 'OTHER_STAFF' }; },
   };
-  const auth = { useAuth: () => ({ user, setUser(value) { user = value; }, refreshUser: async () => { refreshes.push(user.id); user = { ...user, role: 'OTHER_STAFF' }; } }) };
+  const auth = { useAuth: () => ({ user, isLoading: false, identityGeneration: 1, setUser(value) { user = value; }, refreshUser: async () => { refreshes.push(user.id); user = { ...user, role: 'OTHER_STAFF' }; } }) };
   const mui = new Proxy({}, { get: (_, key) => key });
   const mocks = {
     react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@mui/material': mui,
@@ -46,7 +55,8 @@ function panel(native) {
     'react-native': { Alert: { alert: (...args) => alerts.push(args) }, RefreshControl: 'RefreshControl', ScrollView: 'ScrollView', View: 'View', StyleSheet: { create: value => value } },
     'react-native-paper': { ...Object.fromEntries(['Button','Card','Chip','Icon','Modal','Portal','Snackbar','Text'].map(key => [key,key])), useTheme: () => ({ colors: {} }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
-    'expo-router': { useRouter: () => ({ replace: path => navigations.push(path), push: path => navigations.push(path) }) },
+    'expo-router': { usePathname: () => '/explorer/memberships', useRouter: () => ({ replace: path => navigations.push(path), push: path => navigations.push(path) }) },
+    '@/utils/authSession': { getSessionGeneration: () => 1, watchSessionGeneration: () => () => {} },
     '@chemisttasker/shared-core': core,
     '../../../contexts/AuthContext': auth, '@/context/AuthContext': auth,
     '../../../utils/dashboardPath': { resolveDashboardPath: () => '/dashboard/explorer/overview' },

@@ -17,6 +17,7 @@ function compile(filename, modules = {}, globals = {}) {
   return exports;
 }
 const marketplace = compile('../features/notifications/marketplaceNotification.ts');
+const invoiceDestination = compile('../features/notifications/invoiceAlertDestination.ts');
 const payload = { kind: 'marketplace_update', category: 'marketplace' };
 const row = (action_url = '/marketplace/mine', extra = {}) => ({ id: 901, action_url, payload,
   title: 'Marketplace account update', body: 'Review your marketplace account.', read_at: null, created_at: '2026-11-30T00:00:00Z', ...extra });
@@ -70,6 +71,7 @@ function mount(record = row(), options = {}) {
     '../contexts/AuthContext': { useAuth: () => ({ user: scope.user }) },
     '../../landing_next/shared/browser-session': { getSessionGeneration: () => scope.session },
     '../features/notifications/marketplaceNotification': marketplace,
+    '../features/notifications/invoiceAlertDestination': invoiceDestination,
     '@chemisttasker/shared-core': {
       getAlerts: options.getAlerts ?? (async () => ({ results: scope.rows, next: null })),
       getAlertById: id => { const request = deferred(); requests.push({ id, ...request }); return request.promise; },

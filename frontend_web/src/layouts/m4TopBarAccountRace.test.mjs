@@ -11,6 +11,10 @@ const marketplace = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../features/notifications/marketplaceNotification.ts', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText, { exports: marketplace });
+const invoiceDestination = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../features/notifications/invoiceAlertDestination.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, { exports: invoiceDestination });
 
 function mountBell() {
   const engine = createHookScheduler();
@@ -80,6 +84,7 @@ function mountBell() {
     '../components/LegalAgreementsPanel': legal,
     '../../landing_next/shared/browser-session': { getSessionGeneration: () => scope.session },
     '../features/notifications/marketplaceNotification': marketplace,
+    '../features/notifications/invoiceAlertDestination': invoiceDestination,
     '../constants/api': { API_BASE_URL: 'https://test.example' },
     '../utils/tokenService': { fetchWsTicket: async () => 'ticket' },
     '../utils/displayName': { dashboardGreetingName: () => 'Current user' },
