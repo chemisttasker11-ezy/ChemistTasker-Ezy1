@@ -474,3 +474,91 @@ for (const [width, height, rootText] of [[1280, 800, '100%'], [320, 520, '175%']
     expect(blocked).toEqual([]);
   });
 }
+
+for (const { width, height, font } of [{ width: 320, height: 740, font: '175%' }, { width: 1280, height: 800, font: '100%' }]) {
+  test(`paired kiosk offline guidance leads to the staff PIN at ${width}px without submitting`, async ({ page, baseURL }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await page.clock.setFixedTime('2026-12-04T06:00:00Z');
+    const blocked = [];
+    const origin = new URL(baseURL).origin;
+    await page.routeWebSocket('**/*', ws => ws.close());
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin && route.request().method() === 'GET' && !url.pathname.startsWith('/api/')) return route.continue();
+      blocked.push([route.request().method(), url.pathname]);
+      return route.abort();
+    });
+    await page.addInitScript(({ qr, fontSize }) => {
+      document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = fontSize; });
+      window.fixtureOfflineInvokes = [];
+      window.__TAURI_INTERNALS__ = {
+        invoke: async command => {
+          window.fixtureOfflineInvokes.push(command);
+          if (command === 'kiosk_status') return { ...qr, paired: true, installation_id: 'synthetic-offline-terminal' };
+          if (command === 'fetch_online_qr') return { ...qr, expires_at: new Date(Date.now() + 45000).toISOString() };
+          throw new Error(`Unexpected synthetic bridge operation: ${command}`);
+        },
+      };
+    }, { qr: qrCode, fontSize: font });
+
+    const qr = page.locator('svg').filter({ has: page.locator('title', { hasText: 'Attendance QR code' }) });
+    const scan = page.getByRole('heading', { name: 'Scan in the ChemistTasker app' });
+    const status = page.getByRole('heading', { name: 'This kiosk is offline' });
+    const jump = page.getByRole('button', { name: 'Go to staff PIN', exact: true });
+    const identifier = page.getByRole('textbox', { name: 'Staff email or ID' });
+    await page.goto(kioskRoute);
+    await expect(qr).toBeVisible();
+    await expect(scan).toBeVisible();
+    await expect(jump).toHaveCount(0);
+
+    const capture = async name => {
+      await page.evaluate(() => document.fonts.ready);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await page.screenshot({ path: testInfo.outputPath(name + '.png'), animations: 'disabled' });
+    };
+    await capture(`counter-ready-${width}`);
+    await page.context().setOffline(true);
+    await expect(status).toBeVisible();
+    await expect(qr).toHaveCount(0);
+    await expect(page.getByRole('status')).toContainText('If you normally use a staff PIN here');
+    await capture(`counter-offline-${width}`);
+
+    await expect(scan).toHaveCount(0);
+    await expect(jump).toBeVisible();
+    await expect(jump).toBeInViewport();
+    expect((await jump.boundingBox()).height).toBeGreaterThanOrEqual(44);
+    if (width === 320) {
+      expect((await page.getByRole('heading', { level: 1, name: pharmacy }).boundingBox()).width).toBeGreaterThan(200);
+    }
+    if (process.env.CT_KIOSK_AXE_JS) {
+      await page.addScriptTag({ path: process.env.CT_KIOSK_AXE_JS });
+      const violations = await page.evaluate(async () => (await window.axe.run('section[aria-labelledby="counter-scan-title"]', {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
+      })).violations.map(({ id }) => id));
+      expect(violations).toEqual([]);
+    }
+    const reads = await page.evaluate(() => window.fixtureOfflineInvokes.slice());
+    await jump.focus();
+    await expect(jump).toHaveCSS('outline-width', '2px');
+    await page.keyboard.press('Enter');
+    await expect(identifier).toBeFocused();
+    await expect(identifier).toBeInViewport();
+    await expect(identifier).toHaveValue('');
+    expect(await page.evaluate(() => window.fixtureOfflineInvokes)).toEqual(reads);
+    expect(blocked).toEqual([]);
+
+    const help = page.locator('summary').filter({ hasText: 'Help for locums and new staff' });
+    await help.press('Enter');
+    await expect(page.getByText('wait until this pharmacy’s QR code returns, or tell your manager.', { exact: false })).toBeVisible();
+    await help.press('Enter');
+
+    await identifier.blur();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.context().setOffline(false);
+    await expect(scan).toBeVisible();
+    await expect(qr).toBeVisible();
+    await expect(jump).toHaveCount(0);
+    expect(blocked).toEqual([]);
+    await capture(`counter-reconnected-${width}`);
+  });
+}

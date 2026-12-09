@@ -1263,6 +1263,7 @@ export default function KioskPage() {
   const browserCannotRecord = !desktopRuntime && !online;
   const showStaffPin = !qrRevoked && !browserCannotRecord;
   const managerNeeded = qrRevoked || browserCannotRecord;
+  const desktopOffline = desktopRuntime && !online && !qrRevoked;
   const scanMessage = qrRevoked ? "Kiosk needs a manager"
     : !online ? "This kiosk is offline"
     : qrLoading || !qrError ? "Preparing your code"
@@ -1284,9 +1285,21 @@ export default function KioskPage() {
           justifyContent="space-between"
           sx={{
             maxWidth: 1160, mx: "auto", px: { xs: 2, sm: 3 }, py: { xs: 1.25, md: 1.5 }, gap: 2,
+            "@media (max-width: 400px)": {
+              display: "grid",
+              gridTemplateColumns: "minmax(0, 1fr) auto",
+              gridTemplateAreas: "'site settings' 'time time'",
+              alignItems: "start",
+              columnGap: 1,
+              rowGap: 0.75,
+              "& .counter-site": { gridArea: "site" },
+              "& .counter-meta": { display: "contents" },
+              "& .counter-time": { gridArea: "time", maxWidth: "none", textAlign: "left" },
+              "& .counter-settings": { gridArea: "settings" },
+            },
           }}
         >
-          <Box sx={{ minWidth: 0 }}>
+          <Box className="counter-site" sx={{ minWidth: 0 }}>
             <Typography sx={{ color: "#c3d3e4", fontSize: 12, fontWeight: 600 }}>
               Attendance
             </Typography>
@@ -1298,8 +1311,8 @@ export default function KioskPage() {
               {pharmacyName}
             </Typography>
           </Box>
-          <Stack direction="row" alignItems="center" spacing={{ xs: 1, md: 2 }} sx={{ flexShrink: 0 }}>
-            <Typography sx={{
+          <Stack className="counter-meta" direction="row" alignItems="center" spacing={{ xs: 1, md: 2 }} sx={{ flexShrink: 0 }}>
+            <Typography className="counter-time" sx={{
               color: "#e2ebf4", textAlign: "right", fontWeight: 500, lineHeight: 1.25,
               maxWidth: { xs: "12ch", sm: "28ch", md: "none" },
               fontSize: currentTime ? { xs: "0.875rem", md: "1.05rem" } : "0.75rem",
@@ -1308,6 +1321,7 @@ export default function KioskPage() {
               {currentTime ?? "Pharmacy time unavailable"}
             </Typography>
             <IconButton
+              className="counter-settings"
               aria-label="Kiosk settings"
               onClick={() => void openKioskSettings()}
               sx={{
@@ -1391,12 +1405,14 @@ export default function KioskPage() {
               borderBottom: showStaffPin ? { xs: `1px solid ${counter.line}`, md: 0 } : 0,
             }}>
               <Stack spacing={1} alignItems="center">
-                <QrCode2Icon aria-hidden="true" sx={{ color: counter.accent, fontSize: 30 }} />
+                {desktopOffline
+                  ? <WarningAmberIcon aria-hidden="true" sx={{ color: "#8f5318", fontSize: 30 }} />
+                  : <QrCode2Icon aria-hidden="true" sx={{ color: counter.accent, fontSize: 30 }} />}
                 <Typography id="counter-scan-title" component="h2" sx={{
                   fontFamily: "'Outfit', sans-serif", fontWeight: 600,
                   fontSize: { xs: "1.4rem", md: "1.9rem" }, lineHeight: 1.16,
                 }}>
-                  {managerNeeded ? scanMessage : "Scan in the ChemistTasker app"}
+                  {managerNeeded || desktopOffline ? scanMessage : "Scan in the ChemistTasker app"}
                 </Typography>
                 {readyQrToken ? (
                   <Typography sx={{ color: counter.muted, fontSize: 15 }}>
@@ -1416,13 +1432,20 @@ export default function KioskPage() {
                 </Box>
               ) : (
                 <Stack spacing={1.5} alignItems="center" sx={{ mt: 2, mb: 1.5 }}>
-                  <Box role="status" sx={{ maxWidth: "38ch" }}>
-                    {!managerNeeded && (
+                  <Box role="status" sx={{
+                    maxWidth: "38ch",
+                    ...(desktopOffline ? { bgcolor: "#fff7ea", border: "1px solid #dbb17d", borderRadius: 2, px: 2, py: 1.5 } : {}),
+                  }}>
+                    {!managerNeeded && !desktopOffline && (
                       <Typography component="h3" sx={{ color: counter.ink, fontWeight: 650 }}>
                         {scanMessage}
                       </Typography>
                     )}
-                    <Typography sx={{ color: counter.muted, fontSize: 15, mt: managerNeeded ? 0 : 0.5 }}>
+                    <Typography sx={{
+                      color: desktopOffline ? "#613a12" : counter.muted,
+                      fontSize: desktopOffline ? "0.9375rem" : 15,
+                      mt: managerNeeded || desktopOffline ? 0 : 0.5,
+                    }}>
                       {qrRevoked
                         ? "You can’t clock in or out here. Tell your manager."
                         : browserCannotRecord
@@ -1434,6 +1457,11 @@ export default function KioskPage() {
                               : "The code will appear here."}
                     </Typography>
                   </Box>
+                  {desktopOffline && setupStep === "IDLE" && (
+                    <Button variant="outlined" onClick={() => staffIdentifierInput.current?.focus()} sx={counterAction}>
+                      Go to staff PIN
+                    </Button>
+                  )}
                   {qrRevoked && desktopRuntime && (
                     <Button variant="outlined" onClick={() => void openKioskSettings()} sx={counterAction}>
                       Open manager settings
@@ -1465,13 +1493,17 @@ export default function KioskPage() {
                   <summary>Help for locums and new staff</summary>
                   <Stack spacing={1}>
                     <Typography variant="body2">
-                      <strong>Booked locums:</strong> A booking alone gives no kiosk PIN. If you don’t have a staff membership here, scan the QR code in the mobile app.
+                      <strong>Booked locums:</strong> A booking alone gives no kiosk PIN. {desktopOffline
+                        ? "If you don’t have a staff membership here, tell your manager while the code is unavailable."
+                        : "If you don’t have a staff membership here, scan the QR code in the mobile app."}
                     </Typography>
                     <Typography variant="body2">
                       <strong>New staff:</strong> Accept your staff invitation in the app before setting up a PIN.
                     </Typography>
                     <Typography variant="body2">
-                      <strong>Unbooked cover:</strong> If you’re a verified pharmacist with no booking here, scan this pharmacy’s QR code in the ChemistTasker app. Your manager must approve your work before you’re paid.
+                      <strong>Unbooked cover:</strong> If you’re a verified pharmacist with no booking here, {desktopOffline
+                        ? "wait until this pharmacy’s QR code returns, or tell your manager."
+                        : "scan this pharmacy’s QR code in the ChemistTasker app."} Your manager must approve your work before you’re paid.
                     </Typography>
                     {desktopRuntime && (
                       <Typography variant="body2">
