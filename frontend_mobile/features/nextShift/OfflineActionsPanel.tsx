@@ -19,7 +19,7 @@ export default function OfflineActionsPanel() {
     <Text variant="titleMedium">Saved changes on this phone</Text>
     <Text>These drafts sync when your connection returns. A saved draft does not confirm a booking or approve attendance. Signing out clears this phone’s drafts.</Text>
     {error ? <Text accessibilityRole="alert">{error}</Text> : null}
-    {!drafts.length ? <Text>No changes waiting to sync.</Text> : null}
+    {!error && !drafts.length ? <Text>No changes waiting to sync.</Text> : null}
     {drafts.map(draft => <Card key={draft.id} mode="outlined"><Card.Content style={{ gap: 8 }}>
       <Text variant="titleSmall">{draftLabel(draft)}</Text>
       <Text accessibilityRole="alert">{draft.error || 'Waiting to sync. Keep this draft until the server acknowledges it.'}</Text>
