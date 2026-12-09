@@ -138,12 +138,15 @@ function PricingPage() {
                             )}
                         </Box>
                         <Box sx={{ flexGrow: 1, display: { xs: 'flex', md: 'none' }, justifyContent: 'flex-end' }}>
-                            <IconButton size="large" onClick={handleOpenNavMenu} color="inherit">
+                            <IconButton id="vite-pricing-nav-button" size="large" onClick={handleOpenNavMenu} color="inherit"
+                                aria-label="Open navigation menu" aria-haspopup="menu" aria-expanded={Boolean(anchorElNav)}
+                                aria-controls={anchorElNav ? 'vite-pricing-nav-menu' : undefined}>
                                 <MenuIcon sx={{ color: 'text.primary' }} />
                             </IconButton>
                             <Menu anchorEl={anchorElNav} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
                                 keepMounted transformOrigin={{ vertical: 'top', horizontal: 'left' }}
                                 open={Boolean(anchorElNav)} onClose={handleCloseNavMenu}
+                                slotProps={{ list: { id: 'vite-pricing-nav-menu', 'aria-labelledby': 'vite-pricing-nav-button' } }}
                                 sx={{ display: { xs: 'block', md: 'none' } }}>
                                 <MenuItem component="a" href="/"><Typography>Home</Typography></MenuItem>
                                 {user ? [

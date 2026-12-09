@@ -36,8 +36,8 @@ export default function ShareQrPage() {
     <h1 style={{ fontSize: 30, margin: 0 }}>Share a ChemistTasker code</h1>
     {!target ? <p role="alert">This code is invalid or is no longer supported. No membership action was taken.</p> : <>
       <p>Show this QR to someone in the ChemistTasker mobile app, or copy the link below.</p>
-      <div style={{ background: '#fff', border: '1px solid #dae1ef', borderRadius: 18, padding: 24, width: 'fit-content', maxWidth: '100%' }} aria-label={'QR code for ' + target.label}>
-        <QRCodeSVG value={target.url} size={256} marginSize={3} />
+      <div style={{ background: '#fff', border: '1px solid #dae1ef', borderRadius: 18, padding: 24, width: '100%', maxWidth: 306, boxSizing: 'border-box' }} aria-label={'QR code for ' + target.label}>
+        <QRCodeSVG value={target.url} size={256} marginSize={3} style={{ display: 'block', width: '100%', height: 'auto' }} />
       </div>
       <h2 style={{ fontSize: 18 }}>{target.label}</h2>
       <a style={{ color: '#5222b8', overflowWrap: 'anywhere' }} href={target.url}>{target.url}</a>
