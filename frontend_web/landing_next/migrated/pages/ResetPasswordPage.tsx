@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from '@/public/navigation';
 import {
   TextField,
@@ -16,6 +16,8 @@ import AuthLayout from '../layouts/AuthLayout';
 import { passwordResetConfirm } from '@chemisttasker/shared-core';
 import { setRobotsMeta } from '../utils/seo';
 import { useAuth } from '../contexts/AuthContext';
+import { API_BASE_URL } from '../constants/api';
+import { PasswordResetLinkGate, passwordResetLinkRejected } from '../../shared/PasswordResetLinkGate';
 
 export default function ResetPasswordPage() {
   useEffect(() => {
@@ -24,6 +26,18 @@ export default function ResetPasswordPage() {
   }, []);
 
   const { uid, token } = useParams<{ uid: string; token: string }>();
+  return (
+    <AuthLayout title="Set a New Password">
+      <PasswordResetLinkGate uid={uid} token={token} baseUrl={API_BASE_URL}>
+        {(pair, linkNoLongerValid) => <ResetPasswordForm {...pair} linkNoLongerValid={linkNoLongerValid} />}
+      </PasswordResetLinkGate>
+    </AuthLayout>
+  );
+}
+
+function ResetPasswordForm({ uid, token, linkNoLongerValid }: {
+  uid: string; token: string; linkNoLongerValid: () => void;
+}) {
   const navigate       = useNavigate();
   const { logout } = useAuth();
   const [newPassword, setNewPassword] = useState('');
@@ -32,33 +46,45 @@ export default function ResetPasswordPage() {
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [error, setError] = useState<'mismatch' | 'reset' | null>(null);
   const [loading, setLoading] = useState(false);
+  const submitting = useRef(false);
+  const current = useRef(true);
+  useEffect(() => {
+    current.current = true;
+    return () => { current.current = false; };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting.current) return;
     if (newPassword !== confirmPassword) {
       setError('mismatch');
       return;
     }
+    submitting.current = true;
     setLoading(true);
     setError(null);
     try {
       await passwordResetConfirm({
-        uid: uid ?? '',
-        token: token ?? '',
+        uid,
+        token,
         new_password1: newPassword,
         new_password2: confirmPassword,
       });
-      logout();
+      if (!current.current) return;
+      void logout();
       navigate('/login');
-    } catch {
-      setError('reset');
+    } catch (failure) {
+      if (!current.current) return;
+      if (passwordResetLinkRejected(failure)) linkNoLongerValid();
+      else setError('reset');
     } finally {
-      setLoading(false);
+      submitting.current = false;
+      if (current.current) setLoading(false);
     }
   };
 
   return (
-    <AuthLayout title="Set a New Password">
+    <>
       <Typography color="text.secondary" sx={{ mb: 3, lineHeight: 1.6 }}>
         Choose a password you don’t use for any other account.
       </Typography>
@@ -105,7 +131,7 @@ export default function ResetPasswordPage() {
           />
           {error === 'reset' && (
             <Alert severity="error">
-              We couldn’t reset your password. The link may be invalid or expired.
+              We couldn’t confirm the password update.
             </Alert>
           )}
           <Button fullWidth type="submit" variant="contained" disabled={loading} sx={{ minHeight: 44 }}>
@@ -114,11 +140,11 @@ export default function ResetPasswordPage() {
         </Stack>
       </Box>
       {error === 'reset' && (
-        <Button variant="outlined" fullWidth href="/password-reset" referrerPolicy="no-referrer" sx={{ mt: 2, minHeight: 44 }}>
-          Request a new reset link
+        <Button variant="outlined" fullWidth href="/login" referrerPolicy="no-referrer" sx={{ mt: 2, minHeight: 44 }}>
+          Go to sign-in
         </Button>
       )}
-    </AuthLayout>
+    </>
   );
 }
 
