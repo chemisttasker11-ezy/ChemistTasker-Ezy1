@@ -2001,19 +2001,19 @@
         },
         {
           "path": "public_hub/community.py",
-          "line": 22,
+          "line": 23,
           "import": "pharmacy_hub.models",
           "kind": "delayed"
         },
         {
           "path": "public_hub/community.py",
-          "line": 161,
+          "line": 164,
           "import": "pharmacy_hub.models",
           "kind": "delayed"
         },
         {
           "path": "public_hub/community.py",
-          "line": 179,
+          "line": 182,
           "import": "pharmacy_hub.models",
           "kind": "delayed"
         },
