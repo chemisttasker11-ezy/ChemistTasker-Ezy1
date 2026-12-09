@@ -11,6 +11,7 @@ const core = {
     '../domains/onboarding/ahpra': load('../shared-core/src/domains/onboarding/ahpra.ts', {}),
   }),
   ...load('../shared-core/src/domains/workforce/leaveBalance.ts', {}),
+  ...load('../shared-core/src/domains/shifts/postingWindow.ts', {}),
 };
 const ui = names('ActionButtons ChoiceChips DataRow EmptyState Field InfoNote MetricGrid ParityPage PharmacyRequired Section');
 const mui = names('Alert Box Button Chip CircularProgress Container Dialog DialogActions DialogContent DialogTitle FormControl InputLabel MenuItem Paper Select Stack TextField Typography');

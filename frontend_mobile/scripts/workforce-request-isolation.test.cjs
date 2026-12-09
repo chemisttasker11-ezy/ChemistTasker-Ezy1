@@ -84,10 +84,11 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
   });
 
   let createReject = null;
+  let submitted = null;
   const workforceMock = {
     listLeaveBalances: async () => [],
     listLeave: async () => [],
-    createLeave: async () => new Promise((_, rej) => { createReject = rej; }),
+    createLeave: async (params) => new Promise((_, rej) => { submitted = params; createReject = rej; }),
     decideLeave: async () => {},
   };
 
@@ -155,6 +156,13 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
   assert.ok(noteField, 'Must render Note field');
   noteField.onChangeText('Preserve this draft on failure');
 
+  const dates = findNodes(tree, 'DatePickerInput');
+  assert.equal(dates[0].value, undefined, 'Do not default a pharmacy day from the device clock');
+  dates[0].onChange(new Date(2030, 0, 7));
+  dates[1].onChange(new Date(2030, 0, 7));
+  harness.reset();
+  tree = MyLeaveAccountScreen({ accountKey: 'user-1', user: { id: 1, memberships: [{ id: 10 }] } });
+
   // Submit leave
   const buttons = findNodes(tree, 'Button');
   const submitBtn = buttons.find(b => b.children === 'Submit');
@@ -163,6 +171,9 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
 
   // Fail the network call on current scope
   assert.ok(createReject, 'createLeave must have been invoked');
+  assert.equal(submitted.pharmacy_local_start, '2030-01-07T09:00');
+  assert.equal(submitted.pharmacy_local_end, '2030-01-07T17:00');
+  assert.equal('start_at' in submitted, false);
   createReject({ payload: { error: 'Network failure' } });
   await new Promise(setImmediate);
 

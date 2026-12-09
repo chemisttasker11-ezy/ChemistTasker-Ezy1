@@ -32,9 +32,10 @@ const combine = (day: Date | undefined, text: string) => {
   if (!day) return null;
   const time = parseTime(text);
   if (!time) return null;
-  const next = new Date(day);
-  next.setHours(time.h, time.m, 0, 0);
-  return next;
+  // The picker supplies calendar fields, not an instant in the pharmacy.
+  if (!Number.isFinite(day.getTime())) return null;
+  const two = (value: number) => String(value).padStart(2, '0');
+  return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}T${two(time.h)}:${two(time.m)}`;
 };
 
 const pharmacyName = (membership: any) =>
@@ -62,8 +63,8 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
   const [visible, setVisible] = useState(false);
   const [membershipId, setMembershipId] = useState<number | null>(() => validateMembershipSelection(memberships, null));
   const [type, setType] = useState<WorkforceLeaveType>('ANNUAL');
-  const [startDate, setStartDate] = useState<Date | undefined>(new Date());
-  const [endDate, setEndDate] = useState<Date | undefined>(new Date());
+  const [startDate, setStartDate] = useState<Date | undefined>(undefined);
+  const [endDate, setEndDate] = useState<Date | undefined>(undefined);
   const [startTime, setStartTime] = useState('09:00');
   const [endTime, setEndTime] = useState('17:00');
   const [timeTarget, setTimeTarget] = useState<'start' | 'end' | null>(null);
@@ -142,8 +143,8 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
       await workforce.createLeave({
         membership_id: membershipId,
         leave_type: type,
-        start_at: start.toISOString(),
-        end_at: end.toISOString(),
+        pharmacy_local_start: start,
+        pharmacy_local_end: end,
         note: note.trim(),
       });
       if (!isCurrent()) return;
@@ -192,7 +193,7 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
     <ParityPage
       title="My leave"
       loading={loading}
-      error={error || readError}
+      error={(visible ? '' : error) || readError}
       onRetry={load}
       headerContent={
         <View style={introStyles.panel}>
@@ -260,6 +261,8 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
                 ))}
               </Menu>
 
+              <InfoNote title="Pharmacy time">Enter both times in the selected pharmacy’s local time.</InfoNote>
+              {error ? <InfoNote title="Couldn’t submit leave" tone="warning">{error}</InfoNote> : null}
               <ChoiceChips value={type} options={WORKFORCE_LEAVE_TYPE_OPTIONS} onChange={(value) => setType(value as WorkforceLeaveType)} disabled={busy} />
               <DatePickerInput locale="en-AU" label="Start date" value={startDate} onChange={setStartDate} inputMode="start" />
               <Button mode="outlined" icon="clock-outline" disabled={busy} onPress={() => setTimeTarget('start')}>

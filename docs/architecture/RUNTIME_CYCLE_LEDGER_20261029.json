@@ -2883,19 +2883,19 @@
         },
         {
           "path": "workforce/roster/v2_views.py",
-          "line": 5,
+          "line": 6,
           "import": "shifts.models",
           "kind": "module"
         },
         {
           "path": "workforce/roster/v2_views.py",
-          "line": 6,
+          "line": 7,
           "import": "shifts.occurrences",
           "kind": "module"
         },
         {
           "path": "workforce/roster/v2_views.py",
-          "line": 7,
+          "line": 8,
           "import": "shifts.breaks",
           "kind": "module"
         },
@@ -3123,13 +3123,13 @@
         },
         {
           "path": "workforce/roster/v2_views.py",
-          "line": 210,
+          "line": 211,
           "import": "shifts.models",
           "kind": "delayed"
         },
         {
           "path": "workforce/roster/v2_views.py",
-          "line": 229,
+          "line": 230,
           "import": "shifts.models",
           "kind": "delayed"
         },

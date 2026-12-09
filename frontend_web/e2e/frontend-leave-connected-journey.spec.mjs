@@ -13,6 +13,8 @@ const workerPath = '/dashboard/my-leave';
 const managerPath = '/dashboard/workforce/leave?pharmacy_id=101';
 const start = '2030-01-07T01:00:00.000Z';
 const end = '2030-01-07T03:00:00.000Z';
+const pharmacyLocalStart = '2030-01-07T11:00';
+const pharmacyLocalEnd = '2030-01-07T13:00';
 const leaveId = 31;
 const note = 'Fixture: appointment';
 const managerNote = 'Fixture: confirmed';
@@ -133,9 +135,13 @@ async function verifyConnectedLeave({ browser, baseURL }, info, action) {
         if (role === 'pharmacist' && method === 'POST' && path === requestsPath && !leave) {
           const body = route.request().postDataJSON();
           allowedWrites.push([role, path, body]);
+          if (body.pharmacy_local_start !== pharmacyLocalStart || body.pharmacy_local_end !== pharmacyLocalEnd || 'start_at' in body || 'end_at' in body) {
+            return json(route, { detail: 'Request must send pharmacy wall time.' }, 400);
+          }
           leave = {
             id: leaveId, pharmacy_id: 101, user_id: 4, pharmacy_name: 'Smoke Pharmacy', worker_name: 'Connected fixture worker',
-            ...body, timezone: 'Australia/Brisbane', status: 'PENDING', affected_assignments: [assignment],
+            leave_type: body.leave_type, note: body.note, start_at: start, end_at: end,
+            timezone: 'Australia/Brisbane', status: 'PENDING', affected_assignments: [assignment],
             leave_balance: { status: 'READY', account, requested_quantity: '2', unit: 'hours', approval_token: estimateToken },
           };
           return json(route, leave, 201);
@@ -343,7 +349,7 @@ async function verifyConnectedLeave({ browser, baseURL }, info, action) {
     await expect(worker.getByRole('button', { name: 'Cancel request', exact: true })).toHaveCount(0);
     expect(await worker.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
     expect(allowedWrites).toEqual([
-      ['pharmacist', requestsPath, { membership_id: 702, leave_type: 'ANNUAL', start_at: start, end_at: end, note }],
+      ['pharmacist', requestsPath, { membership_id: 702, leave_type: 'ANNUAL', pharmacy_local_start: pharmacyLocalStart, pharmacy_local_end: pharmacyLocalEnd, note }],
       ['owner', `${requestsPath}${leaveId}/decision/`, {
         decision: 'APPROVED', manager_note: managerNote, staffing_decisions: [{
           assignment_id: 901, start_at: start, end_at: end, action,
