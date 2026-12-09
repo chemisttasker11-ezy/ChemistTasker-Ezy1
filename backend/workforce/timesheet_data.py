@@ -46,13 +46,13 @@ EMPLOYEE_ENGAGEMENT_TYPES = {"FULL_TIME", "PART_TIME", "CASUAL"}
 
 
 def _employee_memberships(user_id, period: TimesheetPeriod):
-    # Inactive rows included: a leaver's past hours keep the engagement dated for them.
+    # Leavers included: removed (ACCEPTED, inactive) or quit (LEFT) keep the engagement dated for past hours.
     if not getattr(period.pharmacy, "use_chemisttasker_payroll", False):
         return Membership.objects.none()
     return Membership.objects.filter(
         user_id=user_id,
         pharmacy_id=period.pharmacy_id,
-        status=Membership.Status.ACCEPTED,
+        status__in=(Membership.Status.ACCEPTED, Membership.Status.LEFT),
         employment_type__in=EMPLOYEE_ENGAGEMENT_TYPES,
     ).exclude(role="CONTACT")
 
@@ -155,9 +155,11 @@ def _roster_rows(user_id, period: TimesheetPeriod, tz, *, attended_assignment_id
                 pharmacy=period.pharmacy, week_start=monday,
                 status__in=(RosterPeriod.Status.PUBLISHED, RosterPeriod.Status.ARCHIVED),
             ).exists()
-        # Only TFN/employee marketplace bookings reach payroll without a roster; ABN work is invoiced.
+        # Only TFN/employee marketplace bookings reach payroll without a roster; ABN work is invoiced, and a
+        # pharmacy that switched payroll off keeps its frozen PAYROLL rows out (timesheet-only again).
         tfn_payroll_booking = (
-            assignment.source_offer_id is not None and assignment.settlement_channel == "PAYROLL"
+            period.pharmacy.use_chemisttasker_payroll
+            and assignment.source_offer_id is not None and assignment.settlement_channel == "PAYROLL"
             and assignment.payment_preference_snapshot == "TFN"
         )
         if not published_week_cache[monday] and not tfn_payroll_booking:

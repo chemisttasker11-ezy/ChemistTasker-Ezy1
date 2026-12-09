@@ -148,6 +148,78 @@ class MarketplacePayrollWithoutRoster(PayrollFreezeFixture, TestCase):
                 content, _, _ = payroll_csv(self.period.pk, self.manager)
                 self.assertEqual(list(csv.DictReader(content.splitlines())), [])
 
+    def test_deferred_tfn_hours_join_payroll_once_after_activation_and_correction(self):
+        # Deferred activation: approved TIMESHEET_ONLY hours stay out until the manager activates payroll.
+        self.drop_staff_membership()
+        revision = self.review()
+        self.assertFalse(revision.checks.filter(severity="BLOCKER").exists())
+        original = self.freeze()
+        content, _, _ = payroll_csv(self.period.pk, self.manager)
+        self.assertEqual(list(csv.DictReader(content.splitlines())), [])
+        self.assertEqual(self.activate().status_code, 409)
+        correct_locked_period(self.period, self.manager, "Worker finished the TFN payroll profile")
+        with patch("workforce.signals.rebuild_timesheet_task.delay"):
+            self.assertEqual(self.activate().status_code, 200)
+        self.review()
+        self.freeze()
+        content, _, _ = payroll_csv(self.period.pk, self.manager)
+        self.assertEqual(
+            [(row["assignment_id"], row["worked_minutes"], row["supersedes_manifest_hash"])
+             for row in csv.DictReader(content.splitlines())],
+            [(str(self.assignment.pk), "480", original.manifest_hash)],
+        )
+
+
+class PayrollOnlyChecksSkipAbnAndTimesheetOnlyWork(PayrollFreezeFixture, TestCase):
+    """Each payroll-only check fires for TFN payroll work and never for ABN or timesheet-only work."""
+    publish_roster = False
+    # (payment preference, settlement channel, pharmacy uses ChemistTasker payroll)
+    NOT_PAYROLL = (
+        ("ABN", "INVOICE", True),
+        ("ABN", "PAYROLL", True),  # mis-routed legacy ABN row
+        ("TFN", "TIMESHEET_ONLY", True),  # deferred activation
+        ("TFN", "PAYROLL", False),  # pharmacy switched payroll off after booking
+    )
+
+    def route(self, preference, channel, *, payroll=True, offer=True):
+        ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(
+            payment_preference_snapshot=preference, settlement_channel=channel,
+            engagement_kind="INDEPENDENT_CONTRACTOR" if preference == "ABN" else "SHIFT_EMPLOYMENT",
+            source_offer=self.offer if offer else None,
+        )
+        Pharmacy.objects.filter(pk=self.pharmacy.pk).update(use_chemisttasker_payroll=payroll)
+        return build_timesheet(self.timesheet.pk, actor=self.manager)
+
+    def assert_only_tfn_payroll_raises(self, code, cases=NOT_PAYROLL, **route):
+        self.assertTrue(self.route("TFN", "PAYROLL", **route).checks.filter(code=code).exists())
+        for preference, channel, payroll in cases:
+            with self.subTest(preference=preference, channel=channel, payroll=payroll):
+                revision = self.route(preference, channel, payroll=payroll, **route)
+                self.assertFalse(revision.checks.filter(code=code).exists())
+
+    def test_marketplace_booking_without_clock_in_blocks_only_tfn_payroll(self):
+        # Attendance evidence cannot be deleted; detaching it leaves the booking with no clock-in.
+        AttendanceSession.objects.filter(assignment=self.assignment).update(user=self.manager, assignment=None)
+        self.assert_only_tfn_payroll_raises("ROSTER_WITHOUT_ATTENDANCE")
+
+    def test_unlinked_payroll_attendance_blocks_only_tfn_payroll(self):
+        # A staff roster row in an unpublished week: its attendance has no published payroll assignment.
+        self.assert_only_tfn_payroll_raises("UNLINKED_PAYROLL_CARRYOVER", offer=False)
+
+    def test_missing_engagement_warns_only_for_employee_payroll_days(self):
+        RosterPeriod.objects.create(
+            pharmacy=self.pharmacy, week_start=self.slot.date - timedelta(days=self.slot.date.weekday()),
+            status=RosterPeriod.Status.PUBLISHED, created_by=self.manager,
+        )
+        EmploymentEngagement.objects.filter(membership__user=self.worker).delete()
+        self.assert_only_tfn_payroll_raises(
+            "MISSING_EMPLOYMENT_ENGAGEMENT", cases=(("ABN", "INVOICE", True), ("TFN", "PAYROLL", False)),
+        )
+        # An external TFN worker on deferred activation has no staff membership, so no employee terms apply.
+        Membership.objects.filter(pharmacy=self.pharmacy, user=self.worker).delete()
+        revision = self.route("TFN", "TIMESHEET_ONLY")
+        self.assertFalse(revision.checks.filter(code__contains="ENGAGEMENT").exists())
+
 
 class PayrollFreezeContracts(PayrollFreezeFixture, TestCase):
     def test_locked_work_refuses_activation_and_preserves_reviewed_evidence(self):

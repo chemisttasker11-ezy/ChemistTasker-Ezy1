@@ -134,6 +134,12 @@
           "kind": "delayed"
         },
         {
+          "path": "attendance/approvals.py",
+          "line": 337,
+          "import": "workforce.attendance_edits",
+          "kind": "delayed"
+        },
+        {
           "path": "attendance/eligibility.py",
           "line": 104,
           "import": "workforce.models",
@@ -2571,7 +2577,7 @@
         },
         {
           "path": "workforce/signals.py",
-          "line": 16,
+          "line": 17,
           "import": "attendance.models",
           "kind": "module"
         },
@@ -2595,7 +2601,7 @@
         },
         {
           "path": "workforce/timesheet_serialization.py",
-          "line": 3,
+          "line": 7,
           "import": "attendance.models",
           "kind": "module"
         },
@@ -3009,19 +3015,19 @@
         },
         {
           "path": "workforce/signals.py",
-          "line": 11,
+          "line": 12,
           "import": "shifts.models",
           "kind": "module"
         },
         {
           "path": "workforce/signals.py",
-          "line": 12,
+          "line": 13,
           "import": "shifts.events",
           "kind": "module"
         },
         {
           "path": "workforce/signals.py",
-          "line": 13,
+          "line": 14,
           "import": "shifts.assignment_lifecycle",
           "kind": "module"
         },
@@ -3165,7 +3171,7 @@
         },
         {
           "path": "workforce/timesheet_data.py",
-          "line": 159,
+          "line": 168,
           "import": "shifts.breaks",
           "kind": "delayed"
         }

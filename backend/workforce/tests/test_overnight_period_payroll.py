@@ -13,6 +13,7 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 
 from attendance.approvals import create_attendance_correction, get_effective_session_timeline
 from attendance.models import AttendanceEvent, AttendanceSession
+from memberships.models import Membership
 from organizations.models import Pharmacy
 from shifts.models import Shift, ShiftSlot, ShiftSlotAssignment
 from workforce.models import (
@@ -22,11 +23,11 @@ from workforce.attendance_edits import append_missing_punch
 from workforce.payroll_export import payroll_csv
 from workforce.rostered_recovery import TimesheetRosteredRecoveryView, recover_rostered_times
 from workforce.tests.test_rostered_corrections import WorkforceRosteredCorrectionFixture
-from workforce.timesheet_builder import build_timesheet
+from workforce.timesheet_builder import build_timesheet, ensure_period_timesheets
 from workforce.timesheet_core import _period_bounds
 from workforce.timesheet_data import _session_rows, _worker_ids_for_period
 from workforce.timesheet_serialization import serialize_timesheet
-from workforce.timesheet_transitions import approve_timesheet, decide_check, lock_period
+from workforce.timesheet_transitions import approve_timesheet, correct_locked_period, decide_check, lock_period
 from workforce.views import TimesheetPeriodListCreateView
 
 
@@ -351,7 +352,16 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         _, period, _ = self.periods[self.week_b]
         monthly = post_period(self.owner, self.pharmacy, self.week_a, period.end_date)
         self.assertEqual(monthly.status_code, 201, monthly.data)
-        self.assertEqual(TimesheetPeriod.objects.get(pk=monthly.data["id"]).overlapping_periods().count(), 2)
+        monthly = TimesheetPeriod.objects.get(pk=monthly.data["id"])
+        self.assertEqual(monthly.overlapping_periods().count(), 2)
+        # Both overlapping reports lock; neither produces a payroll file.
+        for report in (period, monthly):
+            ensure_period_timesheets(report)
+            for sheet in report.timesheets.all():
+                approve_timesheet(sheet, self.owner, build_timesheet(sheet.pk, actor=self.owner).revision_number)
+            lock_period(report, self.owner)
+            with self.assertRaisesMessage(ValidationError, "Payroll preparation was not enabled"):
+                payroll_csv(report.pk, self.owner)
 
     # Owner rule 2026-12-09 (Q5): a missing dated engagement is a waivable warning, never a payroll blocker.
     # This test asserted the old unwaivable blocker; it now asserts the owner's new rule.
@@ -379,6 +389,12 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         )
 
     def test_former_employee_keeps_the_engagement_dated_for_past_hours(self):
+        self.assert_leaver_keeps_engagement(is_active=False)  # removed by a manager: kept, deactivated
+
+    def test_employee_who_quit_keeps_the_engagement_dated_for_past_hours(self):
+        self.assert_leaver_keeps_engagement(is_active=False, status=Membership.Status.LEFT)
+
+    def assert_leaver_keeps_engagement(self, **membership_state):
         saturday, sunday = self.week_b - timedelta(days=2), self.week_b - timedelta(days=1)
         engagement = self.engagement(self.week_a, sunday)
         roster, period, sheet = self.periods[self.week_a]
@@ -387,8 +403,9 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         )
         roster.status = RosterPeriod.Status.PUBLISHED
         roster.save(update_fields=["status"])
-        self.membership.is_active = False
-        self.membership.save(update_fields=["is_active"])
+        for field, value in membership_state.items():
+            setattr(self.membership, field, value)
+        self.membership.save(update_fields=list(membership_state))
         revision = build_timesheet(sheet.pk, actor=self.owner)
         self.assertFalse(revision.checks.filter(code="MISSING_EMPLOYMENT_ENGAGEMENT").exists())
         approve_timesheet(sheet, self.owner, revision.revision_number)
@@ -490,6 +507,65 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         self.assertEqual(row["actual_start"], day["actual_start"])
         self.assertEqual(row["actual_end"], day["actual_end"])
         self.assertEqual((row["worked_start"], row["worked_end"]), ("", ""))
+
+    def export_both_weeks(self):
+        exported = {}
+        for week, (_, period, sheet) in self.periods.items():
+            revision = build_timesheet(sheet.pk, actor=self.owner)
+            approve_timesheet(sheet, self.owner, revision.revision_number)
+            lock_period(TimesheetPeriod.objects.get(pk=period.pk), self.owner)
+            content, _, digest = payroll_csv(period.pk, self.owner)
+            exported[week] = (digest, list(csv.DictReader(content.splitlines())))
+        return exported
+
+    def test_correcting_locked_history_pays_each_minute_once_in_the_adjustment_csv(self):
+        sunday, monday = self.week_b - timedelta(days=1), self.week_b
+        self.engagement(self.week_a)
+        overnight = self.rostered_work(self.week_a, sunday, time(22), time(6), self.at(sunday, 22), self.at(monday, 6))
+        for roster, _, _ in self.periods.values():
+            roster.status = RosterPeriod.Status.PUBLISHED
+            roster.save(update_fields=["status"])
+        original = self.export_both_weeks()
+        paid = lambda exported: [(row["work_date"], int(row["worked_minutes"]))
+                                 for _, rows in exported.values() for row in rows]
+        self.assertEqual(paid(original), [(str(sunday), 120), (str(monday), 360)])
+
+        # The session touches both locked weeks, so both are reopened on purpose before the punch changes.
+        for _, period, _ in self.periods.values():
+            correct_locked_period(TimesheetPeriod.objects.get(pk=period.pk), self.owner, "Confirmed late finish")
+        clock_out = AttendanceEvent.objects.get(session__assignment=overnight, event_type="CLOCK_OUT")
+        create_attendance_correction(self.owner, clock_out.pk, corrected_timestamp=self.at(monday, 7),
+                                     reason="Confirmed finish")
+        corrected = self.export_both_weeks()
+
+        # Each adjustment file replaces exactly the file it supersedes, so the importer swaps rather than adds.
+        for week, (digest, rows) in corrected.items():
+            self.assertNotEqual(digest, original[week][0])
+            self.assertEqual({row["supersedes_manifest_hash"] for row in rows}, {original[week][0]})
+        # 22:00-07:00 = 540 minutes, each worked date exactly once across both current files.
+        self.assertEqual(paid(corrected), [(str(sunday), 120), (str(monday), 420)])
+
+    def test_legacy_locked_csv_without_new_columns_re_exports_unchanged(self):
+        saturday = self.week_b - timedelta(days=2)
+        self.engagement(self.week_a)
+        self.rostered_work(self.week_a, saturday, time(9), time(17), self.at(saturday, 9), self.at(saturday, 17))
+        roster, period, sheet = self.periods[self.week_a]
+        roster.status = RosterPeriod.Status.PUBLISHED
+        roster.save(update_fields=["status"])
+        approve_timesheet(sheet, self.owner, build_timesheet(sheet.pk, actor=self.owner).revision_number)
+        manifest = lock_period(period, self.owner)
+        modern, _, _ = payroll_csv(period.pk, self.owner)
+        # A manifest locked before the break-split and worked-bound columns existed.
+        for day in manifest.snapshot["payroll_export"][0]["days"]:
+            for key in ("actual_work_minutes", "recorded_paid_break_minutes", "recorded_unpaid_break_minutes",
+                        "planned_paid_break_minutes", "planned_unpaid_break_minutes", "planned_breaks",
+                        "worked_start", "worked_end"):
+                day.pop(key)
+        manifest.save(update_fields=["snapshot"])
+        legacy, _, digest = payroll_csv(period.pk, self.owner)
+        self.assertEqual(digest, manifest.manifest_hash)
+        self.assertEqual(legacy, modern)
+        self.assertEqual(payroll_csv(period.pk, self.owner)[0], legacy)
 
     def test_attendance_correction_overlap_subqueries_are_scoped(self):
         _, period, _ = self.periods[self.week_b]
