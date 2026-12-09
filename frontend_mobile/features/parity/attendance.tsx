@@ -35,6 +35,7 @@ const titles: Record<AttendanceScreen,string> = {
 };
 
 const isReviewScreen=(screen:AttendanceScreen)=>screen==='reviews'||screen==='review-detail'||screen==='review-decision'||screen==='exception';
+const reviewBackTarget={minHeight:44};
 type ReviewDecision='approve'|'reject';
 
 export function AttendanceParityScreen({screen}:{screen:AttendanceScreen}) {
@@ -192,7 +193,9 @@ function AttendanceParityContent({
         ? 'Try again to load your timesheets.'
         : screen==='kiosk-status'&&!canManageKiosk
           ? 'Try again to check your pharmacy PINs.'
-          : errorMessage(e,'Unable to load attendance data.'));
+          : screen==='reviews'
+            ? 'Try again to check the attendance reviews for this pharmacy.'
+            : errorMessage(e,'Unable to load attendance data.'));
     }finally{
       if(isCurrent()){setLoading(false);setRefreshing(false);}
     }
@@ -248,6 +251,10 @@ function AttendanceParityContent({
       return <ParityPage title={titles[screen]} subtitle="Select a pharmacy before reviewing attendance"><PharmacyRequired onOpen={()=>router.push('/my-hours' as any)}/></ParityPage>;
     }
     if(!manager) {
+      if(screen==='reviews') return <ParityPage title={titles[screen]} subtitle="Only people who manage the roster can review attendance for this pharmacy.">
+        <InfoNote title="No attendance management access" tone="warning">Your current pharmacy access doesn’t include attendance reviews.</InfoNote>
+        <Button mode="outlined" contentStyle={reviewBackTarget} onPress={()=>router.push('/attendance' as any)}>Back to attendance</Button>
+      </ParityPage>;
       return <ParityPage title={titles[screen]} subtitle="Roster management is not authorised for this pharmacy">
         <InfoNote title="No attendance management access" tone="warning">Select a pharmacy where you have MANAGE_ROSTER authority. An assignment at another pharmacy does not grant access here.</InfoNote>
       </ParityPage>;
@@ -270,12 +277,17 @@ function AttendanceParityContent({
   const refreshReview=()=>{if(ownsReviewFocus(reviewFocus)&&activeDecision.current===null){setRefreshing(true);reloadReview();}};
 
   if(screen==='reviews'){
-    return <ParityPage title={titles[screen]} subtitle="Review provisional and cross-site attendance before it becomes rostered history." loading={loading} error={error} onRetry={reloadReview} onRefresh={refreshReview} refreshing={refreshing}>
-      <MetricGrid items={[{label:'Pending',value:pending.length,tone:pending.length?'warning':'success'}]}/>
-      <Section title="Pending provisional shifts">
+    return <ParityPage title={titles[screen]} subtitle="Choose a shift to check its recorded hours." loading={loading} error={error} onRetry={reloadReview} onRefresh={refreshReview} refreshing={refreshing}>
+      {loading||error?null:pending.length?<>
+        <Section title={pending.length===1?'1 shift to review':`${pending.length} shifts to review`}>
+          {pending.map((row:any)=><DataRow key={row.provisional_id} wrapText statusBelow title={row.worker_name||row.worker_email||'Worker'}
+            subtitle={`${row.cover_type==='CROSS_SITE_COVER'?'Cross-site cover':coverInfo(row.cover_type).label} · ${dateLabel(row.started_at)}`}
+            status={row.status==='PENDING'||!row.status?'Pending':replaceUnderscore(row.status)}
+            onPress={()=>router.push(`/attendance/reviews/${row.provisional_id}` as any)} />)}
+        </Section>
         {pending.some((row:any)=>coverInfo(row.cover_type).hint)?<InfoNote title="Unbooked locum cover" tone="warning">{UNBOOKED_HINT}</InfoNote>:null}
-        {pending.length?pending.map((row:any)=><DataRow key={row.provisional_id} title={row.worker_name||row.worker_email||'Worker'} subtitle={`${coverInfo(row.cover_type).label} · ${dateLabel(row.started_at)}`} status={row.status||'PENDING'} onPress={()=>router.push(`/attendance/reviews/${row.provisional_id}` as any)}/>):<EmptyState title="Nothing to review" body="No provisional attendance is waiting for a manager decision."/>}
-      </Section>
+      </>:<EmptyState title="No attendance to review" body="No shifts at this pharmacy are waiting for a decision."
+        actionLabel="Back to attendance" onAction={()=>router.push('/attendance' as any)} />}
     </ParityPage>;
   }
 

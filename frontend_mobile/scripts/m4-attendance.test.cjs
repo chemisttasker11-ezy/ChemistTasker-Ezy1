@@ -247,6 +247,58 @@ test('R assignment at A cannot call attendance manager endpoints while B is sele
     (n.type === 'ParityPage' && /not authorised|not allowed/i.test(String(n.props.subtitle)))));
 });
 
+test('attendance review queue does not present stale rows, a false empty state or a raw error during a failed refresh', async () => {
+  const h = screenHarness();
+  const row = { provisional_id: 83, session_id: 48, worker_name: 'Synthetic worker',
+    cover_type: 'CROSS_SITE_COVER', started_at: '2026-07-10T00:00:00Z', status: 'PENDING' };
+  h.io.pendingRows = [row];
+  await h.render();
+  let view = await h.render();
+  const original = h.find(view, 'DataRow');
+  assert.match(original.props.subtitle, /^Cross-site cover · /);
+  assert.equal(original.props.status, 'Pending');
+  assert.equal(original.props.wrapText, true);
+  assert.equal(original.props.statusBelow, true);
+  original.props.onPress();
+  assert.deepEqual(h.io.navigations, ['/attendance/reviews/83']);
+
+  const refresh = deferred();
+  h.io.pendingReplies.push(refresh);
+  h.find(view, 'ParityPage').props.onRefresh();
+  view = await h.render();
+  assert.equal(h.find(view, 'ParityPage').props.loading, true);
+  assert.ok(!view.some(n => n.type === 'EmptyState' || n.type === 'DataRow' || n.type === 'MetricGrid'));
+  refresh.reject(new Error('Private response details'));
+  await h.engine.settle();
+  view = await h.render();
+  assert.equal(h.find(view, 'ParityPage').props.error, 'Try again to check the attendance reviews for this pharmacy.');
+  assert.ok(!view.some(n => n.type === 'EmptyState' || n.type === 'DataRow' || n.type === 'MetricGrid'));
+
+  h.io.pendingRows = [];
+  h.find(view, 'ParityPage').props.onRetry();
+  await h.render(); view = await h.render();
+  const empty = h.find(view, 'EmptyState');
+  assert.equal(empty.props.title, 'No attendance to review');
+  assert.equal(h.find(view, 'ParityPage').props.error, '');
+  empty.props.onAction();
+  assert.deepEqual(h.io.navigations, ['/attendance/reviews/83', '/attendance']);
+  assert.deepEqual(h.io.pending, [11, 11, 11]);
+  assert.deepEqual([...h.io.timeline, ...h.io.approve, ...h.io.reject, ...h.io.correct], []);
+});
+
+test('attendance review queue names denied access plainly and keeps a working exit without any manager read', async () => {
+  const h = screenHarness();
+  h.env.pharmacy = 12;
+  await h.render();
+  const view = await h.render();
+  assert.match(h.find(view, 'ParityPage').props.subtitle, /Only people who manage the roster/);
+  const button = h.find(view, 'Button');
+  assert.equal(button.props.children, 'Back to attendance');
+  button.props.onPress();
+  assert.deepEqual(h.io.navigations, ['/attendance']);
+  assert.deepEqual([...h.io.pending, ...h.io.timeline, ...h.io.approve, ...h.io.reject], []);
+});
+
 test('R Grace region coverage is scoped to A, and account changes cannot retain A reads', async () => {
   const h = screenHarness();
   h.env.user = { id: 18, role: 'REGION_ADMIN', memberships: [{
