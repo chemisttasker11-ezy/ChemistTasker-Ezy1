@@ -60,7 +60,7 @@ def request_booking_refund(payment):
 
 def reconcile_booking_refund(refund):
     from billing.cancellation_bundle_refunds import _case_state
-    from billing.cancellation_eligibility import lock_cancelled_payment_cases
+    from billing.cancellation_eligibility import cancelled_payment_cases
     from billing.cancellation_payment_binding import complete_cancelled_payment
     from shifts.models import Shift
 
@@ -79,7 +79,7 @@ def reconcile_booking_refund(refund):
     if not payment or payment.status == 'refunded':
         return
     payment.flag_for_reconciliation(BOOKING_REFUND_FAILED)
-    for case in lock_cancelled_payment_cases(payment).filter(
+    for case in cancelled_payment_cases(payment).select_for_update(of=('self',)).filter(
             platform_remedy__in=('refund_pending', 'refund_submitted'), bundle_refund__isnull=True):
         complete = complete_cancelled_payment(case)
         if complete and complete.pk == payment.pk:

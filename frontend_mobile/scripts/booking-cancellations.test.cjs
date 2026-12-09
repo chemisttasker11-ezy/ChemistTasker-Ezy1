@@ -81,6 +81,7 @@ test('actual native screen requests manager approval, retains confirmed work and
   assert.deepEqual(h.calls.at(-1).body, { assignment_ids: [71], kind: 'cancel', party: 'worker' });
   assert.ok(nodes.some(node => text(node).includes('$0.00')));
   assert.ok(nodes.some(node => text(node).includes('Workers do not pay a monetary cancellation penalty')));
+  assert.ok(nodes.every(node => !/refund/i.test(text(node))));
   const pending = deferred(); h.write(() => pending.promise);
   assert.ok(nodes.some(node => text(node).includes('booking remains confirmed until the pharmacy manager approves')));
   const confirm = button(nodes, 'Send cancellation request'); confirm.props.onPress(); confirm.props.onPress();
@@ -290,7 +291,24 @@ test('pharmacy-initiated cancellation still displays approved positive worker pa
   click(nodes, 'Review fees and affected work'); nodes = await h.settle();
   assert.ok(nodes.some(node => text(node).includes('$32.00')));
   assert.ok(nodes.some(node => text(node).includes('Recipient: booked worker')));
+  assert.ok(nodes.some(node => text(node).includes('Platform booking-fee refunds are separate.')));
   assert.ok(button(nodes, 'Confirm cancellation')); h.scheduler.unmount();
+});
+
+test('native case copy keeps review status and hides refund wording from the booked worker', async () => {
+  for (const user of [{ id: 11, role: 'OWNER' }, { id: 22, role: 'OWNER' }, { id: 23, role: 'PHARMACY_MANAGER' }]) {
+    const h = harness({ cases: [record({ fee_state: 'review', platform_remedy: '' })] });
+    h.change(user);
+    const nodes = await h.settle();
+    assert.ok(nodes.some(node => text(node).includes('A financial review remains open')));
+    assert.ok(nodes.some(node => text(node).includes('Workers do not pay a monetary cancellation penalty')));
+    if (user.id === 11) assert.ok(nodes.every(node => !/refund/i.test(text(node))));
+    else {
+      assert.ok(nodes.some(node => text(node).includes('platform refund or replacement are handled separately')));
+      assert.ok(nodes.some(node => text(node).includes('This status does not confirm a refund or an amended invoice.')));
+    }
+    h.scheduler.unmount();
+  }
 });
 
 test('no-show reply collects the supported shared message without suggesting unsupported private evidence', async () => {

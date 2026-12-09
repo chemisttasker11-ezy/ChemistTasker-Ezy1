@@ -266,12 +266,12 @@ def credit_matches_replacement(credit, offers):
         return False
 
 
-def lock_cancelled_payment_cases(payment):
+def cancelled_payment_cases(payment):
     offers = {offer_id for attempt in FulfillmentCheckout.objects.filter(payment=payment)
               for offer_id in attempt.offer_ids}
     ids = BookingCancellation.objects.filter(cancelled_at__isnull=False,
         occurrences__snapshot__source_offer_id__in=offers).values_list('pk', flat=True).distinct()
-    return BookingCancellation.objects.select_for_update(of=('self',)).filter(pk__in=ids).order_by('pk')
+    return BookingCancellation.objects.filter(pk__in=ids).order_by('pk')
 
 
 def record_cancellation_reversal(payment, *, record_bundle_charge):
@@ -279,7 +279,7 @@ def record_cancellation_reversal(payment, *, record_bundle_charge):
     if not payment.refunded_amount_aud:
         return
 
-    for case in lock_cancelled_payment_cases(payment):
+    for case in cancelled_payment_cases(payment).select_for_update(of=('self',)):
         if record_bundle_charge(case, payment):
             continue
         from shifts.booking_cancellation import _action, audit_state

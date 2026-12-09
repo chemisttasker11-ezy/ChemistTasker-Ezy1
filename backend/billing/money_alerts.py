@@ -9,6 +9,7 @@ import re
 from django.contrib.auth import get_user_model
 from django.dispatch import Signal
 
+from .cancellation_eligibility import cancelled_payment_cases
 from .models import FulfillmentCheckout, ShiftPayment, SubscriptionPaymentReceipt
 from .stripe_support import _stripe_object_value as value
 from .subscription_grace import invoice_subscription_id, object_id, _recipients
@@ -24,7 +25,7 @@ def _active_user(user_id):
     return get_user_model().objects.filter(pk=user_id, is_active=True, deleted_at__isnull=True).first()
 
 
-def _payment_recipients(payment):
+def _payment_recipients(payment, *, refund=False):
     """Never turn a former organization contact into continuing billing access.
 
 The attempt's frozen account takes precedence over a later pharmacy transfer.
@@ -45,14 +46,15 @@ survives; they never expose another account or manufacture a booking.
         return [owner.pk] if owner else []
     attempt = FulfillmentCheckout.objects.filter(payment=payment).first()
     metadata = (attempt.parameters.get('metadata') or {}) if attempt else {}
+    booked_workers = set(cancelled_payment_cases(payment).values_list('worker_id', flat=True)) if refund and attempt else set()
     if metadata.get('billing_scope') == 'organization':
         raw = str(metadata.get('organization_id') or '')
         if not re.fullmatch(r'[1-9][0-9]*', raw):
             return []
         return list(OrganizationMembership.objects.filter(organization_id=int(raw), role='ORG_ADMIN',
-            user__is_active=True, user__deleted_at__isnull=True).values_list('user_id', flat=True))
+            user__is_active=True, user__deleted_at__isnull=True).exclude(user_id__in=booked_workers).values_list('user_id', flat=True))
     owner = _active_user(payment.owner_id)
-    if owner is None:
+    if owner is None or owner.pk in booked_workers:
         return []
     if payment.shift_id and not user_can_manage_billing_for_pharmacy(owner, payment.shift.pharmacy):
         return []
@@ -72,7 +74,8 @@ def record_payment_notice(payment):
 def record_refund_notice(payment):
     cents = int(payment.refunded_amount_aud * 100)
     if cents > 0:
-        _emit('platform_refund_recorded', f'billing-payment:{payment.pk}:refund:{cents}', _payment_recipients(payment))
+        _emit('platform_refund_recorded', f'billing-payment:{payment.pk}:refund:{cents}',
+              _payment_recipients(payment, refund=True))
 
 
 def record_subscription_payment(subscription, invoice, component, *, verified_provider_id=None):
@@ -122,8 +125,8 @@ def _facts(kind, event_key, user_id):
         else r'billing-payment:([1-9][0-9]*):refund:([1-9][0-9]*)')
     match = re.fullmatch(pattern, event_key or '')
     payment = ShiftPayment.objects.select_related('shift__pharmacy__owner__user', 'owner').filter(pk=match[1]).first() if match else None
-    if (payment is None or payment.payment_method != 'card' or user_id not in _payment_recipients(payment)
-            or payment.status not in ('paid', 'partially_refunded', 'refunded')):
+    if (payment is None or payment.payment_method != 'card' or payment.status not in ('paid', 'partially_refunded', 'refunded')
+            or user_id not in _payment_recipients(payment, refund=kind != 'platform_payment_recorded')):
         return None
     if kind == 'platform_payment_recorded':
         text = (f'Platform payment #{payment.pk}: AUD {payment.amount_aud:.2f} was recorded paid. '

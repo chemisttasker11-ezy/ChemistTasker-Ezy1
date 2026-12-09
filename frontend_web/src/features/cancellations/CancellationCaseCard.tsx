@@ -5,6 +5,7 @@ import type { BookingCancellationCase, CancellationActionInput, CancellationCont
 import { formatPharmacyWallMinute, remainingWorkPreview } from '@chemisttasker/shared-core';
 import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
 import { publicSiteHomeUrl } from '../../components/PublicRouteBridge';
+import { useAuth } from '../../contexts/AuthContext';
 import { audienceLabels, humanize, instant, money, occurrenceLabel } from './presentation';
 import { cancellationInvoicePath, referralPath, replacementReviewPath } from './links';
 
@@ -21,6 +22,8 @@ const labels: Partial<Record<CancellationActionInput['action'], string>> = {
 export default function CancellationCaseCard({ item, controller, busy }: {
   item: BookingCancellationCase; controller: CancellationController; busy: boolean;
 }) {
+  const { user } = useAuth();
+  const bookedWorker = user?.id === item.worker_id;
   const [action, setAction] = useState<CancellationActionInput['action'] | null>(null);
   const [message, setMessage] = useState(''), [evidence, setEvidence] = useState('');
   const [attested, setAttested] = useState(false), [audience, setAudience] = useState(''), [notify, setNotify] = useState(false);
@@ -105,7 +108,7 @@ export default function CancellationCaseCard({ item, controller, busy }: {
     {item.support_due_at && <Typography>Support response due: {instant(item.support_due_at)}</Typography>}
     {item.resolution_summary && <Typography sx={{ whiteSpace: 'pre-wrap' }}>Decision: {item.resolution_summary}</Typography>}
     {item.snapshot.pill_return && <Typography>Pills returned: {item.snapshot.pill_return.returned}{item.snapshot.pill_return.review_required ? '. The remaining allocation needs support review.' : '.'}</Typography>}
-    {(item.platform_remedy.includes('review') || item.fee_state === 'review') && <Alert severity="info">A financial review remains open. This status does not confirm a refund or an amended invoice.</Alert>}
+    {(item.platform_remedy.includes('review') || item.fee_state === 'review') && <Alert severity="info">A financial review remains open.{!bookedWorker && ' This status does not confirm a refund or an amended invoice.'}</Alert>}
     <Stack direction="row" useFlexGap flexWrap="wrap" gap={1}>
       {item.can_prepare_remaining && <Button disabled={blocked} onClick={() => choose('prepare_remaining')}>{labels.prepare_remaining}</Button>}
       {item.can_review_worker_request && <><Button disabled={blocked} onClick={() => choose('approve_worker')}>{labels.approve_worker}</Button><Button disabled={blocked} onClick={() => choose('decline_worker')}>{labels.decline_worker}</Button></>}

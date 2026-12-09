@@ -426,6 +426,22 @@ class RemainingWorkTests(RemainingFixture, TestCase):
         self.assertEqual(settle_due_repost(self.case.pk, now=self.now + timedelta(days=2)), 'repost_review')
         action = self.case.actions.get(kind='provider_refund_recorded')
         self.assertEqual(action.after['platform_refund']['refunded_amount_aud'], '45.00')
+        manager = make_user('PHARMACY_MANAGER')
+        PharmacyAdmin.objects.create(user=manager, pharmacy=self.pharmacy, admin_level=PharmacyAdmin.AdminLevel.MANAGER)
+        endpoint = f'/api/v1/booking-cancellations/{self.case.pk}/'
+        for actor in (self.owner, manager, self.worker):
+            response = client_for(actor).get(endpoint)
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertEqual(response.data['state'], 'disputed')
+            self.assertTrue(response.data['replacement_occurrences'])
+            if actor == self.worker:
+                self.assertEqual(response.data['platform_remedy'], '')
+                self.assertNotIn('platform_refund', response.data['snapshot'])
+                self.assertNotIn('provider_refund_recorded', [row['kind'] for row in response.data['actions']])
+            else:
+                self.assertEqual(response.data['platform_remedy'], 'repost_review')
+                self.assertEqual(response.data['snapshot']['platform_refund']['refunded_amount_aud'], '45.00')
+                self.assertIn('provider_refund_recorded', [row['kind'] for row in response.data['actions']])
         with transaction.atomic():
             handle_charge_refunded(self.refund_event())
         self.assertEqual(self.case.actions.filter(kind='provider_refund_recorded').count(), 1)
@@ -464,6 +480,24 @@ class RemainingWorkTests(RemainingFixture, TestCase):
             user=offer.user, source_offer=offer, unit_rate=offer.offered_rate or offer.slot.rate,
             engagement_terms_snapshot=offer.engagement_terms_snapshot, engagement_terms_accepted_at=self.now)
         self.assertEqual(settle_due_repost(self.case.pk, now=self.now + timedelta(days=2)), 'repost_review')
+        manager = make_user('PHARMACY_MANAGER')
+        PharmacyAdmin.objects.create(user=manager, pharmacy=self.pharmacy, admin_level=PharmacyAdmin.AdminLevel.MANAGER)
+        endpoint = f'/api/v1/booking-cancellations/{self.case.pk}/'
+        for actor in (self.owner, manager, self.worker):
+            response = client_for(actor).get(endpoint)
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertEqual(response.data['state'], 'disputed')
+            self.assertTrue(response.data['replacement_occurrences'])
+            if actor == self.worker:
+                self.assertEqual(response.data['platform_remedy'], '')
+                summaries = [row['summary'] for row in response.data['actions'] if row['kind'] == 'replacement_review']
+                self.assertEqual(summaries, ['Replacement completion needs support review.'])
+                self.assertNotIn('repost_review', repr(response.data['actions']))
+                self.assertNotIn('repost_settled', [row['kind'] for row in response.data['actions']])
+            else:
+                self.assertEqual(response.data['platform_remedy'], 'repost_review')
+                summaries = [row['summary'] for row in response.data['actions'] if row['kind'] == 'repost_settled']
+                self.assertEqual(summaries, ['Replacement completion needs support review. No partial refund amount was assumed.'])
 
     def test_another_booking_after_credit_funded_replacement_cancels_needs_financial_review(self):
         from shifts.test_shift_actions_contract import confirm_free_booking

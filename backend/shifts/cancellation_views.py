@@ -48,13 +48,13 @@ def case_projection(case, actor):
     pending_worker_request = case.kind == 'cancel' and case.initiator == 'worker' and case.state == 'awaiting_approval'
     remaining = remaining_work_context(case, now=now)
     booked_worker = actor.pk == case.worker_id
-    actions = [action for action in case.actions.participant_history()
-               if not (booked_worker and is_payer_remedy_action(action.kind))]
-    facts = [case.snapshot] + [entry for action in actions for entry in (action.before, action.after)]
-    payment_ids = {pk for entry in facts if type(pk := _refund_payment_id(entry)) is int}
+    actions = list(case.actions.participant_history())
     visible_ids = set()
-    if payment_ids and not booked_worker:
-        visible_ids = cancellation_services().visible_refund_payment_ids(actor, payment_ids)
+    if not booked_worker:
+        facts = [case.snapshot] + [entry for action in actions for entry in (action.before, action.after)]
+        payment_ids = {pk for entry in facts if type(pk := _refund_payment_id(entry)) is int}
+        if payment_ids:
+            visible_ids = cancellation_services().visible_refund_payment_ids(actor, payment_ids)
 
     def remedy(value):
         return '' if booked_worker else value
@@ -65,6 +65,19 @@ def case_projection(case, actor):
         if booked_worker and 'platform_remedy' in entry:
             entry = {**entry, 'platform_remedy': ''}
         return entry
+
+    history = []
+    for action in actions:
+        kind, summary = action.kind, action.summary
+        if booked_worker and is_payer_remedy_action(kind):
+            if kind != 'repost_settled' or action.after.get('platform_remedy') != 'repost_review':
+                continue
+            kind, summary = 'replacement_review', 'Replacement completion needs support review.'
+        elif kind == 'support_first_review':
+            summary = 'Support recorded an initial review.'
+        history.append({'id': action.pk, 'kind': kind, 'summary': summary,
+                        'before': participant_facts(action.before), 'after': participant_facts(action.after),
+                        'created_at': action.created_at})
 
     return {'id': str(case.pk), 'shift_id': case.shift_id, 'pharmacy_id': case.pharmacy_id,
             'worker_id': case.worker_id, 'pharmacy_name': case.pharmacy.name if case.pharmacy_id else 'Former pharmacy',
@@ -107,10 +120,7 @@ def case_projection(case, actor):
                          and actor.pk != case.original_actor_id and
                          ((case.initiator == 'worker' and actor.pk != case.worker_id) or
                           (case.initiator == 'pharmacy' and actor.pk == case.worker_id)),
-            'actions': [{'id': action.pk, 'kind': action.kind,
-                         'summary': 'Support recorded an initial review.' if action.kind == 'support_first_review' else action.summary,
-                         'before': participant_facts(action.before), 'after': participant_facts(action.after),
-                         'created_at': action.created_at} for action in actions]}
+            'actions': history}
 
 
 def controlled_pharmacy_ids(actor):
