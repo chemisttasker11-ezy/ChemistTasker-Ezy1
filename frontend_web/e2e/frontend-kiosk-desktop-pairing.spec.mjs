@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { standaloneKioskUrl } from './support/kioskEntry.mjs';
 
-const entry = process.env.PLAYWRIGHT_KIOSK_ENTRY || '/kiosk';
 const pharmacy = 'Banksia Commons Community Pharmacy';
 const rejectedCode = '{"error":"Invalid or expired pairing code. Please request a new code from the owner\u0027s mobile app."}';
 const wrongTerminalCode = '{"error":"This code was authorized for a different terminal type. Request a new code for this terminal."}';
@@ -11,7 +11,7 @@ async function mount(page, baseURL, { compact }) {
   await page.setViewportSize(compact ? { width: 320, height: 860 } : { width: 1280, height: 900 });
   await page.clock.setFixedTime(new Date('2026-12-06T02:00:00Z'));
   const pageErrors = [], unexpectedRequests = [];
-  const origin = new URL(baseURL).origin;
+  const { origin, href } = standaloneKioskUrl(baseURL);
   await page.routeWebSocket('**/*', ws => ws.close());
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
@@ -56,7 +56,7 @@ async function mount(page, baseURL, { compact }) {
       throw new Error('Unexpected fixture command: ' + cmd);
     } };
   }, { pharmacy, compact });
-  await page.goto(entry);
+  await page.goto(href);
   await expect(page.getByText('Set up your pharmacy terminal', { exact: true })).toBeVisible();
   return { pageErrors, unexpectedRequests };
 }

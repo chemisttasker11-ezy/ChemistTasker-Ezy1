@@ -324,7 +324,7 @@ test('manager leave approval requires every staffing choice and confirms the pha
   });
 });
 
-test('worker leave form validates required fields and submits the established leave payload once', async ({ page }) => {
+test('worker leave form validates required fields and submits pharmacy-local times once', async ({ page }) => {
   await installApiFixture(page, roleUsers.otherstaff);
 
   let createPosts = 0;
@@ -368,14 +368,13 @@ test('worker leave form validates required fields and submits the established le
   expect(observedCreate).not.toBeNull();
   expect(observedCreate.method).toBe('POST');
   expect(observedCreate.path).toBe('/api/v1/workforce/leave/');
-  expect(observedCreate.body).toMatchObject({
+  expect(observedCreate.body).toEqual({
     membership_id: 703,
     leave_type: 'ANNUAL',
     note: 'Smoke leave request',
+    pharmacy_local_start: '2026-09-28T09:00',
+    pharmacy_local_end: '2026-09-28T17:00',
   });
-  expect(Number.isNaN(Date.parse(observedCreate.body.start_at))).toBe(false);
-  expect(Number.isNaN(Date.parse(observedCreate.body.end_at))).toBe(false);
-  expect(Date.parse(observedCreate.body.end_at) - Date.parse(observedCreate.body.start_at)).toBe(8 * 60 * 60 * 1000);
 });
 
 test('worker QR clock-in uses the existing attendance contract once and renders success', async ({ page }) => {
@@ -648,7 +647,9 @@ for (const action of ['edit', 'delete']) {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(await page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith('pharmacyPage.cache.')))).toEqual([]);
     releaseFresh();
-    await expect(page.getByText('Unable to verify current pharmacy access. Retry to continue.')).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveText('This account can’t access these pharmacies. Return to your overview.');
+    await expect(page.getByRole('link', { name: 'Back to overview' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
     expect(writes).toEqual([]);
   });
 
@@ -973,7 +974,14 @@ for (const outcome of ['forbidden', 'unavailable']) {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await requested;
     releaseFresh();
-    await expect(page.getByText('Unable to verify current pharmacy access. Retry to continue.')).toBeVisible();
+    if (outcome === 'forbidden') {
+      await expect(page.getByRole('alert')).toHaveText('This account can’t access these pharmacies. Return to your overview.');
+      await expect(page.getByRole('link', { name: 'Back to overview' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
+    } else {
+      await expect(page.getByRole('alert')).toHaveText('We couldn’t check your pharmacy access. Try again to continue.');
+      await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+    }
     // The page, not the shell's workspace selector (its own pharmacy list), owns the team data under test.
     await expect(page.getByRole('main')).not.toContainText(/Sensitive Former (Pharmacy|Staff|Admin)/);
   });

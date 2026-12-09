@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
+import { standaloneKioskUrl } from './support/kioskEntry.mjs';
 
-const path = process.env.PLAYWRIGHT_KIOSK_ENTRY || '/kiosk';
 const pharmacy = 'Banksia Commons Community Pharmacy';
 
 for (const { width, height, text } of [
@@ -11,7 +11,7 @@ for (const { width, height, text } of [
     await page.setViewportSize({ width, height });
     await page.clock.setFixedTime('2026-12-04T06:00:00Z');
     const unexpectedNetwork = [];
-    const origin = new URL(baseURL).origin;
+    const { origin, href } = standaloneKioskUrl(baseURL);
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin === origin && route.request().method() === 'GET' && !url.pathname.startsWith('/api/')) return route.continue();
@@ -55,7 +55,7 @@ for (const { width, height, text } of [
       }
     };
 
-    await page.goto(path);
+    await page.goto(href);
     await expect(page.getByRole('heading', { name: pharmacy })).toBeVisible();
     await expect(qr).toHaveCount(1);
     await expect(jump).toHaveCount(0);

@@ -137,6 +137,7 @@ export async function installApiFixture(page, user, extra) {
     if (method === 'GET' && path.endsWith('/calendar-scope/')) return json(route, calendarScopesForFixture(user));
     if (method === 'GET' && path.endsWith('/calendar-daily/')) return json(route, emptyCalendarDay(Number(url.searchParams.get('pharmacy_id')), url.searchParams.get('date')));
     if (method === 'GET' && path.endsWith('/calendar-history/')) return json(route, { results: [], next_before: null });
+    if (method === 'GET' && path === '/api/v1/dashboard/explorer/') return json(route, { shifts: [], recommended_shifts: [] });
 
     if (method === 'GET' && path === '/api/v1/hub/context/') return json(route, {
       pharmacies: [], organizations: [], community_groups: [], organization_groups: [],

@@ -30,8 +30,8 @@ const env = {
   PLAYWRIGHT_PORT: String(port),
   PLAYWRIGHT_HERMETIC: '1',
   PLAYWRIGHT_KIOSK_ORIGIN: kioskOrigin,
-  VITE_API_URL: 'http://127.0.0.1:8000',
-  VITE_API_BASE_URL: 'http://127.0.0.1:8000',
+  // Route fixtures use the same-origin API used by the browser deployment.
+  VITE_API_URL: '/api/v1',
   // Exercise the actual cross-origin Next/Vite URL builder, not same-origin fallback.
   VITE_PUBLIC_SITE_URL: process.env.VITE_PUBLIC_SITE_URL || 'http://127.0.0.1:3000',
   EXPECTED_NEXT_ORIGIN: process.env.EXPECTED_NEXT_ORIGIN || process.env.VITE_PUBLIC_SITE_URL || 'http://127.0.0.1:3000',

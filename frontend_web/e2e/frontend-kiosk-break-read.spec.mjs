@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { json } from './support/apiFixture.mjs';
+import { standaloneKioskUrl } from './support/kioskEntry.mjs';
 
-const kioskRoute = process.env.PLAYWRIGHT_KIOSK_ENTRY || '/kiosk';
 const captures = process.env.CT_KIOSK_BREAK_CAPTURE === '1';
 const baseline = process.env.CT_KIOSK_BREAK_BASELINE === '1';
 const axePath = process.env.CT_KIOSK_AXE_JS;
@@ -15,7 +15,7 @@ const staff = {
   break_started_at: null, break_elapsed_seconds: 0, has_pin: true,
 };
 
-async function browserCounter(page, width, firstLookup = async route => json(route, { staff: [staff] })) {
+async function browserCounter(page, baseURL, width, firstLookup = async route => json(route, { staff: [staff] })) {
   await page.setViewportSize({ width, height: 960 });
   await page.clock.setFixedTime('2026-12-04T06:00:00Z');
   await page.addInitScript(() => {
@@ -38,7 +38,7 @@ async function browserCounter(page, width, firstLookup = async route => json(rou
     if (pathname.endsWith('/users/csrf/')) return json(route, { csrfToken: 'synthetic-request-token' });
     throw Error(`Unexpected API path: ${pathname}`);
   });
-  await page.goto(kioskRoute);
+  await page.goto(standaloneKioskUrl(baseURL).href);
   await expect(page.getByRole('heading', { name: qr.pharmacy_name })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Scan in the ChemistTasker app' })).toBeVisible();
   if (width === 320) await page.addStyleTag({ content: 'html {font-size: 150% !important}' });
@@ -52,8 +52,8 @@ async function capture(page, info, name) {
 }
 
 for (const width of [320, 1280]) {
-  test(`kiosk browser staff-list failure is not an empty pharmacy at ${width}px`, async ({ page }, info) => {
-    const fx = await browserCounter(page, width, async route => json(route, { error: 'PRIVATE_COUNTER_DIAGNOSTIC' }, 503));
+  test(`kiosk browser staff-list failure is not an empty pharmacy at ${width}px`, async ({ page, baseURL }, info) => {
+    const fx = await browserCounter(page, baseURL, width, async route => json(route, { error: 'PRIVATE_COUNTER_DIAGNOSTIC' }, 503));
     const lunch = page.getByRole('button', { name: 'Lunch (30 min)', exact: true });
     await lunch.press('Enter');
     const dialog = page.getByRole('dialog');
@@ -115,8 +115,8 @@ for (const width of [320, 1280]) {
     expect(fx.calls).toEqual(Array(4).fill(['POST', 'synthetic-terminal']));
   });
 
-  test(`kiosk browser healthy break chooser control at ${width}px`, async ({ page }, info) => {
-    const fx = await browserCounter(page, width);
+  test(`kiosk browser healthy break chooser control at ${width}px`, async ({ page, baseURL }, info) => {
+    const fx = await browserCounter(page, baseURL, width);
     await page.getByRole('button', { name: 'Lunch (30 min)', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByText(staff.worker_name)).toBeVisible();
@@ -129,11 +129,11 @@ for (const width of [320, 1280]) {
   });
 }
 
-test('kiosk discards an earlier lookup that finishes after the break dialog is reopened', async ({ page }) => {
+test('kiosk discards an earlier lookup that finishes after the break dialog is reopened', async ({ page, baseURL }) => {
   test.skip(baseline, 'the preceding baseline capture documents the two visual states');
   let release;
   const hold = new Promise(resolve => { release = resolve; });
-  const fx = await browserCounter(page, 320, async route => {
+  const fx = await browserCounter(page, baseURL, 320, async route => {
     await hold;
     return json(route, { staff: [{ ...staff, worker_name: 'Earlier Example' }] });
   });

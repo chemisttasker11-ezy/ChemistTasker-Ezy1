@@ -401,7 +401,7 @@ for (const [width, height, rootText] of [[1280, 800, '100%'], [320, 520, '175%']
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.clock.setFixedTime('2026-12-04T06:00:00Z');
-    const { origin } = new URL(testInfo.project.use.baseURL);
+    const { origin, href } = standaloneKioskUrl(testInfo.project.use.baseURL);
     const blocked = [];
     await page.route('**/*', (route) => {
       const url = new URL(route.request().url());
@@ -423,7 +423,7 @@ for (const [width, height, rootText] of [[1280, 800, '100%'], [320, 520, '175%']
       };
     }, qrCode);
 
-    await page.goto(kioskRoute);
+    await page.goto(href);
     await page.addStyleTag({ content: `html { font-size: ${rootText} }` });
     await expect(page.getByRole('heading', { name: 'Use your staff PIN' })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Staff email or ID' })).toBeVisible();
@@ -488,7 +488,7 @@ for (const { width, height, font } of [{ width: 320, height: 740, font: '175%' }
     await page.setViewportSize({ width, height });
     await page.clock.setFixedTime('2026-12-04T06:00:00Z');
     const blocked = [];
-    const origin = new URL(baseURL).origin;
+    const { origin, href } = standaloneKioskUrl(baseURL);
     await page.routeWebSocket('**/*', ws => ws.close());
     await page.route('**/*', route => {
       const url = new URL(route.request().url());
@@ -514,7 +514,7 @@ for (const { width, height, font } of [{ width: 320, height: 740, font: '175%' }
     const status = page.getByRole('heading', { name: 'This kiosk is offline' });
     const jump = page.getByRole('button', { name: 'Go to staff PIN', exact: true });
     const identifier = page.getByRole('textbox', { name: 'Staff email or ID' });
-    await page.goto(kioskRoute);
+    await page.goto(href);
     await expect(qr).toBeVisible();
     await expect(scan).toBeVisible();
     await expect(jump).toHaveCount(0);
@@ -575,7 +575,7 @@ for (const [width, height, rootFontSize] of [[320, 850, '150%'], [1280, 800, '10
   test(`paired kiosk manager can distinguish mixed attendance sync outcomes at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height });
     await page.clock.setFixedTime('2026-12-04T06:00:00Z');
-    const origin = new URL(testInfo.project.use.baseURL).origin;
+    const { origin, href } = standaloneKioskUrl(testInfo.project.use.baseURL);
     const blocked = [];
     await page.route('**/*', (route) => {
       const url = new URL(route.request().url());
@@ -617,7 +617,7 @@ for (const [width, height, rootFontSize] of [[320, 850, '150%'], [1280, 800, '10
     }, qrCode);
 
     const capture = async (state) => page.screenshot({ path: testInfo.outputPath(`mixed-sync-${state}-${width}.png`), animations: 'disabled' });
-    await page.goto(kioskRoute);
+    await page.goto(href);
     await page.addStyleTag({ content: `html { font-size: ${rootFontSize}; }` });
     const trigger = page.getByRole('button', { name: 'Kiosk settings', exact: true });
     await trigger.press('Enter');

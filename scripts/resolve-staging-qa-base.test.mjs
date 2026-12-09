@@ -27,7 +27,7 @@ function fixture(t) {
   };
   const base = commit('export const value = 0;', 'base');
   git('update-ref', 'refs/remotes/origin/main', base);
-  const good = commit('export const value = 1;', 'good');
+  const good = commit("export const value = 1;\nconst matches = url.pathname === '/api/v1/pharmacies/' && url.searchParams.get('page') === '1';", 'good');
   const bad = commit("fetch('/shifts/board/');", 'client bypass');
   const head = commit("fetch('/shifts/board/');\nexport const value = 2;", 'unrelated change');
   const resolve = (...args) => spawnSync('bash', [resolver, ...args], { cwd: root, encoding: 'utf8' });

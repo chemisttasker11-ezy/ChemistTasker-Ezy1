@@ -66,7 +66,7 @@ test.describe('shared section tabs', () => {
     await expect(tabs.nth(2)).toBeFocused();
 
     await page.keyboard.press('Enter');
-    await expect(page).toHaveURL(/\/shift-center\/history$/);
+    await expect(page).toHaveURL('/dashboard/owner/shift-center/history?workspace=internal&pharmacy_id=101');
     await expect(tabs.nth(2)).toHaveAttribute('aria-selected', 'true');
     const panel = page.getByRole('tabpanel');
     await expect(panel).toHaveAttribute('aria-labelledby', await tabs.nth(2).getAttribute('id'));

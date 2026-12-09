@@ -1,17 +1,17 @@
 import { test, expect } from '@playwright/test';
 import { syntheticKioskReceipt, submitSyntheticKioskPin } from './support/syntheticKioskReceipt.mjs';
-
-const entry = process.env.PLAYWRIGHT_KIOSK_ENTRY || '/kiosk';
+import { standaloneKioskUrl } from './support/kioskEntry.mjs';
 
 for (const [width, height, textSize] of [[320, 800, '150%'], [1280, 800, '100%']]) {
-  test(`desktop kiosk can clear an unconfirmed staff action without repeating it at ${width}px`, async ({ page }, testInfo) => {
+  test(`desktop kiosk can clear an unconfirmed staff action without repeating it at ${width}px`, async ({ page, baseURL }, testInfo) => {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    const { blocked, browserWrites } = await syntheticKioskReceipt(page, new URL(testInfo.project.use.baseURL).origin, [
+    const { origin, href } = standaloneKioskUrl(baseURL);
+    const { blocked, browserWrites } = await syntheticKioskReceipt(page, origin, [
       { error: 'Synthetic internal delivery interruption' },
       { action: 'CLOCKED_IN', queued: true },
     ]);
-    await page.goto(entry);
+    await page.goto(href);
     await page.addStyleTag({ content: `html { font-size: ${textSize} }` });
     const form = page.getByRole('region', { name: 'Staff PIN', exact: true });
     const identifier = form.getByRole('textbox', { name: 'Staff email or ID' });
