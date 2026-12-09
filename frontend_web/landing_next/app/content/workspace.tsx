@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, FileText, Plus, Send, Users, Eye, ShieldCheck } from 'lucide-react';
 import VisualEditor from '@/components/visual-editor';
@@ -19,19 +19,88 @@ const fresh=():Payload=>({title:'',slug:'',excerpt:'',topic:'community',body_doc
 const errorText=(e:unknown)=>(e as Error).message||'This action could not be completed.';
 function Pager({page,next,onPage}:{page:number;next:boolean;onPage:(n:number)=>void}){return <div className="ct-pagination"><button disabled={page===1} onClick={()=>onPage(page-1)}>Previous</button><span>Page {page}</span><button disabled={!next} onClick={()=>onPage(page+1)}>Next</button></div>;}
 
-export default function ContentDashboard(){
- const session=useSession();
- return <ContentWorkspace key={session.user?.id??'anonymous'}/>;
+function OpeningWorkspace(){
+ return <main id="hub-main" className="ct-shell"><p role="status">Opening your publishing workspace…</p></main>;
 }
 
-function ContentWorkspace(){
- const session=useSession();
- const [me,setMe]=useState<Me>();const [loaded,setLoaded]=useState(false);const [error,setError]=useState('');const [message,setMessage]=useState('');const [busy,setBusy]=useState(false);
+function WorkspaceWelcome({signedIn,takeFocus}:{signedIn:boolean;takeFocus:()=>boolean}){
+ const heading=useRef<HTMLHeadingElement>(null);
+ useEffect(()=>{if(takeFocus())heading.current?.focus();},[takeFocus]);
+ return <main id="hub-main" className="ct-invite ct-card">
+  <p className="ct-eyebrow">ChemistTasker publishing</p><h1 ref={heading} tabIndex={-1}>Your publishing workspace</h1>
+  <p>Publishing requires an invitation and assigned responsibilities. Accept the invitation sent to your email or ask for your access to be reviewed.</p>
+  {signedIn?<><Link className="ct-button ct-primary" href={authDomain.accessRequestHref('/content')}>Request access</Link><p>Requesting access does not grant publishing responsibilities.</p></>
+    :<Link className="ct-button ct-primary" href="/community/sign-in?next=/content">Sign in</Link>}
+ </main>;
+}
+
+function WorkspaceRecovery({retry,checking,transferFocus}:{retry:()=>void;checking:boolean;transferFocus:(active:boolean)=>void}){
+ return <main id="hub-main" className="ct-invite ct-card">
+  <p className="ct-eyebrow">ChemistTasker publishing</p><h1>Your publishing workspace</h1>
+  <p role="alert">We couldn’t open your publishing workspace. Try again or keep browsing the community.</p>
+  <div className="ct-actions">
+   <button className="ct-primary" type="button" aria-disabled={checking}
+     onClick={event=>{if(!checking){transferFocus(event.currentTarget.matches(':focus-visible'));retry();}}}>Try again</button>
+   <Link className="ct-button" href="/hubs">Visit the community</Link>
+  </div>
+  {checking&&<p role="status">Checking your publishing workspace…</p>}
+ </main>;
+}
+
+export default function ContentDashboard(){
+ const {user,status,reload}=useSession();
+ const [retryingSession,setRetryingSession]=useState(false);
+ const retrying=useRef(false);
+ const focusOnArrival=useRef(false);
+ const transferFocus=(active:boolean)=>{focusOnArrival.current=active;};
+ const takeFocus=useCallback(()=>{
+  const requested=focusOnArrival.current;
+  focusOnArrival.current=false;
+  return requested&&document.activeElement===document.body;
+ },[]);
+ async function retrySession(){
+  if(retrying.current)return;
+  retrying.current=true;setRetryingSession(true);
+  try{await reload();}finally{retrying.current=false;setRetryingSession(false);}
+ }
+ if(status==='loading')return <OpeningWorkspace/>;
+ if(status==='anonymous'||(!user&&status==='authenticated'))return <WorkspaceWelcome signedIn={false} takeFocus={takeFocus}/>;
+ // Keep the same account's unsaved form in memory during a failed session recheck, not on screen.
+ return <>
+  {status==='unavailable'&&<WorkspaceRecovery retry={()=>void retrySession()} checking={retryingSession} transferFocus={transferFocus}/>}
+  {user&&<ContentWorkspace key={user.id} accountId={user.id} paused={status!=='authenticated'} takeFocus={takeFocus} transferFocus={transferFocus}/>}
+ </>;
+}
+
+function ContentWorkspace({accountId,paused,takeFocus,transferFocus}:{accountId:number;paused:boolean;takeFocus:()=>boolean;transferFocus:(active:boolean)=>void}){
+ const [me,setMe]=useState<Me>();const [access,setAccess]=useState<'loading'|'ready'|'denied'|'unavailable'>('loading');const [checking,setChecking]=useState(false);
+ const [error,setError]=useState('');const [message,setMessage]=useState('');const [busy,setBusy]=useState(false);
+ const retryingAccess=useRef(false);const mounted=useRef(false);const heading=useRef<HTMLHeadingElement>(null);
+ const readsPaused=useRef(paused);readsPaused.current=paused;
  const [area,setArea]=useState('');const [tab,setTab]=useState('content');const [rows,setRows]=useState<Page<Document>>();const [page,setPage]=useState(1);
  const [doc,setDoc]=useState<Document|null>(null);const [editing,setEditing]=useState(false);const [form,setForm]=useState<Payload>(fresh);const [dirty,setDirty]=useState(false);const [slugEdited,setSlugEdited]=useState(false);const [preview,setPreview]=useState(false);const [schedule,setSchedule]=useState('');const [feedback,setFeedback]=useState('');
- const load=useCallback(async()=>{if(!area)return;try{setRows(await contentOperations.documents<Page<Document>>(area, page));}catch(e){setError(errorText(e));}},[area,page]);
- useEffect(()=>{contentOperations.currentUser<Me>().then(value=>{setMe(value);const writing=Object.keys(value.areas).filter(isPublication);setArea(writing[0]||'');if(!writing.length)setTab('moderation');}).catch(e=>setError(errorText(e))).finally(()=>setLoaded(true));},[]);
- useEffect(()=>{void load();},[load]);
+ const load=useCallback(async()=>{if(!area||readsPaused.current)return;try{setRows(await contentOperations.documents<Page<Document>>(area, page));}catch(e){setError(errorText(e));}},[area,page]);
+ const checkAccess=useCallback(async()=>{
+  if(retryingAccess.current||readsPaused.current)return;
+  retryingAccess.current=true;setChecking(true);
+  try{
+   const value=await contentOperations.currentUser<Me>();
+   if(!mounted.current)return;
+   if(value.user_id!==accountId){setAccess('unavailable');return;}
+   if(!Object.keys(value.areas).length){setAccess('denied');return;}
+   setMe(value);const writing=Object.keys(value.areas).filter(isPublication);
+   setArea(writing[0]||'');if(!writing.length)setTab('moderation');
+   setAccess('ready');
+  }catch(e){
+   if(mounted.current)setAccess((e as {status?:number}).status===403?'denied':'unavailable');
+  }finally{
+   retryingAccess.current=false;if(mounted.current)setChecking(false);
+  }
+ },[accountId]);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+ useEffect(()=>{if(!paused&&access==='loading')void checkAccess();},[access,checkAccess,paused]);
+ useEffect(()=>{if(!paused&&access==='ready'&&takeFocus())heading.current?.focus();},[access,paused,takeFocus]);
+ useEffect(()=>{if(!paused)void load();},[load,paused]);
  useEffect(()=>{const before=(e:BeforeUnloadEvent)=>{if(dirty){e.preventDefault();e.returnValue='';}};window.addEventListener('beforeunload',before);return()=>window.removeEventListener('beforeunload',before);},[dirty]);
  const confirmLeave=()=>!dirty||window.confirm('You have unsaved changes. Leave without saving them?');
  function update<K extends keyof Payload>(key:K,value:Payload[K]){setForm(old=>({...old,[key]:value}));setDirty(true);}
@@ -45,9 +114,11 @@ function ContentWorkspace(){
   setDoc(value);setMessage(name==='publish'?(value.revision.status==='scheduled'?'Publication scheduled.':'Content published.'):name==='archive'?'Content archived.':name==='submit'?'Submitted for review.':'Returned to draft.');await load();
  }catch(e){setError(errorText(e));}finally{setBusy(false);}}
  const publisher=!!me&&me.areas[area]==='publisher';const frozen=doc&&['submitted','scheduled'].includes(doc.revision.status);const article=area==='blog'||area==='news';
- if(!loaded)return <main className="ct-shell"><p role="status">Opening your publishing workspace…</p></main>;
- if(!me||!Object.keys(me.areas).length)return <main className="ct-invite ct-card"><p className="ct-eyebrow">ChemistTasker publishing</p><h1>Your publishing workspace</h1><p>Publishing requires an invitation and assigned responsibilities. Accept the invitation sent to your email or ask for your access to be reviewed.</p>{error&&<p className="ct-message" role="alert">{error}</p>}{session.status==='authenticated'?<><Link className="ct-button ct-primary" href={authDomain.accessRequestHref('/content')}>Request access</Link><p>Requesting access does not grant publishing responsibilities.</p></>:<Link className="ct-button ct-primary" href="/community/sign-in?next=/content">Sign in</Link>}</main>;
- return <main className="ct-shell"><header className="ct-heading"><div><p className="ct-eyebrow">ChemistTasker publishing</p><h1>A place for your perspective.</h1><p>Write, review, and share with the pharmacy community.</p></div><Link className="ct-button" href="/hubs"><Eye size={18}/>Visit the community</Link></header>
+ if(paused)return null;
+ if(access==='loading')return <OpeningWorkspace/>;
+ if(access==='unavailable')return <WorkspaceRecovery retry={()=>void checkAccess()} checking={checking} transferFocus={transferFocus}/>;
+ if(access==='denied'||!me)return <WorkspaceWelcome signedIn takeFocus={takeFocus}/>;
+ return <main id="hub-main" className="ct-shell"><header className="ct-heading"><div><p className="ct-eyebrow">ChemistTasker publishing</p><h1 ref={heading} tabIndex={-1}>A place for your perspective.</h1><p>Write, review, and share with the pharmacy community.</p></div><Link className="ct-button" href="/hubs"><Eye size={18}/>Visit the community</Link></header>
  {error&&<div className="ct-message" role="alert">{error}</div>}{message&&<div className="ct-message" role="status">{message}</div>}
  <div className="ct-tabs" role="tablist" aria-label="Workspace sections">{[...(Object.keys(me.areas).some(isPublication)?[['content','Content',FileText]]:[]),['moderation','Moderation',ShieldCheck],...(me.administrator?[['team','Team',Users]]:[])].map(([key,label,Icon])=>{const Symbol=Icon as typeof FileText;return <button key={String(key)} role="tab" aria-selected={tab===key} onClick={()=>{if(confirmLeave()){setTab(String(key));setEditing(false);setDirty(false);}}}><Symbol size={17}/>{String(label)}</button>;})}</div>
  {tab==='team'?<TeamPanel labels={me.area_labels}/>:tab==='moderation'?<ModerationPanel labels={me.area_labels}/>:<div className="ct-layout"><aside className="ct-card ct-sidebar"><h2>Your publications</h2>{Object.entries(me.areas).filter(([key])=>isPublication(key)).map(([key,role])=><button key={key} aria-pressed={area===key} onClick={()=>{if(confirmLeave()){setArea(key);setPage(1);setEditing(false);setDirty(false);}}}>{me.area_labels[key]}<span className="ct-status">{role}</span></button>)}<p className="ct-muted">Your responsibilities apply only to the areas listed here.</p></aside>
