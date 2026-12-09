@@ -25,8 +25,8 @@ for (const [width, scale] of [[320, 2], [800, 1], [1440, 1]]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
     const escalation = page.locator('#escalation');
-    await expect(escalation).toHaveCSS('background-color', 'rgb(232, 246, 242)');
-    await expect(escalation.locator('.tier-stage')).toHaveCSS('background-color', 'rgb(7, 85, 79)');
+    await expect(escalation).toHaveCSS('background-color', 'rgb(233, 246, 252)');
+    await expect(escalation.locator('.tier-stage')).toHaveCSS('background-color', 'rgb(252, 252, 255)');
     await expect(page.locator('.mobile-app-promo')).toHaveCSS('background-image', /linear-gradient.*rgb\(241, 232, 251\)/);
     await expect(escalation.getByRole('button', { name: 'Play explanation' })).toBeVisible();
     const lastTier = escalation.getByRole('button', { name: /Public Pool/ });
