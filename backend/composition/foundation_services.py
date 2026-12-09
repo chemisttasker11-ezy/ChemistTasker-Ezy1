@@ -241,6 +241,7 @@ def configure_foundation_services():
         resolve_award_schedule=_live(award_rates, 'resolve_award_schedule'),
         future_confirmed_bookings=_live(pharmacy_changes, 'pharmacy_booking_impact'),
         membership_removal_impact=_live(member_removal, 'membership_removal_impact'),
+        end_open_employment_engagements=_live(member_removal, 'end_open_employment_engagements'),
     ))
     configure_verification_features(VerificationFeatures(
         shift_refusal_type=lambda: access.ShiftActionRefused,

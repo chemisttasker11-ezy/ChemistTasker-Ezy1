@@ -533,6 +533,7 @@ class MyMembershipsViewSet(viewsets.ReadOnlyModelViewSet):
             membership.responded_at = timezone.now()
             membership.save(update_fields=['status', 'is_active', 'responded_at', 'updated_at'])
             membership.revoke_admin_access()
+            employment_services().end_open_employment_engagements(membership)
             transaction.on_commit(
                 lambda membership_id=membership.id: _notify_membership_response(
                     Membership.objects.select_related("user", "pharmacy", "invited_by").get(id=membership_id),

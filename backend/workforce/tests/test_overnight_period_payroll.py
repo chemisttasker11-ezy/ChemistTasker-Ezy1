@@ -394,6 +394,39 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
     def test_employee_who_quit_keeps_the_engagement_dated_for_past_hours(self):
         self.assert_leaver_keeps_engagement(is_active=False, status=Membership.Status.LEFT)
 
+    def test_leaving_ends_open_agreements_today_and_keeps_them_for_past_hours(self):
+        from django.utils import timezone
+        from client_profile.characterization_support import client_for
+        saturday = self.week_b - timedelta(days=2)
+        roster, period, sheet = self.periods[self.week_a]
+        assignment = self.rostered_work(
+            self.week_a, saturday, time(9), time(17), self.at(saturday, 9), self.at(saturday, 17),
+        )
+        roster.status = RosterPeriod.Status.PUBLISHED
+        roster.save(update_fields=["status"])
+        engagement = self.engagement(self.week_a)  # open-ended: would otherwise cover work after leaving
+        response = client_for(self.worker).post(f"/api/v1/my-memberships/{self.membership.pk}/quit/")
+        self.assertEqual(response.status_code, 200, response.content)
+        engagement.refresh_from_db()
+        self.assertEqual(engagement.effective_to, timezone.localdate())
+        revision = build_timesheet(sheet.pk, actor=self.owner)
+        approve_timesheet(sheet, self.owner, revision.revision_number)
+        lock_period(period, self.owner)
+        content, _, _ = payroll_csv(period.pk, self.owner)
+        self.assertEqual(
+            [row["employment_engagement_id"] for row in csv.DictReader(content.splitlines())
+             if row["assignment_id"] == str(assignment.pk)],
+            [str(engagement.public_id)],
+        )
+
+    def test_manager_removal_ends_open_agreements_today(self):
+        from django.utils import timezone
+        engagement = self.engagement(self.week_a)
+        later = self.engagement(self.week_b + timedelta(days=400))  # not started: left as is
+        self.membership.remove()  # PROTECT keeps the membership, deactivated
+        engagement.refresh_from_db(); later.refresh_from_db()
+        self.assertEqual((engagement.effective_to, later.effective_to), (timezone.localdate(), None))
+
     def assert_leaver_keeps_engagement(self, **membership_state):
         saturday, sunday = self.week_b - timedelta(days=2), self.week_b - timedelta(days=1)
         engagement = self.engagement(self.week_a, sunday)

@@ -12,6 +12,16 @@ from shifts.events import local_path
 from workforce.roster.cover_review import roster_cover_review_rows
 
 
+def end_open_employment_engagements(membership):
+    """A leaver's agreements stop today, so they never cover later work; past hours keep them."""
+    from django.utils import timezone
+    from workforce.models import EmploymentEngagement
+    today = timezone.localdate()
+    EmploymentEngagement.objects.filter(membership=membership, effective_from__lte=today).filter(
+        Q(effective_to__isnull=True) | Q(effective_to__gt=today),
+    ).update(effective_to=today)
+
+
 def membership_removal_impact(membership, *, actor=None):
     if membership.pharmacy_id:
         # No draft/published filter: unpublished internal work is still a
