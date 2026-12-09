@@ -1,5 +1,40 @@
 # Phase 4 acceptance status
 
+## W248 follow-through: first password, dated invitation and handoff
+
+- On the unchanged W247 product tree, **1/1 connected local Chromium case passed** at 390 px with reduced motion, using the actual Next development app and disposable Django/SQLite. The real invitation service generated the local synthetic first-password link; the fixture captured the task arguments without sending any message.
+- The new recipient could check the link twice without activating either membership or setting a password. One explicit password submission activated the same current invitation, left the separate expired invitation inactive, prevented reuse of the link, and allowed sign-in with the new password. Independent database reads before and after checked the exact records. This does not verify external email delivery, registration via OTP, native links, or production gateway behaviour.
+
+## Integration prerequisites rechecked, without combining code
+
+- [PR #294 Shared Core](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/48259170077) at `c645e580c3ff90af9ebc9696d36037d44a257a72` finished green, including backend, PostgreSQL concurrency, and the release gate for that workflow. Ten exact-head workflows succeeded; four full/native/recovery workflows were skipped. This is not full acceptance.
+- [PR #299](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/299) retains the two known cancellation-screen conflicts with #294, one Web and one Expo. Preserve both visual/recovery improvements and the correct payer, booked worker and independent reviewer boundaries. [PR #301](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/301) at `e9747c81e64ad1f4f14eb35e6f09e4b8bc229f10` touches only history tests, selects the exact new audit row instead of sorting by a timestamp tie, and has no textual conflict in separate read-only probes against #294, #299 or #300.
+- [PR #300 Shared Core](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/48236379608) at `8fd5d41fd1d75b5870bcd3dd36a92269b275a813` is **not green**. An isolated attendance test lacks the new `TimesheetPeriod` dependency in its hand-built test schema. Reproduced the 400 and missing table; adding the table to the disposable fixture made **7/7** pass while leaving the actual lock check and assertion intact. The other failure is the source-derived runtime ledger: regenerating and comparing it locally passed, with the same direct and combined cycle edge sets. The strict import-graph check and 5 attendance/workforce boundary tests also passed. The new overnight module is not named in the hosted workflow commands. On unchanged #300 runtime code it passed **17/17 local PostgreSQL 16.16 cases with no skips**, including both concurrency cases; SQLite passed 15 with two PostgreSQL-only skips. Carry the fixture fix and generate the ledger on the final tree, explicitly include the new module in CI, then rerun the overnight workflow on the exact integrated candidate. No PR, product code, merge or deploy was changed by this review.
+
+## Connected journey evidence and integration checklist
+
+The route sweep (546/546) is closed. The rows below identify connected local evidence already available and the distinct checks to carry forward. A production-built browser against a disposable Django database is still local evidence; host fixtures, PostgreSQL contracts, installed apps, providers and staging each have separate acceptance.
+
+| Journey | Connected local baseline | Next distinct check or exact integrated replay |
+| --- | --- | --- |
+| J01 Register, verify, role/workspace | W238 ordinary password reset and sign-in; W219 sign-in and owner setup samples | W248 verifies invited first password separately from reset; check supported registration and role/workspace handoffs; authorized OTP delivery/native links separately |
+| J02 Pharmacy and invitations | W247 one staff invitation through explicit Explorer consent and scoped CV link; W222 recipient negative | Preserve generic consent copy and replay owner/recipient, denied viewer and role/context after integration |
+| J03 Post, edit, draft | W243 one private draft and reload/edit, other pharmacy denied; W229 cross-border preview | Verify eligible submit/reload of exactly one posting and material-edit reconfirmation, without duplicating private draft checks |
+| J04 Browse, apply, offers | Production public application and W230 dated worker consent against Django | Replay current terms, response and seller/owner visibility; stale/overlap and each supported audience remain distinct |
+| J05 Booking and payment | W60 original-dates booking during a pending reduction, no fee; W239 unpaid/expired return | Replay both on the integrated candidate; authorized payment, settlement and installed return remain distinct |
+| J06 Roster, cover, leave | W224 pharmacy-local leave; W233–235 named cover consent through original-slot manager approval | Replay leave-to-cover/republish and roster state; include wrong-site, stale terms, DST and integrated native behavior |
+| J07 Attendance and timesheets | W231/W232 roster-only manager correction; W226 kiosk pairing and replay refusal | Preserve no-PIN behavior, then run overnight/across-period, whole Windows installed and camera/offline/restart proof |
+| J08 Finance and history | W211 issued/received invoice, version and correction-alert handoff | Verify integrated #300 split and totals from the same approved overnight timesheet through both period exports; separate settlement |
+| J09 Change, cancel, dispute | W227 no-fee owner cancellation and W228 staff request through scoped approval | Preserve both clients' visual and privacy changes from #294/#299; recheck payer, booked worker, other worker and refund boundaries separately |
+| J10 Talent and availability | W242 public Talent link/denied link and sign-in; production seeded availability and ratings/privacy | Preserve Job/Talent board visuals; verify precise reveal and expiry rules on integrated source and installed links separately |
+| J11 Marketplace | W241 compact connected authority, terms and transfer cases plus production Marketplace safety samples | Replay policy/scoped access after integration; storage, camera and moderation provider boundaries remain separate |
+| J12 Chat, notifications and Hub | W236 connected private live text chat; W210 real socket and logout; W234 notification producer contracts | Replay session revocation, alert scope and Hub role variants; real push and attachments need distinct evidence |
+| J13 Account and security | W237 closure blocks with confirmed booking and advises for roster; W209 sign-out across browser tabs | Replay session clearing and obligation controls; completed lifecycle and installed persistence remain distinct |
+| J14 Support/admin | W245 authorized redacted OTP export and denied-role recovery | Replay meaningful rights in combination with #299 independent-reviewer/own-case boundaries and #301 deterministic test assertions |
+| J15 Public visitor | W238 password recovery, W242 public Talent and signed in return, signed reference terminal cases | Exact integrated production topology, public recovery/status and brand parity; staging through actual HTTPS gateway separately |
+
+Treat pre-integration gaps separately from evidence only possible on the integrated build, installed devices, or approved services. Do not reopen the route sweep, repeat a verified same-source subcase without a reason, or infer approval to merge or deploy.
+
 ## Latest exact product checkpoint (W247)
 
 - Source `5284271d7151d9f854c9ec6aee442bf4d3be7907`, tree `f8e0488eec2bf223f4d7e4a88e698698977d5ee6`. [Independently replayed recovery patch](../phase4-checkpoints/5284271d7151d9f854c9ec6aee442bf4d3be7907/README.md) from the recovered exact W245 tree. Web and Expo explain the conditional staff-account consent once before anyone enters an email. No account existence, role or permission is revealed by the notice.
