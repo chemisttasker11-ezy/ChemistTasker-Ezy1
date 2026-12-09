@@ -80,7 +80,6 @@ export default function TopBarActions({
   const { mode, toggleColorMode } = useColorMode();
   const {
     user,
-    logout,
     refreshUnreadCount,
     adminAssignments,
     activePersona,
@@ -352,10 +351,15 @@ export default function TopBarActions({
     [activePersonaKey, adminAssignments, navigate, selectAdminPersona, selectRolePersona, setActivePersona]
   );
 
-  const handleLogout = React.useCallback(async () => {
+  const handleLogout = React.useCallback(() => {
     handleCloseProfileMenu();
-    if(await logout())window.location.replace("/login");
-  }, [handleCloseProfileMenu, logout, navigate]);
+    // Enter the existing unguarded logout page before clearing the auth state.
+    // A protected dashboard would otherwise redirect and interrupt revocation.
+    const logoutRoute = dashboardRoute === "/dashboard"
+      ? (hasOrganizationAccess(user) ? "/dashboard/organization/logout" : "/dashboard/explorer/logout")
+      : dashboardRoute.replace(/\/overview$/, "/logout");
+    navigate(logoutRoute, { replace: true });
+  }, [dashboardRoute, handleCloseProfileMenu, navigate, user]);
 
   const options = React.useMemo<SearchOption[]>(() => {
     const collected: SearchOption[] = [];
