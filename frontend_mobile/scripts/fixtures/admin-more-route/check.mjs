@@ -8,11 +8,13 @@ import {chromium} from '../../../../frontend_web/e2e/node_modules/playwright/ind
 
 const origin='http://127.0.0.1:'+(process.env.CT_ADMIN_MORE_PORT??'4598');
 const selected=process.env.CT_ADMIN_MORE_PROFILE;
+const manager=process.argv.includes('--manager-menus');
 const target=process.env.CT_ADMIN_MORE_EVIDENCE;
 const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
 let logs='',browser;
 for(const stream of [server.stdout,server.stderr]) stream.on('data',chunk=>{logs=(logs+chunk).slice(-8000);});
-const all=[['healthy',390,1],['retry',390,1],['unselected',320,1.4]];
+const all=manager ? [['owner-menu',390,1,'owner'],['organization-menu',320,1.4,'organization']]
+  : [['healthy',390,1,'admin'],['retry',390,1,'admin'],['unselected',320,1.4,'admin']];
 const profiles=selected?all.filter(([scenario])=>scenario===selected):all;
 assert.ok(profiles.length);
 try{
@@ -22,14 +24,14 @@ try{
     if(i>140) throw Error(logs);
     await delay(100);
   }
-  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true});
-  for(const [scenario,width,scale] of profiles){
+  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
+  for(const [scenario,width,scale,persona] of profiles){
     const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'});
     const errors=[],remote=[];
     page.on('pageerror',error=>errors.push(error.stack??error.message));
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(remote.push(route.request().url()),route.abort()));
     await page.clock.setFixedTime(new Date('2027-01-13T12:00:00Z'));
-    await page.goto(origin+'/admin/more?scenario='+scenario+'&scale='+scale);
+    await page.goto(origin+'/'+persona+'/more?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
     const frame=async label=>{
       if(!target) return;
       await page.evaluate(()=>document.fonts.ready);
@@ -37,7 +39,57 @@ try{
     };
     const findReads=()=>page.evaluate(()=>window.calls.filter(c=>c.path==='/api/v1/dashboard/owner/'));
     const keyboard=async target=>{await target.focus();await page.keyboard.press('Enter');};
-    if(scenario==='unselected'){
+    if(manager){
+      const button=(name)=>page.getByRole('button',{name,exact:true});
+      const text=(name)=>page.getByText(name,{exact:true});
+      const dashboard=persona==='owner'?'/api/v1/dashboard/owner/':'/api/v1/dashboard/organization/31/';
+      const dashboardReads=()=>page.evaluate(path=>window.calls.filter(call=>call.path===path),dashboard);
+      await button('Invoices').waitFor();
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      let destination;
+      if(persona==='organization'){
+        await text('Activity could not load.').waitFor();
+        for(const label of ['Roster','Attendance approvals','Calendar','Invite staff','Workforce & Payroll']){
+          assert.equal(await button(label).count(),0);
+        }
+        await button('My chain').waitFor();
+        const learning=text('Learning materials');
+        await learning.waitFor();
+        const label=await learning.evaluate(node=>{
+          const range=document.createRange();
+          range.selectNodeContents(node);
+          return {clamp:getComputedStyle(node).webkitLineClamp,lines:range.getClientRects().length,within:node.scrollWidth<=node.clientWidth+1};
+        });
+        assert.ok(label.clamp==='none'&&label.lines>1&&label.within,JSON.stringify(label));
+        await button('Try again').scrollIntoViewIfNeeded();
+        await frame('activity-unconfirmed');
+        const starting=(await dashboardReads()).length;
+        await page.evaluate(()=>window.releaseOrganizationActivity());
+        await keyboard(button('Try again'));
+        destination=button('Invoice ready for review, Banksia Pharmacy');
+        await destination.waitFor();
+        assert.equal((await dashboardReads()).length,starting+1);
+        assert.equal(await text('Activity could not load.').count(),0);
+      }else{
+        await button('Roster').waitFor();
+        await button('Calendar').waitFor();
+        await button('Invoice ready for review, Banksia Pharmacy').waitFor();
+        destination=button('Invoices');
+        assert.equal((await dashboardReads()).length,1);
+      }
+      await destination.scrollIntoViewIfNeeded();
+      const bounds=await destination.boundingBox();
+      assert.ok(bounds&&bounds.height>=44&&bounds.x>=0&&bounds.x+bounds.width<=width+1,JSON.stringify(bounds));
+      await frame('read-available');
+      await keyboard(destination);
+      await page.waitForURL(origin+'/'+persona+'/invoice');
+      await text('No received invoices yet').waitFor();
+      const allReads=await page.evaluate(()=>window.calls);
+      assert.equal(allReads.filter(call=>call.path==='/api/v1/finance/received-invoices/').length,1);
+      assert.ok((await dashboardReads()).every(call=>call.search==='?workspace=internal&pharmacy_id=101'));
+      assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),['/'+persona+'/invoice']);
+      assert.deepEqual(await page.evaluate(()=>window.fixtureStorageWrites),[]);
+    }else if(scenario==='unselected'){
       await page.getByText('No pharmacy is selected. Activity is shown separately for each pharmacy.',{exact:true}).waitFor();
       const back=page.getByRole('button',{name:'Return to my workspace',exact:true});
       await back.scrollIntoViewIfNeeded();

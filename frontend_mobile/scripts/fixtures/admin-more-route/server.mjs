@@ -17,6 +17,7 @@ const server=await createServer({
       {find:/^.*context\/AdminWorkspaceContext$/,replacement:session},
       {find:/^.*context\/WorkspaceContext$/,replacement:session},
       {find:'@/config/api',replacement:session},
+      {find:'@/components/shell',replacement:resolve(here,'shell.jsx')},
       {find:'expo-notifications',replacement:native},
       {find:'@react-native-community/netinfo',replacement:resolve(here,'network.mjs')},
       {find:'@react-native-async-storage/async-storage',replacement:platform},

@@ -1,10 +1,18 @@
 import {configureApi, createChemistTaskerApi, presentedLegalVersions} from '@chemisttasker/shared-core';
 const mode = new URLSearchParams(location.search).get('scenario') ?? 'healthy';
-const user = {id:77, role:'PHARMACIST'};
+const persona = location.pathname.split('/')[1];
+const user = persona==='owner' ? {id:77,role:'OWNER',owned_pharmacies:[{id:101,name:'Banksia Pharmacy'}]}
+  : persona==='organization' ? {id:77,role:'ORG_ADMIN',memberships:[
+    {role:'ORG_ADMIN',organization_id:31,capabilities:['view_all_pharmacies'],pharmacies:[{id:101,name:'Banksia Pharmacy'}]},
+  ]} : {id:77,role:'PHARMACIST'};
 const pharmacy = mode === 'unselected' ? null : 101;
 const activeAdmin = {activePharmacyId:pharmacy,isLoading:false};
-const workspace = {workspace:'internal', selectedPharmacyId:pharmacy, reloadWorkspace:async()=>{}};
-const hasCapability = (name, id) => id===101 && name==='MANAGE_ROSTER';
+const none=()=>{};
+const workspace={workspace:'internal',selectedPharmacyId:pharmacy,reloadWorkspace:async()=>{},isLoading:false,
+  selectedPharmacyName:'Banksia Pharmacy',setWorkspace:none,setSelectedPharmacyId:none,setSelectedPharmacyName:none};
+const hasCapability = (name, id) => persona==='admin'&&id===101&&name==='MANAGE_ROSTER';
+const noDelegation=()=>false;
+export const useAdminCan=()=>noDelegation;
 export const useAuth = () => ({user,hasCapability,identityGeneration:1,logout:async()=>{throw Error('No session changes in fixture');}});
 export const useAdminWorkspace = () => activeAdmin;
 export const useOptionalAdminWorkspace = () => activeAdmin;
@@ -16,6 +24,8 @@ const calls=window.calls=[];
 const unexpected=window.unexpected=[];
 const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
 let attempts=0;
+let organizationRecovered=false;
+window.releaseOrganizationActivity=()=>{organizationRecovered=true;};
 const transport=async (input,init={})=>{
   const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
   const {pathname:path,search}=url;
@@ -25,9 +35,16 @@ const transport=async (input,init={})=>{
   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
     if(path==='/api/v1/content/me/') return json(200,{administrator:false,areas:{}});
     if(path==='/api/v1/users/legal/agreements/') { const current_versions=presentedLegalVersions(); return json(200,{requires_acceptance:false,current_versions,agreements:Object.entries(current_versions).map(([document,version])=>({document,version,content_sha256:'0'.repeat(64),accepted_at:'2026-12-06T00:00:00Z'}))}); }
+    if(persona==='organization'&&path==='/api/v1/pharmacies/'&&search==='?page=1')return json(200,{results:[
+      {id:101,name:'Banksia Pharmacy',organization:31},
+    ],next:null});
+    if(persona==='organization'&&path==='/api/v1/dashboard/organization/31/'&&search==='?workspace=internal&pharmacy_id=101'){
+      if(!organizationRecovered)return json(503,{detail:'Temporary fixture outage'});
+      return json(200,{activity:[{title:'Invoice ready for review',description:'Banksia Pharmacy',action_url:'/dashboard/organization/invoice'}]});
+    }
     if(path==='/api/v1/dashboard/owner/'&&search==='?workspace=internal&pharmacy_id=101'){
       if(mode==='retry'&&++attempts===1) return json(503,{detail:'Temporary fixture outage'});
-      return json(200,{activity:[{title:'Invoice ready for review',description:'Banksia Pharmacy',action_url:'/dashboard/admin/101/invoice'}]});
+      return json(200,{activity:[{title:'Invoice ready for review',description:'Banksia Pharmacy',action_url:persona==='owner'?'/dashboard/owner/invoice':'/dashboard/admin/101/invoice'}]});
     }
     if(path==='/api/v1/finance/received-invoices/') return json(200,{results:[],next:null});
   }

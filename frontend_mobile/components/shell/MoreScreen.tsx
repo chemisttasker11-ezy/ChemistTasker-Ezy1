@@ -70,7 +70,7 @@ function Row({
       ) : (
         <IconTile icon={<Icon />} tone={tone} size={TILE} />
       )}
-      <Text numberOfLines={1} style={[styles.label, danger ? styles.dangerLabel : null]}>
+      <Text style={[styles.label, danger ? styles.dangerLabel : null]}>
         {item.label}
       </Text>
       {danger ? null : <ChevronRight size={18} color={colors.textMuted} strokeWidth={1.75} />}

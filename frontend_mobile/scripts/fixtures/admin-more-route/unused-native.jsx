@@ -3,3 +3,6 @@ export class File { constructor() { throw new Error('Invoice file actions are no
 export const Paths={cache:null};
 export const isAvailableAsync=async()=>false;
 export const shareAsync=async()=>{throw new Error('Invoice sharing is not in scope');};
+
+// Mounted role layouts register the system notification listener; no native notification work is done.
+export const addNotificationResponseReceivedListener = () => ({ remove() {} });
