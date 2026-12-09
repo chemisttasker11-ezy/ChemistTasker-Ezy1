@@ -18,10 +18,14 @@ def end_open_employment_engagements(membership):
     from django.db.models import Max
     from django.utils import timezone
     from workforce.models import EmploymentEngagement
-    today = timezone.localdate()
+    from django.db.models.functions import Coalesce
+    from organizations.timezone import get_pharmacy_timezone
+    # The pharmacy's own day, not the server's; single-date slots keep their date on the slot.
+    today = timezone.localdate(timezone=get_pharmacy_timezone(membership.pharmacy)) if membership.pharmacy_id         else timezone.localdate()
     last_kept = ShiftSlotAssignment.objects.filter(
-        user_id=membership.user_id, shift__pharmacy_id=membership.pharmacy_id, slot_date__gt=today, cover_released_at__isnull=True,
-    ).aggregate(last=Max('slot_date'))['last'] if membership.pharmacy_id else None
+        user_id=membership.user_id, shift__pharmacy_id=membership.pharmacy_id, cover_released_at__isnull=True,
+    ).annotate(work_date=Coalesce('slot_date', 'slot__date')).filter(work_date__gt=today).aggregate(
+        last=Max('work_date'))['last'] if membership.pharmacy_id else None
     last_day = last_kept or today
     EmploymentEngagement.objects.filter(membership=membership, effective_from__lte=last_day).filter(
         Q(effective_to__isnull=True) | Q(effective_to__gt=last_day),

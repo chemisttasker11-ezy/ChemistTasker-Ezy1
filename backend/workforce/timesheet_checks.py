@@ -49,13 +49,16 @@ def _compare_roster_and_actual(session_rows, roster_rows, approved_legacy_assign
 
     for session in session_rows:
         roster = _nearest_roster(session, roster_rows, used)
+        unlinked_carryover = not session["assignment_id"] and session["crosses_period_boundary"]
         if period.pharmacy.use_chemisttasker_payroll and session["overlaps_period"] and (
-            (not session["assignment_id"] and session["crosses_period_boundary"])
-            or (session["payroll_assignment"] and not roster)
+            unlinked_carryover or (session["payroll_assignment"] and not roster)
         ):
             checks.append(_check(
                 "UNLINKED_PAYROLL_CARRYOVER", "BLOCKER",
-                "Link this attendance to its published payroll roster assignment before approval.",
+                "Link this attendance to its published payroll roster assignment before approval."
+                if unlinked_carryover else
+                "This attendance is linked to a shift whose roster week is not published. "
+                "Publish that roster week before approval.",
                 work_date=session["date"], identity_parts=["session", session["session_id"]],
                 details={"session_id": session["session_id"]},
             ))

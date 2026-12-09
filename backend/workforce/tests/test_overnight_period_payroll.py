@@ -1,6 +1,6 @@
 """An overnight payroll shift that crosses a timesheet period boundary is paid in full."""
 import csv
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from queue import Queue
 from threading import Event, Thread
 from unittest import skipUnless
@@ -438,6 +438,28 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         self.membership.remove()
         engagement.refresh_from_db(); later.refresh_from_db()
         self.assertEqual((engagement.effective_to, later.effective_to), (kept_day, None))
+
+    def test_removal_keeps_agreements_for_a_kept_shift_dated_only_on_its_slot(self):
+        from django.utils import timezone
+        kept_day = timezone.localdate() + timedelta(days=10)
+        kept = self.roster_assignment(self.week_a, kept_day, time(9), time(17))
+        ShiftSlotAssignment.objects.filter(pk=kept.pk).update(slot_date=None)  # single-date slot row
+        engagement = self.engagement(self.week_a)
+        self.membership.remove()
+        engagement.refresh_from_db()
+        self.assertEqual(engagement.effective_to, kept_day)
+
+    def test_removal_ends_agreements_on_the_pharmacy_local_day(self):
+        from unittest.mock import patch
+        self.pharmacy.timezone = "Australia/Perth"
+        self.pharmacy.save(update_fields=["timezone"])
+        engagement = self.engagement(self.week_a)
+        # 01:00 in Sydney (server zone) is still the previous evening in Perth.
+        sydney_now = datetime(2030, 1, 10, 1, 0, tzinfo=ZoneInfo("Australia/Sydney"))
+        with patch("django.utils.timezone.now", return_value=sydney_now):
+            self.membership.remove()
+        engagement.refresh_from_db()
+        self.assertEqual(engagement.effective_to, date(2030, 1, 9))
 
     def test_manager_deactivation_ends_open_agreements_today(self):
         from django.utils import timezone
