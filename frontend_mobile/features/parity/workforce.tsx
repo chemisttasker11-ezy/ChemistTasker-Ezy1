@@ -111,9 +111,12 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   const shareScope = `${user?.id ?? 'signed-out'}:${pharmacyId ?? 'none'}`;
   const historyScope = screen === 'history' && user && pharmacyId
     ? JSON.stringify([shareScope, getSessionGeneration(), params.id]) : null;
-  const scopedSettings = screen === 'engagements' || screen === 'work-settings' || screen === 'payroll-configuration';
-  const settingsScope = scopedSettings && user && pharmacyId
-    ? JSON.stringify([shareScope, getSessionGeneration(), screen]) : null;
+  const engagementEntry = screen === 'engagement-detail' || screen === 'rates';
+  const engagementId = engagementEntry && typeof params.id === 'string' && /^[A-Za-z0-9_-]+$/.test(params.id)
+    ? params.id : null;
+  const scopedSettings = screen === 'engagements' || screen === 'work-settings' || screen === 'payroll-configuration' || engagementEntry;
+  const settingsScope = scopedSettings && user && pharmacyId && (!engagementEntry || engagementId)
+    ? JSON.stringify([shareScope, getSessionGeneration(), screen, engagementId]) : null;
   const settingsScopeRef = useRef(settingsScope);
   settingsScopeRef.current = settingsScope;
   const historyScopeRef = useRef(historyScope);
@@ -147,7 +150,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
     const current = () => shareScopeRef.current === shareScope && historyScopeRef.current === historyScope
       && settingsScopeRef.current === settingsScope
       && request === loadGeneration.current && session === getSessionGeneration();
-    if (!pharmacyId || !user) {
+    if (!pharmacyId || !user || (engagementEntry && !engagementId)) {
       setLoading(false);
       return;
     }
@@ -195,7 +198,8 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
           }
         } else {
           if (settingsScope && (!Array.isArray(rows) || rows.some(row => !row || row.pharmacy_id !== pharmacyId
-            || !Number.isSafeInteger(row.membership_id) || row.membership_id <= 0 || !row.public_id))) {
+            || !Number.isSafeInteger(row.membership_id) || row.membership_id <= 0
+            || typeof row.public_id !== 'string' || !row.public_id))) {
             throw new Error('Unconfirmed employment terms');
           }
           setEngagements(Array.isArray(rows) ? rows : []);
@@ -217,7 +221,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
     } finally {
       if (current()) { setLoading(false); setRefreshing(false); }
     }
-  }, [pharmacyId, screen, selectedPeriodId, shareScope, historyScope, settingsScope]);
+  }, [pharmacyId, screen, selectedPeriodId, shareScope, historyScope, settingsScope, engagementEntry, engagementId]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -227,19 +231,33 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
     </ParityPage>;
   }
 
+  const openEmploymentList = () => router.replace(employmentPath('/workforce/employment-engagements'));
+
+  if (engagementEntry && user && !engagementId) {
+    return <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]}>
+      <ContentState kind="empty" title="Engagement link unavailable"
+        description="Choose an engagement in the selected pharmacy’s employment list."
+        actionLabel="Open employment list" onAction={openEmploymentList} />
+    </ParityPage>;
+  }
+
   if (scopedSettings) {
     const read = settingsRead?.scope === settingsScope ? settingsRead : null;
     const issue = settingsScope ? read?.issue : 'sign-in';
     if (!read || issue) return <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]} loading={Boolean(settingsScope && !read)}>
       {issue ? <ContentState
         kind={issue === 'retry' ? 'error' : 'forbidden'}
-        title={issue === 'retry' ? 'Workforce settings not confirmed' : 'Workforce settings are not available'}
-        description={issue === 'retry' ? 'Try again to check the selected pharmacy. No settings have been changed.'
-          : 'Return to choose a pharmacy or sign in to continue.'}
-        actionLabel={issue === 'retry' ? 'Retry this pharmacy' : issue === 'gone' ? 'Open workforce settings'
+        title={engagementEntry ? (issue === 'retry' ? 'Employment terms not confirmed'
+          : issue === 'gone' ? 'Engagement not found' : 'Employment terms are not available')
+          : (issue === 'retry' ? 'Workforce settings not confirmed' : 'Workforce settings are not available')}
+        description={engagementEntry ? (issue === 'retry' ? 'Try again to check these terms in the selected pharmacy.'
+          : issue === 'gone' ? 'Check the selected pharmacy’s employment list.' : 'Return to choose a pharmacy or sign in to continue.')
+          : (issue === 'retry' ? 'Try again to check the selected pharmacy. No settings have been changed.'
+            : 'Return to choose a pharmacy or sign in to continue.')}
+        actionLabel={issue === 'retry' ? 'Retry this pharmacy' : issue === 'gone' ? (engagementEntry ? 'Open employment list' : 'Open workforce settings')
           : issue === 'sign-in' ? 'Sign in' : 'Open your dashboard'}
-        onAction={issue === 'retry' ? () => { void load(); }
-          : () => router.replace(issue === 'gone' ? '/workforce-settings' : issue === 'sign-in' ? '/login' : getRoleHome(user?.role))}
+        onAction={issue === 'retry' ? () => { void load(); } : issue === 'gone' && engagementEntry
+          ? openEmploymentList : () => router.replace(issue === 'gone' ? '/workforce-settings' : issue === 'sign-in' ? '/login' : getRoleHome(user?.role))}
       /> : null}
     </ParityPage>;
   }
@@ -342,7 +360,9 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
     );
   }
 
-  const target = params.id ? engagements.find((row: any) => String(row.public_id || row.id) === String(params.id)) : null;
+  const target = engagementId
+    ? engagements.find((row: WorkforceEmploymentEngagement) => row.public_id === engagementId)
+    : null;
   const targetStatus = target ? engagementStatus(target) : null;
   const currentForTargetMembership = target
     ? engagements.find(
@@ -356,10 +376,11 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   if (screen === 'engagement-detail' || screen === 'rates') {
     return (
       <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]} loading={loading} error={error} onRetry={load}>
-        {!target ? <EmptyState title="Engagement not found" body="The requested engagement is not available in the selected pharmacy." /> : (
+        {!target ? <EmptyState title="Engagement not found" body="The requested engagement is not available in the selected pharmacy."
+          actionLabel="Open employment list" onAction={openEmploymentList} /> : (
           <>
             <Section title={target.worker_name || target.worker?.name || `Membership #${target.membership_id}`} description={`${replaceUnderscore(target.role)} · ${replaceUnderscore(target.employment_type)}`}>
-              <MetricGrid items={[
+              <MetricGrid minItemWidth={155} reflowText items={[
                 { label: 'Pay basis', value: replaceUnderscore(target.pay_basis || '—') },
                 { label: 'Effective from', value: target.effective_from || '—' },
                 { label: 'Effective to', value: target.effective_to || 'Current', tone: target.effective_to ? 'warning' : 'success' },

@@ -35,7 +35,11 @@ try {
     if (i === 120) throw Error(logs);
     await delay(100);
   }
-  for (const [name,width,scale] of [['linked',320,1.4],['empty',390,1],['denied',390,1]].filter(([name]) => !selected || selected === name)) {
+  for (const [name,width,scale] of [
+    ['linked',320,1.4],['empty',390,1],['denied',390,1],
+    ['terms-linked',320,1.4],['rates-direct',390,1],['terms-empty',390,1],['rates-denied',390,1],
+  ].filter(([name]) => !selected || selected === name
+    || selected === 'engagement' && /^(terms|rates)-/.test(name))) {
     const browser = await chromium.launch({ executablePath:process.env.CT_CHROMIUM_PATH, args:[
       '--no-sandbox','--disable-dev-shm-usage','--renderer-process-limit=1','--disable-gpu',
     ] });
@@ -58,6 +62,17 @@ try {
       }
     };
     const checked = (path,id,route) => ({method:'GET',path:api+'/'+path+'/',query:{pharmacy_id:String(id)},route});
+    const engagements = base + '/employment-engagements';
+    const detail = engagements + '/fixture-engagement';
+    const rates = detail + '/rates';
+    const noTerms = async () => {
+      assert.equal(await label('Taylor Fixture').count(),0);
+      assert.equal(await label('Other scope marker').count(),0);
+      assert.equal(await label('Classification').count(),0);
+      assert.equal(await label('Weekday').count(),0);
+      assert.equal(await button('New terms').count(),0);
+      assert.equal(await button('End / notes').count(),0);
+    };
     try {
       if (name === 'linked') {
         await page.goto(origin + hub + '?' + query,{waitUntil:'domcontentloaded'});
@@ -126,6 +141,64 @@ try {
         await label(/Disabled\. Timesheet/).waitFor();
         assert.equal(await page.getByRole('switch').count(),1);
         assert.ok((await receipt()).calls.every(call=>call.query.pharmacy_id==='12'));
+      } else if (name === 'terms-linked' || name === 'rates-direct') {
+        const entry = name === 'terms-linked' ? detail : rates;
+        if (name === 'terms-linked') {
+          await page.goto(origin + engagements + scope + '&' + query,{waitUntil:'domcontentloaded'});
+          await label('Taylor Fixture').waitFor();
+          await activate(button(/^Taylor Fixture/));
+          await page.waitForURL(origin + detail + scope);
+        } else {
+          await page.goto(origin + rates + scope + '&' + query,{waitUntil:'domcontentloaded'});
+        }
+        await label('Employment terms not confirmed').waitFor();
+        await noTerms();
+        assert.equal(await label('Engagement not found').count(),0);
+        await capture('unconfirmed');
+        await activate(button('Retry this pharmacy'));
+        await label('Taylor Fixture').waitFor();
+        await label('Fixture Level 1').waitFor();
+        await label('Weekday').waitFor();
+        await label('$46.00/hr').waitFor();
+        const effectiveDate = label('2026-01-01');
+        await effectiveDate.waitFor();
+        await capture('confirmed');
+        const dateLayout = await effectiveDate.evaluate(element => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const outer = element.getBoundingClientRect();
+          return {
+            width:outer.width, left:outer.left, height:outer.height, viewport:innerWidth,
+            scroll:element.scrollWidth, clamp:getComputedStyle(element).webkitLineClamp,
+            lines:[...range.getClientRects()].map(({left,right,bottom,width}) => ({left,right,bottom,width})),
+          };
+        });
+        assert.ok(dateLayout.lines.length > 0 && dateLayout.clamp === 'none' && dateLayout.scroll <= dateLayout.width + 1,
+          'the complete effective date is not clamped or horizontally clipped: ' + JSON.stringify(dateLayout));
+        assert.equal(await label('Other scope marker').count(),0);
+        const exact = [1,2].map(()=>checked('employment-engagements',11,entry));
+        if (name === 'terms-linked') exact.unshift(checked('employment-engagements',11,engagements));
+        assert.deepEqual((await receipt()).calls,exact);
+      } else if (name === 'terms-empty' || name === 'rates-denied') {
+        await page.goto(origin + (name === 'terms-empty' ? detail : rates) + scope + '&' + query,{waitUntil:'domcontentloaded'});
+        if (name === 'terms-empty') {
+          await label('Engagement not found').waitFor();
+          await noTerms();
+          assert.equal(await button('Retry this pharmacy').count(),0);
+          await capture('confirmed-absent');
+          await activate(button('Open employment list'));
+          await page.waitForURL(origin + engagements + scope);
+          await label('Taylor Fixture').waitFor();
+          assert.deepEqual((await receipt()).calls,[checked('employment-engagements',11,detail),checked('employment-engagements',11,engagements)]);
+        } else {
+          await label('Employment terms are not available').waitFor();
+          await noTerms();
+          assert.equal(await button('Retry this pharmacy').count(),0);
+          assert.equal(await label('Synthetic private diagnostic').count(),0);
+          await activate(button('Open your dashboard'));
+          await page.waitForURL(origin + '/owner/dashboard');
+          assert.deepEqual((await receipt()).calls,[checked('employment-engagements',11,rates)]);
+        }
       } else {
         await page.goto(origin + base + '/payroll-configuration' + scope + '&' + query,{waitUntil:'domcontentloaded'});
         await label('Workforce settings are not available').waitFor();

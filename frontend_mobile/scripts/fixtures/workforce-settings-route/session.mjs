@@ -63,6 +63,14 @@ configureApi({
     if (scenario === 'linked' && record.route.endsWith('/employment-engagements') && attempt === 1) {
       return json(200, [engagement(12)]);
     }
+    if (scenario === 'terms-linked' && record.route.endsWith('/fixture-engagement') && attempt === 1) {
+      return json(503, { detail: 'Synthetic private diagnostic' });
+    }
+    if (scenario === 'rates-direct' && attempt === 1) {
+      return json(200,[{ ...engagement(12), worker_name: 'Other scope marker' }]);
+    }
+    if (scenario === 'terms-empty' && record.route.endsWith('/fixture-engagement')) return json(200,[]);
+    if (scenario === 'rates-denied') return json(403,{ detail:'Synthetic private diagnostic' });
     return json(200, id === 11 ? [engagement(id)] : []);
   },
 });

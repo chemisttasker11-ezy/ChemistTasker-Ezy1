@@ -14,7 +14,7 @@ import { ToastProvider } from './contexts/ToastContext';
 import { initSharedCoreApi } from './config/api';
 import './index.css';
 
-import { createBrowserRouter, redirect, RouterProvider } from 'react-router-dom';
+import { createBrowserRouter, redirect, replace, RouterProvider } from 'react-router-dom';
 
 import App from './App';
 import AlertsPage from './pages/AlertsPage';
@@ -31,6 +31,10 @@ function bookingReminderLinkLoader({ request }: { request: Request }) {
   }
   return redirect(`/dashboard/booking-reminder?${scoped}`);
 }
+
+// This legacy destination has no Community view for Explorers. Canonicalize
+// before the dashboard shell can apply a pharmacy workspace to the old URL.
+const explorerCommunityBoardLoader = () => replace('/dashboard/explorer/shifts/public');
 
 function ExplorerShiftBoardRedirect() {
   const { search, hash } = useLocation();
@@ -655,7 +659,7 @@ const router = createBrowserRouter([
             children: [
               { index: true, loader: bookingReminderLinkLoader, element: <PublicShiftsPage /> },
               { path: 'public', lazy: loadWorkerPublicShifts },
-              { path: 'community', element: <ExplorerShiftBoardRedirect /> },
+              { path: 'community', loader: explorerCommunityBoardLoader },
               { path: 'confirmed', element: <ExplorerShiftBoardRedirect /> },
               { path: 'history', element: <ExplorerShiftBoardRedirect /> },
               { path: ':id', element: <WorkerShiftDetailPage /> },

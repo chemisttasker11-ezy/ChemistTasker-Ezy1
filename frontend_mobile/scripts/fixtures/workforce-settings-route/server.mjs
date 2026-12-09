@@ -6,7 +6,7 @@ const mobile=resolve(here,'../../..');
 const repo=resolve(mobile,'..');
 const native=resolve(here,'../pharmacist-invoice-route/unused-native.jsx');
 const platform=resolve(here,'../post-shift-route/platform.jsx');
-const route=resolve(here,'../manager-roster-route/navigation.jsx');
+const route=resolve(here,'navigation.jsx');
 const session=resolve(here,'session.mjs');
 const server=await createServer({
   root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},

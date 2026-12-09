@@ -1,9 +1,11 @@
 import { createRoot } from 'react-dom/client';
 import { PaperProvider } from 'react-native-paper';
 import { theme } from '../../../constants/theme';
-import { usePathname } from '../manager-roster-route/navigation';
+import { usePathname } from './navigation';
 import Hub from '../../../app/workforce-settings';
 import Engagements from '../../../app/workforce/employment-engagements/index';
+import EngagementDetail from '../../../app/workforce/employment-engagements/[id]/index';
+import AgreedRates from '../../../app/workforce/employment-engagements/[id]/rates';
 import WorkSettings from '../../../app/workforce/work-settings';
 import PayrollSettings from '../../../app/workforce/payroll-configuration';
 import './session.mjs';
@@ -19,7 +21,8 @@ const routes = {'/workforce-settings':Hub,'/workforce/employment-engagements':En
   '/workforce/work-settings':WorkSettings,'/workforce/payroll-configuration':PayrollSettings};
 function FixtureRoute() {
   const path = usePathname();
-  const Screen = routes[path];
+  const dynamic = /^\/workforce\/employment-engagements\/[^/]+(?:\/(rates))?$/.exec(path);
+  const Screen = routes[path] ?? (dynamic && (dynamic[1] ? AgreedRates : EngagementDetail));
   return Screen ? <Screen key={path} /> : <main>Fixture destination: {path}</main>;
 }
 createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><FixtureRoute /></PaperProvider>);
