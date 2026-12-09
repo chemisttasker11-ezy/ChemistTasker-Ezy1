@@ -99,8 +99,9 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
   const pageSize = 10;
   const [saveError, setSaveError] = useState<string | null>(null);
   const serverFeed = externalPosts == null;
+  const referenceCode = new URLSearchParams(location.search).get('reference_code');
   const feed = useTalentFeed({ enabled: serverFeed, publicMode, scopeKey: String(user?.id ?? 'public'),
-    params: talentFeedParams(filters, page, pageSize, new URLSearchParams(location.search).get('reference_code')) });
+    params: talentFeedParams(filters, page, pageSize, referenceCode) });
   const posts = externalPosts ?? feed.posts;
   const loading = externalLoading ?? feed.loading;
   const error = externalError ?? saveError ?? feed.error;
@@ -153,14 +154,14 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
     filters.maxDistanceKm, filters.originLatitude, filters.originLongitude,
   ]);
 
-  const privateFeedFailed = !publicMode && serverFeed && Boolean(feed.error);
+  const keepPageForRetry = serverFeed && (publicMode ? feed.retrySamePage : Boolean(feed.error));
   useEffect(() => {
-    // An unavailable private page is not a successful empty result. Keep its
+    // A retryable unavailable page is not a successful empty result. Keep its
     // exact page and filters available for the user's retry, without old cards.
-    if (!loading && !privateFeedFailed && page > pageCount) {
+    if (!loading && !keepPageForRetry && page > pageCount) {
       setPage(pageCount);
     }
-  }, [page, pageCount, loading, privateFeedFailed]);
+  }, [page, pageCount, loading, keepPageForRetry]);
 
   const pagedCandidates = useMemo(() => {
     const start = (page - 1) * pageSize;
@@ -949,6 +950,15 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
       );
     }
     const filtered = activeFilterCount > 0;
+    if (publicMode && referenceCode && !filtered) {
+      return <DashboardContentState
+        kind="empty"
+        title="This talent profile is unavailable"
+        description="You can return to the talent board to see other published profiles."
+        actionLabel="Browse public talent"
+        onAction={() => navigate('/talent/public-board')}
+      />;
+    }
     return (
       <DashboardContentState
         kind="empty"
