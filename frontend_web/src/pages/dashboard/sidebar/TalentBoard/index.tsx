@@ -153,11 +153,14 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
     filters.maxDistanceKm, filters.originLatitude, filters.originLongitude,
   ]);
 
+  const privateFeedFailed = !publicMode && serverFeed && Boolean(feed.error);
   useEffect(() => {
-    if (!loading && page > pageCount) {
+    // An unavailable private page is not a successful empty result. Keep its
+    // exact page and filters available for the user's retry, without old cards.
+    if (!loading && !privateFeedFailed && page > pageCount) {
       setPage(pageCount);
     }
-  }, [page, pageCount, loading]);
+  }, [page, pageCount, loading, privateFeedFailed]);
 
   const pagedCandidates = useMemo(() => {
     const start = (page - 1) * pageSize;

@@ -6,10 +6,10 @@ import {
 
 type FeedState = {
   key: string; scope: string; posts: Record<string, any>[]; totalCount: number;
-  facets: TalentFacets; loading: boolean; error: string | null;
+  facets: TalentFacets; loading: boolean; error: string | null; errorStatus: number | null;
 };
 const empty = (key: string, scope: string, loading = true): FeedState => ({
-  key, scope, posts: [], totalCount: 0, facets: EMPTY_TALENT_FACETS, loading, error: null,
+  key, scope, posts: [], totalCount: 0, facets: EMPTY_TALENT_FACETS, loading, error: null, errorStatus: null,
 });
 export const useTalentFeed = (options: {
   enabled?: boolean; publicMode?: boolean; params?: Record<string, unknown>; scopeKey?: string;
@@ -46,10 +46,11 @@ export const useTalentFeed = (options: {
       }
       setState({ key, scope, posts: response.results.map((post: any) => ({
         ...normalizePublicTalentPost(post), verification: normalizeVerification(post.verification, post.ahpra),
-      })), totalCount: response.count, facets: response.facets ?? EMPTY_TALENT_FACETS, loading: false, error: null });
+      })), totalCount: response.count, facets: response.facets ?? EMPTY_TALENT_FACETS, loading: false, error: null, errorStatus: null });
     } catch (error: any) {
       if (current()) setState(previous => ({ ...empty(key, scope, false), facets: previous.facets,
-        error: error?.message || 'Talent could not load. Your filters are saved; please retry.' }));
+        error: error?.message || 'Talent could not load. Your filters are saved; please retry.',
+        errorStatus: typeof error?.status === 'number' ? error.status : null }));
     }
   }, [enabled, key, publicMode, queryKey, scope]);
   useEffect(() => {
