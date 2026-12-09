@@ -76,6 +76,9 @@ for (const width of [390, 1440]) {
     expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
     await retry.focus();
     await expect(retry).toBeFocused();
+    await expect(retry).toHaveCSS('outline-width', '3px');
+    await expect(retry).toHaveCSS('outline-offset', '-3px');
+    await expect(retry).toHaveCSS('outline-color', 'rgb(60, 24, 168)');
     await capture(page, info, 'temporary-failure.png');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     if (process.env.CT_MY_LEAVE_AXE_JS) {
@@ -108,6 +111,13 @@ for (const width of [390, 1440]) {
     await expect(page.getByText(emptyRequests, { exact: true })).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await capture(page, info, 'healthy-leave.png');
+    if (process.env.CT_MY_LEAVE_BASELINE !== '1') {
+      await page.getByRole('button', { name: 'Request leave', exact: true }).press('Enter');
+      const form = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Request leave', exact: true }) });
+      await expect(form.getByRole('combobox', { name: 'Pharmacy', exact: true })).toBeVisible();
+      await expect(form.getByRole('combobox', { name: 'Leave type', exact: true })).toBeVisible();
+      await form.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
+    }
     expect(audit.unexpected).toEqual([]);
   });
 }

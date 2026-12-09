@@ -113,6 +113,8 @@ for (const width of [320, 1440]) {
     }
     await retry(page).focus();
     await expect(retry(page)).toBeFocused();
+    await expect(retry(page)).toHaveCSS('outline-width', '3px');
+    await expect(retry(page)).toHaveCSS('outline-color', 'rgb(82, 34, 184)');
     await capture(page, `retry-${width}`);
     await page.keyboard.press('Enter');
     await expect(waiting(page)).toBeVisible();

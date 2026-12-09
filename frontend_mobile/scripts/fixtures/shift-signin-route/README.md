@@ -1,0 +1,9 @@
+# Shared shift sign-in route evidence
+
+Run from `frontend_mobile`:
+
+```sh
+CT_CHROMIUM_PATH=/path/to/chromium CT_SHIFT_SIGNIN_EVIDENCE=/tmp/shift-signin node scripts/fixtures/shift-signin-route/check.mjs
+```
+
+The browser mounts the actual Expo shared link, Login, pharmacist shift detail, and Public Shift Board modules on React Native Web. Lightweight navigation only consumes application-requested route changes; it does not decide where to send the user. The sandbox supplies in-memory credential completion for a verified pharmacist and a real Shared Core facade over synthetic GET responses. All external browser requests fail the run. Vite supplies the fixture-native seams and imports the original PNGs rather than substituting artwork. No physical device, real session/provider/credential, Expo root/router integration, biometric/OTP/CAPTCHA, writes or application submission are covered.

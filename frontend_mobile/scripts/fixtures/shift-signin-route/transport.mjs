@@ -1,0 +1,63 @@
+import { useSyncExternalStore } from 'react';
+import { configureApi } from '@chemisttasker/shared-core';
+
+const scenario = new URLSearchParams(location.search).get('scenario') ?? 'open';
+const listeners = new Set();
+const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); };
+let identity = { user: null, identityGeneration: 1 };
+const snapshot = () => identity;
+const worker = { id: 71, role: 'PHARMACIST', is_mobile_verified: true, email: 'fixture-worker@example.invalid' };
+const hasCapability = () => false;
+export function useAuth() {
+  return { ...useSyncExternalStore(subscribe, snapshot), hasCapability, isLoading: false, expiredSession: null,
+    loginWithCredentials: fakeCredentialCheck };
+}
+async function fakeCredentialCheck(email, password) {
+  if (email !== worker.email || password !== 'synthetic-only') throw new Error('Unexpected fixture login');
+  window.loginAttempts++;
+  identity = { user: worker, identityGeneration: identity.identityGeneration + 1 };
+  listeners.forEach(fn => fn());
+  return { user: worker, generation: identity.identityGeneration };
+}
+const workspace = { isLoading: false, selectedPharmacyId: null, canUsePlatform: true, workspace: 'platform' };
+export const useWorkspace = () => workspace;
+export const useOptionalAdminWorkspace = () => null;
+export const getSessionGeneration = () => identity.identityGeneration;
+export const getExpiredPostingDestination = () => null;
+export const resolveInitialWorkspace = async () => '/pharmacist/dashboard';
+export const getBiometricAvailability = async () => ({ available: false, label: 'biometrics' });
+export const getSavedBiometricUser = async () => null;
+export const authenticateWithBiometrics = async () => false;
+export const disableBiometricLogin = async () => {};
+export const enableBiometricLogin = async () => {};
+export const nativeIdentityTransport = {};
+export const getOwnerSetupStatus = async () => ({ nextPath: null });
+export const readPersonaSelection = async () => null;
+export const selectAdminPersona = async () => null;
+
+export const token = '837c52a2-c53a-4361-8983-c34576998734';
+const shift = { id: 314, visibility: 'PLATFORM', role_needed: 'PHARMACIST', role_label: 'Pharmacist',
+  description: 'Fixture evening dispensary cover', employment_type: 'LOCUM', rate_type: 'FIXED', fixed_rate: 70,
+  pharmacy_detail: { name: 'Bayside Mock Pharmacy', suburb: 'Seaview Fixture', state: 'QLD' },
+  slots: [{ id: 758, date: '2099-01-02', start_time: '15:00:00', end_time: '20:00:00', rate: 70 }],
+  can_apply: true, status: 'OPEN' };
+const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+window.calls = []; window.unexpected = []; window.loginAttempts = 0;
+const transport = async (input, options = {}) => {
+  const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
+  const method = options.method ?? 'GET', auth = new Headers(options.headers).get('Authorization') === 'Bearer synthetic-worker';
+  window.calls.push({ method, path: url.pathname, query: Object.fromEntries(url.searchParams), auth });
+  if (url.origin === 'https://fixture.invalid' && method === 'GET') {
+    if (url.pathname === '/api/v1/view-shared-shift/' && url.searchParams.get('token') === token) {
+      if (!auth && scenario === 'denied') return json(403, { code: 'shared_shift_login_required', detail: 'Fixture private diagnostic' });
+      return scenario === 'denied' ? json(404, { detail: 'Fixture private diagnostic' }) : json(200, shift);
+    }
+    if (url.pathname === '/api/v1/public-job-board/' && !auth) return json(200, { results: [], count: 0, next: null });
+    if (auth && url.pathname === '/api/v1/shifts/314/') return json(200, shift);
+    if (auth && ['/api/v1/dashboard/pharmacist/', '/api/v1/pharmacist/onboarding/me/', '/api/v1/shifts/counter-offers-batch/'].includes(url.pathname)) return json(200, {});
+    if (auth && ['/api/v1/shift-interests/', '/api/v1/shift-rejections/', '/api/v1/shift-offers/'].includes(url.pathname)) return json(200, []);
+  }
+  window.unexpected.push({ method, path: url.pathname });
+  return json(500, { detail: 'Unexpected fixture request' });
+};
+configureApi({ baseURL: 'https://fixture.invalid/api/v1', fetchImpl: transport, getToken: async () => identity.user ? 'synthetic-worker' : null, getSessionGeneration });

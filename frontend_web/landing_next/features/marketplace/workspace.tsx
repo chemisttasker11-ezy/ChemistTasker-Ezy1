@@ -64,7 +64,7 @@ function GoodsWorkspaceForAccount({accountId,generation,view}:{accountId:number;
    {read.state==='loading'?<section className="workspace-panel" role="status"><p>Loading your {noun}…</p></section>
     :read.state==='failed'?<section className="workspace-panel workspace-empty">
       <h2>Couldn’t load your {noun}</h2><p role="alert">Try again to check your current {noun}.</p>
-      <button className="button secondary" type="button" onClick={retry}>Try again</button>
+      <button className="button secondary workspace-read-retry" type="button" onClick={retry}>Try again</button>
      </section>
     :read.state==='signed-out'?<Empty title="Sign in again to continue" body={`Sign in to check your ${noun}.`} href={loginHref(`/marketplace/${view}`)} label="Sign in"/>
     :read.state==='denied'?<Empty title={`Your ${noun} are unavailable`} body={`We can’t show these ${noun} for your current account.`} href="/marketplace" label="Browse marketplace"/>
