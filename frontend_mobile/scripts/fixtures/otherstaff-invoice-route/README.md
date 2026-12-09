@@ -1,0 +1,5 @@
+# Expo Other Staff invoice recovery
+
+From the repository root, run `node frontend_mobile/scripts/fixtures/otherstaff-invoice-route/check.mjs` with the Expo, Shared Core, Vite and Web E2E Playwright dependencies installed. Set `CT_CHROMIUM_PATH` to use an existing Chromium binary, `CT_OTHERSTAFF_INVOICE_EVIDENCE` to save screenshots, `CT_OTHERSTAFF_INVOICE_CASE` to select one scenario and `CT_OTHERSTAFF_INVOICE_PORT` to override port 5693. Use `--baseline` only when mounting this fixture against the pre-fix source.
+
+The fixture mounts the actual three Other Staff route wrappers, invoice components and Shared Core client. Auth, navigation and native-only surfaces are substituted; all invoices and accounts are synthetic and only authorised reads are permitted. Cases cover successful list-to-detail-and-back, managed detail handoff, unchanged legacy fallback, invalid and denied links, account-switch isolation, and same-route retry at 320px at 140% browser zoom. This is Chromium with React Native Web, not installed-device acceptance.

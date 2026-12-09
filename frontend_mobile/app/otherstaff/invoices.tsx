@@ -1,6 +1,6 @@
-import { FinanceAccess } from '@/components/FinanceAccess';
+import { OtherStaffFinanceAccess } from '@/components/OtherStaffFinanceAccess';
 import InvoiceList from '@/roles/shared/invoices/InvoiceList';
 
 export default function OtherStaffInvoicesScreen() {
-  return <FinanceAccess><InvoiceList basePath="/otherstaff/invoice" /></FinanceAccess>;
+  return <OtherStaffFinanceAccess><InvoiceList basePath="/otherstaff/invoice" /></OtherStaffFinanceAccess>;
 }
