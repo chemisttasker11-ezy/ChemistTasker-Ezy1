@@ -2,7 +2,8 @@ import { useSyncExternalStore } from 'react';
 import { configureApi } from '@chemisttasker/shared-core';
 const scenario=new URLSearchParams(location.search).get('scenario')??'healthy';
 const source=location.pathname.split('/')[2];
-const makeUser=id=>({id,role:'PHARMACIST'});
+const standalone=scenario.startsWith('standalone-');
+const makeUser=id=>({id,role:standalone?'OWNER':'PHARMACIST'});
 let generation=1, session={user:makeUser(77),identityGeneration:generation,isLoading:false};
 const listeners=new Set();
 const subscribe=fn=>{listeners.add(fn);return()=>listeners.delete(fn);};
@@ -26,6 +27,12 @@ const row=(kind,id)=>({
   items:{id:43,name:title(id),code:'',unit_price:'25.00',unit:'Hours',tax_code:'GST',active:true},
   expenses:{id:44,supplier:title(id),description:'Synthetic test cost',amount:'48.00',incurred_on:'2026-12-05',receipts:[],evidence_confirmed:false},
 })[kind];
+const received = {id:42, number:'FIXTURE-RECEIVED-42', kind:'invoice', status:'paid', balance:'0.00', version:3,
+  payload:{issuer_name:'Synthetic contractor',reference:'Synthetic delivered work',customer:{name:'Synthetic pharmacy'},
+    due_date:'2027-01-31',lines:[{description:'Synthetic shift',quantity:1,unit:'Shift',unit_price:'128.00'}]},
+  calculation:{payable:'128.00',gst:'0.00'},revisions:[]};
+const issued = {...received,id:43,number:'FIXTURE-ISSUED-43',status:'sent',balance:'128.00'};
+let exactReads=0;
 const transport=async(input,options={})=>{
   const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
   const id=session.user.id, path=url.pathname, method=options.method??'GET';
@@ -33,6 +40,21 @@ const transport=async(input,options={})=>{
   const record={method,path,id,authorised};
   window.calls.push(record);
   const kind=/^\/api\/v1\/finance\/(customers|items|expenses|invoices)\/$/.exec(path)?.[1];
+  if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised&&standalone){
+    if(path==='/api/v1/finance/received-invoices/'){
+      if(location.pathname==='/finance/received')return json(200,{results:scenario==='standalone-retry'?[received]:[]});
+      // Baseline-only receipt: the old detail refetched the entire collection.
+      if(location.pathname==='/finance/received/42'&&scenario==='standalone-retry')return json(503,{detail:'Synthetic private diagnostic'});
+    }
+    if(path==='/api/v1/finance/received-invoices/42/'&&location.pathname==='/finance/received/42'){
+      if(scenario==='standalone-exit')return json(404,{detail:'Synthetic private diagnostic'});
+      if(++exactReads===1)return json(503,{detail:'Synthetic private diagnostic'});
+      return json(200,received);
+    }
+    if(location.pathname==='/finance'&&kind)return json(200,{results:kind==='invoices'?[issued]:[]});
+    window.unexpected.push(record);
+    return json(500,{detail:'Unexpected standalone finance read'});
+  }
   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised&&kind){
     const mine=kind===source;
     const n=(reads.get(kind)??0)+1;

@@ -55,13 +55,13 @@ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
 function FinanceOtherRoute({screen}:{screen:Exclude<FinanceScreen,FinanceListScreen>}) {
   if(screen==='home') return <FinanceWorkspace/>;
   if(screen==='expense-receipt') return <ExpenseReceiptRoute/>;
+  if(screen==='received-detail') return <ReceivedDetailRoute/>;
   const router=useRouter();
   const params=useLocalSearchParams<{id?:string}>();
   const id=toNumber(params.id);
   const [customers,setCustomers]=useState<FinanceCustomer[]>([]);
   const [items,setItems]=useState<FinanceItem[]>([]);
   const [expenses,setExpenses]=useState<FinanceExpense[]>([]);
-  const [received,setReceived]=useState<FinanceInvoice[]>([]);
   const [loading,setLoading]=useState(true);
   const [error,setError]=useState('');
 
@@ -71,7 +71,6 @@ function FinanceOtherRoute({screen}:{screen:Exclude<FinanceScreen,FinanceListScr
       if(screen==='customer-new') setCustomers(await finance.customers());
       if(screen==='item-new') setItems(await finance.items());
       if(screen==='expense-new'||screen==='receipt') setExpenses(await finance.expenses());
-      if(screen==='received-detail') setReceived(await finance.receivedInvoices());
     }catch(e){setError(errorMessage(e,'Unable to load finance records.'));}
     finally{setLoading(false);}
   },[screen]);
@@ -83,7 +82,6 @@ function FinanceOtherRoute({screen}:{screen:Exclude<FinanceScreen,FinanceListScr
   if(screen==='expense-new') return <ExpenseEditor expense={expenses.find(x=>Number(x.id)===id)} loading={loading} error={error} onSaved={load}/>;
   if(screen==='bas') return <BasScreen/>;
   if(screen==='receipt') return <ReceiptScreen receiptId={id} loading={loading} error={error}/>;
-  if(screen==='received-detail') return <ReceivedDetail invoice={received.find(x=>Number(x.id)===id)} loading={loading} error={error} onReload={load}/>;
 
   return <ParityPage title={titles[screen]} subtitle="Finance workspace" loading={loading} error={error}><EmptyState title="No data" body="No records are available for this view."/></ParityPage>;
 }
@@ -491,18 +489,85 @@ function BasScreen() {
   </ParityPage>;
 }
 
-function ReceivedDetail({invoice,loading,error,onReload}:{invoice?:FinanceInvoice;loading:boolean;error:string;onReload:()=>Promise<void>}) {
+const receivedDetailSubtitle = 'Review the current immutable invoice revision.';
+type ReceivedDetailRead =
+  | { kind: 'loading' | 'failed' | 'unavailable' }
+  | { kind: 'ready'; invoice: FinanceInvoice };
+
+function ReceivedDetailRoute() {
+  const { user, isLoading, identityGeneration } = useAuth();
+  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+  const { id: rawId } = useLocalSearchParams<{ id?: string }>();
+  const id = typeof rawId === 'string' && /^[1-9]\d*$/.test(rawId) ? Number(rawId) : NaN;
+  if (isLoading || (user && identityGeneration !== generation)) {
+    return <ParityPage title="Received invoice" subtitle={receivedDetailSubtitle} loading>{null}</ParityPage>;
+  }
+  if (!user || String(user.role).toUpperCase() === 'EXPLORER') return null;
+  return <ScopedReceivedDetail key={`${user.id}:${generation}:${id}`} id={id} generation={generation} />;
+}
+
+function ScopedReceivedDetail({ id, generation }: { id: number; generation: number }) {
+  const router = useRouter();
+  const validId = Number.isSafeInteger(id);
+  const pending = useRef(false);
+  const attempt = useRef(0);
+  const [state, setState] = useState<ReceivedDetailRead>({ kind: validId ? 'loading' : 'unavailable' });
+
+  const load = useCallback(async () => {
+    if (!validId || pending.current || generation !== getSessionGeneration()) return;
+    pending.current = true;
+    const token = ++attempt.current;
+    const current = () => token === attempt.current && generation === getSessionGeneration();
+    setState(previous => previous.kind === 'ready' ? previous : { kind: 'loading' });
+    try {
+      // Use the existing received-record read and never fall back to issued or bulk records.
+      const invoice = await finance.receivedInvoice(id);
+      if (!current()) return;
+      const amountPresent = (value: unknown) => (typeof value === 'number'
+        || (typeof value === 'string' && value.trim().length > 0)) && Number.isFinite(Number(value));
+      if (invoice?.id !== id || typeof invoice.number !== 'string' || !invoice.number
+        || !Number.isSafeInteger(invoice.version) || invoice.version < 1 || !invoice.payload
+        || !amountPresent(invoice.calculation?.payable) || !amountPresent(invoice.balance)) {
+        setState({ kind: 'failed' });
+        return;
+      }
+      setState({ kind: 'ready', invoice });
+    } catch (error) {
+      if (!current()) return;
+      const failure = error as { status?: number; response?: { status?: number } } | null;
+      const status = failure?.status ?? failure?.response?.status;
+      setState({ kind: status === 401 || status === 403 || status === 404 || status === 410 ? 'unavailable' : 'failed' });
+    } finally {
+      if (current()) pending.current = false;
+    }
+  }, [generation, id, validId]);
+
+  useEffect(() => {
+    void load();
+    return () => { ++attempt.current; pending.current = false; };
+  }, [load]);
+
+  if (state.kind === 'ready') return <ReceivedDetail invoice={state.invoice} onReload={load} />;
+  return <ParityPage title="Received invoice" subtitle={receivedDetailSubtitle} loading={state.kind === 'loading'}>
+    {state.kind === 'failed' ? <ContentState kind="error" compact
+      title="Couldn’t load this invoice" description="Try loading this received invoice again."
+      actionLabel="Reload invoice" onAction={() => void load()} /> : null}
+    {state.kind === 'unavailable' ? <ContentState kind="empty" compact
+      title="Invoice unavailable" description="Open Received invoices to find the invoices available to this account."
+      actionLabel="Open received invoices" onAction={() => router.replace('/finance/received' as any)} /> : null}
+  </ParityPage>;
+}
+
+function ReceivedDetail({invoice,onReload}:{invoice:FinanceInvoice;onReload:()=>Promise<void>}) {
   const [note,setNote]=useState(''),[fundConfirmed,setFundConfirmed]=useState(false),[busy,setBusy]=useState(false),[localError,setLocalError]=useState('');
   useEffect(()=>setFundConfirmed(false),[invoice?.id,invoice?.version]);
   const act=async(kind:'approve'|'revise'|'paid')=>{if(!invoice)return;setBusy(true);setLocalError('');try{if(kind==='approve')await finance.approveForPayment(invoice.id,invoice.version,note);if(kind==='revise'){if(!note.trim())throw new Error('Add a revision note first.');await finance.requestRevision(invoice.id,invoice.version,note);}if(kind==='paid'){if(invoice.kind==='super_request'&&!fundConfirmed)throw new Error('Confirm the payment went to the super fund.');await finance.markReceivedPaid(invoice.id,invoice.version,note,invoice.kind==='super_request'?fundConfirmed:undefined);}await onReload();}catch(e){setLocalError(errorMessage(e));}finally{setBusy(false);}};
-  return <ParityPage title="Received invoice" subtitle="Review the current immutable invoice revision." loading={loading} error={error||localError}>
-    {!invoice?<EmptyState title="Invoice not found" body="The requested received invoice is unavailable."/>:<>
-      <MetricGrid items={[{label:'Invoice',value:invoice.number},{label:'Revision',value:invoice.version},{label:'Payable',value:money(invoice.calculation.payable)},{label:'Balance',value:money(invoice.balance)}]}/>
+  return <ParityPage title="Received invoice" subtitle={receivedDetailSubtitle} error={localError}>
+      <MetricGrid reflowText minItemWidth={145} items={[{label:'Invoice',value:invoice.number},{label:'Revision',value:invoice.version},{label:'Payable',value:money(invoice.calculation.payable)},{label:'Balance',value:money(invoice.balance)}]}/>
       <DataRow title={invoice.payload.issuer_name} subtitle={invoice.payload.reference||'No reference'} status={financeStatus(invoice)}/>
       {invoice.last_review_note?<InfoNote title="Latest review note">{invoice.last_review_note}</InfoNote>:null}
       <Field label="Review note" value={note} multiline onChangeText={setNote}/>
       {invoice.kind==='super_request'?<Chip selected={fundConfirmed} disabled={busy} onPress={()=>setFundConfirmed(!fundConfirmed)}>Payment went to super fund</Chip>:null}
       <ActionButtons><Button mode="contained" loading={busy} onPress={()=>void act('approve')}>Approve for payment</Button><Button mode="outlined" disabled={busy||!note.trim()} onPress={()=>void act('revise')}>Request revision</Button><Button disabled={busy||(invoice.kind==='super_request'&&!fundConfirmed)} onPress={()=>void act('paid')}>Mark paid</Button></ActionButtons>
-    </>}
   </ParityPage>;
 }

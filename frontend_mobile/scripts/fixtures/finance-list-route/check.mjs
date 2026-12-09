@@ -16,17 +16,21 @@ const ready=()=>new Promise(done=>{
 const baseline=process.argv.includes('--baseline');
 const evidence=process.env.CT_FINANCE_LIST_EVIDENCE;
 const selected=process.env.CT_FINANCE_LIST_CASE;
+const standalone=process.argv.includes('--received-detail');
 const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
 let logs='',browser;
 for(const stream of [server.stdout,server.stderr])stream.on('data',chunk=>{logs=(logs+chunk).slice(-12000);});
-const cases=[
+const cases=(standalone ? [
+  ['received-retry','received','standalone-retry'],
+  ...(baseline ? [] : [['received-open-finance','received/42','standalone-exit']]),
+] : [
   ['customers-healthy','customers','healthy'],['items-healthy','items','healthy'],['expenses-healthy','expenses','healthy'],
   ['expenses-retry','expenses','retry'],['customers-switch','customers','ready-switch'],
   ...(baseline?[]:[
     ['items-malformed','items','malformed'],['customers-late','customers','late'],
     ['customers-empty','customers','empty'],['items-empty','items','empty'],['expenses-empty','expenses','empty'],
   ]),
-].filter(([name])=>!selected||selected===name);
+]).filter(([name])=>!selected||selected===name);
 assert.ok(cases.length);
 try{
   if(evidence)await mkdir(evidence,{recursive:true});
@@ -36,7 +40,7 @@ try{
   }
   browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,args:['--disable-dev-shm-usage','--disable-gpu','--no-zygote','--renderer-process-limit=1','--disk-cache-size=1']});
   for(const [name,kind,scenario] of cases){
-    const width=scenario==='retry'||scenario==='empty'?320:390;
+    const width=scenario==='retry'||scenario==='empty'||scenario==='standalone-retry'?320:390;
     const page=await browser.newPage({viewport:{width,height:920},reducedMotion:'reduce'});
     const errors=[],outside=[];
     page.setDefaultTimeout(18000);
@@ -61,7 +65,62 @@ try{
       await writeFile(resolve(evidence,name+'-'+stamp+'.png'),await page.screenshot({animations:'disabled'}));
     };
     const old=text('Synthetic previous account'), fresh=text('Synthetic current account');
-    if(scenario==='healthy'){
+    if(standalone){
+      const base='/api/v1/finance/', received=base+'received-invoices/', detail=received+'42/';
+      const calls=()=>page.evaluate(()=>window.calls.map(c=>c.path));
+      const title=text('FIXTURE-RECEIVED-42');
+      if(scenario==='standalone-retry'){
+        await title.waitFor();
+        await page.getByRole('button',{name:/FIXTURE-RECEIVED-42/}).press('Enter');
+        await page.waitForURL(origin+'/finance/received/42');
+        if(baseline){
+          await text('Invoice not found').waitFor();
+          assert.deepEqual(await calls(),[received,received]);
+          await snap('baseline-false-missing');
+        }else{
+          await text('Couldn’t load this invoice').waitFor();
+          assert.equal(await text('Invoice unavailable').count(),0);
+          assert.equal(await text('Synthetic private diagnostic').count(),0);
+          assert.equal(await title.count(),0);
+          assert.equal(await button('Approve for payment').count(),0);
+          assert.deepEqual(await calls(),[received,detail]);
+          await snap('unconfirmed');
+          await press(button('Reload invoice'));
+          await title.waitFor();
+          await text('Synthetic contractor').waitFor();
+          await text('Paid').waitFor();
+          for(const metric of [title,text('$128.00')]){
+            assert.ok(await metric.evaluate(node=>getComputedStyle(node).webkitLineClamp==='none'
+              && node.scrollWidth<=node.clientWidth+1),'invoice metrics remain complete at larger text');
+          }
+          assert.equal(await text('$128.00').evaluate(node=>{
+            const range=document.createRange(); range.selectNodeContents(node);
+            return range.getClientRects().length;
+          }),1,'the payable figure reads on one line at larger text');
+          assert.equal(await text('Couldn’t load this invoice').count(),0);
+          assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+          assert.deepEqual(await calls(),[received,detail,detail]);
+          await snap('confirmed');
+        }
+      }else{
+        await text('Invoice unavailable').waitFor();
+        assert.equal(await button('Reload invoice').count(),0);
+        await press(button('Open received invoices'));
+        await page.waitForURL(origin+'/finance/received');
+        await text('No received invoices').waitFor();
+        await press(button('Open Finance'));
+        await page.waitForURL(origin+'/finance');
+        await text('FIXTURE-ISSUED-43').waitFor();
+        await button('View invoice').press('Enter');
+        await text('Synthetic shift').waitFor();
+        await button('Back to invoices').press('Enter');
+        await button('View invoice').waitFor();
+        const all=await calls();
+        assert.deepEqual(all.slice(0,2),[detail,received]);
+        assert.deepEqual(all.slice(2).sort(),['customers','expenses','invoices','items'].map(k=>base+k+'/'));
+        await snap('finance-return');
+      }
+    }else if(scenario==='healthy'){
       await old.waitFor();await snap('healthy');assert.deepEqual(await readIds(),[77]);
     }else if(scenario==='retry'){
       if(baseline){

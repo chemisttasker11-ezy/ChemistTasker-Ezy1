@@ -9,6 +9,8 @@ import Items from '../../../app/finance/items';
 import ItemEditor from '../../../app/finance/items/new';
 import Expenses from '../../../app/finance/expenses';
 import ExpenseEditor from '../../../app/finance/expenses/new';
+import ReceivedInvoices from '../../../app/finance/received';
+import ReceivedInvoice from '../../../app/finance/received/[id]';
 import Finance from '../../../app/finance';
 import './session';
 
@@ -16,9 +18,10 @@ const fonts=Object.entries(import.meta.glob('../../../node_modules/@expo-google-
 const style=document.createElement('style');
 style.textContent=fonts.map(([path,url])=>`@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf','')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
 document.head.append(style);
-const routes={'/finance':Finance,'/finance/customers':Customers,'/finance/customers/new':CustomerEditor,'/finance/items':Items,'/finance/items/new':ItemEditor,'/finance/expenses':Expenses,'/finance/expenses/new':ExpenseEditor};
+const routes={'/finance':Finance,'/finance/received':ReceivedInvoices,'/finance/customers':Customers,'/finance/customers/new':CustomerEditor,'/finance/items':Items,'/finance/items/new':ItemEditor,'/finance/expenses':Expenses,'/finance/expenses/new':ExpenseEditor};
 function App() {
-  const Screen=routes[usePathname()];
+  const path=usePathname();
+  const Screen=routes[path] ?? (/^\/finance\/received\/[^/]+$/.test(path) ? ReceivedInvoice : null);
   if(!Screen)throw Error('Unexpected fixture destination');
   return <FinanceAccess><Screen/></FinanceAccess>;
 }
