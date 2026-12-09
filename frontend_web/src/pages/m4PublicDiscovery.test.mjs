@@ -411,6 +411,7 @@ function realLogin(next, rawNext, verified=true) {
   const mocks={
     react:ui.react,'react/jsx-runtime':{jsx,jsxs:jsx},
     'react-router-dom':route,'@/public/navigation':route,
+    '@/public/auth-continuation':load('landing_next/public/auth-continuation.ts',{'@/shared/browser-session':browser},window),
     'react-google-recaptcha':{default:'ReCAPTCHA'},
     '@mui/material':material,'@mui/icons-material':icons,
     '../constants/api':{API_BASE_URL:'/api/v1'},

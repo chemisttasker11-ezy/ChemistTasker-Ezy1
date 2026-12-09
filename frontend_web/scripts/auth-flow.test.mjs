@@ -56,7 +56,7 @@ test('Next API fences a session change during CSRF lookup', async () => {
 test('organization Invoices menu resolves the existing received workspace through the actual route guard', async () => {
   const shared = await import('@chemisttasker/shared-core');
   const ts = createRequire(import.meta.url)('typescript');
-  const jsx = (type, props) => ({ type, props });
+  const jsx = (type, props, key) => ({ type, props, key });
   const componentModule = id => new Proxy({ __esModule: true, default: id }, { get: (value, key) => value[key] ?? String(key) });
   const react = { useEffect: () => {}, lazy: load => ({ load }) };
   let user = null, loading = true, routes;
@@ -102,7 +102,8 @@ test('organization Invoices menu resolves the existing received workspace throug
   });
   const issuerPolicy = execute('../src/utils/invoiceIssuer.ts', {});
   const invoicePage = execute('../src/pages/dashboard/sidebar/Invoices/InvoiceManagePage.tsx', {
-    'react-router-dom': { useLocation: () => location },
+    'react-router-dom': { useLocation: () => location, useSearchParams: () => [new URLSearchParams(location.search)] },
+    '../../../../../landing_next/shared/browser-session': { getSessionGeneration: () => 3 },
     '../../../../contexts/AuthContext': auth, '../../../../utils/invoiceIssuer': issuerPolicy,
     '../../../finance/FinanceWorkspace': componentModule('FinanceWorkspace'),
     '../../../finance/FinanceTheme': componentModule('FinanceTheme'),
@@ -136,6 +137,10 @@ test('organization Invoices menu resolves the existing received workspace throug
     const page = invoicePage.default();
     assert.equal(page.props.children.type, 'FinanceWorkspace');
     assert.equal(page.props.children.props.receivedMode, true, 'organization persona must never become an invoice issuer');
+    assert.equal(page.props.children.key, 'received:71:3:/dashboard/organization/invoice:internal:all');
+    location.search = '?workspace=internal&pharmacy_id=104';
+    assert.equal(invoicePage.default().props.children.key, 'received:71:3:/dashboard/organization/invoice:internal:104');
+    location.search = '';
   }
   for (const role of ['PHARMACIST', 'OWNER', 'EXPLORER']) {
     user = { id: 72, role, is_mobile_verified: true, memberships: [] };
@@ -673,21 +678,37 @@ test('legacy invoice recipients follow the active dashboard, including worker ad
 test('cached chat activation refreshes missed messages before marking them read', async () => {
   const source = fs.readFileSync(new URL('../src/pages/dashboard/sidebar/chat/ChatPage.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const start = source.indexOf('  useEffect(() => {\n    if (!activeRoomId) return;');
-  const end = source.indexOf('  }, [activeRoomId]);', start) + '  }, [activeRoomId]);'.length;
+  const boundary = '  }, [activeRoomId, roomReadKey, sessionGeneration]);';
+  const boundaryStart = source.indexOf(boundary, start);
+  assert.ok(start >= 0 && boundaryStart > start, 'the real room-activation effect must be evaluated');
+  const end = boundaryStart + boundary.length;
   const output = ts.transpileModule(source.slice(start, end), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   const calls = [];
   let state = { 11: { messages: [{ id: 20, body: 'Seen', created_at: '2026-10-26T00:00:00Z' }], nextUrl: null, hasMore: false } };
-  const context = vm.createContext({ activeRoomId: 11, messagesMap: state, chatDomain,
-    useEffect: fn => fn(), setTypingState: () => {}, setIsLoadingMessages: () => {},
+  let releaseRoom;
+  const room = new Promise(resolve => { releaseRoom = resolve; });
+  const readAuthority = { current: { key: '4:7:11', status: 'pending' } };
+  const context = vm.createContext({ activeRoomId: 11, roomReadKey: '4:7:11', sessionGeneration: 7, readAuthority, chatDomain,
+    getSessionGeneration: () => 7, deniedRooms: { current: { ids: new Set() } },
+    lostRoomAccess: error => error?.status === 403 || error?.status === 404,
+    useEffect: fn => fn(), setTypingState: () => {}, setIsLoadingMore: () => {}, setRoomRead: () => {},
     setMessagesMap: update => { state = update(state); calls.push('render'); },
-    fetchRoomMessagesService: async () => { calls.push('fetch'); return { messages: [{ id: 21, body: 'Missed', created_at: '2026-10-26T00:01:00Z' }, ...state[11].messages], next: '/page2' }; },
-    fetchRoom: async () => ({ id: 11 }),
-    markRoomAsReadService: async () => { calls.push('read'); return null; },
+    fetchRoomMessagesService: async id => {
+      assert.equal(id, 11);
+      calls.push('fetch');
+      return { messages: [{ id: 21, body: 'Missed', created_at: '2026-10-26T00:01:00Z' }, ...state[11].messages], next: '/page2' };
+    },
+    fetchRoom: async id => { assert.equal(id, 11); calls.push('authority'); return room; },
+    markRoomAsReadService: async id => { assert.equal(id, 11); calls.push('read'); return null; },
     setRooms: () => {}, refreshUnreadCount: () => {}, console,
   });
   vm.runInContext(output, context);
   await new Promise(resolve => setTimeout(resolve, 0));
-  assert.deepEqual(calls, ['fetch', 'render', 'read']);
+  assert.deepEqual(calls, ['fetch', 'authority'], 'no read receipt before the room authority responds');
+  releaseRoom({ id: 11 });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(calls, ['fetch', 'authority', 'render', 'read']);
+  assert.equal(readAuthority.current.status, 'ready');
   assert.deepEqual(Array.from(state[11].messages, msg => msg.body), ['Seen', 'Missed']);
   assert.equal(state[11].nextUrl, '/page2');
   assert.equal(state[11].hasMore, true, 'missed messages beyond the latest page must remain reachable');
@@ -700,20 +721,26 @@ test('publishing workspace remounts private state on logout and account switch',
   const module = { exports: {} };
   const context = vm.createContext({ module, exports: module.exports, require: id => {
     if (id.includes('session-provider')) return { useSession: () => session };
-    if (id === 'react/jsx-runtime') return { jsx: (type, props, key) => ({ type, props, key }), jsxs: (type, props, key) => ({ type, props, key }) };
-    if (id === 'react') return { useState: value => [typeof value === 'function' ? value() : value, () => {}], useEffect: () => {}, useCallback: value => value };
+    if (id === 'react/jsx-runtime') return { jsx: (type, props, key) => ({ type, props, key }), jsxs: (type, props, key) => ({ type, props, key }), Fragment: 'Fragment' };
+    if (id === 'react') return { useState: value => [typeof value === 'function' ? value() : value, () => {}], useEffect: () => {}, useCallback: value => value, useRef: current => ({ current }) };
     if (id.includes('rich-content')) return { emptyDocument: {} };
     return {};
   }});
   vm.runInContext(output, context);
-  const signedIn = module.exports.default();
+  const workspaceFor = node => [node, ...[node?.props?.children].flat()].find(child =>
+    child?.type?.name === 'ContentWorkspace');
+  const signedIn = workspaceFor(module.exports.default());
+  assert.equal(signedIn?.key, 4);
+  assert.equal(signedIn.props.accountId, 4);
   session = { user: null, status: 'anonymous' };
   const signedOut = module.exports.default();
-  assert.notEqual(signedIn.key, signedOut.key, 'logout must unmount the private workspace and its pending requests');
+  assert.equal(signedOut.type.name, 'WorkspaceWelcome');
+  assert.equal(workspaceFor(signedOut), undefined, 'logout must unmount the private workspace and its pending requests');
   session = { user: { id: 5 }, status: 'authenticated' };
-  const switched = module.exports.default();
-  assert.notEqual(switched.key, signedIn.key, 'another user must receive a fresh workspace');
-  assert.equal(module.exports.default().key, switched.key, 'the same signed-in user keeps their draft');
+  const switched = workspaceFor(module.exports.default());
+  assert.equal(switched?.key, 5, 'another user must receive a fresh workspace');
+  assert.notEqual(switched.key, signedIn.key);
+  assert.equal(workspaceFor(module.exports.default()).key, switched.key, 'the same signed-in user keeps their draft');
 });
 
 function loadTokenService({ localStorage, sessionStorage, window, refreshBrowserSession, watchSession }) {

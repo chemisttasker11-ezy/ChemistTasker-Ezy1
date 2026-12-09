@@ -45,10 +45,16 @@ for (const platform of ['vite', 'next']) {
     assert.ok(h.nodes.some(node => node.props.href?.endsWith('/blog/first-pharmacy-role'))); h.engine.unmount();
   });
   test(`${platform}: unavailable Career resources have retry recovery distinct from the empty published list`, async () => {
-    const h = learning(platform); await h.settle(); await h.reject(0); assert.match(h.text, /can't load right now/);
+    const unavailable = platform === 'vite' ? /can't load right now/ : /We couldn't load learning resources/;
+    const h = learning(platform); await h.settle(); await h.reject(0); assert.match(h.text, unavailable);
+    assert.doesNotMatch(h.text, /No learning resources/);
     if (platform === 'vite') h.nodes.find(node => node.type === 'DashboardContentState' && node.props.kind === 'error').props.onAction();
-    else h.nodes.find(node => node.type === 'button' && text(node).includes('Try again')).props.onClick();
+    else {
+      assert.ok(h.nodes.some(node => node.props.role === 'alert'));
+      assert.ok(h.nodes.some(node => node.props.href === '/blog' && text(node).includes('Browse the journal')));
+      h.nodes.find(node => node.type === 'button' && text(node).includes('Try again')).props.onClick();
+    }
     await h.settle(); assert.equal(h.calls[1].payload.topic, 'career'); await h.resolve(1, { results: [], next: null });
-    assert.match(h.text, /No learning resources/); assert.doesNotMatch(h.text, /can't load right now/); h.engine.unmount();
+    assert.match(h.text, /No learning resources/); assert.doesNotMatch(h.text, unavailable); h.engine.unmount();
   });
 }

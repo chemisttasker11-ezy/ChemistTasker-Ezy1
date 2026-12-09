@@ -55,6 +55,7 @@ function createHost(apiOverrides = {}) {
     },
     useMemo(fn) { stateIndex++; return fn(); },
     useCallback(fn) { stateIndex++; return fn; },
+    useContext(context) { assert.equal(context, 'WorkerShiftRecoveryContext'); return null; },
     useEffect(fn) { stateIndex++; effects.push(fn); },
   };
   react.default = react;
@@ -110,6 +111,8 @@ function createHost(apiOverrides = {}) {
     './ShiftsBoard/utils/submitCounterOffer': { submitCounterOfferDirect: async () => {} },
     './ShiftsBoard/components/ShiftEngagementTermsDialog': { __esModule: true, default: 'ShiftEngagementTermsDialog' },
     '../../../components/ui/PageHeader': { __esModule: true, default: 'PageHeader' },
+    '../../../components/dashboard/DashboardContentState': { __esModule: true, default: 'DashboardContentState' },
+    '../../../layouts/dashboardShell/WorkerShiftRecoveryContext': { WorkerShiftRecoveryContext: 'WorkerShiftRecoveryContext' },
     '../../../components/ui/SegmentTabs': { __esModule: true, default: 'SegmentTabs', tabPanelProps },
     '../shiftCenter/StaffShiftCentreTabs': tabs,
   };
@@ -244,7 +247,8 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action 
   const redirects = [];
   let status = 'loading', user = null, personalCalls = 0;
   const deferredEffects = [];
-  const react = { useEffect: callback => deferredEffects.push(callback) };
+  const react = { useEffect: callback => deferredEffects.push(callback),
+    useRef: value => ({ current: value }), useState: value => [value, () => {}] };
   react.default = react;
   const session = { useSession: () => ({ status, user, reload: async () => {} }) };
   const display = { window: { location: {
@@ -278,6 +282,8 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action 
   const gate = execute('../../../../landing_next/app/dashboard/page.tsx', {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'next/link': { __esModule: true, default: 'Link' },
+    'lucide-react': { LayoutDashboard: 'LayoutDashboard' },
+    './dashboard-gate.module.css': { __esModule: true, default: {} },
     '@chemisttasker/shared-core': { authDomain: { accessRequestHref() { throw Error('Explorer must not be sent to access requests'); } } },
     '@/shared/session-provider': session, '@/shared/browser-session': browser,
     '@/migrated/utils/dashboardPath': dashboardPath,
