@@ -53,6 +53,31 @@ const transport = async (input, options = {}) => {
   const query = Object.fromEntries(url.searchParams);
   const key = url.pathname;
   fixture.calls.push({ method, path:key, query });
+  if (scenario?.startsWith('preflight-calendar-')) {
+    const authorised = url.origin === 'https://fixture.invalid' && method === 'GET'
+      && new Headers(options.headers).get('Authorization') === 'Bearer synthetic-only';
+    if (authorised && key === '/api/v1/attendance/roster/period/' && query.pharmacy_id === '11'
+        && Object.keys(query).length === 2) {
+      const entry = location.pathname === '/manager/roster/calendar';
+      const attempts = preflightReads[location.pathname] = (preflightReads[location.pathname] ?? 0) + 1;
+      if (entry && !['2031-02-03','2031-02-10'].includes(query.week_start)) {
+        fixture.unexpected.push(fixture.calls.at(-1));
+        return response(500, { detail:'Unexpected roster calendar week' });
+      }
+      if (entry && scenario === 'preflight-calendar-denied') return response(403, { detail:'Synthetic private diagnostic' });
+      if (entry && attempts === 1) return response(503, { detail:'Synthetic private diagnostic' });
+      const wrong = entry && attempts === 2;
+      const empty = query.week_start === '2031-02-10';
+      return response(200, {
+        period_id:101, pharmacy_id:wrong ? 12 : 11, week_start:query.week_start, status:'PUBLISHED',
+        pharmacy_name:'Harbour Fixture Pharmacy', draft_revision:1, total_assignments:empty ? 0 : 1,
+        assignments:empty ? [] : [{...assignment, slot_date:'2031-02-04',
+          worker_name:wrong ? 'Other Pharmacy Synthetic Worker' : 'Harbour Pharmacy Synthetic Worker'}], vacant_slots:[],
+      });
+    }
+    fixture.unexpected.push(fixture.calls.at(-1));
+    return response(500, { detail:'Unexpected roster calendar fixture request' });
+  }
   if (preflight) {
     const route = location.pathname;
     const allowedRead = url.origin === 'https://fixture.invalid' && method === 'GET'

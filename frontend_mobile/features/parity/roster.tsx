@@ -37,7 +37,7 @@ type RepublishNotify = 'worker' | 'team' | 'none';
 
 const roster = rosterV2;
 const hasRoutedRosterWeek = (screen: RosterScreen) =>
-  screen === 'validate' || screen === 'publish' || screen === 'staff' || screen === 'templates'
+  screen === 'validate' || screen === 'publish' || screen === 'staff' || screen === 'calendar' || screen === 'templates'
   || screen === 'copy-week' || screen === 'shift-editor';
 
 const titles: Record<RosterScreen, string> = {
@@ -240,8 +240,8 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
         || (p.period_id === null && p.status !== 'DRAFT'))) {
         throw new Error('Unconfirmed roster week.');
       }
-      if (screen === 'staff' && (!Array.isArray(p.assignments) || !Array.isArray(p.vacant_slots))) {
-        throw new Error('Unconfirmed staff allocations');
+      if ((screen === 'staff' || screen === 'calendar') && (!Array.isArray(p.assignments) || !Array.isArray(p.vacant_slots))) {
+        throw new Error('Unconfirmed roster assignments');
       }
       setPeriod(p);
       if (screen === 'coverage') {
@@ -302,6 +302,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
         : screen === 'acknowledgements' ? 'We couldn’t check which workers have seen this roster. Try again to see the latest responses.'
         : screen === 'approvals' ? 'We couldn’t check this pharmacy’s cover requests. Try again before reviewing or acting on them.'
         : screen === 'staff' ? 'We couldn’t check staff allocations for this pharmacy and week. Try again to see the latest roster.'
+        : screen === 'calendar' ? 'We couldn’t load this pharmacy’s schedule for the selected week. Try again to see the latest assignments.'
         : screen === 'templates' ? 'We couldn’t check this pharmacy’s saved roster templates. Try again before using a template.'
         : screen === 'copy-week' ? 'We couldn’t check the roster you want to copy. Try again to confirm this pharmacy and week.'
         : screen === 'shift-editor' ? 'We couldn’t check this pharmacy’s roster week. Try again before making changes.'
@@ -699,13 +700,14 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
     );
   }
 
-  const reflowRosterMetrics = screen === 'workspace' || (screen === 'staff' && (width < 360 || fontScale >= 1.3));
+  const reflowRosterCalendar = screen === 'calendar' && (width < 360 || fontScale >= 1.3);
+  const reflowRosterMetrics = screen === 'workspace' || reflowRosterCalendar || (screen === 'staff' && (width < 360 || fontScale >= 1.3));
   const grouped = screen === 'staff'
     ? Object.values(assignments.reduce((acc:any,row:any)=>{const key=String(row.user_id || row.user?.id || row.worker_id || 'vacant');(acc[key] ||= {label:row.worker_name || row.user_name || row.user?.name || 'Vacant',rows:[]}).rows.push(row);return acc;},{}))
     : [];
 
   return (
-    <ParityPage title={titles[screen]} subtitle={screen === 'workspace' ? 'Plan, validate and publish weekly pharmacy coverage.' : screen === 'calendar' ? 'Week-at-a-glance shift coverage.' : 'Staff-centred roster allocation.'} loading={loading} error={error} onRetry={load} onRefresh={busy ? undefined : () => {setRefreshing(true);void load();}} refreshing={refreshing} right={screen === 'workspace' && loading ? undefined : <IconButton icon="plus" accessibilityLabel="Add roster shift" onPress={() => router.push({ pathname: '/manager/roster/shift-editor', params: { pharmacyId: String(pharmacyId), weekStart } })} />}>
+    <ParityPage title={titles[screen]} subtitle={screen === 'workspace' ? 'Plan, validate and publish weekly pharmacy coverage.' : screen === 'calendar' ? 'Week-at-a-glance shift coverage.' : 'Staff-centred roster allocation.'} loading={loading} error={error} onRetry={load} onRefresh={busy ? undefined : () => {setRefreshing(true);void load();}} refreshing={refreshing} right={(screen === 'workspace' || screen === 'calendar') && loading ? undefined : <IconButton icon="plus" accessibilityLabel="Add roster shift" onPress={() => router.push({ pathname: '/manager/roster/shift-editor', params: { pharmacyId: String(pharmacyId), weekStart } })} />}>
       <View style={{ flexDirection:'row', gap:8, alignItems:'center' }}>
         <DatePickerInput
           locale="en-AU"
@@ -714,7 +716,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
           onChange={(date) => {
             if (!date || slotMutation.current) return;
             const nextWeek = startOfWeek(date);
-            if (screen === 'staff') router.setParams({ weekStart: nextWeek });
+            if (screen === 'staff' || screen === 'calendar') router.setParams({ weekStart: nextWeek });
             else setWeekStart(nextWeek);
           }}
           inputMode="start"
@@ -734,12 +736,12 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
       {screen === 'staff' ? <Section title="Staff allocation">
         {(grouped as any[]).length ? (grouped as any[]).map((group:any,index:number)=><Card key={index} mode="outlined"><Card.Content style={{gap:8}}><Text variant="titleSmall">{group.label}</Text>{group.rows.map((row:any,i:number)=><View key={i} style={{gap:4}}><Text variant="bodySmall" style={{color:palette.muted}}>{slotSummary(row)} · {replaceUnderscore(row.role || row.role_needed || '')}</Text>{renderShiftActions(row)}</View>)}</Card.Content></Card>) : <EmptyState title="No assignments" body="Create roster shifts or assign workers to this week." />}
       </Section> : <Section title={screen === 'calendar' ? 'Week schedule' : 'Roster assignments'}>
-        {assignments.length ? assignments.map((row:any,index:number)=><View key={row.assignment_id || row.id || index} style={{gap:4}}><DataRow title={row.worker_name || row.user_name || row.user?.name || 'Assigned worker'} subtitle={`${slotSummary(row)} · ${replaceUnderscore(row.role || row.role_needed || row.shift?.role_needed || '')}`} status={row.cover_released_at ? "Original retained" : publicationIsUncertain(row) ? undefined : isRowUnpublished(row) ? "Unpublished" : "Assigned"} />{renderShiftActions(row)}</View>) : <EmptyState title="No assignments" body="This roster week has no assigned shifts yet." />}
-        {vacant.map((row:any,index:number)=><View key={'vacant'+(row.id||index)} style={{gap:4}}><DataRow title={replaceUnderscore(row.role || row.role_needed || 'Open role')} subtitle={slotSummary(row)} status={publicationIsUncertain(row) ? undefined : isRowUnpublished(row) ? "Unpublished" : "Vacant"} />{renderShiftActions(row)}</View>)}
+        {assignments.length ? assignments.map((row:any,index:number)=><View key={row.assignment_id || row.id || index} style={{gap:4}}><DataRow title={row.worker_name || row.user_name || row.user?.name || 'Assigned worker'} subtitle={`${slotSummary(row)} · ${replaceUnderscore(row.role || row.role_needed || row.shift?.role_needed || '')}`} wrapText={reflowRosterCalendar} statusBelow={reflowRosterCalendar} status={row.cover_released_at ? "Original retained" : publicationIsUncertain(row) ? undefined : isRowUnpublished(row) ? "Unpublished" : "Assigned"} />{renderShiftActions(row)}</View>) : <EmptyState title="No assignments" body="This roster week has no assigned shifts yet." />}
+        {vacant.map((row:any,index:number)=><View key={'vacant'+(row.id||index)} style={{gap:4}}><DataRow title={replaceUnderscore(row.role || row.role_needed || 'Open role')} subtitle={slotSummary(row)} wrapText={reflowRosterCalendar} statusBelow={reflowRosterCalendar} status={publicationIsUncertain(row) ? undefined : isRowUnpublished(row) ? "Unpublished" : "Vacant"} />{renderShiftActions(row)}</View>)}
       </Section>}
       {screen === 'workspace' ? <Section title="Roster tools">
         <ScreenLink title="Roster operations" subtitle="Manage existing assignments, open shifts and legacy cover requests." onPress={() => router.push('/manager/roster/operations' as any)} />
-        <ScreenLink title="Calendar" subtitle="Week-by-week schedule." onPress={() => router.push('/manager/roster/calendar' as any)} />
+        <ScreenLink title="Calendar" subtitle="Week-by-week schedule." onPress={() => router.push({ pathname: '/manager/roster/calendar', params: { pharmacyId: String(pharmacyId), weekStart } })} />
         <ScreenLink title="By staff" subtitle="Review allocations by worker." onPress={() => router.push({ pathname: '/manager/roster/staff', params: { pharmacyId: String(pharmacyId), weekStart } })} />
         <ScreenLink title="Coverage requirements" subtitle="Minimum role coverage by weekday." onPress={() => router.push('/manager/roster/coverage' as any)} />
         <ScreenLink title="Validate revision" subtitle="Check blockers before publish." onPress={() => router.push({ pathname: '/manager/roster/validate', params: { pharmacyId: String(pharmacyId), weekStart } })} />

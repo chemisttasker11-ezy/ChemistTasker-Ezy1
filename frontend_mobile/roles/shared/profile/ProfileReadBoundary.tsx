@@ -12,28 +12,29 @@ type Role = keyof typeof accountRoles;
 type Read<T> = { state: 'loading' | 'retry' | 'unavailable' | 'sign-in' } | { state: 'ready'; data: T };
 type Props<T> = {
   role: Role;
-  page: 'identity' | 'interests' | 'referees' | 'skills';
+  page: 'identity' | 'interests' | 'referees' | 'skills' | 'payment' | 'regulatory' | 'rate';
+  sectionLabel?: string;
   children: (data: T, isCurrent: () => boolean) => React.ReactNode;
 };
 
-export function ProfileReadBoundary<T extends object>({ role, page, children }: Props<T>) {
+export function ProfileReadBoundary<T extends object>({ role, page, sectionLabel = page, children }: Props<T>) {
   const router = useRouter();
   const { user, isLoading, identityGeneration } = useAuth();
   const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
   const signIn = () => router.replace({ pathname: '/login', params: { returnTo: `/${role}/profile-${page}` } });
   const goToProfile = () => router.replace(`/${role}/profile`);
-  if (isLoading || (user && identityGeneration !== generation)) return <ProfileLoading page={page} />;
+  if (isLoading || (user && identityGeneration !== generation)) return <ProfileLoading label={sectionLabel} />;
   if (!user || typeof user.id !== 'number' || user.role !== accountRoles[role]) {
     return <Recovery title={user ? 'Profile section unavailable' : 'Sign in to see your profile'}
       action={user ? 'Go to dashboard' : 'Sign in'} onAction={user ? () => router.replace('/') : signIn} />;
   }
   return <ScopedProfileRead key={JSON.stringify([generation, user.id, role, page])}
-    role={role} page={page} generation={generation} goToProfile={goToProfile} signIn={signIn}>
+    role={role} page={page} sectionLabel={sectionLabel} generation={generation} goToProfile={goToProfile} signIn={signIn}>
     {children}
   </ScopedProfileRead>;
 }
 
-function ScopedProfileRead<T extends object>({ role, page, generation, children, goToProfile, signIn }: Props<T> & {
+function ScopedProfileRead<T extends object>({ role, page, sectionLabel = page, generation, children, goToProfile, signIn }: Props<T> & {
   generation: number; goToProfile: () => void; signIn: () => void;
 }) {
   const [read, setRead] = useState<Read<T>>({ state: 'loading' });
@@ -70,9 +71,9 @@ function ScopedProfileRead<T extends object>({ role, page, generation, children,
     return () => { active = false; };
   }, [attempt, generation, role]);
 
-  if (read.state === 'loading') return <ProfileLoading page={page} />;
+  if (read.state === 'loading') return <ProfileLoading label={sectionLabel} />;
   if (read.state === 'retry') return <Recovery
-    title={`Couldn’t load ${page}`} description="Your saved details haven’t changed."
+    title={`Couldn’t load ${sectionLabel}`} description="Your saved details haven’t changed."
     action="Try again" onAction={() => {
       if (inFlight.current || !isCurrent()) return;
       inFlight.current = true;
@@ -87,10 +88,10 @@ function ScopedProfileRead<T extends object>({ role, page, generation, children,
   return null;
 }
 
-function ProfileLoading({ page }: { page: Props<object>['page'] }) {
+function ProfileLoading({ label }: { label: string }) {
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
-      <View style={styles.loader}><BrandLoader size={44} accessibilityLabel={`Loading ${page}…`} /></View>
+      <View style={styles.loader}><BrandLoader size={44} accessibilityLabel={`Loading ${label}…`} /></View>
     </SafeAreaView>
   );
 }

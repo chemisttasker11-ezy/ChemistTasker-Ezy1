@@ -2,10 +2,23 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { connect } from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readdir } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
+
+// Verify pinned Expo Router registers the provider alias under its real
+// forwarding layout. It is not a separate renderable setup form.
+const require=createRequire(import.meta.url);
+const {getRoutes}=require('expo-router/build/getRoutes');
+const files=await readdir(fileURLToPath(new URL('../../../app/',import.meta.url)),{recursive:true});
+const context=()=>({default:function DiscoveryPlaceholder(){}});
+context.keys=()=>files.filter(name=>/\.tsx?$/.test(name)).map(name=>'./'+name.replaceAll('\\','/'));
+const manifest=getRoutes(context,{ignoreEntryPoints:true,skipGenerated:true,platform:'ios'});
+const flatten=node=>[node,...(node.children??[]).flatMap(flatten)];
+const oldOwner=flatten(manifest).find(n=>n.contextKey==='./owner/onboarding/_layout.tsx');
+assert.ok(oldOwner?.children.some(n=>n.route==='_context'&&n.contextKey==='./owner/onboarding/_context.tsx'));
 
 const port = Number(process.env.CT_OWNER_SETUP_PORT ?? 5691);
 const base = 'http://127.0.0.1:' + port;
@@ -34,6 +47,7 @@ try {
     [onboarding,'gate-error'],[onboarding,'profile-error'],[onboarding,'first-run'],[onboarding,'switch'],
     [pharmacy,'pharmacy-temporary'],[pharmacy,'pharmacy-not-found'],[pharmacy,'from-pharmacies'],
     ...['step1','step2','step3','review'].map(step=>['/owner/onboarding/'+step,'legacy']),
+    ['/owner/onboarding/_context','legacy-context'],
   ];
   for (const [path,scenario] of cases.filter(row => !selected || row[1] === selected)) {
     stage=scenario+':'+path;
@@ -122,7 +136,7 @@ try {
       await page.waitForURL(url=>url.pathname===onboarding);
       await field('Username').waitFor();
       assert.equal(await field('Username').inputValue(),scenario==='from-pharmacies'?'synthetic-owner':'');
-      if (scenario==='legacy') {
+      if (scenario==='legacy' || scenario==='legacy-context') {
         assert.equal(await page.getByText('Step 1 of 4',{exact:false}).count(),1);
         assert.equal(await button('Back to About you').count(),0);
       }

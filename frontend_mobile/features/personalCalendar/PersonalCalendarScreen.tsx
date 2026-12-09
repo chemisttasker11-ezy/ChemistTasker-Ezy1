@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, Checkbox, Switch, Text } from 'react-native-paper';
 import { BrandActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+import { ContentState } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
 import { colors, space } from '@/constants/tokens';
@@ -132,9 +133,23 @@ function PersonalCalendarContent({accountId}:{accountId:number}){
 }
 export default function PersonalCalendarScreen(){
   const {user}=useAuth();
-  if(!user?.id)return <SafeAreaView style={styles.content}><Text>Sign in to manage your personal calendar.</Text></SafeAreaView>;
-  if(Platform.OS==='web')return <SafeAreaView style={styles.content}><Text>Link your device calendar from the ChemistTasker Android or iPhone app. Imported busy time is private to your account.</Text></SafeAreaView>;
+  if(!user?.id || Platform.OS==='web')return <PersonalCalendarEntry signedIn={Boolean(user?.id)}/>;
   return <PersonalCalendarContent key={`${user.id}:${getSessionGeneration()}`} accountId={user.id}/>;
+}
+function PersonalCalendarEntry({signedIn}:{signedIn:boolean}){
+  const router=useRouter();
+  return <SafeAreaView style={styles.page} edges={['top','left','right','bottom']}>
+    <ScrollView contentContainerStyle={styles.content}>
+      <Text variant="headlineMedium">Personal calendar</Text>
+      {signedIn
+        ? <ContentState kind="empty" title="Link calendars in the mobile app"
+            description="Open ChemistTasker on an iPhone or Android phone to link a calendar. Imported busy time stays private to your account."
+            actionLabel="Open mobile settings" onAction={()=>router.replace('/settings/mobile')}/>
+        : <ContentState kind="forbidden" title="Sign in to manage your calendar"
+            description="Sign in to your ChemistTasker account before linking a calendar in the mobile app."
+            actionLabel="Sign in" onAction={()=>router.replace({pathname:'/login',params:{returnTo:'/personal-calendar'}})}/>}
+    </ScrollView>
+  </SafeAreaView>;
 }
 const styles=StyleSheet.create({page:{flex:1,backgroundColor:colors.pageBg},content:{padding:space.lg,gap:space.lg,paddingBottom:space['3xl']},
   group:{gap:space.md},row:{flexDirection:'row',alignItems:'center',gap:space.md},copy:{flex:1},error:{color:colors.status.red.fg}});

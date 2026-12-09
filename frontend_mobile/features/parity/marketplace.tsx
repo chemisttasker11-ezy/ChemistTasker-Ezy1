@@ -16,7 +16,7 @@ import{browseModes,browseQuery,categorySlug,normalizeBrowseMode,enquiryValidatio
 import { MarketplaceAccessResolution } from './MarketplaceAccessResolution';
 import { ContentState } from '@/components/ui/ContentState';
 
-type MarketplaceScreen='browse'|'item'|'seller'|'category'|'details'|'photos'|'audience'|'review'|'mine'|'mine-detail'|'exchanges'|'exchange-detail'|'report';
+type MarketplaceScreen='browse'|'item'|'seller'|'category'|'details'|'photos'|'audience'|'review'|'mine'|'mine-detail'|'exchanges'|'exchange-detail';
 const api=chemistTaskerApi.marketplace;
 const editorTitles:Partial<Record<MarketplaceScreen,string>>={
  seller:'Who is selling?',category:'Choose category',details:'Item details',
@@ -82,7 +82,6 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
      setListing(null);
      if(id){const result=await api.getListing(id);if(sameSeller())setListing(result?.id===id?result:null);}
    }
-   if(screen==='report'){const result=await api.getListing(id);if(request===requestRef.current)setListing(result);}
    if(editorTitle){const[d,o]=await Promise.all([loadMarketplaceDraft(draftScope),api.getListingOptions()]);if(sameSeller()){setDraft(d);setOptions(o);setCategories(categoriesForSellerContext(o,d.seller_context));}}
    if(screen==='mine'){
      setMineDenied(false);
@@ -169,7 +168,6 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
  if(screen==='audience')return <AudienceStep draft={draft} options={options} loading={loading} error={error}/>;
  if(screen==='review')return <ReviewStep draft={draft} loading={loading} error={error}/>;
  if(screen==='item')return <ListingDetail key={id} listing={listing?.id===id?listing:null} loading={loading} error={error} onReload={load}/>;
- if(screen==='report')return <ReportListing listing={listing} loading={loading} error={error}/>;
  if(screen==='mine-detail')return <MyListingDetail key={id} row={mine.find(x=>String(x.id)===id)} loading={loading} error={error} onReload={load}/>;
  if(screen==='exchange-detail')return <ExchangeDetail key={id} id={id} account={user?.id==null?'':String(user.id)}
     row={exchange?.id===id?exchange:null} loading={loading} error={error} onReload={load}
@@ -911,4 +909,3 @@ function ExchangeAgreementTerms({row,busy,onPropose}:{row:MarketplaceExchange;bu
   </Section>:null}
  </>;
 }
-function ReportListing({listing,loading,error}:{listing:MarketplacePublicListing|null;loading:boolean;error:string}){const router=useRouter();const[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[localError,setLocalError]=useState(''),[reference,setReference]=useState('');const submit=async()=>{if(!listing)return;setBusy(true);try{const r=await api.reportListing(listing.id,reason.trim());setReference(r.reference);}catch(e){setLocalError(errorMessage(e));}finally{setBusy(false);}};return <ParityPage title="Report listing" subtitle="Send a Marketplace policy or safety report." loading={loading} error={error||localError}>{reference?<><InfoNote title="Report submitted" tone="success">Reference {reference}</InfoNote><Button onPress={()=>router.back()}>Return to listing</Button></>:<><DataRow title={listing?.title||'Listing'} subtitle={listing?.coarse_location}/><Field label="Reason" value={reason} multiline onChangeText={setReason}/><Button mode="contained" loading={busy} disabled={!reason.trim()||busy} onPress={()=>void submit()}>Submit report</Button></>}</ParityPage>;}

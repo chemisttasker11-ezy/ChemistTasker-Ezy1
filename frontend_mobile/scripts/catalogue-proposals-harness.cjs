@@ -16,18 +16,19 @@ function app(kind, ts) {
     proposeCatalogueProduct: async body => {calls.push(['write', env.user?.id, JSON.parse(JSON.stringify(body))]); return take(writes, {id: 99, status: 'PENDING'});},
   };
   const modules = {
-    react: scheduler.react, 'react/jsx-runtime': {jsx, jsxs: jsx, Fragment: 'Fragment'},
+    react: {...scheduler.react, useSyncExternalStore: (_subscribe, getSnapshot) => getSnapshot()}, 'react/jsx-runtime': {jsx, jsxs: jsx, Fragment: 'Fragment'},
     'next/link': {__esModule: true, default: 'Link'},
     '@/shared/session-provider': {useSession: () => env},
     '@/shared/browser-session': {getSessionGeneration: () => env.generation, loginHref: path => '/login?returnTo=' + path},
     './api': {marketplaceApi: api},
     'react-native-paper': {Button: 'Button', Text: 'Text', Checkbox: {Item: 'CheckboxItem'}},
     '@react-native-community/netinfo': {__esModule: true, default: {fetch: async () => ({isConnected: env.online, isInternetReachable: env.online})}},
-    'expo-router': {useRouter: () => ({push: route => calls.push(['navigate', route])}),
+    'expo-router': {useRouter: () => ({push: route => calls.push(['navigate', route]), replace: route => calls.push(['navigate', route])}),
       useFocusEffect: callback => scheduler.react.useEffect(() => env.focused ? callback() : undefined, [callback, env.focused])},
-    '@/context/AuthContext': {useAuth: () => ({user: env.user})},
+    '@/context/AuthContext': {useAuth: () => ({user: env.user, identityGeneration: env.generation, isLoading: false})},
     '@/config/api': {chemistTaskerApi: {marketplace: api}},
-    '@/utils/authSession': {getSessionGeneration: () => env.generation},
+    '@/utils/authSession': {getSessionGeneration: () => env.generation, watchSessionGeneration: () => () => {}},
+    '@/components/ui/ContentState': {ContentState: 'ContentState'},
     '@/features/parity/ParityUI': Object.fromEntries(['ActionButtons', 'ChoiceChips', 'Field', 'InfoNote', 'ParityPage', 'Section'].map(name => [name, name])),
     '@/features/parity/utils': {idempotencyKey: () => '11111111-1111-4111-8111-111111111111'},
   };

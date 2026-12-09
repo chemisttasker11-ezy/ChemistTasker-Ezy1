@@ -10,10 +10,15 @@ const session=resolve(here,'session.mjs');
 const seams=resolve(here,'seams.jsx');
 const server=await createServer({
   root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
+  plugins:[{name:'forbid-native-personal-calendar',enforce:'pre',resolveId(id,importer){
+    if(importer?.split('?')[0].endsWith('/features/personalCalendar/PersonalCalendarScreen.tsx')
+        && ['./device','./runtime','./storage'].includes(id)) return seams;
+  }}],
   resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
     dedupe:['react','react-dom','react-native-web','react-native-paper'],
     alias:[
       {find:'@/context/AuthContext',replacement:session},
+      {find:'@/utils/authSession',replacement:session},
       {find:'@/components/LegalAgreementsPanel',replacement:seams},
       {find:/.*\/GuardedModal$/,replacement:platform},
       {find:/^.*BrandLoader$/,replacement:platform},
@@ -23,6 +28,11 @@ const server=await createServer({
       {find:'expo-notifications',replacement:seams},
       {find:'expo-camera',replacement:seams},
       {find:'expo-router',replacement:route},
+      {find:'expo-haptics',replacement:platform},
+      {find:'expo-image',replacement:platform},
+      {find:'expo-linear-gradient',replacement:platform},
+      {find:'@react-native-async-storage/async-storage',replacement:platform},
+      {find:'@/roles/shared/forms/UnsavedChangesRegistryProvider',replacement:resolve(here,'../feedback-route/guard.jsx')},
       {find:/^@chemisttasker\/shared-core$/,replacement:resolve(repo,'shared-core/dist/index.js')},
       {find:'react-native-safe-area-context',replacement:platform},
       {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},

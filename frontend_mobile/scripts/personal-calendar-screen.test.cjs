@@ -20,8 +20,8 @@ function harness(){
  const native={AppState:{addEventListener:(_,callback)=>{appListeners.add(callback);return{remove:()=>appListeners.delete(callback)};}},
   Linking:{openSettings:async()=>state.calls.push(['settings'])},Platform:{OS:'android'},View:'View',ScrollView:'ScrollView',StyleSheet:{create:value=>value}};
  const modules={react:hooks.react,'react/jsx-runtime':{jsx,jsxs:jsx},'react-native':native,'react-native-paper':paper,
-  'expo-router':{useRouter:()=>({back:()=>state.calls.push(['back'])})},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
-  '@/components/ui/BrandActivityIndicator':{BrandActivityIndicator:'Loading'},'@/context/AuthContext':{useAuth:()=>({user:state.user})},
+  'expo-router':{useRouter:()=>({back:()=>state.calls.push(['back']),replace:destination=>state.calls.push(['replace',destination])})},'react-native-safe-area-context':{SafeAreaView:'SafeAreaView'},
+  '@/components/ui/BrandActivityIndicator':{BrandActivityIndicator:'Loading'},'@/components/ui':{ContentState:'ContentState'},'@/context/AuthContext':{useAuth:()=>({user:state.user})},
   '@/utils/authSession':{getSessionGeneration:()=>state.session},'@/constants/tokens':{colors:{pageBg:'white',status:{red:{fg:'red'}}},space:{lg:24,md:16,'3xl':48}},
   '@chemisttasker/shared-core':{calendarZonedTime,personalCalendar:{busy:async id=>{state.busyReads++;if(state.busyFailure)throw Error(state.busyFailure);return{account_id:id,busy:state.busy};},work:async id=>({account_id:id,work:Array.from({length:state.conflicts},()=>({busy_conflict:true}))})}},
   './device':{nativeCalendar:{permission:async()=>state.permission,requestPermission:async()=>{state.prompts++;state.permission=state.grant;return state.grant;},calendars:async()=>state.choices}},
@@ -119,8 +119,16 @@ test('StrictMode effect replay keeps consent controls active',async()=>{
  assert.equal(h.state.calls.filter(row=>row[0]==='connect').length,1);h.unmount();
 });
 test('web and signed-out screens never initialize native calendar integration',async()=>{
- const h=harness();h.native.Platform.OS='web';assert.match(text(await h.settle()),/Android or iPhone app/);assert.equal(h.state.prompts,0);
- h.state.user=null;assert.match(text(await h.settle()),/Sign in/);assert.equal(h.state.calls.length,0);h.unmount();
+ const h=harness();h.native.Platform.OS='web';
+ const web=(await h.settle()).find(row=>row.type==='ContentState');
+ assert.equal(web.props.title,'Link calendars in the mobile app');assert.match(web.props.description,/iPhone or Android/);
+ assert.equal(h.state.prompts,0);assert.equal(h.state.busyReads,0);assert.equal(h.state.calls.length,0);
+ web.props.onAction();assert.deepEqual(plain(h.state.calls),[['replace','/settings/mobile']]);
+ h.state.user=null;
+ const guest=(await h.settle()).find(row=>row.type==='ContentState');
+ assert.match(guest.props.title,/Sign in/);guest.props.onAction();
+ assert.deepEqual(plain(h.state.calls.at(-1)),['replace',{pathname:'/login',params:{returnTo:'/personal-calendar'}}]);
+ assert.equal(h.state.prompts,0);assert.equal(h.state.busyReads,0);h.unmount();
 });
 test('a pending sync cannot complete into a newly signed-in account UI',async()=>{
  const h=harness(),pending=deferred();await h.press('Allow calendar access');h.engine.connect=async()=>pending.promise;

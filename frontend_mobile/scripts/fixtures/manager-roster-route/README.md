@@ -30,3 +30,11 @@ Use the same preflight fixture with `CT_MANAGER_ROSTER_PREFLIGHT_CASE=staffing`.
 ## Copy week and Shift editor entry
 
 Set `CT_MANAGER_ROSTER_PREFLIGHT_CASE=tools` with the same fixture. The four profiles use the actual planner and both tool screens to check selected pharmacy/week links, same-scope read recovery, confirmed missing source, denied access, and the current workspace/current Monday fallback for a direct editor entry. The fixture permits only the required authorized synthetic GETs. No controls trigger a copy, initialization, edit, creation or other change, and no native acceptance is implied.
+
+For the linked weekly manager calendar, run:
+
+```sh
+CT_CHROMIUM_PATH=/path/to/chromium node scripts/fixtures/manager-roster-route/check-calendar.mjs
+```
+
+The real planner and calendar preserve the selected pharmacy and week at 320 px / 140% text. The test retries a 503 and rejects a wrong-pharmacy response without showing a fake empty state, then verifies the assignment and pharmacy-local wall time under a different browser timezone. It also checks a genuinely empty later week, an invalid week with no roster read, and a 403 with a dashboard destination pointer. Only the native date widget and navigator chrome are seamed. All reads are synthetic GETs; no roster edits or device tests.

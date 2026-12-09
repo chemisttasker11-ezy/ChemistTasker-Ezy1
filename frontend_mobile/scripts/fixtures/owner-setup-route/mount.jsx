@@ -16,7 +16,7 @@ function Route() {
   const path = usePathname();
   if (path === '/setup/owner/onboarding') return <OwnerOnboarding />;
   if (path === '/setup/owner/pharmacies') return <OwnerPharmacy />;
-  if (['/owner/onboarding/step1','/owner/onboarding/step2','/owner/onboarding/step3','/owner/onboarding/review'].includes(path)) return <LegacyLayout />;
+  if (['/owner/onboarding/step1','/owner/onboarding/step2','/owner/onboarding/step3','/owner/onboarding/review','/owner/onboarding/_context'].includes(path)) return <LegacyLayout />;
   throw Error('Unexpected route: ' + path);
 }
 createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route/></PaperProvider>);

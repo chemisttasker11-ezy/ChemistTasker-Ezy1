@@ -2,10 +2,10 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Chip, HelperText, Switch, Text, TextInput } from 'react-native-paper';
-import { getOnboardingDetail, updateOnboardingForm } from '@chemisttasker/shared-core';
+import { updateOnboardingForm } from '@chemisttasker/shared-core';
 import { roleKey } from './shared';
 import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
-import { BrandLoader } from '@/components/ui';
+import { ProfileReadBoundary } from '../../shared/profile/ProfileReadBoundary';
 
 type ApiData = {
   payment_preference?: 'ABN' | 'TFN' | string;
@@ -27,55 +27,36 @@ type ApiData = {
 
 const onlyDigits = (s: string) => (s || '').replace(/\D/g, '');
 
-export default function PharmacistPaymentScreen() {
-  const [loading, setLoading] = useState(true);
+export default function OtherStaffPaymentScreen() {
+  return (
+    <ProfileReadBoundary<ApiData> role={roleKey} page="payment" sectionLabel="your payment details">
+      {(data, isCurrent) => <PaymentForm initial={data} isCurrent={isCurrent} />}
+    </ProfileReadBoundary>
+  );
+}
+
+function PaymentForm({ initial, isCurrent }: { initial: ApiData; isCurrent: () => boolean }) {
   const [saving, setSaving] = useState(false);
   const [checkingABN, setCheckingABN] = useState(false);
   const [error, setError] = useState('');
-  const [data, setData] = useState<ApiData>({});
+  const [data, setData] = useState<ApiData>(() => ({
+    ...initial,
+    payment_preference: (initial.payment_preference || '').toUpperCase() || (initial.abn ? 'ABN' : 'TFN'),
+  }));
   // After an ABN change the previous ABN's ABR details stay visible until the lookup for the new ABN replaces them.
   const detailsForPreviousAbn = !!data.abn_details_for && (data.abn ?? '').trim() !== data.abn_details_for.trim();
   const [tfnInput, setTfnInput] = useState('');
-  const [abnInput, setAbnInput] = useState('');
-  const [showSuperABN, setShowSuperABN] = useState(false);
+  const [abnInput, setAbnInput] = useState(initial.abn || '');
+  const [showSuperABN, setShowSuperABN] = useState(() => Boolean(initial.super_fund_name || initial.super_usi || initial.super_member_number));
   const unsaved = useUnsavedChangesGuard(
     { data, tfnInput, abnInput },
-    { enabled: !loading, onSave: () => (isTFN ? saveTFNAndSuper() : saveABN()), saving: saving || checkingABN }
+    { onSave: () => (isTFN ? saveTFNAndSuper() : saveABN()), saving: saving || checkingABN }
   );
 
   useEffect(() => {
-    let mounted = true;
-    const load = async () => {
-      try {
-        const res: ApiData = (await getOnboardingDetail(roleKey)) as any;
-        if (!mounted) return;
-        const pref = (res?.payment_preference || '').toUpperCase();
-        setData({
-          ...res,
-          payment_preference: (pref || (res?.abn ? 'ABN' : 'TFN')) as any,
-        });
-        setAbnInput(res?.abn || '');
-        const nextShowSuperABN = Boolean(res?.super_fund_name || res?.super_usi || res?.super_member_number);
-        setShowSuperABN(nextShowSuperABN);
-        unsaved.markClean({
-          data: {
-            ...res,
-            payment_preference: (pref || (res?.abn ? 'ABN' : 'TFN')) as any,
-          },
-          tfnInput: '',
-          abnInput: res?.abn || '',
-        });
-      } catch (err: any) {
-        if (!mounted) return;
-        setError(err?.response?.data?.detail || err?.message || 'Failed to load payment.');
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    };
-    void load();
-    return () => {
-      mounted = false;
-    };
+    unsaved.markClean({ data, tfnInput: '', abnInput });
+    // The account-keyed boundary mounts this form only after the saved read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const isTFN = (data.payment_preference || '').toUpperCase() === 'TFN';
@@ -88,6 +69,7 @@ export default function PharmacistPaymentScreen() {
   const setField = (k: keyof ApiData, v: any) => setData((p) => ({ ...p, [k]: v }));
 
   const saveTFNAndSuper = async () => {
+    if (!isCurrent() || saving || checkingABN) return false;
     setSaving(true);
     setError('');
     try {
@@ -101,11 +83,13 @@ export default function PharmacistPaymentScreen() {
       fd.append('submitted_for_verification', 'true');
 
       const res: ApiData = (await updateOnboardingForm(roleKey, fd as any)) as any;
+      if (!isCurrent()) return false;
       setData(res || {});
       setTfnInput('');
       unsaved.markClean({ data: res || {}, tfnInput: '', abnInput });
       Alert.alert('Saved', 'TFN & Super saved.');
     } catch (err: any) {
+      if (!isCurrent()) return false;
       const resp = err?.response?.data;
       if (resp && typeof resp === 'object') {
         setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
@@ -114,11 +98,12 @@ export default function PharmacistPaymentScreen() {
       }
       return false;
     } finally {
-      setSaving(false);
+      if (isCurrent()) setSaving(false);
     }
   };
 
   const saveABN = async () => {
+    if (!isCurrent() || saving || checkingABN) return false;
     setSaving(true);
     setError('');
     try {
@@ -130,10 +115,12 @@ export default function PharmacistPaymentScreen() {
       if (data.super_usi != null) fd.append('super_usi', String(data.super_usi));
       if (data.super_member_number != null) fd.append('super_member_number', String(data.super_member_number));
       const res: ApiData = (await updateOnboardingForm(roleKey, fd as any)) as any;
+      if (!isCurrent()) return false;
       setData(res || {});
       unsaved.markClean({ data: res || {}, tfnInput, abnInput });
       Alert.alert('Saved', 'ABN payment details saved.');
     } catch (err: any) {
+      if (!isCurrent()) return false;
       const resp = err?.response?.data;
       if (resp && typeof resp === 'object') {
         setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
@@ -142,11 +129,12 @@ export default function PharmacistPaymentScreen() {
       }
       return false;
     } finally {
-      setSaving(false);
+      if (isCurrent()) setSaving(false);
     }
   };
 
   const checkABN = async () => {
+    if (!isCurrent() || saving || checkingABN) return;
     setCheckingABN(true);
     setError('');
     try {
@@ -156,10 +144,12 @@ export default function PharmacistPaymentScreen() {
       fd.append('abn', abnInput.trim());
       fd.append('submitted_for_verification', 'true');
       const res: ApiData = (await updateOnboardingForm(roleKey, fd as any)) as any;
+      if (!isCurrent()) return;
       setData(res || {});
       unsaved.markClean({ data: res || {}, tfnInput, abnInput });
       Alert.alert('ABN', 'ABN check queued.');
     } catch (err: any) {
+      if (!isCurrent()) return false;
       const resp = err?.response?.data;
       if (resp && typeof resp === 'object') {
         setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
@@ -167,11 +157,12 @@ export default function PharmacistPaymentScreen() {
         setError(err?.message || 'Failed to check ABN.');
       }
     } finally {
-      setCheckingABN(false);
+      if (isCurrent()) setCheckingABN(false);
     }
   };
 
   const confirmABN = async () => {
+    if (!isCurrent() || saving || checkingABN) return;
     setSaving(true);
     setError('');
     try {
@@ -180,10 +171,12 @@ export default function PharmacistPaymentScreen() {
       fd.append('payment_preference', 'ABN');
       fd.append('abn_entity_confirmed', 'true');
       const res: ApiData = (await updateOnboardingForm(roleKey, fd as any)) as any;
+      if (!isCurrent()) return;
       setData(res || {});
       unsaved.markClean({ data: res || {}, tfnInput, abnInput });
       Alert.alert('Saved', 'ABN confirmed.');
     } catch (err: any) {
+      if (!isCurrent()) return false;
       const resp = err?.response?.data;
       if (resp && typeof resp === 'object') {
         setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
@@ -191,19 +184,9 @@ export default function PharmacistPaymentScreen() {
         setError(err?.message || 'Failed to confirm ABN.');
       }
     } finally {
-      setSaving(false);
+      if (isCurrent()) setSaving(false);
     }
   };
-
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
-        <View style={styles.loader}>
-          <BrandLoader size={44} accessibilityLabel="Loading payment…" />
-        </View>
-      </SafeAreaView>
-    );
-  }
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
@@ -297,7 +280,6 @@ export default function PharmacistPaymentScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F9FAFB' },
-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   content: { padding: 16, gap: 12, paddingBottom: 32 },
   title: { fontWeight: '700', color: '#111827' },
   row: { flexDirection: 'row', gap: 8 },

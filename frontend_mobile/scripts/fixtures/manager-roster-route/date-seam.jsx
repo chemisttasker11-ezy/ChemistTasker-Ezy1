@@ -7,7 +7,7 @@ export const GuardedDatePickerInput = ({ label, value, onChange }) => preflight 
     <Text accessibilityLabel={label}>{label} · {value?.toLocaleDateString('en-AU')}</Text>
     <Pressable accessibilityRole="button" accessibilityLabel="Choose fixture week"
       onPress={() => onChange(new Date(2031, 1, 3))}><Text>Choose fixture week</Text></Pressable>
-    {globalThis.location.pathname === '/manager/roster/staff' ? (
+    {['/manager/roster/staff','/manager/roster/calendar'].includes(globalThis.location.pathname) ? (
       <Pressable accessibilityRole="button" accessibilityLabel="Choose next fixture week"
         onPress={() => onChange(new Date(2031, 1, 10))}><Text>Choose next fixture week</Text></Pressable>
     ) : null}

@@ -5,6 +5,7 @@ import { theme } from "../../../constants/theme";
 import { usePathname, router } from './navigation';
 import { resolveWorkforceNotificationRoute } from '../../../utils/notificationNavigation';
 import Roster from '../../../app/manager/roster/index';
+import Calendar from '../../../app/manager/roster/calendar';
 import Operations from '../../../app/manager/roster/operations';
 import Audit from '../../../app/manager/roster/audit';
 import Acknowledgements from '../../../app/manager/roster/acknowledgements';
@@ -34,7 +35,7 @@ style.textContent = brandFonts.map(([file, url]) => {
     return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
 }).join('');
 document.head.append(style);
-const routes = { '/manager/roster': Roster, '/manager/roster/operations': Operations, '/manager/roster/audit': Audit, '/manager/roster/acknowledgements': Acknowledgements, '/manager/roster/approvals': Approvals,
+const routes = { '/manager/roster': Roster, '/manager/roster/calendar': Calendar, '/manager/roster/operations': Operations, '/manager/roster/audit': Audit, '/manager/roster/acknowledgements': Acknowledgements, '/manager/roster/approvals': Approvals,
     '/manager/roster/staff': ByStaff, '/manager/roster/templates': Templates,
     '/manager/roster/validate': Validate, '/manager/roster/publish': Publish,
     '/manager/roster/copy-week': CopyWeek, '/manager/roster/shift-editor': ShiftEditor,

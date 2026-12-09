@@ -9,7 +9,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, HelperText, Menu, Text, TextInput } from 'react-native-paper';
 import {
   dispensaryQualifications,
-  getOnboardingDetail,
   normalizeVerification,
   otherStaffQualificationLevels,
   updateOnboardingForm,
@@ -17,7 +16,7 @@ import {
   type VerificationRow,
 } from '@chemisttasker/shared-core';
 import { API_BASE_URL } from '@/constants/api';
-import { BrandLoader } from '@/components/ui';
+import { ProfileReadBoundary } from '../../shared/profile/ProfileReadBoundary';
 import { pickSingleDocument, toRNFile } from './shared';
 import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
 import { EvidenceStatus } from '../../shared/skills/VerificationBadges';
@@ -41,7 +40,16 @@ const FIELDS: FileField[] = ['certificate', 'university_id', 'cpr_certificate', 
 const roleKey = 'otherstaff';
 const fileUrl = (path?: string | null) => (path ? (path.startsWith('http') ? path : `${API_BASE_URL}${path}`) : '');
 
-const fromServer = (res: any) => ({
+type FormDataValue = {
+  role_type: Role;
+  classification_level: string;
+  dispensary_qualification: string;
+  student_year: string;
+  ahpra_number: string;
+} & Partial<Record<FileField, string>>;
+type ApiData = Partial<FormDataValue> & { verification?: unknown; ahpra?: unknown };
+
+const fromServer = (res: ApiData): FormDataValue => ({
   role_type: (res?.role_type as Role) || '',
   classification_level: res?.classification_level || '',
   dispensary_qualification: res?.dispensary_qualification || '',
@@ -51,20 +59,27 @@ const fromServer = (res: any) => ({
 });
 
 export default function OtherStaffRegulatoryScreen() {
+  return (
+    <ProfileReadBoundary<ApiData> role={roleKey} page="regulatory" sectionLabel="your role and qualifications">
+      {(data, isCurrent) => <RegulatoryForm initial={data} isCurrent={isCurrent} />}
+    </ProfileReadBoundary>
+  );
+}
+
+function RegulatoryForm({ initial, isCurrent }: { initial: ApiData; isCurrent: () => boolean }) {
   const ahpra = useAhpra();
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [menu, setMenu] = useState<'role' | 'level' | 'dispensing' | 'year' | null>(null);
-  const [data, setData] = useState<any>(fromServer({}));
+  const [data, setData] = useState(() => fromServer(initial));
   const [files, setFiles] = useState<Partial<Record<FileField, any>>>({});
-  const [badges, setBadges] = useState<VerificationRow[]>([]);
-  const unsaved = useUnsavedChangesGuard({ data, files }, { enabled: !loading, onSave: () => save(), saving });
+  const [badges, setBadges] = useState<VerificationRow[]>(() => verificationRows(normalizeVerification(initial.verification, initial.ahpra), 'worker'));
+  const unsaved = useUnsavedChangesGuard({ data, files }, { onSave: () => save(), saving });
 
   // Owner decision 2026-10-14: the role is fixed once chosen (the backend refuses a change).
-  const [savedRole, setSavedRole] = useState('');
-  const accept = (res: any) => {
+  const [savedRole, setSavedRole] = useState(data.role_type);
+  const accept = (res: ApiData) => {
     const next = fromServer(res);
     setSavedRole(next.role_type || '');
     setData(next);
@@ -74,12 +89,8 @@ export default function OtherStaffRegulatoryScreen() {
   };
 
   useEffect(() => {
-    let mounted = true;
-    getOnboardingDetail(roleKey)
-      .then((res: any) => { if (mounted) accept(res); })
-      .catch(() => { if (mounted) setError("We couldn't load your role details. Go back and open this screen again."); })
-      .finally(() => { if (mounted) setLoading(false); });
-    return () => { mounted = false; };
+    unsaved.markClean({ data, files: {} });
+    // The account-keyed boundary mounts this form only after the saved read.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -87,14 +98,15 @@ export default function OtherStaffRegulatoryScreen() {
   const isLevelled = role === 'ASSISTANT' || role === 'TECHNICIAN';
   const badge = (code: string) => badges.find(row => row.code === code);
   const ahpraChecked = badge('AHPRA_PROVISIONAL')?.state === 'verified' && (!ahpra.summary || ahpra.summary.state === 'ok');
-  const set = (patch: any) => setData((prev: any) => ({ ...prev, ...patch }));
+  const set = (patch: Partial<FormDataValue>) => setData((prev: any) => ({ ...prev, ...patch }));
 
   const pick = async (field: FileField) => {
     const asset = await pickSingleDocument();
-    if (asset) setFiles(prev => ({ ...prev, [field]: asset }));
+    if (asset && isCurrent()) setFiles(prev => ({ ...prev, [field]: asset }));
   };
 
   const save = async () => {
+    if (!isCurrent() || saving) return false;
     setSaving(true);
     setError('');
     setFieldErrors({});
@@ -111,10 +123,17 @@ export default function OtherStaffRegulatoryScreen() {
       if (role === 'STUDENT') form.append('student_year', data.student_year || '');
       if (role === 'INTERN') form.append('ahpra_number', String(data.ahpra_number || '').trim());
       FIELDS.forEach(field => { if (files[field]) form.append(field, toRNFile(files[field])); });
-      accept(await updateOnboardingForm(roleKey, form as any));
+      const response = await updateOnboardingForm(roleKey, form as any);
+      if (!isCurrent()) return false;
+      if (!response || typeof response !== 'object' || Array.isArray(response)) {
+        setError("We couldn't confirm your role details. Your changes are still here.");
+        return false;
+      }
+      accept(response as ApiData);
       void ahpra.refresh().catch(() => {});
       Alert.alert('Saved', 'Role and qualifications saved.');
     } catch (err: any) {
+      if (!isCurrent()) return false;
       const body = err?.response?.data;
       if (body && typeof body === 'object' && !body.detail) {
         setFieldErrors(Object.fromEntries(Object.entries(body).map(([field, messages]) => [field, ([] as string[]).concat(messages as any).join(' ')])));
@@ -124,13 +143,9 @@ export default function OtherStaffRegulatoryScreen() {
       }
       return false;
     } finally {
-      setSaving(false);
+      if (isCurrent()) setSaving(false);
     }
   };
-
-  if (loading) {
-    return <SafeAreaView style={styles.container} edges={['left', 'right']}><View style={styles.loader}><BrandLoader size={44} accessibilityLabel="Loading your role details…" /></View></SafeAreaView>;
-  }
 
   const evidence = (field: FileField, title: string, purpose: string, code?: string) => {
     const state = code ? badge(code) : undefined;
@@ -158,7 +173,7 @@ export default function OtherStaffRegulatoryScreen() {
         <Text style={styles.section}>Your role</Text>
         <Menu visible={menu === 'role'} onDismiss={() => setMenu(null)}
           anchor={<Button mode="outlined" disabled={Boolean(savedRole)} onPress={() => setMenu('role')} contentStyle={styles.select}>{ROLE_CHOICES.find(c => c.value === role)?.label || 'Choose your role'}</Button>}>
-          {ROLE_CHOICES.map(c => <Menu.Item key={c.value} title={c.label} onPress={() => { set({ role_type: c.value, classification_level: '', dispensary_qualification: '', student_year: '' }); setMenu(null); }} />)}
+          {ROLE_CHOICES.map(c => <Menu.Item key={c.value} title={c.label} onPress={() => { set({ role_type: c.value as Role, classification_level: '', dispensary_qualification: '', student_year: '' }); setMenu(null); }} />)}
         </Menu>
         <HelperText type="info" visible>{savedRole ? "Your role is set. Contact support if it is wrong." : "Choose carefully: your role can't be changed later."}</HelperText>
 
@@ -221,7 +236,6 @@ export default function OtherStaffRegulatoryScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F9FAFB' },
-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   content: { padding: 16, gap: 12, paddingBottom: 32 },
   title: { fontWeight: '600', color: '#06214A' },
   section: { fontSize: 16, fontWeight: '600', color: '#06214A', marginTop: 8 },

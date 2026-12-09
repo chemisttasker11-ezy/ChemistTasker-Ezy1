@@ -39,7 +39,7 @@ const transport = async (input, options = {}) => {
     profileReads++;
     if (scenario === 'switch' && actor===77) { await held; return json(200,profile); }
     if (scenario === 'switch' && actor===88) return json(404,{detail:'New account has no profile'});
-    if (scenario === 'first-run' || scenario === 'legacy') return json(404,{detail:'No profile'});
+    if (scenario === 'first-run' || scenario === 'legacy' || scenario === 'legacy-context') return json(404,{detail:'No profile'});
     if ((scenario === 'gate-error' && profileReads === 1) || (scenario === 'profile-error' && profileReads === 2))
       return json(503,{ detail:'Private diagnostic marker' });
     if (scenario === 'profile-error' || scenario === 'gate-error')
