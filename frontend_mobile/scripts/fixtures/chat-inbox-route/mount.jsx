@@ -4,9 +4,22 @@ import { usePathname } from 'expo-router';
 import { theme } from '../../../constants/theme';
 import Pharmacist from '../../../app/pharmacist/chat';
 import Explorer from '../../../app/explorer/chat';
+import Admin from '../../../app/admin/chat';
+import Organization from '../../../app/organization/chat';
+import OtherStaff from '../../../app/otherstaff/chat';
+import Owner from '../../../app/owner/chat';
+import Shared from '../../../app/shared/chat';
 import './session';
 
-const routes = { '/pharmacist/chat': Pharmacist, '/explorer/chat': Explorer };
+const routes = {
+  '/pharmacist/chat': Pharmacist,
+  '/explorer/chat': Explorer,
+  '/admin/chat': Admin,
+  '/organization/chat': Organization,
+  '/otherstaff/chat': OtherStaff,
+  '/owner/chat': Owner,
+  '/shared/chat': Shared,
+};
 const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',
   { eager: true, query: '?url', import: 'default' }));
 const style = document.createElement('style');

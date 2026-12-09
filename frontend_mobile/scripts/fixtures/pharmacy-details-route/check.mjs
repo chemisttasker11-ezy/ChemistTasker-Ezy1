@@ -32,7 +32,10 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, args: ['--disable-gpu','--disable-dev-shm-usage'] });
   const roles = ['admin', 'owner', 'organization'];
   const teamKinds = ['staff', 'locums'];
-  const cases = (process.argv.includes('--toolbar') || roleBadges) ? roles.flatMap(role=>teamKinds.flatMap(team=>
+  const ownerIndex = process.argv.includes('--owner-team-index');
+  const cases = ownerIndex ? teamKinds.flatMap(team=>[
+    ['owner','owner-team-retry',320,12,team], ['owner','owner-team-no-scope',390,'',team],
+  ]) : (process.argv.includes('--toolbar') || roleBadges) ? roles.flatMap(role=>teamKinds.flatMap(team=>
     [320,390].map(width=>[role,'members-toolbar',width,12,team]))) : process.argv.includes('--members') ? [
     ...roles.flatMap(role=>teamKinds.map(team=>[role,'members-retry',320,12,team])),
     ...(baseline ? roles.flatMap(role=>teamKinds.map(team=>[role,'members-healthy',320,12,team])) : []),
@@ -53,7 +56,7 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', msg => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
     await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : (remote.push(route.request().url()),route.abort()));
-    await page.goto(base + '/' + role + '/pharmacies' + (id === '' ? '' : '/' + id) + (team ? '/' + team : '') + '?scenario=' + scenario + '&scale=' + scale,
+    await page.goto(base + (ownerIndex ? '/owner/'+team : '/' + role + '/pharmacies' + (id === '' ? '' : '/' + id) + (team ? '/' + team : '')) + '?scenario=' + scenario + '&scale=' + scale,
       { waitUntil: 'domcontentloaded', timeout: 45000 });
     const capture = async suffix => {
       if (!evidence) return;
@@ -82,7 +85,35 @@ try {
     const countTeam = async n => page.waitForFunction(n=>window.pharmacyCalls?.filter(c=>c.endpoint==='memberships').length===n,n);
     const inTeam = (pharmacy) => get('Synthetic ' + (team==='locums' && role!=='admin' ? 'Locum' : 'Staff') + ' ' + pharmacy);
     const noRow = async pharmacy => assert.equal(await page.getByText(new RegExp('Synthetic (Staff|Locum) '+pharmacy)).count(),0);
-    if (scenario==='members-toolbar') {
+    if (ownerIndex) {
+      const action=page.getByRole('button',{name:team==='staff'?'Invite Staff':'Invite Locum',exact:true});
+      if (scenario==='owner-team-retry') {
+        const status=page.getByRole('alert').filter({hasText:'We couldn’t load '+team});
+        await status.waitFor();
+        assert.equal(await action.count(),0);
+        assert.deepEqual(await teamCalls(),[['GET','memberships',12,77,true]]);
+        const bounds=await retryButton.boundingBox();
+        assert.ok(bounds&&bounds.x>=0&&bounds.x+bounds.width<=width+1);
+        await press(retryButton);
+        await countTeam(2);
+        assert.equal(await action.count(),0);
+        await page.evaluate(()=>window.releasePharmacyRetry());
+        await inTeam(12).waitFor();
+        await action.waitFor();
+        const unexpectedRole = await get('Synthetic '+(team==='staff'?'Locum':'Staff')+' 12').count();
+        assert.equal(unexpectedRole,0);
+        assert.deepEqual(await teamCalls(),Array(2).fill(['GET','memberships',12,77,true]));
+      } else {
+        await get('Choose a pharmacy to view '+team+'.').waitFor();
+        assert.equal(await action.count(),0);
+        assert.equal(await retryButton.count(),0);
+        assert.deepEqual(await values(),[]);
+        await press(page.getByRole('button',{name:'My pharmacies',exact:true}));
+        await page.waitForURL(url=>url.pathname==='/owner/pharmacies');
+        await get('Banksia Pharmacy').waitFor();
+      }
+      await capture('owner-team-index');
+    } else if (scenario==='members-toolbar') {
       await inTeam(12).waitFor();
       await page.evaluate(() => document.fonts.ready);
       const invite = page.getByRole('button', {name: role==='admin' || team==='staff' ? 'Invite Staff' : 'Invite Locum', exact:true});

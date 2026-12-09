@@ -11,6 +11,9 @@ const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); 
 const snapshot = () => current;
 const emit = () => { current = { ...current }; listeners.forEach(fn => fn()); };
 export const useAuth = () => useSyncExternalStore(subscribe, snapshot);
+const ownerWorkspace = scenario==='owner-team-no-scope' ? {selectedPharmacyId:null,selectedPharmacyName:null}
+  : {selectedPharmacyId:12,selectedPharmacyName:'Banksia Pharmacy'};
+export const useWorkspace = () => ownerWorkspace;
 export const getSessionGeneration = () => generation;
 export const watchSessionGeneration = subscribe;
 window.beginPharmacySwitch = () => { generation++; emit(); };
@@ -43,7 +46,7 @@ const transport = async (input, options = {}) => {
   const pharmacy = Number(item?.[1] ?? url.searchParams.get('pharmacy_id') ?? url.searchParams.get('pharmacy'));
   const entry = { method, endpoint, pharmacy, actor, authorised };
   window.pharmacyCalls.push(entry);
-  if (scenario.startsWith('members')) {
+  if (scenario.startsWith('members') || scenario==='owner-team-retry') {
     if (url.origin === 'https://fixture.invalid' && method === 'GET' && authorised && endpoint === 'membership-applications'
         && url.searchParams.get('status') === 'PENDING') return json(200, {results:[], count:0, next:null, previous:null});
     if (url.origin !== 'https://fixture.invalid' || method !== 'GET' || !authorised || endpoint !== 'memberships'
@@ -52,8 +55,8 @@ const transport = async (input, options = {}) => {
       return json(500, {detail:'Unexpected membership fixture request'});
     }
     staffReads++;
-    if (scenario === 'members-retry' && staffReads === 1) return json(503, {detail:'Private diagnostics'});
-    if (scenario === 'members-retry' && staffReads === 2) await retry;
+    if (['members-retry','owner-team-retry'].includes(scenario) && staffReads === 1) return json(503, {detail:'Private diagnostics'});
+    if (['members-retry','owner-team-retry'].includes(scenario) && staffReads === 2) await retry;
     if (scenario === 'members-scope' && pharmacy === 12) await old;
     if (scenario === 'members-account' && actor === 77) await old;
     if (scenario === 'members-denied' || (scenario === 'members-account' && actor === 88)) return json(403, {detail:'Private diagnostics'});
@@ -65,7 +68,7 @@ const transport = async (input, options = {}) => {
     return json(200, { results: rows, next: null, previous: null, count: rows.length });
   }
   const list = ['memberships', 'pharmacy-admins', 'membership-applications'].includes(endpoint);
-  const listScenario = scenario === 'list-recovery' || scenario === 'list-count';
+  const listScenario = ['list-recovery','list-count','owner-team-no-scope'].includes(scenario);
   const pharmacyList = url.pathname === '/api/v1/pharmacies/' && url.searchParams.get('page') === '1';
   const ownerClaims = url.pathname === '/api/v1/pharmacy-claims/' && url.searchParams.get('owned_by_me') === 'true' && roleKey === 'owner';
   const listScope = (pharmacyList || ownerClaims || ['memberships','pharmacy-admins'].includes(endpoint) && pharmacy === 12);

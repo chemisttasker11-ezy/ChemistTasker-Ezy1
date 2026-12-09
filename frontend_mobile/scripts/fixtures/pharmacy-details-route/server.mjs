@@ -16,6 +16,7 @@ const server=await createServer({
       {find:/^@chemisttasker\/shared-core$/,replacement:resolve(repo,'shared-core/dist/index.js')},
       {find:'@/utils/authSession',replacement:session},
       {find:/^.*context\/AuthContext$/,replacement:session},
+      {find:'@/context/WorkspaceContext',replacement:session},
       {find:'expo-router/react-navigation',replacement:seams},
       {find:'expo-constants',replacement:seams},
       {find:'expo-image-picker',replacement:seams},

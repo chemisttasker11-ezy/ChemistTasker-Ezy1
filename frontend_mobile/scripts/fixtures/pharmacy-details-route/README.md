@@ -42,3 +42,11 @@ through all six manager paths at both widths. It asserts normal-text
 contrast at least 4.5:1 against the existing semantic fill. On the source
 before the badge text fix, add `--original-badges` to see the failing
 contrast without changing the layout assertions or activating an action.
+
+Use `--owner-team-index` for the actual workspace-selected Owner Staff and
+Locums index routes, distinct from the nested pharmacy-specific pages.
+Each case checks a held retry for the same pharmacy after a synthetic 503,
+then checks the expected employees or locums, with management tools hidden
+until the list is known. With no pharmacy selected the workspace choice
+opens the actual My pharmacies screen, without a membership read on the
+index. No invitations, messages or member actions are sent.
