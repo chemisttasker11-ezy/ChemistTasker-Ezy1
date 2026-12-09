@@ -164,11 +164,11 @@ function screenHarness() {
       correct: async (...args) => { io.correct.push(args); return { status: 'CORRECTED' }; },
       approve: async (...args) => {
         io.approve.push(args);
-        return io.approveReply ? await io.approveReply.promise : {};
+        return io.approveReply ? await io.approveReply.promise : { status: 'APPROVED', assignment_id: 100, shift_id: 101, slot_id: 102 };
       },
       reject: async (...args) => {
         io.reject.push(args);
-        return io.rejectReply ? await io.rejectReply.promise : {};
+        return io.rejectReply ? await io.rejectReply.promise : { status: 'REJECTED', provisional_id: args[0] };
       },
       getWorkerStatus: async () => {
         io.workerReads.push({account:env.user?.id,generation:sessionGeneration});
@@ -220,10 +220,19 @@ function screenHarness() {
       replaceUnderscore: value => String(value || ''), toNumber: value => Number(value) },
   };
   const module = load('features/parity/attendance.tsx', external);
+  const mountedRoutes = {};
   const find = (nodes, type, label) => nodes.find(node =>
     node.type === type && (!label || node.props.label === label));
   async function render() {
-    const nodes = engine.walk(jsx(module.AttendanceParityScreen, { screen: env.screen }));
+    const file = env.useRouteWrappers && {
+      reviews: 'app/attendance/reviews/index.tsx',
+      'review-detail': 'app/attendance/reviews/[id]/index.tsx',
+      'review-decision': 'app/attendance/reviews/[id]/decision.tsx',
+    }[env.screen];
+    const rootNode = file
+      ? jsx(mountedRoutes[file] ??= load(file, { ...external, '@/features/parity/attendance': module }).default, {})
+      : jsx(module.AttendanceParityScreen, { screen: env.screen });
+    const nodes = engine.walk(rootNode);
     await engine.settle();
     return nodes;
   }
@@ -738,6 +747,67 @@ test('R: same-render double tap makes exactly one approve call and one navigatio
   await new Promise(setImmediate);
   await h.render();
   assert.deepEqual(h.io.navigations, ['/attendance/reviews']);
+  h.engine.unmount();
+});
+
+for (const kind of ['approve', 'reject']) {
+  test(`J07: confirmed ${kind} returns to the selected review queue without waiting on a redundant detail read`, async () => {
+    const h = screenHarness();
+    approvedReview(h);
+    h.env.useRouteWrappers = true;
+    // Submit through the actual decision wrapper, then mount the actual destination.
+    const view = await reviewWithReason(h);
+    const button = action(view, kind === 'approve' ? 'Approve & backfill' : 'Reject');
+    const decision = deferred();
+    h.io[`${kind}Reply`] = decision;
+    button.props.onPress();
+    assert.deepEqual(h.io[kind], [[7, 'Reviewed the recorded hours.']]);
+    assert.deepEqual(h.io.navigations, [], 'a held result is not success');
+
+    const queueRead = deferred();
+    h.io.pendingReplies.push(queueRead);
+    decision.resolve(kind === 'approve'
+      ? { status: 'APPROVED', assignment_id: 100, shift_id: 101, slot_id: 102 }
+      : { status: 'REJECTED', provisional_id: 7 });
+    await new Promise(setImmediate);
+    assert.deepEqual(h.io.navigations, ['/attendance/reviews']);
+    assert.deepEqual(h.io.pending, [11], 'the mounted queue, not the old detail, owns its fresh read');
+    button.props.onPress();
+    assert.equal(h.io[kind].length, 1, 'a retained decision callback cannot resubmit');
+
+    h.env.screen = 'reviews';
+    h.env.params = {};
+    await h.render();
+    const loading = await h.render();
+    assert.equal(loading.some(node => node.type === 'ParityPage' && node.props.loading), true);
+    assert.equal(loading.some(node => node.type === 'DataRow'), false, 'a held queue has no stale rows');
+    assert.deepEqual(h.io.pending, [11, 11]);
+    queueRead.resolve([{ ...h.io.pendingRows[0], provisional_id: 8, session_id: 79, worker_name: 'Next pending worker' }]);
+    await new Promise(setImmediate);
+    const queue = await h.render();
+    const next = queue.find(node => node.type === 'DataRow' && node.props.title === 'Next pending worker');
+    assert.ok(next);
+    next.props.onPress();
+    assert.deepEqual(h.io.navigations, ['/attendance/reviews', '/attendance/reviews/8']);
+    assert.deepEqual(h.io.timeline, [78]);
+    assert.equal(h.io[kind].length, 1);
+    h.engine.unmount();
+  });
+}
+
+test('J07: an unexpected decision result keeps the current route and forces a readback', async () => {
+  const h = screenHarness();
+  approvedReview(h);
+  const decision = deferred();
+  h.io.approveReply = decision;
+  const view = await reviewTree(h);
+  action(view, 'Approve & backfill').props.onPress();
+  decision.resolve({ status: 'UNKNOWN' });
+  await new Promise(setImmediate);
+  assert.deepEqual(h.io.pending, [11, 11]);
+  assert.deepEqual(h.io.navigations, []);
+  assert.match(JSON.stringify(await h.render()), /decision was not confirmed/i);
+  assert.equal(h.io.approve.length, 1);
   h.engine.unmount();
 });
 

@@ -338,16 +338,24 @@ function AttendanceParityContent({
       const operation=Symbol();
       activeDecision.current=operation;
       setDeciding(true);
+      let confirmed=false;
       try{
-        if(kind==='approve')await attendance.approve(Number(row.provisional_id),reason);
-        else await attendance.reject(Number(row.provisional_id),reason);
+        const result=(kind==='approve'
+          ?await attendance.approve(Number(row.provisional_id),reason)
+          :await attendance.reject(Number(row.provisional_id),reason)) as {status?:unknown}|null;
+        confirmed=result?.status===(kind==='approve'?'APPROVED':'REJECTED');
+        if(!confirmed)throw new Error('The decision was not confirmed. Check this review again before trying again.');
         return true;
       }finally{
         // The verdict can affect a newer focus of the same retained route.
-        // Refresh only that live scope, then let fresh rows enable decisions.
+        // Reconcile that live scope or an unconfirmed result. After a confirmed
+        // decision on this focus, return directly: the queue owns its next read.
         const currentFocus=focusedEpoch.current;
         try{
-          if(ownsReviewFocus(currentFocus))await load(currentFocus);
+          if(ownsReviewFocus(currentFocus)){
+            if(confirmed&&currentFocus===reviewFocus)currentReviewRows.current=[];
+            else await load(currentFocus);
+          }
         }finally{
           if(activeDecision.current===operation){
             activeDecision.current=null;
