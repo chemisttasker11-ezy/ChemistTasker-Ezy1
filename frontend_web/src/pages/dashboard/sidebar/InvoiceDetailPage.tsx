@@ -34,6 +34,14 @@ const dashboardRoleSegment = (role?: string | null) => {
   return normalized.toLowerCase();
 };
 
+const invoiceReadStatus = (error: unknown): number | undefined => {
+  const failure = error as { response?: { status?: number }; status?: number } | null | undefined;
+  return failure?.response?.status ?? failure?.status;
+};
+
+const unavailableInvoice = (status: number | undefined) =>
+  status === 401 || status === 403 || status === 404 || status === 410;
+
 export default function InvoiceDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -47,6 +55,8 @@ export default function InvoiceDetailPage() {
   const [snackbar, setSnackbar] = useState({ open: false, msg: '' });
   const [invoice, setInvoice] = useState<any | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const [readUnavailable, setReadUnavailable] = useState(false);
+  const backLinkRef = useRef<HTMLButtonElement>(null);
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
   const [reportOpen, setReportOpen] = useState(false);
@@ -150,6 +160,7 @@ export default function InvoiceDetailPage() {
     if (!id) return;
     setLoading(true);
     setInvoice(null);
+    setReadUnavailable(false);
     let cancelled = false;
     // Invoices managed by the finance workspace open there (issuer: composer, recipient: review history);
     // this page stays for legacy invoices the workspace doesn't manage.
@@ -160,13 +171,13 @@ export default function InvoiceDetailPage() {
         if (cancelled) return;
         navigate(`${listBase}?invoice=${id}`, { replace: true });
       })
-      .catch((managedError: any) => {
+      .catch((managedError: unknown) => {
         if (cancelled) return;
-        const status = managedError?.response?.status ?? managedError?.status;
+        const status = invoiceReadStatus(managedError);
         if (status === 404) {
           loadLegacy();
         } else {
-          setInvoice(null);
+          setReadUnavailable(unavailableInvoice(status));
           setLoading(false);
         }
       });
@@ -222,8 +233,8 @@ export default function InvoiceDetailPage() {
           })
         );
       })
-      .catch(() => {
-        if (!cancelled) setInvoice(null);
+      .catch((legacyError: unknown) => {
+        if (!cancelled) setReadUnavailable(unavailableInvoice(invoiceReadStatus(legacyError)));
       })
       .finally(() => { if (!cancelled) setLoading(false); });
     }
@@ -447,7 +458,7 @@ export default function InvoiceDetailPage() {
   const billToName = external ? customBillToName : `${billToFirstName} ${billToLastName}`.trim();
   const listPath = location.pathname.replace(/\/[^/]+\/?$/, '') || `/dashboard/${dashboardRoleSegment(user?.role)}/invoice`;
   const backLink = (
-    <Button startIcon={<ArrowLeft size={16} />} onClick={() => navigate(listPath)} sx={{ minHeight: 36, ml: -1.25, mb: 1, color: 'var(--ct-text-secondary)', fontWeight: 600 }}>
+    <Button ref={backLinkRef} startIcon={<ArrowLeft size={16} />} onClick={() => navigate(listPath)} sx={{ minHeight: 36, ml: -1.25, mb: 1, color: 'var(--ct-text-secondary)', fontWeight: 600 }}>
       Invoices
     </Button>
   );
@@ -456,8 +467,8 @@ export default function InvoiceDetailPage() {
     return (
       <Box data-ct-tokens="" sx={pageSx} role="status" aria-busy="true" aria-label="Loading invoice">
         {backLink}
-        <Skeleton width={260} height={44} />
-        <Skeleton width={340} />
+        <Skeleton width={260} height={44} sx={{ maxWidth: '100%' }} />
+        <Skeleton width={340} sx={{ maxWidth: '100%' }} />
         <Stack spacing={2} sx={{ mt: 3 }}>
           {[160, 220, 280].map((h) => <Skeleton key={h} variant="rounded" height={h} sx={{ borderRadius: 'var(--ct-card-radius)' }} />)}
         </Stack>
@@ -466,15 +477,28 @@ export default function InvoiceDetailPage() {
   }
 
   if (!invoice) {
+    const currentQuery = new URLSearchParams(location.search);
+    const invoiceListScope = new URLSearchParams();
+    for (const key of ['workspace', 'pharmacy_id', 'pharmacy', 'pharmacyId']) {
+      const value = currentQuery.get(key);
+      if (value !== null) invoiceListScope.set(key, value);
+    }
+    const scopedListPath = invoiceListScope.size ? `${listPath}?${invoiceListScope}` : listPath;
     return (
       <Box data-ct-tokens="" sx={pageSx}>
         {backLink}
         <DashboardContentState
           kind="error"
-          title={`Invoice #${id} can't load right now`}
-          description="This is a connection problem, or the invoice is no longer available to you. Nothing has been changed."
-          actionLabel="Try again"
-          onAction={() => setLoadAttempt((n) => n + 1)}
+          title={readUnavailable ? 'Invoice unavailable' : 'This invoice didn’t load'}
+          description={readUnavailable
+            ? 'This invoice isn’t available in this workspace. You can return to your invoices.'
+            : 'You can try opening this invoice again. Nothing has been changed.'}
+          actionLabel={readUnavailable ? 'Back to invoices' : 'Try again'}
+          onAction={readUnavailable ? () => navigate(scopedListPath) : () => {
+            backLinkRef.current?.focus();
+            setLoadAttempt((n) => n + 1);
+          }}
+          stableActionFocus
         />
       </Box>
     );

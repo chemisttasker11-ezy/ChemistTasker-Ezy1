@@ -19,7 +19,7 @@ const deferred = () => { let resolve, reject; const promise = new Promise((yes, 
 
 function invoiceUi(options = {}) {
   const request = { id: '48', role: 'PHARMACIST', pathname: '/dashboard/pharmacist/invoice/48',
-    userId: 7 };
+    userId: 7, search: options.search ?? '' };
   const effects = [], slots = [], calls = [], destinations = [];
   let cursor = 0, mounted = true;
   const same = (a, b) => a && b && a.length === b.length && a.every((x, i) => x === b[i]);
@@ -91,7 +91,7 @@ function invoiceUi(options = {}) {
     'react-router-dom': {
       useParams: () => ({ id: request.id }),
       useNavigate: () => (to, opts) => destinations.push([to, opts]),
-      useLocation: () => ({ pathname: request.pathname, search: '' }),
+      useLocation: () => ({ pathname: request.pathname, search: request.search }),
     },
     '../../../contexts/AuthContext': { useAuth: () => ({ user: { id: request.userId, role: request.role } }) },
     '@react-google-maps/api': { useJsApiLoader: () => ({ isLoaded: false }), Autocomplete: 'Autocomplete' },
@@ -102,7 +102,7 @@ function invoiceUi(options = {}) {
   const module = { exports: {} };
   vm.runInNewContext(output, {
     module, exports: module.exports, __VITE_ENV: { VITE_Maps_API_KEY: '' },
-    URL, Blob, console, window: { setTimeout() {} },
+    URL, URLSearchParams, Blob, console, window: { setTimeout() {} },
     require(name) {
       if (!(name in modules)) throw Error('Unmocked invoice import ' + name);
       return modules[name];
@@ -197,5 +197,19 @@ test('C: web missing managed and legacy invoices exposes failure without navigat
   assert.deepEqual(ui.destinations, []);
   assert.ok(nodes.some(node => node.type === 'DashboardContentState' ||
     (node.type === 'Alert' && /invoice/i.test(String(node.props.children)))));
+  ui.unmount();
+});
+
+test('terminal invoice recovery keeps list scope only and never makes a fresh invoice request', async () => {
+  const ui = invoiceUi({
+    managed: async () => { throw refusal(403); },
+    search: '?workspace=internal&pharmacy_id=101&invoice=48&extra=unrelated',
+  });
+  const nodes = await ui.settle();
+  const state = nodes.find(node => node.type === 'DashboardContentState');
+  assert.equal(state.props.actionLabel, 'Back to invoices');
+  state.props.onAction();
+  assert.deepEqual(ui.destinations, [['/dashboard/pharmacist/invoice?workspace=internal&pharmacy_id=101', undefined]]);
+  assert.deepEqual(ui.calls, [['managed', 48, 7]]);
   ui.unmount();
 });
