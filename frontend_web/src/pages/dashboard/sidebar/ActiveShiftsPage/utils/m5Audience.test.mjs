@@ -388,6 +388,7 @@ test(`Vite presents one unchecked choice for ${separateProof ? 'two distinct pro
     '../BookingPaymentCountdown': { BookingPaymentClock: 'Clock', SelectedBookingPaymentCountdown: 'Countdown' },
     '../../../../components/ui/ConfirmDialog': { ConfirmDialog },
     './ActiveShiftsList': { __esModule: true, default: 'ActiveShiftsList' },
+    './CheckoutReturnNotice': { __esModule: true, default: 'CheckoutReturnNotice' },
     './ActiveShiftsDialogs': { __esModule: true, default: 'ActiveShiftsDialogs' },
     './hooks/useShiftSlotAttention': { useShiftSlotAttention: () => stub },
     './hooks/useOfferDecisions': { useOfferDecisions: () => stub },
