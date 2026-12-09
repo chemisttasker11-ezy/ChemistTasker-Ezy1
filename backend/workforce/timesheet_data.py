@@ -1,6 +1,6 @@
 """The inputs of a timesheet: the worker's active membership and employment engagements, rostered rows, leave
 and attendance sessions, and the workers of a period."""
-from datetime import date, timedelta, timezone as datetime_timezone
+from datetime import date, datetime, time, timedelta, timezone as datetime_timezone
 from django.db.models import Q
 from django.utils import timezone
 from attendance.approvals import get_effective_session_timeline
@@ -45,17 +45,22 @@ def _contracted_minutes(membership, period: TimesheetPeriod):
 EMPLOYEE_ENGAGEMENT_TYPES = {"FULL_TIME", "PART_TIME", "CASUAL"}
 
 
-def _employment_engagements_for_period(membership, period: TimesheetPeriod):
-    if (
-        not getattr(period.pharmacy, "use_chemisttasker_payroll", False)
-        or not membership
-        or not membership.is_pharmacy_staff_member
-        or membership.employment_type not in EMPLOYEE_ENGAGEMENT_TYPES
-    ):
-        return []
+def _employee_memberships(user_id, period: TimesheetPeriod):
+    # Leavers included: removed (ACCEPTED, inactive) or quit (LEFT) keep the engagement dated for past hours.
+    if not getattr(period.pharmacy, "use_chemisttasker_payroll", False):
+        return Membership.objects.none()
+    return Membership.objects.filter(
+        user_id=user_id,
+        pharmacy_id=period.pharmacy_id,
+        status__in=(Membership.Status.ACCEPTED, Membership.Status.LEFT),
+        employment_type__in=EMPLOYEE_ENGAGEMENT_TYPES,
+    ).exclude(role="CONTACT")
+
+
+def _employment_engagements_for_period(user_id, period: TimesheetPeriod):
     return list(
         EmploymentEngagement.objects.filter(
-            membership=membership,
+            membership__in=_employee_memberships(user_id, period),
             effective_from__lte=period.end_date,
         )
         .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=period.start_date))
@@ -99,9 +104,10 @@ def _serialize_pay_engagement(row: EmploymentEngagement):
     }
 
 
-def _attach_employment_engagements(day_rows, membership, period: TimesheetPeriod):
-    engagements = _employment_engagements_for_period(membership, period)
+def _attach_employment_engagements(day_rows, user_id, period: TimesheetPeriod, *, invoice_assignment_ids=()):
+    engagements = _employment_engagements_for_period(user_id, period)
     serialized = [_serialize_pay_engagement(row) for row in engagements]
+    is_employee = _employee_memberships(user_id, period).exists()
     missing_dates = set()
 
     for day_row in day_rows:
@@ -116,27 +122,23 @@ def _attach_employment_engagements(day_rows, membership, period: TimesheetPeriod
             None,
         )
         day_row["employment_engagement_public_id"] = str(match.public_id) if match else None
-        if (
-            membership
-            and membership.is_pharmacy_staff_member
-            and membership.employment_type in EMPLOYEE_ENGAGEMENT_TYPES
-            and getattr(period.pharmacy, "use_chemisttasker_payroll", False)
-            and match is None
-        ):
+        # ABN/invoice work never needs employee payroll terms.
+        if is_employee and match is None and day_row.get("assignment_id") not in invoice_assignment_ids:
             missing_dates.add(work_date)
 
     return serialized, sorted(missing_dates)
 
 
-def _roster_rows(user_id, period: TimesheetPeriod, tz, *, attended_assignment_ids=()):
+def _roster_rows(user_id, period: TimesheetPeriod, tz, *, attended_assignment_ids=(), overlapping_assignment_ids=()):
+    dates = (period.start_date, period.end_date)
+    in_period = Q(slot_date__range=dates) | Q(slot_date__isnull=True, slot__date__range=dates)
     qs = (
         ShiftSlotAssignment.objects.filter(
             user_id=user_id,
             shift__pharmacy=period.pharmacy,
             is_rostered=True,
-            slot_date__gte=period.start_date,
-            slot_date__lte=period.end_date,
         )
+        .filter(in_period | Q(pk__in=overlapping_assignment_ids))
         .annotate(requires_attendance_link=Q(cover_released_at__isnull=False, cover_vacancy__leave__isnull=True))
         .filter(Q(requires_attendance_link=False) | Q(pk__in=attended_assignment_ids))
         .select_related("slot", "shift", "shift__pharmacy")
@@ -153,14 +155,23 @@ def _roster_rows(user_id, period: TimesheetPeriod, tz, *, attended_assignment_id
                 pharmacy=period.pharmacy, week_start=monday,
                 status__in=(RosterPeriod.Status.PUBLISHED, RosterPeriod.Status.ARCHIVED),
             ).exists()
-        if not published_week_cache[monday]:
+        # Only TFN/employee marketplace bookings reach payroll without a roster; ABN work is invoiced, and a
+        # pharmacy that switched payroll off keeps its frozen PAYROLL rows out (timesheet-only again).
+        tfn_payroll_booking = (
+            period.pharmacy.use_chemisttasker_payroll
+            and assignment.source_offer_id is not None and assignment.settlement_channel == "PAYROLL"
+            and assignment.payment_preference_snapshot == "TFN"
+        )
+        if not published_week_cache[monday] and not tfn_payroll_booking:
             continue
         from workforce.leave_staffing import assignment_interval
         from shifts.breaks import planned_break_summary
         start, end = assignment_interval(assignment)
         rows.append({
             "assignment_id": assignment.pk,
-            "requires_attendance_link": assignment.requires_attendance_link,
+            "requires_attendance_link": (
+                assignment.requires_attendance_link or not period.start_date <= work_date <= period.end_date
+            ),
             "shift_id": assignment.shift_id,
             "slot_id": assignment.slot_id,
             "date": work_date,
@@ -203,9 +214,13 @@ def _pending_leave_count(user_id, period: TimesheetPeriod, start_bound, end_boun
     ).count()
 
 
-def _session_overlap(start_bound, end_bound):
+def _session_overlap(start_bound, end_bound, *, pharmacy_id=None, user_id=None):
     # Corrections can extend either raw bound, including across an entire period.
     corrections = AttendanceCorrection.objects.all()
+    if pharmacy_id is not None:
+        corrections = corrections.filter(original_event__session__pharmacy_id=pharmacy_id)
+    if user_id is not None:
+        corrections = corrections.filter(original_event__session__user_id=user_id)
     return (
         (Q(started_at__lt=end_bound) | Q(pk__in=corrections.filter(
             corrected_timestamp__lt=end_bound,
@@ -231,13 +246,62 @@ def _linked_scheduled_finish(session):
         return None  # Unusable schedule evidence cannot establish a finish.
 
 
+def _segment_totals(segments):
+    worked = paid = unpaid = legacy = 0
+    for segment in segments:
+        minutes = segment["minutes"]
+        if segment["segment_type"] == "WORK":
+            worked += minutes
+        elif segment["metadata"]["break_kind"] == AttendanceEvent.BreakKind.PAID:
+            paid += minutes
+        else:
+            unpaid += minutes
+            if not segment["metadata"]["break_kind"]:
+                legacy += minutes
+    return {
+        "work_minutes": worked + paid, "actual_work_minutes": worked, "break_minutes": paid + unpaid,
+        "paid_break_minutes": paid, "unpaid_break_minutes": unpaid, "legacy_break_minutes": legacy,
+    }
+
+
+def _with_rounding_origins(segments):
+    elapsed = {True: timedelta(), False: timedelta()}
+    for segment in segments:
+        payable = segment["segment_type"] == "WORK" or segment["metadata"]["break_kind"] == AttendanceEvent.BreakKind.PAID
+        start, end = segment["started_at"], segment["ended_at"]
+        # Compress gaps in each timeline so rounding depends on cumulative
+        # elapsed payable or unpaid time from the same origin in every sheet.
+        origin = start - elapsed[payable]
+        yield {**segment, "minutes": _minutes(origin, end) - _minutes(origin, start)}, origin
+        elapsed[payable] += end - start
+
+
+def _daily_attendance(start, end, tz, rounded_segments):
+    while start < end:
+        day = _local_date(start, tz)
+        midnight = datetime.combine(day + timedelta(days=1), time.min, tzinfo=tz).astimezone(datetime_timezone.utc)
+        finish = min(end, midnight)
+        day_segments = []
+        for segment, origin in rounded_segments:
+            s, e = max(start, segment["started_at"]), min(finish, segment["ended_at"])
+            if s >= e:
+                continue
+            minutes = _minutes(origin, e) - _minutes(origin, s)
+            day_segments.append({**segment, "started_at": s, "ended_at": e, "minutes": minutes})
+        yield {"date": day, "slice_start": start, "slice_end": finish, **_segment_totals(day_segments)}, day_segments
+        start = finish
+
+
 def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
+    dates = (period.start_date, period.end_date)
     sessions = list(
         AttendanceSession.objects.filter(
             user_id=user_id,
             pharmacy=period.pharmacy,
         )
-        .filter(_session_overlap(start_bound, end_bound))
+        .filter(_session_overlap(start_bound, end_bound, pharmacy_id=period.pharmacy_id, user_id=user_id)
+                | Q(assignment__slot_date__range=dates)
+                | Q(assignment__slot_date__isnull=True, assignment__slot__date__range=dates))
         # Rejected hours are not payable ("won't be added"); the raw evidence stays in attendance for audit.
         .exclude(provisional_review__status=ProvisionalAttendance.Status.REJECTED)
         .select_related("assignment__slot", "assignment__shift__pharmacy", "assignment__source_offer",
@@ -250,22 +314,36 @@ def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
     all_segments = []
     checks = []
     now = timezone.now()
+    start_bound = start_bound.astimezone(datetime_timezone.utc)
+    end_bound = end_bound.astimezone(datetime_timezone.utc)
 
     for session in sessions:
         timeline = get_effective_session_timeline(session)
         timeline.sort(key=lambda item: (item["effective_timestamp"], item["event_id"]))
         clock_ins = [e for e in timeline if e["event_type"] == AttendanceEvent.EventType.CLOCK_IN]
         clock_outs = [e for e in timeline if e["event_type"] == AttendanceEvent.EventType.CLOCK_OUT]
-        actual_start = clock_ins[0]["effective_timestamp"] if clock_ins else session.started_at
-        actual_end = clock_outs[-1]["effective_timestamp"] if clock_outs else None
-        work_date = _local_date(actual_start, tz)
+        actual_start = (clock_ins[0]["effective_timestamp"] if clock_ins else session.started_at).astimezone(datetime_timezone.utc)
+        actual_end = clock_outs[-1]["effective_timestamp"].astimezone(datetime_timezone.utc) if clock_outs else None
+        clipping_start = max(actual_start, start_bound)
+        scheduled_finish = _linked_scheduled_finish(session) if actual_end is None else None
+        session_end = actual_end or now
+        if scheduled_finish is not None:
+            # This is provisional display only, never an actual clock-out.
+            session_end = min(session_end, scheduled_finish.astimezone(datetime_timezone.utc))
+        clipping_end = min(session_end, end_bound)
+        overlaps_period = clipping_start < clipping_end
+        clock_in_date = _local_date(actual_start, tz)
+        roster_date = (session.assignment.slot_date or session.assignment.slot.date) if session.assignment else None
+        roster_date_in_period = roster_date and period.start_date <= roster_date <= period.end_date
+        if not overlaps_period and not roster_date_in_period and not period.start_date <= clock_in_date <= period.end_date:
+            continue
+        work_date = _local_date(clipping_start, tz) if overlaps_period else (roster_date if roster_date_in_period else clock_in_date)
 
         if not clock_ins:
             checks.append(_check(
                 "MISSING_CLOCK_IN", "BLOCKER", "Attendance session has no clock-in event.",
                 work_date=work_date, identity_parts=["session", session.pk], details={"session_id": session.pk},
             ))
-        scheduled_finish = _linked_scheduled_finish(session) if actual_end is None else None
         if actual_end is None:
             missing_out_details = {"session_id": session.pk}
             message = "Attendance session has no clock-out event."
@@ -291,39 +369,34 @@ def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
                     work_date=work_date, identity_parts=["session", session.pk], details={"session_id": session.pk},
                 ))
 
-        clipping_end = actual_end or min(now, end_bound)
-        clipping_start = max(actual_start, start_bound)
-        clipping_end = min(clipping_end, end_bound)
-        if scheduled_finish is not None:
-            # This is provisional display only, never an actual clock-out.
-            clipping_end = min(clipping_end, scheduled_finish.astimezone(datetime_timezone.utc))
-
         break_stack = []
         breaks = []
         for event in timeline:
-            ts = event["effective_timestamp"]
+            ts = event["effective_timestamp"].astimezone(datetime_timezone.utc)
             if event["event_type"] == AttendanceEvent.EventType.BREAK_START:
                 break_stack.append((event["event_id"], ts, event.get("break_kind", "")))
             elif event["event_type"] == AttendanceEvent.EventType.BREAK_END:
                 if break_stack:
                     start_event_id, break_start, break_kind = break_stack.pop(0)
                     if break_start < ts:
-                        breaks.append((max(break_start, start_bound), min(ts, end_bound), start_event_id, event["event_id"], break_kind))
+                        breaks.append((break_start, ts, start_event_id, event["event_id"], break_kind))
                 else:
                     checks.append(_check(
                         "UNMATCHED_BREAK_END", "WARNING", "Break end has no matching break start.",
-                        work_date=_local_date(ts, tz), identity_parts=["event", event["event_id"]],
+                        work_date=work_date if work_date != clock_in_date else _local_date(ts, tz),
+                        identity_parts=["event", event["event_id"]],
                         details={"event_id": event["event_id"], "session_id": session.pk},
                     ))
         for start_event_id, break_start, _kind in break_stack:
             checks.append(_check(
                 "UNMATCHED_BREAK_START", "WARNING", "Break start has no matching break end.",
-                work_date=_local_date(break_start, tz), identity_parts=["event", start_event_id],
+                work_date=work_date if work_date != clock_in_date else _local_date(break_start, tz),
+                identity_parts=["event", start_event_id],
                 details={"event_id": start_event_id, "session_id": session.pk},
             ))
 
-        valid_breaks = [(max(s, clipping_start), min(e, clipping_end), se, ee, kind)
-                        for s, e, se, ee, kind in breaks if s < e and s < clipping_end and e > clipping_start]
+        valid_breaks = [(max(s, actual_start), min(e, session_end), se, ee, kind)
+                        for s, e, se, ee, kind in breaks if max(s, actual_start) < min(e, session_end)]
         boundaries = sorted({stamp for row in valid_breaks for stamp in row[:2]})
         disjoint_breaks = []
         overlapping_event_ids = set()
@@ -337,7 +410,8 @@ def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
             source = next((row for row in contributing if row[4] != AttendanceEvent.BreakKind.PAID), contributing[0])
             overlap = {}
             if len(contributing) > 1:
-                overlapping_event_ids.update(event_id for row in contributing for event_id in row[2:4])
+                if start < clipping_end and end > clipping_start:
+                    overlapping_event_ids.update(event_id for row in contributing for event_id in row[2:4])
                 overlap = {"classification_source": "OVERLAPPING_EVIDENCE_REVIEW", "recorded_breaks": [
                     {"start_event_id": row[2], "end_event_id": row[3], "break_kind": row[4]}
                     for row in contributing
@@ -351,65 +425,53 @@ def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
                 details={"session_id": session.pk, "event_ids": sorted(overlapping_event_ids)},
             ))
 
-        def segment_minutes(start, end):
-            if overlapping_event_ids:
-                # Splitting at extra correction boundaries must not create an
-                # extra rounded minute. Valid legacy sessions keep their math.
-                return max(0, _minutes(clipping_start, end) - _minutes(clipping_start, start))
-            return _minutes(start, end)
-
-        cursor = clipping_start
-        session_work_minutes = 0
-        session_break_minutes = 0
-        session_paid_break_minutes = 0
-        session_legacy_break_minutes = 0
+        cursor = actual_start
+        session_segments = []
         for break_start, break_end, start_event_id, end_event_id, break_kind, overlap in disjoint_breaks:
             if cursor < break_start:
-                mins = segment_minutes(cursor, break_start)
-                session_work_minutes += mins
-                all_segments.append({
+                session_segments.append({
                     "segment_type": "WORK", "started_at": cursor, "ended_at": break_start,
-                    "minutes": mins, "source_type": "ATTENDANCE_SESSION", "source_id": str(session.pk),
+                    "source_type": "ATTENDANCE_SESSION", "source_id": str(session.pk),
                     "metadata": {"session_id": session.pk},
                 })
             if break_start < break_end:
-                mins = segment_minutes(break_start, break_end)
-                session_break_minutes += mins
-                if break_kind == AttendanceEvent.BreakKind.PAID:
-                    session_paid_break_minutes += mins
-                elif not break_kind:
-                    session_legacy_break_minutes += mins
-                all_segments.append({
+                session_segments.append({
                     "segment_type": "BREAK", "started_at": break_start, "ended_at": break_end,
-                    "minutes": mins, "source_type": "ATTENDANCE_BREAK", "source_id": f"{start_event_id}:{end_event_id}",
+                    "source_type": "ATTENDANCE_BREAK", "source_id": f"{start_event_id}:{end_event_id}",
                     "metadata": {"session_id": session.pk, "start_event_id": start_event_id, "end_event_id": end_event_id,
                                  "break_kind": break_kind, "classification_source": "WORKER_RECORDED" if break_kind else "LEGACY",
                                  **overlap},
                 })
             cursor = max(cursor, break_end)
-        if cursor < clipping_end:
-            mins = segment_minutes(cursor, clipping_end)
-            session_work_minutes += mins
-            all_segments.append({
-                "segment_type": "WORK", "started_at": cursor, "ended_at": clipping_end,
-                "minutes": mins, "source_type": "ATTENDANCE_SESSION", "source_id": str(session.pk),
+        if cursor < session_end:
+            session_segments.append({
+                "segment_type": "WORK", "started_at": cursor, "ended_at": session_end,
+                "source_type": "ATTENDANCE_SESSION", "source_id": str(session.pk),
                 "metadata": {"session_id": session.pk, "open_session": actual_end is None},
             })
 
+        days = []
+        rounded_segments = list(_with_rounding_origins(session_segments))
+        for day, day_segments in _daily_attendance(clipping_start, clipping_end, tz, rounded_segments):
+            days.append(day)
+            all_segments.extend(day_segments)
         session_rows.append({
             "session_id": session.pk,
             "assignment_id": session.assignment_id,
+            # ABN work is invoiced, so it never raises a payroll linkage blocker.
+            "payroll_assignment": bool(session.assignment and session.assignment.is_rostered
+                                       and session.assignment.settlement_channel == "PAYROLL"
+                                       and session.assignment.payment_preference_snapshot != "ABN"),
+            "crosses_period_boundary": overlaps_period and (
+                actual_start < start_bound or (actual_end is not None and actual_end > end_bound)
+            ),
             "date": work_date,
+            "clock_in_date": clock_in_date,
+            "overlaps_period": overlaps_period,
             "actual_start": actual_start,
             "actual_end": actual_end,
-            # Only an explicit recorded PAID choice adds paid time. A roster plan
-            # never changes evidence or adds a second deduction.
-            "work_minutes": session_work_minutes + session_paid_break_minutes,
-            "actual_work_minutes": session_work_minutes,
-            "paid_break_minutes": session_paid_break_minutes,
-            "unpaid_break_minutes": session_break_minutes - session_paid_break_minutes,
-            "legacy_break_minutes": session_legacy_break_minutes,
-            "break_minutes": session_break_minutes,
+            "days": days or [{"date": work_date, **_segment_totals(())}],
+            "full_totals": _segment_totals(segment for segment, _ in rounded_segments),
             "is_provisional": session.is_provisional,
             "timeline": timeline,
             "clock_out_note": clock_outs[-1]["clock_out_note"] if clock_outs else "",
@@ -434,7 +496,7 @@ def _worker_ids_for_period(period):
     ).values_list("user_id", flat=True)
     attendance_ids = AttendanceSession.objects.filter(
         pharmacy=period.pharmacy,
-    ).filter(_session_overlap(start_bound, end_bound)).values_list("user_id", flat=True)
+    ).filter(_session_overlap(start_bound, end_bound, pharmacy_id=period.pharmacy_id)).values_list("user_id", flat=True)
     modern_leave_ids = WorkforceLeaveRequest.objects.filter(
         pharmacy=period.pharmacy,
         start_at__lt=end_bound,

@@ -222,8 +222,10 @@ class Membership(models.Model):
             try:
                 self.delete()
             except ProtectedError:
+                from memberships.employment_port import employment_services
                 self.is_active = False
                 self.save(update_fields=["is_active"])
+                employment_services().end_open_employment_engagements(self)
 
     def __str__(self):
         if self.pharmacy:

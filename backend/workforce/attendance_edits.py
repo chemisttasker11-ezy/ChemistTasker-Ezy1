@@ -16,6 +16,29 @@ from .models import ManagerAttendanceEventAudit, Timesheet, TimesheetPeriod
 from .permissions import require_manage_pharmacy
 
 
+LOCKED_ATTENDANCE_MESSAGE = "The attendance touches a locked period. Use its audited correction workflow first."
+
+
+def attendance_touches_locked_period(pharmacy_id, dates, *, periods=None):
+    first, last = min(dates), max(dates)
+    if periods is None:
+        # Recovery takes period locks first and uses NOWAIT for source rows.
+        periods = list(TimesheetPeriod.objects.select_for_update(of=("self",), no_key=True)
+                       .filter(pharmacy_id=pharmacy_id, start_date__lte=last,
+                               end_date__gte=first).order_by("pk"))
+    return any(row.status == TimesheetPeriod.Status.LOCKED
+               and row.start_date <= last and row.end_date >= first for row in periods)
+
+
+def require_open_attendance_periods(session, timeline, proposed_at, *, extra_dates=()):
+    tz = get_pharmacy_timezone(session.pharmacy)
+    moments = [session.started_at, session.ended_at, proposed_at]
+    moments.extend(row["effective_timestamp"] for row in timeline)
+    dates = [*extra_dates, *(moment.astimezone(tz).date() for moment in moments if moment)]
+    if attendance_touches_locked_period(session.pharmacy_id, dates):
+        raise ValidationError(LOCKED_ATTENDANCE_MESSAGE)
+
+
 def append_missing_punch(*, timesheet: Timesheet, manager, session_id: int, event_type: str, occurred_at, reason: str):
     """Append a missing CLOCK_IN/CLOCK_OUT event without rewriting existing evidence."""
     require_manage_pharmacy(manager, timesheet.period.pharmacy)
@@ -56,6 +79,9 @@ def append_missing_punch(*, timesheet: Timesheet, manager, session_id: int, even
             raise ValidationError("The missing punch is outside this timesheet period.")
 
         timeline = get_effective_session_timeline(session)
+        require_open_attendance_periods(
+            session, timeline, occurred_at, extra_dates=(timesheet.period.start_date, timesheet.period.end_date),
+        )
         existing_times = [row["effective_timestamp"] for row in timeline]
         if event_type == AttendanceEvent.EventType.CLOCK_IN:
             if existing_times and occurred_at > min(existing_times):

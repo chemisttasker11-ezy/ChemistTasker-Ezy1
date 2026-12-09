@@ -45,7 +45,7 @@ from attendance.models import (
     ProvisionalAttendance,
     WorkerPIN,
 )
-from workforce.models import ManagerAttendanceEventAudit
+from workforce.models import ManagerAttendanceEventAudit, TimesheetPeriod
 
 User = get_user_model()
 
@@ -71,6 +71,8 @@ API_SCHEMA_MODELS = (
     ManagerAttendanceEventAudit,
     ProvisionalAttendance,
     AttendanceCorrection,
+    # Corrections refuse spans that touch a locked payroll period.
+    TimesheetPeriod,
 )
 
 

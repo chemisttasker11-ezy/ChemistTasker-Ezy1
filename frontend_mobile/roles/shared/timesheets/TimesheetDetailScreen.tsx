@@ -48,7 +48,7 @@ function ScopedTimesheetDetail({ accountKey, managerMode, timesheetId }: { accou
   const [missingPunchAt, setMissingPunchAt] = useState('');
   const [missingPunchReason, setMissingPunchReason] = useState('');
   const [adjustingDay, setAdjustingDay] = useState<WorkforceTimesheetDay | null>(null);
-  const [recoveringDay, setRecoveringDay] = useState<WorkforceTimesheetDay | null>(null);
+  const [recovery, setRecovery] = useState<{ day: WorkforceTimesheetDay; linkOnly?: boolean } | null>(null);
   const managerAllowed = Boolean(managerMode && data?.pharmacy?.id && hasCapability('MANAGE_ROSTER', data.pharmacy.id));
   const periodLocked = data?.period_status === 'LOCKED';
   const managerCanChange = managerAllowed && !periodLocked;
@@ -78,7 +78,7 @@ function ScopedTimesheetDetail({ accountKey, managerMode, timesheetId }: { accou
     setMissingPunchAt('');
     setMissingPunchReason('');
     setAdjustingDay(null);
-    setRecoveringDay(null);
+    setRecovery(null);
   }, [accountKey, timesheetId]);
 
   const load = useCallback(async () => {
@@ -235,9 +235,9 @@ function ScopedTimesheetDetail({ accountKey, managerMode, timesheetId }: { accou
           {!data.snapshot ? <Text style={styles.subtitle}>No calculated revision yet. Ask the pharmacy manager to recalculate this timesheet before reviewing the hours.</Text> : data.snapshot.days.length === 0 ? <Text style={styles.subtitle}>No rostered or worked days in this period.</Text> : data.snapshot.days.map((day, index) =>
             <View key={`${day.date}-${day.session_id ?? 'roster'}-${index}`} style={styles.record}>
               <View style={styles.headingRow}><Text style={styles.day}>{day.date}</Text><Text style={styles.day}>{formatTimesheetMinutes(day.worked_minutes)} worked</Text></View>
-              <View style={styles.compare}><Text style={styles.small}> </Text><Text style={styles.columnTitle}>Actual</Text><Text style={styles.columnTitle}>Rostered</Text></View>
-              <View style={styles.compare}><Text style={styles.small}>Start</Text><Text style={styles.value}>{formatPharmacyClock(day.actual_start, timeZone)}</Text><Text style={styles.value}>{formatPharmacyClock(day.rostered_start, timeZone)}</Text></View>
-              <View style={styles.compare}><Text style={styles.small}>Finish</Text><Text style={styles.value}>{formatPharmacyClock(day.actual_end, timeZone)}</Text><Text style={styles.value}>{formatPharmacyClock(day.rostered_end, timeZone)}</Text></View>
+              <View style={styles.compare}><Text style={styles.small}> </Text><Text style={styles.columnTitle}>{day.worked_start === undefined ? 'Punches' : 'Counted time'}</Text><Text style={styles.columnTitle}>Rostered</Text></View>
+              <View style={styles.compare}><Text style={styles.small}>Start</Text><Text style={styles.value}>{formatPharmacyClock(day.worked_start === undefined ? day.actual_start : day.worked_start, timeZone)}</Text><Text style={styles.value}>{formatPharmacyClock(day.rostered_start, timeZone)}</Text></View>
+              <View style={styles.compare}><Text style={styles.small}>Finish</Text><Text style={styles.value}>{formatPharmacyClock(day.worked_end === undefined ? day.actual_end : day.worked_end, timeZone)}</Text><Text style={styles.value}>{formatPharmacyClock(day.rostered_end, timeZone)}</Text></View>
               <View style={styles.compare}><Text style={styles.small}>Break</Text><Text style={styles.value}>{day.recorded_break_minutes} min</Text><Text style={styles.value}>{day.planned_total_break_minutes ?? day.planned_break_minutes} min</Text></View>
               <Text style={styles.small}>Recorded: {day.recorded_paid_break_minutes ?? 0} min paid (included in worked time) · {day.recorded_unpaid_break_minutes ?? day.recorded_break_minutes} min unpaid.</Text>
               {day.recorded_legacy_break_minutes ? <Text style={styles.small}>{day.recorded_legacy_break_minutes} min has no recorded type; its existing unpaid calculation is retained.</Text> : null}
@@ -247,8 +247,12 @@ function ScopedTimesheetDetail({ accountKey, managerMode, timesheetId }: { accou
                 typeof minutes === 'number' && Math.abs(minutes) > 15 ? <Text key={label} style={styles.warningText}>{label}: {Number(Math.abs(minutes).toFixed(1))} minutes {minutes < 0 ? 'earlier' : 'later'} than rostered. Review the attendance.</Text> : null)}
               {managerCanChange && data.status !== 'APPROVED' && day.session_id != null ?
                 <Button mode="outlined" disabled={busy !== ''} onPress={() => setAdjustingDay(day)}>Adjust times</Button> : null}
-              {managerCanChange && data.status !== 'APPROVED' && day.assignment_id && day.rostered_start && day.rostered_end ?
-                <Button mode="outlined" disabled={busy !== '' || data.needs_rebuild || !data.revision_number} onPress={() => setRecoveringDay(day)}>Use rostered times</Button> : null}
+              {managerAllowed && day.recovery_timesheet_id != null ?
+                <Button mode="outlined" onPress={() => router.push(`/workforce-timesheets/${day.recovery_timesheet_id}` as any)}>Open roster-date timesheet</Button> :
+                managerCanChange && data.status !== 'APPROVED' && day.recovery_timesheet_id === undefined && day.assignment_id && day.rostered_start && day.rostered_end ?
+                <Button mode="outlined" disabled={busy !== '' || data.needs_rebuild || !data.revision_number} onPress={() => setRecovery({ day })}>Use rostered times</Button> : null}
+              {managerCanChange && data.status !== 'APPROVED' && day.attendance_link_options?.length ?
+                <Button mode="outlined" disabled={busy !== '' || data.needs_rebuild || !data.revision_number} onPress={() => setRecovery({ day, linkOnly: true })}>Link and keep clock times</Button> : null}
             </View>)}
         </Card.Content></Card>
 
@@ -260,11 +264,15 @@ function ScopedTimesheetDetail({ accountKey, managerMode, timesheetId }: { accou
           </View>)}
         </Card.Content></Card> : null}
 
-        {managerCanChange && recoveringDay ? <TimesheetRosteredRecoverySheet
-          key={`${accountKey}:${timesheetId}:${data.revision_number}:${recoveringDay.assignment_id}:${recoveringDay.session_id}`}
-          timesheet={data} day={recoveringDay} onClose={() => setRecoveringDay(null)}
-          onRefresh={() => { setRecoveringDay(null); void load(); }}
-          onSaved={(next) => { if (currentAccountRef.current !== accountKey) return; setData(next); setRecoveringDay(null); setSuccess('Rostered clock times recorded with an attendance audit. Review any remaining checks.'); }}
+        {managerCanChange && recovery ? <TimesheetRosteredRecoverySheet
+          key={`${accountKey}:${timesheetId}:${data.revision_number}:${recovery.day.assignment_id}:${recovery.day.session_id}:${recovery.linkOnly}`}
+          timesheet={data} {...recovery} onClose={() => setRecovery(null)}
+          onRefresh={() => { setRecovery(null); void load(); }}
+          onSaved={(next) => {
+            if (currentAccountRef.current !== accountKey) return;
+            setData(next); setRecovery(null);
+            setSuccess(recovery.linkOnly ? 'Attendance linked. Clock times were kept.' : 'Rostered clock times recorded with an attendance audit. Review any remaining checks.');
+          }}
         /> : null}
         {managerCanChange && data.status !== 'APPROVED' && adjustingDay?.session_id != null ?
           <TimesheetAdjustTimesSheet
@@ -284,8 +292,11 @@ function ScopedTimesheetDetail({ accountKey, managerMode, timesheetId }: { accou
                 <Text style={styles.value}>{check.message}</Text>
                 {check.work_date ? <Text style={styles.small}>{check.work_date}</Text> : null}
                 {managerCanChange && sourceRequired && !resolved ? <>
-                  <Text style={styles.warningText}>This exception requires correcting the source attendance. It cannot be waived.</Text>
-                  <Button mode="outlined" onPress={() => check.code === 'UNRESOLVED_PROVISIONAL_ATTENDANCE' ? router.push('/attendance/reviews' as any) : (setMissingPunchCheck(check), setMissingPunchAt(''), setMissingPunchReason(''))}>Fix attendance</Button>
+                  <Text style={styles.warningText}>Correct the source record before approving.</Text>
+                  {check.code === 'UNRESOLVED_PROVISIONAL_ATTENDANCE' ?
+                    <Button mode="outlined" onPress={() => router.push('/attendance/reviews' as any)}>Open attendance approvals</Button> :
+                    check.code === 'MISSING_CLOCK_IN' || check.code === 'MISSING_CLOCK_OUT' ?
+                      <Button mode="outlined" onPress={() => { setMissingPunchCheck(check); setMissingPunchAt(''); setMissingPunchReason(''); }}>Add missing clock time</Button> : null}
                 </> : null}
                 {managerCanChange && !sourceRequired ? <>
                   <TextInput mode="outlined" dense label={resolved ? 'Reason to reopen (optional)' : 'Reason to resolve or waive'} value={reasonsByCheck[check.id] ?? ''} onChangeText={value => setReasonsByCheck(previous => ({ ...previous, [check.id]: value }))} multiline disabled={busy !== ''} />

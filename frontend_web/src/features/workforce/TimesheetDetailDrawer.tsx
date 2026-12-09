@@ -34,7 +34,7 @@ import DashboardContentState from '../../components/dashboard/DashboardContentSt
 import { Pill } from '../../components/ui/Pill';
 import { type StatusTone } from '../../components/ui/tone';
 import { approveButtonLabel, formatHours, plural, timesheetStatus } from './timesheetDisplay';
-import type { TimesheetCheck, TimesheetDetail } from './types';
+import type { TimesheetCheck, TimesheetDay, TimesheetDetail } from './types';
 import TimesheetAdjustTimesDialog from './TimesheetAdjustTimesDialog';
 import TimesheetRosteredRecoveryDialog from './TimesheetRosteredRecoveryDialog';
 import TimesheetCorrectionRequests from './TimesheetCorrectionRequests';
@@ -72,7 +72,8 @@ function CheckCard({ check, onChanged, onFixSource }: { check: TimesheetCheck; o
   const [failed, setFailed] = useState('');
   const resolved = check.decision?.decision === 'RESOLVED' || check.decision?.decision === 'WAIVED';
   const severity = SEVERITY[check.severity] ?? SEVERITY.INFO;
-  const sourceRequired = ['MISSING_CLOCK_IN', 'MISSING_CLOCK_OUT', 'UNRESOLVED_PROVISIONAL_ATTENDANCE'].includes(check.code);
+  const missingPunch = check.code === 'MISSING_CLOCK_IN' || check.code === 'MISSING_CLOCK_OUT';
+  const sourceRequired = missingPunch || ['UNRESOLVED_PROVISIONAL_ATTENDANCE', 'UNLINKED_PAYROLL_CARRYOVER'].includes(check.code);
   const decide = async (decision: 'RESOLVED' | 'WAIVED' | 'REOPENED') => {
     setBusy(decision);
     setFailed('');
@@ -101,10 +102,10 @@ function CheckCard({ check, onChanged, onFixSource }: { check: TimesheetCheck; o
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} alignItems={{ sm: 'center' }}>
             {check.code === 'UNRESOLVED_PROVISIONAL_ATTENDANCE' ? (
               <Button size="small" variant="contained" onClick={() => window.location.assign('/dashboard/attendance/reviews')} sx={{ minHeight: 40 }}>Open attendance approvals</Button>
-            ) : (
+            ) : missingPunch ? (
               <Button size="small" variant="contained" onClick={() => onFixSource?.(check)} sx={{ minHeight: 40 }}>Add missing clock time</Button>
-            )}
-            <Typography variant="body2" color="text.secondary">Fix the attendance record; this can't be waived.</Typography>
+            ) : null}
+            <Typography variant="body2" color="text.secondary">Correct the source record before approving.</Typography>
           </Stack>
         ) : <>
           <TextField
@@ -135,6 +136,7 @@ type TimesheetDrawerProps = {
   open: boolean;
   onClose: () => void;
   onChanged?: () => void;
+  onOpenTimesheet?: (id: number) => void;
   managerMode?: boolean;
 };
 
@@ -149,6 +151,7 @@ function TimesheetDetailContent({
   open,
   onClose,
   onChanged,
+  onOpenTimesheet,
   managerMode = true,
 }: TimesheetDrawerProps) {
   const { user } = useAuth();
@@ -162,7 +165,7 @@ function TimesheetDetailContent({
   const [missingPunchAt, setMissingPunchAt] = useState('');
   const [missingPunchReason, setMissingPunchReason] = useState('');
   const [adjustingDay, setAdjustingDay] = useState<any | null>(null);
-  const [recoveringDay, setRecoveringDay] = useState<any | null>(null);
+  const [recovery, setRecovery] = useState<{ day: TimesheetDay; linkOnly?: boolean } | null>(null);
 
   const readDetail = async (id: number) => {
     const result = await fetchTimesheetDetail(id, managerMode ? undefined : { ownOnly: true });
@@ -300,10 +303,10 @@ function TimesheetDetailContent({
                       </Stack>
                       <Box sx={{ mt: 1.25, display: 'grid', gridTemplateColumns: 'minmax(64px, auto) 1fr 1fr', columnGap: 2, rowGap: 0.5, fontVariantNumeric: 'tabular-nums' }}>
                         <span />
-                        <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--ct-text-secondary)' }}>Actual</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--ct-text-secondary)' }}>{day.worked_start === undefined ? 'Punches' : 'Counted time'}</Typography>
                         <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--ct-text-secondary)' }}>Rostered</Typography>
-                        <Typography variant="body2" color="text.secondary">Start</Typography><Typography variant="body2">{clock(day.actual_start, timeZone)}</Typography><Typography variant="body2">{clock(day.rostered_start, timeZone)}</Typography>
-                        <Typography variant="body2" color="text.secondary">Finish</Typography><Typography variant="body2">{clock(day.actual_end, timeZone)}</Typography><Typography variant="body2">{clock(day.rostered_end, timeZone)}</Typography>
+                        <Typography variant="body2" color="text.secondary">Start</Typography><Typography variant="body2">{clock(day.worked_start === undefined ? day.actual_start : day.worked_start, timeZone)}</Typography><Typography variant="body2">{clock(day.rostered_start, timeZone)}</Typography>
+                        <Typography variant="body2" color="text.secondary">Finish</Typography><Typography variant="body2">{clock(day.worked_end === undefined ? day.actual_end : day.worked_end, timeZone)}</Typography><Typography variant="body2">{clock(day.rostered_end, timeZone)}</Typography>
                         <Typography variant="body2" color="text.secondary">Break</Typography><Typography variant="body2">{day.recorded_break_minutes} min</Typography><Typography variant="body2">{day.planned_total_break_minutes ?? day.planned_break_minutes} min</Typography>
                       </Box>
                       <Typography variant="body2" sx={{ mt: 1 }}>Recorded: {day.recorded_paid_break_minutes ?? 0} min paid (included in worked time) · {day.recorded_unpaid_break_minutes ?? day.recorded_break_minutes} min unpaid.</Typography>
@@ -326,10 +329,18 @@ function TimesheetDetailContent({
                           </Button>
                         </Stack>
                       )}
-                      {managerMode && day.assignment_id && day.rostered_start && day.rostered_end && (
+                      {managerMode && onOpenTimesheet && day.recovery_timesheet_id != null ? (
+                        <Button size="small" variant="outlined" sx={{ mt: 1.5, minHeight: 36 }}
+                          onClick={() => onOpenTimesheet(day.recovery_timesheet_id!)}>Open roster-date timesheet</Button>
+                      ) : managerMode && day.recovery_timesheet_id === undefined && day.assignment_id && day.rostered_start && day.rostered_end ? (
                         <Button size="small" variant="outlined" sx={{ mt: 1.5, minHeight: 36 }}
                           disabled={loading || data.status === 'APPROVED' || data.period_status === 'LOCKED' || data.needs_rebuild || !data.revision_number}
-                          onClick={() => setRecoveringDay(day)}>Use rostered times</Button>
+                          onClick={() => setRecovery({ day })}>Use rostered times</Button>
+                      ) : null}
+                      {managerMode && !!day.attendance_link_options?.length && (
+                        <Button size="small" variant="outlined" sx={{ mt: 1.5, minHeight: 36 }}
+                          disabled={loading || data.status === 'APPROVED' || data.period_status === 'LOCKED' || data.needs_rebuild || !data.revision_number}
+                          onClick={() => setRecovery({ day, linkOnly: true })}>Link and keep clock times</Button>
                       )}
                     </Box>
                   ))}
@@ -470,12 +481,12 @@ function TimesheetDetailContent({
           }}
         />
       )}
-      {recoveringDay && data && managerMode && (
+      {recovery && data && managerMode && (
         <TimesheetRosteredRecoveryDialog
-          key={`${data.id}:${data.revision_number}:${recoveringDay.assignment_id}:${recoveringDay.session_id}`}
-          timesheet={data} day={recoveringDay} onClose={() => setRecoveringDay(null)}
-          onRefresh={() => { setRecoveringDay(null); void load(); }}
-          onSaved={(next) => { setData(next); setRecoveringDay(null); onChanged?.(); }}
+          key={`${data.id}:${data.revision_number}:${recovery.day.assignment_id}:${recovery.day.session_id}:${recovery.linkOnly}`}
+          timesheet={data} {...recovery} onClose={() => setRecovery(null)}
+          onRefresh={() => { setRecovery(null); void load(); }}
+          onSaved={(next) => { setData(next); setRecovery(null); onChanged?.(); }}
         />
       )}
     </Drawer>

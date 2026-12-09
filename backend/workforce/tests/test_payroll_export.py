@@ -28,6 +28,8 @@ class PayrollExportTests(TestCase):
         self.pharmacy.use_chemisttasker_payroll = True
         self.pharmacy.save(update_fields=["use_chemisttasker_payroll"])
         ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(settlement_channel=channel)
+        if channel == "PAYROLL":
+            projection_fixtures.create_dated_payroll_engagement(self.membership, self.period.start_date, self.owner)
         return self.lock_all()
 
     def rows(self, response):

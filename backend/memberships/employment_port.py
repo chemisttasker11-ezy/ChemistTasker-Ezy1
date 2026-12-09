@@ -18,6 +18,7 @@ class EmploymentServices:
     resolve_award_schedule: Callable
     future_confirmed_bookings: Callable
     membership_removal_impact: Callable
+    end_open_employment_engagements: Callable
 
 
 _services: EmploymentServices | None = None

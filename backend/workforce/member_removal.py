@@ -12,6 +12,22 @@ from shifts.events import local_path
 from workforce.roster.cover_review import roster_cover_review_rows
 
 
+def end_open_employment_engagements(membership):
+    """A leaver's agreements stop on their last day here (today, or their last kept roster shift), so they never
+    cover later work; past hours keep them. Terms that start after that day are kept as records and stay unused."""
+    from django.db.models import Max
+    from django.utils import timezone
+    from workforce.models import EmploymentEngagement
+    today = timezone.localdate()
+    last_kept = ShiftSlotAssignment.objects.filter(
+        user_id=membership.user_id, shift__pharmacy_id=membership.pharmacy_id, slot_date__gt=today, cover_released_at__isnull=True,
+    ).aggregate(last=Max('slot_date'))['last'] if membership.pharmacy_id else None
+    last_day = last_kept or today
+    EmploymentEngagement.objects.filter(membership=membership, effective_from__lte=last_day).filter(
+        Q(effective_to__isnull=True) | Q(effective_to__gt=last_day),
+    ).update(effective_to=last_day)
+
+
 def membership_removal_impact(membership, *, actor=None):
     if membership.pharmacy_id:
         # No draft/published filter: unpublished internal work is still a

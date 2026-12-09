@@ -556,6 +556,7 @@ export default function TimesheetsPage() {
       <TimesheetDetailDrawer
         open={selectedTimesheetId != null}
         timesheetId={selectedTimesheetId}
+        onOpenTimesheet={setSelectedTimesheetId}
         onClose={() => setSelectedTimesheetId(null)}
         onChanged={() => { void loadPeriod(); }}
       />
