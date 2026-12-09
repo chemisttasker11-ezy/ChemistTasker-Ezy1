@@ -1265,6 +1265,7 @@ export default function KioskPage() {
   const showStaffPin = !qrRevoked && !browserCannotRecord;
   const managerNeeded = qrRevoked || browserCannotRecord;
   const desktopOffline = desktopRuntime && !online && !qrRevoked;
+  const canJumpToStaffPin = showStaffPin && setupStep === "IDLE" && (desktopOffline || !!qrError);
   const scanMessage = qrRevoked ? "Kiosk needs a manager"
     : !online ? "This kiosk is offline"
     : qrLoading || !qrError ? "Preparing your code"
@@ -1458,7 +1459,7 @@ export default function KioskPage() {
                               : "The code will appear here."}
                     </Typography>
                   </Box>
-                  {desktopOffline && setupStep === "IDLE" && (
+                  {canJumpToStaffPin && (
                     <Button variant="outlined" onClick={() => staffIdentifierInput.current?.focus()} sx={counterAction}>
                       Go to staff PIN
                     </Button>
@@ -1496,7 +1497,9 @@ export default function KioskPage() {
                     <Typography variant="body2">
                       <strong>Booked locums:</strong> A booking alone gives no kiosk PIN. {desktopOffline
                         ? "If you don’t have a staff membership here, tell your manager while the code is unavailable."
-                        : "If you don’t have a staff membership here, scan the QR code in the mobile app."}
+                        : readyQrToken
+                          ? "If you don’t have a staff membership here, scan the QR code in the mobile app."
+                          : "If you don’t have a staff membership here, try the QR code when it returns or tell your manager."}
                     </Typography>
                     <Typography variant="body2">
                       <strong>New staff:</strong> Accept your staff invitation in the app before setting up a PIN.
@@ -1504,7 +1507,9 @@ export default function KioskPage() {
                     <Typography variant="body2">
                       <strong>Unbooked cover:</strong> If you’re a verified pharmacist with no booking here, {desktopOffline
                         ? "wait until this pharmacy’s QR code returns, or tell your manager."
-                        : "scan this pharmacy’s QR code in the ChemistTasker app."} Your manager must approve your work before you’re paid.
+                        : readyQrToken
+                          ? "scan this pharmacy’s QR code in the ChemistTasker app."
+                          : "try the QR code when it returns or tell your manager."} Your manager must approve your work before you’re paid.
                     </Typography>
                     {desktopRuntime && (
                       <Typography variant="body2">

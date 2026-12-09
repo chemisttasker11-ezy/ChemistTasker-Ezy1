@@ -11,6 +11,13 @@ const qrCode = {
   pharmacy_timezone: 'Australia/Brisbane',
 };
 
+async function scanToPin(page, identifier) {
+  const goToPin = page.getByRole('button', { name: 'Go to staff PIN', exact: true });
+  await goToPin.press('Enter');
+  await expect(identifier).toBeFocused();
+  await expect(identifier).toBeInViewport({ ratio: 1 });
+}
+
 test('kiosk browser QR failure offers retry and an offline kiosk hides its previous code', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 960 });
   await page.addInitScript((name) => {
@@ -47,7 +54,7 @@ test('kiosk browser QR failure offers retry and an offline kiosk hides its previ
   await expect(code).toHaveCount(0);
   await expect(page.getByText('Code refreshes in')).toHaveCount(0);
   const identifier = page.getByRole('textbox', { name: 'Staff email or ID' });
-  await expect(identifier).toBeInViewport({ ratio: 1 });
+  await scanToPin(page, identifier);
   const help = page.locator('summary', { hasText: 'Help for locums and new staff' });
   await expect(help).toBeVisible();
   await expect(page.getByText('A booking alone gives no kiosk PIN.', { exact: false })).not.toBeVisible();
