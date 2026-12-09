@@ -1,5 +1,5 @@
 import AccountLifecyclePanel from '../shared/AccountLifecyclePanel';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { View, StyleSheet, ScrollView, Alert } from 'react-native';
 import { openWebPage } from '@/features/explore/webLinks';
 import { Card, Text, Button, Divider, Avatar, IconButton, List, Surface, Switch } from 'react-native-paper';
@@ -11,31 +11,35 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import { updateOnboardingForm } from '@chemisttasker/shared-core';
 import { ProfileVerificationCard } from '../shared/skills/ProfileVerificationCard';
+import { ContentState } from '@/components/ui/ContentState';
+import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
 
 export default function PharmacistProfileScreen() {
-  const { user, logout, refreshUser, updateUserProfilePhoto } = useAuth();
+  const { user, identityGeneration, isLoading } = useAuth();
+  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+  if (isLoading || !user || user.role !== 'PHARMACIST' || identityGeneration !== generation) {
+    return <ContentState kind="loading" title="Loading your profile…" />;
+  }
+  return <ScopedProfile key={`${generation}:${user.id ?? user.username}`} generation={generation} />;
+}
+
+function ScopedProfile({ generation }: { generation: number }) {
+  const { user, refreshUser, updateUserProfilePhoto } = useAuth();
   const router = useRouter();
-  const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
+  const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
+  const profilePhoto = previewPhoto || user?.profile_photo || user?.profile_photo_url || (user as any)?.profilePhoto;
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const ownsScope = () => mounted.current && getSessionGeneration() === generation;
   const [uploading, setUploading] = useState(false);
   const appVersion = typeof Constants?.expoConfig?.version === 'string' ? Constants.expoConfig.version : '';
   const imageMediaTypes = (ImagePicker as any).MediaType?.Images ?? ImagePicker.MediaTypeOptions.Images;
 
-  // Seed local photo from user profile (including onboarding photo) when available
-  useEffect(() => {
-    const photo =
-      (user as any)?.profile_photo ||
-      (user as any)?.profile_photo_url ||
-      (user as any)?.profilePhoto ||
-      null;
-    if (photo && !profilePhoto) {
-      setProfilePhoto(photo);
-    }
-  }, [user, profilePhoto]);
-
-  // Profile refresh is handled centrally in AuthContext to avoid repeated calls.
-
   const uploadProfilePhoto = async (asset: ImagePicker.ImagePickerAsset) => {
-    if (!asset?.uri) return;
+    if (!asset?.uri || !ownsScope()) return;
     const filename = asset.fileName || `profile-photo-${Date.now()}.jpg`;
     const type = asset.mimeType || 'image/jpeg';
     const formData = new FormData();
@@ -48,20 +52,22 @@ export default function PharmacistProfileScreen() {
     setUploading(true);
     try {
       const updated: any = await updateOnboardingForm('pharmacist', formData);
+      if (!ownsScope()) return;
       const newUrl = updated?.profile_photo_url || updated?.profile_photo || null;
-      if (newUrl) {
-        setProfilePhoto(newUrl);
-        await updateUserProfilePhoto(newUrl);
-      }
-      await refreshUser();
-    } catch (err: any) {
-      Alert.alert('Upload failed', err?.message || 'Failed to upload profile photo.');
+      if (newUrl) await updateUserProfilePhoto(newUrl);
+      if (ownsScope()) await refreshUser();
+    } catch {
+      if (ownsScope()) Alert.alert('Upload failed', 'We couldn’t update your photo. Try again.');
     } finally {
-      setUploading(false);
+      if (ownsScope()) {
+        setPreviewPhoto(null);
+        setUploading(false);
+      }
     }
   };
 
   const pickImage = async () => {
+    if (!ownsScope() || uploading) return;
     Alert.alert(
       'Update Profile Photo',
       'Choose an option',
@@ -69,7 +75,9 @@ export default function PharmacistProfileScreen() {
         {
           text: 'Take Photo',
           onPress: async () => {
+            if (!ownsScope()) return;
             const { status } = await ImagePicker.requestCameraPermissionsAsync();
+            if (!ownsScope()) return;
             if (status !== 'granted') {
               Alert.alert('Permission needed', 'Camera access is required');
               return;
@@ -80,8 +88,8 @@ export default function PharmacistProfileScreen() {
               aspect: [1, 1],
               quality: 0.8,
             });
-            if (!result.canceled && result.assets[0]) {
-              setProfilePhoto(result.assets[0].uri);
+            if (ownsScope() && !result.canceled && result.assets[0]) {
+              setPreviewPhoto(result.assets[0].uri);
               await uploadProfilePhoto(result.assets[0]);
             }
           },
@@ -89,7 +97,9 @@ export default function PharmacistProfileScreen() {
         {
           text: 'Choose from Library',
           onPress: async () => {
+            if (!ownsScope()) return;
             const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+            if (!ownsScope()) return;
             if (status !== 'granted') {
               Alert.alert('Permission needed', 'Photo library access is required');
               return;
@@ -100,8 +110,8 @@ export default function PharmacistProfileScreen() {
               aspect: [1, 1],
               quality: 0.8,
             });
-            if (!result.canceled && result.assets[0]) {
-              setProfilePhoto(result.assets[0].uri);
+            if (ownsScope() && !result.canceled && result.assets[0]) {
+              setPreviewPhoto(result.assets[0].uri);
               await uploadProfilePhoto(result.assets[0]);
             }
           },
@@ -230,7 +240,9 @@ export default function PharmacistProfileScreen() {
                 iconColor="#4338CA"
                 containerColor="#FFFFFF"
                 style={styles.cameraButton}
+                accessibilityLabel="Change profile photo"
                 onPress={pickImage}
+                disabled={uploading}
               />
             </View>
             <Text variant="headlineSmall" style={styles.userName}>{user?.username || 'Pharmacist'}</Text>
@@ -241,8 +253,8 @@ export default function PharmacistProfileScreen() {
           </LinearGradient>
         </Card>
 
-        <Button mode="outlined" icon="qrcode" onPress={() => router.push('/share/worker' as any)} style={{ marginHorizontal: 16, marginVertical: 8 }}>
-          Show my public worker QR
+        <Button mode="outlined" icon="qrcode" accessibilityLabel="Show my public worker QR" onPress={() => router.push('/share/worker' as any)} style={{ marginHorizontal: 16, marginVertical: 8 }}>
+          Public worker QR
         </Button>
         <ProfileVerificationCard roleKey="pharmacist" role="PHARMACIST" routes={{ mobile: '/mobile-verify?source=profile', ahpra: '/pharmacist/profile-basic-info', gov_id: '/pharmacist/profile-identity', referees: '/pharmacist/profile-referees' }} />
 

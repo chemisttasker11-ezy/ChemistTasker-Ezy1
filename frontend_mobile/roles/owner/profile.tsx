@@ -3,9 +3,9 @@ import { createFriendPillReferralService } from '@chemisttasker/shared-core';
 import { getSessionGeneration } from '@/utils/authSession';
 import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert, Share } from 'react-native';
-import { BrandLoader } from '@/components/ui/BrandLoader';
 import { openWebPage } from '@/features/explore/webLinks';
-import { Text, Avatar, List, Button, Surface, Divider, Switch, IconButton, Card } from 'react-native-paper';
+import { ScalePressable } from '@/components/ui';
+import { Text, Avatar, List, Button, Surface, Divider, Icon, IconButton, Card } from 'react-native-paper';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
@@ -13,24 +13,19 @@ import { useAuth } from '../../context/AuthContext';
 import { getOnboarding, updateOnboardingForm, getCurrentSubscription } from '@chemisttasker/shared-core';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import apiClient from '../../utils/apiClient';
-
-interface UserProfile {
-  id: number;
-  email: string;
-  first_name: string;
-  last_name: string;
-  phone_number?: string;
-  profile_photo?: string;
-  role: string;
-}
+import { OwnerProfileReadBoundary, confirmedOwnerProfile, type OwnerProfileRead } from './OwnerProfileReadBoundary';
 
 export default function OwnerProfileScreen() {
+  return <OwnerProfileReadBoundary>
+    {(data, isCurrent) => <OwnerProfileContent initialProfile={data} isCurrent={isCurrent} />}
+  </OwnerProfileReadBoundary>;
+}
+
+function OwnerProfileContent({ initialProfile, isCurrent }: { initialProfile: OwnerProfileRead; isCurrent: () => boolean }) {
   const router = useRouter();
-  const { logout, refreshUser, updateUserProfilePhoto } = useAuth();
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
+  const { user, refreshUser, updateUserProfilePhoto } = useAuth();
+  const [profile, setProfile] = useState(initialProfile);
+  const [profilePhoto, setProfilePhoto] = useState(initialProfile.profile_photo_url || initialProfile.profile_photo || null);
   const [uploading, setUploading] = useState(false);
   const [referralLoading, setReferralLoading] = useState(false);
   const referralLifetime = useRef(0);
@@ -55,12 +50,10 @@ export default function OwnerProfileScreen() {
   ];
 
   useEffect(() => {
-    fetchProfile();
-  }, []);
-
-  useEffect(() => {
+    let active = true;
     getCurrentSubscription()
       .then((data) => {
+        if (!active || !isCurrent()) return;
         setSubscriptionSummary({
           active: !!data?.active,
           status: data?.status || 'inactive',
@@ -68,25 +61,14 @@ export default function OwnerProfileScreen() {
           extraSeatCount: data?.extraSeatCount ?? 0,
         });
       })
-      .catch(() => setSubscriptionSummary(null));
+      .catch(() => { if (active && isCurrent()) setSubscriptionSummary(null); });
+    return () => { active = false; };
+    // The read boundary remounts this content on every account/session change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const fetchProfile = async () => {
-    try {
-      const response = await getOnboarding('owner');
-      setProfile(response as UserProfile);
-      const photo = (response as any)?.profile_photo_url || (response as any)?.profile_photo || null;
-      if (photo) setProfilePhoto(photo);
-    } catch (error) {
-      console.error('Error fetching profile:', error);
-      Alert.alert('Error', 'Failed to load profile data');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const uploadProfilePhoto = async (asset: ImagePicker.ImagePickerAsset) => {
-    if (!asset?.uri) return;
+    if (!asset?.uri || !isCurrent()) return;
     const filename = asset.fileName || `profile-photo-${Date.now()}.jpg`;
     const type = asset.mimeType || 'image/jpeg';
     const formData = new FormData();
@@ -99,26 +81,35 @@ export default function OwnerProfileScreen() {
     setUploading(true);
     try {
       const updated: any = await updateOnboardingForm('owner', formData);
+      if (!isCurrent()) return;
       const newUrl = updated?.profile_photo_url || updated?.profile_photo || null;
       if (newUrl) {
         setProfilePhoto(newUrl);
         await updateUserProfilePhoto(newUrl);
       }
+      if (!isCurrent()) return;
       await refreshUser();
-      await fetchProfile();
+      if (!isCurrent()) return;
+      const fresh = await getOnboarding('owner').catch(() => null);
+      if (isCurrent() && confirmedOwnerProfile(fresh)) {
+        setProfile(fresh);
+        setProfilePhoto(fresh.profile_photo_url || fresh.profile_photo || null);
+      }
     } catch (err: any) {
-      Alert.alert('Upload failed', err?.message || 'Failed to upload profile photo.');
+      if (isCurrent()) Alert.alert('Upload failed', err?.message || 'Failed to upload profile photo.');
     } finally {
-      setUploading(false);
+      if (isCurrent()) setUploading(false);
     }
   };
 
   const pickImage = async () => {
+    if (!isCurrent() || uploading) return;
     Alert.alert('Update Profile Photo', 'Choose an option', [
       {
         text: 'Take Photo',
         onPress: async () => {
           const { status } = await ImagePicker.requestCameraPermissionsAsync();
+          if (!isCurrent()) return;
           if (status !== 'granted') {
             Alert.alert('Permission needed', 'Camera access is required');
             return;
@@ -129,7 +120,7 @@ export default function OwnerProfileScreen() {
             aspect: [1, 1],
             quality: 0.8,
           });
-          if (!result.canceled && result.assets[0]) {
+          if (isCurrent() && !result.canceled && result.assets[0]) {
             setProfilePhoto(result.assets[0].uri);
             await uploadProfilePhoto(result.assets[0]);
           }
@@ -139,6 +130,7 @@ export default function OwnerProfileScreen() {
         text: 'Choose from Library',
         onPress: async () => {
           const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+          if (!isCurrent()) return;
           if (status !== 'granted') {
             Alert.alert('Permission needed', 'Photo library access is required');
             return;
@@ -149,7 +141,7 @@ export default function OwnerProfileScreen() {
             aspect: [1, 1],
             quality: 0.8,
           });
-          if (!result.canceled && result.assets[0]) {
+          if (isCurrent() && !result.canceled && result.assets[0]) {
             setProfilePhoto(result.assets[0].uri);
             await uploadProfilePhoto(result.assets[0]);
           }
@@ -178,16 +170,6 @@ export default function OwnerProfileScreen() {
       if (current()) setReferralLoading(false);
     }
   };
-
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
-        <View style={styles.centerContent}>
-          <BrandLoader size={44} accessibilityLabel="Loading profile…" />
-        </View>
-      </SafeAreaView>
-    );
-  }
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
@@ -226,7 +208,7 @@ export default function OwnerProfileScreen() {
                 {profile?.first_name} {profile?.last_name}
               </Text>
               <Text variant="bodyMedium" style={styles.email}>
-                {profile?.email}
+                {profile.email ?? user?.email}
               </Text>
               <View style={styles.roleBadge}>
                 <Text variant="labelSmall" style={styles.roleText}>
@@ -238,19 +220,29 @@ export default function OwnerProfileScreen() {
         </Card>
 
         <View style={styles.menuContainer}>
-          {menuItems.map((item, index) => (
-            <Card key={index} style={styles.menuCard} onPress={() => router.push(item.route as any)}>
-              <Card.Content style={styles.menuContent}>
-                <View style={styles.menuIcon}>
-                  <IconButton icon={item.icon} size={24} iconColor="#6366F1" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text variant="titleMedium" style={styles.menuTitle}>{item.title}</Text>
-                  <Text variant="bodySmall" style={styles.menuDesc}>{item.description}</Text>
-                </View>
-                <IconButton icon="chevron-right" size={24} iconColor="#9CA3AF" />
-              </Card.Content>
-            </Card>
+          {menuItems.map(item => (
+            <ScalePressable
+              key={item.route}
+              static
+              accessibilityLabel={item.title}
+              accessibilityHint={item.description}
+              onPress={() => router.push(item.route as any)}
+            >
+              <Card style={styles.menuCard}>
+                <Card.Content style={styles.menuContent}>
+                  <View style={styles.menuIcon} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                    <Icon source={item.icon} size={24} color="#6366F1" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text variant="titleMedium" style={styles.menuTitle}>{item.title}</Text>
+                    <Text variant="bodySmall" style={styles.menuDesc}>{item.description}</Text>
+                  </View>
+                  <View style={styles.menuChevron} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                    <Icon source="chevron-right" size={24} color="#9CA3AF" />
+                  </View>
+                </Card.Content>
+              </Card>
+            </ScalePressable>
           ))}
         </View>
 
@@ -333,7 +325,7 @@ export default function OwnerProfileScreen() {
                 <Text variant="bodySmall" style={styles.menuDesc}>
                   {subscriptionSummary?.active
                     ? `Active with ${subscriptionSummary.staffCount} seats (${subscriptionSummary.extraSeatCount} extra).`
-                    : 'Open subscription first, then manage extra seats here.'}
+                    : subscriptionSummary ? 'Open subscription first, then manage extra seats here.' : 'View subscription and seats.'}
                 </Text>
               </View>
               <IconButton icon="chevron-right" size={24} iconColor="#9CA3AF" />
@@ -462,6 +454,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  menuChevron: { width: 52, alignItems: 'center' },
   menuTitle: {
     fontWeight: '600',
     color: '#111827',
