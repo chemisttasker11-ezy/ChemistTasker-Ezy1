@@ -558,6 +558,7 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
                                   <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
                                     {canSelectSlots && (!isOffersMode || isPendingOfferSlot) && (
                                       <Checkbox
+                                        slotProps={{ input: { 'aria-label': `Select shift at ${getShiftPharmacyName(shift)}, ${formatDateLong(slot.date)}, ${formatTime(slot.startTime)} to ${formatTime(slot.endTime)}` } }}
                                         checked={isSelected || (!isOffersMode && (isSlotApplied || isCountered))}
                                         onChange={() => toggleSlotSelection(shift.id, slotId)}
                                         disabled={
