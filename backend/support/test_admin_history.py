@@ -30,6 +30,13 @@ class PermanentAdminHistoryTests(TestCase):
         request.resolver_match = SimpleNamespace(url_name="users_user_change", kwargs={"object_id": "1"})
         return request
 
+    def only_new_action(self, seen):
+        # occurred_at ties within one Windows clock tick (15.6 ms) and the UUID
+        # tiebreak is random, so .first() can return an older row.
+        action = AdminAction.objects.exclude(pk__in=seen).get()
+        seen.add(action.pk)
+        return action
+
     def test_success_records_safe_metadata_and_survives_actor_removal(self):
         request = self.request(data={"password": "never-copy-this", "reason": "private", "token": "secret"})
         response = self.site.admin_view(lambda request: HttpResponse(status=204))(request)
@@ -123,7 +130,7 @@ class PermanentAdminHistoryTests(TestCase):
         self.assertEqual(action.selected_count, 2)
         self.assertEqual(action.selected_references, ["1", "2"])
         self.site.admin_view(model_admin.changelist_view)(self.request(data={"action": "personal@example.test"}))
-        self.assertEqual(AdminAction.objects.first().action_name, "")
+        self.assertEqual(self.only_new_action({action.pk}).action_name, "")
 
     def test_history_export_requires_view_permission_and_preserves_private_cache_control(self):
         self.site.admin_view(lambda request: HttpResponse())(self.request())
@@ -194,6 +201,7 @@ class PermanentAdminHistoryTests(TestCase):
                 return self.response_action(request, self.get_queryset(request)) or HttpResponse(status=400)
         self.staff.is_superuser = True
         model_admin = ExampleAdmin(get_user_model(), self.site)
+        seen = set()
         for actions, index, should_execute in [(["approve", ""], "0", True), (["approve", ""], "bogus", True),
                                                 (["", "approve"], "999", True), (["approve", ""], "999", False)]:
             with self.subTest(actions=actions, index=index):
@@ -202,7 +210,7 @@ class PermanentAdminHistoryTests(TestCase):
                 response = self.site.admin_view(model_admin.changelist_view)(request)
                 self.assertEqual(executed, [self.staff.pk] if should_execute else [])
                 self.assertEqual(response.status_code, 204 if should_execute else 400)
-                action = AdminAction.objects.first()
+                action = self.only_new_action(seen)
                 self.assertEqual(action.action_name, "approve" if should_execute else "")
                 self.assertEqual(action.selected_references, [str(self.staff.pk)] if should_execute else [])
 
@@ -219,10 +227,11 @@ class PermanentAdminHistoryTests(TestCase):
         other = get_user_model().objects.create_user(email="second@example.test", password="test", role="OWNER")
         self.staff.is_superuser = True
         model_admin = ExampleAdmin(get_user_model(), self.site)
+        seen = set()
         for raw, all_rows in [("true", True), ("True", True), ("on", True), ("1", True), ("0", False), ("false", False)]:
             with self.subTest(raw=raw):
                 executed.clear()
                 request = self.request(data={"action": "approve", "_selected_action": [str(self.staff.pk)], "select_across": raw})
                 self.assertEqual(self.site.admin_view(model_admin.changelist_view)(request).status_code, 204)
                 self.assertEqual(set(executed), {self.staff.pk, other.pk} if all_rows else {self.staff.pk})
-                self.assertEqual(AdminAction.objects.first().select_across, all_rows)
+                self.assertEqual(self.only_new_action(seen).select_across, all_rows)
