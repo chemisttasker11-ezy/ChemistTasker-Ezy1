@@ -367,7 +367,7 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action 
       selectedPharmacyId: null, workspace: 'platform',
     }) },
     '@chemisttasker/shared-core': {
-      getExplorerDashboard: async () => { publicDashboardCalls++; return { message: 'Public opportunities' }; },
+      getExplorerDashboard: async () => { publicDashboardCalls++; return { message: 'Public opportunities', shifts: [], recommended_shifts: [] }; },
       getPharmacistDashboard: async () => { personalCalls++; throw Error('forbidden pharmacist dashboard'); },
       getOtherStaffDashboard: async () => { personalCalls++; throw Error('forbidden staff dashboard'); },
       getOnboardingDetail: async () => { personalCalls++; throw Error('forbidden staff onboarding'); },
@@ -375,6 +375,7 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action 
     '../../../utils/displayName': { dashboardGreetingName: () => 'Explorer' },
     '../../../utils/roleLabels': { dashboardTitleForRole: () => 'Explorer overview' },
     '../../../components/dashboard/DashboardOverviewTemplate': { __esModule: true, default: 'DashboardOverviewTemplate' },
+    '../../../components/dashboard/DashboardContentState': { __esModule: true, default: 'DashboardContentState' },
     './WorkerOverviewWorkspace': { __esModule: true, default: 'UnexpectedWorkerOverview' },
   }, display);
   const overviewChild = jsx(overview.default);

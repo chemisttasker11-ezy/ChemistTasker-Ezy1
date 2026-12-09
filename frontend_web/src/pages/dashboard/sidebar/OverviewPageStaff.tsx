@@ -1,6 +1,6 @@
 import { Briefcase, CalendarDays, CircleUserRound, Clock, Heart, ReceiptText, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Box, Grid, Skeleton } from "@mui/material";
+import { Box, Grid, Skeleton } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../contexts/AuthContext";
@@ -14,6 +14,7 @@ import DashboardOverviewTemplate, {
   type DashboardMetric,
   type DashboardShiftPreview,
 } from "../../../components/dashboard/DashboardOverviewTemplate";
+import DashboardContentState from "../../../components/dashboard/DashboardContentState";
 import WorkerOverviewWorkspace from "./WorkerOverviewWorkspace";
 
 type User = {
@@ -45,6 +46,13 @@ type DashboardData = {
   activity?: DashboardActivity[];
 };
 
+function hasExplorerOverview(result: unknown): result is DashboardData {
+  if (typeof result !== "object" || result === null) return false;
+  const data = result as DashboardData;
+  // The Explorer read always supplies both lists, including when they are genuinely empty.
+  return Array.isArray(data.shifts) && Array.isArray(data.recommended_shifts);
+}
+
 export default function OverviewPageStaff() {
   const { user, activePersona } = useAuth() as { user: User; activePersona?: string };
   const { canUseInternal, selectedPharmacyId, workspace } = useWorkspace();
@@ -64,15 +72,17 @@ export default function OverviewPageStaff() {
   const isExplorer = role === "explorer";
   const roleSegment = isExplorer ? "explorer" : isPharmacist ? "pharmacist" : "otherstaff";
 
+  // Explorer always reads the public dashboard; workspace hydration must not replay it.
+  const dashboardWorkspace = isExplorer ? "platform" : workspace;
+  const dashboardPharmacyId = isExplorer ? null : effectivePharmacyId;
+
   const [data, setData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [loadState, setLoadState] = useState<{ scope: string; state: "ready" | "error" | "denied" } | null>(null);
   const [retryToken, setRetryToken] = useState(0);
-  // The existing Explorer read still follows its original role/workspace dependencies.
   const scope = isPharmacist || isOtherStaff
     ? JSON.stringify([user?.id, user?.role, workspace, effectivePharmacyId, activePersona, retryToken])
-    : "explorer";
+    : JSON.stringify([user?.id, user?.role, retryToken]);
+  const state = loadState?.scope === scope ? loadState.state : "loading";
   const [otherStaffRoleType, setOtherStaffRoleType] = useState<string | null>(
     () => (user as any)?.other_staff_profile?.role_type ?? (user as any)?.otherStaffProfile?.roleType ?? null
   );
@@ -101,7 +111,6 @@ export default function OverviewPageStaff() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
 
     const load = async () => {
       try {
@@ -117,8 +126,12 @@ export default function OverviewPageStaff() {
             ? await getOtherStaffDashboard(dashboardParams)
             : await getExplorerDashboard();
         if (cancelled) return;
-        setData(result as any);
-        setError(null);
+        if (isExplorer && !hasExplorerOverview(result)) {
+          setData(null);
+          setLoadState({ scope, state: "error" });
+          return;
+        }
+        setData(result as DashboardData);
         setLoadState({ scope, state: "ready" });
       } catch (err: any) {
         if (!isExplorer && (err?.response?.status === 403 || err?.status === 403)) {
@@ -126,7 +139,6 @@ export default function OverviewPageStaff() {
             const fallback = await getExplorerDashboard();
             if (!cancelled) {
               setData(fallback as any);
-              setError(null);
               setLoadState({ scope, state: "denied" });
             }
             return;
@@ -135,12 +147,9 @@ export default function OverviewPageStaff() {
           }
         }
         if (!cancelled) {
-          setError("Error loading dashboard.");
           setData(null);
           setLoadState({ scope, state: (err?.response?.status ?? err?.status) === 403 ? "denied" : "error" });
         }
-      } finally {
-        if (!cancelled) setLoading(false);
       }
     };
 
@@ -148,7 +157,7 @@ export default function OverviewPageStaff() {
     return () => {
       cancelled = true;
     };
-  }, [isPharmacist, isOtherStaff, isExplorer, selectedPharmacyId, effectivePharmacyId, workspace, scope]);
+  }, [isPharmacist, isOtherStaff, isExplorer, dashboardWorkspace, dashboardPharmacyId, scope]);
 
   const selectedPharmacyName = useMemo(() => {
     const memberships = Array.isArray((user as any)?.memberships) ? (user as any).memberships : [];
@@ -165,7 +174,6 @@ export default function OverviewPageStaff() {
   })();
 
   if (isPharmacist || isOtherStaff) {
-    const state = loadState?.scope === scope ? loadState.state : "loading";
     const workerData = state === "ready" ? data : null;
     return (
       <WorkerOverviewWorkspace
@@ -203,7 +211,7 @@ export default function OverviewPageStaff() {
     );
   }
 
-  if (loading) {
+  if (state === "loading") {
     return (
       <Box sx={{ width: "100%", maxWidth: 1660, mx: "auto", py: { xs: 3, md: 4 }, display: "flex", flexDirection: "column", gap: { xs: 3, md: 4 } }}>
         <Skeleton variant="rounded" height={290} sx={{ borderRadius: "22px" }} />
@@ -218,10 +226,21 @@ export default function OverviewPageStaff() {
     );
   }
 
-  if (error) {
+  if (state === "error" || state === "denied") {
+    const denied = state === "denied";
+    const browse = () => navigate(openShiftPath);
     return (
       <Box sx={{ maxWidth: 900, mx: "auto", px: { xs: 2, md: 4 }, py: { xs: 3, md: 6 } }}>
-        <Alert severity="error">{error}</Alert>
+        <DashboardContentState
+          kind="error"
+          cardTitleLevel="h2"
+          title={denied ? "This overview isn’t available to your account." : "We couldn’t load your overview."}
+          description={denied ? "You can still see what’s open on the public shift board." : "Try loading it again, or go straight to the public shift board."}
+          actionLabel={denied ? "Browse opportunities" : "Reload overview"}
+          onAction={denied ? browse : () => setRetryToken(token => token + 1)}
+          secondaryAction={denied ? undefined : { label: "Browse opportunities", onAction: browse }}
+          stableActionFocus
+        />
       </Box>
     );
   }
