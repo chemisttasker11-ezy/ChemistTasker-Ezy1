@@ -1,5 +1,10 @@
 # Phase 4 acceptance status
 
+## Latest exact product checkpoint (W251)
+
+- [Booking change time-zone label](../phase4-checkpoints/f36eaafe6ba2a5b50cad71616326ace60cb6adc2/README.md) on Web and Expo manager views. The accepted booked site determines the label even when the pharmacy's current zone is different; unknown stays unknown. The same authoritative field supplies the Web worker label. Proposal/consent writes and the viewer-local response deadline are unchanged.
+- **1/1 connected Chromium replay, 37/37 PostgreSQL cases, and six mounted client checks passed**, with no skips. A Perth browser displayed Sydney on both sides for a booked Sydney occurrence even though the current pharmacy was set to Brisbane. Web and Expo TypeScript and the runtime ledger passed on this change. No route-count change, installed acceptance, integration, merge, or deploy.
+
 ## W250 follow-through: both parties agree to a booked shift change
 
 - **1/1 connected Chromium case passed** on unchanged W247, with actual local Next/Vite development clients and disposable Django/SQLite. At 390 px on Perth browser time, the owner proposed moving an already confirmed Bendigo booking from 9 am to 10 am and adding a 30-minute break. The original terms stayed current while the proposal was pending. The same-pharmacy worker who was not booked saw no booking or agreement action. The booked worker agreed once to the exact proposal version, and both parties saw the revised hours after reload.
@@ -47,7 +52,7 @@ The route sweep (546/546) is closed. The rows below identify connected local evi
 
 Treat pre-integration gaps separately from evidence only possible on the integrated build, installed devices, or approved services. Do not reopen the route sweep, repeat a verified same-source subcase without a reason, or infer approval to merge or deploy.
 
-## Latest exact product checkpoint (W247)
+## Previous exact product checkpoint (W247)
 
 - Source `5284271d7151d9f854c9ec6aee442bf4d3be7907`, tree `f8e0488eec2bf223f4d7e4a88e698698977d5ee6`. [Independently replayed recovery patch](../phase4-checkpoints/5284271d7151d9f854c9ec6aee442bf4d3be7907/README.md) from the recovered exact W245 tree. Web and Expo explain the conditional staff-account consent once before anyone enters an email. No account existence, role or permission is revealed by the notice.
 - **1/1 connected Chromium case passed** in the actual local Vite/Next development apps and Django with disposable SQLite at 390 px. One invitation stayed pending when the Explorer cancelled the prompt. After one explicit acceptance, the same record showed the authorized pharmacy owner the contact and CV link without revealing the consent token. A separate database read confirmed one active Assistant membership, one accepted consent and the correctly carried synthetic CV. No real delivery or file access was tested.

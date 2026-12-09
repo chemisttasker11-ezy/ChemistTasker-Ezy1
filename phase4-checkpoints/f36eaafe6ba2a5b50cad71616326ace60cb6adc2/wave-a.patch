@@ -1,0 +1,225 @@
+diff --git a/backend/shifts/booking_amendments.py b/backend/shifts/booking_amendments.py
+index 00cd4892956c462e2262986ce12242b414d2e410..c5f975750098aa2f8c8cd34ce136e44256cfb8fb 100644
+--- a/backend/shifts/booking_amendments.py
++++ b/backend/shifts/booking_amendments.py
+@@ -12,7 +12,7 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
+ from rest_framework.fields import CharField, IntegerField, TimeField
+ 
+ from organizations.access import user_can_manage_pharmacy
+-from organizations.timezone import get_booking_timezone
++from organizations.timezone import get_booking_timezone, get_known_booking_timezone
+ from shifts.booking import ensure_worker_booking_available, lock_booking_workers, lock_offer_for_acceptance
+ from shifts.events import publish_active_shift_alert
+ from shifts.history import _protect_assignment_history
+@@ -86,8 +86,11 @@ def upcoming_booking_changes(shift, viewer):
+         zone = get_booking_timezone(shift.pharmacy, assignment.engagement_terms_snapshot)
+         if datetime.combine(day, start, zone) <= timezone.now():
+             continue
++        display_zone = get_known_booking_timezone(shift.pharmacy, assignment.engagement_terms_snapshot)
+         rows.append({
+-            **terms, 'date': str(day), 'assignment_id': assignment.pk, 'offer_id': assignment.source_offer_id,
++            **terms, 'date': str(day),
++            'display_timezone': display_zone.key if display_zone is not None else None,
++            'assignment_id': assignment.pk, 'offer_id': assignment.source_offer_id,
+             'worker_name': assignment.user.get_full_name() if manager else None,
+             'timing_changes_allowed': (
+                 not assignment.slot.is_recurring and assignment.settlement_channel != 'PAYROLL'
+diff --git a/backend/shifts/test_agreements.py b/backend/shifts/test_agreements.py
+index 52c22b5e8edb45a32c42e89c539a3f62a56a4197..b587256344ed708450f0530f847bdb23e03a94b9 100644
+--- a/backend/shifts/test_agreements.py
++++ b/backend/shifts/test_agreements.py
+@@ -274,6 +274,42 @@ class AgreementTests(AgreementFixture, TestCase):
+         self.assertEqual(record_booking_agreement(self.offer, assignment=assignment).pk, latest.pk)
+         self.assertEqual(BookingAgreementDelivery.objects.count(), 4)
+ 
++    def test_booking_change_display_zone_uses_the_accepted_site_on_both_boards(self):
++        self.accept()
++        self.offer.status = ShiftOffer.Status.ACCEPTED
++        self.offer.engagement_terms_snapshot = {
++            **self.offer.engagement_terms_snapshot,
++            'booking_occurrence_ids': [f'{self.slot.pk}:{self.slot.date}'],
++        }
++        self.offer.save(update_fields=['status', 'engagement_terms_snapshot'])
++        assignment = ShiftSlotAssignment.objects.create(
++            shift=self.shift, slot=self.slot, slot_date=self.slot.date, user=self.worker,
++            source_offer=self.offer, unit_rate='75.00', settlement_channel='INVOICE',
++            engagement_terms_snapshot=self.offer.engagement_terms_snapshot,
++            engagement_terms_accepted_at=self.offer.engagement_terms_accepted_at,
++        )
++        for site, expected in (
++            ({'timezone': 'Australia/Sydney'}, 'Australia/Sydney'),
++            ({'street_address': 'Unknown synthetic booked site'}, None),
++        ):
++            with self.subTest(site=site):
++                assignment.engagement_terms_snapshot = {
++                    **assignment.engagement_terms_snapshot, 'booking_site': site,
++                }
++                assignment.save(update_fields=['engagement_terms_snapshot'])
++                for viewer, endpoint in (
++                    (self.owner, 'shifts/confirmed/'),
++                    (self.worker, 'my-confirmed-shifts/'),
++                ):
++                    response = client_for(viewer).get(f'/api/v1/{endpoint}')
++                    self.assertEqual(response.status_code, 200, response.data)
++                    rows = response.data['results'] if isinstance(response.data, dict) else response.data
++                    booked = next(row for row in rows if row['id'] == self.shift.pk)
++                    (change,) = booked['booking_changes']
++                    self.assertEqual(change['assignment_id'], assignment.pk)
++                    self.assertEqual(change['display_timezone'], expected)
++                    self.assertEqual((change['start_time'], change['end_time']), ('09:00:00', '17:00:00'))
++
+     def test_first_copy_after_legacy_amendment_preserves_other_agreed_changes_and_site(self):
+         from shifts.pharmacy_changes import booking_site
+         later = ShiftSlot.objects.create(shift=self.shift, date=self.slot.date + timedelta(days=1),
+diff --git a/frontend_mobile/roles/shared/shifts/BookingChanges.tsx b/frontend_mobile/roles/shared/shifts/BookingChanges.tsx
+index edda67e8530d2437c9fdb01488d71f0408f09234..a0bde7f06eff07674e140784bd05dd4ec143dd01 100644
+--- a/frontend_mobile/roles/shared/shifts/BookingChanges.tsx
++++ b/frontend_mobile/roles/shared/shifts/BookingChanges.tsx
+@@ -64,6 +64,9 @@ export function BookingChanges({ change, side }: Props) {
+         <View style={{ gap: space.xs, padding: space.sm }}>
+             <Text>{date}{version.workerName ? ` · ${version.workerName}` : ''}</Text>
+             <Text>{timed(version)}</Text>
++            {side === 'manager' && <Text>{version.displayTimezone
++                ? `Pharmacy time zone: ${version.displayTimezone}`
++                : 'Pharmacy time zone unavailable'}</Text>}
+             {version.estimatedBasePay != null && <Text>Estimated base pay (AUD): ${version.estimatedBasePay}</Text>}
+             {version.notes && <Text>{version.notes}</Text>}
+             {proposal ? (
+diff --git a/frontend_mobile/roles/shared/shifts/BookingChanges.zone.test.mjs b/frontend_mobile/roles/shared/shifts/BookingChanges.zone.test.mjs
+new file mode 100644
+index 0000000000000000000000000000000000000000..2bedf8a2e29a45c5f886928dfe2299f191bbd588
+--- /dev/null
++++ b/frontend_mobile/roles/shared/shifts/BookingChanges.zone.test.mjs
+@@ -0,0 +1,55 @@
++import test from 'node:test';
++import assert from 'node:assert/strict';
++import { createHookScheduler, jsx, load } from '../../../scripts/m4-notification-harness.cjs';
++
++const initial = {
++    assignmentId: 1, offerId: 2, version: 'agreed', date: '2030-06-01',
++    startTime: '09:00:00', endTime: '17:00:00', breakMinutes: 0, notes: '',
++    timingChangesAllowed: true,
++};
++
++function mount(displayTimezone, side = 'manager') {
++    const { react, settle } = createHookScheduler();
++    const writes = [];
++    const { BookingChanges } = load('roles/shared/shifts/BookingChanges.tsx', {
++        react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
++        'react-native': { View: 'View' },
++        'react-native-paper': { Text: 'Text', Button: 'Button', TextInput: 'TextInput' },
++        '@/constants/tokens': { space: { xs: 4, sm: 8 } },
++        '@chemisttasker/shared-core': {
++            async proposeBookedShiftChange(offerId, assignmentId, draft) {
++                writes.push({ offerId, assignmentId, startTime: draft.startTime });
++                return { startTime: '09:00:00', endTime: '17:00:00', breakMinutes: 0, notes: '',
++                    proposal: { proposedBy: 'manager', expiresAt: '2099-01-01T00:00:00Z',
++                        terms: { startTime: '10:00:00', endTime: '17:00:00', breakMinutes: 0, notes: '' } } };
++            },
++        },
++    });
++    const root = () => jsx(BookingChanges, { change: { ...initial, displayTimezone }, side });
++    return { render: () => settle(root), writes };
++}
++
++const text = (tree, value) => tree.some(row => row.type === 'Text' && row.props.children === value);
++const press = (tree, label) => tree.find(row => row.type === 'Button' && row.props.children === label).props.onPress();
++
++test('manager keeps the accepted pharmacy zone through the edit and mutation response', async () => {
++    const view = mount('Australia/Sydney');
++    const label = 'Pharmacy time zone: Australia/Sydney';
++    let tree = await view.render();
++    assert.ok(text(tree, label));
++    press(tree, 'Propose a booking change');
++    tree = await view.render();
++    assert.ok(text(tree, label));
++    tree.find(row => row.type === 'TextInput' && row.props.label === 'Start time (HH:MM)').props.onChangeText('10:00');
++    press(await view.render(), 'Send proposal');
++    tree = await view.render();
++    assert.ok(text(tree, label));
++    assert.ok(text(tree, 'Waiting for the other party to respond.'));
++    assert.deepEqual(view.writes, [{ offerId: 2, assignmentId: 1, startTime: '10:00' }]);
++});
++
++test('manager names an unavailable zone and worker keeps the time-zone label in the parent list', async () => {
++    assert.ok(text(await mount(null).render(), 'Pharmacy time zone unavailable'));
++    assert.ok(text(await mount(undefined).render(), 'Pharmacy time zone unavailable'));
++    assert.ok(!text(await mount('Australia/Sydney', 'worker').render(), 'Pharmacy time zone: Australia/Sydney'));
++});
+diff --git a/frontend_web/src/pages/dashboard/shiftCenter/BookingChanges.tsx b/frontend_web/src/pages/dashboard/shiftCenter/BookingChanges.tsx
+index f4f2d0ecad59c338231d52516962691094f13f08..75b257cf1265eb08137ec04488c092e90c3527d7 100644
+--- a/frontend_web/src/pages/dashboard/shiftCenter/BookingChanges.tsx
++++ b/frontend_web/src/pages/dashboard/shiftCenter/BookingChanges.tsx
+@@ -24,6 +24,11 @@ export function BookingChanges({ change, side, timeZoneLabel }: Props) {
+     });
+     const [busy, setBusy] = useState(false);
+     const [error, setError] = useState('');
++    const bookingZoneLabel = version.displayTimezone === undefined && side === 'worker'
++        ? timeZoneLabel
++        : version.displayTimezone
++            ? `Pharmacy time zone: ${version.displayTimezone}`
++            : 'Pharmacy time zone unavailable';
+     const proposal = version.proposal;
+     const expiredProposal = proposal && Date.parse(proposal.expiresAt) <= Date.now();
+     const date = new Date(`${version.date}T00:00:00`).toLocaleDateString('en-AU', {
+@@ -63,7 +68,7 @@ export function BookingChanges({ change, side, timeZoneLabel }: Props) {
+         <Stack spacing={1} sx={{ p: 1.5, border: 1, borderColor: "divider", borderRadius: 2 }}>
+             <Typography>{date}{version.workerName ? ` · ${version.workerName}` : ''}</Typography>
+             <Typography>{timed(version)}</Typography>
+-            {timeZoneLabel && <Typography variant="body2" color="text.secondary">{timeZoneLabel}</Typography>}
++            {bookingZoneLabel && <Typography variant="body2" color="text.secondary">{bookingZoneLabel}</Typography>}
+             {version.estimatedBasePay != null && <Typography>Estimated base pay (AUD): ${version.estimatedBasePay}</Typography>}
+             {version.notes && <Typography>{version.notes}</Typography>}
+             {proposal ? (
+diff --git a/frontend_web/src/pages/dashboard/shiftCenter/WorkerBookedShifts.test.mjs b/frontend_web/src/pages/dashboard/shiftCenter/WorkerBookedShifts.test.mjs
+index 36f186fe17f1466e048bd1e8e5c77a58a6e74e71..ca3c22e3fa039c02d8297ea6973ace635476858b 100644
+--- a/frontend_web/src/pages/dashboard/shiftCenter/WorkerBookedShifts.test.mjs
++++ b/frontend_web/src/pages/dashboard/shiftCenter/WorkerBookedShifts.test.mjs
+@@ -59,7 +59,13 @@ async function mount(payload, mode = 'confirmed') {
+     '../../../components/dashboard/DashboardContentState': 'ContentState', '../../../utils/labels': { humanizeEnum: String },
+   });
+   const Confirmed = load('../sidebar/MyConfirmedShiftsPage.tsx', {
+-    ...mocks, 'react-router-dom': { useSearchParams: () => [new URLSearchParams(), () => {}] },
++    ...mocks, 'react-router-dom': {
++      Link: 'Link', useSearchParams: () => [new URLSearchParams(), () => {}],
++      useLocation: () => ({ pathname: '/dashboard/pharmacist/shifts/confirmed', key: 'confirmed' }),
++    },
++    '../../../components/dashboard/DashboardContentState': 'ContentState',
++    '../../../contexts/WorkspaceContext': { useWorkspace: () => ({ workspace: 'external', selectedPharmacyId: null }) },
++    '../../../../landing_next/shared/browser-session': { getSessionGeneration: () => 1, watchSession: () => () => {} },
+     '../../../components/ui/PageHeader': 'PageHeader',
+     '../shiftCenter/StaffShiftCentreTabs': { STAFF_SECTION_COPY: { confirmed: 'Confirmed' }, StaffShiftCentreTabs: 'Tabs' },
+     '../shiftCenter/WorkerBookedShifts': booked, '../shiftCenter/ShiftCentreParts': { RowAction: 'RowAction' },
+@@ -122,6 +128,20 @@ test('Confirmed supports an older server but never fills explicit empty occurren
+   assert.ok(hasText(empty.tree, 'Pharmacy details'));
+ });
+ 
++test('booked change displays its authoritative zone, including explicit unknown, without repeating the occurrence label', async () => {
++  for (const [zone, label] of [
++    ['Australia/Sydney', 'Pharmacy time zone: Australia/Sydney'],
++    [null, 'Pharmacy time zone unavailable'],
++  ]) {
++    const { tree } = await mount([shift({
++      assigned_occurrences: [occurrence(61, '2026-12-15', { assignment_id: 9, display_timezone: 'Australia/Perth' })],
++      booking_changes: [change('2026-12-15', { display_timezone: zone })],
++    })]);
++    assert.equal(tree.filter(row => row.type === 'Typography' && readText(row) === label).length, 1);
++    assert.ok(!hasText(tree, 'Pharmacy time zone: Australia/Perth'));
++  }
++});
++
+ test('terminal History keeps its previous slots and actions, regardless of worker-only Confirmed metadata', async () => {
+   const { tree } = await mount([shift({
+     assigned_occurrences: [occurrence(61, '2026-12-08', { display_timezone: null })],
+diff --git a/shared-core/src/types.ts b/shared-core/src/types.ts
+index 542329196aa52a08c324f2ad9bd24e69f7cb96a4..643ffc969deb227874c4c0df64c6167948c6a9ba 100644
+--- a/shared-core/src/types.ts
++++ b/shared-core/src/types.ts
+@@ -1214,6 +1214,7 @@ export interface ShiftBookingChangeApi extends ShiftBookingChangeStateApi {
+     date: string;
+     worker_name?: string | null;
+     timing_changes_allowed: boolean;
++    display_timezone?: string | null;
+ }
+ export type ShiftBookingChange = CamelCasedPropertiesDeep<ShiftBookingChangeApi>;
+ export type ShiftBookingChangeTerms = CamelCasedPropertiesDeep<ShiftBookingChangeTermsApi>;

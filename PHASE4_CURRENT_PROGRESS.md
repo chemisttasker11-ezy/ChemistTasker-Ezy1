@@ -258,3 +258,4 @@ Apply these patches after the W232 product checkpoint above. Waves between them 
 
 - [W245 support export access guidance](phase4-checkpoints/d336092c779a8a2ec07552f489094879acbd917f/README.md)
 - [W247 staff invitation consent guidance](phase4-checkpoints/5284271d7151d9f854c9ec6aee442bf4d3be7907/README.md)
+- [W251 confirmed booking change time-zone label](phase4-checkpoints/f36eaafe6ba2a5b50cad71616326ace60cb6adc2/README.md)
