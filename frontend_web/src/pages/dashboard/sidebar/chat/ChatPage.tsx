@@ -98,6 +98,8 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
   const [memberCache, setMemberCache] = useState<MemberCache>({});
   const [shiftContacts, setShiftContacts] = useState<ShiftContact[]>([]);
   const [activeRoomId, setActiveRoomId] = useState<number | null>(null);
+  const activeRoom = rooms.find(r => r.id === activeRoomId) || null;
+  const activeRoomInInbox = Boolean(activeRoom);
   const [messagesMap, setMessagesMap] = useState<Record<number, RoomMessagesState>>({});
   const [myMembershipIdInActiveRoom, setMyMembershipIdInActiveRoom] = useState<number | null>(null);
 
@@ -343,9 +345,15 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
       if (deniedRooms.current.ids.has(activeRoomId)) { publish('unavailable'); return; }
       setIsLoadingMore(false);
       try {
-        const [history, room] = await Promise.allSettled([
-          watchAccess(fetchRoomMessagesService(activeRoomId)), watchAccess(fetchRoom(activeRoomId)),
-        ]);
+        const detailRequest = watchAccess(fetchRoom(activeRoomId));
+        // An unlisted link has not been authorised by the inbox response. Resolve
+        // the exact room before requesting its history or opening its live channel.
+        const fetchHistory = () => watchAccess(fetchRoomMessagesService(activeRoomId));
+        const historyRequest = activeRoomInInbox ? fetchHistory() : detailRequest.then(room => {
+          if (!isCurrent() || room.id !== activeRoomId) throw new Error('Conversation did not match the link');
+          return fetchHistory();
+        });
+        const [history, room] = await Promise.allSettled([historyRequest, detailRequest]);
         if (!isCurrent()) return;
         if ((history.status === 'rejected' && lostRoomAccess(history.reason))
           || (room.status === 'rejected' && lostRoomAccess(room.reason))) {
@@ -384,7 +392,11 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
             },
           };
         });
-        setRooms(prev => prev.map(row => row.id === activeRoomId ? { ...row, ...refreshedRoom } : row));
+        setRooms(prev => prev.some(row => row.id === activeRoomId)
+          ? prev.map(row => row.id === activeRoomId ? { ...row, ...refreshedRoom } : row)
+          : [...prev, refreshedRoom].sort(
+            (a, b) => dayjs.utc(b.updated_at || 0).valueOf() - dayjs.utc(a.updated_at || 0).valueOf(),
+          ));
         try {
           const newLastRead = await markRoomAsReadService(activeRoomId);
           if (!isCurrent()) return;
@@ -404,6 +416,8 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
 
     run();
     return () => { cancelled = true; };
+    // The initial lookup may itself add the room to the inbox; don't reopen it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeRoomId, roomReadKey, sessionGeneration]);
 
   // Keep my membership id for the active room in sync without re-triggering the websocket effect.
@@ -415,7 +429,7 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
   useEffect(() => {
     let isCancelled = false;
     if (wsRef.current) wsRef.current.close();
-    if (!activeRoomId || !user) return;
+    if (!activeRoomId || !activeRoomInInbox || !user) return;
 
     const setupWs = async () => {
       const ticket = await fetchWsTicket();
@@ -584,7 +598,7 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
       isCancelled = true;
       if (wsRef.current) wsRef.current.close();
     };
-  }, [activeRoomId, refreshUnreadCount, resolveRoomName, pushToast, user?.id]);
+  }, [activeRoomId, activeRoomInInbox, refreshUnreadCount, resolveRoomName, pushToast, user?.id]);
 
 
   useEffect(() => {
@@ -616,27 +630,16 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
   }, [searchParams, setSearchParams]);
 
   useEffect(() => {
-    const raw =
-      searchParams.get('conversationId') ||
-      searchParams.get('conversation_id') ||
-      searchParams.get('roomId');
-    if (!raw) return;
+    const keys = ['conversationId', 'conversation_id', 'roomId'];
+    const key = keys.find(name => searchParams.has(name));
+    if (!key || isLoading || loadFailed) return;
+    const raw = searchParams.get(key) ?? '';
     const roomId = Number(raw);
-    if (!Number.isFinite(roomId)) {
-      searchParams.delete('conversationId');
-      searchParams.delete('conversation_id');
-      searchParams.delete('roomId');
-      setSearchParams(searchParams);
-      return;
-    }
-    if (rooms.some((room) => room.id === roomId) || !isLoading) {
-      setActiveRoomId(roomId);
-      searchParams.delete('conversationId');
-      searchParams.delete('conversation_id');
-      searchParams.delete('roomId');
-      setSearchParams(searchParams);
-    }
-  }, [rooms, isLoading, searchParams, setSearchParams]);
+    setActiveRoomId(/^\d+$/.test(raw) && Number.isSafeInteger(roomId) && roomId > 0 ? roomId : null);
+    const next = new URLSearchParams(searchParams);
+    keys.forEach(name => next.delete(name));
+    setSearchParams(next, { replace: true });
+  }, [isLoading, loadFailed, searchParams, setSearchParams]);
 
   const handleSendText = async (body: string) => {
     if (!roomReady()) throw new Error('Load this conversation before sending.');
@@ -942,7 +945,6 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
     setTimeout(() => setEditingRoom(null), 300);
   };
 
-  const activeRoom = rooms.find(r => r.id === activeRoomId) || null;
   const activeTypingMembers = activeRoomId ? typingState[activeRoomId] ?? [] : [];
   const activeRoomMessagesState = activeRoom ? (messagesMap[activeRoom.id] || { messages: [], hasMore: false, nextUrl: null }) : { messages: [], hasMore: false, nextUrl: null };
 
@@ -1066,10 +1068,14 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
             typingMembers={activeTypingMembers}
           />
         ) : (
-          status === 'failed' && activeRoomId ? <Box className="chatpage-main" sx={{ p: 2 }}>
-            <DashboardContentState kind="error" title="Messages couldn’t load"
-              description="Try again to open this conversation." actionLabel="Retry loading messages" onAction={retryRoomRead} />
-            {isMobile && <Button onClick={() => setActiveRoomId(null)}>Back to conversations</Button>}
+          activeRoomId ? <Box className="chatpage-main" sx={{ p: 2 }}>
+            {status === 'failed' ? (
+              <DashboardContentState kind="error" title="Messages couldn’t load"
+                description="Try again to open this conversation." actionLabel="Retry loading messages" onAction={retryRoomRead} />
+            ) : (
+              <DashboardContentState kind="loading" title="Opening conversation" />
+            )}
+            <Button onClick={() => setActiveRoomId(null)}>Back to conversations</Button>
           </Box> : !isMobile && (
             <Box className="chatpage-empty" sx={{ gap: 1.25 }}>
               <Box sx={{ width: 72, height: 72, borderRadius: '22px', display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)' }} aria-hidden>
