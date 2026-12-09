@@ -489,8 +489,8 @@ function createWorkforceHarness({ preferredPharmacyId = null, workspaceLoading =
       requestedPharmacies.push({ type: 'engagements', id });
       if (pendingLoadDeferred) return pendingLoadDeferred.promise;
       return [
-        { membership_id: 10, effective_from: '2026-01-01', award_classification: 'Level 1', pay_basis: 'AWARD', rate_weekday: 45, rate_saturday: 55, rate_sunday: 65, rate_public_holiday: 80 },
-        { membership_id: 20, effective_from: '2026-01-01', award_classification: 'Level 1', pay_basis: 'AWARD', rate_weekday: 35, rate_saturday: 45, rate_sunday: 55, rate_public_holiday: 70 },
+        { pharmacy_id: id, membership_id: 10, effective_from: '2026-01-01', award_classification: 'Level 1', pay_basis: 'AWARD', rate_weekday: 45, rate_saturday: 55, rate_sunday: 65, rate_public_holiday: 80 },
+        { pharmacy_id: id, membership_id: 20, effective_from: '2026-01-01', award_classification: 'Level 1', pay_basis: 'AWARD', rate_weekday: 35, rate_saturday: 45, rate_sunday: 55, rate_public_holiday: 70 },
       ];
     },
     saveWorkSettings: async (body) => {

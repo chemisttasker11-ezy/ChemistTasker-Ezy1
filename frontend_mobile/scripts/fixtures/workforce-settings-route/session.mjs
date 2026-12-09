@@ -1,0 +1,68 @@
+import { configureApi } from '@chemisttasker/shared-core';
+
+const scenario = new URLSearchParams(location.search).get('scenario');
+const auth = { user: { id: 77, role: 'OWNER', is_mobile_verified: true }, hasCapability: () => true };
+const workspace = { selectedPharmacyId: 12, selectedPharmacyName: 'Fixture Branch Pharmacy', isLoading: false };
+export const useAuth = () => auth;
+export const useWorkspace = () => workspace;
+export const getSessionGeneration = () => 1;
+
+window.calls = [];
+window.unexpected = [];
+const counter = new Map();
+const json = (status, value) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } });
+const allowedPaths = new Set([
+  '/api/v1/pharmacies/',
+  '/api/v1/workforce/employment-engagements/',
+  '/api/v1/workforce/work-settings/',
+  '/api/v1/workforce/payroll-configuration/',
+]);
+const staff = { membership_id: 17, worker_id: 107, worker_name: 'Taylor Fixture', role: 'PHARMACIST',
+  employment_type: 'PART_TIME', contracted_weekly_minutes: 1800 };
+const engagement = pharmacy_id => ({ id: 41, public_id: 'fixture-engagement', pharmacy_id, membership_id:17,
+  worker_name: 'Taylor Fixture', role:'PHARMACIST', employment_type:'PART_TIME', pay_basis: 'AWARD',
+  award_classification:'Fixture Level 1', effective_from:'2026-01-01',
+  rate_weekday:'46.00', rate_saturday:'55.00', rate_sunday:'61.00', rate_public_holiday:'80.00' });
+const payroll = id => ({ pharmacy_id: id, pharmacy_name: id === 11 ? 'Fixture Harbour Pharmacy' : 'Fixture Branch Pharmacy',
+  use_chemisttasker_payroll: id === 11 });
+configureApi({
+  baseURL: 'https://fixture.invalid/api/v1', getToken: async () => 'synthetic-only', getSessionGeneration,
+  fetchImpl: async (request, options = {}) => {
+    const url = new URL(typeof request === 'string' || request instanceof URL ? request : request.url);
+    const method = options.method ?? 'GET';
+    const path = url.pathname;
+    const query = Object.fromEntries(url.searchParams);
+    const record = { method, path, query, route: location.pathname };
+    window.calls.push(record);
+    const id = Number(query.pharmacy_id);
+    const authorised = url.origin === 'https://fixture.invalid' && method === 'GET'
+      && new Headers(options.headers).get('authorization') === 'Bearer synthetic-only' && allowedPaths.has(path);
+    if (!authorised || (path !== '/api/v1/pharmacies/' && id !== 11 && id !== 12)) {
+      window.unexpected.push(record);
+      return json(500, { detail: 'Unexpected workforce request' });
+    }
+    const key = JSON.stringify([record.route,path,id]);
+    const attempt = (counter.get(key) ?? 0) + 1;
+    counter.set(key, attempt);
+    if (path === '/api/v1/pharmacies/') return json(200, [
+      { id: 11, name: 'Fixture Harbour Pharmacy' }, { id: 12, name: 'Fixture Branch Pharmacy' },
+    ]);
+    if (scenario === 'linked' && record.route === '/workforce-settings' && id === 11
+      && path.endsWith('/work-settings/') && attempt === 1) return json(503, { detail:'Synthetic private diagnostic' });
+    if (scenario === 'denied' && path.endsWith('/payroll-configuration/')) {
+      return json(403, { detail:'Synthetic private diagnostic' });
+    }
+    if (path.endsWith('/payroll-configuration/')) {
+      return json(200, scenario === 'linked' && id === 11 && record.route.endsWith('/payroll-configuration') && attempt === 1
+        ? { ...payroll(12), use_chemisttasker_payroll: false } : payroll(id));
+    }
+    if (path.endsWith('/work-settings/')) {
+      if (scenario === 'linked' && record.route.endsWith('/work-settings') && attempt === 1) return json(200, { results: null });
+      return json(200, id === 11 ? [staff] : []);
+    }
+    if (scenario === 'linked' && record.route.endsWith('/employment-engagements') && attempt === 1) {
+      return json(200, [engagement(12)]);
+    }
+    return json(200, id === 11 ? [engagement(id)] : []);
+  },
+});

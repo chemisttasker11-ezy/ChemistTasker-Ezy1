@@ -10,6 +10,8 @@ import { useWorkspace } from '@/context/WorkspaceContext';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
 import { colors, font, radius, space, touch } from '@/constants/tokens';
+import { ContentState } from '@/components/ui';
+import { getRoleHome } from '@/utils/mobilePersona';
 import { ActionButtons, ChoiceChips, DataRow, EmptyState, Field, InfoNote, MetricGrid, ParityPage, PharmacyRequired, ScreenLink, Section, palette } from './ParityUI';
 import { dateFromIso, errorMessage, isoDate, money, replaceUnderscore, toNumber } from './utils';
 
@@ -75,6 +77,9 @@ const nextIsoDate = (value: string) => {
   return date.toISOString().slice(0, 10);
 };
 
+type WorkforceReadIssue = 'retry' | 'denied' | 'gone' | 'sign-in';
+type ScopedWorkforceRead = { scope: string; issue?: WorkforceReadIssue };
+
 type HistoryRead =
   | { scope: string; rows: WorkforceEmploymentEngagement[] }
   | { scope: string; issue: 'retry' | 'denied' | 'gone' | 'sign-in' };
@@ -106,6 +111,11 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   const shareScope = `${user?.id ?? 'signed-out'}:${pharmacyId ?? 'none'}`;
   const historyScope = screen === 'history' && user && pharmacyId
     ? JSON.stringify([shareScope, getSessionGeneration(), params.id]) : null;
+  const scopedSettings = screen === 'engagements' || screen === 'work-settings' || screen === 'payroll-configuration';
+  const settingsScope = scopedSettings && user && pharmacyId
+    ? JSON.stringify([shareScope, getSessionGeneration(), screen]) : null;
+  const settingsScopeRef = useRef(settingsScope);
+  settingsScopeRef.current = settingsScope;
   const historyScopeRef = useRef(historyScope);
   historyScopeRef.current = historyScope;
   const shareScopeRef = useRef(shareScope);
@@ -117,6 +127,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   const [error, setError] = useState('');
   const [engagements, setEngagements] = useState<any[]>([]);
   const [historyRead, setHistoryRead] = useState<HistoryRead | null>(null);
+  const [settingsRead, setSettingsRead] = useState<ScopedWorkforceRead | null>(null);
   const [staff, setStaff] = useState<any[]>([]);
   const [payroll, setPayroll] = useState<any>(null);
   const [periods, setPeriods] = useState<any[]>([]);
@@ -134,18 +145,31 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   const load = useCallback(async () => {
     const request = ++loadGeneration.current, session = getSessionGeneration();
     const current = () => shareScopeRef.current === shareScope && historyScopeRef.current === historyScope
+      && settingsScopeRef.current === settingsScope
       && request === loadGeneration.current && session === getSessionGeneration();
     if (!pharmacyId || !user) {
       setLoading(false);
       return;
     }
     if (historyScope) setHistoryRead(null);
+    if (settingsScope) setSettingsRead(null);
     setError('');
     try {
       if (screen === 'payroll-configuration') {
         const result = await workforce.getPayrollConfiguration(pharmacyId);
-        if (current()) setPayroll(result);
-      } else if (screen === 'work-settings' || screen === 'engagement-new' || screen === 'award-preview') {
+        if (!current()) return;
+        if (result?.pharmacy_id !== pharmacyId || typeof result.use_chemisttasker_payroll !== 'boolean') {
+          throw new Error('Unconfirmed payroll configuration');
+        }
+        setPayroll(result);
+      } else if (screen === 'work-settings') {
+        const rows = await workforce.listWorkSettings(pharmacyId);
+        if (!current()) return;
+        if (!Array.isArray(rows) || rows.some(row => !row || !Number.isSafeInteger(row.membership_id) || row.membership_id <= 0)) {
+          throw new Error('Unconfirmed contracted hours');
+        }
+        setStaff(rows);
+      } else if (screen === 'engagement-new' || screen === 'award-preview') {
         const [workRows, engagementRows] = await Promise.all([
           workforce.listWorkSettings(pharmacyId),
           workforce.listEmploymentEngagements(pharmacyId),
@@ -170,26 +194,54 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
             setHistoryRead({ scope: historyScope, rows });
           }
         } else {
+          if (settingsScope && (!Array.isArray(rows) || rows.some(row => !row || row.pharmacy_id !== pharmacyId
+            || !Number.isSafeInteger(row.membership_id) || row.membership_id <= 0 || !row.public_id))) {
+            throw new Error('Unconfirmed employment terms');
+          }
           setEngagements(Array.isArray(rows) ? rows : []);
         }
       }
+      if (settingsScope && current()) setSettingsRead({ scope: settingsScope });
     } catch (e) {
       if (current()) {
         if (historyScope) {
           const status = (e as { status?: number } | null)?.status;
           setHistoryRead({ scope: historyScope, issue: status === 401 ? 'sign-in'
             : status === 403 ? 'denied' : status === 404 || status === 410 ? 'gone' : 'retry' });
+        } else if (settingsScope) {
+          const status = (e as { status?: number } | null)?.status;
+          setSettingsRead({ scope: settingsScope, issue: status === 401 ? 'sign-in' : status === 403 ? 'denied'
+            : status === 404 || status === 410 ? 'gone' : 'retry' });
         } else setError(errorMessage(e, 'Unable to load workforce data.'));
       }
     } finally {
       if (current()) { setLoading(false); setRefreshing(false); }
     }
-  }, [pharmacyId, screen, selectedPeriodId, shareScope, historyScope]);
+  }, [pharmacyId, screen, selectedPeriodId, shareScope, historyScope, settingsScope]);
 
   useEffect(() => { void load(); }, [load]);
 
   if (missing) {
-    return <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]}>{missingView}</ParityPage>;
+    return <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]}>
+      {scopedSettings ? <PharmacyRequired onOpen={() => router.replace('/workforce-settings')} /> : missingView}
+    </ParityPage>;
+  }
+
+  if (scopedSettings) {
+    const read = settingsRead?.scope === settingsScope ? settingsRead : null;
+    const issue = settingsScope ? read?.issue : 'sign-in';
+    if (!read || issue) return <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]} loading={Boolean(settingsScope && !read)}>
+      {issue ? <ContentState
+        kind={issue === 'retry' ? 'error' : 'forbidden'}
+        title={issue === 'retry' ? 'Workforce settings not confirmed' : 'Workforce settings are not available'}
+        description={issue === 'retry' ? 'Try again to check the selected pharmacy. No settings have been changed.'
+          : 'Return to choose a pharmacy or sign in to continue.'}
+        actionLabel={issue === 'retry' ? 'Retry this pharmacy' : issue === 'gone' ? 'Open workforce settings'
+          : issue === 'sign-in' ? 'Sign in' : 'Open your dashboard'}
+        onAction={issue === 'retry' ? () => { void load(); }
+          : () => router.replace(issue === 'gone' ? '/workforce-settings' : issue === 'sign-in' ? '/login' : getRoleHome(user?.role))}
+      /> : null}
+    </ParityPage>;
   }
 
   if (screen === 'engagement-new') {
@@ -216,7 +268,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
     };
     return (
       <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]} loading={loading} error={error} onRetry={load}>
-        <Section title={pharmacyName || 'Selected pharmacy'}>
+        <Section title={payroll?.pharmacy_name || pharmacyName || 'Selected pharmacy'}>
           <Card mode="outlined">
             <Card.Content style={{ gap: 12 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -239,7 +291,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   }
 
   if (screen === 'work-settings') {
-    return <WorkSettingsScreen staff={staff} loading={loading} error={error} onReload={load} />;
+    return <WorkSettingsScreen pharmacyName={pharmacyName} staff={staff} loading={loading} error={error} onReload={load} />;
   }
 
   if (screen === 'payroll-export') {
@@ -935,7 +987,7 @@ function EngagementEditor({
   );
 }
 
-function WorkSettingsScreen({ staff, loading, error, onReload }: { staff: any[]; loading: boolean; error: string; onReload: () => Promise<void> }) {
+function WorkSettingsScreen({ pharmacyName, staff, loading, error, onReload }: { pharmacyName?: string | null; staff: any[]; loading: boolean; error: string; onReload: () => Promise<void> }) {
   const [editing, setEditing] = useState<any>(null);
   const [minutes, setMinutes] = useState('');
   const [busy, setBusy] = useState(false);
@@ -958,7 +1010,7 @@ function WorkSettingsScreen({ staff, loading, error, onReload }: { staff: any[];
   };
   return (
     <ParityPage title="Work settings" subtitle={subtitleFor['work-settings']} loading={loading} error={error || localError}>
-      <Section title="Workers">
+      <Section title="Workers" description={pharmacyName || undefined}>
         {staff.length ? staff.map((row) => <DataRow
           key={row.membership_id}
           title={row.worker_name || `Membership #${row.membership_id}`}

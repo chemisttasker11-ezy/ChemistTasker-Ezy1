@@ -1,0 +1,25 @@
+import { createRoot } from 'react-dom/client';
+import { PaperProvider } from 'react-native-paper';
+import { theme } from '../../../constants/theme';
+import { usePathname } from '../manager-roster-route/navigation';
+import Hub from '../../../app/workforce-settings';
+import Engagements from '../../../app/workforce/employment-engagements/index';
+import WorkSettings from '../../../app/workforce/work-settings';
+import PayrollSettings from '../../../app/workforce/payroll-configuration';
+import './session.mjs';
+
+const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
+const style = document.createElement('style');
+style.textContent = brandFonts.map(([file, url]) => {
+  const family = file.split('/').at(-1)?.replace('.ttf', '');
+  return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
+}).join('');
+document.head.append(style);
+const routes = {'/workforce-settings':Hub,'/workforce/employment-engagements':Engagements,
+  '/workforce/work-settings':WorkSettings,'/workforce/payroll-configuration':PayrollSettings};
+function FixtureRoute() {
+  const path = usePathname();
+  const Screen = routes[path];
+  return Screen ? <Screen key={path} /> : <main>Fixture destination: {path}</main>;
+}
+createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><FixtureRoute /></PaperProvider>);

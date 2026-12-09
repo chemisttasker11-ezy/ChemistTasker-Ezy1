@@ -1,0 +1,5 @@
+# Expo workforce settings read context
+
+After the normal dependency installation and a Shared Core build in the checkout, run `node frontend_mobile/scripts/fixtures/workforce-settings-route/check.mjs`. Set `CT_CHROMIUM_PATH` and optional `CT_WORKFORCE_SETTINGS_EVIDENCE` as needed. Vite runs on loopback; adjust port or shared dependency directory with `CT_WORKFORCE_SETTINGS_PORT` and `CT_WORKFORCE_SETTINGS_WORKSPACE`. Select a single profile with `CT_WORKFORCE_SETTINGS_CASE=linked|empty|denied`.
+
+This mounts the actual workforce settings hub, employment engagements, work settings and payroll configuration screens. It chooses one pharmacy in the hub while the active workspace points to another and verifies the selected pharmacy through the existing linked pages. Only synthetic GETs are permitted. The profiles check failed/mismatched reads, same-scope retry, confirmed empty and explicit off states, and a denied exit. No change, payment file, worker edit, device action, sharing, real credential or live payroll service is exercised; this is not installed acceptance.
