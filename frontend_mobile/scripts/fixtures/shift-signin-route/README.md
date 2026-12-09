@@ -3,6 +3,7 @@
 Run from `frontend_mobile`:
 
 ```sh
+npm --prefix ../shared-core run build
 CT_CHROMIUM_PATH=/path/to/chromium CT_SHIFT_SIGNIN_EVIDENCE=/tmp/shift-signin node scripts/fixtures/shift-signin-route/check.mjs
 ```
 
@@ -14,3 +15,12 @@ The Apply sheet coverage uses mobile Chromium touch at 320 CSS px with normal an
 
 
 To run only the signed-in application cases, add `CT_SHIFT_APPLICATION_ONLY=1` to the same command. The mounted Public Board hands off the selected listing to the actual pharmacist or other-staff detail wrapper. The test holds the application write to check that repeat taps are disabled, then demands the exact shift and whole-shift payload. A synthetic outage permits a deliberate retry without claiming success. After success, a full document revisit reads the authenticated synthetic interest rather than reusing optimistic screen state. An ineligible pharmacist cannot send, and the Explorer wrapper verifies that denied Community detail has no Apply control and routes to the account-upgrade destination. This does not prove live Django persistence, physical devices, multi-date selection, or that the upgrade screen itself is usable.
+
+### Explorer Shift Centre (read-only)
+
+```sh
+npm --prefix ../shared-core run build
+CT_CHROMIUM_PATH=/path/to/chromium CT_SHIFT_SIGNIN_EVIDENCE=/tmp/explorer-centre node scripts/fixtures/shift-signin-route/explorer-centre.mjs
+```
+
+This mounts the real signed-in Explorer Shift Centre to prove its temporary-outage state and keyboard Retry (same authenticated page, no false empty state). The “Browse all public shifts” link opens the real Public Board, whose eligible New to Pharmacy result opens the matching Explorer detail. The fixture uses the Shared Core built from the same checkout over a synthetic GET-only transport and tests at 390px regular and 320px with simulated 140% text. This adds one route's scoped evidence; the Board and detail are parity controls, not new inventory credit or physical device acceptance.

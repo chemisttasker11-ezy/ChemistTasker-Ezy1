@@ -1,4 +1,4 @@
-import { useMemo, useSyncExternalStore } from 'react';
+import { cloneElement, useMemo, useSyncExternalStore } from 'react';
 
 const listeners = new Set();
 const read = () => location.pathname + location.search;
@@ -29,7 +29,17 @@ export const useLocalSearchParams = () => {
 };
 export const useIsFocused = () => true;
 export const useFocusEffect = () => {};
-export const Link = () => null;
+// Transfer the href to the real child; let the browser decide whether Enter
+// activates its anchor. Only intercept the click to perform in-memory routing.
+export function Link({ href, asChild, children }) {
+  if (!asChild) return null;
+  return cloneElement(children, { href, onPress: event => {
+    event.preventDefault();
+    open(href, 'pushState');
+  } });
+}
 
 export const useNavigation = () => ({setOptions: () => {}});
 export const Redirect = () => null;
+export const Stack = { Screen: () => null }; // Route shell only; this fixture mounts the requested screen.
+export const useSegments = () => usePathname().split('/').filter(Boolean);

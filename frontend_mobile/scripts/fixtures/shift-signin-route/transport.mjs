@@ -6,11 +6,12 @@ const listeners = new Set();
 const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); };
 const snapshot = () => identity;
 const isOtherStaff = scenario === 'application-otherstaff';
-const isExplorer = scenario === 'application-explorer-community';
+const explorerCentre = scenario === 'explorer-centre';
+const isExplorer = explorerCentre || scenario === 'application-explorer-community';
 const worker = { id: isOtherStaff ? 72 : isExplorer ? 73 : 71,
   role: isOtherStaff ? 'OTHER_STAFF' : isExplorer ? 'EXPLORER' : 'PHARMACIST', is_mobile_verified: true, email: 'fixture-worker@example.invalid' };
 const applicationScenario = scenario.startsWith('application-');
-let identity = { user: applicationScenario && sessionStorage.fixtureSignedIn === '1' ? worker : null, identityGeneration: 1 };
+let identity = { user: (applicationScenario || explorerCentre) && sessionStorage.fixtureSignedIn === '1' ? worker : null, identityGeneration: 1 };
 const hasCapability = () => false;
 export function useAuth() {
   return { ...useSyncExternalStore(subscribe, snapshot), hasCapability, isLoading: false, expiredSession: null,
@@ -28,7 +29,6 @@ export const useWorkspace = () => workspace;
 export const useOptionalAdminWorkspace = () => null;
 export const getSessionGeneration = () => identity.identityGeneration;
 export const getExpiredPostingDestination = () => null;
-export const resolveInitialWorkspace = async () => '/pharmacist/dashboard';
 export const getBiometricAvailability = async () => ({ available: false, label: 'biometrics' });
 export const getSavedBiometricUser = async () => null;
 export const authenticateWithBiometrics = async () => false;
@@ -36,8 +36,6 @@ export const disableBiometricLogin = async () => {};
 export const enableBiometricLogin = async () => {};
 export const nativeIdentityTransport = {};
 export const getOwnerSetupStatus = async () => ({ nextPath: null });
-export const readPersonaSelection = async () => null;
-export const selectAdminPersona = async () => null;
 
 export const token = '837c52a2-c53a-4361-8983-c34576998734';
 const shift = { id: 314, visibility: 'PLATFORM', role_needed: 'PHARMACIST', role_label: 'Pharmacist',
@@ -75,6 +73,10 @@ const applicationWrite = options => {
   });
 };
 const openBoard = { results: [shift], count: 1, next: null };
+const explorerShift = { ...shift, id: 931, role_needed: 'EXPLORER', role_label: 'New to Pharmacy',
+  pharmacy_detail: { ...shift.pharmacy_detail, name: 'Harbour Fixture Pharmacy' } };
+const explorerBoard = { results: [explorerShift], count: 1, next: null };
+let explorerCentreReads = 0;
 let boardReads = 0;
 function publicBoard(url) {
   if (applicationScenario) return json(200, applicationBoard);
@@ -112,6 +114,19 @@ const transport = async (input, options = {}) => {
     if (url.pathname === '/api/v1/view-shared-shift/' && url.searchParams.get('token') === token) {
       if (!auth && scenario === 'denied') return json(403, { code: 'shared_shift_login_required', detail: 'Fixture private diagnostic' });
       return scenario === 'denied' ? json(404, { detail: 'Fixture private diagnostic' }) : json(200, shift);
+    }
+    if (explorerCentre && auth) {
+      if (url.pathname === '/api/v1/public-shifts/') {
+        if (++explorerCentreReads === 1) return json(503, { detail:'Synthetic internal diagnostic' });
+        if (explorerCentreReads === 2) return new Promise(resolve => {
+          window.finishExplorerBoardRetry = () => resolve(json(200, explorerBoard));
+        });
+        return json(200, explorerBoard);
+      }
+      if (url.pathname === '/api/v1/public-job-board/') return json(200, explorerBoard);
+      if (url.pathname === '/api/v1/shifts/931/') return json(200, explorerShift);
+      if (url.pathname === '/api/v1/explorer/onboarding/me/') return json(200, { verified:true });
+      if (url.pathname === '/api/v1/shift-saved/') return json(200, []);
     }
     if (url.pathname === '/api/v1/public-job-board/' && !auth) return publicBoard(url);
     if (applicationScenario && auth && url.pathname === '/api/v1/shifts/817/') {

@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { CalendarCheck, ChevronRight } from 'lucide-react-native';
 import { ContentState, IconTile, ScalePressable, tabPanelProps } from '@/components/ui';
 import { colors, font, radius, space, type } from '@/constants/tokens';
@@ -90,20 +90,21 @@ export default function ShiftsScreen() {
         <ShiftSectionTabs sections={sections} value={section} onChange={select} label="Shift Centre sections" idPrefix={ID_PREFIX} />
         <Text style={styles.subtitle}>{shiftSectionSubtitle(section, surface.persona)}</Text>
         {surface.persona === 'explorer' ? (
-          <ScalePressable
-            static
-            pressBg
-            onPress={() => router.push('/shifts/public-board')}
-            accessibilityRole="link"
-            accessibilityLabel="Browse all public shifts"
-            style={styles.rosterLink}
-          >
-            <View style={styles.rosterCopy}>
-              <Text style={styles.rosterTitle}>Browse all public shifts</Text>
-              <Text style={styles.rosterDetail}>See other roles. You can apply for New to Pharmacy shifts.</Text>
-            </View>
-            <ChevronRight size={18} color={colors.textMuted} strokeWidth={1.75} />
-          </ScalePressable>
+          <Link href="/shifts/public-board" asChild>
+            <ScalePressable
+              static
+              pressBg
+              accessibilityRole="link"
+              accessibilityLabel="Browse all public shifts"
+              style={styles.rosterLink}
+            >
+              <View style={styles.rosterCopy}>
+                <Text style={styles.rosterTitle}>Browse all public shifts</Text>
+                <Text style={styles.rosterDetail}>See other roles. You can apply for New to Pharmacy shifts.</Text>
+              </View>
+              <ChevronRight size={18} color={colors.textMuted} strokeWidth={1.75} />
+            </ScalePressable>
+          </Link>
         ) : null}
         {rosterRoute ? (
           <ScalePressable

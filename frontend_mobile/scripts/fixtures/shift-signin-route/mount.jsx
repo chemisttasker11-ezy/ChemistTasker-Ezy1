@@ -9,8 +9,11 @@ import WorkerShift from '../../../app/pharmacist/shifts/[id]';
 import OtherStaffShift from '../../../app/otherstaff/shifts/[id]';
 import ExplorerShift from '../../../app/explorer/shifts/[id]';
 import './transport.mjs';
+import { lazy, Suspense } from 'react';
 
-const routes = { '/shifts/link': SharedShift, '/shifts/public-board': PublicBoard, '/login': Login };
+const ExplorerShifts = lazy(() => import('../../../app/explorer/shifts'));
+
+const routes = { '/shifts/link': SharedShift, '/shifts/public-board': PublicBoard, '/login': Login, '/explorer/shifts': ExplorerShifts };
 const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
 const style = document.createElement('style');
 style.textContent = fonts.map(([path, url]) => `@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf', '')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
@@ -24,4 +27,4 @@ function Route() {
   if (!Screen) throw new Error('Unexpected shift sign-in fixture route: ' + path);
   return <Screen />;
 }
-createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Route /></PaperProvider>);
+createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Suspense fallback={null}><Route /></Suspense></PaperProvider>);
