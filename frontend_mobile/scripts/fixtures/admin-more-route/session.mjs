@@ -42,6 +42,8 @@ window.releaseChainStaff=()=>{chainStaffReady=true;};
 let finishChainStaff;
 const heldStaff = new Promise(resolve=>{finishChainStaff=resolve;});
 window.finishChainStaff=()=>finishChainStaff();
+let staffActivityReady=false;
+window.releaseOtherStaffActivity=()=>{staffActivityReady=true;};
 let resourcesReady=false, pathwayReady=false;
 window.releaseLearningResources=()=>{resourcesReady=true;};
 window.releaseLearningPathway=()=>{pathwayReady=true;};
@@ -51,7 +53,7 @@ const transport=async (input,init={})=>{
   const method=init.method??'GET';
   const authorised=new Headers(init.headers).get('Authorization')==='Bearer synthetic-only';
   calls.push({method,path,search,authorised});
-  const learning = location.pathname === '/'+persona+'/learning' && ['explorer','pharmacist','owner','organization'].includes(persona);
+  const learning = location.pathname === '/'+persona+'/learning' && ['explorer','pharmacist','owner','organization','otherstaff'].includes(persona);
   if(learning&&url.origin==='https://fixture.invalid'&&method==='GET'&&!new Headers(init.headers).has('Authorization')
     &&path==='/api/v1/public-hub/articles/'&&search==='?topic=career'){
     if(mode==='learning-resources'&&!resourcesReady)return json(503,{detail:'Unexpected synthetic public diagnostic'});
@@ -115,8 +117,12 @@ const transport=async (input,init={})=>{
       if((path==='/api/v1/leave-requests/'||path==='/api/v1/workforce/my-hours/')&&!search)return json(200,[]);
     }
     if(learning&&path==='/api/v1/marketplace/me/listing-options/'&&!search){
-      if(mode==='learning-pathway'&&!pathwayReady)return json(503,{detail:'Unexpected synthetic pathway diagnostic'});
-      return json(200,{role_code:persona==='organization'?'ORGANIZATION':user.role});
+      if(['learning-pathway','otherstaff-direct'].includes(mode)&&!pathwayReady)return json(503,{detail:'Unexpected synthetic pathway diagnostic'});
+      return json(200,{role_code:persona==='organization'?'ORGANIZATION':persona==='otherstaff'?'TECHNICIAN':user.role});
+    }
+    if(persona==='otherstaff'&&mode==='otherstaff-menu'&&path==='/api/v1/dashboard/otherstaff/'&&search==='?workspace=internal&pharmacy_id=101'){
+      if(!staffActivityReady)return json(503,{detail:'Synthetic staff activity outage'});
+      return json(200,{activity:[{title:'Roster acknowledgement recorded',description:'Banksia Pharmacy'}]});
     }
     if(persona==='pharmacist'&&path==='/api/v1/dashboard/pharmacist/'&&search==='?workspace=internal&pharmacy_id=101')return json(200,{activity:[]});
     if(path==='/api/v1/content/me/') return json(200,{administrator:false,areas:{}});

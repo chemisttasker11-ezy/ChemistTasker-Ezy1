@@ -7,6 +7,8 @@ import OwnerChain from '../../../app/owner/chain';
 import OrganizationChain from '../../../app/organization/chain';
 import OwnerMore from '../../../app/owner/more';
 import OrganizationMore from '../../../app/organization/more';
+import OtherStaffMore from '../../../app/otherstaff/more';
+import OtherStaffLearning from '../../../app/otherstaff/learning';
 import PharmacistMore from '../../../app/pharmacist/more';
 import ExplorerMore from '../../../app/explorer/more';
 import PharmacistLearning from '../../../app/pharmacist/learning';
@@ -31,6 +33,7 @@ const routes={
   '/pharmacist/dashboard':PharmacistDashboard,'/otherstaff/dashboard':OtherStaffDashboard,
   '/owner/more':OwnerMore,'/organization/more':OrganizationMore,
   '/owner/invoice':OwnerInvoices,'/organization/invoice':OrganizationInvoices,
+  '/otherstaff/more':OtherStaffMore,'/otherstaff/learning':OtherStaffLearning,
   '/pharmacist/more':PharmacistMore,'/explorer/more':ExplorerMore,
   '/pharmacist/learning':PharmacistLearning,'/explorer/learning':ExplorerLearning,
   '/owner/learning':OwnerLearning,'/organization/learning':OrganizationLearning,

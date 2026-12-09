@@ -14,11 +14,12 @@ const home=process.argv.includes('--worker-roots');
 const worker=process.argv.includes('--learner-menus');
 const library=process.argv.includes('--learning-direct');
 const chain=process.argv.includes('--chain-read');
+const otherstaff=process.argv.includes('--otherstaff-learning');
 const target=process.env.CT_ADMIN_MORE_EVIDENCE;
 const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
 let logs='',browser;
 for(const stream of [server.stdout,server.stderr]) stream.on('data',chunk=>{logs=(logs+chunk).slice(-8000);});
-const all=chain ? [['chain-owner',390,1,'owner'],['chain-organization',320,1.4,'organization']] : library ? [['learning-resources',320,1.4,'explorer'],['learning-pathway',390,1,'pharmacist'],['learning-owner',390,1,'owner'],['learning-organization',320,1.4,'organization']] : dash ? [['owner-home',390,1,'owner'],['explorer-home',320,1.4,'explorer']] : home ? [['pharmacist-root',390,1,'pharmacist'],['otherstaff-root',320,1.4,'otherstaff']] : worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
+const all=otherstaff ? [['otherstaff-menu',320,1.4,'otherstaff'],['otherstaff-direct',390,1,'otherstaff']] : chain ? [['chain-owner',390,1,'owner'],['chain-organization',320,1.4,'organization']] : library ? [['learning-resources',320,1.4,'explorer'],['learning-pathway',390,1,'pharmacist'],['learning-owner',390,1,'owner'],['learning-organization',320,1.4,'organization']] : dash ? [['owner-home',390,1,'owner'],['explorer-home',320,1.4,'explorer']] : home ? [['pharmacist-root',390,1,'pharmacist'],['otherstaff-root',320,1.4,'otherstaff']] : worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
   : manager ? [['owner-menu',390,1,'owner'],['organization-menu',320,1.4,'organization']]
   : [['healthy',390,1,'admin'],['retry',390,1,'admin'],['unselected',320,1.4,'admin']];
 const profiles=selected?all.filter(([scenario])=>scenario===selected):all;
@@ -30,14 +31,14 @@ try{
     if(i>140) throw Error(logs);
     await delay(100);
   }
-  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker||home||dash||library||chain?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
+  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker||home||dash||library||chain||otherstaff?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
   for(const [scenario,width,scale,persona] of profiles){
     const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'});
     const errors=[],remote=[];
     page.on('pageerror',error=>errors.push(error.stack??error.message));
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(remote.push(route.request().url()),route.abort()));
     await page.clock.setFixedTime(new Date('2027-01-13T12:00:00Z'));
-    await page.goto(origin+'/'+persona+(chain?'/chain':library?'/learning':dash?'/dashboard':home?'':'/more')+'?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
+    await page.goto(origin+'/'+persona+(chain?'/chain':library||scenario==='otherstaff-direct'?'/learning':dash?'/dashboard':home?'':'/more')+'?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
     const frame=async label=>{
       if(!target) return;
       await page.evaluate(()=>document.fonts.ready);
@@ -45,7 +46,52 @@ try{
     };
     const findReads=()=>page.evaluate(()=>window.calls.filter(c=>c.path==='/api/v1/dashboard/owner/'));
     const keyboard=async target=>{await target.focus();await page.keyboard.press('Enter');};
-    if(chain){
+    if(otherstaff){
+      const text=name=>page.getByText(name,{exact:true});
+      const button=name=>page.getByRole('button',{name,exact:true});
+      const read=()=>page.evaluate(()=>window.calls);
+      const resources=entry=>entry.path==='/api/v1/public-hub/articles/';
+      const pathway=entry=>entry.path==='/api/v1/marketplace/me/listing-options/';
+      if(scenario==='otherstaff-menu'){
+        await text('Activity could not load.').waitFor();
+        assert.equal(await text('Roster acknowledgement recorded').count(),0);
+        const before=await read();
+        const dashboard=before.filter(entry=>entry.path==='/api/v1/dashboard/otherstaff/');
+        assert.deepEqual(dashboard,[{method:'GET',path:'/api/v1/dashboard/otherstaff/',search:'?workspace=internal&pharmacy_id=101',authorised:true}]);
+        await page.evaluate(()=>window.releaseOtherStaffActivity());
+        await keyboard(button('Try again'));
+        await text('Roster acknowledgement recorded').waitFor();
+        assert.deepEqual((await read()).slice(before.length),dashboard);
+        await frame('activity-restored');
+        const learning=button('Learning');
+        await button('Public learning library').waitFor();
+        assert.equal(await learning.count(),1);
+        await learning.scrollIntoViewIfNeeded();
+        const bounds=await learning.boundingBox();
+        assert.ok(bounds&&bounds.height>=44&&bounds.x>=0&&bounds.x+bounds.width<=width+1,JSON.stringify(bounds));
+        await keyboard(learning);
+        await page.waitForURL('**/otherstaff/learning');
+      }else{
+        await text('Your role pathway could not be checked.').waitFor();
+        await text('No learning resources yet').waitFor();
+        const before=await read();
+        const pathReads=before.filter(pathway);
+        assert.equal(pathReads.length,1);
+        await page.evaluate(()=>window.releaseLearningPathway());
+        await keyboard(button('Retry pathway'));
+        await button('Retry pathway').waitFor({state:'hidden'});
+        assert.deepEqual((await read()).slice(before.length),pathReads);
+      }
+      await text('Dispensary workflow and workplace development').waitFor();
+      await text('No learning resources yet').waitFor();
+      assert.equal(await text('Clinical practice, career and professional development').count(),0);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      const calls=await read();
+      assert.deepEqual(calls.filter(resources),[{method:'GET',path:'/api/v1/public-hub/articles/',search:'?topic=career',authorised:false}]);
+      assert.ok(calls.filter(pathway).every(item=>item.method==='GET'&&item.search===''&&item.authorised));
+      assert.deepEqual(await page.evaluate(()=>window.fixtureStorageWrites),[]);
+      await frame('technician-learning');
+    }else if(chain){
       const text=name=>page.getByText(name,{exact:true});
       const button=name=>page.getByRole('button',{name,exact:true});
       const read=()=>page.evaluate(()=>window.calls);
@@ -258,9 +304,10 @@ try{
         const reads=await read(dashboard);
         assert.equal(reads.length,1);
         assert.equal(reads[0].search,'?workspace=internal&pharmacy_id=101');
-        // The role-specific Community menu precedes the separate public Explore menu.
-        assert.equal(await button('Learning').count(),2);
-        learning=button('Learning').first();
+        // The signed-in learning path and public library must be distinguishable in the menu.
+        await button('Public learning library').waitFor();
+        assert.equal(await button('Learning').count(),1);
+        learning=button('Learning');
       }
       await learning.scrollIntoViewIfNeeded();
       const bounds=await learning.boundingBox();
@@ -363,7 +410,7 @@ try{
     }
     assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
     assert.ok(await page.evaluate(worker=>window.calls.every(c=>c.method==='GET'&&(c.authorised
-      || worker&&c.path==='/api/v1/public-hub/articles/')),worker||library));
+      || worker&&c.path==='/api/v1/public-hub/articles/')),worker||library||otherstaff));
     assert.deepEqual(remote,[]);
     assert.deepEqual(errors,[]);
     console.log('PASS',scenario,width,scale);

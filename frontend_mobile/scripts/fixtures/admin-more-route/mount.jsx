@@ -29,6 +29,7 @@ function Fixture(){
   if(path.startsWith('/organization/'))return <OrganizationLayout/>;
   if(workerRoot&&(path==='/otherstaff'||path==='/otherstaff/dashboard'))return <OtherStaffLayout/>;
   if(workerRoot&&(path==='/pharmacist'||path==='/pharmacist/dashboard'))return <PharmacistLayout/>;
+  if(path==='/otherstaff/more'||path==='/otherstaff/learning')return <OtherStaffLayout/>;
   if(path==='/pharmacist/more'||path==='/pharmacist/learning')return <PharmacistLayout/>;
   if(path.startsWith('/explorer/'))return <ExplorerLayout/>;
   const shell={
