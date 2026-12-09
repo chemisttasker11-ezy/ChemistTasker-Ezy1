@@ -9,43 +9,42 @@ import {
   TextField, Tooltip, Typography
 } from '@mui/material';
 import {
-  AlertTriangle, CheckCircle2, CircleDollarSign,
-  Copy, Download, FileText, History, Mail,
-  PiggyBank, Plus, RefreshCw, Send, Wallet, X
+  CheckCircle2, CircleDollarSign,
+  Copy, Download, History, Mail,
+  PiggyBank, Plus, RefreshCw
 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
 import DashboardContentState from '../../components/dashboard/DashboardContentState';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import MetricStrip from '../../components/ui/MetricStrip';
 import PageHeader from '../../components/ui/PageHeader';
 import { Pill } from '../../components/ui/Pill';
 import SectionCard from '../../components/ui/SectionCard';
 import { formatDay } from '../dashboard/sidebar/Invoices/invoiceParts';
-import { buildInvoiceStats, filterInvoicesByTimeframe, INVOICE_TIMEFRAME_OPTIONS, type InvoiceTimeframe } from '../dashboard/sidebar/Invoices/invoiceStats';
+import { buildInvoiceStats, filterInvoicesByTimeframe, type InvoiceTimeframe } from '../dashboard/sidebar/Invoices/invoiceStats';
 import { CustomerEditor, ExpenseEditor, ItemEditor, PaymentEditor } from './Editors';
 import { dollars, download, downloadCsv, errorMessage } from './helpers';
 import InvoiceComposer from './InvoiceComposer';
 
-import { receivedKey, receivedOrder, receivedTabs, statusKey, statusTabs, type ReceivedKey, type StatusKey } from './invoiceFilters';
+import { receivedKey, receivedOrder, statusKey, type ReceivedKey, type StatusKey } from './invoiceFilters';
 import InvoiceReviewDialog from './InvoiceReviewDialog';
 import InvoiceReminderDialog from './InvoiceReminderDialog';
 import InvoiceReviewDrawer, { type ReviewAction } from './InvoiceReviewDrawer';
-import { Empty, InvoiceRow, ReceivedInvoiceRow, rowTitle, rowMeta, amountSx } from './InvoiceRows';
+import { Empty, rowTitle, rowMeta, amountSx } from './InvoiceRows';
+import { IssuedInvoicePanel, ReceivedInvoicePanel } from './InvoiceListPanels';
+import { InvoiceReadFeedback, type IssuedLinkFeedback } from './InvoiceReadFeedback';
 import { useFinanceData } from './useFinanceData';
 import GstWorksheet from './GstWorksheet';
 
 type Editor = { kind: 'customer'; value?: FinanceCustomer } | { kind: 'item'; value?: FinanceItem }
   | { kind: 'invoice'; linkKey: string; value?: FinanceInvoice; prefillShiftId?: number } | { kind: 'expense'; value?: FinanceExpense }
   | { kind: 'payment'; value: FinanceInvoice; markPaid?: boolean };
-type IssuedLinkFeedback = { key: string; kind: 'invalid' | 'unavailable' | 'retry' | 'checking' };
 type Confirmation = { title: string; body: string; confirmLabel: string; busyLabel: string; action: () => Promise<unknown> };
 const workerTools = ['invoices', 'customers', 'items', 'expenses', 'bas'] as const;
 const ownerTools = ['received'] as const;
 const labels: Record<string, string> = { invoices: 'Invoices', received: 'Received invoices', customers: 'Customers', items: 'Saved items', expenses: 'Expenses', bas: 'GST worksheet' };
 const matchesLinkInvoice = (invoice: FinanceInvoice, id: string) => String(invoice.id) === id || String(invoice.invoice_id) === id;
-const timeframeLabel = (value: InvoiceTimeframe) => ({ '30d': 'Last 30 days', '90d': 'Last 90 days', this_year: 'This year', all: 'All time' }[value]);
 
 export default function FinanceWorkspace({ receivedMode = false, linkedInvoiceExit }: {
   receivedMode?: boolean;
@@ -314,121 +313,28 @@ export default function FinanceWorkspace({ receivedMode = false, linkedInvoiceEx
       {!worksheetSelected && error && <Alert severity="error" onClose={() => setError('')} role="alert">{error}</Alert>}
       {!worksheetSelected && notice && <Alert severity="success" onClose={() => setNotice('')} role="status">{notice}</Alert>}
 
-      {issuedFeedback && !loading && !loadFailed && <Box component="section" aria-label="Invoice link">
-        <Alert severity={issuedFeedback.kind === 'checking' ? 'info' : 'warning'}
-          sx={{ alignItems: 'flex-start', '& .MuiAlert-icon': { mt: '3px' }, '& .MuiAlert-message': { width: '100%', minWidth: 0 } }}>
-          <Stack spacing={1} alignItems="flex-start">
-            <Typography component="h2" sx={{ fontSize: 16, fontWeight: 700, overflowWrap: 'anywhere' }}>
-              {issuedFeedback.kind === 'invalid' ? 'This invoice link isn’t valid'
-                : issuedFeedback.kind === 'unavailable' ? 'Invoice unavailable'
-                : issuedFeedback.kind === 'checking' ? 'Checking your invoice…' : 'This invoice didn’t load'}
-            </Typography>
-            <Typography variant="body2">
-              {issuedFeedback.kind === 'invalid' ? 'Find the invoice in your list.'
-                : issuedFeedback.kind === 'unavailable' ? 'This invoice isn’t available in your current account.'
-                : 'You can check this invoice again without leaving your workspace.'}
-            </Typography>
-            <Stack direction="row" useFlexGap flexWrap="wrap" spacing={1}>
-              {(issuedFeedback.kind === 'retry' || issuedFeedback.kind === 'checking') &&
-                <Button variant="contained" aria-disabled={issuedFeedback.kind === 'checking'} sx={{ minHeight: 44 }}
-                  onClick={() => {
-                    if (issuedFeedback.kind !== 'retry') return;
-                    setIssuedLinkFeedback({ key: linkKey, kind: 'checking' });
-                    setLinkAttempt(current => current + 1);
-                  }}>
-                  Try again
-                </Button>}
-              <Button variant="outlined" sx={{ minHeight: 44 }} onClick={closeInvoiceLink}>{linkedInvoiceExit?.label ?? 'Back to invoices'}</Button>
-            </Stack>
-          </Stack>
-        </Alert>
-      </Box>}
-
-      {receivedBlocked && <Box component="section" ref={receivedFeedback} tabIndex={-1} aria-label="Received invoice update">
-        <Alert severity={receivedFailure === 'stale' ? 'warning' : 'error'} sx={{ alignItems: 'flex-start', '& .MuiAlert-icon': { mt: '3px' }, '& .MuiAlert-message': { width: '100%', minWidth: 0 } }}>
-          <Stack spacing={1} alignItems="flex-start">
-            <Typography component="h2" sx={{ fontSize: 15, fontWeight: 700 }}>
-              {receivedFailure === 'stale' ? 'Couldn’t refresh received invoices' : receivedFailure === 'denied' ? 'You can’t access these invoices' : "Received invoices didn't load"}
-            </Typography>
-            <Typography variant="body2">
-              {receivedFailure === 'stale'
-                ? 'These are the last invoices we loaded. Reload before reviewing an invoice or downloading a copy.'
-                : receivedFailure === 'denied'
-                  ? 'Check that you’re signed in to the account with access. If you need access, ask the pharmacy owner or your organisation administrator.'
-                  : 'We couldn’t check the current list.'}
-            </Typography>
-            {receivedFailure !== 'denied' && <Button variant="contained" aria-disabled={busy} onClick={event => reloadReceived(event.currentTarget)} sx={{ minHeight: 44 }}>
-              {busy ? 'Reloading received invoices…' : 'Reload received invoices'}
-            </Button>}
-          </Stack>
-        </Alert>
-      </Box>}
+      <InvoiceReadFeedback issuedFeedback={!loading && !loadFailed ? issuedFeedback : null}
+        receivedFailure={receivedBlocked ? receivedFailure : null} receivedFeedback={receivedFeedback}
+        busy={busy} exitLabel={linkedInvoiceExit?.label ?? 'Back to invoices'} closeInvoiceLink={closeInvoiceLink}
+        onRetryLink={() => {
+          if (issuedFeedback?.kind !== 'retry') return;
+          setIssuedLinkFeedback({ key: linkKey, kind: 'checking' });
+          setLinkAttempt(current => current + 1);
+        }} reloadReceived={reloadReceived} />
 
       {worksheetSelected ? <GstWorksheet /> : loading ? <DashboardContentState kind="loading" title={receivedMode ? 'Loading received invoices' : 'Loading your invoices'} /> : loadFailed ? (
         <DashboardContentState kind="error" title={receivedMode ? "Received invoices didn't load" : "Your invoices didn't load"} description={`Nothing has changed. Check your connection and try again. (${loadFailed})`} actionLabel="Try again" onAction={retry} />
       ) : receivedBlocked && receivedFailure !== 'stale' ? null : <>
-        {tool === 'invoices' && <>
-          {invoices.length ? <Stack spacing={1.25}>
-            <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
-              <Typography sx={{ color: 'var(--ct-text-secondary)', fontSize: 13.5 }}>Totals by invoice date</Typography>
-              <TextField select size="small" value={snapshotTimeframe} onChange={event => setSnapshotTimeframe(event.target.value as InvoiceTimeframe)} inputProps={{ 'aria-label': 'Time frame for totals' }} sx={{ width: 160 }}>
-                {INVOICE_TIMEFRAME_OPTIONS.map(option => <MenuItem key={option.value} value={option.value}>{timeframeLabel(option.value)}</MenuItem>)}
-              </TextField>
-            </Stack>
-            <MetricStrip label="Invoice totals" items={[
-              { label: 'Drafts', value: dollars(stats.draftTotal), caption: `${countOf(i => i.status === 'draft')} not sent yet`, icon: <FileText />, tone: 'violet', onClick: () => setInvoiceStatus('saved') },
-              { label: 'Awaiting payment', value: dollars(stats.awaitingPayment), caption: 'Sent and still owed', icon: <Send />, tone: 'blue', onClick: () => setInvoiceStatus('sent') },
-              { label: 'Overdue', value: dollars(stats.overdueTotal), caption: `${countOf(i => Boolean(i.overdue))} past the due date`, icon: <AlertTriangle />, tone: 'magenta', onClick: () => setInvoiceStatus('overdue') },
-              { label: 'Received', value: dollars(stats.paymentsReceived), caption: `${timeframeLabel(snapshotTimeframe)}`, icon: <Wallet />, tone: 'cyan', onClick: () => setInvoiceStatus('paid') },
-            ]} />
-          </Stack> : null}
-          <SectionCard dense title="Your invoices" action={invoices.length ? <Button startIcon={<Download size={15} />} onClick={invoiceCsv} disabled={!visibleInvoices.length}>Export CSV</Button> : undefined}>
-            {invoices.length ? <>
-              <Tabs value={invoiceStatus} onChange={(_, next: StatusKey) => setInvoiceStatus(next)} variant="scrollable" scrollButtons={false} aria-label="Invoice status" sx={{ mb: 2, minHeight: 40 }}>
-                {statusTabs.map(([key, label]) => <Tab key={key} value={key} label={`${label} ${statusCount(key)}`} sx={{ minHeight: 40 }} />)}
-              </Tabs>
-              <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: 'minmax(220px, 2fr) minmax(180px, 1.2fr) 170px 170px auto' }, alignItems: 'center', mb: 1 }}>
-                <TextField size="small" label="Search" placeholder="Number, customer or reference" value={search} onChange={event => setSearch(event.target.value)} sx={{ gridColumn: { xs: 'auto', sm: '1 / -1', lg: 'auto' } }} />
-                <TextField select size="small" label="Customer" value={customerFilter} onChange={event => setCustomerFilter(event.target.value)}>
-                  <MenuItem value="all">All customers</MenuItem>{customers.map(customer => <MenuItem key={customer.id} value={String(customer.id)}>{customer.name}</MenuItem>)}
-                </TextField>
-                <TextField size="small" type="date" label="Issued from" InputLabelProps={{ shrink: true }} value={fromDate} onChange={event => setFromDate(event.target.value)} />
-                <TextField size="small" type="date" label="Issued to" InputLabelProps={{ shrink: true }} value={toDate} onChange={event => setToDate(event.target.value)} />
-                {filtersActive ? <Button onClick={resetFilters} startIcon={<X size={15} />} sx={{ justifySelf: 'start' }}>Clear filters</Button> : <span />}
-              </Box>
-              {visibleInvoices.length
-                ? <Box component="ul" aria-label="Invoices" aria-busy={busy} sx={{ listStyle: 'none', m: 0, p: 0 }}>{visibleInvoices.map(invoice => <InvoiceRow key={invoice.id} invoice={invoice} busy={busy} viewInvoice={viewInvoice}
-                    onPdf={value => void run(async () => download(await finance.pdf(value.id), `${value.number}.pdf`))}
-                    onMenu={(anchor, value) => setMenu({ anchor, invoice: value })} />)}</Box>
-                : <Empty title="No invoices match" detail="Change the status, customer, dates or search to see more." actionLabel="Clear filters" onAction={resetFilters} />}
-            </> : <Empty title="No invoices yet" detail="Create one from a shift you worked, or start a blank invoice. Nothing is emailed until you choose to send it." actionLabel="New invoice" onAction={() => setLink({ new: true })} />}
-          </SectionCard>
-        </>}
+        {tool === 'invoices' && <IssuedInvoicePanel {...{ invoices, customers, busy, search, setSearch, visibleInvoices,
+          invoiceStatus, setInvoiceStatus, statusCount, customerFilter, setCustomerFilter, fromDate, toDate, setFromDate,
+          setToDate, filtersActive, resetFilters, invoiceCsv, snapshotTimeframe, setSnapshotTimeframe, stats, viewInvoice }}
+          draftCount={countOf(i => i.status === 'draft')} overdueCount={countOf(i => Boolean(i.overdue))}
+          onNew={() => setLink({ new: true })} onMenu={(anchor, invoice) => setMenu({ anchor, invoice })}
+          onPdf={value => void run(async () => download(await finance.pdf(value.id), `${value.number}.pdf`))} />}
 
-        {tool === 'received' && <SectionCard dense title={receivedBlocked ? 'Last loaded invoices' : 'Received invoices'}>
-          {receivedInvoices.length ? <>
-            <TextField size="small" label="Search" placeholder="Contractor, number or reference" value={search} inputRef={receivedSearch}
-              onChange={event => setSearch(event.target.value)} sx={{ my: 0.75, maxWidth: { md: 420 } }} />
-            <Tabs value={receivedFilter} onChange={(_, next: ReceivedKey) => setReceivedFilter(next)} variant="scrollable" scrollButtons={false}
-              aria-label="Invoice review status" sx={{
-                mb: 1,
-                '& .MuiTabs-scrollableX .MuiTabs-flexContainer': { gap: { xs: '5px', sm: 0 } },
-                '& .MuiTabs-scrollableX .MuiTab-root': { px: { xs: 1.25, sm: 2 }, minHeight: 44, fontSize: { xs: 13, sm: 14 } },
-              }}>
-              {receivedTabs.map(([key, label, hint]) => <Tab key={key} value={key} title={hint || undefined} label={`${label} ${key === 'all' ? searchedReceived.length : searchedReceived.filter(invoice => receivedKey(invoice) === key).length}`} />)}
-            </Tabs>
-            {visibleReceived.length
-              ? <Box component="ul" aria-label="Received invoices" aria-busy={busy} sx={{ listStyle: 'none', m: 0, p: 0 }}>{visibleReceived.map(invoice => <ReceivedInvoiceRow key={invoice.id} invoice={invoice} busy={busy || receivedBlocked} openHistory={openHistory}
-                  onPdf={value => void run(async () => download(await finance.receivedPdf(value.id), `${value.number}-v${value.version}.pdf`))} />)}</Box>
-              : <Empty title={search ? 'No invoices match' : 'No invoices in this group'}
-                  detail={search ? 'Try a different contractor, invoice number or reference.' : 'Choose another status to see more invoices.'}
-                  actionLabel={search ? 'Clear search' : 'Show all'}
-                  onAction={() => {
-                    if (search) { setSearch(''); receivedSearch.current?.focus(); }
-                    else { setReceivedFilter('all'); }
-                  }} />}
-          </> : <Empty title="No invoices yet" detail="When a locum or contractor sends an invoice for a shift at your pharmacy, it appears here for you to check and approve." />}
-        </SectionCard>}
+        {tool === 'received' && <ReceivedInvoicePanel {...{ receivedInvoices, searchedReceived, visibleReceived, receivedBlocked,
+          busy, search, setSearch, receivedFilter, setReceivedFilter, receivedSearch, openHistory }}
+          onPdf={value => void run(async () => download(await finance.receivedPdf(value.id), `${value.number}-v${value.version}.pdf`))} />}
 
         {tool === 'customers' && <SectionCard dense title="Customers" action={<Button variant="outlined" startIcon={<Plus size={15} />} onClick={() => setEditor({ kind: 'customer' })}>Add customer</Button>}>
           {customers.length ? <>

@@ -39,6 +39,9 @@ const defaults = names => Object.fromEntries(names.split(' ').map(name =>
 function nodes(tree, result = []) {
   if (Array.isArray(tree)) tree.forEach(item => nodes(item, result));
   else if (tree && typeof tree === 'object') {
+    if (typeof tree.type === 'function' && tree.type.name === 'IssuedInvoicePanel') {
+      return nodes(tree.type(tree.props), result);
+    }
     if ('type' in tree) result.push(tree);
     nodes(tree.props?.children, result);
     nodes(tree.props?.actions, result);
@@ -133,6 +136,10 @@ async function worksheetUi(raceField, exportTool) {
       loading: false, loadFailed: null, reload: async () => {}, retry: () => {},
     }) },
   };
+  if (exportTool) {
+    modules['./InvoiceListPanels'] = load('./InvoiceListPanels.tsx', modules);
+    modules['./InvoiceReadFeedback'] = { InvoiceReadFeedback: 'InvoiceReadFeedback' };
+  }
   const actual = load(exportTool ? './FinanceWorkspace.tsx' : './GstWorksheet.tsx', modules);
   const render = () => { cursor = 0; return nodes(actual.default({})); };
   const control = (label) => render().find(node => node.type === 'Button'
