@@ -155,3 +155,32 @@ for (const role of ['owner', 'organization']) {
     }
   });
 }
+
+for (const role of ['owner', 'organization']) {
+  test(role + ' bare Shifts keeps the selected workspace while browsing filtered Public results', async ({ page }) => {
+    const entry = '/dashboard/' + role + '/shifts' + scope;
+    const filterTerm = 'fixture training';
+    const filteredName = 'Fixture filtered Public pharmacy';
+    const filteredShift = { ...shift, id: 852, pharmacy_detail: { ...shift.pharmacy_detail, name: filteredName } };
+    const trace = await fixture(page, role, (route, attempt) =>
+      json(route, collection([attempt === 1 ? shift : filteredShift])));
+    await page.setViewportSize({ width: 390, height: 870 });
+    await page.goto(entry);
+    await assertBrowse(page);
+    await expect(workspace(page)).toBeVisible();
+    await expect(page.getByText(listed, { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Open shift filters' }).click();
+    const drawer = page.getByRole('dialog', { name: 'Shift filters' });
+    await drawer.getByRole('textbox', { name: 'Search shifts' }).fill(filterTerm);
+    await drawer.getByRole('button', { name: 'Close shift filters' }).click();
+    await expect(page.getByText(filteredName, { exact: true })).toBeVisible();
+    await expect(page.getByText(listed, { exact: true })).toHaveCount(0);
+    await expect(workspace(page)).toBeVisible();
+    await expect(page).toHaveURL(url => url.pathname + url.search === entry);
+    expect(trace.reads).toHaveLength(2);
+    expect(trace.reads[0]).toMatchObject({ page: '1', page_size: '10', search: '' });
+    expect(trace.reads[1]).toEqual({ ...trace.reads[0], search: filterTerm });
+    expect(trace.communityReads).toEqual([]);
+    expect(trace.writes).toEqual([]);
+  });
+}
