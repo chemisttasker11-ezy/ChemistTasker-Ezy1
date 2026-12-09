@@ -32,6 +32,22 @@ def cancellation_history_subjects(case):
                                case.snapshot.get('pharmacy_owner_user_id')) if value}
 
 
+def party_case_ids(actor):
+    """Cases the actor is a party to, by require_independent_support_reviewer's rule.
+
+    Internal reliability decisions name no subject, so Support history hides the whole case.
+    """
+    from copy import copy
+    from django.db.models import Q
+    from organizations.access import managed_pharmacies
+    business_actor = copy(actor)
+    business_actor.is_superuser = False  # a platform reviewer is not every pharmacy's manager
+    return BookingCancellation.objects.filter(
+        Q(worker_id=actor.pk) | Q(original_actor_id=actor.pk) | Q(snapshot__worker_id=actor.pk)
+        | Q(snapshot__pharmacy_owner_user_id=actor.pk) | Q(pharmacy__in=managed_pharmacies(business_actor))
+    ).values_list('pk', flat=True)
+
+
 def require_independent_case_reviewer(actor, reference):
     """Support's history export follows the cancellation admin: a booking party never exports its case."""
     from django.core.exceptions import PermissionDenied as AdminPermissionDenied

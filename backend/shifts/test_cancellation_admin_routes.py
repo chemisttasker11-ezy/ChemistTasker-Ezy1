@@ -399,6 +399,39 @@ class CancellationAdministrationRouteTests(CancellationFixture, TestCase):
         type(party).objects.filter(pk=party.pk).update(is_superuser=True)
         check(type(party).objects.get(pk=party.pk), False)
 
+    def test_staff_never_lists_internal_reliability_decisions_on_their_own_case(self):
+        from django.db import transaction
+        from support.domain_history import record_domain_action
+        worker, self.worker = self.worker, make_user('PHARMACIST')
+        unrelated = self.cancel(assignment=self.book(self.now + timedelta(hours=30)))
+        self.worker = worker
+        with transaction.atomic():
+            # The reliability writer names no subject (cancellation_admin.py), so only the case links it to its parties.
+            decisions = {case: record_domain_action(actor=self.support, category='sanction',
+                operation='reliability_review_closed', reason_code='EVIDENCE_REVIEW', target_type=case._meta.label,
+                target_reference=case.pk, subject_references=(), before={'state': 'resolved'},
+                after={'state': 'resolved'}) for case in (self.case, unrelated)}
+        codes = ('support.view_domainaction', 'shifts.view_bookingcancellation')
+        colleague = self.staff(make_user('OWNER'), *codes)
+        party = self.staff(self.worker, *codes)
+        owner = self.staff(self.owner, *codes)
+        changelist = reverse('otpadmin:support_domainaction_changelist')
+
+        def check(actor, own_visible, unrelated_visible=True):
+            client = self.client_for(actor=actor)
+            listed = list(client.get(changelist).context['cl'].result_list)
+            for case, visible in ((self.case, own_visible), (unrelated, unrelated_visible)):
+                with self.subTest(actor=actor.pk, case=case.pk):
+                    self.assertEqual(decisions[case] in listed, visible)
+                    change = client.get(reverse('otpadmin:support_domainaction_change', args=[decisions[case].pk]))
+                    self.assertEqual(change.status_code == 200, visible)
+
+        for actor, own_visible in ((colleague, True), (self.support, True), (party, False)):
+            check(actor, own_visible)
+        check(owner, False, unrelated_visible=False)  # the pharmacy owner is a party to both cases
+        type(party).objects.filter(pk=party.pk).update(is_superuser=True)
+        check(type(party).objects.get(pk=party.pk), False)
+
     def test_reviewer_never_exports_a_case_that_names_them(self):
         from organizations.models import PharmacyAdmin
         client = self.client_for(); self.assertEqual(client.post(self.url, self.data(client)).status_code, 302)
