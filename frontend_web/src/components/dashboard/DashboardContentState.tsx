@@ -17,6 +17,8 @@ export type DashboardContentStateKind = "loading" | "empty" | "error";
 export type DashboardContentStateProps = {
   kind: DashboardContentStateKind;
   title: string;
+  /** Override the card title level when the state replaces a section heading. */
+  cardTitleLevel?: "h2" | "h3";
   description?: string;
   actionLabel?: string;
   onAction?: () => void;
@@ -39,6 +41,7 @@ export type DashboardContentStateProps = {
 export default function DashboardContentState({
   kind,
   title,
+  cardTitleLevel = "h3",
   description,
   actionLabel,
   onAction,
@@ -136,7 +139,7 @@ export default function DashboardContentState({
         >
           {icon ?? (isError ? <ErrorOutlineIcon /> : actionLabel ? <SearchOffOutlinedIcon /> : <InboxOutlinedIcon />)}
         </Box>
-        <Typography component="h3" sx={{ fontFamily: "var(--ct-font-display)", fontWeight: 500, fontSize: 19, lineHeight: 1.3, color: "var(--ct-text-primary)", overflowWrap: "anywhere" }}>
+        <Typography component={cardTitleLevel} sx={{ fontFamily: "var(--ct-font-display)", fontWeight: 500, fontSize: 19, lineHeight: 1.3, color: "var(--ct-text-primary)", overflowWrap: "anywhere" }}>
           {title}
         </Typography>
         {description && (

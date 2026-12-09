@@ -520,6 +520,7 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
       <DashboardContentState
         kind="error"
         title={reviewsForbidden ? "Attendance access is unavailable" : "We couldn't load attendance to approve"}
+        cardTitleLevel={reviewsForbidden ? "h2" : undefined}
         description={reviewsForbidden ? "If your permissions are restored, you can check this pharmacy again." : "Check your connection and try again."}
         actionLabel={reviewsForbidden ? "Open dashboard" : "Try again"}
         onAction={reviewsForbidden ? onExit : () => void fetchPending()}
