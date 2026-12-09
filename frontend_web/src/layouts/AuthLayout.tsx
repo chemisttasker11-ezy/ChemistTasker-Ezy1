@@ -16,6 +16,7 @@ interface AuthLayoutProps {
   maxWidth?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | false;
   noCard?: boolean;
   showTitle?: boolean;
+  decorativeTitle?: boolean;
 }
 
 export default function AuthLayout({
@@ -24,6 +25,7 @@ export default function AuthLayout({
   maxWidth = 'sm',
   noCard = false,
   showTitle = true,
+  decorativeTitle = false,
 }: AuthLayoutProps) {
   // Local, hard-light theme ONLY for auth pages (doesn't affect dashboards)
   const authTheme = useMemo(
@@ -114,6 +116,8 @@ export default function AuthLayout({
               {showTitle && (
                 <Typography
                   variant="h4"
+                  component={decorativeTitle ? "p" : "h4"}
+                  aria-hidden={decorativeTitle || undefined}
                   textAlign="center"
                   mb={3}
                   fontWeight={600}

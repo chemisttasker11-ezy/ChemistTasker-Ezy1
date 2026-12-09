@@ -8,7 +8,7 @@ export default function RefereeRejectPage() {
   const { token } = useParams<{ token: string }>();
   const { user, isLoading, logout } = useAuth();
   const navigate = useNavigate();
-  return <AuthLayout title="Reference request">
+  return <AuthLayout decorativeTitle title="Reference request">
     <RefereeRequest token={token} mode="decline" baseUrl={API_BASE_URL} accountId={user?.id} accountEmail={user?.email}
       authLoading={isLoading} navigate={navigate} signOut={logout} />
   </AuthLayout>;
