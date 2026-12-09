@@ -14,6 +14,10 @@ const recommendation = 'Would you re-employ or recommend this candidate? (requir
 const destination = (token: string, mode: Mode) => `${mode === 'decline' ? '/onboarding/referee-reject/' : '/referee/questionnaire/'}${encodeURIComponent(token)}`;
 const parseToken = (value: unknown) => { try { return typeof value === 'string' ? refereePathToken(value) : null; } catch { return null; } };
 
+function ReferenceSupportLink() {
+  return <Button variant="outlined" href="/contact" referrerPolicy="no-referrer">Contact support</Button>;
+}
+
 export function RefereeRequestContent({ token, mode, baseUrl, generation, navigate, signOut, accountId, publicUnavailableRecovery }: Omit<Props, 'token' | 'authLoading'> & { token: string; generation: number }) {
   const mounted = useRef(true), focused = useRef(true), request = useRef(0), busyRef = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -156,7 +160,7 @@ export function RefereeRequestContent({ token, mode, baseUrl, generation, naviga
     {busy && <Box role="status"><CircularProgress size={24} /> {phase === 'loading' ? 'Loading the current request…' : 'Recording your response…'}</Box>}
     {slow && <Alert severity="info">This is taking longer than expected. Please wait; do not send a second response.</Alert>}
     {message && <Alert severity="warning">{message}</Alert>}
-    {phase === 'unavailable' && <Button variant="outlined" href="/contact" referrerPolicy="no-referrer">Contact support</Button>}
+    {phase === 'unavailable' && <ReferenceSupportLink />}
     {(phase === 'session' || (phase === 'denied' && refereeUsesAccount(token))) && <Button disabled={busy} onClick={() => void signin()}>{accountId ? 'Sign out and use invited account' : 'Sign in to continue'}</Button>}
     {['error', 'denied', 'session'].includes(phase) && <Button disabled={busy || !online} onClick={() => void load()}>Retry request</Button>}
     {(phase === 'submitted' || phase === 'declined') && <Alert severity="success"><Typography variant="h6" component="h2">{phase === 'submitted' ? 'Reference submitted' : 'Reference declined'}</Typography>
@@ -196,6 +200,16 @@ export default function RefereeRequest(props: Props) {
   const [, setSession] = useState(getSessionGeneration());
   useEffect(() => watchSession(() => setSession(getSessionGeneration())), []);
   const generation = getSessionGeneration(), token = parseToken(props.token);
+  if (props.publicUnavailableRecovery && !token) {
+    // This link cannot open under any account. Give the visitor a useful next
+    // action without making them wait for the independent session check.
+    return <Stack spacing={2}>
+      <Alert severity="warning">{props.token == null
+        ? 'No reference request selected. Open the link from your email or app notification. If you can’t find it, ask the person who invited you for a fresh link.'
+        : 'This reference link is invalid. Open the complete original link, or ask the person who invited you for a fresh link.'}</Alert>
+      <ReferenceSupportLink />
+    </Stack>;
+  }
   if (props.authLoading) return <Box role="status"><CircularProgress size={24} /> Checking the current account…</Box>;
   if (!token) return <Alert severity="error">{props.token == null ? 'No reference request selected. Open the link from your email or app notification.' : 'This reference link is invalid. Open the complete original link.'}</Alert>;
   if (refereeUsesAccount(token) && !props.accountId) return <Stack spacing={2}><Typography>Sign in with the account that received this reference request.</Typography>
