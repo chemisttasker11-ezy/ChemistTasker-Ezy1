@@ -37,7 +37,7 @@ export default function RouteAccessDenied({ requestedPath, dashboardPath, permis
   </Container>;
 }
 
-export function AccessRequestDialog({ requestedPath, defaultName, defaultEmail, onClose }: {
+function AccessRequestDialog({ requestedPath, defaultName, defaultEmail, onClose }: {
   requestedPath: string; defaultName: string; defaultEmail: string; onClose: () => void;
 }) {
   const context = authDomain.accessRequestContext(requestedPath);

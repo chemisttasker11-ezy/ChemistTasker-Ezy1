@@ -640,6 +640,10 @@ for (const action of ['edit', 'delete']) {
       }));
     });
     revoked = true;
+    const contactPosts = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/users/contact/')) contactPosts.push(request.url());
+    });
     const requested = page.waitForRequest((request) => request.method() === 'GET' && new URL(request.url()).pathname.endsWith('/pharmacies/'));
     await page.goto(`/dashboard/owner/manage-pharmacies?workspace=internal&pharmacy_id=101&view=detail&pharmacyId=101&action=${action}`);
     await requested;
@@ -647,18 +651,11 @@ for (const action of ['edit', 'delete']) {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(await page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith('pharmacyPage.cache.')))).toEqual([]);
     releaseFresh();
-    await expect(page.getByRole('alert')).toHaveText('This account can’t access these pharmacies. Return to your overview.');
-    await expect(page.getByRole('link', { name: 'Back to overview' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
-    // GM01-Q15: the refusal offers the shared access-request dialog; opening and cancelling sends nothing.
-    const contactPosts = [];
-    page.on('request', (request) => {
-      if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/users/contact/')) contactPosts.push(request.url());
-    });
-    await page.getByRole('button', { name: 'Ask for access', exact: true }).click();
-    await expect(page.getByRole('dialog', { name: 'Request access' })).toBeVisible();
-    await page.getByRole('dialog').getByRole('button', { name: 'Cancel', exact: true }).click();
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('alert')).toHaveText('You don’t have access to manage these pharmacies. If you think this is a mistake, contact the pharmacy’s owner or admin.');
+    // F20: only the pharmacy's owner or admin can restore access, so the refusal offers no request.
+    await expect(page.getByRole('main').getByRole('link')).toHaveText(['Back to overview']);
+    await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
+    await expect(page.getByText('Ask for access')).toHaveCount(0);
     expect(contactPosts).toEqual([]);
     expect(writes).toEqual([]);
   });
@@ -985,12 +982,11 @@ for (const outcome of ['forbidden', 'unavailable']) {
     await requested;
     releaseFresh();
     if (outcome === 'forbidden') {
-      await expect(page.getByRole('alert')).toHaveText('This account can’t access these pharmacies. Return to your overview.');
-      await expect(page.getByRole('link', { name: 'Back to overview' })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Ask for access', exact: true })).toBeVisible();
-      await expect(page.getByRole('button', { name: 'Retry', exact: true })).toHaveCount(0);
+      await expect(page.getByRole('alert')).toHaveText('You don’t have access to manage these pharmacies. If you think this is a mistake, contact the pharmacy’s owner or admin.');
+      await expect(page.getByRole('main').getByRole('link')).toHaveText(['Back to overview']);
+      await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
     } else {
-      await expect(page.getByRole('button', { name: 'Ask for access', exact: true })).toHaveCount(0);
+      await expect(page.getByText('Ask for access')).toHaveCount(0);
       await expect(page.getByRole('alert')).toHaveText('We couldn’t check your pharmacy access. Try again to continue.');
       await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
     }

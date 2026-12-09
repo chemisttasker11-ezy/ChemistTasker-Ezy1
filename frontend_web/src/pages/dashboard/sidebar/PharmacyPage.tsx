@@ -5,7 +5,6 @@ import PharmacySoftwareFields from './PharmacySoftwareFields';
 import { ProprietorFields, ProprietorVerification } from '../../../features/pharmacies/ProprietorVerification';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PageHeader from "../../../components/ui/PageHeader";
-import { AccessRequestDialog } from "../../../components/RouteAccessDenied";
 import {
   Alert,
   Box,
@@ -202,7 +201,6 @@ function PharmacyPageContent({
   const [searchParams, setSearchParams] = useSearchParams();
   const { pathname } = useLocation();
   const { user, isAdminUser, activePersona, activeAdminPharmacyId, activeAdminAssignment } = useAuth();
-  const [accessRequestOpen, setAccessRequestOpen] = useState(false);
   const scopedPharmacyId =
     activePersona === "admin" && typeof activeAdminPharmacyId === "number"
       ? activeAdminPharmacyId
@@ -2254,28 +2252,14 @@ function PharmacyPageContent({
     return (
       <Box sx={{ p: { xs: 2, md: 4 }, textAlign: "center" }}>
         <Alert severity={pharmaciesAccessError ? "warning" : "info"} role={pharmaciesAccessError ? "alert" : "status"}>
-          {unavailable ? "This account can’t access these pharmacies. Return to your overview."
+          {unavailable ? "You don’t have access to manage these pharmacies. If you think this is a mistake, contact the pharmacy’s owner or admin."
             : pharmaciesAccessError ? "We couldn’t check your pharmacy access. Try again to continue."
             : "Checking your pharmacy access…"}
         </Alert>
         {unavailable && (
-          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} justifyContent="center" sx={{ mt: 2 }}>
-            <Button variant="contained" component={RouterLink} to={overviewPath} sx={{ minHeight: 44 }}>
-              Back to overview
-            </Button>
-            <Button variant="outlined" onClick={() => setAccessRequestOpen(true)} sx={{ minHeight: 44 }}>
-              Ask for access
-            </Button>
-          </Stack>
-        )}
-        {unavailable && accessRequestOpen && (
-          <AccessRequestDialog
-            key={`${user?.id}:${pathname}`}
-            requestedPath={pathname}
-            defaultName={[user?.first_name, user?.last_name].filter(Boolean).join(" ") || user?.email || ""}
-            defaultEmail={user?.email || ""}
-            onClose={() => setAccessRequestOpen(false)}
-          />
+          <Button variant="contained" component={RouterLink} to={overviewPath} sx={{ mt: 2, minHeight: 44 }}>
+            Back to overview
+          </Button>
         )}
         {pharmaciesAccessError === "retryable" && (
           <Button variant="contained" sx={{ mt: 2, minHeight: 44 }} onClick={() => setAccessCheckRevision(value => value + 1)}>
