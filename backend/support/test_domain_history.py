@@ -59,7 +59,7 @@ class DomainHistoryTests(TestCase):
         original = case_history._SOURCES['users.User']
         self.addCleanup(case_history._SOURCES.__setitem__, 'users.User', original)
         register_case_history('users.User', 'users.view_user', lambda *args: [{
-            'reference': key, 'occurred_at': row.occurred_at.isoformat(), 'actor': 'platform_support',
+            'reference': key, 'occurred_at': row.occurred_at.isoformat(), 'actor': 'account_holder',
             'operation': row.operation, 'reason_code': 'EVIDENCE_REVIEW',
             'before': row.before, 'after': row.after,
         }])
@@ -67,7 +67,8 @@ class DomainHistoryTests(TestCase):
             target_reference=str(self.subject.pk), subject_reference=str(self.subject.pk))
         self.assertEqual(len(output['records']), 1)
         self.assertEqual(output['records'][0]['reference'], key)
-        self.assertEqual(output['records'][0]['reason_code'], 'EVIDENCE_REVIEW')
+        self.assertEqual(output['records'][0]['reason_code'], 'SUPPORT_CORRECTION')
+        self.assertEqual(output['records'][0]['actor'], 'platform_support')
         self.assertEqual(output['records'][0]['changed_fields'], [])
 
     def test_unapproved_facts_and_freeform_reasons_never_enter_permanent_history(self):

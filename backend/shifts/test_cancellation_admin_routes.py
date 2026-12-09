@@ -164,7 +164,8 @@ class CancellationAdministrationRouteTests(CancellationFixture, TestCase):
         handle_charge_refunded(SimpleNamespace(data=SimpleNamespace(object={
             'payment_intent': payment.stripe_payment_intent_id, 'amount_refunded': 4500})))
         client = self.client_for()
-        self.assertEqual(client.post(self.url, self.data(client)).status_code, 302)
+        reason_code = 'PROVIDER_RECONCILIATION'
+        self.assertEqual(client.post(self.url, {**self.data(client), 'reason_code': reason_code}).status_code, 302)
         decision = DomainAction.objects.get(operation='resolution_uphold')
         self.assertIn(str(self.worker.pk), decision.subject_references)
         self.assertEqual(decision.after['platform_remedy'], 'refund_confirmed')
@@ -180,6 +181,7 @@ class CancellationAdministrationRouteTests(CancellationFixture, TestCase):
                 self.assertEqual(resolution['after']['state'], 'resolved')
                 remedies = [row['operation'] for row in rows if is_payer_remedy_action(row['operation'])]
                 if account == self.owner:
+                    self.assertEqual(resolution['reason_code'], reason_code)
                     self.assertEqual(resolution['after']['platform_remedy'], 'refund_confirmed')
                     self.assertIn('provider_refund_recorded', remedies)
                 else:
