@@ -2,7 +2,7 @@ import json
 
 from django import forms
 from django.contrib import admin
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.serializers.json import DjangoJSONEncoder
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.template.response import TemplateResponse
@@ -106,8 +106,11 @@ class DomainActionAdmin(admin.ModelAdmin):
     def export_case(self, request):
         from support.admin_history import require_admin_permission
         actor = require_admin_permission(request, "support.export_domainaction")
-        form = CaseExportForm(request.POST if request.method == "POST" else None)
-        if request.method == "POST" and form.is_valid():
+        can_view_history = actor.has_perm("support.view_domainaction")
+        if request.method == "POST" and not can_view_history:
+            raise PermissionDenied("Viewing domain history is required before exporting it.")
+        form = CaseExportForm(request.POST if request.method == "POST" else None) if can_view_history else None
+        if request.method == "POST" and form is not None and form.is_valid():
             try:
                 result = export_case_history(request=request, **{
                     key: form.cleaned_data[key] for key in ("target_type", "target_reference", "subject_reference")
@@ -125,7 +128,8 @@ class DomainActionAdmin(admin.ModelAdmin):
             **self.admin_site.each_context(request), "title": "Export affected account case history", "form": form,
             "opts": self.model._meta,
             "case_activity_url": reverse(f"{self.admin_site.name}:support_domainaction_changelist")
-            if actor.has_perm("support.view_domainaction") else None,
+            if can_view_history else None,
+            "admin_home_url": reverse(f"{self.admin_site.name}:index"),
         })
         response["Cache-Control"] = "private, no-store"
         return response
