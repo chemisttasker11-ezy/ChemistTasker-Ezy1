@@ -246,3 +246,4 @@ Recovery and evidence, in replay order:
 230. Rechecked offer review and stale-consent protection: 10 dashboard fixture tests and 45 PostgreSQL checks passed.
 231. Verified overnight timesheet recovery through the real local stack and 23 PostgreSQL checks. Found a misleading staff PIN permission message for roster-only managers.
 232. [Keep staff PIN access separate from roster approvals](phase4-checkpoints/0dce89cb812a8df5df39624fdb7b5183ed54290f/README.md): Web now matches Expo scope, with connected overnight and owner controls.
+233. Verified team cover from a private alert to versioned worker consent in the real local browser stack, without releasing the original shift or showing the invitation to another worker.

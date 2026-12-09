@@ -6,6 +6,12 @@
 - Local production-build Chromium passed the actual Django overnight flow after the fix, including roster-only no-PIN, unrelated manager refusal and authorized owner PIN controls. Web TypeScript, production build and 26 component cases passed. Mobile source, Android build inputs and iOS bundle inputs are unchanged from W224; actual hardware and staging remain open.
 - No route inventory change, merge or deployment.
 
+## W233 follow-through: private team-cover alert and consent
+
+- **One connected production-build Chromium case passed** against real isolated Django/SQLite. At 390 px, a worker opened the actual alert into the named pharmacy’s team-cover board. The invitation was present after reload, but did not expose the manager-only note. A second worker at the same pharmacy had an empty board and received 404 for the named invitation’s alert.
+- The invited worker reviewed the current pharmacy-local terms and explicitly accepted the exact returned terms version. The interface showed that manager approval was still needed; a reload did not offer another acceptance. An independent read confirmed one recipient-specific invitation alert, one consent snapshot, and an unreleased original assignment.
+- The invitation was seeded through the real application service; the acceptance was submitted from the browser. The test did not exercise the manager’s invitation or final approval UI, paid delivery, device push, installed native apps, or staging. No product source or scoped route count changed.
+
 ## Previous exact product checkpoint (W224)
 
 - Source `64c3a1531423eba5081b541dc0a38dee57d48a0e`, tree `d8cdbc113399a74903d2492b783ef8fff2522837`. [Exact recovery and leave verification](../phase4-checkpoints/64c3a1531423eba5081b541dc0a38dee57d48a0e/README.md). Supersedes the W223 cross-zone failure: a Perth browser and owner now both see the correct Melbourne time, including after approval. Unresolvable clock-change times are refused without discarding the draft.
