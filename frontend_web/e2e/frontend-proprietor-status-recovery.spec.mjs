@@ -11,7 +11,7 @@ const privateRecord = {
   retry_after_seconds: 0, locked_until: null, self_nominated: false, ahpra_note: 'Synthetic note',
 };
 const statusError = 'We couldn’t load proprietor status.';
-const denied = 'You no longer have access to this pharmacy’s proprietor details.';
+const denied = 'You no longer have access to this pharmacy’s proprietor details. If you think this is a mistake, contact the pharmacy’s owner or admin.';
 const path = area => `/dashboard/${area}/manage-pharmacies/my-pharmacies?workspace=internal&pharmacy_id=101&view=detail&pharmacyId=101`;
 const panel = page => page.getByRole('region', { name: 'Proprietor confirmation', exact: true });
 

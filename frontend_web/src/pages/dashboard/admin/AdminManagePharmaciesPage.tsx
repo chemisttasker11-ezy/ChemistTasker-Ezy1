@@ -229,7 +229,7 @@ function ScopedAdminPharmacy({ pharmacyId, session }: { pharmacyId: number; sess
       {status === "unavailable" && (
         <Alert severity="info">
           <Typography variant="body2" fontWeight={600}>This pharmacy is unavailable.</Typography>
-          <Typography variant="body2">It may have been removed, or you may no longer have access.</Typography>
+          <Typography variant="body2">It may have been removed, or you may no longer have access. If you think this is a mistake, contact the pharmacy’s owner or admin.</Typography>
         </Alert>
       )}
       {status === "ready" && read.status === "ready" && (

@@ -76,7 +76,7 @@ for (const { width, height, zoom } of widths) {
     const main = page.getByRole('main');
     await expect(main.getByRole('heading')).toHaveText(baseline ? 'Your account is temporarily unavailable.' : 'We couldn’t open your dashboard');
     await expect(main).not.toContainText('Unpublished fixture failure');
-    await expect(main.getByRole('link', { name: 'Request access' })).toHaveCount(0);
+    await expect(main.getByRole('link', { name: /Request access|Contact support/ })).toHaveCount(0);
     await expect(page).toHaveURL(origin + '/dashboard');
     await capture(page, main, testInfo, `outage-${width}`);
     const retry = main.getByRole('button', { name: baseline ? 'Try again' : 'Retry dashboard' });
@@ -107,7 +107,7 @@ for (const { width, height, zoom } of widths) {
     if (zoom) await page.evaluate(value => { document.documentElement.style.zoom = value; }, zoom);
     const main = page.getByRole('main');
     await expect(main.getByRole('heading', { name: baseline ? 'Access unavailable' : 'No dashboard has been assigned' })).toBeVisible();
-    const request = main.getByRole('link', { name: 'Request access' });
+    const request = main.getByRole('link', { name: baseline ? 'Request access' : 'Contact support' });
     await expect(request).toHaveAttribute('href', '/contact?request=access&path=%2Fdashboard');
     await expect(main.getByRole('button', { name: /retry|try again/i })).toHaveCount(0);
     await capture(page, main, testInfo, `unassigned-${width}`);

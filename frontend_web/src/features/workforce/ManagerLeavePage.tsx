@@ -12,7 +12,7 @@ import { LeaveBalanceAccounts, LeaveBalanceEstimate } from './LeaveBalanceSummar
 const message = (error: any, fallback: string) => {
   const status = error?.response?.status ?? error?.status;
   if (status === 401) return 'Your session expired. Sign in again and review the request.';
-  if (status === 403) return 'You do not have permission to manage leave for this pharmacy.';
+  if (status === 403) return 'You do not have permission to manage leave for this pharmacy. If you think this is a mistake, contact the pharmacy’s owner or admin.';
   const data = error?.response?.data ?? error?.payload;
   return data?.error || data?.detail || data?.staffing_decisions?.join?.(' ') || error?.message || fallback;
 };

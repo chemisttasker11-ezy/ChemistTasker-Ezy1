@@ -174,7 +174,7 @@ function ManagerLeaveScoped({
           setNotice('');
           setReadState(responseStatus === 401 ? 'expired' : 'denied');
           setError(responseStatus === 401 ? 'Your session expired. Sign in again to review leave requests.' :
-            'You do not have permission to review leave for this pharmacy.');
+            'You do not have permission to review leave for this pharmacy. If you think this is a mistake, contact the pharmacy’s owner or admin.');
         } else {
           setReadState('unavailable');
           setError('Could not check current leave requests and balances. Try again before reviewing leave.');
@@ -239,7 +239,7 @@ function ManagerLeaveScoped({
           setDecisionRow(null); setRows([]); setBalances([]); setNotice('');
           setReadState(responseStatus === 401 ? 'expired' : 'denied'); setRefreshing(false);
           setError(responseStatus === 401 ? 'Your session expired. Sign in again and review the request.' :
-            'You do not have permission to manage leave for this pharmacy.');
+            'You do not have permission to manage leave for this pharmacy. If you think this is a mistake, contact the pharmacy’s owner or admin.');
         } else {
           if (responseStatus === 409) { reviewReady.current = false; setBalanceStale(true); }
           setError(e?.response?.data?.error || e?.payload?.error || errorMessage(e, 'Unable to update the leave request.'));

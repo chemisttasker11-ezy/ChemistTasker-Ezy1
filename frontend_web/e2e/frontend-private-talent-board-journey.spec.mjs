@@ -142,8 +142,8 @@ test('wrong-role organisation deep link shows a working dashboard exit before an
   await page.goto(talentPath('organization'));
   await expect(page.getByRole('heading', { name: 'Access unavailable' })).toBeVisible();
   await expect(heading(page)).toHaveCount(0);
-  await expect(page.getByRole('link', { name: 'Return to my dashboard' })).toHaveAttribute('href', '/dashboard/pharmacist/overview');
-  await page.getByRole('link', { name: 'Return to my dashboard' }).press('Enter');
+  await expect(page.getByRole('link', { name: 'Back to my dashboard' })).toHaveAttribute('href', '/dashboard/pharmacist/overview');
+  await page.getByRole('link', { name: 'Back to my dashboard' }).press('Enter');
   await expect(page).toHaveURL(url => /^\/dashboard\/pharmacist(?:\/overview)?$/.test(url.pathname));
   expect(events.feed).toEqual([]);
   expect(events.auth).toContain(roleUsers.pharmacist.id);

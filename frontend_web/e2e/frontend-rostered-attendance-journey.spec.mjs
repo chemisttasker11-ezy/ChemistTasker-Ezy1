@@ -204,7 +204,7 @@ test('J07: staff without roster permission cannot open the manager route or read
   const { reads, writes, unexpected } = await fixture(page, baseURL, roleUsers.pharmacist);
   await page.goto(`${timesheetsPage}&timesheet=72`);
   await expect(page.getByRole('heading', { name: 'Access unavailable' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Return to my dashboard' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Back to my dashboard' })).toBeVisible();
   await expect(detailTitle(page)).toHaveCount(0);
   expect(reads).toEqual([]);
   expect(writes).toEqual([]);

@@ -2033,7 +2033,7 @@ for (const persona of ['admin', 'organization']) test(`GM01-Q08 restores ${perso
       assert.equal(nodeType(result, 'PostShiftWizardShell'), undefined);
       assert.equal(nodeType(result, 'Alert')?.props.severity, 'warning');
       assert.ok(result.some(node => node.type === 'Typography' &&
-        node.props.children === 'You don’t have permission to post shifts for this pharmacy.'));
+        node.props.children === 'You don’t have permission to post shifts for this pharmacy. If you think this is a mistake, contact the pharmacy’s owner or admin.'));
       const back = result.find(node => node.type === 'Button' && node.props.children === 'Back to overview');
       assert.equal(back?.props.component, 'Link');
       assert.equal(back?.props.to, '/dashboard/admin/4/overview?workspace=internal&pharmacy_id=4');

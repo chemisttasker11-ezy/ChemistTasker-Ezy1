@@ -699,7 +699,7 @@ const detailsStep = tree => tree.find(n => n.type?.default === 'PostShiftDetails
 const shown = (tree, text) => tree.some(n => Object.values(n.props || {}).some(v => [].concat(v).includes(text)));
 
 test('R admin_edit_scope: Dee scoped to A opening a B shift edit is refused without hydrating or patching', async () => {
-  const refusal = 'You do not have access to this shift.';
+  const refusal = 'You do not have access to this shift. If you think this is a mistake, contact the pharmacy’s owner or admin.';
   const b = { id: 8, name: 'Pharmacy B', allowed_escalation_levels: ['FULL_PART_TIME'] };
   const dee = mountPostShift(Date, { effects: true, params: { edit: '55' }, pharmacies: [pharmacyA],
     surface: { persona: 'admin', scopeKey: 'admin:7', scopedPharmacyId: 7 },

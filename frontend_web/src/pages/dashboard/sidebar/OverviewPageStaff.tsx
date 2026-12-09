@@ -235,7 +235,7 @@ export default function OverviewPageStaff() {
           kind="error"
           cardTitleLevel="h2"
           title={denied ? "This overview isn’t available to your account." : "We couldn’t load your overview."}
-          description={denied ? "You can still see what’s open on the public shift board." : "Try loading it again, or go straight to the public shift board."}
+          description={denied ? "If you think this is a mistake, contact the pharmacy’s owner or admin. You can still see what’s open on the public shift board." : "Try loading it again, or go straight to the public shift board."}
           actionLabel={denied ? "Browse opportunities" : "Reload overview"}
           onAction={denied ? browse : () => setRetryToken(token => token + 1)}
           secondaryAction={denied ? undefined : { label: "Browse opportunities", onAction: browse }}

@@ -1393,9 +1393,9 @@ test.describe('owner/admin persona routing hardening', () => {
 
     expect(new URL(page.url()).pathname).toBe('/dashboard/admin/155/overview');
     await expect(page.getByRole('heading', { name: 'Access unavailable' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Request access', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Request access|Contact support/ })).toHaveCount(0);
     expect(protectedRequests).toEqual([]);
-    await page.getByRole('link', { name: 'Return to my dashboard' }).click();
+    await page.getByRole('link', { name: 'Back to my dashboard' }).click();
     await expect.poll(() => new URL(page.url()).pathname).toBe('/dashboard/admin-invitations');
     expect(protectedRequests).toEqual([]);
   });

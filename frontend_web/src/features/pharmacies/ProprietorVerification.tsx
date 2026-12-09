@@ -31,7 +31,7 @@ function unavailable(error: any) {
 function message(error: any, readOnly = false) {
   const status = error?.status ?? error?.response?.status;
   if (status === 401) return 'Your session expired. Sign in again to view proprietor details.';
-  if (status === 403 || status === 404) return 'You no longer have access to this pharmacy’s proprietor details.';
+  if (status === 403 || status === 404) return 'You no longer have access to this pharmacy’s proprietor details. If you think this is a mistake, contact the pharmacy’s owner or admin.';
   if (readOnly) return 'We couldn’t load proprietor status.';
   const detail = error?.payload ?? error?.response?.data;
   return typeof detail?.detail === 'string' ? detail.detail : Array.isArray(detail) ? detail.join(' ') : error?.message || 'The check could not finish. Please retry.';
@@ -83,7 +83,7 @@ export function ProprietorVerification({ pharmacyId, onEditProprietor, inEditor 
         && typeof pendingAt === 'string' && Number.isFinite(Date.parse(pendingAt)) ? sameSession : null;
       setState({ scope, loading: false, record: allowed ? pharmacy.proprietor || null : null, allowed,
         marketplaceReviewIsCurrent, nominationEditIsCurrent,
-        error: allowed ? '' : 'You no longer have access to this pharmacy’s proprietor details.' });
+        error: allowed ? '' : 'You no longer have access to this pharmacy’s proprietor details. If you think this is a mistake, contact the pharmacy’s owner or admin.' });
     } catch (error) {
       if (mounted.current && active.current === scope && serial === sequence.current && sameSession() && !abort.signal.aborted)
         setState({ scope, loading: false, record: null, allowed: !unavailable(error), error: message(error, true), marketplaceReviewIsCurrent: null });

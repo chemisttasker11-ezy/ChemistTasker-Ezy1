@@ -160,20 +160,28 @@ test('Next contact context excludes query secrets and isolates account/path chan
   assert.equal(changed.props.defaultEmail, 'new@example.test');
 });
 
-test('Next ineligible hub explains its audience and offers safe review while anonymous visitors still sign in', () => {
+test('F21 Next wrong-audience hub explains the audience with no support request, and anonymous visitors still sign in', () => {
   const session = { status: 'authenticated', user: { id: 1 }, reload: async () => {} };
   const Notice = compile(new URL('../../app/hubs/access-notice.tsx', import.meta.url), {
     'react/jsx-runtime': { jsx, jsxs: jsx }, 'next/link': { __esModule: true, default: 'Link' },
     '@/shared/session-provider': { useSession: () => session },
     '@/shared/browser-session': { loginHref: path => '/login?next=' + encodeURIComponent(path) },
-    '@chemisttasker/shared-core': { authDomain },
   }).default;
   let tree = flatten(Notice({ hub: 'pharmacist', path: '/hubs/pharmacist?secret=hidden' }));
-  assert.ok(words(tree[0]).includes('pharmacists'));
-  const request = tree.find(n => n.type === 'Link' && words(n) === 'request access');
-  assert.equal(request.props.href, '/contact?request=access&path=%2Fhubs%2Fpharmacist');
+  assert.match(words(tree[0]).replace(/\s+/g, ' ').replace(/ \./g, '.'), /This hub is for pharmacists\. You can still read and share/);
+  assert.equal(tree.some(n => n.type === 'Link' && String(n.props.href).startsWith('/contact')), false);
+  assert.doesNotMatch(words(tree[0]), /request access|support/i);
   session.status = 'anonymous'; session.user = null;
   tree = flatten(Notice({ hub: 'pharmacist', path: '/hubs/pharmacist' }));
   assert.equal(tree.find(n => n.type === 'Link').props.href, '/login?next=%2Fhubs%2Fpharmacist');
-  assert.equal(tree.some(n => n.type === 'Link' && words(n) === 'request access'), false);
+});
+
+test('F21 Next support actions stay only on account-level pages: unverified hub poster, no workspace, publishing', () => {
+  const read = file => readFileSync(new URL(file, import.meta.url), 'utf8');
+  const community = read('../../app/hubs/community-client.tsx');
+  assert.match(community, /canInteract\?<p>Complete profile verification[^<]*<Link href=\{authDomain\.accessRequestHref\(`\/hubs\/\$\{hub\}`\)\}>contact support<\/Link>/);
+  const dashboard = read('../../app/dashboard/page.tsx');
+  assert.match(dashboard, /Your account has no workspace yet\. Contact support/);
+  assert.match(dashboard, /accessRequestHref\('\/dashboard'\)\}>Contact support<\/Link>/);
+  assert.match(read('../../app/content/workspace.tsx'), /accessRequestHref\('\/content'\)/);
 });

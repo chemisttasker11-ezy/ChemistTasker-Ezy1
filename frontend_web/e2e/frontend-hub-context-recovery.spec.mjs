@@ -71,7 +71,7 @@ test('hub access denial does not present a network retry, disclose server detail
   });
   await page.goto(destination);
   const denial = page.getByRole('alert').filter({ hasText: 'Hub access unavailable' });
-  await expect(denial).toContainText('Your current account does not have access to this page.');
+  await expect(denial).toContainText('You no longer have access to this hub. If you think this is a mistake, contact the pharmacy’s owner or admin.');
   await expect(denial.getByRole('button')).toHaveCount(0);
   await expect(page.getByText('Synthetic protected detail')).toHaveCount(0);
   expect(calls).toEqual([['/api/v1/hub/context/', 'GET']]);

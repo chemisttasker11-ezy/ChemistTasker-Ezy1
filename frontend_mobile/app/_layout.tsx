@@ -378,7 +378,9 @@ function AuthGate() {
     }
     if (isLoading || (ahpraLoading && !reference)) return;
     if (user && user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal)) {
-      if (!onAhpraStep && !onInvitePage && !onAlertInbox && !onExistingWorkTools && !reference) router.replace(ahpraPath as any);
+      // The paused notice and support form carry no work data; explain the pause there instead of redirecting silently.
+      if (routeSegments[0] === 'access-denied' || routeSegments[0] === 'contact') return;
+      if (!onAhpraStep && !onInvitePage && !onAlertInbox && !onExistingWorkTools && !reference) router.replace(accessDeniedRoute(pathname, 'account') as any);
       else if (ahpraRefusal) clearRefusal();
       return;
     }
@@ -484,7 +486,7 @@ function AuthGate() {
         if (isSharedAuthenticatedRoute) {
           const normalizedSharedRole = String(user.role || '').toUpperCase();
           if (top === 'next-shifts' && !['PHARMACIST', 'OTHER_STAFF'].includes(normalizedSharedRole)) {
-            router.replace(accessDeniedRoute(pathname, 'permission') as any);
+            router.replace(accessDeniedRoute(pathname, 'role') as any);
             return;
           }
           const ownerAccess = normalizedSharedRole === 'OWNER';
@@ -586,7 +588,7 @@ function AuthGate() {
         }
 
         if (top === 'setup') {
-          router.replace(accessDeniedRoute(pathname, 'permission') as any);
+          router.replace(accessDeniedRoute(pathname, 'role') as any);
           return;
         }
 

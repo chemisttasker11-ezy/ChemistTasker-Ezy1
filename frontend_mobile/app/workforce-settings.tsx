@@ -293,7 +293,7 @@ function ScopedWorkforceSettings({
           {!!error && <Card style={styles.error}><Card.Content><Text style={styles.errorText}>{error}</Text></Card.Content></Card>}
           {loadIssue && <Card style={styles.error}><Card.Content>
             <Text accessibilityRole="alert" style={styles.errorText}>{loadIssue === 'denied'
-              ? 'Workforce settings are not available for this pharmacy. Choose a pharmacy you manage.'
+              ? 'Workforce settings are not available for this pharmacy. Choose a pharmacy you manage. If you think this is a mistake, contact the pharmacy’s owner or admin.'
               : 'Could not confirm workforce settings for this pharmacy.'}</Text>
             {loadIssue === 'retry' ? <Button contentStyle={styles.toolButton} onPress={() => unsaved.confirmDiscard(() => void load())}>
               Retry workforce settings

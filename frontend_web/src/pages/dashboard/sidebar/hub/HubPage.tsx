@@ -522,7 +522,7 @@ export default function HubPage() {
         <Alert severity={denied ? 'warning' : 'error'} variant="outlined" sx={{ alignItems: 'flex-start' }}>
           <AlertTitle component="h1" tabIndex={-1} ref={accessHeading}>{denied ? 'Hub access unavailable' : 'Hubs couldn’t load'}</AlertTitle>
           <Typography variant="body2">
-            {denied ? 'Your current account does not have access to this page.' : 'Retry to open the same hub without losing your place.'}
+            {denied ? 'You no longer have access to this hub. If you think this is a mistake, contact the pharmacy’s owner or admin.' : 'Retry to open the same hub without losing your place.'}
           </Typography>
           {!denied && (
             <Button

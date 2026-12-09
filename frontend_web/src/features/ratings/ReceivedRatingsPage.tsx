@@ -103,7 +103,11 @@ function RatingsContent({ accountId, pharmacyId, dashboardPath }: { accountId: n
     setPage(target);
   };
 
-  if (denied || sessionEnded) return <RouteAccessDenied requestedPath="/dashboard/ratings" dashboardPath={dashboardPath} permissionRequired />;
+  if (sessionEnded) return <Container maxWidth="sm" sx={{ py: 6 }}><Stack spacing={2}>
+    <Alert severity="info" role="alert">You signed in or out in another tab. Reload to continue.</Alert>
+    <Button variant="contained" sx={{ alignSelf: 'flex-start' }} onClick={() => window.location.reload()}>Reload</Button>
+  </Stack></Container>;
+  if (denied) return <RouteAccessDenied requestedPath="/dashboard/ratings" dashboardPath={dashboardPath} reason="permission" detail="Your account cannot view this pharmacy rating inbox." />;
   return <Container maxWidth="md" sx={{ py: 3 }}><Stack spacing={2.5}>
     <Button component={Link} to={dashboardPath} sx={{ alignSelf: 'flex-start' }}>Return to my dashboard</Button>
     <Stack direction="row" justifyContent="space-between" alignItems="center" spacing={2}>

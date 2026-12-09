@@ -81,7 +81,7 @@ export function TeamCoverPanel({ pharmacyId, onChanged, onExit }: TeamCoverProps
     {readIssue ? <ContentState kind={readIssue === 'access' ? 'forbidden' : 'error'}
       title={readIssue === 'access' ? 'Team cover access unavailable' : 'Team cover did not load'}
       description={readIssue === 'access'
-        ? 'We couldn’t verify that you can view cover requests at this pharmacy.'
+        ? 'We couldn’t verify that you can view cover requests at this pharmacy. If you think this is a mistake, contact the pharmacy’s owner or admin.'
         : 'Try again to check the latest requests at this pharmacy.'}
       actionLabel={readIssue === 'access' && onExit ? 'Open my roster' : 'Refresh team cover'}
       onAction={readIssue === 'access' && onExit ? onExit : () => void load()}

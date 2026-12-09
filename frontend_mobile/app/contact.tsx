@@ -91,7 +91,7 @@ function ContactForm({ user, accessRequest }: { user: ReturnType<typeof useAuth>
         app_version: appVersion,
       });
       if (!mounted.current) return;
-      setFeedback({ type: 'success', text: accessRequest ? 'Your access request has been submitted for review. Your permissions have not changed.' : 'Your message has been submitted. Our team can reply using your email address.' });
+      setFeedback({ type: 'success', text: accessRequest ? 'Your message has been sent to ChemistTasker support. Your permissions have not changed.' : 'Your message has been submitted. Our team can reply using your email address.' });
       // Keep identity context available for subsequent questions; do not make the user retype it.
       const resetForm: ContactForm = {
         name: form.name,
@@ -116,8 +116,8 @@ function ContactForm({ user, accessRequest }: { user: ReturnType<typeof useAuth>
     <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.heading}>
-          <Text variant="headlineSmall" style={styles.title}>{accessRequest ? 'Request access' : 'Contact ChemistTasker'}</Text>
-          <Text style={styles.subtitle}>{accessRequest ? 'Explain what you need to do. The team will review your request; your permissions do not change when you submit it.' : 'We can help with your pharmacy work, account and app experience. Choose a topic, then describe what you need.'}</Text>
+          <Text variant="headlineSmall" style={styles.title}>{accessRequest ? 'Contact support' : 'Contact ChemistTasker'}</Text>
+          <Text style={styles.subtitle}>{accessRequest ? 'Tell the ChemistTasker team what you need help with. Sending this doesn’t change your access.' : 'We can help with your pharmacy work, account and app experience. Choose a topic, then describe what you need.'}</Text>
         </View>
         <Card mode="outlined" style={styles.card}><Card.Content style={styles.form}>
           <Text variant="titleMedium" style={styles.sectionTitle}>What can we help with?</Text>
@@ -138,7 +138,7 @@ function ContactForm({ user, accessRequest }: { user: ReturnType<typeof useAuth>
           <TextInput mode="outlined" label="Phone (optional)" accessibilityLabel="Phone (optional)" value={form.phone} onChangeText={updateField('phone')} keyboardType="phone-pad" disabled={submitting} />
         </Card.Content></Card>
         {feedback ? <Text accessibilityRole="alert" style={feedback.type === 'success' ? styles.success : styles.error}>{feedback.text}</Text> : null}
-        <Button mode="contained" onPress={() => void handleSubmit()} loading={submitting} disabled={submitting} contentStyle={styles.action}>{accessRequest ? 'Submit access request' : 'Send message'}</Button>
+        <Button mode="contained" onPress={() => void handleSubmit()} loading={submitting} disabled={submitting} contentStyle={styles.action}>{accessRequest ? 'Send to support' : 'Send message'}</Button>
         <Text style={styles.note}>Please avoid including passwords or other sensitive authentication information.</Text>
       </ScrollView>
     </SafeAreaView>

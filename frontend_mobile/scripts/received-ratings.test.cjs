@@ -53,7 +53,7 @@ function screen() {
     '@/components/RootPageHeader': { RootPageHeader: 'RootPageHeader' },
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Loading' },
     '@/utils/authSession': { getSessionGeneration: () => scope.session },
-    '@/features/support/accessDeniedRoute': { accessDeniedRoute: page => ({ pathname: '/access-denied', params: { page } }) },
+    '@/utils/mobilePersona': { getRoleHome: role => `/home/${role}` },
     '@/constants/tokens': { colors: { pageBg: 'white' }, space: { lg: 16, '3xl': 32 } },
   }).default;
   const settle = () => engine.settle(component);
@@ -75,8 +75,10 @@ test('actual native receipt uses current-self API, paginates, and clears private
   await h.press('Refresh');
   assert.doesNotMatch(text(await h.settle()), /Older feedback/);
   h.calls[2].reject(Object.assign(Error('Denied'), { status: 403 }));
-  assert.match(text(await h.settle()), /cannot view/);
-  assert.doesNotMatch(text(await h.settle()), /Older feedback|out of 5/);
+  assert.match(text(await h.settle()), /cannot view this pharmacy rating inbox\. If you think this is a mistake, contact the pharmacy’s owner or admin\./);
+  assert.doesNotMatch(text(await h.settle()), /Older feedback|out of 5|support|Request access/i);
+  await h.press('Back to my dashboard');
+  assert.deepEqual(h.routes.at(-1), '/home/PHARMACIST');
   h.unmount();
 });
 

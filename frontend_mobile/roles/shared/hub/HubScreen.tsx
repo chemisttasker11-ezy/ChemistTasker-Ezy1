@@ -314,7 +314,7 @@ function CurrentHub({ generation }: { generation: number }) {
         committedEditor.current.hub === hub && editorSession === getSessionGeneration();
       if (!scope || !isCurrent()) return;
       if (!scopeAllowsGroupCreate(scope)) {
-        setSnackbar('You do not have permission to manage groups for this scope.');
+        setSnackbar('You do not have permission to manage groups for this scope. If you think this is a mistake, contact the pharmacy’s owner or admin.');
         return;
       }
       const intent = ++editorIntent.current;
@@ -464,7 +464,7 @@ function CurrentHub({ generation }: { generation: number }) {
       return;
     }
     if (!scopeAllowsGroupCreate(groupModalScope)) {
-      setSnackbar('You do not have permission to manage groups here.');
+      setSnackbar('You do not have permission to manage groups here. If you think this is a mistake, contact the pharmacy’s owner or admin.');
       return;
     }
     const name = groupForm.name.trim();

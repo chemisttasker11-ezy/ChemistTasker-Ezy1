@@ -300,7 +300,7 @@ function BoundHubFeed({ session, ...props }: Props & { session: number }) {
     if (isCurrent()) {
       ++epochRef.current;
       setDenied(status === 401 ? 'Your session has ended. Sign in again to view this feed.' :
-        'You no longer have access to this Hub feed.');
+        'You no longer have access to this hub. If you think this is a mistake, contact the pharmacy’s owner or admin.');
     }
     return true;
   }, [isCurrent]);

@@ -13,7 +13,7 @@ const basisLabel: Record<Basis, string> = { cash: 'Cash: payments received', acc
 const errors: Record<Failure, string> = {
   unavailable: "Couldn't calculate the worksheet. Your dates and GST basis are unchanged.",
   'invalid-period': 'Check your dates and GST basis. The reporting period can’t exceed 366 days.',
-  restricted: 'This account does not have access to calculate a GST worksheet.',
+  restricted: 'This account does not have access to calculate a GST worksheet. If you think this is a mistake, contact the pharmacy’s owner or admin.',
 };
 const captions = [
   ['G1 · Total sales', 'G1'],

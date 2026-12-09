@@ -16,7 +16,7 @@ export default function AdminPostShiftPage() {
     return (
       <Alert severity="warning" sx={{ "& .MuiAlert-message": { minWidth: 0 } }}>
         <Stack spacing={1} alignItems="flex-start">
-          <Typography>You don’t have permission to post shifts for this pharmacy.</Typography>
+          <Typography>You don’t have permission to post shifts for this pharmacy. If you think this is a mistake, contact the pharmacy’s owner or admin.</Typography>
           <Button component={RouterLink} to={`/dashboard/admin/${pharmacyId}/overview?${scope}`} color="inherit" sx={{ minHeight: 44 }}>
             Back to overview
           </Button>

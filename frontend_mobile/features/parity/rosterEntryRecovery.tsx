@@ -22,7 +22,7 @@ export function RosterEntryRecovery({ title, pharmacyName, failure, onRetry, onD
       kind={denied ? 'forbidden' : 'error'}
       title={denied ? 'Roster access unavailable' : 'Roster not confirmed'}
       description={denied
-        ? 'We couldn’t verify your access to this roster. Return to your dashboard to check your workspace.'
+        ? 'We couldn’t verify your access to this roster. If you think this is a mistake, contact the pharmacy’s owner or admin.'
         : retryDescription ?? 'We couldn’t load this roster. Retry before using its assignments or making changes.'}
       actionLabel={denied ? 'Open your dashboard' : 'Retry roster'}
       onAction={denied ? onDashboard : onRetry}

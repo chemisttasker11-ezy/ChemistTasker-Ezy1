@@ -194,7 +194,7 @@ for (const destination of [availabilityPath, interestsPath]) {
     const events = await install(page, baseURL, roleUsers.pharmacist, route => json(route, { results: [] }));
     await page.goto(destination);
     await expect(page.getByRole('heading', { name: 'Access unavailable' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Return to my dashboard' })).toHaveAttribute('href', '/dashboard/pharmacist/overview');
+    await expect(page.getByRole('link', { name: 'Back to my dashboard' })).toHaveAttribute('href', '/dashboard/pharmacist/overview');
     expect(events.availability).toEqual([]);
     expect(events.feed).toEqual([]);
     assertReadOnly(events, roleUsers.pharmacist);

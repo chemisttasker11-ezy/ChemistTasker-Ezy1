@@ -19,7 +19,7 @@ function unavailableNotice(invalid = false) {
   return <>
     <Alert severity="info">{invalid
       ? 'This replacement invitation is invalid or incomplete.'
-      : 'This replacement invitation has expired or isn’t available to your account.'}</Alert>
+      : 'This replacement invitation has expired or isn’t available to your account. If you think this is a mistake, contact the pharmacy’s owner or admin.'}</Alert>
     <Button component={Link} to={casesPath} sx={recoveryAction}>My bookings and cases</Button>
   </>;
 }

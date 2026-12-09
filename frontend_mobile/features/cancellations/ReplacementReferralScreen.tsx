@@ -32,7 +32,7 @@ function InvitationNotice({ issue, onReload, online = true }: {
     : issue === 'retry' ? 'Refresh to open the same invitation.'
     : issue === 'invalid' ? 'This replacement invitation is invalid or incomplete.'
     : issue === 'sign-in' ? 'Sign in to review the replacement invitation.'
-    : 'This link may have expired or may not be available to your account.';
+    : 'This replacement invitation has expired or isn’t available to your account. If you think this is a mistake, contact the pharmacy’s owner or admin.';
   return <Card mode="outlined" style={styles.notice}>
     <Card.Content style={styles.section} accessibilityLiveRegion="polite">
       <Text accessibilityRole="header" variant="titleLarge" style={styles.sectionTitle}>{title}</Text>

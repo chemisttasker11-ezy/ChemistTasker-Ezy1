@@ -161,7 +161,7 @@ export default function WorkerOverviewWorkspace({
         </Box>
       ) : state !== "ready" ? (
         <Alert severity={state === "denied" ? "info" : "error"}>
-          <Typography fontWeight={600}>{state === "denied" ? "This workspace’s overview isn’t available to your account." : "We couldn’t load your overview."}</Typography>
+          <Typography fontWeight={600}>{state === "denied" ? "This workspace’s overview isn’t available to your account. If you think this is a mistake, contact the pharmacy’s owner or admin." : "We couldn’t load your overview."}</Typography>
           {state === "denied" ? (
             canChooseWorkspace
               ? <Typography variant="body2">Use the workspace selector to choose another workspace.</Typography>

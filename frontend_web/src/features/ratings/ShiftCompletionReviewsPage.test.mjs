@@ -43,6 +43,7 @@ function mount(platform, target, api = {}, overrides = {}) {
   new Function('exports', 'require', 'window', code)(exports, name => {
     if (name.includes('accessDeniedRoute')) return { accessDeniedRoute: () => ({ pathname: '/access-denied' }) };
     if (name.includes('dashboardPath')) return { resolveDashboardPath: () => '/dashboard/owner/overview' };
+    if (name.includes('mobilePersona')) return { getRoleHome: () => '/owner' };
     if (name.includes('AuthContext')) return { useAuth: () => ({ user: { id: 7 } }) };
     if (name.includes('browser-session') || name.includes('authSession')) return { getSessionGeneration: () => session };
     if (name.includes('useUnsavedChangesGuard')) return { useUnsavedChangesGuard: () => ({ markClean(value) { assert.ok(value && Object.hasOwn(value, 'confirmed') && Object.hasOwn(value, 'note')); } }) };

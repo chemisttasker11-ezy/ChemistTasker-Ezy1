@@ -129,7 +129,7 @@ export default function LinkedBookingDraftGate({ shiftId, onClose, closeLabel, c
                 actionLabel="Try again" onAction={() => loadAgain()} secondaryAction={{ label: closeLabel, onAction: onClose }} stableActionFocus />
             : <DashboardContentState kind="error" cardTitleLevel="h2"
                 title={state.kind === 'denied' ? 'You can’t access this shift' : 'This shift isn’t available to invoice'}
-                description={state.kind === 'denied' ? 'Return to Invoices to check records available to your account.'
+                description={state.kind === 'denied' ? 'If you think this is a mistake, contact the pharmacy’s owner or admin. Return to Invoices to check records available to your account.'
                   : 'This booking can’t start an invoice. Return to Invoices to check your records.'}
                 actionLabel={closeLabel} onAction={onClose} stableActionFocus />}
   </Box>;

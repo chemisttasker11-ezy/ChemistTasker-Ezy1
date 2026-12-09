@@ -298,27 +298,61 @@ function actualAccessContext() {
   return exports;
 }
 
-test('native denied page explains the failure and opens an explicit safe access request without any network write', () => {
+function deniedScreen(params, role = 'PHARMACIST') {
   const pushed = [], replaced = [];
   const { react } = createHookSlot();
   const { default: Denied } = loadContactModule({
     react,
     'expo-router': {
-      useLocalSearchParams: () => ({ page: '/workforce/roster?secret=do-not-forward#private', reason: 'permission' }),
+      useLocalSearchParams: () => params,
       useRouter: () => ({ push: target => pushed.push(target), replace: target => replaced.push(target) }),
     },
+    '../context/AuthContext': { useAuth: () => ({ user: { id: 42, role } }) },
     '@chemisttasker/shared-core': { authDomain: actualAccessContext() },
-    '@/utils/mobilePersona': { getRoleHome: () => '/pharmacist/dashboard' },
+    '@/utils/mobilePersona': { getRoleHome: value => `/home/${value}` },
   }, '../app/access-denied.tsx');
-  const tree = Denied();
-  const content = tree.props.children[1].props.children;
-  assert.match(content[1].props.children, /permission needed/);
-  assert.match(content[2].props.children, /permissions stay the same/);
-  assert.equal(pushed.length, 0);
-  content[3].props.onPress();
-  assert.deepEqual(JSON.parse(JSON.stringify(pushed)), [{ pathname: '/contact', params: { request: 'access', path: '/workforce/roster' } }]);
-  content[4].props.onPress();
-  assert.deepEqual(replaced, ['/pharmacist/dashboard']);
+  const content = Denied().props.children[1].props.children.filter(Boolean);
+  const buttons = content.filter(node => node.props.mode);
+  return { message: content[1].props.children, labels: buttons.map(node => node.props.children), buttons, pushed, replaced };
+}
+
+test('F21 native denied page: wrong role names the audience and current role, with no support action', () => {
+  const page = deniedScreen({ page: '/owner/dashboard?secret=x', reason: 'role' }, 'PHARMACIST');
+  assert.equal(page.message, 'This page is for pharmacy owners. You’re signed in as a pharmacist.');
+  assert.deepEqual(page.labels, ['Back to my dashboard']);
+  page.buttons[0].props.onPress();
+  assert.deepEqual(page.replaced, ['/home/PHARMACIST']);
+  assert.equal(page.pushed.length, 0);
+  // Unknown or tampered reasons fall back to the role message and still offer no support.
+  for (const reason of [undefined, 'workspace', 'support', 'ACCOUNT']) {
+    assert.deepEqual(deniedScreen({ page: '/next-shifts', reason }, 'OWNER').labels, ['Back to my dashboard'], String(reason));
+  }
+  assert.equal(deniedScreen({ page: '/next-shifts', reason: 'role' }, 'OWNER').message,
+    'This page is for pharmacists and pharmacy staff. You’re signed in as a pharmacy owner.');
+});
+
+test('F21 native denied page: missing pharmacy permission points to the pharmacy owner or admin, never support', () => {
+  const page = deniedScreen({ page: '/workforce/roster?secret=do-not-forward#private', reason: 'permission' });
+  assert.equal(page.message, 'You don’t have access to this at the pharmacy. If you think this is a mistake, contact the pharmacy’s owner or admin.');
+  assert.deepEqual(page.labels, ['Back to my dashboard']);
+  assert.doesNotMatch(page.message, /support|ChemistTasker team/i);
+  page.buttons[0].props.onPress();
+  assert.deepEqual(page.replaced, ['/home/PHARMACIST']);
+  assert.equal(page.pushed.length, 0);
+});
+
+test('F21 native denied page: only the account reason explains the pause and offers Contact support', () => {
+  const page = deniedScreen({ page: '/workforce/roster?secret=do-not-forward#private', reason: 'account' }, 'OTHER_STAFF');
+  assert.match(page.message, /temporarily paused pending AHPRA registration review/);
+  assert.deepEqual(page.labels, ['Go to Account Details', 'Contact support']);
+  page.buttons[0].props.onPress();
+  assert.deepEqual(page.replaced, ['/otherstaff/profile-regulatory']);
+  assert.equal(page.pushed.length, 0);
+  page.buttons[1].props.onPress();
+  assert.deepEqual(JSON.parse(JSON.stringify(page.pushed)), [{ pathname: '/contact', params: { request: 'access', path: '/workforce/roster' } }]);
+  const pharmacist = deniedScreen({ page: '/pharmacist/shifts', reason: 'account' }, 'PHARMACIST');
+  pharmacist.buttons[0].props.onPress();
+  assert.deepEqual(pharmacist.replaced, ['/pharmacist/profile-basic-info']);
 });
 
 test('native access request prefills only a local path, isolates account/path changes, and reports support submission only', async () => {

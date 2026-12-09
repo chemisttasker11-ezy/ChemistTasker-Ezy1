@@ -57,7 +57,7 @@ export default function ShiftsScreen() {
         <ContentState
           kind="forbidden"
           title="No shift management access"
-          description="You do not have permission to manage shifts in this scope."
+          description="You do not have permission to manage shifts in this scope. If you think this is a mistake, contact the pharmacy’s owner or admin."
           style={styles.state}
         />
       );

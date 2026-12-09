@@ -692,7 +692,7 @@ export default function PostShiftScreen() {
             : Number(pharmacyValue);
         if (surface.persona === 'admin' && surface.scopedPharmacyId != null &&
             hydratedPharmacyId !== surface.scopedPharmacyId) {
-            setLoadError({ kind: 'access', message: 'You do not have access to this shift.' });
+            setLoadError({ kind: 'access', message: 'You do not have access to this shift. If you think this is a mistake, contact the pharmacy’s owner or admin.' });
             setError('You do not have access to this shift.');
             router.back();
             return;
@@ -2692,7 +2692,7 @@ export default function PostShiftScreen() {
                 <ContentState
                     kind="forbidden"
                     title="No access"
-                    description={loadError?.kind === 'access' ? loadError.message : "You don't have permission to post shifts in this workspace."}
+                    description={loadError?.kind === 'access' ? loadError.message : "You don’t have permission to post shifts in this workspace. If you think this is a mistake, contact the pharmacy’s owner or admin."}
                     actionLabel="Go back"
                     onAction={() => {
                         if (router.canGoBack?.()) router.back();

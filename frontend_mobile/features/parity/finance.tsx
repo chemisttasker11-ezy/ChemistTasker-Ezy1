@@ -163,7 +163,7 @@ function ScopedFinanceList({screen,generation}:{screen:FinanceListScreen;generat
     {state.kind === 'failed' ? <ContentState kind="error" compact title={details.failed}
       description="Try again to check the records in your account." actionLabel={details.retry} onAction={() => void load()}/> : null}
     {state.kind === 'denied' ? <ContentState kind="forbidden" compact title={details.denied}
-      description="This account can’t open these records." actionLabel="Open Finance" onAction={financeHome}/> : null}
+      description="This account can’t open these records. If you think this is a mistake, contact the pharmacy’s owner or admin." actionLabel="Open Finance" onAction={financeHome}/> : null}
   </ParityPage>;
 
   const common = {title:details.title,subtitle:details.subtitle,onRefresh:()=>void load(),
@@ -369,7 +369,7 @@ function ScopedExpenseReceipt({ id, generation }: { id: number; generation: numb
         actionLabel="Open Expenses" onAction={() => router.replace('/finance/expenses' as any)} /> : null}
       {state.kind === 'denied' ? <ContentState kind="forbidden" compact
         title="Expense access unavailable"
-        description="This account cannot open this expense."
+        description="This account cannot open this expense. If you think this is a mistake, contact the pharmacy’s owner or admin."
         actionLabel="Open Finance" onAction={() => router.replace('/finance' as any)} /> : null}
     </ParityPage>
   );

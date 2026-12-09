@@ -358,7 +358,7 @@ for (const platform of ['web', 'native']) {
       assert.equal(dialog?.props[platform === 'web' ? 'open' : 'visible'], false);
       assert.ok(!text(tree).includes('Available: 8 hours'));
       const message = status === 401 ? 'Your session expired. Sign in again and review the request.' :
-        'You do not have permission to manage leave for this pharmacy.';
+        'You do not have permission to manage leave for this pharmacy. If you think this is a mistake, contact the pharmacy’s owner or admin.';
       if (platform === 'native') assert.equal(tree.find(node => node.type === 'ParityPage').props.error, message);
       else assert.ok(text(tree).includes(message));
       h.click(formerApproval);

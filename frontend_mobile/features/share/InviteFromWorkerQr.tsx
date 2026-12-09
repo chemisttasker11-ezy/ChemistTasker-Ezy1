@@ -92,7 +92,7 @@ export default function InviteFromWorkerQr({ referenceCode }: { referenceCode: s
       if (!/^[0-9a-fA-F-]{36}$/.test(token)) throw new Error('The invitation response was invalid.');
       setInviteUrl('https://chemisttasker.com.au/membership/apply/' + token);
     } catch (e: any) {
-      setError(e?.response?.data?.detail || 'The pharmacy could not create this invitation. Verify that you have permission to manage its staff.');
+      setError(e?.response?.data?.detail || 'The pharmacy could not create this invitation. Verify that you have permission to manage its staff. If you think this is a mistake, contact the pharmacy’s owner or admin.');
     } finally {
       setSending(false);
     }

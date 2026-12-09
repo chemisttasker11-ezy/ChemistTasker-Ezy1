@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import { Button, RadioButton, Surface, Text, TextInput } from 'react-native-paper';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { getShiftCompletionReviews, recordShiftCompletionReview, type ShiftCompletionReview, type ShiftCompletionReviewsPage, type ShiftCompletionReviewInput } from '@chemisttasker/shared-core';
-import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
+import { getRoleHome } from '@/utils/mobilePersona';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
 import { ParityPage } from '@/features/parity/ParityUI';
@@ -25,6 +25,7 @@ export default function ShiftReviewsScreen() {
 
 function Reviews({ accountId, pharmacyId }: { accountId: number; pharmacyId: number }) {
   const router = useRouter();
+  const { user } = useAuth();
   const [data, setData] = useState<ShiftCompletionReviewsPage | null>(null);
   const [page, setPage] = useState(1), [busy, setBusy] = useState(true), [error, setError] = useState('');
   const [denied, setDenied] = useState(false);
@@ -60,8 +61,8 @@ function Reviews({ accountId, pharmacyId }: { accountId: number; pharmacyId: num
   return <ParityPage title="Completed shift reviews" subtitle={data?.pharmacy_name || 'Review completed posted work for this pharmacy.'}>
     <Text>Confirm whether the worker filled the shift and leave a short private note. This review does not change attendance, payroll, invoices or public ratings.</Text>
     {denied ? <>
-      <Text accessibilityRole="alert">You don’t have access to these shift reviews.</Text>
-      <Button mode="contained" contentStyle={{ minHeight: 48 }} onPress={() => router.replace(accessDeniedRoute('/shift-reviews', 'permission'))}>Review access</Button>
+      <Text accessibilityRole="alert">You don’t have access to these shift reviews. If you think this is a mistake, contact the pharmacy’s owner or admin.</Text>
+      <Button mode="contained" contentStyle={{ minHeight: 48 }} onPress={() => router.replace(getRoleHome(user?.role) as any)}>Return to my dashboard</Button>
     </> : error ? <>
       <Text accessibilityRole="alert">{error}</Text>
       <Button mode="contained" contentStyle={{ minHeight: 48 }} onPress={() => void load()}>Retry</Button>

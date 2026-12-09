@@ -300,7 +300,7 @@ export default function WorkforceSettingsPage() {
                 {pharmacyId == null && <Typography color="text.secondary">Select a pharmacy to see its coverage rules.</Typography>}
                 {pharmacyId != null && !coverage && <Typography role="status">Loading coverage rules…</Typography>}
                 {coverage?.status === 'restricted' && (
-                  <Alert severity="warning">You don’t have permission to manage coverage rules for this pharmacy.</Alert>
+                  <Alert severity="warning">You don’t have permission to manage coverage rules for this pharmacy. If you think this is a mistake, contact the pharmacy’s owner or admin.</Alert>
                 )}
                 {coverage?.status === 'failed' && (
                   <Stack spacing={1} alignItems="flex-start">

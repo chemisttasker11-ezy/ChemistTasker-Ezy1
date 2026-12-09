@@ -84,7 +84,7 @@ function ReceivedInvoices({ generation }: { generation: number }) {
     onRefresh={refresh ? () => void load() : undefined} refreshing={state.kind === 'refreshing'}>
     {state.kind === 'denied' ? <ContentState kind="forbidden" compact
       title="Received invoices aren’t available here"
-      description="Your current account doesn’t have access to these invoices."
+      description="Your current account doesn’t have access to these invoices. If you think this is a mistake, contact the pharmacy’s owner or admin."
       actionLabel="Open Finance" onAction={openFinance} /> : null}
     {state.kind === 'error' ? <ContentState kind="error" compact
       title={invoices.length ? 'Invoices couldn’t refresh' : 'Invoices couldn’t load'}

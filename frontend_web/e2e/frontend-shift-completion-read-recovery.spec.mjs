@@ -108,7 +108,7 @@ test('a worker without review access gets a real dashboard exit rather than a fu
   const pharmacyId = 101;
   const { reads, writes } = await mount(page, { role: 'pharmacist', reply: () => [{ detail: 'No management access' }, 403] });
   await page.goto(routePath + '?pharmacy_id=' + pharmacyId);
-  await expect(page.getByRole('alert').filter({ hasText: 'These completed shift reviews aren’t available to your account.' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'You don’t have access to these shift reviews. If you think this is a mistake, contact the pharmacy’s owner or admin.' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Refresh reviews', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Save shift review' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Return to my dashboard' }).click();

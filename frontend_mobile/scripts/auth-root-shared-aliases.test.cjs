@@ -109,7 +109,7 @@ function runAuthGateInVM(transpiledCode, {
     useRef: value => ({ current: value }),
     useLayoutEffect: fn => fn(),
     updateSessionReturnRoute: () => {},
-    accessDeniedRoute: (page, reason = 'workspace') => ({ pathname: '/access-denied', params: { page, reason } }),
+    accessDeniedRoute: (page, reason = 'role') => ({ pathname: '/access-denied', params: { page, reason } }),
     useSegments: () => route.segments || [],
     useAuth: () => ({ user, isLoading: false, hasCapability, expiredSession }),
     useWorkspace: () => ({ selectedPharmacyId }),
@@ -211,7 +211,7 @@ test('Negative proof: removing invoices from allowAuthenticatedAccess causes Aut
   });
   const ownerResult = await ownerRunner.flush();
   assert.equal(ownerResult.routerCalls.length, 1, 'OWNER must be redirected when invoices alias is missing');
-  assert.deepEqual(ownerResult.routerCalls[0].target, { pathname: '/access-denied', params: { page: '/invoices', reason: 'workspace' } });
+  assert.deepEqual(ownerResult.routerCalls[0].target, { pathname: '/access-denied', params: { page: '/invoices', reason: 'role' } });
 
   // 2. PHARMACIST on /invoices without alias redirects to /pharmacist/home
   const pharmRunner = runAuthGateInVM(codeWithoutInvoices, {
@@ -220,7 +220,7 @@ test('Negative proof: removing invoices from allowAuthenticatedAccess causes Aut
   });
   const pharmResult = await pharmRunner.flush();
   assert.equal(pharmResult.routerCalls.length, 1, 'PHARMACIST must be redirected when invoices alias is missing');
-  assert.deepEqual(pharmResult.routerCalls[0].target, { pathname: '/access-denied', params: { page: '/invoices', reason: 'workspace' } });
+  assert.deepEqual(pharmResult.routerCalls[0].target, { pathname: '/access-denied', params: { page: '/invoices', reason: 'role' } });
 
   // 3. OTHER_STAFF on /invoices without alias redirects to /otherstaff/home
   const staffRunner = runAuthGateInVM(codeWithoutInvoices, {
@@ -229,7 +229,7 @@ test('Negative proof: removing invoices from allowAuthenticatedAccess causes Aut
   });
   const staffResult = await staffRunner.flush();
   assert.equal(staffResult.routerCalls.length, 1, 'OTHER_STAFF must be redirected when invoices alias is missing');
-  assert.deepEqual(staffResult.routerCalls[0].target, { pathname: '/access-denied', params: { page: '/invoices', reason: 'workspace' } });
+  assert.deepEqual(staffResult.routerCalls[0].target, { pathname: '/access-denied', params: { page: '/invoices', reason: 'role' } });
 });
 
 test('Guest navigating to /invoices redirects to login with returnTo=/invoices', async () => {
@@ -275,7 +275,7 @@ test('Mobile-unverified PHARMACIST navigating to /invoices redirects to /mobile-
   });
 });
 
-test('Frozen AHPRA registration redirects PHARMACIST to /pharmacist/profile-basic-info', async () => {
+test('Frozen AHPRA registration explains the pause (account reason) instead of redirecting silently', async () => {
   const code = extractAuthGateBundle();
   const runner = runAuthGateInVM(code, {
     route: { pathname: '/invoices', segments: ['invoices'] },
@@ -291,7 +291,7 @@ test('Frozen AHPRA registration redirects PHARMACIST to /pharmacist/profile-basi
   assert.equal(routerCalls.length, 1, 'Frozen AHPRA must trigger redirection');
   assert.deepEqual(routerCalls[0], {
     action: 'replace',
-    target: '/pharmacist/profile-basic-info',
+    target: { pathname: '/access-denied', params: { page: '/invoices', reason: 'account' } },
   });
 });
 
@@ -310,6 +310,33 @@ test('User without MANAGE_ROSTER capability navigating to manager route receives
   });
 });
 
+test('F21 role mismatches are labelled as the wrong role, never as a missing pharmacy permission', async () => {
+  const code = extractAuthGateBundle();
+  for (const [role, pathname] of [['OWNER', '/next-shifts'], ['EXPLORER', '/next-shifts'], ['PHARMACIST', '/setup/owner/pharmacy'], ['PHARMACIST', '/owner/dashboard']]) {
+    const runner = runAuthGateInVM(code, { route: { pathname, segments: pathname.slice(1).split('/') },
+      user: { role, is_mobile_verified: true }, hasCapability: () => true });
+    const { routerCalls } = await runner.flush();
+    assert.deepEqual(routerCalls, [{ action: 'replace', target: { pathname: '/access-denied', params: { page: pathname, reason: 'role' } } }], `${role} ${pathname}`);
+  }
+  // Positive control: the intended audience still opens next shifts.
+  for (const role of ['PHARMACIST', 'OTHER_STAFF']) {
+    const runner = runAuthGateInVM(code, { route: { pathname: '/next-shifts', segments: ['next-shifts'] }, user: { role, is_mobile_verified: true } });
+    assert.deepEqual((await runner.flush()).routerCalls, [], role);
+  }
+});
+
+test('F21 a paused worker stays on the pause notice and support form, and the pause is not cleared there', async () => {
+  const code = extractAuthGateBundle();
+  for (const pathname of ['/access-denied', '/contact']) {
+    let cleared = 0;
+    const runner = runAuthGateInVM(code, { route: { pathname, segments: [pathname.slice(1)] },
+      user: { role: 'OTHER_STAFF', is_mobile_verified: true },
+      ahpra: { summary: { state: 'suspended', frozen: true }, loading: false, refusal: { detail: 'paused' }, clearRefusal() { cleared++; } } });
+    assert.deepEqual((await runner.flush()).routerCalls, [], pathname);
+    assert.equal(cleared, 0, pathname);
+  }
+});
+
 test('frozen workers can read their own alert inbox but cannot reopen work or another persona inbox', async () => {
   const code = extractAuthGateBundle();
   for (const path of ['/notifications', '/pharmacist/notifications', '/pharmacist/shifts', '/owner/notifications']) {
@@ -322,7 +349,7 @@ test('frozen workers can read their own alert inbox but cannot reopen work or an
     if (path === '/notifications' || path === '/pharmacist/notifications') {
       assert.deepEqual(result.routerCalls, [], path);
       assert.equal(runner.tree, null, 'own inbox remains mounted');
-    } else assert.deepEqual(result.routerCalls, [{ action: 'replace', target: '/pharmacist/profile-basic-info' }], path);
+    } else assert.deepEqual(result.routerCalls, [{ action: 'replace', target: { pathname: '/access-denied', params: { page: path, reason: 'account' } } }], path);
   }
 });
 
@@ -343,7 +370,7 @@ test('actual root gate allows calendar and cancellation maintenance without gran
     const result = await runner.flush();
     if (pathname === '/personal-calendar' || pathname === '/booking-cancellations') {
       assert.deepEqual(result.routerCalls, [], pathname); assert.equal(runner.tree, null);
-    } else assert.deepEqual(result.routerCalls, [{ action: 'replace', target: '/pharmacist/profile-basic-info' }], pathname);
+    } else assert.deepEqual(result.routerCalls, [{ action: 'replace', target: { pathname: '/access-denied', params: { page: pathname, reason: 'account' } } }], pathname);
   }
 });
 
@@ -546,7 +573,7 @@ test('unmatched route does not override regulatory, owner setup or expired-sessi
   const scenarios = [
     { options: { user: { role: 'PHARMACIST', is_mobile_verified: true },
       ahpra: { summary: { state: 'active', frozen: true }, loading: false, refusal: null, clearRefusal() {} } },
-      expected: '/pharmacist/profile-basic-info' },
+      expected: { pathname: '/access-denied', params: { page: '/outdated-link', reason: 'account' } } },
     { options: { user: { role: 'PHARMACIST', is_mobile_verified: false } }, expected: '/mobile-verify' },
     { options: { user: { role: 'OWNER', is_mobile_verified: true }, ownerNextPath: '/setup/owner/pharmacy' }, expected: '/setup/owner/pharmacy' },
     { options: { user: null, expiredSession: { returnTo: '/outdated-link?source=notice' } },

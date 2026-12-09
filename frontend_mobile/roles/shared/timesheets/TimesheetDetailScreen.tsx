@@ -184,7 +184,7 @@ function ScopedTimesheetDetail({ accountKey, managerMode, timesheetId }: { accou
   const timeZone = data?.period_timezone || data?.snapshot?.period?.timezone || 'Australia/Brisbane';
   if (managerMode && data && !managerAllowed) {
     return <ScrollView style={styles.page} contentContainerStyle={styles.content}>
-      <ContentState kind="forbidden" title="Timesheet unavailable" description="You don’t have permission to review hours for this pharmacy." actionLabel="Open timesheets" onAction={() => router.replace(listRoute)} />
+      <ContentState kind="forbidden" title="Timesheet unavailable" description="You don’t have permission to review hours for this pharmacy. If you think this is a mistake, contact the pharmacy’s owner or admin." actionLabel="Open timesheets" onAction={() => router.replace(listRoute)} />
     </ScrollView>;
   }
   const listLabel = managerMode ? 'Open timesheets' : 'Open My Hours';

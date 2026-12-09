@@ -126,7 +126,7 @@ test('current balance permission loss clears the previous pharmacy content and a
   await expect(page.getByText('Available: 8 hours', { exact: true }).first()).toBeVisible();
   denied = true;
   await page.getByRole('button', { name: 'Refresh leave balances', exact: true }).click();
-  await expect(page.getByText('You do not have permission to manage leave for this pharmacy.', { exact: true })).toBeVisible();
+  await expect(page.getByText('You do not have permission to manage leave for this pharmacy. If you think this is a mistake, contact the pharmacy’s owner or admin.', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Review approval', exact: true })).toHaveCount(0);
   await expect(page.getByText('Available: 8 hours', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Synthetic worker', { exact: true })).toHaveCount(0);
@@ -152,7 +152,7 @@ for (const action of ['Approve', 'Reject']) {
     denied = true;
     await dialog.getByRole('button', { name: `${action} leave`, exact: true }).click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByText('You do not have permission to manage leave for this pharmacy.', { exact: true })).toBeVisible();
+    await expect(page.getByText('You do not have permission to manage leave for this pharmacy. If you think this is a mistake, contact the pharmacy’s owner or admin.', { exact: true })).toBeVisible();
     await expect(page.getByText('Synthetic worker', { exact: true })).toHaveCount(0);
     await expect(page.getByText('Available: 8 hours', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Review approval', exact: true })).toHaveCount(0);

@@ -961,3 +961,71 @@ test('logout page waits for revocation and does not navigate from a disposed eff
   await Promise.resolve();
   assert.deepEqual(redirects, ['/login']);
 });
+
+test('F21 web access denials: wrong role vs missing permission reach the right reason, and only the account reason offers support', async () => {
+  const shared = await import('@chemisttasker/shared-core');
+  const ts = createRequire(import.meta.url)('typescript');
+  const jsx = (type, props) => ({ type, props });
+  const flat = (node, out = []) => {
+    if (Array.isArray(node)) node.forEach(child => flat(child, out));
+    else if (node && typeof node === 'object') { out.push(node); flat(node.props?.children, out); }
+    return out;
+  };
+  let user = { id: 5, role: 'PHARMACIST', is_mobile_verified: true, memberships: [] };
+  let capability = false;
+  const location = { pathname: '/dashboard/owner/manage-pharmacies', search: '', hash: '' };
+  const auth = { useAuth: () => ({ user, isLoading: false, isAdminUser: false, hasCapability: () => capability }) };
+  const execute = (file, mocks) => {
+    const module = { exports: {} };
+    const compiled = ts.transpileModule(fs.readFileSync(new URL(file, import.meta.url), 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+    }).outputText;
+    vm.runInNewContext(compiled, { module, exports: module.exports, window: { location: { replace() {} } }, require(id) {
+      if (id === 'react') return { useEffect() {}, useState: initial => [initial, () => {}], useRef: current => ({ current }) };
+      if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'Fragment' };
+      if (id in mocks) return mocks[id];
+      if (id.startsWith('@mui/')) return new Proxy({}, { get: (_, key) => String(key) });
+      throw new Error(`Unmocked ${id}`);
+    } });
+    return module.exports;
+  };
+  const denied = execute('../src/components/RouteAccessDenied.tsx', {
+    'react-router-dom': { Link: 'Link' }, '@chemisttasker/shared-core': shared, '../contexts/AuthContext': auth,
+  });
+  const guard = execute('../src/components/ProtectedRoute.tsx', {
+    '../contexts/AuthContext': auth,
+    '../contexts/AhpraContext': { useAhpra: () => ({ loading: false, summary: null, refusal: null }) },
+    './AhpraStatus': { __esModule: true, default: 'AhpraStatus' }, '../../landing_next/shared/browser-session': { loginHref: x => x },
+    'react-router-dom': { Navigate: 'Navigate', Link: 'Link', useLocation: () => location },
+    '@chemisttasker/shared-core': shared, '../utils/dashboardPath': { resolveDashboardPath }, './routeAccess': { canAccessRoute },
+    './RouteAccessDenied': denied,
+  });
+  const render = element => flat(element.type(element.props));
+  const words = nodes => nodes.filter(n => n.type === 'Typography').map(n => n.props.children).join(' | ');
+  const supportOffered = nodes => nodes.some(n => n.type === denied.ContactSupportButton);
+
+  const role = guard.default({ children: 'owner content', requiredRole: 'OWNER' });
+  assert.equal(role.props.reason, 'role');
+  let nodes = render(role);
+  assert.match(words(nodes), /This page is for pharmacy owners\. You’re signed in as a pharmacist\./);
+  assert.equal(supportOffered(nodes), false);
+  assert.equal(nodes.find(n => n.type === 'Button' && n.props.to)?.props.children, 'Back to my dashboard');
+
+  location.pathname = '/dashboard/workforce/leave';
+  const permission = guard.default({ children: 'leave', requiredCapability: 'MANAGE_ROSTER' });
+  assert.equal(permission.props.reason, 'permission');
+  nodes = render(permission);
+  assert.match(words(nodes), /You don’t have access to this at the pharmacy\. If you think this is a mistake, contact the pharmacy’s owner or admin\./);
+  assert.equal(supportOffered(nodes), false);
+  assert.doesNotMatch(words(nodes), /support|ChemistTasker team/i);
+
+  nodes = render(jsx(denied.default, { requestedPath: '/dashboard/pharmacist/chat', dashboardPath: '/d', reason: 'account' }));
+  assert.match(words(nodes), /Account Access Paused/);
+  assert.equal(supportOffered(nodes), true);
+
+  // Positive controls: the owner and a capable manager still get the protected content.
+  user = { ...user, role: 'OWNER' };
+  assert.equal(guard.default({ children: 'owner content', requiredRole: 'OWNER' }), 'owner content');
+  capability = true; user = { ...user, role: 'PHARMACIST' };
+  assert.equal(guard.default({ children: 'leave', requiredCapability: 'MANAGE_ROSTER' }), 'leave');
+});

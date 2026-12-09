@@ -69,7 +69,7 @@ function Reviews({ accountId, pharmacyId, dashboardPath }: { accountId: number; 
     <Typography>Confirm whether the worker filled the shift and leave a short private note. This review does not change attendance, payroll, invoices or public ratings.</Typography>
     {error && <Alert severity="error">{error}</Alert>}
     {loadDenied ? <>
-      <Alert severity="warning">These completed shift reviews aren’t available to your account.</Alert>
+      <Alert severity="warning">You don’t have access to these shift reviews. If you think this is a mistake, contact the pharmacy’s owner or admin.</Alert>
       <DashboardExit dashboardPath={dashboardPath} />
     </> : <Button disabled={busy} sx={error ? { minHeight: 44 } : undefined} onClick={() => void load()}>Refresh reviews</Button>}
     {busy && <Typography role="status">Loading completed shifts…</Typography>}

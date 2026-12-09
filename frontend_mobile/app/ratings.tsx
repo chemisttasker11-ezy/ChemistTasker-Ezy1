@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { RootPageHeader } from '@/components/RootPageHeader';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { getSessionGeneration } from '@/utils/authSession';
-import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
+import { getRoleHome } from '@/utils/mobilePersona';
 import { colors, space } from '@/constants/tokens';
 
 export default function ReceivedRatingsScreen() {
@@ -24,6 +24,7 @@ export default function ReceivedRatingsScreen() {
 
 function RatingsContent({ accountId, pharmacyId }: { accountId: number; pharmacyId?: number }) {
   const router = useRouter();
+  const { user } = useAuth();
   const [data, setData] = useState<ReceivedRatingsPage | null>(null);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -96,7 +97,7 @@ function RatingsContent({ accountId, pharmacyId }: { accountId: number; pharmacy
       {pageUnavailable || error || denied ? null : <Button disabled={loading} onPress={refresh}>Refresh</Button>}
       {loading && <ActivityIndicator accessibilityLabel="Loading ratings" />}
       {denied || error || pageUnavailable ? <View ref={recoveryRegion}>
-      {denied ? <Card><Card.Content><Text accessibilityRole="alert">Your account cannot view this pharmacy rating inbox.</Text><Button onPress={() => router.replace(accessDeniedRoute('/ratings', 'permission') as any)}>Review access</Button></Card.Content></Card> : null}
+      {denied ? <Card><Card.Content><Text accessibilityRole="alert">Your account cannot view this pharmacy rating inbox. If you think this is a mistake, contact the pharmacy’s owner or admin.</Text><Button onPress={() => router.replace(getRoleHome(user?.role) as any)}>Back to my dashboard</Button></Card.Content></Card> : null}
       {error ? <Card><Card.Content><Text accessibilityRole="alert">{error}</Text><Button onPress={refresh}>Retry</Button></Card.Content></Card> : null}
       {pageUnavailable ? <Card><Card.Content style={styles.recovery}>
         <Text accessibilityRole="alert" variant="titleMedium">That ratings page is no longer available.</Text>

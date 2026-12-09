@@ -263,7 +263,7 @@ function AttendanceParityContent({
       if(requiresEvidence) return <ReviewReadRecovery screen={screen} state="access" localDenied
         onBack={()=>router.push('/attendance' as any)}/>;
       return <ParityPage title={titles[screen]} subtitle="Roster management is not authorised for this pharmacy">
-        <InfoNote title="No attendance management access" tone="warning">Select a pharmacy where you have MANAGE_ROSTER authority. An assignment at another pharmacy does not grant access here.</InfoNote>
+        <InfoNote title="No attendance management access" tone="warning">Select a pharmacy where you have MANAGE_ROSTER authority. An assignment at another pharmacy does not grant access here. If you think this is a mistake, contact the pharmacy’s owner or admin.</InfoNote>
       </ParityPage>;
     }
     if(!ownsReviewFocus(reviewFocus)){
@@ -740,7 +740,7 @@ function ReviewReadRecovery({screen,state,localDenied,onBack,onRetry}:{
   return <ParityPage title={titles[screen]}>
     {state==='access'
       ? <InfoNote title={localDenied?"No attendance management access":"Attendance review access unavailable"} tone="warning">
-          {localDenied?'Your current pharmacy access doesn’t include attendance reviews.':'Your current access doesn’t include the evidence for this review.'}
+          {localDenied?'Your current pharmacy access doesn’t include attendance reviews.':'Your current access doesn’t include the evidence for this review.'} If you think this is a mistake, contact the pharmacy’s owner or admin.
         </InfoNote>
       : <InfoNote title="Attendance evidence not confirmed" tone="warning">
           We couldn’t check the recorded attendance. Check it again before making a decision.

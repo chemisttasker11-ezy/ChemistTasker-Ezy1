@@ -191,7 +191,7 @@ test('single Pills entry does not grant a foreign role either management workspa
     assert.equal(h.calls.length, 0);
     assert.equal(h.routes.at(-1).pathname, '/access-denied');
     assert.equal(h.routes.at(-1).params.page, `/${role}/more`);
-    assert.equal(h.routes.at(-1).params.reason, 'workspace');
+    assert.equal(h.routes.at(-1).params.reason, 'role');
     h.engine.unmount();
   }
 });

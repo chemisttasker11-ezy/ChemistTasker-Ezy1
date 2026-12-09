@@ -53,9 +53,9 @@ export default function DashboardGate() {
         ) : homePath === '/dashboard' ? (
           <>
             <h1 id="dashboard-title">No dashboard has been assigned</h1>
-            <p>Ask the team to review which workspace you need.</p>
+            <p>Your account has no workspace yet. Contact support so we can check your account.</p>
             <div className={styles.actions}>
-              <Link className="button primary" href={authDomain.accessRequestHref('/dashboard')}>Request access</Link>
+              <Link className="button primary" href={authDomain.accessRequestHref('/dashboard')}>Contact support</Link>
             </div>
             <p className={styles.feedback}>Your permissions stay the same until an authorised person changes them.</p>
           </>
