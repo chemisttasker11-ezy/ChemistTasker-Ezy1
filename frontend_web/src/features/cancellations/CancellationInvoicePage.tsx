@@ -4,14 +4,14 @@ import { useAuth } from '../../contexts/AuthContext';
 import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
 import FinanceWorkspace from '../../pages/finance/FinanceWorkspace';
 import FinanceTheme from '../../pages/finance/FinanceTheme';
-import { cancellationBoardPath, cancellationFilters, positiveId } from './links';
+import { cancellationInvoiceReturn, positiveId } from './links';
 
 /** Reuse the canonical finance workspace; its service verifies current invoice authority. */
 export default function CancellationInvoicePage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const casesPath = cancellationBoardPath({ pharmacy_id: cancellationFilters(params)?.pharmacy_id });
+  const { path: casesPath, label: returnLabel } = cancellationInvoiceReturn(params);
   const ids = params.getAll('invoice');
   const workspaces = params.getAll('workspace');
   const workspace = workspaces.length === 0 ? 'issued' : workspaces[0];
@@ -20,9 +20,9 @@ export default function CancellationInvoicePage() {
   return <FinanceTheme>
     <FinanceWorkspace key={`${user.id}:${getSessionGeneration()}:${ids[0]}:${workspace}`} receivedMode={workspace === 'received'}
       linkedInvoiceExit={{
-        label: 'Return to cancellation cases',
+        label: returnLabel,
         onExit: () => navigate(casesPath, { replace: true }),
-        navigation: <Container sx={{ pt: 2 }}><Button sx={{ minHeight: 44 }} component={Link} to={casesPath}>Return to cancellation cases</Button></Container>,
+        navigation: <Container sx={{ pt: 2 }}><Button sx={{ minHeight: 44 }} component={Link} to={casesPath}>{returnLabel}</Button></Container>,
       }} />
   </FinanceTheme>;
 }

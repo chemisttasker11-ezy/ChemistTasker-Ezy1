@@ -21,6 +21,7 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, sel
   const [message, setMessage] = useState('');
   const [laterEdits, setLaterEdits] = useState(false);
   const [error, setError] = useState('');
+  const [unconfirmedSave, setUnconfirmedSave] = useState(false);
   const [dateEditBlocked, setDateEditBlocked] = useState(false);
   useLayoutEffect(() => { if (!dateEditRecovery) setDateEditBlocked(false); }, [Boolean(dateEditRecovery)]);
   const [freshConflict, setFreshConflict] = useState(false);
@@ -47,10 +48,10 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, sel
       active.baseURL === origin && active.getSessionGeneration?.() === session;
   };
   useLayoutEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const run = async (action: (current: () => boolean) => Promise<void>) => {
+  const run = async (action: (current: () => boolean) => Promise<void>, saving = false) => {
     if (running.current || live.current.disabled || !scopeCurrent() ||
       (freshDraftId && (conflictRef.current || live.current.canSaveFresh?.() === false))) return;
-    running.current = true; setBusy(true); setError(''); setMessage(''); setLaterEdits(false);
+    running.current = true; setBusy(true); setError(''); setMessage(''); setLaterEdits(false); setUnconfirmedSave(false);
     if (freshDraftId) onFreshWriteBlocked?.(true);
     const current = scopeCurrent;
     try { if (current() && !live.current.disabled) await action(current); }
@@ -60,6 +61,9 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, sel
         // This exact write was rejected. Do not adopt another editor's revision.
         pending.current = null; conflictRef.current = true; setFreshConflict(true);
         setError('This copy changed elsewhere. Your current edits are still visible. Open a fresh copy from Shift History before saving again.');
+      } else if (saving && pending.current && (cause?.status == null || cause.status === 0 || cause.status === 408 || cause.status >= 500)) {
+        // This exact request could have succeeded even though the receipt is missing.
+        setUnconfirmedSave(true);
       } else {
         setError(cause?.payload?.detail || cause?.message || 'Unable to save the draft. Your form has been kept.');
       }
@@ -114,7 +118,7 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, sel
       : changed
         ? 'The earlier draft was saved. Your newer edits are still unsaved; choose Save private draft again to save them.'
         : 'Draft saved privately. It stays available until you delete it.');
-  });
+  }, true);
   const load = (id: string) => run(async current => {
     if (pending.current) return;
     const row = await privatePostingDrafts.get(id);
@@ -152,7 +156,10 @@ export default function PrivatePostingDrafts({ pharmacyId, draft, onRestore, sel
       Your date edit is still open. Add the edited date or keep the original before saving this draft.
     </Alert>}
     {error && <Alert severity="error">{error}</Alert>}
-    {!busy && pending.current !== null && <Alert severity="info">Choose Save private draft to retry the earlier save.</Alert>}
+    {!busy && pending.current !== null && <Alert severity={unconfirmedSave ? 'warning' : 'info'}>
+      {unconfirmedSave && <Typography fontWeight={700}>Draft save not confirmed</Typography>}
+      <Typography>Choose Save private draft to retry the earlier save.</Typography>
+    </Alert>}
     <Dialog open={open} onClose={busy ? undefined : () => setOpen(false)} fullWidth maxWidth="sm">
       <DialogTitle>My saved drafts</DialogTitle>
       <DialogContent><Stack spacing={2}>

@@ -20,7 +20,8 @@ const api = (overrides = {}) => ({ list: async () => board(), preview: async () 
 
 function app(platform: string, transport: any, online = true) {
   const state: any[] = [], effects: Array<() => void> = [], cleanups: Array<() => void> = [];
-  let index = 0, refreshes = 0;
+  let index = 0, refreshes = 0, generation = 0;
+  const sessionListeners = new Set<() => void>();
   const react = {
     useState(initial: any) { const id = index++; if (!(id in state)) state[id] = typeof initial === 'function' ? initial() : initial; return [state[id], (value: any) => { state[id] = typeof value === 'function' ? value(state[id]) : value; }]; },
     useRef(initial: any) { return state[index++] ??= { current: initial }; },
@@ -31,29 +32,41 @@ function app(platform: string, transport: any, online = true) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 },
   }).outputText;
   const ui = new Proxy({}, { get: (_target, key) => key === 'Card' ? Object.assign(() => {}, { Content: 'CardContent' }) : key });
+  const native = { View: 'View', useWindowDimensions: () => platform === 'mobile-compact'
+    ? { width: 320, fontScale: 1.4 } : { width: 390, fontScale: 1 } };
   const exports: any = {};
   new Function('exports', 'require', 'navigator', code)(exports, (name: string) => {
     if (name === 'react') return react;
-    if (name === 'react-router-dom') return { Link: 'Link' };
-    if (name.endsWith('/browser-session')) return { getSessionGeneration: () => 0, watchSession: () => () => {} };
-    if (name.endsWith('/dashboardPath')) return { resolveDashboardPath: () => '/dashboard' };
     if (name === 'react/jsx-runtime') return { jsx: (type: any, props: any) => ({ type, props }), jsxs: (type: any, props: any) => ({ type, props }) };
-    if (['@mui/material', 'react-native', 'react-native-paper', '@/features/parity/ParityUI'].includes(name)) return ui;
+    if (name === 'react-native') return native;
+    if (name === '@/components/ui') return { Button: 'KitButton', ContentState: 'ContentState' };
+    if (['@mui/material', 'react-native-paper', '@/features/parity/ParityUI'].includes(name)) return ui;
     if (name === '@react-native-community/netinfo') return { default: { fetch: async () => ({ isConnected: online }) } };
+    if (name === 'react-router-dom') return { Link: 'Link' };
+    if (name === '../../utils/dashboardPath') return { resolveDashboardPath: () => '/dashboard' };
+    if (name.endsWith('/browser-session')) return {
+      getSessionGeneration: () => generation,
+      watchSession: (listener: () => void) => { sessionListeners.add(listener); return () => sessionListeners.delete(listener); },
+    };
     if (name === '@chemisttasker/shared-core') return { createAsyncScope, teamCover: transport, teamCoverTerms };
     if (name.endsWith('AuthContext')) return { useAuth: () => ({ user: { id: 5 } }) };
     throw new Error(`Unmocked component import: ${name}`);
   }, { onLine: online });
   const render = () => { index = 0; const tree = exports.TeamCoverPanel({ pharmacyId: 7, onChanged: () => { refreshes++; } }); while (effects.length) effects.shift()!(); return tree; };
-  const buttons = (label: string) => nodes(render(), 'Button').filter(row => row.children === label);
+  const buttons = (label: string) => {
+    const tree = render();
+    return [...nodes(tree, 'Button').filter(row => row.children === label),
+      ...nodes(tree, 'KitButton').filter(row => row.label === label)];
+  };
   const button = (label: string) => { const row = buttons(label)[0]; if (!row) throw new Error(label); return row; };
-  return { render, buttons, button, refreshes: () => refreshes, unmount() { cleanups.forEach(fn => fn?.()); },
+  return { render, buttons, button, refreshes: () => refreshes, changeSession() { generation++; sessionListeners.forEach(listener => listener()); }, unmount() { cleanups.forEach(fn => fn?.()); },
     press(label: string) { const row = button(label); if (!row.disabled) (row.onClick || row.onPress)(); },
   };
 }
 
 describe('real Vite and Expo team-cover interactions', () => {
-  it.each(['web', 'mobile'])('%s requires explicit own-terms review and acceptance, without manager approval', async platform => {
+  const surfaces = ['web', 'mobile', 'mobile-compact'];
+  it.each(surfaces)('%s requires explicit own-terms review and acceptance, without manager approval', async platform => {
     const decisions: unknown[] = [], approvals: unknown[] = [];
     const screen = app(platform, api({ respond: async (...args: unknown[]) => decisions.push(args), approve: async (...args: unknown[]) => approvals.push(args) }));
     screen.render(); await tick(); expect(screen.buttons('Accept cover and my terms')).toHaveLength(0);
@@ -64,7 +77,7 @@ describe('real Vite and Expo team-cover interactions', () => {
     expect(decisions).toEqual([[8, 'ACCEPTED', preview.version]]); expect(approvals).toEqual([]);
     expect(screen.refreshes()).toBe(1);
   });
-  it.each(['web', 'mobile'])('%s requires accepted current consent and explicit manager confirmation, with one write', async platform => {
+  it.each(surfaces)('%s requires accepted current consent and explicit manager confirmation, with one write', async platform => {
     let complete: () => void = () => {}; const calls: unknown[] = [];
     const accepted = { id: 2, target_id: 31, target_name: 'Replacement', status: 'ACCEPTED', consent_current: true };
     const screen = app(platform, api({ list: async () => board({ can_manage: true, requests: [{ ...request, can_respond: false, invitations: [accepted] }] }),
@@ -80,13 +93,13 @@ describe('real Vite and Expo team-cover interactions', () => {
     const stale = app(platform, api({ list: async () => board({ can_manage: true, requests: [{ ...request, invitations: [{ ...accepted, consent_current: false }] }] }) }));
     stale.render(); await tick(); expect(stale.buttons('Review approval')).toHaveLength(0);
   });
-  it.each(['web', 'mobile'])('%s clears revoked data and requires review again after a failed acceptance', async platform => {
+  it.each(surfaces)('%s clears revoked data and requires review again after a failed acceptance', async platform => {
     const screen = app(platform, api({ respond: async () => { throw Object.assign(new Error('No longer a team member'), { status: 403 }); } }));
     screen.render(); await tick(); screen.press('Review my cover terms'); await tick(); screen.press('Accept cover and my terms'); await tick();
     expect(JSON.stringify(screen.render())).not.toContain('Original Worker');
     expect(screen.buttons('Accept cover and my terms')).toHaveLength(0); expect(screen.refreshes()).toBe(0);
   });
-  it.each(['web', 'mobile'])('%s refuses offline or unmounted callbacks and suppresses late success', async platform => {
+  it.each(surfaces)('%s refuses offline or unmounted callbacks and suppresses late success', async platform => {
     const calls: unknown[] = [];
     const offline = app(platform, api({ respond: async (...args: unknown[]) => calls.push(args) }), false);
     offline.render(); await tick(); offline.press('Decline cover'); await tick(); expect(calls).toEqual([]);
@@ -97,16 +110,34 @@ describe('real Vite and Expo team-cover interactions', () => {
     const late = app(platform, api({ respond: () => new Promise<void>(resolve => { finish = resolve; }) }));
     late.render(); await tick(); late.press('Decline cover'); await tick(); late.unmount(); finish(); await tick(); expect(late.refreshes()).toBe(0);
   });
-  it.each(['web', 'mobile'])('%s handles refresh during review and rejects mismatched pharmacy responses', async platform => {
+  it.each(surfaces)('%s cancels an older review on refresh and rejects mismatched pharmacy responses', async platform => {
     let resolve: (value: unknown) => void = () => {};
     const screen = app(platform, api({ preview: () => new Promise(done => { resolve = done; }) }));
-    screen.render(); await tick(); screen.press('Review my cover terms');
-    if (platform === 'web') expect(screen.button('Refresh team cover').disabled).toBe(true);
-    else screen.press('Refresh team cover');
+    screen.render(); await tick();
+    const reloadBeforeReview = screen.button('Refresh team cover');
+    screen.press('Review my cover terms');
+    // Replay the earlier callback to model a refresh dispatched before the disabled render.
+    (reloadBeforeReview.onClick || reloadBeforeReview.onPress)();
     await tick(); resolve(preview); await tick();
-    expect(screen.buttons('Accept cover and my terms')).toHaveLength(platform === 'web' ? 1 : 0);
+    expect(screen.buttons('Accept cover and my terms')).toHaveLength(0);
     const wrong = app(platform, api({ preview: async () => ({ ...preview, snapshot: { ...preview.snapshot, pharmacy_id: 99 } }) }));
     wrong.render(); await tick(); wrong.press('Review my cover terms'); await tick(); expect(wrong.buttons('Accept cover and my terms')).toHaveLength(0);
-    expect(JSON.stringify(wrong.render())).toContain(platform === 'web' ? 'Reload team cover' : 'changed pharmacies');
+    expect(JSON.stringify(wrong.render())).toContain(platform === 'web'
+      ? 'Reload team cover and open the request again.' : 'changed pharmacies');
+  });
+  it('web invalidates a held review on session change and never renders its late result', async () => {
+    let finish: (value: unknown) => void = () => {};
+    const decisions: unknown[] = [];
+    const screen = app('web', api({ preview: () => new Promise(resolve => { finish = resolve; }),
+      respond: async (...args: unknown[]) => decisions.push(args) }));
+    screen.render(); await tick(); screen.press('Review my cover terms'); await tick();
+    screen.changeSession();
+    finish(preview); await tick();
+    const shown = JSON.stringify(screen.render());
+    expect(shown).toContain('Your session changed.');
+    expect(shown).not.toContain('Original Worker');
+    expect(screen.buttons('Accept cover and my terms')).toHaveLength(0);
+    expect(decisions).toEqual([]);
+    screen.unmount();
   });
 });

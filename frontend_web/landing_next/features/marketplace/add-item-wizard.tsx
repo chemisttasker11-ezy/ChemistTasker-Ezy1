@@ -62,6 +62,9 @@ const ROLE_LABELS: Record<string, string> = {
   CAREER_SWITCHER: 'Career explorers',
 };
 
+type OptionsFailure = 'retry' | 'denied' | 'sign-in';
+type OptionsResult = { account: string; value: ListingOptions } | { account: string; failure: OptionsFailure };
+
 const STEP_TITLES = [
   'What are you listing?',
   'Listing mode',
@@ -75,9 +78,16 @@ const STEP_TITLES = [
 
 export default function AddItemWizard() {
   const session = useSession();
+  // A different verified seller cannot inherit this seller’s fields, photos or result.
+  // Rechecking options for the same seller keeps their unsaved draft intact.
+  return <ListingForm key={session.user?.id ?? 'guest'} session={session} />;
+}
+
+function ListingForm({ session }: { session: ReturnType<typeof useSession> }) {
   const router = useRouter();
 
-  const [options, setOptions] = useState<ListingOptions>();
+  const [optionsResult, setOptionsResult] = useState<OptionsResult>();
+  const optionsRequest = useRef(0);
   const [error, setError] = useState('');
   const [context, setContext] = useState<Context>();
   const [step, setStep] = useState(1);
@@ -122,10 +132,15 @@ export default function AddItemWizard() {
   const generation = useRef(0);
   const account = String(session.user?.id ?? 'anonymous');
   const accountRef = useRef(account);
+  const currentOptions = session.status === 'authenticated' && optionsResult?.account === account
+    ? optionsResult : undefined;
+  const options = currentOptions && 'value' in currentOptions ? currentOptions.value : undefined;
+  const optionsFailure = currentOptions && 'failure' in currentOptions ? currentOptions.failure : undefined;
   if (accountRef.current !== account) {
     // Changing identity invalidates both the in-flight continuation and any
     // durable listing receipt; a new user must never PATCH the previous user's ID.
     generation.current++;
+    optionsRequest.current++;
     completing.current = false;
     durable.current = null;
     uploaded.current.clear();
@@ -157,14 +172,29 @@ export default function AddItemWizard() {
   }, []);
 
   const refreshOptions = useCallback(async () => {
-    const next = await marketplaceApi.getListingOptions();
-    setOptions(next);
-    setPharmacyId(next.eligible_pharmacies[0]?.id);
-  }, []);
+    if (session.status !== 'authenticated') return;
+    const request = ++optionsRequest.current;
+    const ownsRequest = () => mounted.current && optionsRequest.current === request && accountRef.current === account;
+    setOptionsResult(undefined);
+    try {
+      const next = await marketplaceApi.getListingOptions();
+      if (!ownsRequest()) return;
+      setOptionsResult({ account, value: next });
+      setPharmacyId(next.eligible_pharmacies[0]?.id);
+    } catch (reason) {
+      if (!ownsRequest()) return;
+      const status = (reason as { status?: number } | null)?.status;
+      const failure = status === 401 ? 'sign-in' : status === 403 || status === 404 ? 'denied' : 'retry';
+      setOptionsResult({ account, failure });
+    }
+  }, [account, session.status]);
 
   useEffect(() => {
     if (session.status !== 'authenticated') return;
-    void refreshOptions().catch((reason) => setError((reason as Error).message));
+    let active = true;
+    // Skip the read if this mount is synchronously discarded (e.g. Strict Mode).
+    void Promise.resolve().then(() => { if (active) return refreshOptions(); });
+    return () => { active = false; optionsRequest.current++; };
   }, [session.status, refreshOptions]);
 
   const categories = useMemo(
@@ -339,10 +369,10 @@ export default function AddItemWizard() {
     }
   }
 
-  if (session.status === 'loading' || (!options && session.status === 'authenticated')) {
+  if (session.status === 'loading' || (!options && !optionsFailure && session.status === 'authenticated')) {
     return (
       <main className="market-workspace">
-        <div className="container workspace-loading">Preparing your marketplace listing options…</div>
+        <div className="container workspace-loading" role="status">Preparing your marketplace listing options…</div>
       </main>
     );
   }
@@ -365,12 +395,26 @@ export default function AddItemWizard() {
   }
 
   if (!options) {
+    const denied = optionsFailure === 'denied';
+    const signIn = optionsFailure === 'sign-in';
     return (
       <main className="market-workspace">
         <div className="container">
           <section className="workspace-panel">
-            <h1>Marketplace unavailable</h1>
-            <p>{error || 'Unable to load listing options.'}</p>
+            <PackagePlus aria-hidden="true" />
+            <h1>{denied ? 'Listing isn’t available for this account' : signIn ? 'Sign in to add an item' : 'Marketplace unavailable'}</h1>
+            <p role="status">{denied ? 'You can still browse the marketplace.' : signIn
+              ? 'Sign in again to open your listing options.' : session.status === 'unavailable'
+                ? 'We couldn’t check your account. Try again to continue.'
+                : 'We couldn’t load your listing options. Try again to continue.'}</p>
+            <div className={styles.actions}>
+              {!denied && !signIn && (
+                <button type="button" className="button primary"
+                  onClick={() => void (session.status === 'unavailable' ? session.reload() : refreshOptions())}>Try again</button>
+              )}
+              {signIn && <Link className="button primary" href={loginHref('/marketplace/new')}>Sign in to list</Link>}
+              <Link className="button secondary" href="/marketplace">Back to marketplace</Link>
+            </div>
           </section>
         </div>
       </main>

@@ -36,6 +36,7 @@ function createHookScheduler() {
   let active = null, hookIndex = 0, focused = false;
   const same = (a, b) => !!a && !!b && a.length === b.length && a.every((value, i) => value === b[i]);
   const react = {
+    useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot(); },
     useState(initial) {
       const idx = hookIndex++, slots = active.slots;
       if (!(idx in slots)) slots[idx] = { value: typeof initial === 'function' ? initial() : initial };
@@ -259,11 +260,11 @@ function createInbox({ entry } = {}) {
         back: () => routes.push('BACK'),
         replace: value => routes.push(value),
       }) },
-    '@/context/AuthContext': { useAuth: () => ({ user: scope.user, hasCapability: () => false }) },
+    '@/context/AuthContext': { useAuth: () => ({ user: scope.user, identityGeneration: scope.sessionGeneration || 0, isLoading: false, hasCapability: () => false }) },
     '@/context/AdminWorkspaceContext': { useAdminCan: () => () => false },
     '@/roles/shared/forms/UnsavedChangesRegistryProvider': { useUnsavedChangesRegistry: () => scope.registry || null },
     '@/utils/notificationNavigation': navigation,
-    '@/utils/authSession': { getSessionGeneration: () => scope.sessionGeneration || 0 },
+    '@/utils/authSession': { getSessionGeneration: () => scope.sessionGeneration || 0, watchSessionGeneration: () => () => {} },
     '@/utils/apiClient': { fetchWsTicket: async () => null },
     '@/utils/chatRoutes': chat,
     '@/roles/shared/shifts/shiftSurface': surface,

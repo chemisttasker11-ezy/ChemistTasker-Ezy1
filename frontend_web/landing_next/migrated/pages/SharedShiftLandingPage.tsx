@@ -359,6 +359,14 @@ const SharedShiftLandingPage: React.FC = () => {
           <Alert severity="info" sx={{ mb: 2.5 }}>
             <Typography sx={{ fontWeight: 900 }}>This opportunity is no longer accepting candidates.</Typography>
             <Typography variant="body2" sx={{ mt: .35 }}>{closedReason}</Typography>
+            <Button
+              variant="outlined"
+              component={RouterLink}
+              to="/shifts/public-board"
+              sx={{ minHeight: 44, mt: 1.5 }}
+            >
+              Explore other shifts
+            </Button>
           </Alert>
         )}
         {user && <Typography role="status" sx={{ mb: 2 }}>

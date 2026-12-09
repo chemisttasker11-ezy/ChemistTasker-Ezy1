@@ -1,4 +1,5 @@
 import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { useWindowDimensions } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Briefcase, CalendarCheck, Heart, Megaphone, Search, ShieldCheck, Sparkles, Store, UserRound } from 'lucide-react-native';
 import { fetchPublicShifts, getExplorerDashboard, getExplorerPosts, getOnboardingDetail } from '@chemisttasker/shared-core';
@@ -50,6 +51,9 @@ export default function ExplorerOverviewScreen() {
 
 function ExplorerOverviewContent({ sessionGeneration }: { sessionGeneration: number }) {
   const router = useRouter();
+  const { width, fontScale } = useWindowDimensions();
+  // These longer titles need a full line on compact screens with enlarged text.
+  const headerActionLayout = width < 420 && fontScale >= 1.3 ? 'stack' : true;
   const [data, setData] = useState<HomeData | null>(null);
   const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -183,9 +187,9 @@ function ExplorerOverviewContent({ sessionGeneration }: { sessionGeneration: num
         </Rows>
       </SectionCard>
 
-      <SectionCard title="Recommended for you" icon={<Sparkles />} flush action={<ViewAllLink onPress={() => go('/explorer/shifts')}>Find more</ViewAllLink>}>
+      <SectionCard title="Recommended for you" icon={<Sparkles />} flush wrapHeaderAction={headerActionLayout} action={<ViewAllLink onPress={() => go('/explorer/shifts')}>Find more</ViewAllLink>}>
         {loading ? <BlockLoading rows={2} /> : data?.dashboard == null
-          ? <BlockNote text="Personalized matches could not load. You can still browse open opportunities." action="Try again" onAction={refresh} />
+          ? <BlockNote text="We couldn’t load your matches. You can still browse open shifts." action="Try again" onAction={refresh} />
           : data.dashboard.recommended.length === 0
             ? <BlockNote text="No availability-matched opportunities yet. Add your availability and travel preferences to improve matching." action="Set availability" onAction={() => go('/explorer/availability')} />
             : <Rows>{data.dashboard.recommended.slice(0, ROWS).map(shift => {
@@ -194,9 +198,9 @@ function ExplorerOverviewContent({ sessionGeneration }: { sessionGeneration: num
               })}</Rows>}
       </SectionCard>
 
-      <SectionCard title="Your shift activity" icon={<Briefcase />} flush action={<ViewAllLink onPress={() => go('/explorer/shifts')}>View shifts</ViewAllLink>}>
+      <SectionCard title="Your shift activity" icon={<Briefcase />} flush wrapHeaderAction={headerActionLayout} action={<ViewAllLink onPress={() => go('/explorer/shifts')}>View shifts</ViewAllLink>}>
         {loading ? <BlockLoading rows={2} /> : data?.dashboard == null
-          ? <BlockNote text="Your shift activity could not load. Nothing has been assumed about your bookings." action="Try again" onAction={refresh} />
+          ? <BlockNote text="We couldn’t load your shift activity. Try again to check your bookings." action="Try again" onAction={refresh} />
           : <>
               <Rows>
                 <ItemRow icon={<CalendarCheck />} tone="blue" label="Upcoming this week" detail="Your upcoming applications, offers and bookings" count={data.dashboard.upcomingWeek} onPress={() => go('/explorer/shifts')} />
@@ -209,7 +213,7 @@ function ExplorerOverviewContent({ sessionGeneration }: { sessionGeneration: num
             </>}
       </SectionCard>
 
-      <SectionCard title="Open opportunities" icon={<Search />} flush action={<ViewAllLink onPress={() => go('/explorer/shifts')}>All shifts</ViewAllLink>}>
+      <SectionCard title="Open opportunities" icon={<Search />} flush wrapHeaderAction={headerActionLayout} action={<ViewAllLink onPress={() => go('/explorer/shifts')}>All shifts</ViewAllLink>}>
         {loading ? (
           <BlockLoading rows={3} />
         ) : data?.shifts == null ? (
@@ -232,7 +236,7 @@ function ExplorerOverviewContent({ sessionGeneration }: { sessionGeneration: num
         )}
       </SectionCard>
 
-      <SectionCard title="Your Talent Board posts" icon={<Sparkles />} flush action={<ViewAllLink onPress={() => go('/explorer/talent-board')}>Talent Board</ViewAllLink>}>
+      <SectionCard title="Your Talent Board posts" icon={<Sparkles />} flush wrapHeaderAction={headerActionLayout} action={<ViewAllLink onPress={() => go('/explorer/talent-board')}>Talent Board</ViewAllLink>}>
         {loading ? (
           <BlockLoading rows={1} />
         ) : data?.posts == null ? (

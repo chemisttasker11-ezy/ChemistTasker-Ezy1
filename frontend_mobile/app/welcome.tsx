@@ -172,6 +172,7 @@ export default function WelcomeScreen() {
                                                 // Tapping the chosen chip again clears it, so Create account opens with no role.
                                                 onPress={() => setRole(selected ? null : item.role)}
                                                 accessibilityRole="radio"
+                                                aria-checked={selected}
                                                 accessibilityState={{ checked: selected }}
                                                 accessibilityLabel={item.label}
                                                 style={[

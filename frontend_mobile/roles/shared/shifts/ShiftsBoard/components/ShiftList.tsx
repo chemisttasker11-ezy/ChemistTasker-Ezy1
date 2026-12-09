@@ -79,6 +79,7 @@ const ShiftList: React.FC<ShiftListProps> = ({
     slotFilterMode,
     applyLabel,
     disableSlotActions,
+    showReadOnlyDates,
     disableActionGuards,
 }) => {
     if (loading) {
@@ -187,7 +188,7 @@ const ShiftList: React.FC<ShiftListProps> = ({
                 const partialReject = !shift.singleUserOnly && allowPartial;
                 const slotRejectAllowed = !disableSlotActions && !shift.singleUserOnly && Boolean(onRejectSlot) && rejectAllowed;
                 // The date list with checkboxes and per-date actions, when there is something to pick or a per-date state.
-                const showSlotPicker = slots.length > 0 && (isMulti || slotRejectAllowed || isOffersMode || hasSlotActions || isRejectedShift);
+                const showSlotPicker = slots.length > 0 && (showReadOnlyDates || isMulti || slotRejectAllowed || isOffersMode || hasSlotActions || isRejectedShift);
                 const applyDisabled =
                     applyBlocked || shiftActionsDisabled
                     || (!shift.singleUserOnly && hasRejectedSlots)

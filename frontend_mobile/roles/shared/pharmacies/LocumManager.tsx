@@ -454,7 +454,7 @@ export default function LocumManager({
                         <View style={styles.chips}>
                             <Chip
                                 style={[styles.chip, { backgroundColor: getRoleChipColor(item.role) }]}
-                                textStyle={styles.chipText}
+                                textStyle={[styles.chipText, styles.roleChipText]}
                             >
                                 {item.role.replace('_', ' ')}
                             </Chip>
@@ -803,7 +803,7 @@ export default function LocumManager({
 const styles = StyleSheet.create({
     container: { flex: 1, padding: 16, backgroundColor: surfaceTokens.bgDark },
     filtersRow: { flexDirection: 'row', gap: 8, marginBottom: 12, flexWrap: 'wrap' },
-    actionsRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+    actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
     list: { flex: 1 },
     listContent: { paddingBottom: 16 },
     skeletonContainer: { gap: 12 },
@@ -825,6 +825,7 @@ const styles = StyleSheet.create({
         marginBottom: 8,
     },
     chip: { minHeight: 28, paddingHorizontal: 6, justifyContent: 'center' },
+    roleChipText: { color: surfaceTokens.bg },
     chipText: { fontSize: 11, lineHeight: 14, fontWeight: '600' },
     staffInfo: {
         justifyContent: 'center',

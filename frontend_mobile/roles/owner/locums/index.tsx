@@ -30,7 +30,7 @@ export default function ManageLocumsScreen() {
         if (!selectedPharmacyId) {
             setMemberships([]);
             setLoadedScope('');
-            setError('Select a pharmacy scope to view locums.');
+            setError('');
             setLoading(false);
             return;
         }
@@ -42,9 +42,9 @@ export default function ManageLocumsScreen() {
             if (generation !== loadGeneration.current) return;
             setMemberships(Array.isArray(membershipData) ? (membershipData as MembershipDTO[]) : []);
             setLoadedScope(String(selectedPharmacyId));
-        } catch (e) {
-            console.error('Failed to load locum memberships', e);
-            setError('Failed to load locums.');
+        } catch {
+            if (generation !== loadGeneration.current) return;
+            setError('We couldn’t load locums. Try again.');
             setMemberships([]);
         } finally {
             if (generation === loadGeneration.current) setLoading(false);
@@ -105,18 +105,23 @@ export default function ManageLocumsScreen() {
             <View style={styles.header}>
                 <Text variant="headlineSmall" style={styles.title}>Manage Locums</Text>
                 <Text variant="bodyMedium" style={styles.subtitle}>
-                    {selectedPharmacyName || 'Selected pharmacy'}
+                    {selectedPharmacyName || (selectedPharmacyId ? 'Selected pharmacy' : 'No pharmacy selected')}
                 </Text>
             </View>
 
             {error ? (
                 <Surface style={styles.errorBox} elevation={1}>
-                    <Text style={styles.errorText}>{error}</Text>
-                    <Button onPress={() => void loadData()}>Retry</Button>
+                    <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text>
+                    <Button onPress={() => void loadData()}>Try again</Button>
                 </Surface>
             ) : null}
 
-            {!selectedPharmacyId ? null : (
+            {!selectedPharmacyId ? (
+                <Surface style={styles.errorBox} elevation={1}>
+                    <Text style={styles.errorText}>Choose a pharmacy to view locums.</Text>
+                    <Button onPress={() => router.push('/owner/pharmacies')}>My pharmacies</Button>
+                </Surface>
+            ) : error || loadedScope !== String(selectedPharmacyId) ? null : (
                 <>
                     <View style={styles.managerSection}>
                         <LocumManager

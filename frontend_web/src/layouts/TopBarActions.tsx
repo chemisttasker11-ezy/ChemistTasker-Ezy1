@@ -48,6 +48,7 @@ import { fetchRooms, getOnboarding, getAlertById, hasOrganizationAccess } from "
 import { useLegalAgreementPrompt } from '../components/LegalAgreementsPanel';
 import { getSessionGeneration } from '../../landing_next/shared/browser-session';
 import { marketplaceAlertPath } from '../features/notifications/marketplaceNotification';
+import { invoiceAlertDestination } from '../features/notifications/invoiceAlertDestination';
 import { API_BASE_URL } from "../constants/api";
 import { dashboardGreetingName } from "../utils/displayName";
 import { adminAssignmentLabel, otherStaffRoleLabel, userRoleLabel } from "../utils/roleLabels";
@@ -80,7 +81,6 @@ export default function TopBarActions({
   const { mode, toggleColorMode } = useColorMode();
   const {
     user,
-    logout,
     refreshUnreadCount,
     adminAssignments,
     activePersona,
@@ -352,10 +352,15 @@ export default function TopBarActions({
     [activePersonaKey, adminAssignments, navigate, selectAdminPersona, selectRolePersona, setActivePersona]
   );
 
-  const handleLogout = React.useCallback(async () => {
+  const handleLogout = React.useCallback(() => {
     handleCloseProfileMenu();
-    if(await logout())window.location.replace("/login");
-  }, [handleCloseProfileMenu, logout, navigate]);
+    // Enter the existing unguarded logout page before clearing the auth state.
+    // A protected dashboard would otherwise redirect and interrupt revocation.
+    const logoutRoute = dashboardRoute === "/dashboard"
+      ? (hasOrganizationAccess(user) ? "/dashboard/organization/logout" : "/dashboard/explorer/logout")
+      : dashboardRoute.replace(/\/overview$/, "/logout");
+    navigate(logoutRoute, { replace: true });
+  }, [dashboardRoute, handleCloseProfileMenu, navigate, user]);
 
   const options = React.useMemo<SearchOption[]>(() => {
     const collected: SearchOption[] = [];
@@ -837,7 +842,10 @@ export default function TopBarActions({
           navigate(`${path}?${params.toString()}${hash ? `#${hash}` : ""}`);
         }
       };
-      if (conversationId) {
+      const financeDestination = invoiceAlertDestination(item.actionUrl, payload, user?.role);
+      if (financeDestination) {
+        navigateToActionUrl(financeDestination);
+      } else if (conversationId) {
         navigate(`${chatRoute}?conversationId=${conversationId}`);
       } else if (offerId || shiftId) {
         const role = String(user?.role || "").toUpperCase();

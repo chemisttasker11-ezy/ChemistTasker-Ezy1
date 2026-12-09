@@ -1,15 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { Button, Card, Checkbox, Chip, IconButton, Switch, Text } from 'react-native-paper';
 import { GuardedDatePickerInput as DatePickerInput } from '@/components/security/GuardedModal';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { workforce, type WorkforceEmploymentEngagement } from '@chemisttasker/shared-core';
+import { workforce, type WorkforceEmploymentEngagement, type WorkforceTimesheetPeriod } from '@chemisttasker/shared-core';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
 import { colors, font, radius, space, touch } from '@/constants/tokens';
+import { ContentState } from '@/components/ui';
+import { getRoleHome } from '@/utils/mobilePersona';
 import { ActionButtons, ChoiceChips, DataRow, EmptyState, Field, InfoNote, MetricGrid, ParityPage, PharmacyRequired, ScreenLink, Section, palette } from './ParityUI';
 import { dateFromIso, errorMessage, isoDate, money, replaceUnderscore, toNumber } from './utils';
 
@@ -75,6 +77,14 @@ const nextIsoDate = (value: string) => {
   return date.toISOString().slice(0, 10);
 };
 
+type WorkforceReadIssue = 'retry' | 'denied' | 'gone' | 'sign-in';
+type ScopedWorkforceRead = { scope: string; issue?: WorkforceReadIssue };
+
+const confirmedEngagements = (rows: WorkforceEmploymentEngagement[], pharmacyId: number) => Array.isArray(rows)
+  && rows.every(row => row && row.pharmacy_id === pharmacyId
+    && Number.isSafeInteger(row.membership_id) && row.membership_id > 0
+    && typeof row.public_id === 'string' && row.public_id.length > 0);
+
 type HistoryRead =
   | { scope: string; rows: WorkforceEmploymentEngagement[] }
   | { scope: string; issue: 'retry' | 'denied' | 'gone' | 'sign-in' };
@@ -98,6 +108,7 @@ function usePharmacy() {
 
 export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   const router = useRouter();
+  const { width, fontScale } = useWindowDimensions();
   const { hasCapability, user } = useAuth();
   const params = useLocalSearchParams<{ id?: string; membershipId?: string; supersedes?: string; edit?: string }>();
   const { pharmacyId, pharmacyName, missing, missingView } = usePharmacy();
@@ -106,6 +117,16 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   const shareScope = `${user?.id ?? 'signed-out'}:${pharmacyId ?? 'none'}`;
   const historyScope = screen === 'history' && user && pharmacyId
     ? JSON.stringify([shareScope, getSessionGeneration(), params.id]) : null;
+  const engagementEntry = screen === 'engagement-detail' || screen === 'rates';
+  const engagementId = engagementEntry && typeof params.id === 'string' && /^[A-Za-z0-9_-]+$/.test(params.id)
+    ? params.id : null;
+  const setupEntry = screen === 'award-preview' || (screen === 'engagement-new' && !params.edit && !params.supersedes);
+  const scopedSettings = screen === 'engagements' || screen === 'work-settings'
+    || screen === 'payroll-configuration' || screen === 'payroll-export' || engagementEntry || setupEntry;
+  const settingsScope = scopedSettings && user && pharmacyId && (!engagementEntry || engagementId)
+    ? JSON.stringify([shareScope, getSessionGeneration(), screen, engagementId, setupEntry ? params.membershipId : null]) : null;
+  const settingsScopeRef = useRef(settingsScope);
+  settingsScopeRef.current = settingsScope;
   const historyScopeRef = useRef(historyScope);
   historyScopeRef.current = historyScope;
   const shareScopeRef = useRef(shareScope);
@@ -117,9 +138,10 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   const [error, setError] = useState('');
   const [engagements, setEngagements] = useState<any[]>([]);
   const [historyRead, setHistoryRead] = useState<HistoryRead | null>(null);
+  const [settingsRead, setSettingsRead] = useState<ScopedWorkforceRead | null>(null);
   const [staff, setStaff] = useState<any[]>([]);
   const [payroll, setPayroll] = useState<any>(null);
-  const [periods, setPeriods] = useState<any[]>([]);
+  const [periods, setPeriods] = useState<WorkforceTimesheetPeriod[]>([]);
   const [selectedPeriodId, setSelectedPeriodId] = useState<number | null>(null);
   const exportPeriodRef = useRef(selectedPeriodId);
   exportPeriodRef.current = selectedPeriodId;
@@ -134,31 +156,56 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   const load = useCallback(async () => {
     const request = ++loadGeneration.current, session = getSessionGeneration();
     const current = () => shareScopeRef.current === shareScope && historyScopeRef.current === historyScope
+      && settingsScopeRef.current === settingsScope
       && request === loadGeneration.current && session === getSessionGeneration();
-    if (!pharmacyId || !user) {
+    if (!pharmacyId || !user || (engagementEntry && !engagementId)) {
       setLoading(false);
       return;
     }
     if (historyScope) setHistoryRead(null);
+    if (settingsScope) setSettingsRead(null);
     setError('');
     try {
       if (screen === 'payroll-configuration') {
         const result = await workforce.getPayrollConfiguration(pharmacyId);
-        if (current()) setPayroll(result);
-      } else if (screen === 'work-settings' || screen === 'engagement-new' || screen === 'award-preview') {
+        if (!current()) return;
+        if (result?.pharmacy_id !== pharmacyId || typeof result.use_chemisttasker_payroll !== 'boolean') {
+          throw new Error('Unconfirmed payroll configuration');
+        }
+        setPayroll(result);
+      } else if (screen === 'work-settings') {
+        const rows = await workforce.listWorkSettings(pharmacyId);
+        if (!current()) return;
+        if (!Array.isArray(rows) || rows.some(row => !row || !Number.isSafeInteger(row.membership_id) || row.membership_id <= 0)) {
+          throw new Error('Unconfirmed contracted hours');
+        }
+        setStaff(rows);
+      } else if (screen === 'engagement-new' || screen === 'award-preview') {
         const [workRows, engagementRows] = await Promise.all([
           workforce.listWorkSettings(pharmacyId),
           workforce.listEmploymentEngagements(pharmacyId),
         ]);
         if (!current()) return;
+        if (setupEntry && (!Array.isArray(workRows) || workRows.some(row => !row
+          || !Number.isSafeInteger(row.membership_id) || row.membership_id <= 0
+          || typeof row.employment_engagement_eligible !== 'boolean'
+          || !Array.isArray(row.award_classification_options)
+          || row.award_classification_options.some(option => !option || typeof option.value !== 'string' || typeof option.label !== 'string'))
+          || !confirmedEngagements(engagementRows, pharmacyId))) {
+          throw new Error('Unconfirmed employment setup');
+        }
         setStaff(Array.isArray(workRows) ? workRows : []);
         setEngagements(Array.isArray(engagementRows) ? engagementRows : []);
       } else if (screen === 'payroll-export') {
         const result = await workforce.listTimesheetPeriods(pharmacyId);
         if (!current()) return;
-        const rows = Array.isArray(result) ? result : Array.isArray((result as any)?.results) ? (result as any).results : [];
-        setPeriods(rows);
-        if (!selectedPeriodId && rows[0]?.id) setSelectedPeriodId(Number(rows[0].id));
+        if (!Array.isArray(result) || result.some(row => !row || !Number.isSafeInteger(row.id) || row.id <= 0
+          || row.pharmacy_id !== pharmacyId || !['OPEN', 'REVIEW', 'APPROVED', 'LOCKED'].includes(row.status)
+          || typeof row.start_date !== 'string' || typeof row.end_date !== 'string')) {
+          throw new Error('Unconfirmed payroll periods');
+        }
+        setPeriods(result);
+        setSelectedPeriodId(previous => result.some(row => row.id === previous) ? previous : result[0]?.id ?? null);
       } else {
         const rows = await workforce.listEmploymentEngagements(pharmacyId);
         if (!current()) return;
@@ -170,34 +217,90 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
             setHistoryRead({ scope: historyScope, rows });
           }
         } else {
+          if (settingsScope && !confirmedEngagements(rows, pharmacyId)) {
+            throw new Error('Unconfirmed employment terms');
+          }
           setEngagements(Array.isArray(rows) ? rows : []);
         }
       }
+      if (settingsScope && current()) setSettingsRead({ scope: settingsScope });
     } catch (e) {
       if (current()) {
         if (historyScope) {
           const status = (e as { status?: number } | null)?.status;
           setHistoryRead({ scope: historyScope, issue: status === 401 ? 'sign-in'
             : status === 403 ? 'denied' : status === 404 || status === 410 ? 'gone' : 'retry' });
+        } else if (settingsScope) {
+          const status = (e as { status?: number } | null)?.status;
+          setSettingsRead({ scope: settingsScope, issue: status === 401 ? 'sign-in' : status === 403 ? 'denied'
+            : status === 404 || status === 410 ? 'gone' : 'retry' });
         } else setError(errorMessage(e, 'Unable to load workforce data.'));
       }
     } finally {
       if (current()) { setLoading(false); setRefreshing(false); }
     }
-  }, [pharmacyId, screen, selectedPeriodId, shareScope, historyScope]);
+  }, [pharmacyId, screen, shareScope, historyScope, settingsScope, engagementEntry, engagementId, setupEntry]);
 
   useEffect(() => { void load(); }, [load]);
 
   if (missing) {
-    return <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]}>{missingView}</ParityPage>;
+    return <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]}>
+      {scopedSettings ? <PharmacyRequired onOpen={() => router.replace('/workforce-settings')} /> : missingView}
+    </ParityPage>;
+  }
+
+  const openEmploymentList = () => router.replace(employmentPath('/workforce/employment-engagements'));
+
+  if (engagementEntry && user && !engagementId) {
+    return <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]}>
+      <ContentState kind="empty" title="Engagement link unavailable"
+        description="Choose an engagement in the selected pharmacy’s employment list."
+        actionLabel="Open employment list" onAction={openEmploymentList} />
+    </ParityPage>;
+  }
+
+  if (scopedSettings) {
+    const read = settingsRead?.scope === settingsScope ? settingsRead : null;
+    const issue = settingsScope ? read?.issue : 'sign-in';
+    if (!read || issue) return <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]} loading={Boolean(settingsScope && !read)}>
+      {issue ? <ContentState
+        kind={issue === 'retry' ? 'error' : 'forbidden'}
+        title={engagementEntry ? (issue === 'retry' ? 'Employment terms not confirmed'
+          : issue === 'gone' ? 'Engagement not found' : 'Employment terms are not available')
+          : setupEntry ? (issue === 'retry' ? 'Eligible staff not confirmed'
+            : issue === 'gone' ? 'Employment setup unavailable' : 'Employment setup is not available')
+            : screen === 'payroll-export' ? (issue === 'retry' ? 'Payroll periods not confirmed' : 'Payroll periods are not available')
+              : (issue === 'retry' ? 'Workforce settings not confirmed' : 'Workforce settings are not available')}
+        description={engagementEntry ? (issue === 'retry' ? 'Try again to check these terms in the selected pharmacy.'
+          : issue === 'gone' ? 'Check the selected pharmacy’s employment list.' : 'Return to choose a pharmacy or sign in to continue.')
+          : setupEntry ? (issue === 'retry' ? 'Try again to check eligible staff for the selected pharmacy.'
+            : issue === 'gone' ? 'Return to the selected pharmacy’s employment list.' : 'Return to choose a pharmacy or sign in to continue.')
+            : screen === 'payroll-export' ? (issue === 'retry' ? 'Try again to check timesheet periods for this pharmacy. Nothing was exported.'
+              : 'Return to your workspace or sign in to continue.')
+              : (issue === 'retry' ? 'Try again to check the selected pharmacy. No settings have been changed.'
+                : 'Return to choose a pharmacy or sign in to continue.')}
+        actionLabel={issue === 'retry' ? 'Retry this pharmacy' : issue === 'gone' ? ((engagementEntry || setupEntry) ? 'Open employment list' : 'Open workforce settings')
+          : issue === 'sign-in' ? 'Sign in' : 'Open your dashboard'}
+        onAction={issue === 'retry' ? () => { void load(); } : issue === 'gone' && (engagementEntry || setupEntry)
+          ? openEmploymentList : () => router.replace(issue === 'gone' ? '/workforce-settings' : issue === 'sign-in' ? '/login' : getRoleHome(user?.role))}
+      /> : null}
+    </ParityPage>;
+  }
+
+  if (setupEntry && !staff.some(row => row.employment_engagement_eligible)) {
+    return <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]}>
+      <ContentState kind="empty" title="No eligible staff"
+        description="There are no eligible employees in the selected pharmacy."
+        actionLabel="Open employment list" onAction={openEmploymentList} />
+    </ParityPage>;
   }
 
   if (screen === 'engagement-new') {
-    return <EngagementEditor pharmacyId={pharmacyId!} pharmacyName={pharmacyName} staff={staff} engagements={engagements} loading={loading} error={error} onReload={load} />;
+    return <EngagementEditor key={setupEntry ? settingsScope : undefined} pharmacyId={pharmacyId!} pharmacyName={pharmacyName} staff={staff} engagements={engagements} loading={loading} error={error} onReload={load} />;
   }
 
   if (screen === 'award-preview') {
-    return <AwardPreview staff={staff} loading={loading} error={error} />;
+    return <AwardPreview key={settingsScope} staff={staff} loading={loading} error={error} />;
   }
 
   if (screen === 'payroll-configuration') {
@@ -216,7 +319,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
     };
     return (
       <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]} loading={loading} error={error} onRetry={load}>
-        <Section title={pharmacyName || 'Selected pharmacy'}>
+        <Section title={payroll?.pharmacy_name || pharmacyName || 'Selected pharmacy'}>
           <Card mode="outlined">
             <Card.Content style={{ gap: 12 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -239,12 +342,13 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   }
 
   if (screen === 'work-settings') {
-    return <WorkSettingsScreen staff={staff} loading={loading} error={error} onReload={load} />;
+    return <WorkSettingsScreen pharmacyName={pharmacyName} staff={staff} loading={loading} error={error} onReload={load} />;
   }
 
   if (screen === 'payroll-export') {
+    const canExport = selectedPeriodId != null && periods.some(period => period.id === selectedPeriodId && period.status === 'LOCKED');
     const exportRows = async () => {
-      if (!selectedPeriodId || busy) return;
+      if (!selectedPeriodId || !canExport || busy) return;
       setBusy(true);
       setError('');
       const generation = shareGeneration.current;
@@ -272,25 +376,30 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
     return (
       <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]} loading={loading} error={error} onRetry={load}>
         <Section title="Timesheet period">
-          {periods.length ? periods.map((period: any) => (
+          {periods.length ? periods.map(period => (
             <DataRow
               key={period.id}
-              title={period.label || `${period.start_date || period.start || ''} – ${period.end_date || period.end || ''}`}
-              subtitle={`${replaceUnderscore(period.status || 'OPEN')} · ${period.timesheet_count ?? period.count ?? 0} timesheets`}
-              status={selectedPeriodId === Number(period.id) ? 'Selected' : undefined}
-              onPress={() => { if (!busy) setSelectedPeriodId(Number(period.id)); }}
+              title={`${period.start_date} – ${period.end_date}`}
+              subtitle={replaceUnderscore(period.status)}
+              status={selectedPeriodId === period.id ? 'Selected' : undefined}
+              wrapText
+              statusBelow={fontScale >= 1.4 || width <= 340}
+              onPress={() => { if (!busy) setSelectedPeriodId(period.id); }}
             />
-          )) : <EmptyState title="No timesheet periods" body="Open a timesheet period before exporting payroll-ready rows." />}
+          )) : <EmptyState title="No timesheet periods" body="Open Timesheets and choose this pharmacy to review its periods."
+            actionLabel="Open timesheets" onAction={() => router.replace('/workforce-timesheets')} />}
         </Section>
         <InfoNote title="Export rule">Lock the reviewed period first. The CSV contains frozen payroll assignment time and its audit reference. Contractor invoices and timesheet-only work are excluded. Pay, tax and leave entitlements remain with your payroll processor.</InfoNote>
-        <Button mode="contained" icon="download" loading={busy} disabled={!selectedPeriodId || busy || !periods.some((period: any) => Number(period.id) === selectedPeriodId && period.status === 'LOCKED')} onPress={() => void exportRows()}>
+        <Button mode="contained" icon="download" loading={busy} disabled={!canExport || busy} onPress={() => void exportRows()}>
           Export CSV
         </Button>
       </ParityPage>
     );
   }
 
-  const target = params.id ? engagements.find((row: any) => String(row.public_id || row.id) === String(params.id)) : null;
+  const target = engagementId
+    ? engagements.find((row: WorkforceEmploymentEngagement) => row.public_id === engagementId)
+    : null;
   const targetStatus = target ? engagementStatus(target) : null;
   const currentForTargetMembership = target
     ? engagements.find(
@@ -304,10 +413,11 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   if (screen === 'engagement-detail' || screen === 'rates') {
     return (
       <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]} loading={loading} error={error} onRetry={load}>
-        {!target ? <EmptyState title="Engagement not found" body="The requested engagement is not available in the selected pharmacy." /> : (
+        {!target ? <EmptyState title="Engagement not found" body="The requested engagement is not available in the selected pharmacy."
+          actionLabel="Open employment list" onAction={openEmploymentList} /> : (
           <>
             <Section title={target.worker_name || target.worker?.name || `Membership #${target.membership_id}`} description={`${replaceUnderscore(target.role)} · ${replaceUnderscore(target.employment_type)}`}>
-              <MetricGrid items={[
+              <MetricGrid minItemWidth={155} reflowText items={[
                 { label: 'Pay basis', value: replaceUnderscore(target.pay_basis || '—') },
                 { label: 'Effective from', value: target.effective_from || '—' },
                 { label: 'Effective to', value: target.effective_to || 'Current', tone: target.effective_to ? 'warning' : 'success' },
@@ -935,7 +1045,7 @@ function EngagementEditor({
   );
 }
 
-function WorkSettingsScreen({ staff, loading, error, onReload }: { staff: any[]; loading: boolean; error: string; onReload: () => Promise<void> }) {
+function WorkSettingsScreen({ pharmacyName, staff, loading, error, onReload }: { pharmacyName?: string | null; staff: any[]; loading: boolean; error: string; onReload: () => Promise<void> }) {
   const [editing, setEditing] = useState<any>(null);
   const [minutes, setMinutes] = useState('');
   const [busy, setBusy] = useState(false);
@@ -958,7 +1068,7 @@ function WorkSettingsScreen({ staff, loading, error, onReload }: { staff: any[];
   };
   return (
     <ParityPage title="Work settings" subtitle={subtitleFor['work-settings']} loading={loading} error={error || localError}>
-      <Section title="Workers">
+      <Section title="Workers" description={pharmacyName || undefined}>
         {staff.length ? staff.map((row) => <DataRow
           key={row.membership_id}
           title={row.worker_name || `Membership #${row.membership_id}`}

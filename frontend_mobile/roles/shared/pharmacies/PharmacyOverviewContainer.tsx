@@ -21,6 +21,7 @@ import {
 import { useAuth } from '../../../context/AuthContext';
 import { useGuardedNavigation } from '../forms/UnsavedChangesRegistryProvider';
 import PharmaciesListView from './PharmaciesListView';
+import { ContentState } from '@/components/ui';
 import PharmacyForm from './PharmacyForm';
 import PharmacyDetailView from './PharmacyDetailView';
 import { surfaceTokens } from './types';
@@ -84,6 +85,7 @@ export default function PharmacyOverviewContainer() {
     const [adminAssignmentsByPharmacy, setAdminAssignmentsByPharmacy] = useState<Record<string, PharmacyAdminDTO[]>>({});
     const [selectedPharmacy, setSelectedPharmacy] = useState<PharmacyDTO | null>(null);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
     const [snackbar, setSnackbar] = useState<{ message: string; visible: boolean }>({ message: '', visible: false });
     const [ownerClaims, setOwnerClaims] = useState<OwnerClaimRequest[]>([]);
     const [ownerClaimsLoading, setOwnerClaimsLoading] = useState(false);
@@ -130,6 +132,7 @@ export default function PharmacyOverviewContainer() {
     // Load all pharmacies and their memberships
     const loadPharmacies = useCallback(async () => {
         setLoading(true);
+        setLoadError(false);
         try {
             const res = await fetchPharmaciesService({});
 
@@ -165,9 +168,8 @@ export default function PharmacyOverviewContainer() {
 
             setMembershipsByPharmacy(memberMap);
             setAdminAssignmentsByPharmacy(adminMap);
-        } catch (e) {
-            console.error('PharmacyOverviewContainer fetch error:', e);
-            setSnackbar({ message: 'Failed to load pharmacies', visible: true });
+        } catch {
+            setLoadError(true);
         } finally {
             setLoading(false);
         }
@@ -382,6 +384,11 @@ export default function PharmacyOverviewContainer() {
 
             case 'list':
             default:
+                if (loadError && !loading) {
+                    return <ContentState kind="error" title="We couldn’t load your pharmacies"
+                        description="Check your connection and try again."
+                        onAction={() => void loadPharmacies()} />;
+                }
                 return (
                     <PharmaciesListView
                         pharmacies={pharmacies}

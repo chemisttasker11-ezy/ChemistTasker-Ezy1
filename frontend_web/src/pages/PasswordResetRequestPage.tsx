@@ -1,9 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { TextField, Button, Alert, CircularProgress } from "@mui/material";
+import { Link as RouterLink } from "react-router-dom";
 import { API_BASE_URL } from '../constants/api';
 import { browserRequestPasswordReset } from '@chemisttasker/shared-core';
 import AuthLayout from "../layouts/AuthLayout"; // Import the new layout
 import { setRobotsMeta } from "../utils/seo";
+import { loginHref, returnDestination } from "../../landing_next/shared/browser-session";
 
 export default function PasswordResetRequestPage() {
   useEffect(() => {
@@ -42,6 +44,10 @@ export default function PasswordResetRequestPage() {
           {loading ? <CircularProgress size={24} color="inherit"/> : "Send Reset Link"}
         </Button>
       </form>
+      <Button component={RouterLink} to={loginHref(returnDestination() ?? '')} fullWidth
+        sx={{ mt: 1.5, minHeight: 44, textTransform: 'none', '&.Mui-focusVisible': { outline: '2px solid currentColor', outlineOffset: 2 } }}>
+        Back to sign in
+      </Button>
     </AuthLayout>
   );
 }

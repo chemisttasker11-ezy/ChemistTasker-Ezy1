@@ -231,10 +231,19 @@ export default function ChatPage() {
         </View>
       ) : error && rooms.length === 0 ? (
         <View style={styles.center}>
-          <Text accessibilityRole="alert">Unable to load conversations. {error}</Text>
-          <Button mode="contained" onPress={() => void reload()}>Retry</Button>
+          <Text accessibilityRole="alert" style={styles.centerMessage}>
+            {error === 'denied' ? 'Conversations aren’t available to this account.' : 'We couldn’t load your conversations.'}
+          </Text>
+          <Button mode="contained" contentStyle={styles.retryTouch} onPress={() => void reload()}>Try again</Button>
         </View>
       ) : (
+      <React.Fragment>
+      {error === 'unavailable' && (
+        <View style={styles.refreshNotice}>
+          <Text accessibilityRole="alert">We couldn’t refresh your conversations. This list may be out of date.</Text>
+          <Button mode="outlined" style={styles.refreshAction} contentStyle={styles.retryTouch} onPress={() => void reload()}>Try again</Button>
+        </View>
+      )}
       <ChatSidebar
         notificationControl={accountId != null ? <ChatMuteControl key={String(accountId)} onBlocksChanged={() => void reload()} /> : null}
         rooms={sortedRooms}
@@ -277,6 +286,7 @@ export default function ChatPage() {
         onManageGroup={(room) => setManageGroupRoom(room)}
         canManageGroup={canManageGroup}
       />
+      </React.Fragment>
       )}
 
       {newChatVisible && accountId != null && (
@@ -398,7 +408,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    paddingHorizontal: 16,
   },
+  centerMessage: { textAlign: 'center' },
+  refreshNotice: { paddingHorizontal: 16, paddingVertical: 8, gap: 8 },
+  refreshAction: { alignSelf: 'flex-start' },
+  retryTouch: { minHeight: 44 },
   muted: {
     opacity: 0.72,
   },

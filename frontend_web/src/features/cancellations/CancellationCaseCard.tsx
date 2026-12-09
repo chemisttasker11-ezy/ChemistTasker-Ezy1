@@ -18,8 +18,9 @@ const labels: Partial<Record<CancellationActionInput['action'], string>> = {
   prepare_remaining: 'Prepare remaining work for replacement',
 };
 
-export default function CancellationCaseCard({ item, controller, busy }: {
+export default function CancellationCaseCard({ item, controller, busy, invoiceTrail }: {
   item: BookingCancellationCase; controller: CancellationController; busy: boolean;
+  invoiceTrail?: Parameters<typeof cancellationInvoicePath>[2];
 }) {
   const [action, setAction] = useState<CancellationActionInput['action'] | null>(null);
   const [message, setMessage] = useState(''), [evidence, setEvidence] = useState('');
@@ -85,7 +86,7 @@ export default function CancellationCaseCard({ item, controller, busy }: {
     try { await navigator.clipboard.writeText(shareUrl); if (current()) setShareStatus('Replacement invitation copied.'); }
     catch { if (current()) setShareStatus('Copy was unavailable. Select and copy the invitation below.'); }
   };
-  const invoice = cancellationInvoicePath(item.invoice_id, item.invoice_workspace);
+  const invoice = cancellationInvoicePath(item.invoice_id, item.invoice_workspace, invoiceTrail);
   return <Paper component="article" variant="outlined" sx={{ p: { xs: 2, md: 3 }, overflowWrap: 'anywhere' }}><Stack spacing={2}>
     <Typography variant="h6" component="h3">{item.pharmacy_name || 'Booking case'} · {humanize(item.kind)}</Typography>
     {item.worker_name && <Typography>{item.worker_name}</Typography>}

@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Checkbox, HelperText, Text } from 'react-native-paper';
-import { getOnboardingDetail, updateOnboardingForm } from '@chemisttasker/shared-core';
+import { updateOnboardingForm } from '@chemisttasker/shared-core';
 import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
-import { BrandLoader } from '@/components/ui';
+import { ProfileReadBoundary } from '../../shared/profile/ProfileReadBoundary';
 
 const INTEREST_CHOICES: Array<{ value: string; label: string }> = [
   { value: 'SHADOWING', label: 'Shadowing' },
@@ -15,32 +15,26 @@ const INTEREST_CHOICES: Array<{ value: string; label: string }> = [
 
 const roleKey = 'explorer';
 
+type ApiData = { interests?: string[] | null };
+
 export default function ExplorerInterestsScreen() {
-  const [loading, setLoading] = useState(true);
+  return (
+    <ProfileReadBoundary<ApiData> role={roleKey} page="interests">
+      {(data, isCurrent) => <InterestsForm initial={data} isCurrent={isCurrent} />}
+    </ProfileReadBoundary>
+  );
+}
+
+function InterestsForm({ initial, isCurrent }: { initial: ApiData; isCurrent: () => boolean }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [selected, setSelected] = useState<string[]>([]);
-  const unsaved = useUnsavedChangesGuard(selected, { enabled: !loading, onSave: () => save(), saving });
+  const [selected, setSelected] = useState<string[]>(initial.interests || []);
+  const unsaved = useUnsavedChangesGuard(selected, { onSave: () => save(), saving });
 
   useEffect(() => {
-    let mounted = true;
-    const load = async () => {
-      try {
-        const res: any = await getOnboardingDetail(roleKey);
-        if (!mounted) return;
-        setSelected(res?.interests || []);
-        unsaved.markClean(res?.interests || []);
-      } catch (err: any) {
-        if (!mounted) return;
-        setError(err?.response?.data?.detail || err?.message || 'Failed to load interests.');
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    };
-    void load();
-    return () => {
-      mounted = false;
-    };
+    unsaved.markClean(selected);
+    // The keyed read boundary mounts this form once per successful account-scoped read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const toggle = (code: string) => {
@@ -48,6 +42,7 @@ export default function ExplorerInterestsScreen() {
   };
 
   const save = async () => {
+    if (!isCurrent() || saving) return false;
     setSaving(true);
     setError('');
     try {
@@ -55,10 +50,12 @@ export default function ExplorerInterestsScreen() {
       fd.append('tab', 'interests');
       fd.append('interests', JSON.stringify(selected));
       const res: any = await updateOnboardingForm(roleKey, fd as any);
+      if (!isCurrent()) return false;
       setSelected(res?.interests || []);
       unsaved.markClean(res?.interests || []);
       Alert.alert('Saved', 'Interests saved.');
     } catch (err: any) {
+      if (!isCurrent()) return false;
       const resp = err?.response?.data;
       if (resp && typeof resp === 'object') {
         setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
@@ -67,28 +64,35 @@ export default function ExplorerInterestsScreen() {
       }
       return false;
     } finally {
-      setSaving(false);
+      if (isCurrent()) setSaving(false);
     }
   };
-
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
-        <View style={styles.loader}><BrandLoader size={44} accessibilityLabel="Loading interests…" /></View>
-      </SafeAreaView>
-    );
-  }
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text variant="titleLarge" style={styles.title}>Interests</Text>
-        {INTEREST_CHOICES.map((opt) => (
-          <View key={opt.value} style={styles.row}>
-            <Checkbox status={selected.includes(opt.value) ? 'checked' : 'unchecked'} onPress={() => toggle(opt.value)} />
-            <Text style={styles.rowText}>{opt.label}</Text>
-          </View>
-        ))}
+        {INTEREST_CHOICES.map((opt) => {
+          const checked = selected.includes(opt.value);
+          const webKeys: Pick<React.ComponentProps<typeof Pressable>, 'onKeyDown'> = Platform.OS === 'web' ? {
+            onKeyDown: event => {
+              // React Native Web handles Enter but not Space for the checkbox role.
+              if (event.nativeEvent.key !== ' ') return;
+              event.preventDefault();
+              if (!event.nativeEvent.repeat) toggle(opt.value);
+            },
+          } : {};
+          return (
+            <Pressable key={opt.value} accessibilityLabel={opt.label} accessibilityRole="checkbox"
+              accessibilityState={{ checked }} aria-checked={checked} onPress={() => toggle(opt.value)} style={styles.row}
+              {...webKeys}>
+              <View pointerEvents="none" aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                <Checkbox status={checked ? 'checked' : 'unchecked'} />
+              </View>
+              <Text style={styles.rowText}>{opt.label}</Text>
+            </Pressable>
+          );
+        })}
         {error ? <HelperText type="error">{error}</HelperText> : null}
         <Button mode="contained" onPress={save} loading={saving} disabled={saving}>Save</Button>
       </ScrollView>
@@ -98,9 +102,8 @@ export default function ExplorerInterestsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F9FAFB' },
-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   content: { padding: 16, gap: 8, paddingBottom: 32 },
   title: { fontWeight: '700', color: '#111827', marginBottom: 4 },
-  row: { flexDirection: 'row', alignItems: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
   rowText: { color: '#111827' },
 });

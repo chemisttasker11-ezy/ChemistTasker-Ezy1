@@ -1,17 +1,35 @@
 from datetime import timedelta
 from importlib import import_module
+from unittest.mock import patch
 from django.contrib import admin
 from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
+from rest_framework.throttling import ScopedRateThrottle, SimpleRateThrottle
 from rest_framework_simplejwt.tokens import RefreshToken
 from .admin import ArticleAdmin
+from .community import Hubs
 from .models import Article, Comment, ContentDocument, ContentRevision, Reaction, Report
+
+
+class PublicHubCommunityThrottleTests(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    @override_settings(PUBLIC_COMMUNITY_ENABLED=True)
+    @patch.dict(SimpleRateThrottle.THROTTLE_RATES, {'anon': '1/day'})
+    def test_anonymous_community_uses_scoped_throttle_and_bypasses_daily_limit(self):
+        self.assertEqual(Hubs.throttle_classes, [ScopedRateThrottle])
+        self.assertEqual(Hubs.throttle_scope, 'public_hub_community')
+        url = '/api/v1/public-hub/community/'
+        self.assertEqual(self.client.get(url, secure=True).status_code, 200)
+        self.assertEqual(self.client.get(url, secure=True).status_code, 200)
 
 
 class HubTests(TestCase):

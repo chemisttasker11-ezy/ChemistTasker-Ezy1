@@ -4,14 +4,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar, Button, Card, Chip, HelperText, IconButton, Menu, Text, TextInput } from 'react-native-paper';
-import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import { getOnboarding, updateOnboardingForm } from '@chemisttasker/shared-core';
+import { updateOnboardingForm } from '@chemisttasker/shared-core';
 import { useRouter } from 'expo-router';
 import { useAuth } from '../../context/AuthContext';
 import { useUnsavedChangesGuard } from '../shared/forms/useUnsavedChangesGuard';
 import { AHPRA_CONSENT_TEXT } from '../../constants/ahpraConsent';
+import { OwnerProfileReadBoundary, type OwnerProfileRead } from './OwnerProfileReadBoundary';
 
 type OwnerRole = 'MANAGER' | 'PHARMACIST';
 
@@ -63,40 +63,49 @@ const inputTheme = {
   },
 };
 
-export default function OwnerProfileDetailScreen({
+export default function OwnerProfileDetailScreen(props: Props) {
+  return <OwnerProfileReadBoundary detail>
+    {(data, isCurrent) => <OwnerProfileDetailForm {...props} data={data} isCurrent={isCurrent} />}
+  </OwnerProfileReadBoundary>;
+}
+
+function OwnerProfileDetailForm({
+  data,
+  isCurrent,
   standalone = false,
   onSuccessPath,
   onCancelPath,
-}: Props) {
+}: Props & { data: OwnerProfileRead; isCurrent: () => boolean }) {
   const router = useRouter();
   const ahpra = useAhpra();
   const { user, refreshUser } = useAuth();
   const imageMediaTypes = (ImagePicker as any).MediaType?.Images ?? ImagePicker.MediaTypeOptions.Images;
 
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [roleMenuVisible, setRoleMenuVisible] = useState(false);
   const [genderMenuVisible, setGenderMenuVisible] = useState(false);
-  const [lockedNames, setLockedNames] = useState({ first: false, last: false });
-  const [profilePhotoPreview, setProfilePhotoPreview] = useState<string | null>(null);
+  const buildFormFromResponse = (data: any): OwnerFormData => ({
+    username: data?.username || '',
+    first_name: data?.first_name || '',
+    last_name: data?.last_name || '',
+    phone_number: data?.phone_number || user?.mobile_number || '',
+    gender: data?.gender || '',
+    role: (data?.role as OwnerRole) || 'MANAGER',
+    chain_pharmacy: Boolean(data?.chain_pharmacy),
+    number_of_pharmacies: Math.max(1, Number(data?.number_of_pharmacies) || 1),
+    ahpra_number: data?.ahpra_number || '',
+    ahpra_years_since_first_registration: data?.ahpra_years_since_first_registration ?? null,
+    ahpra_verified: typeof data?.ahpra_verified === 'boolean' ? data.ahpra_verified : null,
+    ahpra_verification_note: data?.ahpra_verification_note || null,
+    profile_photo_url: data?.profile_photo_url || data?.profile_photo || null,
+  });
+
+  const [form, setForm] = useState<OwnerFormData>(() => buildFormFromResponse(data));
+  const lockedNames = { first: Boolean(data.first_name), last: Boolean(data.last_name) };
+  const [profilePhotoPreview, setProfilePhotoPreview] = useState<string | null>(form.profile_photo_url || null);
   const [profilePhotoAsset, setProfilePhotoAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const saveRef = useRef<(() => Promise<boolean | void>) | null>(null);
-  const [form, setForm] = useState<OwnerFormData>({
-    username: '',
-    first_name: '',
-    last_name: '',
-    phone_number: '',
-    gender: '',
-    role: 'MANAGER',
-    chain_pharmacy: false,
-    number_of_pharmacies: 1,
-    ahpra_number: '',
-    ahpra_years_since_first_registration: null,
-    ahpra_verified: null,
-    ahpra_verification_note: null,
-    profile_photo_url: null,
-  });
 
   const isMobileVerified = Boolean(user?.is_mobile_verified);
 
@@ -107,7 +116,6 @@ export default function OwnerProfileDetailScreen({
       profilePhotoUri: profilePhotoAsset?.uri ?? null,
     },
     {
-      enabled: !loading,
       onSave: () => saveRef.current?.(),
       saving,
     }
@@ -128,50 +136,16 @@ export default function OwnerProfileDetailScreen({
   const showAhpra = form.role === 'PHARMACIST' || Boolean(form.ahpra_number);
   const isAhpraVerified = form.ahpra_verified === true && (!ahpra.summary || ahpra.summary.state === 'ok');
 
-  const buildFormFromResponse = (data: any): OwnerFormData => ({
-    username: data?.username || '',
-    first_name: data?.first_name || '',
-    last_name: data?.last_name || '',
-    phone_number: data?.phone_number || user?.mobile_number || '',
-    gender: data?.gender || '',
-    role: (data?.role as OwnerRole) || 'MANAGER',
-    chain_pharmacy: Boolean(data?.chain_pharmacy),
-    number_of_pharmacies: Math.max(1, Number(data?.number_of_pharmacies) || 1),
-    ahpra_number: data?.ahpra_number || '',
-    ahpra_years_since_first_registration: data?.ahpra_years_since_first_registration ?? null,
-    ahpra_verified: typeof data?.ahpra_verified === 'boolean' ? data.ahpra_verified : null,
-    ahpra_verification_note: data?.ahpra_verification_note || null,
-    profile_photo_url: data?.profile_photo_url || data?.profile_photo || null,
-  });
-
   useEffect(() => {
-    const load = async () => {
-      try {
-        const data: any = await getOnboarding('owner');
-        const nextForm = buildFormFromResponse(data);
-        setForm(nextForm);
-        setLockedNames({
-          first: Boolean(data?.first_name),
-          last: Boolean(data?.last_name),
-        });
-        setProfilePhotoPreview(nextForm.profile_photo_url || null);
-        setProfilePhotoAsset(null);
-        unsaved.markClean({
-          form: nextForm,
-          profilePhotoPreview: nextForm.profile_photo_url || null,
-          profilePhotoUri: null,
-        });
-      } catch (err: any) {
-        setError(err?.response?.data?.detail || err?.message || 'Unable to load owner profile detail.');
-      } finally {
-        setLoading(false);
-      }
-    };
-    void load();
-  }, [user?.mobile_number]);
+    unsaved.markClean({ form, profilePhotoPreview, profilePhotoUri: null });
+    // The owning read boundary remounts this form for each verified identity.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const pickImage = async () => {
+    if (!isCurrent()) return;
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!isCurrent()) return;
     if (status !== 'granted') {
       Alert.alert('Permission needed', 'Photo library access is required to upload a profile photo.');
       return;
@@ -184,7 +158,7 @@ export default function OwnerProfileDetailScreen({
       quality: 0.8,
     });
 
-    if (!result.canceled && result.assets[0]) {
+    if (isCurrent() && !result.canceled && result.assets[0]) {
       setProfilePhotoAsset(result.assets[0]);
       setProfilePhotoPreview(result.assets[0].uri);
     }
@@ -192,6 +166,7 @@ export default function OwnerProfileDetailScreen({
 
   // Saves only; the unsaved-changes dialog calls this and the guard does the navigating.
   const persist = async () => {
+    if (!isCurrent()) return false;
     setError('');
     if (!form.first_name || !form.last_name || !form.username || !form.phone_number) {
       setError('Please complete first name, last name, username, and phone number.');
@@ -226,12 +201,14 @@ export default function OwnerProfileDetailScreen({
     setSaving(true);
     try {
       await updateOnboardingForm('owner', payload);
+      if (!isCurrent()) return false;
       setProfilePhotoAsset(null);
       // The save is done; a failed refresh must not report it as failed.
       try {
         await ahpra.refresh();
-        await refreshUser();
+        if (isCurrent()) await refreshUser();
       } catch {}
+      if (!isCurrent()) return false;
       // Last, right before the caller navigates: marking clean releases the save lock, so nothing may leave earlier.
       unsaved.markClean({
         form,
@@ -240,36 +217,31 @@ export default function OwnerProfileDetailScreen({
       });
       return true;
     } catch (err: any) {
-      setError(err?.response?.data?.detail || err?.message || 'Failed to save owner profile detail.');
+      if (isCurrent()) setError(err?.response?.data?.detail || err?.message || 'Failed to save owner profile detail.');
       return false;
     } finally {
-      setSaving(false);
+      if (isCurrent()) setSaving(false);
     }
   };
 
+  const leaveDetail = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/owner/profile');
+  };
+
   const submit = async () => {
-    if (!(await persist())) return;
+    if (!(await persist()) || !isCurrent()) return;
     if (standalone && onSuccessPath) {
       router.replace(onSuccessPath as any);
     } else {
       Alert.alert('Saved', 'Owner profile detail updated.');
-      router.back();
+      leaveDetail();
     }
   };
 
   useEffect(() => {
     saveRef.current = persist;
   });
-
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
-        <View style={styles.loader}>
-          <ActivityIndicator />
-        </View>
-      </SafeAreaView>
-    );
-  }
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
@@ -331,6 +303,7 @@ export default function OwnerProfileDetailScreen({
           <TextInput
             mode="outlined"
             label="First Name"
+            accessibilityLabel="First Name"
             value={form.first_name}
             onChangeText={(value) => setForm((prev) => ({ ...prev, first_name: value }))}
             editable={!lockedNames.first}
@@ -343,6 +316,7 @@ export default function OwnerProfileDetailScreen({
           <TextInput
             mode="outlined"
             label="Last Name"
+            accessibilityLabel="Last Name"
             value={form.last_name}
             onChangeText={(value) => setForm((prev) => ({ ...prev, last_name: value }))}
             editable={!lockedNames.last}
@@ -355,6 +329,7 @@ export default function OwnerProfileDetailScreen({
           <TextInput
             mode="outlined"
             label="Username"
+            accessibilityLabel="Username"
             value={form.username}
             onChangeText={(value) => setForm((prev) => ({ ...prev, username: value }))}
             theme={inputTheme}
@@ -364,6 +339,7 @@ export default function OwnerProfileDetailScreen({
           <TextInput
             mode="outlined"
             label="Phone Number"
+            accessibilityLabel="Phone Number"
             value={form.phone_number}
             onChangeText={(value) => setForm((prev) => ({ ...prev, phone_number: value }))}
             editable={!isMobileVerified}
@@ -441,6 +417,7 @@ export default function OwnerProfileDetailScreen({
             <TextInput
               mode="outlined"
               label="Number of Pharmacies"
+              accessibilityLabel="Number of Pharmacies"
               value={String(form.number_of_pharmacies || 1)}
               onChangeText={(value) => {
                 const digits = value.replace(/\D/g, '');
@@ -482,6 +459,7 @@ export default function OwnerProfileDetailScreen({
               <TextInput
                 mode="outlined"
                 label="AHPRA Number"
+                accessibilityLabel="AHPRA Number"
                 value={form.ahpra_number}
                 onChangeText={(value) => setForm((prev) => ({ ...prev, ahpra_number: value }))}
                 editable={!isAhpraVerified}
@@ -493,6 +471,7 @@ export default function OwnerProfileDetailScreen({
               <TextInput
                 mode="outlined"
                 label="Years Since First Registration"
+                accessibilityLabel="Years Since First Registration"
                 value={form.ahpra_years_since_first_registration != null ? String(form.ahpra_years_since_first_registration) : ''}
                 editable={false}
                 theme={inputTheme}
@@ -525,7 +504,7 @@ export default function OwnerProfileDetailScreen({
                     router.replace(onCancelPath as any);
                     return;
                   }
-                  router.back();
+                  leaveDetail();
                 });
               }}
               disabled={saving}

@@ -7,7 +7,7 @@ test('old pharmacy responses cannot replace the current workforce or payroll sta
   assert.match(source,/requestGeneration = useRef\(0\)/);
   assert.match(source,/currentPharmacy\.current === pharmacyId/);
   assert.match(source,/if \(!current\(\)\) return/);
-  assert.match(source,/if \(current\(\)\) setError/);
+  assert.match(source,/if \(current\(\)\) \{\s+setConfirmedPharmacyId\(null\);\s+const status[^\n]+\s+setLoadIssue/);
   assert.match(source,/requestGeneration\.current \+= 1/);
 });
 test('source wiring: pending writes lock selection and apply saved rows without reloading other drafts',()=>{

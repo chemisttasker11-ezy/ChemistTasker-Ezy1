@@ -486,9 +486,12 @@ REST_FRAMEWORK = {
     'DEFAULT_THROTTLE_RATES': {
         'anon': '1000/day',
         'user': '5000/day',
+        'mobile_app_config': '120/minute',
+        'public_hub_community': '120/minute',
         'otp_verify': '10/minute',
         'otp_resend': '5/minute',
         'password_reset': '5/hour',
+        'password_reset_link_check': '10/minute',
         'mobile_otp_request': '10/minute',
         'mobile_otp_verify': '10/minute',
         'mobile_otp_resend': '5/minute',

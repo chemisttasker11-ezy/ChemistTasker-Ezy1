@@ -45,6 +45,35 @@ test('C malformed list results preserve rows and show retryable errors', async (
   h.unmount();
 });
 
+test('same-account inbox retry coalesces repeated taps and retires on blur', async () => {
+  const h = createInbox();
+  const findRetry = nodes => nodes.find(node => node.type === 'Button' && h.text(node) === 'Try again');
+  h.waitFor(1, Error('Initial read failed'));
+  const firstRetry = findRetry(await h.focus());
+  assert.ok(firstRetry);
+  const old = deferred();
+  h.waitFor(1, old);
+  firstRetry.props.onPress();
+  firstRetry.props.onPress();
+  await h.settle();
+  assert.equal(h.calls.filter(([method]) => method === 'GET').length, 2);
+
+  h.waitFor(1, Error('Read failed after returning'));
+  const reopened = findRetry(await h.refocus());
+  assert.ok(reopened);
+  const active = deferred();
+  h.waitFor(1, active);
+  reopened.props.onPress();
+  old.resolve(page([notice(10)]));
+  await h.settle();
+  reopened.props.onPress();
+  assert.equal(h.calls.filter(([method]) => method === 'GET').length, 4);
+  assert.equal(h.rows(await h.settle()).length, 0);
+  active.resolve(page([notice(11)]));
+  assert.deepEqual(Array.from(h.rows(await h.settle()), ({ id }) => id), [11]);
+  h.unmount();
+});
+
 test('C denied admin capability falls back to the account role on notification tap', async () => {
   const h = createInbox();
   h.scope.pathname = '/admin/notifications';
@@ -693,4 +722,48 @@ test('an unread informational alert marks read once and then drops the non-actio
   assert.equal(row.props.children[1], null);
   assert.deepEqual(JSON.parse(JSON.stringify(h.calls)).filter(([method]) => method === 'POST'), [['POST', [301], 1001]]);
   assert.deepEqual(h.routes, []);
+});
+
+test('owner temporary alert check offers exactly one specific retry and never implies expiry', async () => {
+  const h = createInbox({ entry: 'app/owner/notifications.tsx' });
+  h.scope.pathname = '/owner/notifications';
+  h.scope.user = { id: 77, role: 'OWNER' };
+  const alert = notice(42, { actionUrl: '/dashboard/rewards/pills', payload: { kind: 'pill_balance_changed' } });
+  h.waitFor(1, page([alert])); await h.focus();
+  h.waitForAlert(42, Object.assign(new Error('Unavailable upstream'), { status: 503 }));
+  let nodes = await h.press(42);
+  assert.match(h.readError(nodes), /Could not check this alert/);
+  assert.doesNotMatch(h.readError(nodes), /Alert unavailable/);
+  const retry = nodes.find(node => node.type === 'Button' && h.text(node) === 'Check again');
+  assert.ok(retry);
+  const held = deferred(); h.waitForAlert(42, held);
+  retry.props.onPress(); retry.props.onPress();
+  assert.equal(h.calls.filter(([method, id]) => method === 'GET_ALERT' && id === 42).length, 2);
+  assert.deepEqual(h.routes, []);
+  held.resolve(alert); await h.flush(); nodes = await h.settle();
+  assert.deepEqual(h.routes, ['/rewards/pills']);
+  assert.doesNotMatch(h.readError(nodes), /Could not check this alert/);
+  assert.deepEqual(h.calls.filter(([method]) => method === 'POST'), []);
+  h.unmount();
+});
+
+test('organisation confirmed unavailable alert only offers inbox refresh, with no stale action', async () => {
+  const h = createInbox({ entry: 'app/organization/notifications.tsx' });
+  h.scope.pathname = '/organization/notifications';
+  h.scope.user = { id: 88, role: 'ORG_ADMIN' };
+  const alert = notice(42, { actionUrl: '/dashboard/rewards/pills', payload: { kind: 'pill_balance_changed' } });
+  h.waitFor(1, page([alert])); await h.focus();
+  h.waitForAlert(42, Object.assign(new Error('Not found'), { status: 404 }));
+  let nodes = await h.press(42);
+  assert.match(h.readError(nodes), /Alert unavailable/);
+  assert.ok(!nodes.some(node => node.type === 'Button' && h.text(node) === 'Check again'));
+  const refresh = nodes.find(node => node.type === 'Button' && h.text(node) === 'Refresh alerts');
+  assert.ok(refresh);
+  h.waitFor(1, page([]));
+  refresh.props.onPress(); await h.flush(); nodes = await h.settle();
+  assert.deepEqual(Array.from(h.rows(nodes)), []);
+  assert.deepEqual(h.routes, []);
+  assert.equal(h.calls.filter(([method]) => method === 'GET_ALERT').length, 1);
+  assert.deepEqual(h.calls.filter(([method]) => method === 'POST'), []);
+  h.unmount();
 });

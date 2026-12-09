@@ -1,0 +1,4 @@
+# Expo Marketplace exchange completion recovery
+Run `node frontend_mobile/scripts/fixtures/marketplace-completion-route/check.mjs` with the mobile, Shared Core, frontend Vite and web E2E Playwright dependencies already installed. Set `CT_CHROMIUM_PATH` for an existing Chromium installation and `CT_MARKETPLACE_COMPLETION_EVIDENCE` to write screenshots. The port defaults to 4487 and is overridable with `CT_MARKETPLACE_COMPLETION_FIXTURE_PORT`.
+
+The fixture renders the actual Expo exchange detail and exchanges list in React Native Web and uses the shipped Shared Core API against a synthetic transport. It rejects other network calls and never makes a real Marketplace change. It covers buyer, seller and lost access, plus compact/enlarged type profiles; it is not installed-device acceptance. The `--baseline` option reproduces the stale completion action when the fixture files are separately run against the original source.

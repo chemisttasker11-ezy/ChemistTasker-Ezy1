@@ -59,7 +59,14 @@ async function review(rows = [locum], multi = false, actions = {}, resolvedTimez
   const imports = {
     react: hooks, 'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
     'react-router-dom': {
-      Link: 'Link', useNavigate: () => () => assert.fail('Unexpected manager navigation'),
+      useLocation: () => ({ pathname: '/dashboard/organization/manage-pharmacies/attendance-reviews', search: '', hash: '', state: null }),
+      Link: 'Link', useNavigate: () => (target, options) => {
+        assert.equal(target.pathname, '/dashboard/organization/manage-pharmacies/attendance-reviews', 'Unexpected manager navigation');
+        assert.equal(target.search, '');
+        assert.equal(target.hash, '');
+        assert.equal(options.replace, true);
+        assert.equal(options.state.attendanceSelection.userId, 41);
+      },
       useParams: () => ({}), useSearchParams: () => [new URLSearchParams()],
     },
     '../../contexts/AuthContext': { useAuth: () => ({ user: { id: 41, role: 'PHARMACY_MANAGER' } }) },

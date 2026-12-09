@@ -7,7 +7,11 @@ const words = value => typeof value === 'string' || typeof value === 'number' ? 
 const text = tree => tree.map(words).join(' ').replace(/\s+/g, ' ');
 const core = {
   ...load('../shared-core/src/contracts/workforce.ts', {}),
+  ...load('../shared-core/src/transport/errors.ts', {
+    '../domains/onboarding/ahpra': load('../shared-core/src/domains/onboarding/ahpra.ts', {}),
+  }),
   ...load('../shared-core/src/domains/workforce/leaveBalance.ts', {}),
+  ...load('../shared-core/src/domains/shifts/postingWindow.ts', {}),
 };
 const ui = names('ActionButtons ChoiceChips DataRow EmptyState Field InfoNote MetricGrid ParityPage PharmacyRequired Section');
 const mui = names('Alert Box Button Chip CircularProgress Container Dialog DialogActions DialogContent DialogTitle FormControl InputLabel MenuItem Paper Select Stack TextField Typography');
@@ -55,7 +59,8 @@ function harness(platform, manager, options = {}) {
     Component = load(`../frontend_web/src/features/workforce/${manager ? 'ManagerLeavePage' : 'MyLeavePage'}.tsx`, {
       ...common, '@mui/material': mui, './api': api,
       '../../contexts/AuthContext': { useAuth: () => ({ user: env.user, hasCapability }) },
-      'react-router-dom': { useSearchParams: () => [new URLSearchParams(env.search), next => { env.search = String(typeof next === 'function' ? next(new URLSearchParams(env.search)) : next); }] },
+      '../../utils/dashboardPath': load('../frontend_web/src/utils/dashboardPath.ts', {}),
+      'react-router-dom': { Link: 'Link', useSearchParams: () => [new URLSearchParams(env.search), next => { env.search = String(typeof next === 'function' ? next(new URLSearchParams(env.search)) : next); }] },
       '../../components/ui/PageHeader': pageHeader,
       './LeaveCoverActions': { __esModule: true, default: 'LeaveCoverActions', formatLeaveWindow: coverActions.formatLeaveWindow },
       './LeavePayTreatment': { __esModule: true, default: 'LeavePayTreatment' },
@@ -183,6 +188,35 @@ test('actual Expo worker leave preserves a confirmed balance with unread request
   assert.equal(tree.find(row => row.type === 'ParityPage').props.error, '');
   assert.match(text(tree), /An authoritative leave balance is not available yet/);
   empty.engine.unmount();
+});
+
+test('actual Web worker leave permission loss removes private balances and opens the correct role dashboard', async t => {
+  let denied = false;
+  const h = harness('web', false, {
+    env: { user: { id: 9, role: 'PHARMACIST', memberships: [] } },
+    balances: (_params, env) => denied
+      ? Promise.reject(new core.ApiError('Fixture private denial', 403, null))
+      : Promise.resolve(env.accounts),
+  });
+  t.after(h.engine.unmount);
+  let tree = await h.engine.settle(h.Page);
+  assert.match(text(tree), /Available: 8 hours/);
+  h.click(h.button(tree, 'Request leave'));
+  tree = await h.engine.settle(h.Page);
+  assert.equal(tree.find(row => row.type === 'Dialog').props.open, true);
+  denied = true;
+  h.refresh(tree);
+  tree = await h.engine.settle(h.Page);
+  assert.match(text(tree), /Leave access is unavailable/);
+  assert.doesNotMatch(text(tree), /Available: 8 hours|Current pharmacy|No leave requests yet|Fixture private denial/);
+  assert.equal(tree.find(row => row.type === 'Dialog').props.open, false);
+  assert.ok(!tree.some(row => row.type === 'Button' && /^(Request leave|Cancel request)$/.test(words(row.props.children))));
+  const recovery = h.button(tree, 'Open dashboard');
+  assert.equal(recovery.props.component, 'Link');
+  assert.equal(recovery.props.to, '/dashboard/pharmacist/overview');
+  assert.deepEqual(h.calls.leave, [undefined, undefined]);
+  assert.deepEqual(h.calls.balances, [undefined, undefined]);
+  assert.deepEqual(h.calls.decisions, []);
 });
 
 for (const platform of ['web', 'native']) {

@@ -119,7 +119,10 @@ export default function PostShiftDetailsStep({
               <Typography variant="body2" color="text.secondary">To advertise a different role, create a new post.</Typography>
             </Box>
           ) : <Box role="radiogroup" aria-label="Role needed"
-            sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, 1fr)' }, gap: 1 }}>
+            sx={{
+              display: 'grid', gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: 'repeat(3, 1fr)' }, gap: 1,
+              '@media (max-width: 360px)': { gridTemplateColumns: 'minmax(0, 1fr)' },
+            }}>
             {ROLES.map(role => {
               const on = roleNeeded === role.value;
               return (

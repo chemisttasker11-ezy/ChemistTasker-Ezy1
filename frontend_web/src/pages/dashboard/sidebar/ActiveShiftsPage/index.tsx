@@ -16,7 +16,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
     Shift,
     EscalationLevelKey,
-    getFulfillmentCheckoutStatus,
 } from '@chemisttasker/shared-core';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { useWorkspace } from '../../../../contexts/WorkspaceContext';
@@ -26,6 +25,7 @@ import { ConfirmDialog } from '../../../../components/ui/ConfirmDialog';
 
 // Hooks
 import ActiveShiftsList from './ActiveShiftsList';
+import CheckoutReturnNotice from './CheckoutReturnNotice';
 import ActiveShiftsDialogs from './ActiveShiftsDialogs';
 import { useShiftSlotAttention } from './hooks/useShiftSlotAttention';
 import { useOfferDecisions } from './hooks/useOfferDecisions';
@@ -58,29 +58,6 @@ import {
     resolveSlotId,
 } from './utils/activeShiftRuntime';
 
-function CheckoutReturnNotice({ shiftId, checkoutId }: { shiftId: number | null; checkoutId: string | null }) {
-    const [revision, setRevision] = useState(0);
-    const [notice, setNotice] = useState({ severity: 'info' as 'info' | 'warning' | 'success', text: 'Checking recorded booking status…' });
-    React.useEffect(() => {
-        let current = true;
-        if (!shiftId || !checkoutId) {
-            setNotice({ severity: 'warning', text: 'Checkout returned without a reference. Review confirmed bookings before taking further payment action.' });
-            return;
-        }
-        setNotice({ severity: 'info', text: 'Checking recorded booking status…' });
-        getFulfillmentCheckoutStatus(shiftId, checkoutId).then(result => {
-            if (current) setNotice({ severity: result.status === 'booked' ? 'success' : result.status === 'reconciliation' ? 'warning' : 'info', text: result.message });
-        }).catch(() => {
-            if (current) setNotice({ severity: 'warning', text: 'Unable to verify this checkout. Refresh its status before paying again.' });
-        });
-        return () => { current = false; };
-    }, [shiftId, checkoutId, revision]);
-    return <Alert sx={{ mb: 2 }} severity={notice.severity} role="status"
-        action={shiftId && checkoutId ? <Button color="inherit" size="small" onClick={() => setRevision(v => v + 1)}>Refresh status</Button> : undefined}>
-        {notice.text}
-    </Alert>;
-}
-
 const bookingRateFormat = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' });
 
 function frozenBookingRate(value: string | null | undefined) {
@@ -108,9 +85,14 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
             ? activeAdminPharmacyId
             : null;
     const routeParams = useMemo(() => new URLSearchParams(location.search), [location.search]);
-    const routeShiftId = shiftId ?? toFiniteNumber(routeParams.get('shift_id'));
-    const checkoutId = routeParams.get('checkout_id');
     const checkoutReturn = ['success', 'cancel', 'cancelled'].includes(routeParams.get('payment') ?? '');
+    const shiftReferences = routeParams.getAll('shift_id');
+    const returnedQueryShiftId = shiftReferences.length === 1 && /^[1-9]\d*$/.test(shiftReferences[0]) ? Number(shiftReferences[0]) : null;
+    const routeShiftId = shiftId ?? (checkoutReturn
+        ? (Number.isSafeInteger(returnedQueryShiftId) ? returnedQueryShiftId : null)
+        : toFiniteNumber(routeParams.get('shift_id')));
+    const checkoutReferences = routeParams.getAll('checkout_id');
+    const checkoutId = checkoutReferences.length === 1 ? checkoutReferences[0] : null;
     const routeSlotId = toFiniteNumber(routeParams.get('slot_id'));
     const routeNotificationId = routeParams.get('notification_id') ?? routeParams.get('_ntf');
 
@@ -271,12 +253,21 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
         markSlotSeen(shiftId, slotId);
     }, [markSlotSeen]);
 
-    const postShiftRoute =
-        scopedPharmacyId != null
-            ? `/dashboard/admin/${scopedPharmacyId}/post-shift`
-            : user?.role?.startsWith('ORG_')
-                ? '/dashboard/organization/post-shift'
-                : '/dashboard/owner/post-shift';
+    const dashboardPath = scopedPharmacyId != null ? `/dashboard/admin/${scopedPharmacyId}`
+        : user?.role?.startsWith('ORG_') ? '/dashboard/organization' : '/dashboard/owner';
+    const postShiftRoute = `${dashboardPath}/post-shift`;
+    const centreSearch = new URLSearchParams();
+    if (workspace === 'internal') {
+        centreSearch.set('workspace', workspace);
+        if (selectedPharmacyId != null) centreSearch.set('pharmacy_id', String(selectedPharmacyId));
+    }
+    const currentSite = scopedPharmacyId ?? (workspace === 'internal' ? selectedPharmacyId : null);
+    const returnedShift = checkoutReturn ? shifts.find(shift => shift.id === routeShiftId) : undefined;
+    const returnedSite = returnedShift?.managementContext?.pharmacyId ?? returnedShift?.pharmacy
+        ?? returnedShift?.pharmacyId ?? returnedShift?.pharmacyDetail?.id;
+    // A completely booked shift can disappear from Active, so an absent active record
+    // does not invalidate the exact server checkout. A known different site does.
+    const checkoutMatchesSite = currentSite == null || returnedSite == null || currentSite === returnedSite;
 
     const handleEditShift = useCallback((shiftId: number) => {
         navigate(`${postShiftRoute}?edit=${shiftId}`);
@@ -295,7 +286,11 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
             <Container maxWidth={false} disableGutters sx={{ overflowX: 'hidden' }}>
                 {/* The Shift Centre tabs already name this section; the heading stays for screen readers. */}
                 <Typography component="h2" sx={visuallyHidden}>{title}</Typography>
-                {checkoutReturn && <CheckoutReturnNotice key={`${user?.id}:${activePersona}:${scopedPharmacyId}:${routeShiftId}:${checkoutId}`} shiftId={routeShiftId} checkoutId={checkoutId} />}
+                {checkoutReturn && !paymentSessionChanged && <CheckoutReturnNotice
+                    key={`${user?.id}:${activePersona}:${scopedPharmacyId}:${sessionGeneration}:${routeShiftId}:${checkoutId}`}
+                    shiftId={routeShiftId} checkoutId={checkoutId} centrePath={`${dashboardPath}/shift-center`}
+                    centreSearch={centreSearch.toString()} scope={`${workspace}:${currentSite ?? 'all'}`}
+                    ready={!shiftsLoading} matchesKnownSite={checkoutMatchesSite} />}
                 {paymentSessionChanged && <Alert severity="info" sx={{ mb: 2 }}
                     action={<Button onClick={() => window.location.reload()}>Reload page</Button>}>
                     Your sign-in changed. Reload this page to continue reviewing bookings.

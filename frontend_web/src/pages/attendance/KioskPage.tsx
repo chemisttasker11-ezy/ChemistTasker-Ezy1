@@ -55,7 +55,7 @@ import {
   KIOSK_PHARMACY_ID_KEY,
 } from "./KioskPage.runtime";
 import KioskActivationView from "./KioskActivationView";
-import KioskBreakDialog from "./KioskBreakDialog";
+import KioskBreakDialog, { type KioskStaffLookup } from "./KioskBreakDialog";
 
 // The shared counter runs at a distance and in changing pharmacy lighting.
 const counter = {
@@ -154,9 +154,9 @@ function desktopAttendanceError(error: unknown): string {
   return Object.prototype.hasOwnProperty.call(known, message) ? known[message] : unconfirmedAttendance;
 }
 
-type SyncFeedback = { severity: "info" | "success" | "warning"; text: string };
+type SyncFeedback = { severity: "info" | "success" | "warning"; lines: string[] };
 
-function syncFeedback(receipt: unknown, pending: number): SyncFeedback {
+function syncFeedback(receipt: unknown, pending: number | null): SyncFeedback {
   const results: unknown[] | null = receipt && typeof receipt === "object"
     && "results" in receipt && Array.isArray(receipt.results) ? receipt.results : null;
   const revoked = Boolean(receipt && typeof receipt === "object"
@@ -178,14 +178,14 @@ function syncFeedback(receipt: unknown, pending: number): SyncFeedback {
   if (revoked) messages.push("This kiosk registration was revoked.");
   if (accepted) messages.push(`${events(accepted)} accepted by ChemistTasker in this sync.`);
   if (review) messages.push(`${events(review)} ${review === 1 ? "needs" : "need"} manager review and did not count as attendance yet.`);
-  if (rejected) messages.push(`${events(rejected)} ${rejected === 1 ? "was" : "were"} rejected and ${rejected === 1 ? "was" : "were"} not applied. Ask a manager to check the attendance in ChemistTasker.`);
+  if (rejected) messages.push(`${events(rejected)} ${rejected === 1 ? "was" : "were"} rejected and ${rejected === 1 ? "was" : "were"} not applied. Check the attendance records in ChemistTasker.`);
   if (received) messages.push(`${events(received)} ${received === 1 ? "was" : "were"} already received. Attendance status was not confirmed by this sync.`);
-  if (unconfirmed) messages.push("Sync results could not be confirmed. Check the connection and try Sync Now again.");
-  if (pending) messages.push(`${events(pending)} still waiting to upload. Try Sync Now again when connected.`);
+  if (unconfirmed) messages.push(`${accepted || received || review || rejected ? "Some sync results" : "Sync results"} could not be confirmed. Check the connection and try Sync Now again.`);
+  if (pending) messages.push(`${events(pending)} still waiting to upload.${unconfirmed ? "" : " Try Sync Now again when connected."}`);
 
   return {
     severity: revoked || review || rejected || unconfirmed || pending ? "warning" : accepted && !received ? "success" : "info",
-    text: messages.join(" ") || "No new attendance results from this sync.",
+    lines: messages.length > 0 ? messages : ["No new attendance results from this sync."],
   };
 }
 
@@ -246,8 +246,11 @@ export default function KioskPage() {
   const [settingsPin, setSettingsPin] = useState("");
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [settingsMessage, setSettingsMessage] = useState<SyncFeedback | null>(null);
+  const settingsHaveMultipleOutcomes = (settingsMessage?.lines.length ?? 0) > 1;
   const [settingsBusy, setSettingsBusy] = useState(false);
-  const [pendingDisconnectCount, setPendingDisconnectCount] = useState(0);
+  const [pendingDisconnectCount, setPendingDisconnectCount] = useState<number | null>(null);
+  const settingsPrimaryInFlight = useRef(false);
+  const settingsUnlockInFlight = useRef(false);
 
   // 6-digit Mobile Pairing Code state
   const [pairingCode, setPairingCode] = useState("");
@@ -275,6 +278,7 @@ export default function KioskPage() {
   const [pinLocked, setPinLocked] = useState<boolean>(false);
   const counterPinFeedback = useRef<HTMLDivElement>(null);
   const pinResultUnconfirmed = pinError === unconfirmedAttendance;
+  const offerUnconfirmedExit = desktopRuntime && pinResultUnconfirmed;
   const [requestedPinAction, setRequestedPinAction] = useState<
     "CLOCK_IN" | "CLOCK_OUT" | "BREAK_START" | "BREAK_END"
   >("CLOCK_IN");
@@ -311,6 +315,10 @@ export default function KioskPage() {
   const [setupNewPin, setSetupNewPin] = useState<string>("");
   const [setupConfirmPin, setSetupConfirmPin] = useState<string>("");
   const [activeSetupField, setActiveSetupField] = useState<"OTP" | "PIN" | "CONFIRM">("OTP");
+  const setupOtpInput = useRef<HTMLInputElement | null>(null);
+  const setupNewPinInput = useRef<HTMLInputElement | null>(null);
+  const setupConfirmPinInput = useRef<HTMLInputElement | null>(null);
+  const returnToStaffIdentifier = useRef(false);
   const [setupLoading, setSetupLoading] = useState<boolean>(false);
 
   // Break Station State
@@ -328,7 +336,8 @@ export default function KioskPage() {
     break_elapsed_seconds: number;
     has_pin: boolean;
   }>>([]);
-  const [loadingActiveStaff, setLoadingActiveStaff] = useState<boolean>(false);
+  const [staffLookup, setStaffLookup] = useState<KioskStaffLookup>("loading");
+  const activeStaffRequest = useRef<object | null>(null);
   const [selectedStaffForBreak, setSelectedStaffForBreak] = useState<{
     worker_id: number;
     worker_name: string;
@@ -342,6 +351,14 @@ export default function KioskPage() {
   const [actionReceipt, setActionReceipt] = useState<AttendanceReceipt | null>(null);
   const receiptRegion = useRef<HTMLElement | null>(null);
   const staffIdentifierInput = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (setupStep === "SETUP_REQUIRED") {
+      setupOtpInput.current?.focus();
+    } else if (returnToStaffIdentifier.current) {
+      returnToStaffIdentifier.current = false;
+      staffIdentifierInput.current?.focus();
+    }
+  }, [setupStep]);
   const publishReceipt = (receipt: AttendanceReceipt) => {
     if (clockScope.current === receipt.clockScope) setActionReceipt(receipt);
   };
@@ -643,11 +660,22 @@ export default function KioskPage() {
     setShowSettingsUnlock(true);
   };
 
+  const readWaitingAttendance = async () => {
+    try {
+      const count = await getDesktopPendingCount();
+      return Number.isSafeInteger(count) && count >= 0 ? count : null;
+    } catch {
+      return null;
+    }
+  };
+
   const unlockKioskSettings = async () => {
+    if (settingsUnlockInFlight.current) return;
     if (!/^\d{6}$/.test(settingsPin)) {
       setSettingsError("Enter the six-digit dashboard PIN.");
       return;
     }
+    settingsUnlockInFlight.current = true;
     setSettingsBusy(true);
     setSettingsError(null);
     try {
@@ -656,12 +684,13 @@ export default function KioskPage() {
         setSettingsError("Dashboard PIN is incorrect.");
         return;
       }
-      setPendingDisconnectCount(await getDesktopPendingCount());
+      setPendingDisconnectCount(await readWaitingAttendance());
       setShowSettingsUnlock(false);
       setShowDeactivateDialog(true);
-    } catch (error) {
-      setSettingsError(String(error));
+    } catch {
+      setSettingsError("Kiosk settings couldn’t be checked. Try unlocking again.");
     } finally {
+      settingsUnlockInFlight.current = false;
       setSettingsBusy(false);
     }
   };
@@ -675,11 +704,23 @@ export default function KioskPage() {
       const scope = clockScope.current;
       const receipt = await syncDesktopNow();
       refreshNativePharmacyClock(scope);
-      const remaining = await getDesktopPendingCount();
+      const remaining = await readWaitingAttendance();
+      // A failed local count cannot invalidate evidence already returned by
+      // this upload. Preserve the receipt and recheck the queue without uploading.
       setPendingDisconnectCount(remaining);
       setSettingsMessage(syncFeedback(receipt, remaining));
     } catch {
       setSettingsError("Attendance upload couldn’t be confirmed. Check the connection, then try Sync Now again.");
+    } finally {
+      setSettingsBusy(false);
+    }
+  };
+
+  const handleCheckWaitingRecords = async () => {
+    setSettingsBusy(true);
+    setSettingsError(null);
+    try {
+      setPendingDisconnectCount(await readWaitingAttendance());
     } finally {
       setSettingsBusy(false);
     }
@@ -690,6 +731,7 @@ export default function KioskPage() {
       clearBrowserKiosk();
       return;
     }
+    if (pendingDisconnectCount !== 0) return;
     setSettingsBusy(true);
     setSettingsError(null);
     try {
@@ -874,6 +916,7 @@ export default function KioskPage() {
   };
 
   const handleCancelSetup = () => {
+    returnToStaffIdentifier.current = true;
     setSetupStep("IDLE");
     setSetupOtp("");
     setSetupNewPin("");
@@ -921,6 +964,17 @@ export default function KioskPage() {
     setPin("");
     setIdentifier("");
     setPinMode(false);
+  };
+
+  const clearUnconfirmedStaffDetails = () => {
+    // Clear only the shared screen. The kiosk's prepared request and any
+    // local attendance record are left to the desktop bridge to reconcile.
+    setIdentifier("");
+    setPin("");
+    setPinError(null);
+    setRequestedPinAction("CLOCK_IN");
+    setRequestedBreakKind(null);
+    staffIdentifierInput.current?.focus();
   };
 
   const handlePinSubmit = async () => {
@@ -1081,10 +1135,17 @@ export default function KioskPage() {
     setDoubleClockDialog(null);
   };
 
-  // Fetch active clocked in staff for this kiosk
+  // Look up current staff without retaining a previous list after an uncertain read.
   const fetchActiveStaff = useCallback(async () => {
     if (!deviceToken) return;
-    setLoadingActiveStaff(true);
+    const request = {};
+    const scope = clockScope.current;
+    activeStaffRequest.current = request;
+    const current = () => activeStaffRequest.current === request && clockScope.current === scope;
+    setStaffLookup("loading");
+    setActiveStaffList([]);
+    setSelectedStaffForBreak(null);
+    setBreakConfirmPin("");
     setBreakError(null);
     try {
       const res = await kioskClient.post(
@@ -1092,13 +1153,28 @@ export default function KioskPage() {
         {},
         { headers: { "X-Device-Token": deviceToken } }
       );
-      setActiveStaffList(res.data.staff || []);
+      if (!current()) return;
+      if (!Array.isArray(res.data?.staff)) {
+        setStaffLookup("unavailable");
+        return;
+      }
+      setActiveStaffList(res.data.staff);
+      setStaffLookup("ready");
     } catch (err: any) {
-      setBreakError(err.response?.data?.error || "Failed to load active staff.");
-    } finally {
-      setLoadingActiveStaff(false);
+      if (!current()) return;
+      const status = err.response?.status;
+      setStaffLookup(status === 401 || status === 403 ? "denied" : "unavailable");
     }
   }, [deviceToken]);
+
+  const closeBreakDialog = () => {
+    activeStaffRequest.current = null;
+    setBreakDialogOpen(false);
+    setActiveStaffList([]);
+    setSelectedStaffForBreak(null);
+    setBreakConfirmPin("");
+    setBreakError(null);
+  };
 
   // Open break modal with selected break type
   const handleOpenBreakDialog = (type: "LUNCH_30" | "TEA_10" | "END") => {
@@ -1124,7 +1200,7 @@ export default function KioskPage() {
 
   // Submit break action (START or END)
   const handleConfirmBreakAction = async () => {
-    if (!selectedStaffForBreak) return;
+    if (staffLookup !== "ready" || !selectedStaffForBreak) return;
     if (selectedStaffForBreak.has_pin && !breakConfirmPin) {
       setBreakError("Please enter your PIN to confirm.");
       return;
@@ -1155,10 +1231,7 @@ export default function KioskPage() {
         customMessage: res.data.message,
       });
 
-      setSelectedStaffForBreak(null);
-      setBreakConfirmPin("");
-      setBreakDialogOpen(false);
-      fetchActiveStaff();
+      closeBreakDialog();
     } catch (err: any) {
       setBreakError(err.response?.status < 500
         ? err.response?.data?.error || "The break action was declined. Ask your manager to check attendance."
@@ -1263,6 +1336,8 @@ export default function KioskPage() {
   const browserCannotRecord = !desktopRuntime && !online;
   const showStaffPin = !qrRevoked && !browserCannotRecord;
   const managerNeeded = qrRevoked || browserCannotRecord;
+  const desktopOffline = desktopRuntime && !online && !qrRevoked;
+  const canJumpToStaffPin = showStaffPin && setupStep === "IDLE" && (desktopOffline || !!qrError);
   const scanMessage = qrRevoked ? "Kiosk needs a manager"
     : !online ? "This kiosk is offline"
     : qrLoading || !qrError ? "Preparing your code"
@@ -1284,9 +1359,21 @@ export default function KioskPage() {
           justifyContent="space-between"
           sx={{
             maxWidth: 1160, mx: "auto", px: { xs: 2, sm: 3 }, py: { xs: 1.25, md: 1.5 }, gap: 2,
+            "@media (max-width: 400px)": {
+              display: "grid",
+              gridTemplateColumns: "minmax(0, 1fr) auto",
+              gridTemplateAreas: "'site settings' 'time time'",
+              alignItems: "start",
+              columnGap: 1,
+              rowGap: 0.75,
+              "& .counter-site": { gridArea: "site" },
+              "& .counter-meta": { display: "contents" },
+              "& .counter-time": { gridArea: "time", maxWidth: "none", textAlign: "left" },
+              "& .counter-settings": { gridArea: "settings" },
+            },
           }}
         >
-          <Box sx={{ minWidth: 0 }}>
+          <Box className="counter-site" sx={{ minWidth: 0 }}>
             <Typography sx={{ color: "#c3d3e4", fontSize: 12, fontWeight: 600 }}>
               Attendance
             </Typography>
@@ -1298,8 +1385,8 @@ export default function KioskPage() {
               {pharmacyName}
             </Typography>
           </Box>
-          <Stack direction="row" alignItems="center" spacing={{ xs: 1, md: 2 }} sx={{ flexShrink: 0 }}>
-            <Typography sx={{
+          <Stack className="counter-meta" direction="row" alignItems="center" spacing={{ xs: 1, md: 2 }} sx={{ flexShrink: 0 }}>
+            <Typography className="counter-time" sx={{
               color: "#e2ebf4", textAlign: "right", fontWeight: 500, lineHeight: 1.25,
               maxWidth: { xs: "12ch", sm: "28ch", md: "none" },
               fontSize: currentTime ? { xs: "0.875rem", md: "1.05rem" } : "0.75rem",
@@ -1308,6 +1395,7 @@ export default function KioskPage() {
               {currentTime ?? "Pharmacy time unavailable"}
             </Typography>
             <IconButton
+              className="counter-settings"
               aria-label="Kiosk settings"
               onClick={() => void openKioskSettings()}
               sx={{
@@ -1391,12 +1479,14 @@ export default function KioskPage() {
               borderBottom: showStaffPin ? { xs: `1px solid ${counter.line}`, md: 0 } : 0,
             }}>
               <Stack spacing={1} alignItems="center">
-                <QrCode2Icon aria-hidden="true" sx={{ color: counter.accent, fontSize: 30 }} />
+                {desktopOffline
+                  ? <WarningAmberIcon aria-hidden="true" sx={{ color: "#8f5318", fontSize: 30 }} />
+                  : <QrCode2Icon aria-hidden="true" sx={{ color: counter.accent, fontSize: 30 }} />}
                 <Typography id="counter-scan-title" component="h2" sx={{
                   fontFamily: "'Outfit', sans-serif", fontWeight: 600,
                   fontSize: { xs: "1.4rem", md: "1.9rem" }, lineHeight: 1.16,
                 }}>
-                  {managerNeeded ? scanMessage : "Scan in the ChemistTasker app"}
+                  {managerNeeded || desktopOffline ? scanMessage : "Scan in the ChemistTasker app"}
                 </Typography>
                 {readyQrToken ? (
                   <Typography sx={{ color: counter.muted, fontSize: 15 }}>
@@ -1416,13 +1506,20 @@ export default function KioskPage() {
                 </Box>
               ) : (
                 <Stack spacing={1.5} alignItems="center" sx={{ mt: 2, mb: 1.5 }}>
-                  <Box role="status" sx={{ maxWidth: "38ch" }}>
-                    {!managerNeeded && (
+                  <Box role="status" sx={{
+                    maxWidth: "38ch",
+                    ...(desktopOffline ? { bgcolor: "#fff7ea", border: "1px solid #dbb17d", borderRadius: 2, px: 2, py: 1.5 } : {}),
+                  }}>
+                    {!managerNeeded && !desktopOffline && (
                       <Typography component="h3" sx={{ color: counter.ink, fontWeight: 650 }}>
                         {scanMessage}
                       </Typography>
                     )}
-                    <Typography sx={{ color: counter.muted, fontSize: 15, mt: managerNeeded ? 0 : 0.5 }}>
+                    <Typography sx={{
+                      color: desktopOffline ? "#613a12" : counter.muted,
+                      fontSize: desktopOffline ? "0.9375rem" : 15,
+                      mt: managerNeeded || desktopOffline ? 0 : 0.5,
+                    }}>
                       {qrRevoked
                         ? "You can’t clock in or out here. Tell your manager."
                         : browserCannotRecord
@@ -1434,6 +1531,11 @@ export default function KioskPage() {
                               : "The code will appear here."}
                     </Typography>
                   </Box>
+                  {canJumpToStaffPin && (
+                    <Button variant="outlined" onClick={() => staffIdentifierInput.current?.focus()} sx={counterAction}>
+                      Go to staff PIN
+                    </Button>
+                  )}
                   {qrRevoked && desktopRuntime && (
                     <Button variant="outlined" onClick={() => void openKioskSettings()} sx={counterAction}>
                       Open manager settings
@@ -1465,13 +1567,21 @@ export default function KioskPage() {
                   <summary>Help for locums and new staff</summary>
                   <Stack spacing={1}>
                     <Typography variant="body2">
-                      <strong>Booked locums:</strong> A booking alone gives no kiosk PIN. If you don’t have a staff membership here, scan the QR code in the mobile app.
+                      <strong>Booked locums:</strong> A booking alone gives no kiosk PIN. {desktopOffline
+                        ? "If you don’t have a staff membership here, tell your manager while the code is unavailable."
+                        : readyQrToken
+                          ? "If you don’t have a staff membership here, scan the QR code in the mobile app."
+                          : "If you don’t have a staff membership here, try the QR code when it returns or tell your manager."}
                     </Typography>
                     <Typography variant="body2">
                       <strong>New staff:</strong> Accept your staff invitation in the app before setting up a PIN.
                     </Typography>
                     <Typography variant="body2">
-                      <strong>Unbooked cover:</strong> If you’re a verified pharmacist with no booking here, scan this pharmacy’s QR code in the ChemistTasker app. Your manager must approve your work before you’re paid.
+                      <strong>Unbooked cover:</strong> If you’re a verified pharmacist with no booking here, {desktopOffline
+                        ? "wait until this pharmacy’s QR code returns, or tell your manager."
+                        : readyQrToken
+                          ? "scan this pharmacy’s QR code in the ChemistTasker app."
+                          : "try the QR code when it returns or tell your manager."} Your manager must approve your work before you’re paid.
                     </Typography>
                     {desktopRuntime && (
                       <Typography variant="body2">
@@ -1566,19 +1676,19 @@ export default function KioskPage() {
 
                   <TextField
                     label="6-Digit Verification Code"
-                    placeholder="Enter 6-digit code from email"
+                    placeholder="6-digit email code"
                     value={setupOtp}
+                    inputRef={setupOtpInput}
                     onClick={() => setActiveSetupField("OTP")}
                     onFocus={() => setActiveSetupField("OTP")}
                     onChange={(e) => {
                       const val = e.target.value.replace(/[^0-9]/g, "").slice(0, 6);
                       setSetupOtp(val);
-                      if (val.length === 6) setActiveSetupField("PIN");
                     }}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) {
+                      if (e.key === "Enter") {
                         e.preventDefault();
-                        setActiveSetupField("PIN");
+                        setupNewPinInput.current?.focus();
                       }
                     }}
                     fullWidth
@@ -1630,9 +1740,10 @@ export default function KioskPage() {
                       <TextField
                         label="New PIN (4-6 digits)"
                         helperText="Do not use your birth year."
-                        placeholder="Type PIN"
+                        placeholder="New PIN"
                         type="password"
                         value={setupNewPin}
+                        inputRef={setupNewPinInput}
                         onClick={() => setActiveSetupField("PIN")}
                         onFocus={() => setActiveSetupField("PIN")}
                         onChange={(e) => {
@@ -1640,9 +1751,9 @@ export default function KioskPage() {
                           setSetupNewPin(val);
                         }}
                         onKeyDown={(e) => {
-                          if (e.key === "Enter" || (e.key === "Tab" && !e.shiftKey)) {
+                          if (e.key === "Enter") {
                             e.preventDefault();
-                            setActiveSetupField("CONFIRM");
+                            setupConfirmPinInput.current?.focus();
                           }
                         }}
                         fullWidth
@@ -1692,9 +1803,10 @@ export default function KioskPage() {
                     <Grid size={{ xs: 6 }}>
                       <TextField
                         label="Confirm PIN"
-                        placeholder="Re-enter PIN"
+                        placeholder="Again"
                         type="password"
                         value={setupConfirmPin}
+                        inputRef={setupConfirmPinInput}
                         onClick={() => setActiveSetupField("CONFIRM")}
                         onFocus={() => setActiveSetupField("CONFIRM")}
                         onChange={(e) => {
@@ -2178,7 +2290,7 @@ export default function KioskPage() {
                       </Alert>
                     )}
                     <Button
-                      variant="contained"
+                      variant={offerUnconfirmedExit ? "outlined" : "contained"}
                       size="large"
                       onClick={handlePinSubmit}
                       aria-describedby={pinError ? "counter-pin-feedback" : undefined}
@@ -2187,12 +2299,13 @@ export default function KioskPage() {
                         minHeight: 48,
                         fontWeight: 650,
                         fontSize: 16,
-                        bgcolor: "#183e65",
-                        color: "#fff",
+                        bgcolor: offerUnconfirmedExit ? "#fff" : "#183e65",
+                        color: offerUnconfirmedExit ? counter.accent : "#fff",
+                        borderColor: offerUnconfirmedExit ? counter.accent : undefined,
                         textTransform: "none",
                         borderRadius: 2,
                         boxShadow: "none",
-                        "&:hover": { bgcolor: "#255581", boxShadow: "none" },
+                        "&:hover": { bgcolor: offerUnconfirmedExit ? "#e7eff6" : "#255581", boxShadow: "none" },
                         "&.Mui-focusVisible": { outline: `2px solid ${counter.focus}`, outlineOffset: 2 },
                         "&.Mui-disabled": {
                           bgcolor: "#e3ebf4",
@@ -2213,6 +2326,21 @@ export default function KioskPage() {
                                 : "End Break"}`
                           : "Confirm Clock In / Out"}
                     </Button>
+                    {offerUnconfirmedExit && (
+                      <Button
+                        type="button"
+                        variant="contained"
+                        aria-describedby="counter-pin-feedback"
+                        onClick={clearUnconfirmedStaffDetails}
+                        sx={{
+                          ...counterAction, minHeight: 48, whiteSpace: "normal",
+                          bgcolor: "#183e65", color: "#fff", boxShadow: "none",
+                          "&:hover": { bgcolor: "#255581", boxShadow: "none" },
+                        }}
+                      >
+                        Clear my details
+                      </Button>
+                    )}
                   </Stack>
 
                   <Stack direction="row" alignItems="center" flexWrap="wrap" spacing={0.5}>
@@ -2268,12 +2396,13 @@ export default function KioskPage() {
 
       <KioskBreakDialog
         breakDialogOpen={breakDialogOpen}
-        setBreakDialogOpen={setBreakDialogOpen}
+        closeBreakDialog={closeBreakDialog}
         breakActionType={breakActionType}
         setBreakActionType={setBreakActionType}
         setBreakError={setBreakError}
         breakError={breakError}
-        loadingActiveStaff={loadingActiveStaff}
+        staffLookup={staffLookup}
+        retryActiveStaff={fetchActiveStaff}
         activeStaffList={activeStaffList}
         pharmacyTimeZone={pharmacyTimeZone}
         selectedStaffForBreak={selectedStaffForBreak}
@@ -2285,35 +2414,110 @@ export default function KioskPage() {
         handleConfirmBreakAction={handleConfirmBreakAction}
       />
 
-      <Dialog open={showSettingsUnlock} onClose={() => !settingsBusy && setShowSettingsUnlock(false)} aria-labelledby="kiosk-manager-access-title">
-        <DialogTitle id="kiosk-manager-access-title">Manager Access</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Enter the six-digit dashboard PIN to open kiosk settings.
-          </Typography>
-          {settingsError && <Alert severity="error" sx={{ mb: 2 }}>{settingsError}</Alert>}
-          <TextField
-            autoFocus
-            fullWidth
-            label="Dashboard PIN"
-            type="password"
-            value={settingsPin}
-            onChange={(event) => setSettingsPin(event.target.value.replace(/\D/g, "").slice(0, 6))}
-            inputProps={{ inputMode: "numeric", maxLength: 6 }}
-            disabled={settingsBusy}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && /^\d{6}$/.test(settingsPin)) void unlockKioskSettings();
-            }}
-          />
+      <Dialog
+        open={showSettingsUnlock}
+        onClose={() => !settingsBusy && setShowSettingsUnlock(false)}
+        aria-labelledby="kiosk-manager-access-title"
+        slotProps={{
+          paper: {
+            sx: {
+              width: 452,
+              maxWidth: "calc(100% - 24px)",
+              maxHeight: "calc(100% - 24px)",
+              m: 1.5,
+              bgcolor: managerSettings.surface,
+              backgroundImage: "none",
+              color: managerSettings.ink,
+              border: `1px solid ${managerSettings.edge}`,
+              borderRadius: 3,
+            },
+          },
+        }}
+      >
+        <DialogTitle
+          id="kiosk-manager-access-title"
+          sx={{
+            px: { xs: 1.75, sm: 2.5 }, pt: { xs: 1.75, sm: 2.5 }, pb: 1,
+            display: "flex", alignItems: "center", gap: 1,
+            fontFamily: "'Outfit', sans-serif", fontWeight: 650, fontSize: "1.2rem", lineHeight: 1.18,
+          }}
+        >
+          <LockOutlinedIcon aria-hidden="true" sx={{ flexShrink: 0, color: managerSettings.accent, fontSize: 22 }} />
+          Manager Access
+        </DialogTitle>
+        <DialogContent sx={{ px: { xs: 1.75, sm: 2.5 }, pb: { xs: 1.5, sm: 2.25 } }}>
+          <Stack spacing={1}>
+            <Typography id="kiosk-manager-pin-help" variant="body2" sx={{ color: managerSettings.muted, lineHeight: 1.4 }}>
+              Enter the six-digit dashboard PIN to open kiosk settings.
+            </Typography>
+            <TextField
+              autoFocus
+              fullWidth
+              label="Dashboard PIN"
+              type="password"
+              value={settingsPin}
+              onChange={(event) => setSettingsPin(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              inputProps={{
+                inputMode: "numeric", maxLength: 6,
+                "aria-describedby": settingsError ? "kiosk-manager-pin-help kiosk-manager-pin-error" : "kiosk-manager-pin-help",
+              }}
+              error={settingsError === "Dashboard PIN is incorrect." || settingsError === "Enter the six-digit dashboard PIN."}
+              disabled={settingsBusy}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && /^\d{6}$/.test(settingsPin)) void unlockKioskSettings();
+              }}
+              sx={{
+                "& .MuiOutlinedInput-root": { bgcolor: managerSettings.raised, borderRadius: 2, color: managerSettings.ink },
+                "& .MuiOutlinedInput-notchedOutline": { borderColor: "#68819a" },
+                "& .MuiInputLabel-root": { color: managerSettings.muted },
+                "& .MuiInputLabel-root.Mui-focused": { color: managerSettings.accent },
+                "& .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline": { borderColor: managerSettings.accent },
+                "& .MuiInputLabel-root.Mui-error": { color: managerSettings.danger },
+                "& .MuiOutlinedInput-root.Mui-error .MuiOutlinedInput-notchedOutline": { borderColor: managerSettings.danger },
+              }}
+            />
+            {settingsError && (
+              <Alert
+                id="kiosk-manager-pin-error"
+                severity="error"
+                variant="outlined"
+                sx={{
+                  borderRadius: 2, color: managerSettings.statusInk.error, borderColor: managerSettings.statusEdge.error,
+                  bgcolor: "#292334", alignItems: "flex-start", py: 0.5, px: 1,
+                  "& .MuiAlert-icon": { color: managerSettings.danger },
+                  "& .MuiAlert-message": { minWidth: 0, overflowWrap: "anywhere", py: 0.5 },
+                }}
+              >
+                {settingsError}
+              </Alert>
+            )}
+          </Stack>
         </DialogContent>
-        <DialogActions>
-          <Button disabled={settingsBusy} onClick={() => setShowSettingsUnlock(false)}>Cancel</Button>
+        <DialogActions sx={{
+          display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.7fr)", gap: 1, alignItems: "stretch",
+          px: { xs: 1.75, sm: 2.5 }, py: { xs: 1.5, sm: 2 }, borderTop: `1px solid ${managerSettings.edge}`,
+          "& > :not(style) ~ :not(style)": { ml: 0 },
+        }}>
+          <Button
+            variant="outlined"
+            sx={{ ...managerAction, color: managerSettings.ink, borderColor: "#68819a", "&.Mui-disabled": { color: managerSettings.muted, borderColor: managerSettings.edge } }}
+            disabled={settingsBusy}
+            onClick={() => setShowSettingsUnlock(false)}
+          >
+            Cancel
+          </Button>
           <Button
             variant="contained"
+            disableElevation
+            sx={{
+              ...managerAction, bgcolor: managerSettings.accent, color: "#102437",
+              "&:hover": { bgcolor: "#a4f1f6" },
+              "&.Mui-disabled": { bgcolor: "#2e485c", color: managerSettings.muted },
+            }}
             disabled={settingsBusy || !/^\d{6}$/.test(settingsPin)}
             onClick={() => void unlockKioskSettings()}
           >
-            {settingsBusy ? <CircularProgress size={20} color="inherit" /> : "Unlock Settings"}
+            {settingsBusy ? <CircularProgress size={20} color="inherit" aria-label="Checking dashboard PIN" /> : "Unlock Settings"}
           </Button>
         </DialogActions>
       </Dialog>
@@ -2365,12 +2569,21 @@ export default function KioskPage() {
             }}>Kiosk Terminal Settings</Typography>
           </Box>
         </DialogTitle>
-        <DialogContent sx={{ px: { xs: 1.75, sm: 3 }, py: { xs: 1.75, sm: 2.5 }, "&.MuiDialogContent-root": { pt: { xs: 1.75, sm: 2.5 } } }}>
+        <DialogContent
+          tabIndex={settingsHaveMultipleOutcomes ? 0 : undefined}
+          role={settingsHaveMultipleOutcomes ? "region" : undefined}
+          aria-label={settingsHaveMultipleOutcomes ? "Kiosk settings details" : undefined}
+          sx={{
+            px: { xs: 1.75, sm: 3 }, py: { xs: 1.75, sm: 2.5 },
+            "&.MuiDialogContent-root": { pt: { xs: 1.75, sm: 2.5 } },
+            "&:focus-visible": { outline: `2px solid ${managerSettings.accent}`, outlineOffset: "-2px" },
+          }}
+        >
           <Stack spacing={{ xs: 1.5, sm: 2 }}>
             {desktopRuntime && (
               <Box component="section" aria-labelledby="kiosk-attendance-sync-heading" sx={{
                 p: { xs: 1.5, sm: 2 }, borderRadius: 2.5, border: `1px solid ${managerSettings.edge}`,
-                borderLeft: `3px solid ${pendingDisconnectCount > 0 ? managerSettings.caution : managerSettings.accent}`,
+                borderLeft: `3px solid ${pendingDisconnectCount !== 0 ? managerSettings.caution : managerSettings.accent}`,
                 bgcolor: managerSettings.raised,
               }}>
                 <Typography component="h3" id="kiosk-attendance-sync-heading" sx={{ fontSize: 13, fontWeight: 800, color: managerSettings.muted, letterSpacing: ".06em", textTransform: "uppercase" }}>
@@ -2378,27 +2591,33 @@ export default function KioskPage() {
                 </Typography>
                 <Typography role="status" sx={{
                   mt: .55, fontSize: { xs: "1rem", sm: "1.13rem" }, lineHeight: 1.35, fontWeight: 760,
-                  color: pendingDisconnectCount > 0 ? managerSettings.caution : managerSettings.ink,
+                  color: pendingDisconnectCount !== 0 ? managerSettings.caution : managerSettings.ink,
                 }}>
-                  {pendingDisconnectCount > 0
-                    ? `${pendingDisconnectCount} attendance event${pendingDisconnectCount === 1 ? "" : "s"} waiting to sync.`
-                    : "No attendance events waiting to upload."}
+                  {pendingDisconnectCount === null ? "Waiting attendance records couldn’t be checked."
+                    : pendingDisconnectCount === 0 ? "No attendance events waiting to upload."
+                    : `${pendingDisconnectCount} attendance event${pendingDisconnectCount === 1 ? "" : "s"} waiting to sync.`}
                 </Typography>
-                {pendingDisconnectCount > 0 && (
+                {pendingDisconnectCount !== 0 && (
                   <Typography id="kiosk-disconnect-block" variant="body2" sx={{ mt: .55, color: managerSettings.muted, lineHeight: 1.48 }}>
-                    Use Sync Now. Disconnect stays unavailable until ChemistTasker receives these records.
+                    {pendingDisconnectCount === null
+                      ? "Check this kiosk’s waiting records before disconnecting."
+                      : "Use Sync Now. Disconnect stays unavailable until ChemistTasker receives these records."}
                   </Typography>
                 )}
               </Box>
             )}
-            {[settingsError ? { severity: "error" as const, text: settingsError } : null, settingsMessage].map((notice) => notice && (
+            {[settingsError ? { severity: "error" as const, lines: [settingsError] } : null, settingsMessage].map((notice) => notice && (
               <Alert key={notice.severity} severity={notice.severity} variant="outlined" sx={{
                 borderRadius: 2, bgcolor: managerSettings.surface, alignItems: "flex-start",
                 borderColor: managerSettings.statusEdge[notice.severity], color: managerSettings.statusInk[notice.severity],
                 "& .MuiAlert-icon": { color: "inherit", opacity: 1 },
                 "& .MuiAlert-message": { overflowWrap: "anywhere", py: .45 },
               }}>
-                {notice.text}
+                {notice.lines.length === 1
+                  ? notice.lines[0]
+                  : <Box component="ul" sx={{ m: 0, listStyle: "disc", paddingInlineStart: "1.2em", "& > li + li": { mt: .6 } }}>
+                      {notice.lines.map((line) => <li key={line}>{line}</li>)}
+                    </Box>}
               </Alert>
             ))}
             <Box component="section" aria-labelledby="kiosk-device-connection-heading" sx={{ px: .15 }}>
@@ -2446,27 +2665,37 @@ export default function KioskPage() {
               sx={{
                 ...managerAction, bgcolor: managerSettings.accent, color: "#102437",
                 "&:hover": { bgcolor: "#a4f1f6" },
-                "&.Mui-disabled": { bgcolor: "#2e485c", color: "#c3d2e1" },
+                '&[aria-disabled="true"], &[aria-disabled="true"]:hover': { bgcolor: "#2e485c", color: "#c3d2e1", cursor: "default" },
               }}
-              disabled={settingsBusy}
-              onClick={() => void handleSyncNow()}
+              aria-disabled={settingsBusy}
+              onClick={async () => {
+                if (settingsBusy || settingsPrimaryInFlight.current) return;
+                settingsPrimaryInFlight.current = true;
+                try {
+                  if (pendingDisconnectCount === null) await handleCheckWaitingRecords();
+                  else await handleSyncNow();
+                } finally {
+                  settingsPrimaryInFlight.current = false;
+                }
+              }}
             >
-              Sync Now
+              {pendingDisconnectCount === null ? "Check waiting records" : "Sync Now"}
             </Button>
           )}
           <Button
             color="error"
             variant="outlined"
+            aria-label={desktopRuntime ? "Disconnect Device" : "Remove Browser Kiosk"}
             sx={{
               ...managerAction, gridColumn: "1 / -1", color: managerSettings.danger, borderColor: "#aa6770",
               "&:hover": { bgcolor: "#372b39", borderColor: managerSettings.danger },
               "&.Mui-disabled": { bgcolor: "#1c2c3e", color: "#a9bacb", borderColor: managerSettings.edge },
             }}
-            aria-describedby={desktopRuntime && pendingDisconnectCount > 0 ? "kiosk-disconnect-block" : undefined}
-            disabled={settingsBusy || (desktopRuntime && pendingDisconnectCount > 0)}
+            aria-describedby={desktopRuntime && pendingDisconnectCount !== 0 ? "kiosk-disconnect-block" : undefined}
+            disabled={settingsBusy || (desktopRuntime && pendingDisconnectCount !== 0)}
             onClick={() => void handleDeactivate()}
           >
-            {settingsBusy ? <CircularProgress size={20} color="inherit" aria-label="Working" /> : desktopRuntime ? "Disconnect Device" : "Remove Browser Kiosk"}
+            {settingsBusy ? <CircularProgress size={20} color="inherit" aria-hidden="true" /> : desktopRuntime ? "Disconnect Device" : "Remove Browser Kiosk"}
           </Button>
         </DialogActions>
       </Dialog>

@@ -494,7 +494,7 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
                 <Grid container spacing={2}>
                   <Grid size={{ xs: 12, lg: 6 }}>
                     <Stack spacing={1.5}>
-                      <Stack direction="row" spacing={1} alignItems="center">
+                      <Stack direction="row" spacing={1} useFlexGap alignItems="center" flexWrap="wrap">
                         <CalendarTodayIcon fontSize="small" />
                         <Typography variant="subtitle2">Shift Breakdown</Typography>
                         {isMulti && allowPartial && !disableSlotActions && (
@@ -558,6 +558,7 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
                                   <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
                                     {canSelectSlots && (!isOffersMode || isPendingOfferSlot) && (
                                       <Checkbox
+                                        slotProps={{ input: { 'aria-label': `Select shift at ${getShiftPharmacyName(shift)}, ${formatDateLong(slot.date)}, ${formatTime(slot.startTime)} to ${formatTime(slot.endTime)}` } }}
                                         checked={isSelected || (!isOffersMode && (isSlotApplied || isCountered))}
                                         onChange={() => toggleSlotSelection(shift.id, slotId)}
                                         disabled={

@@ -98,6 +98,7 @@ function createPitchHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, init
       effectSlots[idx] = { fn, deps };
     },
     useMemo: (fn) => fn(),
+    useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
     useCallback: (fn) => fn,
     useContext: () => ({ user: currentUser }),
     createElement: (type, props, ...children) => {
@@ -174,8 +175,9 @@ function createPitchHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, init
       useRouter: () => ({ push: () => {}, replace: () => {} }),
     },
     '@/context/AuthContext': {
-      useAuth: () => ({ user: currentUser }),
+      useAuth: () => ({ user: currentUser, identityGeneration: 1 }),
     },
+    '@/utils/authSession': { getSessionGeneration: () => 1, watchSessionGeneration: () => () => {} },
     '@/components/security/GuardedModal': {
       GuardedDatePickerModal: () => null,
       GuardedModal: () => null,

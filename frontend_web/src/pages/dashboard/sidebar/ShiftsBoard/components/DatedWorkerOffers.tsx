@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ROLE_LABELS } from '@chemisttasker/shared-core';
 import { Box, Button, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, Stack, Typography } from '@mui/material';
 import { getShiftPharmacyName, getShiftRoleLabel } from '../utils/shift';
@@ -10,13 +10,23 @@ type Props = {
   onConfirm: (selection: WorkerOfferOccurrence) => void;
   onDecline: (selection: WorkerOfferOccurrence) => void;
   onRefresh?: () => void;
+  onRefreshOffer?: (id: number) => void;
   bookingHint?: string;
 };
 
-export default function DatedWorkerOffers({ rows, busy, onConfirm, onDecline, onRefresh, bookingHint }: Props) {
+export default function DatedWorkerOffers({ rows, busy, onConfirm, onDecline, onRefresh, onRefreshOffer, bookingHint }: Props) {
   const [decline, setDecline] = useState<WorkerOfferOccurrence | null>(null);
   const aud = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' });
   const activeDecline = decline && rows.some(row => isSameWorkerOfferOccurrence(decline, row.offer)) ? decline : null;
+  const recovering = useRef<{ id: number; trigger: HTMLButtonElement; heading: HTMLElement | null } | null>(null);
+  useEffect(() => {
+    const target = recovering.current;
+    if (!target || busy) return;
+    recovering.current = null;
+    if (document.activeElement !== document.body && document.activeElement !== target.trigger) return;
+    if (rows.some(row => row.offer.id === target.id && row.occurrence)) target.heading?.focus();
+    else if (target.trigger.isConnected) target.trigger.focus();
+  }, [rows, busy]);
   if (!rows.length) return null;
 
   return (
@@ -39,9 +49,10 @@ export default function DatedWorkerOffers({ rows, busy, onConfirm, onDecline, on
               bgcolor: 'var(--ct-subtle-bg)',
             }}>
             <Stack spacing={0.5} sx={{ minWidth: 0 }}>
-              <Typography component="h3" sx={{
+              <Typography component="h3" tabIndex={onRefreshOffer ? -1 : undefined} sx={{
                 color: 'var(--ct-text-primary)', fontFamily: 'var(--ct-font-display)', fontWeight: 600,
                 fontSize: { xs: 18, md: 20 }, lineHeight: 1.25, fontVariantNumeric: 'tabular-nums',
+                ...(onRefreshOffer && { '&:focus-visible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: '3px', borderRadius: '2px' } }),
               }}>
                 {date ?? 'Date or time unavailable'}
               </Typography>
@@ -63,8 +74,15 @@ export default function DatedWorkerOffers({ rows, busy, onConfirm, onDecline, on
                 <Button variant="outlined" sx={{ minHeight: 44, '&:not(.Mui-disabled)': { color: 'var(--ct-accent-strong)' } }} disabled={busy}
                   aria-label={`Decline offer for ${date}`} onClick={() => setDecline(occurrence)}>Decline</Button>
               </Stack>
-            ) : onRefresh && (
-              <Button variant="outlined" disabled={busy} onClick={onRefresh}
+            ) : (onRefreshOffer || onRefresh) && (
+              <Button variant="outlined" disabled={busy} onClick={event => {
+                if (!onRefreshOffer) return onRefresh?.();
+                const trigger = event.currentTarget;
+                if (document.activeElement === trigger) {
+                  recovering.current = { id: offer.id, trigger, heading: trigger.closest('article')?.querySelector('h3') ?? null };
+                }
+                onRefreshOffer(offer.id);
+              }}
                 sx={{ minHeight: 44, alignSelf: { xs: 'flex-start', lg: 'center' }, flexShrink: 0 }}>
                 Refresh offers
               </Button>

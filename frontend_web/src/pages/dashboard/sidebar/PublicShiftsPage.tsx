@@ -868,6 +868,9 @@ export default function PublicShiftsPage({
     if (boardTab === 'browse' || boardTab === 'saved' || boardTab === 'interested' || boardTab === 'rejected') {
       const slotFilterMode =
         boardTab === 'interested' ? 'interested' : boardTab === 'rejected' ? 'rejected' : 'all';
+      // This entry's retry must show the current search, not results from its last successful search.
+      const hideUnverifiedExplorerResults = (loading || boardLoadFailed) && user.role === 'EXPLORER'
+        && location.pathname.replace(/\/$/, '').toLowerCase() === '/dashboard/explorer/shifts/public';
       return (
         <ShiftsBoard
           title="Public Shifts"
@@ -876,12 +879,13 @@ export default function PublicShiftsPage({
             availability: () => navigate(availabilityPath),
             notifications: () => navigate('/dashboard/alerts/settings'),
           } : undefined}
-          shifts={shifts}
+          hideResultCount={hideUnverifiedExplorerResults}
+          shifts={hideUnverifiedExplorerResults ? [] : shifts}
           loading={loading}
           useServerFiltering
           filters={filters}
           onFiltersChange={handleFiltersChange}
-          totalCount={totalCount}
+          totalCount={hideUnverifiedExplorerResults ? undefined : totalCount}
           page={page}
           pageSize={pageSize}
           onPageChange={setPage}

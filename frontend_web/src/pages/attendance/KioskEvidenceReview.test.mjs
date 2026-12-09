@@ -108,6 +108,7 @@ async function review({ rows = [evidence], load, decide, page = false, loadPins,
     '../../../landing_next/shared/browser-session': { getSessionGeneration: () => 0, watchSession: () => () => {} },
     '../../contexts/AuthContext': { useAuth: () => ({ user: { id: 41, role: 'PHARMACY_MANAGER' } }) },
     'react-router-dom': {
+      useLocation: () => ({ state: null }),
       Link: 'Link',
       useNavigate: () => (path) => navigation.push(path),
       useParams: () => routeParams,
@@ -249,7 +250,7 @@ test('a pinned authorized attendance link loads only its exact pharmacy evidence
 for (const [caseName, routeParams, routeQuery, scopeReads] of [
   ['out-of-scope', { pharmacyId: '99' }, '', [['authorized list']]],
   ['conflicting', { pharmacyId: '10' }, 'pharmacy_id=9', []],
-]) test(`attendance link with ${caseName} scope opens the manager destination without another site read`, async () => {
+]) test(`an ${caseName} attendance link opens the manager destination without another site read`, async () => {
   const ui = await review({ page: true, routeParams, routeQuery });
   assert.deepEqual(ui.scopeReads, scopeReads);
   assert.deepEqual(ui.calls, []);

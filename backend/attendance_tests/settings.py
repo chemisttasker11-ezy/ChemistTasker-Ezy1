@@ -29,6 +29,13 @@ class AttendanceWorkforceConfig(AppConfig):
     label = "workforce"
 
 
+class AttendanceBillingConfig(AppConfig):
+    """Use real settlement models without connecting external billing signals."""
+
+    name = "billing"
+    label = "billing"
+
+
 class AttendanceRewardsConfig(AppConfig):
     """Load the rewards models without connecting the production signal receivers."""
 

@@ -9,6 +9,11 @@ import { useAuth } from '../../contexts/AuthContext';
 import { LeaveBalanceAccounts } from './LeaveBalanceSummary';
 import { bindWebLeavePending, getSessionGeneration } from './leavePending';
 
+const recoveryAction = {
+  minHeight: 44, textAlign: 'left',
+  '&.Mui-focusVisible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2 },
+};
+
 export default function LeaveAdministrationPage() {
   const { user } = useAuth();
   const accountKey = user ? `${user.id ?? user.email ?? ''}:${getSessionGeneration()}` : '';
@@ -24,49 +29,71 @@ function LeaveAccount({ accountKey, accountId }: { accountKey: string; accountId
   const [selected, setSelected] = useState<number | null>(null);
   const [next, setNext] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [scopeFailure, setScopeFailure] = useState<{ after?: number; denied: boolean } | null>(null);
+  const [ownFailed, setOwnFailed] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const updateBlocked = useCallback((value: boolean) => setBlocked(value), []);
   const mounted = useRef(true), generation = useRef(0);
   useEffect(() => () => { mounted.current = false; generation.current += 1; }, []);
   const load = useCallback(async (after?: number) => {
     if (getSessionGeneration() !== authGeneration.current) return;
-    const current = ++generation.current; setLoading(true); setError('');
-    const results = await Promise.allSettled([workforce.getLeaveAdministrationScopes(after), workforce.listLeaveBalances()]);
+    const current = ++generation.current;
+    setLoading(true); setScopeFailure(null); setOwnFailed(false);
+    const [scopeRead, ownRead] = await Promise.allSettled([workforce.getLeaveAdministrationScopes(after), workforce.listLeaveBalances()]);
     if (!mounted.current || current !== generation.current || getSessionGeneration() !== authGeneration.current) return;
-    if (results[0].status === 'fulfilled') {
-      const value = results[0].value;
-      setScopes(previous => after ? [...previous, ...value.pharmacies] : value.pharmacies);
-      setNext(value.next_cursor); setSelected(previous => previous ?? value.pharmacies[0]?.id ?? null);
-    } else setError(leaveAdministrationError(results[0].reason));
-    if (results[1].status === 'fulfilled') setOwn(results[1].value);
-    else setError(leaveAdministrationError(results[1].reason));
+    if (scopeRead.status === 'fulfilled' && Array.isArray(scopeRead.value?.pharmacies)) {
+      const { pharmacies, next_cursor } = scopeRead.value;
+      setScopes(previous => after !== undefined ? [...previous, ...pharmacies] : pharmacies);
+      setNext(next_cursor ?? null);
+      setSelected(previous => (after !== undefined && previous !== null) || pharmacies.some(pharmacy => pharmacy.id === previous)
+        ? previous : pharmacies[0]?.id ?? null);
+    } else {
+      const failure = scopeRead.status === 'rejected' ? scopeRead.reason as { status?: number } | null : null;
+      const denied = failure?.status === 401 || failure?.status === 403;
+      if (after === undefined || denied) {
+        setScopes([]); setNext(null);
+      }
+      setScopeFailure({ after, denied });
+    }
+    if (ownRead.status === 'fulfilled' && Array.isArray(ownRead.value)) setOwn(ownRead.value);
+    else { setOwn([]); setOwnFailed(true); }
     setLoading(false);
   }, []);
   useEffect(() => { mounted.current = true; void load(); }, [load]);
   return <Container maxWidth="lg" sx={{ py: 3 }}><Stack spacing={3}>
     <Box><Typography variant="h4">Leave balances</Typography>
       <Typography color="text.secondary">Certified balances, ordinary hours and leave commitments. Payroll connection is optional.</Typography></Box>
-    {error && <Alert severity="error" action={<Button disabled={loading || blocked} onClick={() => void load()}>Retry</Button>}>{error}</Alert>}
     <Paper variant="outlined" sx={{ p: 2 }}><Typography variant="h6">My recorded entitlement</Typography>
-      <LeaveBalanceAccounts accounts={own} loading={loading} disabled={blocked} onRefresh={() => void load()} />
+      {ownFailed ? <Alert severity="error"><Stack alignItems="flex-start" spacing={0.5}>
+        <Typography variant="body2">We couldn’t load your own recorded balances.</Typography>
+        <Button disabled={loading || blocked} sx={{ ...recoveryAction, whiteSpace: 'nowrap' }} aria-label="Try again: load my balances" onClick={() => void load()}>Try again</Button>
+      </Stack></Alert> : <LeaveBalanceAccounts accounts={own} loading={loading} disabled={blocked} onRefresh={() => void load()} />}
       <Button component={RouterLink} to="/dashboard/my-leave">Open my leave requests</Button>
     </Paper>
     <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={2}>
       <Typography variant="h6">Pharmacy administration</Typography>
       <Typography variant="body2">Only the pharmacy owner and explicitly designated leave administrators can manage these records. The server supplies your authorized pharmacy list.</Typography>
+      {scopeFailure && <Alert severity="error"><Stack alignItems="flex-start" spacing={0.5}>
+        <Typography variant="body2">{scopeFailure.denied
+          ? 'Your current account can’t open pharmacy leave administration.'
+          : scopeFailure.after === undefined ? 'We couldn’t check pharmacy access.'
+            : 'We couldn’t load more authorised pharmacies.'}</Typography>
+        {scopeFailure.denied
+          ? <Button component={RouterLink} to="/dashboard/my-leave" sx={recoveryAction}>Open my leave requests</Button>
+          : <Button disabled={loading || blocked} sx={{ ...recoveryAction, whiteSpace: 'nowrap' }} aria-label="Try again: check pharmacy access" onClick={() => void load(scopeFailure.after)}>Try again</Button>}
+      </Stack></Alert>}
       {scopes.length ? <TextField select label="Authorized pharmacy" value={selected ?? ''} disabled={loading || blocked}
         onChange={event => { if (!loading && !blocked) setSelected(Number(event.target.value)); }}>
         {scopes.map(scope => <MenuItem key={scope.id} value={scope.id}>{scope.name}</MenuItem>)}
-      </TextField> : !loading && <Alert severity="info">No pharmacy currently authorizes leave administration for this account. Your own recorded balances remain available above.</Alert>}
-      {next !== null && <Button disabled={loading || blocked} onClick={() => void load(next)}>Load more authorized pharmacies</Button>}
+      </TextField> : !loading && !scopeFailure && <Alert severity="info">No pharmacy currently authorizes leave administration for this account.{!ownFailed && ' Your own recorded balances remain available above.'}</Alert>}
+      {next !== null && !scopeFailure && <Button disabled={loading || blocked} onClick={() => void load(next)}>Load more authorized pharmacies</Button>}
     </Stack></Paper>
     {selected && scopes.some(scope => scope.id === selected) && <LeavePharmacy key={`${accountKey}:${selected}`}
-      accountKey={accountKey} accountId={accountId} pharmacyId={selected} onBlocked={updateBlocked} />}
+      accountKey={accountKey} accountId={accountId} pharmacyId={selected} onBlocked={updateBlocked} scopeChecking={loading} />}
   </Stack></Container>;
 }
 
-function LeavePharmacy({ accountKey, accountId, pharmacyId, onBlocked }: { accountKey: string; accountId: number; pharmacyId: number; onBlocked: (value: boolean) => void }) {
+function LeavePharmacy({ accountKey, accountId, pharmacyId, onBlocked, scopeChecking }: { accountKey: string; accountId: number; pharmacyId: number; onBlocked: (value: boolean) => void; scopeChecking: boolean }) {
   const [sessionGeneration] = useState(getSessionGeneration);
   const [workspace] = useState(() => {
     const storage = bindWebLeavePending(accountId, pharmacyId, () => getSessionGeneration() === sessionGeneration);
@@ -92,7 +119,7 @@ function LeavePharmacy({ accountKey, accountId, pharmacyId, onBlocked }: { accou
     }
   }, [view.data, view.pending]);
   const data = view.data;
-  const disabled = view.loading || view.busy || view.pending || Boolean(view.preview);
+  const disabled = scopeChecking || view.loading || view.busy || view.pending || Boolean(view.preview);
   const change = (name: string, value: string) => {
     if (disabled) return;
     setForm(previous => ({ ...previous, [name]: value,

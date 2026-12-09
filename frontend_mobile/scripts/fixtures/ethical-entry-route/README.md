@@ -1,0 +1,7 @@
+# Expo Ethical Marketplace access boundary
+
+Run from `frontend_mobile` with `CT_CHROMIUM_PATH=/path/to/chromium node scripts/fixtures/ethical-entry-route/check.mjs`. Optional `CT_ETHICAL_ENTRY_EVIDENCE` writes local screenshots. To isolate one case use, for example, `CT_ETHICAL_ENTRY_CASE='approval-retry pharmacy'`.
+
+At 320 px / 140% text, the harness mounts fourteen exact private Expo route modules with a non-admitted synthetic pharmacy. Only the access GET is made. A keyboard action opens the actual Ethical Access route and the second access read still does not touch protected data. The two special exact routes show signed-in access retry (including malformed response) and matching-pharmacy approval retry. A server-confirmed blank application is visible only after its same-pharmacy GET, with submit disabled. Denied and unlisted pharmacy states cannot expose an editor. Additional controls mount actual ordinary Marketplace from a closed access state, confirm an empty inventory for an admitted pharmacy while applications are on and private discovery is off, and check that a held response cannot cross a pharmacy/session change.
+
+All records, user identities and pharmacies are synthetic. The resolver explicitly allows only fixture GETs; no listing, product details, inventory record, transfer, actual permission, file, device, login or write is exercised. Private entry proof does not establish the nested business flows, complete journey, installed devices or hosted checks.

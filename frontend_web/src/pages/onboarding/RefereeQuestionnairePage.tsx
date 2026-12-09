@@ -8,7 +8,7 @@ export default function RefereeQuestionnairePage() {
   const { token } = useParams<{ token: string }>();
   const { user, isLoading, logout } = useAuth();
   const navigate = useNavigate();
-  return <AuthLayout title="Reference questionnaire">
+  return <AuthLayout decorativeTitle title="Reference questionnaire">
     <RefereeRequest token={token} mode="questionnaire" baseUrl={API_BASE_URL} accountId={user?.id} accountEmail={user?.email}
       authLoading={isLoading} navigate={navigate} signOut={logout} />
   </AuthLayout>;

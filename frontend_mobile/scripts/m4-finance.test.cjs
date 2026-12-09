@@ -37,6 +37,8 @@ function compile(relative, modules) {
     module, exports: module.exports, Date, URL, URLSearchParams, Blob, console,
     TextEncoder, Uint8Array, setTimeout, clearTimeout, process, fetch: async () => ({ blob: async () => new Blob(["receipt"]) }),
     require(name) {
+      if (name === '@/components/ui' && !Object.prototype.hasOwnProperty.call(modules, name)) return { ContentState: 'ContentState' };
+      if (name === 'react-native' && !Object.prototype.hasOwnProperty.call(modules, name)) return { useWindowDimensions: () => ({ width: 390, fontScale: 1 }) };
       if (name === '@/utils/authSession' && !Object.prototype.hasOwnProperty.call(modules, name)) return { getSessionGeneration: () => 0 };
       if (!Object.prototype.hasOwnProperty.call(modules, name)) {
         throw Error('Unmocked finance import: ' + name + ' from ' + relative);
@@ -362,7 +364,7 @@ function financeWorkspace(config = {}) {
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Spinner' },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     'expo-router': {
-      useRouter: () => ({ setParams() {}, replace() {}, push: destination => destinations.push(destination) }),
+      useRouter: () => ({ setParams() {}, replace: destination => destinations.push(destination), push: destination => destinations.push(destination) }),
       useLocalSearchParams: () => ({ invoice: state.invoice }),
     },
     'expo-file-system': { File, Paths: { cache: 'CACHE' } },
@@ -385,7 +387,7 @@ function financeWorkspace(config = {}) {
     '@/components/ui/ResponsiveSegmentedButtons': {
       ResponsiveSegmentedButtons: 'ResponsiveSegmentedButtons' },
   });
-  const props = () => ({ receivedMode: state.receivedMode, receivedPersona: state.persona });
+  const props = () => ({ receivedMode: state.receivedMode, receivedPersona: state.persona, issuedAccessReturnTo: config.issuedAccessReturnTo });
   const render = () => h.settled(module.default, props());
   const renderNow = () => h.render(module.default, props());
   return { h, state, rotate, renderNow, files, shares, calls, destinations, finance, sharing, get list() { return list; },
@@ -412,6 +414,26 @@ const click = async (app, label) => {
   await action.props.onPress(); await app.h.flush();
 };
 
+test('the issued invoice handoff waits for the authorized list and opens the matching editor', async () => {
+  const app = financeWorkspace({ issuedAccessReturnTo: '/pharmacist/dashboard' });
+  const waiting = later();
+  app.state.invoice = '51';
+  app.finance.invoices = () => waiting.promise;
+  let nodes = await app.render();
+  assert.equal(button(nodes, 'Edit invoice'), undefined);
+  waiting.resolve(app.list);
+  nodes = await app.render();
+  const detail = nodes.find(node => node.type === 'Modal' && node.props.visible);
+  assert.ok(detail);
+  assert.match(text(detail), /INV-51/);
+  assert.doesNotMatch(text(detail), /INV-1(?:\D|$)/);
+  await click(app, 'Edit invoice');
+  nodes = await app.render();
+  const editor = nodes.find(node => node.type === 'FinanceInvoiceEditor');
+  assert.equal(editor?.props.initial.id, 51);
+  app.h.unmount();
+});
+
 test('issued invoice empty filters have a local reset without refetching', async () => {
   const app = financeWorkspace();
   let reads = 0;
@@ -427,6 +449,61 @@ test('issued invoice empty filters have a local reset without refetching', async
   assert.equal(nodes.find(node => node.type === 'Searchbar').props.value, '');
   assert.equal(nodes.find(node => node.type === 'ResponsiveSegmentedButtons').props.value, 'All');
   assert.ok(button(nodes, 'View invoice'));
+  assert.equal(reads, 1);
+  app.h.unmount();
+});
+
+test('an unverified issued invoice read cannot show a zero balance or offer an empty export', async () => {
+  const app = financeWorkspace(), waiting = later();
+  let reads = 0;
+  app.finance.invoices = async () => {
+    reads += 1;
+    if (reads === 1) throw new ApiError('untrusted service diagnostic', 503, {});
+    return waiting.promise;
+  };
+  const assertUnverified = nodes => {
+    assert.equal(nodes.some(node => text(node) === 'Balance due'), false);
+    assert.equal(nodes.some(node => text(node) === 'Create your first invoice'), false);
+    assert.equal(nodes.some(node => text(node) === 'untrusted service diagnostic'), false);
+    assert.equal(nodes.find(node => node.props.testID === 'invoice-create-toolbar')?.props.disabled, true);
+    assert.equal(button(nodes, 'Export invoices CSV'), undefined);
+  };
+  let nodes = await app.render();
+  assertUnverified(nodes);
+  button(nodes, 'Try again').props.onPress();
+  button(nodes, 'Try again').props.onPress();
+  nodes = await app.render();
+  assertUnverified(nodes);
+  assert.equal(reads, 2);
+  waiting.resolve([]);
+  nodes = await app.render();
+  assert.equal(nodes.some(node => text(node) === 'Balance due'), true);
+  assert.equal(nodes.some(node => text(node) === 'Create your first invoice'), true);
+  assert.equal(nodes.find(node => node.props.testID === 'invoice-create-toolbar')?.props.disabled, false);
+  app.h.unmount();
+});
+
+test('a confirmed issued access refusal retires former rows and returns to the pharmacist dashboard', async () => {
+  const app = financeWorkspace({ issuedAccessReturnTo: '/pharmacist/dashboard' });
+  let nodes = await app.render();
+  assert.ok(nodes.some(node => text(node) === 'INV-1'));
+  await click(app, 'View invoice');
+  nodes = await app.render();
+  assert.ok(nodes.some(node => node.type === 'Modal' && node.props.visible));
+  let reads = 0;
+  app.finance.invoices = async () => { reads += 1; throw refusal(403); };
+  nodes.find(node => node.props.refreshControl)?.props.refreshControl.props.onRefresh();
+  nodes = await app.render();
+  assert.ok(nodes.some(node => text(node) === 'Invoices aren’t available'));
+  assert.ok(!nodes.some(node => text(node).includes('INV-1')));
+  assert.ok(!nodes.some(node => node.type === 'Modal' && node.props.visible));
+  assert.equal(button(nodes, 'View invoice'), undefined);
+  assert.equal(button(nodes, 'Export invoices CSV'), undefined);
+  assert.equal(button(nodes, 'Try again'), undefined);
+  assert.equal(nodes.find(node => node.props.refreshControl)?.props.refreshControl.props.onRefresh, undefined);
+  assert.equal(nodes.find(node => node.props.testID === 'invoice-create-toolbar')?.props.disabled, true);
+  await click(app, 'Back to dashboard');
+  assert.deepEqual(app.destinations, ['/pharmacist/dashboard']);
   assert.equal(reads, 1);
   app.h.unmount();
 });
@@ -595,8 +672,8 @@ test('C: rejected new-account load leaves no previous finance rows', async () =>
     await app.render();
     rejected.reject(new Error('New account load failed'));
     nodes = await app.render();
-    assert.ok(nodes.some(n => text(n).includes(received ? 'Could not load received invoices' : 'New account load failed')));
-    if (received) assert.ok(!nodes.some(n => text(n).includes('New account load failed')));
+    assert.ok(nodes.some(n => text(n).includes(received ? 'Could not load received invoices' : 'We couldn’t check your finance records')));
+    assert.ok(!nodes.some(n => text(n).includes('New account load failed')));
     for (const [tab, old] of received
       ? [['Received', 'NADIA-RECEIVED']]
       : [['Invoices', 'INV-1'], ['Customers', 'Customer A']]) {
@@ -1146,6 +1223,7 @@ for (const role of ['owner', 'organization']) {
     const pending = later(), shares = [];
     let calls = 0;
     function mount() {
+      const listeners = new Set();
       const h = createHooks();
       const component = name => Object.assign(function Component(props) { return jsx(name, props); }, {
         Content: 'Content', Title: 'Title', Actions: 'Actions', Image: 'Image', Text: 'AvatarText', Item: 'Item', Icon: 'Icon',
@@ -1156,34 +1234,50 @@ for (const role of ['owner', 'organization']) {
         '../constants/roles': compile('shared-core/src/constants/roles.ts', {}),
       }),
         createFriendPillReferralService: () => ++calls === 1 ? pending.promise : Promise.resolve({ referral_code: 'NEW' }),
-        getOnboarding: async () => ({ first_name: 'A', last_name: 'B' }), getCurrentSubscription: async () => ({}), fetchPillBalanceService: async () => ({}) };
-      const auth = { useAuth: () => ({ user: { id: 1 }, logout() {} }) };
-      const page = compile(`frontend_mobile/roles/${role}/profile.tsx`, {
+        getOnboarding: async () => ({ username: 'fixture', first_name: 'A', last_name: 'B' }),
+        getCurrentSubscription: async () => ({}), fetchPillBalanceService: async () => ({ balance: 3, shift_post_cost: 1 }) };
+      const user = role === 'owner' ? { id: 1, role: 'OWNER' }
+        : { id: 1, role: 'ORG_ADMIN', organization_membership: { organization_id: 2, role: 'ORG_ADMIN' } };
+      const auth = { useAuth: () => ({ user, isLoading: false, identityGeneration: 0, logout() {} }) };
+      const modules = {
         react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
         'react-native': { View:'View', ScrollView:'ScrollView', StyleSheet: { create: x => x }, Alert: { alert() {} }, Share: { share: async x => shares.push(x) } },
         'react-native-paper': paper, 'react-native-safe-area-context': { SafeAreaView:'SafeAreaView' },
         'expo-router': { useRouter: () => ({}), useLocalSearchParams: () => ({}) }, 'expo-constants': { default: {} },
         '@chemisttasker/shared-core': core, '../../context/AuthContext': auth, '@/context/AuthContext': auth,
-        '@/components/ui/BrandLoader': { BrandLoader:'Loader' }, '@/features/explore/webLinks': {},
+        '@/components/ui/BrandLoader': { BrandLoader:'Loader' },
+        '@/components/ui': { BrandLoader: 'Loader', ContentState: 'ContentState', ScalePressable: 'ScalePressable' },
+        '@/utils/authSession': {
+          getSessionGeneration: () => 0,
+          watchSessionGeneration: listener => { listeners.add(listener); return () => listeners.delete(listener); },
+        }, '@/features/explore/webLinks': {},
         'expo-image-picker': { MediaTypeOptions: { Images: 'Images' } }, 'expo-linear-gradient': { LinearGradient:'Gradient' },
         '../../utils/apiClient': {}, '@/utils/apiClient': {}, '@/roles/shared/dashboard/ManagerHome': { orgCapabilities: () => ({}) },
         './billing': { __esModule: true, default: () => { throw Error('Referral profile must not mount billing.'); } },
         // Native lifecycle interactions run against the real panel in frontend_web/scripts/account-lifecycle.test.mjs.
         '../shared/AccountLifecyclePanel': { __esModule: true, default: 'AccountLifecyclePanel' },
         '../shared/pharmacies/RegionalEscalationPolicy': { __esModule: true, default: 'RegionalEscalationPolicy' },
-      });
-      return { h, render: () => h.settled(page.default, {}) };
+      };
+      if (role === 'owner') {
+        modules['./OwnerProfileReadBoundary'] = compile('frontend_mobile/roles/owner/OwnerProfileReadBoundary.tsx', modules);
+      }
+      const page = compile(`frontend_mobile/roles/${role}/profile.tsx`, modules);
+      return { h, listeners, render: () => h.settled(page.default, {}) };
     }
     const first = mount();
     const firstNodes = await first.render();
     assert.equal(firstNodes.filter(n => n.type === 'AccountLifecyclePanel').length, 1);
     const action = firstNodes.find(n => n.type === 'Card' && text(n).includes('Share a referral link'));
     assert.ok(action);
+    assert.equal(first.listeners.size, 1);
     const old = action.props.onPress();
+    assert.equal(calls, 1);
     first.h.unmount();
+    assert.equal(first.listeners.size, 0);
     const next = mount();
     const newAction = (await next.render()).find(n => n.type === 'Card' && text(n).includes('Share a referral link'));
     await newAction.props.onPress();
+    assert.equal(calls, 2);
     pending.resolve({ referral_code: 'OLD' });
     await old;
     assert.equal(shares.length, 1);
@@ -1210,8 +1304,8 @@ for (const second of ['camera', 'attach']) test(`receipt upload serializes attac
     const h = createHooks(), pending = later(), uploads = [], deleted = [];
     const widgets = Object.fromEntries(['ActionButtons','ChoiceChips','DataRow','EmptyState','Field','InfoNote','MetricGrid','ParityPage','Section'].map(n => [n,n]));
     const mod = compile('frontend_mobile/features/parity/finance.tsx', {
-      '@/utils/authSession': { getSessionGeneration: () => 0 }, react: h.react, 'react/jsx-runtime': {jsx,jsxs:jsx},
-      '@/context/AuthContext': {useAuth: () => ({user:{id:1}})}, './receiptShare': {ReceiptShareSession:class{}},
+      '@/utils/authSession': { getSessionGeneration: () => 0, watchSessionGeneration: () => () => {} }, react: h.react, 'react/jsx-runtime': {jsx,jsxs:jsx},
+      '@/context/AuthContext': {useAuth: () => ({user:{id:1},identityGeneration:0})}, './receiptShare': {ReceiptShareSession:class{}},
       'react-native-paper': {Button:'Button',Chip:'Chip',IconButton:'IconButton'},
       'expo-router': {useLocalSearchParams:()=>({id:'1'}),useRouter:()=>({})},
       'expo-image-picker': {requestCameraPermissionsAsync:async()=>({granted:true}),launchCameraAsync:async()=>({canceled:false,assets:[{uri:'file://camera'}]})},
@@ -1227,6 +1321,71 @@ for (const second of ['camera', 'attach']) test(`receipt upload serializes attac
     pending.resolve({canceled:false,assets:[{uri:'file://receipt',name:'receipt.pdf'}]});
     await new Promise(resolve=>setTimeout(resolve,0)); await h.flush();
     assert.equal(uploads.length,1,second); assert.deepEqual(deleted,['file://receipt']);
+});
+
+function expenseReceiptRoute({ id = '42', responses, role = 'OWNER' }) {
+  const h = createHooks(), calls = [], routes = [];
+  const router = { replace: route => routes.push(route), push: route => routes.push(route) };
+  const auth = { user: { id: 31, role }, identityGeneration: 0, isLoading: false };
+  const modules = {
+    react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    'expo-router': { useRouter: () => router, useLocalSearchParams: () => ({ id }) },
+    '@/context/AuthContext': { useAuth: () => auth },
+  };
+  const finance = compile('frontend_mobile/features/parity/finance.tsx', {
+    ...modules,
+    '@/utils/authSession': { getSessionGeneration: () => 0, watchSessionGeneration: () => () => {} },
+    './receiptShare': { ReceiptShareSession: class {} },
+    'react-native-paper': { Button: 'Button', Chip: 'Chip', IconButton: 'IconButton' },
+    'expo-image-picker': {}, 'expo-document-picker': {}, 'expo-sharing': {}, 'expo-file-system': {},
+    './nativeFileBytes': {}, '@/roles/shared/invoices/FinanceWorkspace': { default: 'FinanceWorkspace' },
+    '@chemisttasker/shared-core': { finance: { expenses: () => {
+      const next = responses[calls.length];
+      calls.push('expenses');
+      if (next && !Array.isArray(next)) return Promise.reject(next);
+      return Promise.resolve(next);
+    } } },
+    './ParityUI': Object.fromEntries(['ActionButtons','ChoiceChips','DataRow','EmptyState','Field','InfoNote','MetricGrid','ParityPage','Section'].map(n => [n,n])),
+    './utils': { toNumber: Number, money: String, dateLabel: String, errorMessage: e => e.message },
+  });
+  const route = compile('frontend_mobile/app/finance/expenses/[id]/receipt.tsx', {
+    ...modules, '@/features/parity/finance': finance,
+  });
+  return { render: () => h.settled(route.default, {}), calls, routes, unmount: h.unmount };
+}
+const expenseState = (nodes, kind) => nodes.find(n => n.type === 'ContentState' && n.props.kind === kind);
+
+test('expense receipt read outage is not missing and its one scoped retry recovers the exact expense', async () => {
+  const entry = { ...expense(42), supplier: 'Relevant Expense' };
+  const h = expenseReceiptRoute({ responses: [refusal(503), [expense(77), entry]] });
+  const failed = await h.render();
+  const notice = expenseState(failed, 'error');
+  assert.equal(notice.props.title, 'This expense couldn’t load');
+  assert.equal(expenseState(failed, 'empty'), undefined);
+  assert.equal(button(failed, 'Capture / add receipt'), undefined);
+  notice.props.onAction(); notice.props.onAction();
+  const ready = await h.render();
+  assert.equal(ready.find(n => n.type === 'DataRow').props.title, 'Relevant Expense');
+  assert.ok(button(ready, 'Attach PDF or image'));
+  assert.deepEqual(h.calls, ['expenses', 'expenses']);
+  assert.deepEqual(h.routes, []);
+  h.unmount();
+});
+
+for (const fixture of [
+  { label: 'confirmed missing', responses: [[expense(77)]], kind: 'empty', path: '/finance/expenses', read: 1 },
+  { label: 'access denied', responses: [refusal(403)], kind: 'forbidden', path: '/finance', read: 1 },
+  { label: 'invalid reference', id: 'invalid', responses: [], kind: 'empty', path: '/finance/expenses', read: 0 },
+]) test(`expense receipt ${fixture.label} offers its contextual destination without exposing records`, async () => {
+  const h = expenseReceiptRoute(fixture);
+  const nodes = await h.render();
+  const notice = expenseState(nodes, fixture.kind);
+  assert.ok(notice);
+  assert.equal(nodes.find(n => n.type === 'DataRow'), undefined);
+  notice.props.onAction();
+  assert.deepEqual(h.routes, [fixture.path]);
+  assert.equal(h.calls.length, fixture.read);
+  h.unmount();
 });
 
 function invoiceEditor({ defaults, sources, initial } = {}) {

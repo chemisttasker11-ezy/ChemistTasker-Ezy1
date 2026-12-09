@@ -1,6 +1,6 @@
 import { visuallyHidden } from '@mui/utils';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -28,7 +28,9 @@ import DashboardContentState from '../../../components/dashboard/DashboardConten
 import { getSessionGeneration } from '../../../../landing_next/shared/browser-session';
 
 type DelegatedScope = { pharmacyId: number; pharmacyName?: string | null; session: number };
-type DelegatedReadProblem = 'retry' | 'unavailable' | null;
+type ConfirmedRead = { scope: string } & (
+  { state: 'ready'; shifts: Shift[] } | { state: 'retry' | 'unavailable' }
+);
 
 type DeferredPayrollOffer = {
   id: number;
@@ -48,7 +50,8 @@ type DeferredPayrollOffer = {
 };
 
 export default function ConfirmedShiftsPage({ delegatedScope }: { delegatedScope?: DelegatedScope } = {}) {
-  const { activePersona, activeAdminPharmacyId } = useAuth();
+  const { user, activePersona, activeAdminPharmacyId } = useAuth();
+  const { pathname } = useLocation();
   const scopedPharmacyId = delegatedScope?.pharmacyId ??
     (activePersona === 'admin' && typeof activeAdminPharmacyId === 'number'
       ? activeAdminPharmacyId
@@ -56,11 +59,18 @@ export default function ConfirmedShiftsPage({ delegatedScope }: { delegatedScope
   const delegatedSession = delegatedScope?.session;
   const delegatedName = delegatedScope?.pharmacyName?.trim() || "this pharmacy";
 
-  const [shifts, setShifts] = useState<Shift[]>([]);
-  const [loadingShifts, setLoadingShifts] = useState(true);
-  const [readProblem, setReadProblem] = useState<DelegatedReadProblem>(null);
+  const [read, setRead] = useState<ConfirmedRead | null>(null);
   const [attempt, setAttempt] = useState(0);
   const confirmedSurface = useRef<HTMLElement | null>(null);
+  const session = delegatedSession ?? getSessionGeneration();
+  const scope = JSON.stringify([user?.id, activePersona, scopedPharmacyId, session, attempt]);
+  const liveScope = useRef(scope);
+  liveScope.current = scope;
+  const currentRead = read?.scope === scope ? read : null;
+  const workspacePath = /^\/dashboard\/(?:owner|organization)(?=\/|$)/.exec(pathname)?.[0];
+  const overview = delegatedScope
+    ? `/dashboard/admin/${delegatedScope.pharmacyId}/overview`
+    : workspacePath ? `${workspacePath}/overview` : '/dashboard';
   const [deferredPayrollOffers, setDeferredPayrollOffers] = useState<DeferredPayrollOffer[]>([]);
   const [activatingPayrollOfferId, setActivatingPayrollOfferId] = useState<number | null>(null);
   const [profile, setProfile] = useState<ShiftUser | null>(null);
@@ -73,10 +83,8 @@ export default function ConfirmedShiftsPage({ delegatedScope }: { delegatedScope
 
   useEffect(() => {
     let active = true;
-    const current = () => active && (delegatedSession === undefined || getSessionGeneration() === delegatedSession);
+    const current = () => active && liveScope.current === scope && getSessionGeneration() === session;
     if (!current()) return;
-    setLoadingShifts(true);
-    setReadProblem(null);
     fetchConfirmedShifts()
       .then((data) => {
         if (!current()) return;
@@ -88,20 +96,15 @@ export default function ConfirmedShiftsPage({ delegatedScope }: { delegatedScope
                 return Number(targetId ?? NaN) === scopedPharmacyId;
               })
             : data;
-        setShifts(filtered);
+        setRead({ scope, state: 'ready', shifts: filtered });
       })
-      .catch((failure: unknown) => {
+      .catch((failure: { status?: number; response?: { status?: number } } | null) => {
         if (!current()) return;
-        if (delegatedSession === undefined) {
-          setSnackbar({ open: true, msg: 'Failed to load confirmed shifts' });
-          return;
-        }
-        const status = (failure as { status?: number } | null)?.status;
-        setReadProblem(status === 401 || status === 403 || status === 404 ? 'unavailable' : 'retry');
-      })
-      .finally(() => { if (current()) setLoadingShifts(false); });
+        const status = failure?.status ?? failure?.response?.status;
+        setRead({ scope, state: status === 401 || status === 403 || status === 404 ? 'unavailable' : 'retry' });
+      });
     return () => { active = false; };
-  }, [scopedPharmacyId, delegatedSession, attempt]);
+  }, [scopedPharmacyId, session, scope]);
 
   useEffect(() => {
     let active = true;
@@ -183,8 +186,8 @@ export default function ConfirmedShiftsPage({ delegatedScope }: { delegatedScope
   const board = (
     <OwnerAssignedShiftBoard
       title="Confirmed Shifts"
-      shifts={shifts}
-      loading={loadingShifts}
+      shifts={currentRead?.state === 'ready' ? currentRead.shifts : []}
+      loading={currentRead === null}
       emptyText="Shifts show here once a worker is booked and confirmed."
       mode="confirmed"
       onViewAssigned={openProfile}
@@ -240,29 +243,27 @@ export default function ConfirmedShiftsPage({ delegatedScope }: { delegatedScope
         </Stack>
       )}
 
-      {delegatedScope ? (
-        <Box component="section" aria-label="Pharmacy confirmed shifts" ref={confirmedSurface} tabIndex={-1}
-          sx={{ '&:focus': { outline: 'none' } }}>
-          {readProblem === 'retry' ? (
-            <DashboardContentState kind="error" title="Couldn’t load confirmed shifts"
-              description={`Try again to check bookings at ${delegatedName}.`}
-              actionLabel="Retry confirmed shifts" stableActionFocus onAction={() => {
-                if (getSessionGeneration() !== delegatedScope.session) return;
-                confirmedSurface.current?.focus({ preventScroll: true });
-                setReadProblem(null);
-                setLoadingShifts(true);
-                setShifts([]);
-                setAttempt(attempt + 1);
-              }} />
-          ) : readProblem === 'unavailable' ? (
-            <Stack spacing={1.5}>
-              <Alert severity="info">Confirmed shifts aren’t available to you at {delegatedName}.</Alert>
-              <Button component={Link} to={`/dashboard/admin/${delegatedScope.pharmacyId}/overview`}
-                sx={{ alignSelf: 'flex-start', minHeight: 44 }}>Go to pharmacy overview</Button>
-            </Stack>
-          ) : board}
-        </Box>
-      ) : board}
+      <Box component="section" aria-label={delegatedScope ? "Pharmacy confirmed shifts" : "Confirmed shifts"}
+        ref={confirmedSurface} tabIndex={-1} sx={{ '&:focus': { outline: 'none' } }}>
+        {currentRead?.state === 'retry' ? (
+          <DashboardContentState kind="error" title="Couldn’t load confirmed shifts"
+            description={delegatedScope ? `Try again to check bookings at ${delegatedName}.` : "Try again to check your bookings."}
+            actionLabel="Retry confirmed shifts" stableActionFocus onAction={() => {
+              if (liveScope.current !== scope || getSessionGeneration() !== session) return;
+              confirmedSurface.current?.focus({ preventScroll: true });
+              setAttempt(attempt + 1);
+            }} />
+        ) : currentRead?.state === 'unavailable' ? (
+          <Stack spacing={1.5}>
+            <Alert severity="info">{delegatedScope
+              ? `Confirmed shifts aren’t available to you at ${delegatedName}.`
+              : 'Confirmed shifts aren’t available to you.'}</Alert>
+            <Button component={Link} to={overview} sx={{ alignSelf: 'flex-start', minHeight: 44 }}>
+              {delegatedScope ? 'Go to pharmacy overview' : 'Go to dashboard overview'}
+            </Button>
+          </Stack>
+        ) : board}
+      </Box>
 
       <Snackbar
         open={snackbar.open}

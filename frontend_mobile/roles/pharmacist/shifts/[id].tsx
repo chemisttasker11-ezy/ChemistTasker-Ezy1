@@ -53,6 +53,10 @@ import {
     transitionTermsChanged,
 } from '@/roles/shared/shifts/workerShiftDetailLogic';
 
+class ShiftDetailReadFailure {
+    constructor(readonly reason: unknown) {}
+}
+
 const EMPTY_SHIFTS: Shift[] = [];
 const EMPTY_OFFERS: ShiftOffer[] = [];
 const offerDay = new Intl.DateTimeFormat('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
@@ -142,6 +146,8 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
     const [restrictedStatus, setRestrictedStatus] = useState<number | null>(null);
+    const [shiftUnavailable, setShiftUnavailable] = useState(false);
+    const retryingDetail = useRef(false);
     const [offers, setOffers] = useState<ShiftOffer[]>([]);
     const [termsState, setTermsState] = useState<TermsAcceptanceState>(() => createTermsAcceptanceState());
     const review = useOfferReviewScope([user?.id, surface.scopeKey, id, offerParam].join(':'));
@@ -160,6 +166,8 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
     const offerMutationTracker = useRef(createOfferMutationTracker());
     const pendingOfferReview = useRef<AbortController | null>(null);
 
+    const applicationInFlight = useRef(false);
+    const [applicationPending, setApplicationPending] = useState(false);
     const [appliedShiftIds, setAppliedShiftIds] = useState<number[]>([]);
     const [appliedSlotIds, setAppliedSlotIds] = useState<number[]>([]);
     const [rejectedShiftIds, setRejectedShiftIds] = useState<number[]>([]);
@@ -181,8 +189,9 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
             setLoading(false);
             return;
         }
-        const shiftId = Number(id);
-        if (!Number.isFinite(shiftId)) {
+        const shiftId = typeof id === 'string' && /^[1-9]\d*$/.test(id) ? Number(id) : Number.NaN;
+        if (!Number.isSafeInteger(shiftId)) {
+            if (!exactOfferRequested) setShiftUnavailable(true);
             setError('Invalid shift identifier.');
             setLoading(false);
             return;
@@ -190,10 +199,11 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
         setLoading(true);
         setError(null);
         setRestrictedStatus(null);
+        setShiftUnavailable(false);
         setTermsState((prev) => transitionReloadStart(prev));
         try {
             const [detail, interests, rejections, pendingOffers, reviewedOffers] = await Promise.all([
-                fetchWorkerShiftDetailService(shiftId),
+                fetchWorkerShiftDetailService(shiftId).catch(reason => { throw new ShiftDetailReadFailure(reason); }),
                 fetchShiftInterests({ userId: user.id }),
                 fetchShiftRejections({ userId: user.id }),
                 exactOfferRequested
@@ -248,11 +258,15 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
             setRejectedShiftIds(keepEmpty(Array.from(nextRejectedShifts)));
         } catch (err) {
             if (!review.owns() || req !== requestGen.current) return;
-            const status = getErrorHttpStatus(err);
+            const detailFailed = err instanceof ShiftDetailReadFailure;
+            const reason = detailFailed ? err.reason : err;
+            const status = getErrorHttpStatus(reason);
             if (isExplorerShiftRestricted(null, surface, status)) {
                 setRestrictedStatus(status);
+            } else if (!exactOfferRequested && detailFailed && (status === 403 || status === 404 || status === 410)) {
+                setShiftUnavailable(true);
             } else {
-                setError(getErrorMessage(err, 'Failed to load shift details. It may no longer be available.'));
+                setError(getErrorMessage(reason, 'Failed to load shift details.'));
             }
             setTermsState((prev) =>
                 transitionReloadFailure(prev, 'Shift engagement terms have changed. Failed to refresh terms. Please retry.')
@@ -294,39 +308,49 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
         if (reason) throw new Error(reason);
     };
 
-    const handleApplyAll = async (targetShift: Shift) => {
+    const submitApplication = async (
+        targetShift: Shift,
+        selection: { slotId: number | null } | { slotIds: number[] },
+    ) => {
+        // State disables the controls; the ref also closes the gap before React repaints.
+        if (!review.owns() || applicationInFlight.current) throw new Error('Application action is unavailable.');
+        applicationInFlight.current = true;
+        setApplicationPending(true);
         try {
             requireApplicationRole(targetShift);
-            const shiftSlots = targetShift.slots ?? [];
-            if (targetShift.singleUserOnly || shiftSlots.length === 0) {
-                await expressInterestInShiftService({ shiftId: targetShift.id, slotId: null });
+            await expressInterestInShiftService({ shiftId: targetShift.id, ...selection });
+            if (!review.owns()) return;
+            const slotIds = 'slotIds' in selection ? selection.slotIds
+                : selection.slotId === null ? [] : [selection.slotId];
+            if (slotIds.length) {
+                setAppliedSlotIds((prev) => Array.from(new Set([...prev, ...slotIds])));
+            } else {
                 setAppliedShiftIds((prev) => Array.from(new Set([...prev, targetShift.id])));
-                return;
             }
-            await expressInterestInShiftService({ shiftId: targetShift.id, slotIds: shiftSlots.map((slot) => slot.id) } as any);
-            setAppliedSlotIds((prev) => Array.from(new Set([...prev, ...shiftSlots.map((s) => s.id)])));
         } catch (err) {
-            setSnackbar({
-                open: true,
-                message: getErrorMessage(err, 'Failed to express interest.'),
-            });
+            if (review.owns()) {
+                const status = getErrorHttpStatus(err);
+                const fallback = 'Could not send your application. Try again.';
+                setSnackbar({
+                    open: true,
+                    message: status == null || status >= 500 ? fallback : getErrorMessage(err, fallback),
+                });
+            }
             throw err;
+        } finally {
+            applicationInFlight.current = false;
+            if (review.owns()) setApplicationPending(false);
         }
     };
 
-    const handleApplySlot = async (targetShift: Shift, slotId: number) => {
-        try {
-            requireApplicationRole(targetShift);
-            await expressInterestInShiftService({ shiftId: targetShift.id, slotId });
-            setAppliedSlotIds((prev) => Array.from(new Set([...prev, slotId])));
-        } catch (err) {
-            setSnackbar({
-                open: true,
-                message: getErrorMessage(err, 'Failed to express interest.'),
-            });
-            throw err;
-        }
+    const handleApplyAll = (targetShift: Shift) => {
+        const shiftSlots = targetShift.slots ?? [];
+        return submitApplication(targetShift, targetShift.singleUserOnly || shiftSlots.length === 0
+            ? { slotId: null }
+            : { slotIds: shiftSlots.map((slot) => slot.id) });
     };
+
+    const handleApplySlot = (targetShift: Shift, slotId: number) => submitApplication(targetShift, { slotId });
 
     const handleRejectShift = async (targetShift: Shift) => {
         try {
@@ -355,19 +379,9 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
     };
 
     const handleApplySlots = async (targetShift: Shift, slotIds: number[]) => {
-        try {
-            requireApplicationRole(targetShift);
-            const uniqueSlotIds = Array.from(new Set(slotIds)).filter((slotId) => Number.isFinite(slotId));
-            if (uniqueSlotIds.length === 0) return;
-            await expressInterestInShiftService({ shiftId: targetShift.id, slotIds: uniqueSlotIds } as any);
-            setAppliedSlotIds((prev) => Array.from(new Set([...prev, ...uniqueSlotIds])));
-        } catch (err) {
-            setSnackbar({
-                open: true,
-                message: getErrorMessage(err, 'Failed to express interest in selected slots.'),
-            });
-            throw err;
-        }
+        const uniqueSlotIds = Array.from(new Set(slotIds)).filter((slotId) => Number.isFinite(slotId));
+        if (uniqueSlotIds.length === 0) return;
+        await submitApplication(targetShift, { slotIds: uniqueSlotIds });
     };
 
     const handleRejectSlots = async (targetShift: Shift, slotIds: number[]) => {
@@ -551,13 +565,39 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
         if (review.owns()) router.replace({ pathname: offersRoute, params: { tab: 'accepted' } });
     } } : undefined;
 
+    const boardRoute = offersRoute ?? (surface.persona === 'explorer' ? '/explorer/shifts' : null);
+    const boardReturn = boardRoute ? { label: 'Back to shifts', onAction: () => {
+        if (review.owns()) router.replace(boardRoute);
+    } } : undefined;
+    const retryShiftDetail = async () => {
+        if (retryingDetail.current) return;
+        retryingDetail.current = true;
+        try {
+            await loadShift();
+        } finally {
+            retryingDetail.current = false;
+        }
+    };
+
+    if (shiftUnavailable) {
+        return (
+            <SafeAreaView style={styles.container} edges={['left', 'right']}>
+                <ContentState kind="empty" title="This shift is unavailable"
+                    description="Go back to shifts to see what’s available to your account."
+                    actionLabel={boardReturn?.label} onAction={boardReturn?.onAction} style={styles.state} />
+            </SafeAreaView>
+        );
+    }
+
     if (error) {
         return (
             <SafeAreaView style={styles.container} edges={['left', 'right']}>
                 {exactOfferRequested ? <ContentState kind={receipt ? 'empty' : 'error'} title={receipt?.title ?? 'Couldn’t check this offer'}
                     description={receipt ? `${receipt.detail} Couldn’t refresh the offer.` : 'Check your connection and refresh this offer, or return to your offers.'}
                     actionLabel="Refresh offer" onAction={() => void loadShift()} secondaryAction={offerReturn} style={styles.state} />
-                    : <ContentState kind="error" title="Couldn't load shift" description={error} actionLabel="Try again" onAction={loadShift} style={styles.state} />}
+                    : <ContentState kind="error" title="Couldn’t load this shift"
+                        description="Try loading this shift again, or return to shifts."
+                        actionLabel="Reload shift" onAction={() => void retryShiftDetail()} secondaryAction={boardReturn} style={styles.state} />}
             </SafeAreaView>
         );
     }
@@ -627,6 +667,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
                 onApplySlots={handleApplySlots}
                 onSubmitCounterOffer={handleSubmitCounterOffer}
                 applicationUnavailableReason={applicationUnavailableReason}
+                actionDisabledGuard={() => applicationPending}
                 onRejectShift={handleRejectShift}
                 onRejectSlot={handleRejectSlot}
                 onRejectSlots={handleRejectSlots}
@@ -706,7 +747,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
 
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.pageBg },
-    state: { margin: space.lg },
+    state: { width: 'auto', alignSelf: 'stretch', margin: space.lg },
     offerCard: {
         marginHorizontal: space.lg,
         marginTop: space.md,

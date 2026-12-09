@@ -4,14 +4,19 @@ import Link from 'next/link';
 import Script from 'next/script';
 import { notFound } from 'next/navigation';
 import { ArrowLeft, ArrowUpRight, Clock3, MessageCircle } from 'lucide-react';
-import { getArticle, getArticles } from '../../../lib/hub-server';
+import { getArticle, getArticles, HubUnavailable } from '../../../lib/hub-server';
 import { articlePath, dateLabel, Kind, safeWebUrl, site, topics } from '../../../lib/hub';
 import ArticleCard, { ArticleArt } from './article-card';
 import Discussion from './discussion';
 import ShareButton from './share-button';
+import EditorialRecovery from './editorial-recovery';
 
 export async function articleMetadata(slug: string, kind: Kind): Promise<Metadata> {
-  const article = await getArticle(slug);
+  let article;
+  try { article = await getArticle(slug); } catch (error) {
+    if (!(error instanceof HubUnavailable)) throw error;
+    return { title: 'Story temporarily unavailable | ChemistTasker', robots: { index: false } };
+  }
   if (!article || article.kind !== kind) return { title: 'Article not found | ChemistTasker', robots: { index: false } };
   const url = `${site}${articlePath(article)}`;
   return { title: `${article.seo_title || article.title} | ChemistTasker`, description: article.seo_description || article.excerpt,
@@ -22,7 +27,13 @@ export async function articleMetadata(slug: string, kind: Kind): Promise<Metadat
   };
 }
 export default async function ArticleDetail({ slug, kind }: { slug: string; kind: Kind }) {
-  const article = await getArticle(slug);
+  let article;
+  try { article = await getArticle(slug); } catch (error) {
+    if (!(error instanceof HubUnavailable)) throw error;
+    return <EditorialRecovery heading="We couldn’t load this story." detail
+      action={`/${kind}/${encodeURIComponent(slug)}`} exitHref={`/${kind}`}
+      exitLabel={kind === 'news' ? 'Back to news' : 'Back to the journal'}/>;
+  }
   if (!article || article.kind !== kind) notFound();
   let related;
   try { related = await getArticles(kind, { topic: article.topic }); } catch { /* Related reading is optional. */ }

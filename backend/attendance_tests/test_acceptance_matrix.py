@@ -18,9 +18,11 @@ import django
 
 django.setup()
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import connection
+from django.test import override_settings
 from django.utils import timezone
 
 from attendance.approvals import (
@@ -55,6 +57,7 @@ from client_profile.models import (
 )
 from workforce.models import (
     RosterAcknowledgement,
+    RosterCoverVacancy,
     RosterActionAudit,
     RosterPeriod,
     RosterPublicationAudit,
@@ -84,6 +87,7 @@ from workforce.roster.services import (
     unpublish_roster_period,
     validate_roster_period,
 )
+from workforce.roster.team_cover import invite_colleague, preview_response, respond
 from workforce.roster.worker_actions import (
     approve_cover_replacement,
     approve_direct_swap,
@@ -100,6 +104,12 @@ class FullAcceptanceMatrixTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         from attendance_tests.roster_schema import create_schema
+        # Emergency cover now records real settlement terms. Import the billing
+        # models for this disposable suite only, with no provider key or signals.
+        cls.enterClassContext(override_settings(
+            INSTALLED_APPS=[*settings.INSTALLED_APPS, "attendance_tests.settings.AttendanceBillingConfig"],
+            STRIPE_SECRET_KEY="",
+        ))
         create_schema()
 
     @classmethod
@@ -315,19 +325,34 @@ class FullAcceptanceMatrixTests(unittest.TestCase):
         self.assertEqual(assignment.user, self.worker1)
         self.assertEqual(swap_audit.action_type, RosterActionAudit.ActionType.SWAP_REQUESTED)
 
-        # Step 2: Manager approves swap -> Atomically transfers to Worker 2
-        approve_direct_swap(swap_req, manager=self.manager)
+        # Manager approval needs the invited colleague's own reviewed consent.
+        with self.assertRaisesRegex(ValidationError, "replacement must accept"):
+            approve_direct_swap(swap_req, manager=self.manager)
         assignment.refresh_from_db()
-        self.assertEqual(assignment.user, self.worker2)
+        self.assertEqual(assignment.user, self.worker1)
+        self.assertIsNone(assignment.cover_released_at)
+        invite_colleague(swap_req.pk, self.manager, self.worker2)
+        preview = preview_response(swap_req.pk, self.worker2)
+        self.assertEqual(preview["snapshot"]["target_id"], self.worker2.pk)
+        self.assertEqual(preview["snapshot"]["assignment_id"], assignment.pk)
+        respond(swap_req.pk, self.worker2, decision="ACCEPTED", expected_version=preview["version"])
+        replacement = approve_direct_swap(swap_req, manager=self.manager)
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.user, self.worker1)
+        self.assertIsNotNone(assignment.cover_released_at)
+        self.assertEqual(replacement.user, self.worker2)
+        self.assertEqual(replacement.slot_id, assignment.slot_id)
+        self.assertEqual(replacement.engagement_terms_snapshot, preview["snapshot"]["terms"])
 
         # Step 3: Worker 2 submits "can't work" cover request -> Assignment stays with Worker 2
         cover_req, cover_audit = submit_cover_request(
-            assignment=assignment,
+            assignment=replacement,
             requesting_user=self.worker2,
             reason="Unwell.",
         )
-        assignment.refresh_from_db()
-        self.assertEqual(assignment.user, self.worker2)
+        replacement.refresh_from_db()
+        self.assertIsNone(replacement.cover_released_at)
+        self.assertEqual(replacement.user, self.worker2)
         self.assertEqual(cover_audit.action_type, RosterActionAudit.ActionType.COVER_REQUESTED)
 
         # Step 4: Manager releases worker from shift with escalation to LOCUM_CASUAL
@@ -337,14 +362,25 @@ class FullAcceptanceMatrixTests(unittest.TestCase):
             request_id_or_obj=cover_req,
             manager=self.manager,
             escalate_to_visibility="LOCUM_CASUAL",
+            fixed_rate="65.00",
         )
         self.assertEqual(Shift.objects.count(), initial_shift_count)
         self.assertEqual(escalated_shift.id, shift.id)
         self.assertEqual(escalated_shift.visibility, "LOCUM_CASUAL")
 
-        # ShiftSlotAssignment row is deleted
-        with self.assertRaises(ShiftSlotAssignment.DoesNotExist):
-            assignment.refresh_from_db()
+        # The original and replacement worker histories survive; outside
+        # cover reuses the reviewed slot and remains hidden until republished.
+        replacement.refresh_from_db()
+        assignment.refresh_from_db()
+        self.assertEqual(assignment.user_id, self.worker1.pk)
+        self.assertEqual(replacement.user_id, self.worker2.pk)
+        self.assertIsNotNone(replacement.cover_released_at)
+        vacancy = RosterCoverVacancy.objects.get(original_assignment=replacement)
+        self.assertEqual(vacancy.slot_id, slot.pk)
+        self.assertEqual(vacancy.status, RosterCoverVacancy.Status.OPEN)
+        self.assertEqual(vacancy.audience, "LOCUM_CASUAL")
+        slot.refresh_from_db()
+        self.assertIsNotNone(slot.unpublished_at)
 
         # Audit recorded
         self.assertTrue(

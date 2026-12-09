@@ -125,6 +125,7 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       clearRegistrationCorrection: 'domains/auth/browserOperations.ts',
       browserCorrectRegistrationEmail: 'domains/auth/browserOperations.ts',
       browserRequestPasswordReset: 'domains/auth/browserOperations.ts',
+      browserCheckPasswordResetLink: 'domains/auth/browserOperations.ts',
       browserSubmitReferee: 'domains/auth/browserOperations.ts',
       browserGetRefereeRequest: 'domains/auth/browserOperations.ts',
       browserRejectReferee: 'domains/auth/browserOperations.ts',

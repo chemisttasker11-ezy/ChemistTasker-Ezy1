@@ -8,13 +8,18 @@ import { BottomSheet, Button, ContentState } from '@/components/ui';
 import { colors, font, space, type } from '@/constants/tokens';
 import { getOwnerSetupStatus, markOwnerPharmacySetupSkipped, ownerSetupPaths } from '@/utils/ownerSetup';
 import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration } from '@/utils/authSession';
 import { useGuardedNavigation } from '@/roles/shared/forms/UnsavedChangesRegistryProvider';
 
 export default function OwnerSetupPharmacyScreen() {
+  const { user, identityGeneration } = useAuth();
+  return <OwnerSetupPharmacyFlow key={`${user?.id ?? 'guest'}:${identityGeneration ?? 'pending'}`} user={user} />;
+}
+
+function OwnerSetupPharmacyFlow({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
   const router = useRouter();
   const navigation = useNavigation();
   const guardedNavigation = useGuardedNavigation();
-  const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -25,9 +30,11 @@ export default function OwnerSetupPharmacyScreen() {
 
   useEffect(() => {
     let active = true;
-    void getOwnerSetupStatus(user)
+    const generation = getSessionGeneration();
+    const current = () => active && generation === getSessionGeneration();
+    void getOwnerSetupStatus(user, current)
       .then((status) => {
-        if (!active) return;
+        if (!current()) return;
         setTargetPharmacyCount(status.numberOfPharmacies);
         setCreatedCount(status.pharmaciesCount);
 
@@ -38,14 +45,14 @@ export default function OwnerSetupPharmacyScreen() {
 
         if (status.pharmaciesCount > 0) {
           router.replace(ownerSetupPaths.dashboard as any);
+          return;
         }
+        setLoading(false);
       })
-      .catch((err: any) => {
-        if (!active) return;
-        setError(err?.message || 'Unable to load pharmacy setup.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+      .catch(() => {
+        if (!current()) return;
+        setError('We couldn’t check your pharmacy setup. Try again before continuing.');
+        setLoading(false);
       });
 
     return () => {

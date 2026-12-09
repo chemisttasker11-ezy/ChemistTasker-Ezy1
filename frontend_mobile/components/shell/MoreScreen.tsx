@@ -44,7 +44,7 @@ const toolIcons: Record<string, LucideIcon> = {
 const TILE = 36;
 
 const exploreItems: MoreItem[] = [
-  { label: 'Learning', icon: BookOpen, route: '/explore/learning' },
+  { label: 'Public learning library', icon: BookOpen, route: '/explore/learning' },
   { label: 'Blog and news', icon: Newspaper, route: '/explore/blog' },
   { label: 'Public community', icon: Users, route: '/explore/hubs' },
 ];
@@ -70,7 +70,7 @@ function Row({
       ) : (
         <IconTile icon={<Icon />} tone={tone} size={TILE} />
       )}
-      <Text numberOfLines={1} style={[styles.label, danger ? styles.dangerLabel : null]}>
+      <Text style={[styles.label, danger ? styles.dangerLabel : null]}>
         {item.label}
       </Text>
       {danger ? null : <ChevronRight size={18} color={colors.textMuted} strokeWidth={1.75} />}

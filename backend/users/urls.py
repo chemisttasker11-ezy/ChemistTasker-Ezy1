@@ -1,7 +1,7 @@
 from django.urls import path, include
 from .views import *
 from .browser_session import csrf_token
-from .api_passwords import RevokingPasswordResetConfirmView
+from .api_passwords import PasswordResetLinkCheckAPIView, RevokingPasswordResetConfirmView
 from .api_otp import RegistrationEmailChangeView
 from .api_legal import LegalDocumentsView, LegalAgreementsView
 from .api_auth import CompleteTwoFactorLoginView, SendTwoFactorLoginCodeView
@@ -51,6 +51,7 @@ urlpatterns = [
     path('me/account-type/', ChooseAccountTypeView.as_view(), name='me-account-type'),
     path('ws-ticket/', WsTicketView.as_view(), name='ws-ticket'),
     path('password-reset-confirm/',PasswordResetConfirmAPIView.as_view(), name='password_reset_confirm_api'),
+    path('password-reset-link-check/', PasswordResetLinkCheckAPIView.as_view(), name='password_reset_link_check'),
     path('password-reset/', PasswordResetRequestAPIView.as_view(), name='password-reset-request'),
     path('contact/', ContactMessageCreateView.as_view(), name='contact-us'),
     path('auth/reset/<uidb64>/<token>/', RevokingPasswordResetConfirmView.as_view(),name='password_reset_confirm'),

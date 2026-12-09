@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, Link as RouterLink } from "react-router-dom";
 import {
+  Alert,
   Box,
   Button,
   Card,
@@ -12,7 +13,7 @@ import {
 } from "@mui/material";
 import AuthLayout from "../layouts/AuthLayout";
 import PublicLogoTopBar from "../components/PublicLogoTopBar";
-import { getPublicOrganization } from "@chemisttasker/shared-core";
+import { ApiError, getPublicOrganization } from "@chemisttasker/shared-core";
 import NotFoundPage from "./NotFoundPage";
 import { setCanonical, setPageMeta, setSocialMeta } from "../utils/seo";
 
@@ -27,28 +28,28 @@ type PublicOrganization = {
 export default function PublicOrganizationPage() {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const [org, setOrg] = useState<PublicOrganization | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  type Result = { slug: string; attempt: number } & (
+    { org: PublicOrganization; error?: never } | { org?: never; error: "missing" | "retry" }
+  );
+  const [result, setResult] = useState<Result | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const current = result?.slug === slug && result?.attempt === attempt ? result : null;
+  const org = current?.org ?? null;
+  const loading = !!slug && !current;
+  const error = slug ? current?.error : "missing";
 
   useEffect(() => {
-    if (!slug) {
-      setError("Organization not specified.");
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    getPublicOrganization(slug)
-      .then((data: any) => {
-        setOrg(data as PublicOrganization);
-        setError(null);
-      })
-      .catch((err: any) => {
-        setError(err?.message || "Organization not found.");
-        setOrg(null);
-      })
-      .finally(() => setLoading(false));
-  }, [slug]);
+    if (!slug) return;
+    let active = true;
+    getPublicOrganization(slug).then((org) => {
+      if (active) setResult({ slug, attempt, org: org as PublicOrganization });
+    }).catch((cause: unknown) => {
+      if (!active) return;
+      const missing = cause instanceof ApiError && (cause.status === 404 || cause.status === 410);
+      setResult({ slug, attempt, error: missing ? "missing" : "retry" });
+    });
+    return () => { active = false; };
+  }, [slug, attempt]);
 
   useEffect(() => {
     if (loading) {
@@ -65,7 +66,7 @@ export default function PublicOrganizationPage() {
     }
 
     if (error) {
-      const title = "Organization Not Found | ChemistTasker";
+      const title = error === "missing" ? "Organization Not Found | ChemistTasker" : "Organization Temporarily Unavailable | ChemistTasker";
       const description =
         "This organization profile is unavailable. Browse public shifts on ChemistTasker.";
       const origin = window.location.origin;
@@ -125,8 +126,16 @@ export default function PublicOrganizationPage() {
             <Skeleton variant="rectangular" height={160} sx={{ borderRadius: 3 }} />
             <Skeleton variant="rectangular" height={180} sx={{ borderRadius: 3 }} />
           </Stack>
-        ) : error ? (
-          <NotFoundPage />
+        ) : error === "missing" ? (
+          <NotFoundPage embedded />
+        ) : error === "retry" ? (
+          <Alert severity="error">
+            We couldn’t load this organisation profile.
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 1, alignItems: "flex-start" }}>
+              <Button color="inherit" onClick={() => setAttempt((value) => value + 1)}>Try again</Button>
+              <Button color="inherit" component={RouterLink} to="/shifts/public-board">Browse public shifts</Button>
+            </Stack>
+          </Alert>
         ) : org ? (
           <Stack spacing={3}>
             <Box

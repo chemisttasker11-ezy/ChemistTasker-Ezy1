@@ -50,6 +50,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
   title,
   emptyBoardSettings,
   boardLoadFailed,
+  hideResultCount,
   shifts,
   loading,
   onApplyAll,
@@ -637,11 +638,13 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
       <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', mb: 2 }}>
         <Box>
           <Typography component="h2" sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: { xs: 20, md: 22 }, color: 'var(--ct-text-primary)' }}>{title}</Typography>
-          <Typography variant="body2" sx={{ color: 'var(--ct-text-secondary)' }}>
-            {activeTab === 'saved'
-              ? `${displayShifts.length} saved ${displayShifts.length === 1 ? 'item' : 'items'}`
-              : `Showing ${displayCount} ${displayCount === 1 ? 'opportunity' : 'opportunities'}`}
-          </Typography>
+          {!hideResultCount && (
+            <Typography variant="body2" sx={{ color: 'var(--ct-text-secondary)' }}>
+              {activeTab === 'saved'
+                ? `${displayShifts.length} saved ${displayShifts.length === 1 ? 'item' : 'items'}`
+                : `Showing ${displayCount} ${displayCount === 1 ? 'opportunity' : 'opportunities'}`}
+            </Typography>
+          )}
         </Box>
         {!hideTabs && (
           <Stack direction="row" spacing={1.5} alignItems="center">

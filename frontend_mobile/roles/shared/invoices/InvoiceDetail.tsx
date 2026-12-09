@@ -23,6 +23,7 @@ import {
 } from '@chemisttasker/shared-core';
 import { shareLegacyInvoicePdf } from './shareLegacyInvoicePdf';
 import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration } from '@/utils/authSession';
 import { colors, font, radius, space } from '@/constants/tokens';
 
 type LineItem = {
@@ -95,7 +96,7 @@ const loadIssueFor = (status: unknown): LoadIssue =>
 export default function InvoiceDetail({ basePath }: Props) {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, identityGeneration } = useAuth();
   const shareAccount = React.useRef(user?.id);
   shareAccount.current = user?.id;
   const shareScope = React.useRef(0);
@@ -103,6 +104,8 @@ export default function InvoiceDetail({ basePath }: Props) {
   const segments = useSegments();
   const role = (segments[0] as string) || 'pharmacist';
   const resolvedBase = basePath || `/${role}/invoice`;
+  const accountScoped = resolvedBase === '/otherstaff/invoice';
+  const scopedGeneration = accountScoped ? identityGeneration : null;
   const isReceivedMode = ['owner', 'organization', 'admin'].includes(String(role).toLowerCase());
 
   const [invoice, setInvoice] = useState<Invoice | null>(null);
@@ -113,10 +116,13 @@ export default function InvoiceDetail({ basePath }: Props) {
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [snackbar, setSnackbar] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const retryPending = React.useRef(false);
   const [loadIssue, setLoadIssue] = useState<LoadIssue | null>(null);
 
   useEffect(() => {
     let live = true;
+    const current = () => live && (!accountScoped || getSessionGeneration() === scopedGeneration);
+    if (!current()) return;
     setInvoice(null);
     setLineItems([]);
     setLoadIssue(null);
@@ -134,9 +140,9 @@ export default function InvoiceDetail({ basePath }: Props) {
       try {
         if (isReceivedMode) await finance.receivedInvoice(numericId);
         else await finance.invoice(numericId);
-        if (live) router.replace(`${resolvedBase}?invoice=${numericId}` as any);
+        if (current()) router.replace(`${resolvedBase}?invoice=${numericId}` as any);
       } catch (managedError: any) {
-        if (!live) return;
+        if (!current()) return;
         // Only an explicit 404 permits the historical legacy route.
         const status = managedError?.response?.status ?? managedError?.status;
         if (status !== 404) {
@@ -145,7 +151,7 @@ export default function InvoiceDetail({ basePath }: Props) {
         }
         try {
           const data = (await getInvoiceDetail(numericId)) as Invoice;
-          if (!live) return;
+          if (!current()) return;
           setInvoice(data);
           const items = Array.isArray(data.line_items) ? data.line_items : [];
           setLineItems(items.map(li => ({
@@ -156,15 +162,18 @@ export default function InvoiceDetail({ basePath }: Props) {
             total: Number(li.total ?? 0),
           })));
         } catch (err: any) {
-          if (live) setLoadIssue(loadIssueFor(err?.response?.status ?? err?.status));
+          if (current()) setLoadIssue(loadIssueFor(err?.response?.status ?? err?.status));
         }
       } finally {
-        if (live) setLoading(false);
+        if (current()) {
+          retryPending.current = false;
+          setLoading(false);
+        }
       }
     };
     void openInvoice();
     return () => { live = false; };
-  }, [id, isReceivedMode, resolvedBase, router, user?.id, loadAttempt]);
+  }, [id, isReceivedMode, resolvedBase, router, user?.id, loadAttempt, accountScoped, scopedGeneration]);
 
   const recalc = useCallback((li: LineItem) => {
     const total =
@@ -332,7 +341,11 @@ export default function InvoiceDetail({ basePath }: Props) {
       <Button
         mode={loadIssue === 'retry' ? 'contained' : 'outlined'}
         contentStyle={styles.errorAction}
-        onPress={() => setLoadAttempt(previous => previous + 1)}
+        onPress={() => {
+          if (retryPending.current) return;
+          retryPending.current = true;
+          setLoadAttempt(previous => previous + 1);
+        }}
       >
         Try again
       </Button>
@@ -366,7 +379,7 @@ export default function InvoiceDetail({ basePath }: Props) {
             >
               Open invoices
             </Button>
-            {loadIssue === 'unavailable' ? retry : null}
+            {loadIssue === 'unavailable' && !accountScoped ? retry : null}
           </View>
         </ScrollView>
       </SafeAreaView>

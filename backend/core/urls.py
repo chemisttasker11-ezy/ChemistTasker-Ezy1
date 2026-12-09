@@ -9,6 +9,9 @@ from two_factor.urls import urlpatterns as two_factor_urlpatterns
 from .two_factor_views import AdminAwareLoginView, AdminTwoFactorProfileView
 from django.http import JsonResponse
 from django.db import connection
+from django.views.defaults import page_not_found
+from rest_framework.exceptions import NotFound
+from rest_framework.settings import api_settings
 from public_hub.attachment_access import HubMediaAccess
 from public_hub.media import deny_raw_media
 
@@ -24,6 +27,13 @@ def health_check(request):
     except Exception:
         logger.exception("Health check: database query failed")
         return JsonResponse({'status': 'error', 'detail': 'Database unavailable.'}, status=500)
+
+
+def handler404(request, exception):
+    if request.path.startswith('/api/'):
+        response = api_settings.EXCEPTION_HANDLER(NotFound(), {'request': request})
+        return JsonResponse(response.data, status=response.status_code)
+    return page_not_found(request, exception)
 
 
 two_factor_patterns, two_factor_app_name = two_factor_urlpatterns

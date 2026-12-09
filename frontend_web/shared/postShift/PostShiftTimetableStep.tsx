@@ -259,7 +259,7 @@ export default function PostShiftTimetableStep({
                           />
                         </LocalizationProvider>
                       </Grid>
-                      <Grid size={{ xs: 6 }}>
+                      <Grid size={{ xs: 6 }} sx={{ '@media (max-width: 360px)': { width: '100%' } }}>
                         <TextField
                           label="Start"
                           type="time"
@@ -271,7 +271,7 @@ export default function PostShiftTimetableStep({
                           sx={fieldSx}
                         />
                       </Grid>
-                      <Grid size={{ xs: 6 }}>
+                      <Grid size={{ xs: 6 }} sx={{ '@media (max-width: 360px)': { width: '100%' } }}>
                         <TextField
                           label="End"
                           type="time"

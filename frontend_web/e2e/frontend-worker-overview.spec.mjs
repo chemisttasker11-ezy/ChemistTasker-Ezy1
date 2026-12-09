@@ -150,7 +150,12 @@ test('denied worker summary cannot show public fallback as worker data', async (
 test('Explorer keeps its dedicated public-first overview', async ({ page }) => {
   const { reads, writes } = await fixture(page, { role: 'explorer' });
   await page.goto('/dashboard/explorer/overview');
-  await expect(page.getByRole('heading', { name: /Welcome back, Morgan/ })).toBeVisible();
+  const heading = page.getByRole('heading', { name: /Welcome back, Morgan/ });
+  await expect(heading).toBeVisible();
+  if (process.env.CT_EXPLORER_OVERVIEW_IMAGE) {
+    await page.evaluate(() => document.fonts.ready);
+    await heading.locator('xpath=ancestor::section[1]').screenshot({ path: process.env.CT_EXPLORER_OVERVIEW_IMAGE, animations: 'disabled' });
+  }
   await expect(page.locator('[data-worker-overview]')).toHaveCount(0);
   expect(reads.length).toBeGreaterThan(0);
   expect([...new Set(reads.map(read => read.path))]).toEqual(['/api/v1/dashboard/explorer/']);
@@ -204,4 +209,92 @@ for (const [width, theme] of [[320, 'light'], [390, 'dark'], [1440, 'light']]) {
     expect(reads).toEqual([{ path: '/api/v1/dashboard/pharmacist/', workspace: 'platform', pharmacyId: null }]);
     expect(writes).toEqual([]);
   });
+}
+
+const explorerPopulated = {
+  ...populated,
+  message: 'Explore pharmacy opportunities, availability and your next step.',
+  community_shifts_count: 3,
+  activity: [],
+};
+
+test('Explorer dashboard retries its public overview on a temporary outage', async ({ page }) => {
+  const { reads, writes } = await fixture(page, {
+    role: 'explorer',
+    width: 320,
+    reply: reads => reads.length === 1 ? [{ detail: 'Fixture unavailable' }, 503] : [explorerPopulated, 200],
+  });
+  await page.goto('/dashboard/explorer');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addStyleTag({ content: 'html { font-size: 130% !important; }' });
+  const alert = page.getByRole('alert').filter({ hasText: 'We couldn’t load your overview.' });
+  const retry = page.getByRole('button', { name: 'Reload overview', exact: true });
+  await expect(alert).toBeVisible();
+  expect((await retry.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  if (process.env.CT_OVERVIEW_AXE) {
+    await page.addScriptTag({ path: process.env.CT_OVERVIEW_AXE });
+    expect(await page.evaluate(async () => {
+      const { violations } = await window.axe.run('[data-ct-state="error"]', { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] });
+      return violations.map(({ id }) => id);
+    })).toEqual([]);
+  }
+  await retry.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: /Welcome back, Morgan/ })).toBeVisible();
+  await expect(page.getByText('Public Opportunities', { exact: true })).toBeVisible();
+  expect(reads).toEqual(Array(2).fill({ path: '/api/v1/dashboard/explorer/', workspace: null, pharmacyId: null }));
+  expect(writes).toEqual([]);
+});
+
+test('Explorer denied overview has a real public shift destination and no futile retry', async ({ page }) => {
+  const { reads, writes } = await fixture(page, {
+    role: 'explorer',
+    reply: () => [{ detail: 'Fixture denied' }, 403],
+  });
+  await page.goto('/dashboard/explorer');
+  await expect(page.getByRole('alert').filter({ hasText: 'This overview isn’t available to your account.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Reload overview' })).toHaveCount(0);
+  await expect(page.getByText('Public Opportunities', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Browse opportunities', exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard\/explorer\/shifts\/public(?:[?#]|$)/);
+  await expect(page.getByRole('heading', { name: 'Shift Centre', exact: true })).toBeVisible();
+  expect(reads).toEqual([{ path: '/api/v1/dashboard/explorer/', workspace: null, pharmacyId: null }]);
+  expect(writes).toEqual([]);
+});
+
+test('Explorer does not present a bare successful response as an empty dashboard', async ({ page }) => {
+  const { reads, writes } = await fixture(page, {
+    role: 'explorer',
+    reply: reads => reads.length === 1 ? [{}, 200] : [{ ...empty, community_shifts_count: 0 }, 200],
+  });
+  await page.goto('/dashboard/explorer');
+  await expect(page.getByRole('alert').filter({ hasText: 'We couldn’t load your overview.' })).toBeVisible();
+  await expect(page.getByText('Public Opportunities', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Reload overview', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /Welcome back, Morgan/ })).toBeVisible();
+  await expect(page.getByText('Public Opportunities', { exact: true })).toBeVisible();
+  expect(reads).toEqual(Array(2).fill({ path: '/api/v1/dashboard/explorer/', workspace: null, pharmacyId: null }));
+  expect(writes).toEqual([]);
+});
+
+for (const [role, paths] of [
+  ['pharmacist', ['/dashboard/pharmacist', '/dashboard/pharmacist/overview']],
+  ['otherstaff', ['/dashboard/otherstaff', '/dashboard/otherstaff/overview']],
+]) {
+  for (const path of paths) {
+    test(`${path} keeps role-specific work and its branded masthead`, async ({ page }) => {
+      const { reads, writes } = await fixture(page, { role, width: 390 });
+      await page.goto(path);
+      await expect(page).toHaveURL(new RegExp(`${path}/?(?:[?#]|$)`));
+      const scope = page.locator('[data-worker-overview]');
+      const masthead = scope.locator('[data-worker-masthead]');
+      await expect(masthead.getByRole('heading', { name: 'My work', exact: true })).toBeVisible();
+      await expect(scope.getByRole('region', { name: 'My shifts', exact: true })).toContainText(site);
+      await expect(scope.getByRole('region', { name: 'Invoices', exact: true })).toContainText('$385.00');
+      expect(await masthead.evaluate(el => getComputedStyle(el).backgroundImage)).toContain('linear-gradient');
+      expect(reads).toEqual([{ path: `/api/v1/dashboard/${role}/`, workspace: 'platform', pharmacyId: null }]);
+      expect(writes).toEqual([]);
+    });
+  }
 }

@@ -1,5 +1,5 @@
 from __future__ import annotations
-
+import re
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Case, IntegerField, Q, Value, When
@@ -9,7 +9,7 @@ from django.utils.dateparse import parse_datetime
 from memberships.models import Membership
 from organizations.models import PharmacyAdmin
 from shifts.models import ShiftSlotAssignment
-from organizations.timezone import get_booking_timezone, get_pharmacy_timezone
+from organizations.timezone import get_booking_timezone, get_known_pharmacy_timezone, get_pharmacy_timezone, unambiguous_wall_time_utc
 from shifts.emails import build_roster_email_link
 from users.task_dispatch import async_task
 from users.models import OrganizationMembership, User
@@ -35,6 +35,32 @@ def _required_datetime(value, label):
     if timezone.is_naive(parsed):
         raise ValidationError(f"{label} must include a timezone offset.")
     return parsed
+
+
+def _requested_leave_interval(payload, pharmacy):
+    local_keys = {"pharmacy_local_start", "pharmacy_local_end"}
+    if not local_keys.intersection(payload):
+        return _required_datetime(payload.get("start_at"), "start_at"), _required_datetime(payload.get("end_at"), "end_at")
+    if {"start_at", "end_at"}.intersection(payload):
+        raise ValidationError("Enter one start and end time for this leave request.")
+    zone = get_known_pharmacy_timezone(pharmacy)
+    if zone is None:
+        raise ValidationError("This pharmacy’s time zone is not available. Ask your pharmacy to check its location before you submit.")
+    def resolve(key, name):
+        raw = payload.get(key)
+        if not isinstance(raw, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}", raw):
+            raise ValidationError(f"Enter a valid {name} date and time at the pharmacy.")
+        try:
+            local = parse_datetime(raw)
+        except ValueError:
+            local = None
+        if local is None:
+            raise ValidationError(f"Enter a valid {name} date and time at the pharmacy.")
+        try:
+            return unambiguous_wall_time_utc(local, zone)
+        except ValueError:
+            raise ValidationError(f"Choose a different {name} time. This time is skipped or occurs twice when the pharmacy’s clocks change.")
+    return resolve("pharmacy_local_start", "start"), resolve("pharmacy_local_end", "end")
 
 
 def _membership_for_assignment(user, pharmacy):
@@ -235,6 +261,8 @@ def create_leave(user, payload):
     note = str(payload.get("note") or "").strip()
 
     if raw_assignment_id:
+        if {"pharmacy_local_start", "pharmacy_local_end"}.intersection(payload):
+            raise ValidationError("Use the rostered shift’s own time when requesting leave for that shift.")
         try:
             assignment = (
                 ShiftSlotAssignment.objects.select_for_update()
@@ -278,8 +306,7 @@ def create_leave(user, payload):
         except Membership.DoesNotExist:
             raise PermissionDenied("Select one of your active pharmacy memberships.")
 
-        start_at = _required_datetime(payload.get("start_at"), "start_at")
-        end_at = _required_datetime(payload.get("end_at"), "end_at")
+        start_at, end_at = _requested_leave_interval(payload, membership.pharmacy)
         if end_at <= start_at:
             raise ValidationError("end_at must be after start_at.")
 

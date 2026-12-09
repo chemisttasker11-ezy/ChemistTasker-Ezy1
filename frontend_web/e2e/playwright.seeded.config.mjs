@@ -9,6 +9,7 @@ export default defineConfig({
   ...base,
   testMatch: [
     'frontend-seeded-acceptance.spec.mjs',
+    'frontend-session-seeded.spec.mjs',
     'frontend-marketplace-seeded.spec.mjs',
     'frontend-availability-seeded.spec.mjs',
     'frontend-alert-preferences-seeded.spec.mjs',

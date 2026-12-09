@@ -199,3 +199,20 @@ test('Next account-bound refusal keeps account recovery; Vite does not adopt the
   assert.doesNotMatch(vite.text, /Contact support|Private server diagnostic/);
   vite.engine.unmount();
 });
+
+test('Next malformed and missing links offer token-free help during session lookup in both modes', async () => {
+  for (const mode of ['questionnaire', 'decline']) {
+    for (const token of [undefined, '', 'a%2fb']) {
+      const h = harness('next', { mode, token, user: null, isLoading: true });
+      await h.settle();
+      assert.match(h.text, /No reference request selected|link is invalid/);
+      assert.match(h.text, /ask the person who invited you for a fresh link/);
+      assert.doesNotMatch(h.text, /Checking the current account|Retry request|Sign in|Synthetic Candidate/);
+      const contact = h.button('Contact support');
+      assert.equal(contact.props.href, '/contact');
+      assert.equal(contact.props.referrerPolicy, 'no-referrer');
+      assert.equal(h.calls.length, 0);
+      h.engine.unmount();
+    }
+  }
+});

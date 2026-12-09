@@ -1,0 +1,5 @@
+# Attendance notice display
+
+Run `node frontend_mobile/scripts/fixtures/attendance-notice-display/check.mjs` with installed repository dependencies, built Shared Core and Chromium. Set `CT_CHROMIUM_PATH` when needed and `CT_ATTENDANCE_NOTICE_EVIDENCE` to keep matched screenshots. On a constrained Chromium runner, run each profile in a separate process with `CT_ATTENDANCE_NOTICE_PROFILE=pin` and then `CT_ATTENDANCE_NOTICE_PROFILE=pairing` to cover both. `--baseline` characterizes the prior behavior when run against corresponding base code.
+
+This mounts the real Expo Attendance PIN and Terminal Setup routes on React Native Web. It reads in-memory synthetic placeholders, including already expired or invalid expiry, plus temporary-unavailable responses. It checks an inert display marker never appears even briefly for an initially unusable notice, and blocks any unexpected operation. It does not enter a PIN, generate a code, pair a terminal, open the camera or QR, exercise an authorization boundary, or certify installed devices.

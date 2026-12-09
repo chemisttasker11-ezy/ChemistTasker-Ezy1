@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  ApiError,
   getRooms,
   searchDirectMessageContacts,
   startDirectMessageByUser,
@@ -14,7 +15,7 @@ type UseChatRoomsResult = {
   rooms: ChatRoom[];
   loading: boolean;
   refreshing: boolean;
-  error: string | null;
+  error: "unavailable" | "denied" | null;
   reload: () => Promise<void>;
   refresh: () => Promise<void>;
 };
@@ -31,7 +32,7 @@ export function useChatRooms(): UseChatRoomsResult {
   });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<UseChatRoomsResult["error"]>(null);
 
   const load = useCallback(async () => {
     const requestId = ++requestRef.current;
@@ -46,9 +47,11 @@ export function useChatRooms(): UseChatRoomsResult {
       if (accountRef.current !== accountId || requestRef.current !== requestId) return;
       const list = Array.isArray(data?.results) ? data.results : Array.isArray(data) ? data : [];
       setSnapshot({ accountId, rows: list });
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (accountRef.current === accountId && requestRef.current === requestId) {
-        setError(err?.message || 'Failed to load rooms');
+        const denied = err instanceof ApiError && (err.status === 401 || err.status === 403);
+        if (denied) setSnapshot({ accountId, rows: [] });
+        setError(denied ? 'denied' : 'unavailable');
       }
     } finally {
       if (accountRef.current === accountId && requestRef.current === requestId) setLoading(false);

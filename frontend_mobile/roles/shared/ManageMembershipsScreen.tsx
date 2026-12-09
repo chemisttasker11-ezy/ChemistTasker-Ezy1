@@ -1,8 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, Chip, Icon, Modal, Portal, Snackbar, Text, useTheme } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, type Href } from 'expo-router';
+import { usePathname, useRouter, type Href } from 'expo-router';
 import {
   getMyMemberships,
   respondToMyMembership,
@@ -15,6 +15,7 @@ import { useAhpra } from '@/context/AhpraContext';
 import { colors, radius, space } from '@/constants/tokens';
 import { BrandActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { useUnsavedChangesGuard } from '@/roles/shared/forms/useUnsavedChangesGuard';
+import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
 
 type AdminInvitation = {
   id: number;
@@ -67,16 +68,73 @@ function adminCapabilitiesText(membership: Membership) {
   return `Capabilities: ${capabilities.map((capability) => capability.replace(/_/g, ' ').toLowerCase()).join(', ')}`;
 }
 
+type Recovery = 'retry' | 'profile' | 'login';
+const httpStatus = (error: unknown) => error && typeof error === 'object' && 'status' in error ? error.status : undefined;
+const roleProfiles = {
+  EXPLORER: '/explorer/profile', OTHER_STAFF: '/otherstaff/profile', PHARMACIST: '/pharmacist/profile',
+  OWNER: '/owner/profile', ORGANIZATION: '/organization/profile', ORG_ADMIN: '/organization/profile',
+  ORG_OWNER: '/organization/profile', ORG_STAFF: '/organization/profile', CHIEF_ADMIN: '/organization/profile',
+  REGION_ADMIN: '/organization/profile',
+} as const;
+
 export default function ManageMembershipsScreen() {
   const router = useRouter();
-  const { user, refreshUser } = useAuth();
-  const generationRef = useRef(0);
-  const currentAccountRef = useRef(user?.id ?? null);
-  currentAccountRef.current = user?.id ?? null;
-  useEffect(() => () => {
-    currentAccountRef.current = null;
-  }, []);
+  const pathname = usePathname();
+  const theme = useTheme();
+  const { user, isLoading, identityGeneration } = useAuth();
+  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+  const returnTo = /^\/(explorer|otherstaff|pharmacist)\/memberships$/.test(pathname) ? pathname : '/admin-invitations';
+  const signIn = () => router.replace({ pathname: '/login', params: { returnTo, sessionEnded: '1' } });
+  const role = user?.role ?? '';
+  const profile = Object.prototype.hasOwnProperty.call(roleProfiles, role) ? roleProfiles[role as keyof typeof roleProfiles] : undefined;
+  const back = () => router.replace(profile || '/');
+  const backLabel = profile ? 'Back to profile' : 'Back to dashboard';
+  const account = user?.id;
+  const waiting = isLoading || Boolean(user && generation !== identityGeneration);
+  if (waiting || typeof account !== 'number') {
+    return <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['left', 'right']}>
+      <View style={styles.content}>
+        <MembershipHeading />
+        {waiting ? <MembershipLoading /> : <View style={styles.errorPanel}>
+          <Text style={styles.error}>Sign in to see your pharmacy memberships.</Text>
+          <Button mode="outlined" contentStyle={styles.recoveryButton}
+            onPress={() => router.replace({ pathname: '/login', params: { returnTo: '/admin-invitations' } })}>Sign in</Button>
+        </View>}
+      </View>
+    </SafeAreaView>;
+  }
+  return <ScopedMemberships key={JSON.stringify([generation, account])}
+    account={account} session={generation} signIn={signIn} back={back} backLabel={backLabel} />;
+}
+
+function MembershipHeading() {
+  const theme = useTheme();
+  return <View style={styles.header}>
+    <Text variant="headlineSmall" style={[styles.title, { color: theme.colors.onSurface }]}>Manage Memberships</Text>
+    <Text variant="bodyMedium" style={[styles.subtitle, { color: theme.colors.onSurfaceVariant }]}>Review pharmacy invitations and manage the pharmacies you belong to.</Text>
+  </View>;
+}
+
+function MembershipLoading() {
+  return <View style={{ paddingVertical: 24, alignItems: 'center' }}>
+    <BrandActivityIndicator size="small" accessibilityLabel="Loading memberships…" />
+    <Text style={[styles.emptyText, { marginTop: 8 }]}>Loading memberships...</Text>
+  </View>;
+}
+
+function ScopedMemberships({ account, session, signIn, back, backLabel }: {
+  account: number; session: number; signIn: () => void; back: () => void; backLabel: string;
+}) {
+  const router = useRouter();
+  const { refreshUser } = useAuth();
+  const mounted = useRef(false);
+  const readPending = useRef(false);
   const actionBusyRef = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const current = useCallback(() => mounted.current && getSessionGeneration() === session, [session]);
   const { refresh: refreshAhpra } = useAhpra();
   const theme = useTheme();
   const [memberships, setMemberships] = useState<Membership[]>([]);
@@ -84,11 +142,12 @@ export default function ManageMembershipsScreen() {
   const [loading, setLoading] = useState(true);
   const [readAccount, setReadAccount] = useState<number | null>(null);
   const [invitationScope, setInvitationScope] = useState<'checking' | 'ready' | 'unavailable'>('checking');
-  const sameAccount = readAccount != null && readAccount === (user?.id ?? null);
+  const sameAccount = readAccount === account;
   const invitationDecisionsReady = sameAccount && invitationScope === 'ready';
   const [refreshing, setRefreshing] = useState(false);
   const [actingKey, setActingKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [recovery, setRecovery] = useState<Recovery>('retry');
   const [quitTarget, setQuitTarget] = useState<Membership | null>(null);
   const [upgradeTarget, setUpgradeTarget] = useState<Membership | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -99,13 +158,14 @@ export default function ManageMembershipsScreen() {
   });
 
   const loadMemberships = useCallback(async () => {
-    const generation = ++generationRef.current;
-    const requestedAccount = currentAccountRef.current;
-    const current = () => generation === generationRef.current && currentAccountRef.current === requestedAccount;
+    if (!current() || readPending.current) return;
+    readPending.current = true;
+    setError(null);
     // A pending membership can belong to an admin invitation. Don't offer a
     // decision until both reads agree for the same account.
     setInvitationScope('checking');
     setUpgradeTarget(null);
+    setQuitTarget(null);
     try {
       const [membershipsResult, invitationsResult] = await Promise.allSettled([
         getMyMemberships(),
@@ -113,8 +173,11 @@ export default function ManageMembershipsScreen() {
       ]);
       if (!current()) return;
       if (membershipsResult.status === 'rejected') throw membershipsResult.reason;
-      const data = membershipsResult.value;
-      setMemberships((Array.isArray(data) ? data : data?.results || []) as unknown as Membership[]);
+      if (invitationsResult.status === 'rejected' && httpStatus(invitationsResult.reason) === 401) throw invitationsResult.reason;
+      const payload = membershipsResult.value;
+      const rows = Array.isArray(payload) ? payload : payload?.results;
+      if (!Array.isArray(rows)) throw new Error('Unconfirmed memberships response');
+      setMemberships(rows as unknown as Membership[]);
       if (invitationsResult.status === 'fulfilled' && Array.isArray(invitationsResult.value)) {
         setAdminInvitations(invitationsResult.value);
         setInvitationScope('ready');
@@ -122,58 +185,53 @@ export default function ManageMembershipsScreen() {
       } else {
         setAdminInvitations([]);
         setInvitationScope('unavailable');
-        setError('We couldn’t confirm your invitation details. Retry before responding.');
+        const status = invitationsResult.status === 'rejected' ? httpStatus(invitationsResult.reason) : undefined;
+        const denied = status === 403 || status === 404;
+        setRecovery(denied ? 'profile' : 'retry');
+        setError(denied ? 'You can’t open these invitations from this account.' : 'We couldn’t confirm your invitation details. Retry before responding.');
       }
     } catch (err: any) {
       if (current()) {
+        setMemberships([]);
+        setAdminInvitations([]);
         setInvitationScope('unavailable');
-        setError(getMembershipErrorMessage(err, 'Unable to load memberships.'));
+        const status = httpStatus(err);
+        const denied = status === 403 || status === 404;
+        setRecovery(status === 401 ? 'login' : denied ? 'profile' : 'retry');
+        setError(status === 401 ? 'Sign in again to see your pharmacy memberships.'
+          : denied ? 'Your pharmacy memberships aren’t available to this account.'
+          : 'Could not load your memberships. Try again to see your pharmacies.');
       }
     } finally {
+      readPending.current = false;
       if (current()) {
-        setReadAccount(requestedAccount);
+        setReadAccount(account);
         setLoading(false);
         setRefreshing(false);
       }
     }
-  }, []);
+  }, [account, current]);
 
-  useEffect(() => {
-    // Never show a previous account's pharmacy invites after an identity switch.
-    setMemberships([]);
-    setAdminInvitations([]);
-    setReadAccount(null);
-    setLoading(true);
-    setError(null);
-    setActingKey(null);
-    setQuitTarget(null);
-    setUpgradeTarget(null);
-    setToast(null);
-    actionBusyRef.current = false;
-    void loadMemberships();
-    return () => { generationRef.current += 1; actionBusyRef.current = false; };
-  }, [loadMemberships, user?.id]);
+  useEffect(() => { void loadMemberships(); }, [loadMemberships]);
 
   const runAction = async (membership: Membership, action: 'accept' | 'reject' | 'quit', consent = false) => {
-    if (actionBusyRef.current) return;
+    if (actionBusyRef.current || readPending.current || !current() || !sameAccount) return;
     const upgrade = membership.explorer_upgrade;
     if (action === 'accept' && upgrade?.requires_consent && !consent) { setUpgradeTarget(membership); return; }
-    const requestedAccount = currentAccountRef.current;
-    if (requestedAccount == null || requestedAccount !== (user?.id ?? null)) return;
     actionBusyRef.current = true;
     setActingKey(`membership-${membership.id}`);
     try {
       await respondToMyMembership(membership.id, action, consent && upgrade?.token
         ? { acceptUpgrade: true, consentToken: upgrade.token } : undefined);
-      if (currentAccountRef.current !== requestedAccount) return;
+      if (!current()) return;
       if (consent && action === 'accept') {
         await refreshUser();
-        if (currentAccountRef.current !== requestedAccount) return;
+        if (!current()) return;
         router.replace((upgrade?.target_account_role === 'PHARMACIST' ? '/pharmacist/profile' : '/otherstaff/profile') as Href);
         return;
       }
       await Promise.all([loadMemberships(), refreshUser(), refreshAhpra()]);
-      if (currentAccountRef.current !== requestedAccount) return;
+      if (!current()) return;
       setQuitTarget(null);
       setUpgradeTarget(null);
       setToast(
@@ -184,11 +242,11 @@ export default function ManageMembershipsScreen() {
             : 'Invitation rejected.'
       );
     } catch (err: any) {
-      if (currentAccountRef.current === requestedAccount) {
+      if (current()) {
         Alert.alert('Membership update failed', getMembershipErrorMessage(err, `Unable to ${action} membership.`));
       }
     } finally {
-      if (currentAccountRef.current === requestedAccount) {
+      if (current()) {
         actionBusyRef.current = false;
         setActingKey(null);
       }
@@ -196,24 +254,23 @@ export default function ManageMembershipsScreen() {
   };
 
   const respondToAdmin = async (invitation: AdminInvitation, accept: boolean) => {
-    if (actionBusyRef.current) return;
-    const requestedAccount = currentAccountRef.current;
-    if (requestedAccount == null || requestedAccount !== (user?.id ?? null)) return;
+    if (actionBusyRef.current || readPending.current || !current() || !sameAccount) return;
     actionBusyRef.current = true;
     setActingKey(`admin-${invitation.id}`);
     try {
       await respondToPharmacyAdminInvitation(invitation.id, accept);
-      if (currentAccountRef.current !== requestedAccount) return;
+      if (!current()) return;
       await Promise.all([loadMemberships(), refreshUser(), refreshAhpra()]);
-      if (currentAccountRef.current === requestedAccount) {
+      if (current()) {
         setToast(accept ? 'Admin access accepted.' : 'Admin invitation declined.');
       }
     } catch (err: any) {
-      if (currentAccountRef.current === requestedAccount) {
+      if (current()) {
+        setRecovery('retry');
         setError(getMembershipErrorMessage(err, 'Unable to respond to this admin invitation.'));
       }
     } finally {
-      if (currentAccountRef.current === requestedAccount) {
+      if (current()) {
         actionBusyRef.current = false;
         setActingKey(null);
       }
@@ -224,14 +281,20 @@ export default function ManageMembershipsScreen() {
     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['left', 'right']}>
       <ScrollView
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); void loadMemberships(); }} tintColor={theme.colors.primary} colors={[theme.colors.primary]} />}
+        refreshControl={error && recovery !== 'retry' ? undefined : <RefreshControl refreshing={refreshing} onRefresh={() => {
+          if (!current() || readPending.current) return;
+          setRefreshing(true); void loadMemberships();
+        }} tintColor={theme.colors.primary} colors={[theme.colors.primary]} />}
       >
-        <View style={styles.header}>
-          <Text variant="headlineSmall" style={[styles.title, { color: theme.colors.onSurface }]}>Manage Memberships</Text>
-          <Text variant="bodyMedium" style={[styles.subtitle, { color: theme.colors.onSurfaceVariant }]}>Review pharmacy invitations and manage the pharmacies you belong to.</Text>
-        </View>
+        <MembershipHeading />
 
-        {sameAccount && error ? <View style={styles.errorPanel}><Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text><Button mode="outlined" disabled={invitationScope === 'checking'} onPress={() => void loadMemberships()}>Retry</Button></View> : null}
+        {sameAccount && error ? <View style={styles.errorPanel}>
+          <Text accessibilityLiveRegion="polite" style={styles.error}>{error}</Text>
+          <Button mode="outlined" contentStyle={styles.recoveryButton}
+            onPress={recovery === 'login' ? signIn : recovery === 'profile' ? back : () => void loadMemberships()}>
+            {recovery === 'login' ? 'Sign in' : recovery === 'profile' ? backLabel : 'Retry'}
+          </Button>
+        </View> : null}
         {invitationDecisionsReady && adminInvitations.length ? <Text variant="titleSmall" style={styles.sectionTitle}>Admin invitations</Text> : null}
         {invitationDecisionsReady && adminInvitations.map((invitation) => (
           <Card key={`admin-${invitation.id}`} style={[styles.card, { backgroundColor: theme.colors.surface, borderColor: theme.colors.outlineVariant }]}>
@@ -246,12 +309,7 @@ export default function ManageMembershipsScreen() {
             </Card.Content>
           </Card>
         ))}
-        {loading || (!sameAccount && user?.id != null) ? (
-          <View style={{ paddingVertical: 24, alignItems: 'center' }}>
-            <BrandActivityIndicator size="small" accessibilityLabel="Loading memberships…" />
-            <Text style={[styles.emptyText, { marginTop: 8 }]}>Loading memberships...</Text>
-          </View>
-        ) : null}
+        {loading || !sameAccount ? <MembershipLoading /> : null}
         {!loading && invitationDecisionsReady && !error && memberships.length === 0 && adminInvitations.length === 0 ? (
           <Card style={[styles.emptyCard, { backgroundColor: theme.colors.surface }]}>
             <Card.Content>
@@ -373,6 +431,7 @@ const styles = StyleSheet.create({
   sectionTitle: { marginBottom: 10, fontWeight: '800' },
   error: { color: colors.status.red.fg, marginBottom: space.sm, fontWeight: '600' },
   errorPanel: { padding: space.md, borderRadius: radius.nested, borderWidth: 1, borderColor: colors.status.red.fg, marginBottom: space.md },
+  recoveryButton: { minHeight: 44 },
   emptyText: { color: colors.textSecondary, textAlign: 'center', marginTop: 20 },
   emptyCard: { borderRadius: radius.card, backgroundColor: colors.surfaceBg },
   card: { borderRadius: radius.card, marginBottom: space.md, borderWidth: 1 },

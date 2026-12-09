@@ -27,14 +27,16 @@ function harness(screen = 'engagements') {
     'MetricGrid', 'ParityPage', 'PharmacyRequired', 'ScreenLink', 'Section'].map(name => [name, name]));
   const { WorkforceParityScreen } = load('features/parity/workforce.tsx', {
     react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-native': { View: 'View' },
+    'react-native': { View: 'View', useWindowDimensions: () => ({ width: 390, fontScale: 1 }) },
     'react-native-paper': { Button: 'Button', Card: Object.assign('Card', { Content: 'Card.Content' }), Checkbox: 'Checkbox', Chip: 'Chip', IconButton: 'IconButton', Switch: 'Switch', Text: 'Text' },
     '@/components/security/GuardedModal': { GuardedDatePickerInput: 'DatePickerInput' },
-    'expo-router': { useRouter: () => ({ push: path => pushes.push(path) }), useLocalSearchParams: () => params },
+    'expo-router': { useRouter: () => ({ push: path => pushes.push(path), replace: path => pushes.push(path) }), useLocalSearchParams: () => params },
     'expo-file-system': { File: class {}, Paths: {} }, 'expo-sharing': {},
     '@chemisttasker/shared-core': { workforce: { listEmploymentEngagements(id) {
-      calls.push(id); return next || Promise.resolve([{ public_id: 'term-42', worker_name: 'Scoped worker', pharmacy_id: id }]);
+      calls.push(id); return next || Promise.resolve([{ public_id: 'term-42', worker_name: 'Scoped worker', pharmacy_id: id, membership_id: 17 }]);
     } } },
+    '@/components/ui': { ContentState: 'ContentState' },
+    '@/utils/mobilePersona': { getRoleHome: () => '/owner/dashboard' },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: 9, selectedPharmacyName: 'Other workspace' }) },
     '@/context/AuthContext': { useAuth: () => ({ user, hasCapability: () => true }) },
     '@/utils/authSession': { getSessionGeneration: () => session },
@@ -148,6 +150,25 @@ test('late employment read after logout cannot repopulate the new account', asyn
   pending.resolve([{ public_id: 'old-secret', worker_name: 'Old account worker' }]);
   const nodes = await h.scheduler.settle(h.Component);
   assert.equal(nodes.some(node => node.type === 'DataRow' && node.props.title === 'Old account worker'), false);
+});
+
+test('an exact engagement entry ignores a late read for a previous record at the same pharmacy', async () => {
+  const h = harness('engagement-detail'), old = deferred(), current = deferred();
+  h.setParams({ pharmacy_id:'42', id:'previous-record' });
+  h.setPending(old.promise);
+  await h.scheduler.settle(h.Component);
+  h.setParams({ pharmacy_id:'42', id:'current-record' });
+  h.setPending(current.promise);
+  await h.scheduler.settle(h.Component);
+  old.resolve([{ public_id:'previous-record', pharmacy_id:42, membership_id:3, award_classification:'Previous record' }]);
+  let nodes = await h.scheduler.settle(h.Component);
+  assert.equal(nodes.find(node=>node.type==='ParityPage').props.loading,true);
+  assert.ok(!nodes.some(node=>node.type==='DataRow'));
+  current.resolve([{ public_id:'current-record', pharmacy_id:42, membership_id:4, award_classification:'Current record' }]);
+  nodes = await h.scheduler.settle(h.Component);
+  assert.ok(!nodes.some(node=>node.type==='DataRow' && node.props.subtitle==='Previous record'));
+  assert.ok(nodes.some(node=>node.type==='DataRow' && node.props.subtitle==='Current record'));
+  assert.deepEqual(h.calls,[42,42]);
 });
 
 test('actual Vite reminder target opens dated terms even with payroll disabled', async () => {

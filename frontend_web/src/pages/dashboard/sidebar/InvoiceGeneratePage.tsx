@@ -7,13 +7,12 @@ import {
   Button, IconButton, TableContainer, Alert
 } from '@mui/material';
 import { Add as AddIcon, Delete as DeleteIcon } from '@mui/icons-material';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../../contexts/AuthContext';
 import { isIssuerWorkspace } from '../../../utils/invoiceIssuer';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import { useJsApiLoader, Autocomplete } from '@react-google-maps/api';
-import { useSearchParams } from 'react-router-dom';
 import {
   getOnboarding,
   getMyHistoryShifts,
@@ -255,7 +254,7 @@ useEffect(() => {
 
 // ─── 1) Fetch shifts whenever we enter internal mode ────
 useEffect(() => {
-  if (mode !== 'internal') return;
+  if (!issuerWorkspace || mode !== 'internal') return;
   setLoadingShifts(true);
 
   getMyHistoryShifts({ payment_preference: 'ABN' })
@@ -274,7 +273,7 @@ useEffect(() => {
     .finally(() => {
       setLoadingShifts(false);
     });
-}, [mode]);
+}, [issuerWorkspace, mode]);
 
 useEffect(() => {
   // Only run in internal mode when a shift is selected, shifts are loaded, and we have a logged-in user
@@ -544,14 +543,24 @@ const handleGenerate = () => {
   }
 
   if (user && !issuerWorkspace) {
+    const listPath = pathname.replace(/\/new\/?$/, '');
+    const scope = new URLSearchParams();
+    for (const key of ['workspace', 'pharmacy_id', 'pharmacy', 'pharmacyId']) {
+      const value = search.get(key);
+      if (value !== null) scope.set(key, value);
+    }
+    const receivedPath = scope.size ? `${listPath}?${scope}` : listPath;
     return (
       <Container maxWidth="lg">
         <Paper sx={{ p:4, mt:4 }}>
-          <Typography variant="h5">Generate Invoice</Typography>
+          <Typography component="h1" variant="h5">This workspace receives invoices</Typography>
           <Alert severity="info" sx={{ mt: 2 }}>
             Invoices are issued by pharmacists and other staff from their own profile. Invoices sent to your
             pharmacies appear in your invoice list.
           </Alert>
+          <Button component={RouterLink} to={receivedPath} variant="outlined" sx={{ mt: 2, minHeight: 44 }}>
+            View received invoices
+          </Button>
         </Paper>
       </Container>
     );

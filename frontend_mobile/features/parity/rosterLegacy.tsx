@@ -13,8 +13,11 @@ import {
   rejectLeaveRequestService,
 } from '@chemisttasker/shared-core';
 import { useWorkspace } from '@/context/WorkspaceContext';
-import { ContentState, BrandLoader } from '@/components/ui';
-import { ParityPage, Section, DataRow, EmptyState } from './ParityUI';
+import { useAuth } from '@/context/AuthContext';
+import { getRoleHome } from '@/utils/mobilePersona';
+import { BrandLoader } from '@/components/ui';
+import { ParityPage, Section, DataRow, EmptyState, PharmacyRequired } from './ParityUI';
+import { RosterEntryRecovery, rosterReadFailure, type RosterReadFailure } from './rosterEntryRecovery';
 import { errorMessage, replaceUnderscore, startOfWeek, isoDate } from './utils';
 import { colors, touch, space } from '@/constants/tokens';
 
@@ -33,11 +36,15 @@ export default function RosterLegacyOperations() {
 
 function ScopedLegacyRoster({ pharmacyId, pharmacyName }: { pharmacyId: number | null; pharmacyName: string | null }) {
   const router = useRouter();
+  const { user } = useAuth();
+  const dashboard = getRoleHome(user?.role);
   const requestScope = useRef(createAsyncScope()).current;
   const [data, setData] = useState<Data>(blank);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [readFailure, setReadFailure] = useState<RosterReadFailure | null>(null);
+  const rosterReady = useRef(false);
   const [notice, setNotice] = useState('');
   const [visibilityByShift, setVisibilityByShift] = useState<Record<number, string>>({});
   const [coverRates, setCoverRates] = useState<Record<number, string>>({});
@@ -58,6 +65,8 @@ function ScopedLegacyRoster({ pharmacyId, pharmacyName }: { pharmacyId: number |
 
   const load = useCallback(async () => {
     const ticket = requestScope.begin('load');
+    rosterReady.current = false;
+    setReadFailure(null);
     if (!pharmacyId) { setData(blank); setLoading(false); return; }
     setLoading(true); setError('');
     try {
@@ -79,8 +88,9 @@ function ScopedLegacyRoster({ pharmacyId, pharmacyName }: { pharmacyId: number |
         open: open.filter((row) => Number(row.pharmacy) === Number(pharmacyId)),
         requests: requests.filter((row) => row.pharmacy == null || Number(row.pharmacy) === Number(pharmacyId)),
       });
+      rosterReady.current = true;
     } catch (e) {
-      if (ticket.isCurrent()) setError(errorMessage(e, 'Could not refresh legacy roster actions.'));
+      if (ticket.isCurrent()) setReadFailure(rosterReadFailure(e));
     } finally {
       if (ticket.isCurrent()) setLoading(false);
     }
@@ -111,7 +121,7 @@ function ScopedLegacyRoster({ pharmacyId, pharmacyName }: { pharmacyId: number |
   }, [pharmacyId, requestScope, membersReloadKey]);
 
   const act = async (operation: () => Promise<unknown>, success: string) => {
-    if (busyRef.current) return false;
+    if (!rosterReady.current || busyRef.current) return false;
     busyRef.current = true;
     const ticket = requestScope.begin('action');
     setBusy(true); setError('');
@@ -170,7 +180,12 @@ function ScopedLegacyRoster({ pharmacyId, pharmacyName }: { pharmacyId: number |
     if (completed) setCreating(false);
   };
 
-  if (!pharmacyId) return <ContentState kind="empty" title="Select a pharmacy" description="Choose a pharmacy workspace before managing roster actions." />;
+  if (!pharmacyId) return <ParityPage title="Roster operations">
+    <PharmacyRequired onOpen={() => router.push(dashboard)} />
+  </ParityPage>;
+
+  if (readFailure) return <RosterEntryRecovery title="Roster operations" pharmacyName={pharmacyName}
+    failure={readFailure} onRetry={load} onDashboard={() => router.replace(dashboard)} />;
 
   return <ParityPage title="Roster operations" subtitle={pharmacyName || 'Selected pharmacy'} loading={loading} error={error} onRetry={load} onRefresh={load}>
     {notice ? <Text accessibilityRole="alert">{notice}</Text> : null}

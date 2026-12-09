@@ -5,6 +5,8 @@ export type PharmacyFormProps = {
     pharmacyId?: string;
     onSuccess?: () => void;
     onCancel?: () => void;
+    onBackToPharmacies?: () => void;
+    onEditSignIn?: () => void;
     onContinueLater?: () => void | Promise<void>;
     showSetupHero?: boolean;
 };

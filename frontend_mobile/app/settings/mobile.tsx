@@ -1,7 +1,7 @@
 import LegalAgreementsPanel from "@/components/LegalAgreementsPanel";
 import { ResponsiveSegmentedButtons as SegmentedButtons } from '@/components/ui/ResponsiveSegmentedButtons';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { DeviceEventEmitter, Linking, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { DeviceEventEmitter, Linking, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, Chip, Divider, Switch, Text, TextInput } from 'react-native-paper';
@@ -22,6 +22,8 @@ type PermissionStatus = 'granted' | 'denied' | 'undetermined' | 'unknown';
 
 function MobileSettingsContent({ user }: { user: any }) {
   const router = useRouter();
+  const { width, fontScale } = useWindowDimensions();
+  const stackTimes = width <= 340 || fontScale >= 1.4;
   const [biometricLabel, setBiometricLabel] = useState('device authentication');
   const [deviceAvailable, setDeviceAvailable] = useState(false);
   const [biometricEnabled, setBiometricEnabled] = useState(false);
@@ -37,6 +39,7 @@ function MobileSettingsContent({ user }: { user: any }) {
   const [pushPrefs, setPushPrefs] = useState<NotificationPushPreferences | null>(null);
   const [pushLoading, setPushLoading] = useState(true);
   const [pushError, setPushError] = useState('');
+  const [pushReadAttempt, retryPushRead] = useState(0);
   const [quietStart, setQuietStart] = useState('22:00');
   const [quietEnd, setQuietEnd] = useState('07:00');
   const [message, setMessage] = useState('');
@@ -107,17 +110,17 @@ function MobileSettingsContent({ user }: { user: any }) {
 
   useEffect(() => {
     let active = true;
-    setPushPrefs(null); setPushLoading(true); setPushError('');
+    setPushPrefs(null); setPushLoading(userId != null); setPushError('');
     if (userId == null) return () => { active = false; };
     void getNotificationPushPreferences().then(value => {
       if (!active) return;
       setPushPrefs(value);
       setQuietStart(String(value.quiet_start).slice(0,5));
       setQuietEnd(String(value.quiet_end).slice(0,5));
-    }).catch(() => { if (active) setPushError('Could not load push preferences. Retry from this screen.'); })
+    }).catch(() => { if (active) setPushError('Could not load your push preferences.'); })
       .finally(() => { if (active) setPushLoading(false); });
     return () => { active = false; };
-  }, [userId]);
+  }, [userId, pushReadAttempt]);
 
   const savePush = async (values: Partial<NotificationPushPreferences>) => {
     if (userId == null || busy || !pushPrefs) return;
@@ -248,7 +251,7 @@ function MobileSettingsContent({ user }: { user: any }) {
           <Text variant="titleMedium">Fast sign-in</Text>
           <Text style={styles.muted}>{deviceAvailable ? 'Device biometrics or system passcode fallback' : 'Set up device authentication in Settings to enable'}</Text>
         </View><Switch value={biometricEnabled} disabled={busy || loading || !deviceAvailable} onValueChange={(value) => void configureBiometric(value)} accessibilityLabel="Fast sign-in" /></View>
-        <Button mode="outlined" onPress={() => void openSystemSettings()}>Manage device PIN, Face ID or fingerprint</Button>
+        <Button mode="outlined" onPress={() => void openSystemSettings()}>Device sign-in</Button>
         <Text style={styles.muted}>Attendance kiosk PINs are separate, pharmacy-specific credentials. They do not unlock your app account.</Text>
         <Button mode="text" onPress={() => router.push('/attendance-pin' as any)}>Manage attendance PIN</Button>
       </Card.Content></Card>
@@ -272,13 +275,15 @@ function MobileSettingsContent({ user }: { user: any }) {
         <Text variant="titleLarge" style={styles.heading}>Notifications</Text>
         <Text style={styles.muted}>Device permission: {notificationStatus}. iOS and Android manage notification categories, sound and delivery. Pharmacy and shift permissions remain server controlled.</Text>
         {notificationStatus === 'undetermined' ? <Button mode="contained" disabled={busy} onPress={() => void enableNotifications()}>Allow notifications</Button> : null}
-        <Button mode="outlined" onPress={() => void openSystemSettings()}>Manage notification permissions</Button>
+        <Button mode="outlined" onPress={() => void openSystemSettings()}>Device notifications</Button>
       </Card.Content></Card>
       <Card mode="outlined" style={styles.card}><Card.Content style={styles.group}>
         <Text variant="titleLarge" style={styles.heading}>Push notification preferences</Text>
         <Text style={styles.muted}>These preferences control Expo push delivery for your account. Messages, shift tasks, work notes and alerts are saved separately on the server. In-app notifications remain available even when push is muted.</Text>
         {pushLoading ? <ActivityIndicator accessibilityLabel="Loading push preferences" /> : null}
         {pushError ? <Text accessibilityRole="alert" style={styles.warning}>{pushError}</Text> : null}
+        {pushError && !pushPrefs ? <Button mode="outlined" disabled={pushLoading}
+          onPress={() => retryPushRead(attempt => attempt + 1)}>Retry push preferences</Button> : null}
         {pushPrefs ? <>
           {([
             ['push_messages', 'Messages'],
@@ -298,9 +303,9 @@ function MobileSettingsContent({ user }: { user: any }) {
           </View>
           {pushPrefs.quiet_hours_enabled ? <>
             <Text style={styles.muted}>Quiet hours mute ordinary pushes immediately; they are not queued for later. Alerts remain exempt from quiet hours when enabled above.</Text>
-            <View style={styles.row}>
-              <TextInput mode="outlined" label="Start HH:mm" style={styles.copy} value={quietStart} onChangeText={setQuietStart} disabled={busy} maxLength={5} />
-              <TextInput mode="outlined" label="End HH:mm" style={styles.copy} value={quietEnd} onChangeText={setQuietEnd} disabled={busy} maxLength={5} />
+            <View style={stackTimes ? styles.stackedTimes : styles.row}>
+              <TextInput mode="outlined" label="Start HH:mm" accessibilityLabel="Quiet hours start" style={stackTimes ? undefined : styles.copy} value={quietStart} onChangeText={setQuietStart} disabled={busy} maxLength={5} />
+              <TextInput mode="outlined" label="End HH:mm" accessibilityLabel="Quiet hours end" style={stackTimes ? undefined : styles.copy} value={quietEnd} onChangeText={setQuietEnd} disabled={busy} maxLength={5} />
             </View>
             <Text style={styles.muted}>Time zone: {pushPrefs.time_zone}</Text>
             <View style={styles.zones}>
@@ -320,8 +325,8 @@ function MobileSettingsContent({ user }: { user: any }) {
         <Text variant="titleLarge" style={styles.heading}>Camera, location and kiosk</Text>
         <Text style={styles.muted}>Camera permission: {cameraStatus}. Camera access is requested at the attendance or QR scanning screen, never from this settings page.</Text>
         <Text style={styles.muted}>Location access is optional. QR kiosk attendance uses the scanned token and server-side eligibility, not continuous GPS tracking.</Text>
-        <Button mode="outlined" onPress={() => void openSystemSettings()}>Review camera and location permissions</Button>
-        <Button mode="text" onPress={() => router.push('/attendance/clock' as any)}>Open attendance QR scanner</Button>
+        <Button mode="outlined" onPress={() => void openSystemSettings()}>Device permissions</Button>
+        <Button mode="text" onPress={() => router.push('/attendance/clock' as any)}>Open QR scanner</Button>
       </Card.Content></Card>
       <Card mode="outlined" style={styles.card}><Card.Content style={styles.group}>
         <Text variant="titleLarge" style={styles.heading}>App version</Text>
@@ -348,6 +353,7 @@ const styles = StyleSheet.create({
   card: { borderColor: colors.border, borderRadius: radius.card, backgroundColor: colors.surfaceBg },
   group: { gap: space.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  stackedTimes: { gap: space.md },
   errorRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.sm },
   copy: { flex: 1, gap: space.xs },
   zones: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },

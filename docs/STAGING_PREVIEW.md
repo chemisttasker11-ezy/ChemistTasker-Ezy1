@@ -331,7 +331,15 @@ NGINX preflight mounts the checked-out config into a capped, network-isolated
 throwaway instance of the configured gateway image, using dummy upstream aliases.
 It works with stopped services and tests the new file rather than an old bound
 inode. Expect a maintenance window; once the updated gateway config is loaded its
-own connection failures return JSON 503. Application error responses pass through.
+own connection failures return 503: a human-readable recovery page for browsers,
+JSON for API and other clients. Gateway-generated 413/503 responses are not cached
+and expose CORS headers only to the fixed cross-origin clients in the staging
+Compose configuration. Keep that allowlist in sync with the gateway map. A failed
+preflight during a backend outage still fails closed. Application error responses
+and any application Retry-After instructions pass through unchanged.
+After an authorised release, verify the public HTTPS redirect and representative
+API and browser errors through the outer shared Nginx; its own request-size limit
+or interception policy may take precedence over the staging gateway.
 
 Staging preservation checks run before workers resume. Independent production
 identity drift is recorded as a warning, not a failed staging migration. A failed

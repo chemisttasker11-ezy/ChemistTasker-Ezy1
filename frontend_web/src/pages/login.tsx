@@ -32,6 +32,8 @@ export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const { login } = useAuth();
+  const returnPath = returnDestination();
+  const passwordHelp = returnPath ? `/password-reset?next=${encodeURIComponent(returnPath)}` : '/password-reset';
 
   useEffect(() => {
     rememberDestination(returnDestination());
@@ -263,7 +265,7 @@ export default function Login() {
         </form>
 
         {!challenge && <><Box mt={2} textAlign="center">
-          <Link component={RouterLink} to="/password-reset" color="#007f77">
+          <Link component={RouterLink} to={passwordHelp} color="#007f77">
             Forgot Password?
           </Link>
         </Box>

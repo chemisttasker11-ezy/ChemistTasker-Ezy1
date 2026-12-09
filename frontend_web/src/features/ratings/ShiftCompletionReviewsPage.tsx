@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Container, FormControlLabel, Paper, Radio, RadioGroup, Stack, TextField, Typography } from '@mui/material';
-import { useSearchParams } from 'react-router-dom';
-import { getShiftCompletionReviews, recordShiftCompletionReview, type ShiftCompletionReview, type ShiftCompletionReviewsPage, type ShiftCompletionReviewInput } from '@chemisttasker/shared-core';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ApiError, getShiftCompletionReviews, recordShiftCompletionReview, type ShiftCompletionReview, type ShiftCompletionReviewsPage, type ShiftCompletionReviewInput } from '@chemisttasker/shared-core';
 import { useAuth } from '../../contexts/AuthContext';
 import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
 import { useUnsavedChangesGuard } from '../../hooks/useUnsavedChangesGuard';
+import { resolveDashboardPath } from '../../utils/dashboardPath';
 
 export default function ShiftCompletionReviewsPage() {
   const { user } = useAuth();
@@ -12,14 +13,28 @@ export default function ShiftCompletionReviewsPage() {
   const ids = params.getAll('pharmacy_id');
   const pharmacyId = ids.length === 1 && /^[1-9]\d*$/.test(ids[0]) ? Number(ids[0]) : 0;
   if (!user) return null;
-  if (!Number.isSafeInteger(pharmacyId) || pharmacyId < 1) return <Alert severity="error">Open shift reviews from a pharmacy notification.</Alert>;
+  const dashboardPath = resolveDashboardPath(user.role);
+  if (!Number.isSafeInteger(pharmacyId) || pharmacyId < 1) {
+    return <Container maxWidth="md" sx={{ py: 3 }}><Stack spacing={2}>
+      <Typography variant="h4" component="h1">Completed shift reviews</Typography>
+      <Alert severity="error">Open shift reviews from a pharmacy notification.</Alert>
+      <DashboardExit dashboardPath={dashboardPath} />
+    </Stack></Container>;
+  }
   const authority = JSON.stringify([user.role, user.memberships, user.admin_assignments]);
-  return <Reviews key={`${user.id}:${getSessionGeneration()}:${authority}:${pharmacyId}`} accountId={Number(user.id)} pharmacyId={pharmacyId} />;
+  return <Reviews key={`${user.id}:${getSessionGeneration()}:${authority}:${pharmacyId}`} accountId={Number(user.id)} pharmacyId={pharmacyId} dashboardPath={dashboardPath} />;
 }
 
-function Reviews({ accountId, pharmacyId }: { accountId: number; pharmacyId: number }) {
+function DashboardExit({ dashboardPath }: { dashboardPath: string }) {
+  return <Button component={Link} to={dashboardPath} sx={{ alignSelf: 'flex-start', minHeight: 44 }}>
+    Return to my dashboard
+  </Button>;
+}
+
+function Reviews({ accountId, pharmacyId, dashboardPath }: { accountId: number; pharmacyId: number; dashboardPath: string }) {
   const [data, setData] = useState<ShiftCompletionReviewsPage | null>(null);
   const [page, setPage] = useState(1), [busy, setBusy] = useState(true), [error, setError] = useState('');
+  const [loadDenied, setLoadDenied] = useState(false);
   const [dirty, setDirty] = useState<Record<number, boolean>>({});
   const dirtyRef = useRef(false); dirtyRef.current = Object.values(dirty).some(Boolean);
   const active = useRef(false), generation = useRef(0), session = useRef(getSessionGeneration()).current;
@@ -27,13 +42,18 @@ function Reviews({ accountId, pharmacyId }: { accountId: number; pharmacyId: num
   const load = useCallback(async () => {
     if (!current()) return;
     const request = ++generation.current;
-    setBusy(true); setError(''); if (!dirtyRef.current) setData(null);
+    setBusy(true); setError(''); setLoadDenied(false); if (!dirtyRef.current) setData(null);
     try {
       const result = await getShiftCompletionReviews(pharmacyId, page);
       if (!current() || request !== generation.current) return;
       if (result.account_id !== accountId || result.pharmacy_id !== pharmacyId) throw new Error('Wrong scope');
       setData(result);
-    } catch { if (current() && request === generation.current) { setData(null); setError('These shift reviews are unavailable. Refresh to recheck your pharmacy access.'); } }
+    } catch (failure) {
+      if (!current() || request !== generation.current) return;
+      setData(null);
+      if (failure instanceof ApiError && failure.status === 403) setLoadDenied(true);
+      else setError('We couldn’t load shift reviews. Try refreshing this pharmacy’s reviews.');
+    }
     finally { if (current() && request === generation.current) setBusy(false); }
   }, [accountId, pharmacyId, page, current]);
   useEffect(() => {
@@ -48,7 +68,10 @@ function Reviews({ accountId, pharmacyId }: { accountId: number; pharmacyId: num
     {data && <Typography variant="h6">{data.pharmacy_name}</Typography>}
     <Typography>Confirm whether the worker filled the shift and leave a short private note. This review does not change attendance, payroll, invoices or public ratings.</Typography>
     {error && <Alert severity="error">{error}</Alert>}
-    <Button disabled={busy} onClick={() => void load()}>Refresh reviews</Button>
+    {loadDenied ? <>
+      <Alert severity="warning">These completed shift reviews aren’t available to your account.</Alert>
+      <DashboardExit dashboardPath={dashboardPath} />
+    </> : <Button disabled={busy} sx={error ? { minHeight: 44 } : undefined} onClick={() => void load()}>Refresh reviews</Button>}
     {busy && <Typography role="status">Loading completed shifts…</Typography>}
     {data?.results.map(row => <CompletionCard key={`${row.assignment_id}:${row.version}`} row={row} pharmacyId={pharmacyId} current={current} onSaved={saved} onDirty={changed} onDenied={() => { setData(null); setError('Your pharmacy access could not be confirmed. Refresh before continuing.'); }} />)}
     {data?.results.length === 0 && <Typography>No completed confirmed posted shifts are available.</Typography>}

@@ -67,7 +67,8 @@ test('actual Next redirect matching preserves signed referral and invoice parame
   // verify the default development port using Next's destination compiler below.
   const publicOrigin = 'https://dashboard.synthetic.example.test';
   const config = nextConfig('development', publicOrigin);
-  for (const suffix of [`booking-cancellation-referral?token=${encodeURIComponent(token)}`, `booking-cancellations/${caseId}?pharmacy_id=8&worker_id=12`, 'booking-cancellation-invoice?invoice=44&workspace=received']) {
+  for (const suffix of [`booking-cancellation-referral?token=${encodeURIComponent(token)}`, `booking-cancellations/${caseId}?pharmacy_id=8&worker_id=12`,
+                       `booking-cancellation-invoice?invoice=44&workspace=received&return_case=${caseId}&pharmacy_id=8`]) {
     const source = new URL(`/dashboard/${suffix}`, 'http://localhost:3000');
     const response = await unstable_getResponseFromNextConfig({ url: source.href, nextConfig: config });
     assert.equal(response.status, 307);
@@ -75,6 +76,20 @@ test('actual Next redirect matching preserves signed referral and invoice parame
     assert.equal(target.origin, publicOrigin); assert.equal(target.pathname, source.pathname);
     assert.deepEqual([...target.searchParams], [...source.searchParams]);
   }
+});
+
+test('focused invoice navigation only retains an exact case and validated filters, never a write intent', () => {
+  const ui = page('./BookingCancellationsPage.tsx');
+  const { cancellationInvoicePath, cancellationInvoiceReturn } = ui.load(new URL('./links.ts', import.meta.url));
+  const invoice = cancellationInvoicePath(44, 'received', { caseId, filters: { pharmacy_id: 8, worker_id: 12, shift_id: 19, intent: 'report_no_show' } });
+  const params = new URL(invoice, 'https://dashboard.synthetic.example.test').searchParams;
+  assert.equal(params.has('intent'), false);
+  assert.equal(cancellationInvoiceReturn(params).path, `/dashboard/booking-cancellations/${caseId}?pharmacy_id=8&worker_id=12&shift_id=19`);
+  for (const query of ['return_case=%2F%2Foutside.invalid&pharmacy_id=8', `return_case=${caseId}&return_case=${caseId}&pharmacy_id=8`,
+                       'pharmacy_id=8']) {
+    assert.equal(cancellationInvoiceReturn(new URLSearchParams(query)).path, '/dashboard/booking-cancellations?pharmacy_id=8');
+  }
+  assert.equal(cancellationInvoiceReturn(new URLSearchParams(`return_case=${caseId}&pharmacy_id=8&pharmacy_id=9`)).path, '/dashboard/booking-cancellations');
 });
 
 test('actual Next destination compilation retains the configured default development port and signed token', async () => {

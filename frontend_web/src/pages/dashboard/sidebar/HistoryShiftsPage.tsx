@@ -30,6 +30,7 @@ import {
   viewAssignedShiftProfileService,
 } from '@chemisttasker/shared-core';
 import OwnerAssignedShiftBoard from './OwnerAssignedShiftBoard';
+import DashboardContentState from '../../../components/dashboard/DashboardContentState';
 import { WorkerProfileDialog } from './ActiveShiftsPage/components/Dialogs/WorkerProfileDialog';
 import PharmacyWorkerBlockControl from '../../../features/ratings/PharmacyWorkerBlockControl';
 import { getSessionGeneration } from '../../../../landing_next/shared/browser-session';
@@ -43,6 +44,10 @@ const gradientButtonSx = {
   textTransform: 'none',
   '&:hover': { background: '#40168F' },
 };
+
+type HistoryRead = { scope: string } & (
+  { state: 'ready'; shifts: Shift[] } | { state: 'retry' | 'unavailable' }
+);
 
 function bookingPharmacyId(shift: Shift): number | null {
   const legacy = shift as Shift & { pharmacy_id?: unknown; pharmacyId?: unknown };
@@ -62,27 +67,30 @@ export default function HistoryShiftsPage({ outcomesAdminPharmacyId }: { outcome
     activePersona === 'admin' && typeof activeAdminPharmacyId === 'number'
       ? activeAdminPharmacyId
       : null;
+  const historyPharmacyId = outcomesAdminPharmacyId ?? scopedPharmacyId;
   const outcomesSite = outcomesAdminPharmacyId ?? (workspace === 'internal' ? selectedPharmacyId : null);
   const outcomesReady = outcomesSite != null && Number.isSafeInteger(outcomesSite) && outcomesSite > 0
     && (outcomesAdminPharmacyId === undefined ? activePersona !== 'admin' : scopedPharmacyId === outcomesSite)
     && historySiteMatches(search, outcomesSite) && hasCapability('MANAGE_ROSTER', outcomesSite);
   const session = getSessionGeneration();
-  const scope = `${user?.id}:${activePersona}:${scopedPharmacyId}:${session}`;
+  const scope = `${user?.id}:${activePersona}:${historyPharmacyId}:${session}`;
   const liveScope = useRef(scope);
   liveScope.current = scope;
   const mounted = useRef(true);
   const profileGeneration = useRef(0);
 
-  const [shifts, setShifts] = useState<Shift[]>([]);
-  const [shiftsScope, setShiftsScope] = useState(scope);
-  const [loading, setLoading] = useState(true);
+  const [historyRead, setHistoryRead] = useState<HistoryRead | null>(null);
+  const [historyAttempt, setHistoryAttempt] = useState(0);
+  const historyRegion = useRef<HTMLElement | null>(null);
+  const readScope = `${scope}:${historyAttempt}`;
+  const currentRead = historyRead?.scope === readScope ? historyRead : null;
   const [snackbar, setSnackbar] = useState<{ open: boolean; msg: string }>({ open: false, msg: '' });
   const [profile, setProfile] = useState<ShiftUser | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [profileContext, setProfileContext] = useState<{
     scope: string; pharmacyId: number | null; pharmacyName: string; workerId: number;
   } | null>(null);
-  const visibleShifts = shiftsScope === scope ? shifts : [];
+  const visibleShifts = currentRead?.state === 'ready' ? currentRead.shifts : [];
   const showProfile = dialogOpen && profileContext?.scope === scope;
 
   const [rateModalOpen, setRateModalOpen] = useState(false);
@@ -119,22 +127,22 @@ export default function HistoryShiftsPage({ outcomesAdminPharmacyId }: { outcome
     mounted.current = true;
     let active = true;
     const current = () => active && liveScope.current === scope && session === getSessionGeneration();
-    setShifts([]);
-    setShiftsScope(scope);
-    setLoading(true);
     fetchHistoryShifts()
       .then((data) => {
         if (!current()) return;
         const filtered =
-          scopedPharmacyId != null
-            ? data.filter((shift: Shift) => bookingPharmacyId(shift) === scopedPharmacyId)
+          historyPharmacyId != null
+            ? data.filter((shift: Shift) => bookingPharmacyId(shift) === historyPharmacyId)
             : data;
-        setShifts(filtered);
+        setHistoryRead({ scope: readScope, state: 'ready', shifts: filtered });
       })
-      .catch(() => { if (current()) setSnackbar({ open: true, msg: 'Failed to load history shifts' }); })
-      .finally(() => { if (current()) setLoading(false); });
+      .catch((error: { status?: number; response?: { status?: number } } | null) => {
+        if (!current()) return;
+        const status = error?.status ?? error?.response?.status;
+        setHistoryRead({ scope: readScope, state: status === 403 || status === 404 ? 'unavailable' : 'retry' });
+      });
     return () => { active = false; mounted.current = false; profileGeneration.current++; };
-  }, [scopedPharmacyId, scope, session]);
+  }, [historyPharmacyId, scope, session, readScope]);
 
   const closeSnackbar = () => setSnackbar((s) => ({ ...s, open: false }));
   const closeDialog = () => {
@@ -209,17 +217,39 @@ export default function HistoryShiftsPage({ outcomesAdminPharmacyId }: { outcome
     <Container maxWidth={false} disableGutters>
       <Typography component="h2" sx={visuallyHidden}>Shift History</Typography>
 
-      <OwnerAssignedShiftBoard
-        title="Shift History"
-        shifts={visibleShifts}
-        loading={loading || shiftsScope !== scope}
-        emptyText="Finished shifts show here, so you can check them and rate the team."
-        mode="history"
-        canCopyShift={canCopyShift}
-        onCopyShift={copyShift}
-        onViewAssigned={openProfile}
-        onRateAssigned={openRateWorker}
-      />
+      <Box component="section" aria-label="Past shifts" tabIndex={-1} ref={historyRegion}>
+        {currentRead?.state === 'retry' ? (
+          <DashboardContentState kind="error" stableActionFocus
+            title="Couldn’t load your past shifts"
+            description="Try loading your completed shifts again."
+            actionLabel="Retry past shifts"
+            onAction={() => {
+              if (!scopeCurrent()) return;
+              historyRegion.current?.focus();
+              setHistoryAttempt((attempt) => attempt + 1);
+            }}
+          />
+        ) : currentRead?.state === 'unavailable' ? (
+          <DashboardContentState kind="error" stableActionFocus
+            title="Your past shifts are unavailable"
+            description="Check your current workspace on the dashboard."
+            actionLabel={postingBase ? 'Open workspace overview' : undefined}
+            onAction={postingBase ? () => navigate({ pathname: `${postingBase}/overview`, search }) : undefined}
+          />
+        ) : (
+          <OwnerAssignedShiftBoard
+            title="Shift History"
+            shifts={visibleShifts}
+            loading={currentRead === null}
+            emptyText="Finished shifts show here, so you can check them and rate the team."
+            mode="history"
+            canCopyShift={canCopyShift}
+            onCopyShift={copyShift}
+            onViewAssigned={openProfile}
+            onRateAssigned={openRateWorker}
+          />
+        )}
+      </Box>
       <BookingOutcomes accountId={user?.id} scope={outcomesReady && outcomesSite != null ? { side: 'pharmacy', pharmacyId: outcomesSite } : null}
         unavailable={outcomesSite == null ? 'Choose a pharmacy to see its booking outcomes.' : 'Booking outcomes are unavailable in this pharmacy workspace.'} />
 

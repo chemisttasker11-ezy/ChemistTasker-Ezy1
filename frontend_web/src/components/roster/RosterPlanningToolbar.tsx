@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import {
   Alert,
   Box,
@@ -44,7 +44,7 @@ import ViewWeekIcon from '@mui/icons-material/ViewWeek';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import moment from 'moment';
-import { rosterV2 } from '@chemisttasker/shared-core';
+import { formatPharmacyShiftInstant, rosterV2 } from '@chemisttasker/shared-core';
 import RosterGridViews from './RosterGridViews';
 import type { RosterPlanningToolbarProps, RosterPeriodData, ValidationResult, AcknowledgementData, RosterTemplateItem } from './RosterPlanningToolbar.model';
 export type { RosterPlanningToolbarProps } from './RosterPlanningToolbar.model';
@@ -68,15 +68,19 @@ export default function RosterPlanningToolbar({
   };
 
   const [isLoading, setIsLoading] = useState(false);
-  const [actionLoading, setActionLoading] = useState(false);
+  const [operationLoading, setActionLoading] = useState(false);
+  const [ackLoading, setAckLoading] = useState(false);
+  const actionLoading = operationLoading || ackLoading;
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Dialog States
   const [validationDialogOpen, setValidationDialogOpen] = useState(false);
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
 
-  const [ackDialogOpen, setAckDialogOpen] = useState(false);
-  const [ackData, setAckData] = useState<AcknowledgementData | null>(null);
+  const [ackReport, setAckReport] = useState<{ scope: string; data: AcknowledgementData } | null>(null);
+  const [ackPeriod, setAckPeriod] = useState<{ scope: string; id: number } | null>(null);
+  const periodReadGeneration = useRef(0);
+  const pendingAckRead = useRef<symbol | null>(null);
 
   const [copyDialogOpen, setCopyDialogOpen] = useState(false);
   const [targetWeekDate, setTargetWeekDate] = useState<string>('');
@@ -95,6 +99,24 @@ export default function RosterPlanningToolbar({
   const sunday = moment(calendarDate).endOf('isoWeek');
   const mondayStr = monday.format('YYYY-MM-DD');
 
+  const pharmacyWeek = `${pharmacyId ?? ''}:${mondayStr}`;
+  const reportPeriodId = ackPeriod?.scope === pharmacyWeek && ackPeriod.id === period?.period_id &&
+    period.status === 'PUBLISHED' ? ackPeriod.id : null;
+  const ackScope = reportPeriodId === null ? null : `${pharmacyWeek}:${reportPeriodId}`;
+  const ackData = ackReport?.scope === ackScope ? ackReport.data : null;
+  const acknowledgementZone = typeof ackData?.pharmacy_timezone === 'string' ? ackData.pharmacy_timezone : null;
+
+  useLayoutEffect(() => {
+    return () => { periodReadGeneration.current += 1; };
+  }, [pharmacyWeek]);
+
+  useLayoutEffect(() => {
+    setAckReport(null);
+    setAckLoading(false);
+    return () => { pendingAckRead.current = null; };
+  }, [ackScope]);
+
+
   // Next Monday default for copy
   const nextMondayStr = moment(calendarDate).add(1, 'week').startOf('isoWeek').format('YYYY-MM-DD');
 
@@ -104,16 +126,22 @@ export default function RosterPlanningToolbar({
       setPeriod(null);
       return;
     }
+    const generation = ++periodReadGeneration.current;
     setIsLoading(true);
     try {
       const result = await rosterV2.getPeriod(pharmacyId, mondayStr);
+      if (generation !== periodReadGeneration.current) return;
       setPeriod(result);
+      setAckPeriod(result.period_id != null && result.pharmacy_id === pharmacyId && result.week_start === mondayStr
+        ? { scope: pharmacyWeek, id: result.period_id } : null);
     } catch (err: any) {
+      if (generation !== periodReadGeneration.current) return;
+      setAckPeriod(null);
       console.error('Failed to fetch roster period details', err);
     } finally {
-      setIsLoading(false);
+      if (generation === periodReadGeneration.current) setIsLoading(false);
     }
-  }, [pharmacyId, mondayStr]);
+  }, [pharmacyId, mondayStr, pharmacyWeek]);
 
   useEffect(() => {
     fetchPeriodData();
@@ -171,19 +199,29 @@ export default function RosterPlanningToolbar({
 
   // 4. View Staff Acknowledgements
   const handleViewAcknowledgements = async () => {
-    if (period?.period_id == null) return;
-    setActionLoading(true);
+    if (ackScope === null || reportPeriodId === null || pendingAckRead.current) return;
+    const request = Symbol();
+    pendingAckRead.current = request;
+    setAckLoading(true);
     try {
-      const res = await rosterV2.getAcknowledgements(period.period_id) as AcknowledgementData;
-      setAckData(res);
-      setAckDialogOpen(true);
+      const res = await rosterV2.getAcknowledgements(reportPeriodId) as AcknowledgementData;
+      if (pendingAckRead.current !== request) return;
+      if (res?.period_id !== reportPeriodId || res.week_start !== mondayStr) {
+        setFeedbackMessage({ type: 'error', text: 'Couldn’t verify this roster report. Open Staff Status to try again.' });
+        return;
+      }
+      setAckReport({ scope: ackScope, data: res });
     } catch (err: any) {
+      if (pendingAckRead.current !== request) return;
       setFeedbackMessage({
         type: 'error',
         text: err.response?.data?.error || err?.message || 'Failed to load acknowledgements.',
       });
     } finally {
-      setActionLoading(false);
+      if (pendingAckRead.current === request) {
+        pendingAckRead.current = null;
+        setAckLoading(false);
+      }
     }
   };
 
@@ -504,7 +542,7 @@ export default function RosterPlanningToolbar({
                     size="small"
                     startIcon={<HowToRegIcon />}
                     onClick={handleViewAcknowledgements}
-                    disabled={actionLoading}
+                    disabled={actionLoading || ackScope === null}
                     sx={planningAction}
                   >
                     Staff Status
@@ -656,8 +694,8 @@ export default function RosterPlanningToolbar({
       {/* DIALOG 2: Staff Acknowledgements Breakdown */}
       {/* =================================================================== */}
       <Dialog
-        open={ackDialogOpen}
-        onClose={() => setAckDialogOpen(false)}
+        open={ackData !== null}
+        onClose={() => setAckReport(null)}
         maxWidth="md"
         fullWidth
       >
@@ -666,7 +704,7 @@ export default function RosterPlanningToolbar({
             <HowToRegIcon color="info" />
             <Typography variant="h6">Staff Shift Acknowledgements</Typography>
           </Stack>
-          <IconButton size="small" onClick={() => setAckDialogOpen(false)}>
+          <IconButton size="small" onClick={() => setAckReport(null)}>
             <CloseIcon />
           </IconButton>
         </DialogTitle>
@@ -750,11 +788,11 @@ export default function RosterPlanningToolbar({
                             color="success"
                             size="small"
                           />
-                          {w.acknowledged_at && (
-                            <Typography variant="caption" color="text.secondary">
-                              {moment(w.acknowledged_at).format('MMM D, h:mm A')}
-                            </Typography>
-                          )}
+                          <Typography variant="caption" color="text.secondary">
+                            {(typeof w.acknowledged_at === 'string'
+                              ? formatPharmacyShiftInstant(w.acknowledged_at, acknowledgementZone)
+                              : null) ?? 'Pharmacy-local time unavailable'}
+                          </Typography>
                         </Stack>
                       ) : (
                         <Chip label="Pending Confirmation" color="warning" size="small" variant="outlined" />
@@ -767,7 +805,7 @@ export default function RosterPlanningToolbar({
           )}
         </DialogContent>
         <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={() => setAckDialogOpen(false)}>Close</Button>
+          <Button onClick={() => setAckReport(null)}>Close</Button>
         </DialogActions>
       </Dialog>
 

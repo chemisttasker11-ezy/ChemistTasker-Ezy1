@@ -31,7 +31,7 @@ export const listWorkSettings = (pharmacyId: number) => workforce.listWorkSettin
 export const saveWorkSettings = (payload: { membership_id: number; contracted_weekly_minutes: number | null; effective_from?: string | null; work_pattern?: Record<string, unknown> }) => workforce.saveWorkSettings(payload);
 export const listWorkforceLeave = (params?: { pharmacy_id?: number; status?: string }) => workforce.listLeave(params);
 export const listWorkforceLeaveBalances = (params?: { pharmacy_id?: number }) => workforce.listLeaveBalances(params);
-export const createWorkforceLeave = (payload: { membership_id: number; leave_type: string; start_at: string; end_at: string; note?: string }) => workforce.createLeave(payload);
+export const createWorkforceLeave = (payload: { membership_id: number; leave_type: string; pharmacy_local_start: string; pharmacy_local_end: string; note?: string }) => workforce.createLeave(payload);
 export const decideWorkforceLeave = (id: number, decision: 'APPROVED' | 'REJECTED' | 'CANCELLED', managerNote = '', staffingDecisions?: LeaveStaffingChoice[], balanceToken?: string | null) => workforce.decideLeave(id, decision, managerNote, staffingDecisions, balanceToken);
 
 export const listEmploymentEngagements = (pharmacyId: number, membershipId?: number) => workforce.listEmploymentEngagements(pharmacyId, membershipId);

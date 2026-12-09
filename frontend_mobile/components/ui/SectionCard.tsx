@@ -50,8 +50,8 @@ export type SectionCardProps = {
   subtitle?: ReactNode;
   /** Right-hand header slot, usually a ViewAllLink or a CountBadge. */
   action?: ReactNode;
-  /** Keep room for the title; move its action to a second line only when needed. */
-  wrapHeaderAction?: boolean;
+  /** Keep room for long titles; `stack` puts the action below at compact readability sizes. */
+  wrapHeaderAction?: boolean | 'stack';
   children?: ReactNode;
   dense?: boolean;
   /** Body runs edge to edge (lists with their own row padding); the header keeps the card padding. */
@@ -74,10 +74,10 @@ export function SectionCard({
   const { width, fontScale } = useWindowDimensions();
   const pad = dense ? space.lg : width >= 768 ? space['2xl'] : space.xl;
   const hasHeader = Boolean(title || subtitle || action);
-  const wrapAction = wrapHeaderAction && Boolean(action && (title || subtitle));
+  const wrapAction = Boolean(wrapHeaderAction && action && (title || subtitle));
   // The icon and gap stay fixed while the reserved title space follows the user's text scale.
   // Flex wrap uses the card's actual width, including split-window and web zoom, not a device breakpoint.
-  const headingBasis = space['3xl'] + type.titleMedium.fontSize * 4 * Math.max(1, fontScale);
+  const headingBasis = wrapHeaderAction === 'stack' ? '100%' : space['3xl'] + type.titleMedium.fontSize * 4 * Math.max(1, fontScale);
 
   return (
     <View style={[styles.card, flush ? styles.flush : { padding: pad }, style]}>

@@ -8,11 +8,11 @@ import { getRefereeRequest, refereeRejectByToken, submitRefereeResponse, type Re
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
 import { refereeDestination, refereeToken, refereeUsesAccount } from '@/utils/authReturnRoute';
-import { colors, space } from '@/constants/tokens';
+import { colors, space, touch } from '@/constants/tokens';
 import { emptyRefereeDraft, refereeFailureStatus, refereeFields, refereeValidationErrors, reviewRefereeDraft, type RefereeDraft, type RefereeTextField } from './model';
 
 type Mode = 'questionnaire' | 'decline';
-type Phase = 'loading' | 'open' | 'error' | 'denied' | 'session' | 'submitted' | 'declined';
+type Phase = 'loading' | 'open' | 'error' | 'unavailable' | 'denied' | 'session' | 'submitted' | 'declined';
 const ratingOptions = ['Excellent', 'Good', 'Satisfactory', 'Needs Improvement'];
 
 export function RefereeRequestContent({ token, mode, generation }: { token: string; mode: Mode; generation: number }) {
@@ -49,11 +49,15 @@ export function RefereeRequestContent({ token, mode, generation }: { token: stri
   };
   const denied = (failure: unknown) => {
     const status = refereeFailureStatus(failure);
-    if (status !== 401 && status !== 403 && status !== 404) return false;
-    setContext(null); eraseDraft(); setErrors({}); setPhase(status === 401 ? 'session' : 'denied');
-    setMessage(status === 401 ? 'Sign in again to continue with this reference request.'
-      : status === 404 ? 'No available reference request was found. The link may have expired or been withdrawn.'
-      : 'This reference request is unavailable for the current account or link. Open the original email, or use the account that received the app request.');
+    if (status !== 401 && status !== 403 && status !== 404 && status !== 410) return false;
+    const accountRequest = refereeUsesAccount(token);
+    const unavailable = status === 404 || status === 410 || !accountRequest;
+    setContext(null); eraseDraft(); setErrors({});
+    setPhase(unavailable ? 'unavailable' : status === 401 ? 'session' : 'denied');
+    setMessage(unavailable
+      ? 'This reference link is no longer available. Ask the person who requested the reference for a new invitation.'
+      : status === 401 ? 'Sign in again to continue with this reference request.'
+      : 'This request is not available to the current account. Open the original invitation or use the account that received it.');
     return true;
   };
 
@@ -173,7 +177,10 @@ export function RefereeRequestContent({ token, mode, generation }: { token: stri
       {message ? <Text accessibilityRole="alert" style={styles.error}>{message}</Text> : null}
       {phase === 'session' ? <Button mode="contained" disabled={busy} onPress={user ? () => void signOutForRequest() : signin}>{user ? 'Sign out and sign in again' : 'Sign in to continue'}</Button> : null}
       {phase === 'denied' && refereeUsesAccount(token) ? <Button disabled={busy} onPress={user ? () => void signOutForRequest() : signin}>{user ? 'Sign out and use invited account' : 'Use the invited account'}</Button> : null}
-      {['error', 'denied', 'session'].includes(phase) ? <Button disabled={busy || !online} onPress={() => void load()}>Retry request</Button> : null}
+      {phase === 'error' ? <Button contentStyle={styles.recoveryAction} disabled={busy || !online} onPress={() => void load()}>Retry request</Button> : null}
+      {phase === 'unavailable' || phase === 'denied' ? <Button mode="outlined" contentStyle={styles.recoveryAction} disabled={busy} onPress={() => {
+        if (current() && !busyRef.current) router.replace('/contact');
+      }}>Contact support</Button> : null}
       {phase === 'submitted' || phase === 'declined' ? <>
         <Text variant="titleLarge" accessibilityRole="header">{phase === 'submitted' ? 'Reference submitted' : 'Reference declined'}</Text>
         <Text accessibilityLiveRegion="polite">{recordedNow ? 'Your response has been recorded. Thank you.' : 'This request has already been answered. No further response is needed.'}</Text>
@@ -219,7 +226,15 @@ export default function RefereeScreen({ mode = 'questionnaire' }: { mode?: Mode 
   const router = useRouter();
   const token = refereeToken(raw), generation = getSessionGeneration();
   if (isLoading) return <SafeAreaView style={styles.content}><ActivityIndicator /><Text>Checking the current account…</Text></SafeAreaView>;
-  if (!token) return <SafeAreaView style={styles.content}><Text accessibilityRole="alert">{raw == null ? 'No reference request selected. Open the link from your email or app notification.' : 'This reference link is invalid. Open the complete original link.'}</Text></SafeAreaView>;
+  if (!token) return <SafeAreaView style={styles.page}>
+    <ScrollView contentContainerStyle={styles.content}>
+      <Text variant="headlineSmall" accessibilityRole="header">Reference link unavailable</Text>
+      <Text accessibilityRole="alert">{raw == null ? 'Open the complete link from your email or app notification.' : 'This reference link is invalid. Open the complete original invitation.'}</Text>
+      <Button mode="outlined" contentStyle={styles.recoveryAction} onPress={() => {
+        if (generation === getSessionGeneration()) router.replace('/contact');
+      }}>Contact support</Button>
+    </ScrollView>
+  </SafeAreaView>;
   if (refereeUsesAccount(token) && !user?.id) return <SafeAreaView style={styles.content}>
     <Text>Sign in with the account that received this reference request.</Text>
     <Button mode="contained" onPress={() => { if (generation === getSessionGeneration()) router.push({ pathname: '/login', params: { returnTo: refereeDestination(token, mode)! } }); }}>Sign in to continue</Button>
@@ -230,6 +245,7 @@ export default function RefereeScreen({ mode = 'questionnaire' }: { mode?: Mode 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.pageBg },
   content: { padding: space.lg, paddingBottom: space['3xl'], gap: space.lg, maxWidth: 760, width: '100%', alignSelf: 'center' },
+  recoveryAction: { minHeight: touch.min },
   group: { gap: space.sm }, field: { gap: space.xs },
   confirmation: { gap: space.md, padding: space.md, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 12 },
   error: { color: colors.status.red.fg },

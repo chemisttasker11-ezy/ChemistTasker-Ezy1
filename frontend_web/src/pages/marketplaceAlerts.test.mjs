@@ -59,10 +59,13 @@ function mount(record = row(), options = {}) {
   const document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
   const modules = {
     react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
-    '@mui/material': Object.fromEntries(['Alert', 'Box', 'Button', 'Checkbox', 'Chip', 'FormControl', 'FormControlLabel', 'InputLabel', 'NativeSelect', 'List', 'ListItem', 'Stack', 'Typography'].map(name => [name, name])),
+    '@mui/material': {
+      ...Object.fromEntries(['Box', 'Button', 'Checkbox', 'Chip', 'FormControl', 'FormControlLabel', 'InputLabel', 'NativeSelect', 'List', 'ListItem', 'ListItemText', 'Stack', 'Typography'].map(name => [name, name])),
+      Alert: ({ children, action, ...props }) => jsx('Alert', { ...props, children: [children, action] }),
+    },
     'lucide-react': { Bell: 'Bell', ChevronRight: 'ChevronRight', Settings2: 'Settings2', SlidersHorizontal: 'SlidersHorizontal' },
-    '../components/ui/PageHeader': 'PageHeader',
-    '../components/ui/SectionCard': 'SectionCard',
+    '../components/ui/PageHeader': { default: ({ title, subtitle, actions }) => jsx('PageHeader', { children: [title, subtitle, actions] }) },
+    '../components/ui/SectionCard': { default: ({ title, subtitle, action, children }) => jsx('SectionCard', { children: [title, subtitle, action, children] }) },
     'react-router-dom': { useLocation: () => ({ pathname: scope.pathname }), useNavigate: () => path => routes.push(path) },
     '../contexts/AuthContext': { useAuth: () => ({ user: scope.user }) },
     '../../landing_next/shared/browser-session': { getSessionGeneration: () => scope.session },
@@ -84,10 +87,7 @@ function mount(record = row(), options = {}) {
 
 const settingsPath = '/dashboard/alerts/settings';
 const alertPrefs = email_enabled => ({ categories: { hub_tags: { app_enabled: true, email_enabled } } });
-const retrySettings = nodes => nodes
-  .filter(node => node.type === 'Alert')
-  .map(node => node.props.action)
-  .find(action => action?.type === 'Button' && action.props.children === 'Retry');
+const retrySettings = nodes => nodes.find(node => node.type === 'Button' && node.props.children === 'Retry');
 const emailSetting = nodes => nodes.find(node => node.type === 'FormControlLabel' && node.props.label === 'Email')?.props.control;
 
 test('Vite Alert settings retain their retry after a successful background inbox refresh', async () => {

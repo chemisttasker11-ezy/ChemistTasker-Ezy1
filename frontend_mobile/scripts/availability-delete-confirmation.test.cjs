@@ -178,6 +178,7 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, initi
       LayoutAnimation: { configureNext: () => {}, Presets: { easeInEaseOut: {} } },
       LogBox: { ignoreLogs: () => {} },
       Platform: { OS: 'ios', select: (options) => options.ios ?? options.default },
+      useWindowDimensions: () => ({width: 390, fontScale: 1}),
       Pressable: (props) => props,
       ScrollView: (props) => props,
       StyleSheet: { create: (s) => s },

@@ -14,8 +14,8 @@ const button = (nodes, label) => nodes.find(n => n.type === 'Button' && n.props.
 
 const { cancellationReviewDependencies } = require('./cancellation-review-harness.cjs');
 
-function mountBoard(tab = 'browse', { detail = false, worker = false, projectedTerms = {}, personalOffer = false, routeOfferId, sourcedOffers, allowPartial = true, slotCount = 2 } = {}) {
-  const engine = createHookScheduler(), writes = [], opened = [], offerReads = [], routes = [];
+function mountBoard(tab = 'browse', { detail = false, worker = false, projectedTerms = {}, personalOffer = false, routeOfferId, sourcedOffers, allowPartial = true, slotCount = 2, shiftId = '71', detailReadStatuses = [], ancillaryReadStatus } = {}) {
+  const engine = createHookScheduler(), writes = [], opened = [], offerReads = [], routes = [], detailReads = [];
   const user = { id: 9, role: worker ? 'PHARMACIST' : 'EXPLORER' };
   const slots = [81, 82].slice(0, slotCount).map(id => ({ id, date: '2031-01-10', startTime: '09:00', endTime: '16:00' }));
   const serialization = load('../shared-core/src/utils/serialization.ts', {
@@ -72,7 +72,7 @@ function mountBoard(tab = 'browse', { detail = false, worker = false, projectedT
       ? jsx('BottomSheet', { title, children: [children, footer] }) : null, Button: 'Button', Pill: 'Pill', ScalePressable: 'ScalePressable' },
   }).default : 'TermsDialog';
   const Screen = load(detail ? 'roles/pharmacist/shifts/[id].tsx' : path + 'PublicShiftsView.tsx', {
-    ...common, 'expo-router': { useRouter: () => ({ replace: route => routes.push(JSON.parse(JSON.stringify(route))) }), useLocalSearchParams: () => ({ id: '71', ...(routeOfferId !== undefined ? { offer_id: String(routeOfferId) } : {}) }) }, 'react-native-paper': kit,
+    ...common, 'expo-router': { useRouter: () => ({ replace: route => routes.push(JSON.parse(JSON.stringify(route))) }), useLocalSearchParams: () => ({ id: shiftId, ...(routeOfferId !== undefined ? { offer_id: String(routeOfferId) } : {}) }) }, 'react-native-paper': kit,
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '@/components/ui/ScalePressable': { triggerHaptic() {} },
     '@/context/AuthContext': { useAuth: () => ({ user }) },
@@ -90,8 +90,16 @@ function mountBoard(tab = 'browse', { detail = false, worker = false, projectedT
     '@/roles/shared/shifts/ShiftsBoard/utils/shift': { getShiftPharmacyName: () => 'Fictional pharmacy' },
     '@chemisttasker/shared-core': {
       fetchPublicShifts: async () => ({ results: [{ ...shift }], count: 1 }),
-      fetchShiftInterests: async () => [], fetchSavedShifts: async () => [], fetchShiftRejections: async () => [],
-      fetchWorkerShiftDetailService: async () => ({ ...shift }),
+      fetchShiftInterests: async () => {
+        if (ancillaryReadStatus) throw { status: ancillaryReadStatus, message: 'Unrelated diagnostic' };
+        return [];
+      }, fetchSavedShifts: async () => [], fetchShiftRejections: async () => [],
+      fetchWorkerShiftDetailService: async id => {
+        detailReads.push(id);
+        const status = detailReadStatuses[detailReads.length - 1];
+        if (status) throw { status, message: 'Private diagnostic' };
+        return { ...shift };
+      },
       fetchShiftOffersService: async ({ status, offerIds }) => {
         if (personalOffer) {
           if (offerIds) {
@@ -111,7 +119,7 @@ function mountBoard(tab = 'browse', { detail = false, worker = false, projectedT
       saveShift: async id => { writes.push(['save', id]); return { id: 13 }; },
     },
   }, { setTimeout: () => 1, clearTimeout() {}, AbortController }).default;
-  return { engine, replaceOffers: offers => { pendingOffers = offers; }, failOfferRead: error => { exactReadError = error; }, shift, slots, writes, routes, opened, offerReads, board: () => board, settle: () => engine.settle(() => jsx(Screen, { activeTabOverride: tab })) };
+  return { engine, replaceOffers: offers => { pendingOffers = offers; }, failOfferRead: error => { exactReadError = error; }, shift, slots, writes, routes, opened, offerReads, detailReads, board: () => board, settle: () => engine.settle(() => jsx(Screen, { activeTabOverride: tab })) };
 }
 
 for (const details of [false, true]) {
@@ -398,4 +406,41 @@ test('Expo exact decline does not post when a pending record is already past its
   assert.deepEqual(app.writes, []);
   assert.equal(button(nodes, 'Decline offer'), undefined);
   assert.ok(nodes.some(node => node.props.title === 'This offer is no longer available'));
+});
+
+test('direct shift recovery sends terminal read outcomes and malformed IDs back to the same worker board', async () => {
+  for (const config of [{ detailReadStatuses: [403] }, { detailReadStatuses: [404] },
+    { detailReadStatuses: [410] }, { shiftId: 'unsafe' }]) {
+    const app = mountBoard('browse', { detail: true, worker: true, ...config });
+    const nodes = await app.settle();
+    const state = nodes.find(n => n.type === 'ContentState' && n.props.title === 'This shift is unavailable');
+    assert.ok(state);
+    assert.equal(state.props.actionLabel, 'Back to shifts');
+    assert.doesNotMatch(state.props.description, /Private diagnostic/);
+    state.props.onAction();
+    assert.deepEqual(app.routes, ['/pharmacist/shifts']);
+    assert.deepEqual(app.detailReads, config.shiftId ? [] : [71]);
+    assert.deepEqual(app.writes, []);
+    app.engine.unmount();
+  }
+});
+
+test('direct shift outage gets one same-ID retry without duplicate dispatch or unrelated error classification', async () => {
+  const app = mountBoard('browse', { detail: true, worker: true, detailReadStatuses: [503] });
+  const initial = await app.settle();
+  const state = initial.find(n => n.type === 'ContentState' && n.props.title === 'Couldn’t load this shift');
+  assert.ok(state);
+  assert.equal(state.props.actionLabel, 'Reload shift');
+  state.props.onAction(); state.props.onAction();
+  await app.settle();
+  assert.deepEqual(app.detailReads, [71, 71]);
+  assert.equal(app.board().shifts[0].id, 71);
+  assert.deepEqual(app.writes, []);
+  app.engine.unmount();
+
+  const aux = mountBoard('browse', { detail: true, worker: true, ancillaryReadStatus: 404 });
+  const nodes = await aux.settle();
+  assert.ok(nodes.some(n => n.type === 'ContentState' && n.props.actionLabel === 'Reload shift'));
+  assert.equal(nodes.some(n => n.props.title === 'This shift is unavailable'), false);
+  aux.engine.unmount();
 });

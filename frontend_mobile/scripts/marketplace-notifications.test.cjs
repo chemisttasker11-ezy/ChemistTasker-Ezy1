@@ -61,7 +61,7 @@ test('marketplace kinds accept only the six finite relative destinations', () =>
 
 function gate(options = {}) {
   const engine = createHookScheduler();
-  const state = { user: options.signedOut ? null : { id: 4 }, session: 0, routes: [], pending: [], requests: [], listeners: [], last: options.last || null, cleared: 0 };
+  const state = { user: options.signedOut ? null : { id: 4, role: options.role }, session: 0, routes: [], pending: [], requests: [], listeners: [], last: options.last || null, cleared: 0 };
   const router = { push: value => state.routes.push(value) };
   const registry = { requestNavigation: callback => {
     if (!options.defer) { callback(); return Promise.resolve(true); }
@@ -372,4 +372,56 @@ test('correction routes retain exact own or manager destination and reject malfo
       assert.equal(navigation.resolveVerifiedAccountNotificationRoute({ actionUrl, payload: { kind } }), null, actionUrl);
     }
   }
+});
+
+const workerInvoiceAction = '/dashboard/invoices';
+const revisionKind = 'invoice_revision_requested';
+
+test('worker invoice responses use only the current account receipt and role, not push invoice data', async () => {
+  for (const [role, segment, kind] of [
+    ['PHARMACIST', 'pharmacist', revisionKind],
+    ['OTHER_STAFF', 'otherstaff', 'invoice_approved_for_payment'],
+  ]) {
+    const last = response(901, workerInvoiceAction, { kind, category: 'money' });
+    const h = gate({ role, last }); await h.settle();
+    assert.deepEqual(h.state.requests.map(r => r.id), [901]); assert.deepEqual(h.state.routes, []);
+    h.state.listeners[0](response(901, workerInvoiceAction, { kind, category: 'money', invoice_id: 99 }));
+    h.state.requests[0].resolve(row(901, workerInvoiceAction, { kind, finance_invoice_id: 27, invoice_id: 27 }));
+    await h.settle();
+    assert.deepEqual(h.state.routes, [`/${segment}/invoice?invoice=27`]);
+    assert.equal(h.state.cleared, 1); assert.equal(h.state.requests.length, 1); h.unmount();
+  }
+});
+
+test('worker invoice pushes reject foreign or stale receipts, mismatched references and unauthorized roles', async () => {
+  for (const control of ['foreign', 'wrong kind', 'wrong id', 'conflict', 'missing', 'account', 'session']) {
+    const h = gate({ role: 'PHARMACIST' }); await h.settle();
+    h.state.listeners[0](response(901, workerInvoiceAction, { kind: revisionKind, category: 'money' }));
+    assert.equal(h.state.requests.length, 1);
+    if (control === 'account') { h.state.user = { id: 8, role: 'PHARMACIST' }; await h.settle(); }
+    if (control === 'session') h.state.session++;
+    if (control === 'foreign') h.state.requests[0].reject(Object.assign(new Error('Unavailable'), { status: 404 }));
+    else h.state.requests[0].resolve(row(control === 'wrong id' ? 902 : 901, workerInvoiceAction,
+      { kind: control === 'wrong kind' ? 'invoice_approved_for_payment' : revisionKind,
+        ...(control === 'missing' ? {} : { finance_invoice_id: 27, invoice_id: control === 'conflict' ? 28 : 27 }) }));
+    await h.settle(); assert.deepEqual(h.state.routes, [], control); h.unmount();
+  }
+  for (const [role, actionUrl] of [
+    ['OWNER', workerInvoiceAction], ['PHARMACIST', '/dashboard/invoices?invoice=27'],
+    ['PHARMACIST', 'https://chemisttasker.com.au/dashboard/invoices'],
+  ]) {
+    const h = gate({ role, last: response(901, actionUrl, { kind: revisionKind, category: 'money' }) });
+    await h.settle();
+    assert.deepEqual(h.state.requests, []); assert.deepEqual(h.state.routes, []); h.unmount();
+  }
+});
+
+test('in-app invoice correction opens the existing issued workspace after authenticated verification', async () => {
+  const record = row(901, workerInvoiceAction, { kind: revisionKind, finance_invoice_id: 27, invoice_id: '27' });
+  const h = createInbox(), request = deferred();
+  h.waitFor(1, { results: [record], next: null }); h.waitForAlert(901, request);
+  await h.focus(); await h.press(901); assert.deepEqual(h.routes, []);
+  assert.ok(h.calls.some(call => call[0] === 'GET_ALERT' && call[1] === 901));
+  request.resolve(record); await h.settle();
+  assert.deepEqual(h.routes, ['/pharmacist/invoice?invoice=27']); h.unmount();
 });

@@ -4,7 +4,7 @@ import { Alert, RefreshControl, ScrollView, View, KeyboardAvoidingView, Platform
 import { Button, Checkbox, Chip, IconButton, List, Searchbar, Surface, Text, TextInput, useTheme } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { finance, financeStatus, financeToday, renderFinanceCsv, invoiceCsvRows, expenseCsvRows, worksheetCsvRows, type FinanceCustomer, type FinanceCustomerInput, type FinanceItem, type FinanceItemInput, type FinanceInvoice, type FinanceExpense, type FinanceExpenseInput, type FinanceWorksheet } from '@chemisttasker/shared-core';
@@ -33,10 +33,11 @@ type ReceivedRead = {
 };
 type Form = { title: string; fields: Record<string, string>; booleans: Record<string, boolean>; save: (fields: Record<string, string>, flags: Record<string, boolean>) => Promise<unknown> };
 
-export default function FinanceWorkspace({ existingTools, receivedMode = false, receivedPersona }: {
+export default function FinanceWorkspace({ existingTools, receivedMode = false, receivedPersona, issuedAccessReturnTo }: {
   existingTools?: (header: ReactNode) => ReactNode;
   receivedMode?: boolean;
   receivedPersona?: string;
+  issuedAccessReturnTo?: Href;
 }) {
   const theme = useTheme();
   const router = useRouter();
@@ -63,6 +64,10 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false, 
   const [status, setStatus] = useState('All');
   const [customers, setCustomers] = useState<FinanceCustomer[]>([]); const [items, setItems] = useState<FinanceItem[]>([]);
   const [invoices, setInvoices] = useState<FinanceInvoice[]>([]); const [expenses, setExpenses] = useState<FinanceExpense[]>([]);
+  const [verifiedIssuedScope, setVerifiedIssuedScope] = useState<string | null>(null);
+  const issuedReady = verifiedIssuedScope === ownerScope;
+  const [issuedDeniedScope, setIssuedDeniedScope] = useState<string | null>(null);
+  const issuedDenied = !receivedMode && issuedDeniedScope === ownerScope && issuedAccessReturnTo != null;
   const [receivedRead, setReceivedRead] = useState<ReceivedRead>({ scope: ownerScope, status: 'loading', rows: [] });
   const receivedReadRef = useRef(receivedRead);
   const publishReceived = useCallback((read: ReceivedRead) => {
@@ -176,13 +181,33 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false, 
       const [c, i, inv, e] = await Promise.all([finance.customers(), finance.items(), finance.invoices(), finance.expenses()]);
       if (!current()) return;
       setCustomers(c); setItems(i); setInvoices(inv); setExpenses(e);
-    } catch (failure: any) {
-      if (current()) setError(failure?.message || 'Could not refresh finance records.');
-      throw failure;
+      setVerifiedIssuedScope(scope);
+      setIssuedDeniedScope(null);
+    } catch (failure: unknown) {
+      const status = failure && typeof failure === 'object' && 'status' in failure ? failure.status : undefined;
+      const denied = status === 401 || status === 403;
+      const message = denied && issuedAccessReturnTo
+        ? 'This account can’t open its invoices here.'
+        : 'We couldn’t check your finance records. Try again to see the latest invoices.';
+      if (current()) {
+        if (denied) {
+          setVerifiedIssuedScope(null);
+          setIssuedDeniedScope(scope);
+          selectedInvoiceRef.current = null;
+          setSelected(null);
+          historyGen.current += 1;
+          setHistoryDocument(null);
+          setReminderInvoice(null);
+        } else {
+          setIssuedDeniedScope(null);
+        }
+        setError(message);
+      }
+      throw new Error(message);
     } finally {
       if (current()) setLoading(false);
     }
-  }, [receivedMode, ownerScope, sessionGeneration, sessionReady, user?.id, publishReceived, setError]);
+  }, [receivedMode, ownerScope, sessionGeneration, sessionReady, user?.id, issuedAccessReturnTo, publishReceived, setError]);
   const reloadReceived = (explicit = false) => {
     const read = receivedReadRef.current;
     if (!sessionReady || running.current || scopeRef.current !== ownerScope || getSessionGeneration() !== sessionGeneration
@@ -198,6 +223,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false, 
     // Never show a different account's or persona's finance records while
     // refreshing the new authorized scope.
     setInvoices([]); setCustomers([]); setItems([]); setExpenses([]);
+    setVerifiedIssuedScope(null); setIssuedDeniedScope(null);
     historyGen.current += 1;
     csvGeneration.current += 1; pdfGeneration.current += 1; csvPending.current = false; setCsvBusy(false);
     handledLink.current = '';
@@ -215,7 +241,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false, 
     if (requestedInvoiceId == null) { handledLink.current = ''; return; }
     // A failed fetch or an active retry does not prove this invoice is absent.
     // Keep the deep link eligible for selection after a successful reload.
-    if (loading || busy || error || (receivedMode && !receivedReady) || !Number.isSafeInteger(requestedInvoiceId)) return;
+    if (loading || busy || error || !(receivedMode ? receivedReady : issuedReady) || !Number.isSafeInteger(requestedInvoiceId)) return;
     const linkKey = ownerScope + ':' + requestedInvoiceId;
     if (handledLink.current === linkKey) return;
     const found = (receivedMode ? receivedInvoices : invoices).find(row => row.id === requestedInvoiceId);
@@ -228,7 +254,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false, 
     setHistoryDocument(null);
     setHistoryError('');
     setSelected(found);
-  }, [requestedInvoiceId, receivedMode, receivedReady, receivedInvoices, invoices, loading, busy, error, ownerScope]);
+  }, [requestedInvoiceId, receivedMode, receivedReady, receivedInvoices, invoices, issuedReady, loading, busy, error, ownerScope]);
   const clearInvoiceLink = () => {
     if (requestedInvoiceId != null) router.setParams({ invoice: undefined });
   };
@@ -423,7 +449,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false, 
   const labels: Record<string, string> = { name: 'Name', legal_name: 'Legal entity name', abn: 'ABN', contact_name: 'Accounts contact', email: 'Invoice email', phone: 'Phone', address: 'Billing address', payment_terms_days: 'Payment terms (days)', notes: 'Notes', active: 'Active', code: 'Item code (optional)', category: 'Category', unit: 'Unit', unit_price: 'Unit price (AUD)', tax_code: 'Tax treatment', super_eligible: 'Include in reviewed super base', supplier: 'Supplier', description: 'Description', incurred_on: 'Incurred date (YYYY-MM-DD)', paid_on: 'Paid date (YYYY-MM-DD, optional)', amount: 'Amount (AUD)', gst_amount: 'Actual GST (AUD)', business_use_percent: 'Business use %', reference: 'Reference', gst_registered: 'I am registered for GST for this acquisition', evidence_confirmed: 'I hold the required tax invoice / evidence', reimbursable: 'Potentially reimbursable', fund_payment_confirmed: 'Payment went to the super fund', date: 'Payment date (YYYY-MM-DD)' };
   return <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: theme.colors.background }}>
     <View style={{ padding: 16, flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><View ref={receivedMode ? receivedHeading : undefined} tabIndex={receivedMode && Platform.OS === 'web' ? -1 : undefined}
-        accessibilityRole={receivedMode ? "header" : undefined}><Text variant="titleLarge" style={{ fontFamily: font.outfit.medium, color: colors.textPrimary }}>{receivedMode ? 'Received invoices' : 'Invoices & finances'}</Text></View><Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{receivedMode ? 'Review contractor invoices, request corrections and record payment status.' : 'Create, revise, send and track invoices.'}</Text></View>{!receivedMode ? <IconButton icon="plus" accessibilityLabel="Create invoice" testID="invoice-create-toolbar" disabled={loading || busy} onPress={() => setEditor({ key: key() })} /> : null}</View>
+        accessibilityRole={receivedMode ? "header" : undefined}><Text variant="titleLarge" style={{ fontFamily: font.outfit.medium, color: colors.textPrimary }}>{receivedMode ? 'Received invoices' : 'Invoices & finances'}</Text></View><Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{receivedMode ? 'Review contractor invoices, request corrections and record payment status.' : 'Create, revise, send and track invoices.'}</Text></View>{!receivedMode ? <IconButton icon="plus" accessibilityLabel="Create invoice" testID="invoice-create-toolbar" disabled={!issuedReady || loading || busy} onPress={() => setEditor({ key: key() })} /> : null}</View>
     {tab === 'Existing tools' && existingTools ? existingTools(
       <View style={{ padding: 16 }}><SegmentTabs tabs={tabs.filter(t => t !== 'Existing tools' || existingTools).map(t => ({ value: t, label: t }))} value={tab} onChange={t => { setTab(t); setSearch(''); }} label="Finance sections" idPrefix="finance-sections" mobileWrap /></View>
     ) : <ScrollView keyboardShouldPersistTaps="handled" refreshControl={receivedMode
@@ -431,20 +457,29 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false, 
       // keep it mounted so changing read state doesn't replace focused list/tab controls.
       ? (Platform.OS === 'web' || canPullReceived ? <RefreshControl refreshing={receivedRefreshing}
           onRefresh={canPullReceived ? () => reloadReceived() : undefined} /> : undefined)
-      : <RefreshControl refreshing={busy} onRefresh={() => void run(load)} />} contentContainerStyle={{ padding: 16 }}>
+      : <RefreshControl refreshing={busy} onRefresh={issuedDenied ? undefined : () => void run(load)} />} contentContainerStyle={{ padding: 16 }}>
       <SegmentTabs tabs={tabs.filter(t => t !== 'Existing tools' || existingTools).map(t => ({ value: t, label: t }))} value={tab} onChange={t => { setTab(t); setSearch(''); }} label="Finance sections" idPrefix="finance-sections" mobileWrap />
       <View {...tabPanelProps('finance-sections', tab)} style={{ marginTop: space.md }}>
       {!!reminderNotice && <Text accessibilityLiveRegion="polite" style={{ marginBottom: space.md }}>{reminderNotice}</Text>}
       {!!error && <Surface elevation={0} style={[panel, { backgroundColor: colors.status.red.bg, borderColor: colors.status.red.fg }]}>
-        <Text accessibilityRole="alert" variant="titleSmall" style={{ color: colors.status.red.fg }}>Could not refresh this workspace</Text>
+        <Text accessibilityRole="alert" variant="titleSmall" style={{ color: colors.status.red.fg }}>
+          {issuedDenied ? 'Invoices aren’t available' : 'Could not refresh this workspace'}
+        </Text>
         <Text style={{ color: colors.textPrimary, marginTop: space.sm, marginBottom: space.md }}>{error}</Text>
-        <Button mode="outlined" disabled={busy} loading={busy} contentStyle={{ minHeight: touch.min }} onPress={() => void run(load)}>
-          Try again
-        </Button>
+        {issuedDenied && issuedAccessReturnTo ? (
+          <Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={() => router.replace(issuedAccessReturnTo)}>
+            Back to dashboard
+          </Button>
+        ) : (
+          <Button mode="outlined" disabled={busy} loading={busy} contentStyle={{ minHeight: touch.min }} onPress={() => void run(load)}>
+            Try again
+          </Button>
+        )}
       </Surface>}
-      {!receivedMode && loading ? <ActivityIndicator accessibilityLabel="Loading finance records" /> : <>
-      {tab !== 'GST / BAS' && (!receivedMode || receivedReady || receivedInvoices.length > 0) && <Searchbar placeholder={`Search ${tab.toLowerCase()}`} value={search} onChangeText={setSearch} style={{ borderRadius: radius.control, marginBottom: space.lg, backgroundColor: colors.surfaceBg }} />}
-      {tab === 'Invoices' && <>
+      {!receivedMode && (loading || (tab === 'Invoices' && !issuedReady && !error)) ? <ActivityIndicator accessibilityLabel="Loading finance records" /> : <>
+      {tab !== 'GST / BAS' && (!receivedMode ? tab !== 'Invoices' || issuedReady : receivedReady || receivedInvoices.length > 0) && <Searchbar placeholder={`Search ${tab.toLowerCase()}`} value={search} onChangeText={setSearch} style={{ borderRadius: radius.control, marginBottom: space.lg, backgroundColor: colors.surfaceBg }} />}
+      {/* A failed read does not establish a zero balance, a zero count or an empty export. */}
+      {tab === 'Invoices' && issuedReady && <>
         <Button mode="outlined" icon="file-delimited" disabled={csvBusy || loading} loading={csvBusy}
           onPress={() => void shareCsv('workspace-invoices.csv', invoiceCsvRows(visibleIssued))}>
           Export invoices CSV
@@ -521,7 +556,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false, 
     <Modal visible={!!selected && (!receivedMode || receivedReady)} animationType="slide" onRequestClose={() => { if (!historyLoading) { setHistoryDocument(null); setSelected(null); clearInvoiceLink(); } }}>
       <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
         <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}>
-          <Button icon="arrow-left" disabled={historyLoading} onPress={() => { if (historyDocument) setHistoryDocument(null); else { setSelected(null); clearInvoiceLink(); } }}>
+          <Button icon="arrow-left" contentStyle={{ minHeight: touch.min }} disabled={historyLoading} onPress={() => { if (historyDocument) setHistoryDocument(null); else { setSelected(null); clearInvoiceLink(); } }}>
             {historyDocument ? 'Back to invoice' : 'Back to invoices'}
           </Button>
           {historyError ? <Text accessibilityRole="alert" style={{ color: theme.colors.error }}>{historyError}</Text> : null}
@@ -553,7 +588,9 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false, 
             <Text variant="headlineMedium">{money(selected.calculation.payable)}</Text>
             <Text>Revision {selected.version} · GST {money(selected.calculation.gst)}</Text>
             {selected.has_unsent_revision ? <Surface elevation={0} style={[panel, { backgroundColor: theme.colors.surfaceVariant }]}><Text variant="bodyMedium" style={{ fontWeight: '700' }}>Last delivered revision</Text><Text variant="bodySmall">The contractor has saved a newer revision but has not sent it yet. This delivered version stays available read-only until the replacement is sent.</Text></Surface> : null}
-            {selected.payload.lines.map((line, i) => <List.Item key={i} title={line.description} description={line.quantity + ' ' + (line.unit || '') + ' × ' + money(line.unit_price)} />)}
+            {selected.payload.lines.map((line, i) => <List.Item key={i} title={line.description}
+              titleNumberOfLines={receivedMode ? 0 : undefined}
+              description={line.quantity + ' ' + (line.unit || '') + ' × ' + money(line.unit_price)} />)}
             {!!selected.revisions?.length && <Surface elevation={0} style={panel}>
               <Text variant="titleSmall" style={{ fontWeight: '700', marginBottom: 8 }}>Revision history</Text>
               {selected.revisions.map(revision => <View key={revision.version} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6 }}>

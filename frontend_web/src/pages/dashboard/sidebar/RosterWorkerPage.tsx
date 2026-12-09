@@ -23,6 +23,7 @@ import {
 // Calendar Imports
 import { Calendar, momentLocalizer } from 'react-big-calendar';
 import moment from 'moment';
+import { useNavigate } from 'react-router-dom';
 import 'react-big-calendar/lib/css/react-big-calendar.css';
 import { calendarViews, calendarMessages, getDateRangeForView, CalendarViewKey } from './calendarViews';
 import { useAuth } from '../../../contexts/AuthContext'; // Using the corrected path
@@ -62,6 +63,7 @@ import TeamCover from '../../../features/workforce/TeamCover';
 import PageHeader from '../../../components/ui/PageHeader';
 import DashboardContentState from '../../../components/dashboard/DashboardContentState';
 import { CalendarDays } from 'lucide-react';
+import { getSessionGeneration } from '../../../../landing_next/shared/browser-session';
 const localizer = momentLocalizer(moment);
 
 // --- Skeleton Component for Unified Loading ---
@@ -79,6 +81,14 @@ const RosterPageSkeleton = () => (
 // --- Main Component ---
 export default function RosterWorkerPage() {
   const { user } = useAuth();
+  // A different confirmed account cannot inherit the previous worker's pharmacy,
+  // roster, or open request form while its locations are loading.
+  return <ScopedWorkerRoster key={user?.id ?? 'signed-out'} />;
+}
+
+function ScopedWorkerRoster() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
   const currentUserId = user?.id;
   const calendarDragScrollFrameRef = useRef<number | null>(null);
   const calendarDragPointerRef = useRef<{ clientX: number; clientY: number } | null>(null);
@@ -97,6 +107,8 @@ export default function RosterWorkerPage() {
   // --- Loading States ---
   const [isPageLoading, setIsPageLoading] = useState(true);
   const [isAssignmentsLoading, setIsAssignmentsLoading] = useState(false);
+  const [locationAttempt, setLocationAttempt] = useState(0);
+  const [locationFailure, setLocationFailure] = useState<'retry' | 'access' | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [rosterError, setRosterError] = useState<string | null>(null);
   const rosterRequestSequence = useRef(0);
@@ -200,29 +212,31 @@ export default function RosterWorkerPage() {
   }, [stopCalendarDragScroll, updateCalendarDragPointer]);
   // --- DATA LOADING ---
   useEffect(() => {
-    const loadInitialData = async () => {
-      if (!currentUserId) {
-        setIsPageLoading(false);
-        return;
-      }
-      setIsPageLoading(true);
-      try {
-        const loadedPharmacies = await fetchRosterWorkerPharmaciesService();
-        const mapped = loadedPharmacies.map(mapPharmacySummaryToView);
+    if (!currentUserId) {
+      setIsPageLoading(false);
+      return;
+    }
+    let active = true;
+    const generation = getSessionGeneration();
+    const isCurrent = () => active && generation === getSessionGeneration();
+    setIsPageLoading(true);
+    setLocationFailure(null);
+    fetchRosterWorkerPharmaciesService()
+      .then((locations) => {
+        if (!isCurrent()) return;
+        const mapped = locations.map(mapPharmacySummaryToView);
         setPharmacies(mapped);
-        if (mapped.length > 0) {
-          const initialId = initialPharmacyFromUrl != null && mapped.some((p) => p.id === initialPharmacyFromUrl) ? initialPharmacyFromUrl : mapped[0].id;
-          setSelectedPharmacyId(initialId);
-        }
-      } catch (err: any) { 
-        console.error("Failed to load initial page data", err); 
-      } finally {
-        setIsPageLoading(false);
-      }
-    };
-    
-    loadInitialData();
-  }, [currentUserId, initialPharmacyFromUrl]);
+        const requested = mapped.find((pharmacy) => pharmacy.id === initialPharmacyFromUrl);
+        setSelectedPharmacyId(requested?.id ?? mapped[0]?.id ?? null);
+      })
+      .catch((error: { status?: number; response?: { status?: number } } | null) => {
+        if (!isCurrent()) return;
+        const status = error?.status ?? error?.response?.status;
+        setLocationFailure(status === 403 || status === 404 ? 'access' : 'retry');
+      })
+      .finally(() => { if (isCurrent()) setIsPageLoading(false); });
+    return () => { active = false; };
+  }, [currentUserId, initialPharmacyFromUrl, locationAttempt]);
   useEffect(() => {
     if (!isPageLoading && selectedPharmacyId) {
       void reloadAssignments();
@@ -738,15 +752,28 @@ const handleSubmitLeaveRequest = async () => {
     );
   }
   const header = <PageHeader title="My roster" subtitle="See your next shifts, manage requests and find team cover." />;
-  if (!selectedPharmacyId) {
+  const openMemberships = () => navigate(user?.role === 'OTHER_STAFF'
+    ? '/dashboard/otherstaff/memberships'
+    : '/dashboard/pharmacist/memberships');
+  if (locationFailure || !selectedPharmacyId) {
+    const needsRetry = locationFailure === 'retry';
     return (
       <Box sx={{ width: '100%', minWidth: 0 }}>
         {header}
         <DashboardContentState
-          kind="empty"
+          kind={locationFailure ? 'error' : 'empty'}
           icon={<CalendarDays size={26} />}
-          title="No pharmacy roster yet"
-          description="Your shifts appear here once a pharmacy adds you to its team. Check Memberships for invitations."
+          title={needsRetry ? "Couldn't load your pharmacy roster"
+            : locationFailure === 'access' ? 'Your pharmacy roster is unavailable' : 'No pharmacy roster yet'}
+          description={needsRetry ? 'Try again to load the pharmacies you work with.'
+            : locationFailure === 'access' ? 'Check your pharmacy access and invitations in Memberships.'
+              : 'Your shifts appear here once a pharmacy adds you to its team. Check Memberships for invitations.'}
+          actionLabel={needsRetry ? 'Try again' : 'Open Memberships'}
+          stableActionFocus
+          onAction={needsRetry ? () => {
+            setIsPageLoading(true);
+            setLocationAttempt((prior) => prior + 1);
+          } : openMemberships}
         />
       </Box>
     );

@@ -396,9 +396,6 @@ function realLogin(next, rawNext, verified=true) {
     localStorage:localStore,sessionStorage:sessionStore,
     dispatchEvent:event=>announcements.push(event.type)};
   const browser=load('landing_next/shared/browser-session.ts',{'@chemisttasker/shared-core':sharedCore},window);
-  const authContinuation=next
-    ? load('landing_next/public/auth-continuation.ts',{'@/shared/browser-session':browser},window)
-    : null;
   const dashboard=load(next?'landing_next/migrated/utils/dashboardPath.ts':
     'src/utils/dashboardPath.ts',{},window);
   const user={id:44,role:'EXPLORER',is_mobile_verified:verified};
@@ -414,7 +411,7 @@ function realLogin(next, rawNext, verified=true) {
   const mocks={
     react:ui.react,'react/jsx-runtime':{jsx,jsxs:jsx},
     'react-router-dom':route,'@/public/navigation':route,
-    '@/public/auth-continuation':authContinuation,
+    '@/public/auth-continuation':load('landing_next/public/auth-continuation.ts',{'@/shared/browser-session':browser},window),
     'react-google-recaptcha':{default:'ReCAPTCHA'},
     '@mui/material':material,'@mui/icons-material':icons,
     '../constants/api':{API_BASE_URL:'/api/v1'},

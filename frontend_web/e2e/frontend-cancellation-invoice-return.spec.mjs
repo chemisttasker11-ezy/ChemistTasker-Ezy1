@@ -11,10 +11,6 @@ const receivedList = rows => ({ results: rows, count: rows.length, next: null, p
 async function wire(page, persona, override) {
   const fallback = persona === 'owner' ? reviewApi() : financeApi();
   const calls = [];
-  await page.route('**/*', route => {
-    const { hostname } = new URL(route.request().url());
-    return hostname === '127.0.0.1' || hostname === 'localhost' ? route.continue() : route.abort();
-  });
   await installApiFixture(page, roleUsers[persona], async (route, ctx) => {
     if (/\/(finance|booking-cancellations)\//.test(ctx.path)) {
       calls.push([ctx.method, ctx.path]);
@@ -24,11 +20,18 @@ async function wire(page, persona, override) {
         return true;
       }
     }
+    const result = await override?.(route, ctx);
+    if (result != null) return result;
     if (ctx.path.endsWith('/booking-cancellations/')) return json(route, {
       bookings: [], cases: [], reliability: { qualifying_incidents: 0, warning_active: false, pending_reviews: 0 },
     });
-    return await override?.(route, ctx) ?? fallback(route, ctx);
+    return fallback(route, ctx);
   });
+  await page.route('**/*', route => {
+    const { hostname } = new URL(route.request().url());
+    return hostname === '127.0.0.1' || hostname === 'localhost' ? route.fallback() : route.abort();
+  });
+  await page.routeWebSocket('**/*', socket => socket.close());
   return calls;
 }
 
@@ -150,5 +153,56 @@ test('return from an edited cancellation invoice requires explicit discard witho
   await back.press('Enter');
   await discard.getByRole('button', { name: 'Discard changes' }).press('Enter');
   await checkReturned(page);
+  noWrites(calls);
+});
+
+const focusedCase = '826ec7d7-c83f-4d48-a048-ac820087e226';
+const unrelatedCase = '826ec7d7-c83f-4d48-a048-ac820087e227';
+function trailCase(id, reason, invoiceId = null) {
+  return {
+    id, reason, pharmacy_id: 101, pharmacy_name: 'Smoke Pharmacy', shift_id: 501,
+    worker_id: 4, worker_name: 'Synthetic worker', kind: 'cancel', state: 'cancelled', initiator: 'pharmacy',
+    snapshot: { fee_recipient: 'worker', occurrences: [] }, fee_amount: '24.00', fee_state: 'assessed',
+    platform_remedy: 'none', actions: [], available_remedies: [], repost_audiences: [],
+    invoice_id: invoiceId, invoice_workspace: invoiceId ? 'received' : null,
+  };
+}
+
+for (const lostCase of [false, true]) test(`focused case keeps its exact pharmacy trail through the received invoice${lostCase ? ' after the case is no longer returned' : ''}`, async ({ page }, info) => {
+  await page.setViewportSize({ width: lostCase ? 1440 : 390, height: 900 });
+  let includeFocused = true;
+  const boardReads = [];
+  const calls = await wire(page, 'owner', (route, ctx) => {
+    if (ctx.path.endsWith('/booking-cancellations/')) {
+      boardReads.push(ctx.url.searchParams.getAll('pharmacy_id'));
+      return json(route, {
+        bookings: [], cases: [
+          ...(includeFocused ? [trailCase(focusedCase, 'Selected case only', 41)] : []),
+          trailCase(unrelatedCase, 'Another authorised case'),
+        ], reliability: { qualifying_incidents: 0, warning_active: false, pending_reviews: 0 },
+      });
+    }
+  });
+  const exactCaseRoute = `${casesRoute}/${focusedCase}`;
+  await page.goto(exactCaseRoute + '?pharmacy_id=101');
+  await expect(page.getByText('Reason: Selected case only')).toBeVisible();
+  await expect(page.getByText('Reason: Another authorised case')).toHaveCount(0);
+  await page.getByRole('link', { name: 'Review cancellation invoice', exact: true }).press('Enter');
+  const review = page.getByRole('dialog', { name: 'INV-0041', exact: true });
+  await expect(review).toBeVisible();
+  const readsBeforeReturn = boardReads.length;
+  if (lostCase) includeFocused = false;
+  await review.getByRole('button', { name: 'Close', exact: true }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Cancellations and incidents' })).toBeVisible();
+  await expect(page.getByText(lostCase ? /Another authorised case|This case is unavailable/ : 'Reason: Selected case only').first()).toBeVisible();
+  await capture(page, info, lostCase ? 'focused-case-unavailable.png' : 'focused-case-return.png');
+  await expect(page).toHaveURL(url => url.pathname === exactCaseRoute && url.searchParams.get('pharmacy_id') === '101' && !url.searchParams.has('invoice'));
+  await expect(page.getByText('Reason: Another authorised case')).toHaveCount(0);
+  if (lostCase) {
+    await expect(page.getByText(/This case is unavailable to your current account/)).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Review all my cases and bookings' })).toBeVisible();
+  } else await expect(page.getByText('Reason: Selected case only')).toBeVisible();
+  expect(boardReads.slice(readsBeforeReturn)).toEqual([['101']]);
+  expect(calls.filter(([, path]) => path.includes('/finance/'))).toEqual([['GET', '/api/v1/finance/received-invoices/']]);
   noWrites(calls);
 });

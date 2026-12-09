@@ -1,17 +1,18 @@
 import AhpraStatus from '../../../components/AhpraStatus';
 import { useAhpra } from '../../../context/AhpraContext';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useRouter } from 'expo-router';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Chip, HelperText, Menu, Text, TextInput } from 'react-native-paper';
-import { getOnboardingDetail, updateOnboardingForm } from '@chemisttasker/shared-core';
+import { updateOnboardingForm } from '@chemisttasker/shared-core';
 import { BrandLoader, ContentState } from '@/components/ui';
 import { colors, font, space, touch } from '@/constants/tokens';
 import ProfileBasicActions from '../../shared/profile/ProfileBasicActions';
 import { formatOnboardingErrors } from '../../shared/forms/formatOnboardingErrors';
 import { roleKey, boolChipProps } from './shared';
 import GooglePlacesInput from '../../shared/pharmacies/GooglePlacesInput';
-import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
+import { useWorkerBasicInfo, useWorkerBasicInfoScope } from '../../shared/profile/useWorkerBasicInfo';
 import { AHPRA_CONSENT_TEXT } from '../../../constants/ahpraConsent';
 import { useAuth } from '../../../context/AuthContext';
 import { WorkRightsMenu } from '../../shared/forms/WorkRightsMenu';
@@ -46,43 +47,21 @@ const GENDER_OPTIONS = [
 ] as const;
 
 export default function PharmacistBasicInfoScreen() {
+  const scope = useWorkerBasicInfoScope('PHARMACIST');
+  return scope ? <PharmacistBasicInfoForm key={scope.key} generation={scope.generation} /> : null;
+}
+
+function PharmacistBasicInfoForm({ generation }: { generation: number }) {
+  const router = useRouter();
   const ahpra = useAhpra();
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+
+  const { loadState, form, setForm, retry, saving, beginSave, finishSave, saveRef, isCurrent, markClean } =
+    useWorkerBasicInfo<ApiData>(roleKey, generation);
   const [error, setError] = useState('');
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [reloadKey, setReloadKey] = useState(0);
   const [genderMenuVisible, setGenderMenuVisible] = useState(false);
-  const [form, setForm] = useState<ApiData>({});
-  const saveRef = useRef<(() => Promise<boolean | void>) | null>(null);
-  const unsaved = useUnsavedChangesGuard(form, { enabled: !loading, onSave: () => saveRef.current?.(), saving });
   const { user, refreshUser } = useAuth();
   const isMobileVerified = Boolean(user?.is_mobile_verified);
   const lockedNames = { first: isMobileVerified, last: isMobileVerified };
-  useEffect(() => {
-    let mounted = true;
-    const load = async () => {
-      setLoading(true);
-      setLoadFailed(false);
-      setError('');
-      try {
-        const data: any = await getOnboardingDetail(roleKey);
-        if (!mounted) return;
-        setForm(data || {});
-        unsaved.markClean(data || {});
-      } catch (err: any) {
-        if (!mounted) return;
-        setLoadFailed(true);
-        setError(formatOnboardingErrors(err?.response?.data, err?.message || 'Unable to load basic info.'));
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    };
-    void load();
-    return () => {
-      mounted = false;
-    };
-  }, [reloadKey]);
 
   const isAhpraVerified = form.ahpra_verified === true && (!ahpra.summary || ahpra.summary.state === 'ok');
   const canSubmit = useMemo(() => Boolean(form.ahpra_number) && !isAhpraVerified, [form.ahpra_number, isAhpraVerified]);
@@ -113,7 +92,7 @@ export default function PharmacistBasicInfoScreen() {
   };
 
   const save = async (submitForVerification: boolean) => {
-    setSaving(true);
+    if (!beginSave()) return false;
     setError('');
     try {
       const fd = new FormData();
@@ -145,17 +124,20 @@ export default function PharmacistBasicInfoScreen() {
       });
 
       const res: any = await updateOnboardingForm(roleKey, fd as any);
+      if (!isCurrent()) return false;
       setForm(res || {});
       void ahpra.refresh().catch(() => {});
       await refreshUser();
-      unsaved.markClean(res || {});
+      if (!isCurrent()) return false;
+      markClean(res || {});
       Alert.alert('Saved', submitForVerification ? 'Submitted for verification.' : 'Basic info saved.');
     } catch (err: any) {
+      if (!isCurrent()) return false;
       const resp = err?.response?.data;
       setError(formatOnboardingErrors(resp, err?.message || 'Failed to save basic info.'));
       return false;
     } finally {
-      setSaving(false);
+      finishSave();
     }
   };
 
@@ -163,7 +145,7 @@ export default function PharmacistBasicInfoScreen() {
     saveRef.current = () => save(false);
   });
 
-  if (loading) {
+  if (loadState === 'loading') {
     return (
       <SafeAreaView style={styles.container} edges={['left', 'right']}>
         <View style={styles.loader}>
@@ -173,10 +155,16 @@ export default function PharmacistBasicInfoScreen() {
     );
   }
 
-  if (loadFailed) {
+  if (loadState !== 'ready') {
+    const goToProfile = () => router.replace('/pharmacist/profile');
     return <SafeAreaView style={styles.container} edges={['left', 'right']}>
-      <ContentState kind="error" title="Basic information unavailable" description={error || 'Your details could not be loaded.'}
-        actionLabel="Try again" onAction={() => setReloadKey(key => key + 1)} />
+      {loadState === 'unavailable' ? (
+        <ContentState kind="forbidden" title="Basic info unavailable" description="You can go back to your profile."
+          actionLabel="Back to profile" onAction={goToProfile} />
+      ) : (
+        <ContentState kind="error" title="Could not load basic info" description="Try again to open your saved details."
+          actionLabel="Try again" onAction={retry} secondaryAction={{ label: 'Back to profile', onAction: goToProfile }} />
+      )}
     </SafeAreaView>;
   }
 

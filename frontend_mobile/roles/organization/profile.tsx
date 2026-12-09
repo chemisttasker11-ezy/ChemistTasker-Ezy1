@@ -1,8 +1,7 @@
 import AccountLifecyclePanel from '../shared/AccountLifecyclePanel';
-import { createFriendPillReferralService } from '@chemisttasker/shared-core';
-import { getSessionGeneration } from '@/utils/authSession';
-import { fetchPillBalanceService } from '@chemisttasker/shared-core';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createFriendPillReferralService, fetchPillBalanceService, getOrganizationMembership } from '@chemisttasker/shared-core';
+import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { openWebPage } from '@/features/explore/webLinks';
 import {
@@ -13,21 +12,22 @@ import {
   IconButton,
   List,
   Surface,
-  Switch,
   Text,
 } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import Constants from 'expo-constants';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { getOrganizationMembership } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { orgCapabilities } from '@/roles/shared/dashboard/ManagerHome';
-import apiClient from '@/utils/apiClient';
 import OrganizationBillingScreen from './billing';
 import RegionalEscalationPolicy from '../shared/pharmacies/RegionalEscalationPolicy';
 
 const webBaseUrl = 'https://www.chemisttasker.com.au';
+
+type PillSummary =
+  | { key: string; status: 'loading' | 'unavailable' }
+  | { key: string; status: 'ready'; balance: number; postingCost: number };
 
 const getOrganizationName = (user: any) => {
   const memberships = Array.isArray(user?.memberships) ? user.memberships : [];
@@ -45,13 +45,23 @@ const getOrganizationName = (user: any) => {
 export default function OrganizationProfileScreen() {
   const router = useRouter();
   const { billing } = useLocalSearchParams<{ billing?: string }>();
-  const { user, logout } = useAuth();
+  const { user, identityGeneration } = useAuth();
+  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
   const can = orgCapabilities(user);
-  const canManageBilling = getOrganizationMembership(user)?.role === 'ORG_ADMIN';
+  const membership = getOrganizationMembership(user);
+  const canManageBilling = membership?.role === 'ORG_ADMIN';
+  const pillKey = billing !== '1' && user?.id != null && membership && generation === identityGeneration
+    ? JSON.stringify([generation, user.id, membership.organization_id, membership.role])
+    : null;
+  const activePillKey = useRef(pillKey);
+  activePillKey.current = pillKey;
   const [referralLoading, setReferralLoading] = useState(false);
   const referralLifetime = useRef(0);
   useEffect(() => () => { referralLifetime.current += 1; }, []);
-  const [pillSummary, setPillSummary] = useState({ balance: 0, shift_post_cost: 0 });
+  const [pillRead, setPillRead] = useState<PillSummary | null>(null);
+  const [pillAttempt, setPillAttempt] = useState(0);
+  const pillSummary = pillKey && pillRead?.key === pillKey ? pillRead : null;
+  const pillStatus = pillSummary?.status ?? (pillKey ? 'loading' : 'unavailable');
 
   const appVersion = typeof Constants?.expoConfig?.version === 'string' ? Constants.expoConfig.version : '';
   const organizationName = useMemo(() => getOrganizationName(user), [user]);
@@ -70,22 +80,30 @@ export default function OrganizationProfileScreen() {
     .toUpperCase() || 'O';
 
   useEffect(() => {
+    if (!pillKey) return;
     let mounted = true;
+    const current = () => mounted && activePillKey.current === pillKey && getSessionGeneration() === generation;
+    setPillRead({ key: pillKey, status: 'loading' });
     fetchPillBalanceService()
       .then((data) => {
-        if (!mounted) return;
-        setPillSummary({
-          balance: Number(data?.balance ?? 0),
-          shift_post_cost: Number(data?.shift_post_cost ?? 0),
-        });
+        if (!current()) return;
+        if (Number.isFinite(data?.balance) && Number.isFinite(data?.shift_post_cost)) {
+          setPillRead({ key: pillKey, status: 'ready', balance: data.balance, postingCost: data.shift_post_cost });
+        } else {
+          setPillRead({ key: pillKey, status: 'unavailable' });
+        }
       })
       .catch(() => {
-        if (mounted) setPillSummary({ balance: 0, shift_post_cost: 0 });
+        if (current()) setPillRead({ key: pillKey, status: 'unavailable' });
       });
-    return () => {
-      mounted = false;
-    };
-  }, []);
+    return () => { mounted = false; };
+  }, [generation, pillAttempt, pillKey]);
+
+  const retryPills = () => {
+    if (!pillKey || activePillKey.current !== pillKey || getSessionGeneration() !== generation) return;
+    setPillRead({ key: pillKey, status: 'loading' });
+    setPillAttempt((attempt) => attempt + 1);
+  };
 
   const shareFriendReferral = async () => {
     const lifetime = referralLifetime.current;
@@ -125,7 +143,8 @@ export default function OrganizationProfileScreen() {
     },
     {
       title: 'Pill Rewards',
-      description: `${pillSummary.balance} pills available`,
+      description: pillSummary?.status === 'ready' ? `${pillSummary.balance} pills available`
+        : pillStatus === 'loading' ? 'Checking pill balance…' : 'Pill balance unavailable',
       icon: 'pill',
       route: '/organization/pills',
       visible: true,
@@ -185,6 +204,9 @@ export default function OrganizationProfileScreen() {
               </Card.Content>
             </Card>
           ))}
+          {pillKey && pillStatus === 'unavailable' ? (
+            <Button mode="outlined" contentStyle={styles.pillRetryContent} onPress={retryPills}>Retry pill balance</Button>
+          ) : null}
         </View>
 
         <View style={styles.section}>
@@ -263,7 +285,8 @@ export default function OrganizationProfileScreen() {
               <View style={{ flex: 1 }}>
                 <Text variant="titleMedium" style={styles.menuTitle}>Organization pills</Text>
                 <Text variant="bodySmall" style={styles.menuDesc}>
-                  {pillSummary.shift_post_cost} pills per shift post.
+                  {pillSummary?.status === 'ready' ? `${pillSummary.postingCost} pills per shift post.`
+                    : pillStatus === 'loading' ? 'Checking shift posting cost…' : 'Shift posting cost unavailable'}
                 </Text>
               </View>
               <IconButton icon="chevron-right" size={24} iconColor="#9CA3AF" />
@@ -344,6 +367,7 @@ const styles = StyleSheet.create({
     gap: 12,
     marginBottom: 24,
   },
+  pillRetryContent: { minHeight: 44 },
   section: {
     paddingHorizontal: 16,
     marginBottom: 24,

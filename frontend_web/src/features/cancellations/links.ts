@@ -21,15 +21,40 @@ export function cancellationFilters(params: URLSearchParams): CancellationFilter
   return result;
 }
 
-export function cancellationBoardPath(filters: CancellationFilters = {}) {
+export function cancellationBoardPath(filters: CancellationFilters = {}, caseId?: string) {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(filters)) if (positiveId(value) || (key === 'intent' && value === 'report_no_show')) query.set(key, String(value));
-  return `/dashboard/booking-cancellations${query.size ? `?${query}` : ''}`;
+  const casePath = caseId && caseIdPattern.test(caseId) ? `/${caseId}` : '';
+  return `/dashboard/booking-cancellations${casePath}${query.size ? `?${query}` : ''}`;
 }
 
-export function cancellationInvoicePath(id: unknown, workspace: unknown): string | null {
+type CancellationCaseTrail = {
+  caseId: string;
+  filters: Pick<CancellationFilters, 'pharmacy_id' | 'worker_id' | 'shift_id'>;
+};
+
+export function cancellationInvoicePath(id: unknown, workspace: unknown, trail?: CancellationCaseTrail): string | null {
   if (!positiveId(id) || !['issued', 'received'].includes(String(workspace))) return null;
-  return `/dashboard/booking-cancellation-invoice?${new URLSearchParams({ invoice: String(id), workspace: String(workspace) })}`;
+  const params = new URLSearchParams({ invoice: String(id), workspace: String(workspace) });
+  if (trail && caseIdPattern.test(trail.caseId)) {
+    params.set('return_case', trail.caseId);
+    for (const key of ['pharmacy_id', 'worker_id', 'shift_id'] as const) {
+      const value = trail.filters[key];
+      if (positiveId(value)) params.set(key, String(value));
+    }
+  }
+  return `/dashboard/booking-cancellation-invoice?${params}`;
+}
+
+/** Return hints select a current case view only; both destinations still check authority. */
+export function cancellationInvoiceReturn(params: URLSearchParams) {
+  const filters = cancellationFilters(params);
+  const cases = params.getAll('return_case');
+  if (filters && cases.length === 1 && caseIdPattern.test(cases[0])) {
+    const { pharmacy_id, worker_id, shift_id } = filters;
+    return { path: cancellationBoardPath({ pharmacy_id, worker_id, shift_id }, cases[0]), label: 'Return to cancellation case' };
+  }
+  return { path: cancellationBoardPath({ pharmacy_id: filters?.pharmacy_id }), label: 'Return to cancellation cases' };
 }
 
 export function replacementReviewPath(value: unknown, shiftId: unknown, pharmacyId: unknown): string | null {

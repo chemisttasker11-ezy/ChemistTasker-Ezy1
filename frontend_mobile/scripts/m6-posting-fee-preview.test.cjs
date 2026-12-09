@@ -55,13 +55,27 @@ for (const [client, file] of [
       return { lines: ['Verified retry: AUD $30.00.'] };
     });
     let nodes = await h.engine.settle(h.Host);
-    assert.match(h.text(nodes), /Unable to review/);
+    const web = client === 'Vite shared form';
+    if (web) {
+      assert.match(h.text(nodes), /We couldn’t load the fee estimate/);
+      assert.doesNotMatch(h.text(nodes), /Unable to review this pharmacy fee/);
+    } else {
+      assert.match(h.text(nodes), /Unable to review/);
+    }
     assert.doesNotMatch(h.text(nodes), /AUD \$/);
     failing = false;
     const retry = nodes.find(node => node.type === 'Button');
+    const focused = [];
+    if (web) {
+      const heading = nodes.find(node => node.type === 'Typography' && node.props.children === 'Platform fee estimate');
+      assert.equal(heading.props.tabIndex, -1);
+      heading.props.ref.current = { focus: options => focused.push(options) };
+    }
     (retry.props.onClick || retry.props.onPress)();
+    if (web) assert.deepEqual(JSON.parse(JSON.stringify(focused)), [{ preventScroll: true }]);
     nodes = await h.engine.settle(h.Host);
     assert.match(h.text(nodes), /Verified retry/);
+    assert.deepEqual(h.requests[1], h.requests[0], 'Retries the same pharmacy and exact normalized dates');
     assert.equal(h.requests.length, 2);
     h.engine.unmount();
   });

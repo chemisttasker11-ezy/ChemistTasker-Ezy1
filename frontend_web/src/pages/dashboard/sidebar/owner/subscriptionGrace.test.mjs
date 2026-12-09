@@ -19,8 +19,11 @@ function harness(platform, { read = async () => snapshot(true), checkout = async
   const file = platform === 'web' ? './OwnerBillingPage.tsx' : '../../../../../../frontend_mobile/roles/owner/subscription-seats.tsx';
   const states = [], cleanups = [], calls = [], opened = [], alerts = [];
   let cursor = 0, generation = 1;
-  // A generation switch invalidates the old hydrated identity immediately.
-  const hydratedIdentityGeneration = generation;
+  const identityGeneration = generation;
+  const user = { id: 4, role: pharmacyId == null ? 'OWNER' : 'ORGANIZATION' };
+  const params = {};
+  const mobileRouter = { replace: url => opened.push(url),
+    setParams: updates => Object.assign(params, updates) };
   const react = {
     useState(initial) { const id = cursor++; if (!(id in states)) states[id] = typeof initial === 'function' ? initial() : initial;
       return [states[id], value => { states[id] = typeof value === 'function' ? value(states[id]) : value; }]; },
@@ -55,11 +58,12 @@ function harness(platform, { read = async () => snapshot(true), checkout = async
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
     'lucide-react': Object.fromEntries('ArrowLeft Check CreditCard Minus Plus ReceiptText RefreshCw Users'.split(' ').map(name => [name, name])),
     'react-router-dom': { useSearchParams: () => [new URLSearchParams()] },
-    'expo-router': { useLocalSearchParams: () => ({}), usePathname: () => '/owner/subscription-seats',
-      useRouter: () => ({ replace: url => opened.push(url) }) },
+    'expo-router': { useLocalSearchParams: () => params, usePathname: () =>
+      pharmacyId == null ? '/owner/subscription-seats' : '/organization/subscription-seats',
+      useRouter: () => mobileRouter },
     '../../../../../landing_next/shared/browser-session': { getSessionGeneration: () => generation },
     '@/utils/authSession': { getSessionGeneration: () => generation, watchSessionGeneration: () => () => {} },
-    '@/context/AuthContext': { useAuth: () => ({ user: { id: 4, role: pharmacyId == null ? 'OWNER' : 'ORGANIZATION' }, isLoading: false, identityGeneration: hydratedIdentityGeneration }) },
+    '@/context/AuthContext': { useAuth: () => ({ user, identityGeneration, isLoading: false }) },
     '@/features/explore/webLinks': { publicWebOrigin: () => website },
     '@/constants/tokens': { colors: {}, radius: {}, space: {}, touch: { min: 44 } },
     '../../../../contexts/ToastContext': { useToast: () => ({ showToast: (...args) => alerts.push(args) }) },

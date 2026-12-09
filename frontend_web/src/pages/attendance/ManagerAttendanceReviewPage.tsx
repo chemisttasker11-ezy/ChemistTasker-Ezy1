@@ -4,7 +4,7 @@ import { resolveDashboardPath } from "../../utils/dashboardPath";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 import timezone from "dayjs/plugin/timezone";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Alert,
   Box,
@@ -56,7 +56,29 @@ const COVER_TYPES: Record<string, { label: string; tone: StatusTone; hint: strin
 };
 
 const EVENT_TONES: Record<string, StatusTone> = { CLOCK_IN: "green", CLOCK_OUT: "navy" };
-const timeOf = (iso: string, timeZone?: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone });
+// A Sydney wall time can occur twice when daylight saving ends. Distinguish the
+// recorded instants without changing their values or the existing correction rules.
+const timeOf = (iso: string, timeZone: string) => new Date(iso).toLocaleTimeString("en-AU", {
+  hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone, timeZoneName: "short",
+});
+const narrowTimeLabel = {
+  display: { xs: "block", sm: "none" },
+  fontWeight: 600,
+  color: "var(--attendance-muted)",
+  mb: 0.5,
+} as const;
+const darkAttendanceTimeline = {
+  "--attendance-muted": "#A9B8D3",
+  "--attendance-accent": "#B9A5F5",
+  "--attendance-tint": "#262240",
+  "--attendance-surface": "#142036",
+  "--attendance-ink": "#EAF1FF",
+  "--attendance-rule": "#354155",
+  "--ct-status-green-bg": "#18372B",
+  "--ct-status-green-fg": "#8EE0B3",
+  "--ct-status-amber-bg": "#3C3224",
+  "--ct-status-amber-fg": "#F6C77E",
+} as const;
 
 type PendingReview = {
   provisional_id: number;
@@ -126,15 +148,44 @@ export default function ManagerAttendanceReviewPage() {
   ));
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const remembered = location.state?.attendanceSelection;
+  const sessionGeneration = getSessionGeneration();
+  const rememberedPharmacyId = user?.id != null && remembered?.userId === user.id
+    && remembered.role === user.role && remembered.sessionGeneration === sessionGeneration
+    && Number.isSafeInteger(remembered.pharmacyId) && remembered.pharmacyId > 0
+    ? remembered.pharmacyId as number : null;
+  const rememberPharmacy = (id: number) => {
+    if (user?.id == null) return;
+    // Keep selection on this history entry so Back works without pinning the picker to a URL.
+    const { pathname, search, hash, state } = location;
+    navigate({ pathname, search, hash }, {
+      replace: true,
+      state: { ...state, attendanceSelection: { userId: user.id, role: user.role, sessionGeneration, pharmacyId: id } },
+    });
+  };
   const openDashboard = () => navigate(resolveDashboardPath(user?.role));
   if (invalid) return <DashboardContentState kind="error" title="Attendance link is unavailable"
     description="This link doesn’t identify one pharmacy. Open attendance from your workspace."
     actionLabel="Open dashboard" onAction={openDashboard} />;
   const pinnedPharmacyId = exact == null ? null : Number(exact);
-  return <ManagerAttendanceReview key={pinnedPharmacyId ?? "workspace"} pinnedPharmacyId={pinnedPharmacyId} onExit={openDashboard} />;
+  return <ManagerAttendanceReview
+    key={pinnedPharmacyId ?? "workspace"}
+    pinnedPharmacyId={pinnedPharmacyId}
+    rememberedPharmacyId={rememberedPharmacyId}
+    onRememberPharmacy={rememberPharmacy}
+    onExit={openDashboard}
+  />;
 }
 
-function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyId: number | null; onExit: () => void }) {
+function ManagerAttendanceReview({ pinnedPharmacyId, rememberedPharmacyId, onRememberPharmacy, onExit }: {
+  pinnedPharmacyId: number | null;
+  rememberedPharmacyId: number | null;
+  onRememberPharmacy: (id: number) => void;
+  onExit: () => void;
+}) {
+  // Only seed the selection when mounting; a picker change already clears the old queue.
+  const [preferredPharmacyId] = useState(rememberedPharmacyId);
   const [pharmacies, setPharmacies] = useState<AttendancePharmacy[]>([]);
   const [selection, setSelection] = useState<{ pharmacyId: number | ""; epoch: number }>({ pharmacyId: "", epoch: 0 });
   const { pharmacyId: selectedPharmacyId, epoch: scopeEpoch } = selection;
@@ -207,7 +258,7 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
   }, []);
 
   const selectPharmacy = useCallback((pharmacyId: number | "") => {
-    if (!sessionIsCurrent() || writeInFlight.current || selectedRef.current.pharmacyId === pharmacyId) return;
+    if (!sessionIsCurrent() || writeInFlight.current || selectedRef.current.pharmacyId === pharmacyId) return false;
     const next = { pharmacyId, epoch: selectedRef.current.epoch + 1 };
     selectedRef.current = next;
     pendingRequest.current++;
@@ -224,6 +275,7 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
     setRejectingItem(null);
     setRejectionReason("");
     clearTimeline();
+    return true;
   }, [clearTimeline, sessionIsCurrent]);
 
   // Fetch pharmacies managed by this user.
@@ -240,14 +292,15 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
       if (pinnedPharmacyId !== null) {
         selectPharmacy(list.some(({ id }) => id === pinnedPharmacyId) ? pinnedPharmacyId : "");
       } else if (!list.some(({ id }) => id === selectedRef.current.pharmacyId)) {
-        selectPharmacy(list[0]?.id ?? "");
+        selectPharmacy(preferredPharmacyId === null ? list[0]?.id ?? ""
+          : list.some(({ id }) => id === preferredPharmacyId) ? preferredPharmacyId : "");
       }
     } catch {
       if (mayApply()) setPharmaciesFailed(true);
     } finally {
       if (mayApply()) setPharmaciesLoading(false);
     }
-  }, [pinnedPharmacyId, selectPharmacy, sessionIsCurrent]);
+  }, [pinnedPharmacyId, preferredPharmacyId, selectPharmacy, sessionIsCurrent]);
 
   useEffect(() => {
     mounted.current = true;
@@ -446,10 +499,14 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
     />;
   }
 
-  const pharmacyPicker = pinnedPharmacyId === null && pharmacies.length > 1 ? (
+  const selectionUnavailable = preferredPharmacyId !== null && !selectedPharmacyId;
+  const pharmacyPicker = pinnedPharmacyId === null && (pharmacies.length > 1 || (selectionUnavailable && pharmacies.length > 0)) ? (
     <FormControl sx={{ minWidth: { xs: 0, sm: 240 }, width: { xs: "100%", sm: "auto" } }} size="small">
       <InputLabel>Pharmacy</InputLabel>
-      <Select value={selectedPharmacyId} label="Pharmacy" inputProps={{ "aria-label": "Pharmacy" }} disabled={isApproving || isRejecting || submittingCorrection} onChange={(e) => selectPharmacy(Number(e.target.value))}>
+      <Select value={selectedPharmacyId} label="Pharmacy" inputProps={{ "aria-label": "Pharmacy" }} disabled={isApproving || isRejecting || submittingCorrection} onChange={(e) => {
+        const id = Number(e.target.value);
+        if (pharmacies.some(pharmacy => pharmacy.id === id) && selectPharmacy(id)) onRememberPharmacy(id);
+      }}>
         {pharmacies.map((p) => (
           <MenuItem key={p.id} value={p.id}>
             {p.name}
@@ -490,9 +547,11 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
       />
     );
   } else if (!selectedPharmacyId) {
-    body = pinnedPharmacyId !== null
+    body = pinnedPharmacyId !== null || selectionUnavailable
       ? <DashboardContentState kind="error" title="Attendance access is unavailable"
-          description="This pharmacy isn’t in your current workspace. Open attendance for a pharmacy you manage."
+          description={selectionUnavailable && pinnedPharmacyId === null && pharmacies.length > 0
+            ? "This pharmacy isn’t in your current workspace. Choose another pharmacy above or open your dashboard."
+            : "This pharmacy isn’t in your current workspace. Open attendance for a pharmacy you manage."}
           actionLabel="Open dashboard" onAction={onExit} />
       : <DashboardContentState kind="empty" icon={<ClipboardCheck size={26} />} title="No pharmacies to review"
           description="Attendance approvals appear here for pharmacies you manage."
@@ -502,6 +561,7 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
       <DashboardContentState
         kind="error"
         title={reviewsForbidden ? "Attendance access is unavailable" : "We couldn't load attendance to approve"}
+        cardTitleLevel={reviewsForbidden ? "h2" : undefined}
         description={reviewsForbidden ? "If your permissions are restored, you can check this pharmacy again." : "Check your connection and try again."}
         actionLabel={reviewsForbidden ? "Open dashboard" : "Try again"}
         onAction={reviewsForbidden ? onExit : () => void fetchPending()}
@@ -596,7 +656,7 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
 
       {selectedPharmacyId && !pharmaciesLoading && !reviewsForbidden && (
         <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" sx={{ mb: 1.5, gap: 1.5 }}>
-          <Stack direction="row" spacing={1} alignItems="center">
+          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ minWidth: 0 }}>
             <Typography component="h2" sx={{ fontFamily: "var(--ct-font-display)", fontWeight: 500, fontSize: 22, color: "var(--ct-text-primary)" }}>
               Hours needing attention
             </Typography>
@@ -740,36 +800,95 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
               </Typography>
 
               <TableContainer ref={timelineTable} role="region" aria-label="Recorded and corrected clock times" tabIndex={0}
-                sx={{ border: "1px solid var(--ct-border-color)", borderRadius: "14px",
+                sx={{ border: "1px solid var(--ct-border-color)", borderRadius: "14px", containerType: { xs: "inline-size", sm: "normal" },
                   "&:focus-visible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: -2 } }}>
-                <Table size="small" sx={{ "& .MuiTableCell-root": { px: { xs: 1, sm: 2 } } }}>
-                  <TableHead>
-                    <TableRow>
-                      <TableCell>Event</TableCell>
-                      <TableCell>Recorded</TableCell>
-                      <TableCell>Counts as</TableCell>
-                      <TableCell align="right"><Box component="span" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Correct</Box></TableCell>
+                <Table role="table" size="small" sx={(theme) => ({
+                  "& .MuiTableCell-root": { px: { xs: 1, sm: 2 } },
+                  [theme.breakpoints.down("sm")]: {
+                    // The direct route uses system mode; the dashboard's explicit setting takes priority.
+                    "--attendance-muted": "#5E6B8D",
+                    "--attendance-accent": "#3C18A8",
+                    "--attendance-tint": "#EFE9FD",
+                    "--attendance-surface": "#F7F8FC",
+                    "--attendance-ink": "#06123A",
+                    "--attendance-rule": "#E5ECF7",
+                    "--ct-status-green-bg": "#E4F5EA",
+                    "--ct-status-green-fg": "#17663A",
+                    "--ct-status-amber-bg": "#FDF0D9",
+                    "--ct-status-amber-fg": "#8A4B00",
+                    "--ct-tone-violet-bg": "var(--attendance-tint)",
+                    "--ct-tone-violet-fg": "var(--attendance-accent)",
+                    "html[data-ct-theme='dark'] &": darkAttendanceTimeline,
+                    "@media (prefers-color-scheme: dark)": {
+                      "html:not([data-ct-theme]) &": darkAttendanceTimeline,
+                    },
+                    display: "block",
+                    "& thead": { position: "absolute", width: 1, height: 1, overflow: "hidden", clipPath: "inset(50%)", whiteSpace: "nowrap" },
+                    "& tbody": { display: "block" },
+                    "& tbody tr": {
+                      display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                      gridTemplateAreas: "'event action' 'recorded effective'",
+                      alignItems: "stretch", columnGap: 1, rowGap: 0.75,
+                      p: 1.25, borderBottom: "1px solid var(--attendance-rule)",
+                      "&:last-of-type": { borderBottom: 0 },
+                    },
+                    "& tbody td": {
+                      display: "block", minWidth: 0, p: 0, border: 0,
+                      color: "var(--attendance-ink)",
+                      fontFamily: "var(--ct-font-body, Inter, Segoe UI, sans-serif)",
+                      overflowWrap: "anywhere", lineHeight: 1.35,
+                    },
+                    "& tbody td:nth-of-type(1)": { gridArea: "event", alignSelf: "center" },
+                    "& tbody td:nth-of-type(2), & tbody td:nth-of-type(3)": {
+                      bgcolor: "var(--attendance-surface)", p: 1, borderRadius: 2,
+                    },
+                    "& tbody td:nth-of-type(2)": { gridArea: "recorded" },
+                    "& tbody td:nth-of-type(3)": { gridArea: "effective" },
+                    "& tbody td:nth-of-type(4)": { gridArea: "action", alignSelf: "center" },
+                    "@container (max-width: 18rem)": {
+                      "& tbody tr": { gridTemplateAreas: "'event action' 'recorded recorded' 'effective effective'" },
+                    },
+                  },
+                })}>
+                  <TableHead role="rowgroup">
+                    <TableRow role="row">
+                      <TableCell role="columnheader" scope="col">Event</TableCell>
+                      <TableCell role="columnheader" scope="col">Recorded</TableCell>
+                      <TableCell role="columnheader" scope="col">Counts as</TableCell>
+                      <TableCell role="columnheader" scope="col" align="right"><Box component="span" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Correct</Box></TableCell>
                     </TableRow>
                   </TableHead>
-                  <TableBody>
+                  <TableBody role="rowgroup">
                     {timelineData.timeline.map((ev) => (
-                      <TableRow key={ev.event_id}>
-                        <TableCell>
+                      <TableRow key={ev.event_id} role="row">
+                        <TableCell role="cell">
                           <Pill tone={EVENT_TONES[ev.event_type] ?? "amber"} label={humanizeEnum(ev.event_type)} />
-                          {ev.event_type === "BREAK_START" && <Typography variant="body2">{ev.break_kind === 'PAID' ? 'Paid' : ev.break_kind === 'UNPAID' ? 'Unpaid' : 'Legacy untyped'}</Typography>}
+                          {ev.event_type === "BREAK_START" && (
+                            <Typography variant="body2" sx={(theme) => ({
+                              [theme.breakpoints.down("sm")]: { color: "var(--attendance-muted)" },
+                            })}>{ev.break_kind === 'PAID' ? 'Paid' : ev.break_kind === 'UNPAID' ? 'Unpaid' : 'Legacy untyped'}</Typography>
+                          )}
                         </TableCell>
-                        <TableCell sx={{ fontVariantNumeric: "tabular-nums" }}>{timeOf(ev.original_timestamp, pharmacyTimezone ?? "UTC")}</TableCell>
-                        <TableCell sx={{ fontVariantNumeric: "tabular-nums" }}>
+                        <TableCell role="cell" sx={{ fontVariantNumeric: "tabular-nums" }}>
+                          <Box component="span" aria-hidden="true" sx={narrowTimeLabel}>Recorded</Box>
+                          {timeOf(ev.original_timestamp, pharmacyTimezone ?? "UTC")}
+                        </TableCell>
+                        <TableCell role="cell" sx={{ fontVariantNumeric: "tabular-nums" }}>
+                          <Box component="span" aria-hidden="true" sx={narrowTimeLabel}>Counts as</Box>
                           {ev.is_corrected ? (
                             <Stack spacing={0.5} alignItems="flex-start">
-                              <Box component="span" sx={{ fontWeight: 600, color: "var(--ct-accent-strong)" }}>{timeOf(ev.effective_timestamp, pharmacyTimezone ?? "UTC")}</Box>
+                              <Box component="span" sx={(theme) => ({
+                                fontWeight: 600, color: "var(--ct-accent-strong)",
+                                [theme.breakpoints.down("sm")]: { color: "var(--attendance-accent)" },
+                              })}>{timeOf(ev.effective_timestamp, pharmacyTimezone ?? "UTC")}</Box>
                               <Pill tone="violet" label="Corrected" title={ev.correction_reason || undefined} />
                             </Stack>
                           ) : (
-                            <Typography variant="body2" color="text.secondary">Same</Typography>
+                            <Typography variant="body2" color="text.secondary"
+                              sx={{ color: { xs: "var(--attendance-muted)", sm: "text.secondary" } }}>Same</Typography>
                           )}
                         </TableCell>
-                        <TableCell align="right">
+                        <TableCell role="cell" align="right">
                           <Tooltip title="Correct this time">
                             <IconButton
                               aria-label={`Correct ${humanizeEnum(ev.event_type).toLowerCase()} time`}
@@ -781,9 +900,20 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
                                 setCorrectedTimestamp(dayjs(ev.effective_timestamp).tz(pharmacyTimezone).format("YYYY-MM-DDTHH:mm"));
                                 setCorrectionReason("");
                               }}
-                              sx={{ width: 44, height: 44 }}
+                              sx={(theme) => ({
+                                width: 44, height: 44,
+                                [theme.breakpoints.down("sm")]: {
+                                  color: "var(--attendance-accent)",
+                                  bgcolor: "var(--attendance-tint)",
+                                  borderRadius: "12px",
+                                  "&:focus-visible": {
+                                    outline: "2px solid var(--attendance-accent)",
+                                    outlineOffset: 2,
+                                  },
+                                },
+                              })}
                             >
-                              <PencilLine size={18} />
+                              <PencilLine size={18} aria-hidden="true" />
                             </IconButton>
                           </Tooltip>
                         </TableCell>

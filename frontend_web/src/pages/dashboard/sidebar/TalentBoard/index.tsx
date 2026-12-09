@@ -99,8 +99,9 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
   const pageSize = 10;
   const [saveError, setSaveError] = useState<string | null>(null);
   const serverFeed = externalPosts == null;
+  const referenceCode = new URLSearchParams(location.search).get('reference_code');
   const feed = useTalentFeed({ enabled: serverFeed, publicMode, scopeKey: String(user?.id ?? 'public'),
-    params: talentFeedParams(filters, page, pageSize, new URLSearchParams(location.search).get('reference_code')) });
+    params: talentFeedParams(filters, page, pageSize, referenceCode) });
   const posts = externalPosts ?? feed.posts;
   const loading = externalLoading ?? feed.loading;
   const error = externalError ?? saveError ?? feed.error;
@@ -153,11 +154,14 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
     filters.maxDistanceKm, filters.originLatitude, filters.originLongitude,
   ]);
 
+  const keepPageForRetry = serverFeed && (publicMode ? feed.retrySamePage : Boolean(feed.error));
   useEffect(() => {
-    if (!loading && page > pageCount) {
+    // A retryable unavailable page is not a successful empty result. Keep its
+    // exact page and filters available for the user's retry, without old cards.
+    if (!loading && !keepPageForRetry && page > pageCount) {
       setPage(pageCount);
     }
-  }, [page, pageCount, loading]);
+  }, [page, pageCount, loading, keepPageForRetry]);
 
   const pagedCandidates = useMemo(() => {
     const start = (page - 1) * pageSize;
@@ -918,6 +922,17 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
   };
 
   const renderCandidateList = () => {
+    if (serverFeed && !publicMode && feed.accessDenied && isOtherStaff &&
+      /^\/dashboard\/otherstaff\/interests\/?$/.test(location.pathname)) {
+      return <DashboardContentState
+        kind="error"
+        title="Talent profiles aren’t available for this sign-in"
+        description="You can still open your staff overview."
+        actionLabel="Open overview"
+        onAction={() => navigate('/dashboard/otherstaff/overview')}
+        stableActionFocus
+      />;
+    }
     if (pagedCandidates.length > 0) {
       return pagedCandidates.map((candidate) => (
         <TalentCardV2
@@ -946,6 +961,15 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
       );
     }
     const filtered = activeFilterCount > 0;
+    if (publicMode && referenceCode && !filtered) {
+      return <DashboardContentState
+        kind="empty"
+        title="This talent profile is unavailable"
+        description="You can return to the talent board to see other published profiles."
+        actionLabel="Browse public talent"
+        onAction={() => navigate('/talent/public-board')}
+      />;
+    }
     return (
       <DashboardContentState
         kind="empty"

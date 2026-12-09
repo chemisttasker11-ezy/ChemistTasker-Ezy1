@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Box,
+  Button,
   Chip,
   CircularProgress,
   Divider,
@@ -53,76 +54,56 @@ const formatSource = (source: string) =>
 
 const ACTIVITY_PAGE_SIZE = 10;
 
+type PillRead<T> = { status: "loading" | "failed" } | { status: "ready"; value: T };
+
+function usePillRead<T>(fetchValue: () => Promise<T>) {
+  const [read, setRead] = useState<PillRead<T>>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    void fetchValue().then(
+      (value) => { if (active) setRead({ status: "ready", value }); },
+      () => { if (active) setRead({ status: "failed" }); },
+    );
+    return () => { active = false; };
+  }, [fetchValue, attempt]);
+
+  const retry = () => {
+    setRead({ status: "loading" });
+    setAttempt((previous) => previous + 1);
+  };
+  return { read, retry };
+}
+
+function verifiedPillNumber(value: unknown): number {
+  const number = typeof value === "number" ? value
+    : typeof value === "string" && /^[+-]?\d+(?:\.\d+)?$/.test(value.trim()) ? Number(value) : NaN;
+  if (!Number.isFinite(number)) throw new Error("Unverified pill balance");
+  return number;
+}
+const readBalance = async (): Promise<PillBalance> => {
+  const result = await fetchPillBalanceService();
+  return { balance: verifiedPillNumber(result.balance), shift_post_cost: verifiedPillNumber(result.shift_post_cost) };
+};
+function verifiedRows<T>(result: T[] | { results: T[] }) {
+  const rows = Array.isArray(result) ? result : result?.results;
+  if (!Array.isArray(rows)) throw new Error("Unverified rewards list");
+  return rows;
+}
+const readActivity = async (): Promise<PillLedgerEntry[]> => verifiedRows(await fetchPillHistoryService());
+const readReferrals = async (): Promise<PillReferralEvent[]> => verifiedRows(await fetchPillReferralsService());
+
 export default function PillsPage() {
   const theme = useTheme();
   const { pharmacyId } = useParams<{ pharmacyId?: string }>();
-  const [balance, setBalance] = useState<PillBalance | null>(null);
-  const [entries, setEntries] = useState<PillLedgerEntry[]>([]);
-  const [referrals, setReferrals] = useState<PillReferralEvent[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [historyLoading, setHistoryLoading] = useState(true);
-  const [referralsLoading, setReferralsLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [historyError, setHistoryError] = useState("");
+  const { read: balanceRead, retry: retryBalance } = usePillRead(readBalance);
+  const { read: activityRead, retry: retryActivity } = usePillRead(readActivity);
+  const { read: referralsRead, retry: retryReferrals } = usePillRead(readReferrals);
   const [activityPage, setActivityPage] = useState(1);
-
-  useEffect(() => {
-    let mounted = true;
-    setLoading(true);
-    setHistoryLoading(true);
-    setReferralsLoading(true);
-
-    fetchPillBalanceService()
-      .then((balanceRes) => {
-        if (!mounted) return;
-        setBalance({
-          balance: Number(balanceRes?.balance ?? 0),
-          shift_post_cost: Number(balanceRes?.shift_post_cost ?? 0),
-        });
-      })
-      .catch((err) => {
-        if (!mounted) return;
-        setError(err?.response?.data?.detail || err?.message || "Failed to load pill balance.");
-      })
-      .finally(() => {
-        if (mounted) setLoading(false);
-      });
-
-    fetchPillHistoryService()
-      .then((historyRes) => {
-        if (!mounted) return;
-        const rawEntries = Array.isArray(historyRes?.results)
-          ? historyRes.results
-          : Array.isArray(historyRes)
-            ? historyRes
-            : [];
-        setEntries(rawEntries);
-      })
-      .catch((err) => {
-        if (!mounted) return;
-        setHistoryError(err?.response?.data?.detail || err?.message || "Failed to load pill activity.");
-      })
-      .finally(() => {
-        if (mounted) setHistoryLoading(false);
-      });
-
-    fetchPillReferralsService()
-      .then((referralRes) => {
-        if (!mounted) return;
-        const rawReferrals = Array.isArray(referralRes?.results)
-          ? referralRes.results
-          : Array.isArray(referralRes)
-            ? referralRes
-            : [];
-        setReferrals(rawReferrals);
-      })
-      .finally(() => {
-        if (mounted) setReferralsLoading(false);
-      });
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  const balance = balanceRead.status === "ready" ? balanceRead.value : null;
+  const entries = useMemo(() => activityRead.status === "ready" ? activityRead.value : [], [activityRead]);
+  const referrals = useMemo(() => referralsRead.status === "ready" ? referralsRead.value : [], [referralsRead]);
 
   const earned = useMemo(
     () => entries.filter((entry) => entry.delta > 0).reduce((sum, entry) => sum + entry.delta, 0),
@@ -195,7 +176,7 @@ export default function PillsPage() {
                 Pill rewards
               </Typography>
               <Typography variant="h2" fontWeight={900} lineHeight={0.95}>
-                {loading && !balance ? "Loading..." : `${balance?.balance ?? 0} pills`}
+                {balance ? `${balance.balance} pills` : balanceRead.status === "loading" ? "Loading..." : "Balance unavailable"}
               </Typography>
               <Typography sx={{ maxWidth: 620, opacity: 0.92, fontSize: { md: 18 } }}>
                 Track every pill earned from referrals and every pill spent when rewards are used for shift posting actions.
@@ -206,12 +187,14 @@ export default function PillsPage() {
                 </Typography>
               ) : null}
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}>
-                <Chip label={`${earned} earned`} sx={{ bgcolor: alpha("#ffffff", 0.18), color: "#fff", fontWeight: 700 }} />
-                <Chip label={`${spent} spent`} sx={{ bgcolor: alpha("#ffffff", 0.18), color: "#fff", fontWeight: 700 }} />
-                <Chip
-                  label={`${balance?.shift_post_cost ?? 0} pills per shift post`}
+                {activityRead.status === "ready" && <>
+                  <Chip label={`${earned} earned`} sx={{ bgcolor: alpha("#ffffff", 0.18), color: "#fff", fontWeight: 700 }} />
+                  <Chip label={`${spent} spent`} sx={{ bgcolor: alpha("#ffffff", 0.18), color: "#fff", fontWeight: 700 }} />
+                </>}
+                {balance && <Chip
+                  label={`${balance.shift_post_cost} pills per shift post`}
                   sx={{ bgcolor: alpha("#ffffff", 0.18), color: "#fff", fontWeight: 700 }}
-                />
+                />}
               </Stack>
             </Stack>
           </Grid>
@@ -233,8 +216,10 @@ export default function PillsPage() {
         </Grid>
       </Paper>
 
-      {error ? <Alert severity="error" sx={{ mt: 3 }}>{error}</Alert> : null}
-      {historyError ? <Alert severity="warning" sx={{ mt: 3 }}>{historyError}</Alert> : null}
+      {balanceRead.status === "failed" && <Alert severity="error" sx={{ mt: 3 }}
+        action={<Button color="inherit" sx={{ minHeight: 44 }} onClick={retryBalance}>Retry pill balance</Button>}>
+        Your pill balance couldn’t load. Try again to check the latest balance.
+      </Alert>}
 
       <Paper sx={{ mt: 3, borderRadius: 3, p: 2.5 }}>
         <Box sx={{ p: 2.5 }}>
@@ -245,7 +230,11 @@ export default function PillsPage() {
             A quick summary of shared links, registrations waiting for verification, and completed rewards.
           </Typography>
         </Box>
-        {referralsLoading ? (
+        {referralsRead.status === "failed" ? (
+          <Alert severity="warning" action={<Button color="inherit" sx={{ minHeight: 44 }} onClick={retryReferrals}>Retry referrals</Button>}>
+            Your referral updates couldn’t load.
+          </Alert>
+        ) : referralsRead.status === "loading" ? (
           <Stack alignItems="center" sx={{ p: 4 }}>
             <CircularProgress size={24} />
           </Stack>
@@ -300,7 +289,11 @@ export default function PillsPage() {
           </Typography>
         </Box>
         <Divider />
-        {referralsLoading ? (
+        {referralsRead.status === "failed" ? (
+          <Alert severity="warning" action={<Button color="inherit" sx={{ minHeight: 44 }} onClick={retryReferrals}>Retry pending referrals</Button>}>
+            Your pending referrals couldn’t load.
+          </Alert>
+        ) : referralsRead.status === "loading" ? (
           <Stack alignItems="center" sx={{ p: 4 }}>
             <CircularProgress size={24} />
           </Stack>
@@ -350,7 +343,11 @@ export default function PillsPage() {
           </Typography>
         </Box>
         <Divider />
-        {historyLoading ? (
+        {activityRead.status === "failed" ? (
+          <Alert severity="warning" action={<Button color="inherit" sx={{ minHeight: 44 }} onClick={retryActivity}>Retry pill activity</Button>}>
+            Your pill activity couldn’t load.
+          </Alert>
+        ) : activityRead.status === "loading" ? (
           <Stack alignItems="center" sx={{ p: 5 }}>
             <CircularProgress />
           </Stack>

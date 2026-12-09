@@ -57,7 +57,11 @@ function harness({ kind = 'worker', initial = undefined } = {}) {
   const Own = load('features/profileQr/OwnProfileQr.tsx', modules).default;
   const Connection = load('features/profileQr/ProfileQrConnection.tsx', modules).default;
   const screen = load('features/profileQr/ProfileNetworkingScreen.tsx', { ...modules,
-    'expo-router': { useFocusEffect: hooks.useFocusEffect, useLocalSearchParams: () => state.params }, '@/context/AuthContext': { useAuth: () => ({ user: state.user }) },
+    '@/components/ui': { ContentState: 'ContentState' },
+    '@/utils/mobilePersona': load('utils/mobilePersona.ts', {
+      '@react-native-async-storage/async-storage': {}, '@chemisttasker/shared-core': {},
+    }),
+    'expo-router': { useFocusEffect: hooks.useFocusEffect, useLocalSearchParams: () => state.params, useRouter: () => ({ replace: path => calls.push(['replace', path]) }) }, '@/context/AuthContext': { useAuth: () => ({ user: state.user }) },
     '@/constants/tokens': { colors: { textPrimary: '#111' }, radius: { card: 12 }, space: { sm: 8 } },
     'expo-camera': { CameraView: 'CameraView', useCameraPermissions: () => [{ granted: state.permission, status: state.permission ? 'granted' : 'denied' },
       async () => { state.prompts++; if (state.pendingPermission) return state.pendingPermission.promise; state.permission = state.grant; return { granted: state.grant }; }] },
@@ -139,7 +143,14 @@ test('account switch drops old resolve and mutation results', async () => {
 test('Explorer and web never load codes or request camera permission', async () => {
   for (const scenario of ['explorer', 'web']) {
     const h = harness(); if (scenario === 'explorer') h.state.user.role = 'EXPLORER'; else h.native.Platform.OS = 'web';
-    await h.settle(); assert.equal(h.calls.length, 0); assert.equal(h.state.prompts, 0); h.hooks.unmount();
+    const nodes = await h.settle();
+    assert.deepEqual(h.calls, []);
+    assert.equal(h.state.prompts, 0);
+    const state = nodes.find(node => node.type === 'ContentState');
+    assert.equal(state?.props.actionLabel, 'Back to my profile');
+    state.props.onAction();
+    assert.deepEqual(h.calls, [['replace', scenario === 'explorer' ? '/explorer/profile' : '/owner/profile']]);
+    h.hooks.unmount();
   }
 });
 

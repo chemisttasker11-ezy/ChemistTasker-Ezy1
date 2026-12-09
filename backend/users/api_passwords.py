@@ -1,4 +1,6 @@
-"""Password reset API: requesting a reset link and confirming a new password."""
+"""Password reset API: request, check and confirm password links."""
+from collections.abc import Mapping
+
 from django.contrib.auth.password_validation import validate_password
 from django.contrib.auth.views import PasswordResetConfirmView
 from django.db import transaction
@@ -7,6 +9,8 @@ from rest_framework import permissions
 from django.contrib.auth.tokens import PasswordResetTokenGenerator, default_token_generator
 from django.utils.http import base36_to_int, urlsafe_base64_encode, urlsafe_base64_decode
 from django.utils.encoding import force_bytes, force_str
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from django.conf import settings
@@ -42,6 +46,41 @@ class PasswordLinkTokenGenerator(PasswordResetTokenGenerator):
 
 
 password_link_tokens = PasswordLinkTokenGenerator()
+
+
+def _password_link_user(uid, token, *, lock=False):
+    if not isinstance(uid, str) or not 1 <= len(uid) <= 128:
+        return None, "Invalid link."
+    if not isinstance(token, str) or not 1 <= len(token) <= 256:
+        return None, "Invalid link."
+    try:
+        user_pk = int(force_str(urlsafe_base64_decode(uid)))
+        if not 1 <= user_pk <= (1 << 63) - 1:
+            return None, "Invalid link."
+        users = User.objects.select_for_update() if lock else User.objects
+        user = users.get(pk=user_pk, is_active=True)
+    except (TypeError, ValueError, User.DoesNotExist):
+        return None, "Invalid link."
+    if not _may_set_password(user):
+        return None, "Invalid link."
+    if not password_link_tokens.check_token(user, token):
+        return None, "Invalid or expired token."
+    return user, None
+
+
+@method_decorator(never_cache, name="dispatch")
+class PasswordResetLinkCheckAPIView(APIView):
+    """Check only this link; never verify an account or consume the link."""
+
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "password_reset_link_check"
+
+    def post(self, request):
+        payload = request.data if isinstance(request.data, Mapping) else {}
+        user, _ = _password_link_user(payload.get("uid"), payload.get("token"))
+        return Response({"valid": user is not None})
 
 
 class RevokingPasswordResetConfirmView(PasswordResetConfirmView):
@@ -88,16 +127,9 @@ class PasswordResetConfirmAPIView(APIView):
         if pw1 != pw2:
             return Response({'detail':'Passwords do not match.'}, status=400)
 
-        try:
-            user_pk = force_str(urlsafe_base64_decode(uid))
-            user = User.objects.select_for_update().get(pk=user_pk, is_active=True)
-        except (TypeError, ValueError, User.DoesNotExist):
-            return Response({'detail':'Invalid link.'}, status=400)
-        if not _may_set_password(user):
-            return Response({'detail':'Invalid link.'}, status=400)
-
-        if not password_link_tokens.check_token(user, token):
-            return Response({'detail':'Invalid or expired token.'}, status=400)
+        user, invalid_reason = _password_link_user(uid, token, lock=True)
+        if user is None:
+            return Response({'detail': invalid_reason}, status=400)
 
         # all good—set the password
         try:

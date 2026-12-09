@@ -29,6 +29,7 @@ import {
 } from "@chemisttasker/shared-core";
 import { useAuth } from "../../../contexts/AuthContext";
 import { useAhpra } from "../../../contexts/AhpraContext";
+import { resolveDashboardPath } from "../../../utils/dashboardPath";
 
 type AdminInvitation = {
   id: number;
@@ -93,6 +94,33 @@ const STATUS: Record<Membership["status"], { label: string; tone: StatusTone; hi
   LEFT: { label: "Left", tone: "neutral", hint: "You left this pharmacy.", order: 3 },
 };
 
+type MembershipRead =
+  | { account: number | string; kind: "loading" | "retry" | "denied" }
+  | { account: number | string; kind: "ready"; memberships: Membership[]; adminInvitations: AdminInvitation[] };
+
+function responseRows(value: unknown): unknown[] | null {
+  if (Array.isArray(value)) return value;
+  if (value && typeof value === "object" && "results" in value && Array.isArray(value.results)) {
+    return value.results;
+  }
+  return null;
+}
+
+function isMembershipRow(value: unknown): value is Membership {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Partial<Membership>;
+  return Number.isSafeInteger(row.id) && typeof row.status === "string"
+    && Object.prototype.hasOwnProperty.call(STATUS, row.status);
+}
+
+function isAdminInvitationRow(value: unknown): value is AdminInvitation {
+  if (!value || typeof value !== "object") return false;
+  const row = value as Partial<AdminInvitation>;
+  return Number.isSafeInteger(row.id) && Number.isSafeInteger(row.membership_id)
+    && typeof row.pharmacy_name === "string" && typeof row.admin_level === "string"
+    && (row.membership_status === "PENDING" || row.membership_status === "ACCEPTED");
+}
+
 const cardSx = { p: { xs: 2, md: 2.5 }, borderRadius: "var(--ct-card-radius)", border: "1px solid var(--ct-border-color)", boxShadow: "none" };
 const nameSx = { fontFamily: "var(--ct-font-display)", fontWeight: 500, fontSize: 19, lineHeight: 1.25, color: "var(--ct-text-primary)", overflowWrap: "anywhere" } as const;
 const metaSx = { color: "text.secondary", fontSize: 13.5, mt: 0.5 } as const;
@@ -106,40 +134,41 @@ export default function ManageMembershipsPage() {
   const generation = useRef(0);
   const busyRef = useRef(false);
   const { refresh: refreshAhpra } = useAhpra();
-  const [memberships, setMemberships] = useState<Membership[]>([]);
-  const [adminInvitations, setAdminInvitations] = useState<AdminInvitation[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [read, setRead] = useState<MembershipRead | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actingId, setActingId] = useState<number | null>(null);
   const [quitTarget, setQuitTarget] = useState<Membership | null>(null);
   const [upgradeTarget, setUpgradeTarget] = useState<Membership | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
 
   const loadMemberships = useCallback(async () => {
-    const ticket = ++generation.current;
     const account = currentAccountRef.current;
+    if (account == null) return;
+    const ticket = ++generation.current;
     const current = () => ticket === generation.current && account === currentAccountRef.current;
-    setLoading(true);
+    setRead({ account, kind: "loading" });
     try {
       const [data, invitations] = await Promise.all([getMyMemberships(), getPendingPharmacyAdminInvitations()]);
       if (!current()) return;
-      setMemberships((Array.isArray(data) ? data : data?.results || []) as unknown as Membership[]);
-      setAdminInvitations(Array.isArray(invitations) ? invitations : []);
+      const memberships = responseRows(data);
+      const adminInvitations = responseRows(invitations);
+      // Both reads matter: a pending admin invitation can own a membership's decision.
+      if (!memberships?.every(isMembershipRow) || !adminInvitations?.every(isAdminInvitationRow)) {
+        setRead({ account, kind: "retry" });
+        return;
+      }
+      setRead({ account, kind: "ready", memberships, adminInvitations });
       setActionError(null);
-      setLoadFailed(false);
     } catch (error: any) {
       if (current()) {
-        setActionError(getMembershipErrorMessage(error, "Unable to load memberships."));
-        setLoadFailed(true);
+        const status = error?.status ?? error?.response?.status;
+        setRead({ account, kind: status === 403 ? "denied" : "retry" });
       }
-    } finally {
-      if (current()) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
     currentAccountRef.current = user?.id ?? null;
-    setMemberships([]); setAdminInvitations([]); setQuitTarget(null); setUpgradeTarget(null);
+    setRead(null); setQuitTarget(null); setUpgradeTarget(null);
     setActingId(null); setActionError(null); busyRef.current = false;
     void loadMemberships();
     return () => { generation.current += 1; currentAccountRef.current = null; };
@@ -192,19 +221,27 @@ export default function ManageMembershipsPage() {
     }
   };
 
+  const scopedRead = read?.account === user?.id ? read : null;
+  const ready = scopedRead?.kind === "ready" ? scopedRead : null;
+  const memberships = ready?.memberships ?? [];
+  const adminInvitations = ready?.adminInvitations ?? [];
+  const loading = !scopedRead || scopedRead.kind === "loading";
+  const readDenied = scopedRead?.kind === "denied";
+  const readFailed = readDenied || scopedRead?.kind === "retry";
+  const dashboard = resolveDashboardPath(user?.role);
+  const backToDashboard = dashboard === "/dashboard/admin-invitations" ? "/" : dashboard;
   const sorted = [...memberships].sort((a, b) => STATUS[a.status].order - STATUS[b.status].order);
   const waitingCount = memberships.filter((m) => m.status === "PENDING").length + adminInvitations.filter((i) => !memberships.some((m) => m.id === i.membership_id && m.status === "PENDING")).length;
-  const showLoadError = loadFailed && memberships.length === 0 && adminInvitations.length === 0;
 
   return (
     <Box sx={{ display: "grid", gap: 2 }}>
       <PageHeader title="Memberships" subtitle="Answer pharmacy invitations and manage the pharmacies you belong to.">
-        {!loading && !showLoadError && waitingCount > 0 && (
+        {ready && waitingCount > 0 && (
           <Pill tone="amber" label={`${waitingCount} waiting for your answer`} />
         )}
       </PageHeader>
 
-      {actionError && !showLoadError && (
+      {actionError && !readFailed && (
         <Alert severity="error" onClose={() => setActionError(null)}>{actionError}</Alert>
       )}
 
@@ -241,25 +278,26 @@ export default function ManageMembershipsPage() {
         );
       })}
 
-      {loading && memberships.length === 0 ? (
+      {loading ? (
         <DashboardContentState kind="loading" title="Loading your memberships…" />
-      ) : showLoadError ? (
+      ) : readFailed ? (
         <DashboardContentState
           kind="error"
-          title="We couldn't load your memberships"
-          description="Check your connection and try again."
-          actionLabel="Try again"
-          onAction={() => void loadMemberships()}
+          title={readDenied ? "Your memberships aren't available" : "We couldn't load your memberships"}
+          description={readDenied ? "This account can't open the membership list right now." : "Try again to check your pharmacy invitations."}
+          actionLabel={readDenied ? (backToDashboard === "/" ? "Back to home" : "Back to dashboard") : "Try again"}
+          onAction={readDenied ? () => navigate(backToDashboard) : () => void loadMemberships()}
+          stableActionFocus
         />
-      ) : memberships.length === 0 ? (
+      ) : memberships.length === 0 && adminInvitations.length === 0 ? (
         <DashboardContentState
           kind="empty"
           icon={<Store size={26} />}
           title="No memberships yet"
           description="When a pharmacy owner or admin invites you, the invitation appears here for you to accept."
         />
-      ) : (
-        <Stack spacing={1.5} aria-busy={loading}>
+      ) : memberships.length > 0 ? (
+        <Stack spacing={1.5}>
           {sorted.map((membership) => {
             const pharmacy = membership.pharmacy_detail;
             const applicationToken = membership.expired_invite_application_token;
@@ -321,7 +359,7 @@ export default function ManageMembershipsPage() {
             );
           })}
         </Stack>
-      )}
+      ) : null}
 
       <Dialog open={Boolean(upgradeTarget)} onClose={actingId ? undefined : () => setUpgradeTarget(null)} maxWidth="sm" fullWidth>
         <DialogTitle>Upgrade and join {upgradeTarget?.pharmacy_detail?.name || "this pharmacy"}?</DialogTitle>

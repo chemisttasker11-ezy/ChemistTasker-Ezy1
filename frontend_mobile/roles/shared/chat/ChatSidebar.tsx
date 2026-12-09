@@ -278,6 +278,7 @@ const styles = StyleSheet.create({
   button: { borderRadius: 12, flex: 1 },
   filters: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
     marginBottom: 8,
   },

@@ -1,0 +1,5 @@
+# Exact Expo organisation Home entry
+
+Run `node frontend_mobile/scripts/fixtures/organization-home-route/check.mjs` after normal client dependency installation and a Shared Core build. Set `CT_CHROMIUM_PATH` to the local browser, `CT_ORGANIZATION_HOME_PORT` to change the loopback port, or `CT_ORGANIZATION_HOME_EVIDENCE` to save screenshots. `CT_ORGANIZATION_HOME_WORKSPACE` can authorize shared installed dependencies, and `CT_ORGANIZATION_HOME_CASE` can select `base` or `retry`.
+
+The two actual file routes mount the shared branded Home. The existing signed-in synthetic organisation admin has pharmacy-view capability only and a selected pharmacy. The base route shows the intended organisation team and real pharmacies navigation receipt. On the dashboard route, a temporary team-read failure does not masquerade as an empty team; one keyboard Retry gets the actual confirmed-empty state without a pharmacy scope change. The destination route's content is not exercised. The transport allows only the existing synthetic Home GETs. There are no onboarding, invitation, roster, payment, payroll, permissions, native device, sign-in or mutation checks.

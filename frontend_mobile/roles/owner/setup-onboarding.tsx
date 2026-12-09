@@ -21,6 +21,7 @@ import { colors, radius, space, touch } from '@/constants/tokens';
 import { durations, easings } from '@/constants/motion';
 import { getOwnerSetupStatus, ownerSetupPaths } from '@/utils/ownerSetup';
 import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration } from '@/utils/authSession';
 import { useUnsavedChangesGuard } from '../shared/forms/useUnsavedChangesGuard';
 import { useUnsavedChangesRegistry } from '../shared/forms/UnsavedChangesRegistryProvider';
 import { ONBOARDING_STEPS, OnboardingProvider, useOwnerOnboardingForm } from './onboarding/_context';
@@ -42,7 +43,7 @@ const announce = (message: string) => {
 function OwnerOnboardingFlow() {
   const router = useRouter();
   const state = useOwnerOnboardingForm();
-  const { form, photo, loading, loadError, loadedSnapshot, saving, submitError, validateStep, submit } = state;
+  const { form, photo, loading, loadError, retryRead, loadedSnapshot, saving, submitError, validateStep, submit } = state;
   const [step, setStep] = useState(0);
   const [direction, setDirection] = useState<1 | -1>(1);
   const [attempt, setAttempt] = useState(0);
@@ -139,11 +140,15 @@ function OwnerOnboardingFlow() {
     return () => clearTimeout(timer);
   }, [step]);
 
-  if (loading) {
+  if (loading || loadError) {
     return (
       <SafeAreaView style={styles.container} edges={['top', 'left', 'right']}>
         <View style={styles.loading}>
-          <ContentState kind="loading" />
+          {loadError ? (
+            <ContentState kind="error" title="Owner profile didn't load" description={loadError} onAction={retryRead} />
+          ) : (
+            <ContentState kind="loading" />
+          )}
         </View>
       </SafeAreaView>
     );
@@ -191,7 +196,6 @@ function OwnerOnboardingFlow() {
             showsVerticalScrollIndicator={false}
           >
             <Animated.View entering={entering} style={styles.column}>
-              {loadError && step === 0 ? <AuthNotice tone="error" message={loadError} /> : null}
               {/* Review shows its own; a failed dialog Save from steps 1-3 lands here. */}
               {submitError && step !== LAST_STEP ? <AuthNotice tone="error" message={submitError} /> : null}
               {body}
@@ -217,31 +221,37 @@ function OwnerOnboardingFlow() {
 }
 
 export default function OwnerSetupOnboardingScreen() {
+  const { user, identityGeneration } = useAuth();
+  return <OwnerSetupOnboardingGate key={`${user?.id ?? 'guest'}:${identityGeneration ?? 'pending'}`} user={user} />;
+}
+
+function OwnerSetupOnboardingGate({ user }: { user: ReturnType<typeof useAuth>['user'] }) {
   const router = useRouter();
-  const { user } = useAuth();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     let active = true;
-    void getOwnerSetupStatus(user)
+    const generation = getSessionGeneration();
+    const current = () => active && generation === getSessionGeneration();
+    void getOwnerSetupStatus(user, current)
       .then((status) => {
-        if (!active) return;
+        if (!current()) return;
         if (!status.nextPath) {
           router.replace(ownerSetupPaths.dashboard as any);
           return;
         }
-        if (status.nextPath && status.nextPath !== ownerSetupPaths.onboarding) {
+        if (status.nextPath !== ownerSetupPaths.onboarding) {
           router.replace(status.nextPath as any);
+          return;
         }
+        setLoading(false);
       })
-      .catch((err: any) => {
-        if (!active) return;
-        setError(err?.message || 'Unable to load owner setup.');
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+      .catch(() => {
+        if (!current()) return;
+        setError('We couldn’t check where you left off. Try again before continuing.');
+        setLoading(false);
       });
 
     return () => {

@@ -28,30 +28,67 @@ const root = path.resolve(__dirname, '..');
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
 
+const { createHookScheduler, jsx, load: loadMobile } = require('./m4-notification-harness.cjs');
+
 for (const stale of [true, false]) {
   const session = stale ? 'switched session' : 'same session';
   test(`worker public feed: ${session} ${stale ? 'sends no next page' : 'loads the next page'}`, async () => {
-    let generation = 7;
-    const gate = deferred(), requests = [], displayed = [];
-    const load = closure('app/share/worker.tsx', 'ShareWorkerQr', 'load', {
-      useCallback: fn => fn, getSessionGeneration: () => generation, requestRef: { current: 0 }, userId: 4,
-      setLoading() {}, setError() {}, setPost: post => { if (post) displayed.push(post.id); },
-      nextPageUrl: url => url ? 2 : null,
-      getPublicTalentFeed: async ({ page }) => {
-        requests.push({ page, generation });
+    const engine = createHookScheduler();
+    let generation = 7, identityGeneration = 7, userId = 4;
+    const gate = deferred(), listeners = new Set(), requests = [];
+    const react = engine.react;
+    react.useSyncExternalStore = (subscribe, getSnapshot) => {
+      const [, render] = react.useState(0);
+      react.useEffect(() => subscribe(() => render(value => value + 1)), [subscribe]);
+      return getSnapshot();
+    };
+    const Screen = loadMobile('app/share/worker.tsx', {
+      react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+      'react-native': { Share: {}, ScrollView: 'ScrollView', StyleSheet: { create: value => value } },
+      'expo-router': { useRouter: () => ({}) },
+      'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
+      'react-native-paper': { Button: 'Button', Text: 'Text', Card: Object.assign('Card', { Content: 'Card.Content' }) },
+      '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
+      '@/features/parity/ShareQr': { ShareQr: 'ShareQr' },
+      '@chemisttasker/shared-core': { getPublicTalentFeed: async ({ page, page_size }) => {
+        requests.push({ page, page_size, generation, userId });
         if (page === 1) await gate.promise;
-        return { results: page === 1 ? [] : [{ id: 9, author_user_id: 4, reference_code: 'public-card' }],
-          next: page === 1 ? '?page=2' : null };
-      },
-    });
-    const pending = load();
-    assert.equal(requests.length, 1);
-    if (stale) generation++;
+        return { results: page === 1 ? [] : [
+          { id: 8, author_user_id: 55, reference_code: 'foreign-listing' },
+          { id: 9, author_user_id: 4, reference_code: 'public-card' },
+        ], next: page === 1 ? '?page=2' : null };
+      } },
+      '@/context/AuthContext': { useAuth: () => ({ user: { id: userId, role: 'PHARMACIST' }, identityGeneration }) },
+      '@/constants/tokens': { colors: { status: { red: {} } }, radius: {}, space: {} },
+      '@/features/explore/webLinks': { publicWebOrigin: () => 'https://public.synthetic.test' },
+      '@/utils/authSession': { getSessionGeneration: () => generation,
+        watchSessionGeneration: callback => { listeners.add(callback); return () => listeners.delete(callback); } },
+      '@/utils/mobilePersona': { getRoleHome: () => '/pharmacist/dashboard' },
+    }).default;
+    await engine.settle(Screen);
+    assert.deepEqual(requests, [{ page: 1, page_size: 100, generation: 7, userId: 4 }]);
+    if (stale) {
+      generation++;
+      userId = 55;
+      for (const callback of listeners) callback();
+      // Complete before cleanup to exercise the session-generation fence, not only unmount.
+    }
     gate.resolve();
-    await pending;
-    assert.deepEqual(requests, (stale ? [1] : [1, 2]).map(page => ({ page, generation: 7 })),
-      'public-feed continuation must use the captured session');
-    if (!stale) assert.deepEqual(displayed, [9]);
+    await engine.flush();
+    let nodes = await engine.settle(Screen);
+    const links = () => nodes.filter(node => node.type === 'Text' && node.props?.selectable).map(node => node.props.children);
+    if (stale) {
+      assert.equal(requests.length, 1);
+      assert.deepEqual(links(), []);
+      identityGeneration = generation;
+      nodes = await engine.settle(Screen);
+      assert.deepEqual(requests.map(({page, generation, userId}) => [page, generation, userId]), [[1, 7, 4], [1, 8, 55], [2, 8, 55]]);
+      assert.deepEqual(links(), ['https://public.synthetic.test/talent/public-board?reference_code=foreign-listing']);
+    } else {
+      assert.deepEqual(requests.map(({page, generation, userId}) => [page, generation, userId]), [[1, 7, 4], [2, 7, 4]]);
+      assert.deepEqual(links(), ['https://public.synthetic.test/talent/public-board?reference_code=public-card']);
+    }
+    engine.unmount();
   });
 
   test(`hub vote: ${session} ${stale ? 'sends no poll refresh' : 'refreshes all loaded poll pages'}`, async () => {

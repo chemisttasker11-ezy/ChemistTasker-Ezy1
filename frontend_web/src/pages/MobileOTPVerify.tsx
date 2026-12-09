@@ -17,10 +17,11 @@ import { verifyBrowserMobileOtp } from '../utils/browserMobileOtp';
 import { mobileRequestOtp, mobileResendOtp } from '@chemisttasker/shared-core';
 import { useAuth } from '../contexts/AuthContext';
 import { resolveDashboardPath } from '../utils/dashboardPath';
-import { returnDestination, finishDestination } from '../../landing_next/shared/browser-session';
+import { returnDestination, finishDestination, loginHref } from '../../landing_next/shared/browser-session';
 
 export default function MobileOTPVerify() {
-  const { user, setUser, login } = useAuth();
+  const { user, setUser, login, isLoading } = useAuth();
+  const signInPath = loginHref(returnDestination() ?? '');
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName]   = useState('');
   const [username, setUsername]   = useState('');
@@ -137,6 +138,27 @@ export default function MobileOTPVerify() {
       setLoading(false);
     }
   };
+
+  if (isLoading || !user) {
+    return (
+      <>
+        <PublicLogoTopBar />
+        <AuthLayout title="Mobile Verification">
+          {isLoading ? (
+            <Typography role="status" color="text.secondary" textAlign="center">Checking your session…</Typography>
+          ) : (
+            <Stack spacing={2} alignItems="center">
+              <Typography textAlign="center" color="text.secondary">Sign in to verify your mobile number.</Typography>
+              <Button component={RouterLink} to={signInPath} variant="contained"
+                sx={{ minHeight: 44, textTransform: 'none', '&.Mui-focusVisible': { outline: '2px solid currentColor', outlineOffset: 2 } }}>
+                Sign in
+              </Button>
+            </Stack>
+          )}
+        </AuthLayout>
+      </>
+    );
+  }
 
   return (
     <>
@@ -261,7 +283,7 @@ export default function MobileOTPVerify() {
 
         <Typography variant="body2" mt={3} textAlign="center">
           Back to{' '}
-          <Link component={RouterLink} to="/login" fontWeight="bold" color="#00a99d">
+          <Link component={RouterLink} to={signInPath} fontWeight="bold" color="#00a99d">
             Login
           </Link>
         </Typography>

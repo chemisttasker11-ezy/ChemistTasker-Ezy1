@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Button, RadioButton, Surface, Text, TextInput } from 'react-native-paper';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { getShiftCompletionReviews, recordShiftCompletionReview, type ShiftCompletionReview, type ShiftCompletionReviewsPage, type ShiftCompletionReviewInput } from '@chemisttasker/shared-core';
+import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
 import { ParityPage } from '@/features/parity/ParityUI';
@@ -10,43 +11,61 @@ import { useUnsavedChangesGuard } from '@/roles/shared/forms/useUnsavedChangesGu
 
 export default function ShiftReviewsScreen() {
   const { user } = useAuth();
-  const params = useLocalSearchParams<{ pharmacy_id?: string }>();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ pharmacy_id?: string | string[] }>();
   const pharmacyId = typeof params.pharmacy_id === 'string' && /^[1-9]\d*$/.test(params.pharmacy_id) ? Number(params.pharmacy_id) : 0;
   if (!user) return null;
-  if (!Number.isSafeInteger(pharmacyId) || pharmacyId < 1) return <ParityPage title="Completed shift reviews"><Text>Open shift reviews from a pharmacy notification.</Text></ParityPage>;
+  if (!Number.isSafeInteger(pharmacyId) || pharmacyId < 1) return <ParityPage title="Completed shift reviews">
+    <Text>Open shift reviews from a pharmacy notification.</Text>
+    <Button onPress={() => router.replace('/notifications')}>Open notifications</Button>
+  </ParityPage>;
   const authority = JSON.stringify([user.role, user.memberships, user.admin_assignments]);
   return <Reviews key={`${user.id}:${getSessionGeneration()}:${authority}:${pharmacyId}`} accountId={Number(user.id)} pharmacyId={pharmacyId} />;
 }
 
 function Reviews({ accountId, pharmacyId }: { accountId: number; pharmacyId: number }) {
+  const router = useRouter();
   const [data, setData] = useState<ShiftCompletionReviewsPage | null>(null);
   const [page, setPage] = useState(1), [busy, setBusy] = useState(true), [error, setError] = useState('');
+  const [denied, setDenied] = useState(false);
+  const pendingRead = useRef<number | null>(null);
   const [dirty, setDirty] = useState<Record<number, boolean>>({});
   const dirtyRef = useRef(false); dirtyRef.current = Object.values(dirty).some(Boolean);
   const focused = useRef(false), generation = useRef(0), session = useRef(getSessionGeneration()).current;
   const current = useCallback(() => focused.current && session === getSessionGeneration(), [session]);
   const load = useCallback(async () => {
-    if (!current()) return;
+    if (!current() || pendingRead.current === page) return;
     const request = ++generation.current;
-    setBusy(true); setError(''); if (!dirtyRef.current) setData(null);
+    pendingRead.current = page;
+    setBusy(true); setError(''); setDenied(false); if (!dirtyRef.current) setData(null);
     try {
       const result = await getShiftCompletionReviews(pharmacyId, page);
       if (!current() || request !== generation.current) return;
       if (result.account_id !== accountId || result.pharmacy_id !== pharmacyId) throw new Error('Wrong scope');
       setData(result);
-    } catch { if (current() && request === generation.current) { setData(null); setError('These shift reviews are unavailable. Refresh to recheck your pharmacy access.'); } }
-    finally { if (current() && request === generation.current) setBusy(false); }
+    } catch (failure: any) {
+      if (current() && request === generation.current) {
+        setData(null);
+        if (failure?.status === 403) setDenied(true);
+        else setError('Couldn’t load the completed shift reviews.');
+      }
+    } finally { if (current() && request === generation.current) { pendingRead.current = null; setBusy(false); } }
   }, [accountId, pharmacyId, page, current]);
   useFocusEffect(useCallback(() => {
     focused.current = true; void load();
-    return () => { focused.current = false; generation.current++; };
+    return () => { focused.current = false; generation.current++; pendingRead.current = null; };
   }, [load]));
   const changed = useCallback((id: number, value: boolean) => setDirty(old => old[id] === value ? old : { ...old, [id]: value }), []);
   const saved = (row: ShiftCompletionReview) => { if (current()) setData(old => old && ({ ...old, results: old.results.map(item => item.assignment_id === row.assignment_id ? row : item) })); };
   return <ParityPage title="Completed shift reviews" subtitle={data?.pharmacy_name || 'Review completed posted work for this pharmacy.'}>
     <Text>Confirm whether the worker filled the shift and leave a short private note. This review does not change attendance, payroll, invoices or public ratings.</Text>
-    {error ? <Text accessibilityRole="alert">{error}</Text> : null}
-    <Button disabled={busy} onPress={() => void load()}>Refresh reviews</Button>
+    {denied ? <>
+      <Text accessibilityRole="alert">You don’t have access to these shift reviews.</Text>
+      <Button mode="contained" contentStyle={{ minHeight: 48 }} onPress={() => router.replace(accessDeniedRoute('/shift-reviews', 'permission'))}>Review access</Button>
+    </> : error ? <>
+      <Text accessibilityRole="alert">{error}</Text>
+      <Button mode="contained" contentStyle={{ minHeight: 48 }} onPress={() => void load()}>Retry</Button>
+    </> : <Button disabled={busy} onPress={() => void load()}>Refresh reviews</Button>}
     {busy ? <Text>Loading completed shifts…</Text> : null}
     {data?.results.map(row => <CompletionCard key={`${row.assignment_id}:${row.version}`} row={row} pharmacyId={pharmacyId} current={current} onSaved={saved} onDirty={changed} onDenied={() => { setData(null); setError('Your pharmacy access could not be confirmed. Refresh before continuing.'); }} />)}
     {data?.results.length === 0 ? <Text>No completed confirmed posted shifts are available.</Text> : null}

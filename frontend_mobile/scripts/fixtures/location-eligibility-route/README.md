@@ -1,0 +1,5 @@
+# Location attendance preflight
+
+Run `node frontend_mobile/scripts/fixtures/location-eligibility-route/check.mjs` with repository dependencies, Playwright and Chromium, and built Shared Core. Set `CT_CHROMIUM_PATH` for a local Chromium binary, `CT_LOCATION_PREFLIGHT_FIXTURE_WORKSPACE` for workspace-contained symlinked dependencies, or `CT_LOCATION_PREFLIGHT_EVIDENCE` to keep the matched screenshot.
+
+This mounts the real Expo Next Shifts screen and Location Attendance route through React Native Web. A fixture-only Android platform setting selects the native branch but does not install or run an Android/iPhone app. The real Shared Core read paths go to an in-memory synthetic transport. Native location providers are forbidden; the script never requests a permission, takes a fix, taps clock actions, creates a challenge, opens device settings, or sends attendance. The fixture covers a confirmed assignment handoff, local booking time and recovery from unavailable, invalid and temporary states; it is not device, permission, clocking or end-to-end acceptance.

@@ -174,7 +174,7 @@ function createHarness({ componentRelativePath, roleKey, initialOnboardingData, 
       getOnboardingDetail: async (key) => {
         apiCalls.getDetailCalls.push(key);
         if (onRead) return onRead(apiCalls.getDetailCalls.length);
-        return JSON.parse(JSON.stringify(initialOnboardingData));
+        return { username: 'synthetic-worker', ...JSON.parse(JSON.stringify(initialOnboardingData)) };
       },
       updateOnboardingForm: async (key, fd) => {
         apiCalls.updateFormCalls.push({ key, fd });
@@ -200,7 +200,7 @@ function createHarness({ componentRelativePath, roleKey, initialOnboardingData, 
     },
     '@/context/AuthContext': {
       useAuth: () => ({
-        user: { id: auth.id, role: 'PHARMACIST' },
+        user: { id: auth.id, role: roleKey === 'otherstaff' ? 'OTHER_STAFF' : 'PHARMACIST' },
         isLoading: false,
         identityGeneration: auth.committed,
       }),
@@ -209,7 +209,9 @@ function createHarness({ componentRelativePath, roleKey, initialOnboardingData, 
       getSessionGeneration: () => auth.generation,
       watchSessionGeneration: () => () => {},
     },
+    'expo-router': { useRouter: () => ({ replace() {} }) },
     '@/components/ui': {
+      ContentState: 'ContentState',
       BrandLoader: (props) => ({ type: 'BrandLoader', props: props || {} }),
     },
   };
@@ -221,6 +223,17 @@ function createHarness({ componentRelativePath, roleKey, initialOnboardingData, 
     if (modules[specifier]) return modules[specifier];
     throw new Error(`Unexpected import in PaymentScreen test harness: ${specifier}`);
   };
+
+  if (roleKey === 'otherstaff') {
+    const boundaryPath = path.resolve(__dirname, '../roles/shared/profile/ProfileReadBoundary.tsx');
+    const boundary = ts.transpileModule(fs.readFileSync(boundaryPath, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020,
+        jsx: ts.JsxEmit.React, esModuleInterop: true },
+    }).outputText;
+    const exports = {};
+    vm.runInNewContext(boundary, { exports, module: { exports }, require: customRequire }, { filename: boundaryPath });
+    modules['../../shared/profile/ProfileReadBoundary'] = exports;
+  }
 
   const context = vm.createContext({
     module: moduleObj,

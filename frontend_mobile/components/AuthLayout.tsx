@@ -258,8 +258,18 @@ export function AuthLink({
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 }) {
+  const webKeys: Pick<React.ComponentProps<typeof ScalePressable>, 'onKeyDown'> = Platform.OS === 'web' ? {
+    onKeyDown: event => {
+      // This callback link has no browser href to activate. React Native Web
+      // leaves Enter activation to native links, so handle it exactly once here.
+      if (event.nativeEvent.key !== 'Enter') return;
+      event.preventDefault();
+      if (!disabled && !event.nativeEvent.repeat) onPress();
+    },
+  } : {};
   return (
     <ScalePressable
+      {...webKeys}
       static
       onPress={onPress}
       disabled={disabled}

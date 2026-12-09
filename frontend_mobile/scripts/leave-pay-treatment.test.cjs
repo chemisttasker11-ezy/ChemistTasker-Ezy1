@@ -4,10 +4,10 @@ const { load, jsx, createHookScheduler, deferred } = require('./m4-notification-
 const names = value => Object.fromEntries(value.split(' ').map(name => [name, name]));
 const words = value => typeof value === 'string' ? value : Array.isArray(value) ? value.map(words).join(' ') : words(value?.props?.children || '');
 const allWords = tree => tree.map(words).join(' ');
-const core = { ...load('../shared-core/src/contracts/workforce.ts', {}), ...load('../shared-core/src/domains/workforce/leavePayTreatment.ts', {}), ...load('../shared-core/src/domains/workforce/leaveBalance.ts', {}) };
+const core = { ...load('../shared-core/src/contracts/workforce.ts', {}), ...load('../shared-core/src/domains/workforce/leavePayTreatment.ts', {}), ...load('../shared-core/src/domains/workforce/leaveBalance.ts', {}), ...load('../shared-core/src/domains/shifts/postingWindow.ts', {}) };
 const paid = { version: 1, policy: 'EMPLOYMENT_LEAVE_CLASSIFICATION_V1', classification: 'PAID', timezone: 'Australia/Perth', intervals: [] };
 const rows = [{ id: 4, pharmacy_name: 'Historical pharmacy', worker_name: 'Mia', leave_type: 'ANNUAL',
-  status: 'APPROVED', start_at: '2030-01-07T01:00:00Z', end_at: '2030-01-07T09:00:00Z',
+  status: 'APPROVED', timezone: 'Australia/Perth', start_at: '2030-01-07T01:00:00Z', end_at: '2030-01-07T09:00:00Z',
   affected_assignments: [], staffing_decisions: [], pay_treatment: paid },
   { id: 5, pharmacy_name: 'Historical pharmacy', worker_name: 'Mia', leave_type: 'SICK', status: 'APPROVED',
     start_at: '2025-01-07T01:00:00Z', end_at: '2025-01-07T09:00:00Z' }];
@@ -46,7 +46,8 @@ function leavePage(platform, manager, options = {}) {
       ...common, '@mui/material': mui,
       '@chemisttasker/shared-core': { ...core, fetchPharmaciesService: async () => [{ id: env.pharmacy, name: 'Pharmacy' }] },
       '../../contexts/AuthContext': { useAuth: () => ({ user: env.user, hasCapability }) },
-      'react-router-dom': { useSearchParams: () => [new URLSearchParams(), () => {}] },
+      '../../utils/dashboardPath': load('../frontend_web/src/utils/dashboardPath.ts', {}),
+      'react-router-dom': { Link: 'Link', useSearchParams: () => [new URLSearchParams(), () => {}] },
       './api': { listWorkforceLeave: list, listWorkforceLeaveBalances: async () => [], createWorkforceLeave: async () => {}, decideWorkforceLeave: async () => {} },
       '../../components/ui/PageHeader': pageHeader,
       './LeaveCoverActions': { __esModule: true, default: 'LeaveCoverActions', formatLeaveWindow }, './LeavePayTreatment': view.web,
@@ -97,6 +98,10 @@ for (const platform of ['web', 'native']) {
     assert.ok(text.includes('Leave pay classification: Paid.'));
     assert.ok(text.includes('Leave pay classification: Unknown.'));
     assert.ok(text.includes('This historical approval has no saved pay classification.'));
+    if (platform === 'web' && !manager) {
+      assert.ok(text.includes('9:00 am AWST'));
+      assert.ok(text.includes('Start time unavailable'));
+    }
     assert.ok(text.includes('does not add leave pay to reviewed hours or payroll exports'));
     if (!manager) {
       env.user = null;

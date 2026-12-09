@@ -7,6 +7,32 @@ const LEGACY_KEY='@chemisttasker_marketplace_mobile_draft_v1';
 
 function key(scope:string){return `${KEY_PREFIX}:${scope}`;}
 
+// A completion check stores only the submitted version, never a body or replay key.
+const exchangeCheckKey=(account:string,id:string)=>['@chemisttasker_exchange_confirmation_v1',getApiConfig().baseURL,account,id].map(encodeURIComponent).join(':');
+async function loadExchangeCheckAt(key:string):Promise<number|null>{
+  const value=await AsyncStorage.getItem(key);
+  if(value===null)return null;
+  const version=Number(value);
+  if(!/^\d+$/.test(value)||!Number.isSafeInteger(version)||version<0)throw new Error('Unreadable Marketplace completion check');
+  return version;
+}
+export const loadMarketplaceCompletionCheck=(account:string,id:string)=>loadExchangeCheckAt(exchangeCheckKey(account,id));
+export function reserveMarketplaceCompletionCheck(account:string,id:string,version:number){
+  const key=exchangeCheckKey(account,id);
+  return serial(key,async()=>{
+    const existing=await loadExchangeCheckAt(key);
+    if(existing!==null)return {version:existing,created:false};
+    await AsyncStorage.setItem(key,String(version));
+    return {version,created:true};
+  });
+}
+export function clearMarketplaceCompletionCheck(account:string,id:string,version:number){
+  const key=exchangeCheckKey(account,id);
+  return serial(key,async()=>{
+    if(await loadExchangeCheckAt(key)===version)await AsyncStorage.removeItem(key);
+  });
+}
+
 export type MarketplaceMobileDraft = {
   seller_context:'PERSONAL'|'PHARMACY'; pharmacy:number|null; category:number|null; category_name:string;
   catalogue_product?:number|null;

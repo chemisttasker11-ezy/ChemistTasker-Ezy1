@@ -1,5 +1,5 @@
 import React, { createContext, type ReactNode, useContext } from 'react';
-import { RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { HelperText, Icon, TextInput } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, {
@@ -172,13 +172,37 @@ const metricTones: Record<MetricTone, { bg: string; fg: string }> = {
   danger: colors.status.red,
 };
 
-export function MetricGrid({ items, minItemWidth = 88 }: {
-  items: Array<{ label: string; value: string | number; tone?: MetricTone }>;
+type MetricItems = Array<{ label: string; value: string | number; tone?: MetricTone }>;
+
+export function MetricGrid({ items, minItemWidth = 88, reflowText = false }: {
+  items: MetricItems;
   minItemWidth?: number;
+  /** Let complete values wrap at the preferred text size and prioritise the first tile on compact screens. */
+  reflowText?: boolean;
+}) {
+  return reflowText
+    ? <ResponsiveMetrics items={items} minTileWidth={minItemWidth} />
+    : <MetricTiles items={items} minItemWidth={minItemWidth} />;
+}
+
+function ResponsiveMetrics({ items, minTileWidth }: { items: MetricItems; minTileWidth: number }) {
+  const { width, fontScale } = useWindowDimensions();
+  const minItemWidth = Math.ceil(Math.max(108, minTileWidth) * Math.max(1, fontScale));
+  const rowWidth = items.length * minItemWidth + (items.length - 1) * space.sm + 2 * space.lg;
+  const stack = fontScale >= 1.4 && width < 440;
+  return <MetricTiles items={items} wrapValues leadFullWidth={width < rowWidth} minItemWidth={minItemWidth} stack={stack} />;
+}
+
+function MetricTiles({ items, minItemWidth, wrapValues = false, leadFullWidth = false, stack = false }: {
+  items: MetricItems;
+  minItemWidth: number;
+  wrapValues?: boolean;
+  leadFullWidth?: boolean;
+  stack?: boolean;
 }) {
   return (
     <View style={styles.metricGrid}>
-      {items.map((item) => {
+      {items.map((item, index) => {
         const { bg, fg } = metricTones[item.tone ?? 'primary'];
         // Figures get the big tabular face; words ("Clocked in", a pharmacy name) a size that fits two lines.
         const figure = typeof item.value === 'number' || !/[A-Za-z]/.test(String(item.value));
@@ -187,14 +211,18 @@ export function MetricGrid({ items, minItemWidth = 88 }: {
             key={item.label}
             accessible
             accessibilityLabel={`${item.label}, ${item.value}`}
-            style={[styles.metric, { backgroundColor: bg, flexBasis: minItemWidth, minWidth: minItemWidth }]}
+            style={[styles.metric, {
+              backgroundColor: bg,
+              flexBasis: stack || (leadFullWidth && index === 0) ? '100%' : minItemWidth,
+              minWidth: wrapValues ? 0 : minItemWidth,
+            }]}
           >
             <Text style={[styles.metricLabel, { color: fg }]}>{item.label}</Text>
             <Text
-              numberOfLines={figure ? 1 : 2}
-              adjustsFontSizeToFit
-              minimumFontScale={figure ? 0.7 : 0.85}
-              maxFontSizeMultiplier={1.2}
+              numberOfLines={wrapValues ? undefined : figure ? 1 : 2}
+              adjustsFontSizeToFit={!wrapValues}
+              minimumFontScale={wrapValues ? undefined : figure ? 0.7 : 0.85}
+              maxFontSizeMultiplier={wrapValues ? undefined : 1.2}
               style={[figure ? styles.metricFigure : styles.metricWords, { color: fg }]}
             >
               {item.value}
@@ -212,12 +240,14 @@ function Row({
   onPress,
   trailing,
   control,
+  detail,
   wrapText,
 }: {
   title: string;
   subtitle?: string;
   onPress?: () => void;
   trailing?: ReactNode;
+  detail?: ReactNode;
   wrapText?: boolean;
   /** An interactive control at the row's end; kept outside the pressable so screen readers reach it. */
   control?: ReactNode;
@@ -230,6 +260,7 @@ function Row({
       <View style={styles.rowCopy}>
         <Text numberOfLines={wrapText ? undefined : 2} style={styles.rowTitle}>{title}</Text>
         {subtitle ? <Text numberOfLines={wrapText ? undefined : 3} style={styles.rowSubtitle}>{subtitle}</Text> : null}
+        {detail}
       </View>
       {trailing}
     </>
@@ -271,6 +302,7 @@ export function DataRow({
   onPress,
   right,
   wrapText,
+  statusBelow,
 }: {
   title: string;
   subtitle?: string;
@@ -279,16 +311,20 @@ export function DataRow({
   right?: ReactNode;
   /** Let decision-critical titles and detail strings wrap instead of truncating. */
   wrapText?: boolean;
+  /** Keep status within the text column where large labels need the full row width. */
+  statusBelow?: boolean;
 }) {
+  const statusPill = status ? <Pill label={status} tone={statusToneFor(status)} style={statusBelow ? styles.stackedStatus : styles.status} /> : null;
   return (
     <Row
       title={title}
       subtitle={subtitle}
       onPress={onPress}
       wrapText={wrapText}
+      detail={statusBelow ? statusPill : null}
       trailing={
         <>
-          {status ? <Pill label={status} tone={statusToneFor(status)} style={styles.status} /> : null}
+          {!statusBelow ? statusPill : null}
           {onPress && !right ? <Trailing><ChevronRight size={20} color={colors.textMuted} strokeWidth={1.75} /></Trailing> : null}
         </>
       }
@@ -350,6 +386,7 @@ export function Field({
       <TextInput
         mode="outlined"
         label={label}
+        accessibilityLabel={label}
         value={value}
         onChangeText={onChangeText}
         keyboardType={keyboardType}
@@ -533,6 +570,7 @@ export const styles = StyleSheet.create({
     lineHeight: type.bodySmall.lineHeight,
   },
   status: { alignSelf: 'center', maxWidth: '45%' },
+  stackedStatus: { alignSelf: 'flex-start', marginTop: space.xs, maxWidth: '100%' },
   muted: { color: palette.muted },
   note: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, borderRadius: radius.nested, borderWidth: 1, padding: space.lg },
   // Centres the 18pt glyph on the 20pt title line.

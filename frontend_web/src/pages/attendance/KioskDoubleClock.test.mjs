@@ -28,7 +28,7 @@ function text(node) {
   return text(node.props?.children);
 }
 
-async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', reject = true, offline = false, timers, pairingReply = { message: "Pairing notification sent" }, desktopSync, pendingAfterSync = 0,
+async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', reject = true, offline = false, timers, pairingReply = { message: "Pairing notification sent" }, desktopSync, pendingAfterSync = 0, readPendingCount,
   clockStart = '2026-10-28T00:00:00Z', initialQrZone, initialDesktopZone, pinReceipt, localCapturedAt, desktopStatus } = {}) {
   let now = Date.parse(clockStart);
   let qrZone = initialQrZone;
@@ -134,7 +134,7 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
       if (!serverReachable) throw new Error('Network unavailable');
       return qr();
     },
-    getDesktopPendingCount: async () => syncCount > 0 ? pendingAfterSync : 0,
+    getDesktopPendingCount: async () => readPendingCount ? readPendingCount() : syncCount > 0 ? pendingAfterSync : 0,
     verifyDesktopDashboardPin: async (pin) => pin === '135790',
     syncDesktopNow: async () => { syncCount++; return desktopSync(); },
     prepareDesktopCaptureRequest: async (identifier, action) => {
@@ -237,6 +237,7 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
     hangServer() { serverPending = true; },
     get cachedQrToken() { return nodes(tree, 'QRCodeSVG')[0]?.value; },
     get text() { return text(tree); },
+    get disconnectDisabled() { return button(/^Disconnect Device$/).disabled; },
     advance(seconds) { now += seconds * 1000; timers?.tick(seconds * 1000); },
     async enter(identifier = 'casey@example.test') {
       const field = nodes(tree, 'TextField').find((props) => /Staff Email or ID/i.test(props.placeholder || ''));
@@ -286,6 +287,7 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
       assert.ok(queue, 'attendance queue is distinct from the last sync result');
       return { level: feedback.severity, summary: text(feedback.children), queue: text(queue.children) };
     },
+    async checkWaitingRecords() { await click(/^Check waiting records$/); },
   };
   await flush();
   return ui;
@@ -408,10 +410,10 @@ const syncReceipt = (results, deviceRevoked = false) => ({
 for (const [name, receipt, pending, severity, lines] of [
   ['clean', syncReceipt(['accepted', 'accepted']), 0, 'success', [/2 attendance events accepted by ChemistTasker/i]],
   ['review', syncReceipt(['needs_review']), 0, 'warning', [/1 attendance event needs manager review/i]],
-  ['rejected', syncReceipt(['rejected']), 0, 'warning', [/1 attendance event was rejected and was not applied/i, /ask a manager/i]],
+  ['rejected', syncReceipt(['rejected']), 0, 'warning', [/1 attendance event was rejected and was not applied/i, /check the attendance records in ChemistTasker/i]],
   ['mixed and pending', syncReceipt(['accepted', 'needs_review', 'rejected', 'already_received']), 2, 'warning', [
     /1 attendance event accepted/i, /1 attendance event needs manager review/i,
-    /1 attendance event was rejected and was not applied/i, /1 attendance event was already received/i,
+    /1 attendance event was rejected and was not applied/i, /check the attendance records in ChemistTasker/i, /1 attendance event was already received/i,
     /2 attendance events still waiting to upload/i,
   ]],
   ['previously received', syncReceipt(['already_received']), 0, 'info', [/1 attendance event was already received/i, /status was not confirmed/i]],
@@ -429,6 +431,26 @@ for (const [name, receipt, pending, severity, lines] of [
   if (pending === 0) assert.match(queue, /no attendance events waiting to upload/i);
   else assert.match(queue, new RegExp(`^${pending} attendance events? waiting to sync\\.$`, 'i'));
   assert.doesNotMatch(ui.text, /Attendance on this kiosk is up to date|Attendance evidence is fully uploaded|INTERNAL SYNTHETIC RECEIPT DETAIL/);
+});
+
+test('protected kiosk settings keep an unreadable first queue count distinct from empty', async () => {
+  let reads = 0;
+  const ui = await kiosk({ desktop: true, readPendingCount: () => {
+    reads++;
+    if (reads === 1) throw new Error('SYNTHETIC STORAGE DETAIL');
+    return reads === 2 ? '0' : 0;
+  }, desktopSync: () => assert.fail('Checking local records must never upload') });
+  await ui.openSettings();
+  assert.match(ui.text, /Waiting attendance records couldn’t be checked/);
+  assert.doesNotMatch(ui.text, /SYNTHETIC STORAGE DETAIL|No attendance events waiting to upload/);
+  assert.equal(ui.disconnectDisabled, true);
+  await ui.checkWaitingRecords();
+  assert.match(ui.text, /Waiting attendance records couldn’t be checked/);
+  assert.equal(ui.disconnectDisabled, true, 'A malformed zero is not an empty queue');
+  await ui.checkWaitingRecords();
+  assert.match(ui.text, /No attendance events waiting to upload/);
+  assert.equal(ui.disconnectDisabled, false);
+  assert.equal(reads, 3);
 });
 
 test('unpaired browser kiosk requests a code bound to WEB_ONLINE from its real page handler', async () => {

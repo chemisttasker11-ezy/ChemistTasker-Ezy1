@@ -11,13 +11,24 @@ import{getSessionGeneration}from'@/utils/authSession';
 import{marketplaceAgreementSummary,marketplaceTermsDraft,marketplaceTermsPayload,type MarketplaceAgreementTerms,type MarketplaceTermsDraft,NEW_LISTINGS_CLOSED,categoriesForSellerContext,clampMaximumAudience,nextMarketplaceAudience,permittedBuyerRolesForCategory,permittedModesForCategory,type MarketplaceCategory,type MarketplaceDashboardListing,type MarketplaceExchange,type MarketplaceListingOptions,type MarketplacePublicListing}from'@chemisttasker/shared-core';
 import{ActionButtons,ChoiceChips,DataRow,EmptyState,Field,InfoNote,MetricGrid,ParityPage,Section,palette}from'./ParityUI';
 import{asArray,dateLabel,errorMessage,idempotencyKey,money,replaceUnderscore,toNumber}from'./utils';
-import{clearMarketplaceDraft,emptyMarketplaceDraft,loadMarketplaceDraft,loadSettledMarketplaceDraft,patchMarketplaceDraft,loadMarketplaceIntent,pendingMarketplaceIntent,saveMarketplaceIntent,releaseMarketplaceIntent,recoverMarketplaceIntent,UNREADABLE_INTENT,type MarketplaceMobileDraft,type MarketplacePendingIntent}from'./marketplaceDraft';
+import{clearMarketplaceCompletionCheck,loadMarketplaceCompletionCheck,reserveMarketplaceCompletionCheck,clearMarketplaceDraft,emptyMarketplaceDraft,loadMarketplaceDraft,loadSettledMarketplaceDraft,patchMarketplaceDraft,loadMarketplaceIntent,pendingMarketplaceIntent,saveMarketplaceIntent,releaseMarketplaceIntent,recoverMarketplaceIntent,UNREADABLE_INTENT,type MarketplaceMobileDraft,type MarketplacePendingIntent}from'./marketplaceDraft';
 import{browseModes,browseQuery,categorySlug,normalizeBrowseMode,enquiryValidation,appendBrowsePage,nextBrowsePage,type BrowseMode}from'./marketplaceBrowseModel';
 import { MarketplaceAccessResolution } from './MarketplaceAccessResolution';
 import { ContentState } from '@/components/ui/ContentState';
 
-type MarketplaceScreen='browse'|'filters'|'item'|'seller'|'category'|'details'|'photos'|'audience'|'review'|'mine'|'mine-detail'|'exchanges'|'exchange-detail'|'report';
+type MarketplaceScreen='browse'|'item'|'seller'|'category'|'details'|'photos'|'audience'|'review'|'mine'|'mine-detail'|'exchanges'|'exchange-detail';
 const api=chemistTaskerApi.marketplace;
+const editorTitles:Partial<Record<MarketplaceScreen,string>>={
+ seller:'Who is selling?',category:'Choose category',details:'Item details',
+ photos:'Photos',audience:'Audience & delivery',review:'Review listing',
+};
+const completionAction='confirm-completion';
+const exchangeUnavailable=(cause:unknown)=>[401,403,404,410].includes((cause as {status?:number}|null)?.status??0);
+const exchangeVersion=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0;
+function completionRejected(cause:unknown){
+ const error=cause as {status?:number;payload?:{code?:string}}|null;
+ return error?.status===409&&['STALE_VERSION','INVALID_TRANSITION'].includes(error.payload?.code??'');
+}
 
 function sellerListingStatus(row: MarketplaceDashboardListing) {
   const label = (value: string) => {
@@ -58,16 +69,20 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
    setQuery('');setCategoryFilter('');setModeFilter('');
    if(params.search!==undefined||params.category!==undefined||params.mode!==undefined)router.replace('/marketplace' as any);
  };
+ const editorTitle=editorTitles[screen];
  const requestRef=useRef(0),moreRequestRef=useRef(0),moreBusyRef=useRef(false);
  useEffect(()=>{setQuery(String(params.search||''));setCategoryFilter(String(params.category||''));setModeFilter(normalizeBrowseMode(params.mode));},[params.search,params.category,params.mode]);
  const load=useCallback(async()=>{const request=++requestRef.current;
    const session=getSessionGeneration();
    const sameSeller=()=>request===requestRef.current&&session===getSessionGeneration();
-   if(screen==='browse'||screen==='filters'){setBrowseResultKey(null);moreRequestRef.current+=1;moreBusyRef.current=false;setNextPage(null);setLoadingMore(false);setMoreError('');}
-   if(screen!=='browse'&&screen!=='filters')setLoading(true);setError('');try{
-   if(screen==='browse'||screen==='filters'){const[page,cats]=await Promise.all([api.listListings(browseQuery({search:query,category:categoryFilter,mode:modeFilter})),api.listCategories()]);if(request===requestRef.current){const rows=asArray<MarketplacePublicListing>((page as any)?.results??page);setListings(rows);setListingCount(Number.isFinite(Number((page as any)?.count))?Number((page as any).count):rows.length);setNextPage(nextBrowsePage(page,1));setCategories(asArray(cats));setBrowseResultKey(browseKey);}}
-   if(screen==='item'||screen==='report'){const result=await api.getListing(id);if(request===requestRef.current)setListing(result);}
-   if(['seller','category','details','photos','audience','review'].includes(screen)){const[d,o]=await Promise.all([loadMarketplaceDraft(draftScope),api.getListingOptions()]);if(request===requestRef.current){setDraft(d);setOptions(o);setCategories(categoriesForSellerContext(o,d.seller_context));}}
+   if(screen==='browse'){setBrowseResultKey(null);moreRequestRef.current+=1;moreBusyRef.current=false;setNextPage(null);setLoadingMore(false);setMoreError('');}
+   if(screen!=='browse')setLoading(true);setError('');try{
+   if(screen==='browse'){const[page,cats]=await Promise.all([api.listListings(browseQuery({search:query,category:categoryFilter,mode:modeFilter})),api.listCategories()]);if(request===requestRef.current){const rows=asArray<MarketplacePublicListing>((page as any)?.results??page);setListings(rows);setListingCount(Number.isFinite(Number((page as any)?.count))?Number((page as any).count):rows.length);setNextPage(nextBrowsePage(page,1));setCategories(asArray(cats));setBrowseResultKey(browseKey);}}
+   if(screen==='item'){
+     setListing(null);
+     if(id){const result=await api.getListing(id);if(sameSeller())setListing(result?.id===id?result:null);}
+   }
+   if(editorTitle){const[d,o]=await Promise.all([loadMarketplaceDraft(draftScope),api.getListingOptions()]);if(sameSeller()){setDraft(d);setOptions(o);setCategories(categoriesForSellerContext(o,d.seller_context));}}
    if(screen==='mine'){
      setMineDenied(false);
      if(user?.id == null){setMine([]);setMineDenied(true);return;}
@@ -77,8 +92,21 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
        setMine(result);
      }
    }
-   if(screen==='mine-detail'){const result=await api.getDashboard();if(request===requestRef.current)setMine(asArray(result));}
-   if(screen==='exchanges'||screen==='exchange-detail'){const result=await api.listExchanges();if(request===requestRef.current)setExchanges(asArray(result));if(screen==='exchange-detail'&&id){const detail=await api.getExchange(id);if(request===requestRef.current)setExchange(detail);}}
+   if(screen==='mine-detail'){
+     setMine([]);
+     if(id&&user?.id!=null){
+       const result=await api.getDashboard();
+       if(sameSeller()){
+         if(!Array.isArray(result))throw new Error('Unexpected seller dashboard response');
+         setMine(result);
+       }
+     }
+   }
+   if(screen==='exchanges'){const result=await api.listExchanges();if(sameSeller())setExchanges(asArray(result));}
+   if(screen==='exchange-detail'&&id){
+     const detail=await api.getExchange(id);
+     if(sameSeller())setExchange(detail?.id===id?detail:null);
+   }
  }catch(e){
    if(screen==='mine'){
      if(sameSeller()){
@@ -89,11 +117,24 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
        setMineDenied(denied);
        if(!denied)setError('We couldn’t check your listings right now.');
      }
+   }else if(screen==='item'||screen==='mine-detail'){
+     if(sameSeller()){
+       const status=(e as {status?:number}|null)?.status;
+       const unavailable=status===404||status===410||(screen==='mine-detail'&&(status===401||status===403));
+       if(!unavailable)setError('We couldn’t load this listing. Try again to check it.');
+     }
+   }else if(screen==='exchange-detail'){
+     if(sameSeller()){
+       setExchange(null);
+       if(!exchangeUnavailable(e))setError('We couldn’t check this exchange right now.');
+     }
+   }else if(editorTitle){
+     if(sameSeller()){setOptions(null);setError('We couldn’t open the listing editor. Try again to check it.');}
    }else if(request===requestRef.current){
-     if(screen==='browse'||screen==='filters'){setError('Marketplace listings could not load.');setListings([]);setListingCount(null);setBrowseResultKey(browseKey);}
+     if(screen==='browse'){setError('Marketplace listings could not load.');setListings([]);setListingCount(null);setBrowseResultKey(browseKey);}
      else setError(errorMessage(e,'Unable to load Marketplace.'));
    }
- }finally{if(screen==='mine'?sameSeller():request===requestRef.current){setLoading(false);setRefreshing(false);}}},[screen,id,query,categoryFilter,modeFilter,browseKey,draftScope,user?.id]);
+ }finally{if(editorTitle||['mine','mine-detail','item'].includes(screen)?sameSeller():request===requestRef.current){setLoading(false);setRefreshing(false);}}},[screen,id,query,categoryFilter,modeFilter,browseKey,draftScope,user?.id,editorTitle]);
  useEffect(()=>{void load();return()=>{requestRef.current+=1;moreRequestRef.current+=1;};},[load]);
 
  const loadMore=async()=>{
@@ -113,19 +154,24 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
    finally{if(moreRequest===moreRequestRef.current){moreBusyRef.current=false;setLoadingMore(false);}}
  };
 
- // The server's new-listings switch is off: no editor, since saving would only fail (503 NEW_LISTINGS_DISABLED).
- if(['seller','category','details','photos','audience','review'].includes(screen)&&options?.new_listings_enabled===false)return <ParityPage title="Create listing" subtitle="Marketplace"><EmptyState title={NEW_LISTINGS_CLOSED} body="You can still browse listings. Check back soon to list your own."/></ParityPage>;
+ // Do not mount an editable or publishable draft before its options have loaded.
+ const browseFromEditor=()=>router.replace('/marketplace' as any);
+ if(editorTitle&&(loading||error))return <ParityPage title={editorTitle} subtitle="Marketplace" loading={loading} error={error} onRetry={error?load:undefined}>
+   <Button mode="outlined" contentStyle={{minHeight:44}} onPress={browseFromEditor}>Browse Marketplace</Button>
+ </ParityPage>;
+ // The server's new-listings switch is off: no editor, since saving would only fail.
+ if(editorTitle&&options?.new_listings_enabled===false)return <ParityPage title="Create listing" subtitle="Marketplace"><EmptyState title={NEW_LISTINGS_CLOSED} body="You can still browse listings. Check back soon to list your own." actionLabel="Browse Marketplace" onAction={browseFromEditor}/></ParityPage>;
  if(screen==='seller')return <SellerStep draft={draft} options={options} loading={loading} error={error} onReload={load}/>;
  if(screen==='category')return <CategoryStep draft={draft} options={options} loading={loading} error={error}/>;
  if(screen==='details')return <DetailsStep draft={draft} options={options} loading={loading} error={error}/>;
  if(screen==='photos')return <PhotosStep draft={draft} loading={loading} error={error}/>;
  if(screen==='audience')return <AudienceStep draft={draft} options={options} loading={loading} error={error}/>;
  if(screen==='review')return <ReviewStep draft={draft} loading={loading} error={error}/>;
- if(screen==='item')return <ListingDetail listing={listing} loading={loading} error={error}/>;
- if(screen==='report')return <ReportListing listing={listing} loading={loading} error={error}/>;
- if(screen==='mine-detail')return <MyListingDetail row={mine.find(x=>String(x.id)===id)} loading={loading} error={error} onReload={load}/>;
- if(screen==='exchange-detail')return <ExchangeDetail row={exchange} loading={loading} error={error} onReload={load}/>;
- if(screen==='filters')return <ParityPage title="Marketplace filters" subtitle="Narrow approved ordinary goods by category and exchange type." loading={loading} error={error} onRetry={load}><Searchbar value={query} onChangeText={setQuery} placeholder="Search Marketplace"/><Section title="Categories"><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><Chip selected={!categoryFilter} onPress={()=>setCategoryFilter('')}>All</Chip>{categories.map(category=><Chip key={category.id} selected={categoryFilter===categorySlug(category)} onPress={()=>setCategoryFilter(categorySlug(category))}>{category.name}</Chip>)}</View></Section><Section title="Exchange type"><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{browseModes.map(mode=><Chip key={mode.value||'all'} selected={modeFilter===mode.value} onPress={()=>setModeFilter(mode.value)}>{mode.label}</Chip>)}</View></Section><ActionButtons><Button mode="outlined" onPress={()=>{setQuery('');setCategoryFilter('');setModeFilter('');}}>Clear filters</Button><Button mode="contained" onPress={()=>router.replace({pathname:'/marketplace',params:browseQuery({search:query,category:categoryFilter,mode:modeFilter})} as any)}>Show results</Button></ActionButtons></ParityPage>;
+ if(screen==='item')return <ListingDetail key={id} listing={listing?.id===id?listing:null} loading={loading} error={error} onReload={load}/>;
+ if(screen==='mine-detail')return <MyListingDetail key={id} row={mine.find(x=>String(x.id)===id)} loading={loading} error={error} onReload={load}/>;
+ if(screen==='exchange-detail')return <ExchangeDetail key={id} id={id} account={user?.id==null?'':String(user.id)}
+    row={exchange?.id===id?exchange:null} loading={loading} error={error} onReload={load}
+    onRead={fresh=>{requestRef.current+=1;setExchange(fresh);setError('');setLoading(false);}}/>;
  if(screen==='mine'){
    const browseListings=()=>router.replace('/marketplace' as any);
    const addListing=()=>router.push('/marketplace/new/seller' as any);
@@ -158,7 +204,7 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
 function ListingCard({row,onPress}:{row:MarketplacePublicListing;onPress:()=>void}){const image=row.images?.[0]?.derivative_url;return <Card mode="outlined" onPress={onPress} style={{overflow:'hidden'}}>{image?<Image source={{uri:image}} style={{width:'100%',height:170,backgroundColor:'#EEF2FF'}} resizeMode="cover"/>:null}<Card.Content style={{gap:6,paddingTop:12}}><Text variant="titleMedium">{row.title}</Text><Text variant="bodySmall" style={{color:palette.muted}}>{row.summary||row.description}</Text><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Chip compact>{row.category?.name||replaceUnderscore(row.mode)}</Chip><Text variant="titleSmall">{row.mode==='FREE'?'Free':row.mode==='SWAP'?'Swap':money(row.item_amount)}</Text></View></Card.Content></Card>;}
 
 
-function ListingDetail({listing,loading,error}:{listing:MarketplacePublicListing|null;loading:boolean;error:string}){
+function ListingDetail({listing,loading,error,onReload}:{listing:MarketplacePublicListing|null;loading:boolean;error:string;onReload:()=>Promise<void>}){
  const router=useRouter();const{user}=useAuth();
  const[busy,setBusy]=useState(false),[localError,setLocalError]=useState(''),[message,setMessage]=useState(''),[buyingPharmacy,setBuyingPharmacy]=useState<number|null>(null);
  const[access,setAccess]=useState<import('@chemisttasker/shared-core').MarketplaceAccess|null>(null);
@@ -199,8 +245,8 @@ function ListingDetail({listing,loading,error}:{listing:MarketplacePublicListing
      setSubmitted(true);router.push('/marketplace/exchanges' as any);
    }catch(e){if(request===requestRef.current)setLocalError(errorMessage(e,'Unable to send enquiry.'));}finally{if(request===requestRef.current){submittingRef.current=false;setBusy(false);}}
  };
- return <ParityPage title="Listing detail" subtitle="Approved ordinary goods with verified seller and buyer eligibility." loading={loading} error={error} onRetry={()=>router.replace('/marketplace' as any)}>
-  {!listing?<EmptyState title="Listing not found" body="This listing may have been removed or withdrawn." actionLabel="Browse listings" onAction={()=>router.replace('/marketplace' as any)}/>:<>
+ return <ParityPage title="Listing detail" subtitle="Approved ordinary goods with verified seller and buyer eligibility." loading={loading} error={error} onRetry={onReload}>
+  {error?null:!listing?<EmptyState title="Listing not found" body="This listing may have been removed or withdrawn." actionLabel="Browse listings" onAction={()=>router.replace('/marketplace' as any)}/>:<>
    {listing.images?.[0]?.derivative_url?<Image source={{uri:listing.images[0].derivative_url}} style={{width:'100%',height:240,borderRadius:16}} resizeMode="cover"/>:null}
    <Section title={listing.title} description={listing.coarse_location}>
      <Text>{listing.description}</Text>
@@ -639,6 +685,7 @@ function ListingPriceEditor({row,onSaved}:{row:MarketplaceDashboardListing;onSav
  </Section>;
 }
 function MyListingDetail({row,loading,error,onReload}:{row:MarketplaceDashboardListing|undefined;loading:boolean;error:string;onReload:()=>Promise<void>}){
+ const router=useRouter();
  const actionBusyRef=useRef(false),active=useRef(true),session=useRef(getSessionGeneration()).current;
  const pendingAction=useRef<{fingerprint:string;key:string}|null>(null);
  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
@@ -664,7 +711,8 @@ function MyListingDetail({row,loading,error,onReload}:{row:MarketplaceDashboardL
    setScheduleAt(undefined);await onReload();
  }catch(e){setLocalError(errorMessage(e,'Unable to update listing audience.'));}finally{actionBusyRef.current=false;setBusy(false);}};
  return <ParityPage title="Manage listing" subtitle="Publication, availability and audience state." loading={loading} error={error} onRetry={onReload}>
-  {!row?<EmptyState title="Listing not found" body="The listing is unavailable."/>:<>
+  {error?null:!row?<EmptyState title="Listing not found" body="The listing is unavailable."
+    actionLabel="Back to my listings" onAction={()=>router.replace('/marketplace/mine' as any)}/>:<>
    {localError?<InfoNote title="Listing action could not be completed" tone="warning">{localError}</InfoNote>:null}
    <MetricGrid items={[{label:'Publication',value:replaceUnderscore(row.publication_status)},{label:'Availability',value:replaceUnderscore(row.availability_status)},{label:'Audience',value:replaceUnderscore(row.current_circle||'PRIVATE')}]}/>
    <DataRow title={row.title} subtitle={row.category?.name||'Marketplace listing'}/>
@@ -706,22 +754,93 @@ function MyListingDetail({row,loading,error,onReload}:{row:MarketplaceDashboardL
   </>}
  </ParityPage>;
 }
-function ExchangeDetail({row,loading,error,onReload}:{row:MarketplaceExchange|null;loading:boolean;error:string;onReload:()=>Promise<void>}){
+type CompletionCheck = { version:number; minimum:number; outcome:'unknown'|'received'|'refused' };
+function ExchangeDetail({id,account,row,loading,error,onReload,onRead}:{
+ id:string;account:string;row:MarketplaceExchange|null;loading:boolean;error:string;
+ onReload:()=>Promise<void>;onRead:(row:MarketplaceExchange)=>void;
+}){
+ const router=useRouter();
  const[message,setMessage]=useState(''),[messages,setMessages]=useState<any[]>([]),[busy,setBusy]=useState(false),[localError,setLocalError]=useState('');
+ const[check,setCheck]=useState<CompletionCheck|null>(null),[checkingStorage,setCheckingStorage]=useState(true);
+ const[storageError,setStorageError]=useState(false),[unavailable,setUnavailable]=useState(false),[verified,setVerified]=useState(false);
  const sending=useRef(false),active=useRef(true),session=useRef(getSessionGeneration()).current;
  const pending=useRef<{fingerprint:string;key:string}|null>(null);
  const current=()=>active.current&&session===getSessionGeneration();
  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
- useEffect(()=>{let latest=true;if(row?.id)void api.listExchangeMessages(row.id).then(x=>{if(latest&&current())setMessages(asArray(x));}).catch(()=>null);return()=>{latest=false;};},[row?.id]);
+ const restoreCheck=async()=>{
+  setCheckingStorage(true);setStorageError(false);
+  try{
+   const version=account&&id?await loadMarketplaceCompletionCheck(account,id):null;
+   if(current())setCheck(version===null?null:{version,minimum:version+1,outcome:'unknown'});
+  }catch{if(current())setStorageError(true);}
+  finally{if(current())setCheckingStorage(false);}
+ };
+ useEffect(()=>{void restoreCheck();},[account,id]);
+ useEffect(()=>{let latest=true;if(row?.id&&!check&&!checkingStorage&&!unavailable)void api.listExchangeMessages(row.id).then(x=>{if(latest&&current())setMessages(asArray(x));}).catch(()=>null);return()=>{latest=false;};},[row?.id,Boolean(check),checkingStorage,unavailable]);
+ const backToExchanges=()=>router.replace('/marketplace/exchanges' as any);
+ const readCompletion=async(recovery:CompletionCheck)=>{
+  try{
+   const fresh=await api.getExchange(id);
+   if(!current())return;
+   if(!fresh||fresh.id!==id||(row&&(fresh.listing!==row.listing||fresh.buying_pharmacy!==row.buying_pharmacy))||
+      !exchangeVersion(fresh.version)||fresh.version<recovery.minimum||!Array.isArray(fresh.allowed_actions)||
+      !Array.isArray(fresh.messages)||(fresh.delivery_legs!=null&&!Array.isArray(fresh.delivery_legs))||
+      typeof fresh.state!=='string'||typeof fresh.listing_title!=='string'||typeof fresh.buyer_confirmed!=='boolean'||
+      typeof fresh.seller_confirmed!=='boolean')return;
+   // In an accepted exchange the server removes this action for the confirming
+   // participant. Another participant's update alone cannot clear the fence.
+   if(recovery.outcome!=='refused'&&(
+     fresh.allowed_actions.includes(completionAction)||
+     (!fresh.buyer_confirmed&&!fresh.seller_confirmed)||
+     !['ACCEPTED','AWAITING_COMPLETION','COMPLETED'].includes(fresh.state)))return;
+   await clearMarketplaceCompletionCheck(account,id,recovery.version);
+   if(current()){onRead(fresh);setMessages(fresh.messages);setCheck(null);setVerified(true);}
+  }catch(cause){if(current()&&exchangeUnavailable(cause))setUnavailable(true);}
+ };
+ const checkCompletion=async()=>{
+  if(!check||sending.current||!current()||unavailable)return;
+  sending.current=true;setBusy(true);
+  try{await readCompletion(check);}
+  finally{sending.current=false;if(current())setBusy(false);}
+ };
+ const submitCompletion=async(expected:MarketplaceExchange)=>{
+  if(!account||checkingStorage||storageError||check||sending.current||!current()||!exchangeVersion(expected.version))return;
+  sending.current=true;setBusy(true);setLocalError('');setVerified(false);
+  try{
+   const reserved=await reserveMarketplaceCompletionCheck(account,id,expected.version);
+   if(!current()){
+    // The route/account changed before a request left this device.
+    if(reserved.created)await clearMarketplaceCompletionCheck(account,id,reserved.version);
+    return;
+   }
+   let recovery:CompletionCheck={version:reserved.version,minimum:reserved.version+1,outcome:'unknown'};
+   setCheck(recovery);
+   if(reserved.created){
+    try{
+     const receipt=await api.confirmExchangeCompletion(id,{expected_version:expected.version,client_request_id:idempotencyKey('exchange-completion')});
+     if(receipt?.id===id&&exchangeVersion(receipt.version)&&receipt.version>=recovery.minimum){
+       recovery={...recovery,minimum:receipt.version,outcome:'received'};
+     }
+    }catch(cause){
+      if(!current())return;
+      if(exchangeUnavailable(cause)){setUnavailable(true);return;}
+      if(completionRejected(cause))recovery={...recovery,minimum:expected.version,outcome:'refused'};
+    }
+   }
+   if(current()){setCheck(recovery);await readCompletion(recovery);}
+  }catch{if(current())setStorageError(true);}
+  finally{sending.current=false;if(current())setBusy(false);}
+ };
  const send=async()=>{
-  if(!row||!message.trim()||sending.current||!current())return;
+  if(!row||!message.trim()||sending.current||!current()||check)return;
   sending.current=true;setBusy(true);setLocalError('');
   try{await api.sendExchangeMessage(row.id,message.trim());if(!current())return;setMessage('');const next=await api.listExchangeMessages(row.id);if(current())setMessages(asArray(next));}
   catch{if(current())setLocalError('The message could not be sent. Check the conversation before retrying.');}
   finally{sending.current=false;if(current())setBusy(false);}
  };
  const act=async(action:string,terms?:MarketplaceAgreementTerms)=>{
-  if(!row||sending.current||!current()||action==='message'||!row.allowed_actions.includes(action))return;
+  if(!row||sending.current||!current()||check||action==='message'||!row.allowed_actions.includes(action))return;
+  if(action===completionAction){await submitCompletion(row);return;}
   const fingerprint=`${row.id}:${row.version}:${action}:${JSON.stringify(terms??null)}`;
   if(pending.current?.fingerprint!==fingerprint)pending.current={fingerprint,key:idempotencyKey('exchange-action')};
   sending.current=true;setBusy(true);setLocalError('');
@@ -731,16 +850,33 @@ function ExchangeDetail({row,loading,error,onReload}:{row:MarketplaceExchange|nu
   catch{if(current())setLocalError('The exchange changed or the response was interrupted. Refresh its status or retry this action.');}
   finally{sending.current=false;if(current())setBusy(false);}
  };
- const labels:Record<string,string>={cancel:'Cancel interest or offer',decline:'Decline offer',accept:'Accept terms','confirm-completion':'Confirm completion'};
- return <ParityPage title="Exchange detail" subtitle="Negotiation, messages and state transitions." loading={loading} error={error||localError} onRetry={onReload}>
-  {!row?<EmptyState title="Exchange not found" body="The exchange is unavailable."/>:<>
-   <MetricGrid items={[{label:'State',value:replaceUnderscore(row.state)},{label:'Quantity',value:row.quantity||'—'},{label:'Version',value:row.version}]}/>
+ const labels:Record<string,string>={cancel:'Cancel interest or offer',decline:'Decline offer',accept:'Accept terms',[completionAction]:'Confirm completion'};
+ if(unavailable||(!loading&&!error&&!row))return <ParityPage title="Exchange detail">
+  <EmptyState title="This exchange is no longer available" body="We can’t show this exchange for your current account."
+    actionLabel="Back to my exchanges" onAction={backToExchanges}/>
+ </ParityPage>;
+ if(check||storageError)return <ParityPage title="Exchange detail">
+  <Section title="Status not yet verified">
+   <Text variant="bodyMedium" accessibilityLiveRegion="polite" role="status">{busy?'Checking this exchange…':storageError
+     ?'We couldn’t read the saved exchange status on this device.'
+     :check?.outcome==='received'?'Your confirmation was received. Check the exchange for the latest status.'
+     :check?.outcome==='refused'?'The confirmation wasn’t recorded. Check the exchange before taking another action.'
+     :'We couldn’t tell whether your confirmation was recorded. Check the exchange before taking another action.'}</Text>
+   <Button mode="contained" contentStyle={{minHeight:48}} loading={busy||checkingStorage} disabled={busy||checkingStorage}
+     onPress={()=>void (storageError?restoreCheck():checkCompletion())}>{storageError?'Check again':'Check status'}</Button>
+   <Button mode="text" contentStyle={{minHeight:48}} onPress={backToExchanges}>My exchanges</Button>
+  </Section>
+ </ParityPage>;
+ return <ParityPage title="Exchange detail" subtitle="Negotiation, messages and state transitions." loading={loading||checkingStorage}
+   error={error||localError} onRetry={onReload}>
+  {row?<>{verified?<Text accessibilityLiveRegion="polite" role="status">Exchange status updated.</Text>:null}
+   <MetricGrid reflowText items={[{label:'Status',value:replaceUnderscore(row.state).toLowerCase().replace(/^./, letter=>letter.toUpperCase())},{label:'Quantity',value:row.quantity||'—'},{label:'Version',value:row.version}]}/>
    <ExchangeAgreementTerms key={`${row.id}:${row.version}`} row={row} busy={busy} onPropose={terms=>act('propose-terms',terms)}/>
    <Section title={row.listing_title||'Marketplace exchange'}>{messages.map(m=><DataRow key={m.id} title={m.author_label||'Member'} subtitle={m.body}/>)}</Section>
    {row.allowed_actions.includes('message')?<><Field label="Message" value={message} multiline onChangeText={setMessage}/><Button mode="outlined" loading={busy} disabled={!message.trim()||busy} onPress={()=>void send()}>Send message</Button></>:null}
-   <ActionButtons>{row.allowed_actions.filter(action=>action in labels).map(action=><Button key={action} mode="contained-tonal" disabled={busy} onPress={()=>void act(action)}>{labels[action]}</Button>)}</ActionButtons>
+   <ActionButtons>{row.allowed_actions.filter(action=>action in labels).map(action=><Button key={action} mode="contained-tonal" disabled={busy||(action===completionAction&&(checkingStorage||!account))} onPress={()=>void act(action)}>{labels[action]}</Button>)}</ActionButtons>
    {['ACCEPTED','AWAITING_COMPLETION'].includes(row.state)?<InfoNote title="Accepted exchange">Cancelling an enquiry cannot release this exchange’s reserved goods.</InfoNote>:null}
-  </>}
+  </>:null}
  </ParityPage>;
 }
 function ExchangeAgreementTerms({row,busy,onPropose}:{row:MarketplaceExchange;busy:boolean;onPropose:(terms:MarketplaceAgreementTerms)=>Promise<void>}){
@@ -773,4 +909,3 @@ function ExchangeAgreementTerms({row,busy,onPropose}:{row:MarketplaceExchange;bu
   </Section>:null}
  </>;
 }
-function ReportListing({listing,loading,error}:{listing:MarketplacePublicListing|null;loading:boolean;error:string}){const router=useRouter();const[reason,setReason]=useState(''),[busy,setBusy]=useState(false),[localError,setLocalError]=useState(''),[reference,setReference]=useState('');const submit=async()=>{if(!listing)return;setBusy(true);try{const r=await api.reportListing(listing.id,reason.trim());setReference(r.reference);}catch(e){setLocalError(errorMessage(e));}finally{setBusy(false);}};return <ParityPage title="Report listing" subtitle="Send a Marketplace policy or safety report." loading={loading} error={error||localError}>{reference?<><InfoNote title="Report submitted" tone="success">Reference {reference}</InfoNote><Button onPress={()=>router.back()}>Return to listing</Button></>:<><DataRow title={listing?.title||'Listing'} subtitle={listing?.coarse_location}/><Field label="Reason" value={reason} multiline onChangeText={setReason}/><Button mode="contained" loading={busy} disabled={!reason.trim()||busy} onPress={()=>void submit()}>Submit report</Button></>}</ParityPage>;}

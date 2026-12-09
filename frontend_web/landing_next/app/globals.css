@@ -3,6 +3,7 @@
   /* ChemistTasker public design-system foundations. Legacy aliases stay mapped
      so the existing landing and later dashboard migration can move incrementally. */
   --ct-navy:#06214a;
+  --ct-public-night:#07152f;
   --ct-purple:#5222b8;
   --ct-magenta:#d600c8;
   --ct-cyan:#00bdd2;
@@ -279,7 +280,7 @@
 .persona-board::before{background:var(--staff-accent)}
 .persona-board[data-accent] .persona-mark{background:#eef3f8;color:var(--staff-accent)}
 .persona-board[data-accent] .workspace-index{background:#eef3f8;color:var(--staff-accent)}
-.persona-board[data-accent] .workspace-welcome{background:#06214A}
+.persona-board[data-accent] .workspace-welcome{background:linear-gradient(120deg,#5222b8,#7650bb)}
 .persona-board .persona-copy h3{margin-bottom:24px}
 .persona-board .persona-copy .check-list{margin-top:0}
 .persona-board .workspace-welcome h4{margin-top:0}
@@ -329,6 +330,7 @@
 .hero-copy{container-type:inline-size;padding-bottom:12px}
 .hero h1{
   max-width:680px;
+  overflow-wrap:anywhere;
   font-size:clamp(2.15rem,13.15cqi,4.6rem);
   font-weight:600;
   line-height:1.04;
@@ -342,7 +344,7 @@
 .hero-description{
   max-width:530px;
   margin:28px 0 30px;
-  font-size:17px;
+  font-size:1.0625rem;
   line-height:1.7;
 }
 .hero .button-row{gap:14px}
@@ -403,9 +405,9 @@
   gap:36px;
   margin:0 auto 30px;
   padding:24px 26px;
-  border:1px solid #dce8ef;
+  border:1px solid #e4d6f3;
   border-radius:20px;
-  background:#eef8fb;
+  background:linear-gradient(120deg,#f1e8fb,#f9f4fd);
   color:var(--navy);
   box-shadow:0 14px 36px #06214a0a;
 }
@@ -419,7 +421,7 @@
   flex:0 0 auto;
   border-radius:14px;
   background:var(--ct-surface);
-  color:#008fa3;
+  color:var(--ct-purple);
   box-shadow:0 5px 16px #06214a0b;
 }
 .mobile-app-promo h2{
@@ -447,7 +449,7 @@
 
 @media(max-width:1050px){
   .hero-grid{grid-template-columns:minmax(0,.9fr) minmax(440px,1.1fr);gap:42px}
-  .hero-description{font-size:16px}
+  .hero-description{font-size:1rem}
   .hero-visual{height:480px}
   .photo-main{height:440px}
   .photo-small{top:200px;height:190px}
@@ -461,6 +463,7 @@
   .hero{padding-top:42px}
   .hero-grid{grid-template-columns:1fr;gap:38px;padding-bottom:32px}
   .hero-copy{padding-bottom:0}
+  .hero h1{font-size:clamp(2.15rem,10.5cqi,3.9rem)}
   .hero-description{max-width:620px}
   .hero-visual{width:100%;max-width:650px;height:490px;margin:0 auto}
   .photo-main{width:86%;height:450px}
@@ -471,7 +474,7 @@
 @media(max-width:780px){
   .hero{padding-top:34px}
   .hero-grid{gap:30px;padding-bottom:26px}
-  .hero-description{margin:22px 0 24px;font-size:16px;line-height:1.65}
+  .hero-description{margin:22px 0 24px;font-size:1rem;line-height:1.65}
   .hero .button-row{gap:10px}
   .hero .button{min-height:50px;padding:13px 20px;font-size:14px}
   .hero-visual{height:420px}
@@ -487,7 +490,11 @@
 }
 
 @media(max-width:480px){
-  .hero-description{font-size:16px}
+  .value-strip{grid-template-columns:repeat(auto-fit,minmax(min(100%,8rem),1fr))}
+  .value-strip span{min-width:0;overflow-wrap:anywhere}
+  .hero-personas>a{min-width:0;white-space:normal;overflow-wrap:anywhere}
+  .hero h1{font-size:clamp(2.15rem,13.15cqi,3.9rem)}
+  .hero-description{font-size:1rem}
   .hero .button-row{display:grid;grid-template-columns:1fr 1fr}
   .hero .button{width:100%;padding:12px 14px;gap:10px}
   .hero-visual{height:364px}
@@ -552,3 +559,24 @@
 @media(max-width:780px){.floating-card strong{font-size:13px}.floating-card span:not(.icon-box){font-size:12px}}
 @media(max-width:380px){.floating-card strong{font-size:13px}.floating-card span:not(.icon-box){font-size:12px}}
 
+
+/* The landing footer shares the public night palette without replacing its routes or artwork. */
+.landing-footer-shell { background:var(--ct-public-night); color:#fff; border-top:1px solid #172746; }
+.landing-footer { padding-top:clamp(2rem,5vw,3.375rem); }
+.landing-footer .footer-main { grid-template-columns:1.35fr 1fr 1fr 1.15fr; }
+.landing-footer .footer-main > div { min-width:0; }
+.landing-footer .footer-main p,.landing-footer .footer-caption { color:#b9c6db; font-size:.8125rem; overflow-wrap:anywhere; }
+.landing-footer .footer-main h2 { font:600 .875rem/1.35 Inter,sans-serif; color:#a9bad3; margin:0 0 10px; overflow-wrap:anywhere; }
+.landing-footer .footer-main > div > a:not(.logo) { margin:0; color:#e6ecf5; font-size:.875rem; line-height:1.35; overflow-wrap:anywhere; }
+.landing-footer .footer-main > div > a.button.primary { color:#fff; justify-content:center; margin-top:6px; text-align:center; }
+.landing-footer .footer-main a:hover,.landing-footer .footer-bottom a:hover { color:#fff; text-decoration:underline; text-underline-offset:.18em; }
+.landing-footer :is(a,button,summary):focus-visible { outline:3px solid #79dbe7; outline-offset:3px; }
+.landing-footer .footer-logo { width:154px; height:auto; max-width:100%; min-height:56px; background:#fff; border-radius:12px; padding:8px 12px; }
+.landing-footer .footer-logo img { width:100%; height:auto; }
+.landing-footer .footer-bottom { color:#a9bad3; border-color:#1d2d49; font-size:.75rem; flex-wrap:wrap; }
+.landing-footer .footer-bottom > div { flex-wrap:wrap; gap:6px 16px; }
+.landing-footer .footer-bottom a { display:inline-flex; align-items:center; min-height:44px; }
+@media(max-width:780px) {
+  .landing-footer .footer-main { grid-template-columns:repeat(2,minmax(0,1fr)); gap:26px 18px; padding-bottom:24px; }
+  .landing-footer .footer-main > div:first-child,.landing-footer .footer-main > div:last-child { grid-column:1/-1; }
+}

@@ -17,11 +17,11 @@ import { ContentState } from '@/components/ui';
 import { colors, font, radius, space, touch, type } from '@/constants/tokens';
 import { resolveApiBaseUrl } from '@/utils/apiUrl';
 
-type MemberRows = Record<number, MembershipSummary[] | 'error'>;
+type MemberRows = Record<number, MembershipSummary[] | 'error' | 'retrying'>;
 type Editor = 'create' | 'edit' | null;
 
 // Preserve the existing per-pharmacy error state while narrowing member rows safely.
-const firstMembers = (rows: MembershipSummary[] | 'error' | undefined): MembershipSummary[] =>
+const firstMembers = (rows: MemberRows[number] | undefined): MembershipSummary[] =>
   Array.isArray(rows) ? rows.slice(0, 5) : [];
 
 const memberName = (row: MembershipSummary) =>
@@ -33,6 +33,7 @@ export default function ChainScreen() {
   const pathname = usePathname();
   const persona = pathname.startsWith('/organization') ? 'organization' : 'owner';
   const generation = useRef(0);
+  const memberRetries = useRef(new Set<number>());
   const selectedChainRef = useRef<number | null>(null);
   const [chains, setChains] = useState<Chain[]>([]);
   const [chainId, setChainId] = useState<number | null>(null);
@@ -62,6 +63,7 @@ export default function ChainScreen() {
 
   const load = useCallback(async (preferredId?: number | null) => {
     const request = ++generation.current;
+    memberRetries.current.clear();
     setLoading(true);
     setLoadError(false);
     try {
@@ -100,6 +102,22 @@ export default function ChainScreen() {
     void load();
     return () => { generation.current += 1; };
   }, [load]));
+
+  const retryStaff = useCallback(async (selectedChain: number, pharmacyId: number) => {
+    if (selectedChainRef.current !== selectedChain || memberRetries.current.has(pharmacyId)) return;
+    const request = generation.current;
+    const current = () => request === generation.current && selectedChainRef.current === selectedChain;
+    memberRetries.current.add(pharmacyId);
+    setMembers(prev => ({ ...prev, [pharmacyId]: 'retrying' }));
+    try {
+      const rows = await fetchMembershipsByPharmacy(pharmacyId);
+      if (current()) setMembers(prev => ({ ...prev, [pharmacyId]: rows }));
+    } catch {
+      if (current()) setMembers(prev => ({ ...prev, [pharmacyId]: 'error' }));
+    } finally {
+      if (current()) memberRetries.current.delete(pharmacyId);
+    }
+  }, []);
 
   const beginEditor = (mode: 'create' | 'edit') => {
     setName(mode === 'edit' ? chain?.name ?? '' : '');
@@ -274,7 +292,7 @@ export default function ChainScreen() {
                   </View>
                   <Divider />
                   {members[pharmacy.id] === 'error' ? (
-                    <Button mode="text" onPress={() => void load(chain.id)}>Retry staff load</Button>
+                    <Button mode="text" contentStyle={{ minHeight: touch.min }} onPress={() => void retryStaff(chain.id, pharmacy.id)}>Retry staff load</Button>
                   ) : firstMembers(members[pharmacy.id]).map((member) => (
                     <Text key={member.id} style={styles.memberText}>{memberName(member)}{member.role ? ' · ' + member.role.replaceAll('_', ' ').toLowerCase() : ''}</Text>
                   ))}
