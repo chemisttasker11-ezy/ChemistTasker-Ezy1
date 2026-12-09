@@ -56,6 +56,12 @@
 - **68/68 maintained PostgreSQL 16.16 cases passed, zero skips**, spanning provider-stubbed reservation concurrency, same-attempt retry, paid-outcome reconciliation, precise release of cancelled work, and return-link contracts. The database suite is separate from the browser workflow and does not connect to a live provider.
 - No live payment provider, product source, scoped route count, device, staging or deployment changed.
 
+## W240 integration check: exact PR #294 repair
+
+- Review-only checkout: PR #294 head `4a3f3a438192b9a18b72c0850515c9d9c53791c7`, tree `6714fb9029d7d6fcef7297c500f0c20e382cf7b8`. The current main commit is now an ancestor in Git history. The repair does not yet carry W232's three staff-PIN changes; the independent product branch is unchanged.
+- **6/6 standalone kiosk Chromium cases passed, zero skips**, rebuilt locally from the exact PR with existing dependencies. Confirmed the staff PIN and manager controls, offline guidance and mixed attendance sync recovery at both 320 px and 1280 px. The test repair uses the same standalone origin for navigation and request scoping. This is browser/fixture evidence, not a Windows installation or proof of all hosted failures.
+- Both local strict Shared Core audits passed: changed lines against current main and full-tree manifest enforcement over 1,819 files, with zero unreviewed callsites. **10/10 related audit contract tests passed.** The exact-head hosted frontend, Shared Core and serializer runs were still underway when checked. No PR edit, merge or deployment.
+
 ## Previous exact product checkpoint (W224)
 
 - Source `64c3a1531423eba5081b541dc0a38dee57d48a0e`, tree `d8cdbc113399a74903d2492b783ef8fff2522837`. [Exact recovery and leave verification](../phase4-checkpoints/64c3a1531423eba5081b541dc0a38dee57d48a0e/README.md). Supersedes the W223 cross-zone failure: a Perth browser and owner now both see the correct Melbourne time, including after approval. Unresolvable clock-change times are refused without discarding the draft.
