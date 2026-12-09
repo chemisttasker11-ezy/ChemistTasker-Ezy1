@@ -23,6 +23,10 @@ const cases=[
  ['explorer-compose','/explorer/talent-board?compose=1','healthy',99,390,1],
  ['pharmacist-publish','/pharmacist/publish-availability','healthy',66,390,1],
  ['pharmacist-profile-gate','/pharmacist/publish-availability','ineligible',66,320,1.4],
+ ['otherstaff-read','/otherstaff/talent-board','healthy',55,390,1],
+ ['otherstaff-publish','/otherstaff/publish-availability','healthy',55,390,1],
+ ['otherstaff-blocked','/otherstaff/publish-availability','ineligible',55,320,1.4],
+ ['otherstaff-legacy','/otherstaff/interests?publish_availability=1&source=saved-link','healthy',55,390,1],
  ['pharmacist-legacy','/pharmacist/interests?publish_availability=1&source=saved-link','healthy',66,390,1],
 ];
 try{
@@ -34,7 +38,9 @@ try{
   await delay(100);
  }
  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:['--disable-gpu']});
- for(const [name,path,scenario,account,width,scale]of cases.filter(c=>baseline?c[0]==='owner-retry':!selected||c[0]===selected)){
+ const chosen=cases.filter(([name])=>baseline?name==='owner-retry':!selected||name===selected||(selected==='otherstaff'&&name.startsWith('otherstaff-')));
+ assert.ok(chosen.length,'Expected at least one mounted Talent case');
+ for(const [name,path,scenario,account,width,scale]of chosen){
   const page=await browser.newPage({viewport:{width,height:900}, reducedMotion:'reduce',timezoneId:'Australia/Brisbane'});
   page.setDefaultTimeout(16000);
   const errors=[],external=[];
@@ -133,16 +139,33 @@ try{
    assert.equal(await button('Request Booking').count(),0);
    assert.equal(await editor.count(),0);
    await frame('read-only');
-  }else if(name==='pharmacist-profile-gate'){
+  }else if(name==='otherstaff-read'){
+   await visible(text('Synthetic Talent 55'));
+   const openPitch=button('Pitch yourself');
+   await visible(openPitch);
+   assert.equal(await openPitch.count(),1);
+   assert.equal(await editor.count(),0);
+   const box=await openPitch.boundingBox();
+   assert.ok(box&&box.width>=44&&box.height>=44&&box.x>=0&&box.x+box.width<=width);
+   assert.equal(await page.evaluate(()=>window.calls.some(c=>c.path==='/api/v1/user-availability/')),false);
+   await frame('board');
+   await keypress(openPitch);
+   await visible(editor);
+   await visible(text('Please do not add contact details or identifying information.'));
+   await button('Cancel').click();
+   await editor.waitFor({state:'hidden'});
+   assert.equal(await button('Request Booking').count(),0);
+   assert.ok(await page.evaluate(()=>window.calls.some(c=>c.path==='/api/v1/user-availability/')));
+  }else if(name==='pharmacist-profile-gate'||name==='otherstaff-blocked'){
    await visible(text('Public Talent profile verification required'));
    assert.equal(await editor.count(),0);
    assert.equal(await page.evaluate(()=>window.calls.some(c=>c.path==='/api/v1/user-availability/')),false);
    await frame('profile-gate');
    await keypress(button('Open public profile'));
-   await page.waitForURL(url=>url.pathname==='/pharmacist/profile');
+   await page.waitForURL(url=>url.pathname===(name.startsWith('otherstaff')?'/otherstaff/profile':'/pharmacist/profile'));
   }else{
-   if(name==='pharmacist-legacy'){
-    await page.waitForURL(url=>url.pathname==='/pharmacist/talent-board');
+   if(name.endsWith('-legacy')){
+    await page.waitForURL(url=>url.pathname===(name.startsWith('otherstaff')?'/otherstaff/talent-board':'/pharmacist/talent-board'));
     assert.equal(new URL(page.url()).searchParams.get('source'),'saved-link');
     assert.equal(new URL(page.url()).searchParams.get('publish_availability'),'1');
    }
@@ -151,13 +174,17 @@ try{
    await frame('eligible-editor');
    await button('Cancel').click();
    await editor.waitFor({state:'hidden'});
-   await visible(text('Synthetic Talent 66'));
+   await visible(text('Synthetic Talent '+account));
    assert.equal(await button('Request Booking').count(),0);
    assert.equal(await editor.count(),0);
    assert.ok(await page.evaluate(()=>window.calls.some(c=>c.path==='/api/v1/user-availability/')));
   }
   const calls=await page.evaluate(()=>window.calls);
   assert.ok(calls.length>0);
+  if(name.startsWith('otherstaff')){
+   assert.ok(calls.some(c=>c.path==='/api/v1/otherstaff/onboarding/me/'));
+   assert.ok(calls.every(c=>c.path!=='/api/v1/pharmacist/onboarding/me/'));
+  }
   assert.ok(calls.every(c=>c.method==='GET'&&c.authenticated&&(c.account===account||(name==='owner-switch'&&c.account===81))));
   assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
   assert.deepEqual(errors,[]);

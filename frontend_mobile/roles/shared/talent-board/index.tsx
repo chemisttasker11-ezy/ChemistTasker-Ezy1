@@ -20,7 +20,7 @@ import {
 } from '@chemisttasker/shared-core';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { Button, Chip, IconButton, Text } from 'react-native-paper';
+import { Button, Chip, Icon, IconButton, Text } from 'react-native-paper';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
@@ -1212,7 +1212,17 @@ export function TalentBoardInner({
           </View>
         )}
       </ScrollView>
-      {showPitchButton ? <TouchableOpacity style={styles.fab} onPress={() => { if (!pitchDeleting && !deleteConfirmState.open) setPitchOpen(true); }}><IconButton icon="plus" iconColor="#FFFFFF" style={{ margin: 0 }} /></TouchableOpacity> : null}
+      {showPitchButton ? (
+        <TouchableOpacity
+          style={styles.fab}
+          accessibilityRole="button"
+          accessibilityLabel="Pitch yourself"
+          disabled={pitchDeleting || deleteConfirmState.open}
+          onPress={() => setPitchOpen(true)}
+        >
+          <Icon source="plus" size={24} color="#FFFFFF" />
+        </TouchableOpacity>
+      ) : null}
       <PitchDialog
         open={pitchOpen}
         onClose={() => {

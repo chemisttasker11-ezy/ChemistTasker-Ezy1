@@ -20,8 +20,11 @@ try{
   if(attempt>120)throw Error(logs);await delay(100);
  }
  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true});
- const samples=[['pharmacist','empty',320,1.4],['explorer','empty',320,2],['pharmacist','healthy',390,1],['explorer','healthy',390,1]];
- if(!baseline)samples.push(['explorer','retry',390,1]);
+ const all=[['pharmacist','empty',320,1.4],['explorer','empty',320,2],['pharmacist','healthy',390,1],['explorer','healthy',390,1]];
+ if(!baseline)all.push(['explorer','retry',390,1],['otherstaff','empty',320,1.4],['otherstaff','retry',390,1],['otherstaff','healthy',390,1]);
+ const roleFilter=process.env.CT_AVAILABILITY_REVIEW_ROLE;
+ const samples=all.filter(([role])=>!roleFilter||role===roleFilter);
+ assert.ok(samples.length,'Expected at least one mounted availability case');
  for(const [role,scenario,width,scale] of samples){
   const page=await browser.newPage({viewport:{width,height:920},reducedMotion:'reduce',timezoneId:'Australia/Brisbane'});
   page.setDefaultTimeout(18000);
@@ -40,7 +43,10 @@ try{
   if(scenario==='retry'){
    await page.getByRole('alert').getByText('Could not load your review. Please refresh.').waitFor();
    assert.equal(await recovery.count(),0);
-   await page.getByRole('button',{name:'Refresh review'}).click();
+   const before=await page.evaluate(()=>window.calls.length);
+   await page.getByRole('button',{name:'Refresh review'}).press('Enter');
+   await recovery.waitFor();
+   assert.deepEqual(await page.evaluate(index=>window.calls.slice(index),before),[{method:'GET',path:'/api/v1/user-availability/review/'}]);
   }
   if(scenario==='healthy'){
    await check.waitFor();assert.equal(await check.isEnabled(),true);

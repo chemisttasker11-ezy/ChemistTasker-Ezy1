@@ -5,6 +5,9 @@ import { theme } from '../../../constants/theme';
 import Pharmacist from '../../../app/pharmacist/talent-board';
 import Publish from '../../../app/pharmacist/publish-availability';
 import Interests from '../../../app/pharmacist/interests';
+import OtherStaff from '../../../app/otherstaff/talent-board';
+import StaffPublish from '../../../app/otherstaff/publish-availability';
+import StaffInterests from '../../../app/otherstaff/interests';
 import Owner from '../../../app/owner/talent-board';
 import Organisation from '../../../app/organization/talent-board';
 import Explorer from '../../../app/explorer/talent-board';
@@ -14,6 +17,8 @@ const routes={
   '/pharmacist/talent-board':Pharmacist, '/pharmacist/publish-availability':Publish,
   '/pharmacist/interests':Interests, '/owner/talent-board':Owner,
   '/organization/talent-board':Organisation, '/explorer/talent-board':Explorer,
+  '/otherstaff/talent-board':OtherStaff, '/otherstaff/publish-availability':StaffPublish,
+  '/otherstaff/interests':StaffInterests, '/otherstaff/profile':()=>null,
   '/pharmacist/profile':()=>null, '/':()=>null, '/login':()=>null,
 };
 const fonts=Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',{eager:true,query:'?url',import:'default'}));

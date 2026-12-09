@@ -1,6 +1,8 @@
 import { configureApi } from '@chemisttasker/shared-core';
 const scenario=new URLSearchParams(location.search).get('scenario')??'empty';
-const user={id:77,role:location.pathname.startsWith('/explorer')?'EXPLORER':'PHARMACIST'};
+const role = { explorer:'EXPLORER', pharmacist:'PHARMACIST', otherstaff:'OTHER_STAFF' }[location.pathname.split('/')[1]];
+if (!role) throw new Error('Unexpected fixture role');
+const user={id:77,role};
 export const useAuth=()=>({user});
 export const getSessionGeneration=()=>1;
 const baseURL='https://fixture.invalid/api/v1';
@@ -18,7 +20,7 @@ const transport=async(input, options={})=>{
    if(scenario==='retry'&&++reviewReads===1)return response(503,{detail:'Synthetic outage'});
    return response(200,review);
   }
-  if(['/api/v1/pharmacist/onboarding/me/','/api/v1/explorer/onboarding/me/'].includes(url.pathname))return response(200,{});
+  if(['/api/v1/pharmacist/onboarding/me/','/api/v1/explorer/onboarding/me/','/api/v1/otherstaff/onboarding/me/'].includes(url.pathname))return response(200,{});
  }
  window.unexpected.push(call);return response(500,{detail:'Unexpected availability fixture request'});
 };

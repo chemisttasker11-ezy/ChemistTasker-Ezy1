@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react';
 import { configureApi } from '@chemisttasker/shared-core';
 const scenario=new URLSearchParams(location.search).get('scenario')??'healthy';
 const [id,role]={
-  owner:[77,'OWNER'],organization:[88,'ORG_ADMIN'],explorer:[99,'EXPLORER'],pharmacist:[66,'PHARMACIST'],
+  owner:[77,'OWNER'],organization:[88,'ORG_ADMIN'],explorer:[99,'EXPLORER'],pharmacist:[66,'PHARMACIST'],otherstaff:[55,'OTHER_STAFF'],
 }[location.pathname.split('/')[1]];
 let user={id,role,is_active:true,is_mobile_verified:true};
 let generation=1,identity=1;
@@ -44,6 +44,9 @@ const transport=async(input,init={})=>{
   }
   if(path==='/api/v1/pharmacist/onboarding/me/')return json(200,{id:66,verified:scenario!=='ineligible',
     ahpra_verified:scenario!=='ineligible',ahpra_expiry_date:'2027-12-01',suburb:'Robina',state:'QLD',postcode:'4226'});
+  if(path==='/api/v1/otherstaff/onboarding/me/'&&role==='OTHER_STAFF')return json(200,{
+    id:55,verified:scenario!=='ineligible',role_type:'Pharmacy technician',suburb:'Robina',state:'QLD',postcode:'4226'
+  });
   if(path==='/api/v1/explorer/onboarding/me/')return json(200,{id:99,verified:true});
   if(path==='/api/v1/user-availability/')return json(200,[]);
   if(path==='/api/v1/explorer-posts/'&&url.searchParams.get('mine')==='true')return json(200,{count:0,results:[]});
