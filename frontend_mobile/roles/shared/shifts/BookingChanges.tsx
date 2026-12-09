@@ -64,6 +64,9 @@ export function BookingChanges({ change, side }: Props) {
         <View style={{ gap: space.xs, padding: space.sm }}>
             <Text>{date}{version.workerName ? ` · ${version.workerName}` : ''}</Text>
             <Text>{timed(version)}</Text>
+            {side === 'manager' && <Text>{version.displayTimezone
+                ? `Pharmacy time zone: ${version.displayTimezone}`
+                : 'Pharmacy time zone unavailable'}</Text>}
             {version.estimatedBasePay != null && <Text>Estimated base pay (AUD): ${version.estimatedBasePay}</Text>}
             {version.notes && <Text>{version.notes}</Text>}
             {proposal ? (

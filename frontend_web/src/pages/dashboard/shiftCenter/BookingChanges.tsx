@@ -24,6 +24,11 @@ export function BookingChanges({ change, side, timeZoneLabel }: Props) {
     });
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const bookingZoneLabel = version.displayTimezone === undefined && side === 'worker'
+        ? timeZoneLabel
+        : version.displayTimezone
+            ? `Pharmacy time zone: ${version.displayTimezone}`
+            : 'Pharmacy time zone unavailable';
     const proposal = version.proposal;
     const expiredProposal = proposal && Date.parse(proposal.expiresAt) <= Date.now();
     const date = new Date(`${version.date}T00:00:00`).toLocaleDateString('en-AU', {
@@ -63,7 +68,7 @@ export function BookingChanges({ change, side, timeZoneLabel }: Props) {
         <Stack spacing={1} sx={{ p: 1.5, border: 1, borderColor: "divider", borderRadius: 2 }}>
             <Typography>{date}{version.workerName ? ` · ${version.workerName}` : ''}</Typography>
             <Typography>{timed(version)}</Typography>
-            {timeZoneLabel && <Typography variant="body2" color="text.secondary">{timeZoneLabel}</Typography>}
+            {bookingZoneLabel && <Typography variant="body2" color="text.secondary">{bookingZoneLabel}</Typography>}
             {version.estimatedBasePay != null && <Typography>Estimated base pay (AUD): ${version.estimatedBasePay}</Typography>}
             {version.notes && <Typography>{version.notes}</Typography>}
             {proposal ? (

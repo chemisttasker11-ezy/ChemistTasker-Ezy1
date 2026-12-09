@@ -33,7 +33,7 @@ import {
   Typography,
 } from "@mui/material";
 import { Check, ClipboardCheck, History, PencilLine, RefreshCw, X } from "lucide-react";
-import { attendance, correctionTimestamp, fetchPharmaciesService, formatAttendanceMinutes, formatPharmacyShiftInstant } from "@chemisttasker/shared-core";
+import { attendance, canManageKioskDevices, correctionTimestamp, fetchPharmaciesService, formatAttendanceMinutes, formatPharmacyShiftInstant } from "@chemisttasker/shared-core";
 import PageHeader from "../../components/ui/PageHeader";
 import KioskEvidenceReview from "./KioskEvidenceReview";
 import ManagerWorkerPins from "./ManagerWorkerPins";
@@ -184,6 +184,7 @@ function ManagerAttendanceReview({ pinnedPharmacyId, rememberedPharmacyId, onRem
   onRememberPharmacy: (id: number) => void;
   onExit: () => void;
 }) {
+  const { user } = useAuth();
   // Only seed the selection when mounting; a picker change already clears the old queue.
   const [preferredPharmacyId] = useState(rememberedPharmacyId);
   const [pharmacies, setPharmacies] = useState<AttendancePharmacy[]>([]);
@@ -691,7 +692,12 @@ function ManagerAttendanceReview({ pinnedPharmacyId, rememberedPharmacyId, onRem
       )}
 
       {selectedPharmacyId && !pharmaciesLoading && !reviewsForbidden && (
-        <><KioskEvidenceReview key={selectedPharmacyId} pharmacyId={Number(selectedPharmacyId)} /><ManagerWorkerPins key={`pins-${selectedPharmacyId}`} pharmacyId={Number(selectedPharmacyId)} /></>
+        <>
+          <KioskEvidenceReview key={selectedPharmacyId} pharmacyId={Number(selectedPharmacyId)} />
+          {canManageKioskDevices(user, Number(selectedPharmacyId)) && (
+            <ManagerWorkerPins key={`pins-${selectedPharmacyId}`} pharmacyId={Number(selectedPharmacyId)} />
+          )}
+        </>
       )}
 
       {/* Approval Confirmation Dialog */}

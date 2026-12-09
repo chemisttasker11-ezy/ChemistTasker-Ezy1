@@ -58,15 +58,31 @@ class SensitiveAdministrationRouteTests(TestCase):
         list_url = reverse('otpadmin:support_domainaction_changelist')
 
         export_only = client.get(self.export_url, secure=True)
-        self.assertContains(export_only, 'Export requested case history')
+        self.assertContains(export_only, 'You need permission to view case history before you can export it.')
+        self.assertContains(export_only, 'Back to administration')
+        self.assertNotContains(export_only, 'Export requested case history')
+        self.assertNotContains(export_only, 'name="target_type"')
         self.assertNotContains(export_only, 'View the case activity list')
         self.assertIsNone(export_only.context['case_activity_url'])
         self.assertContains(export_only, reverse('otpadmin:index'))
+        self.assertTrue({'private', 'no-store'}.issubset(set(export_only['Cache-Control'].split(', '))))
+
+        denied = client.post(self.export_url, {
+            'target_type': 'users.User', 'target_reference': self.subject.pk,
+            'subject_reference': self.subject.pk, 'requested_by_account': 'on',
+            'csrfmiddlewaretoken': client.cookies['csrftoken'].value,
+        }, secure=True, HTTP_REFERER=f'https://testserver{self.export_url}')
+        self.assertEqual(denied.status_code, 403)
+        self.assertNotIn('Content-Disposition', denied)
+        self.assertEqual(AdminAction.objects.filter(
+            actor_reference=str(staff.pk), operation='support_domainaction_export_case', response_status=403,
+        ).count(), 1)
 
         staff.user_permissions.add(permissions.get(codename='view_domainaction'))
         with_view = client.get(self.export_url, {'q': 'fictional-case'}, secure=True)
         self.assertContains(with_view, 'View the case activity list')
         self.assertEqual(with_view.context['case_activity_url'], list_url)
+        self.assertContains(with_view, 'Export requested case history')
         self.assertContains(with_view, 'name="csrfmiddlewaretoken"')
         self.assertTrue({'private', 'no-store'}.issubset(set(with_view['Cache-Control'].split(', '))))
         self.assertEqual(client.get(list_url, secure=True).status_code, 200)

@@ -274,6 +274,42 @@ class AgreementTests(AgreementFixture, TestCase):
         self.assertEqual(record_booking_agreement(self.offer, assignment=assignment).pk, latest.pk)
         self.assertEqual(BookingAgreementDelivery.objects.count(), 4)
 
+    def test_booking_change_display_zone_uses_the_accepted_site_on_both_boards(self):
+        self.accept()
+        self.offer.status = ShiftOffer.Status.ACCEPTED
+        self.offer.engagement_terms_snapshot = {
+            **self.offer.engagement_terms_snapshot,
+            'booking_occurrence_ids': [f'{self.slot.pk}:{self.slot.date}'],
+        }
+        self.offer.save(update_fields=['status', 'engagement_terms_snapshot'])
+        assignment = ShiftSlotAssignment.objects.create(
+            shift=self.shift, slot=self.slot, slot_date=self.slot.date, user=self.worker,
+            source_offer=self.offer, unit_rate='75.00', settlement_channel='INVOICE',
+            engagement_terms_snapshot=self.offer.engagement_terms_snapshot,
+            engagement_terms_accepted_at=self.offer.engagement_terms_accepted_at,
+        )
+        for site, expected in (
+            ({'timezone': 'Australia/Sydney'}, 'Australia/Sydney'),
+            ({'street_address': 'Unknown synthetic booked site'}, None),
+        ):
+            with self.subTest(site=site):
+                assignment.engagement_terms_snapshot = {
+                    **assignment.engagement_terms_snapshot, 'booking_site': site,
+                }
+                assignment.save(update_fields=['engagement_terms_snapshot'])
+                for viewer, endpoint in (
+                    (self.owner, 'shifts/confirmed/'),
+                    (self.worker, 'my-confirmed-shifts/'),
+                ):
+                    response = client_for(viewer).get(f'/api/v1/{endpoint}')
+                    self.assertEqual(response.status_code, 200, response.data)
+                    rows = response.data['results'] if isinstance(response.data, dict) else response.data
+                    booked = next(row for row in rows if row['id'] == self.shift.pk)
+                    (change,) = booked['booking_changes']
+                    self.assertEqual(change['assignment_id'], assignment.pk)
+                    self.assertEqual(change['display_timezone'], expected)
+                    self.assertEqual((change['start_time'], change['end_time']), ('09:00:00', '17:00:00'))
+
     def test_first_copy_after_legacy_amendment_preserves_other_agreed_changes_and_site(self):
         from shifts.pharmacy_changes import booking_site
         later = ShiftSlot.objects.create(shift=self.shift, date=self.slot.date + timedelta(days=1),
