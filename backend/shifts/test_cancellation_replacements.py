@@ -494,6 +494,49 @@ class RemainingWorkTests(RemainingFixture, TestCase):
                     self.assertIn(kind, [row['kind'] for row in projection['actions']])
                     transaction.set_rollback(True)
 
+    def test_payer_review_after_a_resolved_dispute_shows_the_worker_support_review(self):
+        from shifts.booking_cancellation import resolve_cancellation_case, submit_case_response
+        submit_case_response(self.worker, case_id=self.case.pk, kind='dispute', message='I was unwell',
+                             request_key=uuid4())
+        resolve_cancellation_case(self.support, case_id=self.case.pk, outcome='uphold', summary='Reviewed',
+                                  request_key=uuid4())
+        with transaction.atomic():
+            handle_charge_refunded(self.refund_event(1000))
+        self.case.refresh_from_db()
+        self.assertEqual((self.case.state, self.case.platform_remedy), ('disputed', 'refund_review'))
+        endpoint = f'/api/v1/booking-cancellations/{self.case.pk}/'
+        self.assertEqual(client_for(self.worker).get(endpoint).data['state'], 'under_support_review')
+        self.assertEqual(client_for(self.owner).get(endpoint).data['state'], 'disputed')
+
+    def test_remedy_choice_refund_review_shows_the_worker_support_review(self):
+        other = self.book(self.now + timedelta(days=2))
+        self.checkout.offer_ids.append(other.source_offer_id)
+        self.checkout.save(update_fields=['offer_ids'])
+        case = choose_platform_remedy(self.owner, case_id=self.case.pk, remedy='refund', request_key=uuid4())
+        self.assertEqual((case.state, case.platform_remedy), ('disputed', 'refund_review'))
+        endpoint = f'/api/v1/booking-cancellations/{self.case.pk}/'
+        self.assertEqual(client_for(self.worker).get(endpoint).data['state'], 'under_support_review')
+        self.assertEqual(client_for(self.owner).get(endpoint).data['state'], 'disputed')
+
+    def test_worker_no_show_response_after_a_payer_review_shows_disputed(self):
+        from shifts.booking_cancellation import release_no_show_for_cover
+        self.assignment = self.book(self.now - timedelta(hours=1))
+        self.case = self.cancel(actor=self.owner, kind='no_show', now=self.now)
+        self.checkout.offer_ids.append(self.assignment.source_offer_id)
+        self.checkout.save(update_fields=['offer_ids'])
+        release_no_show_for_cover(self.owner, case_id=self.case.pk, request_key=uuid4(), attested=True, now=self.now)
+        with transaction.atomic():
+            handle_charge_refunded(self.refund_event(1000))
+        self.case.refresh_from_db()
+        self.assertEqual((self.case.state, self.case.platform_remedy), ('disputed', 'refund_review'))
+        endpoint = f'/api/v1/booking-cancellations/{self.case.pk}/'
+        worker = client_for(self.worker)
+        self.assertEqual(worker.get(endpoint).data['state'], 'under_support_review')
+        result = worker.post(endpoint, {'action': 'response', 'message': 'I attended', 'request_key': str(uuid4())},
+                             format='json')
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(worker.get(endpoint).data['state'], 'disputed')
+
     def test_partial_and_bundled_provider_refunds_remain_reviewable(self):
         other = self.book(self.now + timedelta(days=2))
         self.checkout.offer_ids.append(other.source_offer_id)

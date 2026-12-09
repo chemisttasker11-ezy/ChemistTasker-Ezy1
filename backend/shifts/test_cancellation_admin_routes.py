@@ -327,3 +327,66 @@ class CancellationAdministrationRouteTests(CancellationFixture, TestCase):
         self.assertContains(refused, '1000-record export limit')
         self.assertNotIn('Content-Disposition', refused)
         self.assertEqual(DomainAction.objects.filter(category='export').count(), 1)
+
+    def staff(self, user, *codes):
+        from django.contrib.auth.models import Permission
+        type(user).objects.filter(pk=user.pk).update(is_staff=True)
+        user.refresh_from_db()
+        for code in codes:
+            app, codename = code.split('.')
+            user.user_permissions.add(Permission.objects.get(content_type__app_label=app, codename=codename))
+        return type(user).objects.get(pk=user.pk)
+
+    def test_staff_never_reads_domain_history_of_a_case_naming_them(self):
+        client = self.client_for(); self.assertEqual(client.post(self.url, self.data(client)).status_code, 302)
+        row = DomainAction.objects.get(operation='resolution_uphold')
+        self.assertIn(str(self.worker.pk), row.subject_references)
+        changelist = reverse('otpadmin:support_domainaction_changelist')
+        change = reverse('otpadmin:support_domainaction_change', args=[row.pk])
+        codes = ('support.view_domainaction', 'shifts.view_bookingcancellation')
+        colleague = self.staff(make_user('OWNER'), *codes)
+        party = self.staff(self.worker, *codes)
+        for actor, visible in ((colleague, True), (self.support, True), (party, False)):
+            with self.subTest(actor=actor.pk):
+                client = self.client_for(actor=actor)
+                listed = client.get(changelist)
+                self.assertEqual(listed.status_code, 200)
+                self.assertEqual(row in listed.context['cl'].result_list, visible)
+                self.assertEqual(client.get(change).status_code == 200, visible)
+        # The cancellation admin refuses a party even with the superuser flag; this follows it.
+        type(party).objects.filter(pk=party.pk).update(is_superuser=True)
+        client = self.client_for(actor=type(party).objects.get(pk=party.pk))
+        self.assertNotIn(row, client.get(changelist).context['cl'].result_list)
+        self.assertNotEqual(client.get(change).status_code, 200)
+
+    def test_staff_never_reads_payments_or_refunds_of_their_own_booking(self):
+        values = dict(owner=self.owner, payment_type='fulfillment', payment_method='card', amount_aud='45.00',
+                      status='partially_refunded', refunded_amount_aud='10.00', reconciliation_required=True,
+                      reconciliation_opened_at=self.now, reconciliation_reason='locked_payroll_period')
+        own = ShiftPayment.objects.create(shift=self.shift, stripe_payment_intent_id=f'pi_{uuid4().hex}', **values)
+        other_shift = type(self.shift).objects.create(pharmacy=self.pharmacy, created_by=self.owner,
+            visibility='PLATFORM', role_needed='PHARMACIST', employment_type='LOCUM')
+        unrelated = ShiftPayment.objects.create(shift=other_shift, stripe_payment_intent_id=f'pi_{uuid4().hex}', **values)
+        codes = ('billing.view_shiftpayment',)
+        colleague = self.staff(make_user('OWNER'), *codes)
+        party = self.staff(self.worker, *codes)
+        changelist = reverse('otpadmin:billing_shiftpayment_changelist')
+        queue = reverse('otpadmin:payment_review_queue')
+
+        def check(actor, own_visible):
+            client = self.client_for(actor=actor)
+            listed = list(client.get(changelist).context['cl'].result_list)
+            flagged = [row[0] for row in client.get(queue).context['rows']]
+            for payment, visible in ((own, own_visible), (unrelated, True)):
+                with self.subTest(actor=actor.pk, payment=payment.pk):
+                    self.assertEqual(payment in listed, visible)
+                    self.assertEqual(payment in flagged, visible)
+                    change = client.get(reverse('otpadmin:billing_shiftpayment_change', args=[payment.pk]))
+                    self.assertEqual(change.status_code == 200, visible)
+                    detail = client.get(reverse('otpadmin:payment_review_detail', args=[payment.pk]))
+                    self.assertEqual(detail.status_code, 200 if visible else 404)
+
+        for actor, own_visible in ((colleague, True), (self.support, True), (party, False)):
+            check(actor, own_visible)
+        type(party).objects.filter(pk=party.pk).update(is_superuser=True)
+        check(type(party).objects.get(pk=party.pk), False)

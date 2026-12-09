@@ -81,11 +81,15 @@ def case_projection(case, actor):
 
     projected_state = case.state
     # A refund can settle without closing the review that opened the dispute.
-    if (booked_worker and case.state == 'disputed'
-            and not any(row['kind'] in ('response', 'dispute', 'appeal') for row in history)
-            and any(is_payer_remedy_action(action.kind)
-                    and action.before.get('state') != 'disputed' and action.after.get('state') == 'disputed'
-                    for action in actions)):
+    # Only the latest event counts: a resolved dispute must not label a later payer review.
+    payer_review_last = False
+    for action in actions:
+        if action.kind in ('response', 'dispute', 'appeal'):
+            payer_review_last = False
+        elif (is_payer_remedy_action(action.kind)
+                and action.before.get('state') != 'disputed' and action.after.get('state') == 'disputed'):
+            payer_review_last = True
+    if booked_worker and case.state == 'disputed' and payer_review_last:
         projected_state = 'under_support_review'
 
     return {'id': str(case.pk), 'shift_id': case.shift_id, 'pharmacy_id': case.pharmacy_id,

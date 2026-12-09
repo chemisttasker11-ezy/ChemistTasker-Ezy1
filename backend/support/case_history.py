@@ -77,6 +77,20 @@ def _projected_action(value):
             "changed_fields": value.get("changed_fields", [])}
 
 
+def naming_subject(rows, subject):
+    """DomainAction rows whose subject references include this account reference."""
+    if connections[rows.db].features.supports_json_field_contains:
+        return rows.filter(subject_references__contains=[subject])
+    # SQLite supports exact JSON array-index lookups, but not containment.
+    # The canonical writer permits at most this many subject references.
+    # Keep subject filtering in SQL, before the existing bounded slice;
+    # neither unrelated rows nor substring-matching IDs may enter export.
+    subject_filter = Q(subject_references__0=subject)
+    for index in range(1, MAX_SUBJECT_REFERENCES):
+        subject_filter |= Q(**{f"subject_references__{index}": subject})
+    return rows.filter(subject_filter)
+
+
 @transaction.atomic
 def export_case_history(*, request, target_type, target_reference, subject_reference):
     actor = require_admin_permission(request, "support.export_domainaction")
@@ -88,20 +102,9 @@ def export_case_history(*, request, target_type, target_reference, subject_refer
     if not actor.has_perm(permission):
         raise PermissionDenied("The current domain permission is required for this case.")
     reference, subject = str(target_reference), str(subject_reference)
-    scoped_rows = DomainAction.objects.filter(
+    scoped_rows = naming_subject(DomainAction.objects.filter(
         target_type=target_type, target_reference=reference,
-    ).exclude(category="export")
-    if connections[scoped_rows.db].features.supports_json_field_contains:
-        scoped_rows = scoped_rows.filter(subject_references__contains=[subject])
-    else:
-        # SQLite supports exact JSON array-index lookups, but not containment.
-        # The canonical writer permits at most this many subject references.
-        # Keep subject filtering in SQL, before the existing bounded slice;
-        # neither unrelated rows nor substring-matching IDs may enter export.
-        subject_filter = Q(subject_references__0=subject)
-        for index in range(1, MAX_SUBJECT_REFERENCES):
-            subject_filter |= Q(**{f"subject_references__{index}": subject})
-        scoped_rows = scoped_rows.filter(subject_filter)
+    ).exclude(category="export"), subject)
     rows = list(scoped_rows.order_by("occurred_at", "id")[:1001])
     output = [public_action(row, subject_reference=subject) for row in rows]
     if projection:
