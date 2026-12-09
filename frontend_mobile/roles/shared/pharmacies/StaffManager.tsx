@@ -542,7 +542,7 @@ export default function StaffManager({
                         <View style={styles.chips}>
                             <Chip
                                 style={[styles.chip, { backgroundColor: getRoleChipColor(item.role) }]}
-                                textStyle={styles.chipText}
+                                textStyle={[styles.chipText, styles.roleChipText]}
                             >
                                 {item.role.replace('_', ' ')}
                             </Chip>
@@ -927,6 +927,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 6,
         justifyContent: 'center',
     },
+    roleChipText: { color: surfaceTokens.bg },
     chipText: {
         fontSize: 11,
         lineHeight: 14,

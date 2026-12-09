@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
 
 const baseline = process.argv.includes('--baseline');
+const roleBadges = process.argv.includes('--role-badges');
+const originalBadges = process.argv.includes('--original-badges');
 const port = Number(process.env.CT_PHARMACY_PORT ?? 5658);
 const base = 'http://127.0.0.1:' + port;
 const evidence = process.env.CT_PHARMACY_EVIDENCE;
@@ -30,7 +32,7 @@ try {
   browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, args: ['--disable-gpu','--disable-dev-shm-usage'] });
   const roles = ['admin', 'owner', 'organization'];
   const teamKinds = ['staff', 'locums'];
-  const cases = process.argv.includes('--toolbar') ? roles.flatMap(role=>teamKinds.flatMap(team=>
+  const cases = (process.argv.includes('--toolbar') || roleBadges) ? roles.flatMap(role=>teamKinds.flatMap(team=>
     [320,390].map(width=>[role,'members-toolbar',width,12,team]))) : process.argv.includes('--members') ? [
     ...roles.flatMap(role=>teamKinds.map(team=>[role,'members-retry',320,12,team])),
     ...(baseline ? roles.flatMap(role=>teamKinds.map(team=>[role,'members-healthy',320,12,team])) : []),
@@ -57,7 +59,7 @@ try {
       if (!evidence) return;
       await page.evaluate(() => document.fonts.ready);
       await delay(450);
-      if (scenario === 'healthy' || suffix === 'healthy') await page.evaluate(() => document.activeElement?.blur?.());
+      if (scenario === 'healthy' || suffix.startsWith('healthy')) await page.evaluate(() => document.activeElement?.blur?.());
       await page.screenshot({ path: resolve(evidence, role + (team ? '-' + team : '') + '-' + scenario + '-' + suffix + '.png'), animations: 'disabled' });
     };
     const get = name => page.getByText(name, { exact: true });
@@ -98,8 +100,33 @@ try {
         if (width===320) assert.ok(second.y>=first.y+first.height, JSON.stringify({first,second}));
         else assert.ok(Math.abs(first.y-second.y)<=2, JSON.stringify({first,second}));
       }
+      if (roleBadges) {
+        const roleLabel = team === 'staff' ? 'ASSISTANT' : 'PHARMACIST';
+        const badge = get(roleLabel).first();
+        await badge.waitFor();
+        const {foreground, fill} = await badge.evaluate(node => {
+          const foreground = getComputedStyle(node).color;
+          for (let parent = node; parent; parent = parent.parentElement) {
+            const fill = getComputedStyle(parent).backgroundColor;
+            if (fill !== 'rgba(0, 0, 0, 0)' && fill !== 'transparent') return {foreground, fill};
+          }
+          throw new Error('Role badge fill must be visible');
+        });
+        const luminance = rgb => {
+          const channels = rgb.match(/\d+/g).slice(0,3).map(Number).map(x => x/255);
+          return channels.map(x => x <= 0.04045 ? x/12.92 : ((x+0.055)/1.055)**2.4)
+            .reduce((sum, x, i) => sum + x*[0.2126,0.7152,0.0722][i], 0);
+        };
+        const [low, high] = [luminance(foreground), luminance(fill)].sort((a,b) => a-b);
+        const ratio = (high+0.05)/(low+0.05);
+        assert.equal(fill, team === 'staff' ? 'rgb(138, 75, 0)' : 'rgb(23, 102, 58)');
+        assert.ok(originalBadges ? ratio < 4.5 : ratio >= 4.5, JSON.stringify({role,team,foreground,fill,ratio}));
+        if (!originalBadges) assert.equal(foreground, 'rgb(255, 255, 255)');
+        console.log('BADGE', role, team, width, roleLabel, ratio.toFixed(2));
+      }
       assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true]]);
-      await capture('healthy');
+      await capture('healthy-' + width);
+
     } else if (scenario==='members-healthy') {
       await inTeam(12).waitFor();
       assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true]]);

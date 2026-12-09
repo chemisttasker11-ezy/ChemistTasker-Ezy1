@@ -36,3 +36,9 @@ row only at compact width, and there is no horizontal document overflow.
 This checks the established buttons' layout without opening or using them.
 Before the compact wrap change, use `--toolbar --baseline` to verify
 the inherited clipping and standard layout.
+
+Use `--role-badges` to also check mounted assistant and pharmacist labels
+through all six manager paths at both widths. It asserts normal-text
+contrast at least 4.5:1 against the existing semantic fill. On the source
+before the badge text fix, add `--original-badges` to see the failing
+contrast without changing the layout assertions or activating an action.
