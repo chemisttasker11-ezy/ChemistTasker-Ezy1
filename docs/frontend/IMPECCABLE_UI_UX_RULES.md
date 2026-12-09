@@ -33,6 +33,10 @@ For each visual batch:
 3. Prefer the existing stack and tokens. Any motion must help someone orient or understand feedback, preserve keyboard/focus, and have an equally usable reduced-motion state. Keep layout stable and don't add a dependency by default.
 4. Compare actual matched healthy and changed states at compact enlarged text and normal widths, using light/dark where supported. Keep before/after evidence. Review **functional usability, visual sophistication, brand personality and emotional appeal** separately. Fail a material branding or accessibility regression even if the flow works. Record exact scope and limits; browser, simulator and route counts do not replace full journey or installed-device acceptance.
 
+## Phase 4 recovery and deployment readiness
+
+Use the [recovery and deployment checklist](PHASE4_DEPLOYMENT_RECOVERY.md) for shared error states, edge cases and release acceptance. This is part of the existing Phase 4 work.
+
 ## Shared ChemistTasker typography (Next public and Vite authenticated)
 - The public Next.js app is the visual source of truth. Both apps must bundle the same `@fontsource/inter` and `@fontsource/outfit` packages, rather than depending on external Google Fonts availability.
 - **Outfit** is the display face for page headings, sections, dialogs and the dashboard navigation title. Prefer weight 600 and a deliberate 1.08-1.2 line height with modest negative letter spacing.
