@@ -28,6 +28,9 @@ window.releaseOldPharmacy = releaseOld;
 window.releasePharmacyRetry = releaseRetry;
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
 let reads = 0;
+let listReads = 0;
+let staffReads = 0;
+window.releasePharmacyListRetry = releaseRetry;
 const transport = async (input, options = {}) => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
   const method = options.method ?? 'GET';
@@ -39,6 +42,31 @@ const transport = async (input, options = {}) => {
   const entry = { method, endpoint, pharmacy, actor, authorised };
   window.pharmacyCalls.push(entry);
   const list = ['memberships', 'pharmacy-admins', 'membership-applications'].includes(endpoint);
+  const listScenario = scenario === 'list-recovery' || scenario === 'list-count';
+  const pharmacyList = url.pathname === '/api/v1/pharmacies/' && url.searchParams.get('page') === '1';
+  const ownerClaims = url.pathname === '/api/v1/pharmacy-claims/' && url.searchParams.get('owned_by_me') === 'true' && roleKey === 'owner';
+  const listScope = (pharmacyList || ownerClaims || ['memberships','pharmacy-admins'].includes(endpoint) && pharmacy === 12);
+  if (listScenario) {
+    if (url.origin !== 'https://fixture.invalid' || method !== 'GET' || !authorised || !listScope) {
+      window.pharmacyUnexpected.push(entry);
+      return json(500, { detail: 'Unexpected list fixture request' });
+    }
+    if (pharmacyList) {
+      listReads++;
+      if (scenario === 'list-recovery' && listReads === 1) return json(503, { detail: 'Synthetic service diagnostic' });
+      if (scenario === 'list-recovery' && listReads === 2) await retry;
+      return json(200, { results: [{ id: 12, name: 'Banksia Pharmacy', street_address: '22 Lilly Pilly Lane',
+        suburb: 'Fixture Coast', state: 'QLD', postcode: '4000', can_edit: false }], next: null, count: 1 });
+    }
+    if (endpoint === 'memberships') {
+      staffReads++;
+      if (scenario === 'list-count' && staffReads === 1) return json(503, { detail: 'Synthetic staff diagnostic' });
+      if (scenario === 'list-count' && staffReads === 2) await retry;
+      const results = [{ id: 101, pharmacy: 12, user: 86, status: 'ACTIVE', role: 'ASSISTANT', is_active: true }];
+      return json(200, { results, next: null, count: results.length });
+    }
+    return json(200, { results: [], next: null, count: 0 });
+  }
   const existingApplicationsRead = endpoint === 'membership-applications' && url.searchParams.get('status') === 'PENDING';
   if (url.origin !== 'https://fixture.invalid' || method !== 'GET' || !authorised ||
       (!existingApplicationsRead && (![12, 28].includes(pharmacy) || (!item && !list)))) {

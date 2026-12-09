@@ -28,21 +28,21 @@ try {
     await delay(100);
   }
   browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, args: ['--disable-gpu','--disable-dev-shm-usage'] });
-  const cases = [
+  const cases = process.argv.includes('--lists') ? [['admin','list-recovery',320,''],['owner','list-count',390,'']] : [
     ['owner', 'healthy', 390, 12], ['organization', 'healthy', 390, 28], ['admin', 'healthy', 390, 12],
     ['owner', 'temporary', 320, 12], ['organization','scope-race',390,12], ['admin','denied',390,12],
     ['admin','account',390,12], ['owner','mismatch',390,12], ['organization','missing',390,'missing'],
   ];
-  for (const [role, scenario, width, id] of cases.filter(row => (!baseline || ['healthy','temporary','scope-race'].includes(row[1]))
+  for (const [role, scenario, width, id] of cases.filter(row => (!baseline || ['healthy','temporary','scope-race','list-recovery','list-count'].includes(row[1]))
       && (!process.env.CT_PHARMACY_CASE || [row[1], row[0]+':'+row[1]].includes(process.env.CT_PHARMACY_CASE)))) {
     const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
     const errors = [], remote = [], consoleErrors = [];
-    const scale = width === 320 ? 1.5 : 1;
+    const scale = width === 320 ? (scenario === 'list-recovery' ? 1.4 : 1.5) : 1;
     page.setDefaultTimeout(18000);
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', msg => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
     await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : (remote.push(route.request().url()),route.abort()));
-    await page.goto(base + '/' + role + '/pharmacies/' + id + '?scenario=' + scenario + '&scale=' + scale,
+    await page.goto(base + '/' + role + '/pharmacies' + (id === '' ? '' : '/' + id) + '?scenario=' + scenario + '&scale=' + scale,
       { waitUntil: 'domcontentloaded', timeout: 45000 });
     const capture = async suffix => {
       if (!evidence) return;
@@ -67,7 +67,52 @@ try {
       await press(page.getByRole('button',{name:'Back to pharmacies',exact:true}));
       await get('Fixture navigation destination: /'+role+'/pharmacies').waitFor();
     };
-    if (scenario === 'healthy') {
+    if (scenario==='list-recovery') {
+      const button = page.getByRole('button',{name:'Try again',exact:true});
+      if (baseline) {
+        await get('No pharmacies yet').waitFor();
+        assert.equal(await button.count(),0);
+        await capture('false-empty');
+      } else {
+        await get('We couldn’t load your pharmacies').waitFor();
+        assert.equal(await get('No pharmacies yet').count(),0);
+        assert.equal(await get('Banksia Pharmacy').count(),0);
+        const box = await button.boundingBox();
+        assert.ok(box && box.height>=44 && box.x>=0 && box.x+box.width<=width+1, JSON.stringify(box));
+        await capture('retry');
+        await press(button);
+        await page.waitForFunction(() => window.pharmacyCalls?.filter(c=>c.endpoint==='pharmacies').length===2);
+        assert.equal(await get('No pharmacies yet').count(),0);
+        await page.evaluate(() => window.releasePharmacyListRetry());
+        await get('Banksia Pharmacy').waitFor();
+        await get('Staff: 1').waitFor();
+        assert.ok((await values()).filter(c=>['memberships','pharmacy-admins'].includes(c.endpoint)).every(c=>c.pharmacy===12));
+        assert.equal((await values()).filter(c=>c.endpoint==='pharmacies').length,2);
+      }
+    } else if (scenario==='list-count') {
+      const button = page.getByRole('button',{name:'Retry staff count for Banksia Pharmacy',exact:true});
+      await get('Banksia Pharmacy').waitFor();
+      await page.getByRole('button',{name:'Open',exact:true}).waitFor();
+      if (baseline) {
+        assert.equal(await get('Staff count unavailable').count(),0);
+        assert.equal(await button.count(),0);
+        await capture('silent-count');
+      } else {
+        await get('Staff count unavailable').waitFor();
+        assert.equal(await get('Staff: 0').count(),0);
+        await capture('unavailable-count');
+        await press(button);
+        await page.waitForFunction(() => window.pharmacyCalls?.filter(c=>c.endpoint==='memberships').length===2);
+        await get('Checking staff count…').waitFor();
+        await page.evaluate(() => window.releasePharmacyListRetry());
+        await get('Staff: 1').waitFor();
+        assert.equal(await get('Staff count unavailable').count(),0);
+        const calls = await values();
+        assert.equal(calls.filter(c=>c.endpoint==='pharmacies').length,1);
+        assert.equal(calls.filter(c=>c.endpoint==='pharmacy-claims').length,1);
+        assert.deepEqual(calls.filter(c=>c.endpoint==='memberships').map(c=>c.pharmacy),[12,12]);
+      }
+    } else if (scenario === 'healthy') {
       await get('Staff Request Publishing').waitFor();
       await staff(id===12 ? 1 : 2).waitFor();
       assert.equal(await page.getByRole('button',{name:'Edit details'}).count(),0);

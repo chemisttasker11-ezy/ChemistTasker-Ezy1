@@ -13,6 +13,7 @@ const server=await createServer({
   resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
     dedupe:['react','react-dom','react-native-web','react-native-paper'],
     alias:[
+      {find:/^@chemisttasker\/shared-core$/,replacement:resolve(repo,'shared-core/dist/index.js')},
       {find:'@/utils/authSession',replacement:session},
       {find:/^.*context\/AuthContext$/,replacement:session},
       {find:'expo-router/react-navigation',replacement:seams},
@@ -23,6 +24,8 @@ const server=await createServer({
       {find:/^.*\/GooglePlacesInput$/,replacement:seams},
       {find:/^.*\/AccountLifecyclePanel$/,replacement:seams},
       {find:/^.*\/assets\/skill-symbols$/,replacement:seams},
+      {find:/^.*\/components\/SkillIcon$/,replacement:seams},
+      {find:/^.*\/PharmacySoftwareFields$/,replacement:seams},
       {find:/^.*BrandLoader$/,replacement:platform},
       {find:'expo-router',replacement:route},
       {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},

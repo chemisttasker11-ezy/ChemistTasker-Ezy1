@@ -9,3 +9,12 @@ CT_PHARMACY_EVIDENCE=/tmp/pharmacy-evidence node frontend_mobile/scripts/fixture
 Optionally set `CT_CHROMIUM_PATH`, `CT_PHARMACY_PORT` or `CT_PHARMACY_CASE` (a scenario or `role:scenario`). The same fixture on the preceding source with `--baseline` captures all three healthy role entry points plus the original no-retry outage and switched pharmacy overwritten by a late result.
 
 This mounts the current Owner, Organisation and Admin Expo route exports with the actual Shared Core transport and shared pharmacy UI on React Native Web. Browser-overridden GETs use exact synthetic pharmacy IDs, credentials and responses. Platform chrome and navigation are seamed; the back action verifies the destination URL, not the destination screen. This does not exercise mutations, backend access policy, platform-specific UI or installed-device acceptance.
+
+Use `--lists` to check the two actual bare lists, `/admin/pharmacies` and
+`/owner/pharmacies`, separately from their detail routes. Build Shared Core
+from the checkout first (`cd shared-core && npm run build`). The delegated
+list uses a synthetic already-authorised pharmacy read, has a temporary
+503 and a held exact retry, and checks staff counts only for the returned
+pharmacy. The Owner list keeps the real pharmacy visible when its staff
+count fails, then uses the existing count-only retry with the same GET.
+There are no mutations, real pharmacy data or backend role acceptance.
