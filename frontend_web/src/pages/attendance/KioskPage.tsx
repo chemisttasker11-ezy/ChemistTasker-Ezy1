@@ -2647,6 +2647,7 @@ export default function KioskPage() {
           <Button
             color="error"
             variant="outlined"
+            aria-label={desktopRuntime ? "Disconnect Device" : "Remove Browser Kiosk"}
             sx={{
               ...managerAction, gridColumn: "1 / -1", color: managerSettings.danger, borderColor: "#aa6770",
               "&:hover": { bgcolor: "#372b39", borderColor: managerSettings.danger },
@@ -2656,7 +2657,7 @@ export default function KioskPage() {
             disabled={settingsBusy || (desktopRuntime && pendingDisconnectCount > 0)}
             onClick={() => void handleDeactivate()}
           >
-            {settingsBusy ? <CircularProgress size={20} color="inherit" aria-label="Working" /> : desktopRuntime ? "Disconnect Device" : "Remove Browser Kiosk"}
+            {settingsBusy ? <CircularProgress size={20} color="inherit" aria-hidden="true" /> : desktopRuntime ? "Disconnect Device" : "Remove Browser Kiosk"}
           </Button>
         </DialogActions>
       </Dialog>
