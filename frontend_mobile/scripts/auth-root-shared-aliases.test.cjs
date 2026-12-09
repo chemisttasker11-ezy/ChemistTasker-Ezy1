@@ -560,3 +560,35 @@ test('unmatched route does not override regulatory, owner setup or expired-sessi
     assert.deepEqual(result.routerCalls, [{ action: 'replace', target: expected }]);
   }
 });
+
+test('real AuthGate admits guest Explore, preserves safe context across sign-in and honors verification and owner setup', async () => {
+  const gate = extractAuthGateBundle();
+  const explore = '/explore/hubs/owner';
+  const segments = ['explore', 'hubs', '[hub]'];
+  const worker = { id: 7, role: 'PHARMACIST', is_mobile_verified: true };
+  const owner = { id: 8, role: 'OWNER', is_mobile_verified: true };
+  const context = `${explore}?source=more`;
+  const login = { pathname: '/login', segments: ['login'], params: {
+    returnTo: `${context}&unrelated=ignore`,
+  } };
+  const verify = { pathname: '/mobile-verify', segments: ['mobile-verify'], params: { returnTo: context } };
+  const replace = target => [{ action: 'replace', target }];
+  const cases = [
+    ['guest root', null, { pathname: '/explore', segments: ['explore'] }, null, []],
+    ['guest nested', null, { pathname: explore, segments }, null, []],
+    ['verified nested', worker, { pathname: explore, segments }, null, []],
+    ['unverified direct', { ...worker, is_mobile_verified: false }, { pathname: explore, segments }, null, replace('/mobile-verify')],
+    ['unverified from login', { ...worker, is_mobile_verified: false }, login, null, replace({ pathname: '/mobile-verify', params: { returnTo: context } })],
+    ['verified return', worker, verify, null, replace(context)],
+    ['ordinary login', worker, login, null, replace(context)],
+    ['incomplete owner direct', owner, { pathname: explore, segments }, '/setup/owner/onboarding', replace('/setup/owner/onboarding')],
+    ['incomplete owner from login', owner, login, '/setup/owner/onboarding', replace('/setup/owner/onboarding')],
+    ['completed owner', owner, { pathname: explore, segments }, null, []],
+  ];
+  for (const [name, user, route, ownerNextPath, expected] of cases) {
+    const mounted = runAuthGateInVM(gate, { user, route, ownerNextPath, sanitize: realReturnRoutes.sanitizeReturnTo });
+    const result = await mounted.flush();
+    assert.deepEqual(result.routerCalls, expected, name);
+    result.cleanup();
+  }
+});

@@ -78,7 +78,7 @@ test('settings renders and filters 20 real pharmacy options and guards scope cha
   cursor = 0; tree = Screen();
   options = findNodes(tree, 'ListItem'); assert.equal(options.length, 2, 'one filtered option in each picker');
   const retainedPeriod = options.find(p => p !== undefined && !p.accessibilityState.checked && Array.isArray(p.title().props.children) && p.title().props.children.join('').includes('2026-11-20')).onPress;
-  const openBtn = findNodes(tree, 'Button').find(b => b.children === 'Open current fortnight');
+  const openBtn = findNodes(tree, 'Button').find(b => b.children === 'Open this fortnight');
   assert.ok(openBtn && !openBtn.disabled); openBtn.onPress(); assert.ok(deferredAction);
   const before = requested.length;
   retainedPharmacy(); retainedPeriod();

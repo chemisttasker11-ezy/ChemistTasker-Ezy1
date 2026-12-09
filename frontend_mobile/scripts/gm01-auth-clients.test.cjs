@@ -331,10 +331,10 @@ test('Expo saves the current path with its query and rejects unsafe return desti
   }
 });
 
-test('Expo ordinary sign-in returns only to finite pharmacy team routes', () => {
+test('Expo ordinary sign-in returns only to finite pharmacy team and editor routes', () => {
   const { sanitizeReturnTo } = load('../utils/authReturnRoute.ts', {}, ['sanitizeReturnTo']);
   for (const role of ['admin', 'owner', 'organization']) {
-    for (const category of ['staff', 'locums']) {
+    for (const category of ['staff', 'locums', 'edit']) {
       const path = `/${role}/pharmacies/12/${category}`;
       assert.equal(sanitizeReturnTo(path), path);
       assert.equal(sanitizeReturnTo(`${path}?token=ignore&source=other&pharmacy=900`), path);
@@ -345,7 +345,9 @@ test('Expo ordinary sign-in returns only to finite pharmacy team routes', () => 
     '/owner/pharmacies/0/locums',
     '/owner/pharmacies/01/staff',
     '/owner/pharmacies/9007199254740992/locums',
-    '/owner/pharmacies/12/edit',
+    '/manager/pharmacies/12/edit',
+    '/organization/pharmacies/0/edit',
+    '/admin/pharmacies/12/edit/extra',
     '/owner/pharmacies/12/locums/',
     '/owner/pharmacies/12/staff/deeper',
     '//example.invalid/owner/pharmacies/12/staff',
