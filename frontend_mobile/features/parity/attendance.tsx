@@ -95,7 +95,7 @@ function AttendanceParityContent({
   const pharmacyRef=useRef(pharmacyId);
   pharmacyRef.current=pharmacyId;
   const canManageKiosk=pharmacyId!=null&&canManageKioskDevices(user,pharmacyId);
-  const [status,setStatus]=useState<any>(null);
+  const [status,setStatus]=useState<AttendanceWorkerStatus|null>(null);
   const [pending,setPending]=useState<any[]>([]);
   const [pinPharmacies,setPinPharmacies]=useState<any[]>([]);
   const [kioskDevices,setKioskDevices]=useState<any[]>([]);
@@ -144,6 +144,11 @@ function AttendanceParityContent({
       if(screen==='home') {
         const nextStatus=await attendance.getWorkerStatus();
         if(!isCurrent()) return;
+        if(typeof nextStatus?.has_active_session!=='boolean'||typeof nextStatus.is_on_break!=='boolean'
+          ||(!nextStatus.has_active_session&&nextStatus.is_on_break)
+          ||(nextStatus.pharmacy_name!=null&&typeof nextStatus.pharmacy_name!=='string')){
+          throw new Error('Try again to check your clock status.');
+        }
         setStatus(nextStatus);
       }
       if(isReviewScreen(screen)){
@@ -324,14 +329,11 @@ function AttendanceParityContent({
       busy={deciding} canDecide={canDecide} submitDecision={submitDecision}/>;
   }
 
-  const active=Boolean(status?.has_active_session);
-  return <ParityPage title="Attendance" subtitle="Clocking, breaks, attendance exceptions and manager review." loading={loading} error={error} onRetry={load} onRefresh={()=>{setRefreshing(true);void load();}} refreshing={refreshing}>
-    <MetricGrid items={[
-      {label:'Status',value:active?'Clocked in':'Not clocked in',tone:active?'success':'primary'},
-      {label:'Pharmacy',value:status?.pharmacy_name||'—'},
-      {label:'Break',value:status?.is_on_break?'On break':'Working',tone:status?.is_on_break?'warning':'success'},
-    ]}/>
-    <ProvisionalNote status={status}/>
+  const refreshHome=()=>{setRefreshing(true);void load();};
+  const confirmedStatus=error||refreshing?null:status;
+  return <ParityPage title="Attendance" subtitle="Clocking, breaks, attendance exceptions and manager review." loading={loading} error={error} onRetry={refreshHome} onRefresh={refreshHome} refreshing={refreshing}>
+    <AttendanceSummary status={confirmedStatus} checking={refreshing}/>
+    <ProvisionalNote status={confirmedStatus}/>
     <CoverTerms key={accountKey}/>
     <Section title="Attendance tools">
       <ScreenLink title="Clock & breaks" subtitle="Clock in/out from a pharmacy QR token and manage breaks." onPress={()=>router.push('/attendance/clock' as any)}/>
@@ -342,6 +344,16 @@ function AttendanceParityContent({
       <ScreenLink title="My hours" subtitle="Review timesheet periods and recorded hours." onPress={()=>router.push('/my-hours' as any)}/>
     </Section>
   </ParityPage>;
+}
+
+function AttendanceSummary({status,checking}:{status:AttendanceWorkerStatus|null;checking:boolean}) {
+  const active=Boolean(status?.has_active_session);
+  // Give the current clock status its own row when three readable tiles don't fit.
+  return <MetricGrid reflowText items={[
+    {label:'Status',value:checking?'Checking…':status?(active?'Clocked in':'Not clocked in'):'Not confirmed',tone:active?'success':'primary'},
+    {label:'Pharmacy',value:status?.pharmacy_name||'—'},
+    {label:'Break',value:status?(active?(status.is_on_break?'On break':'Working'):'None'):'—',tone:active?(status?.is_on_break?'warning':'success'):'primary'},
+  ]}/>;
 }
 
 const UNBOOKED_HINT='No booking or membership here: a manager must approve this before any time is payable.';

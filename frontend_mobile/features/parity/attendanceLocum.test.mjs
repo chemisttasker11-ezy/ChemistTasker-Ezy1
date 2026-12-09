@@ -44,7 +44,7 @@ function load(relative, imports) {
   return exports;
 }
 
-async function attendanceScreen({ screen = 'reviews', rows = [locum], status = provisional, identityGeneration = 1 } = {}) {
+async function attendanceScreen({ screen = 'reviews', rows = [locum], status = provisional, statusError = '', expectedError = '', identityGeneration = 1 } = {}) {
   const instances = new Map(), calls = [], fallbacks = [], routes = [];
   const manager = ['reviews', 'review-detail', 'review-decision', 'exception'].includes(screen);
   const detail = manager && screen !== 'reviews';
@@ -99,7 +99,7 @@ async function attendanceScreen({ screen = 'reviews', rows = [locum], status = p
         async getWorkerCoverTerms() { return []; },
         async getManagerPending(id) { calls.push(['pending', id]); return structuredClone(rows); },
         async getManagerTimeline(id) { calls.push(['timeline', id]); return { timeline: [] }; },
-        async getWorkerStatus() { calls.push(['status']); return structuredClone(status); },
+        async getWorkerStatus() { calls.push(['status']); if (statusError) throw new Error(statusError); return structuredClone(status); },
       }, workforce: {}, canManageKioskDevices: () => false,
     },
     '../../roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog': { __esModule: true, default: 'ShiftEngagementTermsDialog' },
@@ -133,7 +133,7 @@ async function attendanceScreen({ screen = 'reviews', rows = [locum], status = p
       }
       assert.deepEqual(calls, manager ? [['pending', 9], ...(detail ? [['timeline', locum.session_id]] : [])] : [['status']], 'Render the public screen through its real data load');
       assert.equal(tree.props.loading, false);
-      assert.equal(tree.props.error, '');
+      assert.equal(tree.props.error, expectedError);
       return { tree, fallbacks, routes };
     }
   }
@@ -182,6 +182,30 @@ test('mobile ordinary provisional cover keeps the existing manager-review note',
   assert.match(text(note), /This session needs manager review before it is treated as approved roster history\./i);
   assert.doesNotMatch(text(note), /unbooked|no booking/i);
 });
+
+test('mobile attendance home shows a confirmed inactive worker without implying they are working', async () => {
+  const ui = await attendanceScreen({ screen: 'home', status: {
+    ...provisional, has_active_session: false, pharmacy_name: null, is_provisional: false,
+  } });
+  const summary = nodes(ui.tree, 'MetricGrid')[0];
+  assert.equal(summary.props.reflowText, true);
+  assert.equal(summary.props.items.find(item => item.label === 'Status').value, 'Not clocked in');
+  assert.equal(summary.props.items.find(item => item.label === 'Break').value, 'None');
+});
+
+for (const failure of [
+  { statusError: 'Try again to check your clock status.' },
+  { status: { has_active_session: true } },
+]) {
+  test(`mobile attendance home does not infer clock or break state after a ${failure.statusError ? 'failed read' : 'malformed read'}`, async () => {
+    const ui = await attendanceScreen({ screen: 'home', expectedError: 'Try again to check your clock status.', ...failure });
+    const summary = nodes(ui.tree, 'MetricGrid')[0];
+    assert.equal(summary.props.items.find(item => item.label === 'Status').value, 'Not confirmed');
+    assert.equal(summary.props.items.find(item => item.label === 'Break').value, '—');
+    assert.equal(typeof ui.tree.props.onRetry, 'function');
+    assert.equal(nodes(ui.tree, 'InfoNote').length, 0);
+  });
+}
 
 for (const coverType of ['UNROSTERED_LOCAL', 'CROSS_SITE_CHAIN', 'CROSS_SITE_ORG']) {
   test(`mobile pending list keeps existing ${coverType} readable`, async () => {

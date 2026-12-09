@@ -1,5 +1,5 @@
 import React, { createContext, type ReactNode, useContext } from 'react';
-import { RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { HelperText, Icon, TextInput } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, {
@@ -172,13 +172,35 @@ const metricTones: Record<MetricTone, { bg: string; fg: string }> = {
   danger: colors.status.red,
 };
 
-export function MetricGrid({ items, minItemWidth = 88 }: {
-  items: Array<{ label: string; value: string | number; tone?: MetricTone }>;
+type MetricItems = Array<{ label: string; value: string | number; tone?: MetricTone }>;
+
+export function MetricGrid({ items, minItemWidth = 88, reflowText = false }: {
+  items: MetricItems;
   minItemWidth?: number;
+  /** Let complete values wrap at the preferred text size and prioritise the first tile on compact screens. */
+  reflowText?: boolean;
+}) {
+  return reflowText ? <ResponsiveMetrics items={items} /> : <MetricTiles items={items} minItemWidth={minItemWidth} />;
+}
+
+function ResponsiveMetrics({ items }: { items: MetricItems }) {
+  const { width, fontScale } = useWindowDimensions();
+  const minItemWidth = Math.ceil(108 * Math.max(1, fontScale));
+  const rowWidth = items.length * minItemWidth + (items.length - 1) * space.sm + 2 * space.lg;
+  const stack = fontScale >= 1.4 && width < 440;
+  return <MetricTiles items={items} wrapValues leadFullWidth={width < rowWidth} minItemWidth={minItemWidth} stack={stack} />;
+}
+
+function MetricTiles({ items, minItemWidth, wrapValues = false, leadFullWidth = false, stack = false }: {
+  items: MetricItems;
+  minItemWidth: number;
+  wrapValues?: boolean;
+  leadFullWidth?: boolean;
+  stack?: boolean;
 }) {
   return (
     <View style={styles.metricGrid}>
-      {items.map((item) => {
+      {items.map((item, index) => {
         const { bg, fg } = metricTones[item.tone ?? 'primary'];
         // Figures get the big tabular face; words ("Clocked in", a pharmacy name) a size that fits two lines.
         const figure = typeof item.value === 'number' || !/[A-Za-z]/.test(String(item.value));
@@ -187,14 +209,18 @@ export function MetricGrid({ items, minItemWidth = 88 }: {
             key={item.label}
             accessible
             accessibilityLabel={`${item.label}, ${item.value}`}
-            style={[styles.metric, { backgroundColor: bg, flexBasis: minItemWidth, minWidth: minItemWidth }]}
+            style={[styles.metric, {
+              backgroundColor: bg,
+              flexBasis: stack || (leadFullWidth && index === 0) ? '100%' : minItemWidth,
+              minWidth: wrapValues ? 0 : minItemWidth,
+            }]}
           >
             <Text style={[styles.metricLabel, { color: fg }]}>{item.label}</Text>
             <Text
-              numberOfLines={figure ? 1 : 2}
-              adjustsFontSizeToFit
-              minimumFontScale={figure ? 0.7 : 0.85}
-              maxFontSizeMultiplier={1.2}
+              numberOfLines={wrapValues ? undefined : figure ? 1 : 2}
+              adjustsFontSizeToFit={!wrapValues}
+              minimumFontScale={wrapValues ? undefined : figure ? 0.7 : 0.85}
+              maxFontSizeMultiplier={wrapValues ? undefined : 1.2}
               style={[figure ? styles.metricFigure : styles.metricWords, { color: fg }]}
             >
               {item.value}
