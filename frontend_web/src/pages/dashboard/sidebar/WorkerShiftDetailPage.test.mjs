@@ -24,7 +24,9 @@ function fixture() {
     useEffect: schedule, useLayoutEffect: schedule,
   };
   const record = (list, args) => { const pending = deferred(); list.push({ args, ...pending }); return pending.promise; };
+  class ApiError extends Error {}
   const core = {
+    ApiError,
     getApiConfig: () => ({ baseURL, getSessionGeneration: () => generation }),
     fetchWorkerShiftDetailService: (...args) => record(loads, args),
     fetchShiftInterests: (...args) => record(interests, args),
@@ -36,6 +38,7 @@ function fixture() {
     '@mui/material': { Container: 'Container', Typography: 'Typography', Snackbar: 'Snackbar', Alert: 'Alert' },
     '../../../contexts/AuthContext': { useAuth: () => ({ user, activePersona: 'staff', activeAdminAssignmentId: null }) },
     '@chemisttasker/shared-core': core, './ShiftsBoard': 'ShiftsBoard',
+    '../../../components/dashboard/DashboardContentState': 'DashboardContentState',
     './ShiftsBoard/utils/submitCounterOffer': { submitCounterOfferDirect: (...args) => record(counters, args) } };
   const exports = {};
   vm.runInNewContext(source, { exports, require: name => { if (!(name in modules)) throw Error(name); return modules[name]; } });
