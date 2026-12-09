@@ -1,5 +1,6 @@
 import React,{useCallback,useEffect,useMemo,useState}from'react';
 import{useRouter}from'expo-router';
+import{useWindowDimensions}from'react-native';
 import{fetchRatingsSummaryService,fetchRatingsPageService,fetchPillBalanceService,fetchPillHistoryService,fetchPillReferralCodeService,fetchPillReferralsService}from'@chemisttasker/shared-core';
 import{useAuth}from'@/context/AuthContext';
 import{DataRow,EmptyState,InfoNote,MetricGrid,ParityPage,ScreenLink,Section}from'./ParityUI';
@@ -9,6 +10,8 @@ type TrustScreen='ratings'|'pills';
 
 export function TrustRewardsScreen({screen}:{screen:TrustScreen}){
  const router=useRouter();const{user}=useAuth();
+ // Keep the compact summary at standard sizes; let the existing grid reflow for larger text.
+ const reflowPillMetrics=useWindowDimensions().fontScale>=1.4;
  const[summary,setSummary]=useState<any>(null),[ratings,setRatings]=useState<any[]>([]),[balance,setBalance]=useState<any>(null),[history,setHistory]=useState<any[]>([]),[referral,setReferral]=useState<any>(null),[referrals,setReferrals]=useState<any[]>([]),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[error,setError]=useState('');
  const load=useCallback(async()=>{setError('');try{
    if(screen==='ratings'&&user?.id){const[s,p]=await Promise.all([fetchRatingsSummaryService({targetType:'worker',targetId:user.id}),fetchRatingsPageService({targetType:'worker',targetId:user.id,page:1})]);setSummary(s);setRatings(asArray((p as any)?.results??p));}
@@ -24,7 +27,7 @@ export function TrustRewardsScreen({screen}:{screen:TrustScreen}){
  const awardedReferrals=useMemo(()=>referrals.filter((event:any)=>String(event.status||'').toUpperCase()==='AWARDED'),[referrals]);
  const latestSharedLink=sharedReferralLinks[0];
  if(screen==='pills')return <ParityPage title="Pill rewards" subtitle="Track every pill earned from referrals and every pill spent on eligible actions." loading={loading} error={error} onRetry={load} onRefresh={()=>{setRefreshing(true);void load();}} refreshing={refreshing}>
-   <MetricGrid items={[
+   <MetricGrid reflowText={reflowPillMetrics} items={[
      {label:'Balance',value:balance?.balance??0,tone:'success'},
      {label:'Earned',value:earned,tone:'success'},
      {label:'Spent',value:spent},
@@ -32,7 +35,7 @@ export function TrustRewardsScreen({screen}:{screen:TrustScreen}){
    ]}/>
    {referral?.referral_code?<InfoNote title="Referral code">{referral.referral_code}</InfoNote>:null}
    <Section title="Referral pipeline" description="Shared links, registered referrals awaiting verification, and completed rewards.">
-     <MetricGrid items={[
+     <MetricGrid reflowText={reflowPillMetrics} items={[
        {label:'Shift links shared',value:sharedShiftLinks.length},
        {label:'Friend links shared',value:sharedFriendLinks.length},
        {label:'Waiting verification',value:pendingReferrals.length},

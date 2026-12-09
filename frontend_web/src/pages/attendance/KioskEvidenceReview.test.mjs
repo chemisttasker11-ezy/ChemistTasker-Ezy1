@@ -108,6 +108,7 @@ async function review({ rows = [evidence], load, decide, page = false, loadPins,
     '../../../landing_next/shared/browser-session': { getSessionGeneration: () => 0, watchSession: () => () => {} },
     '../../contexts/AuthContext': { useAuth: () => ({ user: { id: 41, role: 'PHARMACY_MANAGER' } }) },
     'react-router-dom': {
+      useLocation: () => ({ state: null }),
       Link: 'Link',
       useNavigate: () => (path) => navigation.push(path),
       useParams: () => routeParams,

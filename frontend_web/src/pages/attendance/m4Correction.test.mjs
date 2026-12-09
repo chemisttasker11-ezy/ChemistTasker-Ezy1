@@ -115,6 +115,7 @@ function mount() {
   const page = compile('./ManagerAttendanceReviewPage.tsx', {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-router-dom': {
+      useLocation: () => ({ state: null }),
       Link: 'Link', useNavigate: () => () => assert.fail('Unexpected manager navigation'),
       useParams: () => ({ pharmacyId: '23' }), useSearchParams: () => [new URLSearchParams()],
     },

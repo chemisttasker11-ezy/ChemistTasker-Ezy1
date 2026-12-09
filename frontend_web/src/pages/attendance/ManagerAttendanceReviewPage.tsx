@@ -4,7 +4,7 @@ import { resolveDashboardPath } from "../../utils/dashboardPath";
 import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 import timezone from "dayjs/plugin/timezone";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   Alert,
   Box,
@@ -144,15 +144,44 @@ export default function ManagerAttendanceReviewPage() {
   ));
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const remembered = location.state?.attendanceSelection;
+  const sessionGeneration = getSessionGeneration();
+  const rememberedPharmacyId = user?.id != null && remembered?.userId === user.id
+    && remembered.role === user.role && remembered.sessionGeneration === sessionGeneration
+    && Number.isSafeInteger(remembered.pharmacyId) && remembered.pharmacyId > 0
+    ? remembered.pharmacyId as number : null;
+  const rememberPharmacy = (id: number) => {
+    if (user?.id == null) return;
+    // Keep selection on this history entry so Back works without pinning the picker to a URL.
+    const { pathname, search, hash, state } = location;
+    navigate({ pathname, search, hash }, {
+      replace: true,
+      state: { ...state, attendanceSelection: { userId: user.id, role: user.role, sessionGeneration, pharmacyId: id } },
+    });
+  };
   const openDashboard = () => navigate(resolveDashboardPath(user?.role));
   if (invalid) return <DashboardContentState kind="error" title="Attendance link is unavailable"
     description="This link doesn’t identify one pharmacy. Open attendance from your workspace."
     actionLabel="Open dashboard" onAction={openDashboard} />;
   const pinnedPharmacyId = exact == null ? null : Number(exact);
-  return <ManagerAttendanceReview key={pinnedPharmacyId ?? "workspace"} pinnedPharmacyId={pinnedPharmacyId} onExit={openDashboard} />;
+  return <ManagerAttendanceReview
+    key={pinnedPharmacyId ?? "workspace"}
+    pinnedPharmacyId={pinnedPharmacyId}
+    rememberedPharmacyId={rememberedPharmacyId}
+    onRememberPharmacy={rememberPharmacy}
+    onExit={openDashboard}
+  />;
 }
 
-function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyId: number | null; onExit: () => void }) {
+function ManagerAttendanceReview({ pinnedPharmacyId, rememberedPharmacyId, onRememberPharmacy, onExit }: {
+  pinnedPharmacyId: number | null;
+  rememberedPharmacyId: number | null;
+  onRememberPharmacy: (id: number) => void;
+  onExit: () => void;
+}) {
+  // Only seed the selection when mounting; a picker change already clears the old queue.
+  const [preferredPharmacyId] = useState(rememberedPharmacyId);
   const [pharmacies, setPharmacies] = useState<AttendancePharmacy[]>([]);
   const [selection, setSelection] = useState<{ pharmacyId: number | ""; epoch: number }>({ pharmacyId: "", epoch: 0 });
   const { pharmacyId: selectedPharmacyId, epoch: scopeEpoch } = selection;
@@ -225,7 +254,7 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
   }, []);
 
   const selectPharmacy = useCallback((pharmacyId: number | "") => {
-    if (!sessionIsCurrent() || writeInFlight.current || selectedRef.current.pharmacyId === pharmacyId) return;
+    if (!sessionIsCurrent() || writeInFlight.current || selectedRef.current.pharmacyId === pharmacyId) return false;
     const next = { pharmacyId, epoch: selectedRef.current.epoch + 1 };
     selectedRef.current = next;
     pendingRequest.current++;
@@ -242,6 +271,7 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
     setRejectingItem(null);
     setRejectionReason("");
     clearTimeline();
+    return true;
   }, [clearTimeline, sessionIsCurrent]);
 
   // Fetch pharmacies managed by this user.
@@ -258,14 +288,15 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
       if (pinnedPharmacyId !== null) {
         selectPharmacy(list.some(({ id }) => id === pinnedPharmacyId) ? pinnedPharmacyId : "");
       } else if (!list.some(({ id }) => id === selectedRef.current.pharmacyId)) {
-        selectPharmacy(list[0]?.id ?? "");
+        selectPharmacy(preferredPharmacyId === null ? list[0]?.id ?? ""
+          : list.some(({ id }) => id === preferredPharmacyId) ? preferredPharmacyId : "");
       }
     } catch {
       if (mayApply()) setPharmaciesFailed(true);
     } finally {
       if (mayApply()) setPharmaciesLoading(false);
     }
-  }, [pinnedPharmacyId, selectPharmacy, sessionIsCurrent]);
+  }, [pinnedPharmacyId, preferredPharmacyId, selectPharmacy, sessionIsCurrent]);
 
   useEffect(() => {
     mounted.current = true;
@@ -464,10 +495,14 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
     />;
   }
 
-  const pharmacyPicker = pinnedPharmacyId === null && pharmacies.length > 1 ? (
+  const selectionUnavailable = preferredPharmacyId !== null && !selectedPharmacyId;
+  const pharmacyPicker = pinnedPharmacyId === null && (pharmacies.length > 1 || (selectionUnavailable && pharmacies.length > 0)) ? (
     <FormControl sx={{ minWidth: { xs: 0, sm: 240 }, width: { xs: "100%", sm: "auto" } }} size="small">
       <InputLabel>Pharmacy</InputLabel>
-      <Select value={selectedPharmacyId} label="Pharmacy" inputProps={{ "aria-label": "Pharmacy" }} disabled={isApproving || isRejecting || submittingCorrection} onChange={(e) => selectPharmacy(Number(e.target.value))}>
+      <Select value={selectedPharmacyId} label="Pharmacy" inputProps={{ "aria-label": "Pharmacy" }} disabled={isApproving || isRejecting || submittingCorrection} onChange={(e) => {
+        const id = Number(e.target.value);
+        if (pharmacies.some(pharmacy => pharmacy.id === id) && selectPharmacy(id)) onRememberPharmacy(id);
+      }}>
         {pharmacies.map((p) => (
           <MenuItem key={p.id} value={p.id}>
             {p.name}
@@ -508,9 +543,11 @@ function ManagerAttendanceReview({ pinnedPharmacyId, onExit }: { pinnedPharmacyI
       />
     );
   } else if (!selectedPharmacyId) {
-    body = pinnedPharmacyId !== null
+    body = pinnedPharmacyId !== null || selectionUnavailable
       ? <DashboardContentState kind="error" title="Attendance access is unavailable"
-          description="This pharmacy isn’t in your current workspace. Open attendance for a pharmacy you manage."
+          description={selectionUnavailable && pinnedPharmacyId === null && pharmacies.length > 0
+            ? "This pharmacy isn’t in your current workspace. Choose another pharmacy above or open your dashboard."
+            : "This pharmacy isn’t in your current workspace. Open attendance for a pharmacy you manage."}
           actionLabel="Open dashboard" onAction={onExit} />
       : <DashboardContentState kind="empty" icon={<ClipboardCheck size={26} />} title="No pharmacies to review"
           description="Attendance approvals appear here for pharmacies you manage."

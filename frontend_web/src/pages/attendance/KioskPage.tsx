@@ -250,6 +250,7 @@ export default function KioskPage() {
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [pendingDisconnectCount, setPendingDisconnectCount] = useState<number | null>(null);
   const settingsPrimaryInFlight = useRef(false);
+  const settingsUnlockInFlight = useRef(false);
 
   // 6-digit Mobile Pairing Code state
   const [pairingCode, setPairingCode] = useState("");
@@ -669,10 +670,12 @@ export default function KioskPage() {
   };
 
   const unlockKioskSettings = async () => {
+    if (settingsUnlockInFlight.current) return;
     if (!/^\d{6}$/.test(settingsPin)) {
       setSettingsError("Enter the six-digit dashboard PIN.");
       return;
     }
+    settingsUnlockInFlight.current = true;
     setSettingsBusy(true);
     setSettingsError(null);
     try {
@@ -684,9 +687,10 @@ export default function KioskPage() {
       setPendingDisconnectCount(await readWaitingAttendance());
       setShowSettingsUnlock(false);
       setShowDeactivateDialog(true);
-    } catch (error) {
-      setSettingsError(String(error));
+    } catch {
+      setSettingsError("Kiosk settings couldn’t be checked. Try unlocking again.");
     } finally {
+      settingsUnlockInFlight.current = false;
       setSettingsBusy(false);
     }
   };
@@ -2513,7 +2517,7 @@ export default function KioskPage() {
             disabled={settingsBusy || !/^\d{6}$/.test(settingsPin)}
             onClick={() => void unlockKioskSettings()}
           >
-            {settingsBusy ? <CircularProgress size={20} color="inherit" /> : "Unlock Settings"}
+            {settingsBusy ? <CircularProgress size={20} color="inherit" aria-label="Checking dashboard PIN" /> : "Unlock Settings"}
           </Button>
         </DialogActions>
       </Dialog>
