@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { getOnboardingDetail, updateOnboardingForm } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration } from '@/utils/authSession';
 import { useAhpra } from '@/context/AhpraContext';
 
 export type OwnerRole = 'MANAGER' | 'PHARMACIST';
@@ -75,6 +76,7 @@ export function useOwnerOnboardingForm() {
   const [photoAsset, setPhotoAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [photoCleared, setPhotoCleared] = useState(false);
   const [loadedSnapshot, setLoadedSnapshot] = useState<unknown>(null);
+  const [readAttempt, setReadAttempt] = useState(0);
 
   const isMobileVerified = Boolean(user?.is_mobile_verified);
   const showAhpra = form.role === 'PHARMACIST' || Boolean(form.ahpra_number);
@@ -82,9 +84,11 @@ export function useOwnerOnboardingForm() {
 
   useEffect(() => {
     let active = true;
+    const generation = getSessionGeneration();
+    const current = () => active && generation === getSessionGeneration();
     getOnboardingDetail('owner')
       .then((data: any) => {
-        if (!active) return;
+        if (!current()) return;
         const next: OwnerForm = {
           username: data?.username || '',
           first_name: data?.first_name || '',
@@ -106,20 +110,29 @@ export function useOwnerOnboardingForm() {
         setLoadedSnapshot({ form: next, photoPreview: photo, photoUri: null, photoCleared: false });
       })
       .catch((err: any) => {
-        if (!active) return;
+        if (!current()) return;
         // No onboarding record yet is the normal first-run case (web ignores the 404 too).
-        if (!isNotFound(err)) setLoadError(errorText(err, 'Unable to load your owner profile.'));
+        if (!isNotFound(err)) {
+          setLoadError('We couldn’t load your saved details. Try again before continuing.');
+          return;
+        }
         const next = { ...emptyForm, phone_number: user?.mobile_number || '' };
         setForm(next);
         setLoadedSnapshot({ form: next, photoPreview: null, photoUri: null, photoCleared: false });
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (current()) setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, [user?.mobile_number]);
+  }, [readAttempt, user?.id, user?.mobile_number]);
+
+  const retryRead = useCallback(() => {
+    setLoading(true);
+    setLoadError('');
+    setReadAttempt((value) => value + 1);
+  }, []);
 
   const update = useCallback((changes: Partial<OwnerForm>) => {
     setForm((prev) => ({ ...prev, ...changes }));
@@ -225,6 +238,7 @@ export function useOwnerOnboardingForm() {
       saving,
       loading,
       loadError,
+      retryRead,
       submitError,
       loadedSnapshot,
       lockedNames,

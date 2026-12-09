@@ -15,6 +15,7 @@ const ready=()=>new Promise(done=>{
 });
 const baseline=process.argv.includes('--baseline');
 const entry=process.argv.includes('--welcome-register');
+const verification=process.argv.includes('--verification');
 const evidence=process.env.CT_PASSWORD_ENTRY_EVIDENCE;
 const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe'],env:{...process.env,...(entry?{CT_AUTH_ENTRY_ROLE_FIXTURE:'yes'}:{})}});
 let logs='',browser;
@@ -26,6 +27,9 @@ try{
   }
   browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,args:['--disable-dev-shm-usage','--disable-gpu','--no-zygote','--renderer-process-limit=1','--disk-cache-size=1']});
   const profiles=entry ? [['root-selected','/',320,1.4],['welcome-retry','/welcome',390,1]]
+    : verification ? [['email-cold','/verify-otp',320,1.4],['mobile-profile','/mobile-verify',320,1.4],
+      ['mobile-otherstaff','/mobile-verify',320,1.4],['mobile-request-held','/mobile-verify',320,1.4],
+      ['mobile-resend-held','/mobile-verify',320,1.4]]
     : [['stable-forgot','/forgot-password',390,1],['missing-reset','/reset-password',320,1.4]];
   for(const [name,start,width,scale] of profiles.filter(([label])=>!process.env.CT_PASSWORD_ENTRY_CASE||process.env.CT_PASSWORD_ENTRY_CASE===label)){
     const page=await browser.newPage({viewport:{width,height:920},reducedMotion:'reduce'});
@@ -51,8 +55,72 @@ try{
       await page.evaluate(()=>document.fonts.ready);await delay(250);
       await page.screenshot({path:resolve(evidence,name+'.png'),animations:'disabled'});
     };
-    await page.goto(origin+start+'?scale='+scale+(entry?'&scenario='+name:''),{waitUntil:'commit'});
-    if(entry){
+    await page.goto(origin+start+'?scale='+scale+(entry||verification?'&scenario='+name:'')+(verification&&name.startsWith('mobile')?'&source=profile':''),{waitUntil:'commit'});
+    if(verification){
+      const code=page.getByRole('textbox',{name:'6-digit code',exact:true});
+      const readFixture=()=>page.evaluate(()=>({blocked:window.fixtureForbidden,attempts:window.fixtureMobileAttempts,writes:window.fixtureStorageWrites}));
+      if(name==='email-cold'){
+        await heading('Verify your email').waitFor();
+        const email=page.getByRole('textbox',{name:'Email',exact:true});
+        assert.equal(await email.inputValue(),'');
+        await code.fill('12');
+        assert.equal(await button('Verify').isDisabled(),true);
+        await code.press('Enter');
+        await page.getByText('Please enter your email',{exact:true}).waitFor();
+        await email.fill('fixture@example.invalid');
+        await code.press('Enter');
+        await page.getByText('Please enter the complete 6-digit code',{exact:true}).waitFor();
+        await snap('email-cold-local-code-error');
+        await action(link('Back to sign in'));
+        await page.waitForURL(origin+'/login');
+        await heading('Welcome back').waitFor();
+        assert.deepEqual(await readFixture(),{blocked:[],attempts:[],writes:[]});
+      }else{
+        await heading('Verify your mobile').waitFor();
+        const mobile=page.getByRole('textbox',{name:'Mobile number',exact:true});
+        const legal=page.getByRole('textbox',{name:'First legal name',exact:true});
+        await page.waitForFunction(()=>document.querySelector('[aria-label="First legal name"]')?.value==='First Fixture');
+        assert.equal(await code.count(),0);
+        if(name==='mobile-profile'||name==='mobile-otherstaff'){
+          assert.equal(await mobile.inputValue(),'');
+          assert.equal(await button('Send code').isDisabled(),true);
+          await mobile.press('Enter');
+          await page.getByText('Please enter your first name, last name, username, and mobile number.',{exact:true}).waitFor();
+          assert.equal(await code.count(),0);
+          await snap(name+'-incomplete');
+          await action(link('Back to profile'));
+          const role=name==='mobile-otherstaff'?'otherstaff':'pharmacist';
+          await page.waitForURL(origin+'/'+role+'/profile');
+          await page.getByText('Fixture profile destination: /'+role+'/profile',{exact:true}).waitFor();
+          assert.deepEqual(await readFixture(),{blocked:[],attempts:[],writes:[]});
+        }else{
+          await action(button('Send code'));
+          if(name==='mobile-resend-held'){
+            await page.getByText('We sent a code to your mobile.',{exact:true}).waitFor();
+            await code.fill('12');
+            assert.equal(await button('Verify').isDisabled(),true);
+            await code.press('Enter');
+            await page.getByText('Please enter the complete 6-digit code.',{exact:true}).waitFor();
+            await action(link('Resend code'));
+          }
+          await page.waitForFunction(()=>typeof window.releaseFixtureMobile==='function');
+          await page.evaluate(()=>window.switchFixtureAccount());
+          await page.waitForFunction(()=>document.querySelector('[aria-label="First legal name"]')?.value==='Second Fixture');
+          await page.evaluate(()=>window.releaseFixtureMobile());
+          await page.waitForFunction(()=>!document.querySelector('[aria-label="6-digit code"]'));
+          assert.equal(await legal.inputValue(),'Second Fixture');
+          assert.equal(await mobile.inputValue(),'');
+          assert.equal(await button('Send code').isDisabled(),true);
+          assert.equal(await page.getByText(/code has been sent to your mobile|We sent a code to your mobile/).count(),0);
+          const expected=[{kind:'request',userId:77,payload:{first_name:'First Fixture',last_name:'Private Fixture',
+            username:'fixture-one',mobile_number:'0410000000'}}];
+          if(name==='mobile-resend-held')expected.push({kind:'resend',userId:77,payload:{}});
+          assert.deepEqual(await readFixture(),{blocked:[],attempts:expected,writes:[]});
+          await snap(name+'-new-account');
+        }
+      }
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    }else if(entry){
       const hero=page.getByLabel('Pharmacy professional in a bright community pharmacy');
       const landing=page.getByRole('heading',{name:/Locum shifts[\s\S]*Better together/});
       const radio=label=>page.getByRole('radio',{name:label});

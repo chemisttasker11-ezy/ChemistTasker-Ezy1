@@ -47,6 +47,7 @@ export const styles = StyleSheet.create({
         lineHeight: 44,
         fontWeight: '900',
     },
+    heroTitleCompact: { fontSize: 32, lineHeight: 36 },
     heroSubtitle: {
         maxWidth: 640,
         color: 'rgba(255,255,255,0.96)',

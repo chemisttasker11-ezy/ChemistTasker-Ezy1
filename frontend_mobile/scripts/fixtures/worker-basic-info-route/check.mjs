@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
 
 const baseline = process.argv.includes('--baseline');
+const legacy = process.argv.includes('--legacy-pharmacist');
 const base = 'http://127.0.0.1:' + (process.env.CT_WORKER_BASIC_PORT ?? '5683');
 const evidence = process.env.CT_WORKER_BASIC_EVIDENCE;
 let logs = '', browser;
@@ -21,7 +22,7 @@ try {
     await delay(100);
   }
   browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, args:['--disable-dev-shm-usage', '--disable-gpu'] });
-  const cases = [['pharmacist','healthy',390,1], ['otherstaff','healthy',390,1], ['pharmacist','switch',390,1], ['otherstaff','denied',320,2],
+  const cases = legacy ? [['pharmacist','temporary',320,1.4]] : [['pharmacist','healthy',390,1], ['otherstaff','healthy',390,1], ['pharmacist','switch',390,1], ['otherstaff','denied',320,2],
     ...(baseline ? [] : [['pharmacist','temporary',320,2], ['otherstaff','late',390,1], ['pharmacist','empty',390,1], ['otherstaff','invalid',390,1]])];
   for (const [role,scenario,width,scale] of cases.filter(row => !process.env.CT_WORKER_BASIC_CASE || row[1] === process.env.CT_WORKER_BASIC_CASE)) {
     const page = await browser.newPage({ viewport:{ width,height:900 }, reducedMotion:'reduce' });
@@ -29,7 +30,11 @@ try {
     page.setDefaultTimeout(17000);
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : (remote.push(route.request().url()),route.abort()));
-    await page.goto(base+'/'+role+'/profile-basic-info?scenario='+scenario+'&scale='+scale,{waitUntil:'domcontentloaded',timeout:45000});
+    await page.goto(base+'/'+role+(legacy?'/onboarding':'/profile-basic-info')+'?scenario='+scenario+'&scale='+scale+(legacy?'&retired=fixture-only':''),{waitUntil:'domcontentloaded',timeout:45000});
+    if (legacy) {
+      await page.waitForURL(url=>url.pathname==='/pharmacist/profile-basic-info');
+      assert.equal(new URL(page.url()).searchParams.has('retired'),false);
+    }
     const readIds = () => page.evaluate(()=>window.calls.map(c=>c.id));
     const waitReads = n => page.waitForFunction(n=>window.calls.length===n,n);
     const verifiedFirst = page.locator('input').filter({visible:true});
@@ -110,7 +115,7 @@ try {
     assert.ok(calls.every(c=>c.method==='GET' && c.authorised && c.path==='/api/v1/'+role+'/onboarding/me/'));
     assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
     assert.deepEqual(remote,[]); assert.deepEqual(errors,[]);
-    console.log('PASS',baseline?'baseline':'candidate',role,scenario,width,scale);
+    console.log('PASS',legacy?'exact /pharmacist/onboarding redirect':baseline?'baseline':'candidate',role,scenario,width,scale);
     await page.close();
   }
 } catch(error) { console.error(logs); throw error; } finally { await browser?.close(); server.kill(); }

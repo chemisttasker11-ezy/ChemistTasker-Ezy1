@@ -10,6 +10,7 @@ import {
     ScrollView,
     View,
     TouchableOpacity,
+    useWindowDimensions,
     Alert,
     Linking,
 } from 'react-native';
@@ -84,6 +85,8 @@ export default function PharmacyForm({
     onContinueLater,
     showSetupHero = false,
 }: PharmacyFormProps) {
+    const { width, fontScale } = useWindowDimensions();
+    const compactSetupHero = width <= 360 || fontScale >= 1.4;
     const router = useRouter();
     const initialPharmacyId = pharmacyId ? String(pharmacyId) : null;
     const initialStateRef = useRef({
@@ -910,7 +913,7 @@ export default function PharmacyForm({
                                 <View style={styles.heroBadge}>
                                     <Text style={styles.heroBadgeText}>Pharmacy setup</Text>
                                 </View>
-                                <Text style={styles.heroTitle}>Add your pharmacy</Text>
+                                <Text style={[styles.heroTitle, compactSetupHero && styles.heroTitleCompact]}>Add your pharmacy</Text>
                                 <Text style={styles.heroSubtitle}>
                                     Create the first pharmacy in your workspace. Add location, documents, staffing and hours now, then finish the rest later.
                                 </Text>
