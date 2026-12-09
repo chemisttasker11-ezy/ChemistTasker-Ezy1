@@ -160,9 +160,14 @@ function AttendanceParityContent({
         }
       }
       if(screen==='kiosk-status') {
+        if(!canManageKiosk) setLoading(true);
         const result=await attendance.getPinPharmacies();
         if(!isCurrent()) return;
-        setPinPharmacies(asArray((result as any)?.pharmacies??result));
+        const pinList=(result as any)?.pharmacies??result;
+        if(!canManageKiosk&&!Array.isArray(pinList)&&!Array.isArray(pinList?.results)&&!Array.isArray(pinList?.data)){
+          throw new Error('Unexpected pharmacy PIN response.');
+        }
+        setPinPharmacies(asArray(pinList));
         if(canManageKiosk&&pharmacyId){
           const devices=await attendance.getManagerKioskDevices(pharmacyId);
           if(!isCurrent()) return;
@@ -185,7 +190,9 @@ function AttendanceParityContent({
     }catch(e){
       if(isCurrent()) setError(screen==='correction'&&!manager
         ? 'Try again to load your timesheets.'
-        : errorMessage(e,'Unable to load attendance data.'));
+        : screen==='kiosk-status'&&!canManageKiosk
+          ? 'Try again to check your pharmacy PINs.'
+          : errorMessage(e,'Unable to load attendance data.'));
     }finally{
       if(isCurrent()){setLoading(false);setRefreshing(false);}
     }
@@ -255,7 +262,9 @@ function AttendanceParityContent({
   if(screen==='correction') return manager
     ? <CorrectionScreen manager={manager} pharmacyId={pharmacyId} rows={hours} params={params} loading={loading} error={error} />
     : <WorkerCorrectionTimesheets rows={hours} loading={loading} error={error} onRetry={()=>void load()} />;
-  if(screen==='kiosk-status') return <KioskStatus rows={pinPharmacies} devices={kioskDevices} canManageKiosk={canManageKiosk} pharmacyId={pharmacyId} loading={loading} error={error} onReload={load} />;
+  if(screen==='kiosk-status') return canManageKiosk
+    ? <KioskStatus rows={pinPharmacies} devices={kioskDevices} canManageKiosk={canManageKiosk} pharmacyId={pharmacyId} loading={loading} error={error} onReload={load} />
+    : <WorkerKioskPins rows={pinPharmacies} loading={loading} error={error} onRetry={()=>void load()} />;
 
   const reloadReview=()=>{if(activeDecision.current===null)void load(reviewFocus);};
   const refreshReview=()=>{if(ownsReviewFocus(reviewFocus)&&activeDecision.current===null){setRefreshing(true);reloadReview();}};
@@ -883,6 +892,23 @@ function ManagerWorkerPins({pharmacyId}:{pharmacyId:number}) {
     </View>)}
     {choice?<><InfoNote title={`${choice.action==='reset'?'Reset':'Unlock'} ${choice.worker.name}’s PIN?`} tone="warning">{choice.action==='reset'?'The worker must choose a new PIN in the app or at the kiosk.':'This clears the online lock.'} An offline terminal may retain its local PIN and lock until offline authorization expires or the worker is re-enrolled.</InfoNote><ActionButtons><Button mode="contained" style={{minHeight:44}} loading={busy} disabled={busy||loading||!!error} onPress={()=>void submit()}>{choice.action==='reset'?'Reset PIN':'Unlock PIN'}</Button><Button style={{minHeight:44}} disabled={busy} onPress={()=>setChoice(null)}>Cancel</Button></ActionButtons></>:null}
   </Section>;
+}
+
+function WorkerKioskPins({rows,loading,error,onRetry}:{rows:any[];loading:boolean;error:string;onRetry:()=>void}) {
+  const router=useRouter();
+  return <ParityPage title="Your attendance PINs" subtitle="Check or set up the PIN you use at each pharmacy’s kiosk."
+    loading={loading} error={error} onRetry={onRetry}>
+    {loading||error ? null : rows.length ? <>
+      <Section title="Your pharmacies">
+        {rows.map(row=><DataRow key={row.id} title={row.name} wrapText statusBelow
+          subtitle={row.has_pin?'Manage your attendance PIN':'Choose a PIN for this kiosk'}
+          status={row.has_pin?'Ready':'Set up PIN'} onPress={()=>router.push('/attendance-pin' as any)} />)}
+      </Section>
+      <InfoNote title="At the pharmacy kiosk">Your attendance PIN is separate from your account password.</InfoNote>
+    </> : <EmptyState title="No pharmacies for PIN setup"
+      body="You’ll need an accepted staff membership to set a kiosk PIN. Booked locums can clock in by scanning the pharmacy’s QR code."
+      actionLabel="View pending invitations" onAction={()=>router.push('/admin-invitations' as any)} />}
+  </ParityPage>;
 }
 
 function KioskStatus({rows,devices,canManageKiosk,pharmacyId,loading,error,onReload}:{rows:any[];devices:any[];canManageKiosk:boolean;pharmacyId:number|null;loading:boolean;error:string;onReload:()=>Promise<void>}) {

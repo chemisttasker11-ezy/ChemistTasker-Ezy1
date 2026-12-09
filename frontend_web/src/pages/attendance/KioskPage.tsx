@@ -2285,31 +2285,106 @@ export default function KioskPage() {
         handleConfirmBreakAction={handleConfirmBreakAction}
       />
 
-      <Dialog open={showSettingsUnlock} onClose={() => !settingsBusy && setShowSettingsUnlock(false)} aria-labelledby="kiosk-manager-access-title">
-        <DialogTitle id="kiosk-manager-access-title">Manager Access</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Enter the six-digit dashboard PIN to open kiosk settings.
-          </Typography>
-          {settingsError && <Alert severity="error" sx={{ mb: 2 }}>{settingsError}</Alert>}
-          <TextField
-            autoFocus
-            fullWidth
-            label="Dashboard PIN"
-            type="password"
-            value={settingsPin}
-            onChange={(event) => setSettingsPin(event.target.value.replace(/\D/g, "").slice(0, 6))}
-            inputProps={{ inputMode: "numeric", maxLength: 6 }}
-            disabled={settingsBusy}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && /^\d{6}$/.test(settingsPin)) void unlockKioskSettings();
-            }}
-          />
+      <Dialog
+        open={showSettingsUnlock}
+        onClose={() => !settingsBusy && setShowSettingsUnlock(false)}
+        aria-labelledby="kiosk-manager-access-title"
+        slotProps={{
+          paper: {
+            sx: {
+              width: 452,
+              maxWidth: "calc(100% - 24px)",
+              maxHeight: "calc(100% - 24px)",
+              m: 1.5,
+              bgcolor: managerSettings.surface,
+              backgroundImage: "none",
+              color: managerSettings.ink,
+              border: `1px solid ${managerSettings.edge}`,
+              borderRadius: 3,
+            },
+          },
+        }}
+      >
+        <DialogTitle
+          id="kiosk-manager-access-title"
+          sx={{
+            px: { xs: 1.75, sm: 2.5 }, pt: { xs: 1.75, sm: 2.5 }, pb: 1,
+            display: "flex", alignItems: "center", gap: 1,
+            fontFamily: "'Outfit', sans-serif", fontWeight: 650, fontSize: "1.2rem", lineHeight: 1.18,
+          }}
+        >
+          <LockOutlinedIcon aria-hidden="true" sx={{ flexShrink: 0, color: managerSettings.accent, fontSize: 22 }} />
+          Manager Access
+        </DialogTitle>
+        <DialogContent sx={{ px: { xs: 1.75, sm: 2.5 }, pb: { xs: 1.5, sm: 2.25 } }}>
+          <Stack spacing={1}>
+            <Typography id="kiosk-manager-pin-help" variant="body2" sx={{ color: managerSettings.muted, lineHeight: 1.4 }}>
+              Enter the six-digit dashboard PIN to open kiosk settings.
+            </Typography>
+            <TextField
+              autoFocus
+              fullWidth
+              label="Dashboard PIN"
+              type="password"
+              value={settingsPin}
+              onChange={(event) => setSettingsPin(event.target.value.replace(/\D/g, "").slice(0, 6))}
+              inputProps={{
+                inputMode: "numeric", maxLength: 6,
+                "aria-describedby": settingsError ? "kiosk-manager-pin-help kiosk-manager-pin-error" : "kiosk-manager-pin-help",
+              }}
+              error={settingsError === "Dashboard PIN is incorrect." || settingsError === "Enter the six-digit dashboard PIN."}
+              disabled={settingsBusy}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && /^\d{6}$/.test(settingsPin)) void unlockKioskSettings();
+              }}
+              sx={{
+                "& .MuiOutlinedInput-root": { bgcolor: managerSettings.raised, borderRadius: 2, color: managerSettings.ink },
+                "& .MuiOutlinedInput-notchedOutline": { borderColor: "#68819a" },
+                "& .MuiInputLabel-root": { color: managerSettings.muted },
+                "& .MuiInputLabel-root.Mui-focused": { color: managerSettings.accent },
+                "& .MuiOutlinedInput-root.Mui-focused .MuiOutlinedInput-notchedOutline": { borderColor: managerSettings.accent },
+                "& .MuiInputLabel-root.Mui-error": { color: managerSettings.danger },
+                "& .MuiOutlinedInput-root.Mui-error .MuiOutlinedInput-notchedOutline": { borderColor: managerSettings.danger },
+              }}
+            />
+            {settingsError && (
+              <Alert
+                id="kiosk-manager-pin-error"
+                severity="error"
+                variant="outlined"
+                sx={{
+                  borderRadius: 2, color: managerSettings.statusInk.error, borderColor: managerSettings.statusEdge.error,
+                  bgcolor: "#292334", alignItems: "flex-start", py: 0.5, px: 1,
+                  "& .MuiAlert-icon": { color: managerSettings.danger },
+                  "& .MuiAlert-message": { minWidth: 0, overflowWrap: "anywhere", py: 0.5 },
+                }}
+              >
+                {settingsError}
+              </Alert>
+            )}
+          </Stack>
         </DialogContent>
-        <DialogActions>
-          <Button disabled={settingsBusy} onClick={() => setShowSettingsUnlock(false)}>Cancel</Button>
+        <DialogActions sx={{
+          display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1.7fr)", gap: 1, alignItems: "stretch",
+          px: { xs: 1.75, sm: 2.5 }, py: { xs: 1.5, sm: 2 }, borderTop: `1px solid ${managerSettings.edge}`,
+          "& > :not(style) ~ :not(style)": { ml: 0 },
+        }}>
+          <Button
+            variant="outlined"
+            sx={{ ...managerAction, color: managerSettings.ink, borderColor: "#68819a", "&.Mui-disabled": { color: managerSettings.muted, borderColor: managerSettings.edge } }}
+            disabled={settingsBusy}
+            onClick={() => setShowSettingsUnlock(false)}
+          >
+            Cancel
+          </Button>
           <Button
             variant="contained"
+            disableElevation
+            sx={{
+              ...managerAction, bgcolor: managerSettings.accent, color: "#102437",
+              "&:hover": { bgcolor: "#a4f1f6" },
+              "&.Mui-disabled": { bgcolor: "#2e485c", color: managerSettings.muted },
+            }}
             disabled={settingsBusy || !/^\d{6}$/.test(settingsPin)}
             onClick={() => void unlockKioskSettings()}
           >

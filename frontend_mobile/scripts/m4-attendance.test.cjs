@@ -342,6 +342,60 @@ test('worker correction does not treat a malformed timesheet response as a succe
   assert.equal(tree.some(n => n.type === 'EmptyState' || n.type === 'Section'), false);
 });
 
+test('worker kiosk status keeps PIN care separate from manager device controls', async () => {
+  const h = screenHarness();
+  h.env.screen = 'kiosk-status';
+  h.env.user = { id: 61, role: 'OTHER_STAFF' };
+  let devices = 0;
+  h.api.attendance.getManagerKioskDevices = async () => { devices++; return []; };
+  h.api.attendance.getPinPharmacies = async () => ({ pharmacies: [
+    { id: 13, name: 'Community Pharmacy on the Hill', has_pin: true },
+    { id: 14, name: 'Early Shift Pharmacy', has_pin: false },
+  ] });
+  await h.render(); const tree = await h.render();
+  assert.equal(h.find(tree, 'ParityPage').props.title, 'Your attendance PINs');
+  assert.equal(tree.some(n => n.props?.title === 'Registered kiosk devices' || n.props?.title === 'Device lifecycle'), false);
+  const rows = tree.filter(n => n.type === 'DataRow');
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map(n => n.props.status), ['Ready','Set up PIN']);
+  for (const row of rows) {
+    assert.equal(row.props.wrapText, true);
+    assert.equal(row.props.statusBelow, true);
+    row.props.onPress();
+  }
+  assert.equal(devices, 0);
+  assert.deepEqual(h.io.navigations, ['/attendance-pin','/attendance-pin']);
+});
+
+test('worker kiosk status failure is not an empty membership claim, and retry is read only', async () => {
+  const h = screenHarness();
+  h.env.screen = 'kiosk-status';
+  h.env.user = { id: 61, role: 'PHARMACIST' };
+  const retry = deferred();
+  let reads = 0;
+  h.api.attendance.getPinPharmacies = async () => {
+    if (++reads === 1) return { pharmacies: null };
+    return retry.promise;
+  };
+  await h.render(); let tree = await h.render();
+  const failed = h.find(tree, 'ParityPage');
+  assert.equal(failed.props.error, 'Try again to check your pharmacy PINs.');
+  assert.equal(tree.some(n => n.type === 'EmptyState' || n.type === 'DataRow'), false);
+  failed.props.onRetry();
+  tree = await h.render();
+  assert.equal(h.find(tree, 'ParityPage').props.loading, true);
+  assert.equal(tree.some(n => n.type === 'EmptyState'), false);
+  retry.resolve({ pharmacies: [] });
+  await h.engine.settle(); tree = await h.render();
+  const empty = tree.find(n => n.type === 'EmptyState');
+  assert.equal(empty.props.title, 'No pharmacies for PIN setup');
+  assert.equal(empty.props.actionLabel, 'View pending invitations');
+  empty.props.onAction();
+  assert.deepEqual(h.io.navigations, ['/admin-invitations']);
+  assert.equal(reads, 2);
+  assert.deepEqual([...h.io.correct,...h.io.workerActions], []);
+});
+
 test('R manager correction refuses a freehand unknown event rather than using device timezone', async () => {
   const h = screenHarness();
   h.env.user = { id: 11, role: 'OWNER', memberships: [{ pharmacy_id: 11, role: 'OWNER' }] };

@@ -212,12 +212,14 @@ function Row({
   onPress,
   trailing,
   control,
+  detail,
   wrapText,
 }: {
   title: string;
   subtitle?: string;
   onPress?: () => void;
   trailing?: ReactNode;
+  detail?: ReactNode;
   wrapText?: boolean;
   /** An interactive control at the row's end; kept outside the pressable so screen readers reach it. */
   control?: ReactNode;
@@ -230,6 +232,7 @@ function Row({
       <View style={styles.rowCopy}>
         <Text numberOfLines={wrapText ? undefined : 2} style={styles.rowTitle}>{title}</Text>
         {subtitle ? <Text numberOfLines={wrapText ? undefined : 3} style={styles.rowSubtitle}>{subtitle}</Text> : null}
+        {detail}
       </View>
       {trailing}
     </>
@@ -271,6 +274,7 @@ export function DataRow({
   onPress,
   right,
   wrapText,
+  statusBelow,
 }: {
   title: string;
   subtitle?: string;
@@ -279,16 +283,20 @@ export function DataRow({
   right?: ReactNode;
   /** Let decision-critical titles and detail strings wrap instead of truncating. */
   wrapText?: boolean;
+  /** Keep status within the text column where large labels need the full row width. */
+  statusBelow?: boolean;
 }) {
+  const statusPill = status ? <Pill label={status} tone={statusToneFor(status)} style={statusBelow ? styles.stackedStatus : styles.status} /> : null;
   return (
     <Row
       title={title}
       subtitle={subtitle}
       onPress={onPress}
       wrapText={wrapText}
+      detail={statusBelow ? statusPill : null}
       trailing={
         <>
-          {status ? <Pill label={status} tone={statusToneFor(status)} style={styles.status} /> : null}
+          {!statusBelow ? statusPill : null}
           {onPress && !right ? <Trailing><ChevronRight size={20} color={colors.textMuted} strokeWidth={1.75} /></Trailing> : null}
         </>
       }
@@ -533,6 +541,7 @@ export const styles = StyleSheet.create({
     lineHeight: type.bodySmall.lineHeight,
   },
   status: { alignSelf: 'center', maxWidth: '45%' },
+  stackedStatus: { alignSelf: 'flex-start', marginTop: space.xs, maxWidth: '100%' },
   muted: { color: palette.muted },
   note: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md, borderRadius: radius.nested, borderWidth: 1, padding: space.lg },
   // Centres the 18pt glyph on the 20pt title line.

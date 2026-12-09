@@ -387,3 +387,90 @@ test('browser kiosk settings distinguish local removal without disconnecting', a
   expect(blocked).toEqual([]);
   expect(await page.evaluate(() => localStorage.getItem('ctk_kiosk_device_token'))).toBe('synthetic-browser-terminal');
 });
+
+for (const [width, height, rootText] of [[1280, 800, '100%'], [320, 520, '175%']]) {
+  test(`paired kiosk manager gate has visible large controls and scoped feedback at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.clock.setFixedTime('2026-12-04T06:00:00Z');
+    const { origin } = new URL(testInfo.project.use.baseURL);
+    const blocked = [];
+    await page.route('**/*', (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin && !url.pathname.startsWith('/api/')) return route.continue();
+      blocked.push(url.pathname);
+      return route.abort();
+    });
+    await page.addInitScript((qr) => {
+      window.gateCalls = [];
+      window.__TAURI_INTERNALS__ = {
+        invoke: async (command, args) => {
+          window.gateCalls.push(command);
+          if (command === 'kiosk_status') return { ...qr, paired: true, installation_id: 'synthetic-counter' };
+          if (command === 'fetch_online_qr') return { ...qr, expires_at: new Date(Date.now() + 45000).toISOString() };
+          if (command === 'verify_dashboard_pin') return args.pin === '123456';
+          if (command === 'pending_count') return 2;
+          throw new Error(`Unexpected synthetic gate command: ${command}`);
+        },
+      };
+    }, qrCode);
+
+    await page.goto(kioskRoute);
+    await page.addStyleTag({ content: `html { font-size: ${rootText} }` });
+    await expect(page.getByRole('heading', { name: 'Use your staff PIN' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Staff email or ID' })).toBeVisible();
+    const trigger = page.getByRole('button', { name: 'Kiosk settings', exact: true });
+    await page.screenshot({ path: testInfo.outputPath(`counter-ready-${width}.png`), animations: 'disabled' });
+    await trigger.press('Enter');
+    const gate = page.getByRole('dialog', { name: 'Manager Access' });
+    const pin = gate.getByLabel('Dashboard PIN');
+    const cancel = gate.getByRole('button', { name: 'Cancel', exact: true });
+    const unlock = gate.getByRole('button', { name: 'Unlock Settings', exact: true });
+    await expect(pin).toBeFocused();
+    await expect(pin).toHaveAttribute('type', 'password');
+    await expect(unlock).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Sync Now' })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`manager-gate-ready-${width}.png`), animations: 'disabled' });
+    await pin.fill('111111');
+    await pin.press('Enter');
+    const error = gate.getByRole('alert');
+    await expect(error).toHaveText('Dashboard PIN is incorrect.');
+    await expect(page.getByRole('button', { name: 'Sync Now' })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath(`manager-gate-denied-${width}.png`), animations: 'disabled' });
+    const metrics = { cancel: await cancel.boundingBox(), unlock: await unlock.boundingBox(), input: await pin.boundingBox() };
+    console.log(`Manager gate controls at ${width}px:`, JSON.stringify(metrics));
+    for (const element of [cancel, unlock]) {
+      const box = await element.boundingBox();
+      expect(box.height).toBeGreaterThanOrEqual(44);
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      await expect(element).toBeInViewport({ ratio: 1 });
+    }
+    await expect(error).toBeInViewport({ ratio: 1 });
+    await expect(pin).toBeInViewport({ ratio: 1 });
+    expect(await gate.evaluate((paper) => {
+      const rect = paper.getBoundingClientRect();
+      return rect.left >= 0 && rect.right <= innerWidth && rect.top >= 0 && rect.bottom <= innerHeight
+        && paper.scrollWidth <= paper.clientWidth;
+    })).toBe(true);
+    await expect(pin).toHaveAccessibleDescription(/six-digit dashboard PIN.*Dashboard PIN is incorrect/);
+    await expect(pin).toHaveAttribute('aria-invalid', 'true');
+    if (process.env.CT_KIOSK_AXE_JS) {
+      await page.addScriptTag({ path: process.env.CT_KIOSK_AXE_JS });
+      const findings = await gate.evaluate(async (dialog) => (await window.axe.run(dialog, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
+      })).violations.map(({ id }) => id));
+      expect(findings).toEqual([]);
+    }
+    await pin.fill('123456');
+    await pin.press('Enter');
+    const settings = page.getByRole('dialog', { name: 'Kiosk Terminal Settings' });
+    await expect(settings.getByText('2 attendance events waiting to sync.', { exact: false })).toBeVisible();
+    await expect(settings.getByRole('button', { name: 'Disconnect Device' })).toBeDisabled();
+    await settings.getByRole('button', { name: 'Cancel' }).press('Escape');
+    await expect(settings).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+    expect(await page.evaluate(() => window.gateCalls.filter((call) => ['verify_dashboard_pin', 'sync_now', 'disconnect_device'].includes(call))))
+      .toEqual(['verify_dashboard_pin', 'verify_dashboard_pin']);
+    expect(blocked).toEqual([]);
+  });
+}
