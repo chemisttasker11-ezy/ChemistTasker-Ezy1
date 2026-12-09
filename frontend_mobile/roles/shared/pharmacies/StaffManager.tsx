@@ -696,6 +696,9 @@ export default function StaffManager({
                         >
                             Open Workforce & Payroll
                         </Button>
+                        <Text style={styles.helperText}>
+                            People joining from a New to pharmacy account need to agree to switch to a staff account. Until they agree, they won’t join your team or share their CV and contact details.
+                        </Text>
                         {inviteError ? <Text style={styles.dialogErrorText}>{inviteError}</Text> : null}
                         {inviteRows.map((row, idx) => (
                             <View key={idx} style={styles.inviteRow}>
@@ -719,7 +722,6 @@ export default function StaffManager({
                                     error={!!row.error}
                                 />
 
-                                {row.existingUserRole === 'EXPLORER' ? <Text style={styles.staffDetails}>This person will be asked to agree to a staff account upgrade. Membership, CV and contact sharing begin after acceptance.</Text> : null}
                                 <View style={styles.rowInputs}>
                                     <View style={{ flex: 1 }}>
                                         <Menu
