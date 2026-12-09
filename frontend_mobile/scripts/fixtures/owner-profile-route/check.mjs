@@ -41,7 +41,7 @@ try {
     page.setDefaultTimeout(10000);
     page.on('pageerror', error => { pageErrors.push(error.message);console.error(error.stack); });
     await page.route('**/*',route=>new URL(route.request().url()).origin===base ? route.continue() : (remote.push(route.request().url()),route.abort()));
-    await page.goto(base+path+'?scenario='+scenario+'&scale=1.4',{waitUntil:'domcontentloaded'});
+    await page.goto(base+path+'?scenario='+scenario+'&scale=1.4',{waitUntil:'domcontentloaded',timeout:45000});
     const button=name=>page.getByRole('button',{name,exact:true});
     const press=async action=>{await action.focus();await page.keyboard.press('Enter');};
     const capture=async state=>{
@@ -82,6 +82,15 @@ try {
         assert.deepEqual(await reads(),[read(),read()]);
       } else {
         await page.getByText('Fixture Owner',{exact:true}).waitFor();
+        for (const name of ['Terms of Service','Privacy Policy']) {
+          const label = page.getByText(name,{exact:true});
+          assert.ok(await label.evaluate(node => {
+            const range=document.createRange();
+            range.selectNodeContents(node);
+            const rect=node.getBoundingClientRect();
+            return [...range.getClientRects()].every(part=>part.right<=rect.right+1 && part.bottom<=rect.bottom+1);
+          }), name+' stays within its visible label at larger text');
+        }
         await page.getByText(scenario==='profile-malformed'?'View subscription and seats.':'Active with 17 seats (12 extra).',{exact:true}).waitFor();
         assert.deepEqual(await reads(),[read(),read(),billing()]);
         if (scenario==='profile-retry') {

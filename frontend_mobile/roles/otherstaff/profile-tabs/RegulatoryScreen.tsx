@@ -185,11 +185,11 @@ function RegulatoryForm({ initial, isCurrent }: { initial: ApiData; isCurrent: (
             </Menu>
             <Text style={styles.help}>{fieldErrors.classification_level || otherStaffQualificationLevels.find(item => item.value === data.classification_level)?.explainer || 'The level you are paid at under the Pharmacy Industry Award.'}</Text>
             <Menu visible={menu === 'dispensing'} onDismiss={() => setMenu(null)}
-              anchor={<Button mode="outlined" onPress={() => setMenu('dispensing')} contentStyle={styles.select}>{dispensaryQualifications.find(item => item.value === data.dispensary_qualification)?.label || 'Dispensing training (optional)'}</Button>}>
+              anchor={<Button mode="outlined" onPress={() => setMenu('dispensing')} contentStyle={styles.select}>{dispensaryQualifications.find(item => item.value === data.dispensary_qualification)?.label || 'Dispensing training'}</Button>}>
               <Menu.Item title="None" onPress={() => { set({ dispensary_qualification: '' }); setMenu(null); }} />
               {dispensaryQualifications.map(item => <Menu.Item key={item.value} title={item.label} onPress={() => { set({ dispensary_qualification: item.value }); setMenu(null); }} />)}
             </Menu>
-            <Text style={styles.help}>{dispensaryQualifications.find(item => item.value === data.dispensary_qualification)?.explainer || 'Claim it if you have it. Pharmacies see it as Not verified until we check your certificate.'}</Text>
+            <Text style={styles.help}>{dispensaryQualifications.find(item => item.value === data.dispensary_qualification)?.explainer || 'Optional. Pharmacies see your training as unverified until we check your certificate.'}</Text>
           </>
         ) : null}
 

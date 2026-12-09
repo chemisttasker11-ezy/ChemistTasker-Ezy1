@@ -58,6 +58,12 @@ try {
         await role.waitFor();
         assert.equal(await role.isEnabled(),false);
         if(afterSwitch) assert.equal(await button('Pharmacy Assistant').count(),0);
+        else {
+          const training = page.getByText('Dispensing training',{exact:true});
+          await training.waitFor();
+          assert.ok(await training.evaluate(label=>label.scrollWidth<=label.clientWidth+1), 'Dispensing training label is not clipped');
+          await page.getByText(/^Optional\. Pharmacies see your training/).waitFor();
+        }
       } else if (section==='rate') {
         const field = page.getByRole('textbox',{name:'Early Morning (< 8 am)',exact:true});
         await field.waitFor();

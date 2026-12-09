@@ -277,6 +277,7 @@ function OwnerProfileContent({ initialProfile, isCurrent }: { initialProfile: Ow
             <Divider />
             <List.Item
               title="Terms of Service"
+              titleNumberOfLines={2}
               left={props => <List.Icon {...props} icon="file-document" />}
               right={props => <List.Icon {...props} icon="chevron-right" />}
               onPress={() => {
@@ -286,6 +287,7 @@ function OwnerProfileContent({ initialProfile, isCurrent }: { initialProfile: Ow
             <Divider />
             <List.Item
               title="Privacy Policy"
+              titleNumberOfLines={2}
               left={props => <List.Icon {...props} icon="shield-check" />}
               right={props => <List.Icon {...props} icon="chevron-right" />}
               onPress={() => {
