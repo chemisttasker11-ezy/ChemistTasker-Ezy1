@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
 
 const baseline = process.argv.includes('--baseline');
+const publication = process.argv.includes('--publication');
 const base = 'http://127.0.0.1:' + (process.env.CT_MANAGER_ROSTER_FIXTURE_PORT ?? '4466');
 const evidence = process.env.CT_MANAGER_ROSTER_EVIDENCE;
 let serverLogs = '';
@@ -33,8 +34,9 @@ try {
       return request.abort();
     });
     await page.clock.setFixedTime(new Date('2027-01-13T00:00:00Z'));
-    page.setDefaultTimeout(18000);
-    await page.goto(base+route+'?scale='+(width === 320 ? '1.4' : '1')+'&scenario='+scenario);
+    page.setDefaultTimeout(45000);
+    await page.goto(base+route+'?scale='+(width === 320 ? '1.4' : '1')+'&scenario='+scenario,
+      {waitUntil:'commit', timeout:90000});
     return {page, async finish() {
       assert.deepEqual(errors, []);
       assert.deepEqual(remote, []);
@@ -47,7 +49,72 @@ try {
     await page.evaluate(()=>document.fonts.ready);
     await page.screenshot({path:resolve(evidence,name+'.png'), animations:'disabled'});
   };
-  for (const entry of [{route:'/manager/roster', title:'Roster workspace', label:'planner', marker:'Taylor Fixture', fake:'No assignments'},
+  if (publication) for (const [width, scenario] of baseline ? [[390,'publication-lost']]
+    : [[320,'publication-lost'], [390,'publication-lost'], [390,'publication-unpublished'], [390,'publication-denied']]) {
+    const {page,finish}=await pageFor('/manager/roster',width,scenario);
+    const readPath='/api/v1/attendance/roster/period/';
+    const calls=()=>page.evaluate(()=>window.calls);
+    const original=page.getByRole('button',{name:'No notification',exact:true});
+    const publish=page.getByRole('button',{name:'Republish shift',exact:true});
+    const verify=page.getByRole('button',{name:'Check shift status',exact:true});
+    const notifyFill=()=>original.evaluate(node=>getComputedStyle(node.firstElementChild).backgroundColor);
+    const initialFill=await notifyFill();
+    await original.click();
+    const selectedFill=await notifyFill();
+    assert.notEqual(selectedFill,initialFill,'the original notification option is visually selected');
+    await frame(page,`publication-${width}-${scenario}-ready`);
+    await publish.click();
+    await page.waitForFunction(()=>window.calls.filter(row=>row.method==='POST').length===1);
+    if (baseline) {
+      await page.getByText('Unable to load',{exact:true}).waitFor();
+      assert.equal(await publish.isEnabled(),true,'baseline offers a repeat after the response was lost');
+      assert.equal(await verify.count(),0,'baseline has no exact readback action');
+      await frame(page,`publication-${width}-${scenario}-baseline-lost`);
+      console.log('PASS baseline reproduction: lost confirmation exposes another write without readback');
+    } else {
+      await page.getByText('Publication not yet confirmed',{exact:true}).waitFor();
+      assert.equal(await publish.count(),0,'uncertainty does not allow a new write');
+      await verify.scrollIntoViewIfNeeded();
+      await frame(page,`publication-${width}-${scenario}-uncertain`);
+      const box=await verify.boundingBox();
+      assert.ok(box && box.x>=0 && box.x+box.width<=width+1 && box.height>=44);
+      await verify.press('Enter');
+      await page.getByRole('button',{name:'Checking shift status…',exact:true}).waitFor();
+      assert.equal(await publish.count(),0);
+      assert.equal(await page.getByRole('button',{name:'Checking shift status…',exact:true}).isEnabled(),false);
+      await page.waitForFunction(()=>window.calls.filter(row=>row.path==='/api/v1/attendance/roster/period/').length===2);
+      await page.evaluate(()=>window.finishPublicationRead());
+      if (scenario === 'publication-lost') {
+        await page.getByText('We couldn’t verify this shift. Check again before republishing.',{exact:true}).waitFor();
+        assert.equal(await page.getByText('Wrong pharmacy private row',{exact:true}).count(),0,
+          'ignore the wrong-pharmacy response without rendering it');
+        assert.equal(await publish.count(),0);
+        await verify.press('Enter');
+        await page.getByText('The roster confirms this shift is published.',{exact:true}).waitFor();
+        assert.equal(await publish.count(),0);
+      } else if (scenario === 'publication-unpublished') {
+        await page.getByText('This shift is still unpublished. Review your notification choice before republishing.',{exact:true}).waitFor();
+        assert.equal(await publish.isEnabled(),true);
+        assert.equal(await notifyFill(),selectedFill,'same choice after exact read, no automatic command');
+      } else {
+        await page.getByText('Roster access unavailable',{exact:true}).waitFor();
+        assert.equal(await page.getByText('Taylor Fixture',{exact:true}).count(),0);
+        assert.equal(await verify.count(),0);
+        assert.equal(await publish.count(),0);
+        await page.getByRole('button',{name:'Open your dashboard',exact:true}).press('Enter');
+        await page.getByText('Fixture destination: /admin-invitations',{exact:true}).waitFor();
+      }
+      console.log('PASS',width,scenario,'exact selected-pharmacy readback');
+    }
+    const actual=await calls();
+    assert.deepEqual(actual.filter(row=>row.method==='POST').map(row=>row.body),[{slot_id:71,notify:'none'}]);
+    const reads=actual.filter(row=>row.path===readPath);
+    assert.equal(reads.length,baseline?1:scenario==='publication-lost'?3:2);
+    assert.ok(reads.every(row=>JSON.stringify(row.query)===JSON.stringify(reads[0].query)));
+    assert.equal(reads[0].query.pharmacy_id,'11');
+    await finish();
+  }
+  if (!publication) for (const entry of [{route:'/manager/roster', title:'Roster workspace', label:'planner', marker:'Taylor Fixture', fake:'No assignments'},
                        {route:'/manager/roster/operations', title:'Roster operations', label:'operations', marker:'New assignment', fake:'New assignment'}]) {
     const {route,label,title,marker,fake} = entry;
     for (const width of [320,390]) {

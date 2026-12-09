@@ -118,7 +118,8 @@ export function CancellationBoard({ filters, caseId, generation }: { filters: Ca
       </>}
       <Divider /><Typography component="h2" variant="h5">Cases and decisions</Typography>
       {!state.data.cases.length && <Typography>No cancellation case has been recorded for your current access.</Typography>}
-      {controller.current && cases.map(item => <CancellationCaseCard key={`${item.id}:${item.actions.slice(-1)[0]?.id ?? ''}:${item.state}`} item={item} controller={controller.current!} busy={busy} />)}
+      {controller.current && cases.map(item => <CancellationCaseCard key={`${item.id}:${item.actions.slice(-1)[0]?.id ?? ''}:${item.state}`}
+        item={item} controller={controller.current!} busy={busy} invoiceTrail={caseId ? { caseId, filters } : undefined} />)}
       <Divider />
       <Stack spacing={.75} sx={{ maxWidth: '68ch' }}>
         <Typography component="h2" variant="h6">My public-booking reliability</Typography>

@@ -21,7 +21,7 @@ const server=await createServer({
       {find:'@react-native-async-storage/async-storage',replacement:platform},
       {find:'@/roles/shared/forms/UnsavedChangesRegistryProvider',replacement:stub('guard')},
       {find:'expo-router',replacement:stub('navigation')},
-      {find:'expo-haptics',replacement:platform},
+      {find:'expo-haptics',replacement:stub('haptics')},
       {find:'expo-image',replacement:platform},
       {find:'expo-linear-gradient',replacement:platform},
       {find:'react-native-safe-area-context',replacement:platform},
