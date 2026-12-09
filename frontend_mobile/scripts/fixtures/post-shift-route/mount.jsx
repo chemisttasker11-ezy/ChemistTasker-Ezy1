@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { PaperProvider } from 'react-native-paper';
 import { theme } from "../../../constants/theme";
+import LegacyOwnerCreate from '../../../app/owner/shifts/create';
 import Owner from '../../../app/owner/post-shift';
 import Organization from '../../../app/organization/post-shift';
 import Admin from '../../../app/admin/post-shift';
@@ -12,7 +13,7 @@ style.textContent = brandFonts.map(([file, url]) => {
     return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
 }).join('');
 document.head.append(style);
-const routes = { '/owner/post-shift': Owner, '/organization/post-shift': Organization, '/admin/post-shift': Admin };
+const routes = { '/owner/shifts/create': LegacyOwnerCreate, '/owner/post-shift': Owner, '/organization/post-shift': Organization, '/admin/post-shift': Admin };
 const Screen = routes[location.pathname];
 if (!Screen)
     throw Error('Unknown post-shift fixture route');

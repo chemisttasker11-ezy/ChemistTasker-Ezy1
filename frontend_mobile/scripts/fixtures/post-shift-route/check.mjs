@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
 
 const modes = process.argv.slice(2);
-assert.ok(modes.length <= 1 && modes.every(m => ['--draft', '--review'].includes(m)), 'Use no option, --draft or --review');
+assert.ok(modes.length <= 1 && modes.every(m => ['--draft', '--review', '--legacy'].includes(m)), 'Use no option, --draft, --review or --legacy');
 const port = process.env.CT_POST_SHIFT_FIXTURE_PORT ?? '4429';
 const base = 'http://127.0.0.1:' + port;
 const evidence = process.env.CT_POST_SHIFT_EVIDENCE ? resolve(process.env.CT_POST_SHIFT_EVIDENCE) : undefined;
@@ -23,8 +23,8 @@ try {
     await delay(100);
   }
   if (evidence) await mkdir(evidence, {recursive:true});
-  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH || undefined, headless:true });
-  async function pageFor(route, width, scenario) {
+  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH || undefined, headless:true, args: modes.includes('--legacy') ? ['--disable-dev-shm-usage','--renderer-process-limit=1','--disable-gpu'] : [] });
+  async function pageFor(route, width, scenario, query='') {
     const page = await browser.newPage({viewport:{width,height:960},reducedMotion:'reduce'});
     const errors = [];
     page.on('pageerror', error => {errors.push(error.message); console.error(error.stack);});
@@ -35,8 +35,8 @@ try {
       return route.abort();
     });
     if (scenario === 'review') await page.clock.setFixedTime(new Date('2027-01-15T00:20:00Z'));
-    await page.goto(`${base}/${route}?scale=${width===320?1.4:1}&scenario=${scenario}`, {timeout:60000,waitUntil:'domcontentloaded'});
-    page.setDefaultTimeout(25000);
+    await page.goto(`${base}/${route}?scale=${width===320?1.4:1}&scenario=${scenario}${query}`, {timeout:60000,waitUntil:'domcontentloaded'});
+    page.setDefaultTimeout(modes.includes('--legacy') ? 12000 : 25000);
     return {page, async finish() {
       assert.deepEqual(errors, [], 'no errors from mounted route');
       assert.deepEqual(remote, [], 'no production or provider requests');
@@ -54,7 +54,46 @@ try {
     await page.screenshot({path:resolve(evidence,name+'.png'),animations:'disabled'});
   };
 
-  if (!modes.includes('--review')) {
+  if (modes.includes('--legacy')) {
+    for (const [scenario, width, site, query] of [
+      ['legacy-default',390,7,''], ['legacy-scoped',320,17,'&pharmacy_id=17'],
+    ].filter(([profile]) => !process.env.CT_POST_SHIFT_LEGACY_PROFILE || process.env.CT_POST_SHIFT_LEGACY_PROFILE === profile)) {
+      const {page,finish} = await pageFor('owner/shifts/create',width,scenario,query);
+      await page.waitForURL(url => url.pathname === '/owner/post-shift');
+      assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams),
+        { ...(site === 17 ? {pharmacyId:'17'} : {}), scenario, scale:width === 320 ? '1.4' : '1' });
+      const pharmacyRead = {method:'GET',path:'/api/v1/pharmacies/',query:{page:'1'},body:null};
+      const calls = () => page.evaluate(() => window.calls);
+      if (site === 17) {
+        await page.getByText('Could not load pharmacies',{exact:true}).waitFor();
+        assert.equal(await input(page).count(),0);
+        assert.deepEqual(await calls(),[pharmacyRead]);
+        await frame(page, scenario+'-retry');
+        await page.getByRole('button',{name:'Try again',exact:true}).press('Enter');
+      }
+      await page.getByText('Synthetic pharmacy '+site,{exact:true}).waitFor().catch(async error => {
+        console.error(await page.evaluate(() => ({text:document.body.innerText,calls:window.calls,unexpected:window.unexpected})));
+        throw error;
+      });
+      await page.getByText('Create a New Shift',{exact:true}).waitFor();
+      await page.getByText('Step 1 of 6',{exact:true}).waitFor();
+      await input(page).waitFor();
+      assert.equal(await input(page).inputValue(),'');
+      assert.equal(await saved(page).count(),0);
+      assert.equal(await page.getByRole('button',{name:'Post Shift',exact:true}).count(),0);
+      await page.waitForFunction(() => window.calls.some(call => call.path.endsWith('/shift-description-templates/')));
+      assert.deepEqual(await calls(), [
+        pharmacyRead, ...(site === 17 ? [pharmacyRead] : []),
+        {method:'GET',path:'/api/v1/shift-description-templates/',query:{pharmacy:String(site),role_needed:'PHARMACIST'},body:null},
+      ]);
+      assert.deepEqual(await page.evaluate(()=>window.fixtureStorageWrites),[]);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+      await frame(page, scenario+'-signed-in-entry');
+      await finish();
+      console.log('PASS legacy Expo /owner/shifts/create → exact existing Post Shift entry',scenario,width,site);
+    }
+  }
+  if (!modes.includes('--review') && !modes.includes('--legacy')) {
   for (const [who,site,width] of [['owner',7,390],['owner',7,320],['organization',8,390],['admin',9,390]]) {
     const {page,finish} = await pageFor(who+'/post-shift',width,'normal');
     await page.getByText('Pharmacy: Synthetic pharmacy '+site,{exact:true}).waitFor();
@@ -131,7 +170,7 @@ try {
     console.log('PASS /owner/post-shift holds newer inputs, replays exact unconfirmed draft, then saves newer revision separately');
   }
   }
-  if (!modes.includes('--draft')) {
+  if (!modes.includes('--draft') && !modes.includes('--legacy')) {
     for (const [who, site, width] of [['owner', 7, 320], ['organization', 8, 390], ['admin', 9, 320]]) {
       const {page,finish} = await pageFor(who+'/post-shift', width, 'review');
       const next = page.getByRole('button', { name: 'Next', exact: true });

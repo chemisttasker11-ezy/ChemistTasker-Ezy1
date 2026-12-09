@@ -25,11 +25,31 @@ const response = (status, data) => new Response(JSON.stringify(data), { status, 
 fixture.calls = [];
 fixture.unexpected = [];
 let writes = 0;
+let pharmacyReads = 0;
+const pharmacy = (pharmacyId) => ({
+    id: pharmacyId, name: 'Synthetic pharmacy ' + pharmacyId, timezone: 'Australia/Brisbane',
+    allowed_escalation_levels: ['FULL_PART_TIME', 'LOCUM_CASUAL'], region: 'QLD',
+});
+const legacy = scenario === 'legacy-default' || scenario === 'legacy-scoped';
 const transport = async (input, options = {}) => {
     const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
     const method = options.method ?? 'GET';
     const body = options.body ? JSON.parse(options.body) : null;
-    fixture.calls.push({ method, path: url.pathname, body });
+    const query = Object.fromEntries(url.searchParams);
+    fixture.calls.push(legacy ? { method, path: url.pathname, body, query } : { method, path: url.pathname, body });
+    if (legacy) {
+        const allowed = url.origin === 'https://fixture.invalid' && method === 'GET' && body === null
+            && new Headers(options.headers).get('authorization') === 'Bearer synthetic-only';
+        if (allowed && url.pathname === '/api/v1/pharmacies/') {
+            if (scenario === 'legacy-scoped' && ++pharmacyReads === 1) return response(503, { detail: 'Synthetic read failure' });
+            return response(200, { results: [pharmacy(id), pharmacy(17)], next: null });
+        }
+        const expected = scenario === 'legacy-scoped' ? '17' : String(id);
+        if (allowed && url.pathname === '/api/v1/shift-description-templates/'
+            && query.pharmacy === expected && query.role_needed === 'PHARMACIST') return response(200, []);
+        fixture.unexpected.push({ method, path: url.pathname, query });
+        return response(500, { detail: 'Unexpected request in read-only legacy entry' });
+    }
     if (url.origin !== 'https://fixture.invalid' || denied) {
         fixture.unexpected.push({ method, path: url.pathname });
         return response(500, { detail: 'Unexpected call in selected fixture' });

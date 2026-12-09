@@ -6,6 +6,16 @@ const params = Object.fromEntries(search);
 const routes = window.fixtureRoutes = [];
 const router = { canGoBack: () => search.get('scenario') === 'denied-history', back: () => routes.push('back'), push: (path) => routes.push(path), replace: (path) => routes.push(path) };
 export const useLocalSearchParams = () => params;
+export function Redirect({ href }) {
+    useEffect(() => {
+        const destination = new URL(href.pathname, location.origin);
+        for (const [key, value] of Object.entries(href.params ?? {})) destination.searchParams.set(key, value);
+        // Preserve only the fixture profile during replacement, not the source route’s parameters.
+        for (const key of ['scenario','scale']) if (search.has(key)) destination.searchParams.set(key, search.get(key));
+        location.replace(destination);
+    }, [href]);
+    return null;
+}
 export const useRouter = () => router;
 export const usePathname = () => location.pathname;
 export const useIsFocused = () => true;
@@ -22,9 +32,10 @@ export const useSafeAreaInsets = () => ({ top: 0, bottom: 0, left: 0, right: 0 }
 export const impactAsync = async () => { };
 export const ImpactFeedbackStyle = {};
 const storage = new Map();
+const storageWrites = window.fixtureStorageWrites = [];
 export default { getItem: async (key) => storage.get(key) ?? null,
-    setItem: async (key, value) => { storage.set(key, value); },
-    removeItem: async (key) => { storage.delete(key); } };
+    setItem: async (key, value) => { storageWrites.push('set'); storage.set(key, value); },
+    removeItem: async (key) => { storageWrites.push('remove'); storage.delete(key); } };
 const scale = Number(search.get('scale') ?? 1);
 export const Text = forwardRef(function ScaleText({ style, maxFontSizeMultiplier = 0, allowFontScaling = true, adjustsFontSizeToFit, minimumFontScale, ...rest }, ref) {
     const computed = StyleSheet.flatten(style);
