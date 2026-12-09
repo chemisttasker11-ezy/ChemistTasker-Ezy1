@@ -174,10 +174,11 @@ for (const [file, index, field, expected] of cases) {
       untilDate: new Date(2026, 10, 2), dateOfBirth: '1990-01-01',
       form: { dateOfBirth: '1990-01-01' }, dobOpen: false, dobPickerOpen: false,
       busy: false, historical: false, completedHistorical: false,
+      rosterRead: { scope: '42:2026-11-02', status: 'ready' }, slotMutation: { current: null },
       busyRef: { current: false }, actionRequestRef: { current: 0 }, rosterRequestRef: { current: 0 },
       ...helpers,
     };
-    for (const key of ['weekStart', 'date', 'target', 'effectiveFrom', 'effectiveTo', 'expiry', 'untilDate', 'dateOfBirth', 'dobOpen', 'dobPickerOpen', 'busy', 'assignments', 'openShifts', 'requests', 'edit', 'loading', 'preview']) {
+    for (const key of ['weekStart', 'date', 'target', 'effectiveFrom', 'effectiveTo', 'expiry', 'untilDate', 'dateOfBirth', 'dobOpen', 'dobPickerOpen', 'busy', 'assignments', 'openShifts', 'requests', 'edit', 'loading', 'preview', 'rosterRead']) {
       state[`set${key[0].toUpperCase()}${key.slice(1)}`] = value => { state[key] = value; };
     }
     state.update = (key, value) => { state[key] = value; state.form[key] = value; };
@@ -229,6 +230,16 @@ for (const [file, index, field, expected] of cases) {
     modal(element).props.onConfirm({ date: chosen });
     assert.equal(state[field], expected === 'date' ? chosen : expected, 'Production callback stores the selected date');
     assert.equal(modal(leaf()).props.visible, false, 'Confirmation dismisses the dialog');
+    if (file === 'app/my-roster.tsx') {
+      assert.equal(state.rosterRead, null, 'Changing week clears the previously confirmed read');
+      assert.equal(state.rosterRequestRef.current, 1, 'Changing week invalidates the prior roster request');
+    }
+    if (file === 'features/parity/roster.tsx' && field === 'weekStart') {
+      state.slotMutation.current = { pending: true };
+      leaf().props.inputButton.props.onPress();
+      modal(leaf()).props.onConfirm({ date: new Date(2026, 10, 18) });
+      assert.equal(state.weekStart, expected, 'A pending slot mutation blocks a week change');
+    }
     if (field === 'effectiveFrom') assert.equal(state.preview, null, 'Changing effective date still clears stale preview');
   });
 }
