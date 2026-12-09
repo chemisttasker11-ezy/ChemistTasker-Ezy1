@@ -494,7 +494,7 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
                 <Grid container spacing={2}>
                   <Grid size={{ xs: 12, lg: 6 }}>
                     <Stack spacing={1.5}>
-                      <Stack direction="row" spacing={1} alignItems="center">
+                      <Stack direction="row" spacing={1} useFlexGap alignItems="center" flexWrap="wrap">
                         <CalendarTodayIcon fontSize="small" />
                         <Typography variant="subtitle2">Shift Breakdown</Typography>
                         {isMulti && allowPartial && !disableSlotActions && (

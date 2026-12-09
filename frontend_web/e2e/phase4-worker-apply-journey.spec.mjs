@@ -83,6 +83,26 @@ for (const c of cases) {
       await expect(select(second, 1)).not.toBeChecked();
       expect(submissions).toEqual([]);
       await capture(page, select(name, 0), info, 'healthy-expanded');
+      const breakdownHeading = page.getByText('Shift Breakdown', { exact: true });
+      if (process.env.CT_APPLY_CAPTURE) {
+        await breakdownHeading.locator('..').screenshot({ path: info.outputPath('breakdown-heading.png'), animations: 'disabled' });
+      }
+      const breakdownLayout = await breakdownHeading.evaluate(heading => {
+        const row = heading.parentElement;
+        const box = row.getBoundingClientRect();
+        const elements = Array.from(row.children, item => item.getBoundingClientRect());
+        const badge = row.querySelector('.MuiChip-root');
+        const label = badge.querySelector('.MuiChip-label');
+        return {
+          borderOverflow: Math.max(...elements.map(rect => Math.max(box.left - rect.left, rect.right - box.right))),
+          hiddenLabel: label.scrollWidth > label.clientWidth,
+          pageOverflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      });
+      expect(breakdownLayout.borderOverflow, 'All Shift Breakdown items fit inside the header').toBeLessThanOrEqual(1);
+      expect(breakdownLayout.hiddenLabel, 'The shift-selection label is not clipped').toBe(false);
+      expect(breakdownLayout.pageOverflow, 'No horizontal page scrolling').toBeLessThanOrEqual(1);
+
       if (process.env.CT_APPLY_AXE) {
         await page.addScriptTag({ path: process.env.CT_APPLY_AXE });
         const violations = await checks.first().evaluate(async elm => (await window.axe.run(elm, {
