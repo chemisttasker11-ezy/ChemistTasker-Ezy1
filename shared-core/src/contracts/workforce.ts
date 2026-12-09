@@ -139,6 +139,9 @@ export interface WorkforceTimesheetDay {
   assignment_id: number | null;
   actual_start: string | null;
   actual_end: string | null;
+  worked_start?: string | null;
+  worked_end?: string | null;
+  recovery_timesheet_id?: number | null;
   recorded_break_minutes: number;
   worked_minutes: number;
   rostered_start: string | null;
