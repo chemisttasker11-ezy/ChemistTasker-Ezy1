@@ -6,7 +6,7 @@ const mobile=resolve(here,'../../..');
 const repo=resolve(mobile,'..');
 const native=resolve(here,'unused-native.jsx');
 const platform=resolve(here,'../post-shift-route/platform.jsx');
-const route=resolve(here,'../manager-roster-route/navigation.jsx');
+const route=resolve(here,'./root-navigation.jsx');
 const session=resolve(here,'session.mjs');
 const server=await createServer({
   root:here,configFile:false,define:{__DEV__:'true',global:'globalThis'},
@@ -36,8 +36,9 @@ const server=await createServer({
       {find:'expo-router',replacement:route},
       {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
       {find:'expo-image',replacement:platform},
-      {find:'expo-linear-gradient',replacement:platform},
+      {find:'expo-linear-gradient',replacement:resolve(mobile,'node_modules/expo-linear-gradient/build/LinearGradient.js')},
       {find:'react-native-safe-area-context',replacement:platform},
+      {find:'react-native-svg',replacement:resolve(here,'svg.jsx')},
       {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
       {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
       {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},

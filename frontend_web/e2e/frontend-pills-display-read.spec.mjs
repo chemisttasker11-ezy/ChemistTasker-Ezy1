@@ -23,17 +23,19 @@ test.beforeEach(async ({ page, baseURL }) => {
   await page.clock.setFixedTime(new Date('2027-01-12T04:00:00Z'));
 });
 
-async function fixture(page, actor, stages) {
+async function fixture(page, actor, stages, sites = [{ ...pharmacyRecord, organization: 301 }]) {
   const facts = { rewards: [], writes: [], unexpected: [] };
   const fallback = reviewApi();
   await installApiFixture(page, actor, (route, request) => {
     const { path, method, url } = request;
-    if (method !== 'GET' && !/\/users\/(?:token\/refresh|csrf|ws-ticket)\/$/.test(path)) {
-      facts.writes.push([method, path]);
+    // Keep the established fake session bootstrap, but deny all domain writes.
+    if (method === 'POST' && path === '/api/v1/users/token/refresh/') return undefined;
+    if (method !== 'GET') {
+      if (!/\/users\/(?:csrf|ws-ticket)\/$/.test(path)) facts.writes.push([method, path]);
       return json(route, {}, 405);
     }
     if (path === '/api/v1/owner/onboarding/me/') return json(route, { completed: true, id: 44 });
-    if (path === '/api/v1/pharmacies/') return json(route, { ...empty, count: 1, results: [{ ...pharmacyRecord, organization: 301 }] });
+    if (path === '/api/v1/pharmacies/') return json(route, { ...empty, count: sites.length, results: sites });
     if (path === balance || path === activity || path === referrals) {
       facts.rewards.push([method, path, url.search]);
       const next = stages[path]();
@@ -158,5 +160,43 @@ test('a successful but malformed balance stays unverified until a numeric balanc
   await page.getByRole('button', { name: 'Retry pill balance', exact: true }).press('Enter');
   await expect(pillTitle(page, '0 pills')).toBeVisible();
   await expect(page.getByText('3 pills per shift post', { exact: true })).toBeVisible();
+  tally(facts, [2, 1, 1]);
+});
+
+
+test('delegated Pills preserves its assigned context while retrying only account balance', async ({ page, baseURL }) => {
+  const localOrigin = new URL(baseURL).origin;
+  const site = { ...pharmacyRecord, id: 202, name: 'Fixture Riverside pharmacy' };
+  const actor = {
+    ...roleUsers.admin,
+    admin_assignments: [
+      ...roleUsers.admin.admin_assignments,
+      { ...roleUsers.admin.admin_assignments[0], id: 2021, pharmacy_id: site.id, pharmacy_name: site.name },
+    ],
+  };
+  const entry = '/dashboard/admin/202/pills';
+  let available = false;
+  const facts = await fixture(page, actor, {
+    [balance]: () => available ? { balance: 0, shift_post_cost: 3 } : null,
+    [activity]: () => empty,
+    [referrals]: () => empty,
+  }, [pharmacyRecord, site]);
+  await page.route(url => url.origin !== localOrigin, route => route.abort('blockedbyclient'));
+  await page.goto(entry);
+  await expect(pillTitle(page, 'Balance unavailable')).toBeVisible();
+  await expect(pillTitle(page, '0 pills')).toHaveCount(0);
+  await expect(page.getByText('Admin pharmacy context: Pharmacy #202', { exact: true })).toBeVisible();
+  await expect(page.getByText('No pill activity yet.', { exact: true })).toBeVisible();
+  await expect(page.getByText('No pending referrals.', { exact: true })).toBeVisible();
+  const retry = page.getByRole('button', { name: 'Retry pill balance', exact: true });
+  await retry.focus();
+  await expect(retry).toBeFocused();
+  available = true;
+  await page.keyboard.press('Enter');
+  await expect(pillTitle(page, '0 pills')).toBeVisible();
+  await expect(page.getByText('3 pills per shift post', { exact: true })).toBeVisible();
+  await expect(page.getByText('Admin pharmacy context: Pharmacy #202', { exact: true })).toBeVisible();
+  await expect(page.locator('img[src$="/images/drugs.png"]')).toBeVisible();
+  await expect(page).toHaveURL(url => url.pathname === entry);
   tally(facts, [2, 1, 1]);
 });

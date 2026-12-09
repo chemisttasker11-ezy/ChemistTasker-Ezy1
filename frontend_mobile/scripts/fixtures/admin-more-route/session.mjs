@@ -1,7 +1,10 @@
 import {configureApi, createChemistTaskerApi, presentedLegalVersions} from '@chemisttasker/shared-core';
 const mode = new URLSearchParams(location.search).get('scenario') ?? 'healthy';
 const persona = location.pathname.split('/')[1];
-const user = persona==='owner' ? {id:77,role:'OWNER',owned_pharmacies:[{id:101,name:'Banksia Pharmacy'}]}
+const root = mode==='pharmacist-root'||mode==='otherstaff-root';
+const user = persona==='otherstaff' ? {id:81,role:'OTHER_STAFF',staff_role:'TECHNICIAN',memberships:[
+  {role:'TECHNICIAN',pharmacy_id:101,pharmacy_name:'Banksia Pharmacy',employment_type:'PART_TIME'},
+]} : persona==='owner' ? {id:77,role:'OWNER',owned_pharmacies:[{id:101,name:'Banksia Pharmacy'}]}
   : persona==='organization' ? {id:77,role:'ORG_ADMIN',memberships:[
     {role:'ORG_ADMIN',organization_id:31,capabilities:['view_all_pharmacies'],pharmacies:[{id:101,name:'Banksia Pharmacy'}]},
   ]} : persona==='explorer' ? {id:77,role:'EXPLORER'}
@@ -16,7 +19,7 @@ const workspace={workspace:'internal',selectedPharmacyId:pharmacy,reloadWorkspac
 const hasCapability = (name, id) => persona==='admin'&&id===101&&name==='MANAGE_ROSTER';
 const noDelegation=()=>false;
 export const useAdminCan=()=>noDelegation;
-export const useAuth = () => ({user,hasCapability,identityGeneration:1,logout:async()=>{throw Error('No session changes in fixture');}});
+export const useAuth = () => ({user,isLoading:false,hasCapability,identityGeneration:1,logout:async()=>{throw Error('No session changes in fixture');}});
 export const useAdminWorkspace = () => activeAdmin;
 export const useOptionalAdminWorkspace = () => activeAdmin;
 export const useWorkspace = () => workspace;
@@ -27,6 +30,8 @@ const calls=window.calls=[];
 const unexpected=window.unexpected=[];
 const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
 let attempts=0;
+let workforceRecovered=false;
+window.releaseWorkerRoster=()=>{workforceRecovered=true;};
 let organizationRecovered=false;
 window.releaseOrganizationActivity=()=>{organizationRecovered=true;};
 const transport=async (input,init={})=>{
@@ -39,6 +44,21 @@ const transport=async (input,init={})=>{
   if(learning&&url.origin==='https://fixture.invalid'&&method==='GET'&&!new Headers(init.headers).has('Authorization')
     &&path==='/api/v1/public-hub/articles/'&&search==='?topic=career')return json(200,{results:[],next:null});
   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
+    if(root){
+      const query=Object.fromEntries(url.searchParams);
+      if(path==='/api/v1/dashboard/'+persona+'/'&&search==='?workspace=internal&pharmacy_id=101')return json(200,{activity:[]});
+      if(path==='/api/v1/'+persona+'/onboarding/me/'&&!search)return json(200,{progress_percent:100});
+      if(path==='/api/v1/attendance/worker/status/'&&!search)return json(200,{has_active_session:false});
+      if(path==='/api/v1/roster-worker/'&&query.pharmacy==='101'&&query.page==='1'&&/^\d{4}-\d{2}-\d{2}$/.test(query.start_date)&&/^\d{4}-\d{2}-\d{2}$/.test(query.end_date)&&Object.keys(query).length===4){
+        if(persona==='otherstaff'&&!workforceRecovered)return json(503,{detail:'Private fixture roster diagnostic'});
+        return json(200,{results:[],next:null});
+      }
+      if((path==='/api/v1/my-confirmed-shifts/'&&search==='?page=1')||
+        (path==='/api/v1/shift-offers/'&&query.status==='ACCEPTED_AWAITING_PAYMENT'&&Object.keys(query).every(key=>key==='status'||(key==='page'&&query.page==='1')))||
+        (path==='/api/v1/worker-shift-requests/'&&query.pharmacy==='101'&&query.page==='1'&&Object.keys(query).length===2))
+        return json(200,{results:[],next:null});
+      if((path==='/api/v1/leave-requests/'||path==='/api/v1/workforce/my-hours/')&&!search)return json(200,[]);
+    }
     if(learning&&path==='/api/v1/marketplace/me/listing-options/'&&!search)return json(200,{role_code:user.role});
     if(persona==='pharmacist'&&path==='/api/v1/dashboard/pharmacist/'&&search==='?workspace=internal&pharmacy_id=101')return json(200,{activity:[]});
     if(path==='/api/v1/content/me/') return json(200,{administrator:false,areas:{}});

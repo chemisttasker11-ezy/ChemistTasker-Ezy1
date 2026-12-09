@@ -12,7 +12,14 @@ import ExplorerLearning from '../../../app/explorer/learning';
 import OwnerInvoices from '../../../app/owner/invoice';
 import OrganizationInvoices from '../../../app/organization/invoice';
 
+import PharmacistEntry from '../../../app/pharmacist';
+import OtherStaffEntry from '../../../app/otherstaff';
+import PharmacistDashboard from '../../../app/pharmacist/dashboard';
+import OtherStaffDashboard from '../../../app/otherstaff/dashboard';
+
 const routes={
+  '/pharmacist':PharmacistEntry,'/otherstaff':OtherStaffEntry,
+  '/pharmacist/dashboard':PharmacistDashboard,'/otherstaff/dashboard':OtherStaffDashboard,
   '/owner/more':OwnerMore,'/organization/more':OrganizationMore,
   '/owner/invoice':OwnerInvoices,'/organization/invoice':OrganizationInvoices,
   '/pharmacist/more':PharmacistMore,'/explorer/more':ExplorerMore,

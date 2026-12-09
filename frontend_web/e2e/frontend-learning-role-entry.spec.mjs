@@ -27,6 +27,7 @@ for (const [role, code, label, pathway] of [
   ['pharmacist', 'PHARMACIST', 'Pharmacist', 'Clinical practice, career and professional development'],
   ['explorer', 'EXPLORER', 'Explorer', 'Career discovery and pharmacy pathways'],
   ['organization', 'ORG_ADMIN', 'Organisation administrator', null],
+  ['otherstaff', 'TECHNICIAN', 'Technician', 'Dispensary workflow and workplace development'],
 ]) {
   test(`${role} opens its read-only Learning library directly`, async ({ page, baseURL }, testInfo) => {
     const localOrigin = new URL(baseURL).origin;
@@ -95,6 +96,14 @@ for (const [role, code, label, pathway] of [
       await expect(artwork).toBeVisible();
       await expect.poll(() => artwork.evaluate(image => image.naturalWidth)).toBeGreaterThan(0);
       if (role === 'owner') await card.screenshot({ path: testInfo.outputPath('featured-learning-card.png'), animations: 'disabled' });
+      if (role === 'otherstaff') {
+        const search = page.getByRole('textbox', { name: 'Search learning resources', exact: true });
+        await search.fill('fixture editorial');
+        await expect(card).toBeVisible();
+        await expect(card.getByText('Featured', { exact: true })).toHaveCount(0);
+        await search.fill('');
+        await expect(card.getByText('Featured', { exact: true })).toBeVisible();
+      }
       if (role === 'organization') {
         const type = page.getByRole('group', { name: 'Resource type' });
         await type.getByRole('button', { name: 'News (1)', exact: true }).press('Enter');

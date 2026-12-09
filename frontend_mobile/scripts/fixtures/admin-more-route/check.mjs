@@ -9,12 +9,13 @@ import {chromium} from '../../../../frontend_web/e2e/node_modules/playwright/ind
 const origin='http://127.0.0.1:'+(process.env.CT_ADMIN_MORE_PORT??'4598');
 const selected=process.env.CT_ADMIN_MORE_PROFILE;
 const manager=process.argv.includes('--manager-menus');
+const home=process.argv.includes('--worker-roots');
 const worker=process.argv.includes('--learner-menus');
 const target=process.env.CT_ADMIN_MORE_EVIDENCE;
 const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
 let logs='',browser;
 for(const stream of [server.stdout,server.stderr]) stream.on('data',chunk=>{logs=(logs+chunk).slice(-8000);});
-const all=worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
+const all=home ? [['pharmacist-root',390,1,'pharmacist'],['otherstaff-root',320,1.4,'otherstaff']] : worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
   : manager ? [['owner-menu',390,1,'owner'],['organization-menu',320,1.4,'organization']]
   : [['healthy',390,1,'admin'],['retry',390,1,'admin'],['unselected',320,1.4,'admin']];
 const profiles=selected?all.filter(([scenario])=>scenario===selected):all;
@@ -26,14 +27,14 @@ try{
     if(i>140) throw Error(logs);
     await delay(100);
   }
-  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
+  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker||home?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
   for(const [scenario,width,scale,persona] of profiles){
     const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'});
     const errors=[],remote=[];
     page.on('pageerror',error=>errors.push(error.stack??error.message));
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(remote.push(route.request().url()),route.abort()));
     await page.clock.setFixedTime(new Date('2027-01-13T12:00:00Z'));
-    await page.goto(origin+'/'+persona+'/more?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
+    await page.goto(origin+'/'+persona+(home?'':'/more')+'?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
     const frame=async label=>{
       if(!target) return;
       await page.evaluate(()=>document.fonts.ready);
@@ -41,7 +42,46 @@ try{
     };
     const findReads=()=>page.evaluate(()=>window.calls.filter(c=>c.path==='/api/v1/dashboard/owner/'));
     const keyboard=async target=>{await target.focus();await page.keyboard.press('Enter');};
-    if(worker){
+    if(home){
+      const text=name=>page.getByText(name,{exact:true});
+      const reads=()=>page.evaluate(()=>window.calls);
+      const destination='/'+persona+'/dashboard';
+      await page.waitForURL(origin+destination);
+      await text('This week').waitFor();
+      assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),[destination]);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      if(persona==='otherstaff'){
+        await text('Your roster could not load.').waitFor();
+        assert.equal(await text('Nothing rostered in the next 7 days.').count(),0);
+        assert.equal(await text('Private fixture roster diagnostic').count(),0);
+        const action=page.getByRole('button',{name:'Try again',exact:true});
+        const box=await action.boundingBox();
+        assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=width+1,JSON.stringify(box));
+        await frame('roster-unconfirmed');
+        await page.evaluate(()=>window.releaseWorkerRoster());
+        const before=await reads();
+        await keyboard(action);
+        await text('Nothing rostered in the next 7 days.').waitFor();
+        const after=await reads();
+        const roster=call=>call.path==='/api/v1/roster-worker/';
+        assert.equal(before.filter(roster).length,1);
+        assert.deepEqual(after.slice(before.length).filter(roster),before.filter(roster));
+      }else{
+        await text('Nothing rostered in the next 7 days.').waitFor();
+      }
+      await text('My roster').waitFor();
+      await frame('dashboard-mounted');
+      assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),[destination]);
+      assert.deepEqual(await page.evaluate(()=>window.fixtureStorageWrites),[]);
+      const allReads=await reads();
+      assert.ok(allReads.every(call=>call.method==='GET'&&call.authorised));
+      assert.deepEqual([...new Set(allReads.map(call=>call.path))].sort(),[
+        '/api/v1/'+persona+'/onboarding/me/','/api/v1/attendance/worker/status/',
+        '/api/v1/dashboard/'+persona+'/','/api/v1/leave-requests/',
+        '/api/v1/my-confirmed-shifts/','/api/v1/roster-worker/','/api/v1/shift-offers/',
+        '/api/v1/worker-shift-requests/','/api/v1/workforce/my-hours/',
+      ].sort());
+    }else if(worker){
       const button=name=>page.getByRole('button',{name,exact:true});
       const text=name=>page.getByText(name,{exact:true});
       const read=path=>page.evaluate(path=>window.calls.filter(call=>call.path===path),path);
