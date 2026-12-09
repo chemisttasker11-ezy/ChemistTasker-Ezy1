@@ -35,7 +35,13 @@ const titles: Record<AttendanceScreen,string> = {
 };
 
 const isReviewScreen=(screen:AttendanceScreen)=>screen==='reviews'||screen==='review-detail'||screen==='review-decision'||screen==='exception';
+const isScopedReviewDetail=(screen:AttendanceScreen)=>screen==='review-detail'||screen==='review-decision';
 const reviewBackTarget={minHeight:44};
+type ReviewReadIssue='access'|'retry';
+const reviewReadIssue=(error:unknown):ReviewReadIssue=>{
+  const status=(error as {status?:unknown}|null)?.status;
+  return status===401||status===403?'access':'retry';
+};
 type ReviewDecision='approve'|'reject';
 
 export function AttendanceParityScreen({screen}:{screen:AttendanceScreen}) {
@@ -126,6 +132,8 @@ function AttendanceParityContent({
     };
   }, []);
 
+  const requiresEvidence=isScopedReviewDetail(screen);
+  const [readIssue,setReadIssue]=useState<ReviewReadIssue|null>(null);
   const selectedPending=useMemo(()=>pending.find((row:any)=>String(row.provisional_id||row.id)===String(params.id||''))||null,[pending,params.id]);
 
   const load=useCallback(async(reviewEpoch:number|null=null)=>{
@@ -140,6 +148,10 @@ function AttendanceParityContent({
       (reviewSession===null||ownsReviewFocus(reviewEpoch));
 
     setError('');
+    if(requiresEvidence){
+      setTimeline(null);
+      setReadIssue(null);
+    }
     try{
       if(screen==='home') {
         const nextStatus=await attendance.getWorkerStatus();
@@ -160,6 +172,22 @@ function AttendanceParityContent({
           if(!Array.isArray(nextPending)) throw new Error('Unable to read current attendance.');
           currentReviewRows.current=nextPending;
           setPending(nextPending);
+          if(requiresEvidence){
+            // Review links may carry old URL metadata. Only a row from this
+            // pharmacy's current queue can identify the evidence to read.
+            const row=nextPending.find(item=>String(item.provisional_id)===String(params.id||''));
+            if(row){
+              const sessionId=Number(row.session_id);
+              if(!Number.isSafeInteger(sessionId)||sessionId<=0) throw new Error('Invalid attendance session.');
+              const result=await attendance.getManagerTimeline(sessionId);
+              if(!isCurrent())return;
+              if(!Array.isArray(result?.timeline)||result.session_id!==sessionId||result.pharmacy_id!==pharmacyId
+                ||!result.timeline.every(event=>event!==null&&typeof event==='object')){
+                throw new Error('Unable to verify attendance evidence.');
+              }
+              setTimeline(result);
+            }
+          }
         } else {
           if(!isCurrent()) return;
           setPending([]);
@@ -194,7 +222,8 @@ function AttendanceParityContent({
         setHours(asArray(result));
       }
     }catch(e){
-      if(isCurrent()) setError(screen==='correction'&&!manager
+      if(isCurrent()&&requiresEvidence) setReadIssue(reviewReadIssue(e));
+      else if(isCurrent()) setError(screen==='correction'&&!manager
         ? 'Try again to load your timesheets.'
         : screen==='kiosk-status'&&!canManageKiosk
           ? 'Try again to check your pharmacy PINs.'
@@ -204,7 +233,7 @@ function AttendanceParityContent({
     }finally{
       if(isCurrent()){setLoading(false);setRefreshing(false);}
     }
-  },[screen,manager,canManageKiosk,pharmacyId,accountKey,reviewSession,ownsReviewFocus]);
+  },[screen,manager,canManageKiosk,pharmacyId,accountKey,reviewSession,ownsReviewFocus,requiresEvidence,params.id]);
 
   useEffect(()=>{if(reviewSession===null)void load();},[load,reviewSession]);
   useFocusEffect(useCallback(()=>{
@@ -225,7 +254,7 @@ function AttendanceParityContent({
   },[load,reviewSession]));
 
   useEffect(()=>{
-    if(!ownsReviewFocus(reviewFocus))return;
+    if(screen!=='exception'||!ownsReviewFocus(reviewFocus))return;
     const seq=++timelineSequence.current;
     const currentAccount=accountKey;
     const currentPharmacy=pharmacyId;
@@ -233,7 +262,7 @@ function AttendanceParityContent({
     const isCurrent=()=>seq===timelineSequence.current&&accountRef.current===currentAccount
       &&pharmacyRef.current===currentPharmacy&&ownsReviewFocus(reviewFocus);
     setTimeline(null);
-    if(manager && pharmacyId && (screen==='review-detail'||screen==='review-decision'||screen==='exception')&&sessionId){
+    if(manager && pharmacyId && sessionId){
       attendance.getManagerTimeline(Number(sessionId))
         .then((result)=>{
           if(isCurrent()){
@@ -260,6 +289,8 @@ function AttendanceParityContent({
         <InfoNote title="No attendance management access" tone="warning">Your current pharmacy access doesn’t include attendance reviews.</InfoNote>
         <Button mode="outlined" contentStyle={reviewBackTarget} onPress={()=>router.push('/attendance' as any)}>Back to attendance</Button>
       </ParityPage>;
+      if(requiresEvidence) return <ReviewReadRecovery screen={screen} state="access" localDenied
+        onBack={()=>router.push('/attendance' as any)}/>;
       return <ParityPage title={titles[screen]} subtitle="Roster management is not authorised for this pharmacy">
         <InfoNote title="No attendance management access" tone="warning">Select a pharmacy where you have MANAGE_ROSTER authority. An assignment at another pharmacy does not grant access here.</InfoNote>
       </ParityPage>;
@@ -300,6 +331,7 @@ function AttendanceParityContent({
     const reviewRead=loadSequence.current;
     const isFocused=()=>ownsReviewFocus(reviewFocus);
     const canDecide=(row:any)=>isFocused()&&activeDecision.current===null&&reviewRead===loadSequence.current
+      &&(!requiresEvidence||Boolean(timeline)&&!loading&&!readIssue)
       &&currentReviewRows.current.includes(row);
     const submitDecision=async(row:any,kind:ReviewDecision,reason:string)=>{
       if(!canDecide(row)||(kind==='approve'&&!hasRecordedClockOut(row)))return false;
@@ -324,7 +356,8 @@ function AttendanceParityContent({
         }
       }
     };
-    return <ReviewDetail key={reviewFocus} screen={screen} row={selectedPending} timeline={timeline} loading={loading} error={error}
+    const readState=requiresEvidence?readIssue||(loading?'checking':!selectedPending?'missing':!timeline?'checking':null):null;
+    return <ReviewDetail key={reviewFocus} screen={screen} row={selectedPending} timeline={timeline} loading={loading} error={error} readState={readState}
       refreshing={refreshing} onReload={reloadReview} onRefresh={refreshReview} isFocused={isFocused}
       busy={deciding} canDecide={canDecide} submitDecision={submitDecision}/>;
   }
@@ -716,8 +749,32 @@ const scannerStyles=StyleSheet.create({
   scanBody:{color:palette.muted,lineHeight:20},
 });
 
-function ReviewDetail({screen,row,timeline,loading,error,refreshing,onReload,onRefresh,isFocused,busy,canDecide,submitDecision}:{
-  screen:AttendanceScreen;row:any;timeline:any;loading:boolean;error:string;refreshing:boolean;
+type ReviewReadState=ReviewReadIssue|'checking'|'missing';
+function ReviewReadRecovery({screen,state,localDenied,onBack,onRetry}:{
+  screen:AttendanceScreen;state:ReviewReadState;localDenied?:boolean;onBack:()=>void;onRetry?:()=>void;
+}) {
+  if(state==='checking')return <ParityPage title={titles[screen]} subtitle="Checking recorded attendance" loading>{null}</ParityPage>;
+  if(state==='missing')return <ParityPage title={titles[screen]}>
+    <EmptyState title="Attendance record not found" body="This shift is no longer waiting for a decision at this pharmacy."
+      actionLabel="Back to reviews" onAction={onBack}/>
+  </ParityPage>;
+  return <ParityPage title={titles[screen]}>
+    {state==='access'
+      ? <InfoNote title={localDenied?"No attendance management access":"Attendance review access unavailable"} tone="warning">
+          {localDenied?'Your current pharmacy access doesn’t include attendance reviews.':'Your current access doesn’t include the evidence for this review.'}
+        </InfoNote>
+      : <InfoNote title="Attendance evidence not confirmed" tone="warning">
+          We couldn’t check the recorded attendance. Check it again before making a decision.
+        </InfoNote>}
+    {state==='retry'?<Button mode="contained" contentStyle={reviewBackTarget} onPress={onRetry}>Check again</Button>:null}
+    <Button mode="outlined" contentStyle={reviewBackTarget} onPress={onBack}>
+      {localDenied?'Back to attendance':'Back to reviews'}
+    </Button>
+  </ParityPage>;
+}
+
+function ReviewDetail({screen,row,timeline,loading,error,readState,refreshing,onReload,onRefresh,isFocused,busy,canDecide,submitDecision}:{
+  screen:AttendanceScreen;row:any;timeline:any;loading:boolean;error:string;readState:ReviewReadState|null;refreshing:boolean;
   onReload:()=>void;onRefresh:()=>void;isFocused:()=>boolean;busy:boolean;canDecide:(row:any)=>boolean;
   submitDecision:(row:any,kind:ReviewDecision,reason:string)=>Promise<boolean>;
 }) {
@@ -739,6 +796,8 @@ function ReviewDetail({screen,row,timeline,loading,error,refreshing,onReload,onR
       if(await submitDecision(row,kind,reason.trim())&&isCurrent())router.replace('/attendance/reviews' as any);
     }catch(e){if(isCurrent())setLocalError(errorMessage(e));}
   };
+  if(readState)return <ReviewReadRecovery screen={screen} state={readState} onRetry={onReload}
+    onBack={()=>router.replace('/attendance/reviews' as any)}/>;
   const events=asArray<any>(timeline?.timeline);
   const timeZone=typeof timeline?.pharmacy_timezone==='string'?timeline.pharmacy_timezone:null;
   const recordedTime=(instant:unknown)=>(
@@ -748,7 +807,7 @@ function ReviewDetail({screen,row,timeline,loading,error,refreshing,onReload,onR
     error={error||localError} onRetry={onReload} onRefresh={onRefresh} refreshing={refreshing}>
     {!row?<EmptyState title="Attendance record not found" body="This provisional attendance item is no longer pending for the selected pharmacy."/>:<>
       <Section title={row.worker_name||'Worker'} description={row.worker_email}>
-        <MetricGrid items={[
+        <MetricGrid reflowText={isScopedReviewDetail(screen)} items={[
           {label:'Cover type',value:coverInfo(row.cover_type).label},
           {label:'Started',value:row.started_at?recordedTime(row.started_at):'—'},
           {label:'Ended',value:row.ended_at?recordedTime(row.ended_at):'In progress',tone:row.ended_at?'success':'warning'},

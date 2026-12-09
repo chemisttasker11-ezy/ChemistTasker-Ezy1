@@ -610,9 +610,9 @@ test('R: live pharmacy switch while A timeline is pending cannot load or reveal 
   const h = screenHarness();
   approvedReview(h);
   h.env.screen = 'review-detail';
-  // Use sessionId alone: selecting pending id during the first fetch would
-  // legitimately issue a second effect request on the next render.
-  h.env.params = { sessionId: '78' };
+  // The current scoped pending record, not supplied URL session metadata,
+  // identifies which timeline to request.
+  h.env.params = { id: '7', sessionId: '9000' };
   const old = deferred();
   h.io.timelineReplies.push(old);
   await reviewTree(h);
@@ -991,26 +991,21 @@ test('C: unmount invalidates an unresolved attendance timeline before a new scop
   const h = screenHarness();
   approvedReview(h);
   h.env.screen = 'review-detail';
-  h.env.params = { sessionId: '78' };
   const old = deferred();
-  const oldPending = deferred();
-  h.io.pendingReplies.push(oldPending);
   h.io.timelineReplies.push(old);
   await reviewTree(h);
   assert.deepEqual(h.io.timeline, [78], 'original timeline must really be in flight');
   const disposed = h.engine.unmount();
   const content = disposed.find(fiber => fiber.slots[6]?.value === null && Array.isArray(fiber.slots[7]?.value));
   assert.ok(content, 'retain the disposed attendance content fiber');
-  oldPending.resolve([{ provisional_id: 9002 }]);
   old.resolve({ session_id: 78, pharmacy_id: 11, pharmacy_timezone: 'Australia/Perth',
     timeline: [{ event_id: 9001, event_type: 'CLOCK_IN',
       effective_timestamp: '2026-07-10T00:00:00Z' }] });
   await h.engine.settle();
   assert.equal(content.slots[6].value, null, 'late response must not write to the disposed timeline');
-  assert.equal(content.slots[3].value.length, 0, 'late pending response must not write to disposed state');
-  // Remount as a distinct session of the same account: no callback from the
-  // disposed fiber can paint its private rows onto the fresh mount.
-  h.env.params = { sessionId: '79' };
+  // Remount a distinct provisional record using its own, current queue row.
+  h.env.params = { id: '8', sessionId: '78' };
+  h.io.pendingRows = [{ ...h.io.pendingRows[0], provisional_id: 8, session_id: 79 }];
   const nodes = await reviewTree(h);
   assert.equal(nodes.some(node => node.type === 'DataRow' &&
     Number(node.props.key) === 9001), false,
@@ -1018,6 +1013,25 @@ test('C: unmount invalidates an unresolved attendance timeline before a new scop
   assert.deepEqual(h.io.timeline, [78, 79],
     'the new session starts its own timeline and cannot inherit the former request');
   h.engine.unmount();
+});
+
+test('C: unresolved pending review proves no timeline read from untrusted URL metadata', async () => {
+  const h = screenHarness();
+  approvedReview(h);
+  h.env.params = { id: '7', sessionId: '78' };
+  const old = deferred();
+  h.io.pendingReplies.push(old);
+  let nodes = await reviewTree(h);
+  assert.deepEqual(h.io.pending, [11], 'pending read must really be in flight');
+  assert.deepEqual(h.io.timeline, [], 'a URL never identifies the timeline before the current queue');
+  assert.ok(!nodes.some(node => node.type === 'Button' && node.props.children === 'Approve & backfill'));
+  const disposed = h.engine.unmount();
+  const content = disposed.find(fiber => fiber.slots[6]?.value === null && Array.isArray(fiber.slots[7]?.value));
+  assert.ok(content, 'retain the disposed attendance content fiber');
+  old.resolve(h.io.pendingRows);
+  await h.engine.settle();
+  assert.equal(content.slots[3].value.length, 0, 'late pending response must not write to disposed state');
+  assert.deepEqual(h.io.timeline, [], 'late pending response must not start a timeline after unmount');
 });
 
 const activeWorkerClock={has_active_session:true,session_id:41,pharmacy_name:'Fixture pharmacy',started_at:'2030-10-12T23:00:00Z',is_on_break:false};

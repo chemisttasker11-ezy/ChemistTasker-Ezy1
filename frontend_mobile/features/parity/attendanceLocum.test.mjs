@@ -98,9 +98,10 @@ async function attendanceScreen({ screen = 'reviews', rows = [locum], status = p
       attendance: {
         async getWorkerCoverTerms() { return []; },
         async getManagerPending(id) { calls.push(['pending', id]); return structuredClone(rows); },
-        async getManagerTimeline(id) { calls.push(['timeline', id]); return { timeline: [] }; },
+        async getManagerTimeline(id) { calls.push(['timeline', id]); return { session_id: id, pharmacy_id: 9, pharmacy_timezone: 'Australia/Brisbane', timeline: [] }; },
         async getWorkerStatus() { calls.push(['status']); if (statusError) throw new Error(statusError); return structuredClone(status); },
       }, workforce: {}, canManageKioskDevices: () => false,
+      formatPharmacyShiftInstant: load('../../../shared-core/src/domains/shifts/postingWindow.ts', {}).formatPharmacyShiftInstant,
     },
     '../../roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog': { __esModule: true, default: 'ShiftEngagementTermsDialog' },
     './ParityUI': {
@@ -151,7 +152,7 @@ test('mobile pending list uses explicit Unbooked locum cover wording instead of 
 test('mobile null-source pending locum keeps the review link without null or undefined copy', async () => {
   const ui = await attendanceScreen();
   const row = nodes(ui.tree, 'DataRow').find(node => node.props.title === locum.worker_name);
-  assert.ok(row); assert.equal(row.props.status, 'PENDING');
+  assert.ok(row); assert.equal(row.props.status, 'Pending');
   assert.doesNotMatch(text(ui.tree), /\b(?:undefined|null)\b/i);
   row.props.onPress(); assert.deepEqual(ui.routes, ['/attendance/reviews/71']);
 });
@@ -212,16 +213,19 @@ for (const coverType of ['UNROSTERED_LOCAL', 'CROSS_SITE_CHAIN', 'CROSS_SITE_ORG
     const ui = await attendanceScreen({ rows: [{ ...locum, cover_type: coverType, source_membership: 4, source_pharmacy: 3, source_pharmacy_name: 'Home Pharmacy' }] });
     const row = nodes(ui.tree, 'DataRow').find(node => node.props.title === locum.worker_name);
     assert.ok(row); assert.ok(row.props.subtitle.toLowerCase().includes(coverType.replaceAll('_', ' ').toLowerCase()));
-    assert.equal(row.props.status, 'PENDING');
+    assert.equal(row.props.status, 'Pending');
   });
 }
 
 
 test('mobile pending unbooked row visibly explains no booking and approval before payable', async () => {
   const ui = await attendanceScreen();
-  const section = nodes(ui.tree, 'Section').find(node => node.props.title === 'Pending provisional shifts');
-  assert.ok(section, 'Pending list must load before checking its warning');
-  const copy = text(section);
+  const section = nodes(ui.tree, 'Section').find(node => node.props.title === '1 shift to review');
+  assert.ok(section && nodes(section, 'DataRow').some(node => node.props.title === locum.worker_name),
+    'Pending locum row must load before checking its visible warning');
+  const note = nodes(ui.tree, 'InfoNote').find(node => node.props.title === 'Unbooked locum cover');
+  assert.ok(note, 'The pending list must explain unbooked cover');
+  const copy = text(note);
   assert.match(copy, /no booking/i);
   assert.match(copy, /approv(?:e|al)[\s\S]*before[\s\S]*payable/i);
 });
