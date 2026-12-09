@@ -4,6 +4,7 @@ import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
 const publicBoard = '/dashboard/explorer/shifts/public';
 const confirmedBookmark = '/dashboard/explorer/shifts/confirmed';
 const publicShifts = '/api/v1/public-shifts/';
+const scopedPharmacy = 'Fixture Explorer training pharmacy';
 const tabs = page => page.getByRole('tablist', { name: 'Shift Centre sections' });
 const shift = (id, name) => ({
   id, role_needed: 'NEW_TO_PHARMACY', visibility: 'PLATFORM', employment_type: 'LOCUM',
@@ -43,6 +44,55 @@ async function fixture(page, respond) {
   });
   return { reads, otherBoardReads, writes };
 }
+
+test('canonical Explorer Public board retries the same selected search without displaying stale results', async ({ page }, testInfo) => {
+  let filteredAttempts = 0;
+  let finishRetry;
+  const heldRetry = new Promise(resolve => { finishRetry = resolve; });
+  const trace = await fixture(page, async (route, query) => {
+    if (!query.search) return json(route, results(shift(920, 'Fixture original opening')));
+    expect(query.search).toBe('training');
+    filteredAttempts += 1;
+    if (filteredAttempts === 1) return json(route, {}, 503);
+    await heldRetry;
+    return json(route, results(shift(940, scopedPharmacy)));
+  });
+  await page.goto(publicBoard);
+  await expect(tabs(page).getByRole('tab')).toHaveCount(1);
+  await expect(tabs(page).getByRole('tab', { name: 'Public', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByText('Fixture original opening', { exact: true })).toBeVisible();
+  await tabs(page).screenshot({ path: testInfo.outputPath('public-tabs.png'), animations: 'disabled' });
+  await page.getByRole('button', { name: 'Open shift filters' }).click();
+  const filters = page.getByRole('dialog', { name: 'Shift filters' });
+  await filters.getByRole('textbox', { name: 'Search shifts' }).fill('training');
+  await filters.getByRole('button', { name: 'Close shift filters' }).click();
+  await expect.poll(() => trace.reads, { message: 'a filtered search reaches the Public board' })
+    .toContainEqual(expect.objectContaining({ search: 'training' }));
+  await expect(page.getByRole('heading', { name: 'Shifts did not load', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /No shifts match|No open shifts/ })).toHaveCount(0);
+  await expect(page.getByText('Fixture original opening', { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/^Showing \d+ opportunit/)).toHaveCount(0);
+  expect(filteredAttempts).toBe(1);
+  const retry = page.getByRole('button', { name: 'Try again', exact: true });
+  await retry.focus();
+  await expect(retry).toBeFocused();
+  await page.keyboard.press('Enter');
+  try {
+    await expect.poll(() => filteredAttempts).toBe(2);
+    await expect(page.getByText('Fixture original opening', { exact: true })).toHaveCount(0);
+    await expect(page.getByText(scopedPharmacy, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/^Showing \d+ opportunit/)).toHaveCount(0);
+  } finally {
+    finishRetry();
+  }
+  await expect(page.getByText(scopedPharmacy, { exact: true })).toBeVisible();
+  await expect(page).toHaveURL(url => url.pathname === publicBoard);
+  const filteredReads = trace.reads.filter(query => query.search === 'training');
+  expect(filteredReads).toHaveLength(2);
+  expect(filteredReads[1]).toEqual(filteredReads[0]);
+  expect(trace.otherBoardReads).toEqual([]);
+  expect(trace.writes).toEqual([]);
+});
 
 test('signed-in Explorer without a Confirmed tab lands on the normal Public board from an old bookmark', async ({ page }, testInfo) => {
   const trace = await fixture(page, (route, query) => {

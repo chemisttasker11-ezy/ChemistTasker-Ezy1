@@ -40,6 +40,7 @@ export type ShiftsBoardProps = {
   /** Worker pages opt in with their own authorized settings routes. */
   emptyBoardSettings?: { availability: () => void; notifications: () => void };
   boardLoadFailed?: boolean;
+  hideResultCount?: boolean;
   title: string;
   shifts: Shift[];
   loading?: boolean;
