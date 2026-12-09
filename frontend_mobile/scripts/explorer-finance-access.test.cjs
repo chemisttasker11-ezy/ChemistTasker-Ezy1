@@ -35,6 +35,7 @@ test('every finance and invoice route prevents explorer screen mounts and allows
     '@/features/parity/finance': { FinanceParityScreen: apiScreen },
     '@/features/parity/FinanceInvoiceHistory': { __esModule: true, default: apiScreen },
     '@/features/parity/FinanceInvoicePayment': { __esModule: true, default: apiScreen },
+    '@/features/parity/FinanceReceivedInvoices': { __esModule: true, default: apiScreen },
     '@/roles/shared/invoices/InvoiceList': { __esModule: true, default: apiScreen },
     '@/roles/shared/invoices/InvoiceDetail': { __esModule: true, default: apiScreen },
     '@/roles/shared/invoices/InvoiceGenerate': { __esModule: true, default: apiScreen },

@@ -27,7 +27,7 @@ import { dateLabel, errorMessage, idempotencyKey, money, replaceUnderscore, toNu
 
 type FinanceScreen =
   | 'home' | 'customers' | 'customer-new' | 'items' | 'item-new' | 'expenses' | 'expense-new'
-  | 'expense-receipt' | 'receipt' | 'bas' | 'received' | 'received-detail';
+  | 'expense-receipt' | 'receipt' | 'bas' | 'received-detail';
 
 const titles: Record<FinanceScreen,string> = {
   home:'Finance',
@@ -40,7 +40,6 @@ const titles: Record<FinanceScreen,string> = {
   'expense-receipt':'Expense receipt',
   receipt:'Receipt',
   bas:'GST / BAS worksheet',
-  received:'Received invoices',
   'received-detail':'Received invoice',
 };
 
@@ -64,7 +63,7 @@ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
       if(screen==='customers'||screen==='customer-new') setCustomers(await finance.customers());
       if(screen==='items'||screen==='item-new') setItems(await finance.items());
       if(screen==='expenses'||screen==='expense-new'||screen==='expense-receipt'||screen==='receipt') setExpenses(await finance.expenses());
-      if(screen==='received'||screen==='received-detail') setReceived(await finance.receivedInvoices());
+      if(screen==='received-detail') setReceived(await finance.receivedInvoices());
     }catch(e){setError(errorMessage(e,'Unable to load finance records.'));}
     finally{setLoading(false);setRefreshing(false);}
   },[screen]);
@@ -109,10 +108,6 @@ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
     <Button mode="outlined" onPress={()=>router.push('/finance' as any)}>Open Finance workspace for CSV exports</Button>
     <MetricGrid items={[{label:'Expenses',value:expenses.length},{label:'Evidence missing',value:expenses.filter(e=>!e.evidence_confirmed).length,tone:expenses.some(e=>!e.evidence_confirmed)?'warning':'success'}]}/>
     <Section title="Expenses">{expenses.length?expenses.map(e=><DataRow key={e.id} title={e.supplier||e.description} subtitle={`${e.description} · ${money(e.amount)} · ${e.incurred_on}`} status={e.receipts?.length?`${e.receipts.length} receipt(s)`:'No receipt'} onPress={()=>router.push(`/finance/expenses/new?id=${e.id}` as any)}/>):<EmptyState title="No expenses" body="Record business expenses and attach evidence for your GST worksheet."/>}</Section>
-  </ParityPage>;
-
-  if(screen==='received') return <ParityPage title={titles[screen]} subtitle="Review contractor invoices, request revision and record payment." {...common}>
-    <Section title="Received invoices">{received.length?received.map(i=><DataRow key={i.id} title={i.number} subtitle={`${i.payload.issuer_name} · revision ${i.version} · payable ${money(i.calculation.payable)}`} status={financeStatus(i)} onPress={()=>router.push(`/finance/received/${i.id}` as any)}/>):<EmptyState title="No received invoices" body="Internal invoices appear after contractors issue them."/>}</Section>
   </ParityPage>;
 
   return <ParityPage title={titles[screen]} subtitle="Finance workspace" loading={loading} error={error}><EmptyState title="No data" body="No records are available for this view."/></ParityPage>;
