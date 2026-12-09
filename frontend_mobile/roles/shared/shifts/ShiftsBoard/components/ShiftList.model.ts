@@ -75,5 +75,7 @@ export type ShiftListProps = {
     slotFilterMode?: SlotFilterMode;
     applyLabel?: string;
     disableSlotActions?: boolean;
+    /** Preview-only: expose even a single date in the expanded non-actionable details. */
+    showReadOnlyDates?: boolean;
     disableActionGuards?: boolean;
 };

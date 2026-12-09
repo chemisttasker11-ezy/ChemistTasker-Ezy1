@@ -6,6 +6,8 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
 
+const modes = process.argv.slice(2);
+assert.ok(modes.length <= 1 && modes.every(m => ['--draft', '--review'].includes(m)), 'Use no option, --draft or --review');
 const port = process.env.CT_POST_SHIFT_FIXTURE_PORT ?? '4429';
 const base = 'http://127.0.0.1:' + port;
 const evidence = process.env.CT_POST_SHIFT_EVIDENCE ? resolve(process.env.CT_POST_SHIFT_EVIDENCE) : undefined;
@@ -32,6 +34,7 @@ try {
       remote.push(route.request().url());
       return route.abort();
     });
+    if (scenario === 'review') await page.clock.setFixedTime(new Date('2027-01-15T00:20:00Z'));
     await page.goto(`${base}/${route}?scale=${width===320?1.4:1}&scenario=${scenario}`, {timeout:60000,waitUntil:'domcontentloaded'});
     page.setDefaultTimeout(25000);
     return {page, async finish() {
@@ -51,6 +54,7 @@ try {
     await page.screenshot({path:resolve(evidence,name+'.png'),animations:'disabled'});
   };
 
+  if (!modes.includes('--review')) {
   for (const [who,site,width] of [['owner',7,390],['owner',7,320],['organization',8,390],['admin',9,390]]) {
     const {page,finish} = await pageFor(who+'/post-shift',width,'normal');
     await page.getByText('Pharmacy: Synthetic pharmacy '+site,{exact:true}).waitFor();
@@ -125,6 +129,71 @@ try {
     assert.equal(newer.body.payload.description,'Newer draft edits');
     await finish();
     console.log('PASS /owner/post-shift holds newer inputs, replays exact unconfirmed draft, then saves newer revision separately');
+  }
+  }
+  if (!modes.includes('--draft')) {
+    for (const [who, site, width] of [['owner', 7, 320], ['organization', 8, 390], ['admin', 9, 320]]) {
+      const {page,finish} = await pageFor(who+'/post-shift', width, 'review');
+      const next = page.getByRole('button', { name: 'Next', exact: true });
+      const back = page.getByRole('button', { name: 'Back', exact: true });
+      await page.getByText('Pharmacy: Synthetic pharmacy '+site,{exact:true}).waitFor();
+      await input(page).fill('Synthetic test shift '+who);
+      for (let i=0; i<3; i++) await next.click();
+      await page.getByText('Your dates',{exact:true}).waitFor();
+      await next.click();
+      await page.getByText('Add at least one date before you continue.',{exact:true}).waitFor();
+      assert.deepEqual(await getWrites(page), [], 'no rate estimate before an actual date is added');
+      const visibleAlert = async text => {
+        const alert = page.getByRole('alert').filter({hasText:text});
+        await alert.waitFor();
+        assert.ok(await alert.evaluate(node => {
+          const r = node.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return r.top >= 0 && r.bottom <= innerHeight && node.contains(hit);
+        }), 'date validation is visible without scrolling behind the sticky actions');
+      };
+      await visibleAlert('Add at least one date before you continue.');
+      const dateField = page.getByPlaceholder('Select date(s)', { exact:true });
+      const dateBounds = await dateField.boundingBox();
+      if (width === 320) {
+        const startBounds = await page.getByPlaceholder('09:00',{exact:true}).boundingBox();
+        assert.ok(dateBounds.width > width * .48 && dateBounds.y < startBounds.y, 'compact date has its own full row');
+      }
+      await frame(page, who+'-'+width+'-review-no-date');
+      const day = page.getByRole('button',{name:'Mon, 18th of January 2027', exact:true});
+      assert.equal(await day.getAttribute('aria-pressed'), 'false');
+      await day.press('Space');
+      assert.equal(await day.getAttribute('aria-pressed'), 'true');
+      await page.getByPlaceholder('09:00',{exact:true}).last().fill('09:15');
+      await page.getByPlaceholder('17:00',{exact:true}).last().fill('09:15');
+      await page.getByRole('button',{name:'Add all',exact:true}).click();
+      await visibleAlert('The start and finish times cannot be the same.');
+      assert.deepEqual(await getWrites(page), [], 'invalid times never trigger a synthetic estimate');
+      await page.getByPlaceholder('17:00',{exact:true}).last().fill('17:45');
+      await page.getByRole('button',{name:'Add all',exact:true}).click();
+      const slot = page.getByText(/18th of January 2027.*09:15 to 17:45/);
+      await slot.waitFor();
+      assert.equal(await slot.count(), 1);
+      await frame(page, who+'-'+width+'-review-dates');
+      await next.click(); // rates
+      await next.click(); // review (without posting)
+      await page.getByRole('heading',{name:'Candidate board preview',exact:true}).waitFor();
+      await page.getByText('Synthetic estimate for one selected day',{exact:true}).waitFor();
+      await page.getByRole('button',{name:'Post Shift',exact:true}).waitFor();
+      await frame(page, who+'-'+width+'-review');
+      await page.getByLabel('Shift details',{exact:true}).click();
+      await page.getByText('Monday, 18 January',{exact:true}).waitFor();
+      await page.getByText(/^09:15 - 17:45/).scrollIntoViewIfNeeded();
+      await frame(page, who+'-'+width+'-review-expanded');
+      assert.deepEqual((await getWrites(page)).map(call => call.path), [
+        '/api/v1/shifts/calculate-rates/', '/api/v1/billing/posting-fee-preview/'+site+'/'
+      ], 'only synthetic calculation and fee estimate, never publication, save or charge');
+      await back.click(); await back.click();
+      await slot.waitFor();
+      assert.equal(await slot.count(), 1, 'back preserves the exact selected slot');
+      await finish();
+      console.log('PASS /'+who+'/post-shift '+width+'px slot validation, exact preview, Back preserves date, no publication');
+    }
   }
 } finally {
   await browser?.close();

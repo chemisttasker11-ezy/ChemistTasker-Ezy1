@@ -20,7 +20,6 @@ const server=await createServer({
       {find:/.*useUnsavedChangesGuard$/,replacement:platform},
       {find:/.*\/components\/SkillIcon$/,replacement:platform},
       {find:/^\.\/BrandLoader$/,replacement:platform},
-      {find:/^\.\/NativeShiftBoardPreview$/,replacement:resolve(here,'inactive.mjs')},
       {find:'@react-native-async-storage/async-storage',replacement:platform},
       {find:'expo-router',replacement:platform},
       {find:'expo-haptics',replacement:platform},

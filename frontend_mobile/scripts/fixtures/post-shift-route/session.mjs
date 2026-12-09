@@ -42,7 +42,16 @@ const transport = async (input, options = {}) => {
         return response(200, []);
     if (method === 'GET' && url.pathname === '/api/v1/shift-posting-purchases/capability/')
         return response(200, { enabled: false });
-    if (method === 'POST' && url.pathname === '/api/v1/shift-posting-drafts/') {
+    if (scenario === 'review' && method === 'POST' && url.pathname === '/api/v1/shifts/calculate-rates/'
+          && body.pharmacyId === id && body.role === 'PHARMACIST' && body.employmentType === 'LOCUM'
+          && Array.isArray(body.slots) && body.slots.length === 1
+          && body.slots[0].date === '2027-01-18' && body.slots[0].startTime === '09:15' && body.slots[0].endTime === '17:45')
+        return response(200, [{ date: '2027-01-18', rate: 78 }]);
+    if (scenario === 'review' && method === 'POST' && url.pathname === '/api/v1/billing/posting-fee-preview/' + id + '/'
+          && body.employment_type === 'LOCUM' && JSON.stringify(body.dates) === '["2027-01-18"]')
+        return response(200, { currency: 'AUD', price_basis: 'per_worker_days', amount_cents: 4800,
+            selected_day_count: 1, trial_days_remaining: 0, trial_covered_days: 0, lines: ['Synthetic estimate for one selected day'] });
+    if (scenario !== 'review' && method === 'POST' && url.pathname === '/api/v1/shift-posting-drafts/') {
         writes++;
         if (scenario === 'lost' && writes === 1) {
             await new Promise(resolve => { fixture.releaseLostResponse = resolve; });

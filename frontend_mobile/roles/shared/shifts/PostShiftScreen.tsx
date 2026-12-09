@@ -2808,10 +2808,16 @@ export default function PostShiftScreen() {
                 )}
                 {renderStep(activeStep)}
 
-                {error ? <HelperText type="error" accessibilityLiveRegion="polite" style={{ fontSize: 14, fontWeight: '600' }}>{error}</HelperText> : null}
+                {error && activeStep !== 'timetable' ? <HelperText type="error" accessibilityLiveRegion="polite" style={{ fontSize: 14, fontWeight: '600' }}>{error}</HelperText> : null}
 
             </ScrollView>
 
+                {error && activeStep === 'timetable' ? (
+                    <HelperText type="error" accessibilityRole="alert" accessibilityLiveRegion="polite"
+                        style={{ paddingHorizontal: space.lg, fontSize: 14, fontWeight: '600' }}>
+                        {error}
+                    </HelperText>
+                ) : null}
                 <View style={[styles.navRow, styles.stickyFooter]}>
                     <Button
                         mode="outlined"
