@@ -5,7 +5,7 @@ import { getAlertById } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { useUnsavedChangesRegistry } from '@/roles/shared/forms/UnsavedChangesRegistryProvider';
 import { getSessionGeneration } from '@/utils/authSession';
-import { verifiedAccountNotificationFamily, resolveVerifiedAccountNotificationRoute, resolveRatingNotificationRoute } from '@/utils/notificationNavigation';
+import { canVerifyWorkerFinanceInvoicePush, verifiedAccountNotificationFamily, resolveVerifiedAccountNotificationRoute, resolveRatingNotificationRoute } from '@/utils/notificationNavigation';
 
 const alertDestination = (actionUrl: string | null | undefined, payload: Record<string, any> | null | undefined, userRole?: string) => {
   const marketplace = resolveVerifiedAccountNotificationRoute({ actionUrl, payload, userRole });
@@ -31,8 +31,9 @@ export default function RatingNotificationGate() {
     const receive = async (response: Notifications.NotificationResponse | null) => {
       if (!response || !current()) return;
       const data = response?.notification?.request?.content?.data || {};
-      const intent = alertDestination(typeof data.action_url === 'string' ? data.action_url : typeof data.actionUrl === 'string' ? data.actionUrl : null, data, user.role);
-      if (!intent.route) return;
+      const actionUrl = typeof data.action_url === 'string' ? data.action_url : typeof data.actionUrl === 'string' ? data.actionUrl : null;
+      const intent = alertDestination(actionUrl, data, user.role);
+      if (!intent.route && !canVerifyWorkerFinanceInvoicePush({ actionUrl, payload: data, userRole: user.role })) return;
       const rawId = data.notification_id;
       const id = typeof rawId === 'number' || (typeof rawId === 'string' && /^[1-9]\d*$/.test(rawId)) ? Number(rawId) : NaN;
       if (!Number.isSafeInteger(id) || id <= 0) return;

@@ -414,6 +414,26 @@ const click = async (app, label) => {
   await action.props.onPress(); await app.h.flush();
 };
 
+test('the issued invoice handoff waits for the authorized list and opens the matching editor', async () => {
+  const app = financeWorkspace({ issuedAccessReturnTo: '/pharmacist/dashboard' });
+  const waiting = later();
+  app.state.invoice = '51';
+  app.finance.invoices = () => waiting.promise;
+  let nodes = await app.render();
+  assert.equal(button(nodes, 'Edit invoice'), undefined);
+  waiting.resolve(app.list);
+  nodes = await app.render();
+  const detail = nodes.find(node => node.type === 'Modal' && node.props.visible);
+  assert.ok(detail);
+  assert.match(text(detail), /INV-51/);
+  assert.doesNotMatch(text(detail), /INV-1(?:\D|$)/);
+  await click(app, 'Edit invoice');
+  nodes = await app.render();
+  const editor = nodes.find(node => node.type === 'FinanceInvoiceEditor');
+  assert.equal(editor?.props.initial.id, 51);
+  app.h.unmount();
+});
+
 test('issued invoice empty filters have a local reset without refetching', async () => {
   const app = financeWorkspace();
   let reads = 0;
