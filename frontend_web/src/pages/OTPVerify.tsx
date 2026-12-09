@@ -14,10 +14,12 @@ import { API_BASE_URL } from '../constants/api';
 import { browserVerifyEmailOtp, browserResendEmailOtp, browserCorrectRegistrationEmail, getRegistrationCorrection, rememberRegistrationCorrection, clearRegistrationCorrection } from '@chemisttasker/shared-core';
 import AuthLayout from '../layouts/AuthLayout'; // Import the new layout
 import PublicLogoTopBar from '../components/PublicLogoTopBar';
+import { loginHref, returnDestination } from '../../landing_next/shared/browser-session';
 
 export default function OTPVerify() {
   const navigate = useNavigate();
   const location = useLocation();
+  const signInPath = loginHref(returnDestination() ?? '');
   // --- All logic is unchanged ---
   const emailFromState = location.state?.email || '';
   const [email, setEmail] = useState(emailFromState);
@@ -37,7 +39,7 @@ export default function OTPVerify() {
       await browserVerifyEmailOtp({ baseUrl: API_BASE_URL }, email, otp);
       clearRegistrationCorrection();
       setStatus('Verification successful! Redirecting...');
-      setTimeout(() => navigate('/login', { state: { email } }), 800);
+      setTimeout(() => navigate(signInPath, { state: { email } }), 800);
 
     } catch (err) {
       if (err && typeof err === 'object' && 'status' in err) {
@@ -128,7 +130,7 @@ export default function OTPVerify() {
         )}
         <Typography variant="body2" mt={3} textAlign="center">
           Back to{' '}
-          <Link component={RouterLink} to="/login" fontWeight="bold" color="#00a99d">
+          <Link component={RouterLink} to={signInPath} fontWeight="bold" color="#00a99d">
             Login
           </Link>
         </Typography>
