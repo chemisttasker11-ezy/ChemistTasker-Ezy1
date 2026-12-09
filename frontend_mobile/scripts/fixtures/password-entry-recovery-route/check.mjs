@@ -14,8 +14,9 @@ const ready=()=>new Promise(done=>{
   request.setTimeout(1000,()=>request.destroy());
 });
 const baseline=process.argv.includes('--baseline');
+const entry=process.argv.includes('--welcome-register');
 const evidence=process.env.CT_PASSWORD_ENTRY_EVIDENCE;
-const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
+const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe'],env:{...process.env,...(entry?{CT_AUTH_ENTRY_ROLE_FIXTURE:'yes'}:{})}});
 let logs='',browser;
 for(const stream of [server.stdout,server.stderr])stream.on('data',chunk=>{logs=(logs+chunk).slice(-12000);});
 try{
@@ -24,7 +25,9 @@ try{
     assert.equal(server.exitCode,null,logs);assert.ok(i<180,logs);await delay(100);
   }
   browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,args:['--disable-dev-shm-usage','--disable-gpu','--no-zygote','--renderer-process-limit=1','--disk-cache-size=1']});
-  for(const [name,start,width,scale] of [['stable-forgot','/forgot-password',390,1],['missing-reset','/reset-password',320,1.4]]){
+  const profiles=entry ? [['root-selected','/',320,1.4],['welcome-retry','/welcome',390,1]]
+    : [['stable-forgot','/forgot-password',390,1],['missing-reset','/reset-password',320,1.4]];
+  for(const [name,start,width,scale] of profiles.filter(([label])=>!process.env.CT_PASSWORD_ENTRY_CASE||process.env.CT_PASSWORD_ENTRY_CASE===label)){
     const page=await browser.newPage({viewport:{width,height:920},reducedMotion:'reduce'});
     const errors=[],blocked=[];
     page.setDefaultTimeout(18000);
@@ -48,8 +51,68 @@ try{
       await page.evaluate(()=>document.fonts.ready);await delay(250);
       await page.screenshot({path:resolve(evidence,name+'.png'),animations:'disabled'});
     };
-    await page.goto(origin+start+'?scale='+scale,{waitUntil:'commit'});
-    if(name==='missing-reset'){
+    await page.goto(origin+start+'?scale='+scale+(entry?'&scenario='+name:''),{waitUntil:'commit'});
+    if(entry){
+      const hero=page.getByLabel('Pharmacy professional in a bright community pharmacy');
+      const landing=page.getByRole('heading',{name:/Locum shifts[\s\S]*Better together/});
+      const radio=label=>page.getByRole('radio',{name:label});
+      const checked=(target,wanted)=>target.getAttribute('aria-checked').then(value=>assert.equal(value,String(wanted)));
+      const terms=page.getByRole('checkbox',{name:'I accept the Terms of Service and Privacy Policy'});
+      const bytes=()=>page.evaluate(()=>window.fixtureLegalReads);
+      await landing.waitFor();
+      await hero.waitFor();
+      assert.ok(await hero.evaluate(async el=>{
+        const img=el.tagName==='IMG'?el:el.querySelector('img');
+        await img?.decode();
+        return img?.complete&&img.naturalWidth>0;
+      }), 'actual community pharmacy photograph rendered');
+      await checked(radio('New to pharmacy'),false);
+      assert.deepEqual(await bytes(),[]);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      await snap(name+'-welcome');
+      if(name==='root-selected'){
+        await action(radio('New to pharmacy'));
+        await checked(radio('New to pharmacy'),true);
+        await page.getByText('Find a starting point in pharmacy.',{exact:true}).waitFor();
+        await snap(name+'-role');
+      }else{
+        await action(radio('Owner'));
+        await checked(radio('Owner'),true);
+        await action(radio('Owner'));
+        await checked(radio('Owner'),false);
+      }
+      await action(button('Create account'));
+      await page.waitForURL(origin+'/register'+(name==='root-selected'?'?role=EXPLORER':''));
+      await heading('Create account').waitFor();
+      const newcomer=radio(/^New to pharmacy/);
+      await checked(newcomer,name==='root-selected');
+      if(name==='root-selected'){
+        await heading('Which describes you best?').waitFor();
+      }else{
+        await page.getByText('Legal documents could not be loaded. Please try again.',{exact:true}).waitFor();
+        assert.equal(await terms.isDisabled(),true);
+        assert.equal(await link('Terms of Service').isDisabled(),true);
+        await snap(name+'-unconfirmed');
+        await action(button('Retry legal documents'));
+      }
+      await page.waitForFunction(()=>document.querySelector('[role=checkbox]')?.getAttribute('aria-disabled')!=='true');
+      await checked(terms,false);
+      assert.equal(await link('Terms of Service').isEnabled(),true);
+      const legal={path:'/api/v1/users/legal/documents/',method:'GET',auth:false};
+      assert.deepEqual(await bytes(),name==='root-selected'?[legal]:[legal,legal]);
+      assert.ok((await page.locator('input').evaluateAll(inputs=>inputs.every(node=>!node.value))));
+      await snap(name+'-register');
+      if(name==='welcome-retry'){
+        await action(button('Back'));
+        await page.waitForURL(url=>url.pathname==='/welcome');
+        await landing.waitFor();
+        await action(button('Sign in'));
+        await page.waitForURL(origin+'/login');
+        await heading('Welcome back').waitFor();
+      }
+      assert.deepEqual(await page.evaluate(()=>window.fixtureForbidden),[]);
+      assert.deepEqual(await page.evaluate(()=>window.fixtureStorageWrites),[]);
+    }else if(name==='missing-reset'){
       if(baseline){
         await heading('Set a new password').waitFor();
         assert.equal(await button('Reset password').count(),1);

@@ -67,6 +67,7 @@ function Choice({
       haptic="selection"
       onPress={onPress}
       accessibilityRole="radio"
+      aria-checked={selected}
       accessibilityState={{ checked: selected }}
       accessibilityLabel={accessibilityLabel ?? `${title}. ${body}`}
       style={[styles.choice, selected ? styles.choiceSelected : null]}
@@ -436,6 +437,7 @@ export default function RegisterScreen() {
           disabled={!legalVersions || loading}
           onPress={toggleTerms}
           accessibilityRole="checkbox"
+          aria-checked={formData.accepted_terms}
           accessibilityState={{ checked: formData.accepted_terms }}
           accessibilityLabel="I accept the Terms of Service and Privacy Policy"
           style={styles.checkHit}
