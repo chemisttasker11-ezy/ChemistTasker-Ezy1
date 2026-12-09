@@ -699,7 +699,16 @@ export default function InvoiceDetailPage() {
       {notices}
       <Stack spacing={2.5}>
         <InvoiceSection icon={<CalendarDays />} tone="violet" title="Dates">
-          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr 1fr', md: 'repeat(4, minmax(0, 1fr))' } }}>
+          <Box sx={(theme) => ({
+            display: 'grid',
+            gap: 2,
+            // Native date segments and their picker must fit together as text grows.
+            // Keep the existing quarter-width desktop tracks when there is room.
+            gridTemplateColumns: {
+              xs: 'repeat(auto-fit, minmax(min(100%, 9rem), 1fr))',
+              md: `repeat(auto-fill, minmax(min(100%, max(9rem, calc((100% - ${theme.spacing(6)}) / 4))), 1fr))`,
+            },
+          })}>
             <TextField label="Invoice date" type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} InputLabelProps={{ shrink: true }} fullWidth />
             <TextField label="Due date" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} InputLabelProps={{ shrink: true }} fullWidth />
           </Box>
