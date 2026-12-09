@@ -15,14 +15,20 @@ const ready=()=>new Promise(resolve=>{
 });
 const baseline=process.argv.includes('--baseline');
 const evidence=process.env.CT_OTHERSTAFF_INVOICE_EVIDENCE;
+const receivedAliases=process.argv.includes('--received-aliases');
 const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
 let logs='',browser;
 for(const stream of [server.stdout,server.stderr])stream.on('data',chunk=>{logs=(logs+chunk).slice(-12000);});
-const profiles=[
+const profiles=(receivedAliases ? [
+  ['received-alias-organisation-list','/organization/invoice',320,1.4],
+  ['received-alias-organisation-detail','/organization/invoice/42',390,1],
+  ['received-alias-admin-return','/admin/invoice/42',320,1.4],
+  ['received-alias-admin-detail','/admin/invoice/42',390,1],
+] : [
   ['healthy','/invoices',390,1], ['list-denied','/invoices',390,1], ['list-switch','/invoice',390,1],
   ['legacy-switch','/invoice/42',390,1], ['detail-denied','/invoice/42',390,1], ['invalid','/invoice/unknown',390,1],
   ...(baseline?[]:[['list-retry','/invoice',320,1.4], ['detail-retry','/invoice/42',320,1.4], ['detail-managed','/invoice/42',390,1], ['managed-switch','/invoice/42',390,1]]),
-].filter(([scenario])=>!process.env.CT_OTHERSTAFF_INVOICE_CASE||scenario===process.env.CT_OTHERSTAFF_INVOICE_CASE);
+]).filter(([scenario])=>!process.env.CT_OTHERSTAFF_INVOICE_CASE||scenario===process.env.CT_OTHERSTAFF_INVOICE_CASE);
 assert.ok(profiles.length);
 try{
   if(evidence)await mkdir(evidence,{recursive:true});
@@ -31,7 +37,7 @@ try{
     if(i>145)throw Error(logs);
     await delay(100);
   }
-  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,args:['--disable-dev-shm-usage','--disable-gpu']});
+  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,args:['--disable-dev-shm-usage','--disable-gpu',...(receivedAliases?['--renderer-process-limit=1']:[])]});
   for(const [scenario,path,width,scale] of profiles){
     const page=await browser.newPage({viewport:{width,height:920},reducedMotion:'reduce'});
     const errors=[],outside=[];
@@ -39,7 +45,7 @@ try{
     page.on('pageerror',error=>errors.push(error.message));
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(outside.push(route.request().url()),route.abort()));
     await page.clock.setFixedTime(new Date('2027-01-13T12:00:00Z'));
-    await page.goto(origin+'/otherstaff'+path+'?scenario='+scenario,{waitUntil:'domcontentloaded',timeout:45000});
+    await page.goto(origin+(receivedAliases?'':'/otherstaff')+path+'?scenario='+scenario,{waitUntil:'domcontentloaded',timeout:45000});
     if(scale!==1)await page.addStyleTag({content:`body { zoom: ${scale}; }`});
     const button=name=>page.getByRole('button',{name,exact:true});
     const text=name=>page.getByText(name,{exact:true});
@@ -57,7 +63,64 @@ try{
     const lists='/api/v1/finance/invoices/', details=lists+'42/', legacy='/api/v1/invoices/42/';
     const reads=path=>page.evaluate(path=>window.calls.filter(c=>c.path===path).map(c=>c.id),path);
     const waitReads=(path,n)=>page.waitForFunction(({path,n})=>window.calls.filter(c=>c.path===path).length===n,{path,n});
-    if(scenario==='healthy'){
+    if(receivedAliases){
+      const detail='/api/v1/finance/received-invoices/42/', list='/api/v1/finance/received-invoices/';
+      const invoice=text('FIXTURE-RECEIVED-42');
+      const paid=text('Payment is already recorded for this invoice.');
+      const invoiceLine=text('Synthetic delivered pharmacy shift');
+      const exact=[];
+      if(scenario==='received-alias-organisation-list'){
+        await text('Could not load received invoices').waitFor();
+        assert.equal(await text('No received invoices yet').count(),0);
+        assert.equal(await button('Review invoice').count(),0);
+        await snap('initial-read-failure');
+        await press(button('Reload received invoices'));
+        await invoice.waitFor();
+        await press(button('Review invoice'));
+        exact.push(list,list);
+      }else if(scenario==='received-alias-admin-return'){
+        const open=button('Open invoices');
+        await open.waitFor();
+        await text('This invoice isn’t available in your current account or workspace.').waitFor();
+        assert.equal(await invoice.count(),0);
+        await fit(open); await snap('confirmed-unavailable');
+        await press(open);
+        await page.waitForURL(origin+'/admin/invoice');
+        await text('No received invoices yet').waitFor();
+        assert.equal(await invoice.count(),0);
+        await snap('same-shell-return');
+        exact.push(detail,list);
+      }else{
+        if(scenario==='received-alias-organisation-detail'){
+          const retry=button('Try again');
+          await retry.waitFor();
+          await fit(retry);
+          await snap('transient-detail-failure');
+          await press(retry);
+          exact.push(detail);
+        }
+        await page.waitForURL(origin+path.replace(/\/42$/,'?invoice=42'));
+        exact.push(detail,list);
+      }
+      if(scenario!=='received-alias-admin-return'){
+        await invoiceLine.waitFor();
+        await paid.waitFor();
+        if(width===320) {
+          const lines=await invoiceLine.evaluate(node=>{
+            const range=document.createRange();
+            range.selectNodeContents(node);
+            return range.getClientRects().length;
+          });
+          assert.ok(lines>1,'the delivered invoice line description is readable, not ellipsised');
+        }
+        await snap('status-and-retained-document');
+        await press(button('Back to invoices'));
+        await button('Review invoice').waitFor();
+      }
+      assert.equal(await text('Synthetic private service detail').count(),0);
+      assert.deepEqual(await page.evaluate(()=>window.calls.map(c=>c.path)),exact);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
+    }else if(scenario==='healthy'){
       await text('FIXTURE-OLD-42').waitFor(); await snap('list');
       await press(button('View invoice'));
       await text('Synthetic January shift').waitFor();

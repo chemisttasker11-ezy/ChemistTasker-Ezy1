@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import { configureApi } from '@chemisttasker/shared-core';
 const scenario=new URLSearchParams(location.search).get('scenario')??'healthy';
-const makeUser=id=>({id,role:'OTHER_STAFF'});
+const persona=location.pathname.split('/')[1];
+const role=persona==='organization'?'ORG_ADMIN':persona==='admin'?'PHARMACIST':'OTHER_STAFF';
+const makeUser=id=>({id,role});
 let generation=1, session={user:makeUser(77),identityGeneration:generation,isLoading:false};
 const listeners=new Set();
 const subscribe=fn=>{listeners.add(fn);return()=>listeners.delete(fn);};
@@ -22,6 +24,12 @@ const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'co
 const row=id=>({id:42,number:id===77?'FIXTURE-OLD-42':'FIXTURE-NEW-42',kind:'invoice',status:'sent',balance:'128.00',version:2,
   payload:{customer:{name:'Synthetic pharmacy'},due_date:'2027-01-31',lines:[{description:'Synthetic January shift',quantity:1,unit:'Shift',unit_price:'128.00'}]},
   calculation:{payable:'128.00',gst:'0.00'},revisions:[]});
+const received = {
+  id:42, number:'FIXTURE-RECEIVED-42', kind:'invoice', status:'paid', balance:'0.00', version:3,
+  payload:{issuer_name:'Synthetic contractor',customer:{name:'Synthetic pharmacy'},due_date:'2027-01-31',
+    lines:[{description:'Synthetic delivered pharmacy shift',quantity:1,unit:'Shift',unit_price:'128.00'}]},
+  calculation:{payable:'128.00',gst:'0.00'}, revisions:[],
+};
 const transport=async(input,options={})=>{
   const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
   const id=session.user.id, path=url.pathname, method=options.method??'GET';
@@ -29,6 +37,19 @@ const transport=async(input,options={})=>{
   const record={method,path,id,authorised};
   window.calls.push(record);
   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
+    if(scenario.startsWith('received-alias-')){
+      if(path==='/api/v1/finance/received-invoices/'){
+        if(scenario==='received-alias-organisation-list'&&++listReads===1)return json(503,{detail:'Synthetic private service detail'});
+        return json(200,{results:scenario==='received-alias-admin-return'?[]:[received]});
+      }
+      if(path==='/api/v1/finance/received-invoices/42/'&&scenario!=='received-alias-organisation-list'){
+        if(scenario==='received-alias-admin-return')return json(403,{detail:'Synthetic private service detail'});
+        if(scenario==='received-alias-organisation-detail'&&++detailReads===1)return json(503,{detail:'Synthetic private service detail'});
+        return json(200,received);
+      }
+      window.unexpected.push(record);
+      return json(500,{detail:'Unexpected received-invoice request'});
+    }
     if(['/api/v1/finance/customers/','/api/v1/finance/items/','/api/v1/finance/expenses/'].includes(path))return json(200,{results:[]});
     if(path==='/api/v1/finance/invoices/'){
       listReads++;
