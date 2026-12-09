@@ -408,10 +408,10 @@ const syncReceipt = (results, deviceRevoked = false) => ({
 for (const [name, receipt, pending, severity, lines] of [
   ['clean', syncReceipt(['accepted', 'accepted']), 0, 'success', [/2 attendance events accepted by ChemistTasker/i]],
   ['review', syncReceipt(['needs_review']), 0, 'warning', [/1 attendance event needs manager review/i]],
-  ['rejected', syncReceipt(['rejected']), 0, 'warning', [/1 attendance event was rejected and was not applied/i, /ask a manager/i]],
+  ['rejected', syncReceipt(['rejected']), 0, 'warning', [/1 attendance event was rejected and was not applied/i, /check the attendance records in ChemistTasker/i]],
   ['mixed and pending', syncReceipt(['accepted', 'needs_review', 'rejected', 'already_received']), 2, 'warning', [
     /1 attendance event accepted/i, /1 attendance event needs manager review/i,
-    /1 attendance event was rejected and was not applied/i, /1 attendance event was already received/i,
+    /1 attendance event was rejected and was not applied/i, /check the attendance records in ChemistTasker/i, /1 attendance event was already received/i,
     /2 attendance events still waiting to upload/i,
   ]],
   ['previously received', syncReceipt(['already_received']), 0, 'info', [/1 attendance event was already received/i, /status was not confirmed/i]],
