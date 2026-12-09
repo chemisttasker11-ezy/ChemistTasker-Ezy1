@@ -3,6 +3,8 @@ export * from '../manager-roster-route/navigation.jsx';
 
 export function useLocalSearchParams() {
   const params=useQuery();
-  const id=/^\/finance\/received\/([^/]+)$/.exec(usePathname())?.[1];
+  const path=usePathname();
+  const id=/^\/finance\/(?:received|receipts)\/([^/]+)$/.exec(path)?.[1]
+    ?? /^\/finance\/expenses\/([^/]+)\/receipt$/.exec(path)?.[1];
   return id ? {...params,id} : params;
 }

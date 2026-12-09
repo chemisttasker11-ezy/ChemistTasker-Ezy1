@@ -24,6 +24,7 @@ const server=await createServer({
       {find:/.*InvoiceReminderDialog$/,replacement:native},
       {find:/^.*BrandLoader$/,replacement:platform},
       {find:'expo-router',replacement:route},
+      {find:'@react-native-async-storage/async-storage',replacement:platform},
       {find:'expo-haptics',replacement:resolve(here,'../manager-roster-route/haptics.jsx')},
       {find:'expo-image',replacement:platform},
       {find:'expo-linear-gradient',replacement:platform},

@@ -17,10 +17,17 @@ const baseline=process.argv.includes('--baseline');
 const evidence=process.env.CT_FINANCE_LIST_EVIDENCE;
 const selected=process.env.CT_FINANCE_LIST_CASE;
 const standalone=process.argv.includes('--received-detail');
+const entry=process.argv.includes('--legacy-and-receipt');
 const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
 let logs='',browser;
 for(const stream of [server.stdout,server.stderr])stream.on('data',chunk=>{logs=(logs+chunk).slice(-12000);});
-const cases=(standalone ? [
+const cases=(entry ? [
+  ['receipt-entry-retry','expenses/44/receipt','receipt-entry-retry'],
+  ...(baseline ? [] : [
+    ['receipt-entry-missing','receipts/51','receipt-entry-missing'],
+    ['legacy-invoice','','legacy-invoice'],
+  ]),
+] : standalone ? [
   ['received-retry','received','standalone-retry'],
   ...(baseline ? [] : [['received-open-finance','received/42','standalone-exit']]),
 ] : [
@@ -40,14 +47,15 @@ try{
   }
   browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,args:['--disable-dev-shm-usage','--disable-gpu','--no-zygote','--renderer-process-limit=1','--disk-cache-size=1']});
   for(const [name,kind,scenario] of cases){
-    const width=scenario==='retry'||scenario==='empty'||scenario==='standalone-retry'?320:390;
+    const width=['retry','empty','standalone-retry','receipt-entry-retry'].includes(scenario)?320:390;
     const page=await browser.newPage({viewport:{width,height:920},reducedMotion:'reduce'});
     const errors=[],outside=[];
     page.setDefaultTimeout(18000);
     page.on('pageerror',error=>errors.push(error.message));
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(outside.push(route.request().url()),route.abort()));
     await page.clock.setFixedTime(new Date('2026-12-07T00:00:00Z'));
-    await page.goto(origin+'/finance/'+kind+'?scenario='+scenario+'&scale='+(width===320?1.4:1),{waitUntil:'commit'});
+    await page.goto(origin+(scenario==='legacy-invoice'?'/invoices':'/finance/'+kind)+'?scenario='+scenario+'&scale='+(width===320?1.4:1)
+      +(scenario==='legacy-invoice'?'&invoice=43':''),{waitUntil:'commit'});
     const button=name=>page.getByRole('button',{name,exact:true});
     const text=name=>page.getByText(name,{exact:true});
     const readPath='/api/v1/finance/'+kind+'/';
@@ -65,7 +73,53 @@ try{
       await writeFile(resolve(evidence,name+'-'+stamp+'.png'),await page.screenshot({animations:'disabled'}));
     };
     const old=text('Synthetic previous account'), fresh=text('Synthetic current account');
-    if(standalone){
+    if(entry){
+      const base='/api/v1/finance/', expense=base+'expenses/';
+      const calls=()=>page.evaluate(()=>window.calls.map(c=>c.path));
+      if(scenario==='legacy-invoice'){
+        await page.waitForURL(url=>url.pathname==='/pharmacist/invoice' && url.searchParams.get('invoice')==='43');
+        await text('FIXTURE-ISSUED-43').last().waitFor();
+        await text('Synthetic shift').waitFor();
+        await snap('actual-worker-invoice');
+        await press(button('Back to invoices'));
+        await button('View invoice').waitFor();
+        await page.waitForURL(origin+'/pharmacist/invoice?scenario=legacy-invoice&scale=1');
+        assert.deepEqual((await calls()).sort(),['customers','expenses','invoices','items'].map(k=>base+k+'/'));
+        assert.deepEqual(await page.evaluate(()=>window.fixtureStorageWrites),[]);
+      }else if(scenario==='receipt-entry-missing'){
+        await text('Receipt details aren’t listed').waitFor();
+        assert.equal(await button('Open / share receipt').isEnabled(),true);
+        await press(button('Open Expenses'));
+        await page.waitForURL(origin+'/finance/expenses');
+        await text('Synthetic previous account').waitFor();
+        assert.deepEqual(await calls(),[expense,expense]);
+      }else{
+        const file='Synthetic training receipt.pdf';
+        await text(file).waitFor();
+        await page.getByRole('button',{name:/Synthetic training receipt/}).press('Enter');
+        await page.waitForURL(origin+'/finance/receipts/51');
+        const share=button('Open / share receipt');
+        if(baseline){
+          await text('Unable to load').waitFor();
+          assert.equal(await share.isEnabled(),true);
+          await snap('baseline-unconfirmed-open');
+          assert.deepEqual(await calls(),[expense,expense]);
+        }else{
+          await text('Couldn’t check this receipt').waitFor();
+          assert.equal(await share.isEnabled(),true);
+          assert.equal(await text('Receipt details aren’t listed').count(),0);
+          assert.equal(await text('Request failed with status 503').count(),0);
+          await snap('read-unconfirmed');
+          await press(button('Reload receipt details'));
+          await text(file).waitFor();
+          await share.waitFor();
+          assert.equal(await share.isEnabled(),true);
+          assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+          await snap('metadata-confirmed');
+          assert.deepEqual(await calls(),[expense,expense,expense]);
+        }
+      }
+    }else if(standalone){
       const base='/api/v1/finance/', received=base+'received-invoices/', detail=received+'42/';
       const calls=()=>page.evaluate(()=>window.calls.map(c=>c.path));
       const title=text('FIXTURE-RECEIVED-42');

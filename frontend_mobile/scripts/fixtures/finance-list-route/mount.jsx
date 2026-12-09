@@ -11,6 +11,10 @@ import Expenses from '../../../app/finance/expenses';
 import ExpenseEditor from '../../../app/finance/expenses/new';
 import ReceivedInvoices from '../../../app/finance/received';
 import ReceivedInvoice from '../../../app/finance/received/[id]';
+import ExpenseReceipts from '../../../app/finance/expenses/[id]/receipt';
+import Receipt from '../../../app/finance/receipts/[id]';
+import LegacyInvoices from '../../../app/invoices';
+import WorkerInvoices from '../../../app/pharmacist/invoice';
 import Finance from '../../../app/finance';
 import './session';
 
@@ -21,7 +25,11 @@ document.head.append(style);
 const routes={'/finance':Finance,'/finance/received':ReceivedInvoices,'/finance/customers':Customers,'/finance/customers/new':CustomerEditor,'/finance/items':Items,'/finance/items/new':ItemEditor,'/finance/expenses':Expenses,'/finance/expenses/new':ExpenseEditor};
 function App() {
   const path=usePathname();
-  const Screen=routes[path] ?? (/^\/finance\/received\/[^/]+$/.test(path) ? ReceivedInvoice : null);
+  if(path==='/invoices')return <LegacyInvoices/>;
+  if(path==='/pharmacist/invoice')return <WorkerInvoices/>;
+  const Screen=routes[path] ?? (/^\/finance\/received\/[^/]+$/.test(path) ? ReceivedInvoice
+    : /^\/finance\/expenses\/[^/]+\/receipt$/.test(path) ? ExpenseReceipts
+    : /^\/finance\/receipts\/[^/]+$/.test(path) ? Receipt : null);
   if(!Screen)throw Error('Unexpected fixture destination');
   return <FinanceAccess><Screen/></FinanceAccess>;
 }

@@ -3,6 +3,8 @@ import { configureApi } from '@chemisttasker/shared-core';
 const scenario=new URLSearchParams(location.search).get('scenario')??'healthy';
 const source=location.pathname.split('/')[2];
 const standalone=scenario.startsWith('standalone-');
+const receiptEntry=scenario.startsWith('receipt-entry-');
+const legacyInvoice=scenario==='legacy-invoice';
 const makeUser=id=>({id,role:standalone?'OWNER':'PHARMACIST'});
 let generation=1, session={user:makeUser(77),identityGeneration:generation,isLoading:false};
 const listeners=new Set();
@@ -31,6 +33,7 @@ const received = {id:42, number:'FIXTURE-RECEIVED-42', kind:'invoice', status:'p
   payload:{issuer_name:'Synthetic contractor',reference:'Synthetic delivered work',customer:{name:'Synthetic pharmacy'},
     due_date:'2027-01-31',lines:[{description:'Synthetic shift',quantity:1,unit:'Shift',unit_price:'128.00'}]},
   calculation:{payable:'128.00',gst:'0.00'},revisions:[]};
+const receipt={id:51,filename:'Synthetic training receipt.pdf',size:2100,created_at:'2026-12-05T00:00:00Z'};
 const issued = {...received,id:43,number:'FIXTURE-ISSUED-43',status:'sent',balance:'128.00'};
 let exactReads=0;
 const transport=async(input,options={})=>{
@@ -40,6 +43,15 @@ const transport=async(input,options={})=>{
   const record={method,path,id,authorised};
   window.calls.push(record);
   const kind=/^\/api\/v1\/finance\/(customers|items|expenses|invoices)\/$/.exec(path)?.[1];
+  if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised&&receiptEntry&&kind==='expenses'){
+    if(scenario==='receipt-entry-missing')return json(200,{results:[row('expenses',id)]});
+    if(location.pathname==='/finance/receipts/51'&&++exactReads===1)return json(503,{detail:'Synthetic private diagnostic'});
+    return json(200,{results:[{...row('expenses',id),receipts:[receipt]}]});
+  }
+  if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised&&legacyInvoice
+    &&location.pathname==='/pharmacist/invoice'&&kind) {
+    return json(200,{results:kind==='invoices'?[issued]:[]});
+  }
   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised&&standalone){
     if(path==='/api/v1/finance/received-invoices/'){
       if(location.pathname==='/finance/received')return json(200,{results:scenario==='standalone-retry'?[received]:[]});

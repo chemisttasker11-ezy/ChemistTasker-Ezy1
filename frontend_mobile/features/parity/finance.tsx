@@ -55,6 +55,7 @@ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
 function FinanceOtherRoute({screen}:{screen:Exclude<FinanceScreen,FinanceListScreen>}) {
   if(screen==='home') return <FinanceWorkspace/>;
   if(screen==='expense-receipt') return <ExpenseReceiptRoute/>;
+  if(screen==='receipt') return <ReceiptScreen/>;
   if(screen==='received-detail') return <ReceivedDetailRoute/>;
   const router=useRouter();
   const params=useLocalSearchParams<{id?:string}>();
@@ -70,7 +71,7 @@ function FinanceOtherRoute({screen}:{screen:Exclude<FinanceScreen,FinanceListScr
     try{
       if(screen==='customer-new') setCustomers(await finance.customers());
       if(screen==='item-new') setItems(await finance.items());
-      if(screen==='expense-new'||screen==='receipt') setExpenses(await finance.expenses());
+      if(screen==='expense-new') setExpenses(await finance.expenses());
     }catch(e){setError(errorMessage(e,'Unable to load finance records.'));}
     finally{setLoading(false);}
   },[screen]);
@@ -81,7 +82,6 @@ function FinanceOtherRoute({screen}:{screen:Exclude<FinanceScreen,FinanceListScr
   if(screen==='item-new') return <ItemEditor item={items.find(x=>Number(x.id)===id)} loading={loading} error={error} onSaved={load}/>;
   if(screen==='expense-new') return <ExpenseEditor expense={expenses.find(x=>Number(x.id)===id)} loading={loading} error={error} onSaved={load}/>;
   if(screen==='bas') return <BasScreen/>;
-  if(screen==='receipt') return <ReceiptScreen receiptId={id} loading={loading} error={error}/>;
 
   return <ParityPage title={titles[screen]} subtitle="Finance workspace" loading={loading} error={error}><EmptyState title="No data" body="No records are available for this view."/></ParityPage>;
 }
@@ -418,13 +418,84 @@ function ExpenseReceipt({expense,onReload}:{expense:FinanceExpense;onReload:()=>
   </ParityPage>;
 }
 
-function ReceiptScreen({receiptId,loading,error}:{receiptId:number;loading:boolean;error:string}) {
-  const { user } = useAuth();
-  const accountScope = String(user?.id ?? user?.email ?? user?.username ?? 'anonymous');
-  return <ReceiptScreenInner key={`${accountScope}:${receiptId}`} accountScope={accountScope} receiptId={receiptId} loading={loading} error={error} />;
+const receiptSubtitle = 'Download or share the stored finance evidence.';
+type ReceiptMetadata =
+  | { kind: 'loading' | 'failed' | 'unlisted' | 'denied' }
+  | { kind: 'ready'; receipt: FinanceExpense['receipts'][number] };
+
+function ReceiptScreen() {
+  const { user, isLoading, identityGeneration } = useAuth();
+  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+  const { id: rawId } = useLocalSearchParams<{ id?: string }>();
+  const receiptId = typeof rawId === 'string' && /^[1-9]\d*$/.test(rawId) ? Number(rawId) : NaN;
+  const router = useRouter();
+  if (isLoading || (user && identityGeneration !== generation)) {
+    return <ParityPage title="Receipt" subtitle={receiptSubtitle} loading>{null}</ParityPage>;
+  }
+  if (!user || String(user.role).toUpperCase() === 'EXPLORER') return null;
+  if (!Number.isSafeInteger(receiptId)) {
+    return <ParityPage title="Receipt" subtitle={receiptSubtitle}>
+      <ContentState kind="empty" compact title="This receipt link isn’t valid"
+        description="Open Expenses to find available receipt links."
+        actionLabel="Open Expenses" onAction={() => router.replace('/finance/expenses' as any)} />
+    </ParityPage>;
+  }
+  const scope = `${user.id}:${generation}:${receiptId}`;
+  const accountScope = String(user.id ?? user.email ?? user.username ?? 'anonymous');
+  return <ScopedReceiptMetadata key={scope} receiptId={receiptId} generation={generation} accountScope={accountScope} />;
 }
 
-export function ReceiptScreenInner({accountScope,receiptId,loading,error}:{accountScope:string;receiptId:number;loading:boolean;error:string}) {
+function ScopedReceiptMetadata({ receiptId, generation, accountScope }: { receiptId: number; generation: number; accountScope: string }) {
+  const router = useRouter();
+  const [state, setState] = useState<ReceiptMetadata>({ kind: 'loading' });
+  const pending = useRef(false);
+  const attempt = useRef(0);
+  const load = useCallback(async () => {
+    if (pending.current || getSessionGeneration() !== generation) return;
+    pending.current = true;
+    const token = ++attempt.current;
+    const current = () => attempt.current === token && getSessionGeneration() === generation;
+    setState({ kind: 'loading' });
+    try {
+      // Expense metadata does not include archived receipts. It is not the download authority.
+      const expenses = await finance.expenses();
+      if (!current()) return;
+      if (expenses.some(expense => !Array.isArray(expense?.receipts))) {
+        setState({ kind: 'failed' });
+        return;
+      }
+      const receipt = expenses.flatMap(expense => expense.receipts).find(row => row?.id === receiptId);
+      setState(!receipt ? { kind: 'unlisted' }
+        : typeof receipt.filename === 'string' && receipt.filename.trim() ? { kind: 'ready', receipt } : { kind: 'failed' });
+    } catch (error) {
+      if (!current()) return;
+      const failure = error as { status?: number; response?: { status?: number } } | null;
+      const status = failure?.status ?? failure?.response?.status;
+      setState({ kind: status === 401 || status === 403 ? 'denied' : 'failed' });
+    } finally {
+      if (current()) pending.current = false;
+    }
+  }, [generation, receiptId]);
+  useEffect(() => {
+    void load();
+    return () => { ++attempt.current; pending.current = false; };
+  }, [load]);
+  const openExpenses = () => router.replace('/finance/expenses' as any);
+  const metadata = state.kind === 'ready' ? <Section title="Attached file">
+    <DataRow title={state.receipt.filename} wrapText />
+  </Section> : state.kind === 'failed' ? <ContentState kind="error" compact
+    title="Couldn’t check this receipt" description="Reload the receipt details, or try opening the receipt directly."
+    actionLabel="Reload receipt details" onAction={() => void load()} />
+    : state.kind === 'unlisted' || state.kind === 'denied' ? <ContentState kind="empty" compact
+      title={state.kind === 'unlisted' ? 'Receipt details aren’t listed' : 'Receipt details unavailable'}
+      description="Open Expenses to see the records available to this account."
+      actionLabel="Open Expenses" onAction={openExpenses} /> : null;
+  return <ReceiptScreenInner accountScope={accountScope} receiptId={receiptId} loading={state.kind === 'loading'} error="" metadata={metadata} />;
+}
+
+export function ReceiptScreenInner({ accountScope, receiptId, loading, error, metadata }: {
+  accountScope: string; receiptId: number; loading: boolean; error: string; metadata?: React.ReactNode;
+}) {
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState('');
   const sessionRef = useRef<ReceiptShareSession | null>(null);
@@ -452,10 +523,11 @@ export function ReceiptScreenInner({accountScope,receiptId,loading,error}:{accou
   return (
     <ParityPage
       title="Receipt"
-      subtitle="Download or share the stored finance evidence."
+      subtitle={receiptSubtitle}
       loading={loading}
       error={error || localError}
     >
+      {metadata}
       <InfoNote title="Receipt evidence">
         Receipt files remain protected by the authenticated finance API.
       </InfoNote>

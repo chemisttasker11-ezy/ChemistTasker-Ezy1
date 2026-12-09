@@ -556,7 +556,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false, 
     <Modal visible={!!selected && (!receivedMode || receivedReady)} animationType="slide" onRequestClose={() => { if (!historyLoading) { setHistoryDocument(null); setSelected(null); clearInvoiceLink(); } }}>
       <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.background }}>
         <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}>
-          <Button icon="arrow-left" disabled={historyLoading} onPress={() => { if (historyDocument) setHistoryDocument(null); else { setSelected(null); clearInvoiceLink(); } }}>
+          <Button icon="arrow-left" contentStyle={{ minHeight: touch.min }} disabled={historyLoading} onPress={() => { if (historyDocument) setHistoryDocument(null); else { setSelected(null); clearInvoiceLink(); } }}>
             {historyDocument ? 'Back to invoice' : 'Back to invoices'}
           </Button>
           {historyError ? <Text accessibilityRole="alert" style={{ color: theme.colors.error }}>{historyError}</Text> : null}
