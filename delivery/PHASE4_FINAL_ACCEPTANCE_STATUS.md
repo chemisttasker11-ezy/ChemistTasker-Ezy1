@@ -6,6 +6,13 @@
 - **2/2 connected compact Chromium cases, 47/47 SQLite and 36/36 PostgreSQL 16.16 support and admin checks passed**, zero skips. Database suites overlap. The authorized OTP staff member could still download one confirmed, private and redacted case; the limited staff member could not start an export. The browser used actual local Django and synthetic staff, not the deployed proxy or installed devices.
 - Repo integration is still pending. Current #294 head `c645e580c3ff90af9ebc9696d36037d44a257a72` includes fixes for the earlier mounted tests: [hosted web and mobile jobs](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/48259170077) passed when checked; broader backend jobs were still outstanding. Latest #299 adds an independent-reviewer boundary to support history. Keep that restriction and W245's permission guidance together. No merge, deployment, installed-device work or scoped-route change.
 
+## W246 follow-through: sending a private staff invitation
+
+- **1/1 connected production-build Vite Chromium case passed** at 390 px with reduced motion against real Django and disposable SQLite on W245. A synthetic pharmacy owner keyboard-opened Invite staff, sent one Casual Pharmacy Assistant invitation, and saw it in Invitations sent after reload. The private invitation was created on the actual selected pharmacy.
+- An independent database read confirmed one pending and inactive invitation, the original Explorer account and synthetic CV left unchanged, and no accepted upgrade consent. This was sender-side browser proof, complementing W222's separate recipient-side journey. No external email or SMS delivery was tested.
+- **Copy gap to address:** the sender's extra consent explanation depends on a staff-only account lookup that ordinary pharmacy owners cannot use. The server correctly protects that lookup and still requires the recipient's consent. Explain the conditional upgrade generically on Web and Expo without revealing whether the email is registered or widening access.
+- No product code, route count, merge, deployment or device use changed in W246.
+
 ## Previous exact product checkpoint (W232)
 
 - Source `0dce89cb812a8df5df39624fdb7b5183ed54290f`, tree `24843389978f23d1cd781db8c679c6ffa00c37a7`. [Recovery patch and verification](../phase4-checkpoints/0dce89cb812a8df5df39624fdb7b5183ed54290f/README.md). Web staff PIN scope now matches Expo; roster-only managers keep their attendance and timesheet actions without seeing an unrelated connection error.
