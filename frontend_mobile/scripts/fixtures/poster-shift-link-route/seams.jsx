@@ -1,0 +1,21 @@
+// Native broadcasts and services are not part of this browser proof.
+const unsubscribe=()=>({remove(){}});
+const unavailable=()=>{throw Error('Native service outside read-only fixture');};
+export const subscribeShiftSlotActivity=unsubscribe;
+export const addNotificationResponseReceivedListener=unsubscribe;
+export const addNotificationReceivedListener=unsubscribe;
+export const openBrowserAsync=unavailable;
+export const openAuthSessionAsync=unavailable;
+export const maybeCompleteAuthSession=()=>{};
+export const useNetInfo=()=>({isConnected:true});
+export const fetch=async()=>({isConnected:true,isInternetReachable:true});
+export const requestForegroundPermissionsAsync=unavailable;
+export const getCurrentPositionAsync=unavailable;
+export const requestCalendarPermissionsAsync=unavailable;
+export const createEventAsync=unavailable;
+export const createURL=path=>new URL(path,location.origin).toString();
+export const addEventListener=unsubscribe;
+export const getInitialURL=async()=>null;
+export default {fetch,addEventListener};
+export const GooglePlacesAutocomplete=()=>null;
+export { default as MaterialCommunityIcons } from '../post-shift-route/papericons.jsx';

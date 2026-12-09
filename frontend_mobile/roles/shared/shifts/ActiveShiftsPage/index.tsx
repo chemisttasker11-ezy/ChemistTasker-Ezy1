@@ -141,9 +141,10 @@ type ActiveShiftsCentreProps = {
     routeSlotId: number | null;
     notificationKey: string | null;
     title: string;
+    explicitDetail?: boolean;
 };
 
-const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftId, routeSlotId, notificationKey, title }) => {
+const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftId, routeSlotId, notificationKey, title, explicitDetail = false }) => {
     const router = useRouter();
     const { user } = useAuth();
     const selectedPharmacyId = surface.scopedPharmacyId;
@@ -243,7 +244,7 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
         // Content-size and row-layout events can arrive in either order on Android/iOS.
         requestAnimationFrame(scrollToLinkedShift);
     }, [shiftId, surface.scopeKey, scrollToLinkedShift]);
-    const { shifts, setShifts, loading: shiftsLoading, error: shiftsError, linked, loadShifts } = useShiftsData({
+    const { shifts, setShifts, loading: shiftsLoading, error: shiftsError, errorStatus: shiftsErrorStatus, linked, loadShifts } = useShiftsData({
         selectedPharmacyId,
         shiftId,
         scopeKey: surface.scopeKey,
@@ -1200,10 +1201,35 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
         return list;
     }, [shifts, isDedicatedShift]);
 
-    if (!surface.ready || (shiftsLoading && shifts.length === 0)) {
+    if (!surface.ready || (shiftsLoading && shifts.length === 0 && (!explicitDetail || surface.canManageShifts))
+        || (explicitDetail && surface.canManageShifts && linked?.booked)) {
         return (
             <SafeAreaView style={styles.container} edges={['left', 'right']}>
                 <ContentState kind="loading" title="Loading active shifts…" style={styles.stateCard} />
+            </SafeAreaView>
+        );
+    }
+
+    if (explicitDetail && (!surface.canManageShifts || shiftsError || shifts.length === 0)) {
+        const denied = !surface.canManageShifts || shiftsErrorStatus === 401 || shiftsErrorStatus === 403;
+        const retry = !denied && shiftsError != null && shiftsErrorStatus !== 404;
+        const centre = surface.persona ? shiftRoute(surface.persona, {}) : null;
+        const dashboard = surface.persona === 'admin' ? '/admin'
+            : surface.persona === 'organization' ? '/organization/dashboard'
+            : surface.persona === 'owner' ? '/owner/dashboard' : null;
+        const destination = !surface.canManageShifts && dashboard ? dashboard : centre;
+        const actionLabel = destination === dashboard ? 'Open dashboard' : 'Open Shift Centre';
+        const openDestination = destination ? () => router.replace(destination as any) : undefined;
+        return (
+            <SafeAreaView style={[styles.container, { padding: space.lg }]} edges={['left', 'right']}>
+                <ContentState
+                    kind={retry ? 'error' : denied ? 'forbidden' : 'empty'}
+                    title={retry ? 'This shift couldn’t load' : 'Shift unavailable'}
+                    description={retry ? 'Try again to see the latest details.' : !surface.canManageShifts ? 'This workspace can’t open the shift.' : 'Open your Shift Centre to find a shift in this workspace.'}
+                    actionLabel={retry ? 'Try again' : openDestination ? actionLabel : undefined}
+                    onAction={retry ? loadShifts : openDestination}
+                    secondaryAction={retry && openDestination ? { label: actionLabel, onAction: openDestination } : undefined}
+                />
             </SafeAreaView>
         );
     }
@@ -1496,7 +1522,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
     const surface = useShiftSurface();
     const { user } = useAuth();
     const params = useLocalSearchParams<{ shift_id?: string; slot_id?: string; notification_id?: string; _ntf?: string; payment?: string; checkout_id?: string }>();
-    const activeShiftId = positiveShiftLinkId(params.shift_id) ?? shiftId;
+    const activeShiftId = shiftId ?? positiveShiftLinkId(params.shift_id);
     const slotId = positiveShiftLinkId(params.slot_id);
     const notificationKey = params.notification_id ?? params._ntf ?? null;
     const centreKey = buildActiveShiftsScopeKey(surface.scopeKey, activeShiftId);
@@ -1508,6 +1534,7 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
         routeSlotId={slotId}
         notificationKey={notificationKey}
         title={title}
+        explicitDetail={shiftId != null}
     />;
     if (surface.ready && surface.canManageShifts && ['success', 'cancel', 'cancelled'].includes(params.payment ?? '')) {
         return <View style={{ flex: 1 }}>
