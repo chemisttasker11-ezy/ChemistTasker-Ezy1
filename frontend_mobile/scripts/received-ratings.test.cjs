@@ -45,7 +45,7 @@ function screen() {
   const scope = { user: { id: 4, role: 'PHARMACIST', memberships: [] }, params: {}, session: 0 };
   const component = load('app/ratings.tsx', {
     react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-native': { ScrollView: 'ScrollView', View: 'View', StyleSheet: { create: value => value } },
+    'react-native': { Platform: { OS: 'ios' }, ScrollView: 'ScrollView', View: 'View', StyleSheet: { create: value => value } },
     'react-native-paper': { Button: 'Button', Card: Object.assign('Card', { Content: 'Card.Content' }), Text: 'Text' },
     'expo-router': { useFocusEffect: engine.useFocusEffect, useLocalSearchParams: () => scope.params, useRouter: () => ({ replace: route => routes.push(route) }) },
     '@chemisttasker/shared-core': { fetchReceivedRatingsService: params => { const next = deferred(); calls.push({ params: plain(params), ...next }); return next.promise; } },
