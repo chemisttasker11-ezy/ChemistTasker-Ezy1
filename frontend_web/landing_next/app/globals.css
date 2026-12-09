@@ -280,7 +280,7 @@
 .persona-board::before{background:var(--staff-accent)}
 .persona-board[data-accent] .persona-mark{background:#eef3f8;color:var(--staff-accent)}
 .persona-board[data-accent] .workspace-index{background:#eef3f8;color:var(--staff-accent)}
-.persona-board[data-accent] .workspace-welcome{background:#06214A}
+.persona-board[data-accent] .workspace-welcome{background:linear-gradient(120deg,#5222b8,#7650bb)}
 .persona-board .persona-copy h3{margin-bottom:24px}
 .persona-board .persona-copy .check-list{margin-top:0}
 .persona-board .workspace-welcome h4{margin-top:0}
@@ -405,9 +405,9 @@
   gap:36px;
   margin:0 auto 30px;
   padding:24px 26px;
-  border:1px solid #dce8ef;
+  border:1px solid #e4d6f3;
   border-radius:20px;
-  background:#eef8fb;
+  background:linear-gradient(120deg,#f1e8fb,#f9f4fd);
   color:var(--navy);
   box-shadow:0 14px 36px #06214a0a;
 }
@@ -421,7 +421,7 @@
   flex:0 0 auto;
   border-radius:14px;
   background:var(--ct-surface);
-  color:#008fa3;
+  color:var(--ct-purple);
   box-shadow:0 5px 16px #06214a0b;
 }
 .mobile-app-promo h2{

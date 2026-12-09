@@ -4,7 +4,7 @@ const origin = process.env.CT_LANDING_VISUAL_ORIGIN;
 test.skip(!origin, 'Requires an isolated production Next build');
 
 for (const [width, scale] of [[320, 2], [800, 1], [1440, 1]]) {
-  test(`landing page keeps its navy footer and usable escalation demo at ${width}px / ${scale * 100}%`, async ({ page }) => {
+  test(`landing page keeps its navy footer and separate teal escalation demo at ${width}px / ${scale * 100}%`, async ({ page }) => {
     expect(new URL(origin).hostname).toBe('127.0.0.1');
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -25,7 +25,9 @@ for (const [width, scale] of [[320, 2], [800, 1], [1440, 1]]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 
     const escalation = page.locator('#escalation');
-    await expect(escalation).toHaveCSS('background-color', 'rgb(7, 21, 47)');
+    await expect(escalation).toHaveCSS('background-color', 'rgb(232, 246, 242)');
+    await expect(escalation.locator('.tier-stage')).toHaveCSS('background-color', 'rgb(7, 85, 79)');
+    await expect(page.locator('.mobile-app-promo')).toHaveCSS('background-image', /linear-gradient.*rgb\(241, 232, 251\)/);
     await expect(escalation.getByRole('button', { name: 'Play explanation' })).toBeVisible();
     const lastTier = escalation.getByRole('button', { name: /Public Pool/ });
     await lastTier.focus();
