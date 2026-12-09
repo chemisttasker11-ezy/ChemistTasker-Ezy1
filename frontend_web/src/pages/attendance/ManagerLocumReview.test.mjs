@@ -102,6 +102,7 @@ async function review(rows = [locum], multi = false, actions = {}, resolvedTimez
   }
   const { humanizeEnum } = load('../../utils/labels.ts');
   imports['../../utils/labels'] = { humanizeEnum(value) { fallbacks.push(value); return humanizeEnum(value); } };
+  imports['@chemisttasker/shared-core'].canManageKioskDevices = () => true;
   imports['@chemisttasker/shared-core'].formatPharmacyShiftInstant =
     load('../../../../shared-core/src/domains/shifts/postingWindow.ts').formatPharmacyShiftInstant;
   imports['./correctionTimestamp'] = load('./correctionTimestamp.ts');

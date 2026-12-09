@@ -123,7 +123,7 @@ function mount() {
     '../../utils/dashboardPath': compile('../../utils/dashboardPath.ts', {}),
     ...timezonePackages, '@mui/material': mui, 'lucide-react': icons,
     '@chemisttasker/shared-core': {
-      attendance, correctionTimestamp: converter,
+      attendance, correctionTimestamp: converter, canManageKioskDevices: () => true,
       fetchPharmaciesService: async () => [{ id: 22, name: 'Other pharmacy' }, { id: 23, name: 'Perth A' }],
       formatAttendanceMinutes: n => n + 'min', formatPharmacyShiftInstant,
     },
