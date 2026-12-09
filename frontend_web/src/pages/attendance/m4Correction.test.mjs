@@ -114,10 +114,16 @@ function mount() {
   };
   const page = compile('./ManagerAttendanceReviewPage.tsx', {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-router-dom': { Link: 'Link' },
+    'react-router-dom': {
+      Link: 'Link', useNavigate: () => () => assert.fail('Unexpected manager navigation'),
+      useParams: () => ({ pharmacyId: '23' }), useSearchParams: () => [new URLSearchParams()],
+    },
+    '../../contexts/AuthContext': { useAuth: () => ({ user: { id: 41, role: 'PHARMACY_MANAGER' } }) },
+    '../../utils/dashboardPath': compile('../../utils/dashboardPath.ts', {}),
     ...timezonePackages, '@mui/material': mui, 'lucide-react': icons,
     '@chemisttasker/shared-core': {
-      attendance, correctionTimestamp: converter, fetchPharmaciesService: async () => [{ id: 23, name: 'Perth A' }],
+      attendance, correctionTimestamp: converter,
+      fetchPharmaciesService: async () => [{ id: 22, name: 'Other pharmacy' }, { id: 23, name: 'Perth A' }],
       formatAttendanceMinutes: n => n + 'min', formatPharmacyShiftInstant,
     },
     '../../../landing_next/shared/browser-session': { getSessionGeneration: () => 0, watchSession: () => () => {} },
@@ -141,7 +147,10 @@ function mount() {
   }
   function render() {
     index = 0;
-    return flatten(page.default());
+    const entry = page.default();
+    assert.equal(typeof entry.type, 'function', 'Render the real attendance child returned by the manager route');
+    assert.equal(entry.props.pinnedPharmacyId, 23, 'Use the pharmacy pinned by the route');
+    return flatten(entry.type(entry.props));
   }
   async function flush() {
     while (effects.length) effects.shift()();
@@ -181,7 +190,10 @@ test('C: clicking Vite event correction sends an ISO instant for the pharmacy ti
   assert.ok(button('Save correction'));
   await button('Save correction').props.onClick({ type: 'click' });
   await h.flush();
-  assert.deepEqual(h.calls.filter(row => row[0] === 'correct'), [[
-    'correct', 44, '2026-07-10T01:00:00.000Z', 'Verified after kiosk outage',
-  ]]);
+  assert.deepEqual(h.calls, [
+    ['pending', 23],
+    ['timeline', 8],
+    ['correct', 44, '2026-07-10T01:00:00.000Z', 'Verified after kiosk outage'],
+    ['timeline', 8],
+  ], 'Read only the pinned pharmacy, correct its exact timeline event once, then refresh the same timeline');
 });

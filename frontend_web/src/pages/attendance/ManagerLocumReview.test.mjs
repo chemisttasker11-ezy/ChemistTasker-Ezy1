@@ -58,7 +58,11 @@ async function review(rows = [locum], multi = false, actions = {}, resolvedTimez
   const names = new Proxy({}, { get: (_, name) => String(name) });
   const imports = {
     react: hooks, 'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
-    'react-router-dom': { Link: 'Link' },
+    'react-router-dom': {
+      Link: 'Link', useNavigate: () => () => assert.fail('Unexpected manager navigation'),
+      useParams: () => ({}), useSearchParams: () => [new URLSearchParams()],
+    },
+    '../../contexts/AuthContext': { useAuth: () => ({ user: { id: 41, role: 'PHARMACY_MANAGER' } }) },
     '@mui/material': names, 'lucide-react': names,
     '@chemisttasker/shared-core': {
       attendance: {
@@ -94,11 +98,16 @@ async function review(rows = [locum], multi = false, actions = {}, resolvedTimez
   imports['@chemisttasker/shared-core'].formatPharmacyShiftInstant =
     load('../../../../shared-core/src/domains/shifts/postingWindow.ts').formatPharmacyShiftInstant;
   imports['./correctionTimestamp'] = load('./correctionTimestamp.ts');
+  imports['../../utils/dashboardPath'] = load('../../utils/dashboardPath.ts');
   const { default: Component } = load('./ManagerAttendanceReviewPage.tsx');
   async function flush() {
     for (let i = 0; i < 30; i++) {
       if (dirty) {
-        cursor = 0; dirty = false; tree = Component();
+        cursor = 0; dirty = false;
+        const entry = Component();
+        assert.equal(typeof entry.type, 'function', 'Render the real attendance child returned by the manager route');
+        assert.equal(entry.props.pinnedPharmacyId, null, 'Exercise workspace selection, not a pinned link');
+        tree = entry.type(entry.props);
         const pending = effects; effects = []; pending.forEach(fn => fn());
       }
       await new Promise(setImmediate);
