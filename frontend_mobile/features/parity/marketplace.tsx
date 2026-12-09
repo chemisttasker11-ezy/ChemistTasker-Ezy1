@@ -11,13 +11,20 @@ import{getSessionGeneration}from'@/utils/authSession';
 import{marketplaceAgreementSummary,marketplaceTermsDraft,marketplaceTermsPayload,type MarketplaceAgreementTerms,type MarketplaceTermsDraft,NEW_LISTINGS_CLOSED,categoriesForSellerContext,clampMaximumAudience,nextMarketplaceAudience,permittedBuyerRolesForCategory,permittedModesForCategory,type MarketplaceCategory,type MarketplaceDashboardListing,type MarketplaceExchange,type MarketplaceListingOptions,type MarketplacePublicListing}from'@chemisttasker/shared-core';
 import{ActionButtons,ChoiceChips,DataRow,EmptyState,Field,InfoNote,MetricGrid,ParityPage,Section,palette}from'./ParityUI';
 import{asArray,dateLabel,errorMessage,idempotencyKey,money,replaceUnderscore,toNumber}from'./utils';
-import{clearMarketplaceDraft,emptyMarketplaceDraft,loadMarketplaceDraft,loadSettledMarketplaceDraft,patchMarketplaceDraft,loadMarketplaceIntent,pendingMarketplaceIntent,saveMarketplaceIntent,releaseMarketplaceIntent,recoverMarketplaceIntent,UNREADABLE_INTENT,type MarketplaceMobileDraft,type MarketplacePendingIntent}from'./marketplaceDraft';
+import{clearMarketplaceCompletionCheck,loadMarketplaceCompletionCheck,reserveMarketplaceCompletionCheck,clearMarketplaceDraft,emptyMarketplaceDraft,loadMarketplaceDraft,loadSettledMarketplaceDraft,patchMarketplaceDraft,loadMarketplaceIntent,pendingMarketplaceIntent,saveMarketplaceIntent,releaseMarketplaceIntent,recoverMarketplaceIntent,UNREADABLE_INTENT,type MarketplaceMobileDraft,type MarketplacePendingIntent}from'./marketplaceDraft';
 import{browseModes,browseQuery,categorySlug,normalizeBrowseMode,enquiryValidation,appendBrowsePage,nextBrowsePage,type BrowseMode}from'./marketplaceBrowseModel';
 import { MarketplaceAccessResolution } from './MarketplaceAccessResolution';
 import { ContentState } from '@/components/ui/ContentState';
 
 type MarketplaceScreen='browse'|'filters'|'item'|'seller'|'category'|'details'|'photos'|'audience'|'review'|'mine'|'mine-detail'|'exchanges'|'exchange-detail'|'report';
 const api=chemistTaskerApi.marketplace;
+const completionAction='confirm-completion';
+const exchangeUnavailable=(cause:unknown)=>[401,403,404,410].includes((cause as {status?:number}|null)?.status??0);
+const exchangeVersion=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0;
+function completionRejected(cause:unknown){
+ const error=cause as {status?:number;payload?:{code?:string}}|null;
+ return error?.status===409&&['STALE_VERSION','INVALID_TRANSITION'].includes(error.payload?.code??'');
+}
 
 function sellerListingStatus(row: MarketplaceDashboardListing) {
   const label = (value: string) => {
@@ -78,7 +85,11 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
      }
    }
    if(screen==='mine-detail'){const result=await api.getDashboard();if(request===requestRef.current)setMine(asArray(result));}
-   if(screen==='exchanges'||screen==='exchange-detail'){const result=await api.listExchanges();if(request===requestRef.current)setExchanges(asArray(result));if(screen==='exchange-detail'&&id){const detail=await api.getExchange(id);if(request===requestRef.current)setExchange(detail);}}
+   if(screen==='exchanges'){const result=await api.listExchanges();if(sameSeller())setExchanges(asArray(result));}
+   if(screen==='exchange-detail'&&id){
+     const detail=await api.getExchange(id);
+     if(sameSeller())setExchange(detail?.id===id?detail:null);
+   }
  }catch(e){
    if(screen==='mine'){
      if(sameSeller()){
@@ -88,6 +99,11 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
        setMine([]);
        setMineDenied(denied);
        if(!denied)setError('We couldn’t check your listings right now.');
+     }
+   }else if(screen==='exchange-detail'){
+     if(sameSeller()){
+       setExchange(null);
+       if(!exchangeUnavailable(e))setError('We couldn’t check this exchange right now.');
      }
    }else if(request===requestRef.current){
      if(screen==='browse'||screen==='filters'){setError('Marketplace listings could not load.');setListings([]);setListingCount(null);setBrowseResultKey(browseKey);}
@@ -124,7 +140,9 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
  if(screen==='item')return <ListingDetail listing={listing} loading={loading} error={error}/>;
  if(screen==='report')return <ReportListing listing={listing} loading={loading} error={error}/>;
  if(screen==='mine-detail')return <MyListingDetail row={mine.find(x=>String(x.id)===id)} loading={loading} error={error} onReload={load}/>;
- if(screen==='exchange-detail')return <ExchangeDetail row={exchange} loading={loading} error={error} onReload={load}/>;
+ if(screen==='exchange-detail')return <ExchangeDetail key={id} id={id} account={user?.id==null?'':String(user.id)}
+    row={exchange?.id===id?exchange:null} loading={loading} error={error} onReload={load}
+    onRead={fresh=>{requestRef.current+=1;setExchange(fresh);setError('');setLoading(false);}}/>;
  if(screen==='filters')return <ParityPage title="Marketplace filters" subtitle="Narrow approved ordinary goods by category and exchange type." loading={loading} error={error} onRetry={load}><Searchbar value={query} onChangeText={setQuery} placeholder="Search Marketplace"/><Section title="Categories"><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><Chip selected={!categoryFilter} onPress={()=>setCategoryFilter('')}>All</Chip>{categories.map(category=><Chip key={category.id} selected={categoryFilter===categorySlug(category)} onPress={()=>setCategoryFilter(categorySlug(category))}>{category.name}</Chip>)}</View></Section><Section title="Exchange type"><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{browseModes.map(mode=><Chip key={mode.value||'all'} selected={modeFilter===mode.value} onPress={()=>setModeFilter(mode.value)}>{mode.label}</Chip>)}</View></Section><ActionButtons><Button mode="outlined" onPress={()=>{setQuery('');setCategoryFilter('');setModeFilter('');}}>Clear filters</Button><Button mode="contained" onPress={()=>router.replace({pathname:'/marketplace',params:browseQuery({search:query,category:categoryFilter,mode:modeFilter})} as any)}>Show results</Button></ActionButtons></ParityPage>;
  if(screen==='mine'){
    const browseListings=()=>router.replace('/marketplace' as any);
@@ -706,22 +724,93 @@ function MyListingDetail({row,loading,error,onReload}:{row:MarketplaceDashboardL
   </>}
  </ParityPage>;
 }
-function ExchangeDetail({row,loading,error,onReload}:{row:MarketplaceExchange|null;loading:boolean;error:string;onReload:()=>Promise<void>}){
+type CompletionCheck = { version:number; minimum:number; outcome:'unknown'|'received'|'refused' };
+function ExchangeDetail({id,account,row,loading,error,onReload,onRead}:{
+ id:string;account:string;row:MarketplaceExchange|null;loading:boolean;error:string;
+ onReload:()=>Promise<void>;onRead:(row:MarketplaceExchange)=>void;
+}){
+ const router=useRouter();
  const[message,setMessage]=useState(''),[messages,setMessages]=useState<any[]>([]),[busy,setBusy]=useState(false),[localError,setLocalError]=useState('');
+ const[check,setCheck]=useState<CompletionCheck|null>(null),[checkingStorage,setCheckingStorage]=useState(true);
+ const[storageError,setStorageError]=useState(false),[unavailable,setUnavailable]=useState(false),[verified,setVerified]=useState(false);
  const sending=useRef(false),active=useRef(true),session=useRef(getSessionGeneration()).current;
  const pending=useRef<{fingerprint:string;key:string}|null>(null);
  const current=()=>active.current&&session===getSessionGeneration();
  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
- useEffect(()=>{let latest=true;if(row?.id)void api.listExchangeMessages(row.id).then(x=>{if(latest&&current())setMessages(asArray(x));}).catch(()=>null);return()=>{latest=false;};},[row?.id]);
+ const restoreCheck=async()=>{
+  setCheckingStorage(true);setStorageError(false);
+  try{
+   const version=account&&id?await loadMarketplaceCompletionCheck(account,id):null;
+   if(current())setCheck(version===null?null:{version,minimum:version+1,outcome:'unknown'});
+  }catch{if(current())setStorageError(true);}
+  finally{if(current())setCheckingStorage(false);}
+ };
+ useEffect(()=>{void restoreCheck();},[account,id]);
+ useEffect(()=>{let latest=true;if(row?.id&&!check&&!checkingStorage&&!unavailable)void api.listExchangeMessages(row.id).then(x=>{if(latest&&current())setMessages(asArray(x));}).catch(()=>null);return()=>{latest=false;};},[row?.id,Boolean(check),checkingStorage,unavailable]);
+ const backToExchanges=()=>router.replace('/marketplace/exchanges' as any);
+ const readCompletion=async(recovery:CompletionCheck)=>{
+  try{
+   const fresh=await api.getExchange(id);
+   if(!current())return;
+   if(!fresh||fresh.id!==id||(row&&(fresh.listing!==row.listing||fresh.buying_pharmacy!==row.buying_pharmacy))||
+      !exchangeVersion(fresh.version)||fresh.version<recovery.minimum||!Array.isArray(fresh.allowed_actions)||
+      !Array.isArray(fresh.messages)||(fresh.delivery_legs!=null&&!Array.isArray(fresh.delivery_legs))||
+      typeof fresh.state!=='string'||typeof fresh.listing_title!=='string'||typeof fresh.buyer_confirmed!=='boolean'||
+      typeof fresh.seller_confirmed!=='boolean')return;
+   // In an accepted exchange the server removes this action for the confirming
+   // participant. Another participant's update alone cannot clear the fence.
+   if(recovery.outcome!=='refused'&&(
+     fresh.allowed_actions.includes(completionAction)||
+     (!fresh.buyer_confirmed&&!fresh.seller_confirmed)||
+     !['ACCEPTED','AWAITING_COMPLETION','COMPLETED'].includes(fresh.state)))return;
+   await clearMarketplaceCompletionCheck(account,id,recovery.version);
+   if(current()){onRead(fresh);setMessages(fresh.messages);setCheck(null);setVerified(true);}
+  }catch(cause){if(current()&&exchangeUnavailable(cause))setUnavailable(true);}
+ };
+ const checkCompletion=async()=>{
+  if(!check||sending.current||!current()||unavailable)return;
+  sending.current=true;setBusy(true);
+  try{await readCompletion(check);}
+  finally{sending.current=false;if(current())setBusy(false);}
+ };
+ const submitCompletion=async(expected:MarketplaceExchange)=>{
+  if(!account||checkingStorage||storageError||check||sending.current||!current()||!exchangeVersion(expected.version))return;
+  sending.current=true;setBusy(true);setLocalError('');setVerified(false);
+  try{
+   const reserved=await reserveMarketplaceCompletionCheck(account,id,expected.version);
+   if(!current()){
+    // The route/account changed before a request left this device.
+    if(reserved.created)await clearMarketplaceCompletionCheck(account,id,reserved.version);
+    return;
+   }
+   let recovery:CompletionCheck={version:reserved.version,minimum:reserved.version+1,outcome:'unknown'};
+   setCheck(recovery);
+   if(reserved.created){
+    try{
+     const receipt=await api.confirmExchangeCompletion(id,{expected_version:expected.version,client_request_id:idempotencyKey('exchange-completion')});
+     if(receipt?.id===id&&exchangeVersion(receipt.version)&&receipt.version>=recovery.minimum){
+       recovery={...recovery,minimum:receipt.version,outcome:'received'};
+     }
+    }catch(cause){
+      if(!current())return;
+      if(exchangeUnavailable(cause)){setUnavailable(true);return;}
+      if(completionRejected(cause))recovery={...recovery,minimum:expected.version,outcome:'refused'};
+    }
+   }
+   if(current()){setCheck(recovery);await readCompletion(recovery);}
+  }catch{if(current())setStorageError(true);}
+  finally{sending.current=false;if(current())setBusy(false);}
+ };
  const send=async()=>{
-  if(!row||!message.trim()||sending.current||!current())return;
+  if(!row||!message.trim()||sending.current||!current()||check)return;
   sending.current=true;setBusy(true);setLocalError('');
   try{await api.sendExchangeMessage(row.id,message.trim());if(!current())return;setMessage('');const next=await api.listExchangeMessages(row.id);if(current())setMessages(asArray(next));}
   catch{if(current())setLocalError('The message could not be sent. Check the conversation before retrying.');}
   finally{sending.current=false;if(current())setBusy(false);}
  };
  const act=async(action:string,terms?:MarketplaceAgreementTerms)=>{
-  if(!row||sending.current||!current()||action==='message'||!row.allowed_actions.includes(action))return;
+  if(!row||sending.current||!current()||check||action==='message'||!row.allowed_actions.includes(action))return;
+  if(action===completionAction){await submitCompletion(row);return;}
   const fingerprint=`${row.id}:${row.version}:${action}:${JSON.stringify(terms??null)}`;
   if(pending.current?.fingerprint!==fingerprint)pending.current={fingerprint,key:idempotencyKey('exchange-action')};
   sending.current=true;setBusy(true);setLocalError('');
@@ -731,16 +820,33 @@ function ExchangeDetail({row,loading,error,onReload}:{row:MarketplaceExchange|nu
   catch{if(current())setLocalError('The exchange changed or the response was interrupted. Refresh its status or retry this action.');}
   finally{sending.current=false;if(current())setBusy(false);}
  };
- const labels:Record<string,string>={cancel:'Cancel interest or offer',decline:'Decline offer',accept:'Accept terms','confirm-completion':'Confirm completion'};
- return <ParityPage title="Exchange detail" subtitle="Negotiation, messages and state transitions." loading={loading} error={error||localError} onRetry={onReload}>
-  {!row?<EmptyState title="Exchange not found" body="The exchange is unavailable."/>:<>
+ const labels:Record<string,string>={cancel:'Cancel interest or offer',decline:'Decline offer',accept:'Accept terms',[completionAction]:'Confirm completion'};
+ if(unavailable||(!loading&&!error&&!row))return <ParityPage title="Exchange detail">
+  <EmptyState title="This exchange is no longer available" body="We can’t show this exchange for your current account."
+    actionLabel="Back to my exchanges" onAction={backToExchanges}/>
+ </ParityPage>;
+ if(check||storageError)return <ParityPage title="Exchange detail">
+  <Section title="Status not yet verified">
+   <Text variant="bodyMedium" accessibilityLiveRegion="polite" role="status">{busy?'Checking this exchange…':storageError
+     ?'We couldn’t read the saved exchange status on this device.'
+     :check?.outcome==='received'?'Your confirmation was received. Check the exchange for the latest status.'
+     :check?.outcome==='refused'?'The confirmation wasn’t recorded. Check the exchange before taking another action.'
+     :'We couldn’t tell whether your confirmation was recorded. Check the exchange before taking another action.'}</Text>
+   <Button mode="contained" contentStyle={{minHeight:48}} loading={busy||checkingStorage} disabled={busy||checkingStorage}
+     onPress={()=>void (storageError?restoreCheck():checkCompletion())}>{storageError?'Check again':'Check status'}</Button>
+   <Button mode="text" contentStyle={{minHeight:48}} onPress={backToExchanges}>My exchanges</Button>
+  </Section>
+ </ParityPage>;
+ return <ParityPage title="Exchange detail" subtitle="Negotiation, messages and state transitions." loading={loading||checkingStorage}
+   error={error||localError} onRetry={onReload}>
+  {row?<>{verified?<Text accessibilityLiveRegion="polite" role="status">Exchange status updated.</Text>:null}
    <MetricGrid items={[{label:'State',value:replaceUnderscore(row.state)},{label:'Quantity',value:row.quantity||'—'},{label:'Version',value:row.version}]}/>
    <ExchangeAgreementTerms key={`${row.id}:${row.version}`} row={row} busy={busy} onPropose={terms=>act('propose-terms',terms)}/>
    <Section title={row.listing_title||'Marketplace exchange'}>{messages.map(m=><DataRow key={m.id} title={m.author_label||'Member'} subtitle={m.body}/>)}</Section>
    {row.allowed_actions.includes('message')?<><Field label="Message" value={message} multiline onChangeText={setMessage}/><Button mode="outlined" loading={busy} disabled={!message.trim()||busy} onPress={()=>void send()}>Send message</Button></>:null}
-   <ActionButtons>{row.allowed_actions.filter(action=>action in labels).map(action=><Button key={action} mode="contained-tonal" disabled={busy} onPress={()=>void act(action)}>{labels[action]}</Button>)}</ActionButtons>
+   <ActionButtons>{row.allowed_actions.filter(action=>action in labels).map(action=><Button key={action} mode="contained-tonal" disabled={busy||(action===completionAction&&(checkingStorage||!account))} onPress={()=>void act(action)}>{labels[action]}</Button>)}</ActionButtons>
    {['ACCEPTED','AWAITING_COMPLETION'].includes(row.state)?<InfoNote title="Accepted exchange">Cancelling an enquiry cannot release this exchange’s reserved goods.</InfoNote>:null}
-  </>}
+  </>:null}
  </ParityPage>;
 }
 function ExchangeAgreementTerms({row,busy,onPropose}:{row:MarketplaceExchange;busy:boolean;onPropose:(terms:MarketplaceAgreementTerms)=>Promise<void>}){

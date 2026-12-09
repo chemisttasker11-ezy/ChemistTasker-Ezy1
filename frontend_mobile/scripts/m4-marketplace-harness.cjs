@@ -149,7 +149,7 @@ function createMarketplace(shared = {}) {
   const pendingIntent = load('shared-core/src/domains/talent/pendingPitch.ts', { './api': {} }, { crypto: globalThis.crypto });
   const { NEW_LISTINGS_CLOSED } = load('shared-core/src/transport/errors.ts', { '../domains/onboarding/ahpra': { reportAhpraError: () => null } });
   const agreement = load('shared-core/src/marketplaceAgreement.ts', {});
-  const sharedCore = { ...agreement, ...policy, ...pendingIntent, NEW_LISTINGS_CLOSED, getApiConfig: () => ({ baseURL: 'https://api.test/api/v1' }) };
+  const sharedCore = { ...agreement, ...policy, ...pendingIntent, NEW_LISTINGS_CLOSED, getApiConfig: () => ({ baseURL: env.baseURL ?? 'https://api.test/api/v1' }) };
   const draftModule = load('frontend_mobile/features/parity/marketplaceDraft.ts', {
     '@react-native-async-storage/async-storage': { __esModule: true, default: store },
     '@chemisttasker/shared-core': sharedCore,
@@ -311,9 +311,13 @@ function createMarketplace(shared = {}) {
     react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     '@/features/parity/marketplace': module,
   }).default;
+  const exchangeRoute = load('frontend_mobile/app/marketplace/exchanges/[id].tsx', {
+    react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    '@/features/parity/marketplace': module,
+  }).default;
   // Native stack screens remain mounted after another route is pushed.
   function Stack() { return env.stack.map(screen => jsx(module.MarketplaceParityScreen, { screen }, screen)); }
-  const component = () => env.stack ? Stack : env.screen === 'mine' ? mineRoute : module.MarketplaceParityScreen;
+  const component = () => env.stack ? Stack : env.screen === 'mine' ? mineRoute : env.screen === 'exchange-detail' ? exchangeRoute : module.MarketplaceParityScreen;
   async function render() { return scheduler.settled(component(), { screen: env.screen }); }
   const currentNodes = () => scheduler.render(component(), { screen: env.screen });
   function button(label) {
