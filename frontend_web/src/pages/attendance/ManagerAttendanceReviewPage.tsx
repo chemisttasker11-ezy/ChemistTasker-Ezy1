@@ -56,7 +56,11 @@ const COVER_TYPES: Record<string, { label: string; tone: StatusTone; hint: strin
 };
 
 const EVENT_TONES: Record<string, StatusTone> = { CLOCK_IN: "green", CLOCK_OUT: "navy" };
-const timeOf = (iso: string, timeZone?: string) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone });
+// A Sydney wall time can occur twice when daylight saving ends. Distinguish the
+// recorded instants without changing their values or the existing correction rules.
+const timeOf = (iso: string, timeZone: string) => new Date(iso).toLocaleTimeString("en-AU", {
+  hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone, timeZoneName: "short",
+});
 const narrowTimeLabel = {
   display: { xs: "block", sm: "none" },
   fontWeight: 600,

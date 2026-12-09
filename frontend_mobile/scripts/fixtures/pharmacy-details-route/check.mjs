@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { connect } from 'node:net';
+import { setTimeout as delay } from 'node:timers/promises';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
+
+const baseline = process.argv.includes('--baseline');
+const port = Number(process.env.CT_PHARMACY_PORT ?? 5658);
+const base = 'http://127.0.0.1:' + port;
+const evidence = process.env.CT_PHARMACY_EVIDENCE;
+let logs = '', browser;
+const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
+for (const out of [server.stdout, server.stderr]) out.on('data', chunk => { logs = (logs + chunk).slice(-16000); });
+const listening = () => new Promise(resolve => {
+  const socket = connect(port, '127.0.0.1');
+  socket.once('connect', () => { socket.destroy(); resolve(true); });
+  socket.once('error', () => { socket.destroy(); resolve(false); });
+});
+try {
+  if (evidence) await mkdir(evidence, { recursive: true });
+  for (let count = 0; ; count++) {
+    assert.equal(server.exitCode, null, logs);
+    if (await listening()) break;
+    if (count > 160) throw Error(logs);
+    await delay(100);
+  }
+  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, args: ['--disable-gpu','--disable-dev-shm-usage'] });
+  const cases = [
+    ['owner', 'healthy', 390, 12], ['organization', 'healthy', 390, 28], ['admin', 'healthy', 390, 12],
+    ['owner', 'temporary', 320, 12], ['organization','scope-race',390,12], ['admin','denied',390,12],
+    ['admin','account',390,12], ['owner','mismatch',390,12], ['organization','missing',390,'missing'],
+  ];
+  for (const [role, scenario, width, id] of cases.filter(row => (!baseline || ['healthy','temporary','scope-race'].includes(row[1]))
+      && (!process.env.CT_PHARMACY_CASE || [row[1], row[0]+':'+row[1]].includes(process.env.CT_PHARMACY_CASE)))) {
+    const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
+    const errors = [], remote = [], consoleErrors = [];
+    const scale = width === 320 ? 1.5 : 1;
+    page.setDefaultTimeout(18000);
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('console', msg => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
+    await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : (remote.push(route.request().url()),route.abort()));
+    await page.goto(base + '/' + role + '/pharmacies/' + id + '?scenario=' + scenario + '&scale=' + scale,
+      { waitUntil: 'domcontentloaded', timeout: 45000 });
+    const capture = async suffix => {
+      if (!evidence) return;
+      await page.evaluate(() => document.fonts.ready);
+      await delay(450);
+      if (scenario === 'healthy') await page.evaluate(() => document.activeElement?.blur?.());
+      await page.screenshot({ path: resolve(evidence, role + '-' + scenario + '-' + suffix + '.png'), animations: 'disabled' });
+    };
+    const get = name => page.getByText(name, { exact: true });
+    const values = () => page.evaluate(() => window.pharmacyCalls);
+    const waitCalls = (n, pharmacy, actor) => page.waitForFunction(({n, pharmacy, actor}) =>
+      window.pharmacyCalls?.filter(c => c.endpoint === 'pharmacies' && c.pharmacy===pharmacy && (!actor || c.actor===actor)).length===n,
+      {n,pharmacy,actor});
+    const retryButton = page.getByRole('button',{name:'Try again',exact:true});
+    const press = async locator => { await locator.focus(); await page.keyboard.press('Enter'); };
+    const staff = (n) => page.getByRole('radio',{ name: 'Staff ('+n+')', exact:true });
+    const noOverview = async () => {
+      assert.equal(await get('Staff Request Publishing').count(),0);
+      assert.equal(await page.getByRole('button',{name:'Edit details'}).count(),0);
+    };
+    const leave = async () => {
+      await press(page.getByRole('button',{name:'Back to pharmacies',exact:true}));
+      await get('Fixture navigation destination: /'+role+'/pharmacies').waitFor();
+    };
+    if (scenario === 'healthy') {
+      await get('Staff Request Publishing').waitFor();
+      await staff(id===12 ? 1 : 2).waitFor();
+      assert.equal(await page.getByRole('button',{name:'Edit details'}).count(),0);
+      assert.ok((await values()).some(c => c.endpoint==='memberships' && c.pharmacy===id));
+      assert.ok((await values()).some(c => c.endpoint==='pharmacy-admins' && c.pharmacy===id));
+      await capture('form');
+    } else if (baseline && scenario === 'temporary') {
+      await get('Failed to load pharmacy details').waitFor();
+      assert.equal(await retryButton.count(),0);
+      await capture('dead-end');
+    } else if (baseline && scenario === 'scope-race') {
+      await waitCalls(1,12);
+      await page.evaluate(() => window.visitFixturePharmacy(28));
+      await staff(2).waitFor();
+      await page.evaluate(() => window.releaseOldPharmacy());
+      await staff(1).waitFor();
+      await capture('wrong-pharmacy');
+    } else if (scenario === 'temporary') {
+      await get('Could not load this pharmacy').waitFor(); await noOverview();
+      const box=await retryButton.boundingBox();
+      assert.ok(box && box.x>=0 && box.x+box.width<=width+1 && box.height>=44, JSON.stringify(box));
+      await capture('retry');
+      await press(retryButton);
+      await waitCalls(2,12);
+      await noOverview();
+      await page.evaluate(() => window.releasePharmacyRetry());
+      await staff(1).waitFor();
+      assert.equal((await values()).filter(c=>c.endpoint==='pharmacies').length,2);
+    } else if (scenario==='scope-race') {
+      await waitCalls(1,12);
+      await page.evaluate(() => window.visitFixturePharmacy(28));
+      await staff(2).waitFor();
+      await page.evaluate(() => window.releaseOldPharmacy());
+      await waitCalls(1,28);
+      assert.equal(await staff(1).count(),0);
+      assert.equal(await staff(2).count(),1);
+      assert.equal((await values()).filter(c=>c.pharmacy===12 && c.endpoint!=='pharmacies').length,0);
+    } else if (scenario==='account') {
+      await staff(1).waitFor();
+      await page.evaluate(() => window.beginPharmacySwitch());
+      await noOverview();
+      await page.evaluate(() => window.commitPharmacySwitch());
+      await waitCalls(1,12,88);
+      await get('Pharmacy unavailable').waitFor();
+      await noOverview();
+      assert.equal(await retryButton.count(),0);
+      await leave();
+    } else if (scenario==='denied') {
+      await get('Pharmacy unavailable').waitFor(); await noOverview();
+      assert.equal(await retryButton.count(),0);
+      assert.equal(await get('Private diagnostics').count(),0);
+      assert.equal((await values()).filter(c=>c.endpoint!=='pharmacies').length,0);
+      await leave();
+    } else if (scenario==='mismatch') {
+      await get('Could not load this pharmacy').waitFor(); await noOverview();
+      await press(retryButton);
+      await staff(1).waitFor();
+    } else if (scenario==='missing') {
+      await get('Pharmacy unavailable').waitFor();
+      await noOverview();
+      assert.equal((await values()).length,0);
+      await leave();
+    }
+    assert.deepEqual(await page.evaluate(() => window.pharmacyUnexpected), []);
+    assert.deepEqual(remote, []);
+    assert.deepEqual(errors, []);
+    if (!baseline) assert.deepEqual(consoleErrors, []);
+    console.log('PASS', baseline ? 'baseline' : 'candidate', role, scenario, width, id);
+    await page.close();
+  }
+} catch (error) { console.error(logs); throw error; } finally { await browser?.close(); server.kill(); }
