@@ -29,3 +29,10 @@ The managers' ancillary pending applications read remains a synthetic
 empty read. No invitations, reports, messages, changes, external
 navigation or writes. `--members --baseline` checks original outage
 states and captures matched healthy controls on the previous source.
+
+Use `--toolbar` for the six staff/locum manager surfaces at 320px/140%
+and 390px/100%. Both action buttons must fit, the second moves to a new
+row only at compact width, and there is no horizontal document overflow.
+This checks the established buttons' layout without opening or using them.
+Before the compact wrap change, use `--toolbar --baseline` to verify
+the inherited clipping and standard layout.

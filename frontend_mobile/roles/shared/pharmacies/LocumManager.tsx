@@ -803,7 +803,7 @@ export default function LocumManager({
 const styles = StyleSheet.create({
     container: { flex: 1, padding: 16, backgroundColor: surfaceTokens.bgDark },
     filtersRow: { flexDirection: 'row', gap: 8, marginBottom: 12, flexWrap: 'wrap' },
-    actionsRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+    actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
     list: { flex: 1 },
     listContent: { paddingBottom: 16 },
     skeletonContainer: { gap: 12 },

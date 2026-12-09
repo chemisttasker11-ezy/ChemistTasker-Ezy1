@@ -28,9 +28,12 @@ try {
     await delay(100);
   }
   browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, args: ['--disable-gpu','--disable-dev-shm-usage'] });
-  const cases = process.argv.includes('--members') ? [
-    ...['admin','owner','organization'].flatMap(role=>['staff','locums'].map(team=>[role,'members-retry',320,12,team])),
-    ...(baseline ? ['admin','owner','organization'].flatMap(role=>['staff','locums'].map(team=>[role,'members-healthy',320,12,team])) : []),
+  const roles = ['admin', 'owner', 'organization'];
+  const teamKinds = ['staff', 'locums'];
+  const cases = process.argv.includes('--toolbar') ? roles.flatMap(role=>teamKinds.flatMap(team=>
+    [320,390].map(width=>[role,'members-toolbar',width,12,team]))) : process.argv.includes('--members') ? [
+    ...roles.flatMap(role=>teamKinds.map(team=>[role,'members-retry',320,12,team])),
+    ...(baseline ? roles.flatMap(role=>teamKinds.map(team=>[role,'members-healthy',320,12,team])) : []),
     ['admin','members-scope',390,12,'staff'], ['owner','members-account',390,12,'staff'],
     ['organization','members-denied',320,12,'locums'], ['admin','members-expired',320,12,'locums'],
     ['owner','members-empty',390,12,'locums'], ['owner','members-guest',320,12,'staff'],
@@ -39,7 +42,7 @@ try {
     ['owner', 'temporary', 320, 12], ['organization','scope-race',390,12], ['admin','denied',390,12],
     ['admin','account',390,12], ['owner','mismatch',390,12], ['organization','missing',390,'missing'],
   ];
-  for (const [role, scenario, width, id, team] of cases.filter(row => (!baseline || ['members-retry','members-healthy','healthy','temporary','scope-race','list-recovery','list-count'].includes(row[1]))
+  for (const [role, scenario, width, id, team] of cases.filter(row => (!baseline || ['members-retry','members-healthy','members-toolbar','healthy','temporary','scope-race','list-recovery','list-count'].includes(row[1]))
       && (!process.env.CT_PHARMACY_CASE || [row[1], row[0]+':'+row[1], row[0]+':'+row[4]+':'+row[1]].includes(process.env.CT_PHARMACY_CASE)))) {
     const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
     const errors = [], remote = [], consoleErrors = [];
@@ -77,7 +80,27 @@ try {
     const countTeam = async n => page.waitForFunction(n=>window.pharmacyCalls?.filter(c=>c.endpoint==='memberships').length===n,n);
     const inTeam = (pharmacy) => get('Synthetic ' + (team==='locums' && role!=='admin' ? 'Locum' : 'Staff') + ' ' + pharmacy);
     const noRow = async pharmacy => assert.equal(await page.getByText(new RegExp('Synthetic (Staff|Locum) '+pharmacy)).count(),0);
-    if (scenario==='members-healthy') {
+    if (scenario==='members-toolbar') {
+      await inTeam(12).waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const invite = page.getByRole('button', {name: role==='admin' || team==='staff' ? 'Invite Staff' : 'Invite Locum', exact:true});
+      const generate = page.getByRole('button', {name:'Generate Link', exact:true});
+      const first = await invite.boundingBox();
+      const second = await generate.boundingBox();
+      const fits = bounds => Boolean(bounds && bounds.x>=0 && bounds.x+bounds.width<=width+1);
+      const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(fits(first), JSON.stringify(first));
+      assert.ok(second, 'Generate Link button is present');
+      if (baseline && width===320) {
+        assert.ok(!fits(second) && scrollWidth>width+1, JSON.stringify({second,scrollWidth}));
+      } else {
+        assert.ok(fits(second) && scrollWidth<=width+1, JSON.stringify({second,scrollWidth}));
+        if (width===320) assert.ok(second.y>=first.y+first.height, JSON.stringify({first,second}));
+        else assert.ok(Math.abs(first.y-second.y)<=2, JSON.stringify({first,second}));
+      }
+      assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true]]);
+      await capture('healthy');
+    } else if (scenario==='members-healthy') {
       await inTeam(12).waitFor();
       assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true]]);
       await capture('healthy');
