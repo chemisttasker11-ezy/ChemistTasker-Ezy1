@@ -1223,6 +1223,7 @@ for (const role of ['owner', 'organization']) {
     const pending = later(), shares = [];
     let calls = 0;
     function mount() {
+      const listeners = new Set();
       const h = createHooks();
       const component = name => Object.assign(function Component(props) { return jsx(name, props); }, {
         Content: 'Content', Title: 'Title', Actions: 'Actions', Image: 'Image', Text: 'AvatarText', Item: 'Item', Icon: 'Icon',
@@ -1233,34 +1234,50 @@ for (const role of ['owner', 'organization']) {
         '../constants/roles': compile('shared-core/src/constants/roles.ts', {}),
       }),
         createFriendPillReferralService: () => ++calls === 1 ? pending.promise : Promise.resolve({ referral_code: 'NEW' }),
-        getOnboarding: async () => ({ first_name: 'A', last_name: 'B' }), getCurrentSubscription: async () => ({}), fetchPillBalanceService: async () => ({}) };
-      const auth = { useAuth: () => ({ user: { id: 1 }, logout() {} }) };
-      const page = compile(`frontend_mobile/roles/${role}/profile.tsx`, {
+        getOnboarding: async () => ({ username: 'fixture', first_name: 'A', last_name: 'B' }),
+        getCurrentSubscription: async () => ({}), fetchPillBalanceService: async () => ({ balance: 3, shift_post_cost: 1 }) };
+      const user = role === 'owner' ? { id: 1, role: 'OWNER' }
+        : { id: 1, role: 'ORG_ADMIN', organization_membership: { organization_id: 2, role: 'ORG_ADMIN' } };
+      const auth = { useAuth: () => ({ user, isLoading: false, identityGeneration: 0, logout() {} }) };
+      const modules = {
         react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
         'react-native': { View:'View', ScrollView:'ScrollView', StyleSheet: { create: x => x }, Alert: { alert() {} }, Share: { share: async x => shares.push(x) } },
         'react-native-paper': paper, 'react-native-safe-area-context': { SafeAreaView:'SafeAreaView' },
         'expo-router': { useRouter: () => ({}), useLocalSearchParams: () => ({}) }, 'expo-constants': { default: {} },
         '@chemisttasker/shared-core': core, '../../context/AuthContext': auth, '@/context/AuthContext': auth,
-        '@/components/ui/BrandLoader': { BrandLoader:'Loader' }, '@/features/explore/webLinks': {},
+        '@/components/ui/BrandLoader': { BrandLoader:'Loader' },
+        '@/components/ui': { BrandLoader: 'Loader', ContentState: 'ContentState', ScalePressable: 'ScalePressable' },
+        '@/utils/authSession': {
+          getSessionGeneration: () => 0,
+          watchSessionGeneration: listener => { listeners.add(listener); return () => listeners.delete(listener); },
+        }, '@/features/explore/webLinks': {},
         'expo-image-picker': { MediaTypeOptions: { Images: 'Images' } }, 'expo-linear-gradient': { LinearGradient:'Gradient' },
         '../../utils/apiClient': {}, '@/utils/apiClient': {}, '@/roles/shared/dashboard/ManagerHome': { orgCapabilities: () => ({}) },
         './billing': { __esModule: true, default: () => { throw Error('Referral profile must not mount billing.'); } },
         // Native lifecycle interactions run against the real panel in frontend_web/scripts/account-lifecycle.test.mjs.
         '../shared/AccountLifecyclePanel': { __esModule: true, default: 'AccountLifecyclePanel' },
         '../shared/pharmacies/RegionalEscalationPolicy': { __esModule: true, default: 'RegionalEscalationPolicy' },
-      });
-      return { h, render: () => h.settled(page.default, {}) };
+      };
+      if (role === 'owner') {
+        modules['./OwnerProfileReadBoundary'] = compile('frontend_mobile/roles/owner/OwnerProfileReadBoundary.tsx', modules);
+      }
+      const page = compile(`frontend_mobile/roles/${role}/profile.tsx`, modules);
+      return { h, listeners, render: () => h.settled(page.default, {}) };
     }
     const first = mount();
     const firstNodes = await first.render();
     assert.equal(firstNodes.filter(n => n.type === 'AccountLifecyclePanel').length, 1);
     const action = firstNodes.find(n => n.type === 'Card' && text(n).includes('Share a referral link'));
     assert.ok(action);
+    assert.equal(first.listeners.size, 1);
     const old = action.props.onPress();
+    assert.equal(calls, 1);
     first.h.unmount();
+    assert.equal(first.listeners.size, 0);
     const next = mount();
     const newAction = (await next.render()).find(n => n.type === 'Card' && text(n).includes('Share a referral link'));
     await newAction.props.onPress();
+    assert.equal(calls, 2);
     pending.resolve({ referral_code: 'OLD' });
     await old;
     assert.equal(shares.length, 1);
