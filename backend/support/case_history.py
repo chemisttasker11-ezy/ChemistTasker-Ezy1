@@ -28,16 +28,38 @@ _SOURCES = {label: (_view_permission(label), None) for label in (
 )}
 
 
-def register_case_history(target_type, permission, projection):
+_REVIEWER_CHECKS = {}
+_HIDDEN_CASES = {}
+
+
+def register_case_history(target_type, permission, projection, reviewer_check=None):
     """Composition binds a domain-owned, already privacy-scoped read projection.
 
     projection(target_reference, subject_reference, limit) must select only the
     affected account's records. It returns public action dictionaries, never
     model dictionaries or raw provider/history payloads.
+    reviewer_check(actor, target_reference) raises PermissionDenied when the
+    reviewer is a party to that case.
     """
     if not callable(projection) or not isinstance(permission, str) or ".view_" not in permission:
         raise ValueError("A case projection and its domain view permission are required.")
     _SOURCES[target_type] = (permission, projection)
+    if reviewer_check is not None:
+        _REVIEWER_CHECKS[target_type] = reviewer_check
+
+
+def register_hidden_cases(target_type, references):
+    """Composition binds references(actor): this type's cases that concern the
+    reviewer although their history rows name no subject (e.g. their own booking's payment)."""
+    _HIDDEN_CASES[target_type] = references
+
+
+def cases_naming(actor):
+    """DomainAction filter for history a reviewer, superuser included, never reads or exports."""
+    rows = Q(pk__in=naming_subject(DomainAction.objects.all(), str(actor.pk)).values("pk"))
+    for target_type, references in _HIDDEN_CASES.items():
+        rows |= Q(target_type=target_type, target_reference__in=[str(value) for value in references(actor)])
+    return rows
 
 
 def case_choices():
@@ -77,6 +99,20 @@ def _projected_action(value):
             "changed_fields": value.get("changed_fields", [])}
 
 
+def naming_subject(rows, subject):
+    """DomainAction rows whose subject references include this account reference."""
+    if connections[rows.db].features.supports_json_field_contains:
+        return rows.filter(subject_references__contains=[subject])
+    # SQLite supports exact JSON array-index lookups, but not containment.
+    # The canonical writer permits at most this many subject references.
+    # Keep subject filtering in SQL, before the existing bounded slice;
+    # neither unrelated rows nor substring-matching IDs may enter export.
+    subject_filter = Q(subject_references__0=subject)
+    for index in range(1, MAX_SUBJECT_REFERENCES):
+        subject_filter |= Q(**{f"subject_references__{index}": subject})
+    return rows.filter(subject_filter)
+
+
 @transaction.atomic
 def export_case_history(*, request, target_type, target_reference, subject_reference):
     actor = require_admin_permission(request, "support.export_domainaction")
@@ -88,30 +124,27 @@ def export_case_history(*, request, target_type, target_reference, subject_refer
     if not actor.has_perm(permission):
         raise PermissionDenied("The current domain permission is required for this case.")
     reference, subject = str(target_reference), str(subject_reference)
-    scoped_rows = DomainAction.objects.filter(
-        target_type=target_type, target_reference=reference,
-    ).exclude(category="export")
-    if connections[scoped_rows.db].features.supports_json_field_contains:
-        scoped_rows = scoped_rows.filter(subject_references__contains=[subject])
-    else:
-        # SQLite supports exact JSON array-index lookups, but not containment.
-        # The canonical writer permits at most this many subject references.
-        # Keep subject filtering in SQL, before the existing bounded slice;
-        # neither unrelated rows nor substring-matching IDs may enter export.
-        subject_filter = Q(subject_references__0=subject)
-        for index in range(1, MAX_SUBJECT_REFERENCES):
-            subject_filter |= Q(**{f"subject_references__{index}": subject})
-        scoped_rows = scoped_rows.filter(subject_filter)
+    case_rows = DomainAction.objects.filter(target_type=target_type, target_reference=reference)
+    if case_rows.filter(cases_naming(actor)).exists():
+        raise PermissionDenied("An independent reviewer must export a case that names you.")
+    if target_type in _REVIEWER_CHECKS:
+        _REVIEWER_CHECKS[target_type](actor, reference)
+    scoped_rows = naming_subject(case_rows.exclude(category="export"), subject)
     rows = list(scoped_rows.order_by("occurred_at", "id")[:1001])
     output = [public_action(row, subject_reference=subject) for row in rows]
     if projection:
         from itertools import islice
-        known = {row["reference"] for row in output}
+        projected = {}
         for value in islice(projection(reference, subject, 1001), 1001):
             item = _projected_action(value)
-            if item["reference"] not in known:
-                output.append(item)
-                known.add(item["reference"])
+            projected.setdefault(item["reference"], item)
+        # Keep recorded decision metadata with the affected account's projected view.
+        known = {row["reference"] for row in output}
+        for index, row in enumerate(output):
+            item = projected.get(row["reference"])
+            if item is not None:
+                output[index] = dict(item, actor=row["actor"], reason_code=row["reason_code"])
+        output.extend(item for key, item in projected.items() if key not in known)
     if len(output) > 1000:
         raise ValidationError("This case exceeds the 1000-record export limit; use a reviewed support export.")
     if not output:

@@ -87,6 +87,16 @@ RELIABILITY_REVIEW_ACTIONS = ('reliability_review_referred', 'reliability_review
                               'reliability_review_recommended')
 
 
+PAYER_REMEDY_ACTIONS = ('provider_refund_recorded', 'repost_settled')
+PAYER_REMEDY_PREFIX = 'remedy_'
+
+
+def is_payer_remedy_action(kind):
+    """The platform-fee remedy (refund or repost credit) is between the platform and the payer;
+    the booked worker is not a party to it (owner, 2026-12-09)."""
+    return kind in PAYER_REMEDY_ACTIONS or kind.startswith(PAYER_REMEDY_PREFIX)
+
+
 class CancellationActionQuerySet(models.QuerySet):
     def participant_history(self):
         return self.exclude(kind__in=RELIABILITY_REVIEW_ACTIONS)

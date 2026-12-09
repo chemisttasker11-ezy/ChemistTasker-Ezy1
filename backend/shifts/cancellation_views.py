@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 
 from organizations.access import user_can_manage_pharmacy
 from organizations.models import Pharmacy
-from shifts.cancellation_models import BookingCancellation
+from shifts.cancellation_models import BookingCancellation, is_payer_remedy_action
 from shifts.models import ShiftSlotAssignment
 from shifts import booking_cancellation as service
 from shifts.cancellation_policy import cancellable_posted_assignment, occurrence_financial_facts
@@ -47,29 +47,52 @@ def case_projection(case, actor):
     workspace = cancellation_services().invoice_workspace(case.invoice_id, actor) if case.invoice_id else None
     pending_worker_request = case.kind == 'cancel' and case.initiator == 'worker' and case.state == 'awaiting_approval'
     remaining = remaining_work_context(case, now=now)
+    booked_worker = actor.pk == case.worker_id
     actions = list(case.actions.participant_history())
-    facts = [case.snapshot] + [entry for action in actions for entry in (action.before, action.after)]
-    payment_ids = {pk for entry in facts if type(pk := _refund_payment_id(entry)) is int}
     visible_ids = set()
-    if payment_ids and actor.pk != case.worker_id:
-        visible_ids = cancellation_services().visible_refund_payment_ids(actor, payment_ids)
+    if not booked_worker:
+        facts = [case.snapshot] + [entry for action in actions for entry in (action.before, action.after)]
+        payment_ids = {pk for entry in facts if type(pk := _refund_payment_id(entry)) is int}
+        if payment_ids:
+            visible_ids = cancellation_services().visible_refund_payment_ids(actor, payment_ids)
+
+    def remedy(value):
+        return '' if booked_worker else value
 
     def participant_facts(entry):
         if 'platform_refund' in entry and (type(pk := _refund_payment_id(entry)) is not int or pk not in visible_ids):
-            return {key: value for key, value in entry.items() if key != 'platform_refund'}
+            entry = {key: value for key, value in entry.items() if key != 'platform_refund'}
+        if booked_worker and 'platform_remedy' in entry:
+            entry = {**entry, 'platform_remedy': ''}
         return entry
+
+    history = []
+    for action in actions:
+        kind, summary = action.kind, action.summary
+        if booked_worker and is_payer_remedy_action(kind):
+            if kind != 'repost_settled' or action.after.get('platform_remedy') != 'repost_review':
+                continue
+            kind, summary = 'replacement_review', 'Replacement completion needs support review.'
+        elif kind == 'support_first_review':
+            summary = 'Support recorded an initial review.'
+        history.append({'id': action.pk, 'kind': kind, 'summary': summary,
+                        'before': participant_facts(action.before), 'after': participant_facts(action.after),
+                        'created_at': action.created_at})
+
+    # A payer-only review keeps the worker's prior state, deadline and actions.
+    view = service.worker_case_view(case, actor)
 
     return {'id': str(case.pk), 'shift_id': case.shift_id, 'pharmacy_id': case.pharmacy_id,
             'worker_id': case.worker_id, 'pharmacy_name': case.pharmacy.name if case.pharmacy_id else 'Former pharmacy',
             'worker_name': (case.worker.get_full_name().strip() or 'Booked worker') if case.worker_id else 'Former worker',
-            'kind': case.kind, 'state': case.state, 'reason': case.reason,
+            'kind': case.kind, 'state': view.state, 'reason': case.reason,
             'initiator': case.initiator, 'snapshot': participant_facts(case.snapshot),
             'fee_amount': str(case.fee_amount), 'fee_state': 'review'
                 if case.fee_amount > 0 and not service.approved_pharmacy_cancellation_pay(case) else case.fee_state,
-            'incident_state': case.incident_state, 'platform_remedy': case.platform_remedy,
+            'incident_state': case.incident_state, 'platform_remedy': remedy(case.platform_remedy),
             'cancelled_at': case.cancelled_at, 'created_at': case.created_at,
             'response_due_at': case.response_due_at, 'appeal_until': case.appeal_until,
-            'support_due_at': case.support_due_at, 'resolution_summary': case.resolution_summary,
+            'support_due_at': view.support_due_at, 'resolution_summary': case.resolution_summary,
             'referral_url': referral_link(case, actor),
             'replacement_worker_id': case.replacement_worker_id if pharmacy_actor else None,
             'replacement_review_url': local_path(active_shift_url_for_user(actor, case.shift))
@@ -82,9 +105,9 @@ def case_projection(case, actor):
             'remaining_work': remaining,
             'can_prepare_remaining': pharmacy_actor and remaining is not None and remaining['reason'] is None,
             'replacement_occurrences': replacement_projection(case),
-            'can_respond': service.can_submit_no_show_response(case, actor, now=now),
-            'can_dispute': case.state in ('cancelled', 'disputed', 'response_due'),
-            'can_appeal': case.state != 'awaiting_agreement' and case.appeal_until is not None and now <= case.appeal_until,
+            'can_respond': service.can_submit_no_show_response(view, actor, now=now),
+            'can_dispute': view.state in ('cancelled', 'disputed', 'response_due'),
+            'can_appeal': view.state != 'awaiting_agreement' and case.appeal_until is not None and now <= case.appeal_until,
             'can_release_no_show': pharmacy_actor and case.kind == 'no_show' and case.cancelled_at is None
                                    and case.state in ('response_due', 'disputed'),
             'can_review_worker_request': pending_worker_request and pharmacy_actor and actor.pk != case.worker_id,
@@ -94,16 +117,13 @@ def case_projection(case, actor):
             **({'platform_booking_fee_refund_amount_cents': bundle_refund} if bundle_refund is not None else {}),
             'can_invoice': beneficiary and service.approved_pharmacy_cancellation_pay(case)
                            and case.cancelled_at is not None and case.fee_amount > 0
-                           and case.fee_state == 'assessed' and case.state != 'disputed' and case.invoice_id is None,
+                           and case.fee_state == 'assessed' and view.state != 'disputed' and case.invoice_id is None,
             'invoice_id': case.invoice_id if workspace else None, 'invoice_workspace': workspace,
             'can_agree': case.kind == 'mutual' and case.state == 'awaiting_agreement'
                          and actor.pk != case.original_actor_id and
                          ((case.initiator == 'worker' and actor.pk != case.worker_id) or
                           (case.initiator == 'pharmacy' and actor.pk == case.worker_id)),
-            'actions': [{'id': action.pk, 'kind': action.kind,
-                         'summary': 'Support recorded an initial review.' if action.kind == 'support_first_review' else action.summary,
-                         'before': participant_facts(action.before), 'after': participant_facts(action.after),
-                         'created_at': action.created_at} for action in actions]}
+            'actions': history}
 
 
 def controlled_pharmacy_ids(actor):

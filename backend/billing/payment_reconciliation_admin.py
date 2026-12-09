@@ -11,6 +11,7 @@ from django.urls import path, reverse
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods, require_safe
 
+from .cancellation_eligibility import own_booking_payments
 from .payment_reconciliation import (
     DECISION_CHOICES, decision_details, decision_details_many, reconciliation_queue, record_decision,
     require_payment_queue_access,
@@ -63,7 +64,8 @@ def reconciliation_urls(admin_site):
         require_payment_queue_access(request)
         request.current_app = admin_site.name
         include_history = request.GET.get("history") == "1"
-        page = Paginator(reconciliation_queue(include_history=include_history), 40).get_page(request.GET.get("page"))
+        rows = reconciliation_queue(include_history=include_history).exclude(own_booking_payments(request.user))
+        page = Paginator(rows, 40).get_page(request.GET.get("page"))
         payments = list(page.object_list)
         details = decision_details_many(payments)
         now = timezone.now()
@@ -79,7 +81,8 @@ def reconciliation_urls(admin_site):
     def detail(request, payment_id):
         actor = require_payment_queue_access(request, write=request.method == "POST")
         request.current_app = admin_site.name
-        payment = reconciliation_queue(include_history=True).filter(pk=payment_id).first()
+        payment = reconciliation_queue(include_history=True).exclude(
+            own_booking_payments(actor)).filter(pk=payment_id).first()
         if payment is None:
             raise Http404("Flagged payment not found.")
         current = decision_details(payment)

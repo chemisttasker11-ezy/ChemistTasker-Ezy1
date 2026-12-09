@@ -34,12 +34,14 @@ test('actual board loads only explicit current pharmacy/member filters and displ
 test('actual fee preview and explicit confirmation use canonical selection and preserve retry identity', async () => {
   const pharmacyRow = row({ party: 'pharmacy', parties: ['pharmacy'], fee_percent: 5, fee_amount: '24.00' });
   const terms = preview({ party: 'pharmacy', occurrences: [pharmacyRow], fee_amount: '24.00', fee_recipient: 'worker' });
-  const ui = boardUi(); await ui.resolve(0, board({ bookings: [pharmacyRow] }));
+  const ui = boardUi({ auth: { user: { id: 22, role: 'OWNER' } } });
+  await ui.resolve(0, board({ bookings: [pharmacyRow] }));
   ui.check(ui.nodes('FormControlLabel')[0].label);
   ui.press('Review current fee preview');
   assert.deepEqual(ui.requests[1].body, { assignment_ids: [1], kind: 'cancel', party: 'pharmacy' });
   await ui.resolve(1, terms);
   assert.match(ui.text, /Payable to the worker/);
+  assert.match(ui.text, /Platform refunds are reviewed separately/);
   assert.equal(ui.button('Confirm reviewed cancellation').disabled, true);
   ui.change('Reason for this decision', 'Unable to attend');
   const retained = ui.button('Confirm reviewed cancellation');
@@ -63,6 +65,7 @@ test('worker cancellation preview displays zero payment without a pharmacy payme
   assert.match(ui.text, /Workers are not charged monetary cancellation penalties/);
   assert.match(ui.text, /No cancellation payment applies/);
   assert.doesNotMatch(ui.text, /Payable to the pharmacy/);
+  assert.doesNotMatch(ui.text, /refund/i);
 });
 
 test('checking an interrupted cancellation reads the same scoped board without making another cancellation request', async () => {
@@ -164,6 +167,23 @@ const cardUi = (changes = {}) => {
   const ui = page('./CancellationCaseCard.tsx', { props });
   return { ui, actions, props };
 };
+
+test('case status shows the projected state without remedy wording', () => {
+  const { ui } = cardUi({ state: 'resolved', platform_remedy: '' });
+  assert.match(ui.text, /Status:\s+resolved/);
+  assert.doesNotMatch(ui.text, /refund|repost/i);
+  assert.match(cardUi({ state: 'disputed', platform_remedy: '' }).ui.text, /Status:\s+disputed/);
+});
+
+test('case financial review uses neutral wording for the booked worker', () => {
+  for (const user of [{ id: 11, role: 'OWNER' }, { id: 22, role: 'OWNER' }, { id: 23, role: 'PHARMACY_MANAGER' }]) {
+    const { ui } = cardUi({ fee_state: 'review', platform_remedy: '' });
+    ui.env.auth.user = user; ui.render();
+    assert.match(ui.text, /A financial review remains open/);
+    if (user.id === 11) assert.doesNotMatch(ui.text, /refund/i);
+    else assert.match(ui.text, /This status does not confirm a refund or an amended invoice/);
+  }
+});
 
 test('ordinary no-show response does not offer or silently discard private dispute evidence', () => {
   const { ui, actions } = cardUi({ can_respond: true });

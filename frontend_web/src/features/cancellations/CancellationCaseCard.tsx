@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Divider, FormControl, FormControlLabel, FormLabel, Paper, Radio, RadioGroup, Stack, TextField, Typography } from '@mui/material';
 import { Link } from 'react-router-dom';
 import type { BookingCancellationCase, CancellationActionInput, CancellationController } from '@chemisttasker/shared-core';
-import { formatPharmacyWallMinute, remainingWorkPreview } from '@chemisttasker/shared-core';
+import { cancellationCaseStatusLabel, formatPharmacyWallMinute, remainingWorkPreview } from '@chemisttasker/shared-core';
 import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
 import { publicSiteHomeUrl } from '../../components/PublicRouteBridge';
+import { useAuth } from '../../contexts/AuthContext';
 import { audienceLabels, humanize, instant, money, occurrenceLabel } from './presentation';
 import { cancellationInvoicePath, referralPath, replacementReviewPath } from './links';
 
@@ -22,6 +23,8 @@ export default function CancellationCaseCard({ item, controller, busy, invoiceTr
   item: BookingCancellationCase; controller: CancellationController; busy: boolean;
   invoiceTrail?: Parameters<typeof cancellationInvoicePath>[2];
 }) {
+  const { user } = useAuth();
+  const bookedWorker = user?.id === item.worker_id;
   const [action, setAction] = useState<CancellationActionInput['action'] | null>(null);
   const [message, setMessage] = useState(''), [evidence, setEvidence] = useState('');
   const [attested, setAttested] = useState(false), [audience, setAudience] = useState(''), [notify, setNotify] = useState(false);
@@ -90,14 +93,14 @@ export default function CancellationCaseCard({ item, controller, busy, invoiceTr
   return <Paper component="article" variant="outlined" sx={{ p: { xs: 2, md: 3 }, overflowWrap: 'anywhere' }}><Stack spacing={2}>
     <Typography variant="h6" component="h3">{item.pharmacy_name || 'Booking case'} · {humanize(item.kind)}</Typography>
     {item.worker_name && <Typography>{item.worker_name}</Typography>}
-    <Typography>Status: {humanize(item.state)} · {item.snapshot.fee_recipient === 'worker' ? 'Worker cancellation pay' : 'Cancellation pay'}: {money(item.fee_amount)} ({humanize(item.fee_state)})</Typography>
+    <Typography>Status: {cancellationCaseStatusLabel(item.state)} · {item.snapshot.fee_recipient === 'worker' ? 'Worker cancellation pay' : 'Cancellation pay'}: {money(item.fee_amount)} ({humanize(item.fee_state)})</Typography>
     {item.state === 'awaiting_approval' && <Alert severity={item.snapshot.approval_mode === 'urgent' ? 'warning' : 'info'}>
       The cancellation request is awaiting the pharmacy manager's decision. The booking remains confirmed; submitting or waiting does not release the work.
       {item.snapshot.approval_mode === 'urgent' ? ' This is an urgent request. Contact the pharmacy promptly.' : ''}
     </Alert>}
     {item.snapshot.requested_at && <Typography>Cancellation requested: {instant(item.snapshot.requested_at)}</Typography>}
     {item.snapshot.manager_approved_at && <Typography>Manager approval recorded: {instant(item.snapshot.manager_approved_at)}</Typography>}
-    <Typography>Platform payment: {humanize(item.platform_remedy)}</Typography>
+    {item.platform_remedy ? <Typography>Platform payment: {humanize(item.platform_remedy)}</Typography> : null}
     <Stack spacing={0.5}>{item.snapshot.occurrences.map(row => <Typography key={row.assignment_id}>{occurrenceLabel(row)}</Typography>)}</Stack>
     {item.replacement_occurrences?.map(row => <Typography key={row.id}>Replacement window: {instant(row.start_at, row.timezone)} – {instant(row.end_at, row.timezone)} ({row.timezone}). Unpaid break: {row.unpaid_break_minutes} minutes. The original accepted work remains in the case history.</Typography>)}
     <Typography sx={{ whiteSpace: 'pre-wrap' }}>Reason: {item.reason}</Typography>
@@ -106,7 +109,7 @@ export default function CancellationCaseCard({ item, controller, busy, invoiceTr
     {item.support_due_at && <Typography>Support response due: {instant(item.support_due_at)}</Typography>}
     {item.resolution_summary && <Typography sx={{ whiteSpace: 'pre-wrap' }}>Decision: {item.resolution_summary}</Typography>}
     {item.snapshot.pill_return && <Typography>Pills returned: {item.snapshot.pill_return.returned}{item.snapshot.pill_return.review_required ? '. The remaining allocation needs support review.' : '.'}</Typography>}
-    {(item.platform_remedy.includes('review') || item.fee_state === 'review') && <Alert severity="info">A financial review remains open. This status does not confirm a refund or an amended invoice.</Alert>}
+    {(item.platform_remedy.includes('review') || item.fee_state === 'review') && <Alert severity="info">A financial review remains open.{!bookedWorker && ' This status does not confirm a refund or an amended invoice.'}</Alert>}
     <Stack direction="row" useFlexGap flexWrap="wrap" gap={1}>
       {item.can_prepare_remaining && <Button disabled={blocked} onClick={() => choose('prepare_remaining')}>{labels.prepare_remaining}</Button>}
       {item.can_review_worker_request && <><Button disabled={blocked} onClick={() => choose('approve_worker')}>{labels.approve_worker}</Button><Button disabled={blocked} onClick={() => choose('decline_worker')}>{labels.decline_worker}</Button></>}

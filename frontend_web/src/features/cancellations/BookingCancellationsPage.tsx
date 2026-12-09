@@ -10,6 +10,7 @@ import { cancellationFilters, caseIdPattern } from './links';
 import { money, occurrenceLabel, instant } from './presentation';
 
 export function CancellationBoard({ filters, caseId, generation }: { filters: CancellationFilters; caseId?: string; generation: number }) {
+  const { user } = useAuth();
   const [state, setState] = useState<CancellationControllerState>(initialCancellationState);
   const [search, setSearch] = useState('');
   const searchInput = useRef<HTMLInputElement | null>(null);
@@ -99,7 +100,7 @@ export function CancellationBoard({ filters, caseId, generation }: { filters: Ca
               {state.preview.occurrences.map(row => <Typography component="li" variant="body2" key={row.assignment_id}
                 sx={{ fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>{occurrenceLabel(row)} · {row.fee_percent}% · {money(row.fee_amount)}</Typography>)}
             </Box>
-            <Typography variant="body2">{Number(state.preview.fee_amount) > 0 ? `Payable to the ${state.preview.fee_recipient}.` : 'No cancellation payment applies to this selection.'} Platform refunds are reviewed separately. No super is added.</Typography>
+            <Typography variant="body2">{Number(state.preview.fee_amount) > 0 ? `Payable to the ${state.preview.fee_recipient}.` : 'No cancellation payment applies to this selection.'}{user?.id !== state.preview.worker_id && ' Platform refunds are reviewed separately.'} No super is added.</Typography>
             <Divider />
             <Typography>{state.kind === 'mutual' ? 'This records a proposal. Work stays confirmed until both parties explicitly agree.' : state.kind === 'no_show' ? 'This records a report, not an immediate fee or incident finding. Releasing work for cover requires a separate explicit action.'
               : state.preview.manager_approval_required ? 'This sends a cancellation request. Your booking remains confirmed until the pharmacy manager approves it. Waiting does not automatically cancel the booking.'

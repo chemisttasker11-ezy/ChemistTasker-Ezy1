@@ -42,10 +42,17 @@ export interface WholePostCancellationPreview {
   payment_review_note: string;
 }
 
+export type BookingCancellationState = 'awaiting_agreement' | 'awaiting_approval' | 'response_due' | 'cancelled'
+  | 'disputed' | 'resolved' | 'declined' | 'withdrawn';
+
+export function cancellationCaseStatusLabel(state: BookingCancellationState): string {
+  return state.replace(/_/g, ' ');
+}
+
 export interface BookingCancellationCase {
   id: string; shift_id: number | null; pharmacy_id: number | null; worker_id: number | null;
   pharmacy_name?: string; worker_name?: string;
-  kind: CancellationKind; state: string; reason: string; initiator: CancellationParty;
+  kind: CancellationKind; state: BookingCancellationState; reason: string; initiator: CancellationParty;
   snapshot: Omit<CancellationPreview, 'preview_token'> & { requested_at?: string; pharmacy_owner_user_id?: number | null;
     manager_approved_at?: string; pill_return?: { returned: number; review_required: boolean } };
   fee_amount: string; fee_state: string; incident_state: string; platform_remedy: string;
