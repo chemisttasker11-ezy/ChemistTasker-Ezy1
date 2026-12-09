@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 
 from organizations.access import user_can_manage_pharmacy
 from organizations.models import Pharmacy
-from shifts.cancellation_models import BookingCancellation
+from shifts.cancellation_models import BookingCancellation, is_payer_refund_action, is_payer_refund_remedy
 from shifts.models import ShiftSlotAssignment
 from shifts import booking_cancellation as service
 from shifts.cancellation_policy import cancellable_posted_assignment, occurrence_financial_facts
@@ -47,16 +47,23 @@ def case_projection(case, actor):
     workspace = cancellation_services().invoice_workspace(case.invoice_id, actor) if case.invoice_id else None
     pending_worker_request = case.kind == 'cancel' and case.initiator == 'worker' and case.state == 'awaiting_approval'
     remaining = remaining_work_context(case, now=now)
-    actions = list(case.actions.participant_history())
+    booked_worker = actor.pk == case.worker_id
+    actions = [action for action in case.actions.participant_history()
+               if not (booked_worker and is_payer_refund_action(action.kind, action.after))]
     facts = [case.snapshot] + [entry for action in actions for entry in (action.before, action.after)]
     payment_ids = {pk for entry in facts if type(pk := _refund_payment_id(entry)) is int}
     visible_ids = set()
-    if payment_ids and actor.pk != case.worker_id:
+    if payment_ids and not booked_worker:
         visible_ids = cancellation_services().visible_refund_payment_ids(actor, payment_ids)
+
+    def remedy(value):
+        return '' if booked_worker and is_payer_refund_remedy(value) else value
 
     def participant_facts(entry):
         if 'platform_refund' in entry and (type(pk := _refund_payment_id(entry)) is not int or pk not in visible_ids):
-            return {key: value for key, value in entry.items() if key != 'platform_refund'}
+            entry = {key: value for key, value in entry.items() if key != 'platform_refund'}
+        if booked_worker and is_payer_refund_remedy(entry.get('platform_remedy')):
+            entry = {**entry, 'platform_remedy': ''}
         return entry
 
     return {'id': str(case.pk), 'shift_id': case.shift_id, 'pharmacy_id': case.pharmacy_id,
@@ -66,7 +73,7 @@ def case_projection(case, actor):
             'initiator': case.initiator, 'snapshot': participant_facts(case.snapshot),
             'fee_amount': str(case.fee_amount), 'fee_state': 'review'
                 if case.fee_amount > 0 and not service.approved_pharmacy_cancellation_pay(case) else case.fee_state,
-            'incident_state': case.incident_state, 'platform_remedy': case.platform_remedy,
+            'incident_state': case.incident_state, 'platform_remedy': remedy(case.platform_remedy),
             'cancelled_at': case.cancelled_at, 'created_at': case.created_at,
             'response_due_at': case.response_due_at, 'appeal_until': case.appeal_until,
             'support_due_at': case.support_due_at, 'resolution_summary': case.resolution_summary,

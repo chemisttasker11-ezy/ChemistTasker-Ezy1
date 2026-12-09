@@ -96,7 +96,7 @@ export default function CancellationCaseCard({ item, controller, busy }: {
     </Alert>}
     {item.snapshot.requested_at && <Typography>Cancellation requested: {instant(item.snapshot.requested_at)}</Typography>}
     {item.snapshot.manager_approved_at && <Typography>Manager approval recorded: {instant(item.snapshot.manager_approved_at)}</Typography>}
-    <Typography>Platform payment: {humanize(item.platform_remedy)}</Typography>
+    {item.platform_remedy ? <Typography>Platform payment: {humanize(item.platform_remedy)}</Typography> : null}
     <Stack spacing={0.5}>{item.snapshot.occurrences.map(row => <Typography key={row.assignment_id}>{occurrenceLabel(row)}</Typography>)}</Stack>
     {item.replacement_occurrences?.map(row => <Typography key={row.id}>Replacement window: {instant(row.start_at, row.timezone)} – {instant(row.end_at, row.timezone)} ({row.timezone}). Unpaid break: {row.unpaid_break_minutes} minutes. The original accepted work remains in the case history.</Typography>)}
     <Typography sx={{ whiteSpace: 'pre-wrap' }}>Reason: {item.reason}</Typography>

@@ -21,7 +21,8 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from organizations.access import user_can_manage_pharmacy, managed_pharmacies
 from organizations.models import Pharmacy
 from shifts.booking import lock_booking_offers, lock_booking_workers
-from shifts.cancellation_models import BookingCancellation, CancellationAction, CancellationOccurrence
+from shifts.cancellation_models import (BookingCancellation, CancellationAction, CancellationOccurrence,
+                                        is_payer_refund_action)
 from shifts.cancellation_policy import (POLICY_VERSION, confirmed_outside_assignment, cancellable_posted_assignment,
                                         occurrence_financial_facts, occurrence_time_facts)
 from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
@@ -242,7 +243,7 @@ def _action(case, actor, kind, summary, *, key=None, evidence='', before=None, n
         return action
     # Existing M14 durable catalogue/outbox; rollback also removes the receipt.
     from notifications.alerts import emit_alert
-    users = {case.worker_id} if case.worker_id else set()
+    users = {case.worker_id} if case.worker_id and not is_payer_refund_action(kind, action.after) else set()
     if case.shift_id:
         users.update(user.pk for user in shift_manager_recipients(case.shift) if case_access(user, case))
     emit_alert(event_key=f'cancellation:{case.pk}:action:{action.pk}', kind='booking_cancellation_update',
@@ -387,8 +388,11 @@ def authorize_cancellation_alert(event):
         prefix, case_id, action_prefix, action_id = event.event_key.split(':')
         if prefix != 'cancellation' or action_prefix != 'action':
             return False
-        case = BookingCancellation.objects.select_related('pharmacy').get(pk=case_id, actions__pk=action_id)
-    except (ValueError, TypeError, ModelValidationError, BookingCancellation.DoesNotExist):
+        action = CancellationAction.objects.select_related('case__pharmacy').get(pk=action_id, case_id=case_id)
+    except (ValueError, TypeError, ModelValidationError, CancellationAction.DoesNotExist):
+        return False
+    case = action.case
+    if event.user.pk == case.worker_id and is_payer_refund_action(action.kind, action.after):
         return False
     return case_access(event.user, case) and event.action_url == f'/dashboard/booking-cancellations/{case.pk}'
 

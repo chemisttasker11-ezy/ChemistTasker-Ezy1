@@ -343,22 +343,47 @@ class RemainingWorkTests(RemainingFixture, TestCase):
         refund = {
             'payment_id': self.payment.pk, 'refunded_amount_aud': '45.00', 'payment_status': 'refunded',
         }
+        self.case.refresh_from_db()
         for actor, can_read in ((self.owner, True), (manager, True), (self.worker, False)):
             with self.subTest(actor=actor.pk):
                 response = client_for(actor).get(endpoint)
                 self.assertEqual(response.status_code, 200, response.data)
-                self.assertEqual(response.data['platform_remedy'], 'refund_confirmed')
                 actions = [row for row in response.data['actions'] if row['kind'] == 'provider_refund_recorded']
-                self.assertEqual(len(actions), 2)
                 if can_read:
+                    self.assertEqual(response.data['platform_remedy'], 'refund_confirmed')
+                    self.assertEqual(len(actions), 2)
                     self.assertEqual(response.data['snapshot'].get('platform_refund'), refund)
                     self.assertTrue(all('platform_refund' in action['after'] for action in actions))
                     self.assertTrue(any('platform_refund' in action['before'] for action in actions))
                 else:
+                    # Owner decision 2026-12-09: the booked worker is not a party to the payer's refund.
+                    # They still see the cancellation itself; no refund state, history or ledger.
+                    self.assertEqual(response.data['state'], self.case.state)
+                    self.assertEqual(response.data['platform_remedy'], '')
+                    self.assertEqual(actions, [])
                     self.assertNotIn('platform_refund', response.data['snapshot'])
-                    for action in actions:
-                        self.assertNotIn('platform_refund', action['before'])
-                        self.assertNotIn('platform_refund', action['after'])
+                    for action in response.data['actions']:
+                        for entry in (action['before'], action['after']):
+                            self.assertNotIn('platform_refund', entry)
+                            self.assertFalse(str(entry.get('platform_remedy') or '').startswith('refund_'), action)
+                        self.assertNotIn('refund', action['summary'].lower(), action)
+
+    def test_refund_updates_do_not_alert_the_booked_worker(self):
+        from notifications.models import AlertEvent
+        from shifts.booking_cancellation import authorize_cancellation_alert
+        from shifts.cancellation_models import CancellationAction
+        with transaction.atomic():
+            handle_charge_refunded(self.refund_event())
+        refund_actions = CancellationAction.objects.filter(case=self.case, kind='provider_refund_recorded')
+        self.assertTrue(refund_actions.exists())
+        for action in refund_actions:
+            key = f'cancellation:{self.case.pk}:action:{action.pk}'
+            self.assertFalse(AlertEvent.objects.filter(event_key=key, user=self.worker).exists())
+            self.assertTrue(AlertEvent.objects.filter(event_key=key, user=self.owner).exists())
+            url = f'/dashboard/booking-cancellations/{self.case.pk}'
+            # Delivery-time guard also refuses an already queued refund alert for the worker.
+            self.assertFalse(authorize_cancellation_alert(SimpleNamespace(event_key=key, user=self.worker, action_url=url)))
+            self.assertTrue(authorize_cancellation_alert(SimpleNamespace(event_key=key, user=self.owner, action_url=url)))
 
     def test_refund_after_confirmation_keeps_replacement_and_records_review(self):
         self.repost()

@@ -145,7 +145,7 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
     {item.snapshot.requested_at ? <Text>Cancellation requested: {instant(item.snapshot.requested_at)}</Text> : null}
     {item.snapshot.manager_approved_at ? <Text>Manager approval recorded: {instant(item.snapshot.manager_approved_at)}</Text> : null}
     {item.initiator === 'worker' || item.kind === 'no_show' ? <Text>Workers do not pay a monetary cancellation penalty. Incident review and the pharmacy’s platform refund or replacement are handled separately.</Text> : null}
-    <Text>Platform payment: {humanize(item.platform_remedy)}</Text>
+    {item.platform_remedy ? <Text>Platform payment: {humanize(item.platform_remedy)}</Text> : null}
     {item.snapshot.occurrences.map(row => <Text key={row.assignment_id} testID={`cancellation-original-${item.id}-${row.assignment_id}`}>{occurrence(row)}</Text>)}
     {item.replacement_occurrences?.map(row => <Text key={row.id} testID={`cancellation-replacement-${item.id}-${row.id}`}>Replacement window: {instant(row.start_at, row.timezone)} – {instant(row.end_at, row.timezone)} ({row.timezone}). Unpaid break: {row.unpaid_break_minutes} minutes. The original accepted work remains in the case history.</Text>)}
     <Text>Reason: {item.reason}</Text>
