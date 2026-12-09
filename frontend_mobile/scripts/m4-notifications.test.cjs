@@ -694,3 +694,47 @@ test('an unread informational alert marks read once and then drops the non-actio
   assert.deepEqual(JSON.parse(JSON.stringify(h.calls)).filter(([method]) => method === 'POST'), [['POST', [301], 1001]]);
   assert.deepEqual(h.routes, []);
 });
+
+test('owner temporary alert check offers exactly one specific retry and never implies expiry', async () => {
+  const h = createInbox({ entry: 'app/owner/notifications.tsx' });
+  h.scope.pathname = '/owner/notifications';
+  h.scope.user = { id: 77, role: 'OWNER' };
+  const alert = notice(42, { actionUrl: '/dashboard/rewards/pills', payload: { kind: 'pill_balance_changed' } });
+  h.waitFor(1, page([alert])); await h.focus();
+  h.waitForAlert(42, Object.assign(new Error('Unavailable upstream'), { status: 503 }));
+  let nodes = await h.press(42);
+  assert.match(h.readError(nodes), /Could not check this alert/);
+  assert.doesNotMatch(h.readError(nodes), /Alert unavailable/);
+  const retry = nodes.find(node => node.type === 'Button' && h.text(node) === 'Check again');
+  assert.ok(retry);
+  const held = deferred(); h.waitForAlert(42, held);
+  retry.props.onPress(); retry.props.onPress();
+  assert.equal(h.calls.filter(([method, id]) => method === 'GET_ALERT' && id === 42).length, 2);
+  assert.deepEqual(h.routes, []);
+  held.resolve(alert); await h.flush(); nodes = await h.settle();
+  assert.deepEqual(h.routes, ['/rewards/pills']);
+  assert.doesNotMatch(h.readError(nodes), /Could not check this alert/);
+  assert.deepEqual(h.calls.filter(([method]) => method === 'POST'), []);
+  h.unmount();
+});
+
+test('organisation confirmed unavailable alert only offers inbox refresh, with no stale action', async () => {
+  const h = createInbox({ entry: 'app/organization/notifications.tsx' });
+  h.scope.pathname = '/organization/notifications';
+  h.scope.user = { id: 88, role: 'ORG_ADMIN' };
+  const alert = notice(42, { actionUrl: '/dashboard/rewards/pills', payload: { kind: 'pill_balance_changed' } });
+  h.waitFor(1, page([alert])); await h.focus();
+  h.waitForAlert(42, Object.assign(new Error('Not found'), { status: 404 }));
+  let nodes = await h.press(42);
+  assert.match(h.readError(nodes), /Alert unavailable/);
+  assert.ok(!nodes.some(node => node.type === 'Button' && h.text(node) === 'Check again'));
+  const refresh = nodes.find(node => node.type === 'Button' && h.text(node) === 'Refresh alerts');
+  assert.ok(refresh);
+  h.waitFor(1, page([]));
+  refresh.props.onPress(); await h.flush(); nodes = await h.settle();
+  assert.deepEqual(Array.from(h.rows(nodes)), []);
+  assert.deepEqual(h.routes, []);
+  assert.equal(h.calls.filter(([method]) => method === 'GET_ALERT').length, 1);
+  assert.deepEqual(h.calls.filter(([method]) => method === 'POST'), []);
+  h.unmount();
+});

@@ -1,0 +1,5 @@
+# Owner and organisation notification receipt fixture
+
+Run `node frontend_mobile/scripts/fixtures/notification-receipt-route/check.mjs` after installing the existing Expo, Shared Core, Vite and Playwright dependencies. Set `CT_CHROMIUM_PATH` to an installed Chromium binary and `CT_NOTIFICATION_RECEIPT_EVIDENCE` to a screenshot directory. The local server defaults to port 4612; use `CT_NOTIFICATION_RECEIPT_PORT` to change it.
+
+Mounts the actual owner and organisation Expo wrappers and the existing Pill rewards destination on React Native Web. Expo navigation, authentication identity and remote transport are simulated; all in-app requests use the shared client and the loopback fixture asserts only listed read requests, never real account or business writes. `--baseline` runs the equivalent historical temporary error/no-change healthy controls. This is not installed-device or physical screen-reader acceptance.

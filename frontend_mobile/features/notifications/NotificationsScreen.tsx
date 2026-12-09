@@ -39,6 +39,7 @@ type Notification = {
 };
 
 type ReadTarget = number | 'all';
+type AlertCheckFailure = { kind: 'retryable' | 'unavailable'; id: number; scope: string };
 type NotificationAction = { kind: 'verified' } | { kind: 'route'; route: string } | { kind: 'read' };
 const notificationFocusId = (id: number) => `inbox-notification-${id}`;
 type WebReadFocus = { control: Element; row: HTMLElement };
@@ -83,7 +84,9 @@ export default function NotificationsScreen() {
   const [failedRead, setFailedRead] = useState<ReadTarget | null>(null);
   const [pendingReads, setPendingReads] = useState<ReadonlySet<ReadTarget>>(() => new Set());
   const readRequests = useRef(new Set<ReadTarget>());
-  const [navigationError, setNavigationError] = useState('');
+  const alertCheckScope = JSON.stringify([inboxScope, pathname, user?.role]);
+  const [alertCheckFailure, setAlertCheckFailure] = useState<AlertCheckFailure | null>(null);
+  const activeAlertCheckFailure = alertCheckFailure?.scope === alertCheckScope ? alertCheckFailure : null;
   const [olderError, setOlderError] = useState(false);
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -119,7 +122,7 @@ export default function NotificationsScreen() {
         readRequests.current = new Set();
         setFailedRead(null);
         setPendingReads(new Set());
-        setNavigationError('');
+        setAlertCheckFailure(null);
         setLoadError(false);
         setOlderError(false);
       }
@@ -302,6 +305,7 @@ export default function NotificationsScreen() {
   // Use the same authorized destination decision for the row semantics and
   // activation. A missing action URL alone does not make a payload-only alert passive.
   const notificationAction = (item: Notification): NotificationAction | null => {
+    if (activeAlertCheckFailure?.kind === 'unavailable' && activeAlertCheckFailure.id === item.id) return null;
     const marketplaceRoute = resolveVerifiedAccountNotificationRoute({ actionUrl: item.actionUrl, payload: item.payload, userRole: user?.role });
     if (marketplaceRoute !== undefined) {
       // A denied sensitive receipt must not fall into another route or a row
@@ -383,7 +387,7 @@ export default function NotificationsScreen() {
     return readOnly;
   };
 
-  const handleNotificationPress = (item: Notification) => {
+  const handleNotificationPress = (item: Notification, retrying = false) => {
     if (!notificationMounted.current || !currentAccount() || notificationSession !== getSessionGeneration()) return;
     const action = notificationAction(item);
     if (!action) return;
@@ -394,14 +398,17 @@ export default function NotificationsScreen() {
       const key = `${notificationSession}:${accountId}:${item.id}`;
       if (!current() || pendingMarketplace.current.has(key)) return;
       pendingMarketplace.current.add(key);
-      setNavigationError('');
+      if (!retrying) setAlertCheckFailure(null);
+      const fail = (kind: AlertCheckFailure['kind']) => setAlertCheckFailure({ kind, id: item.id, scope: alertCheckScope });
       void (async () => {
         try {
           const alert = await getAlertById(item.id);
-          if (!current() || alert.id !== item.id) return;
+          if (!current()) return;
+          if (alert?.id !== item.id) { fail('unavailable'); return; }
           const destination = resolveVerifiedAccountNotificationRoute({ actionUrl: alert.action_url, payload: alert.payload, userRole: user?.role });
           const sameFamily = verifiedAccountNotificationFamily(item.payload) === verifiedAccountNotificationFamily(alert.payload);
-          if (!destination || !sameFamily) { setNavigationError('This alert no longer has an available destination. Refresh alerts.'); return; }
+          if (!destination || !sameFamily) { fail('unavailable'); return; }
+          setAlertCheckFailure(null);
           const navigate = () => {
             if (!current()) return;
             if (!item.readAt) void submitRead(item.id);
@@ -409,7 +416,11 @@ export default function NotificationsScreen() {
           };
           if (navigationRegistry) await navigationRegistry.requestNavigation(navigate);
           else navigate();
-        } catch { if (current()) setNavigationError('This alert is no longer available. Refresh alerts and try again.'); }
+        } catch (error) {
+          if (!current()) return;
+          const status = error && typeof error === 'object' && 'status' in error ? error.status : undefined;
+          fail(status === 401 || status === 403 || status === 404 || status === 410 ? 'unavailable' : 'retryable');
+        }
         finally { pendingMarketplace.current.delete(key); }
       })();
       return;
@@ -419,6 +430,9 @@ export default function NotificationsScreen() {
   };
 
   const shownNotifications = currentAccount() ? notifications : [];
+  const retryableAlert = activeAlertCheckFailure?.kind === 'retryable'
+    ? shownNotifications.find(item => item.id === activeAlertCheckFailure.id && notificationAction(item)?.kind === 'verified')
+    : undefined;
   const canReturnFromSettings = settingsView && router.canGoBack();
   const renderItem = ({ item }: { item: Notification }) => {
     const unread = !item.readAt;
@@ -515,7 +529,7 @@ export default function NotificationsScreen() {
               </View>}
             </View>
             {preferenceScope !== null && <AlertPreferencesSection key={preferenceScope} isCurrentScope={currentPreferenceScope} />}
-            {!settingsView && (loadError || failedRead !== null || navigationError) ? <Surface elevation={0} style={styles.errorCard}>
+            {!settingsView && (loadError || failedRead !== null || activeAlertCheckFailure) ? <Surface elevation={0} style={styles.errorCard}>
               {loadError ? <>
                 <Text accessibilityRole="alert" style={styles.errorTitle}>Could not load notifications</Text>
                 <Text style={styles.errorBody}>{shownNotifications.length
@@ -523,10 +537,15 @@ export default function NotificationsScreen() {
                   : 'Try again to see your latest alerts.'}</Text>
                 <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void fetchNotifications()}>Try again</Button>
               </> : null}
-              {navigationError ? <>
-                <Text accessibilityRole="alert" style={styles.errorTitle}>Alert unavailable</Text>
-                <Text style={styles.errorBody}>{navigationError}</Text>
-                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => { setNavigationError(''); void fetchNotifications(); }}>Refresh alerts</Button>
+              {activeAlertCheckFailure ? <>
+                <Text accessibilityRole="alert" variant="titleSmall" style={styles.errorTitle}>{retryableAlert ? 'Could not check this alert' : 'Alert unavailable'}</Text>
+                <Text variant="bodyMedium" style={styles.errorBody}>{retryableAlert
+                  ? 'Your alerts are still here.'
+                  : 'This alert can’t be opened. Refresh to see your latest alerts.'}</Text>
+                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => {
+                  if (retryableAlert) handleNotificationPress(retryableAlert, true);
+                  else { setAlertCheckFailure(null); void fetchNotifications(); }
+                }}>{retryableAlert ? 'Check again' : 'Refresh alerts'}</Button>
               </> : null}
               {failedRead !== null ? <>
                 <Text accessibilityRole="alert" style={styles.errorTitle}>Read status not saved</Text>

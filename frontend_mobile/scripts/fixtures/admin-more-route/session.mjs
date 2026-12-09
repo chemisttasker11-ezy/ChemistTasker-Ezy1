@@ -1,0 +1,41 @@
+import {configureApi, createChemistTaskerApi, presentedLegalVersions} from '@chemisttasker/shared-core';
+const mode = new URLSearchParams(location.search).get('scenario') ?? 'healthy';
+const user = {id:77, role:'PHARMACIST'};
+const pharmacy = mode === 'unselected' ? null : 101;
+const activeAdmin = {activePharmacyId:pharmacy,isLoading:false};
+const workspace = {workspace:'internal', selectedPharmacyId:pharmacy, reloadWorkspace:async()=>{}};
+const hasCapability = (name, id) => id===101 && name==='MANAGE_ROSTER';
+export const useAuth = () => ({user,hasCapability,identityGeneration:1,logout:async()=>{throw Error('No session changes in fixture');}});
+export const useAdminWorkspace = () => activeAdmin;
+export const useOptionalAdminWorkspace = () => activeAdmin;
+export const useWorkspace = () => workspace;
+export const getSessionGeneration = () => 1;
+export const watchSessionGeneration = () => () => {};
+const baseURL='https://fixture.invalid/api/v1';
+const calls=window.calls=[];
+const unexpected=window.unexpected=[];
+const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
+let attempts=0;
+const transport=async (input,init={})=>{
+  const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
+  const {pathname:path,search}=url;
+  const method=init.method??'GET';
+  const authorised=new Headers(init.headers).get('Authorization')==='Bearer synthetic-only';
+  calls.push({method,path,search,authorised});
+  if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
+    if(path==='/api/v1/content/me/') return json(200,{administrator:false,areas:{}});
+    if(path==='/api/v1/users/legal/agreements/') { const current_versions=presentedLegalVersions(); return json(200,{requires_acceptance:false,current_versions,agreements:Object.entries(current_versions).map(([document,version])=>({document,version,content_sha256:'0'.repeat(64),accepted_at:'2026-12-06T00:00:00Z'}))}); }
+    if(path==='/api/v1/dashboard/owner/'&&search==='?workspace=internal&pharmacy_id=101'){
+      if(mode==='retry'&&++attempts===1) return json(503,{detail:'Temporary fixture outage'});
+      return json(200,{activity:[{title:'Invoice ready for review',description:'Banksia Pharmacy',action_url:'/dashboard/admin/101/invoice'}]});
+    }
+    if(path==='/api/v1/finance/received-invoices/') return json(200,{results:[],next:null});
+  }
+  unexpected.push({method,path,search});
+  return json(500,{detail:'Unexpected fixture request'});
+};
+Object.defineProperty(window,'fetch',{value:transport});
+configureApi({baseURL,fetchImpl:transport,getToken:async()=> 'synthetic-only',getSessionGeneration});
+export const chemistTaskerApi=createChemistTaskerApi({
+  baseUrl:baseURL,fetchImpl:transport,getAuthToken:async()=> 'synthetic-only',getSessionGeneration
+});

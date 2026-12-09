@@ -1,0 +1,30 @@
+import {createRoot} from 'react-dom/client';
+import {PaperProvider} from 'react-native-paper';
+import {Clock} from 'lucide-react-native';
+import {usePathname,useRouter} from 'expo-router';
+import {ShellContext} from '../../../components/shell/ShellContext';
+import {theme} from '../../../constants/theme';
+import {useAdminWorkspace} from '@/context/AdminWorkspaceContext';
+import More from '../../../app/admin/more';
+import Invoice from '../../../app/admin/invoice';
+import './session';
+
+const fonts=Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',{eager:true,query:'?url',import:'default'}));
+const style=document.createElement('style');
+style.textContent=fonts.map(([path,url])=>`@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf','')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
+document.head.append(style);
+
+function Fixture(){
+  const path=usePathname();
+  const router=useRouter();
+  const {activePharmacyId}=useAdminWorkspace();
+  const shell={
+    tabs:[],titles:{},fallbackTitle:'Admin',account:[],photoUrl:null,profileRoute:'/pharmacist/profile',
+    navigate:router.push,onBack:router.back,openNotifications:()=>{},unreadCount:0,
+    more:activePharmacyId==null?[]:[{title:'This week',tone:'violet',items:[{label:'Roster',icon:Clock,route:'/manager/roster'}]}],
+  };
+  return <ShellContext.Provider value={shell}>
+    {path==='/admin/more'?<More/>:path==='/admin/invoice'?<Invoice/>:null}
+  </ShellContext.Provider>;
+}
+createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Fixture/></PaperProvider>);
