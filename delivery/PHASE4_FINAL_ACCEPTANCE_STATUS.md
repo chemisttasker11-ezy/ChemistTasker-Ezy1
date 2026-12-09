@@ -17,6 +17,12 @@
 - **73/73 maintained tests passed, zero skips**, in a fresh local PostgreSQL 16.16 database. Scope: alert preferences and mandatory channels, persisted and queued team-cover receipts after membership revocation, Marketplace notice producers, and onboarding and shift credential alerts. Tests use synthetic data and local or stubbed transports; they do not establish any provider or device delivery.
 - Exact product source, scoped route count and outstanding native and staging acceptance are unchanged.
 
+## W235 follow-through: manager approval of the consented roster replacement
+
+- **One connected production-build Chromium case passed** against real isolated Django/SQLite, extending W233’s browser recipient path rather than counting it as another independent journey. The owner reviewed the exact consent, dismissed once with no mutation, then explicitly confirmed. The worker and owner boards showed the same closure after reload.
+- An independent read confirmed exactly one active replacement in the original slot, preserved original assignment history, the filled vacancy, and separate manager-attributed vacancy and consent audit entries tied to the original response. Neither the new assignment nor the test triggered payment; this scenario used an unpublished staff roster and did not republish.
+- No product source, scoped-route totals, deployment or installed-device acceptance changed.
+
 ## Previous exact product checkpoint (W224)
 
 - Source `64c3a1531423eba5081b541dc0a38dee57d48a0e`, tree `d8cdbc113399a74903d2492b783ef8fff2522837`. [Exact recovery and leave verification](../phase4-checkpoints/64c3a1531423eba5081b541dc0a38dee57d48a0e/README.md). Supersedes the W223 cross-zone failure: a Perth browser and owner now both see the correct Melbourne time, including after approval. Unresolvable clock-change times are refused without discarding the draft.
