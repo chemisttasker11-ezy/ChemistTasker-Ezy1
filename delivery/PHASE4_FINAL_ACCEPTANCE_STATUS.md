@@ -76,6 +76,13 @@
 - Expired and moderated references returned empty results, did not reveal their cards, and provided a keyboard-operable route back to the public board. An independent database read confirmed no new saves, reactions, or engagement counts.
 - **26/26 maintained PostgreSQL 16.16 cases passed, zero skips**, separately covering public discovery, private saved contacts, availability eligibility, and the public slot contract. No product code, route count, devices, merge or deployment changed.
 
+## W243 follow-through: private posting drafts and pharmacy scope
+
+- **1/1 connected production-build Vite Chromium case passed** on exact W232 source at 390 px with reduced motion and isolated Django/SQLite. An owner used the keyboard to save a private draft, reloaded, reopened it from My saved drafts, and saved revised text against the same draft ID. A different pharmacy showed no saved drafts and none of the original text.
+- An independent database read confirmed one revision-2 draft for the intended owner and pharmacy, with no new shift, posting purchase, or payment attempt. **18/18 mounted Expo draft cases passed, zero skips**, including interrupted saves and restored identity. The Expo run was host-side, not device acceptance.
+- **34/34 maintained PostgreSQL 16.16 cases passed, zero skips**, covering author and pharmacy scope, revision contention, deleted-draft replay, named templates, and copying posts without creating one.
+- PR #294 at `4a3f3a438192b9a18b72c0850515c9d9c53791c7` now has a passing [hosted frontend verification run](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/48236323097), including Vite Playwright, appearance, live cross-app and snapshot jobs. [Shared Core remains red](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/48236323205) on the already identified membership/referee harnesses. No product code changes, route-count movement, merge, device use, or deployment.
+
 ## Previous exact product checkpoint (W224)
 
 - Source `64c3a1531423eba5081b541dc0a38dee57d48a0e`, tree `d8cdbc113399a74903d2492b783ef8fff2522837`. [Exact recovery and leave verification](../phase4-checkpoints/64c3a1531423eba5081b541dc0a38dee57d48a0e/README.md). Supersedes the W223 cross-zone failure: a Perth browser and owner now both see the correct Melbourne time, including after approval. Unresolvable clock-change times are refused without discarding the draft.
