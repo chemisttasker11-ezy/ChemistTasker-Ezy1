@@ -1,5 +1,23 @@
 # Phase 4 acceptance status
 
+## W256: roster-manager browser gate reproduced and corrected in isolation
+
+- [Hosted Vite Playwright](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/actions/runs/48291736647/job/148260875623) on [#294](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/294) `f4bc70a536d2165271365e1457e2d4f896faa4ee` scored 1,062 passes and one stable failure. Shared Core and Serializers subsequently passed; nine hosted workflows passed in total, one failed and four were skipped.
+- Built a production Vite bundle and Shared Core from that exact source in an isolated checkout. The focused Chromium spec reproduced the same result: two scenarios passed, and the delegated roster manager made no PIN reads where the old spec expected two. The corrected assertion explicitly requires zero PIN reads while preserving the two selected-pharmacy reads for each of queue, kiosk reviews and periods, and the one actual recovery write assertion. The corrected run passed **3/3** on the same product source. This is a proposed **test-only** correction, not a remote PR change or a new green hosted run.
+
+```js
+expect(reads.filter(([kind]) => kind === 'pins')).toEqual([]);
+for (const kind of ['queue', 'kiosk', 'periods']) {
+  expect(reads.filter(([read]) => read === kind)).toEqual([[kind, '102'], [kind, '102']]);
+}
+```
+
+## W257: combined-candidate status rechecked
+
+- The new [#302](https://github.com/chemisttasker11-ezy/ChemistTasker-Ezy1/pull/302) draft `c1c79f3e29734cc14e5d1d79a982face102c0bac` targets the #300 branch. Git independently verifies #300 `6166efd57ccf07191215fc700fbf2792d48793b7` as an ancestor, and **not** the observed #294, #299 or #301 heads. The older named Phase 4 acceptance branch also does not contain those heads. No final combined candidate was found in the published Phase 4 refs checked. Do not use #302 as an installed-device target or count #300 twice if #302 is selected later.
+- #300 and #302 still conflict with #294 in the same five Web/Expo timesheet files, including one test. #299 still has its two cancellation conflicts; its own applicable hosted workflows passed. The #302 draft adds an optional, manager-reviewed step to include otherwise missing approved TFN cover in payroll, not a blanket automatic inclusion. Keep these tests and the distinction between retaining actual clock times and explicitly replacing them with rostered times. Preserve #294's visual, permission and accessibility work when resolving the overlaps.
+- Exact #302 tree `e6dfa1de3157e639e0308c7f10867373657f0c28`: **55/55 local PostgreSQL 16.16 tests passed, zero skips**, across `test_overnight_period_payroll`, `test_payroll_activation_locking` and `test_payroll_cover`. The optional TFN path kept 60 cover minutes out until the authorised manager acted, included them once, and preserved the existing export row; replay also exercised the latest leaver boundaries. The first run lacked the shared registry because only the backend directory had been extracted, so that startup is not product evidence; the clean full-source archive ran successfully. The named overnight/cover modules were not found explicitly in the hosted workflow files, so preserve explicit coverage in the combined run. No build or live payroll change was made.
+
 ## W255: fresh signup through to the right workspace
 
 - **2/2 connected local Chromium journeys passed** at 390 px on unchanged W251. A fresh synthetic owner and pharmacist each completed API registration, entered the generated email code on the actual Next page, signed in, cleared the mobile gate through the actual local phone-verification UI, and reached their own role's Vite setup/dashboard after reload. This extends W253 rather than adding two more route entries.
