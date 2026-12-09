@@ -276,6 +276,7 @@ export default function KioskPage() {
   const [pinLocked, setPinLocked] = useState<boolean>(false);
   const counterPinFeedback = useRef<HTMLDivElement>(null);
   const pinResultUnconfirmed = pinError === unconfirmedAttendance;
+  const offerUnconfirmedExit = desktopRuntime && pinResultUnconfirmed;
   const [requestedPinAction, setRequestedPinAction] = useState<
     "CLOCK_IN" | "CLOCK_OUT" | "BREAK_START" | "BREAK_END"
   >("CLOCK_IN");
@@ -936,6 +937,17 @@ export default function KioskPage() {
     setPin("");
     setIdentifier("");
     setPinMode(false);
+  };
+
+  const clearUnconfirmedStaffDetails = () => {
+    // Clear only the shared screen. The kiosk's prepared request and any
+    // local attendance record are left to the desktop bridge to reconcile.
+    setIdentifier("");
+    setPin("");
+    setPinError(null);
+    setRequestedPinAction("CLOCK_IN");
+    setRequestedBreakKind(null);
+    staffIdentifierInput.current?.focus();
   };
 
   const handlePinSubmit = async () => {
@@ -2251,7 +2263,7 @@ export default function KioskPage() {
                       </Alert>
                     )}
                     <Button
-                      variant="contained"
+                      variant={offerUnconfirmedExit ? "outlined" : "contained"}
                       size="large"
                       onClick={handlePinSubmit}
                       aria-describedby={pinError ? "counter-pin-feedback" : undefined}
@@ -2260,12 +2272,13 @@ export default function KioskPage() {
                         minHeight: 48,
                         fontWeight: 650,
                         fontSize: 16,
-                        bgcolor: "#183e65",
-                        color: "#fff",
+                        bgcolor: offerUnconfirmedExit ? "#fff" : "#183e65",
+                        color: offerUnconfirmedExit ? counter.accent : "#fff",
+                        borderColor: offerUnconfirmedExit ? counter.accent : undefined,
                         textTransform: "none",
                         borderRadius: 2,
                         boxShadow: "none",
-                        "&:hover": { bgcolor: "#255581", boxShadow: "none" },
+                        "&:hover": { bgcolor: offerUnconfirmedExit ? "#e7eff6" : "#255581", boxShadow: "none" },
                         "&.Mui-focusVisible": { outline: `2px solid ${counter.focus}`, outlineOffset: 2 },
                         "&.Mui-disabled": {
                           bgcolor: "#e3ebf4",
@@ -2286,6 +2299,21 @@ export default function KioskPage() {
                                 : "End Break"}`
                           : "Confirm Clock In / Out"}
                     </Button>
+                    {offerUnconfirmedExit && (
+                      <Button
+                        type="button"
+                        variant="contained"
+                        aria-describedby="counter-pin-feedback"
+                        onClick={clearUnconfirmedStaffDetails}
+                        sx={{
+                          ...counterAction, minHeight: 48, whiteSpace: "normal",
+                          bgcolor: "#183e65", color: "#fff", boxShadow: "none",
+                          "&:hover": { bgcolor: "#255581", boxShadow: "none" },
+                        }}
+                      >
+                        Clear my details
+                      </Button>
+                    )}
                   </Stack>
 
                   <Stack direction="row" alignItems="center" flexWrap="wrap" spacing={0.5}>
