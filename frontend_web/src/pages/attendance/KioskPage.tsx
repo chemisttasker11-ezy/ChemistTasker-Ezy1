@@ -156,7 +156,7 @@ function desktopAttendanceError(error: unknown): string {
 
 type SyncFeedback = { severity: "info" | "success" | "warning"; lines: string[] };
 
-function syncFeedback(receipt: unknown, pending: number): SyncFeedback {
+function syncFeedback(receipt: unknown, pending: number | null): SyncFeedback {
   const results: unknown[] | null = receipt && typeof receipt === "object"
     && "results" in receipt && Array.isArray(receipt.results) ? receipt.results : null;
   const revoked = Boolean(receipt && typeof receipt === "object"
@@ -248,7 +248,8 @@ export default function KioskPage() {
   const [settingsMessage, setSettingsMessage] = useState<SyncFeedback | null>(null);
   const settingsHaveMultipleOutcomes = (settingsMessage?.lines.length ?? 0) > 1;
   const [settingsBusy, setSettingsBusy] = useState(false);
-  const [pendingDisconnectCount, setPendingDisconnectCount] = useState(0);
+  const [pendingDisconnectCount, setPendingDisconnectCount] = useState<number | null>(null);
+  const settingsPrimaryInFlight = useRef(false);
 
   // 6-digit Mobile Pairing Code state
   const [pairingCode, setPairingCode] = useState("");
@@ -658,6 +659,15 @@ export default function KioskPage() {
     setShowSettingsUnlock(true);
   };
 
+  const readWaitingAttendance = async () => {
+    try {
+      const count = await getDesktopPendingCount();
+      return Number.isSafeInteger(count) && count >= 0 ? count : null;
+    } catch {
+      return null;
+    }
+  };
+
   const unlockKioskSettings = async () => {
     if (!/^\d{6}$/.test(settingsPin)) {
       setSettingsError("Enter the six-digit dashboard PIN.");
@@ -671,7 +681,7 @@ export default function KioskPage() {
         setSettingsError("Dashboard PIN is incorrect.");
         return;
       }
-      setPendingDisconnectCount(await getDesktopPendingCount());
+      setPendingDisconnectCount(await readWaitingAttendance());
       setShowSettingsUnlock(false);
       setShowDeactivateDialog(true);
     } catch (error) {
@@ -690,11 +700,23 @@ export default function KioskPage() {
       const scope = clockScope.current;
       const receipt = await syncDesktopNow();
       refreshNativePharmacyClock(scope);
-      const remaining = await getDesktopPendingCount();
+      const remaining = await readWaitingAttendance();
+      // A failed local count cannot invalidate evidence already returned by
+      // this upload. Preserve the receipt and recheck the queue without uploading.
       setPendingDisconnectCount(remaining);
       setSettingsMessage(syncFeedback(receipt, remaining));
     } catch {
       setSettingsError("Attendance upload couldn’t be confirmed. Check the connection, then try Sync Now again.");
+    } finally {
+      setSettingsBusy(false);
+    }
+  };
+
+  const handleCheckWaitingRecords = async () => {
+    setSettingsBusy(true);
+    setSettingsError(null);
+    try {
+      setPendingDisconnectCount(await readWaitingAttendance());
     } finally {
       setSettingsBusy(false);
     }
@@ -705,6 +727,7 @@ export default function KioskPage() {
       clearBrowserKiosk();
       return;
     }
+    if (pendingDisconnectCount !== 0) return;
     setSettingsBusy(true);
     setSettingsError(null);
     try {
@@ -2556,7 +2579,7 @@ export default function KioskPage() {
             {desktopRuntime && (
               <Box component="section" aria-labelledby="kiosk-attendance-sync-heading" sx={{
                 p: { xs: 1.5, sm: 2 }, borderRadius: 2.5, border: `1px solid ${managerSettings.edge}`,
-                borderLeft: `3px solid ${pendingDisconnectCount > 0 ? managerSettings.caution : managerSettings.accent}`,
+                borderLeft: `3px solid ${pendingDisconnectCount !== 0 ? managerSettings.caution : managerSettings.accent}`,
                 bgcolor: managerSettings.raised,
               }}>
                 <Typography component="h3" id="kiosk-attendance-sync-heading" sx={{ fontSize: 13, fontWeight: 800, color: managerSettings.muted, letterSpacing: ".06em", textTransform: "uppercase" }}>
@@ -2564,15 +2587,17 @@ export default function KioskPage() {
                 </Typography>
                 <Typography role="status" sx={{
                   mt: .55, fontSize: { xs: "1rem", sm: "1.13rem" }, lineHeight: 1.35, fontWeight: 760,
-                  color: pendingDisconnectCount > 0 ? managerSettings.caution : managerSettings.ink,
+                  color: pendingDisconnectCount !== 0 ? managerSettings.caution : managerSettings.ink,
                 }}>
-                  {pendingDisconnectCount > 0
-                    ? `${pendingDisconnectCount} attendance event${pendingDisconnectCount === 1 ? "" : "s"} waiting to sync.`
-                    : "No attendance events waiting to upload."}
+                  {pendingDisconnectCount === null ? "Waiting attendance records couldn’t be checked."
+                    : pendingDisconnectCount === 0 ? "No attendance events waiting to upload."
+                    : `${pendingDisconnectCount} attendance event${pendingDisconnectCount === 1 ? "" : "s"} waiting to sync.`}
                 </Typography>
-                {pendingDisconnectCount > 0 && (
+                {pendingDisconnectCount !== 0 && (
                   <Typography id="kiosk-disconnect-block" variant="body2" sx={{ mt: .55, color: managerSettings.muted, lineHeight: 1.48 }}>
-                    Use Sync Now. Disconnect stays unavailable until ChemistTasker receives these records.
+                    {pendingDisconnectCount === null
+                      ? "Check this kiosk’s waiting records before disconnecting."
+                      : "Use Sync Now. Disconnect stays unavailable until ChemistTasker receives these records."}
                   </Typography>
                 )}
               </Box>
@@ -2636,12 +2661,21 @@ export default function KioskPage() {
               sx={{
                 ...managerAction, bgcolor: managerSettings.accent, color: "#102437",
                 "&:hover": { bgcolor: "#a4f1f6" },
-                "&.Mui-disabled": { bgcolor: "#2e485c", color: "#c3d2e1" },
+                '&[aria-disabled="true"], &[aria-disabled="true"]:hover': { bgcolor: "#2e485c", color: "#c3d2e1", cursor: "default" },
               }}
-              disabled={settingsBusy}
-              onClick={() => void handleSyncNow()}
+              aria-disabled={settingsBusy}
+              onClick={async () => {
+                if (settingsBusy || settingsPrimaryInFlight.current) return;
+                settingsPrimaryInFlight.current = true;
+                try {
+                  if (pendingDisconnectCount === null) await handleCheckWaitingRecords();
+                  else await handleSyncNow();
+                } finally {
+                  settingsPrimaryInFlight.current = false;
+                }
+              }}
             >
-              Sync Now
+              {pendingDisconnectCount === null ? "Check waiting records" : "Sync Now"}
             </Button>
           )}
           <Button
@@ -2653,8 +2687,8 @@ export default function KioskPage() {
               "&:hover": { bgcolor: "#372b39", borderColor: managerSettings.danger },
               "&.Mui-disabled": { bgcolor: "#1c2c3e", color: "#a9bacb", borderColor: managerSettings.edge },
             }}
-            aria-describedby={desktopRuntime && pendingDisconnectCount > 0 ? "kiosk-disconnect-block" : undefined}
-            disabled={settingsBusy || (desktopRuntime && pendingDisconnectCount > 0)}
+            aria-describedby={desktopRuntime && pendingDisconnectCount !== 0 ? "kiosk-disconnect-block" : undefined}
+            disabled={settingsBusy || (desktopRuntime && pendingDisconnectCount !== 0)}
             onClick={() => void handleDeactivate()}
           >
             {settingsBusy ? <CircularProgress size={20} color="inherit" aria-hidden="true" /> : desktopRuntime ? "Disconnect Device" : "Remove Browser Kiosk"}

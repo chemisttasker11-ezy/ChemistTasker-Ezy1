@@ -7,13 +7,13 @@ import { confirmAvailabilityReview, getAvailabilityReview, type AvailabilityRevi
 import { useAuth } from '../../../context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
 
-export default function AvailabilityReviewPanel({ revision }: { revision: string }) {
+export default function AvailabilityReviewPanel({ revision, onAddDates }: { revision: string; onAddDates: () => void }) {
   const { user } = useAuth();
   if (!user) return null;
-  return <Review key={`${user.id}:${getSessionGeneration()}:${revision}`} accountId={Number(user.id)} />;
+  return <Review key={`${user.id}:${getSessionGeneration()}:${revision}`} accountId={Number(user.id)} onAddDates={onAddDates} />;
 }
 
-function Review({ accountId }: { accountId: number }) {
+function Review({ accountId, onAddDates }: { accountId: number; onAddDates: () => void }) {
   const [open, setOpen] = useState(false);
   const [data, setData] = useState<AvailabilityReviewState | null>(null);
   const [days, setDays] = useState<7 | 30 | 60 | null>(null);
@@ -66,11 +66,16 @@ function Review({ accountId }: { accountId: number }) {
         <Text>Dates last changed: {data.last_changed_at ? new Date(data.last_changed_at).toLocaleString('en-AU') : 'No saved availability'}</Text>
         <Text>Last confirmed: {data.confirmed_at ? new Date(data.confirmed_at).toLocaleString('en-AU') : 'Not yet confirmed'}{data.confirmed_at && !data.is_current ? ' · dates changed since then' : ''}</Text>
         {data.remind_at ? <Text>Reminder requested for {new Date(data.remind_at).toLocaleString('en-AU')}</Text> : null}
-        <Text>Remind me after this review</Text>
-        <RadioButton.Group value={String(days ?? 0)} onValueChange={value => { if (!busy && !pending.current) setDays((Number(value) || null) as 7 | 30 | 60 | null); }}>
-          {[0, 7, 30, 60].map(value => <RadioButton.Item key={value} label={value ? `${value} days` : 'No reminder'} value={String(value)} disabled={busy || Boolean(pending.current)} />)}
-        </RadioButton.Group>
-        <Button disabled={busy || !data.count} onPress={() => void save()}>Confirm my availability is current</Button>
+        {data.count === 0 ? <View style={{ gap: 8 }}>
+          <Text>Add availability dates before confirming they’re up to date.</Text>
+          <Button mode="contained" onPress={onAddDates} contentStyle={{ minHeight: 48 }}>Add dates</Button>
+        </View> : <>
+          <Text>Remind me after this review</Text>
+          <RadioButton.Group value={String(days ?? 0)} onValueChange={value => { if (!busy && !pending.current) setDays((Number(value) || null) as 7 | 30 | 60 | null); }}>
+            {[0, 7, 30, 60].map(value => <RadioButton.Item key={value} label={value ? `${value} days` : 'No reminder'} value={String(value)} disabled={busy || Boolean(pending.current)} />)}
+          </RadioButton.Group>
+          <Button disabled={busy || !data.count} onPress={() => void save()}>Confirm my availability is current</Button>
+        </>}
       </>}
       <Button disabled={busy} onPress={() => void load()}>Refresh review</Button>
       <Text variant="bodySmall">This review keeps your saved dates and public Talent post unchanged. Reminders follow your notification preferences.</Text>

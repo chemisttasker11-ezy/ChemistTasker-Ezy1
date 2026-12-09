@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
+  findNodeHandle,
   LayoutAnimation,
   LogBox,
   Platform,
@@ -7,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   UIManager,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -250,6 +253,8 @@ function AvailabilityWebLocationField({
 
 export function SetAvailabilityInner() {
   const { user } = useAuth();
+  const { width, fontScale } = useWindowDimensions();
+  const compactComposer = width < 360 || fontScale >= 1.3;
   const offlineQueue = useOfflineActions();
   const isOffline = Boolean(offlineQueue.scope && offlineQueue.offline);
   const offlineSaving = useRef(false);
@@ -882,6 +887,26 @@ export function SetAvailabilityInner() {
     return cell?.inMonth ? cell.iso : null;
   };
 
+  const availabilityScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const addDatesHeadingRef = useRef<React.ComponentRef<typeof View>>(null);
+  const addDatesOffset = useRef(0);
+  const jumpToAddDates = () => {
+    const heading = addDatesHeadingRef.current;
+    if (!heading) return;
+    if (Platform.OS === 'web') {
+      if (heading instanceof HTMLElement) {
+        heading.focus({ preventScroll: true });
+        heading.scrollIntoView({ block: 'start', behavior: 'instant' });
+      }
+      return;
+    }
+    availabilityScrollRef.current?.scrollTo({ y: Math.max(0, addDatesOffset.current), animated: false });
+    requestAnimationFrame(() => {
+      if (addDatesHeadingRef.current !== heading) return;
+      const handle = findNodeHandle(heading);
+      if (handle != null) AccessibilityInfo.setAccessibilityFocus(handle);
+    });
+  };
   const saveBlockedBySavedSlots = !isOffline && !editingEntry && (availabilityLoading || availabilityLoadError);
   const renderSavedSlotsRecovery = (origin: RetryOrigin) => (
     <View style={styles.readRecovery}>
@@ -909,21 +934,25 @@ export function SetAvailabilityInner() {
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={availabilityScrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text variant="headlineMedium" style={styles.title}>Set Your Availability</Text>
         <Text style={styles.scopeDescription}>Availability dates are managed here; public Talent posts are published separately.</Text>
-        <AvailabilityReviewPanel revision={JSON.stringify(availabilityEntries)} />
+        <AvailabilityReviewPanel revision={JSON.stringify(availabilityEntries)} onAddDates={jumpToAddDates} />
         <PersonalCalendarLink />
         <AvailabilityDatesOffPanel onChanged={() => setAvailabilityReloadKey(value => value + 1)} />
-        <Surface style={styles.card} elevation={2}>
-          <Text style={styles.sectionTitle}>Add dates</Text>
+        <Surface style={styles.card} elevation={2} onLayout={({ nativeEvent }) => { addDatesOffset.current = nativeEvent.layout.y; }}>
+          <View ref={addDatesHeadingRef} accessible accessibilityRole="header" accessibilityLabel="Add dates"
+            {...(Platform.OS === 'web' ? { tabIndex: -1 } : {})}>
+            <Text style={styles.sectionTitle}>Add dates</Text>
+          </View>
 
-          <View style={styles.modeRow}>
+          <View style={[styles.modeRow, compactComposer && styles.modeRowStacked]}>
             <Button
               mode={!currentEntry.isRecurring ? 'contained' : 'outlined'}
               disabled={loading}
               onPress={() => setCurrentEntry((p) => ({ ...p, isRecurring: false, recurringDays: [], recurringEndDate: '' }))}
-              style={styles.modeButton}
+              style={[styles.modeButton, compactComposer && styles.modeButtonStacked]}
+              contentStyle={compactComposer ? styles.modeButtonContent : undefined}
             >
               Specific dates
             </Button>
@@ -931,7 +960,8 @@ export function SetAvailabilityInner() {
               mode={currentEntry.isRecurring ? 'contained' : 'outlined'}
               disabled={loading}
               onPress={() => setCurrentEntry((p) => ({ ...p, isRecurring: true, recurringDays: [], recurringEndDate: p.recurringEndDate || selectedDates[selectedDates.length - 1] || '' }))}
-              style={styles.modeButton}
+              style={[styles.modeButton, compactComposer && styles.modeButtonStacked]}
+              contentStyle={compactComposer ? styles.modeButtonContent : undefined}
             >
               Repeating
             </Button>
@@ -948,7 +978,7 @@ export function SetAvailabilityInner() {
               <Text style={styles.calendarTitle}>{monthLabel}</Text>
               <IconButton icon="chevron-right" size={22} style={styles.iconButton44} disabled={loading} accessibilityLabel="Next month" onPress={() => setCalendarMonthAnchor((p) => new Date(p.getFullYear(), p.getMonth() + 1, 1))} />
             </View>
-            <View style={styles.calendarLegend}>
+            <View style={[styles.calendarLegend, compactComposer && styles.calendarLegendWrapped]}>
               <View style={styles.legendItem}><View style={[styles.legendBox, styles.calendarCellSelected]} /><Text style={styles.legendText}>Selected</Text></View>
               <View style={styles.legendItem}><View style={[styles.legendBox, styles.calendarCellSaved]} /><Text style={styles.legendText}>Saved</Text></View>
               <View style={styles.legendItem}><View style={[styles.legendBox, styles.calendarCellRecurring]} /><Text style={styles.legendText}>Repeats</Text></View>
@@ -1450,7 +1480,10 @@ const styles = StyleSheet.create({
   notifyDescription: { color: DNA.muted, fontSize: 14, fontWeight: '400', paddingLeft: 42 },
   row2: { flexDirection: 'row', gap: 8 },
   modeRow: { flexDirection: 'row', gap: 8, justifyContent: 'center', alignSelf: 'center', maxWidth: 560 },
+  modeRowStacked: { flexDirection: 'column', alignSelf: 'stretch', width: '100%' },
   modeButton: { flex: 1, borderRadius: 14 },
+  modeButtonStacked: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minHeight: 48 },
+  modeButtonContent: { minHeight: 48 },
   modeDescription: { color: DNA.muted, fontSize: 14, fontWeight: '400', textAlign: 'center', alignSelf: 'center', maxWidth: 560 },
   flex: { flex: 1 },
   input: { backgroundColor: '#FFFFFF' },
@@ -1536,6 +1569,7 @@ const styles = StyleSheet.create({
   calendarHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
   calendarTitle: { fontWeight: '800', color: DNA.ink },
   calendarLegend: { flexDirection: 'row', justifyContent: 'center', gap: 16, paddingVertical: 4 },
+  calendarLegendWrapped: { flexWrap: 'wrap', columnGap: 12, rowGap: 6, paddingHorizontal: 4 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendBox: { width: 14, height: 14, borderRadius: 4 },
   legendText: { fontSize: 14, color: DNA.muted, fontWeight: '400' },

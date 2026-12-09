@@ -840,7 +840,7 @@ function ExchangeDetail({id,account,row,loading,error,onReload,onRead}:{
  return <ParityPage title="Exchange detail" subtitle="Negotiation, messages and state transitions." loading={loading||checkingStorage}
    error={error||localError} onRetry={onReload}>
   {row?<>{verified?<Text accessibilityLiveRegion="polite" role="status">Exchange status updated.</Text>:null}
-   <MetricGrid items={[{label:'State',value:replaceUnderscore(row.state)},{label:'Quantity',value:row.quantity||'—'},{label:'Version',value:row.version}]}/>
+   <MetricGrid reflowText items={[{label:'Status',value:replaceUnderscore(row.state).toLowerCase().replace(/^./, letter=>letter.toUpperCase())},{label:'Quantity',value:row.quantity||'—'},{label:'Version',value:row.version}]}/>
    <ExchangeAgreementTerms key={`${row.id}:${row.version}`} row={row} busy={busy} onPropose={terms=>act('propose-terms',terms)}/>
    <Section title={row.listing_title||'Marketplace exchange'}>{messages.map(m=><DataRow key={m.id} title={m.author_label||'Member'} subtitle={m.body}/>)}</Section>
    {row.allowed_actions.includes('message')?<><Field label="Message" value={message} multiline onChangeText={setMessage}/><Button mode="outlined" loading={busy} disabled={!message.trim()||busy} onPress={()=>void send()}>Send message</Button></>:null}

@@ -32,7 +32,19 @@ try{
   await page.goto(base+'/marketplace/exchanges/cabinet?id=cabinet&scenario='+scenario+'&scale='+scale+'&legacy='+(baseline?'1':'0'));
   const submit=page.getByRole('button',{name:'Confirm completion',exact:true});
   const check=page.getByRole('button',{name:'Check status',exact:true});
-  await submit.waitFor();await frame('before');
+  await submit.waitFor();
+  if(!baseline){
+   const gridLabels=['Status','Accepted','Quantity','Version'];
+   for(const label of gridLabels){
+    const textNode=page.getByText(label,{exact:true});
+    assert.ok(await textNode.evaluate(node=>{
+     const range=document.createRange();range.selectNodeContents(node);
+     const boxes=Array.from(range.getClientRects());
+     return boxes.length>0&&new Set(boxes.map(box=>Math.round(box.top))).size===1&&boxes.every(box=>box.left>=0&&box.right<=innerWidth);
+    }),label+' must be fully readable on one line');
+   }
+  }
+  await frame('before');
   await submit.click();
   const postCount=async()=>page.evaluate(()=>window.calls.filter(r=>r.method==='POST').length);
   if(baseline){

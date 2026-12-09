@@ -39,6 +39,15 @@ function isPublicOrganization(data: unknown): data is PublicOrganization {
     && (row.cover_image_url == null || typeof row.cover_image_url === "string");
 }
 
+function OrganisationCover({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    <Box component="img" src={src} alt="" decoding="async" onError={() => setFailed(true)}
+      sx={{ width: "100%", height: { xs: 120, sm: 175 }, display: "block", objectFit: "cover", bgcolor: "action.hover" }} />
+  );
+}
+
 export default function PublicOrganizationPage() {
   const { user } = useAuth();
   const { slug } = useParams<{ slug: string }>();
@@ -114,10 +123,7 @@ export default function PublicOrganizationPage() {
   return (
     <Container component="section" aria-labelledby="organisation-title" maxWidth="md" sx={{ py: { xs: 4, sm: 6, md: 8 } }}>
       <Box sx={{ bgcolor: "background.paper", border: 1, borderColor: "divider", borderRadius: "var(--ct-radius-lg)", overflow: "hidden" }}>
-        {org?.cover_image_url && (
-          <Box component="img" src={org.cover_image_url} alt="" decoding="async"
-            sx={{ width: "100%", height: { xs: 120, sm: 175 }, display: "block", objectFit: "cover", bgcolor: "action.hover" }} />
-        )}
+        {org?.cover_image_url && <OrganisationCover key={org.cover_image_url} src={org.cover_image_url} />}
         <Stack spacing={2} sx={{ p: { xs: 2.5, sm: 4, md: 5 }, alignItems: "flex-start" }}>
           <Box aria-hidden="true" sx={{ color: "primary.main", lineHeight: 0 }}>
             <Building2 size={24} strokeWidth={1.75} />

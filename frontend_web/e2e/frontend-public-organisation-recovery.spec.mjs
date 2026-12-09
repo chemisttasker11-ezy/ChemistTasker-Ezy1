@@ -104,3 +104,38 @@ test('an invalid success body cannot generate a scoped application destination',
   await expect(surface(page).getByRole('heading', {level:1})).toHaveText('We couldn’t load this profile');
   await expect(surface(page).getByRole('link', {name:'View this organisation’s shifts'})).toHaveCount(0);
 });
+
+for (const width of [320, 1440]) {
+  test(`a missing organisation cover falls back to the no-cover profile at ${width}px`, async ({ page }) => {
+    const mediaPath = '/media/fixture-missing-organisation-cover.jpg';
+    let failedCovers = 0;
+    await page.setViewportSize({width, height:900});
+    const {reads, boardReads} = await wire(page, [{status:200, json:{...profile, cover_image_url:origin + mediaPath}}]);
+    await page.route(origin + mediaPath, request => {
+      failedCovers += 1;
+      return request.fulfill({status:404, body:''});
+    });
+    await page.goto(origin + route);
+    const content = surface(page);
+    await expect(content.getByRole('heading',{name:profile.name, level:1})).toBeVisible();
+    await expect.poll(() => failedCovers).toBe(1);
+    await expect(content.locator('img')).toHaveCount(0);
+    const action = content.getByRole('link',{name:'View this organisation’s shifts'});
+    await action.focus();
+    await action.press('Enter');
+    await expect(page).toHaveURL(origin + '/shifts/public-board?organization=17');
+    await expect.poll(() => boardReads.some(read => read.organization === '17' && read.verb === 'GET')).toBeTruthy();
+    expect(reads).toEqual([{path:`/api/platform/organizations/public/${slug}/`,verb:'GET'}]);
+    expect(failedCovers).toBe(1);
+  });
+}
+
+test('a working organisation cover stays visible and decorative', async ({ page }) => {
+  const src = origin + '/assets/pharmacist-rahul.jpg';
+  await wire(page, [{status:200, json:{...profile, cover_image_url:src}}]);
+  await page.goto(origin + route);
+  const cover = surface(page).locator('img');
+  await expect(cover).toHaveAttribute('src',src);
+  await expect(cover).toHaveAttribute('alt','');
+  await expect.poll(() => cover.evaluate(image => image.complete && image.naturalWidth > 0)).toBeTruthy();
+});
