@@ -22,13 +22,18 @@ export default function OTPVerify() {
   const emailFromState = location.state?.email || '';
   const [email, setEmail] = useState(emailFromState);
   const emailInput = useRef<HTMLInputElement>(null);
+  const active = useRef(false);
+  const verificationPending = useRef(false);
+  const verificationComplete = useRef(false);
+  const signInTimer = useRef<number | undefined>(undefined);
   const [resendEmailError, setResendEmailError] = useState('');
   const [otp, setOtp] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [correcting, setCorrecting] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [verified, setVerified] = useState(false);
   const [status, setStatus] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<React.ReactNode>('');
   const [resendCooldown, setResendCooldown] = useState(0);
 
   useEffect(() => {
@@ -37,31 +42,49 @@ export default function OTPVerify() {
     return () => window.clearInterval(timer);
   }, [resendCooldown]);
 
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      if (signInTimer.current !== undefined) window.clearTimeout(signInTimer.current);
+    };
+  }, []);
+
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || verificationPending.current || verificationComplete.current) return;
+    verificationPending.current = true;
     setError('');
     setStatus('');
     setLoading(true);
     try {
       await browserVerifyEmailOtp({ baseUrl: API_BASE_URL }, email, otp);
       clearRegistrationCorrection();
+      if (!active.current) return;
+      verificationComplete.current = true;
+      setVerified(true);
       setStatus('Verification successful! Redirecting...');
-      setTimeout(() => navigate(loginHref, { replace: true, state: { email } }), 800);
+      signInTimer.current = window.setTimeout(() => navigate(loginHref, { replace: true, state: { email } }), 800);
 
     } catch (err) {
-      if (err && typeof err === 'object' && 'status' in err) {
-        setError((err as any)?.payload?.detail || 'Verification failed. Please check your code.');
+      const failure = err as { status?: number; payload?: { detail?: string } } | null;
+      if (!failure?.status || failure.status >= 500) {
+        // A lost reply does not prove the code was wrong or unused.
+        setError(<>We couldn’t confirm your email. Try again, or{' '}
+          <Link component={RouterLink} to={loginHref} color="inherit" underline="always" fontWeight={700}>sign in</Link>
+          {' '}if you’ve already verified it.</>);
       } else {
-        setError('An unexpected error occurred. Please try again.');
+        setError(failure.payload?.detail || 'Verification failed. Please check your code.');
       }
     } finally {
+      verificationPending.current = false;
       setLoading(false);
     }
   };
 
   const handleCorrection = async () => {
     const token = getRegistrationCorrection(email);
-    if (!token || !newEmail.trim()) return;
+    if (loading || verificationPending.current || verificationComplete.current || !token || !newEmail.trim()) return;
     setLoading(true); setError(''); setStatus('');
     try {
       const result = await browserCorrectRegistrationEmail({ baseUrl: API_BASE_URL }, email, newEmail.trim(), token);
@@ -74,7 +97,7 @@ export default function OTPVerify() {
   };
 
   const handleResend = async () => {
-    if (loading || resendCooldown > 0) return;
+    if (loading || verificationPending.current || verificationComplete.current || resendCooldown > 0) return;
     setError('');
     setStatus('');
     const input = emailInput.current;
@@ -127,13 +150,13 @@ export default function OTPVerify() {
             <TextField fullWidth margin="normal" label="Verification code" value={otp} onChange={e => setOtp(e.target.value)} required autoComplete="one-time-code" inputProps={{ inputMode: 'numeric' }} />
           </Stack>
           <Box mt={3}>
-            <Button fullWidth type="submit" variant="contained" disabled={loading} sx={{ py: 1.5 }}>
+            <Button fullWidth type="submit" variant="contained" disabled={loading || verified} sx={{ py: 1.5 }}>
               {loading ? <CircularProgress size={24} color="inherit" /> : 'Verify'}
             </Button>
           </Box>
         </form>
         <Box mt={2} textAlign="center">
-          <Button type="button" variant="outlined" onClick={handleResend} disabled={loading || resendCooldown > 0} sx={{ minHeight: 44 }}>
+          <Button type="button" variant="outlined" onClick={handleResend} disabled={loading || verified || resendCooldown > 0} sx={{ minHeight: 44 }}>
             {resendCooldown > 0 ? `Resend available in ${resendCooldown}s` : 'Resend code'}
           </Button>
         </Box>
