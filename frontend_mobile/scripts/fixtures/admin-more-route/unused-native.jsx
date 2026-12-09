@@ -6,3 +6,5 @@ export const shareAsync=async()=>{throw new Error('Invoice sharing is not in sco
 
 // Mounted role layouts register the system notification listener; no native notification work is done.
 export const addNotificationResponseReceivedListener = () => ({ remove() {} });
+export const addNotificationReceivedListener = () => ({ remove() {} });
+export function triggerShiftSlotActivity(){throw new Error('Native notification delivery is not part of this fixture');}

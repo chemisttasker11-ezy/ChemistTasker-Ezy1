@@ -9,11 +9,13 @@ import {chromium} from '../../../../frontend_web/e2e/node_modules/playwright/ind
 const origin='http://127.0.0.1:'+(process.env.CT_ADMIN_MORE_PORT??'4598');
 const selected=process.env.CT_ADMIN_MORE_PROFILE;
 const manager=process.argv.includes('--manager-menus');
+const worker=process.argv.includes('--learner-menus');
 const target=process.env.CT_ADMIN_MORE_EVIDENCE;
 const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
 let logs='',browser;
 for(const stream of [server.stdout,server.stderr]) stream.on('data',chunk=>{logs=(logs+chunk).slice(-8000);});
-const all=manager ? [['owner-menu',390,1,'owner'],['organization-menu',320,1.4,'organization']]
+const all=worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
+  : manager ? [['owner-menu',390,1,'owner'],['organization-menu',320,1.4,'organization']]
   : [['healthy',390,1,'admin'],['retry',390,1,'admin'],['unselected',320,1.4,'admin']];
 const profiles=selected?all.filter(([scenario])=>scenario===selected):all;
 assert.ok(profiles.length);
@@ -24,7 +26,7 @@ try{
     if(i>140) throw Error(logs);
     await delay(100);
   }
-  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
+  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
   for(const [scenario,width,scale,persona] of profiles){
     const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'});
     const errors=[],remote=[];
@@ -39,7 +41,60 @@ try{
     };
     const findReads=()=>page.evaluate(()=>window.calls.filter(c=>c.path==='/api/v1/dashboard/owner/'));
     const keyboard=async target=>{await target.focus();await page.keyboard.press('Enter');};
-    if(manager){
+    if(worker){
+      const button=name=>page.getByRole('button',{name,exact:true});
+      const text=name=>page.getByText(name,{exact:true});
+      const read=path=>page.evaluate(path=>window.calls.filter(call=>call.path===path),path);
+      const dashboard='/api/v1/dashboard/pharmacist/';
+      const explorer=persona==='explorer';
+      await button('Availability').waitFor();
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+      let learning;
+      if(explorer){
+        for(const label of ['Invoices','Finance','Team roster','Attendance PIN','My next shifts and calendar']){
+          assert.equal(await button(label).count(),0);
+        }
+        await button('Calendar').waitFor();
+        const label=text('Learning materials');
+        await label.waitFor();
+        assert.ok(await label.evaluate(node=>{
+          const range=document.createRange(); range.selectNodeContents(node);
+          return getComputedStyle(node).webkitLineClamp==='none'&&range.getClientRects().length>1;
+        }));
+        assert.deepEqual(await read(dashboard),[]);
+        learning=button('Learning materials');
+      }else{
+        await button('My roster').waitFor();
+        await button('Invoices').waitFor();
+        await button('My next shifts and calendar').waitFor();
+        for(const label of ['Team roster','Timesheets','Employment terms'])assert.equal(await button(label).count(),0);
+        await page.waitForFunction(path=>window.calls.some(call=>call.path===path),dashboard);
+        const reads=await read(dashboard);
+        assert.equal(reads.length,1);
+        assert.equal(reads[0].search,'?workspace=internal&pharmacy_id=101');
+        // The role-specific Community menu precedes the separate public Explore menu.
+        assert.equal(await button('Learning').count(),2);
+        learning=button('Learning').first();
+      }
+      await learning.scrollIntoViewIfNeeded();
+      const bounds=await learning.boundingBox();
+      assert.ok(bounds&&bounds.height>=44&&bounds.x>=0&&bounds.x+bounds.width<=width+1,JSON.stringify(bounds));
+      await frame('menu');
+      await keyboard(learning);
+      const destination='/'+persona+'/learning';
+      await page.waitForURL(origin+destination);
+      await text(explorer?'Career discovery and pharmacy pathways':'Clinical practice, career and professional development').waitFor();
+      await text('No learning resources yet').waitFor();
+      assert.equal(await button('Retry pathway').count(),0);
+      await frame('role-learning');
+      assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),[destination]);
+      assert.deepEqual(await page.evaluate(()=>window.fixtureStorageWrites),[]);
+      assert.equal((await read('/api/v1/marketplace/me/listing-options/')).length,1);
+      const publicReads=await read('/api/v1/public-hub/articles/');
+      assert.equal(publicReads.length,1);
+      assert.equal(publicReads[0].authorised,false);
+      assert.equal(publicReads[0].search,'?topic=career');
+    }else if(manager){
       const button=(name)=>page.getByRole('button',{name,exact:true});
       const text=(name)=>page.getByText(name,{exact:true});
       const dashboard=persona==='owner'?'/api/v1/dashboard/owner/':'/api/v1/dashboard/organization/31/';
@@ -121,7 +176,8 @@ try{
       assert.ok(invoices[0].authorised&&invoices[0].method==='GET');
     }
     assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
-    assert.ok(await page.evaluate(()=>window.calls.every(c=>c.method==='GET'&&c.authorised)));
+    assert.ok(await page.evaluate(worker=>window.calls.every(c=>c.method==='GET'&&(c.authorised
+      || worker&&c.path==='/api/v1/public-hub/articles/')),worker));
     assert.deepEqual(remote,[]);
     assert.deepEqual(errors,[]);
     console.log('PASS',scenario,width,scale);

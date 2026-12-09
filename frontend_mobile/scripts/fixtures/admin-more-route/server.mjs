@@ -19,6 +19,7 @@ const server=await createServer({
       {find:'@/config/api',replacement:session},
       {find:'@/components/shell',replacement:resolve(here,'shell.jsx')},
       {find:'expo-notifications',replacement:native},
+      {find:'@/utils/pushNotifications',replacement:native},
       {find:'@react-native-community/netinfo',replacement:resolve(here,'network.mjs')},
       {find:'@react-native-async-storage/async-storage',replacement:platform},
       {find:/.*useUnsavedChangesGuard$/,replacement:platform},

@@ -4,8 +4,11 @@ const persona = location.pathname.split('/')[1];
 const user = persona==='owner' ? {id:77,role:'OWNER',owned_pharmacies:[{id:101,name:'Banksia Pharmacy'}]}
   : persona==='organization' ? {id:77,role:'ORG_ADMIN',memberships:[
     {role:'ORG_ADMIN',organization_id:31,capabilities:['view_all_pharmacies'],pharmacies:[{id:101,name:'Banksia Pharmacy'}]},
-  ]} : {id:77,role:'PHARMACIST'};
-const pharmacy = mode === 'unselected' ? null : 101;
+  ]} : persona==='explorer' ? {id:77,role:'EXPLORER'}
+    : {id:77,role:'PHARMACIST',...(persona==='pharmacist'?{memberships:[
+      {role:'PHARMACIST',pharmacy_id:101,pharmacy_name:'Banksia Pharmacy',employment_type:'PART_TIME'},
+    ]}:{})};
+const pharmacy = mode==='unselected'||persona==='explorer' ? null : 101;
 const activeAdmin = {activePharmacyId:pharmacy,isLoading:false};
 const none=()=>{};
 const workspace={workspace:'internal',selectedPharmacyId:pharmacy,reloadWorkspace:async()=>{},isLoading:false,
@@ -32,7 +35,12 @@ const transport=async (input,init={})=>{
   const method=init.method??'GET';
   const authorised=new Headers(init.headers).get('Authorization')==='Bearer synthetic-only';
   calls.push({method,path,search,authorised});
+  const learning = location.pathname === '/'+persona+'/learning' && ['explorer','pharmacist'].includes(persona);
+  if(learning&&url.origin==='https://fixture.invalid'&&method==='GET'&&!new Headers(init.headers).has('Authorization')
+    &&path==='/api/v1/public-hub/articles/'&&search==='?topic=career')return json(200,{results:[],next:null});
   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
+    if(learning&&path==='/api/v1/marketplace/me/listing-options/'&&!search)return json(200,{role_code:user.role});
+    if(persona==='pharmacist'&&path==='/api/v1/dashboard/pharmacist/'&&search==='?workspace=internal&pharmacy_id=101')return json(200,{activity:[]});
     if(path==='/api/v1/content/me/') return json(200,{administrator:false,areas:{}});
     if(path==='/api/v1/users/legal/agreements/') { const current_versions=presentedLegalVersions(); return json(200,{requires_acceptance:false,current_versions,agreements:Object.entries(current_versions).map(([document,version])=>({document,version,content_sha256:'0'.repeat(64),accepted_at:'2026-12-06T00:00:00Z'}))}); }
     if(persona==='organization'&&path==='/api/v1/pharmacies/'&&search==='?page=1')return json(200,{results:[

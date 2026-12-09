@@ -8,6 +8,8 @@ import {useAdminWorkspace} from '@/context/AdminWorkspaceContext';
 import More from '../../../app/admin/more';
 import OwnerLayout from '../../../app/owner/_layout';
 import OrganizationLayout from '../../../app/organization/_layout';
+import PharmacistLayout from '../../../app/pharmacist/_layout';
+import ExplorerLayout from '../../../app/explorer/_layout';
 import Invoice from '../../../app/admin/invoice';
 import './session';
 
@@ -22,6 +24,8 @@ function Fixture(){
   const {activePharmacyId}=useAdminWorkspace();
   if(path.startsWith('/owner/'))return <OwnerLayout/>;
   if(path.startsWith('/organization/'))return <OrganizationLayout/>;
+  if(path.startsWith('/pharmacist/'))return <PharmacistLayout/>;
+  if(path.startsWith('/explorer/'))return <ExplorerLayout/>;
   const shell={
     tabs:[],titles:{},fallbackTitle:'Admin',account:[],photoUrl:null,profileRoute:'/pharmacist/profile',
     navigate:router.push,onBack:router.back,openNotifications:()=>{},unreadCount:0,
