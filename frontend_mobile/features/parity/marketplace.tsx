@@ -73,7 +73,11 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
    if(screen==='browse'||screen==='filters'){setBrowseResultKey(null);moreRequestRef.current+=1;moreBusyRef.current=false;setNextPage(null);setLoadingMore(false);setMoreError('');}
    if(screen!=='browse'&&screen!=='filters')setLoading(true);setError('');try{
    if(screen==='browse'||screen==='filters'){const[page,cats]=await Promise.all([api.listListings(browseQuery({search:query,category:categoryFilter,mode:modeFilter})),api.listCategories()]);if(request===requestRef.current){const rows=asArray<MarketplacePublicListing>((page as any)?.results??page);setListings(rows);setListingCount(Number.isFinite(Number((page as any)?.count))?Number((page as any).count):rows.length);setNextPage(nextBrowsePage(page,1));setCategories(asArray(cats));setBrowseResultKey(browseKey);}}
-   if(screen==='item'||screen==='report'){const result=await api.getListing(id);if(request===requestRef.current)setListing(result);}
+   if(screen==='item'){
+     setListing(null);
+     if(id){const result=await api.getListing(id);if(sameSeller())setListing(result?.id===id?result:null);}
+   }
+   if(screen==='report'){const result=await api.getListing(id);if(request===requestRef.current)setListing(result);}
    if(['seller','category','details','photos','audience','review'].includes(screen)){const[d,o]=await Promise.all([loadMarketplaceDraft(draftScope),api.getListingOptions()]);if(request===requestRef.current){setDraft(d);setOptions(o);setCategories(categoriesForSellerContext(o,d.seller_context));}}
    if(screen==='mine'){
      setMineDenied(false);
@@ -84,7 +88,16 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
        setMine(result);
      }
    }
-   if(screen==='mine-detail'){const result=await api.getDashboard();if(request===requestRef.current)setMine(asArray(result));}
+   if(screen==='mine-detail'){
+     setMine([]);
+     if(id&&user?.id!=null){
+       const result=await api.getDashboard();
+       if(sameSeller()){
+         if(!Array.isArray(result))throw new Error('Unexpected seller dashboard response');
+         setMine(result);
+       }
+     }
+   }
    if(screen==='exchanges'){const result=await api.listExchanges();if(sameSeller())setExchanges(asArray(result));}
    if(screen==='exchange-detail'&&id){
      const detail=await api.getExchange(id);
@@ -100,6 +113,12 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
        setMineDenied(denied);
        if(!denied)setError('We couldn’t check your listings right now.');
      }
+   }else if(screen==='item'||screen==='mine-detail'){
+     if(sameSeller()){
+       const status=(e as {status?:number}|null)?.status;
+       const unavailable=status===404||status===410||(screen==='mine-detail'&&(status===401||status===403));
+       if(!unavailable)setError('We couldn’t load this listing. Try again to check it.');
+     }
    }else if(screen==='exchange-detail'){
      if(sameSeller()){
        setExchange(null);
@@ -109,7 +128,7 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
      if(screen==='browse'||screen==='filters'){setError('Marketplace listings could not load.');setListings([]);setListingCount(null);setBrowseResultKey(browseKey);}
      else setError(errorMessage(e,'Unable to load Marketplace.'));
    }
- }finally{if(screen==='mine'?sameSeller():request===requestRef.current){setLoading(false);setRefreshing(false);}}},[screen,id,query,categoryFilter,modeFilter,browseKey,draftScope,user?.id]);
+ }finally{if(['mine','mine-detail','item'].includes(screen)?sameSeller():request===requestRef.current){setLoading(false);setRefreshing(false);}}},[screen,id,query,categoryFilter,modeFilter,browseKey,draftScope,user?.id]);
  useEffect(()=>{void load();return()=>{requestRef.current+=1;moreRequestRef.current+=1;};},[load]);
 
  const loadMore=async()=>{
@@ -137,9 +156,9 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
  if(screen==='photos')return <PhotosStep draft={draft} loading={loading} error={error}/>;
  if(screen==='audience')return <AudienceStep draft={draft} options={options} loading={loading} error={error}/>;
  if(screen==='review')return <ReviewStep draft={draft} loading={loading} error={error}/>;
- if(screen==='item')return <ListingDetail listing={listing} loading={loading} error={error}/>;
+ if(screen==='item')return <ListingDetail key={id} listing={listing?.id===id?listing:null} loading={loading} error={error} onReload={load}/>;
  if(screen==='report')return <ReportListing listing={listing} loading={loading} error={error}/>;
- if(screen==='mine-detail')return <MyListingDetail row={mine.find(x=>String(x.id)===id)} loading={loading} error={error} onReload={load}/>;
+ if(screen==='mine-detail')return <MyListingDetail key={id} row={mine.find(x=>String(x.id)===id)} loading={loading} error={error} onReload={load}/>;
  if(screen==='exchange-detail')return <ExchangeDetail key={id} id={id} account={user?.id==null?'':String(user.id)}
     row={exchange?.id===id?exchange:null} loading={loading} error={error} onReload={load}
     onRead={fresh=>{requestRef.current+=1;setExchange(fresh);setError('');setLoading(false);}}/>;
@@ -176,7 +195,7 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
 function ListingCard({row,onPress}:{row:MarketplacePublicListing;onPress:()=>void}){const image=row.images?.[0]?.derivative_url;return <Card mode="outlined" onPress={onPress} style={{overflow:'hidden'}}>{image?<Image source={{uri:image}} style={{width:'100%',height:170,backgroundColor:'#EEF2FF'}} resizeMode="cover"/>:null}<Card.Content style={{gap:6,paddingTop:12}}><Text variant="titleMedium">{row.title}</Text><Text variant="bodySmall" style={{color:palette.muted}}>{row.summary||row.description}</Text><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Chip compact>{row.category?.name||replaceUnderscore(row.mode)}</Chip><Text variant="titleSmall">{row.mode==='FREE'?'Free':row.mode==='SWAP'?'Swap':money(row.item_amount)}</Text></View></Card.Content></Card>;}
 
 
-function ListingDetail({listing,loading,error}:{listing:MarketplacePublicListing|null;loading:boolean;error:string}){
+function ListingDetail({listing,loading,error,onReload}:{listing:MarketplacePublicListing|null;loading:boolean;error:string;onReload:()=>Promise<void>}){
  const router=useRouter();const{user}=useAuth();
  const[busy,setBusy]=useState(false),[localError,setLocalError]=useState(''),[message,setMessage]=useState(''),[buyingPharmacy,setBuyingPharmacy]=useState<number|null>(null);
  const[access,setAccess]=useState<import('@chemisttasker/shared-core').MarketplaceAccess|null>(null);
@@ -217,8 +236,8 @@ function ListingDetail({listing,loading,error}:{listing:MarketplacePublicListing
      setSubmitted(true);router.push('/marketplace/exchanges' as any);
    }catch(e){if(request===requestRef.current)setLocalError(errorMessage(e,'Unable to send enquiry.'));}finally{if(request===requestRef.current){submittingRef.current=false;setBusy(false);}}
  };
- return <ParityPage title="Listing detail" subtitle="Approved ordinary goods with verified seller and buyer eligibility." loading={loading} error={error} onRetry={()=>router.replace('/marketplace' as any)}>
-  {!listing?<EmptyState title="Listing not found" body="This listing may have been removed or withdrawn." actionLabel="Browse listings" onAction={()=>router.replace('/marketplace' as any)}/>:<>
+ return <ParityPage title="Listing detail" subtitle="Approved ordinary goods with verified seller and buyer eligibility." loading={loading} error={error} onRetry={onReload}>
+  {error?null:!listing?<EmptyState title="Listing not found" body="This listing may have been removed or withdrawn." actionLabel="Browse listings" onAction={()=>router.replace('/marketplace' as any)}/>:<>
    {listing.images?.[0]?.derivative_url?<Image source={{uri:listing.images[0].derivative_url}} style={{width:'100%',height:240,borderRadius:16}} resizeMode="cover"/>:null}
    <Section title={listing.title} description={listing.coarse_location}>
      <Text>{listing.description}</Text>
@@ -657,6 +676,7 @@ function ListingPriceEditor({row,onSaved}:{row:MarketplaceDashboardListing;onSav
  </Section>;
 }
 function MyListingDetail({row,loading,error,onReload}:{row:MarketplaceDashboardListing|undefined;loading:boolean;error:string;onReload:()=>Promise<void>}){
+ const router=useRouter();
  const actionBusyRef=useRef(false),active=useRef(true),session=useRef(getSessionGeneration()).current;
  const pendingAction=useRef<{fingerprint:string;key:string}|null>(null);
  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
@@ -682,7 +702,8 @@ function MyListingDetail({row,loading,error,onReload}:{row:MarketplaceDashboardL
    setScheduleAt(undefined);await onReload();
  }catch(e){setLocalError(errorMessage(e,'Unable to update listing audience.'));}finally{actionBusyRef.current=false;setBusy(false);}};
  return <ParityPage title="Manage listing" subtitle="Publication, availability and audience state." loading={loading} error={error} onRetry={onReload}>
-  {!row?<EmptyState title="Listing not found" body="The listing is unavailable."/>:<>
+  {error?null:!row?<EmptyState title="Listing not found" body="The listing is unavailable."
+    actionLabel="Back to my listings" onAction={()=>router.replace('/marketplace/mine' as any)}/>:<>
    {localError?<InfoNote title="Listing action could not be completed" tone="warning">{localError}</InfoNote>:null}
    <MetricGrid items={[{label:'Publication',value:replaceUnderscore(row.publication_status)},{label:'Availability',value:replaceUnderscore(row.availability_status)},{label:'Audience',value:replaceUnderscore(row.current_circle||'PRIVATE')}]}/>
    <DataRow title={row.title} subtitle={row.category?.name||'Marketplace listing'}/>

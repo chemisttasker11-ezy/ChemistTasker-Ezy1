@@ -9,6 +9,8 @@ import PharmacistMore from '../../../app/pharmacist/more';
 import ExplorerMore from '../../../app/explorer/more';
 import PharmacistLearning from '../../../app/pharmacist/learning';
 import ExplorerLearning from '../../../app/explorer/learning';
+import OwnerLearning from '../../../app/owner/learning';
+import OrganizationLearning from '../../../app/organization/learning';
 import OwnerInvoices from '../../../app/owner/invoice';
 import OrganizationInvoices from '../../../app/organization/invoice';
 
@@ -28,6 +30,7 @@ const routes={
   '/owner/invoice':OwnerInvoices,'/organization/invoice':OrganizationInvoices,
   '/pharmacist/more':PharmacistMore,'/explorer/more':ExplorerMore,
   '/pharmacist/learning':PharmacistLearning,'/explorer/learning':ExplorerLearning,
+  '/owner/learning':OwnerLearning,'/organization/learning':OrganizationLearning,
 };
 // Only navigator chrome is substituted: menus, role guards and guarded navigation come from actual layouts.
 export function PersonaShell(props) {

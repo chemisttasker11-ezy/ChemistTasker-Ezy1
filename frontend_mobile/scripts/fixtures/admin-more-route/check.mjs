@@ -12,11 +12,12 @@ const manager=process.argv.includes('--manager-menus');
 const dash=process.argv.includes('--role-homes');
 const home=process.argv.includes('--worker-roots');
 const worker=process.argv.includes('--learner-menus');
+const library=process.argv.includes('--learning-direct');
 const target=process.env.CT_ADMIN_MORE_EVIDENCE;
 const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
 let logs='',browser;
 for(const stream of [server.stdout,server.stderr]) stream.on('data',chunk=>{logs=(logs+chunk).slice(-8000);});
-const all=dash ? [['owner-home',390,1,'owner'],['explorer-home',320,1.4,'explorer']] : home ? [['pharmacist-root',390,1,'pharmacist'],['otherstaff-root',320,1.4,'otherstaff']] : worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
+const all=library ? [['learning-resources',320,1.4,'explorer'],['learning-pathway',390,1,'pharmacist'],['learning-owner',390,1,'owner'],['learning-organization',320,1.4,'organization']] : dash ? [['owner-home',390,1,'owner'],['explorer-home',320,1.4,'explorer']] : home ? [['pharmacist-root',390,1,'pharmacist'],['otherstaff-root',320,1.4,'otherstaff']] : worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
   : manager ? [['owner-menu',390,1,'owner'],['organization-menu',320,1.4,'organization']]
   : [['healthy',390,1,'admin'],['retry',390,1,'admin'],['unselected',320,1.4,'admin']];
 const profiles=selected?all.filter(([scenario])=>scenario===selected):all;
@@ -28,14 +29,14 @@ try{
     if(i>140) throw Error(logs);
     await delay(100);
   }
-  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker||home||dash?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
+  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker||home||dash||library?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
   for(const [scenario,width,scale,persona] of profiles){
     const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'});
     const errors=[],remote=[];
     page.on('pageerror',error=>errors.push(error.stack??error.message));
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(remote.push(route.request().url()),route.abort()));
     await page.clock.setFixedTime(new Date('2027-01-13T12:00:00Z'));
-    await page.goto(origin+'/'+persona+(dash?'/dashboard':home?'':'/more')+'?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
+    await page.goto(origin+'/'+persona+(library?'/learning':dash?'/dashboard':home?'':'/more')+'?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
     const frame=async label=>{
       if(!target) return;
       await page.evaluate(()=>document.fonts.ready);
@@ -43,7 +44,45 @@ try{
     };
     const findReads=()=>page.evaluate(()=>window.calls.filter(c=>c.path==='/api/v1/dashboard/owner/'));
     const keyboard=async target=>{await target.focus();await page.keyboard.press('Enter');};
-    if(dash){
+    if(library){
+      const text=name=>page.getByText(name,{exact:true});
+      const button=name=>page.getByRole('button',{name,exact:true});
+      const read=()=>page.evaluate(()=>window.calls);
+      const resources=entry=>entry.path==='/api/v1/public-hub/articles/';
+      const pathway=entry=>entry.path==='/api/v1/marketplace/me/listing-options/';
+      const expected={explorer:'Career discovery and pharmacy pathways',pharmacist:'Clinical practice, career and professional development',
+        owner:'Business, leadership and pharmacy operations',organization:'Pharmacy leadership and team development'};
+      await text('Learning materials').waitFor();
+      if(scenario==='learning-resources'){
+        await text('Learning resources are unavailable').waitFor();
+        await text('Check your connection, then try again.').waitFor();
+        assert.equal(await text('No learning resources yet').count(),0);
+        assert.equal(await text('Request failed with status 503').count(),0);
+        await frame('resources-unavailable');
+        const before=await read();
+        await page.evaluate(()=>window.releaseLearningResources());
+        await keyboard(button('Try again'));
+        await text('No learning resources yet').waitFor();
+        assert.deepEqual((await read()).slice(before.length),before.filter(resources));
+      }else if(scenario==='learning-pathway'){
+        await text('Your role pathway could not be checked.').waitFor();
+        await text('No learning resources yet').waitFor();
+        const before=await read();
+        await page.evaluate(()=>window.releaseLearningPathway());
+        await keyboard(button('Retry pathway'));
+        await button('Retry pathway').waitFor({state:'hidden'});
+        await text(expected[persona]).waitFor();
+        assert.deepEqual((await read()).slice(before.length),before.filter(pathway));
+      }
+      await text(expected[persona]).waitFor();
+      await text('No learning resources yet').waitFor();
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      assert.ok((await read()).filter(resources).every(item=>item.method==='GET'&&item.search==='?topic=career'&&!item.authorised));
+      assert.ok((await read()).filter(pathway).every(item=>item.method==='GET'&&item.search===''&&item.authorised));
+      assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),[]);
+      assert.deepEqual(await page.evaluate(()=>window.fixtureStorageWrites),[]);
+      await frame('ready');
+    }else if(dash){
       const text=name=>page.getByText(name,{exact:true});
       const reads=()=>page.evaluate(()=>window.calls);
       if(persona==='owner'){
@@ -282,7 +321,7 @@ try{
     }
     assert.deepEqual(await page.evaluate(()=>window.unexpected),[]);
     assert.ok(await page.evaluate(worker=>window.calls.every(c=>c.method==='GET'&&(c.authorised
-      || worker&&c.path==='/api/v1/public-hub/articles/')),worker));
+      || worker&&c.path==='/api/v1/public-hub/articles/')),worker||library));
     assert.deepEqual(remote,[]);
     assert.deepEqual(errors,[]);
     console.log('PASS',scenario,width,scale);

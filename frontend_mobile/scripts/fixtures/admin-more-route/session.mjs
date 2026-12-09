@@ -36,15 +36,21 @@ window.releaseExplorerDashboard=()=>{explorerRecovered=true;};
 window.releaseWorkerRoster=()=>{workforceRecovered=true;};
 let organizationRecovered=false;
 window.releaseOrganizationActivity=()=>{organizationRecovered=true;};
+let resourcesReady=false, pathwayReady=false;
+window.releaseLearningResources=()=>{resourcesReady=true;};
+window.releaseLearningPathway=()=>{pathwayReady=true;};
 const transport=async (input,init={})=>{
   const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
   const {pathname:path,search}=url;
   const method=init.method??'GET';
   const authorised=new Headers(init.headers).get('Authorization')==='Bearer synthetic-only';
   calls.push({method,path,search,authorised});
-  const learning = location.pathname === '/'+persona+'/learning' && ['explorer','pharmacist'].includes(persona);
+  const learning = location.pathname === '/'+persona+'/learning' && ['explorer','pharmacist','owner','organization'].includes(persona);
   if(learning&&url.origin==='https://fixture.invalid'&&method==='GET'&&!new Headers(init.headers).has('Authorization')
-    &&path==='/api/v1/public-hub/articles/'&&search==='?topic=career')return json(200,{results:[],next:null});
+    &&path==='/api/v1/public-hub/articles/'&&search==='?topic=career'){
+    if(mode==='learning-resources'&&!resourcesReady)return json(503,{detail:'Unexpected synthetic public diagnostic'});
+    return json(200,{results:[],next:null});
+  }
   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
     if(mode==='owner-home'){
       if(path==='/api/v1/owner/onboarding/me/'&&!search)return json(200,{progress_percent:100});
@@ -86,7 +92,10 @@ const transport=async (input,init={})=>{
         return json(200,{results:[],next:null});
       if((path==='/api/v1/leave-requests/'||path==='/api/v1/workforce/my-hours/')&&!search)return json(200,[]);
     }
-    if(learning&&path==='/api/v1/marketplace/me/listing-options/'&&!search)return json(200,{role_code:user.role});
+    if(learning&&path==='/api/v1/marketplace/me/listing-options/'&&!search){
+      if(mode==='learning-pathway'&&!pathwayReady)return json(503,{detail:'Unexpected synthetic pathway diagnostic'});
+      return json(200,{role_code:persona==='organization'?'ORGANIZATION':user.role});
+    }
     if(persona==='pharmacist'&&path==='/api/v1/dashboard/pharmacist/'&&search==='?workspace=internal&pharmacy_id=101')return json(200,{activity:[]});
     if(path==='/api/v1/content/me/') return json(200,{administrator:false,areas:{}});
     if(path==='/api/v1/users/legal/agreements/') { const current_versions=presentedLegalVersions(); return json(200,{requires_acceptance:false,current_versions,agreements:Object.entries(current_versions).map(([document,version])=>({document,version,content_sha256:'0'.repeat(64),accepted_at:'2026-12-06T00:00:00Z'}))}); }
