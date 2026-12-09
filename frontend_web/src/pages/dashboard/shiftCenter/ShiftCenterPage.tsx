@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { Box } from "@mui/material";
 import { CircleCheck, History, Play } from "lucide-react";
 import PageHeader from "../../../components/ui/PageHeader";
@@ -10,6 +10,7 @@ import HistoryShiftsPage from "../sidebar/HistoryShiftsPage";
 import AdminActiveShiftsPage from "../admin/AdminActiveShiftsPage";
 import AdminConfirmedShiftsPage from "../admin/AdminConfirmedShiftsPage";
 import AdminHistoryShiftsPage from "../admin/AdminHistoryShiftsPage";
+import { shiftCenterListSearch } from "./ShiftCenterNavigation";
 
 type Section = "active" | "confirmed" | "history";
 const ALL_SECTIONS: Section[] = ["active", "confirmed", "history"];
@@ -25,7 +26,9 @@ type BaseProps = {
 
 function ShiftCenterLayout({ scope, basePath, title, subtitle }: BaseProps) {
   const navigate = useNavigate();
-  const params = useParams<{ section?: string }>();
+  const params = useParams<{ section?: string; pharmacyId?: string }>();
+  const { search } = useLocation();
+  const listSearch = shiftCenterListSearch(search, scope === "admin" ? params.pharmacyId : undefined);
 
   const currentSection: Section = useMemo(() => {
     if (params.section && ALL_SECTIONS.includes(params.section as Section)) {
@@ -36,15 +39,15 @@ function ShiftCenterLayout({ scope, basePath, title, subtitle }: BaseProps) {
 
   useEffect(() => {
     if (!params.section || !ALL_SECTIONS.includes(params.section as Section)) {
-      navigate(`${basePath}/active`, { replace: true });
+      navigate({ pathname: `${basePath}/active`, search: listSearch }, { replace: true });
     }
-  }, [params.section, basePath, navigate]);
+  }, [params.section, basePath, listSearch, navigate]);
 
   const handleTabChange = (value: Section) => {
     if (value === currentSection) {
       return;
     }
-    navigate(`${basePath}/${value}`);
+    navigate({ pathname: `${basePath}/${value}`, search: listSearch });
   };
 
   const SectionComponent = useMemo(() => {

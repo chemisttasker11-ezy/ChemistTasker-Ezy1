@@ -36,6 +36,7 @@ function ExplorerShiftBoardRedirect() {
   const { search, hash } = useLocation();
   return <Navigate to={`/dashboard/explorer/shifts/public${search}${hash}`} replace />;
 }
+import { shiftCenterIndexLoader } from './pages/dashboard/shiftCenter/ShiftCenterNavigation';
 import RouteLoadingState from './components/ui/RouteLoadingState';
 import RouteErrorState from './components/RouteErrorState';
 // Fetch home graphics alongside the session check, without loading them on app routes.
@@ -346,7 +347,7 @@ const router = createBrowserRouter([
           },
           { path: 'attendance-reviews', element: <ManagerAttendanceReviewPage /> },
           { path: 'post-shift', element: <PostShiftPage /> },
-          { path: 'shift-center', element: <Navigate to="active" replace /> },
+          { path: 'shift-center', loader: shiftCenterIndexLoader },
           { path: 'shift-center/:section', element: <OrganizationShiftCenterPage /> },
           {
             path: 'invoice',
@@ -407,7 +408,7 @@ const router = createBrowserRouter([
           { path: 'manage-pharmacies/roster', element: <AdminRosterPage /> },
           { path: 'attendance-reviews', element: <ManagerAttendanceReviewPage /> },
           { path: 'post-shift', element: <AdminPostShiftPage /> },
-          { path: 'shift-center', element: <Navigate to="active" replace /> },
+          { path: 'shift-center', loader: shiftCenterIndexLoader },
           { path: 'shift-center/:section', element: <AdminShiftCenterPage /> },
           {
             path: 'invoice',
@@ -511,7 +512,7 @@ const router = createBrowserRouter([
           { path: 'attendance-reviews', element: <ManagerAttendanceReviewPage /> },
           { path: 'attendance', element: <WorkerAttendancePage /> },
           { path: 'post-shift', element: <PostShiftPage /> },
-          { path: 'shift-center', element: <Navigate to="active" replace /> },
+          { path: 'shift-center', loader: shiftCenterIndexLoader },
           { path: 'shift-center/:section', element: <OwnerShiftCenterPage /> },
           {
             path: 'invoice',
