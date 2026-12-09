@@ -168,7 +168,10 @@ for (const [file, index, field, expected] of cases) {
       '@/components/ui/BrandLoader': {},
     });
     const helpers = compile(readFileSync(resolve(root, 'features/parity/utils.ts'), 'utf8'), {});
+    const routedWeeks = [];
     const state = {
+      screen: 'workspace',
+      router: { setParams(update) { routedWeeks.push(update.weekStart); } },
       weekStart: '2026-11-02', date: '2026-11-02', target: '2026-11-02',
       effectiveFrom: '2026-11-02', effectiveTo: '2026-11-02', expiry: '2026-11-02',
       untilDate: new Date(2026, 10, 2), dateOfBirth: '1990-01-01',
@@ -239,6 +242,15 @@ for (const [file, index, field, expected] of cases) {
       leaf().props.inputButton.props.onPress();
       modal(leaf()).props.onConfirm({ date: new Date(2026, 10, 18) });
       assert.equal(state.weekStart, expected, 'A pending slot mutation blocks a week change');
+      assert.deepEqual(routedWeeks, []);
+      state.slotMutation.current = null;
+      for (const screen of ['staff', 'calendar']) {
+        state.screen = screen;
+        leaf().props.inputButton.props.onPress();
+        modal(leaf()).props.onConfirm({ date: new Date(2026, 10, 18) });
+      }
+      assert.deepEqual(routedWeeks, ['2026-11-16', '2026-11-16']);
+      assert.equal(state.weekStart, expected, 'Routed views do not overwrite workspace date state');
     }
     if (field === 'effectiveFrom') assert.equal(state.preview, null, 'Changing effective date still clears stale preview');
   });

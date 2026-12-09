@@ -65,7 +65,7 @@ function mount() {
     },
     push(url) { navigated.push(url); },
   };
-  const expo = { useLocalSearchParams: () => ({ section: state.section, tab: state.tab }),
+  const expo = { Link: 'ExpoLink', useLocalSearchParams: () => ({ section: state.section, tab: state.tab }),
     useRouter: () => router, usePathname: () => state.pathname };
   const core = load('roles/shared/shifts/shiftSurface.ts', {});
   const logic = load('roles/shared/shifts/shiftsScreenLogic.ts', { './shiftSurface': core });
@@ -145,8 +145,12 @@ test('Expo Explorer can open the all-role public board without changing the elig
   const links = collect(view.tree, node => node.props?.accessibilityLabel === 'Browse all public shifts');
   assert.equal(links.length, 1);
   assert.equal(links[0].props.accessibilityRole, 'link');
-  links[0].props.onPress();
-  assert.deepEqual(app.navigated, ['/shifts/public-board']);
+  const wrapper = collect(view.tree, node => node.type === 'ExpoLink');
+  assert.equal(wrapper.length, 1);
+  assert.equal(wrapper[0].props.asChild, true);
+  assert.equal(wrapper[0].props.children, links[0]);
+  assert.equal(wrapper[0].props.href, '/shifts/public-board');
+  assert.deepEqual(app.navigated, [], 'Rendering the link must not navigate');
   assert.deepEqual(app.render().mounted, ['public']);
   app.state.role = 'PHARMACIST';
   app.state.pathname = '/pharmacist/shifts';
