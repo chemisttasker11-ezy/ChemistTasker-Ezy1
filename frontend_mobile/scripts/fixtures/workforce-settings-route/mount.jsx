@@ -5,6 +5,8 @@ import { usePathname } from './navigation';
 import Hub from '../../../app/workforce-settings';
 import Engagements from '../../../app/workforce/employment-engagements/index';
 import EngagementDetail from '../../../app/workforce/employment-engagements/[id]/index';
+import NewEngagement from '../../../app/workforce/employment-engagements/new';
+import AwardPreview from '../../../app/workforce/award-preview';
 import AgreedRates from '../../../app/workforce/employment-engagements/[id]/rates';
 import WorkSettings from '../../../app/workforce/work-settings';
 import PayrollSettings from '../../../app/workforce/payroll-configuration';
@@ -18,6 +20,7 @@ style.textContent = brandFonts.map(([file, url]) => {
 }).join('');
 document.head.append(style);
 const routes = {'/workforce-settings':Hub,'/workforce/employment-engagements':Engagements,
+  '/workforce/employment-engagements/new':NewEngagement,'/workforce/award-preview':AwardPreview,
   '/workforce/work-settings':WorkSettings,'/workforce/payroll-configuration':PayrollSettings};
 function FixtureRoute() {
   const path = usePathname();

@@ -80,6 +80,11 @@ const nextIsoDate = (value: string) => {
 type WorkforceReadIssue = 'retry' | 'denied' | 'gone' | 'sign-in';
 type ScopedWorkforceRead = { scope: string; issue?: WorkforceReadIssue };
 
+const confirmedEngagements = (rows: WorkforceEmploymentEngagement[], pharmacyId: number) => Array.isArray(rows)
+  && rows.every(row => row && row.pharmacy_id === pharmacyId
+    && Number.isSafeInteger(row.membership_id) && row.membership_id > 0
+    && typeof row.public_id === 'string' && row.public_id.length > 0);
+
 type HistoryRead =
   | { scope: string; rows: WorkforceEmploymentEngagement[] }
   | { scope: string; issue: 'retry' | 'denied' | 'gone' | 'sign-in' };
@@ -114,9 +119,11 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   const engagementEntry = screen === 'engagement-detail' || screen === 'rates';
   const engagementId = engagementEntry && typeof params.id === 'string' && /^[A-Za-z0-9_-]+$/.test(params.id)
     ? params.id : null;
-  const scopedSettings = screen === 'engagements' || screen === 'work-settings' || screen === 'payroll-configuration' || engagementEntry;
+  const setupEntry = screen === 'award-preview' || (screen === 'engagement-new' && !params.edit && !params.supersedes);
+  const scopedSettings = screen === 'engagements' || screen === 'work-settings'
+    || screen === 'payroll-configuration' || engagementEntry || setupEntry;
   const settingsScope = scopedSettings && user && pharmacyId && (!engagementEntry || engagementId)
-    ? JSON.stringify([shareScope, getSessionGeneration(), screen, engagementId]) : null;
+    ? JSON.stringify([shareScope, getSessionGeneration(), screen, engagementId, setupEntry ? params.membershipId : null]) : null;
   const settingsScopeRef = useRef(settingsScope);
   settingsScopeRef.current = settingsScope;
   const historyScopeRef = useRef(historyScope);
@@ -178,6 +185,14 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
           workforce.listEmploymentEngagements(pharmacyId),
         ]);
         if (!current()) return;
+        if (setupEntry && (!Array.isArray(workRows) || workRows.some(row => !row
+          || !Number.isSafeInteger(row.membership_id) || row.membership_id <= 0
+          || typeof row.employment_engagement_eligible !== 'boolean'
+          || !Array.isArray(row.award_classification_options)
+          || row.award_classification_options.some(option => !option || typeof option.value !== 'string' || typeof option.label !== 'string'))
+          || !confirmedEngagements(engagementRows, pharmacyId))) {
+          throw new Error('Unconfirmed employment setup');
+        }
         setStaff(Array.isArray(workRows) ? workRows : []);
         setEngagements(Array.isArray(engagementRows) ? engagementRows : []);
       } else if (screen === 'payroll-export') {
@@ -197,9 +212,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
             setHistoryRead({ scope: historyScope, rows });
           }
         } else {
-          if (settingsScope && (!Array.isArray(rows) || rows.some(row => !row || row.pharmacy_id !== pharmacyId
-            || !Number.isSafeInteger(row.membership_id) || row.membership_id <= 0
-            || typeof row.public_id !== 'string' || !row.public_id))) {
+          if (settingsScope && !confirmedEngagements(rows, pharmacyId)) {
             throw new Error('Unconfirmed employment terms');
           }
           setEngagements(Array.isArray(rows) ? rows : []);
@@ -221,7 +234,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
     } finally {
       if (current()) { setLoading(false); setRefreshing(false); }
     }
-  }, [pharmacyId, screen, selectedPeriodId, shareScope, historyScope, settingsScope, engagementEntry, engagementId]);
+  }, [pharmacyId, screen, selectedPeriodId, shareScope, historyScope, settingsScope, engagementEntry, engagementId, setupEntry]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -249,25 +262,37 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
         kind={issue === 'retry' ? 'error' : 'forbidden'}
         title={engagementEntry ? (issue === 'retry' ? 'Employment terms not confirmed'
           : issue === 'gone' ? 'Engagement not found' : 'Employment terms are not available')
-          : (issue === 'retry' ? 'Workforce settings not confirmed' : 'Workforce settings are not available')}
+          : setupEntry ? (issue === 'retry' ? 'Eligible staff not confirmed'
+            : issue === 'gone' ? 'Employment setup unavailable' : 'Employment setup is not available')
+            : (issue === 'retry' ? 'Workforce settings not confirmed' : 'Workforce settings are not available')}
         description={engagementEntry ? (issue === 'retry' ? 'Try again to check these terms in the selected pharmacy.'
           : issue === 'gone' ? 'Check the selected pharmacy’s employment list.' : 'Return to choose a pharmacy or sign in to continue.')
-          : (issue === 'retry' ? 'Try again to check the selected pharmacy. No settings have been changed.'
-            : 'Return to choose a pharmacy or sign in to continue.')}
-        actionLabel={issue === 'retry' ? 'Retry this pharmacy' : issue === 'gone' ? (engagementEntry ? 'Open employment list' : 'Open workforce settings')
+          : setupEntry ? (issue === 'retry' ? 'Try again to check eligible staff for the selected pharmacy.'
+            : issue === 'gone' ? 'Return to the selected pharmacy’s employment list.' : 'Return to choose a pharmacy or sign in to continue.')
+            : (issue === 'retry' ? 'Try again to check the selected pharmacy. No settings have been changed.'
+              : 'Return to choose a pharmacy or sign in to continue.')}
+        actionLabel={issue === 'retry' ? 'Retry this pharmacy' : issue === 'gone' ? ((engagementEntry || setupEntry) ? 'Open employment list' : 'Open workforce settings')
           : issue === 'sign-in' ? 'Sign in' : 'Open your dashboard'}
-        onAction={issue === 'retry' ? () => { void load(); } : issue === 'gone' && engagementEntry
+        onAction={issue === 'retry' ? () => { void load(); } : issue === 'gone' && (engagementEntry || setupEntry)
           ? openEmploymentList : () => router.replace(issue === 'gone' ? '/workforce-settings' : issue === 'sign-in' ? '/login' : getRoleHome(user?.role))}
       /> : null}
     </ParityPage>;
   }
 
+  if (setupEntry && !staff.some(row => row.employment_engagement_eligible)) {
+    return <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]}>
+      <ContentState kind="empty" title="No eligible staff"
+        description="There are no eligible employees in the selected pharmacy."
+        actionLabel="Open employment list" onAction={openEmploymentList} />
+    </ParityPage>;
+  }
+
   if (screen === 'engagement-new') {
-    return <EngagementEditor pharmacyId={pharmacyId!} pharmacyName={pharmacyName} staff={staff} engagements={engagements} loading={loading} error={error} onReload={load} />;
+    return <EngagementEditor key={setupEntry ? settingsScope : undefined} pharmacyId={pharmacyId!} pharmacyName={pharmacyName} staff={staff} engagements={engagements} loading={loading} error={error} onReload={load} />;
   }
 
   if (screen === 'award-preview') {
-    return <AwardPreview staff={staff} loading={loading} error={error} />;
+    return <AwardPreview key={settingsScope} staff={staff} loading={loading} error={error} />;
   }
 
   if (screen === 'payroll-configuration') {

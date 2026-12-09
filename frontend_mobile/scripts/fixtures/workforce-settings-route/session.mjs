@@ -18,7 +18,9 @@ const allowedPaths = new Set([
   '/api/v1/workforce/payroll-configuration/',
 ]);
 const staff = { membership_id: 17, worker_id: 107, worker_name: 'Taylor Fixture', role: 'PHARMACIST',
-  employment_type: 'PART_TIME', contracted_weekly_minutes: 1800 };
+  employment_type: 'PART_TIME', contracted_weekly_minutes: 1800, employment_engagement_eligible: true,
+  award_classification_options: [{ value: 'fixture-level-1', label: 'Fixture Level 1' }],
+  default_award_classification: 'fixture-level-1' };
 const engagement = pharmacy_id => ({ id: 41, public_id: 'fixture-engagement', pharmacy_id, membership_id:17,
   worker_name: 'Taylor Fixture', role:'PHARMACIST', employment_type:'PART_TIME', pay_basis: 'AWARD',
   award_classification:'Fixture Level 1', effective_from:'2026-01-01',
@@ -58,8 +60,18 @@ configureApi({
     }
     if (path.endsWith('/work-settings/')) {
       if (scenario === 'linked' && record.route.endsWith('/work-settings') && attempt === 1) return json(200, { results: null });
+      if (scenario === 'new-setup' && record.route.endsWith('/new') && attempt === 1) {
+        return json(503,{ detail:'Synthetic private diagnostic' });
+      }
+      if (scenario === 'award-inputs' && record.route.endsWith('/award-preview') && attempt === 1) {
+        return json(200,[{...staff,worker_name:'Unconfirmed staff marker',award_classification_options:null}]);
+      }
+      if (scenario === 'award-empty' && record.route.endsWith('/award-preview')) {
+        return json(200,[{...staff,worker_name:'Ineligible staff marker',employment_engagement_eligible:false}]);
+      }
       return json(200, id === 11 ? [staff] : []);
     }
+    if (scenario === 'new-setup') return json(200,[]);
     if (scenario === 'linked' && record.route.endsWith('/employment-engagements') && attempt === 1) {
       return json(200, [engagement(12)]);
     }

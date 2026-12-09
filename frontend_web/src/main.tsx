@@ -32,9 +32,9 @@ function bookingReminderLinkLoader({ request }: { request: Request }) {
   return redirect(`/dashboard/booking-reminder?${scoped}`);
 }
 
-// This legacy destination has no Community view for Explorers. Canonicalize
-// before the dashboard shell can apply a pharmacy workspace to the old URL.
-const explorerCommunityBoardLoader = () => replace('/dashboard/explorer/shifts/public');
+// Explorers have no Community or Confirmed sections. Canonicalize those old
+// paths before the dashboard shell can apply a pharmacy workspace to the URL.
+const explorerPublicBoardLoader = () => replace('/dashboard/explorer/shifts/public');
 
 function ExplorerShiftBoardRedirect() {
   const { search, hash } = useLocation();
@@ -659,8 +659,8 @@ const router = createBrowserRouter([
             children: [
               { index: true, loader: bookingReminderLinkLoader, element: <PublicShiftsPage /> },
               { path: 'public', lazy: loadWorkerPublicShifts },
-              { path: 'community', loader: explorerCommunityBoardLoader },
-              { path: 'confirmed', element: <ExplorerShiftBoardRedirect /> },
+              { path: 'community', loader: explorerPublicBoardLoader },
+              { path: 'confirmed', loader: explorerPublicBoardLoader },
               { path: 'history', element: <ExplorerShiftBoardRedirect /> },
               { path: ':id', element: <WorkerShiftDetailPage /> },
             ],

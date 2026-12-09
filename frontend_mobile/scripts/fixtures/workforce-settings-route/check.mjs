@@ -38,8 +38,10 @@ try {
   for (const [name,width,scale] of [
     ['linked',320,1.4],['empty',390,1],['denied',390,1],
     ['terms-linked',320,1.4],['rates-direct',390,1],['terms-empty',390,1],['rates-denied',390,1],
+    ['new-setup',320,1.4],['award-inputs',390,1],['award-empty',390,1],
   ].filter(([name]) => !selected || selected === name
-    || selected === 'engagement' && /^(terms|rates)-/.test(name))) {
+    || selected === 'engagement' && /^(terms|rates)-/.test(name)
+    || selected === 'setup' && /^(new|award)-/.test(name))) {
     const browser = await chromium.launch({ executablePath:process.env.CT_CHROMIUM_PATH, args:[
       '--no-sandbox','--disable-dev-shm-usage','--renderer-process-limit=1','--disable-gpu',
     ] });
@@ -199,6 +201,43 @@ try {
           await page.waitForURL(origin + '/owner/dashboard');
           assert.deepEqual((await receipt()).calls,[checked('employment-engagements',11,rates)]);
         }
+      } else if (name === 'new-setup' || name === 'award-inputs' || name === 'award-empty') {
+        const isNew = name === 'new-setup';
+        const entry = isNew ? engagements + '/new' : base + '/award-preview';
+        const selectedRead = ['work-settings','employment-engagements'].map(key=>checked(key,11,entry));
+        await page.goto(origin + engagements + scope + '&' + query,{waitUntil:'domcontentloaded'});
+        if (isNew) await label('No employment engagements').waitFor();
+        else await label('Taylor Fixture').waitFor();
+        await activate(button(isNew ? 'New engagement' : /^Award preview/));
+        await page.waitForURL(origin + entry + scope);
+        const exact = [checked('employment-engagements',11,engagements),...selectedRead];
+        if (name === 'award-empty') {
+          await label('No eligible staff').waitFor();
+          assert.equal(await label('Ineligible staff marker').count(),0);
+          assert.equal(await button('Retry this pharmacy').count(),0);
+          assert.equal(await button('Preview Award').count(),0);
+          await capture('confirmed-no-eligible-staff');
+        } else {
+          await label('Eligible staff not confirmed').waitFor();
+          for (const text of ['Taylor Fixture','Unconfirmed staff marker','Synthetic private diagnostic','No eligible staff','Choose a worker','Choose an eligible worker']) {
+            assert.equal(await label(text).count(),0,text);
+          }
+          assert.equal(await button('Save engagement').count(),0);
+          assert.equal(await button('Preview Award').count(),0);
+          await capture('unconfirmed');
+          await activate(button('Retry this pharmacy'));
+          await label('Taylor Fixture').waitFor();
+          await label(isNew ? 'Choose an eligible worker' : 'Choose a worker').waitFor();
+          assert.equal(await label('Unconfirmed staff marker').count(),0);
+          assert.equal(await label('Eligible staff not confirmed').count(),0);
+          await capture('confirmed-eligible-staff');
+          exact.push(...selectedRead);
+        }
+        await activate(name === 'award-empty' ? button('Open employment list') : button('Go back'));
+        await page.waitForURL(url => url.pathname === engagements && url.searchParams.get('pharmacy_id') === '11');
+        await label(isNew ? 'No employment engagements' : 'Taylor Fixture').waitFor();
+        exact.push(checked('employment-engagements',11,engagements));
+        assert.deepEqual((await receipt()).calls,exact);
       } else {
         await page.goto(origin + base + '/payroll-configuration' + scope + '&' + query,{waitUntil:'domcontentloaded'});
         await label('Workforce settings are not available').waitFor();
