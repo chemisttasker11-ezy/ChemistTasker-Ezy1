@@ -45,6 +45,7 @@ import TeamCover from '../../../features/workforce/TeamCover';
 import RosterManagerOverview from '../../../components/roster/RosterManagerOverview';
 import HorizontalCalendarGrid from '../../../components/roster/HorizontalCalendarGrid';
 import {
+  ApiError,
   PharmacySummary,
   WorkerShiftRequest,
   OpenShift,
@@ -99,6 +100,7 @@ export default function RosterOwnerPage() {
   const { activePersona, activeAdminPharmacyId } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
+  const isOrganizationRoster = location.pathname.replace(/\/$/, '') === '/dashboard/organization/manage-pharmacies/roster';
   const startCalendarDragScroll = useCalendarDragScroll();
   const scopedPharmacyId =
     activePersona === 'admin' && typeof activeAdminPharmacyId === 'number'
@@ -125,7 +127,10 @@ export default function RosterOwnerPage() {
   const [isDialogDataLoading, setIsDialogDataLoading] = useState(false);
   const [isCreatingShift, setIsCreatingShift] = useState(false);
   const [isActionLoading, setIsActionLoading] = useState(false); // General purpose for dialog actions
-  const [pageError, setPageError] = useState<string | null>(null);
+  const [pageError, setPageError] = useState<'denied' | 'unavailable' | null>(null);
+  const organizationLoadedSite = useRef<number | null>(null);
+  const rosterRoot = useRef<HTMLDivElement>(null);
+  const focusAfterRetry = useRef(false);
   const [rosterLoadError, setRosterLoadError] = useState<string | null>(null);
   const [pageRetryToken, setPageRetryToken] = useState(0);
   const [coverageRefreshKey, setCoverageRefreshKey] = useState(0);
@@ -233,11 +238,13 @@ export default function RosterOwnerPage() {
 
   // --- DATA LOADING ---
   useEffect(() => {
+    let current = true;
     const loadInitialData = async () => {
       setIsPageLoading(true);
       setPageError(null);
       try {
         const loadedPharmacies = await fetchPharmaciesService({});
+        if (!current) return;
         // Normalize ids to numbers to mirror old behavior and keep tab selection stable
         const normalizedPharmacies = loadedPharmacies.map((ph: PharmacySummary) => ({
           ...ph,
@@ -252,6 +259,14 @@ export default function RosterOwnerPage() {
 
         setPharmacies(availablePharmacies);
 
+        // A saved organization link must not silently fall back to a different
+        // pharmacy when the linked location is no longer available.
+        if (isOrganizationRoster && initialPharmacyFromUrl != null &&
+            !availablePharmacies.some((ph: PharmacySummary) => ph.id === initialPharmacyFromUrl)) {
+          setSelectedPharmacyId(null);
+          setPageError('denied');
+          return;
+        }
         const defaultPharmacyId: number | null =
           scopedPharmacyId != null
             ? (filteredByScope.length ? scopedPharmacyId : null)
@@ -261,7 +276,9 @@ export default function RosterOwnerPage() {
             ? Number(availablePharmacies[0].id)
             : null;
 
-        setSelectedPharmacyId(defaultPharmacyId);
+        // For the organization entry do not mount editable planner sections,
+        // or launch the selection refresh, before the initial read is confirmed.
+        if (!isOrganizationRoster || defaultPharmacyId == null) setSelectedPharmacyId(defaultPharmacyId);
         if (defaultPharmacyId == null) {
           setAssignments([]);
           setWorkerRequests([]);
@@ -272,28 +289,48 @@ export default function RosterOwnerPage() {
           const startDate = start.format('YYYY-MM-DD');
           const endDate = end.format('YYYY-MM-DD');
           const assignmentsData = await fetchRosterOwnerAssignments({ pharmacyId: defaultPharmacyId, startDate, endDate });
+          if (!current) return;
           const requestsData = await fetchWorkerShiftRequestsService({ pharmacyId: defaultPharmacyId, startDate, endDate });
+          if (!current) return;
           const openShiftData = await fetchOwnerOpenShifts({ pharmacyId: defaultPharmacyId, startDate, endDate });
+          if (!current) return;
           setAssignments(assignmentsData);
           setWorkerRequests(requestsData);
           setOpenShifts(openShiftData);
           setRosterLoadError(null);
+          if (isOrganizationRoster) {
+            organizationLoadedSite.current = defaultPharmacyId;
+            setSelectedPharmacyId(defaultPharmacyId);
+          }
         }
       } catch (err) {
+        if (!current) return;
         console.error("Failed to load initial page data", err);
-        setPageError('Your roster could not be loaded. Please try again.');
+        setPageError(isOrganizationRoster && err instanceof ApiError && err.status === 403 ? 'denied' : 'unavailable');
       } finally {
-        setIsPageLoading(false);
+        if (current) setIsPageLoading(false);
       }
     };
     loadInitialData();
-  }, [scopedPharmacyId, initialPharmacyFromUrl, pageRetryToken]);
+    return () => { current = false; };
+  }, [scopedPharmacyId, initialPharmacyFromUrl, pageRetryToken, isOrganizationRoster]);
 
   useEffect(() => {
+    if (isOrganizationRoster && selectedPharmacyId != null && organizationLoadedSite.current === selectedPharmacyId) {
+      organizationLoadedSite.current = null;
+      return;
+    }
     if (!isPageLoading && selectedPharmacyId) {
       reloadAssignments();
     }
   }, [selectedPharmacyId, calendarDate, calendarView]);
+
+  useEffect(() => {
+    if (!isPageLoading && focusAfterRetry.current) {
+      focusAfterRetry.current = false;
+      if (document.activeElement === document.body) rosterRoot.current?.focus();
+    }
+  }, [isPageLoading]);
 
   useEffect(() => {
     if ((isAddAssignmentDialogOpen || isEditDialogOpen) && selectedPharmacyId) {
@@ -926,9 +963,39 @@ export default function RosterOwnerPage() {
     return <RosterPageSkeleton />;
   }
 
+  if (isOrganizationRoster && (pageError || selectedPharmacyId == null)) {
+    return (
+      <Box ref={rosterRoot} role="region" aria-label="Workforce roster content" tabIndex={-1} sx={{ width: '100%', minWidth: 0 }}>
+        <PageHeader title="Workforce roster" />
+        <Alert severity={pageError ? 'warning' : 'info'} sx={{ mb: 2, '& .MuiAlert-message': { minWidth: 0 } }}>
+          <Typography fontWeight={700}>
+            {pageError === 'denied' ? 'This roster isn’t available to you' : pageError ? 'We couldn’t open this roster' : 'No pharmacy roster is available'}
+          </Typography>
+          <Typography sx={{ mt: .5 }}>
+            {pageError === 'unavailable' ? 'Retry to check this same roster.' : 'Open My Pharmacies to find a location you can access.'}
+          </Typography>
+          <Stack direction="row" useFlexGap flexWrap="wrap" gap={1} sx={{ mt: 1 }}>
+            {pageError === 'unavailable' && (
+              <Button variant="outlined" color="inherit" sx={{ minHeight: 44 }} onClick={(event) => {
+                focusAfterRetry.current = event.currentTarget.matches(':focus-visible');
+                setPageRetryToken((value) => value + 1);
+              }}>Reload roster</Button>
+            )}
+            <Button variant="text" color="inherit" sx={{ minHeight: 44 }}
+              onClick={() => navigate('/dashboard/organization/manage-pharmacies/my-pharmacies')}>
+              Open My Pharmacies
+            </Button>
+          </Stack>
+        </Alert>
+      </Box>
+    );
+  }
+
   // --- Render Method ---
   return (
-    <Box sx={{ width: '100%', minWidth: 0 }}>
+    <Box ref={isOrganizationRoster ? rosterRoot : undefined} role={isOrganizationRoster ? 'region' : undefined}
+      aria-label={isOrganizationRoster ? 'Workforce roster content' : undefined}
+      tabIndex={isOrganizationRoster ? -1 : undefined} sx={{ width: '100%', minWidth: 0 }}>
       <PageHeader
         title="Workforce roster"
         subtitle="Plan the week, resolve staffing requests and publish shifts when ready."
@@ -1009,7 +1076,7 @@ export default function RosterOwnerPage() {
         </Button>
       </Stack>
 
-      {pageError && <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" onClick={() => setPageRetryToken((value) => value + 1)} sx={{ minHeight: 44, fontWeight: 800 }}>Reload roster</Button>}>{pageError}</Alert>}
+      {pageError && <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" onClick={() => setPageRetryToken((value) => value + 1)} sx={{ minHeight: 44, fontWeight: 800 }}>Reload roster</Button>}>Your roster could not be loaded. Please try again.</Alert>}
       {rosterLoadError && <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" onClick={reloadAssignments} sx={{ minHeight: 44, fontWeight: 800 }}>Refresh roster</Button>}>{rosterLoadError}</Alert>}
       {!selectedPharmacyId && !pageError && <Alert severity="info" sx={{ mb: 2 }}>No pharmacy roster is available in your current workspace. Select an accessible pharmacy to continue.</Alert>}
       {selectedPharmacyId && !pageError && !rosterLoadError && <RosterManagerOverview
