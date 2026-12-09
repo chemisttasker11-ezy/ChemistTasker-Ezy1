@@ -16,6 +16,30 @@ beforeEach(() => {
 });
 
 describe('roster V2 shared wire parity', () => {
+    it('preserves exact report GET scope and optional authoritative zone without another request', async () => {
+        const ack = { period_id: 101, week_start: '2027-04-05', status: 'PUBLISHED',
+            total_workers: 1, acknowledged_count: 1, pending_count: 0, pharmacy_timezone: 'Australia/Sydney',
+            workers: [{ id: 3, name: 'Synthetic worker', role: '', shift_count: 1, is_acknowledged: true,
+                acknowledged_at: '2027-04-04T16:30:00Z', notes: '' }] };
+        mockedFetch.mockResolvedValueOnce(success(ack));
+        expect(await rosterV2.getAcknowledgements(101)).toEqual(ack);
+        expect(lastCall()[0].pathname).toBe('/api/v1/attendance/roster/acknowledgements/101/');
+        expect(lastCall()[1].method).toBe('GET');
+        expect(lastCall()[1].body).toBeUndefined();
+
+        const report = { pharmacy_timezone: null, audits: [{ id: 4, action_type: 'PUBLISH',
+            performed_by: 'Synthetic manager', target_user: null, shift_assignment_id: null,
+            details: {}, created_at: '2027-04-04T15:30:00Z' }] };
+        mockedFetch.mockResolvedValueOnce(success(report)).mockResolvedValueOnce(success({ audits: [] }));
+        expect(await rosterV2.getAudits(7)).toEqual(report);
+        expect(lastCall()[0].pathname).toBe('/api/v1/attendance/roster/audits/');
+        expect(lastCall()[0].searchParams.get('pharmacy_id')).toBe('7');
+        expect(lastCall()[1].method).toBe('GET');
+        expect(lastCall()[1].body).toBeUndefined();
+        expect(await rosterV2.getAudits(8)).toEqual({ audits: [] });
+        expect(lastCall()[0].searchParams.get('pharmacy_id')).toBe('8');
+        expect(mockedFetch).toHaveBeenCalledTimes(3);
+    });
     it('initializes a draft with the unchanged week anchor', async () => {
         await rosterV2.initializePeriod(7, '2026-10-19');
         expect(lastCall()[0].pathname).toBe('/api/v1/attendance/roster/period/');

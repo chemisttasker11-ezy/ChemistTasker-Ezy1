@@ -1,14 +1,14 @@
 import PlannedBreakEditor from '@/features/workforce/PlannedBreakEditor';
 import type { PlannedRosterBreakApi } from '@chemisttasker/shared-core';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { Button, Card, Checkbox, Chip, IconButton, Text } from 'react-native-paper';
 import { GuardedDatePickerInput as DatePickerInput } from '@/components/security/GuardedModal';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { fetchRosterOwnerMembersService, fetchWorkerShiftRequestsService, isRosterMemberEligibleForRole, rosterMemberLabel, rosterMemberUserId, rosterV2, createAsyncScope, reviewRosterSelection, prepareRosterPublication, rosterRepublishWarnings, updateRosterShiftService, workforce, type RosterPharmacyMember, type RosterPublicationAttempt, type RosterRepublishWarning, type RosterValidationResult, type WorkerShiftRequest } from '@chemisttasker/shared-core';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useAuth } from '@/context/AuthContext';
-import { getApiConfig, type RosterCoverReview } from '@chemisttasker/shared-core';
+import { formatPharmacyShiftInstant, getApiConfig, type RosterCoverReview } from '@chemisttasker/shared-core';
 import { RosterOutsideCover } from './RosterOutsideCover';
 import { canPrepareOutsideCover } from './rosterOutsideCoverCommand';
 import { ActionButtons, ChoiceChips, DataRow, EmptyState, Field, InfoNote, MetricGrid, ParityPage, PharmacyRequired, ScreenLink, Section, palette } from './ParityUI';
@@ -51,6 +51,28 @@ const titles: Record<RosterScreen, string> = {
   approvals: 'Swap & cover approvals',
   audit: 'Roster audit',
 };
+
+function reportPharmacyTimeZone(report: unknown): string | null {
+  const raw = (report as { pharmacy_timezone?: unknown } | null | undefined)?.pharmacy_timezone;
+  const zone = typeof raw === 'string' ? raw.trim() : '';
+  // Reject numeric offsets: a selected pharmacy needs its named zone and DST rules.
+  if (!/^[A-Za-z][A-Za-z0-9_+./-]*$/.test(zone)) return null;
+  try {
+    new Intl.DateTimeFormat('en-AU', { timeZone: zone });
+    return zone;
+  } catch { return null; }
+}
+
+function reportRecordedTime(value: unknown, timeZone: string | null): string {
+  return (typeof value === 'string' ? formatPharmacyShiftInstant(value, timeZone) : null) ?? 'Pharmacy time unavailable';
+}
+
+function RosterReportRow({ title, subtitle, status }: { title: string; subtitle: string; status?: string }) {
+  const { width, fontScale } = useWindowDimensions();
+  // Keep the zone and status readable wherever the side column would clip them.
+  const reflow = width < 360 || fontScale >= 1.3;
+  return <DataRow title={title} subtitle={subtitle} status={status} wrapText statusBelow={reflow} />;
+}
 
 function flattenAssignments(period: any) {
   const direct = asArray<any>(period?.assignments);
@@ -112,7 +134,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
   const [coverage, setCoverage] = useState<any[]>([]);
   const [templates, setTemplates] = useState<any[]>([]);
   const [requests, setRequests] = useState<WorkerShiftRequest[]>([]);
-  const [audits, setAudits] = useState<any[]>([]);
+  const [auditReport, setAuditReport] = useState<{ rows: any[]; timeZone: string | null }>({ rows: [], timeZone: null });
   const [acknowledgements, setAcknowledgements] = useState<any>(null);
   const [validation, setValidation] = useState<RosterValidationResult | null>(null);
   const [reviewedPeriodId, setReviewedPeriodId] = useState<number | null>(null);
@@ -170,7 +192,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
     setCoverage([]);
     setTemplates([]);
     setRequests([]);
-    setAudits([]);
+    setAuditReport({ rows: [], timeZone: null });
     setAcknowledgements(null);
     setValidation(null);
     setReviewedPeriodId(null);
@@ -187,7 +209,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
         if (!Array.isArray(rows) || rows.some(row => row == null || typeof row !== 'object' || row.id == null)) {
           throw new Error('Unconfirmed roster audit response.');
         }
-        setAudits(rows);
+        setAuditReport({ rows, timeZone: reportPharmacyTimeZone(result) });
         return;
       }
       const p = await ticket.run(() => roster.getPeriod(pharmacyId, weekStart));
@@ -225,7 +247,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
           || rows.some(row => row == null || typeof row !== 'object' || (row.user_id ?? row.id) == null)) {
           throw new Error('Unconfirmed roster acknowledgement response.');
         }
-        setAcknowledgements({ ...payload, workers: rows });
+        setAcknowledgements({ ...payload, workers: rows, timeZone: reportPharmacyTimeZone(result) });
       }
     } catch (e) {
       if (ticket.isCurrent() && authorityCurrent()) {
@@ -528,10 +550,10 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
     return (
       <ParityPage title={titles[screen]} subtitle="Immutable roster action history for the selected pharmacy." loading={loading} error={error} onRetry={load}>
         <Section title="Recent actions">
-          {audits.length ? audits.map((row: any) => <DataRow
+          {auditReport.rows.length ? auditReport.rows.map((row: any) => <RosterReportRow
             key={row.id}
             title={replaceUnderscore(row.action_type || row.action || 'Roster action')}
-            subtitle={`${row.performed_by || 'System'} · ${dateLabel(row.created_at)}`}
+            subtitle={`${row.performed_by || 'System'} · ${reportRecordedTime(row.created_at, auditReport.timeZone)}`}
             status={row.target_user || undefined}
           />) : <>
             <EmptyState title="No audit activity" body="Roster changes and approvals will appear here." />
@@ -550,7 +572,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
           { label: 'Pending', value: acknowledgements?.pending_count ?? rows.filter((x:any)=>!(x.acknowledged_at || x.is_acknowledged)).length, tone: 'warning' },
         ]} />}
         <Section title="Workers">
-          {rows.length ? rows.map((row:any,index:number)=><DataRow key={row.user_id || row.id || index} title={row.worker_name || row.user_name || row.name || `Worker ${index+1}`} subtitle={row.acknowledged_at ? dateLabel(row.acknowledged_at) : 'Awaiting acknowledgement'} status={row.acknowledged_at || row.is_acknowledged ? 'Acknowledged' : 'Pending'} />) : <>
+          {rows.length ? rows.map((row:any,index:number)=><RosterReportRow key={row.user_id || row.id || index} title={row.worker_name || row.user_name || row.name || `Worker ${index+1}`} subtitle={row.acknowledged_at || row.is_acknowledged ? reportRecordedTime(row.acknowledged_at, acknowledgements.timeZone) : 'Awaiting acknowledgement'} status={row.acknowledged_at || row.is_acknowledged ? 'Acknowledged' : 'Pending'} />) : <>
             <EmptyState title="No acknowledgement data" body={period?.status === 'DRAFT' ? 'Publish the roster before collecting acknowledgements.' : 'No workers are listed for this roster.'} />
             <ScreenLink title="Open this pharmacy’s roster" onPress={openInspectionRoster} />
           </>}

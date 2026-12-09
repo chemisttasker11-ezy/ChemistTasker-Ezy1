@@ -214,6 +214,33 @@ export interface RosterActionResult {
   visibility?: string | null;
 }
 
+/** Pharmacy zone from the same authorised report, absent on older deployments. */
+export interface RosterReportTimeZone {
+  pharmacy_timezone?: string | null;
+}
+
+export interface RosterAcknowledgementReport extends RosterReportTimeZone {
+  period_id: number;
+  week_start: string;
+  status: string;
+  total_workers: number;
+  acknowledged_count: number;
+  pending_count: number;
+  workers: {
+    id: number;
+    name: string;
+    role: string;
+    shift_count: number;
+    is_acknowledged: boolean;
+    acknowledged_at: string | null;
+    notes: string;
+  }[];
+}
+
+export interface RosterAuditReport extends RosterReportTimeZone {
+  audits: RosterAudit[];
+}
+
 export interface RosterAudit {
   id: number;
   action_type: string;

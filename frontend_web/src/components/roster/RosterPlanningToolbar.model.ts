@@ -46,6 +46,7 @@ export interface AcknowledgementWorker {
 
 export interface AcknowledgementData {
   period_id: number;
+  pharmacy_timezone?: string | null;
   week_start: string;
   status: string;
   total_workers: number;
