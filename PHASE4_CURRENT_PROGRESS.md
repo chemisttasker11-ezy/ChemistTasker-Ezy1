@@ -251,3 +251,10 @@ Recovery and evidence, in replay order:
 235. Verified the private roster-cover journey through separate manager approval and an audited replacement in the original slot on real local Web.
 236. Verified real Web private chat from send to live recipient, reload, one persisted message and same-pharmacy nonparticipant denial. 25 maintained PostgreSQL chat checks passed.
 237. Verified the actual account-settings handoff with a confirmed booking and the distinct internal roster advisory, with no account or assignment mutation. 52 PostgreSQL checks separately passed.
+
+### Subsequent source recovery increments
+
+Apply these patches after the W232 product checkpoint above. Waves between them recorded evidence only.
+
+- [W245 support export access guidance](phase4-checkpoints/d336092c779a8a2ec07552f489094879acbd917f/README.md)
+- [W247 staff invitation consent guidance](phase4-checkpoints/5284271d7151d9f854c9ec6aee442bf4d3be7907/README.md)

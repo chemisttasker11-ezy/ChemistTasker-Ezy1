@@ -1,6 +1,12 @@
 # Phase 4 acceptance status
 
-## Latest exact product checkpoint (W245)
+## Latest exact product checkpoint (W247)
+
+- Source `5284271d7151d9f854c9ec6aee442bf4d3be7907`, tree `f8e0488eec2bf223f4d7e4a88e698698977d5ee6`. [Independently replayed recovery patch](../phase4-checkpoints/5284271d7151d9f854c9ec6aee442bf4d3be7907/README.md) from the recovered exact W245 tree. Web and Expo explain the conditional staff-account consent once before anyone enters an email. No account existence, role or permission is revealed by the notice.
+- **1/1 connected Chromium case passed** in the actual local Vite/Next development apps and Django with disposable SQLite at 390 px. One invitation stayed pending when the Explorer cancelled the prompt. After one explicit acceptance, the same record showed the authorized pharmacy owner the contact and CV link without revealing the consent token. A separate database read confirmed one active Assistant membership, one accepted consent and the correctly carried synthetic CV. No real delivery or file access was tested.
+- Web and Expo TypeScript, the production Vite build, three mounted Vite recipient regressions and the Mobile installed-dependency check passed. The SQLite invitation suite passed 14 tests and skipped one PostgreSQL-only row-lock test. The browser journey was not a production-build replay. No scoped-route change, integrated acceptance, device testing, merge or deployment.
+
+## Previous exact product checkpoint (W245)
 
 - Source `d336092c779a8a2ec07552f489094879acbd917f`, tree `294e7faf145e654a70a1b8ad165608d18234d175`. [Independently replayed recovery patch](../phase4-checkpoints/d336092c779a8a2ec07552f489094879acbd917f/README.md). This fixes W244's support case-export dead end. Staff without history-view permission see what access they need and a keyboard-usable return link before entering case details. Submission without that permission remains denied and audited.
 - **2/2 connected compact Chromium cases, 47/47 SQLite and 36/36 PostgreSQL 16.16 support and admin checks passed**, zero skips. Database suites overlap. The authorized OTP staff member could still download one confirmed, private and redacted case; the limited staff member could not start an export. The browser used actual local Django and synthetic staff, not the deployed proxy or installed devices.
@@ -10,7 +16,7 @@
 
 - **1/1 connected production-build Vite Chromium case passed** at 390 px with reduced motion against real Django and disposable SQLite on W245. A synthetic pharmacy owner keyboard-opened Invite staff, sent one Casual Pharmacy Assistant invitation, and saw it in Invitations sent after reload. The private invitation was created on the actual selected pharmacy.
 - An independent database read confirmed one pending and inactive invitation, the original Explorer account and synthetic CV left unchanged, and no accepted upgrade consent. This was sender-side browser proof, complementing W222's separate recipient-side journey. No external email or SMS delivery was tested.
-- **Copy gap to address:** the sender's extra consent explanation depends on a staff-only account lookup that ordinary pharmacy owners cannot use. The server correctly protects that lookup and still requires the recipient's consent. Explain the conditional upgrade generically on Web and Expo without revealing whether the email is registered or widening access.
+- **Copy gap identified and fixed in W247:** the sender's extra consent explanation depends on a staff-only account lookup that ordinary pharmacy owners cannot use. The server correctly protects that lookup and still requires the recipient's consent. Explain the conditional upgrade generically on Web and Expo without revealing whether the email is registered or widening access.
 - No product code, route count, merge, deployment or device use changed in W246.
 
 ## Previous exact product checkpoint (W232)

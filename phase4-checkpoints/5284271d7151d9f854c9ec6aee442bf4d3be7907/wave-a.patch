@@ -1,0 +1,44 @@
+diff --git a/frontend_mobile/roles/shared/pharmacies/StaffManager.tsx b/frontend_mobile/roles/shared/pharmacies/StaffManager.tsx
+index 4b00bf89b55f2b8c0672ce0aae012b2906a9d568..b28d9c473ebe9d7508006ecf8ece64fa34213334 100644
+--- a/frontend_mobile/roles/shared/pharmacies/StaffManager.tsx
++++ b/frontend_mobile/roles/shared/pharmacies/StaffManager.tsx
+@@ -696,6 +696,9 @@ export default function StaffManager({
+                         >
+                             Open Workforce & Payroll
+                         </Button>
++                        <Text style={styles.helperText}>
++                            People joining from a New to pharmacy account need to agree to switch to a staff account. Until they agree, they won’t join your team or share their CV and contact details.
++                        </Text>
+                         {inviteError ? <Text style={styles.dialogErrorText}>{inviteError}</Text> : null}
+                         {inviteRows.map((row, idx) => (
+                             <View key={idx} style={styles.inviteRow}>
+@@ -719,7 +722,6 @@ export default function StaffManager({
+                                     error={!!row.error}
+                                 />
+ 
+-                                {row.existingUserRole === 'EXPLORER' ? <Text style={styles.staffDetails}>This person will be asked to agree to a staff account upgrade. Membership, CV and contact sharing begin after acceptance.</Text> : null}
+                                 <View style={styles.rowInputs}>
+                                     <View style={{ flex: 1 }}>
+                                         <Menu
+diff --git a/frontend_web/src/pages/dashboard/sidebar/owner/StaffManager.tsx b/frontend_web/src/pages/dashboard/sidebar/owner/StaffManager.tsx
+index 1dfd6c6ee89c0c308af01a31406f1ca24560b00c..f19dedc23c4be2ccb0f47cf324438c63eee9f16b 100644
+--- a/frontend_web/src/pages/dashboard/sidebar/owner/StaffManager.tsx
++++ b/frontend_web/src/pages/dashboard/sidebar/owner/StaffManager.tsx
+@@ -626,6 +626,9 @@ export default function StaffManager({
+               Using ChemistTasker Payroll? Add their employment terms in Workforce & Payroll.
+             </Box>
+           </Typography>
++          <Typography sx={{ color: "var(--ct-text-secondary)", fontSize: 14.5, lineHeight: 1.55 }}>
++            People joining from a New to pharmacy account need to agree to switch to a staff account. Until they agree, they won’t join your team or share their CV and contact details.
++          </Typography>
+           {inviteError ? <Alert severity="error">{inviteError}</Alert> : null}
+           {inviteRows.map((row, idx) => (
+             <Box
+@@ -649,7 +652,6 @@ export default function StaffManager({
+                 fullWidth
+                 sx={inviteTextFieldSx}
+               />
+-              {row.existingUserRole === 'EXPLORER' ? <Alert severity="info">This person will be asked to agree to a staff account upgrade. Their membership, CV and contact sharing begin after they accept.</Alert> : null}
+               <FormControl fullWidth error={Boolean(row.error)}>
+                 <InputLabel id={`role-${idx}`}>Role</InputLabel>
+                 <Select labelId={`role-${idx}`} label="Role" value={row.role} onChange={(e) => handleInviteFieldChange(idx, "role", e.target.value as Role)}>
