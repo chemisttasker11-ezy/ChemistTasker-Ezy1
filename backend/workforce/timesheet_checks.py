@@ -23,7 +23,7 @@ def _nearest_roster(session_row, roster_rows, used_assignment_ids):
                 return row
     candidates = [
         row for row in roster_rows
-        if row["date"] == session_row["date"] and row["assignment_id"] not in used_assignment_ids
+        if row["date"] == session_row["clock_in_date"] and row["assignment_id"] not in used_assignment_ids
         and not row["requires_attendance_link"]
     ]
     if not candidates:

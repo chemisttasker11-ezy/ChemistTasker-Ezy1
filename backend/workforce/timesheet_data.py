@@ -128,15 +128,15 @@ def _attach_employment_engagements(day_rows, membership, period: TimesheetPeriod
     return serialized, sorted(missing_dates)
 
 
-def _roster_rows(user_id, period: TimesheetPeriod, tz, *, attended_assignment_ids=()):
+def _roster_rows(user_id, period: TimesheetPeriod, tz, *, attended_assignment_ids=(), overlapping_assignment_ids=()):
+    in_period = Q(slot_date__range=(period.start_date, period.end_date))
     qs = (
         ShiftSlotAssignment.objects.filter(
             user_id=user_id,
             shift__pharmacy=period.pharmacy,
             is_rostered=True,
-            slot_date__gte=period.start_date,
-            slot_date__lte=period.end_date,
         )
+        .filter(in_period | Q(pk__in=overlapping_assignment_ids))
         .annotate(requires_attendance_link=Q(cover_released_at__isnull=False, cover_vacancy__leave__isnull=True))
         .filter(Q(requires_attendance_link=False) | Q(pk__in=attended_assignment_ids))
         .select_related("slot", "shift", "shift__pharmacy")
@@ -160,7 +160,9 @@ def _roster_rows(user_id, period: TimesheetPeriod, tz, *, attended_assignment_id
         start, end = assignment_interval(assignment)
         rows.append({
             "assignment_id": assignment.pk,
-            "requires_attendance_link": assignment.requires_attendance_link,
+            "requires_attendance_link": (
+                assignment.requires_attendance_link or not period.start_date <= work_date <= period.end_date
+            ),
             "shift_id": assignment.shift_id,
             "slot_id": assignment.slot_id,
             "date": work_date,
@@ -258,14 +260,21 @@ def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
         clock_outs = [e for e in timeline if e["event_type"] == AttendanceEvent.EventType.CLOCK_OUT]
         actual_start = clock_ins[0]["effective_timestamp"] if clock_ins else session.started_at
         actual_end = clock_outs[-1]["effective_timestamp"] if clock_outs else None
-        work_date = _local_date(actual_start, tz)
+        clipping_start = max(actual_start, start_bound)
+        scheduled_finish = _linked_scheduled_finish(session) if actual_end is None else None
+        clipping_end = min(actual_end or now, end_bound)
+        if scheduled_finish is not None:
+            # This is provisional display only, never an actual clock-out.
+            clipping_end = min(clipping_end, scheduled_finish.astimezone(datetime_timezone.utc))
+        overlaps_period = clipping_start < clipping_end
+        clock_in_date = _local_date(actual_start, tz)
+        work_date = _local_date(clipping_start, tz) if overlaps_period else clock_in_date
 
         if not clock_ins:
             checks.append(_check(
                 "MISSING_CLOCK_IN", "BLOCKER", "Attendance session has no clock-in event.",
                 work_date=work_date, identity_parts=["session", session.pk], details={"session_id": session.pk},
             ))
-        scheduled_finish = _linked_scheduled_finish(session) if actual_end is None else None
         if actual_end is None:
             missing_out_details = {"session_id": session.pk}
             message = "Attendance session has no clock-out event."
@@ -291,13 +300,6 @@ def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
                     work_date=work_date, identity_parts=["session", session.pk], details={"session_id": session.pk},
                 ))
 
-        clipping_end = actual_end or min(now, end_bound)
-        clipping_start = max(actual_start, start_bound)
-        clipping_end = min(clipping_end, end_bound)
-        if scheduled_finish is not None:
-            # This is provisional display only, never an actual clock-out.
-            clipping_end = min(clipping_end, scheduled_finish.astimezone(datetime_timezone.utc))
-
         break_stack = []
         breaks = []
         for event in timeline:
@@ -312,13 +314,15 @@ def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
                 else:
                     checks.append(_check(
                         "UNMATCHED_BREAK_END", "WARNING", "Break end has no matching break start.",
-                        work_date=_local_date(ts, tz), identity_parts=["event", event["event_id"]],
+                        work_date=work_date if work_date != clock_in_date else _local_date(ts, tz),
+                        identity_parts=["event", event["event_id"]],
                         details={"event_id": event["event_id"], "session_id": session.pk},
                     ))
         for start_event_id, break_start, _kind in break_stack:
             checks.append(_check(
                 "UNMATCHED_BREAK_START", "WARNING", "Break start has no matching break end.",
-                work_date=_local_date(break_start, tz), identity_parts=["event", start_event_id],
+                work_date=work_date if work_date != clock_in_date else _local_date(break_start, tz),
+                identity_parts=["event", start_event_id],
                 details={"event_id": start_event_id, "session_id": session.pk},
             ))
 
@@ -400,6 +404,8 @@ def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
             "session_id": session.pk,
             "assignment_id": session.assignment_id,
             "date": work_date,
+            "clock_in_date": clock_in_date,
+            "overlaps_period": overlaps_period,
             "actual_start": actual_start,
             "actual_end": actual_end,
             # Only an explicit recorded PAID choice adds paid time. A roster plan

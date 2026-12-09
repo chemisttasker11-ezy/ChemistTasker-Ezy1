@@ -58,7 +58,13 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
     roster_rows = _roster_rows(
         timesheet.user_id, period, tz,
         attended_assignment_ids={session["assignment_id"] for session in session_rows if session["assignment_id"]},
+        overlapping_assignment_ids={
+            session["assignment_id"] for session in session_rows
+            if session["assignment_id"] and session["overlaps_period"]
+        },
     )
+    # Linked assignments from another period route attendance without adding scheduled time here.
+    period_roster_rows = [row for row in roster_rows if period.start_date <= row["date"] <= period.end_date]
     modern_leave = _modern_leave(timesheet.user_id, period, start_bound, end_bound)
     slot_linked_assignment_ids = {
         leave.slot_assignment_id
@@ -67,7 +73,7 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
     }
     fully_leave_covered_assignment_ids = {
         roster["assignment_id"]
-        for roster in roster_rows
+        for roster in period_roster_rows
         if any(leave.start_at <= roster["start"] and leave.end_at >= roster["end"] for leave in modern_leave)
     }
     approved_leave_assignment_ids = slot_linked_assignment_ids | fully_leave_covered_assignment_ids
@@ -107,7 +113,7 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
         requested_start = max(leave.start_at, start_bound)
         requested_end = min(leave.end_at, end_bound)
         scheduled_minutes = 0
-        for roster in roster_rows:
+        for roster in period_roster_rows:
             s = max(requested_start, roster["start"])
             e = min(requested_end, roster["end"])
             if s >= e:
@@ -154,8 +160,8 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
                 details={"source_id": work_segment["source_id"]},
             ))
 
-    rostered_minutes = sum(r["minutes"] for r in roster_rows)
-    planned_break_minutes = sum(r["planned_break_minutes"] for r in roster_rows)
+    rostered_minutes = sum(r["minutes"] for r in period_roster_rows)
+    planned_break_minutes = sum(r["planned_break_minutes"] for r in period_roster_rows)
     actual_work_minutes = sum(s["minutes"] for s in segments if s["segment_type"] == "WORK")
     recorded_paid_break_minutes = sum(s["minutes"] for s in segments
         if s["segment_type"] == "BREAK" and s["metadata"].get("break_kind") == "PAID")
@@ -214,9 +220,9 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
         "totals": {
             "rostered_minutes": rostered_minutes,
             "planned_break_minutes": planned_break_minutes,
-            "planned_paid_break_minutes": sum(r["planned_paid_break_minutes"] for r in roster_rows),
+            "planned_paid_break_minutes": sum(r["planned_paid_break_minutes"] for r in period_roster_rows),
             "planned_unpaid_break_minutes": planned_break_minutes,
-            "planned_total_break_minutes": sum(r["planned_total_break_minutes"] for r in roster_rows),
+            "planned_total_break_minutes": sum(r["planned_total_break_minutes"] for r in period_roster_rows),
             "actual_work_minutes": actual_work_minutes,
             "recorded_paid_break_minutes": recorded_paid_break_minutes,
             "recorded_unpaid_break_minutes": recorded_unpaid_break_minutes,

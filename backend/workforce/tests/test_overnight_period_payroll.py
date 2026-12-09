@@ -6,7 +6,7 @@ from django.test import TestCase
 
 from attendance.models import AttendanceEvent, AttendanceSession
 from shifts.models import Shift, ShiftSlot, ShiftSlotAssignment
-from workforce.models import RosterPeriod, Timesheet, TimesheetPeriod
+from workforce.models import EmploymentEngagement, RosterPeriod, Timesheet, TimesheetPeriod
 from workforce.payroll_export import payroll_csv
 from workforce.tests.test_rostered_corrections import WorkforceRosteredCorrectionFixture
 from workforce.timesheet_builder import build_timesheet
@@ -54,6 +54,15 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
 
     def test_overnight_shift_across_the_period_boundary_exports_every_worked_minute(self):
         sunday, monday = self.week_b - timedelta(days=1), self.week_b
+        engagements = [
+            EmploymentEngagement.objects.create(
+                membership=self.membership, effective_from=start, effective_to=end,
+                role="PHARMACIST", employment_type="FULL_TIME", pay_basis="ABOVE_AWARD",
+                rate_weekday=50, rate_saturday=60, rate_sunday=70, rate_public_holiday=100,
+                created_by=self.owner, updated_by=self.owner,
+            )
+            for start, end in ((self.week_a, sunday), (monday, None))
+        ]
         overnight = self.rostered_work(self.week_a, sunday, time(22), time(6), self.at(sunday, 22), self.at(monday, 6))
         # Ordinary week-B work so week B produces its own payroll export.
         tuesday = self.week_b + timedelta(days=1)
@@ -65,6 +74,7 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         exported = []
         for _, period, timesheet in self.periods.values():
             revision = build_timesheet(timesheet.pk, actor=self.owner)
+            self.assertEqual(revision.rostered_minutes, 480)
             timesheet.refresh_from_db()
             approve_timesheet(timesheet, self.owner, revision.revision_number)
             lock_period(period, self.owner)
@@ -74,3 +84,9 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
 
         # 22:00-24:00 belongs to week A and 00:00-06:00 to week B: 480 minutes in total, none dropped.
         self.assertEqual(sum(int(row["worked_minutes"]) for row in exported), 480, exported)
+        self.assertEqual(
+            [(row["period_start"], row["work_date"], int(row["worked_minutes"]), row["employment_engagement_id"])
+             for row in exported],
+            [(self.week_a.isoformat(), sunday.isoformat(), 120, str(engagements[0].public_id)),
+             (self.week_b.isoformat(), monday.isoformat(), 360, str(engagements[1].public_id))],
+        )
