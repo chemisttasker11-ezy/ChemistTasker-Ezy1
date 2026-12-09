@@ -42,7 +42,7 @@ const server=await createServer({
       {find:'react-native-reanimated',replacement:resolve(here,'../post-shift-route/animations.jsx')},
       {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
       {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
-      {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
+      {find:/^react-native$/,replacement:resolve(here,'rn.mjs')},
       {find:'@',replacement:mobile},
     ]},
   optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},

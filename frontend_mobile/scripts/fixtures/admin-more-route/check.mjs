@@ -9,13 +9,14 @@ import {chromium} from '../../../../frontend_web/e2e/node_modules/playwright/ind
 const origin='http://127.0.0.1:'+(process.env.CT_ADMIN_MORE_PORT??'4598');
 const selected=process.env.CT_ADMIN_MORE_PROFILE;
 const manager=process.argv.includes('--manager-menus');
+const dash=process.argv.includes('--role-homes');
 const home=process.argv.includes('--worker-roots');
 const worker=process.argv.includes('--learner-menus');
 const target=process.env.CT_ADMIN_MORE_EVIDENCE;
 const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
 let logs='',browser;
 for(const stream of [server.stdout,server.stderr]) stream.on('data',chunk=>{logs=(logs+chunk).slice(-8000);});
-const all=home ? [['pharmacist-root',390,1,'pharmacist'],['otherstaff-root',320,1.4,'otherstaff']] : worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
+const all=dash ? [['owner-home',390,1,'owner'],['explorer-home',320,1.4,'explorer']] : home ? [['pharmacist-root',390,1,'pharmacist'],['otherstaff-root',320,1.4,'otherstaff']] : worker ? [['pharmacist-menu',390,1,'pharmacist'],['explorer-menu',320,1.4,'explorer']]
   : manager ? [['owner-menu',390,1,'owner'],['organization-menu',320,1.4,'organization']]
   : [['healthy',390,1,'admin'],['retry',390,1,'admin'],['unselected',320,1.4,'admin']];
 const profiles=selected?all.filter(([scenario])=>scenario===selected):all;
@@ -27,14 +28,14 @@ try{
     if(i>140) throw Error(logs);
     await delay(100);
   }
-  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker||home?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
+  browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,headless:true,args:manager||worker||home||dash?['--disable-dev-shm-usage','--disable-gpu','--renderer-process-limit=1','--disk-cache-size=1']:[]});
   for(const [scenario,width,scale,persona] of profiles){
     const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'});
     const errors=[],remote=[];
     page.on('pageerror',error=>errors.push(error.stack??error.message));
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(remote.push(route.request().url()),route.abort()));
     await page.clock.setFixedTime(new Date('2027-01-13T12:00:00Z'));
-    await page.goto(origin+'/'+persona+(home?'':'/more')+'?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
+    await page.goto(origin+'/'+persona+(dash?'/dashboard':home?'':'/more')+'?scenario='+scenario+'&scale='+scale,{waitUntil:'commit'});
     const frame=async label=>{
       if(!target) return;
       await page.evaluate(()=>document.fonts.ready);
@@ -42,7 +43,71 @@ try{
     };
     const findReads=()=>page.evaluate(()=>window.calls.filter(c=>c.path==='/api/v1/dashboard/owner/'));
     const keyboard=async target=>{await target.focus();await page.keyboard.press('Enter');};
-    if(home){
+    if(dash){
+      const text=name=>page.getByText(name,{exact:true});
+      const reads=()=>page.evaluate(()=>window.calls);
+      if(persona==='owner'){
+        const hero=page.getByTestId('owner-home-next-action');
+        await hero.getByText('1 attendance record to approve',{exact:true}).waitFor();
+        await hero.getByRole('button',{name:'Review attendance',exact:true}).waitFor();
+        assert.ok(await hero.locator('svg path').count()>0);
+        await text('Banksia Pharmacy').waitFor();
+        await text('No one is booked in the next 7 days.').waitFor();
+        assert.equal(await text('Finish your owner profile').count(),0);
+        await frame('owner-home');
+      }else{
+        const unavailable=text('Personalized matches could not load. You can still browse open opportunities.');
+        await unavailable.waitFor();
+        await text('Your shift activity could not load. Nothing has been assumed about your bookings.').waitFor();
+        await text('Seeking a pharmacy placement').waitFor();
+        await text('No open opportunities right now.').waitFor();
+        assert.equal(await text('Confirmed shifts').count(),0);
+        assert.equal(await text('Private fixture recommendation diagnostic').count(),0);
+        assert.equal(await text('No availability-matched opportunities yet. Add your availability and travel preferences to improve matching.').count(),0);
+        const action=page.getByRole('button',{name:'Try again',exact:true}).first();
+        await action.scrollIntoViewIfNeeded();
+        const box=await action.boundingBox();
+        assert.ok(box&&box.height>=44&&box.x>=0&&box.x+box.width<=width+1,JSON.stringify(box));
+        await frame('matches-unconfirmed');
+        const before=await reads();
+        await page.evaluate(()=>window.releaseExplorerDashboard());
+        await keyboard(action);
+        await text('Wattle Pharmacy').waitFor();
+        await text('Confirmed shifts').waitFor();
+        await text('No personal shift activity yet. Browse opportunities to get started.').waitFor();
+        assert.equal(await unavailable.count(),0);
+        const after=await reads();
+        const dashboard=call=>call.path==='/api/v1/dashboard/explorer/';
+        assert.equal(before.filter(dashboard).length,1);
+        assert.deepEqual(after.slice(before.length).filter(dashboard),before.filter(dashboard));
+        for(const title of ['Recommended for you','Your shift activity','Open opportunities','Your Talent Board posts']){
+          const wrappedByWord=await text(title).evaluate(node=>{
+            const content=[...node.childNodes].find(child=>child.nodeType===Node.TEXT_NODE);
+            if(!content)return false;
+            const words=[...content.textContent.matchAll(/\S+/g)];
+            return words.length>0&&words.every(word=>{
+              const range=document.createRange();
+              range.setStart(content,word.index);
+              range.setEnd(content,word.index+word[0].length);
+              return range.getClientRects().length===1;
+            });
+          });
+          assert.ok(wrappedByWord,'Heading splits a word: '+title);
+        }
+        await frame('matches-recovered');
+      }
+      const allowed=persona==='owner'?[
+        '/owner/onboarding/me/','/attendance/manager/pending/','/attendance/manager/kiosk-review/pending/',
+        '/workforce/timesheet-periods/','/shifts/active/','/shifts/confirmed/','/pharmacy-admins/my-pending-invitations/',
+        '/shift-offers/','/pharmacies/','/dashboard/owner/',
+      ]:['/explorer/onboarding/me/','/explorer-posts/','/public-shifts/','/dashboard/explorer/'];
+      const allReads=await reads();
+      assert.ok(allReads.every(call=>call.method==='GET'&&call.authorised));
+      assert.deepEqual([...new Set(allReads.map(call=>call.path))].sort(),allowed.map(path=>'/api/v1'+path).sort());
+      assert.deepEqual(await page.evaluate(()=>window.fixtureStorageWrites),[]);
+      assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),[]);
+      assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    }else if(home){
       const text=name=>page.getByText(name,{exact:true});
       const reads=()=>page.evaluate(()=>window.calls);
       const destination='/'+persona+'/dashboard';

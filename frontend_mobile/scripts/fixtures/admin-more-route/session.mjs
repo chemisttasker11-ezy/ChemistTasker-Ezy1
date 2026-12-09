@@ -31,6 +31,8 @@ const unexpected=window.unexpected=[];
 const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
 let attempts=0;
 let workforceRecovered=false;
+let explorerRecovered=false;
+window.releaseExplorerDashboard=()=>{explorerRecovered=true;};
 window.releaseWorkerRoster=()=>{workforceRecovered=true;};
 let organizationRecovered=false;
 window.releaseOrganizationActivity=()=>{organizationRecovered=true;};
@@ -44,6 +46,31 @@ const transport=async (input,init={})=>{
   if(learning&&url.origin==='https://fixture.invalid'&&method==='GET'&&!new Headers(init.headers).has('Authorization')
     &&path==='/api/v1/public-hub/articles/'&&search==='?topic=career')return json(200,{results:[],next:null});
   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
+    if(mode==='owner-home'){
+      if(path==='/api/v1/owner/onboarding/me/'&&!search)return json(200,{progress_percent:100});
+      if(path==='/api/v1/attendance/manager/pending/'&&search==='?pharmacy_id=101')
+        return json(200,[{id:55,worker_name:'Alex Fixture'}]);
+      if((path==='/api/v1/attendance/manager/kiosk-review/pending/'||path==='/api/v1/workforce/timesheet-periods/')&&search==='?pharmacy_id=101')
+        return json(200,[]);
+      if((path==='/api/v1/shifts/active/'||path==='/api/v1/shifts/confirmed/'||
+          path==='/api/v1/pharmacy-admins/my-pending-invitations/')&&!search)return json(200,[]);
+      if(path==='/api/v1/shift-offers/'&&search==='?status=ACCEPTED_AWAITING_PAYMENT')return json(200,[]);
+      if(path==='/api/v1/pharmacies/'&&search==='?page=1')return json(200,{results:[
+        {id:101,name:'Banksia Pharmacy',suburb:'Fixture Harbour'},
+      ],next:null});
+    }
+    if(mode==='explorer-home'){
+      if(path==='/api/v1/explorer/onboarding/me/'&&!search)return json(200,{progress_percent:100,interests:['PLACEMENT']});
+      if(path==='/api/v1/explorer-posts/'&&search==='?mine=true')return json(200,{results:[
+        {id:41,headline:'Seeking a pharmacy placement',role_title:'Placement'},
+      ],next:null});
+      if(path==='/api/v1/public-shifts/'&&!search)return json(200,{results:[],next:null});
+      if(path==='/api/v1/dashboard/explorer/'&&!search){
+        if(!explorerRecovered)return json(503,{detail:'Private fixture recommendation diagnostic'});
+        return json(200,{recommended_shifts:[{id:51,pharmacy_name:'Wattle Pharmacy',reason:'Placement opportunity'}],
+          shifts:[],shift_summary:{confirmed_count:0},upcoming_stats:{week:0}});
+      }
+    }
     if(root){
       const query=Object.fromEntries(url.searchParams);
       if(path==='/api/v1/dashboard/'+persona+'/'&&search==='?workspace=internal&pharmacy_id=101')return json(200,{activity:[]});

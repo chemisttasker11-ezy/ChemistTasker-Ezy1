@@ -155,12 +155,15 @@ function LandingPage() {
                   )}
                 </Box>
                 <Box sx={{ flexGrow: 1, display: { xs: 'flex', md: 'none' }, justifyContent: 'flex-end' }}>
-                  <IconButton size="large" onClick={handleOpenNavMenu} color="inherit">
+                  <IconButton id="vite-home-nav-button" size="large" onClick={handleOpenNavMenu} color="inherit"
+                    aria-label="Open navigation menu" aria-haspopup="menu" aria-expanded={Boolean(anchorElNav)}
+                    aria-controls={anchorElNav ? 'vite-home-nav-menu' : undefined}>
                     <MenuIcon sx={{ color: 'text.primary' }} />
                   </IconButton>
                   <Menu anchorEl={anchorElNav} anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
                     keepMounted transformOrigin={{ vertical: 'top', horizontal: 'left' }}
                     open={Boolean(anchorElNav)} onClose={handleCloseNavMenu}
+                    slotProps={{ list: { id: 'vite-home-nav-menu', 'aria-labelledby': 'vite-home-nav-button' } }}
                     sx={{ display: { xs: 'block', md: 'none' } }}>
                     <MenuItem component="a" href="/pricing"><Typography>Pricing</Typography></MenuItem>
                     <MenuItem onClick={() => handleNavClick('#how-it-works')}><Typography>How It Works</Typography></MenuItem>

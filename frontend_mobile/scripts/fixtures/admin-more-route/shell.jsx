@@ -17,7 +17,11 @@ import OtherStaffEntry from '../../../app/otherstaff';
 import PharmacistDashboard from '../../../app/pharmacist/dashboard';
 import OtherStaffDashboard from '../../../app/otherstaff/dashboard';
 
+import OwnerDashboard from '../../../app/owner/dashboard';
+import ExplorerDashboard from '../../../app/explorer/dashboard';
+
 const routes={
+  '/owner/dashboard':OwnerDashboard,'/explorer/dashboard':ExplorerDashboard,
   '/pharmacist':PharmacistEntry,'/otherstaff':OtherStaffEntry,
   '/pharmacist/dashboard':PharmacistDashboard,'/otherstaff/dashboard':OtherStaffDashboard,
   '/owner/more':OwnerMore,'/organization/more':OrganizationMore,
