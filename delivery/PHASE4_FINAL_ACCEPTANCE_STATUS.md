@@ -41,6 +41,13 @@
 
 - No customer records, actual deletion, product source, route count, installed testing, or staging changed.
 
+## W238 follow-through: public password reset and sign-in recovery
+
+- **One connected production-build Next.js Chromium case passed**, on the unchanged W232 public source and real isolated Django/SQLite. At 390 px with reduced motion, a synthetic registered user could check a valid reset link, reload without consuming it, submit a new password, and sign in with that password.
+- Opening the used link returned the generic invalid result, hid the password fields, and offered a keyboard-operable link to request a new one. The authoritative checks were non-cacheable. This was an ordinary reset; the browser did not use a first-password invitation or deliver a real email.
+- **5/5 maintained PostgreSQL 16.16 cases passed, zero skips**: separate regular and invitation expiry limits, generic invalid responses, non-consuming validation, confirmation-time recheck, and throttling. The invitation membership side effect was mocked in these backend checks.
+- No customer account, product source, scoped route count, deployment or installed-device acceptance changed.
+
 ## Previous exact product checkpoint (W224)
 
 - Source `64c3a1531423eba5081b541dc0a38dee57d48a0e`, tree `d8cdbc113399a74903d2492b783ef8fff2522837`. [Exact recovery and leave verification](../phase4-checkpoints/64c3a1531423eba5081b541dc0a38dee57d48a0e/README.md). Supersedes the W223 cross-zone failure: a Perth browser and owner now both see the correct Melbourne time, including after approval. Unresolvable clock-change times are refused without discarding the draft.
