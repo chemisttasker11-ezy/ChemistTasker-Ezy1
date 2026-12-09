@@ -82,6 +82,17 @@ const rejectSlotIdsWithBatchFallback = async (shiftId: number, slotIds: number[]
   await rejectCommunityShiftService({ shiftId, slotIds: uniqueSlotIds } as any);
 };
 
+function selectedManagerCommunitySite(pathname: string, search: string) {
+  if (!/^\/dashboard\/(?:owner|organization)\/shifts\/community\/?$/i.test(pathname)) return null;
+  const params = new URLSearchParams(search);
+  const workspace = params.getAll('workspace');
+  const pharmacies = params.getAll('pharmacy_id');
+  if (workspace.length !== 1 || workspace[0] !== 'internal' || pharmacies.length !== 1
+      || !/^[1-9]\d*$/.test(pharmacies[0])) return null;
+  const siteId = Number(pharmacies[0]);
+  return Number.isSafeInteger(siteId) ? siteId : null;
+}
+
 export default function CommunityShiftsPage({
   activeTabOverride,
   onActiveTabChange,
@@ -91,12 +102,23 @@ export default function CommunityShiftsPage({
   const workerShiftRecovery = useContext(WorkerShiftRecoveryContext);
   const user = auth?.user;
   if (!user) return null;
-  const { workspace, selectedPharmacyId } = useWorkspace();
+  const { workspace, canUseInternal, selectedPharmacyId } = useWorkspace();
   const location = useLocation();
   const navigate = useNavigate();
   const availabilityPath = workerAvailabilityPath(user.role, auth?.activePersona, location.pathname);
   const theme = useTheme();
   const queryTab = useMemo(() => new URLSearchParams(location.search).get('tab'), [location.search]);
+
+  // A selected-site link can mount before the dashboard applies its existing context.
+  // Do not request or show an aggregate in that gap, and never use the URL as API authority.
+  const requestedManagerSite = useMemo(
+    () => selectedManagerCommunitySite(location.pathname, location.search),
+    [location.pathname, location.search]
+  );
+  const managerScopePending = requestedManagerSite !== null
+    && (!canUseInternal || workspace !== 'internal' || selectedPharmacyId !== requestedManagerSite);
+  const managerOverviewHref = /^\/dashboard\/organization\//i.test(location.pathname)
+    ? '/dashboard/organization/overview' : '/dashboard/owner/overview';
 
   const [shifts, setShifts] = useState<Shift[]>([]);
   const latestResultsRequest = useRef(0);
@@ -263,7 +285,7 @@ export default function CommunityShiftsPage({
 
   const loadShifts = useCallback(
     async (activeFilters: FilterConfig, activePage: number) => {
-      if (hasScopedWorkerRecovery && deniedBoardScopeRef.current === boardReadScope) return;
+      if (managerScopePending || (hasScopedWorkerRecovery && deniedBoardScopeRef.current === boardReadScope)) return;
       const requestId = ++latestResultsRequest.current;
       const generation = getSessionGeneration();
       const current = () => requestId === latestResultsRequest.current && boardReadScopeRef.current === boardReadScope
@@ -366,7 +388,7 @@ export default function CommunityShiftsPage({
         if (current()) setLoading(false);
       }
     },
-    [boardReadScope, hasScopedWorkerRecovery, selectedPharmacyId, user.id, workspace]
+    [boardReadScope, hasScopedWorkerRecovery, managerScopePending, selectedPharmacyId, user.id, workspace]
   );
 
   useEffect(() => {
@@ -725,7 +747,7 @@ export default function CommunityShiftsPage({
           borderRadius: { md: 'var(--ct-card-radius)' },
         }}
       >
-        {!boardAccessDenied && !hideTabs && (
+        {!managerScopePending && !boardAccessDenied && !hideTabs && (
           <Box sx={{ px: { xs: 0, md: 2.5 }, pt: { xs: 0, md: 2 } }}>
             <SegmentTabs mobileWrap mobileList label="Shift lists" idPrefix="community-shift-lists" value={boardTab as any}
               onChange={value => handleBoardTabChange(value as any)}
@@ -746,7 +768,11 @@ export default function CommunityShiftsPage({
             pt: { xs: 1.5, md: 3 },
           }}
         >
-          {boardAccessDenied && workerShiftRecovery ? (
+          {managerScopePending ? (
+            <DashboardContentState kind="empty" title="We haven’t confirmed this pharmacy"
+              description="Go back to your dashboard to choose an available pharmacy."
+              actionLabel="Back to dashboard" onAction={() => navigate(managerOverviewHref)} />
+          ) : boardAccessDenied && workerShiftRecovery ? (
             <DashboardContentState kind="error" title="Community shifts aren’t available here"
               description={workerShiftRecovery.openPlatform
                 ? 'Your account can’t open this Community view. You can still browse Public shifts.'
