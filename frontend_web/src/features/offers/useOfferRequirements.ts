@@ -12,6 +12,7 @@ const sessionGeneration = () => getApiConfig().getSessionGeneration?.();
 const choicesFor = (row: OfferRequirements) => row.requirements.map(({ code, mode }) => ({ code, mode })).sort((a, b) => a.code.localeCompare(b.code));
 const deterministic = (cause: any) => cause?.status >= 400 && cause?.status < 500 && ![408, 429].includes(cause.status);
 const denied = (cause: any) => [401, 403, 404].includes(cause?.status);
+type ErrorKind = 'denied' | 'unavailable' | null;
 
 /** Each mutation starts with an account-scoped read. An uncertain write retains its exact receipt and body. */
 export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
@@ -31,6 +32,7 @@ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
   const [record, setRecord] = useState<OfferRequirements | null>(null), [rows, setRows] = useState<OfferRequirements[]>([]);
   const [draft, setDraft] = useState<OfferRequirementChoice[]>([]), [pending, setPending] = useState<Pending | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const [errorKind, setErrorKind] = useState<ErrorKind>(null);
   const [visibleScope, setVisibleScope] = useState(scope);
   const renderOperation = operation.current;
   const inScope = () => alive.current && activeRef.current && foreground.current
@@ -55,11 +57,16 @@ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
   const run = async (action: (current: () => boolean) => Promise<void>, freshRead = false) => {
     if (!inScope() || running.current || (!freshRead && operation.current !== renderOperation)) return;
     const token = ++operation.current;
-    running.current = true; setBusy(true); setError('');
+    running.current = true; setBusy(true); setError(''); setErrorKind(null);
     const current = () => inScope() && operation.current === token;
     try { await action(current); }
     catch (cause: any) {
-      if (current()) { if (denied(cause)) clearPrivate(); setError(cause?.message || 'Booking requirements could not be loaded. Try again.'); }
+      if (current()) {
+        const blocked = denied(cause);
+        if (blocked) clearPrivate();
+        setErrorKind(blocked ? 'denied' : (cause?.status >= 500 || [408, 429].includes(cause?.status)) ? 'unavailable' : null);
+        setError(cause?.message || 'Booking requirements could not be loaded. Try again.');
+      }
     } finally {
       if (operation.current === token) running.current = false;
       if (current()) setBusy(false);
@@ -90,7 +97,7 @@ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
   useEffect(() => { alive.current = true; return () => { alive.current = false; operation.current++; }; }, []);
   useEffect(() => {
     operation.current++; running.current = false; clearPrivate(); target.current = offerId ?? null;
-    visibleAccount.current = user; setVisibleScope(scope); setBusy(false); setError(''); setNotice('');
+    visibleAccount.current = user; setVisibleScope(scope); setBusy(false); setError(''); setErrorKind(null); setNotice('');
   }, [scope, user]);
   // Returning from a private profile or another account must re-read authority;
   // stale closures cannot act on the row that existed before losing focus.
@@ -166,7 +173,7 @@ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
       if (!current()) return;
       if (deterministic(cause)) {
         pendingRef.current = null; setPending(null);
-        if (denied(cause)) clearPrivate(); else { recordRef.current = null; setRecord(null); }
+        if (denied(cause)) { clearPrivate(); setErrorKind('denied'); } else { recordRef.current = null; setRecord(null); }
         setError(cause?.message || 'The offer changed. Refresh before continuing.');
       } else setError('The result is not confirmed. Retry the same action to check its outcome.');
     }
@@ -186,7 +193,7 @@ export function useOfferRequirements({ active, shiftId, offerId, onChanged }: {
   return {
     scope, userRole: user?.role, rows: visible ? rows : [], record: visible ? record : null,
     draft: visible ? draft : [], baseline: visible && record ? choicesFor(record) : [],
-    pending: visible ? pending : null, busy, error: visible ? error : '', notice: visible ? notice : '',
+    pending: visible ? pending : null, busy, error: visible ? error : '', errorKind: visible ? errorKind : null, notice: visible ? notice : '',
     discardDraft: () => {
       if (!inScope() || running.current || operation.current !== renderOperation) return false;
       if (!pendingRef.current) { draftRef.current = null; setDraft(recordRef.current ? choicesFor(recordRef.current) : []); }

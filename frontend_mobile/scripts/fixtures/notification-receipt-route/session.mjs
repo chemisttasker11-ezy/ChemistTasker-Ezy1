@@ -4,19 +4,31 @@ import { router } from '../manager-roster-route/navigation';
 const opts=new URLSearchParams(location.search);
 const scenario=opts.get('scenario')??'healthy';
 const initialOrg=location.pathname.startsWith('/organization/');
-let state={id:initialOrg?88:77, role:initialOrg?'ORG_ADMIN':'OWNER'};
+let state=location.pathname.startsWith('/admin/')?{id:99,role:'PHARMACIST'}:{id:initialOrg?88:77, role:initialOrg?'ORG_ADMIN':'OWNER'};
+let identityGeneration=1;
 let generation=1;
 const listeners=new Set();
 const subscribe=fn=>{listeners.add(fn);return ()=>listeners.delete(fn);};
 const snapshot=()=>state;
-export const useAuth=()=>({user:useSyncExternalStore(subscribe,snapshot),hasCapability:()=>false});
+export const useAuth=()=>({user:useSyncExternalStore(subscribe,snapshot),identityGeneration,hasCapability:()=>false});
 export const useAdminCan=()=>()=>false;
 export const getSessionGeneration=()=>generation;
+export const watchSessionGeneration=subscribe;
+window.openPillFixtureRoute=path=>router.replace(path);
+window.beginPillAccountSwitch=()=>{
+  generation+=1;
+  listeners.forEach(fn=>fn());
+};
+window.commitPillAccountSwitch=()=>{
+  identityGeneration=generation;
+  state={id:81,role:'OWNER'};
+  listeners.forEach(fn=>fn());
+};
 export const fetchWsTicket=async()=>null;
 export const useUnsavedChangesRegistry=()=>null;
 export const useGuardedNavigation=()=>run=>run();
 window.switchToOrganisation=()=>{
-  generation+=1;
+  generation+=1;identityGeneration=generation;
   state={id:88,role:'ORG_ADMIN'};
   router.replace('/organization/notifications');
   listeners.forEach(fn=>fn());
@@ -27,7 +39,7 @@ const receipt={id:42,title:'Pill balance changed',body:'See your updated rewards
   read_at:'2027-01-11T03:15:00Z',type:'system',action_url:'/dashboard/rewards/pills',payload:{kind:'pill_balance_changed'}};
 const ordinary={id:80,title:'Organisation inbox only',body:'A new neutral update.',created_at:'2027-01-11T03:00:00Z',read_at:'2027-01-11T03:15:00Z',type:'system'};
 window.calls=[];window.unexpected=[];
-let exact=0, lists=0;
+let exact=0, lists=0, pillReads=0;
 let release;
 const held=new Promise(resolve=>{release=resolve;});
 window.releaseCheck=release;
@@ -37,6 +49,20 @@ const transport=async(input,options={})=>{
   const authorised=new Headers(options.headers).get('Authorization')==='Bearer synthetic-'+captured.id;
   window.calls.push({method,path,scope:captured.id,authorised,url:url.pathname+url.search});
   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised){
+    if(scenario.startsWith('pill-')&&path.startsWith('/api/v1/pill-rewards/')){
+      const readNumber=path.endsWith('/balance/')?++pillReads:pillReads;
+      if(path.endsWith('/balance/') && scenario==='pill-retry'&&readNumber===1)
+        return json(503,{detail:'private upstream fixture diagnostic'});
+      if(path.endsWith('/balance/') && scenario==='pill-forbidden')return json(403,{detail:'private permission fixture diagnostic'});
+      if(path.endsWith('/balance/') && scenario==='pill-expired')return json(401,{detail:'private authentication fixture diagnostic'});
+      if((scenario==='pill-inflight-switch' && captured.id===77)||(scenario==='pill-scope'&&readNumber===1))await held;
+      if(path.endsWith('/balance/'))return json(200,{balance:captured.id+readNumber,shift_post_cost:2});
+      if(path.endsWith('/history/'))return json(200,{results:[{id:1,delta:3,balance_after:captured.id+readNumber,
+        description:'Synthetic ledger '+captured.id+'-'+readNumber,source:'PILL_ACTIVITY',created_at:'2027-01-11T03:00:00Z'}]});
+      if(path.endsWith('/referrals/'))return json(200,{results:[{id:2,status:'CLAIMED',referral_type:'FRIEND',
+        referred_user_email:'referral-'+captured.id+'@example.test',created_at:'2027-01-11T03:00:00Z'}]});
+      if(path.endsWith('/referral-code/'))return json(200,{referral_code:'synthetic-code'});
+    }
     if(path==='/api/v1/alerts/'&&url.search==='?page=1'){
       lists++;
       if(scenario==='switch'&&captured.id===88)return json(200,{results:[ordinary],next:null});
