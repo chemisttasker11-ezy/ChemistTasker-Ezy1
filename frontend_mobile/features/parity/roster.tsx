@@ -13,7 +13,7 @@ import { RosterOutsideCover } from './RosterOutsideCover';
 import { canPrepareOutsideCover } from './rosterOutsideCoverCommand';
 import { ActionButtons, ChoiceChips, DataRow, EmptyState, Field, InfoNote, MetricGrid, ParityPage, PharmacyRequired, ScreenLink, Section, palette } from './ParityUI';
 import { asArray, dateFromIso, dateLabel, errorMessage, isoDate, idempotencyKey, replaceUnderscore, startOfWeek, toNumber } from './utils';
-import { BrandLoader } from '@/components/ui';
+import { BrandLoader, ContentState } from '@/components/ui';
 import { getRoleHome } from '@/utils/mobilePersona';
 import { RosterEntryRecovery, rosterReadFailure, type RosterReadFailure } from './rosterEntryRecovery';
 import { TeamCover } from '@/features/workforce/TeamCover';
@@ -90,14 +90,27 @@ function slotSummary(row: any) {
 }
 
 export function RosterParityScreen({ screen }: { screen: RosterScreen }) {
-  const params = useLocalSearchParams<{ pharmacyId?: string }>();
+  const params = useLocalSearchParams<{ pharmacyId?: string; weekStart?: string }>();
+  const router = useRouter();
   const workspace = useWorkspace();
   const { user } = useAuth();
   const config = getApiConfig();
   const scopedPharmacyId = Number(params.pharmacyId || 0);
   const pharmacyId = Number.isFinite(scopedPharmacyId) && scopedPharmacyId > 0 ? scopedPharmacyId : workspace.selectedPharmacyId;
   const pharmacyName = pharmacyId === workspace.selectedPharmacyId ? workspace.selectedPharmacyName : null;
-  const [weekStart, setWeekStart] = useState(startOfWeek());
+  const [selectedWeek, setWeekStart] = useState(startOfWeek());
+  const isPublicationEntry = screen === 'validate' || screen === 'publish';
+  const explicitWeek = typeof params.weekStart === 'string' ? dateFromIso(params.weekStart) : undefined;
+  const week = explicitWeek?.getDay() === 1 ? isoDate(explicitWeek) : null;
+  const weekStart = isPublicationEntry && week ? week : selectedWeek;
+  if (isPublicationEntry && params.weekStart != null && !week) {
+    return <ParityPage title={titles[screen]}>
+      <ContentState kind="error" title="Roster week unavailable"
+        description="Open this pharmacy’s roster and choose the week you want to review."
+        actionLabel="Open roster" onAction={() => router.replace(pharmacyId
+          ? { pathname: '/manager/roster', params: { pharmacyId: String(pharmacyId) } } : '/manager/roster')} />
+    </ParityPage>;
+  }
   // A new selection owns new state and request lifetimes, including A -> B -> A.
   return <RosterSelectionScreen
     key={JSON.stringify([user?.id, user?.role, config.baseURL, config.getSessionGeneration?.(), pharmacyId, weekStart, screen])}
@@ -119,6 +132,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
   setWeekStart: React.Dispatch<React.SetStateAction<string>>;
 }) {
   const router = useRouter();
+  const { width, fontScale } = useWindowDimensions();
   const requestScope = useRef(createAsyncScope()).current;
   const mounted = useRef(false);
   const config = getApiConfig();
@@ -146,6 +160,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
   const [error, setError] = useState('');
   const [readFailure, setReadFailure] = useState<RosterReadFailure | null>(null);
   const isInspection = screen === 'audit' || screen === 'acknowledgements';
+  const isPublicationEntry = screen === 'validate' || screen === 'publish';
   const inspectionPending = useRef(false);
   const [republishNotify, setRepublishNotify] = useState<RepublishNotify>('worker');
   const [republishReview, setRepublishReview] = useState<{ slotId: number; warnings: RosterRepublishWarning[] } | null>(null);
@@ -214,7 +229,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
       }
       const p = await ticket.run(() => roster.getPeriod(pharmacyId, weekStart));
       if (!authorityCurrent()) return;
-      if (screen === 'acknowledgements' && (p?.pharmacy_id !== pharmacyId || p?.week_start !== weekStart
+      if ((screen === 'acknowledgements' || isPublicationEntry) && (p?.pharmacy_id !== pharmacyId || p?.week_start !== weekStart
         || (p.status !== 'DRAFT' && p.status !== 'PUBLISHED' && p.status !== 'ARCHIVED')
         || (p.period_id !== null && (!Number.isSafeInteger(p.period_id) || p.period_id <= 0))
         || (p.period_id === null && p.status !== 'DRAFT'))) {
@@ -251,14 +266,14 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
       }
     } catch (e) {
       if (ticket.isCurrent() && authorityCurrent()) {
-        if (screen === 'workspace' || screen === 'approvals' || isInspection) setReadFailure(rosterReadFailure(e));
+        if (screen === 'workspace' || screen === 'approvals' || isInspection || isPublicationEntry) setReadFailure(rosterReadFailure(e));
         else setError(errorMessage(e, 'Unable to load roster data.'));
       }
     } finally {
       if (isInspection) inspectionPending.current = false;
       if (ticket.isCurrent() && authorityCurrent()) { setLoading(false); setRefreshing(false); }
     }
-  }, [requestScope, pharmacyId, screen, weekStart, authorityCurrent, isInspection]);
+  }, [requestScope, pharmacyId, screen, weekStart, authorityCurrent, isInspection, isPublicationEntry]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -272,6 +287,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
       retryDescription={screen === 'audit' ? 'We couldn’t load this pharmacy’s roster history. Try again to see recent actions.'
         : screen === 'acknowledgements' ? 'We couldn’t check which workers have seen this roster. Try again to see the latest responses.'
         : screen === 'approvals' ? 'We couldn’t check this pharmacy’s cover requests. Try again before reviewing or acting on them.'
+        : isPublicationEntry ? 'We couldn’t check this pharmacy’s selected roster week. Try again before reviewing any changes.'
         : undefined} />;
   }
 
@@ -586,7 +602,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
     const warnings = asArray<any>(validation?.warnings);
     return (
       <ParityPage title={titles[screen]} subtitle="Pre-publish safety and coverage validation." loading={loading} error={error} onRetry={load}>
-        <InfoNote title="Revision">{`${pharmacyName || 'Pharmacy'} · week of ${weekStart} · ${period?.status || 'DRAFT'}`}</InfoNote>
+        <InfoNote title="Revision">{`${pharmacyName || period?.pharmacy_name || 'Pharmacy'} · week of ${weekStart} · ${period?.status || 'DRAFT'}`}</InfoNote>
         <Button mode="contained" loading={busy} disabled={busy || loading || period?.status === 'ARCHIVED'} onPress={() => void runValidation()}>Run validation</Button>
         {validation ? <>
           <MetricGrid items={[{label:'Errors',value:errors.length,tone:errors.length?'danger':'success'},{label:'Warnings',value:warnings.length,tone:warnings.length?'warning':'success'}]} />
@@ -633,9 +649,10 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
     };
     const ready = reviewIsCurrent && validation && !validation.errors.length &&
       validation.warnings.every((warning) => warningAcknowledgements.includes(warning.warning_key));
+    const reflowMetrics = width < 360 || fontScale >= 1.3;
     return (
       <ParityPage title={titles[screen]} subtitle="Publish exactly the roster revision you reviewed." loading={loading} error={error} onRetry={load}>
-        <MetricGrid items={[{label:'Status',value:period?.status || 'DRAFT'},{label:'Assignments',value:period?.total_assignments ?? assignments.length},{label:'Vacancies',value:vacant.length,tone:vacant.length?'warning':'success'}]} />
+        <MetricGrid reflowText={reflowMetrics} minItemWidth={reflowMetrics ? 134 : undefined} items={[{label:'Status',value:period?.status || 'DRAFT'},{label:'Assignments',value:period?.total_assignments ?? assignments.length},{label:'Vacancies',value:vacant.length,tone:vacant.length?'warning':'success'}]} />
         <InfoNote title="Reviewed publication">Review this revision first. A changed roster or warning requires a new review; a lost-response retry reuses the same operation ID.</InfoNote>
         <InfoNote title="Whole-week publication">Unpublishing the week hides every shift for editing. Publishing the draft week restores all its shifts, including individually unpublished shifts. To change only one worker's shift, use that shift's unpublish action while the week stays published.</InfoNote>
         <ActionButtons>
@@ -699,8 +716,8 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
         <ScreenLink title="Calendar" subtitle="Week-by-week schedule." onPress={() => router.push('/manager/roster/calendar' as any)} />
         <ScreenLink title="By staff" subtitle="Review allocations by worker." onPress={() => router.push('/manager/roster/staff' as any)} />
         <ScreenLink title="Coverage requirements" subtitle="Minimum role coverage by weekday." onPress={() => router.push('/manager/roster/coverage' as any)} />
-        <ScreenLink title="Validate revision" subtitle="Check blockers before publish." onPress={() => router.push('/manager/roster/validate' as any)} />
-        <ScreenLink title="Publish revision" subtitle="Atomic server-side publish." onPress={() => router.push('/manager/roster/publish' as any)} />
+        <ScreenLink title="Validate revision" subtitle="Check blockers before publish." onPress={() => router.push({ pathname: '/manager/roster/validate', params: { pharmacyId: String(pharmacyId), weekStart } })} />
+        <ScreenLink title="Publish revision" subtitle="Atomic server-side publish." onPress={() => router.push({ pathname: '/manager/roster/publish', params: { pharmacyId: String(pharmacyId), weekStart } })} />
         <ScreenLink title="Acknowledgements" subtitle="Track worker acknowledgement." onPress={() => router.push('/manager/roster/acknowledgements' as any)} />
         <ScreenLink title="Copy week" subtitle="Copy shifts and assignments safely." onPress={() => router.push('/manager/roster/copy-week' as any)} />
         <ScreenLink title="Templates" subtitle="Save and apply reusable rosters." onPress={() => router.push('/manager/roster/templates' as any)} />

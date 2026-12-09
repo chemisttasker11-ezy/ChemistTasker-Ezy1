@@ -1,8 +1,13 @@
-import { Modal, Text } from 'react-native';
+import { Modal, Pressable, Text, View } from 'react-native';
 export const GuardedDatePickerModal = () => null;
 // Only the native date widget is seamed. The actual page owns the value and query.
-export const GuardedDatePickerInput = ({ label, value }) => (
-  <Text accessibilityLabel={label}>{label} · {value?.toLocaleDateString('en-AU')}</Text>
-);
+const preflight = new URLSearchParams(location.search).get('scenario')?.startsWith('preflight-');
+export const GuardedDatePickerInput = ({ label, value, onChange }) => preflight ? (
+  <View>
+    <Text accessibilityLabel={label}>{label} · {value?.toLocaleDateString('en-AU')}</Text>
+    <Pressable accessibilityRole="button" accessibilityLabel="Choose fixture week"
+      onPress={() => onChange(new Date(2031, 1, 3))}><Text>Choose fixture week</Text></Pressable>
+  </View>
+) : <Text accessibilityLabel={label}>{label} · {value?.toLocaleDateString('en-AU')}</Text>;
 export const GuardedModal = Modal;
 export const GuardedTimePickerModal = () => null;

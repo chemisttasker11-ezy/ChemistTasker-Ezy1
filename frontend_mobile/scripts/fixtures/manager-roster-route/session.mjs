@@ -2,6 +2,8 @@ import { useSyncExternalStore } from 'react';
 import { configureApi } from '@chemisttasker/shared-core';
 const fixture = window;
 const scenario = new URLSearchParams(location.search).get('scenario');
+const preflight = scenario?.startsWith('preflight-');
+const preflightReads = {};
 const cover = scenario?.startsWith('cover-');
 const coverWorker = scenario?.startsWith('cover-worker-');
 const publication = scenario?.startsWith('publication-');
@@ -20,9 +22,9 @@ const exactPharmacyTimeField = pharmacy => scenario?.endsWith('-absent') ? {} :
 const inspectionInstant = instant => scenario?.endsWith('-wall') ? instant.slice(0,-1) : instant;
 const site = 11;
 const user = { id: coverWorker ? 78 : 77, role: coverWorker ? 'PHARMACIST' : 'PHARMACY_MANAGER', is_mobile_verified: true };
-const auth = { user, hasCapability: (permission, pharmacyId) => !coverWorker && permission === 'MANAGE_ROSTER' && (pharmacyId === site || cover && pharmacyId === 12) };
-let workspace = { workspace: 'internal', selectedPharmacyId: scenario === 'no-site' ? null : (cover && !coverWorker || scenario?.endsWith('-brisbane') && inspectionClock) ? 12 : site,
-  selectedPharmacyName: (cover && !coverWorker || scenario?.endsWith('-brisbane') && inspectionClock) ? 'Synthetic Brisbane Pharmacy' : 'Synthetic Sydney Pharmacy', isLoading: false };
+const auth = { user, hasCapability: (permission, pharmacyId) => !coverWorker && permission === 'MANAGE_ROSTER' && (pharmacyId === site || (cover || preflight) && pharmacyId === 12) };
+let workspace = { workspace: 'internal', selectedPharmacyId: scenario === 'no-site' ? null : ((cover || preflight) && !coverWorker || scenario?.endsWith('-brisbane') && inspectionClock) ? 12 : site,
+  selectedPharmacyName: ((cover || preflight) && !coverWorker || scenario?.endsWith('-brisbane') && inspectionClock) ? 'Synthetic Brisbane Pharmacy' : 'Synthetic Sydney Pharmacy', isLoading: false };
 export const useAuth = () => auth;
 const workspaceListeners = new Set();
 const subscribeWorkspace = fn => { workspaceListeners.add(fn); return () => workspaceListeners.delete(fn); };
@@ -51,6 +53,40 @@ const transport = async (input, options = {}) => {
   const query = Object.fromEntries(url.searchParams);
   const key = url.pathname;
   fixture.calls.push({ method, path:key, query });
+  if (preflight) {
+    const route = location.pathname;
+    if (url.origin === 'https://fixture.invalid' && method === 'GET'
+      && new Headers(options.headers).get('Authorization') === 'Bearer synthetic-only'
+      && key === '/api/v1/attendance/roster/period/' && query.pharmacy_id === '11') {
+      const attempts = preflightReads[route] = (preflightReads[route] ?? 0) + 1;
+      const entry = route === '/manager/roster/validate' || route === '/manager/roster/publish';
+      if (entry && query.week_start !== '2031-02-03') {
+        fixture.unexpected.push(fixture.calls.at(-1));
+        return response(500, {detail:'Unexpected preflight week'});
+      }
+      if (entry && scenario === 'preflight-denied') return response(403, {detail:'Synthetic private roster diagnostic'});
+      if (entry && scenario === 'preflight-linked' && attempts === 1 && route.endsWith('/validate')) {
+        return response(503, {detail:'Synthetic private roster diagnostic'});
+      }
+      if (entry && scenario === 'preflight-linked' && attempts === 2 && route.endsWith('/validate')) {
+        await new Promise(resolve => { fixture.finishPreflightRead = resolve; });
+      }
+      const wrongWeek = entry && scenario === 'preflight-linked' && attempts === 1 && route.endsWith('/publish');
+      const periodMissing = entry && scenario === 'preflight-empty';
+      const candidate = query.week_start === '2031-02-03';
+      return response(200, {
+        period_id:periodMissing ? null : candidate ? 221 : 101, pharmacy_id:11,
+        pharmacy_name:'Harbour Fixture Pharmacy',
+        week_start:wrongWeek ? '2031-02-10' : query.week_start,
+        status:periodMissing || candidate && !wrongWeek ? 'DRAFT' : 'PUBLISHED',
+        draft_revision:3,
+        total_assignments:periodMissing ? 0 : candidate ? 2 : 1,
+        assignments:periodMissing ? [] : [assignment], vacant_slots:[],
+      });
+    }
+    fixture.unexpected.push(fixture.calls.at(-1));
+    return response(500, { detail:'Unexpected publication entry fixture request' });
+  }
   if (cover) {
     const authorised = url.origin === 'https://fixture.invalid' && method === 'GET'
       && new Headers(options.headers).get('Authorization') === 'Bearer synthetic-only';
