@@ -32,6 +32,15 @@
 
 - This is local Web text-chat and permission evidence, not native push, installed-device acceptance, attachment delivery or staging. No route count or product source changed.
 
+## W237 follow-through: account closure with outstanding work
+
+- **Two connected production-build Chromium cases passed** at 390 px with reduced motion on current Web and real isolated Django/SQLite. A synthetic worker with a confirmed booking was directed by keyboard to the actual cancellation centre with the original posting still visible, without offering the deletion form. A different worker with only a rostered shift saw the advisory, could open the review form, and could not submit without confirmation.
+- Both assignments and both active accounts remained unchanged. Independently checked the disposable database; there were no account closure requests. **25 host-side mounted Web/Expo parity checks** also passed, separately from device coverage.
+
+- **52/52 maintained PostgreSQL account lifecycle and booking-intent cases passed, zero skips** on a disposable database. These cover authorisation, obligation and cleanup contracts rather than a production deletion.
+
+- No customer records, actual deletion, product source, route count, installed testing, or staging changed.
+
 ## Previous exact product checkpoint (W224)
 
 - Source `64c3a1531423eba5081b541dc0a38dee57d48a0e`, tree `d8cdbc113399a74903d2492b783ef8fff2522837`. [Exact recovery and leave verification](../phase4-checkpoints/64c3a1531423eba5081b541dc0a38dee57d48a0e/README.md). Supersedes the W223 cross-zone failure: a Perth browser and owner now both see the correct Melbourne time, including after approval. Unresolvable clock-change times are refused without discarding the draft.
