@@ -13,6 +13,8 @@ const ByStaff = lazy(() => import('../../../app/manager/roster/staff'));
 const Templates = lazy(() => import('../../../app/manager/roster/templates'));
 const Validate = lazy(() => import('../../../app/manager/roster/validate'));
 const Publish = lazy(() => import('../../../app/manager/roster/publish'));
+const CopyWeek = lazy(() => import('../../../app/manager/roster/copy-week'));
+const ShiftEditor = lazy(() => import('../../../app/manager/roster/shift-editor'));
 const Approvals = lazy(() => import('../../../app/manager/roster/approvals'));
 const TeamCover = lazy(() => import('../../../app/team-cover'));
 const MyRoster = lazy(() => import('../../../app/my-roster'));
@@ -35,6 +37,7 @@ document.head.append(style);
 const routes = { '/manager/roster': Roster, '/manager/roster/operations': Operations, '/manager/roster/audit': Audit, '/manager/roster/acknowledgements': Acknowledgements, '/manager/roster/approvals': Approvals,
     '/manager/roster/staff': ByStaff, '/manager/roster/templates': Templates,
     '/manager/roster/validate': Validate, '/manager/roster/publish': Publish,
+    '/manager/roster/copy-week': CopyWeek, '/manager/roster/shift-editor': ShiftEditor,
     '/team-cover': TeamCover, '/my-roster': MyRoster, '/fixture/cover-notification': CoverNotification };
 function FixtureRoute() {
     const pathname = usePathname();

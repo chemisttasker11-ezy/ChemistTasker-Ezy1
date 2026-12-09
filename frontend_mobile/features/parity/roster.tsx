@@ -37,7 +37,8 @@ type RepublishNotify = 'worker' | 'team' | 'none';
 
 const roster = rosterV2;
 const hasRoutedRosterWeek = (screen: RosterScreen) =>
-  screen === 'validate' || screen === 'publish' || screen === 'staff' || screen === 'templates';
+  screen === 'validate' || screen === 'publish' || screen === 'staff' || screen === 'templates'
+  || screen === 'copy-week' || screen === 'shift-editor';
 
 const titles: Record<RosterScreen, string> = {
   workspace: 'Roster workspace',
@@ -121,7 +122,9 @@ export function RosterParityScreen({ screen }: { screen: RosterScreen }) {
     pharmacyName={pharmacyName}
     dashboard={getRoleHome(user?.role)}
     weekStart={weekStart}
-    setWeekStart={setWeekStart}
+    setWeekStart={screen === 'copy-week' && week
+      ? (next) => router.setParams({ weekStart: typeof next === 'function' ? next(weekStart) : next })
+      : setWeekStart}
   />;
 }
 
@@ -300,6 +303,8 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
         : screen === 'approvals' ? 'We couldn’t check this pharmacy’s cover requests. Try again before reviewing or acting on them.'
         : screen === 'staff' ? 'We couldn’t check staff allocations for this pharmacy and week. Try again to see the latest roster.'
         : screen === 'templates' ? 'We couldn’t check this pharmacy’s saved roster templates. Try again before using a template.'
+        : screen === 'copy-week' ? 'We couldn’t check the roster you want to copy. Try again to confirm this pharmacy and week.'
+        : screen === 'shift-editor' ? 'We couldn’t check this pharmacy’s roster week. Try again before making changes.'
         : hasRoutedWeek ? 'We couldn’t check this pharmacy’s selected roster week. Try again before reviewing any changes.'
         : undefined} />;
   }
@@ -482,6 +487,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
       params: {
         pharmacyId: String(pharmacyId),
         mode: 'edit',
+        weekStart,
         shiftId: String(shiftId),
         slotId: String(slotId),
         date: String(row?.date ?? row?.slot_date ?? row?.slotDate ?? ''),
@@ -559,13 +565,14 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
   };
 
   if (screen === 'shift-editor') {
-    return <ShiftEditor pharmacyId={pharmacyId} pharmacyName={pharmacyName} weekStart={weekStart} period={period} ensurePeriod={ensurePeriod} onSaved={load} />;
+    if (loading) return <ParityPage title={titles[screen]} loading>{null}</ParityPage>;
+    return <ShiftEditor pharmacyId={pharmacyId} pharmacyName={pharmacyName || period?.pharmacy_name} weekStart={weekStart} period={period} ensurePeriod={ensurePeriod} onSaved={load} />;
   }
   if (screen === 'coverage') {
     return <CoverageScreen pharmacyId={pharmacyId} rows={coverage} loading={loading} error={error} onReload={load} />;
   }
   if (screen === 'copy-week') {
-    return <CopyWeek period={period} weekStart={weekStart} setWeekStart={setWeekStart} loading={loading} error={error} onReload={load} />;
+    return <CopyWeek pharmacyName={pharmacyName || period?.pharmacy_name} period={period} weekStart={weekStart} setWeekStart={setWeekStart} loading={loading} error={error} onReload={load} />;
   }
   if (screen === 'templates') {
     return <TemplatesScreen pharmacyId={pharmacyId} period={period} rows={templates} loading={loading} error={error} onReload={load} />;
@@ -698,7 +705,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
     : [];
 
   return (
-    <ParityPage title={titles[screen]} subtitle={screen === 'workspace' ? 'Plan, validate and publish weekly pharmacy coverage.' : screen === 'calendar' ? 'Week-at-a-glance shift coverage.' : 'Staff-centred roster allocation.'} loading={loading} error={error} onRetry={load} onRefresh={busy ? undefined : () => {setRefreshing(true);void load();}} refreshing={refreshing} right={screen === 'workspace' && loading ? undefined : <IconButton icon="plus" onPress={() => router.push('/manager/roster/shift-editor' as any)} />}>
+    <ParityPage title={titles[screen]} subtitle={screen === 'workspace' ? 'Plan, validate and publish weekly pharmacy coverage.' : screen === 'calendar' ? 'Week-at-a-glance shift coverage.' : 'Staff-centred roster allocation.'} loading={loading} error={error} onRetry={load} onRefresh={busy ? undefined : () => {setRefreshing(true);void load();}} refreshing={refreshing} right={screen === 'workspace' && loading ? undefined : <IconButton icon="plus" accessibilityLabel="Add roster shift" onPress={() => router.push({ pathname: '/manager/roster/shift-editor', params: { pharmacyId: String(pharmacyId), weekStart } })} />}>
       <View style={{ flexDirection:'row', gap:8, alignItems:'center' }}>
         <DatePickerInput
           locale="en-AU"
@@ -738,7 +745,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
         <ScreenLink title="Validate revision" subtitle="Check blockers before publish." onPress={() => router.push({ pathname: '/manager/roster/validate', params: { pharmacyId: String(pharmacyId), weekStart } })} />
         <ScreenLink title="Publish revision" subtitle="Atomic server-side publish." onPress={() => router.push({ pathname: '/manager/roster/publish', params: { pharmacyId: String(pharmacyId), weekStart } })} />
         <ScreenLink title="Acknowledgements" subtitle="Track worker acknowledgement." onPress={() => router.push('/manager/roster/acknowledgements' as any)} />
-        <ScreenLink title="Copy week" subtitle="Copy shifts and assignments safely." onPress={() => router.push('/manager/roster/copy-week' as any)} />
+        <ScreenLink title="Copy week" subtitle="Copy shifts and assignments safely." onPress={() => router.push({ pathname: '/manager/roster/copy-week', params: { pharmacyId: String(pharmacyId), weekStart } })} />
         <ScreenLink title="Templates" subtitle="Save and apply reusable rosters." onPress={() => router.push({ pathname: '/manager/roster/templates', params: { pharmacyId: String(pharmacyId), weekStart } })} />
         <ScreenLink title="Swap & cover approvals" subtitle="Review worker change requests." onPress={() => router.push({ pathname: '/manager/roster/approvals', params: { pharmacyId: String(pharmacyId) } })} />
         <ScreenLink title="Roster audit" subtitle="Review immutable manager actions." onPress={() => router.push('/manager/roster/audit' as any)} />
@@ -869,11 +876,11 @@ function CoverageScreen({pharmacyId,rows,loading,error,onReload}:{pharmacyId:num
   </ParityPage>;
 }
 
-function CopyWeek({period,weekStart,setWeekStart,loading,error,onReload}:{period:any;weekStart:string;setWeekStart:(v:string)=>void;loading:boolean;error:string;onReload:()=>Promise<void>}) {
+function CopyWeek({pharmacyName,period,weekStart,setWeekStart,loading,error,onReload}:{pharmacyName?:string;period:any;weekStart:string;setWeekStart:(v:string)=>void;loading:boolean;error:string;onReload:()=>Promise<void>}) {
   const [target,setTarget]=useState(''),[include,setInclude]=useState(true),[overwrite,setOverwrite]=useState(false),[busy,setBusy]=useState(false),[localError,setLocalError]=useState('');
   const copy=async()=>{const id=Number(period?.period_id||period?.id||0);if(!id)return;setBusy(true);setLocalError('');try{await roster.copyWeek({source_period_id:id,target_week_start:target,include_assignments:include,overwrite});setWeekStart(target);await onReload();}catch(e){setLocalError(errorMessage(e));}finally{setBusy(false);}};
   return <ParityPage title="Copy week" subtitle="Copy shifts into a new draft week with explicit overwrite controls." loading={loading} error={error||localError}>
-    <InfoNote title="Source week">{weekStart} · {period?.status||'DRAFT'}</InfoNote>
+    <InfoNote title="Source week">{[pharmacyName, weekStart, period?.period_id ? period.status : 'No saved roster'].filter(Boolean).join(' · ')}</InfoNote>
     <DatePickerInput
       locale="en-AU"
       label="Target week start"

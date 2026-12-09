@@ -25,7 +25,11 @@ function base() {
       if (fail) throw new Error('Choose a scheduled time inside this shift.');
       return {};
     }
-    if (path.includes('/roster/period/')) return { period_id: 7, status: 'DRAFT', draft_revision: 1, assignments: [] };
+    if (path.includes('/roster/period/')) {
+      const query = new URL(path, 'https://synthetic.invalid').searchParams;
+      return { period_id: 7, pharmacy_id: Number(query.get('pharmacy_id')), week_start: query.get('week_start'),
+        status: 'DRAFT', draft_revision: 1, assignments: [], vacant_slots: [] };
+    }
     if (path === '/attendance/worker/status/') return { has_active_session: true, session_id: 41, pharmacy_name: 'Pharmacy', started_at: '2026-11-30T08:00:00Z', is_on_break: false };
     if (path.includes('/roster/worker/')) return { shifts: [] };
     return [];
@@ -46,7 +50,8 @@ function base() {
     fetchRosterOwnerMembersService: async () => [], isRosterMemberEligibleForRole: () => true,
     canManageKioskDevices: () => false, formatAttendanceMinutes: value => String(value) };
   const common = { react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@chemisttasker/shared-core': core };
-  const native = { 'react-native': { View: 'View', ScrollView: 'ScrollView', Alert: {}, Linking: {}, StyleSheet: { create: value => value } },
+  const native = { 'react-native': { View: 'View', ScrollView: 'ScrollView', Alert: {}, Linking: {}, StyleSheet: { create: value => value },
+      useWindowDimensions: () => ({ width: 390, fontScale: 1 }) },
     'react-native-paper': paper, '@/features/parity/ParityUI': { ...ui, palette: {} } };
   return { scheduler, calls, routes, core, common, native, setFail: value => { fail = value; },
     writes: () => calls.filter(row => row.method && row.method !== 'GET'),

@@ -56,7 +56,12 @@ const transport = async (input, options = {}) => {
   if (preflight) {
     const route = location.pathname;
     const allowedRead = url.origin === 'https://fixture.invalid' && method === 'GET'
-      && new Headers(options.headers).get('Authorization') === 'Bearer synthetic-only' && query.pharmacy_id === '11';
+      && new Headers(options.headers).get('Authorization') === 'Bearer synthetic-only'
+      && query.pharmacy_id === (scenario === 'preflight-tools-default' ? '12' : '11');
+    if (allowedRead && scenario.startsWith('preflight-tools-') && route.endsWith('/shift-editor')
+      && key === '/api/v1/roster-owner/members-for-roster/' && query.role === 'PHARMACIST') {
+      return response(200, [{id:181,user:211,role:'PHARMACIST',user_detail:{ first_name:'Harbour Fixture',last_name:'Pharmacist' }}]);
+    }
     if (allowedRead && scenario.startsWith('preflight-staffing-') && key === '/api/v1/attendance/roster/templates/') {
       const attempts = preflightReads.templates = (preflightReads.templates ?? 0) + 1;
       if (scenario === 'preflight-staffing-denied') return response(403, { detail:'Synthetic private roster diagnostic' });
@@ -80,22 +85,28 @@ const transport = async (input, options = {}) => {
       if (entry && scenario === 'preflight-linked' && attempts === 2 && route.endsWith('/validate')) {
         await new Promise(resolve => { fixture.finishPreflightRead = resolve; });
       }
-      const wrongWeek = entry && scenario === 'preflight-linked' && attempts === 1 && route.endsWith('/publish');
-      const periodMissing = entry && scenario === 'preflight-empty';
+      const copy = route.endsWith('/copy-week');
+      const editor = route.endsWith('/shift-editor');
+      if (editor && scenario === 'preflight-tools-denied') return response(403, {detail:'Synthetic private roster diagnostic'});
+      if (copy && scenario === 'preflight-tools-linked' && attempts === 1) return response(503, {detail:'Synthetic private roster diagnostic'});
+      const wrongWeek = (entry && scenario === 'preflight-linked' && route.endsWith('/publish')
+        || editor && scenario === 'preflight-tools-linked') && attempts === 1;
+      const periodMissing = entry && scenario === 'preflight-empty' || copy && scenario === 'preflight-tools-empty';
       const staff = route.endsWith('/staff');
       const templates = route.endsWith('/templates');
       const nextWeek = query.week_start === '2031-02-10';
       if (staff && scenario === 'preflight-staffing-linked' && attempts === 1) {
         return response(503, {detail:'Synthetic private roster diagnostic'});
       }
-      if ((staff || templates) && !(query.week_start === '2031-02-03' || staff && nextWeek)) {
+      if ((staff || templates || copy || editor && scenario !== 'preflight-tools-default')
+        && !(query.week_start === '2031-02-03' || staff && nextWeek)) {
         fixture.unexpected.push(fixture.calls.at(-1));
         return response(500, {detail:'Unexpected staff/template week'});
       }
       const candidate = query.week_start === '2031-02-03' || staff && nextWeek;
       return response(200, {
-        period_id:periodMissing ? null : candidate ? 221 : 101, pharmacy_id:11,
-        pharmacy_name:'Harbour Fixture Pharmacy',
+        period_id:periodMissing ? null : candidate ? 221 : 101, pharmacy_id:Number(query.pharmacy_id),
+        pharmacy_name:query.pharmacy_id === '12' ? 'Synthetic Brisbane Pharmacy' : 'Harbour Fixture Pharmacy',
         week_start:wrongWeek ? '2031-02-10' : query.week_start,
         status:periodMissing || candidate && !wrongWeek ? 'DRAFT' : 'PUBLISHED',
         draft_revision:3,

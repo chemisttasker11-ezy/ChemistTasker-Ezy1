@@ -26,3 +26,7 @@ Build Shared Core from the checkout, then run `node frontend_mobile/scripts/fixt
 ## By Staff and Templates entry recovery
 
 Use the same preflight fixture with `CT_MANAGER_ROSTER_PREFLIGHT_CASE=staffing`. It mounts the actual planner, By Staff and Templates screens, follows the selected pharmacy and Monday, and distinguishes temporary or malformed reads from genuine empty and denied results. The calendar seam changes the selected staff week; it does not claim native date-picker acceptance. All requests are synthetic GET; no template is saved/applied and no roster is edited.
+
+## Copy week and Shift editor entry
+
+Set `CT_MANAGER_ROSTER_PREFLIGHT_CASE=tools` with the same fixture. The four profiles use the actual planner and both tool screens to check selected pharmacy/week links, same-scope read recovery, confirmed missing source, denied access, and the current workspace/current Monday fallback for a direct editor entry. The fixture permits only the required authorized synthetic GETs. No controls trigger a copy, initialization, edit, creation or other change, and no native acceptance is implied.

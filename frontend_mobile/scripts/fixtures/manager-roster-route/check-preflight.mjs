@@ -13,6 +13,7 @@ const selected = process.env.CT_MANAGER_ROSTER_PREFLIGHT_CASE;
 const week = '2031-02-03';
 const period = '/api/v1/attendance/roster/period/';
 const templates = '/api/v1/attendance/roster/templates/';
+const members = '/api/v1/roster-owner/members-for-roster/';
 const planner = '/manager/roster';
 const scope = '?pharmacyId=11&weekStart=' + week;
 const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], {
@@ -38,8 +39,10 @@ try {
     await delay(100);
   }
   for (const [name,width,scale] of [['linked',320,1.4],['denied',390,1],['invalid',390,1],['empty',390,1],
-    ['staffing-linked',320,1.4],['staffing-empty',390,1],['staffing-denied',390,1]]
-    .filter(([name]) => !selected || selected === name || selected === 'staffing' && name.startsWith('staffing-'))) {
+    ['staffing-linked',320,1.4],['staffing-empty',390,1],['staffing-denied',390,1],
+    ['tools-linked',320,1.4],['tools-empty',390,1],['tools-denied',390,1],['tools-default',390,1]]
+    .filter(([name]) => !selected || selected === name
+      || (selected === 'staffing' || selected === 'tools') && name.startsWith(selected + '-'))) {
     const browser = await chromium.launch({ executablePath:process.env.CT_CHROMIUM_PATH, args:[
       '--no-sandbox','--disable-dev-shm-usage','--renderer-process-limit=1','--disable-gpu',
     ] });
@@ -195,6 +198,77 @@ try {
           {method:'GET',path:period,query:{pharmacy_id:'11',week_start:week}},
           {method:'GET',path:templates,query:{pharmacy_id:'11'}},
         ]);
+      } else if (name === 'tools-linked') {
+        await goto(origin + planner + '?pharmacyId=11&' + query);
+        const selectWeek = async () => {
+          await activate(button('Choose fixture week'));
+          await page.waitForFunction(week => window.calls.at(-1)?.query.week_start === week,week);
+        };
+        await selectWeek();
+        let before = (await receipt()).calls.length;
+        await activate(button(/^Copy week/));
+        await page.waitForURL(origin + entry('copy-week'));
+        await label('Roster not confirmed').waitFor();
+        assert.equal(await button('Copy roster week').count(),0);
+        assert.equal(await label('Source week').count(),0);
+        await assertExactReads(before,1);
+        await capture('copy-recovery');
+        await activate(button('Retry roster'));
+        await label('Harbour Fixture Pharmacy · ' + week + ' · DRAFT').waitFor();
+        assert.equal(await button('Copy roster week').isEnabled(),false,'no destination selected');
+        await assertExactReads(before,2);
+        await capture('copy-ready');
+        await activate(button('Go back'));
+        await page.waitForURL(url => url.pathname === planner);
+        await selectWeek();
+        before = (await receipt()).calls.length;
+        await activate(button('Add roster shift'));
+        await page.waitForURL(origin + entry('shift-editor'));
+        await label('Roster not confirmed').waitFor();
+        assert.equal(await label('Shift details').count(),0);
+        assert.equal(await button('Create draft shift').count(),0);
+        await assertExactReads(before,1);
+        await capture('editor-recovery');
+        await activate(button('Retry roster'));
+        await label('Harbour Fixture Pharmacy').waitFor();
+        await label('Shift date · 03/02/2031').waitFor();
+        await label('Harbour Fixture Pharmacist').waitFor();
+        await label('Start (HH:MM)').waitFor();
+        await label('End (HH:MM)').waitFor();
+        assert.deepEqual(await page.getByRole('textbox').evaluateAll(inputs => inputs.map(input => input.value)), ['09:00','17:00']);
+        assert.deepEqual((await receipt()).calls.slice(before),[
+          ...[1,2].map(() => ({method:'GET',path:period,query:{pharmacy_id:'11',week_start:week}})),
+          {method:'GET',path:members,query:{pharmacy_id:'11',role:'PHARMACIST'}},
+        ]);
+        await capture('editor-ready');
+      } else if (name === 'tools-empty') {
+        await goto(origin + entry('copy-week') + '&' + query);
+        await label('Harbour Fixture Pharmacy · ' + week + ' · No saved roster').waitFor();
+        assert.equal(await button('Copy roster week').isEnabled(),false);
+        assert.equal(await label('Roster not confirmed').count(),0);
+        await assertExactReads(0,1);
+        await capture('copy-confirmed-empty');
+      } else if (name === 'tools-denied') {
+        await goto(origin + entry('shift-editor') + '&' + query);
+        await label('Roster access unavailable').waitFor();
+        assert.equal(await label('Shift details').count(),0);
+        assert.equal(await button('Create draft shift').count(),0);
+        assert.equal(await label('Synthetic private roster diagnostic').count(),0);
+        await assertExactReads(0,1);
+        await activate(button('Open your dashboard'));
+        await page.waitForURL(origin + '/admin-invitations');
+      } else if (name === 'tools-default') {
+        await goto(origin + planner + '/shift-editor?' + query);
+        await label('Synthetic Brisbane Pharmacy').waitFor();
+        await label('Harbour Fixture Pharmacist').waitFor();
+        const current = new Date();
+        current.setDate(current.getDate() - (current.getDay() + 6) % 7);
+        const pad = number => String(number).padStart(2,'0');
+        const monday = [current.getFullYear(),pad(current.getMonth()+1),pad(current.getDate())].join('-');
+        assert.deepEqual((await receipt()).calls,[
+          {method:'GET',path:period,query:{pharmacy_id:'12',week_start:monday}},
+          {method:'GET',path:members,query:{pharmacy_id:'12',role:'PHARMACIST'}},
+        ]);
       } else if (name === 'denied') {
         await goto(origin + entry('publish') + '&' + query);
         await label('Roster access unavailable').waitFor();
@@ -221,7 +295,8 @@ try {
       }
       const final = await receipt();
       assert.deepEqual({remote,errors,unexpected:final.unexpected},{remote:[],errors:[],unexpected:[]});
-      assert.ok(final.calls.every(call => call.method === 'GET' && [period,templates].includes(call.path) && call.query.pharmacy_id === '11'));
+      assert.ok(final.calls.every(call => call.method === 'GET' && [period,templates,members].includes(call.path)
+        && call.query.pharmacy_id === (name === 'tools-default' ? '12' : '11')));
       console.log('PASS Publication preflight',name,width,scale,JSON.stringify(final));
     } catch (error) {
       console.error(await page.evaluate(() => ({text:document.body.innerText,calls:window.calls,unexpected:window.unexpected}))
