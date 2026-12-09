@@ -181,6 +181,17 @@ export interface WorkforceTimesheetDetail extends WorkforceTimesheetRow {
   effective_blocking_checks: number;
   effective_warning_checks: number;
   comments: Array<{ id: number; author_id: number; author_name: string; body: string; worker_visible: boolean; created_at: string }>;
+  /** Roster managers only: approved TFN cover hours that are not in the payroll file. */
+  payroll_cover_flags?: WorkforcePayrollCoverFlag[];
+}
+
+export interface WorkforcePayrollCoverFlag {
+  session_id: number;
+  date: string;
+  worked_minutes: number;
+  /** The worker's TFN and super details are complete, so the hours can be included. */
+  payroll_details_complete: boolean;
+  message: string;
 }
 
 export interface WorkforceCorrectionEvent {

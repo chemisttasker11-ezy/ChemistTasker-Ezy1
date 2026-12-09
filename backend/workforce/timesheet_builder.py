@@ -8,7 +8,7 @@ from django.db.models import Q
 from django.utils import timezone
 from attendance.models import AttendanceSession
 from workforce.models import Timesheet, TimesheetCheck, TimesheetPeriod, TimesheetRevision, TimesheetSegment
-from workforce.timesheet_checks import _compare_roster_and_actual, _latest_revision
+from workforce.timesheet_checks import _compare_roster_and_actual, _latest_revision, approved_tfn_backfills, payroll_cover_days
 from workforce.timesheet_core import _check, _hash, _local_date, _minutes, _period_bounds, _serialize_dt
 from workforce.timesheet_data import _active_membership, _attach_employment_engagements, _contracted_minutes, _modern_leave, _pending_leave_count, _roster_rows, _session_rows, _worker_ids_for_period
 from users.presentation import user_display_name
@@ -99,6 +99,17 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
         period,
         invoice_assignment_ids={row["assignment_id"] for row in roster_rows if row["settlement_channel"] == "INVOICE"},
     )
+    # Approved TFN cover a manager chose to include in payroll (no agreement needed: owner decision).
+    cover_routing = {}
+    if period.pharmacy.use_chemisttasker_payroll:
+        cover_days = payroll_cover_days(day_rows)
+        covers = approved_tfn_backfills(timesheet, cover_days.keys()).filter(
+            pk__in=timesheet.payroll_cover_inclusions.values("cover_id"),
+        )
+        cover_routing = {
+            str(session_id): assignment_id
+            for session_id, assignment_id in covers.values_list("session_id", "backfill_assignment_id")
+        }
     for missing_date in missing_engagement_dates:
         checks.append(_check(
             "MISSING_EMPLOYMENT_ENGAGEMENT",
@@ -211,8 +222,12 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
         "leave": leave_rows,
         "checks": [{**c, "work_date": str(c["work_date"]) if c["work_date"] else None} for c in checks],
     }
+    # The optional flag does not invalidate approvals. The explicit routing decision does.
+    if cover_routing:
+        source_payload["payroll_cover_routing"] = cover_routing
     snapshot = {
         "payroll_projection_version": PAYROLL_PROJECTION_VERSION,
+        **({"payroll_cover_routing": cover_routing} if cover_routing else {}),
         "worker": {"id": timesheet.user_id, "name": user_display_name(timesheet.user)},
         "pharmacy": {
             "id": period.pharmacy_id,
