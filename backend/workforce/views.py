@@ -64,6 +64,7 @@ from .timesheets import (
     decide_check,
     correct_locked_period,
     ensure_period_timesheets,
+    include_cover_in_payroll,
     lock_period,
     period_summary,
     rebuild_period,
@@ -957,6 +958,24 @@ class TimesheetApproveView(APIView):
         except DjangoPermissionDenied as exc:
             return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
         except (DjangoValidationError, TypeError, ValueError) as exc:
+            return _validation_response(exc)
+
+
+class TimesheetCoverPayrollView(APIView):
+    """A roster manager routes flagged, approved TFN cover hours into the payroll file."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        try:
+            timesheet = Timesheet.objects.select_related("period__pharmacy", "user").get(pk=pk)
+            include_cover_in_payroll(timesheet, request.user, request.data.get("session_id"), request.data.get("reason") or "")
+            timesheet.refresh_from_db()
+            return Response(serialize_timesheet(timesheet, detail=True, user=request.user))
+        except Timesheet.DoesNotExist:
+            return Response({"error": "Timesheet not found."}, status=status.HTTP_404_NOT_FOUND)
+        except DjangoPermissionDenied as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+        except DjangoValidationError as exc:
             return _validation_response(exc)
 
 

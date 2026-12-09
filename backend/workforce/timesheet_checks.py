@@ -1,6 +1,9 @@
 """Roster-vs-actual reconciliation: matching attendance to rostered shifts and raising the timesheet checks
 (with their tolerances), and the effective state of a revision's checks."""
-from workforce.models import TimesheetCheckDecision
+from django.db.models import F
+
+from attendance.models import ProvisionalAttendance
+from workforce.models import TimesheetCheckDecision, TimesheetPeriod
 from workforce.timesheet_core import _check, _serialize_dt
 
 
@@ -14,6 +17,57 @@ CHECK_DURATION_TOLERANCE_MINUTES = 5
 
 
 CHECK_BREAK_TOLERANCE_MINUTES = 5
+
+
+def payroll_cover_days(days):
+    by_session = {}
+    for day in days:
+        if day.get("session_id") and not day.get("assignment_id") and day.get("actual_end") and day["worked_minutes"] > 0:
+            by_session.setdefault(day["session_id"], []).append(day)
+    return by_session
+
+
+def approved_tfn_backfills(timesheet, session_ids):
+    return ProvisionalAttendance.objects.filter(
+        status=ProvisionalAttendance.Status.APPROVED,
+        session_id__in=session_ids,
+        session__user_id=timesheet.user_id,
+        session__pharmacy_id=timesheet.period.pharmacy_id,
+        session__is_provisional=False,
+        backfill_assignment_id=F("session__assignment_id"),
+        backfill_assignment__user_id=timesheet.user_id,
+        backfill_assignment__shift__pharmacy_id=timesheet.period.pharmacy_id,
+        backfill_assignment__is_rostered=False,
+        backfill_assignment__payment_preference_snapshot="TFN",
+        backfill_assignment__settlement_channel__in=("PAYROLL", "TIMESHEET_ONLY"),
+    )
+
+
+def payroll_cover_flags(timesheet, revision):
+    snapshot = revision.snapshot
+    period = timesheet.period
+    payroll_enabled = (
+        snapshot.get("pharmacy", {}).get("use_chemisttasker_payroll")
+        if period.status == TimesheetPeriod.Status.LOCKED else period.pharmacy.use_chemisttasker_payroll
+    )
+    if not payroll_enabled:
+        return []
+    days = payroll_cover_days(snapshot.get("days", []))
+    included = snapshot.get("payroll_cover_routing", {})
+    covers = approved_tfn_backfills(timesheet, days.keys()).filter(decided_at__lte=revision.created_at)
+    from shifts.engagement import _tfn_payroll_status, worker_onboarding
+    details_complete = _tfn_payroll_status(worker_onboarding(timesheet.user))["ready"]
+    return [
+        {
+            "session_id": session_id,
+            "date": days[session_id][0]["date"],
+            "worked_minutes": sum(day["worked_minutes"] for day in days[session_id]),
+            "payroll_details_complete": details_complete,
+            "message": "Approved cover hours are not in the payroll file",
+        }
+        for session_id in covers.order_by("session_id").values_list("session_id", flat=True)
+        if str(session_id) not in included
+    ]
 
 
 def _nearest_roster(session_row, roster_rows, used_assignment_ids):
