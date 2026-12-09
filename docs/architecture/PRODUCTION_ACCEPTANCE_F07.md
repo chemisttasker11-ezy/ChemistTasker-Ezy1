@@ -34,6 +34,68 @@ is explicitly not a gate; controlled CI is the acceptance authority.
    Existing repository security, CodeQL, backend, serializer, shared-core, Vite, Next, mobile and
    kiosk workflows remain independently required before merge.
 
+## Production private chat attachment migration
+
+Complete this once on the production host, from the checkout used by Compose, before any
+`docker compose up` or recreation with the new mount. Run the commands in a privileged Bash shell.
+
+1. Identify the current `web` and `celery_worker` containers. Check `CHAT_PRIVATE_MEDIA_ROOT` in
+   the running services and in `env/backend.prod.env`. The default is `/app/private_chat_files`.
+   If overridden, copy from each service's actual root and align both new mount targets with the
+   rollout's configured root.
+
+   ```bash
+   set -euo pipefail
+   umask 077
+   web=$(docker compose ps -q web)
+   worker=$(docker compose ps -q celery_worker)
+   private_root=$(docker exec "$web" sh -c 'printf "%s\n" "${CHAT_PRIVATE_MEDIA_ROOT-/app/private_chat_files}"')
+   printf 'Web root: %s\nWorker root: ' "$private_root"
+   docker exec "$worker" sh -c 'printf "%s\n" "${CHAT_PRIVATE_MEDIA_ROOT-/app/private_chat_files}"'
+   app_uid=$(docker exec "$web" id -u)
+   app_gid=$(docker exec "$web" id -g)
+   host_dir=backend/private_chat_files
+   install -d -o "$app_uid" -g "$app_gid" -m 0700 "$host_dir"
+   ```
+
+2. Pause web traffic and task producers, including Celery beat, and drain active tasks. Leave the
+   current containers available for inspection and copy. Copy the web tree into a private host
+   backup and compare file counts and total file bytes. The `/.` copies the storage root's contents.
+
+   ```bash
+   file_totals() { awk '{ bytes += $1 } END { printf "%d files, %.0f bytes\n", NR, bytes }'; }
+   backup=$(mktemp -d /var/backups/chemisttasker-private-chat.XXXXXX)
+   mkdir "$backup/web"
+   expected=$(docker exec "$web" find "$private_root" -type f -printf '%s\n' | file_totals)
+   docker cp "$web:$private_root/." "$backup/web/"
+   actual=$(find "$backup/web" -type f -printf '%s\n' | file_totals)
+   printf 'Container: %s\nHost: %s\n' "$expected" "$actual"
+   test "$expected" = "$actual"
+   ```
+
+3. Check the old worker's root for files written by tasks. If present, copy its contents into
+   `$backup/worker`, verify counts and bytes the same way, and merge them into `$backup/web` at
+   their original relative paths. Compare contents at overlapping paths and resolve any differences
+   before merging. Copy the merged tree into the empty bind directory, then verify it again.
+
+   ```bash
+   test -z "$(find "$host_dir" -mindepth 1 -print -quit)"
+   cp -R "$backup/web/." "$host_dir/"
+   chown -R "$app_uid:$app_gid" "$host_dir"
+   chmod 0700 "$host_dir"
+   expected=$(find "$backup/web" -type f -printf '%s\n' | file_totals)
+   actual=$(find "$host_dir" -type f -printf '%s\n' | file_totals)
+   test "$expected" = "$actual"
+   ```
+
+4. Confirm the worker uses the same UID/GID, then recreate `web` and `celery_worker`. With an
+   authorized chat participant, download a known pre-deploy attachment and confirm it opens before
+   resuming normal traffic and task production.
+5. For rollback, keep the bind mount and its data available to the previous release. The old
+   containers hold their original files until removed. Keep them through copy verification and
+   defer manual removal or pruning until the download check passes. Compose can remove them during
+   recreation, so retain the verified backup for recovery.
+
 ## Native harness repair — 2026-10-07
 
 Run `37554644023`, head `7c89e1b`, failed on iOS before application login.

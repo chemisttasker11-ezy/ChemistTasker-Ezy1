@@ -33,6 +33,24 @@ class CalendarBase(TestCase):
 
 
 class BirthdayTaskPrivacyTests(CalendarBase):
+    def test_leap_day_birthday_keeps_the_pharmacy_batch_intact(self):
+        from onboarding.models import OtherStaffOnboarding
+        from team_calendar.tasks import generate_birthday_events_for_pharmacy
+
+        leap_staff, leap_membership = make_staff_member(self.pharmacy)
+        OtherStaffOnboarding.objects.filter(user=leap_staff).update(date_of_birth=date(1992, 2, 29))
+        OtherStaffOnboarding.objects.filter(user=self.staff).update(date_of_birth=date(1991, 3, 1))
+
+        for year, february_day in ((2026, 28), (2028, 29)):
+            with self.subTest(year=year):
+                target = date(year, 2, 27)
+                self.assertEqual(generate_birthday_events_for_pharmacy(self.pharmacy.pk, target), 2)
+                self.assertSetEqual(
+                    set(CalendarEvent.objects.filter(date__year=year).values_list('source_membership_id', 'date')),
+                    {(leap_membership.pk, date(year, 2, february_day)),
+                     (self.staff_membership.pk, date(year, 3, 1))},
+                )
+
     def test_generated_birthday_is_idempotent_without_private_calendar_data_in_logs(self):
         from onboarding.models import OtherStaffOnboarding
         from team_calendar.models import CalendarChange
@@ -305,6 +323,25 @@ class CalendarFeedTests(CalendarBase):
 
 class CalendarQueryParameterTests(CalendarBase):
     """The event and work-note lists parse the same parameters as the feed."""
+
+    def test_invalid_event_create_query_dates_leave_no_event_or_audit(self):
+        from team_calendar.models import CalendarChange
+
+        client = client_for(self.owner)
+        client.raise_request_exception = False
+        payload = {"pharmacy": self.pharmacy.pk, "title": "Stocktake", "date": "2026-03-10"}
+        for field in ("date_from", "date_to", "occurrence_date"):
+            with self.subTest(field=field):
+                response = client.post(f"{EVENTS}?{field}=2026-02-30", payload, format="json")
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json(), {field: "Invalid date format. Use YYYY-MM-DD."})
+                self.assertFalse(CalendarEvent.objects.exists())
+                self.assertFalse(CalendarChange.objects.exists())
+
+        response = client.post(EVENTS + "?date_from=2026-3-1", payload, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(CalendarEvent.objects.count(), 1)
+        self.assertEqual(CalendarChange.objects.count(), 1)
 
     def test_malformed_dates_and_ids_are_rejected_by_both_lists(self):
         c = client_for(self.owner)

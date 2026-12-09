@@ -15,31 +15,37 @@ function loadModule(relativePath, modules, globals = {}) {
   return exports;
 }
 
-async function bootstrap(currentUser, { baseURL = 'https://api.example.test', token = 'cached-access', refreshResponse, onBindSession, onReadStoredSession, onClearStoredSession, onWriteStoredSession, authTransport = {}, getOnboarding = async () => ({}), session } = {}) {
+async function bootstrap(currentUser, { platform = 'ios', baseURL = 'https://api.example.test', token = 'cached-access', refreshResponse, onBindSession, onReadStoredSession, onClearStoredSession, onWriteStoredSession, authTransport = {}, getOnboarding = async () => ({}), session } = {}) {
   const states = [];
   const effects = [];
   const appStateListeners = [];
   const netInfoListeners = [];
-  let context;
+  let context, accountChangeListener, accountScopeKey;
+  let stateIndex = 0;
   let generation = 0;
   let stored = session || { access: 'cached-access', refresh: 'cached-refresh', user: { id: 7, username: 'cached', role: 'OWNER' } };
   const react = {
     createContext: () => ({ Provider: () => null }),
     useState: (initial) => {
-      const index = states.length;
-      states.push(initial);
-      return [initial, (value) => { states[index] = value; }];
+      const index = stateIndex++;
+      if (!(index in states)) states[index] = initial;
+      return [states[index], (value) => { states[index] = value; }];
     },
     useEffect: (effect) => effects.push(effect),
     useRef: (current) => ({ current }),
     useCallback: (fn) => fn,
-    createElement: (_, props) => { if (props?.value) context = props.value; return null; },
+    createElement: (type, props) => {
+      if (props?.value) context = props.value;
+      if (type === 'AhpraProvider') accountScopeKey = props.key;
+      return null;
+    },
   };
   const modules = {
     react,
-    '@chemisttasker/shared-core': { getOnboarding, logoutSession: async () => {} },
+    './AhpraContext': { AhpraProvider: 'AhpraProvider' },
+    '@chemisttasker/shared-core': { getOnboarding, logoutSession: async () => {}, startBrowserLogoutRetry: () => () => {} },
     'react-native': {
-      Platform: { OS: 'ios' },
+      Platform: { OS: platform },
       AppState: { addEventListener: (_, listener) => { appStateListeners.push(listener); return { remove() {} }; } },
     },
     '@react-native-community/netinfo': { addEventListener: (listener) => { netInfoListeners.push(listener); return () => {}; } },
@@ -69,6 +75,7 @@ async function bootstrap(currentUser, { baseURL = 'https://api.example.test', to
       getSessionGeneration: () => generation,
       invalidateSessionGeneration: () => ++generation,
       watchSessionExpiry: () => () => {},
+      watchWebAccountChange: listener => { accountChangeListener = listener; return () => {}; },
       claimExpiredPosting: async () => null,
       retryQueuedLogout: async () => {},
       signOutStoredSession: async () => { generation++; stored = null; return true; },
@@ -116,7 +123,12 @@ async function bootstrap(currentUser, { baseURL = 'https://api.example.test', to
   }
   if (onBindSession) onBindSession(modules['../utils/authSession']);
   const exports = loadModule('../context/AuthContext.tsx', modules, { process: { env: {} } });
-  exports.AuthProvider({ children: null });
+  const render = () => {
+    stateIndex = 0;
+    exports.AuthProvider({ children: null });
+    return { context, accountScopeKey };
+  };
+  render();
   effects[0]();
   await new Promise(setImmediate);
   const emit = async (listeners, value) => {
@@ -128,6 +140,8 @@ async function bootstrap(currentUser, { baseURL = 'https://api.example.test', to
     states,
     stored: refreshResponse ? modules['../utils/authSession'].readStoredSession : () => stored,
     context,
+    render,
+    changeBrowserAccount: () => accountChangeListener(),
     active: () => emit(appStateListeners, 'active'),
     reconnect: () => emit(netInfoListeners, { isConnected: true }),
   };
@@ -177,6 +191,21 @@ for (const [label, refreshResponse] of [['503', async () => ({ status: 503, ok: 
     assert.equal((await env.stored()).refresh, 'cached-refresh');
   });
 }
+
+test('the stale Expo web tab drops its user and remounts account-scoped providers', async () => {
+  const env = await bootstrap(serverSteps(roleChanged), { platform: 'web' });
+  assert.equal(env.render().context.user.id, 7);
+  assert.equal(env.render().accountScopeKey, '7:PHARMACIST');
+
+  env.changeBrowserAccount();
+  const { context, accountScopeKey } = env.render();
+  assert.equal(context.user, null);
+  assert.equal(context.access, null);
+  assert.equal(context.refresh, null);
+  assert.equal(context.isLoading, false);
+  assert.equal(context.expiredSession, null);
+  assert.equal(accountScopeKey, 'undefined:undefined');
+});
 
 test('offline start re-verifies on the next active and applies the changed server role', async () => {
   const currentUser = serverSteps(networkError(), roleChanged);

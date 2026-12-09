@@ -1,4 +1,6 @@
 """Active versus revoked chat participants: HTTP API protection."""
+from unittest.mock import patch
+
 from django.test import TestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
 from client_profile.characterization_support import (
@@ -7,7 +9,10 @@ from client_profile.characterization_support import (
 from chat.models import Conversation, Participant, Message, MessageReaction
 from chat.views import ChatParticipantView, MessageReactionView, MessageViewSet
 from memberships.models import Membership
+from notifications.models import Notification
+from notifications.services import notify_users
 from organizations.models import PharmacyAdmin
+from users.models import DeviceToken
 
 
 class ChatHttpRevocationContracts(TestCase):
@@ -49,6 +54,25 @@ class ChatHttpRevocationContracts(TestCase):
         )
         self.assertEqual(result.status_code, 200, result.data)
         self.assertEqual(list(result.data['results']), [])
+
+    def test_revocation_after_recipient_selection_suppresses_chat_push_preview(self):
+        DeviceToken.objects.create(user=self.alice, platform='android', token='ExponentPushToken[revoked-chat]')
+
+        def remove_before_delivery(user_ids, **kwargs):
+            Participant.objects.filter(conversation=self.room, membership=self.alice_membership).delete()
+            return notify_users(user_ids, **kwargs)
+
+        with (
+            patch('chat.signals.notify_users', side_effect=remove_before_delivery) as selected,
+            patch('notifications.services._send_expo_push') as push,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
+            message = Message.objects.create(conversation=self.room, sender=self.bob_membership, body='Private preview')
+
+        selected.assert_called_once()
+        self.assertEqual(selected.call_args.args[0], {self.alice.pk})
+        self.assertTrue(Notification.objects.filter(user=self.alice, payload__message_id=message.pk).exists())
+        push.assert_not_called()
 
     def test_revoked_member_cannot_react_to_old_messages(self):
         Membership.objects.filter(pk=self.alice_membership.pk).update(is_active=False)

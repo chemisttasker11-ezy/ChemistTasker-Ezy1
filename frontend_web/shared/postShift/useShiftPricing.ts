@@ -32,6 +32,7 @@ export function useShiftPricing({ employmentType, pharmacyId, roleNeeded, expand
   const [appliedPricingDefaults, setAppliedPricingDefaults] = useState<PharmacyOption>();
   const pricingDefaultsReady = Boolean(editingShiftId || (selectedPharmacy && appliedPricingDefaults === selectedPharmacy));
   useEffect(() => {
+    if (restoredPricingPharmacy.current !== pharmacyId) restoredPricingPharmacy.current = null;
     if (!selectedPharmacy || editingShiftId) return;
     setAppliedPricingDefaults(selectedPharmacy);
     if (restoredPricingPharmacy.current === pharmacyId) return;
@@ -46,7 +47,7 @@ export function useShiftPricing({ employmentType, pharmacyId, roleNeeded, expand
     setRatePublicHoliday(normalize((selectedPharmacy as any).rate_public_holiday ?? (selectedPharmacy as any).ratePublicHoliday));
     setRateEarlyMorning(normalize((selectedPharmacy as any).rate_early_morning ?? (selectedPharmacy as any).rateEarlyMorning));
     setRateLateNight(normalize((selectedPharmacy as any).rate_late_night ?? (selectedPharmacy as any).rateLateNight));
-  }, [selectedPharmacy, editingShiftId]);
+  }, [selectedPharmacy, editingShiftId, pharmacyId]);
 
   const previousRateOccurrences = useRef<typeof expandedSlots>([]);
   useEffect(() => {

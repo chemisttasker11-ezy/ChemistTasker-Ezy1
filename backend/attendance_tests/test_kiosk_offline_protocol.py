@@ -26,6 +26,7 @@ from attendance.credentials import (
     generate_signed_pharmacy_qr,
     revoke_kiosk_device,
     set_worker_personal_code,
+    worker_pin_generation,
 )
 from attendance.transitions import clock_in
 from attendance.protocol import calculate_event_hash, canonical_event_payload, sync_offline_batch
@@ -74,6 +75,7 @@ class KioskOfflineProtocolTests(unittest.TestCase):
             status=Membership.Status.ACCEPTED,
             is_active=True,
         )
+        self.generation = worker_pin_generation(set_worker_personal_code(self.owner, self.membership, '1357'))
 
         self.private_key = Ed25519PrivateKey.generate()
         public_bytes = self.private_key.public_key().public_bytes(
@@ -108,6 +110,7 @@ class KioskOfflineProtocolTests(unittest.TestCase):
             "monotonic_elapsed_ms": sequence * 1000,
             "boot_session_id": "boot-a",
             "previous_event_hash": previous_hash,
+            "credential_generation": self.generation,
         }
         event_hash = calculate_event_hash(event)
         event["event_hash"] = event_hash

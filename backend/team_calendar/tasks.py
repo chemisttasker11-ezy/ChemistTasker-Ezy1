@@ -6,6 +6,7 @@ Calendar-related scheduled tasks.
 from __future__ import annotations
 
 import logging
+from calendar import isleap
 from datetime import date, timedelta
 
 from celery import shared_task
@@ -23,6 +24,7 @@ from shifts.models import ShiftSlotAssignment
 from notifications.models import Notification
 from team_calendar.models import CalendarEvent, WorkNote, WorkNoteAssignee
 from team_calendar.audit import record_change, snapshot
+from team_calendar.scope import CalendarScope
 
 logger = logging.getLogger(__name__)
 
@@ -55,7 +57,10 @@ def generate_birthday_events_for_pharmacy(pharmacy_id: int, target_date: date | 
         if not dob:
             continue
 
-        birthday_this_year = dob.replace(year=target_date.year)
+        if dob.month == 2 and dob.day == 29 and not isleap(target_date.year):
+            birthday_this_year = date(target_date.year, 2, 28)
+        else:
+            birthday_this_year = dob.replace(year=target_date.year)
         days_until = (birthday_this_year - target_date).days
         if days_until < 0 or days_until > 30:
             continue
@@ -296,6 +301,7 @@ def send_9am_work_note_fallback():
     now_utc = timezone.now()
     notifications_sent = 0
 
+    User = apps.get_model("users", "User")
     pharmacies = Pharmacy.objects.in_bulk(list(Pharmacy.objects.values_list("id", flat=True)))
 
     for pharmacy_id, pharmacy in pharmacies.items():
@@ -312,6 +318,7 @@ def send_9am_work_note_fallback():
                 notify_on_shift_start=True,
             ).prefetch_related("assignees__membership__user")
         )
+        calendar_scopes = {}
 
         for note in work_notes:
             recipient_user_ids = set()
@@ -327,7 +334,13 @@ def send_9am_work_note_fallback():
                 continue
 
             already = _users_already_notified(note.id, recipient_user_ids, str(local_today))
-            to_notify = recipient_user_ids - already
+            to_notify = set()
+            for user in User.objects.filter(pk__in=recipient_user_ids - already, is_active=True):
+                if user.pk not in calendar_scopes:
+                    calendar_scopes[user.pk] = CalendarScope(user)
+                scope = calendar_scopes[user.pk]
+                if pharmacy_id in scope.full or scope.days_for(note, local_today, local_today):
+                    to_notify.add(user.pk)
             if not to_notify:
                 continue
 

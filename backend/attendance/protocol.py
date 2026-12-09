@@ -15,7 +15,7 @@ from django.db.models import Q
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from attendance.credentials import find_kiosk_pin_membership
+from attendance.credentials import find_kiosk_pin_membership, worker_pin_generation
 from attendance.transitions import clock_in, clock_out, end_break, start_break
 from attendance.eligibility import _find_matching_assignment
 from attendance.models import AttendanceEvent, KioskAttendanceEvent, KioskDevice
@@ -43,8 +43,9 @@ def canonical_event_payload(event):
     """Return the exact object hashed and signed by every kiosk client."""
     payload = {field: event.get(field) for field in SIGNED_EVENT_FIELDS}
     # Optional v1 extension: omitted on old events, preserving their exact hash.
-    if "break_kind" in event:
-        payload["break_kind"] = event["break_kind"]
+    for field in ("break_kind", "credential_generation"):
+        if field in event:
+            payload[field] = event[field]
     return payload
 
 
@@ -258,10 +259,20 @@ def ingest_offline_event(device, raw_event):
     )
     if device.revoked_at or not device.is_active:
         flags.append("DEVICE_REVOKED_DRAIN")
-    # E12: a cached PIN whose membership became ineligible is kept as evidence for a manager, never applied live.
-    # No WorkerPIN prerequisite: deleting the membership cascades the PIN row away.
-    if employee is not None and find_kiosk_pin_membership(device, Q(user=employee), require_pin=False) is None:
-        flags.append("PIN_MEMBERSHIP_INELIGIBLE")
+    stale_at_punch = False
+    if employee is not None:
+        pin_membership = find_kiosk_pin_membership(device, Q(user=employee))
+        if pin_membership is None and find_kiosk_pin_membership(device, Q(user=employee), require_pin=False) is None:
+            flags.append("PIN_MEMBERSHIP_INELIGIBLE")
+        elif "credential_generation" not in payload:
+            flags.append("PIN_GENERATION_MISSING")
+        else:
+            pin = pin_membership.worker_pin if pin_membership else None
+            if (pin is None or not pin.is_enabled or not pin.has_usable_pin
+                    or payload["credential_generation"] != worker_pin_generation(pin)):
+                flags.append("PIN_GENERATION_STALE")
+                # Older captures need review: the row tracks its latest write, not every reset.
+                stale_at_punch = pin is None or device_time >= pin.updated_at
     attendance_event = None
     rejection_reason = (
         "Device was revoked; signed attendance evidence was retained for manager review."
@@ -280,6 +291,9 @@ def ingest_offline_event(device, raw_event):
     elif not employee.is_active:
         processing_status = KioskAttendanceEvent.ProcessingStatus.REJECTED
         rejection_reason = "Employee is inactive."
+    elif stale_at_punch and "DEVICE_REVOKED_DRAIN" not in flags:
+        processing_status = KioskAttendanceEvent.ProcessingStatus.REJECTED
+        rejection_reason = OFFLINE_RECORDING_FAILURE
 
     # Every integrity flag requires a manager decision.  Never apply a live
     # event while the signed evidence is marked NEEDS_REVIEW, including a

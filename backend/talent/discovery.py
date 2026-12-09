@@ -16,6 +16,9 @@ from talent.contact_privacy import mask_contact_details
 from talent.booking_port import talent_booking_services
 
 
+DISTANCE_GRID_CELL_DEGREES = 0.05  # Roughly 5 km in Australia for suburb-scale matching.
+
+
 class QueryList(serializers.ListField):
     child = serializers.CharField(max_length=120)
 
@@ -99,7 +102,9 @@ def _within_distance(profile, query):
         lat, lng = float(profile.latitude), float(profile.longitude)
         if not math.isfinite(lat) or not math.isfinite(lng) or abs(lat) > 90 or abs(lng) > 180:
             return False
-        return haversine_km(query['origin_latitude'], query['origin_longitude'], lat, lng) <= query['max_distance_km']
+        cell_lat = round(lat / DISTANCE_GRID_CELL_DEGREES) * DISTANCE_GRID_CELL_DEGREES
+        cell_lng = round(lng / DISTANCE_GRID_CELL_DEGREES) * DISTANCE_GRID_CELL_DEGREES
+        return haversine_km(query['origin_latitude'], query['origin_longitude'], cell_lat, cell_lng) <= query['max_distance_km']
     except (AttributeError, TypeError, ValueError):
         return False
 

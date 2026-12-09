@@ -120,6 +120,25 @@ class WorkingDayCalendarTests(CalendarCloseoutBase):
         self.assertEqual(self.client.post(BASE+'calendar-events/', {'pharmacy': self.pharmacy.pk, 'title': 'x', 'date': str(DAY)}, format='json').status_code, 403)
         self.assertEqual(self.client.get(BASE+'calendar-history/', {'pharmacy_id': self.pharmacy.pk}).status_code, 403)
 
+    def test_fallback_general_note_recipients_require_calendar_access_that_day(self):
+        from team_calendar.tasks import send_9am_work_note_fallback
+
+        staff, _ = make_staff_member(self.pharmacy)
+        unbooked = make_user('PHARMACIST')
+        for worker in (self.worker, unbooked):
+            Membership.objects.create(user=worker, pharmacy=self.pharmacy, role='PHARMACIST',
+                                      employment_type='LOCUM', status='ACCEPTED')
+        self.confirmed()
+        WorkNote.objects.create(pharmacy=self.pharmacy, date=DAY, title='Team reminder',
+                                is_general=True, notify_on_shift_start=True)
+
+        at_nine = datetime.combine(DAY, time(9), ZoneInfo('Australia/Brisbane'))
+        with patch('team_calendar.tasks.timezone.now', return_value=at_nine), patch('team_calendar.tasks.notify_users') as notify:
+            send_9am_work_note_fallback()
+
+        self.assertCountEqual([call.kwargs['user_ids'][0] for call in notify.call_args_list],
+                              [staff.pk, self.worker.pk])
+
     def test_organization_filter_does_not_reveal_sibling_pharmacy_events_or_birthdays(self):
         org = Organization.objects.create(name='Calendar organization')
         self.pharmacy.organization = org; self.pharmacy.save(update_fields=['organization'])
@@ -160,6 +179,24 @@ class WorkingDayCalendarTests(CalendarCloseoutBase):
 
 
 class CalendarHistoryTests(CalendarCloseoutBase):
+    def test_retained_org_admin_roles_require_account_eligibility(self):
+        org = Organization.objects.create(name='Calendar eligibility')
+        membership = OrganizationMembership.objects.create(user=self.worker, organization=org, role='ORG_ADMIN')
+        explorer = make_user('EXPLORER')
+        client = client_for(explorer)
+        payload = {'organization': org.pk, 'title': 'Test event', 'date': str(DAY)}
+        for role in ('ORG_ADMIN', 'CHIEF_ADMIN'):
+            OrganizationMembership.objects.filter(pk=membership.pk).update(user=explorer, role=role)
+            event = self.event(pharmacy=None, organization=org)
+            detail = f'{BASE}calendar-events/{event.pk}/'
+            with self.subTest(role=role):
+                self.assertEqual(client.get(BASE+'calendar-history/', {'organization_id': org.pk}).status_code, 403)
+                self.assertEqual(client.post(BASE+'calendar-events/', payload, format='json').status_code, 403)
+                self.assertEqual(client.patch(detail, {'title': 'Denied'}, format='json').status_code, 403)
+                self.assertEqual(client.delete(detail).status_code, 403)
+        self.assertEqual(CalendarEvent.objects.count(), 2)
+        self.assertFalse(CalendarChange.objects.exists())
+
     def test_create_retime_edit_delete_retains_complete_actor_and_before_after(self):
         client = client_for(self.owner)
         created = client.post(BASE+'calendar-events/', {'pharmacy': self.pharmacy.pk, 'title': 'Original', 'date': str(DAY)}, format='json')

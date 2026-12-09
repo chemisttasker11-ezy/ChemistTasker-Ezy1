@@ -110,7 +110,10 @@ struct EnrollmentResponse {
     is_on_break: bool,
     verified_at: String,
     offline_valid_until: String,
+    #[serde(default)]
     credential_generation: String,
+    #[serde(default)]
+    supports_signed_credential_generation: bool,
     #[serde(default)]
     extended_offline_valid_until: Option<String>,
 }
@@ -407,6 +410,12 @@ fn open_database(app: &AppHandle) -> Result<Connection, String> {
         "worker_credential",
         "credential_generation",
         "TEXT",
+    )?;
+    ensure_column(
+        &connection,
+        "worker_credential",
+        "supports_signed_credential_generation",
+        "INTEGER NOT NULL DEFAULT 0",
     )?;
     ensure_column(
         &connection,
@@ -1469,6 +1478,12 @@ fn verify_extension_for_queue(
                            grant_baseline.1.as_deref(), grant_baseline.2.as_deref(), now)
 }
 
+fn add_signed_credential_generation(payload: &mut Value, generation: Option<&str>, supported: bool) {
+    if let Some(generation) = generation.filter(|value| supported && !value.is_empty()) {
+        payload["credential_generation"] = json!(generation);
+    }
+}
+
 fn record_attendance_internal(
     app: &AppHandle,
     runtime: &RuntimeState,
@@ -1477,7 +1492,9 @@ fn record_attendance_internal(
     event_type: String,
     local_request_id: String,
     break_kind: Option<String>,
-    extension: Option<(&KioskPairing, Option<&str>)>,
+    credential_generation: Option<&str>,
+    supports_signed_credential_generation: bool,
+    extension: Option<&KioskPairing>,
 ) -> Result<LocalEventReceipt, String> {
     if !["CLOCK_IN", "CLOCK_OUT", "BREAK_START", "BREAK_END"].contains(&event_type.as_str()) {
         return Err("Unsupported attendance event type".to_string());
@@ -1493,16 +1510,16 @@ fn record_attendance_internal(
         _ => None,
     };
     let mut connection = open_database(app)?;
-    let transaction = if let Some((pairing, _)) = extension {
+    let transaction = if let Some(pairing) = extension {
         current_pairing_transaction(&mut connection, pairing)?
     } else {
         connection.transaction().map_err(|error| error.to_string())?
     };
-    let extension_capture_time = if let Some((pairing, generation)) = extension {
+    let extension_capture_time = if let Some(pairing) = extension {
         // Recheck opt-out, revocation and grant at the actual queue write,
         // under the same write reservation as the recorded file event.
         let wall = Utc::now();
-        verify_extension_for_queue(&transaction, runtime, pairing, employee_id, generation, wall)?;
+        verify_extension_for_queue(&transaction, runtime, pairing, employee_id, credential_generation, wall)?;
         Some(wall)
     } else {
         None
@@ -1592,6 +1609,7 @@ fn record_attendance_internal(
     if let Some(kind) = break_kind {
         payload["break_kind"] = json!(kind);
     }
+    add_signed_credential_generation(&mut payload, credential_generation, supports_signed_credential_generation);
     let canonical = canonical_json(payload.clone())?;
     let event_hash = hex::encode(Sha256::digest(canonical.as_bytes()));
     let signature = BASE64.encode(
@@ -1712,6 +1730,7 @@ fn store_worker_credential(
     server_verified_at: String,
     offline_valid_until: String,
     credential_generation: String,
+    supports_signed_credential_generation: bool,
 ) -> Result<(), String> {
     if identifier.trim().is_empty() || pin.len() < 4 {
         return Err("A worker identifier and complete PIN are required".to_string());
@@ -1735,8 +1754,8 @@ fn store_worker_credential(
         .execute(
             "INSERT OR REPLACE INTO worker_credential
              (employee_id, identifier, display_name, pin_hash, failed_attempts, locked_until, enrolled_at,
-              server_verified_at, offline_valid_until, credential_generation)
-             VALUES (?1, ?2, ?3, ?4, 0, NULL, ?5, ?6, ?7, ?8)",
+              server_verified_at, offline_valid_until, credential_generation, supports_signed_credential_generation)
+             VALUES (?1, ?2, ?3, ?4, 0, NULL, ?5, ?6, ?7, ?8, ?9)",
             params![
                 employee_id,
                 identifier.trim().to_lowercase(),
@@ -1746,6 +1765,7 @@ fn store_worker_credential(
                 server_verified_at,
                 offline_valid_until,
                 credential_generation,
+                supports_signed_credential_generation,
             ],
         )
         .map_err(|error| error.to_string())?;
@@ -2004,10 +2024,10 @@ fn record_offline_pin_attendance(
         ensure_device_offline_authorized(&connection)?;
         None
     };
-    let credential: (i64, String, String, i64, Option<String>, Option<String>, Option<String>, Option<String>) = connection
+    let credential: (i64, String, String, i64, Option<String>, Option<String>, Option<String>, Option<String>, bool) = connection
         .query_row(
             "SELECT employee_id, display_name, pin_hash, failed_attempts, locked_until,
-                    offline_valid_until, server_verified_at, credential_generation
+                    offline_valid_until, server_verified_at, credential_generation, supports_signed_credential_generation
              FROM worker_credential WHERE identifier = ?1",
             [identifier.trim().to_lowercase()],
             |row| {
@@ -2020,6 +2040,7 @@ fn record_offline_pin_attendance(
                     row.get(5)?,
                     row.get(6)?,
                     row.get(7)?,
+                    row.get(8)?,
                 ))
             },
         )
@@ -2190,7 +2211,9 @@ fn record_offline_pin_attendance(
         requested_action.clone(),
         local_request_id,
         break_kind,
-        unreachable_pairing.map(|pairing| (pairing, credential.7.as_deref())),
+        credential.7.as_deref(),
+        credential.8,
+        unreachable_pairing,
     )?;
     Ok(OfflinePinReceipt {
         action: match requested_action.as_str() {
@@ -2276,6 +2299,7 @@ async fn capture_pin_attendance(
                 enrollment.verified_at,
                 enrollment.offline_valid_until,
                 enrollment.credential_generation,
+                enrollment.supports_signed_credential_generation,
             )?;
             transaction.commit().map_err(|error| error.to_string())?;
             record_offline_pin_attendance(
@@ -2369,6 +2393,13 @@ fn pending_events(connection: &Connection) -> Result<Vec<Value>, String> {
         events.push(value);
     }
     Ok(events)
+}
+
+fn retryable_credential_generation_rejection(result: &Value, payload_json: &str) -> bool {
+    result.get("result").and_then(Value::as_str) == Some("rejected")
+        && matches!(result.get("reason").and_then(Value::as_str),
+            Some("Event hash does not match its canonical payload." | "Event signature is invalid."))
+        && serde_json::from_str::<Value>(payload_json).is_ok_and(|payload| payload.get("credential_generation").is_some())
 }
 
 async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncResponse, String> {
@@ -2468,7 +2499,7 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
             .await
             .unwrap_or_else(|_| "Sync failed".to_string()));
     }
-    let receipt: SyncResponse = response.json().await.map_err(|error| error.to_string())?;
+    let mut receipt: SyncResponse = response.json().await.map_err(|error| error.to_string())?;
     if !receipt.device_id.eq_ignore_ascii_case(&pairing.installation_id) {
         return Err("Sync receipt belongs to a different kiosk installation".to_string());
     }
@@ -2496,7 +2527,7 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
         remember_sync_extension_policy(&transaction, &pairing, &receipt)?;
         transaction
     };
-    for result in &receipt.results {
+    for result in &mut receipt.results {
         let sequence = result
             .get("device_seq")
             .and_then(Value::as_i64)
@@ -2525,6 +2556,11 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
             .map_err(|_| "Sync result references unknown local evidence".to_string())?;
         if local.0 != event_id || local.1 != event_hash {
             return Err("Sync result does not match submitted local evidence".to_string());
+        }
+        if retryable_credential_generation_rejection(result, &local.2) {
+            // Preserve the original signature and every later event's hash link after rollback.
+            result["result"] = json!("retryable");
+            continue;
         }
         let delivery_status = if outcome == "rejected" {
             "PERMANENT_REJECTION"
@@ -2740,6 +2776,44 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn signing_a_pin_generation_requires_explicit_enrollment_support() {
+        let mut enrollment = json!({
+            "worker_id": 13, "worker_name": "Synthetic worker", "pharmacy_id": 1,
+            "is_clocked_in": false, "is_on_break": false, "verified_at": "2026-12-03T00:00:00Z",
+            "offline_valid_until": "2026-12-04T00:00:00Z", "credential_generation": "synthetic-gen",
+        });
+        let sign = |response| {
+            let enrolled: EnrollmentResponse = serde_json::from_value(response).unwrap();
+            let mut payload = json!({});
+            add_signed_credential_generation(
+                &mut payload, Some(&enrolled.credential_generation), enrolled.supports_signed_credential_generation,
+            );
+            payload
+        };
+        assert_eq!(sign(enrollment.clone()), json!({}));
+        enrollment["supports_signed_credential_generation"] = json!(true);
+        assert_eq!(sign(enrollment.clone()), json!({"credential_generation": "synthetic-gen"}));
+        enrollment.as_object_mut().unwrap().remove("credential_generation");
+        assert_eq!(sign(enrollment), json!({}));
+    }
+
+    #[test]
+    fn only_signed_generation_hash_or_signature_rejections_are_retryable() {
+        let signed = r#"{"credential_generation":"synthetic-gen"}"#;
+        for reason in ["Event hash does not match its canonical payload.", "Event signature is invalid."] {
+            let mismatch = json!({"result": "rejected", "reason": reason});
+            assert!(retryable_credential_generation_rejection(&mismatch, signed));
+            assert!(!retryable_credential_generation_rejection(&mismatch, "{}"));
+        }
+        let stale_pin = json!({
+            "result": "rejected", "reason": "Attendance could not be recorded. Contact the pharmacy manager.",
+            "integrity_flags": ["PIN_GENERATION_STALE"],
+        });
+        assert!(!retryable_credential_generation_rejection(&stale_pin, signed));
+        assert!(!retryable_credential_generation_rejection(&json!({"result": "accepted"}), signed));
+    }
 
     #[test]
     fn kiosk_api_urls_use_only_the_canonical_v1_root() {
@@ -3212,6 +3286,7 @@ mod tests {
             is_clocked_in: false, is_on_break: false, verified_at: "2026-12-03T00:00:00Z".to_string(),
             offline_valid_until: "2026-12-04T00:00:00Z".to_string(),
             credential_generation: "synthetic-gen".to_string(),
+            supports_signed_credential_generation: true,
             extended_offline_valid_until: Some("2026-12-05T00:00:00Z".to_string()),
         };
         (connection, pairing, enrollment)
@@ -3331,6 +3406,7 @@ mod tests {
             worker_id: 13, worker_name: "Synthetic worker".to_string(), pharmacy_id: pairing.pharmacy_id,
             is_clocked_in: false, is_on_break: false, verified_at: verified.to_string(),
             offline_valid_until: baseline.to_string(), credential_generation: "synthetic-gen".to_string(),
+            supports_signed_credential_generation: true,
             extended_offline_valid_until: Some(extended.to_string()),
         };
         let within = parse_expiry("2026-12-04T12:00:00Z").unwrap();
@@ -3378,6 +3454,7 @@ mod tests {
             worker_id: 22, worker_name: "Synthetic worker".to_string(), pharmacy_id: pairing.pharmacy_id,
             is_clocked_in: false, is_on_break: false, verified_at: verified.clone(),
             offline_valid_until: normal.clone(), credential_generation: "synthetic-worker-gen".to_string(),
+            supports_signed_credential_generation: true,
             extended_offline_valid_until: Some(extended),
         };
         connection.execute(
@@ -3410,6 +3487,7 @@ mod tests {
             is_clocked_in: false, is_on_break: false, verified_at: "2026-12-03T00:00:00Z".to_string(),
             offline_valid_until: "2026-12-04T00:00:00Z".to_string(),
             credential_generation: "synthetic-gen".to_string(),
+            supports_signed_credential_generation: true,
             extended_offline_valid_until: Some("2026-12-05T00:00:00Z".to_string()),
         };
         remember_worker_extension(&connection, &pairing, &enrollment).unwrap();

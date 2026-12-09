@@ -134,7 +134,7 @@ for (const platform of ['web', 'native']) for (const caseName of ['worker', 'man
   const engine = createHookScheduler(), view = components(engine);
   const common = { react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx } };
   let Component, Page;
-  const managerMode = caseName === 'manager', calls = [];
+  const managerMode = caseName === 'manager', calls = [], replacements = [];
   const response = caseName === 'foreign-worker' ? { ...detail, worker: { id: 10, name: 'Other private worker' } } : detail;
   const getDetail = async (id, options) => { calls.push([id, options?.ownOnly]); return response; };
   if (platform === 'web') {
@@ -156,7 +156,7 @@ for (const platform of ['web', 'native']) for (const caseName of ['worker', 'man
   } else {
     Component = load('roles/shared/timesheets/TimesheetDetailScreen.tsx', {
       ...common, 'react-native': { View: 'View', ScrollView: 'ScrollView', Alert: {}, StyleSheet: { create: value => value } },
-      'react-native-paper': paper, 'expo-router': { useLocalSearchParams: () => ({ id: '31' }), useRouter: () => ({}), useFocusEffect: engine.useFocusEffect },
+      'react-native-paper': paper, 'expo-router': { useLocalSearchParams: () => ({ id: '31' }), useRouter: () => ({ replace: path => replacements.push(path) }), useFocusEffect: engine.useFocusEffect },
       '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
       '@chemisttasker/shared-core': { workforce: { getTimesheet: getDetail } },
       '@/constants/tokens': load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'android' } } }),
@@ -175,8 +175,17 @@ for (const platform of ['web', 'native']) for (const caseName of ['worker', 'man
   assert.deepEqual(calls, [[31, managerMode ? undefined : true]]);
   if (caseName === 'foreign-worker') {
     assert.doesNotMatch(text, /Other private worker|Leave pay classification/);
-    assert.ok(tree.some(node => (node.type === 'ContentState' || node.type === 'DashboardContentState') &&
-      /not available in your own history/.test(node.props.description ?? '')));
+    if (platform === 'native') {
+      const unavailable = tree.find(node => node.type === 'ContentState' && node.props.kind === 'forbidden' &&
+        node.props.title === 'Timesheet unavailable' && node.props.actionLabel === 'Open My Hours');
+      assert.ok(unavailable);
+      unavailable.props.onAction();
+      assert.deepEqual(replacements, ['/my-hours']);
+      assert.deepEqual(calls, [[31, true]]);
+    } else {
+      assert.ok(tree.some(node => node.type === 'DashboardContentState' &&
+        /not available in your own history/.test(node.props.description ?? '')));
+    }
     engine.unmount(); return;
   }
   assert.ok(text.includes('Leave pay classification: Paid.'));

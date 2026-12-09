@@ -481,6 +481,37 @@ class CancellationFinanceTests(CancellationFixture, TestCase):
                 occurrence_key=f'{row.shift_id}:{row.slot_id}:{row.slot_date}')
         return payment, attempt
 
+    @override_settings(BILLING_CANCELLATION_REFUNDS_ENABLED=True)
+    def test_failed_full_booking_refund_enters_review_from_webhook_or_retrieval(self):
+        from billing.payment_reconciliation import decision_details
+        from billing.tests import _StripeObject
+        from billing.webhooks import _process_stripe_event
+
+        for source in ('webhook', 'retrieval'):
+            with self.subTest(source=source), transaction.atomic():
+                payment, _ = self.paid()
+                case = self.cancel()
+                choose_platform_remedy(self.owner, case_id=case.pk, remedy='refund', request_key=uuid4())
+                refund = {'id': 're_synthetic_failed', 'payment_intent': payment.stripe_payment_intent_id}
+                with patch('billing.payment_events.stripe.Refund.create', return_value={**refund, 'status': 'pending'}) as create, patch(
+                        'billing.payment_events.stripe.Refund.retrieve', return_value={**refund, 'status': 'failed'}) as retrieve:
+                    self.assertEqual(retry_cancellation_refund(case.pk), 'refund_submitted')
+                    if source == 'webhook':
+                        event = _StripeObject(type='refund.failed', data=SimpleNamespace(object=retrieve.return_value))
+                        _process_stripe_event(event)
+                        retrieve.assert_not_called()
+                    else:
+                        self.assertEqual(retry_cancellation_refund(case.pk), 'refund_review')
+                        retrieve.assert_called_once_with(refund['id'])
+                    self.assertEqual(retry_cancellation_refund(case.pk), 'refund_review')
+                    create.assert_called_once()
+                payment.refresh_from_db()
+                self.assertEqual(payment.stripe_refund_id, refund['id'])
+                self.assertEqual((payment.status, payment.refunded_amount_aud), ('paid', 0))
+                self.assertTrue(payment.reconciliation_required)
+                self.assertEqual(decision_details(payment).refund_state, 'refund_in_review')
+                transaction.set_rollback(True)
+
     def test_full_refund_persisted_before_provider_retry_and_not_claimed_settled_on_submission(self):
         payment, attempt = self.paid()
         case = self.cancel()
@@ -493,7 +524,9 @@ class CancellationFinanceTests(CancellationFixture, TestCase):
         self.assertFalse(attempt.reservations.filter(active=True).exists())
         with override_settings(BILLING_CANCELLATION_REFUNDS_ENABLED=True), patch(
                 'billing.payment_events.stripe.Refund.create', side_effect=[
-                    RuntimeError('synthetic timeout'), SimpleNamespace(id='re_synthetic', status='pending')]) as provider:
+                    RuntimeError('synthetic timeout'), SimpleNamespace(id='re_synthetic', status='pending')]) as provider, patch(
+                'billing.payment_events.stripe.Refund.retrieve', return_value=SimpleNamespace(
+                    id='re_synthetic', payment_intent=payment.stripe_payment_intent_id, status='pending')):
             self.assertEqual(retry_cancellation_refund(case.pk), 'refund_pending')
             self.assertEqual(retry_cancellation_refund(case.pk), 'refund_submitted')
             self.assertEqual(retry_cancellation_refund(case.pk), 'refund_submitted')

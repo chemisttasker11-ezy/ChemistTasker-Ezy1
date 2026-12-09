@@ -37,12 +37,12 @@ export function createLogoutQueue<Entry>(
     return remaining;
   };
   return {
-    enqueue: (entry: Entry, attempt = true, sendFirst: (entry: Entry) => Promise<unknown> = send) =>
+    enqueue: (entry: Entry, attempt = true, sendFirst: (entry: Entry, replaceEntry: (next: Entry) => Promise<void>) => Promise<unknown> = send) =>
       serialize(async () => {
         const entries = await read();
         await write([...entries, entry]);
         if (!attempt) return false;
-        try { await sendFirst(entry); }
+        try { await sendFirst(entry, next => write([...entries, next])); }
         catch { return false; }
         await write(entries);
         return true;

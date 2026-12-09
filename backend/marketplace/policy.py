@@ -8,6 +8,7 @@ from rest_framework.exceptions import PermissionDenied
 from onboarding.models import ExplorerOnboarding, OtherStaffOnboarding, OwnerOnboarding, PharmacistOnboarding
 from organizations.models import Pharmacy
 from organizations.publication_scope import PublicationScopeChanged, lock_publication_rows
+from users.lifecycle_policy import current_account_can_participate
 from .models import IdentityVerification, MarketplaceRestriction, MarketplaceTermsAcceptance
 
 CURRENT_TERMS_VERSION = "2026-09"
@@ -131,7 +132,7 @@ def evaluate_marketplace_access(user):
     role = resolved_role(user)
     profile = _onboarding(user)
     blockers = []
-    if not user.is_active or user.deleted_at:
+    if not current_account_can_participate(user.pk):
         blockers.append({"code": "ACCOUNT_INACTIVE", "message": "This account cannot trade."})
     if not user.is_otp_verified:
         blockers.append({"code": "EMAIL_UNVERIFIED", "message": "Verify your email."})

@@ -688,6 +688,14 @@ def validate_worker_pin(raw_pin, worker):
     return pin
 
 
+def worker_pin_generation(worker_pin):
+    return salted_hmac(
+        "chemisttasker.kiosk.worker_pin_generation",
+        f"{worker_pin.pk}:{int(worker_pin.is_enabled)}:{worker_pin.pin_hash}",
+        algorithm="sha256",
+    ).hexdigest()
+
+
 def set_worker_personal_code(
     user,
     membership: Membership,
@@ -874,6 +882,7 @@ def verify_kiosk_worker_pin(
             worker_pin.failed_attempts = 0
             worker_pin.locked_until = None
             worker_pin.save(update_fields=["failed_attempts", "locked_until", "updated_at"])
+            membership.worker_pin = worker_pin
             return True, membership, None
         else:
             # Failed attempt

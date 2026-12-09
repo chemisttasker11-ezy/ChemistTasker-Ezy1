@@ -13,7 +13,7 @@ from .models import (
 from .policy import (evaluate_marketplace_access, owns_pharmacy, pharmacy_trade_blocker,
                      pharmacy_rereview_blocker, require_current_pharmacy_trade)
 from .notification_port import record_marketplace_update
-from .agreement_terms import acceptance_blocker, record_agreed_delivery, validate_terms
+from .agreement_terms import acceptance_blocker, proposal_acceptance_blocker, record_agreed_delivery, validate_terms
 
 
 def can_read_listing(user, listing):
@@ -212,6 +212,8 @@ def accept_exchange(exchange_id, user, expected_version, request_id, payload):
     allowed, blocker = buyer_can_contact(exchange.buyer, listing, exchange.buying_pharmacy)
     if not allowed:
         raise PermissionDenied(blocker)
+    if blocker := proposal_acceptance_blocker(exchange):
+        raise ValidationError({"terms": blocker})
     agreed = validate_terms(exchange.proposed_terms, listing, quantity=exchange.quantity, accepting=True)
     MarketplaceReservation.objects.create(listing=listing, exchange=exchange)
     listing.availability_status = MarketplaceListing.Availability.RESERVED

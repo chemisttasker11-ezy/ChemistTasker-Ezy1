@@ -7,7 +7,7 @@ from django.http import HttpResponse
 from django.utils import timezone
 
 from .models import StripeWebhookEvent
-from .payment_events import handle_charge_refunded, handle_payment_checkout, REFUND_RETRY_PENDING
+from .payment_events import handle_charge_refunded, handle_payment_checkout, reconcile_booking_refund, REFUND_RETRY_PENDING
 from .paid_fulfillment import PAYROLL_CORRECTION_PENDING
 from .stripe_support import stripe
 from .platform_invoices import handle_platform_invoice_paid
@@ -54,7 +54,8 @@ def _process_stripe_event(event):
         if not reconcile_publication_refund(event.data.object):
             from .cancellation_bundle_refunds import reconcile_bundle_refund
 
-            reconcile_bundle_refund(event.data.object, webhook_livemode=event.get('livemode'))
+            if not reconcile_bundle_refund(event.data.object, webhook_livemode=event.get('livemode')):
+                reconcile_booking_refund(event.data.object)
 
 
 
