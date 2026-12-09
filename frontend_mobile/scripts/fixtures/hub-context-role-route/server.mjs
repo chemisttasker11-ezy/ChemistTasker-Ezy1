@@ -9,16 +9,16 @@ const seams = resolve(here, './seams.jsx');
 const session = resolve(here, './session.mjs');
 const port = Number(process.env.CT_HUB_CONTEXT_PORT ?? 5713);
 const server = await createServer({
-  root: here, configFile: false, define: { __DEV__: 'true', global: 'globalThis' },
+  root: here, configFile: false, define: { __DEV__: 'true', global: 'globalThis', 'process.env.EXPO_PUBLIC_WEB_URL': 'undefined' },
   resolve: { extensions: ['.web.mjs', '.web.js', '.mjs', '.js', '.mts', '.ts', '.jsx', '.tsx', '.json'],
     dedupe: ['react','react-dom','react-native-web','react-native-paper'],
     alias: [
       { find: '@/context/AuthContext', replacement: session },
       { find: '@/utils/authSession', replacement: session },
-      { find: '@/features/explore/PublicHubBrowserHandoff', replacement: seams },
       { find: './HubFeed', replacement: seams },
       { find: /^.*BrandLoader$/, replacement: platform },
       { find: /^lucide-react-native$/, replacement: resolve(repo, "frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js") },
+      { find: 'expo-web-browser', replacement: resolve(here, './rn.mjs') },
       { find: 'expo-image-picker', replacement: seams },
       { find: 'expo-image-manipulator', replacement: seams },
       { find: 'expo-router', replacement: resolve(here, '../manager-roster-route/navigation.jsx') },
@@ -26,7 +26,7 @@ const server = await createServer({
       { find: 'react-native-safe-area-context', replacement: platform },
       { find: 'react-native-reanimated', replacement: resolve(here, '../post-shift-route/animations.jsx') },
       { find: '@expo/vector-icons/MaterialCommunityIcons', replacement: resolve(here, '../post-shift-route/papericons.jsx') },
-      { find: /^react-native$/, replacement: resolve(here, '../post-shift-route/rn.mjs') },
+      { find: /^react-native$/, replacement: resolve(here, './rn.mjs') },
       { find: '@', replacement: mobile },
     ] },
   optimizeDeps: { noDiscovery: true, include: ['react-native-paper', 'color', 'react', 'react-dom',

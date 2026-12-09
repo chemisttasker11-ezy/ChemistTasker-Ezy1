@@ -20,8 +20,9 @@ let output = '', browser;
 for (const stream of [server.stdout, server.stderr]) stream.on('data', chunk => { output = (output+chunk).slice(-16000); });
 const cases = [
   ['healthy', '/pharmacist/hub', 390], ['retry', '/otherstaff/hub', 320], ['empty', '/organization/hub', 390],
+  ['owner-retry', '/owner/hub', 320], ['public-handoff', '/explore/hubs', 390],
   ['switch', '/admin/hub', 390], ['held-switch', '/pharmacist/hub', 390], ['selection', '/organization/hub', 390],
-].filter(([scenario]) => (!baseline || scenario!=='held-switch') &&
+].filter(([scenario]) => (!baseline || !['held-switch','owner-retry','public-handoff'].includes(scenario)) &&
   (!process.env.CT_HUB_CONTEXT_CASE || scenario===process.env.CT_HUB_CONTEXT_CASE));
 assert.ok(cases.length);
 try {
@@ -39,6 +40,7 @@ try {
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/*', route => new URL(route.request().url()).origin===origin ? route.continue() :
       (outside.push(route.request().url()),route.abort()));
+    if (scenario==='public-handoff') await page.goto(origin+'/explore', {waitUntil:'domcontentloaded'});
     await page.goto(origin+path+'?scenario='+scenario+(scenario==='selection'?'&scope=organization&organization_id=177':''),
       {waitUntil:'domcontentloaded',timeout:45000});
     if (width===320) await page.addStyleTag({content:'body { zoom: 1.4; }'});
@@ -62,7 +64,7 @@ try {
       await exact('Harbour Team').waitFor();
       await snap('healthy');
       assert.deepEqual(await readIDs(),[77]);
-    } else if (scenario==='retry') {
+    } else if (scenario==='retry'||scenario==='owner-retry') {
       await failure.waitFor();
       assert.equal(await empty.count(),0);
       if (!baseline) {
@@ -79,7 +81,26 @@ try {
       assert.equal(await empty.count(),0);
       await page.evaluate(() => window.releaseRead());
       await old.waitFor();
+      if (scenario==='owner-retry') await exact('Harbour Team').waitFor();
       assert.deepEqual(await readIDs(),[77,77]);
+    } else if (scenario==='public-handoff') {
+      const open = page.getByRole('button', {name:'Open community website', exact:true});
+      const back = page.getByRole('button', {name:'Back to app', exact:true});
+      const expected = 'https://chemisttasker.com.au/hubs';
+      await page.getByRole('alert').getByText(/community website could not be opened/).waitFor();
+      assert.equal(await back.isEnabled(), true);
+      assert.deepEqual(await page.evaluate(() => window.hubBrowserCalls), [expected]);
+      await snap('open-failed');
+      await open.focus();
+      await page.keyboard.press('Enter');
+      await exact('Community opened in your browser. You can return to the app at any time.').waitFor();
+      assert.equal(await page.getByRole('alert').count(), 0);
+      assert.deepEqual(await page.evaluate(() => window.hubBrowserCalls), [expected, expected]);
+      assert.deepEqual(await readIDs(), []);
+      await snap('opened');
+      await back.focus();
+      await page.keyboard.press('Enter');
+      await page.waitForURL('**/explore');
     } else if (scenario==='empty') {
       await waitReads(1);
       await pending.waitFor();
@@ -116,6 +137,7 @@ try {
       await exact('Context destination organization:177 · Harbour Organisation').waitFor();
       assert.deepEqual(await readIDs(),[77]);
     }
+    if (scenario!=='public-handoff') assert.deepEqual(await page.evaluate(() => window.hubBrowserCalls), []);
     assert.deepEqual(await page.evaluate(() => window.hubUnexpected),[]);
     assert.deepEqual(errors,[]);
     assert.deepEqual(outside,[]);

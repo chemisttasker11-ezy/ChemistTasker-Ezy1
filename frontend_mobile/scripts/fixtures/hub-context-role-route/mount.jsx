@@ -6,10 +6,13 @@ import Pharmacist from '../../../app/pharmacist/hub';
 import OtherStaff from '../../../app/otherstaff/hub';
 import Organization from '../../../app/organization/hub';
 import Admin from '../../../app/admin/hub';
+import Owner from '../../../app/owner/hub';
+import PublicHubs from '../../../app/explore/hubs/index';
 import './session';
 
 const routes = { '/pharmacist/hub': Pharmacist, '/otherstaff/hub': OtherStaff,
-  '/organization/hub': Organization, '/admin/hub': Admin };
+  '/organization/hub': Organization, '/admin/hub': Admin, '/owner/hub': Owner,
+  '/explore/hubs': PublicHubs };
 const fonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',
   { eager: true, query: '?url', import: 'default' }));
 const style = document.createElement('style');

@@ -1,7 +1,26 @@
-# Hub context entry on four Expo routes
+# Hub context and public handoff on Expo
 
-Run `node frontend_mobile/scripts/fixtures/hub-context-role-route/check.mjs` with the Web Playwright and mobile dependencies installed. Optional `CT_CHROMIUM_PATH`, `CT_HUB_CONTEXT_EVIDENCE`, and `CT_HUB_CONTEXT_PORT` choose a local browser, PNG output, and isolated loopback port.
+Run `node frontend_mobile/scripts/fixtures/hub-context-role-route/check.mjs`
+with the Web Playwright and mobile dependencies installed. Optional
+`CT_CHROMIUM_PATH`, `CT_HUB_CONTEXT_EVIDENCE`, and `CT_HUB_CONTEXT_PORT`
+choose a local browser, PNG output, and isolated loopback port.
+Use `CT_HUB_CONTEXT_CASE=owner-retry` or `public-handoff` for a focused run.
 
-The fixture imports the actual Pharmacist, Other Staff, Organisation, and delegated Admin Hub route files, renders the production Hub context screen in React Native Web, and exercises the real Shared Core mapper with synthetic read-only transport. Navigation, committed auth, device-only services, and the downstream feed boundary are seamed. This does not exercise app-shell authorization, live services, feed posting, content moderation, native device behavior, or full journey acceptance.
+The fixture imports the actual Pharmacist, Other Staff, Organisation,
+delegated Admin and Owner Hub entries, renders the production Hub context
+in React Native Web, and exercises the real Shared Core mapper with synthetic
+GETs. The Owner's temporarily unavailable context is not presented as empty;
+retry restores the authorised pharmacy. The downstream feed is a boundary
+stub, not a verified feed.
 
-Compare the healthy matched PNG against the same fixture on the parent commit; `--baseline` expects the parent’s old account-transition behavior rather than a passing remediation.
+The separate signed-out `/explore/hubs` entry mounts the product handoff.
+Its operating-system open-URL stub fails the first request to the expected
+tokenless public Hub URL and records one keyboard retry; the route then
+confirms the handoff and Back returns to the previous app screen. No actual
+external browser, external navigation or API request is allowed in this
+profile. This does not exercise app-shell authorisation, feed actions/live
+services, installed-device behaviour, or full journey acceptance.
+
+Compare the healthy matched PNG against the same fixture on the parent
+commit; `--baseline` retains the original account-transition reproduction,
+not a passing remediation.
