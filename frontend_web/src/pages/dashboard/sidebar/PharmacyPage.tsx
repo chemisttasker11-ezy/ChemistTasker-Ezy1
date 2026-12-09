@@ -5,6 +5,7 @@ import PharmacySoftwareFields from './PharmacySoftwareFields';
 import { ProprietorFields, ProprietorVerification } from '../../../features/pharmacies/ProprietorVerification';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import PageHeader from "../../../components/ui/PageHeader";
+import { AccessRequestDialog } from "../../../components/RouteAccessDenied";
 import {
   Alert,
   Box,
@@ -201,6 +202,7 @@ function PharmacyPageContent({
   const [searchParams, setSearchParams] = useSearchParams();
   const { pathname } = useLocation();
   const { user, isAdminUser, activePersona, activeAdminPharmacyId, activeAdminAssignment } = useAuth();
+  const [accessRequestOpen, setAccessRequestOpen] = useState(false);
   const scopedPharmacyId =
     activePersona === "admin" && typeof activeAdminPharmacyId === "number"
       ? activeAdminPharmacyId
@@ -2257,9 +2259,23 @@ function PharmacyPageContent({
             : "Checking your pharmacy access…"}
         </Alert>
         {unavailable && (
-          <Button variant="contained" component={RouterLink} to={overviewPath} sx={{ mt: 2, minHeight: 44 }}>
-            Back to overview
-          </Button>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5} justifyContent="center" sx={{ mt: 2 }}>
+            <Button variant="contained" component={RouterLink} to={overviewPath} sx={{ minHeight: 44 }}>
+              Back to overview
+            </Button>
+            <Button variant="outlined" onClick={() => setAccessRequestOpen(true)} sx={{ minHeight: 44 }}>
+              Ask for access
+            </Button>
+          </Stack>
+        )}
+        {unavailable && accessRequestOpen && (
+          <AccessRequestDialog
+            key={`${user?.id}:${pathname}`}
+            requestedPath={pathname}
+            defaultName={[user?.first_name, user?.last_name].filter(Boolean).join(" ") || user?.email || ""}
+            defaultEmail={user?.email || ""}
+            onClose={() => setAccessRequestOpen(false)}
+          />
         )}
         {pharmaciesAccessError === "retryable" && (
           <Button variant="contained" sx={{ mt: 2, minHeight: 44 }} onClick={() => setAccessCheckRevision(value => value + 1)}>
