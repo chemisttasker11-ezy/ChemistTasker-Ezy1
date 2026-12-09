@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test, expect } from '@playwright/test';
 
@@ -20,6 +20,16 @@ const post = {
     body_document: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Synthetic conversation for the route check.' }] }] },
   },
 };
+const mediaPost = {
+  ...post,
+  id: 74,
+  attachments: [{
+    id: 75, kind: 'image', url: '/api/hub/attachments/75/',
+    name: 'community-handover-illustration.png', content_type: 'image/png',
+  }],
+};
+const mediaPostPath = '/api/v1/public-hub/posts/74/';
+const mediaPath = '/api/v1/public-hub/attachments/75/';
 const hubs = [
   { key: 'pharmacist', label: 'Pharmacist Hub', can_post: false, can_interact: false },
   { key: 'public', label: 'ChemistTasker Hub', can_post: false, can_interact: false },
@@ -29,11 +39,13 @@ let fixture;
 let states;
 let requests;
 let unexpected;
+let withMedia;
 test.skip(process.env.CT_RUN_HUBS_JOURNEY !== '1', 'Requires a production Next app and synthetic community fixture on loopback');
 test.describe.configure({ mode: 'default' });
 test.beforeAll(async () => {
   expect(origin.protocol).toBe('http:');
   expect(origin.hostname).toBe('127.0.0.1');
+  const illustration = await readFile(new URL('./fixtures/community-handover-illustration.png', import.meta.url));
   fixture = createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     const path = url.pathname;
@@ -47,8 +59,19 @@ test.beforeAll(async () => {
     let data = {};
     if (!status) {
       if (path === directoryPath) data = hubs;
-      else if (path === feedPath) data = listing([post]);
-      else if (path === postPath) data = post;
+      else if (path === feedPath) data = listing([withMedia ? mediaPost : post]);
+      else if (withMedia && path === mediaPostPath) data = mediaPost;
+      else if (withMedia && path === mediaPostPath + 'comments/') data = listing([]);
+      else if (withMedia && path === mediaPath) {
+        res.writeHead(200, {
+          'Content-Type': 'image/png',
+          'Content-Disposition': 'inline; filename="community-handover-illustration.png"',
+          'Content-Security-Policy': "default-src 'none'; sandbox",
+          'X-Content-Type-Options': 'nosniff',
+          'Cache-Control': 'private, no-store',
+        }).end(req.method === 'HEAD' ? undefined : illustration);
+        return;
+      } else if (path === postPath) data = post;
       else if (path === postPath + 'comments/' || path === '/api/v1/public-hub/community/pharmacist/polls/') data = listing([]);
       else if (path === '/api/v1/users/me/') status = 401;
       else if (path === '/api/v1/public-hub/posts/8901/') status = 404;
@@ -60,6 +83,7 @@ test.beforeAll(async () => {
   await new Promise((resolve, reject) => fixture.listen(apiPort, '127.0.0.1', resolve).once('error', reject));
 });
 test.beforeEach(async ({ page }) => {
+  withMedia = false;
   states = new Map();
   requests = [];
   unexpected = [];
@@ -121,6 +145,75 @@ for (const width of [320, 1440]) test('actual signed-out directory to conversati
   await expect(main.getByRole('heading', { name: 'Find your community.' })).toBeVisible();
   const getPaths = requests.filter(([method]) => method === 'GET').map(([, path]) => path);
   for (const key of [directoryPath, feedPath, postPath, postPath + 'comments/']) expect(getPaths).toContain(key);
+});
+
+for (const width of [320, 1440]) test('signed-out public conversation keeps its loaded image at ' + width, async ({ page }) => {
+  withMedia = true;
+  await configure(page, width);
+  await page.goto(new URL('/hubs', origin).href);
+
+  const main = page.getByRole('main');
+  const image = main.getByRole('img', { name: 'Photo shared by Synthetic Editorial', exact: true });
+
+  async function verifyImage(name) {
+    await expect(image).toBeVisible();
+    await image.scrollIntoViewIfNeeded();
+    // Product CSS alone cannot prove a lazy-loaded image is present.
+    await expect.poll(() => image.evaluate(img => [img.complete, img.naturalWidth, img.naturalHeight]))
+      .toEqual([true, 640, 360]);
+    const mediaLink = main.getByRole('link', { name: 'Photo shared by Synthetic Editorial', exact: true });
+    await expect(mediaLink).toHaveAttribute('href', '/api/hub/attachments/75/');
+    await expect(mediaLink).toHaveAttribute('target', '_blank');
+    await expect(mediaLink).toHaveAttribute('rel', /\bnoopener\b/);
+    const box = await image.boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.height / box.width).toBeCloseTo(360 / 640, 2);
+    await expect(main.getByText('This attachment is currently unavailable.')).toHaveCount(0);
+    await capture(page, name + '-' + width);
+  }
+
+  const hubLink = main.getByRole('link', { name: /Pharmacist Hub/ });
+  await hubLink.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new URL('/hubs/pharmacist', origin).href);
+  await expect(main.getByRole('heading', { name: mediaPost.editorial.title })).toBeVisible();
+  await verifyImage('media-hub');
+  const comment = main.getByRole('link', { name: 'Comment', exact: true });
+  await comment.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new URL('/hubs/posts/74', origin).href);
+  await expect(main.getByRole('heading', { name: mediaPost.editorial.title })).toBeVisible();
+  await expect(main.getByText('No comments yet.')).toBeVisible();
+  if (width === 320) {
+    expect(await page.locator('html').evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeCloseTo(22.4, 1);
+  }
+  const memberLink = main.getByRole('link', { name: 'Sign in', exact: true });
+  await expect(memberLink).toHaveAttribute('href', /next=(?:%2F|\/)hubs(?:%2F|\/)posts(?:%2F|\/)74/);
+  await expect(main.getByRole('button', { name: /^(Like|Report|Edit post|Post comment)$/ })).toHaveCount(0);
+  await expect(main.getByRole('textbox', { name: 'Write a comment' })).toHaveCount(0);
+  await verifyImage('media-conversation');
+  if (axePath) {
+    await page.addScriptTag({ path: axePath });
+    const violations = await main.evaluate(async el => (await window.axe.run(el, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa'] },
+    })).violations.map(({ id, nodes }) => ({ id, nodes: nodes.map(node => node.target) })));
+    expect(violations).toEqual([]);
+  }
+
+  // Make the non-colour sign-in affordance mandatory even when Axe is not installed.
+  await expect(memberLink).toHaveCSS('text-decoration-line', 'underline');
+
+  const back = main.getByRole('link', { name: 'Back to the hub' });
+  await back.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new URL('/hubs/pharmacist', origin).href);
+  await main.getByRole('link', { name: 'All communities' }).click();
+  await expect(page).toHaveURL(new URL('/hubs', origin).href);
+  const getPaths = requests.filter(([method]) => method === 'GET').map(([, path]) => path);
+  for (const path of [directoryPath, feedPath, mediaPostPath, mediaPostPath + 'comments/', mediaPath]) {
+    expect(getPaths).toContain(path);
+  }
 });
 
 for (const route of ['/hubs/missing-community', '/hubs/posts/8901', '/hubs/posts/not-a-conversation']) test('genuinely missing has working contextual escape: ' + route, async ({ page }) => {
