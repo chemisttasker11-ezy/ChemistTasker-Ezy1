@@ -129,7 +129,7 @@ def recover_rostered_times(*, timesheet_id, actor, payload):
                 raise PermissionDenied("This attendance session cannot be recovered from this roster row.")
             list(session.events.select_for_update(of=("self",), nowait=True).order_by("pk"))
         others = AttendanceSession.objects.filter(user_id=sheet.user_id).filter(
-            Q(assignment_id=assignment_id) | _session_overlap(start, end)
+            Q(assignment_id=assignment_id) | _session_overlap(start, end, user_id=sheet.user_id)
         )
         if session is not None:
             others = others.exclude(pk=session.pk)

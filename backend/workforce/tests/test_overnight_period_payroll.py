@@ -23,6 +23,8 @@ from workforce.payroll_export import payroll_csv
 from workforce.rostered_recovery import recover_rostered_times
 from workforce.tests.test_rostered_corrections import WorkforceRosteredCorrectionFixture
 from workforce.timesheet_builder import build_timesheet
+from workforce.timesheet_core import _period_bounds
+from workforce.timesheet_data import _session_rows, _worker_ids_for_period
 from workforce.timesheet_serialization import serialize_timesheet
 from workforce.timesheet_transitions import approve_timesheet, decide_check, lock_period
 from workforce.views import TimesheetPeriodListCreateView
@@ -349,7 +351,7 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         self.assertEqual(list(revision.checks.filter(code="WORK_OVERLAPS_APPROVED_LEAVE")
                               .values_list("work_date", flat=True)), [monday])
 
-    def test_carried_row_exports_clipped_bounds_and_keeps_punches_for_corrections(self):
+    def test_carried_row_exports_full_punches_and_clipped_worked_bounds(self):
         sunday, monday = self.week_b - timedelta(days=1), self.week_b
         start, finish = self.at(sunday, 22), self.at(monday, 6)
         self.engagement(self.week_a)
@@ -366,10 +368,54 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         lock_period(period, self.owner)
         content, _, _ = payroll_csv(period.pk, self.owner)
         row = next(csv.DictReader(content.splitlines()))
-        self.assertEqual(datetime.fromisoformat(row.get("worked_start", row["actual_start"])), self.at(monday, 0))
+        self.assertEqual(datetime.fromisoformat(row["worked_start"]), self.at(monday, 0))
         self.assertEqual(datetime.fromisoformat(row["worked_end"]), finish)
-        self.assertEqual(row["actual_start"], row["worked_start"])
+        self.assertEqual(row["actual_start"], day["actual_start"])
+        self.assertEqual(row["actual_end"], day["actual_end"])
         self.assertEqual(day["worked_start"], row["worked_start"])
+
+    def test_legacy_locked_overnight_csv_preserves_punches_without_guessing_worked_bounds(self):
+        sunday, monday = self.week_b - timedelta(days=1), self.week_b
+        start, finish = self.at(sunday, 22), self.at(monday, 6)
+        self.engagement(self.week_a)
+        self.rostered_work(self.week_a, sunday, time(22), time(6), start, finish)
+        roster, period, sheet = self.periods[self.week_a]
+        roster.status = RosterPeriod.Status.PUBLISHED
+        roster.save(update_fields=["status"])
+        revision = build_timesheet(sheet.pk, actor=self.owner)
+        approve_timesheet(sheet, self.owner, revision.revision_number)
+        manifest = lock_period(period, self.owner)
+        day = manifest.snapshot["payroll_export"][0]["days"][0]
+        day.pop("worked_start")
+        day.pop("worked_end")
+        manifest.save(update_fields=["snapshot"])
+
+        content, _, manifest_hash = payroll_csv(period.pk, self.owner)
+        row = next(csv.DictReader(content.splitlines()))
+        self.assertEqual(manifest_hash, manifest.manifest_hash)
+        self.assertEqual(row["actual_start"], day["actual_start"])
+        self.assertEqual(row["actual_end"], day["actual_end"])
+        self.assertEqual((row["worked_start"], row["worked_end"]), ("", ""))
+
+    def test_attendance_correction_overlap_subqueries_are_scoped(self):
+        _, period, _ = self.periods[self.week_b]
+        start, end, tz = _period_bounds(period)
+        overlap_queries = []
+
+        def capture_overlap(execute, sql, params, many, context):
+            if '"attendance_attendancecorrection"' in sql and '"corrected_timestamp"' in sql:
+                overlap_queries.append(sql)
+            return execute(sql, params, many, context)
+
+        with connection.execute_wrapper(capture_overlap):
+            _session_rows(self.worker.pk, period, start, end, tz)
+            _worker_ids_for_period(period)
+
+        worker_query, period_query = overlap_queries
+        # Each query filters the outer session and both correction subqueries by pharmacy.
+        self.assertEqual(worker_query.count('"pharmacy_id" = %s'), 3)
+        self.assertEqual(period_query.count('"pharmacy_id" = %s'), 3)
+        self.assertEqual(worker_query.count('"user_id" = %s'), 3)
 
     def test_carried_row_routes_recovery_to_fresh_roster_date_sheet(self):
         sunday, monday = self.week_b - timedelta(days=1), self.week_b

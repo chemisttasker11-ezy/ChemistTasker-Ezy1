@@ -81,7 +81,7 @@ def payroll_csv(period_id, user):
                     manifest.manifest_hash, (snapshot.get("adjustment") or {}).get("supersedes_manifest_hash", ""),
                     snapshot["pharmacy_id"], snapshot["start_date"], snapshot["end_date"],
                     row["timesheet_id"], row["revision_number"], row["worker_id"], worker_name,
-                    day["assignment_id"], day.get("date"), worked_start, worked_end,
+                    day["assignment_id"], day.get("date"), day.get("actual_start"), day.get("actual_end"),
                     day.get("worked_minutes", 0), day.get("recorded_break_minutes", 0),
                     day.get("rostered_start"), day.get("rostered_end"), day.get("planned_break_minutes", 0),
                     day.get("employment_engagement_public_id"),

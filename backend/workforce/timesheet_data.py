@@ -154,7 +154,8 @@ def _roster_rows(user_id, period: TimesheetPeriod, tz, *, attended_assignment_id
                 pharmacy=period.pharmacy, week_start=monday,
                 status__in=(RosterPeriod.Status.PUBLISHED, RosterPeriod.Status.ARCHIVED),
             ).exists()
-        if not published_week_cache[monday]:
+        payroll_booking = assignment.source_offer_id is not None and assignment.settlement_channel == "PAYROLL"
+        if not published_week_cache[monday] and not payroll_booking:
             continue
         from workforce.leave_staffing import assignment_interval
         from shifts.breaks import planned_break_summary
@@ -206,9 +207,13 @@ def _pending_leave_count(user_id, period: TimesheetPeriod, start_bound, end_boun
     ).count()
 
 
-def _session_overlap(start_bound, end_bound):
+def _session_overlap(start_bound, end_bound, *, pharmacy_id=None, user_id=None):
     # Corrections can extend either raw bound, including across an entire period.
     corrections = AttendanceCorrection.objects.all()
+    if pharmacy_id is not None:
+        corrections = corrections.filter(original_event__session__pharmacy_id=pharmacy_id)
+    if user_id is not None:
+        corrections = corrections.filter(original_event__session__user_id=user_id)
     return (
         (Q(started_at__lt=end_bound) | Q(pk__in=corrections.filter(
             corrected_timestamp__lt=end_bound,
@@ -287,7 +292,8 @@ def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
             user_id=user_id,
             pharmacy=period.pharmacy,
         )
-        .filter(_session_overlap(start_bound, end_bound) | Q(assignment__slot_date__range=dates)
+        .filter(_session_overlap(start_bound, end_bound, pharmacy_id=period.pharmacy_id, user_id=user_id)
+                | Q(assignment__slot_date__range=dates)
                 | Q(assignment__slot_date__isnull=True, assignment__slot__date__range=dates))
         # Rejected hours are not payable ("won't be added"); the raw evidence stays in attendance for audit.
         .exclude(provisional_review__status=ProvisionalAttendance.Status.REJECTED)
@@ -481,7 +487,7 @@ def _worker_ids_for_period(period):
     ).values_list("user_id", flat=True)
     attendance_ids = AttendanceSession.objects.filter(
         pharmacy=period.pharmacy,
-    ).filter(_session_overlap(start_bound, end_bound)).values_list("user_id", flat=True)
+    ).filter(_session_overlap(start_bound, end_bound, pharmacy_id=period.pharmacy_id)).values_list("user_id", flat=True)
     modern_leave_ids = WorkforceLeaveRequest.objects.filter(
         pharmacy=period.pharmacy,
         start_at__lt=end_bound,

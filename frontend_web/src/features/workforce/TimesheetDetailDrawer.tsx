@@ -303,7 +303,7 @@ function TimesheetDetailContent({
                       </Stack>
                       <Box sx={{ mt: 1.25, display: 'grid', gridTemplateColumns: 'minmax(64px, auto) 1fr 1fr', columnGap: 2, rowGap: 0.5, fontVariantNumeric: 'tabular-nums' }}>
                         <span />
-                        <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--ct-text-secondary)' }}>{day.worked_start === undefined ? 'Punches' : 'Counted'}</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--ct-text-secondary)' }}>{day.worked_start === undefined ? 'Punches' : 'Counted time'}</Typography>
                         <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--ct-text-secondary)' }}>Rostered</Typography>
                         <Typography variant="body2" color="text.secondary">Start</Typography><Typography variant="body2">{clock(day.worked_start === undefined ? day.actual_start : day.worked_start, timeZone)}</Typography><Typography variant="body2">{clock(day.rostered_start, timeZone)}</Typography>
                         <Typography variant="body2" color="text.secondary">Finish</Typography><Typography variant="body2">{clock(day.worked_end === undefined ? day.actual_end : day.worked_end, timeZone)}</Typography><Typography variant="body2">{clock(day.rostered_end, timeZone)}</Typography>

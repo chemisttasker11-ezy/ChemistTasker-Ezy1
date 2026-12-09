@@ -11,6 +11,7 @@ for (const file of [
     const source = readFileSync(new URL(file, import.meta.url), 'utf8');
     assert.ok(source.includes('day.worked_start'));
     assert.ok(source.includes('day.worked_end'));
+    assert.ok(source.includes("day.worked_start === undefined ? 'Punches' : 'Counted time'"));
   });
 }
 

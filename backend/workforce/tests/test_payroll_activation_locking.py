@@ -1,4 +1,5 @@
 """Payroll settlement changes serialize with the reviewed timesheet-period freeze."""
+import csv
 from datetime import datetime, time, timedelta
 from queue import Queue
 from threading import Barrier, Event, Thread
@@ -21,11 +22,14 @@ from organizations.models import Pharmacy
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from workforce import signals, timesheet_transitions
 from workforce.models import RosterPeriod, Timesheet, TimesheetManifest, TimesheetPeriod
+from workforce.payroll_export import payroll_csv
 from workforce.tests.test_timesheets import create_dated_payroll_engagement
 from workforce.timesheets import approve_timesheet, build_timesheet, correct_locked_period, lock_period
 
 
 class PayrollFreezeFixture:
+    publish_roster = True
+
     def setUp(self):
         with patch("workforce.signals.rebuild_timesheet_task.delay"):
             fixtures.DeferredPayrollActivationTests.setUp(self)
@@ -40,11 +44,12 @@ class PayrollFreezeFixture:
             )
             create_dated_payroll_engagement(membership, self.slot.date, self.manager)
             ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(is_rostered=True)
-            RosterPeriod.objects.create(
-                pharmacy=self.pharmacy,
-                week_start=self.slot.date - timedelta(days=self.slot.date.weekday()),
-                status=RosterPeriod.Status.PUBLISHED, created_by=self.manager,
-            )
+            if self.publish_roster:
+                RosterPeriod.objects.create(
+                    pharmacy=self.pharmacy,
+                    week_start=self.slot.date - timedelta(days=self.slot.date.weekday()),
+                    status=RosterPeriod.Status.PUBLISHED, created_by=self.manager,
+                )
             self.period = TimesheetPeriod.objects.create(
                 pharmacy=self.pharmacy, start_date=self.slot.date, end_date=self.slot.date,
                 timezone=self.pharmacy.timezone, created_by=self.manager,
@@ -83,6 +88,26 @@ class PayrollFreezeFixture:
         self.assertEqual(self.assignment.settlement_channel, "TIMESHEET_ONLY")
         self.assertIsNone(self.offer.payroll_activated_at)
         self.assertIsNone(self.assignment.payroll_activated_at)
+
+
+class MarketplacePayrollWithoutRoster(PayrollFreezeFixture, TestCase):
+    publish_roster = False
+
+    def test_activated_marketplace_day_shift_can_be_approved_locked_and_exported(self):
+        self.assertIsNone(self.slot.roster_period_id)
+        self.assertFalse(RosterPeriod.objects.filter(pharmacy=self.pharmacy).exists())
+        with patch("workforce.signals.rebuild_timesheet_task.delay"):
+            response = self.activate()
+        self.assertEqual(response.status_code, 200, response.data)
+        self.review()
+        self.timesheet.refresh_from_db()
+        self.assertEqual(self.timesheet.reviewed_minutes, 480)
+        self.freeze()
+        content, _, _ = payroll_csv(self.period.pk, self.manager)
+        self.assertEqual(
+            [(row["assignment_id"], row["worked_minutes"]) for row in csv.DictReader(content.splitlines())],
+            [(str(self.assignment.pk), "480")],
+        )
 
 
 class PayrollFreezeContracts(PayrollFreezeFixture, TestCase):
