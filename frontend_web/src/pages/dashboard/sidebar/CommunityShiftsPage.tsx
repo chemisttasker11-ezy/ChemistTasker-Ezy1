@@ -527,6 +527,33 @@ export default function CommunityShiftsPage({
     }
   }, [boardTab, loadOffers]);
 
+  const refreshDatedOffer = async (offerId: number) => {
+    const current = dated.find(row => row.offer.id === offerId && !row.occurrence);
+    if (!current || !reviewIsCurrent() || termsConfirming ||
+        (pendingOfferReview.current && !pendingOfferReview.current.signal.aborted)) return;
+    const request = new AbortController();
+    pendingOfferReview.current = request;
+    setTermsConfirming(true);
+    try {
+      const [latest] = await fetchShiftOffersService({ status: 'PENDING', offerIds: [offerId], signal: request.signal });
+      if (request.signal.aborted || !reviewIsCurrent()) return;
+      if (!latest || latest.id !== offerId || latest.status !== 'PENDING' ||
+          latest.user !== Number(user.id) || latest.shift !== current.shift.id ||
+          latest.shiftDetail?.id !== current.shift.id) {
+        showError('This offer is no longer available to review.');
+        return;
+      }
+      setOffers(previous => previous.map(offer => offer.id === offerId ? latest : offer));
+    } catch {
+      if (!request.signal.aborted && reviewIsCurrent()) showError('Could not refresh this offer. Please try again.');
+    } finally {
+      if (pendingOfferReview.current === request) {
+        pendingOfferReview.current = null;
+        if (!request.signal.aborted && reviewIsCurrent()) setTermsConfirming(false);
+      }
+    }
+  };
+
   const acceptOffers = async (list: ShiftOffer[], payload?: ShiftOfferAcceptancePayload, expected?: WorkerOfferOccurrence) => {
     if (list.length === 0 || !reviewIsCurrent()) return;
     const cancellationRequired = (offer: ShiftOffer) =>
@@ -742,7 +769,8 @@ export default function CommunityShiftsPage({
           </Alert>}
           <WorkerOfferRequirementsInbox />
               {!offersLoading && <AwaitingBookingReview offers={awaitingBookings} onChanged={loadOffers} scopeKey={offerReviewKey} />}
-              {!offersLoading && <DatedWorkerOffers rows={dated} busy={termsConfirming}
+              {!offersLoading && <DatedWorkerOffers rows={dated} busy={termsConfirming || !reviewIsCurrent()}
+                onRefreshOffer={id => void refreshDatedOffer(id)}
                 onConfirm={selection => void handleConfirmDated(selection)} onDecline={selection => void handleDeclineDated(selection)} />}
               {offersLoading ? (
                 <Typography color="text.secondary">Loading offers...</Typography>
