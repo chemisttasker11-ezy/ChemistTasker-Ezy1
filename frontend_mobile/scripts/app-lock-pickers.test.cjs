@@ -243,3 +243,73 @@ for (const [file, index, field, expected] of cases) {
     if (field === 'effectiveFrom') assert.equal(state.preview, null, 'Changing effective date still clears stale preview');
   });
 }
+
+test('login verification uses the real native lock guard without changing its open and dismissal behavior', () => {
+  const ast = parse('app/login.tsx');
+  const window = nodesMatching(ast, node => ts.isJsxElement(node) &&
+    node.openingElement.tagName.getText(ast) === 'GuardedModal' &&
+    node.openingElement.attributes.properties.some(attr => attr.name?.getText(ast) === 'visible' &&
+      attr.initializer?.getText(ast) === '{captchaOpen}'))[0];
+  assert.ok(window, 'The real sign-in verification window uses GuardedModal');
+  const importNode = ast.statements.find(node => ts.isImportDeclaration(node) &&
+    node.importClause?.namedBindings?.elements?.some(item => item.name.text === 'GuardedModal'));
+  assert.equal(importNode.moduleSpecifier.text, '@/components/security/GuardedModal');
+
+  let locked = false;
+  const react = { useState: initial => [initial, () => {}], useCallback: fn => fn };
+  const native = { Modal: 'NativeModal', View: 'View', Platform: { OS: 'ios' }, StyleSheet: { create: styles => styles } };
+  const guard = compile(readFileSync(resolve(root, guardPath), 'utf8'), {
+    react, 'react-native': native, 'react-native-paper': { Text: 'Text', Button: 'Button' },
+    'react-native-paper-dates': {},
+    '@/context/AuthContext': { useAuth: () => ({ user: null }) },
+    '@/utils/appLock': { useAppLockState: () => ({ isLocked: locked, activeUserId: null }) },
+    '@/constants/tokens': { colors: { status: { red: {} } }, space: {} },
+    '@/components/ui/BrandLoader': {},
+  });
+  const host = {
+    View: 'View', AuthLink: 'AuthLink', WebView: 'WebView',
+    captchaOpen: true, captchaHtml: '<p>Synthetic verification placeholder</p>',
+    setCaptchaOpen: value => { host.captchaOpen = value; },
+    setCaptchaToken: value => { host.captchaToken = value; },
+    setError: value => { host.error = value; },
+  };
+  const { render } = compile(`${importNode.getText(ast)}\nexports.render = () => (${window.getText(ast)});`, {
+    '@/components/security/GuardedModal': guard,
+  }, host);
+  const guardWindow = () => {
+    const element = render();
+    return element.type(element.props);
+  };
+  const content = tree => tree.props.children[0];
+  const verification = tree => content(tree).props.children.props.children;
+  let tree = guardWindow();
+  assert.equal(tree.type, 'NativeModal');
+  assert.equal(tree.props.visible, true);
+  assert.equal(content(tree).props.pointerEvents, 'auto');
+  assert.equal(content(tree).props.accessibilityElementsHidden, false);
+  assert.equal(content(tree).props.children.props.accessibilityViewIsModal, true);
+  assert.equal(verification(tree)[0].props.label, 'Close verification');
+
+  locked = true;
+  tree = guardWindow();
+  assert.equal(tree.props.visible, true, 'The lock cover remains in the native modal window');
+  assert.equal(content(tree).props.pointerEvents, 'none');
+  assert.equal(content(tree).props.accessibilityElementsHidden, true);
+  assert.equal(content(tree).props.importantForAccessibility, 'no-hide-descendants');
+  assert.equal(tree.props.children[1].props.accessibilityLabel, 'ChemistTasker app lock');
+  tree.props.onRequestClose({});
+  assert.equal(host.captchaOpen, true, 'The device back action cannot dismiss the lock cover');
+
+  locked = false;
+  tree = guardWindow();
+  assert.equal(content(tree).props.pointerEvents, 'auto');
+  assert.equal(content(tree).props.accessibilityElementsHidden, false);
+  assert.equal(verification(tree)[1].props.source.html, host.captchaHtml);
+  tree.props.onRequestClose({});
+  assert.equal(host.captchaOpen, false, 'Unlocked system dismissal remains intact');
+  assert.equal(guardWindow().props.visible, false);
+
+  host.captchaOpen = true;
+  verification(guardWindow())[0].props.onPress();
+  assert.equal(host.captchaOpen, false, 'Existing visible close action still dismisses');
+});
