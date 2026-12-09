@@ -44,6 +44,7 @@ function ScopedTimesheetDetail({ accountKey, managerMode, timesheetId }: { accou
   const [workerVisible, setWorkerVisible] = useState(true);
   const [reasonsByCheck, setReasonsByCheck] = useState<Record<number, string>>({});
   const [reopenReason, setReopenReason] = useState('');
+  const [coverReason, setCoverReason] = useState('');
   const [missingPunchCheck, setMissingPunchCheck] = useState<WorkforceTimesheetCheck | null>(null);
   const [missingPunchAt, setMissingPunchAt] = useState('');
   const [missingPunchReason, setMissingPunchReason] = useState('');
@@ -334,6 +335,14 @@ function ScopedTimesheetDetail({ accountKey, managerMode, timesheetId }: { accou
           }, 'Comment added.')}>Add comment</Button>
         </Card.Content></Card>
 
+        {managerAllowed ? data.payroll_cover_flags?.map(flag => <Card key={flag.session_id} mode="outlined" style={styles.card}><Card.Content style={styles.section}>
+          <Text style={styles.warningText}>{flag.message}: {formatTimesheetMinutes(flag.worked_minutes)} on {flag.date}.</Text>
+          {periodLocked ? null : flag.payroll_details_complete ? <>
+            <TextInput mode="outlined" label="Reason to include in payroll" value={coverReason} onChangeText={setCoverReason} disabled={busy !== ''} />
+            <Button mode="outlined" disabled={!coverReason.trim() || busy !== ''} contentStyle={styles.touch}
+              onPress={() => void run('cover', async () => { await workforce.includeCoverInPayroll(timesheetId, flag.session_id, coverReason.trim()); setCoverReason(''); }, 'Cover hours included in payroll.')}>Include in payroll</Button>
+          </> : <Text style={styles.subtitle}>Add the worker’s TFN and super details before including these hours.</Text>}
+        </Card.Content></Card>) : null}
         {managerAllowed && periodLocked ? <Text style={styles.warningText}>This payroll period is locked. Corrections require the audited period-correction workflow.</Text> : null}
         {managerCanChange ? <Card mode="outlined" style={styles.card}><Card.Content style={styles.section}>
           <Text style={styles.sectionTitle}>Manager decisions</Text>

@@ -10,12 +10,13 @@ from workforce.models import (
     TimesheetCheckDecision,
     TimesheetComment,
     TimesheetManifest,
+    TimesheetPayrollCoverInclusion,
     TimesheetPeriod,
 )
 from workforce.permissions import can_manage_pharmacy, can_view_worker_timesheet, require_manage_pharmacy
 from users.presentation import user_display_name
-from workforce.timesheet_builder import ensure_period_timesheets, has_current_payroll_projection
-from workforce.timesheet_checks import _latest_revision, effective_open_checks
+from workforce.timesheet_builder import build_timesheet, ensure_period_timesheets, has_current_payroll_projection
+from workforce.timesheet_checks import _latest_revision, approved_tfn_backfills, effective_open_checks, payroll_cover_days
 from workforce.timesheet_core import _hash
 
 
@@ -100,6 +101,35 @@ def reopen_timesheet(timesheet, user, reason: str):
         timesheet.status = Timesheet.Status.REOPENED
         timesheet.save(update_fields=["status", "updated_at"])
         return revision
+
+
+def include_cover_in_payroll(timesheet, user, session_id, reason: str):
+    """Owner decision: approved TFN cover is flagged, and a roster manager may route it into payroll."""
+    from shifts.engagement import validate_tfn_payroll_profile
+    with transaction.atomic():
+        timesheet, period = _locked_timesheet_and_period(timesheet)
+        require_manage_pharmacy(user, period.pharmacy)
+        if period.status == TimesheetPeriod.Status.LOCKED:
+            raise ValidationError("Locked periods cannot change which hours are in the payroll file.")
+        if not period.pharmacy.use_chemisttasker_payroll:
+            raise ValidationError("This pharmacy does not use ChemistTasker payroll.")
+        if not (reason or "").strip():
+            raise ValidationError("A reason is required to include cover hours in payroll.")
+        revision = _latest_revision(timesheet)
+        days = payroll_cover_days(revision.snapshot.get("days", []) if revision else [])
+        try:
+            session_id = int(session_id)
+        except (TypeError, ValueError):
+            raise ValidationError("Choose the cover hours to include.") from None
+        cover = approved_tfn_backfills(timesheet, days.keys()).filter(session_id=session_id).first()
+        if cover is None:
+            raise ValidationError("These hours are not approved TFN cover on this timesheet.")
+        validate_tfn_payroll_profile(timesheet.user)
+        _, created = TimesheetPayrollCoverInclusion.objects.get_or_create(
+            timesheet=timesheet, cover=cover, defaults={"actor": user, "reason": reason.strip()},
+        )
+        # The routing is part of the source fingerprint, so a new revision replaces any approval.
+        return build_timesheet(timesheet.pk, actor=user) if created else revision
 
 
 def decide_check(check, user, decision: str, reason: str):
@@ -208,6 +238,8 @@ def lock_period(period, user):
                 for row in roster_rows
                 if row.get("assignment_id") and row.get("settlement_channel") == "PAYROLL"
             ]
+            cover_routing = revision.snapshot.get("payroll_cover_routing", {})
+            payroll_assignment_ids.extend(cover_routing.values())
             invoice_assignment_ids = [
                 row.get("assignment_id")
                 for row in roster_rows
@@ -239,9 +271,14 @@ def lock_period(period, user):
 
             if payroll_enabled and payroll_assignment_ids:
                 payroll_days = [
-                    day for day in (revision.snapshot.get("days", []) or [])
-                    if day.get("assignment_id") in payroll_assignment_ids
+                    day for day in (revision.snapshot.get("days", []) or []) if day.get("assignment_id") in payroll_assignment_ids
                 ]
+                payroll_days.extend(
+                    {**day, "assignment_id": cover_routing[str(day["session_id"])]}
+                    for day in revision.snapshot.get("days", [])
+                    if day.get("assignment_id") is None and str(day.get("session_id")) in cover_routing
+                    and day["worked_minutes"] > 0
+                )
                 payroll_export.append({
                     "timesheet_id": timesheet.pk,
                     "worker_id": timesheet.user_id,

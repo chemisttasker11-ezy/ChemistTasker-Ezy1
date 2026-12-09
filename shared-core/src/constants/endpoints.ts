@@ -335,6 +335,7 @@ export const API_ENDPOINTS = {
         timesheetSubmit: (id: number | string) => `/workforce/timesheets/${id}/submit/`,
         timesheetApprove: (id: number | string) => `/workforce/timesheets/${id}/approve-time/`,
         timesheetReopen: (id: number | string) => `/workforce/timesheets/${id}/reopen/`,
+        timesheetIncludeCover: (id: number | string) => `/workforce/timesheets/${id}/include-cover-in-payroll/`,
         timesheetComments: (id: number | string) => `/workforce/timesheets/${id}/comments/`,
         timesheetCorrectionRequests: (id: number | string) => `/workforce/timesheets/${id}/correction-requests/`,
         timesheetCorrectionDecision: (id: number | string, requestId: number | string) => `/workforce/timesheets/${id}/correction-requests/${requestId}/decision/`,

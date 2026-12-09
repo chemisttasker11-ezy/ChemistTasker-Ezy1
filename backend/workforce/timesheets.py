@@ -49,6 +49,7 @@ from workforce.timesheet_transitions import (  # noqa: F401  (historical import 
     submit_timesheet,
     approve_timesheet,
     reopen_timesheet,
+    include_cover_in_payroll,
     decide_check,
     add_comment,
     lock_period,

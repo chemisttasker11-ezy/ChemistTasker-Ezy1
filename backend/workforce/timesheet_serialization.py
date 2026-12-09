@@ -8,7 +8,7 @@ from attendance.models import AttendanceSession
 from workforce.models import Timesheet, TimesheetCheck, WorkforceLeaveRequest
 from workforce.permissions import can_manage_pharmacy, can_view_worker_timesheet, require_manage_pharmacy
 from workforce.timesheet_builder import ensure_period_timesheets
-from workforce.timesheet_checks import _latest_revision, effective_open_checks, latest_check_decision
+from workforce.timesheet_checks import _latest_revision, effective_open_checks, latest_check_decision, payroll_cover_flags
 from users.presentation import user_display_name
 
 
@@ -88,6 +88,7 @@ def serialize_timesheet(timesheet, *, detail=False, user=None):
     if user is not None and not can_view_worker_timesheet(user, timesheet):
         raise PermissionDenied("You cannot view this timesheet.")
     revision = _latest_revision(timesheet)
+    manager_view = bool(user) and can_manage_pharmacy(user, timesheet.period.pharmacy)
     effective = effective_open_checks(revision) if revision else []
     effective_blockers = sum(1 for check in effective if check.severity == TimesheetCheck.Severity.BLOCKER)
     effective_warnings = sum(1 for check in effective if check.severity == TimesheetCheck.Severity.WARNING)
@@ -119,11 +120,15 @@ def serialize_timesheet(timesheet, *, detail=False, user=None):
         "comments_count": timesheet.comments.count(),
         "last_built_at": timesheet.last_built_at.isoformat() if timesheet.last_built_at else None,
     }
+    if detail and manager_view and revision:
+        data["payroll_cover_flags"] = payroll_cover_flags(timesheet, revision)
     if detail:
         snapshot = revision.snapshot if revision else None
-        if snapshot and user and can_manage_pharmacy(user, timesheet.period.pharmacy):
-            snapshot = _with_recovery_targets(snapshot, timesheet)
-            snapshot = _with_attendance_link_options(snapshot, timesheet)
+        if snapshot:
+            snapshot = {key: value for key, value in snapshot.items() if key != "payroll_cover_routing"}
+            if manager_view:
+                snapshot = _with_recovery_targets(snapshot, timesheet)
+                snapshot = _with_attendance_link_options(snapshot, timesheet)
         # Newly opened periods can contain uncalculated timesheets without a revision.
         # Retain the pharmacy and locked-period authority even without snapshot data.
         data.update({
@@ -144,7 +149,7 @@ def serialize_timesheet(timesheet, *, detail=False, user=None):
                     "created_at": comment.created_at.isoformat(),
                 }
                 for comment in timesheet.comments.select_related("author").all()
-                if comment.worker_visible or (user and can_manage_pharmacy(user, timesheet.period.pharmacy))
+                if comment.worker_visible or manager_view
             ],
         })
     return data

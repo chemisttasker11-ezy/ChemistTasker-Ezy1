@@ -2588,6 +2588,12 @@
           "kind": "module"
         },
         {
+          "path": "workforce/timesheet_checks.py",
+          "line": 5,
+          "import": "attendance.models",
+          "kind": "module"
+        },
+        {
           "path": "workforce/timesheet_data.py",
           "line": 6,
           "import": "attendance.approvals",
@@ -3170,9 +3176,21 @@
           "kind": "delayed"
         },
         {
+          "path": "workforce/timesheet_checks.py",
+          "line": 59,
+          "import": "shifts.engagement",
+          "kind": "delayed"
+        },
+        {
           "path": "workforce/timesheet_data.py",
           "line": 168,
           "import": "shifts.breaks",
+          "kind": "delayed"
+        },
+        {
+          "path": "workforce/timesheet_transitions.py",
+          "line": 108,
+          "import": "shifts.engagement",
           "kind": "delayed"
         }
       ]

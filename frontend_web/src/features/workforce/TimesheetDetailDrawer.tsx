@@ -29,6 +29,7 @@ import {
   fetchTimesheetDetail,
   recalculateTimesheet,
   reopenTimesheet,
+  includeCoverInPayroll,
 } from './api';
 import DashboardContentState from '../../components/dashboard/DashboardContentState';
 import { Pill } from '../../components/ui/Pill';
@@ -161,6 +162,7 @@ function TimesheetDetailContent({
   const [comment, setComment] = useState('');
   const [workerVisible, setWorkerVisible] = useState(true);
   const [reopenReason, setReopenReason] = useState('');
+  const [coverReason, setCoverReason] = useState('');
   const [missingPunchCheck, setMissingPunchCheck] = useState<TimesheetCheck | null>(null);
   const [missingPunchAt, setMissingPunchAt] = useState('');
   const [missingPunchReason, setMissingPunchReason] = useState('');
@@ -396,6 +398,20 @@ function TimesheetDetailContent({
               </Stack>
             </Box>
 
+            {managerMode && data.payroll_cover_flags?.map(flag => (
+              <Alert key={flag.session_id} severity="warning">
+                <Stack spacing={1}>
+                  <Typography variant="body2">{flag.message}: {formatHours(flag.worked_minutes)} on {flag.date}.</Typography>
+                  {data.period_status === 'LOCKED' ? null : flag.payroll_details_complete ? <>
+                    <TextField size="small" value={coverReason} onChange={(e) => setCoverReason(e.target.value)} label="Reason to include in payroll" disabled={loading} />
+                    <Button variant="outlined" disabled={!coverReason.trim() || loading} startIcon={spin('cover')} sx={{ minHeight: 44, alignSelf: 'flex-start' }}
+                      onClick={() => timesheetId && run('cover', async () => { const next = await includeCoverInPayroll(timesheetId, flag.session_id, coverReason); setCoverReason(''); return next; })}>
+                      Include in payroll
+                    </Button>
+                  </> : <Typography variant="body2">Add the worker’s TFN and super details before including these hours.</Typography>}
+                </Stack>
+              </Alert>
+            ))}
             {managerMode && <>
               <Divider />
               <Stack spacing={1.5}>

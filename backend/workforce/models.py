@@ -495,6 +495,17 @@ class TimesheetCheckDecision(models.Model):
         ordering = ["created_at", "id"]
 
 
+class TimesheetPayrollCoverInclusion(models.Model):
+    timesheet = models.ForeignKey(Timesheet, on_delete=models.CASCADE, related_name="payroll_cover_inclusions")
+    cover = models.ForeignKey("attendance.ProvisionalAttendance", on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    reason = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["timesheet", "cover"], name="wf_payroll_cover_once_per_sheet")]
+
+
 class TimesheetComment(models.Model):
     timesheet = models.ForeignKey(Timesheet, on_delete=models.CASCADE, related_name="comments")
     revision = models.ForeignKey(
