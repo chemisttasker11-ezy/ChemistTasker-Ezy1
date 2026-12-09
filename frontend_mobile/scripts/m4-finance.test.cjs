@@ -37,6 +37,8 @@ function compile(relative, modules) {
     module, exports: module.exports, Date, URL, URLSearchParams, Blob, console,
     TextEncoder, Uint8Array, setTimeout, clearTimeout, process, fetch: async () => ({ blob: async () => new Blob(["receipt"]) }),
     require(name) {
+      if (name === '@/components/ui' && !Object.prototype.hasOwnProperty.call(modules, name)) return { ContentState: 'ContentState' };
+      if (name === 'react-native' && !Object.prototype.hasOwnProperty.call(modules, name)) return { useWindowDimensions: () => ({ width: 390, fontScale: 1 }) };
       if (name === '@/utils/authSession' && !Object.prototype.hasOwnProperty.call(modules, name)) return { getSessionGeneration: () => 0 };
       if (!Object.prototype.hasOwnProperty.call(modules, name)) {
         throw Error('Unmocked finance import: ' + name + ' from ' + relative);
@@ -1210,8 +1212,8 @@ for (const second of ['camera', 'attach']) test(`receipt upload serializes attac
     const h = createHooks(), pending = later(), uploads = [], deleted = [];
     const widgets = Object.fromEntries(['ActionButtons','ChoiceChips','DataRow','EmptyState','Field','InfoNote','MetricGrid','ParityPage','Section'].map(n => [n,n]));
     const mod = compile('frontend_mobile/features/parity/finance.tsx', {
-      '@/utils/authSession': { getSessionGeneration: () => 0 }, react: h.react, 'react/jsx-runtime': {jsx,jsxs:jsx},
-      '@/context/AuthContext': {useAuth: () => ({user:{id:1}})}, './receiptShare': {ReceiptShareSession:class{}},
+      '@/utils/authSession': { getSessionGeneration: () => 0, watchSessionGeneration: () => () => {} }, react: h.react, 'react/jsx-runtime': {jsx,jsxs:jsx},
+      '@/context/AuthContext': {useAuth: () => ({user:{id:1},identityGeneration:0})}, './receiptShare': {ReceiptShareSession:class{}},
       'react-native-paper': {Button:'Button',Chip:'Chip',IconButton:'IconButton'},
       'expo-router': {useLocalSearchParams:()=>({id:'1'}),useRouter:()=>({})},
       'expo-image-picker': {requestCameraPermissionsAsync:async()=>({granted:true}),launchCameraAsync:async()=>({canceled:false,assets:[{uri:'file://camera'}]})},
@@ -1227,6 +1229,71 @@ for (const second of ['camera', 'attach']) test(`receipt upload serializes attac
     pending.resolve({canceled:false,assets:[{uri:'file://receipt',name:'receipt.pdf'}]});
     await new Promise(resolve=>setTimeout(resolve,0)); await h.flush();
     assert.equal(uploads.length,1,second); assert.deepEqual(deleted,['file://receipt']);
+});
+
+function expenseReceiptRoute({ id = '42', responses, role = 'OWNER' }) {
+  const h = createHooks(), calls = [], routes = [];
+  const router = { replace: route => routes.push(route), push: route => routes.push(route) };
+  const auth = { user: { id: 31, role }, identityGeneration: 0, isLoading: false };
+  const modules = {
+    react: h.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    'expo-router': { useRouter: () => router, useLocalSearchParams: () => ({ id }) },
+    '@/context/AuthContext': { useAuth: () => auth },
+  };
+  const finance = compile('frontend_mobile/features/parity/finance.tsx', {
+    ...modules,
+    '@/utils/authSession': { getSessionGeneration: () => 0, watchSessionGeneration: () => () => {} },
+    './receiptShare': { ReceiptShareSession: class {} },
+    'react-native-paper': { Button: 'Button', Chip: 'Chip', IconButton: 'IconButton' },
+    'expo-image-picker': {}, 'expo-document-picker': {}, 'expo-sharing': {}, 'expo-file-system': {},
+    './nativeFileBytes': {}, '@/roles/shared/invoices/FinanceWorkspace': { default: 'FinanceWorkspace' },
+    '@chemisttasker/shared-core': { finance: { expenses: () => {
+      const next = responses[calls.length];
+      calls.push('expenses');
+      if (next && !Array.isArray(next)) return Promise.reject(next);
+      return Promise.resolve(next);
+    } } },
+    './ParityUI': Object.fromEntries(['ActionButtons','ChoiceChips','DataRow','EmptyState','Field','InfoNote','MetricGrid','ParityPage','Section'].map(n => [n,n])),
+    './utils': { toNumber: Number, money: String, dateLabel: String, errorMessage: e => e.message },
+  });
+  const route = compile('frontend_mobile/app/finance/expenses/[id]/receipt.tsx', {
+    ...modules, '@/features/parity/finance': finance,
+  });
+  return { render: () => h.settled(route.default, {}), calls, routes, unmount: h.unmount };
+}
+const expenseState = (nodes, kind) => nodes.find(n => n.type === 'ContentState' && n.props.kind === kind);
+
+test('expense receipt read outage is not missing and its one scoped retry recovers the exact expense', async () => {
+  const entry = { ...expense(42), supplier: 'Relevant Expense' };
+  const h = expenseReceiptRoute({ responses: [refusal(503), [expense(77), entry]] });
+  const failed = await h.render();
+  const notice = expenseState(failed, 'error');
+  assert.equal(notice.props.title, 'This expense couldn’t load');
+  assert.equal(expenseState(failed, 'empty'), undefined);
+  assert.equal(button(failed, 'Capture / add receipt'), undefined);
+  notice.props.onAction(); notice.props.onAction();
+  const ready = await h.render();
+  assert.equal(ready.find(n => n.type === 'DataRow').props.title, 'Relevant Expense');
+  assert.ok(button(ready, 'Attach PDF or image'));
+  assert.deepEqual(h.calls, ['expenses', 'expenses']);
+  assert.deepEqual(h.routes, []);
+  h.unmount();
+});
+
+for (const fixture of [
+  { label: 'confirmed missing', responses: [[expense(77)]], kind: 'empty', path: '/finance/expenses', read: 1 },
+  { label: 'access denied', responses: [refusal(403)], kind: 'forbidden', path: '/finance', read: 1 },
+  { label: 'invalid reference', id: 'invalid', responses: [], kind: 'empty', path: '/finance/expenses', read: 0 },
+]) test(`expense receipt ${fixture.label} offers its contextual destination without exposing records`, async () => {
+  const h = expenseReceiptRoute(fixture);
+  const nodes = await h.render();
+  const notice = expenseState(nodes, fixture.kind);
+  assert.ok(notice);
+  assert.equal(nodes.find(n => n.type === 'DataRow'), undefined);
+  notice.props.onAction();
+  assert.deepEqual(h.routes, [fixture.path]);
+  assert.equal(h.calls.length, fixture.read);
+  h.unmount();
 });
 
 function invoiceEditor({ defaults, sources, initial } = {}) {
