@@ -195,7 +195,8 @@ def recover_rostered_times(*, timesheet_id, actor, payload):
         moments.extend(session.events.values_list("corrections__corrected_timestamp", flat=True))
         dates = [moment.astimezone(zone).date() for moment in moments if moment]
         if min(dates) < period.start_date-timedelta(days=1) or max(dates) > period.end_date+timedelta(days=1):
-            raise ValidationError("This session spans another timesheet period. Review its attendance individually before using rostered times.")
+            raise ValidationError("This session spans another timesheet period. Review its attendance individually before "
+                                  + ("linking it to a roster assignment." if link_only else "using rostered times."))
         if attendance_touches_locked_period(period.pharmacy_id, dates, periods=periods):
             raise RosteredRecoveryConflict(LOCKED_ATTENDANCE_MESSAGE)
         if link_only:
