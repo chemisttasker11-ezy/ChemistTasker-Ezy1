@@ -13,7 +13,7 @@ export type MetricItem = {
 };
 
 /** Figma metric band: one card split into cells, each a tinted icon tile + label, figure and caption. */
-export default function MetricStrip({ items, loading = false, label = "Key figures", compact = false }: { items: MetricItem[]; loading?: boolean; label?: string; compact?: boolean }) {
+export default function MetricStrip({ items, loading = false, label = "Key figures", compact = false, stackNarrow = false }: { items: MetricItem[]; loading?: boolean; label?: string; compact?: boolean; stackNarrow?: boolean }) {
   const count = items.length;
   return (
     <Paper
@@ -23,6 +23,7 @@ export default function MetricStrip({ items, loading = false, label = "Key figur
       sx={{
         display: "grid",
         gridTemplateColumns: { xs: "repeat(2, minmax(0, 1fr))", lg: `repeat(${count}, minmax(0, 1fr))` },
+        ...(stackNarrow ? { "@media (max-width: 379px)": { gridTemplateColumns: "minmax(0, 1fr)" } } : {}),
         borderRadius: "var(--ct-card-radius)",
         borderColor: "var(--ct-border-color)",
         bgcolor: "var(--ct-surface-bg)",
@@ -68,6 +69,7 @@ export default function MetricStrip({ items, loading = false, label = "Key figur
           py: { xs: compact ? 1.25 : 2, md: compact ? 1.75 : 2.5 },
           borderRight: { xs: lastInRowXs ? "none" : "1px solid var(--ct-border-color)", lg: lastLg ? "none" : "1px solid var(--ct-border-color)" },
           borderBottom: { xs: index < count - 2 ? "1px solid var(--ct-border-color)" : "none", lg: "none" },
+          ...(stackNarrow ? { "@media (max-width: 379px)": { borderRight: "none", borderBottom: lastLg ? "none" : "1px solid var(--ct-border-color)" } } : {}),
         } as const;
         return item.onClick ? (
           <ButtonBase

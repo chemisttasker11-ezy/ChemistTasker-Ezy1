@@ -190,7 +190,36 @@ for (const width of [320, 1440]) {
     expect(await page.evaluate(() => [localStorage, sessionStorage].every(storage =>
       !storage.getItem('ct_access') && !storage.getItem('ct_refresh') && !storage.getItem('ct:return-to')))).toBe(true);
 
+    const metrics = page.getByRole('region', { name: 'Key figures' });
+    const opportunities = metrics.getByText('Public Opportunities', { exact: true });
+    await expect(opportunities).toBeVisible();
+    await expect(opportunities.locator('xpath=..').getByText('7', { exact: true })).toBeVisible();
+    const metricLayout = await metrics.evaluate(strip => {
+      const tiles = [...strip.children].map(tile => tile.getBoundingClientRect());
+      const clipping = [...strip.querySelectorAll('p')].some(p => p.scrollWidth > p.clientWidth + 1);
+      const longWordSplit = [...strip.querySelectorAll('p')].some(p => [...p.childNodes].some(node => {
+        if (node.nodeType !== Node.TEXT_NODE) return false;
+        for (const match of node.textContent.matchAll(/\b(?:Opportunities|committed)\b/gi)) {
+          const range = document.createRange();
+          range.setStart(node, match.index);
+          range.setEnd(node, match.index + match[0].length);
+          if (range.getClientRects().length !== 1) return true;
+        }
+        return false;
+      }));
+      return {
+        columns: new Set(tiles.map(tile => Math.round(tile.left))).size,
+        clipping,
+        longWordSplit,
+        iconCount: strip.querySelectorAll('svg').length,
+      };
+    });
+    expect(metricLayout).toEqual({ columns: width === 320 ? 1 : 4, clipping: false, longWordSplit: false, iconCount: 4 });
     await capture(page, `j01-explorer-arrival-${width}`);
+    if (process.env.CT_CONNECTED_EXPLORER_EVIDENCE_DIR) {
+      await metrics.screenshot({ path: join(process.env.CT_CONNECTED_EXPLORER_EVIDENCE_DIR,
+        `j01-explorer-metrics-${width}.png`), animations: 'disabled' });
+    }
     await page.reload();
     await expect(page.getByText(proof, { exact: true })).toBeVisible();
     await capture(page, `j01-explorer-reload-${width}`);

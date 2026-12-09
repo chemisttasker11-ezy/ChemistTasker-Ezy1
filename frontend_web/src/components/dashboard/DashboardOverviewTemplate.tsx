@@ -139,6 +139,7 @@ export default function DashboardOverviewTemplate({
   showUpcoming = true,
   activity = [],
   metrics,
+  stackNarrowMetrics,
   invoicePanel,
   onOpenShifts,
   onOpenActivity,
@@ -164,6 +165,7 @@ export default function DashboardOverviewTemplate({
   showUpcoming?: boolean;
   activity?: DashboardActivity[];
   metrics: DashboardMetric[];
+  stackNarrowMetrics?: boolean;
   invoicePanel?: DashboardInvoicePanel;
   onOpenShifts?: () => void;
   onOpenActivity?: () => void;
@@ -236,6 +238,7 @@ export default function DashboardOverviewTemplate({
       />
 
       <MetricStrip
+        stackNarrow={stackNarrowMetrics}
         items={metrics.map((item) => ({ label: item.label, value: item.value, caption: item.helper, icon: item.icon, tone: tone[item.tone] }))}
       />
 

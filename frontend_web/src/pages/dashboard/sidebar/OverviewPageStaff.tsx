@@ -300,6 +300,7 @@ export default function OverviewPageStaff() {
       upcomingTitle="My Shift Commitments"
       activity={activityItems}
       metrics={metrics}
+      stackNarrowMetrics={isExplorer}
       invoicePanel={isExplorer || activePersona === "admin" ? undefined : {
         title: "Invoices",
         total: data?.invoice_summary?.total_billed ?? data?.bills_summary?.total_billed ?? "$0.00",
