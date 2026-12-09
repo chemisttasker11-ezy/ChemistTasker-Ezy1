@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 from django.core.exceptions import ValidationError
 from django.db import close_old_connections, connection, transaction
 from django.test import TestCase, TransactionTestCase
-from rest_framework.test import APIRequestFactory, force_authenticate
+from rest_framework.test import APIClient, APIRequestFactory, force_authenticate
 
 from attendance.approvals import create_attendance_correction, get_effective_session_timeline
 from attendance.models import AttendanceEvent, AttendanceSession
@@ -775,3 +775,89 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
             [(self.week_a.isoformat(), sunday.isoformat(), 120, str(engagements[0].public_id)),
              (self.week_b.isoformat(), monday.isoformat(), 360, str(engagements[1].public_id))],
         )
+
+    def test_payroll_rollout_requires_fresh_approval_before_exporting_both_periods(self):
+        sunday, monday = self.week_b - timedelta(days=1), self.week_b
+        EmploymentEngagement.objects.create(
+            membership=self.membership, effective_from=self.week_a,
+            role="PHARMACIST", employment_type="FULL_TIME", pay_basis="ABOVE_AWARD",
+            rate_weekday=50, rate_saturday=60, rate_sunday=70, rate_public_holiday=100,
+            created_by=self.owner, updated_by=self.owner,
+        )
+        overnight = self.rostered_work(
+            self.week_a, sunday, time(22), time(6), self.at(sunday, 22), self.at(monday, 6),
+        )
+        for roster, _, _ in self.periods.values():
+            roster.status = RosterPeriod.Status.PUBLISHED
+            roster.save(update_fields=["status"])
+
+        old_revisions = {}
+        for _, period, sheet in self.periods.values():
+            approved = build_timesheet(sheet.pk, actor=self.owner)
+            approve_timesheet(sheet, self.owner, approved.revision_number)
+            # The persisted pre-rollout shape has no payroll projection version.
+            # Keep the approved revision and attendance evidence; only model that missing marker.
+            legacy_snapshot = dict(approved.snapshot)
+            del legacy_snapshot["payroll_projection_version"]
+            type(approved).objects.filter(pk=approved.pk).update(snapshot=legacy_snapshot)
+            old_revisions[period.pk] = approved.revision_number
+
+        api = APIClient()
+        api.force_authenticate(user=self.owner)
+        prefix = "/api/v1/workforce"
+        exported = []
+        for _, period, sheet in self.periods.values():
+            period_url = f"{prefix}/timesheet-periods/{period.pk}"
+            sheet_url = f"{prefix}/timesheets/{sheet.pk}"
+            old_revision = old_revisions[period.pk]
+
+            stale_lock = api.post(f"{period_url}/lock/", {}, format="json")
+            self.assertEqual(stale_lock.status_code, 400, stale_lock.data)
+            self.assertIn("Recalculate and review", str(stale_lock.data))
+            period.refresh_from_db()
+            self.assertNotEqual(period.status, TimesheetPeriod.Status.LOCKED)
+
+            refresh = api.post(f"{period_url}/recalculate/", {"sync": True}, format="json")
+            self.assertEqual(refresh.status_code, 200, refresh.data)
+            detail = api.get(f"{sheet_url}/")
+            self.assertEqual(detail.status_code, 200, detail.data)
+            new_revision = detail.data["revision_number"]
+            self.assertGreater(new_revision, old_revision)
+            self.assertEqual(detail.data["status"], Timesheet.Status.REOPENED)
+
+            unapproved_lock = api.post(f"{period_url}/lock/", {}, format="json")
+            self.assertEqual(unapproved_lock.status_code, 400, unapproved_lock.data)
+            self.assertIn("UNAPPROVED_TIMESHEETS", str(unapproved_lock.data))
+            stale_approval = api.post(
+                f"{sheet_url}/approve-time/", {"revision_number": old_revision}, format="json",
+            )
+            self.assertEqual(stale_approval.status_code, 400, stale_approval.data)
+
+            api.force_authenticate(user=self.worker)
+            refused = api.post(
+                f"{sheet_url}/approve-time/", {"revision_number": new_revision}, format="json",
+            )
+            self.assertEqual(refused.status_code, 403, refused.data)
+            api.force_authenticate(user=self.owner)
+            approval = api.post(
+                f"{sheet_url}/approve-time/", {"revision_number": new_revision}, format="json",
+            )
+            self.assertEqual(approval.status_code, 200, approval.data)
+            self.assertEqual(approval.data["status"], Timesheet.Status.APPROVED)
+            lock = api.post(f"{period_url}/lock/", {}, format="json")
+            self.assertEqual(lock.status_code, 200, lock.data)
+            self.assertEqual(lock.data["status"], "LOCKED")
+
+            payroll = api.get(f"{period_url}/payroll-export/")
+            self.assertEqual(payroll.status_code, 200)
+            self.assertIn("text/csv", payroll["Content-Type"])
+            repeated = api.get(f"{period_url}/payroll-export/")
+            self.assertEqual(repeated.status_code, 200)
+            self.assertEqual(repeated.content, payroll.content)
+            exported.extend(
+                (row["work_date"], int(row["worked_minutes"]))
+                for row in csv.DictReader(payroll.content.decode().splitlines())
+                if row["assignment_id"] == str(overnight.pk)
+            )
+
+        self.assertEqual(exported, [(sunday.isoformat(), 120), (monday.isoformat(), 360)])
