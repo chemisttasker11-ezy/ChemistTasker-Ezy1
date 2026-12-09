@@ -364,7 +364,7 @@ function financeWorkspace(config = {}) {
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Spinner' },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     'expo-router': {
-      useRouter: () => ({ setParams() {}, replace() {}, push: destination => destinations.push(destination) }),
+      useRouter: () => ({ setParams() {}, replace: destination => destinations.push(destination), push: destination => destinations.push(destination) }),
       useLocalSearchParams: () => ({ invoice: state.invoice }),
     },
     'expo-file-system': { File, Paths: { cache: 'CACHE' } },
@@ -387,7 +387,7 @@ function financeWorkspace(config = {}) {
     '@/components/ui/ResponsiveSegmentedButtons': {
       ResponsiveSegmentedButtons: 'ResponsiveSegmentedButtons' },
   });
-  const props = () => ({ receivedMode: state.receivedMode, receivedPersona: state.persona });
+  const props = () => ({ receivedMode: state.receivedMode, receivedPersona: state.persona, issuedAccessReturnTo: config.issuedAccessReturnTo });
   const render = () => h.settled(module.default, props());
   const renderNow = () => h.render(module.default, props());
   return { h, state, rotate, renderNow, files, shares, calls, destinations, finance, sharing, get list() { return list; },
@@ -429,6 +429,61 @@ test('issued invoice empty filters have a local reset without refetching', async
   assert.equal(nodes.find(node => node.type === 'Searchbar').props.value, '');
   assert.equal(nodes.find(node => node.type === 'ResponsiveSegmentedButtons').props.value, 'All');
   assert.ok(button(nodes, 'View invoice'));
+  assert.equal(reads, 1);
+  app.h.unmount();
+});
+
+test('an unverified issued invoice read cannot show a zero balance or offer an empty export', async () => {
+  const app = financeWorkspace(), waiting = later();
+  let reads = 0;
+  app.finance.invoices = async () => {
+    reads += 1;
+    if (reads === 1) throw new ApiError('untrusted service diagnostic', 503, {});
+    return waiting.promise;
+  };
+  const assertUnverified = nodes => {
+    assert.equal(nodes.some(node => text(node) === 'Balance due'), false);
+    assert.equal(nodes.some(node => text(node) === 'Create your first invoice'), false);
+    assert.equal(nodes.some(node => text(node) === 'untrusted service diagnostic'), false);
+    assert.equal(nodes.find(node => node.props.testID === 'invoice-create-toolbar')?.props.disabled, true);
+    assert.equal(button(nodes, 'Export invoices CSV'), undefined);
+  };
+  let nodes = await app.render();
+  assertUnverified(nodes);
+  button(nodes, 'Try again').props.onPress();
+  button(nodes, 'Try again').props.onPress();
+  nodes = await app.render();
+  assertUnverified(nodes);
+  assert.equal(reads, 2);
+  waiting.resolve([]);
+  nodes = await app.render();
+  assert.equal(nodes.some(node => text(node) === 'Balance due'), true);
+  assert.equal(nodes.some(node => text(node) === 'Create your first invoice'), true);
+  assert.equal(nodes.find(node => node.props.testID === 'invoice-create-toolbar')?.props.disabled, false);
+  app.h.unmount();
+});
+
+test('a confirmed issued access refusal retires former rows and returns to the pharmacist dashboard', async () => {
+  const app = financeWorkspace({ issuedAccessReturnTo: '/pharmacist/dashboard' });
+  let nodes = await app.render();
+  assert.ok(nodes.some(node => text(node) === 'INV-1'));
+  await click(app, 'View invoice');
+  nodes = await app.render();
+  assert.ok(nodes.some(node => node.type === 'Modal' && node.props.visible));
+  let reads = 0;
+  app.finance.invoices = async () => { reads += 1; throw refusal(403); };
+  nodes.find(node => node.props.refreshControl)?.props.refreshControl.props.onRefresh();
+  nodes = await app.render();
+  assert.ok(nodes.some(node => text(node) === 'Invoices aren’t available'));
+  assert.ok(!nodes.some(node => text(node).includes('INV-1')));
+  assert.ok(!nodes.some(node => node.type === 'Modal' && node.props.visible));
+  assert.equal(button(nodes, 'View invoice'), undefined);
+  assert.equal(button(nodes, 'Export invoices CSV'), undefined);
+  assert.equal(button(nodes, 'Try again'), undefined);
+  assert.equal(nodes.find(node => node.props.refreshControl)?.props.refreshControl.props.onRefresh, undefined);
+  assert.equal(nodes.find(node => node.props.testID === 'invoice-create-toolbar')?.props.disabled, true);
+  await click(app, 'Back to dashboard');
+  assert.deepEqual(app.destinations, ['/pharmacist/dashboard']);
   assert.equal(reads, 1);
   app.h.unmount();
 });
@@ -597,8 +652,8 @@ test('C: rejected new-account load leaves no previous finance rows', async () =>
     await app.render();
     rejected.reject(new Error('New account load failed'));
     nodes = await app.render();
-    assert.ok(nodes.some(n => text(n).includes(received ? 'Could not load received invoices' : 'New account load failed')));
-    if (received) assert.ok(!nodes.some(n => text(n).includes('New account load failed')));
+    assert.ok(nodes.some(n => text(n).includes(received ? 'Could not load received invoices' : 'We couldn’t check your finance records')));
+    assert.ok(!nodes.some(n => text(n).includes('New account load failed')));
     for (const [tab, old] of received
       ? [['Received', 'NADIA-RECEIVED']]
       : [['Invoices', 'INV-1'], ['Customers', 'Customer A']]) {

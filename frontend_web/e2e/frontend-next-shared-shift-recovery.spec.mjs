@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 import { installApiFixture, json } from './support/apiFixture.mjs';
 
 const origin = process.env.CT_PUBLIC_SHARE_ORIGIN;
+const axeScript = process.env.CT_PUBLIC_SHARE_AXE;
 const noToken = '/shifts/link';
 const shiftAlert = page => page.getByRole('alert').filter({
   has: page.getByRole('link', { name: 'Explore other shifts' }),
@@ -18,7 +19,7 @@ const shift = {
 test.skip(!origin, 'Run against the exact local Next standalone build');
 
 async function open(page, responses = [], url = shared) {
-  const reads = [], mutations = [];
+  const reads = [], boardReads = [], mutations = [];
   await page.route('**/*', route =>
     new URL(route.request().url()).origin === new URL(origin).origin ? route.fallback() : route.abort());
   await installApiFixture(page, null, async (route, { path, method, url }) => {
@@ -29,6 +30,10 @@ async function open(page, responses = [], url = shared) {
       mutations.push({ method, path });
       await route.abort();
       return true;
+    }
+    if (path.endsWith('/public-job-board/')) {
+      boardReads.push({ method, query: Object.fromEntries(url.searchParams) });
+      return json(route, { count: 0, results: [] });
     }
     if (path.endsWith('/view-shared-shift/')) {
       reads.push(url.searchParams.get('token'));
@@ -41,7 +46,7 @@ async function open(page, responses = [], url = shared) {
     }
   });
   await page.goto(origin + url, { waitUntil: 'domcontentloaded' });
-  return { reads, mutations };
+  return { reads, boardReads, mutations };
 }
 
 async function capture(page, state) {
@@ -137,6 +142,50 @@ for (const status of [503, 429, 'offline']) {
     await expect(page.getByText('Fictional Bayside Pharmacy', { exact: true })).toBeVisible();
     await expect(page).toHaveURL(origin + shared);
     expect(audit.reads).toEqual([token, token]);
+    expect(audit.mutations).toEqual([]);
+  });
+}
+
+
+for (const width of [320, 1440]) {
+  test(`closed shared shift gives a working keyboard exit at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    if (width === 320) {
+      await page.addInitScript(() => {
+        document.addEventListener('DOMContentLoaded', () => {
+          document.documentElement.style.fontSize = '135%';
+        }, { once: true });
+      });
+    }
+    const closed = {
+      ...shift, can_apply: false, is_closed: true,
+      closed_reason: 'This shift has already been filled.',
+    };
+    const audit = await open(page, [[200, closed]]);
+    const notice = page.getByRole('alert').filter({
+      hasText: 'This opportunity is no longer accepting candidates.',
+    });
+    await expect(notice).toContainText(closed.closed_reason);
+    await expect(page.getByText(shift.pharmacy_detail.name, { exact: true })).toBeVisible();
+    await capture(page, 'closed');
+    const other = notice.getByRole('link', { name: 'Explore other shifts', exact: true });
+    await expect(other).toHaveAttribute('href', '/shifts/public-board');
+    expect(await other.evaluate(node => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    if (axeScript) {
+      await page.addScriptTag({ path: axeScript });
+      const violations = await notice.evaluate(node => window.axe.run(node).then(result => result.violations.map(item => item.id)));
+      expect(violations).toEqual([]);
+    }
+    await other.focus();
+    await expect(other).toBeFocused();
+    await other.press('Enter');
+    await expect(page).toHaveURL(origin + '/shifts/public-board');
+    await expect(page.getByRole('heading', { name: 'No public shifts right now' })).toBeVisible();
+    await expect.poll(() => audit.boardReads.length).toBeGreaterThan(0);
+    expect(audit.boardReads.every(({ method, query }) =>
+      method === 'GET' && !['token','referral_code','referral_event_id','organization'].some(key => key in query))).toBeTruthy();
+    expect(audit.reads).toEqual([token]);
     expect(audit.mutations).toEqual([]);
   });
 }

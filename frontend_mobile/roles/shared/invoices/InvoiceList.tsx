@@ -73,6 +73,7 @@ export default function InvoiceList({ basePath }: Props) {
     <FinanceWorkspace
       receivedMode={managerWorkspace}
       receivedPersona={managerWorkspace ? persona : undefined}
+      issuedAccessReturnTo={persona === 'pharmacist' ? '/pharmacist/dashboard' : undefined}
       existingTools={(header) => <LegacyInvoiceList basePath={basePath} header={header} />}
     />
   );

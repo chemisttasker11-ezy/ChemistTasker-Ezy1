@@ -48,6 +48,17 @@ export default function InvoiceDetailPage() {
   const location = useLocation();
   const { user } = useAuth();
   const isRecipient = !isIssuerWorkspace(location.pathname, user?.role);
+  const listPath = location.pathname.replace(/\/[^/]+\/?$/, '') || `/dashboard/${dashboardRoleSegment(user?.role)}/invoice`;
+  const currentQuery = new URLSearchParams(location.search);
+  const listScope = new URLSearchParams();
+  // Carry the workspace selection, not unrelated query fields or a stale invoice to reopen.
+  for (const key of ['workspace', 'pharmacy_id', 'pharmacy', 'pharmacyId']) {
+    const value = currentQuery.get(key);
+    if (value !== null) listScope.set(key, value);
+  }
+  const scopedListPath = listScope.size ? `${listPath}?${listScope}` : listPath;
+  if (id) listScope.set('invoice', id);
+  const managedInvoicePath = `${listPath}?${listScope}`;
 
   // Main state
   const [loading, setLoading] = useState(true);
@@ -164,12 +175,11 @@ export default function InvoiceDetailPage() {
     let cancelled = false;
     // Invoices managed by the finance workspace open there (issuer: composer, recipient: review history);
     // this page stays for legacy invoices the workspace doesn't manage.
-    const listBase = location.pathname.replace(/\/[^/]+\/?$/, '');
     const managed = isRecipient ? finance.receivedInvoice(Number(id)) : finance.invoice(Number(id));
     managed
       .then(() => {
         if (cancelled) return;
-        navigate(`${listBase}?invoice=${id}`, { replace: true });
+        navigate(managedInvoicePath, { replace: true });
       })
       .catch((managedError: unknown) => {
         if (cancelled) return;
@@ -240,7 +250,7 @@ export default function InvoiceDetailPage() {
     }
     // location and user only steer the one-time hand-off.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, loadAttempt, user?.id, isRecipient, location.pathname]);
+  }, [id, loadAttempt, user?.id, isRecipient, managedInvoicePath]);
 
   // --- Totals ---
   const subtotal = lineItems
@@ -456,9 +466,8 @@ export default function InvoiceDetailPage() {
   const statusKey = String(invoice?.status || '').toLowerCase();
   const issuerName = `${issuerFirstName} ${issuerLastName}`.trim();
   const billToName = external ? customBillToName : `${billToFirstName} ${billToLastName}`.trim();
-  const listPath = location.pathname.replace(/\/[^/]+\/?$/, '') || `/dashboard/${dashboardRoleSegment(user?.role)}/invoice`;
   const backLink = (
-    <Button ref={backLinkRef} startIcon={<ArrowLeft size={16} />} onClick={() => navigate(listPath)} sx={{ minHeight: 36, ml: -1.25, mb: 1, color: 'var(--ct-text-secondary)', fontWeight: 600 }}>
+    <Button ref={backLinkRef} startIcon={<ArrowLeft size={16} />} onClick={() => navigate(scopedListPath)} sx={{ minHeight: 36, ml: -1.25, mb: 1, color: 'var(--ct-text-secondary)', fontWeight: 600 }}>
       Invoices
     </Button>
   );
@@ -477,13 +486,6 @@ export default function InvoiceDetailPage() {
   }
 
   if (!invoice) {
-    const currentQuery = new URLSearchParams(location.search);
-    const invoiceListScope = new URLSearchParams();
-    for (const key of ['workspace', 'pharmacy_id', 'pharmacy', 'pharmacyId']) {
-      const value = currentQuery.get(key);
-      if (value !== null) invoiceListScope.set(key, value);
-    }
-    const scopedListPath = invoiceListScope.size ? `${listPath}?${invoiceListScope}` : listPath;
     return (
       <Box data-ct-tokens="" sx={pageSx}>
         {backLink}
