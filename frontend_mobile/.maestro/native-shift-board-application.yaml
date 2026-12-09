@@ -1,0 +1,78 @@
+appId: com.chemisttasker.app
+---
+# The preceding native smoke owns authentication. These links open only the
+# synthetic organisation's Board; do not use a direct shift detail link.
+- openLink: "frontendmobile://shifts/public-board?organization=__NATIVE_J04_ORG__"
+- runFlow:
+    when:
+      visible: 'Open in .*ChemistTasker.*'
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "^Public Shift Board$"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "^Native J04 Board Pharmacy$"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "^View shift$"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- assertNotVisible: "^Native J04 Out-of-scope Pharmacy$"
+- tapOn: "^View shift$"
+- extendedWaitUntil:
+    visible: "^Shift Details$"
+    timeout: 30000
+- assertVisible: "^Native J04 Board Pharmacy$"
+- assertNotVisible: "^Applied$"
+- scrollUntilVisible:
+    element:
+      text: "^Apply now$"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn:
+    text: "^Apply now$"
+    enabled: true
+- extendedWaitUntil:
+    visible: "^Applied$"
+    timeout: 30000
+- takeScreenshot: native-j04-application-accepted
+# Do not clear authenticated storage. Process restart forces a new route mount
+# and rules out reusing the first screen's component state.
+- stopApp
+- launchApp:
+    clearState: false
+- openLink: "frontendmobile://shifts/public-board?organization=__NATIVE_J04_ORG__"
+- runFlow:
+    when:
+      visible: 'Open in .*ChemistTasker.*'
+    commands:
+      - tapOn: "Open"
+- extendedWaitUntil:
+    visible: "^Public Shift Board$"
+    timeout: 30000
+- extendedWaitUntil:
+    visible: "^Native J04 Board Pharmacy$"
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: "^View shift$"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn: "^View shift$"
+- extendedWaitUntil:
+    visible: "^Shift Details$"
+    timeout: 30000
+- assertVisible: "^Native J04 Board Pharmacy$"
+- scrollUntilVisible:
+    element:
+      text: "^Applied$"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- assertNotVisible: "^Apply now$"
+- takeScreenshot: native-j04-application-readback-after-restart
