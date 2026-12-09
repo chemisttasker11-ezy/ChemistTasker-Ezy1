@@ -180,9 +180,11 @@ test('J07: delegated roster manager recovers one overnight row, reloads it, and 
   await expect(page).toHaveURL(`${baseURL}${attendancePage}`);
   await expect(page.getByRole('heading', { name: 'Nothing to approve' })).toBeVisible();
   await expect(handoff).toHaveAttribute('href', timesheetsPage);
-  for (const kind of ['queue', 'kiosk', 'pins', 'periods']) {
+  for (const kind of ['queue', 'kiosk', 'periods']) {
     expect(reads.filter(([read]) => read === kind)).toEqual([[kind, '102'], [kind, '102']]);
   }
+  // A roster manager cannot manage worker PINs (server: is_authorized_kiosk_manager), so the list is never requested.
+  expect(reads.filter(([read]) => read === 'pins')).toEqual([]);
   expect(unexpected).toEqual([]);
   expect(writes).toHaveLength(1);
 });
