@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Checkbox, Divider, FormControl, FormControlLabel, FormLabel, Paper, Radio, RadioGroup, Stack, TextField, Typography } from '@mui/material';
 import { Link } from 'react-router-dom';
 import type { BookingCancellationCase, CancellationActionInput, CancellationController } from '@chemisttasker/shared-core';
-import { formatPharmacyWallMinute, remainingWorkPreview } from '@chemisttasker/shared-core';
+import { cancellationCaseStatusLabel, formatPharmacyWallMinute, remainingWorkPreview } from '@chemisttasker/shared-core';
 import { getSessionGeneration } from '../../../landing_next/shared/browser-session';
 import { publicSiteHomeUrl } from '../../components/PublicRouteBridge';
 import { useAuth } from '../../contexts/AuthContext';
@@ -92,7 +92,7 @@ export default function CancellationCaseCard({ item, controller, busy }: {
   return <Paper component="article" variant="outlined" sx={{ p: { xs: 2, md: 3 }, overflowWrap: 'anywhere' }}><Stack spacing={2}>
     <Typography variant="h6" component="h3">{item.pharmacy_name || 'Booking case'} · {humanize(item.kind)}</Typography>
     {item.worker_name && <Typography>{item.worker_name}</Typography>}
-    <Typography>Status: {humanize(item.state)} · {item.snapshot.fee_recipient === 'worker' ? 'Worker cancellation pay' : 'Cancellation pay'}: {money(item.fee_amount)} ({humanize(item.fee_state)})</Typography>
+    <Typography>Status: {cancellationCaseStatusLabel(item.state)} · {item.snapshot.fee_recipient === 'worker' ? 'Worker cancellation pay' : 'Cancellation pay'}: {money(item.fee_amount)} ({humanize(item.fee_state)})</Typography>
     {item.state === 'awaiting_approval' && <Alert severity={item.snapshot.approval_mode === 'urgent' ? 'warning' : 'info'}>
       The cancellation request is awaiting the pharmacy manager's decision. The booking remains confirmed; submitting or waiting does not release the work.
       {item.snapshot.approval_mode === 'urgent' ? ' This is an urgent request. Contact the pharmacy promptly.' : ''}

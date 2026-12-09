@@ -74,6 +74,17 @@ const click = (nodes, label) => button(nodes, label).props.onPress();
 const input = (nodes, label, value) => nodes.find(node => node.type === 'TextInput' && node.props.label === label).props.onChangeText(value);
 const select = nodes => nodes.find(node => node.type === 'Checkbox').props.onPress();
 
+test('case status shows neutral support review and preserves the dispute label', async () => {
+  for (const [state, label] of [['under_support_review', 'Under support review'], ['disputed', 'disputed']]) {
+    const h = harness({ cases: [record({ state, platform_remedy: '' })] });
+    const nodes = await h.settle();
+    const status = text(nodes.find(node => node.props?.testID === `cancellation-status-${caseId}`));
+    assert.equal(status.split(' · ')[0].replace(/\s+/g, ' ').trim(), `Status: ${label}`);
+    assert.ok(nodes.every(node => !/refund|repost/i.test(text(node))));
+    h.scheduler.unmount();
+  }
+});
+
 test('actual native screen requests manager approval, retains confirmed work and suppresses duplicate requests', async () => {
   const h = harness(); let nodes = await h.settle(); select(nodes); nodes = await h.settle();
   input(nodes, 'Reason for the other party and support', 'Cannot attend'); nodes = await h.settle();

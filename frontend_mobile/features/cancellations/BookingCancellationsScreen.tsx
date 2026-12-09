@@ -5,7 +5,7 @@ import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, Checkbox, RadioButton, Text, TextInput } from 'react-native-paper';
-import { createCancellationController, initialCancellationState, formatPharmacyWallMinute, remainingWorkPreview, type BookingCancellationCase,
+import { cancellationCaseStatusLabel, createCancellationController, initialCancellationState, formatPharmacyWallMinute, remainingWorkPreview, type BookingCancellationCase,
   type CancellationActionInput, type CancellationController, type CancellationControllerState,
   type CancellationFilters, type CancellationOccurrence } from '@chemisttasker/shared-core';
 import { BrandActivityIndicator } from '@/components/ui/BrandActivityIndicator';
@@ -141,7 +141,7 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
   return <Card mode="outlined"><Card.Content style={styles.group}>
     <Text variant="titleLarge">{named.pharmacy_name || 'Booking case'} · {humanize(item.kind)}</Text>
     {named.worker_name ? <Text>{named.worker_name}</Text> : null}
-    <Text testID={`cancellation-status-${item.id}`}>Status: {humanize(item.state)} · {item.snapshot.fee_recipient === 'worker' ? 'Worker cancellation pay' : 'Cancellation pay'}: {money(item.fee_amount)} ({humanize(item.fee_state)})</Text>
+    <Text testID={`cancellation-status-${item.id}`}>Status: {cancellationCaseStatusLabel(item.state)} · {item.snapshot.fee_recipient === 'worker' ? 'Worker cancellation pay' : 'Cancellation pay'}: {money(item.fee_amount)} ({humanize(item.fee_state)})</Text>
     {item.state === 'awaiting_approval' ? <Text accessibilityRole="alert">The cancellation request is awaiting the pharmacy manager’s decision. The booking remains confirmed until approval; waiting does not release the work.{item.snapshot.approval_mode === 'urgent' ? ' This is urgent. Contact the pharmacy promptly.' : ''}</Text> : null}
     {item.snapshot.requested_at ? <Text>Cancellation requested: {instant(item.snapshot.requested_at)}</Text> : null}
     {item.snapshot.manager_approved_at ? <Text>Manager approval recorded: {instant(item.snapshot.manager_approved_at)}</Text> : null}

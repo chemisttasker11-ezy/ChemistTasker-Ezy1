@@ -150,6 +150,13 @@ const cardUi = (changes = {}) => {
   return { ui, actions, props };
 };
 
+test('case status shows neutral support review and preserves the dispute label', () => {
+  const { ui } = cardUi({ state: 'under_support_review', platform_remedy: '' });
+  assert.match(ui.text, /Status:\s+Under support review/);
+  assert.doesNotMatch(ui.text, /refund|repost/i);
+  assert.match(cardUi({ state: 'disputed', platform_remedy: '' }).ui.text, /Status:\s+disputed/);
+});
+
 test('case financial review uses neutral wording for the booked worker', () => {
   for (const user of [{ id: 11, role: 'OWNER' }, { id: 22, role: 'OWNER' }, { id: 23, role: 'PHARMACY_MANAGER' }]) {
     const { ui } = cardUi({ fee_state: 'review', platform_remedy: '' });

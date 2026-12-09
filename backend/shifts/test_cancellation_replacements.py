@@ -344,21 +344,21 @@ class RemainingWorkTests(RemainingFixture, TestCase):
             'payment_id': self.payment.pk, 'refunded_amount_aud': '45.00', 'payment_status': 'refunded',
         }
         self.case.refresh_from_db()
+        self.assertEqual(self.case.state, 'disputed')
         for actor, can_read in ((self.owner, True), (manager, True), (self.worker, False)):
             with self.subTest(actor=actor.pk):
                 response = client_for(actor).get(endpoint)
                 self.assertEqual(response.status_code, 200, response.data)
                 actions = [row for row in response.data['actions'] if row['kind'] == 'provider_refund_recorded']
                 if can_read:
+                    self.assertEqual(response.data['state'], 'disputed')
                     self.assertEqual(response.data['platform_remedy'], 'refund_confirmed')
                     self.assertEqual(len(actions), 2)
                     self.assertEqual(response.data['snapshot'].get('platform_refund'), refund)
                     self.assertTrue(all('platform_refund' in action['after'] for action in actions))
                     self.assertTrue(any('platform_refund' in action['before'] for action in actions))
                 else:
-                    # Owner decision 2026-12-09: the booked worker is not a party to the payer's refund.
-                    # They still see the cancellation itself; no refund state, history or ledger.
-                    self.assertEqual(response.data['state'], self.case.state)
+                    self.assertEqual(response.data['state'], 'under_support_review')
                     self.assertEqual(response.data['platform_remedy'], '')
                     self.assertEqual(actions, [])
                     self.assertNotIn('platform_refund', response.data['snapshot'])
@@ -443,6 +443,7 @@ class RemainingWorkTests(RemainingFixture, TestCase):
         with transaction.atomic():
             handle_charge_refunded(self.refund_event())
         self.case.refresh_from_db()
+        self.assertEqual(self.case.state, 'disputed')
         self.assertEqual(self.case.platform_remedy, 'repost_review')
         self.assertEqual(self.case.snapshot['platform_refund']['payment_status'], 'refunded')
         self.assertEqual(offer.slot_assignments.filter(cover_released_at__isnull=True).count(), 1)
@@ -455,19 +456,43 @@ class RemainingWorkTests(RemainingFixture, TestCase):
         for actor in (self.owner, manager, self.worker):
             response = client_for(actor).get(endpoint)
             self.assertEqual(response.status_code, 200, response.data)
-            self.assertEqual(response.data['state'], 'disputed')
             self.assertTrue(response.data['replacement_occurrences'])
             if actor == self.worker:
+                self.assertEqual(response.data['state'], 'under_support_review')
                 self.assertEqual(response.data['platform_remedy'], '')
                 self.assertNotIn('platform_refund', response.data['snapshot'])
                 self.assertNotIn('provider_refund_recorded', [row['kind'] for row in response.data['actions']])
             else:
+                self.assertEqual(response.data['state'], 'disputed')
                 self.assertEqual(response.data['platform_remedy'], 'repost_review')
                 self.assertEqual(response.data['snapshot']['platform_refund']['refunded_amount_aud'], '45.00')
                 self.assertIn('provider_refund_recorded', [row['kind'] for row in response.data['actions']])
         with transaction.atomic():
             handle_charge_refunded(self.refund_event())
         self.assertEqual(self.case.actions.filter(kind='provider_refund_recorded').count(), 1)
+
+    def test_party_dispute_or_appeal_stays_disputed_during_refund_review(self):
+        with transaction.atomic():
+            handle_charge_refunded(self.refund_event(1000))
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.platform_remedy, 'refund_review')
+        self.assertEqual(self.case.state, 'disputed')
+        endpoint = f'/api/v1/booking-cancellations/{self.case.pk}/'
+        worker = client_for(self.worker)
+        self.assertEqual(worker.get(endpoint).data['state'], 'under_support_review')
+        for actor in (self.owner, self.worker):
+            for kind in ('dispute', 'appeal'):
+                with self.subTest(actor=actor.pk, kind=kind), transaction.atomic():
+                    result = client_for(actor).post(endpoint, {
+                        'action': kind, 'message': 'Review the cancellation', 'request_key': str(uuid4()),
+                    }, format='json')
+                    self.assertEqual(result.status_code, 200, result.data)
+                    self.assertEqual(result.data['state'], 'disputed')
+                    projection = worker.get(endpoint).data
+                    self.assertEqual(projection['state'], 'disputed')
+                    self.assertEqual(projection['platform_remedy'], '')
+                    self.assertIn(kind, [row['kind'] for row in projection['actions']])
+                    transaction.set_rollback(True)
 
     def test_partial_and_bundled_provider_refunds_remain_reviewable(self):
         other = self.book(self.now + timedelta(days=2))
@@ -503,21 +528,24 @@ class RemainingWorkTests(RemainingFixture, TestCase):
             user=offer.user, source_offer=offer, unit_rate=offer.offered_rate or offer.slot.rate,
             engagement_terms_snapshot=offer.engagement_terms_snapshot, engagement_terms_accepted_at=self.now)
         self.assertEqual(settle_due_repost(self.case.pk, now=self.now + timedelta(days=2)), 'repost_review')
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.state, 'disputed')
         manager = make_user('PHARMACY_MANAGER')
         PharmacyAdmin.objects.create(user=manager, pharmacy=self.pharmacy, admin_level=PharmacyAdmin.AdminLevel.MANAGER)
         endpoint = f'/api/v1/booking-cancellations/{self.case.pk}/'
         for actor in (self.owner, manager, self.worker):
             response = client_for(actor).get(endpoint)
             self.assertEqual(response.status_code, 200, response.data)
-            self.assertEqual(response.data['state'], 'disputed')
             self.assertTrue(response.data['replacement_occurrences'])
             if actor == self.worker:
+                self.assertEqual(response.data['state'], 'under_support_review')
                 self.assertEqual(response.data['platform_remedy'], '')
                 summaries = [row['summary'] for row in response.data['actions'] if row['kind'] == 'replacement_review']
                 self.assertEqual(summaries, ['Replacement completion needs support review.'])
                 self.assertNotIn('repost_review', repr(response.data['actions']))
                 self.assertNotIn('repost_settled', [row['kind'] for row in response.data['actions']])
             else:
+                self.assertEqual(response.data['state'], 'disputed')
                 self.assertEqual(response.data['platform_remedy'], 'repost_review')
                 summaries = [row['summary'] for row in response.data['actions'] if row['kind'] == 'repost_settled']
                 self.assertEqual(summaries, ['Replacement completion needs support review. No partial refund amount was assumed.'])

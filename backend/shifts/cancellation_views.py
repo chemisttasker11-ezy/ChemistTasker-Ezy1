@@ -79,10 +79,19 @@ def case_projection(case, actor):
                         'before': participant_facts(action.before), 'after': participant_facts(action.after),
                         'created_at': action.created_at})
 
+    projected_state = case.state
+    # A refund can settle without closing the review that opened the dispute.
+    if (booked_worker and case.state == 'disputed'
+            and not any(row['kind'] in ('response', 'dispute', 'appeal') for row in history)
+            and any(is_payer_remedy_action(action.kind)
+                    and action.before.get('state') != 'disputed' and action.after.get('state') == 'disputed'
+                    for action in actions)):
+        projected_state = 'under_support_review'
+
     return {'id': str(case.pk), 'shift_id': case.shift_id, 'pharmacy_id': case.pharmacy_id,
             'worker_id': case.worker_id, 'pharmacy_name': case.pharmacy.name if case.pharmacy_id else 'Former pharmacy',
             'worker_name': (case.worker.get_full_name().strip() or 'Booked worker') if case.worker_id else 'Former worker',
-            'kind': case.kind, 'state': case.state, 'reason': case.reason,
+            'kind': case.kind, 'state': projected_state, 'reason': case.reason,
             'initiator': case.initiator, 'snapshot': participant_facts(case.snapshot),
             'fee_amount': str(case.fee_amount), 'fee_state': 'review'
                 if case.fee_amount > 0 and not service.approved_pharmacy_cancellation_pay(case) else case.fee_state,
