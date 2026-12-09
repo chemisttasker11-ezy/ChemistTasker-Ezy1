@@ -4,64 +4,50 @@ import { SoftwarePicker, SOFTWARE_GROUP, roleSoftware } from '../../shared/skill
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Checkbox, Chip, HelperText, Searchbar, Text } from 'react-native-paper';
-import { getOnboardingDetail, updateOnboardingForm, searchRoleSkillGroups, normalizeSavedSkillCodes, normalizeVerification, skillId, skillLabel, workerSkillRole, claimModeLabel, evidenceExplainer, evidenceStateLabel, type EvidenceState } from '@chemisttasker/shared-core';
+import { updateOnboardingForm, searchRoleSkillGroups, normalizeSavedSkillCodes, normalizeVerification, skillId, skillLabel, workerSkillRole, claimModeLabel, evidenceExplainer, evidenceStateLabel, type EvidenceState } from '@chemisttasker/shared-core';
 import { SkillEvidenceIcon } from '../../shared/skills/VerificationBadges';
 import { pickSingleDocument, roleKey, toRNFile } from './shared';
 import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
-import { BrandLoader } from '@/components/ui';
+import { ProfileReadBoundary } from '../../shared/profile/ProfileReadBoundary';
 import { SegmentTabs, tabPanelProps } from '@/components/ui/SegmentTabs';
 
 type CertRow = { skill_code: string; path?: string; url?: string | null; uploaded_at?: string | null };
-type ApiData = { skills?: string[]; skill_certificates?: CertRow[]; role_type?: string | null };
+type ApiData = { skills?: string[]; skill_certificates?: CertRow[]; role_type?: string | null; verification?: unknown };
 
 const registry = require('@chemisttasker/shared-core/skills_registry.json') as any;
 
 export default function OtherStaffSkillsScreen() {
-  const [subtype,setSubtype] = useState<string | null>(null);
+  return (
+    <ProfileReadBoundary<ApiData> role={roleKey} page="skills">
+      {(data, isCurrent) => <SkillsForm initial={data} isCurrent={isCurrent} />}
+    </ProfileReadBoundary>
+  );
+}
+
+function SkillsForm({ initial, isCurrent }: { initial: ApiData; isCurrent: () => boolean }) {
+  const [subtype] = useState<string | null>(initial.role_type || null);
   const currentRole = workerSkillRole('otherstaff',subtype);
   const [query, setQuery] = useState('');
   const groups = useMemo(() => searchRoleSkillGroups(registry,currentRole,query).filter(group => group.key !== SOFTWARE_GROUP),[currentRole,query]);
   const software = useMemo(() => roleSoftware(currentRole, query), [currentRole, query]);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [tab, setTab] = useState('');
-  const [selected, setSelected] = useState<string[]>([]);
-  const [evidence, setEvidence] = useState<Record<string, EvidenceState>>({});
-  const [existingCerts, setExistingCerts] = useState<Record<string, CertRow>>({});
+  const [selected, setSelected] = useState<string[]>(() => normalizeSavedSkillCodes(registry, initial.skills || []));
+  const [evidence, setEvidence] = useState<Record<string, EvidenceState>>(() => normalizeVerification(initial.verification)?.skillEvidence ?? {});
+  const [existingCerts, setExistingCerts] = useState<Record<string, CertRow>>(() => Object.fromEntries((initial.skill_certificates || []).map(row => [skillId(registry, row.skill_code) || row.skill_code, row])));
   const [pendingFiles, setPendingFiles] = useState<Record<string, any>>({});
   const unsaved = useUnsavedChangesGuard(
     { selected, pendingFiles },
-    { enabled: !loading, onSave: () => save(), saving }
+    { onSave: () => save(), saving }
   );
 
   const skillIndex = useMemo(() => new Map(registry.skills.map((item: any) => [item.code,item])),[]);
 
   useEffect(() => {
-    let mounted = true;
-    const load = async () => {
-      try {
-        const res: ApiData = (await getOnboardingDetail(roleKey)) as any;
-        if (!mounted) return;
-        const skills = normalizeSavedSkillCodes(registry, res?.skills || []);
-        setSubtype((res as any)?.role_type || null);
-        setSelected(skills);
-        const map: Record<string, CertRow> = {};
-        (res?.skill_certificates || []).forEach((row) => { map[skillId(registry, row.skill_code) || row.skill_code] = row; });
-        setExistingCerts(map);
-        setEvidence(normalizeVerification((res as any)?.verification)?.skillEvidence ?? {});
-        unsaved.markClean({ selected: skills, pendingFiles: {} });
-      } catch (err: any) {
-        if (!mounted) return;
-        setError(err?.response?.data?.detail || err?.message || 'Failed to load skills.');
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    };
-    void load();
-    return () => {
-      mounted = false;
-    };
+    unsaved.markClean({ selected, pendingFiles: {} });
+    // The keyed read boundary mounts this form once per successful account-scoped read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const requiresCert = (code: string) => {
@@ -77,12 +63,13 @@ export default function OtherStaffSkillsScreen() {
 
   const pickForSkill = async (code: string) => {
     const asset = await pickSingleDocument();
-    if (!asset) return;
+    if (!asset || !isCurrent()) return;
     setPendingFiles((p) => ({ ...p, [code]: asset }));
   };
 
 
   const save = async () => {
+    if (!isCurrent() || saving) return false;
     setSaving(true);
     setError('');
     try {
@@ -93,6 +80,7 @@ export default function OtherStaffSkillsScreen() {
         if (pendingFiles[code]) fd.append(code, toRNFile(pendingFiles[code]));
       });
       const res: ApiData = (await updateOnboardingForm(roleKey, fd as any)) as any;
+      if (!isCurrent()) return false;
       setSelected(normalizeSavedSkillCodes(registry, res?.skills || []));
       const map: Record<string, CertRow> = {};
       (res?.skill_certificates || []).forEach((row) => { map[skillId(registry, row.skill_code) || row.skill_code] = row; });
@@ -102,6 +90,7 @@ export default function OtherStaffSkillsScreen() {
       unsaved.markClean({ selected: normalizeSavedSkillCodes(registry, res?.skills || []), pendingFiles: {} });
       Alert.alert('Saved', 'Skills saved.');
     } catch (err: any) {
+      if (!isCurrent()) return false;
       const resp = err?.response?.data;
       if (resp && typeof resp === 'object') {
         setError(Object.entries(resp).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : String(v)}`).join('\n'));
@@ -110,22 +99,12 @@ export default function OtherStaffSkillsScreen() {
       }
       return false;
     } finally {
-      setSaving(false);
+      if (isCurrent()) setSaving(false);
     }
   };
 
   const activeTab = groups.some(g => g.key === tab) ? tab : groups[0]?.key;
   const currentItems = query.trim() ? groups.flatMap(group => group.items) : groups.find(g => g.key === activeTab)?.items || [];
-
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
-        <View style={styles.loader}>
-          <BrandLoader size={44} accessibilityLabel="Loading skills…" />
-        </View>
-      </SafeAreaView>
-    );
-  }
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
@@ -193,7 +172,6 @@ export default function OtherStaffSkillsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F9FAFB' },
-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   content: { padding: 16, gap: 12, paddingBottom: 32 },
   title: { fontWeight: '700', color: '#111827' },
   help: { color: '#6B7280' },

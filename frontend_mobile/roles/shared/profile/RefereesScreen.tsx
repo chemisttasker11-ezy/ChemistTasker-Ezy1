@@ -2,9 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Chip, HelperText, Menu, Text, TextInput, useTheme } from 'react-native-paper';
-import { getOnboardingDetail, updateOnboardingForm } from '@chemisttasker/shared-core';
+import { updateOnboardingForm } from '@chemisttasker/shared-core';
 import { useUnsavedChangesGuard } from '../forms/useUnsavedChangesGuard';
-import { BrandLoader } from '@/components/ui';
+import { ProfileReadBoundary } from './ProfileReadBoundary';
 
 const REL_CHOICES = [
   { value: 'manager', label: 'Manager' },
@@ -40,34 +40,26 @@ function RefStatus({ confirmed, rejected }: { confirmed?: boolean | null; reject
 }
 
 export default function RefereesScreen({ roleKey }: { roleKey: RefereeRoleKey }) {
+  return (
+    <ProfileReadBoundary<ApiData> role={roleKey} page="referees">
+      {(data, isCurrent) => <RefereesForm roleKey={roleKey} initial={data} isCurrent={isCurrent} />}
+    </ProfileReadBoundary>
+  );
+}
+
+function RefereesForm({ roleKey, initial, isCurrent }: { roleKey: RefereeRoleKey; initial: ApiData; isCurrent: () => boolean }) {
   const theme = useTheme();
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [data, setData] = useState<ApiData>({});
+  const [data, setData] = useState<ApiData>(initial);
   const [menu1, setMenu1] = useState(false);
   const [menu2, setMenu2] = useState(false);
-  const unsaved = useUnsavedChangesGuard(data, { enabled: !loading, onSave: () => save(false), saving });
+  const unsaved = useUnsavedChangesGuard(data, { onSave: () => save(false), saving });
 
   useEffect(() => {
-    let mounted = true;
-    const load = async () => {
-      try {
-        const res: any = await getOnboardingDetail(roleKey);
-        if (!mounted) return;
-        setData(res || {});
-        unsaved.markClean(res || {});
-      } catch (err: any) {
-        if (!mounted) return;
-        setError(err?.response?.data?.detail || err?.message || 'Failed to load referees.');
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    };
-    void load();
-    return () => {
-      mounted = false;
-    };
+    unsaved.markClean(data);
+    // The keyed read boundary mounts this form once per successful account-scoped read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const setField = (k: keyof ApiData, v: any) => setData((p) => ({ ...p, [k]: v }));
@@ -78,6 +70,7 @@ export default function RefereesScreen({ roleKey }: { roleKey: RefereeRoleKey })
   }, [data]);
 
   const save = async (sendForVerification: boolean) => {
+    if (!isCurrent() || saving) return false;
     setSaving(true);
     setError('');
     try {
@@ -92,10 +85,12 @@ export default function RefereesScreen({ roleKey }: { roleKey: RefereeRoleKey })
         if (v !== undefined && v !== null) fd.append(k, String(v));
       });
       const res: any = await updateOnboardingForm(roleKey, fd as any);
+      if (!isCurrent()) return false;
       setData(res || {});
       unsaved.markClean(res || {});
       Alert.alert('Saved', sendForVerification ? 'Reference requests sent.' : 'Referees saved.');
     } catch (err: any) {
+      if (!isCurrent()) return false;
       const resp = err?.response?.data;
       if (resp && typeof resp === 'object') {
         setError(Object.entries(resp).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : String(v)}`).join('\n'));
@@ -104,19 +99,9 @@ export default function RefereesScreen({ roleKey }: { roleKey: RefereeRoleKey })
       }
       return false;
     } finally {
-      setSaving(false);
+      if (isCurrent()) setSaving(false);
     }
   };
-
-  if (loading) {
-    return (
-      <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['left', 'right']}>
-        <View style={styles.loader}>
-          <BrandLoader size={44} accessibilityLabel="Loading referees…" />
-        </View>
-      </SafeAreaView>
-    );
-  }
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: theme.colors.background }]} edges={['left', 'right']}>
@@ -164,7 +149,6 @@ export default function RefereesScreen({ roleKey }: { roleKey: RefereeRoleKey })
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   content: { padding: 16, gap: 12, paddingBottom: 32 },
   title: { fontWeight: '800' },
   card: { borderWidth: 1, borderRadius: 16, padding: 14, gap: 10 },

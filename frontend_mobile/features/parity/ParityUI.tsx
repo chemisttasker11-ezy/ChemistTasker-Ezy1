@@ -386,6 +386,7 @@ export function Field({
       <TextInput
         mode="outlined"
         label={label}
+        accessibilityLabel={label}
         value={value}
         onChangeText={onChangeText}
         keyboardType={keyboardType}

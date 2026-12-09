@@ -10,6 +10,8 @@ import AwardPreview from '../../../app/workforce/award-preview';
 import AgreedRates from '../../../app/workforce/employment-engagements/[id]/rates';
 import WorkSettings from '../../../app/workforce/work-settings';
 import PayrollSettings from '../../../app/workforce/payroll-configuration';
+import PayrollExport from '../../../app/workforce/payroll-export';
+import Timesheets from '../../../app/workforce-timesheets';
 import './session.mjs';
 
 const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
@@ -19,9 +21,9 @@ style.textContent = brandFonts.map(([file, url]) => {
   return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
 }).join('');
 document.head.append(style);
-const routes = {'/workforce-settings':Hub,'/workforce/employment-engagements':Engagements,
+const routes = {'/workforce-timesheets':Timesheets,'/workforce-settings':Hub,'/workforce/employment-engagements':Engagements,
   '/workforce/employment-engagements/new':NewEngagement,'/workforce/award-preview':AwardPreview,
-  '/workforce/work-settings':WorkSettings,'/workforce/payroll-configuration':PayrollSettings};
+  '/workforce/payroll-export':PayrollExport,'/workforce/work-settings':WorkSettings,'/workforce/payroll-configuration':PayrollSettings};
 function FixtureRoute() {
   const path = usePathname();
   const dynamic = /^\/workforce\/employment-engagements\/[^/]+(?:\/(rates))?$/.exec(path);

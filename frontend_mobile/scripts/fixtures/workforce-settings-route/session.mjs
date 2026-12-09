@@ -16,6 +16,7 @@ const allowedPaths = new Set([
   '/api/v1/workforce/employment-engagements/',
   '/api/v1/workforce/work-settings/',
   '/api/v1/workforce/payroll-configuration/',
+  '/api/v1/workforce/timesheet-periods/',
 ]);
 const staff = { membership_id: 17, worker_id: 107, worker_name: 'Taylor Fixture', role: 'PHARMACIST',
   employment_type: 'PART_TIME', contracted_weekly_minutes: 1800, employment_engagement_eligible: true,
@@ -49,6 +50,14 @@ configureApi({
     if (path === '/api/v1/pharmacies/') return json(200, [
       { id: 11, name: 'Fixture Harbour Pharmacy' }, { id: 12, name: 'Fixture Branch Pharmacy' },
     ]);
+    if (path.endsWith('/timesheet-periods/')) {
+      if (scenario === 'export-denied') return json(403, { detail:'Synthetic private diagnostic' });
+      if (scenario === 'export-empty') return json(200, []);
+      if (attempt === 1) return json(503, { detail:'Synthetic private diagnostic' });
+      const period = (id, pharmacy_id, start_date, end_date, status) => ({ id, pharmacy_id, start_date, end_date, status, timezone:'Australia/Brisbane' });
+      if (attempt === 2) return json(200, [period(64, 12, '2026-02-01', '2026-02-07', 'LOCKED')]);
+      return json(200, [period(12, id, '2026-03-01', '2026-03-07', 'OPEN'),period(13, id, '2026-04-01', '2026-04-07', 'LOCKED')]);
+    }
     if (scenario === 'linked' && record.route === '/workforce-settings' && id === 11
       && path.endsWith('/work-settings/') && attempt === 1) return json(503, { detail:'Synthetic private diagnostic' });
     if (scenario === 'denied' && path.endsWith('/payroll-configuration/')) {

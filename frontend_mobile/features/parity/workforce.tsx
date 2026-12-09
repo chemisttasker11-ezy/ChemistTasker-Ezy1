@@ -1,11 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { Button, Card, Checkbox, Chip, IconButton, Switch, Text } from 'react-native-paper';
 import { GuardedDatePickerInput as DatePickerInput } from '@/components/security/GuardedModal';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { workforce, type WorkforceEmploymentEngagement } from '@chemisttasker/shared-core';
+import { workforce, type WorkforceEmploymentEngagement, type WorkforceTimesheetPeriod } from '@chemisttasker/shared-core';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
@@ -108,6 +108,7 @@ function usePharmacy() {
 
 export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   const router = useRouter();
+  const { width, fontScale } = useWindowDimensions();
   const { hasCapability, user } = useAuth();
   const params = useLocalSearchParams<{ id?: string; membershipId?: string; supersedes?: string; edit?: string }>();
   const { pharmacyId, pharmacyName, missing, missingView } = usePharmacy();
@@ -121,7 +122,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
     ? params.id : null;
   const setupEntry = screen === 'award-preview' || (screen === 'engagement-new' && !params.edit && !params.supersedes);
   const scopedSettings = screen === 'engagements' || screen === 'work-settings'
-    || screen === 'payroll-configuration' || engagementEntry || setupEntry;
+    || screen === 'payroll-configuration' || screen === 'payroll-export' || engagementEntry || setupEntry;
   const settingsScope = scopedSettings && user && pharmacyId && (!engagementEntry || engagementId)
     ? JSON.stringify([shareScope, getSessionGeneration(), screen, engagementId, setupEntry ? params.membershipId : null]) : null;
   const settingsScopeRef = useRef(settingsScope);
@@ -140,7 +141,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   const [settingsRead, setSettingsRead] = useState<ScopedWorkforceRead | null>(null);
   const [staff, setStaff] = useState<any[]>([]);
   const [payroll, setPayroll] = useState<any>(null);
-  const [periods, setPeriods] = useState<any[]>([]);
+  const [periods, setPeriods] = useState<WorkforceTimesheetPeriod[]>([]);
   const [selectedPeriodId, setSelectedPeriodId] = useState<number | null>(null);
   const exportPeriodRef = useRef(selectedPeriodId);
   exportPeriodRef.current = selectedPeriodId;
@@ -198,9 +199,13 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
       } else if (screen === 'payroll-export') {
         const result = await workforce.listTimesheetPeriods(pharmacyId);
         if (!current()) return;
-        const rows = Array.isArray(result) ? result : Array.isArray((result as any)?.results) ? (result as any).results : [];
-        setPeriods(rows);
-        if (!selectedPeriodId && rows[0]?.id) setSelectedPeriodId(Number(rows[0].id));
+        if (!Array.isArray(result) || result.some(row => !row || !Number.isSafeInteger(row.id) || row.id <= 0
+          || row.pharmacy_id !== pharmacyId || !['OPEN', 'REVIEW', 'APPROVED', 'LOCKED'].includes(row.status)
+          || typeof row.start_date !== 'string' || typeof row.end_date !== 'string')) {
+          throw new Error('Unconfirmed payroll periods');
+        }
+        setPeriods(result);
+        setSelectedPeriodId(previous => result.some(row => row.id === previous) ? previous : result[0]?.id ?? null);
       } else {
         const rows = await workforce.listEmploymentEngagements(pharmacyId);
         if (!current()) return;
@@ -234,7 +239,7 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
     } finally {
       if (current()) { setLoading(false); setRefreshing(false); }
     }
-  }, [pharmacyId, screen, selectedPeriodId, shareScope, historyScope, settingsScope, engagementEntry, engagementId, setupEntry]);
+  }, [pharmacyId, screen, shareScope, historyScope, settingsScope, engagementEntry, engagementId, setupEntry]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -264,13 +269,16 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
           : issue === 'gone' ? 'Engagement not found' : 'Employment terms are not available')
           : setupEntry ? (issue === 'retry' ? 'Eligible staff not confirmed'
             : issue === 'gone' ? 'Employment setup unavailable' : 'Employment setup is not available')
-            : (issue === 'retry' ? 'Workforce settings not confirmed' : 'Workforce settings are not available')}
+            : screen === 'payroll-export' ? (issue === 'retry' ? 'Payroll periods not confirmed' : 'Payroll periods are not available')
+              : (issue === 'retry' ? 'Workforce settings not confirmed' : 'Workforce settings are not available')}
         description={engagementEntry ? (issue === 'retry' ? 'Try again to check these terms in the selected pharmacy.'
           : issue === 'gone' ? 'Check the selected pharmacy’s employment list.' : 'Return to choose a pharmacy or sign in to continue.')
           : setupEntry ? (issue === 'retry' ? 'Try again to check eligible staff for the selected pharmacy.'
             : issue === 'gone' ? 'Return to the selected pharmacy’s employment list.' : 'Return to choose a pharmacy or sign in to continue.')
-            : (issue === 'retry' ? 'Try again to check the selected pharmacy. No settings have been changed.'
-              : 'Return to choose a pharmacy or sign in to continue.')}
+            : screen === 'payroll-export' ? (issue === 'retry' ? 'Try again to check timesheet periods for this pharmacy. Nothing was exported.'
+              : 'Return to your workspace or sign in to continue.')
+              : (issue === 'retry' ? 'Try again to check the selected pharmacy. No settings have been changed.'
+                : 'Return to choose a pharmacy or sign in to continue.')}
         actionLabel={issue === 'retry' ? 'Retry this pharmacy' : issue === 'gone' ? ((engagementEntry || setupEntry) ? 'Open employment list' : 'Open workforce settings')
           : issue === 'sign-in' ? 'Sign in' : 'Open your dashboard'}
         onAction={issue === 'retry' ? () => { void load(); } : issue === 'gone' && (engagementEntry || setupEntry)
@@ -338,8 +346,9 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
   }
 
   if (screen === 'payroll-export') {
+    const canExport = selectedPeriodId != null && periods.some(period => period.id === selectedPeriodId && period.status === 'LOCKED');
     const exportRows = async () => {
-      if (!selectedPeriodId || busy) return;
+      if (!selectedPeriodId || !canExport || busy) return;
       setBusy(true);
       setError('');
       const generation = shareGeneration.current;
@@ -367,18 +376,21 @@ export function WorkforceParityScreen({ screen }: { screen: WorkforceScreen }) {
     return (
       <ParityPage title={titleFor[screen]} subtitle={subtitleFor[screen]} loading={loading} error={error} onRetry={load}>
         <Section title="Timesheet period">
-          {periods.length ? periods.map((period: any) => (
+          {periods.length ? periods.map(period => (
             <DataRow
               key={period.id}
-              title={period.label || `${period.start_date || period.start || ''} – ${period.end_date || period.end || ''}`}
-              subtitle={`${replaceUnderscore(period.status || 'OPEN')} · ${period.timesheet_count ?? period.count ?? 0} timesheets`}
-              status={selectedPeriodId === Number(period.id) ? 'Selected' : undefined}
-              onPress={() => { if (!busy) setSelectedPeriodId(Number(period.id)); }}
+              title={`${period.start_date} – ${period.end_date}`}
+              subtitle={replaceUnderscore(period.status)}
+              status={selectedPeriodId === period.id ? 'Selected' : undefined}
+              wrapText
+              statusBelow={fontScale >= 1.4 || width <= 340}
+              onPress={() => { if (!busy) setSelectedPeriodId(period.id); }}
             />
-          )) : <EmptyState title="No timesheet periods" body="Open a timesheet period before exporting payroll-ready rows." />}
+          )) : <EmptyState title="No timesheet periods" body="Open Timesheets and choose this pharmacy to review its periods."
+            actionLabel="Open timesheets" onAction={() => router.replace('/workforce-timesheets')} />}
         </Section>
         <InfoNote title="Export rule">Lock the reviewed period first. The CSV contains frozen payroll assignment time and its audit reference. Contractor invoices and timesheet-only work are excluded. Pay, tax and leave entitlements remain with your payroll processor.</InfoNote>
-        <Button mode="contained" icon="download" loading={busy} disabled={!selectedPeriodId || busy || !periods.some((period: any) => Number(period.id) === selectedPeriodId && period.status === 'LOCKED')} onPress={() => void exportRows()}>
+        <Button mode="contained" icon="download" loading={busy} disabled={!canExport || busy} onPress={() => void exportRows()}>
           Export CSV
         </Button>
       </ParityPage>

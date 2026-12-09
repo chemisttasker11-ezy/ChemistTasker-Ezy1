@@ -38,9 +38,11 @@ try {
   for (const [name,width,scale] of [
     ['linked',320,1.4],['empty',390,1],['denied',390,1],
     ['terms-linked',320,1.4],['rates-direct',390,1],['terms-empty',390,1],['rates-denied',390,1],
+    ['export-retry',320,1.4],['export-empty',390,1],['export-denied',390,1],
     ['new-setup',320,1.4],['award-inputs',390,1],['award-empty',390,1],
   ].filter(([name]) => !selected || selected === name
     || selected === 'engagement' && /^(terms|rates)-/.test(name)
+    || selected === 'export' && name.startsWith('export-')
     || selected === 'setup' && /^(new|award)-/.test(name))) {
     const browser = await chromium.launch({ executablePath:process.env.CT_CHROMIUM_PATH, args:[
       '--no-sandbox','--disable-dev-shm-usage','--renderer-process-limit=1','--disable-gpu',
@@ -238,6 +240,65 @@ try {
         await label(isNew ? 'No employment engagements' : 'Taylor Fixture').waitFor();
         exact.push(checked('employment-engagements',11,engagements));
         assert.deepEqual((await receipt()).calls,exact);
+      } else if (name.startsWith('export-')) {
+        const entry=base+'/payroll-export';
+        await page.goto(origin+entry+scope+'&'+query,{waitUntil:'domcontentloaded'});
+        const requests=[];
+        const record=()=>requests.push(checked('timesheet-periods',11,entry));
+        record();
+        if (name === 'export-retry') {
+          const checkUnavailable=async()=>{
+            await label('Payroll periods not confirmed').waitFor();
+            assert.equal(await label('No timesheet periods').count(),0);
+            assert.equal(await label(/2026-02-01/).count(),0);
+            assert.equal(await button('Export CSV').count(),0);
+            assert.equal(await label('Synthetic private diagnostic').count(),0);
+          };
+          await checkUnavailable();
+          await capture('unavailable');
+          await activate(button('Retry this pharmacy'));
+          await page.waitForFunction(()=>window.calls.length===2);
+          await checkUnavailable();
+          record();
+          await activate(button('Retry this pharmacy'));
+          await label('2026-03-01 – 2026-03-07').waitFor();
+          assert.equal(await button('Export CSV').isEnabled(),false);
+          assert.equal(await label(/0 timesheets/).count(),0);
+          await activate(button(/^2026-04-01/));
+          assert.equal(await button('Export CSV').isEnabled(),true);
+          const lockedDate=label('2026-04-01 – 2026-04-07');
+          assert.ok(await lockedDate.evaluate(element => {
+            const range=document.createRange();
+            range.selectNodeContents(element);
+            return getComputedStyle(element).webkitLineClamp==='none'
+              && [...range.getClientRects()].every(rect=>rect.left>=0 && rect.right<=innerWidth);
+          }), 'The complete selected period date is readable');
+          await capture('locked-selected');
+          await activate(button(/^2026-03-01/));
+          assert.equal(await button('Export CSV').isEnabled(),false);
+          record();
+        } else if (name === 'export-empty') {
+          await label('No timesheet periods').waitFor();
+          assert.equal(await button('Export CSV').isEnabled(),false);
+          await activate(button('Open timesheets'));
+          const timesheets='/workforce-timesheets';
+          await page.waitForURL(origin+timesheets);
+          await label('Timesheets').waitFor();
+          await page.waitForFunction(()=>window.calls.some(call=>call.route==='/workforce-timesheets' && call.path.endsWith('/timesheet-periods/')));
+          await activate(button('Change pharmacy'));
+          await activate(page.getByRole('radio',{name:'Fixture Harbour Pharmacy',exact:true}));
+          await label('Current: Fixture Harbour Pharmacy').waitFor();
+          await page.waitForFunction(()=>window.calls.some(call=>call.route==='/workforce-timesheets' && call.query.pharmacy_id==='11'));
+          requests.push({method:'GET',path:'/api/v1/pharmacies/',query:{page:'1'},route:timesheets},
+            checked('timesheet-periods',12,timesheets),checked('timesheet-periods',11,timesheets));
+        } else {
+          await label('Payroll periods are not available').waitFor();
+          assert.equal(await button('Retry this pharmacy').count(),0);
+          assert.equal(await button('Export CSV').count(),0);
+          await activate(button('Open your dashboard'));
+          await page.waitForURL(origin+'/owner/dashboard');
+        }
+        assert.deepEqual((await receipt()).calls, requests);
       } else {
         await page.goto(origin + base + '/payroll-configuration' + scope + '&' + query,{waitUntil:'domcontentloaded'});
         await label('Workforce settings are not available').waitFor();

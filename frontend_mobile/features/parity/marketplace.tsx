@@ -18,6 +18,10 @@ import { ContentState } from '@/components/ui/ContentState';
 
 type MarketplaceScreen='browse'|'item'|'seller'|'category'|'details'|'photos'|'audience'|'review'|'mine'|'mine-detail'|'exchanges'|'exchange-detail'|'report';
 const api=chemistTaskerApi.marketplace;
+const editorTitles:Partial<Record<MarketplaceScreen,string>>={
+ seller:'Who is selling?',category:'Choose category',details:'Item details',
+ photos:'Photos',audience:'Audience & delivery',review:'Review listing',
+};
 const completionAction='confirm-completion';
 const exchangeUnavailable=(cause:unknown)=>[401,403,404,410].includes((cause as {status?:number}|null)?.status??0);
 const exchangeVersion=(value:unknown):value is number=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0;
@@ -65,6 +69,7 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
    setQuery('');setCategoryFilter('');setModeFilter('');
    if(params.search!==undefined||params.category!==undefined||params.mode!==undefined)router.replace('/marketplace' as any);
  };
+ const editorTitle=editorTitles[screen];
  const requestRef=useRef(0),moreRequestRef=useRef(0),moreBusyRef=useRef(false);
  useEffect(()=>{setQuery(String(params.search||''));setCategoryFilter(String(params.category||''));setModeFilter(normalizeBrowseMode(params.mode));},[params.search,params.category,params.mode]);
  const load=useCallback(async()=>{const request=++requestRef.current;
@@ -78,7 +83,7 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
      if(id){const result=await api.getListing(id);if(sameSeller())setListing(result?.id===id?result:null);}
    }
    if(screen==='report'){const result=await api.getListing(id);if(request===requestRef.current)setListing(result);}
-   if(['seller','category','details','photos','audience','review'].includes(screen)){const[d,o]=await Promise.all([loadMarketplaceDraft(draftScope),api.getListingOptions()]);if(request===requestRef.current){setDraft(d);setOptions(o);setCategories(categoriesForSellerContext(o,d.seller_context));}}
+   if(editorTitle){const[d,o]=await Promise.all([loadMarketplaceDraft(draftScope),api.getListingOptions()]);if(sameSeller()){setDraft(d);setOptions(o);setCategories(categoriesForSellerContext(o,d.seller_context));}}
    if(screen==='mine'){
      setMineDenied(false);
      if(user?.id == null){setMine([]);setMineDenied(true);return;}
@@ -124,11 +129,13 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
        setExchange(null);
        if(!exchangeUnavailable(e))setError('We couldn’t check this exchange right now.');
      }
+   }else if(editorTitle){
+     if(sameSeller()){setOptions(null);setError('We couldn’t open the listing editor. Try again to check it.');}
    }else if(request===requestRef.current){
      if(screen==='browse'){setError('Marketplace listings could not load.');setListings([]);setListingCount(null);setBrowseResultKey(browseKey);}
      else setError(errorMessage(e,'Unable to load Marketplace.'));
    }
- }finally{if(['mine','mine-detail','item'].includes(screen)?sameSeller():request===requestRef.current){setLoading(false);setRefreshing(false);}}},[screen,id,query,categoryFilter,modeFilter,browseKey,draftScope,user?.id]);
+ }finally{if(editorTitle||['mine','mine-detail','item'].includes(screen)?sameSeller():request===requestRef.current){setLoading(false);setRefreshing(false);}}},[screen,id,query,categoryFilter,modeFilter,browseKey,draftScope,user?.id,editorTitle]);
  useEffect(()=>{void load();return()=>{requestRef.current+=1;moreRequestRef.current+=1;};},[load]);
 
  const loadMore=async()=>{
@@ -148,8 +155,13 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
    finally{if(moreRequest===moreRequestRef.current){moreBusyRef.current=false;setLoadingMore(false);}}
  };
 
- // The server's new-listings switch is off: no editor, since saving would only fail (503 NEW_LISTINGS_DISABLED).
- if(['seller','category','details','photos','audience','review'].includes(screen)&&options?.new_listings_enabled===false)return <ParityPage title="Create listing" subtitle="Marketplace"><EmptyState title={NEW_LISTINGS_CLOSED} body="You can still browse listings. Check back soon to list your own."/></ParityPage>;
+ // Do not mount an editable or publishable draft before its options have loaded.
+ const browseFromEditor=()=>router.replace('/marketplace' as any);
+ if(editorTitle&&(loading||error))return <ParityPage title={editorTitle} subtitle="Marketplace" loading={loading} error={error} onRetry={error?load:undefined}>
+   <Button mode="outlined" contentStyle={{minHeight:44}} onPress={browseFromEditor}>Browse Marketplace</Button>
+ </ParityPage>;
+ // The server's new-listings switch is off: no editor, since saving would only fail.
+ if(editorTitle&&options?.new_listings_enabled===false)return <ParityPage title="Create listing" subtitle="Marketplace"><EmptyState title={NEW_LISTINGS_CLOSED} body="You can still browse listings. Check back soon to list your own." actionLabel="Browse Marketplace" onAction={browseFromEditor}/></ParityPage>;
  if(screen==='seller')return <SellerStep draft={draft} options={options} loading={loading} error={error} onReload={load}/>;
  if(screen==='category')return <CategoryStep draft={draft} options={options} loading={loading} error={error}/>;
  if(screen==='details')return <DetailsStep draft={draft} options={options} loading={loading} error={error}/>;
