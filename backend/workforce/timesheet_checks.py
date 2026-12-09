@@ -55,8 +55,13 @@ def payroll_cover_flags(timesheet, revision):
     days = payroll_cover_days(snapshot.get("days", []))
     included = snapshot.get("payroll_cover_routing", {})
     covers = approved_tfn_backfills(timesheet, days.keys()).filter(decided_at__lte=revision.created_at)
-    from shifts.engagement import _tfn_payroll_status, worker_onboarding
-    details_complete = _tfn_payroll_status(worker_onboarding(timesheet.user))["ready"]
+    from django.core.exceptions import ValidationError
+    from shifts.engagement import validate_tfn_payroll_profile
+    try:  # the same rule the include action enforces
+        validate_tfn_payroll_profile(timesheet.user)
+        details_complete = True
+    except ValidationError:
+        details_complete = False
     return [
         {
             "session_id": session_id,

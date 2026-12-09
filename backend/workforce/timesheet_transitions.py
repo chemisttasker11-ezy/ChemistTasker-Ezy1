@@ -117,6 +117,10 @@ def include_cover_in_payroll(timesheet, user, session_id, reason: str):
             raise ValidationError("A reason is required to include cover hours in payroll.")
         revision = _latest_revision(timesheet)
         days = payroll_cover_days(revision.snapshot.get("days", []) if revision else [])
+        try:
+            session_id = int(session_id)
+        except (TypeError, ValueError):
+            raise ValidationError("Choose the cover hours to include.") from None
         cover = approved_tfn_backfills(timesheet, days.keys()).filter(session_id=session_id).first()
         if cover is None:
             raise ValidationError("These hours are not approved TFN cover on this timesheet.")
