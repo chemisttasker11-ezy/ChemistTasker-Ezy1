@@ -22,7 +22,7 @@ from organizations.access import user_can_manage_pharmacy, managed_pharmacies
 from organizations.models import Pharmacy
 from shifts.booking import lock_booking_offers, lock_booking_workers
 from shifts.cancellation_models import (BookingCancellation, CancellationAction, CancellationOccurrence,
-                                        is_payer_refund_action)
+                                        is_payer_remedy_action)
 from shifts.cancellation_policy import (POLICY_VERSION, confirmed_outside_assignment, cancellable_posted_assignment,
                                         occurrence_financial_facts, occurrence_time_facts)
 from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
@@ -243,9 +243,12 @@ def _action(case, actor, kind, summary, *, key=None, evidence='', before=None, n
         return action
     # Existing M14 durable catalogue/outbox; rollback also removes the receipt.
     from notifications.alerts import emit_alert
-    users = {case.worker_id} if case.worker_id and not is_payer_refund_action(kind, action.after) else set()
+    users = {case.worker_id} if case.worker_id else set()
     if case.shift_id:
         users.update(user.pk for user in shift_manager_recipients(case.shift) if case_access(user, case))
+    if is_payer_remedy_action(kind):
+        # Also covers a booked worker who holds a pharmacy role on the same booking.
+        users.discard(case.worker_id)
     emit_alert(event_key=f'cancellation:{case.pk}:action:{action.pk}', kind='booking_cancellation_update',
                recipient_ids=users, action_url=f'/dashboard/booking-cancellations/{case.pk}')
     return action
@@ -392,7 +395,7 @@ def authorize_cancellation_alert(event):
     except (ValueError, TypeError, ModelValidationError, CancellationAction.DoesNotExist):
         return False
     case = action.case
-    if event.user.pk == case.worker_id and is_payer_refund_action(action.kind, action.after):
+    if event.user.pk == case.worker_id and is_payer_remedy_action(action.kind):
         return False
     return case_access(event.user, case) and event.action_url == f'/dashboard/booking-cancellations/{case.pk}'
 

@@ -10,7 +10,7 @@ from rest_framework.views import APIView
 
 from organizations.access import user_can_manage_pharmacy
 from organizations.models import Pharmacy
-from shifts.cancellation_models import BookingCancellation, is_payer_refund_action, is_payer_refund_remedy
+from shifts.cancellation_models import BookingCancellation, is_payer_remedy_action
 from shifts.models import ShiftSlotAssignment
 from shifts import booking_cancellation as service
 from shifts.cancellation_policy import cancellable_posted_assignment, occurrence_financial_facts
@@ -49,7 +49,7 @@ def case_projection(case, actor):
     remaining = remaining_work_context(case, now=now)
     booked_worker = actor.pk == case.worker_id
     actions = [action for action in case.actions.participant_history()
-               if not (booked_worker and is_payer_refund_action(action.kind, action.after))]
+               if not (booked_worker and is_payer_remedy_action(action.kind))]
     facts = [case.snapshot] + [entry for action in actions for entry in (action.before, action.after)]
     payment_ids = {pk for entry in facts if type(pk := _refund_payment_id(entry)) is int}
     visible_ids = set()
@@ -57,12 +57,12 @@ def case_projection(case, actor):
         visible_ids = cancellation_services().visible_refund_payment_ids(actor, payment_ids)
 
     def remedy(value):
-        return '' if booked_worker and is_payer_refund_remedy(value) else value
+        return '' if booked_worker else value
 
     def participant_facts(entry):
         if 'platform_refund' in entry and (type(pk := _refund_payment_id(entry)) is not int or pk not in visible_ids):
             entry = {key: value for key, value in entry.items() if key != 'platform_refund'}
-        if booked_worker and is_payer_refund_remedy(entry.get('platform_remedy')):
+        if booked_worker and 'platform_remedy' in entry:
             entry = {**entry, 'platform_remedy': ''}
         return entry
 

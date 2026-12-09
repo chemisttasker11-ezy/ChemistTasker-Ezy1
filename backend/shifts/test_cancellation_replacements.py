@@ -368,6 +368,33 @@ class RemainingWorkTests(RemainingFixture, TestCase):
                             self.assertFalse(str(entry.get('platform_remedy') or '').startswith('refund_'), action)
                         self.assertNotIn('refund', action['summary'].lower(), action)
 
+    def test_manual_refund_request_stays_between_the_platform_and_the_payer(self):
+        from notifications.models import AlertEvent
+        from shifts.cancellation_models import CancellationAction
+        from shifts.support_history import cancellation_case_history
+        # The booked worker also manages the roster here; the refund is still not theirs to see.
+        PharmacyAdmin.objects.create(user=self.worker, pharmacy=self.pharmacy, admin_level=PharmacyAdmin.AdminLevel.ROSTER_MANAGER)
+        choose_platform_remedy(self.owner, case_id=self.case.pk, remedy='refund', request_key=uuid4())
+        action = CancellationAction.objects.get(case=self.case, kind='remedy_refund')
+        key = f'cancellation:{self.case.pk}:action:{action.pk}'
+        self.assertFalse(AlertEvent.objects.filter(event_key=key, user=self.worker).exists())
+        self.assertTrue(AlertEvent.objects.filter(event_key=key, user=self.owner).exists())
+        endpoint = f'/api/v1/booking-cancellations/{self.case.pk}/'
+        worker_view = client_for(self.worker).get(endpoint).data
+        self.assertEqual(worker_view['platform_remedy'], '')
+        self.assertNotIn('remedy_refund', [row['kind'] for row in worker_view['actions']])
+        self.assertTrue(all(entry.get('platform_remedy', '') == '' for row in worker_view['actions']
+                            for entry in (row['before'], row['after'])))
+        owner_view = client_for(self.owner).get(endpoint).data
+        self.assertTrue(owner_view['platform_remedy'].startswith('refund_'))
+        self.assertIn('remedy_refund', [row['kind'] for row in owner_view['actions']])
+        # Support's affected-account export follows the same rule.
+        worker_export = cancellation_case_history(str(self.case.pk), str(self.worker.pk), 100)
+        self.assertNotIn('remedy_refund', [row['operation'] for row in worker_export])
+        self.assertTrue(all('platform_remedy' not in row[side] for row in worker_export for side in ('before', 'after')))
+        owner_export = cancellation_case_history(str(self.case.pk), str(self.owner.pk), 100)
+        self.assertIn('remedy_refund', [row['operation'] for row in owner_export])
+
     def test_refund_updates_do_not_alert_the_booked_worker(self):
         from notifications.models import AlertEvent
         from shifts.booking_cancellation import authorize_cancellation_alert

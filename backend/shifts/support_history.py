@@ -2,7 +2,7 @@
 from decimal import Decimal
 from uuid import NAMESPACE_URL, uuid5
 
-from shifts.cancellation_models import BookingCancellation
+from shifts.cancellation_models import BookingCancellation, PAYER_REMEDY_ACTIONS, PAYER_REMEDY_PREFIX
 
 
 def cancellation_action_reference(action):
@@ -36,16 +36,27 @@ def cancellation_case_history(reference, subject, limit):
     case = BookingCancellation.objects.filter(pk=reference).first()
     if case is None or str(subject) not in {str(value) for value in cancellation_history_subjects(case)}:
         return []
-    rows = case.actions.participant_history().order_by('created_at', 'pk')[:limit]
+    rows = case.actions.participant_history()
+    # The booked worker is not a party to the payer's platform-fee remedy (owner, 2026-12-09).
+    worker = str(subject) in {str(value) for value in (case.worker_id, case.snapshot.get('worker_id')) if value} \
+        and str(subject) != str(case.snapshot.get('pharmacy_owner_user_id'))
+    if worker:
+        rows = rows.exclude(kind__in=PAYER_REMEDY_ACTIONS).exclude(kind__startswith=PAYER_REMEDY_PREFIX)
+
+    def facts(value):
+        result = cancellation_history_facts(value)
+        if worker:
+            result.pop('platform_remedy', None)
+        return result
     return [{
         'reference': cancellation_action_reference(row), 'occurred_at': row.created_at.isoformat(),
         'actor': ('platform_support' if _support_action(row.kind)
                   else 'account_holder' if row.original_actor_id else 'system'),
         'operation': row.kind,
         'reason_code': 'EVIDENCE_REVIEW' if _support_action(row.kind) else 'SELF_REQUEST',
-        'before': cancellation_history_facts(row.before),
-        'after': cancellation_history_facts(row.after), 'changed_fields': [],
-    } for row in rows]
+        'before': facts(row.before),
+        'after': facts(row.after), 'changed_fields': [],
+    } for row in rows.order_by('created_at', 'pk')[:limit]]
 
 
 def _support_action(kind):
