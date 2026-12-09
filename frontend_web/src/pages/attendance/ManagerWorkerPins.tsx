@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from "@mui/material";
-import { attendance } from "@chemisttasker/shared-core";
+import { ApiError, attendance } from "@chemisttasker/shared-core";
 
 type Worker = { membership_id: number; name: string; locked: boolean; needs_setup: boolean };
 const target = { minHeight: 44, "&.Mui-focusVisible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 } };
@@ -8,6 +8,7 @@ const target = { minHeight: 44, "&.Mui-focusVisible": { outline: "2px solid", ou
 export default function ManagerWorkerPins({ pharmacyId }: { pharmacyId: number }) {
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [error, setError] = useState("");
+  const [accessDenied, setAccessDenied] = useState(false);
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -21,12 +22,16 @@ export default function ManagerWorkerPins({ pharmacyId }: { pharmacyId: number }
   }, []);
   useEffect(() => {
     let active = true;
-    setLoading(true); setError(""); setWorkers([]); setChoice(null);
+    setLoading(true); setError(""); setAccessDenied(false); setWorkers([]); setChoice(null);
     attendance.getManagerWorkerPins(pharmacyId).then(data => {
         if (!Array.isArray(data?.workers)) throw new Error("Invalid worker PIN response");
         if (active) setWorkers(data.workers);
       })
-      .catch(() => { if (active) setError("Unable to load worker PINs. Check your connection and try again."); })
+      .catch((failure: unknown) => {
+        if (!active) return;
+        if (failure instanceof ApiError && failure.status === 403) setAccessDenied(true);
+        else setError("Unable to load worker PINs. Check your connection and try again.");
+      })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [pharmacyId, version]);
@@ -48,6 +53,7 @@ export default function ManagerWorkerPins({ pharmacyId }: { pharmacyId: number }
       if (activeScope.current) setBusy(false);
     }
   };
+  if (accessDenied) return null;
   return <Box component="section" aria-busy={loading || busy} sx={{ mt: 4 }}>
     <Typography component="h2" variant="h6">Manage staff PINs</Typography>
     <Typography variant="body2" color="text.secondary">An offline terminal may keep its local lock or old PIN until its offline authorization expires or the worker is re-enrolled.</Typography>

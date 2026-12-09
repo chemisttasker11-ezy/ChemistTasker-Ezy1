@@ -43,7 +43,7 @@ test('offline review shows the recorded paid break type before manager approval'
 
 // Same real-handler hook/JSX host used by TimesheetAdjustTimesDialog.test.mjs.
 // T4 component contract: default export KioskEvidenceReview({ pharmacyId }).
-async function review({ rows = [evidence], load, decide, page = false, loadPins, managePin, routeParams = {}, routeQuery = '' } = {}) {
+async function review({ rows = [evidence], load, decide, page = false, loadPins, managePin, canManagePins = () => true, routeParams = {}, routeQuery = '' } = {}) {
   assert.ok(existsSync(componentUrl), 'T4 is missing: implement the planned KioskEvidenceReview.tsx component');
   const instances = new Map();
   let active;
@@ -84,13 +84,16 @@ async function review({ rows = [evidence], load, decide, page = false, loadPins,
   const runtime = { Fragment: 'Fragment', jsx, jsxs: jsx };
   const names = new Proxy({}, { get: (_target, name) => name === '__esModule' ? false : String(name) });
   const calls = [];
+  class ApiError extends Error {
+    constructor(message, status) { super(message); this.status = status; }
+  }
   const navigation = [];
   const scopeReads = [];
   const attendance = {
     async getManagerPending(id) { scopeReads.push(['provisional', id]); return []; },
     async getManagerWorkerPins(id) {
       scopeReads.push(['pins', id]);
-      return loadPins ? loadPins(id) : { workers: [] };
+      return loadPins ? loadPins(id, ApiError) : { workers: [] };
     },
     async manageWorkerPin(id, action) { return managePin ? managePin(id, action) : {}; },
     async getManagerPendingKioskReviews(id) {
@@ -118,6 +121,8 @@ async function review({ rows = [evidence], load, decide, page = false, loadPins,
     'lucide-react': names, '@mui/icons-material': names,
     '@chemisttasker/shared-core': {
       attendance,
+      ApiError,
+      canManageKioskDevices: (_user, pharmacyId) => canManagePins(pharmacyId),
       correctionTimestamp: (local, original) => original,
       fetchPharmaciesService: async () => {
         scopeReads.push(['authorized list']);
@@ -475,4 +480,33 @@ test('uncertain PIN update hides stale actions until manager refreshes', async (
   await ui.open('Retry');
   assert.equal(loads, 2);
   assert.match(ui.text, /PIN Worker/);
+});
+
+
+test('roster-only scope leaves attendance available without requesting staff PINs', async () => {
+  const ui = await review({ page: true, routeParams: { pharmacyId: '10' }, canManagePins: id => id === 9 });
+  assert.deepEqual(ui.calls, [['load', 10]]);
+  assert.deepEqual(ui.scopeReads, [['authorized list'], ['provisional', 10]]);
+  assert.doesNotMatch(ui.text, /Manage staff PINs|Unable to load worker PINs/);
+});
+
+test('an authoritative PIN denial hides stale permission without hiding the evidence queue', async () => {
+  const ui = await review({ page: true, routeParams: { pharmacyId: '10' }, loadPins: (_id, ApiError) => {
+    throw new ApiError('Forbidden', 403);
+  } });
+  assert.deepEqual(ui.calls, [['load', 10]]);
+  assert.deepEqual(ui.scopeReads, [['authorized list'], ['provisional', 10], ['pins', 10]]);
+  assert.doesNotMatch(ui.text, /Manage staff PINs|Unable to load worker PINs/);
+});
+
+test('a temporary PIN read failure remains visibly retryable', async () => {
+  let calls = 0;
+  const ui = await review({ page: true, loadPins: () => {
+    if (++calls === 1) throw new Error('Temporary failure');
+    return { workers: [] };
+  } });
+  assert.match(ui.text, /Unable to load worker PINs/);
+  await ui.open('Retry');
+  assert.equal(calls, 2);
+  assert.match(ui.text, /No worker PINs configured/);
 });
