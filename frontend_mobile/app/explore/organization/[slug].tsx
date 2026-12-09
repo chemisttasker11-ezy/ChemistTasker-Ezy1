@@ -10,43 +10,59 @@ import { colors, radius, space } from '@/constants/tokens';
 import { publicWebOrigin, publicWebUrl, safePublicUrl } from '@/features/explore/webLinks';
 
 type PublicOrganization = { id: number; name: string; slug: string; about?: string | null; cover_image_url?: string | null };
+type ProfileRead = { slug: string; state: 'loading' | 'temporary' | 'unavailable' }
+  | { slug: string; state: 'ready'; organization: PublicOrganization };
 
 export default function PublicOrganizationScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ slug: string }>();
   const slug = String(params.slug || '');
   const generation = useRef(0);
-  const [organization, setOrganization] = useState<PublicOrganization | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [notFound, setNotFound] = useState(false);
+  const pendingSlug = useRef<string | null>(null);
+  const [read, setRead] = useState<ProfileRead | null>(null);
   const [showQr, setShowQr] = useState(false);
+  const current = read?.slug === slug ? read : null;
+  const organization = current?.state === 'ready' ? current.organization : null;
+  const loading = !current || current.state === 'loading';
+  const temporary = current?.state === 'temporary';
 
   const load = useCallback(async () => {
+    if (pendingSlug.current === slug) return;
     const request = ++generation.current;
-    setError(''); setNotFound(false); setLoading(true); setOrganization(null);
+    pendingSlug.current = slug;
+    setRead({ slug, state: 'loading' });
     try {
-      if (!slug) throw new Error('Organisation not specified.');
-      const result = await getPublicOrganization(slug) as PublicOrganization;
-      if (request === generation.current) setOrganization(result);
-    } catch (failure: any) {
-      if (request === generation.current) { setError(failure?.message || 'Public organisation could not load.'); setNotFound(failure?.status === 404); }
-    } finally { if (request === generation.current) setLoading(false); }
+      const result = slug ? await getPublicOrganization(slug) as PublicOrganization : null;
+      if (request === generation.current) {
+        setRead(result ? { slug, state: 'ready', organization: result } : { slug, state: 'unavailable' });
+      }
+    } catch (failure: unknown) {
+      if (request === generation.current) {
+        const status = (failure as { status?: number } | null)?.status;
+        setRead({ slug, state: status === 404 || status === 410 ? 'unavailable' : 'temporary' });
+      }
+    } finally {
+      if (request === generation.current) pendingSlug.current = null;
+    }
   }, [slug]);
   useEffect(() => {
     let active = true;
     // Defer initial load until after effects subscribe; stale generations cannot overwrite state.
     void Promise.resolve().then(() => { if (active) void load(); });
-    return () => { active = false; generation.current += 1; };
+    return () => { active = false; generation.current += 1; pendingSlug.current = null; };
   }, [load]);
 
   const photo = safePublicUrl(organization?.cover_image_url, true);
   return <SafeAreaView style={styles.page} edges={['top','left','right','bottom']}>
     <ScrollView contentContainerStyle={styles.content}>
-      <Button mode="text" icon="arrow-left" onPress={() => router.canGoBack() ? router.back() : router.replace('/explore' as any)}>Explore</Button>
-      {loading ? <ActivityIndicator /> : error ? <View style={styles.block}>
-        <Text accessibilityRole="alert" style={styles.error}>{error}</Text>{notFound ? null : <Button onPress={() => void load()}>Retry</Button>}
-      </View> : !organization ? <Text>Organisation not found.</Text> : <>
+      <Button mode="text" icon="arrow-left" contentStyle={!loading && !organization ? styles.touchTarget : undefined}
+        onPress={() => router.canGoBack() ? router.back() : router.replace('/explore' as any)}>Explore</Button>
+      {loading ? <ActivityIndicator /> : !organization ? <View style={styles.block}>
+        <Text accessibilityRole="alert" style={styles.error}>{temporary
+          ? 'This organisation profile couldn’t load.'
+          : 'This organisation profile is unavailable.'}</Text>
+        {temporary ? <Button contentStyle={styles.touchTarget} onPress={() => void load()}>Try again</Button> : null}
+      </View> : <>
         {photo ? <Image source={{ uri: photo }} accessibilityLabel={organization.name} resizeMode="cover" style={styles.cover} /> : null}
         <Text variant="headlineMedium" style={styles.title}>{organization.name}</Text>
         <Card mode="outlined" style={styles.card}><Card.Content style={styles.block}>
@@ -70,4 +86,5 @@ const styles = StyleSheet.create({
   block: { gap: space.md },
   body: { color: colors.textSecondary, lineHeight: 24, fontSize: 16 },
   error: { color: colors.status.red.fg },
+  touchTarget: { minHeight: 44 },
 });

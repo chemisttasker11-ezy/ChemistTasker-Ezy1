@@ -10,10 +10,11 @@ test('public organization reads the established source without exposing account-
   assert.match(src, /params: \{ organization: String\(organization\.id\) \}/);
   assert.doesNotMatch(src, /email|bank_details|phone_number/);
 });
-test('public organization 404 shows the message without a useless Retry', () => {
+test('public organization preserves its Explore exit on definitive unavailable results', () => {
   const src = read('app/explore/organization/[slug].tsx');
-  assert.match(src, /setNotFound\(failure\?\.status === 404\)/);
-  assert.match(src, /\{notFound \? null : <Button onPress=\{\(\) => void load\(\)\}>Retry<\/Button>\}/);
+  assert.match(src, /status === 404 \|\| status === 410 \? 'unavailable' : 'temporary'/);
+  assert.match(src, /router\.replace\('\/explore'/);
+  assert.match(src, /temporary \? <Button [^\n]*>Try again<\/Button>/);
 });
 const {talentHarness,datum,collect} = require('./m4-discovery-behaviour.cjs');
 
