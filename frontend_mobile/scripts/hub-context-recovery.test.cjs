@@ -10,9 +10,10 @@ const loadError = 'Could not load the Hub. Please try again.';
 function mount(firstResponse, params = {}, groupTransport) {
   let response = firstResponse;
   const hooks = createHookScheduler();
-  hooks.react.useLayoutEffect = hooks.react.useEffect;
+  hooks.react.useSyncExternalStore = (_watch, now) => now();
   let pathname = '/pharmacist/hub';
   let session = 1;
+  let auth = { user: { id: 9, role: 'PHARMACIST' }, identityGeneration: session, isLoading: false };
   const requests = [];
   const writes = [];
   const router = { replace() {} };
@@ -42,14 +43,19 @@ function mount(firstResponse, params = {}, groupTransport) {
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' }, 'react-native-paper': paper,
     'expo-router': { useRouter: () => router, usePathname: () => pathname, useLocalSearchParams: () => params },
     'expo-image-picker': { MediaTypeOptions: { Images: 'Images' } }, 'expo-image-manipulator': {},
-    '@/context/AuthContext': { useAuth: () => ({ user: { id: 9, role: 'PHARMACIST' } }) },
-    '@/utils/authSession': { getSessionGeneration: () => session },
+    '@/context/AuthContext': { useAuth: () => auth },
+    '@/constants/tokens': load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'web' } } }),
+    '@/utils/authSession': { getSessionGeneration: () => session, watchSessionGeneration: () => () => {} },
     '@/features/explore/PublicHubBrowserHandoff': { __esModule: true, default: 'BrowserHandoff' },
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
     './HubFeed': { HubFeed: 'HubFeed' }, './HubScreen.model': load(`${hubPath}HubScreen.model.ts`, {}),
     './api': load(`${hubPath}api.ts`, { '@chemisttasker/shared-core': core }),
   }).default;
-  return { requests, writes, move: nextPath => { pathname = nextPath; }, renew: () => { ++session; }, settle: () => hooks.settle(Screen), next: value => { response = value; } };
+  return { requests, writes, move: nextPath => { pathname = nextPath; },
+    beginSwitch: () => { ++session; },
+    finishSwitch: () => { auth = { ...auth, user: { ...auth.user, id: 10 }, identityGeneration: session }; },
+    renew: () => { ++session; auth = { ...auth, identityGeneration: session }; },
+    settle: () => hooks.settle(Screen), next: value => { response = value; } };
 }
 
 const names = rows => rows.filter(row => row.type === 'Text').map(row => row.props.children)
@@ -84,6 +90,44 @@ test('invalid Hub context and transport failures show safe copy and recover thro
     assert.equal(retry(recovered), undefined);
     assert.deepEqual(h.requests, ['/hub/context/', '/hub/context/']);
   }
+});
+
+test('loaded context disappears between accounts, and a late old response cannot replace a new viewer', async () => {
+  const first = { ...empty, pharmacies: [{ id: 1, name: 'Harbour Pharmacy' }] };
+  const second = { ...empty, pharmacies: [{ id: 2, name: 'Ridge Pharmacy' }] };
+  for (const holdFirstRead of [false, true]) {
+    const oldRequest = deferred();
+    const h = mount(holdFirstRead ? oldRequest.promise : first);
+    const initial = await h.settle();
+    assert.match(names(initial), holdFirstRead ? /Loading hub/ : /Harbour Pharmacy/);
+    h.beginSwitch();
+    const gap = await h.settle();
+    assert.match(names(gap), /Loading hub/);
+    assert.doesNotMatch(names(gap), /Harbour Pharmacy|No pharmacies available/);
+    h.next(second);
+    h.finishSwitch();
+    const fresh = await h.settle();
+    assert.match(names(fresh), /Ridge Pharmacy/);
+    oldRequest.resolve(first);
+    const settled = await h.settle();
+    assert.match(names(settled), /Ridge Pharmacy/);
+    assert.doesNotMatch(names(settled), /Harbour Pharmacy|Could not load/);
+    assert.deepEqual(h.requests, ['/hub/context/', '/hub/context/']);
+  }
+});
+
+test('duplicate Retry shares one in-flight context read and only a settled empty response is empty', async () => {
+  const h = mount(new Error('synthetic transport error'));
+  const button = retry(await h.settle());
+  const pending = deferred();
+  h.next(pending.promise);
+  const first = button.props.onPress();
+  const second = button.props.onPress();
+  assert.match(names(await h.settle()), /Loading hub/);
+  assert.deepEqual(h.requests, ['/hub/context/', '/hub/context/']);
+  pending.resolve(empty);
+  await Promise.all([first, second]);
+  assert.match(names(await h.settle()), /No pharmacies available/);
 });
 
 test('public Hub deep links hand off only when present in the returned scope', async () => {

@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+﻿import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ScrollView, View, StyleSheet, TouchableOpacity, Image, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
@@ -43,7 +43,8 @@ import type {
 } from './types';
 import { HubFeed } from './HubFeed';
 import { useAuth } from '@/context/AuthContext';
-import { getSessionGeneration } from '@/utils/authSession';
+import { space, status, touch } from '@/constants/tokens';
+import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
 import {
   type Scope,
   type ViewSelection,
@@ -81,7 +82,25 @@ function PillButton({
   );
 }
 
+function HubLoading() {
+  return (
+    <SafeAreaView style={styles.container} edges={['left', 'right']}>
+      <View style={styles.center}>
+        <ActivityIndicator />
+        <Text accessibilityLiveRegion="polite" style={styles.muted}>Loading hub...</Text>
+      </View>
+    </SafeAreaView>
+  );
+}
+
 export default function HubScreen() {
+  const { user, identityGeneration, isLoading } = useAuth();
+  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+  if (isLoading || !user || identityGeneration !== generation) return <HubLoading />;
+  return <CurrentHub key={`${user.id}:${generation}`} generation={generation} />;
+}
+
+function CurrentHub({ generation }: { generation: number }) {
   const router = useRouter();
   const { user } = useAuth();
   const pathname = usePathname();
@@ -93,7 +112,18 @@ export default function HubScreen() {
     platform_hub?: string;
     post?: string;
   }>();
+  const contextBoundary = JSON.stringify([
+    pathname, searchParams.scope, searchParams.pharmacy_id, searchParams.organization_id,
+    searchParams.group_id, searchParams.platform_hub,
+  ]);
+  const committedContext = useRef<{ boundary: string; read: symbol | null } | null>(null);
+  useLayoutEffect(() => {
+    const scope = { boundary: contextBoundary, read: null };
+    committedContext.current = scope;
+    return () => { if (committedContext.current === scope) committedContext.current = null; };
+  }, [contextBoundary]);
   const [loading, setLoading] = useState(true);
+  const [resolvedContext, setResolvedContext] = useState<string | null>(null);
   const [hub, setHub] = useState<HubContext | null>(null);
   const [selection, setSelection] = useState<ViewSelection>(null);
   const [activePharmacyId, setActivePharmacyId] = useState<number | null>(null);
@@ -177,9 +207,16 @@ export default function HubScreen() {
   }, []);
 
   const loadContext = useCallback(async () => {
+    const scope = committedContext.current;
+    if (!scope || scope.boundary !== contextBoundary || scope.read || getSessionGeneration() !== generation) return;
+    const read = Symbol();
+    scope.read = read;
+    const isCurrent = () => getSessionGeneration() === generation &&
+      committedContext.current === scope && scope.read === read;
     setLoading(true);
     try {
       const data = await fetchHubContext();
+      if (!isCurrent()) return;
       setHub(data as HubContext);
       const requestedScope = searchParams.scope;
       const requestedPharmacyId = Number(searchParams.pharmacy_id);
@@ -240,11 +277,15 @@ export default function HubScreen() {
         setSelection(null);
       }
     } catch {
-      setHub(null);
+      if (isCurrent()) setHub(null);
     } finally {
-      setLoading(false);
+      if (isCurrent()) {
+        scope.read = null;
+        setResolvedContext(contextBoundary);
+        setLoading(false);
+      }
     }
-  }, [pickDefaultSelection, searchParams.group_id, searchParams.organization_id, searchParams.pharmacy_id, searchParams.platform_hub, searchParams.scope]);
+  }, [contextBoundary, generation, pickDefaultSelection, searchParams.group_id, searchParams.organization_id, searchParams.pharmacy_id, searchParams.platform_hub, searchParams.scope]);
 
   useEffect(() => {
     void loadContext();
@@ -693,23 +734,14 @@ export default function HubScreen() {
     }
   }, [effectiveOrg, profileAbout, profileCover, loadContext]);
 
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
-        <View style={styles.center}>
-          <ActivityIndicator />
-          <Text style={styles.muted}>Loading hub...</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
+  if (loading || resolvedContext !== contextBoundary) return <HubLoading />;
 
   if (!hub) {
     return (
       <SafeAreaView style={styles.container} edges={['left', 'right']}>
-        <View style={styles.center}>
+        <View style={[styles.center, styles.errorPanel]}>
           <Text accessibilityLiveRegion="polite" style={styles.errorText}>Could not load the Hub. Please try again.</Text>
-          <Button mode="contained" onPress={loadContext} style={{ marginTop: 12 }}>
+          <Button mode="contained" contentStyle={styles.retryTarget} onPress={loadContext} style={styles.retryButton}>
             Retry
           </Button>
         </View>
@@ -1299,7 +1331,10 @@ const styles = StyleSheet.create({
   scroll: { padding: 16, gap: 12 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
   muted: { color: '#6B7280' },
-  errorText: { color: '#DC2626', textAlign: 'center' },
+  errorPanel: { paddingHorizontal: space.xl },
+  errorText: { color: status.red.fg, textAlign: 'center' },
+  retryButton: { marginTop: space.md },
+  retryTarget: { minHeight: touch.min },
   header: { gap: 4, marginBottom: 8 },
   sectionHeader: { marginTop: 8, marginBottom: 6 },
   sectionTitle: { fontWeight: '700', color: '#111827' },
