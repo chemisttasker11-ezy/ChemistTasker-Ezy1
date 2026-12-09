@@ -61,8 +61,9 @@ const createEmptyEntry = (): AvailabilityDraft => ({
 });
 
 const DNA = {
-  ink: '#06123A',
-  muted: '#5E6B8D',
+  // Theme variables: same values in light mode, readable in dark mode.
+  ink: 'var(--ct-text-primary)',
+  muted: 'var(--ct-text-secondary)',
   line: '#E5ECF7',
   blue: '#3C18A8',
   violet: '#5222B8',
@@ -70,7 +71,7 @@ const DNA = {
   cyan: '#08BEEA',
   mint: '#00A878',
   mintText: '#007A57', // AA on white; the mint accent itself is 3:1
-  surface: '#FFFFFF',
+  surface: 'var(--ct-surface-bg)',
   soft: '#F7F9FF',
 };
 
@@ -100,7 +101,7 @@ const cardSx = {
 const inputSx = {
   '& .MuiOutlinedInput-root': {
     borderRadius: '16px',
-    backgroundColor: '#fff',
+    backgroundColor: 'var(--ct-input-bg)',
     boxShadow: '0 10px 24px rgba(6, 18, 58, 0.04)',
     transition: 'box-shadow 180ms ease, transform 180ms ease',
     '&:hover': {
@@ -815,8 +816,8 @@ function AvailabilityPage({ role }: { role: string }) {
                 color: DNA.ink,
               },
               '& .Mui-selected': {
-                bgcolor: `${alpha(DNA.blue, 0.10)} !important`,
-                color: `${DNA.blue} !important`,
+                bgcolor: 'var(--ct-soft-primary) !important',
+                color: 'var(--ct-accent-strong) !important',
               },
             }}
           >
@@ -958,11 +959,11 @@ function AvailabilityPage({ role }: { role: string }) {
                   px: 1.6,
                   fontWeight: 800,
                   color: DNA.ink,
-                  backgroundColor: '#fff',
+                  backgroundColor: 'var(--ct-input-bg)',
                 },
                 '& .Mui-selected': {
-                  bgcolor: `${alpha(DNA.blue, 0.10)} !important`,
-                  color: `${DNA.blue} !important`,
+                  bgcolor: 'var(--ct-soft-primary) !important',
+                  color: 'var(--ct-accent-strong) !important',
                 },
               }}
             >

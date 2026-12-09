@@ -1218,6 +1218,18 @@ test('CSV started during PDF retains both shares for the same user', async () =>
   app.h.unmount();
 });
 
+test('owner profile without a username (sign-up never sets one) still loads', () => {
+  const { confirmedOwnerProfile } = compile('frontend_mobile/roles/owner/OwnerProfileReadBoundary.tsx', {
+    react: {}, 'react-native': { StyleSheet: { create: x => x } }, 'react-native-safe-area-context': {}, 'expo-router': {},
+    '@chemisttasker/shared-core': {}, '@/components/ui': {}, '@/context/AuthContext': {}, '@/utils/authSession': {}, 'react/jsx-runtime': {},
+  });
+  assert.equal(confirmedOwnerProfile({ username: null, first_name: '', last_name: '' }), true);
+  assert.equal(confirmedOwnerProfile({ username: 'owner', first_name: 'A', last_name: 'B' }), true);
+  assert.equal(confirmedOwnerProfile({ username: null, first_name: null, last_name: 'B' }), false);
+  assert.equal(confirmedOwnerProfile({ first_name: 'A', last_name: 'B' }), false);
+  assert.equal(confirmedOwnerProfile([]), false);
+});
+
 for (const role of ['owner', 'organization']) {
   test(`${role} referral shares only while mounted`, async () => {
     const pending = later(), shares = [];

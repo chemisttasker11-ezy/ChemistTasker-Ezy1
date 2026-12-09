@@ -200,6 +200,7 @@ test('R: Vite direct Explorer Community/Confirmed/History routes redirect to Pub
     './contexts/AuthContext': { AuthProvider: 'AuthProvider' },
     './contexts/WorkspaceContext': { WorkspaceProvider: 'WorkspaceProvider' },
     './contexts/ToastContext': { ToastProvider: 'ToastProvider' },
+    './theme/sleekTheme': { ColorModeProvider: 'ColorModeProvider' },
   };
   const mainSource = readFileSync(new URL('../../../main.tsx', import.meta.url), 'utf8');
   // Discover the exact static import identifiers, but never assert source tokens:

@@ -164,6 +164,7 @@ const PharmacyCalendarPage = React.lazy(() => import('./pages/dashboard/sidebar/
 const ManageMembershipsPage = React.lazy(() => import('./pages/dashboard/sidebar/ManageMembershipsPage'));
 
 import { AuthProvider } from './contexts/AuthContext';
+import { ColorModeProvider } from './theme/sleekTheme';
 
 
 // Version2
@@ -222,20 +223,21 @@ const router = createBrowserRouter([
       { path: 'kiosk-link', element: <ProtectedRoute><KioskNoticeCode kind="pairing" /></ProtectedRoute> },
       { path: 'attendance-pin', element: <ProtectedRoute><KioskNoticeCode kind="pin" /></ProtectedRoute> },
 
+      // Direct routes sit outside a dashboard shell, so each brings the app theme itself (as TeamCoverPage does).
       // Direct Attendance Routes
       {
         path: 'dashboard/admin-invitations',
-        element: <ProtectedRoute><ManageMembershipsPage /></ProtectedRoute>,
+        element: <ProtectedRoute><ColorModeProvider><ManageMembershipsPage /></ColorModeProvider></ProtectedRoute>,
       },
       {
         // A feedback receipt has an explicit account/pharmacy target. The shared
         // workspace selector must not substitute its current pharmacy into this URL.
         path: 'dashboard/ratings',
-        element: <ProtectedRoute><ReceivedRatingsPage /></ProtectedRoute>,
+        element: <ProtectedRoute><ColorModeProvider><ReceivedRatingsPage /></ColorModeProvider></ProtectedRoute>,
       },
       {
         path: 'dashboard/shift-reviews',
-        element: <ProtectedRoute><ShiftCompletionReviewsPage /></ProtectedRoute>,
+        element: <ProtectedRoute><ColorModeProvider><ShiftCompletionReviewsPage /></ColorModeProvider></ProtectedRoute>,
       },
       {
         path: 'dashboard/team-cover',
@@ -243,13 +245,13 @@ const router = createBrowserRouter([
       },
       {
         path: 'dashboard/offer-requirements/:id',
-        element: <ProtectedRoute><OfferRequirementsPage /></ProtectedRoute>,
+        element: <ProtectedRoute><ColorModeProvider><OfferRequirementsPage /></ColorModeProvider></ProtectedRoute>,
       },
       {
         path: 'dashboard/attendance',
         element: (
           <ProtectedRoute>
-            <WorkerAttendancePage />
+            <ColorModeProvider><WorkerAttendancePage /></ColorModeProvider>
           </ProtectedRoute>
         ),
       },
@@ -257,7 +259,7 @@ const router = createBrowserRouter([
         path: 'dashboard/attendance/reviews',
         element: (
           <ProtectedRoute requiredCapability="MANAGE_ROSTER">
-            <ManagerAttendanceReviewPage />
+            <ColorModeProvider><ManagerAttendanceReviewPage /></ColorModeProvider>
           </ProtectedRoute>
         ),
       },

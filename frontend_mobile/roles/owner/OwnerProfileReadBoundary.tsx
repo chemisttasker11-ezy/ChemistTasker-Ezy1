@@ -8,7 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
 
 export type OwnerProfileRead = OnboardingApi & {
-  username: string;
+  username: string | null;
   first_name: string;
   last_name: string;
   email?: string;
@@ -29,8 +29,9 @@ type Props = {
 export function confirmedOwnerProfile(data: unknown): data is OwnerProfileRead {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
   const record = data as Record<string, unknown>;
-  // These fields are always present even when the owner is completing an empty profile.
-  return ['username', 'first_name', 'last_name'].every(key => typeof record[key] === 'string');
+  // Names are always strings, even for an empty profile; sign-up never sets a username, so it may be null.
+  return (record.username === null || typeof record.username === 'string')
+    && ['first_name', 'last_name'].every(key => typeof record[key] === 'string');
 }
 
 export function OwnerProfileReadBoundary({ detail = false, children }: Props) {
