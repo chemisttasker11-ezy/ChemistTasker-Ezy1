@@ -43,6 +43,13 @@
 - **One connected production-build Chromium case passed**, using real isolated Django and a 390 px browser. The workforce account saw the exact rate and date; deliberate consent unlocked the submit action; the signed-in read after reload matched the saved terms. The offer was awaiting pharmacy confirmation. No payment or live provider was used.
 - No source changes, native installs, staging deployment or merge.
 
+## W231 follow-through: missed overnight clocking
+
+- **One connected production-build Chromium case passed** with real isolated Django/SQLite. At 390 px on Perth browser time, a delegated roster manager opened the selected Melbourne pharmacy from Attendance Approvals, reviewed 10 pm–5 am pharmacy-local hours, and explicitly confirmed and explained the recovery. The same revised timesheet showed seven worked hours after reload, with the planned break not deducted as an actual break. A manager from a different pharmacy was denied the timesheet.
+- An independent database read confirmed one attendance session and exactly two manager-attributed punches with matching reasons and no break punches. The maintained roster recovery suite also passed **23/23 PostgreSQL checks**, including lock, changed-revision and selected payroll-output contracts. No live payroll or kiosk device was involved.
+- **Open UX issue found during this pass:** the valid roster-only manager gets a misleading connection-and-retry message for the separate staff PIN panel when its API correctly replies forbidden. Attendance recovery itself is unaffected. Keep the staff PIN authorization unchanged, use the existing Expo access rule on Web, and distinguish denial from temporary failure.
+- No source changes, installed-device test, staging deployment or merge.
+
 ## Previous exact product checkpoint (W217)
 
 - Source `1b19cf9d1a588185c997eb0afc69febb50d59b92`, tree `9b759cc734e698a22643d69c1a89ea1a521eb59c`. [Exact roster and attendance receipt](../phase4-checkpoints/1b19cf9d1a588185c997eb0afc69febb50d59b92/README.md). Two test files only; no shipping changes, new scoped routes, or device claims.
