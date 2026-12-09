@@ -496,8 +496,9 @@ class RemainingWorkTests(RemainingFixture, TestCase):
 
     @staticmethod
     def worker_actions(projection):
+        # can_invoice is the exception: any open dispute holds the pay invoice (owner, 2026-12-10).
         return {key: value for key, value in projection.items()
-                if key.startswith('can_') or key in ('available_remedies', 'support_due_at')}
+                if (key.startswith('can_') and key != 'can_invoice') or key in ('available_remedies', 'support_due_at')}
 
     def test_payer_refund_review_keeps_the_workers_settled_status_and_actions(self):
         endpoint = f'/api/v1/booking-cancellations/{self.case.pk}/'
@@ -546,7 +547,7 @@ class RemainingWorkTests(RemainingFixture, TestCase):
         self.assertEqual(appeal.status_code, 200, appeal.data)
         self.assertEqual(worker.get(endpoint).data['state'], 'disputed')
 
-    def test_payer_review_keeps_the_workers_cancellation_pay_invoice(self):
+    def test_payer_review_holds_the_workers_cancellation_pay_invoice_until_it_closes(self):
         assignment = self.book(self.now + timedelta(hours=20))
         self.checkout.offer_ids.append(assignment.source_offer_id)
         self.checkout.save(update_fields=['offer_ids'])
@@ -562,10 +563,11 @@ class RemainingWorkTests(RemainingFixture, TestCase):
         during = worker.get(endpoint).data
         self.assertEqual(during['state'], settled['state'])
         self.assertEqual(self.worker_actions(during), self.worker_actions(settled))
+        self.assertFalse(during['can_invoice'], during)
         result = worker.post(endpoint, {'action': 'invoice', 'request_key': str(uuid4())}, format='json')
-        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.status_code, 400, result.data)
         case.refresh_from_db()
-        self.assertIsNotNone(case.invoice_id)
+        self.assertIsNone(case.invoice_id)
         self.assertEqual(case.state, 'disputed')
 
     def test_remedy_choice_refund_review_keeps_the_workers_status(self):

@@ -117,7 +117,7 @@ def case_projection(case, actor):
             **({'platform_booking_fee_refund_amount_cents': bundle_refund} if bundle_refund is not None else {}),
             'can_invoice': beneficiary and service.approved_pharmacy_cancellation_pay(case)
                            and case.cancelled_at is not None and case.fee_amount > 0
-                           and case.fee_state == 'assessed' and view.state != 'disputed' and case.invoice_id is None,
+                           and case.fee_state == 'assessed' and case.state != 'disputed' and case.invoice_id is None,
             'invoice_id': case.invoice_id if workspace else None, 'invoice_workspace': workspace,
             'can_agree': case.kind == 'mutual' and case.state == 'awaiting_agreement'
                          and actor.pk != case.original_actor_id and

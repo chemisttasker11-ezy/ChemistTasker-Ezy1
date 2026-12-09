@@ -104,8 +104,8 @@ def cancellation_invoice_policy(invoice_id, *, actor=None):
     collectible = approved_pharmacy_cancellation_pay(case)
     return {'accessible': accessible, 'receivable': collectible and pharmacy_actor,
             'collectible': collectible, 'fee_state': case.fee_state,
-            # The invoice is the worker's pay; a payer-only review does not dispute it.
-            'state': worker_case_view(case).state, 'fee_amount': case.fee_amount}
+            # Owner 2026-12-10: any open dispute, a payer's review included, holds the worker's invoice.
+            'state': case.state, 'fee_amount': case.fee_amount}
 
 
 def cancellation_invoice_received_ids(actor):
@@ -601,7 +601,8 @@ def worker_case_view(case, actor=None):
 
     A payer refund or repost review that moved the case into 'disputed' is not the worker's
     dispute: they keep the state and support deadline from just before it, and so the same
-    actions and pay invoice, until a party responds, disputes or appeals. Only the latest move counts.
+    actions, until a party responds, disputes or appeals. Only the latest move counts. Their pay
+    invoice still waits while any dispute is open (owner, 2026-12-10).
     """
     if (actor is not None and actor.pk != case.worker_id) or case.state != 'disputed':
         return case
@@ -838,7 +839,7 @@ def prepare_cancellation_invoice(actor, *, case_id, request_key):
     if _repeat_action(case, actor, request_key, 'invoice_draft', summary):
         return case
     before = audit_state(case)
-    cancellation_services().prepare_cancellation_invoice(case, actor=actor, state=worker_case_view(case, actor).state)
+    cancellation_services().prepare_cancellation_invoice(case, actor=actor)
     _action(case, actor, 'invoice_draft', summary, key=request_key, before=before)
     return case
 
