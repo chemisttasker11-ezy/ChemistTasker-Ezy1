@@ -11,7 +11,7 @@
 
 The count is the distinct union of platform and canonical route, not a completion percentage. Kiosk has scoped renderer evidence, not installed acceptance. Full end-to-end journeys and installed Android, iOS and Windows testing remain open.
 
-Latest connected proof: [fresh registration and posting edit safeguards](delivery/PHASE4_FINAL_ACCEPTANCE_STATUS.md#w253-fresh-registration-email-verification-and-role-boundary). Hosted and exact integrated checks are separate.
+Latest connected proof: [fresh signup through both role workspaces](delivery/PHASE4_FINAL_ACCEPTANCE_STATUS.md#w255-fresh-signup-through-to-the-right-workspace) and [organisation-only application and offer](delivery/PHASE4_FINAL_ACCEPTANCE_STATUS.md#w254-organisation-only-application-and-pending-offer). Hosted and exact integrated checks are separate.
 
 [Whole-project delivery tracker](PHASE4_DELIVERY_TRACKER.md) · [Accelerated plan](delivery/ChemistTasker-Phase-4-Accelerated-Plan.md)
 
