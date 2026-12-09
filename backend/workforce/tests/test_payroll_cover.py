@@ -93,6 +93,12 @@ class PayrollCoverTests(TestCase):
         build_timesheet(self.timesheet.pk, actor=self.owner)
         self.assertEqual(self.include(self.owner, cover).status_code, 400)  # TFN and super missing
         self.complete_payroll_details()
+        PharmacistOnboarding.objects.filter(user=self.worker).update(payment_preference="ABN")
+        self.assertFalse(self.flags(self.owner)[0]["payroll_details_complete"])  # switched to ABN: no button
+        self.assertEqual(self.include(self.owner, cover).status_code, 400)
+        PharmacistOnboarding.objects.filter(user=self.worker).update(payment_preference="TFN")
+        bad = client_for(self.owner).post(f"{self.url}include-cover-in-payroll/", {"session_id": "x", "reason": "r"}, format="json")
+        self.assertEqual(bad.status_code, 400)
         self.assertEqual(self.include(self.owner, cover, reason="  ").status_code, 400)
         response = self.include(self.owner, cover)
         self.assertEqual(response.status_code, 200, response.data)
