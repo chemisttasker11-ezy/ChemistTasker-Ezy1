@@ -23,6 +23,15 @@
 - An independent read confirmed exactly one active replacement in the original slot, preserved original assignment history, the filled vacancy, and separate manager-attributed vacancy and consent audit entries tied to the original response. Neither the new assignment nor the test triggered payment; this scenario used an unpublished staff roster and did not republish.
 - No product source, scoped-route totals, deployment or installed-device acceptance changed.
 
+## W236 follow-through: private live Web chat
+
+- **One connected production-build Chromium case passed** on exact W232 source. The intended recipient already had the synthetic handover open at 390 px. The sender posted once; the recipient received it through the loopback gateway’s actual room WebSocket before a reload, could reopen it from the inbox, and read exactly one persisted message.
+- An additional staff member at the same pharmacy but outside the room could not read the room or message history (404). A separate database read confirmed one message, exactly the intended two participants and a recorded recipient read.
+
+- **25/25 maintained PostgreSQL checks passed, zero skips**: room message APIs, unread counts, current-session revocation and WebSocket permissions. The test transport and users were local and synthetic.
+
+- This is local Web text-chat and permission evidence, not native push, installed-device acceptance, attachment delivery or staging. No route count or product source changed.
+
 ## Previous exact product checkpoint (W224)
 
 - Source `64c3a1531423eba5081b541dc0a38dee57d48a0e`, tree `d8cdbc113399a74903d2492b783ef8fff2522837`. [Exact recovery and leave verification](../phase4-checkpoints/64c3a1531423eba5081b541dc0a38dee57d48a0e/README.md). Supersedes the W223 cross-zone failure: a Perth browser and owner now both see the correct Melbourne time, including after approval. Unresolvable clock-change times are refused without discarding the draft.

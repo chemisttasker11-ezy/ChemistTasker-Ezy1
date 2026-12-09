@@ -249,3 +249,4 @@ Recovery and evidence, in replay order:
 233. Verified team cover from a private alert to versioned worker consent in the real local browser stack, without releasing the original shift or showing the invitation to another worker.
 234. Verified 73 PostgreSQL notification checks, including recipient revocation, alert preferences and scoped notice producers.
 235. Verified the private roster-cover journey through separate manager approval and an audited replacement in the original slot on real local Web.
+236. Verified real Web private chat from send to live recipient, reload, one persisted message and same-pharmacy nonparticipant denial. 25 maintained PostgreSQL chat checks passed.
