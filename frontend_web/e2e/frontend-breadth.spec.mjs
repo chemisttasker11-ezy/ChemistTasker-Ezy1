@@ -77,15 +77,19 @@ test('attendance approvals ignore a prior pharmacy response after the picker cha
   });
   await page.goto('/dashboard/owner/attendance-reviews');
   await expect.poll(() => reads).toEqual(['101']);
-  await page.getByRole('combobox', { name: 'Pharmacy', exact: true }).click();
-  await page.getByRole('option', { name: 'Second Test Pharmacy', exact: true }).click();
+  const workspace = page.getByRole('button', { name: /^Select pharmacy workspace\./ });
+  await workspace.press('Enter');
+  const workspaces = page.getByRole('menu', { name: 'Available pharmacy workspaces' });
+  await workspaces.getByRole('menuitem', { name: /Second Test Pharmacy/ }).press('Enter');
+  await expect(page).toHaveURL(url => url.pathname === '/dashboard/owner/attendance-reviews'
+    && url.searchParams.get('pharmacy_id') === '102');
   await expect(page.getByRole('heading', { name: 'Second Site Worker', exact: true })).toBeVisible();
   const oldResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith(pendingPath)
     && new URL(response.url()).searchParams.get('pharmacy_id') === '101');
   releaseFirst();
   await (await oldResponse).finished();
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await expect(page.getByRole('combobox', { name: 'Pharmacy', exact: true })).toContainText('Second Test Pharmacy');
+  await expect(workspace).toHaveAccessibleName(/^Select pharmacy workspace\. Second Test Pharmacy\./);
   await expect(page.getByRole('heading', { name: 'First Site Worker', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('Approve Second Site Worker');
