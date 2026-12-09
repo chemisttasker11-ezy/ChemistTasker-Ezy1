@@ -4,5 +4,5 @@ import PharmacyMembersRoute from '@/roles/shared/pharmacies/PharmacyMembersRoute
 
 export default function OwnerPharmacyStaffScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  return <PharmacyMembersRoute pharmacyId={id} kind="staff" />;
+  return <PharmacyMembersRoute pharmacyId={id} kind="staff" role="owner" />;
 }

@@ -18,3 +18,14 @@ list uses a synthetic already-authorised pharmacy read, has a temporary
 pharmacy. The Owner list keeps the real pharmacy visible when its staff
 count fails, then uses the existing count-only retry with the same GET.
 There are no mutations, real pharmacy data or backend role acceptance.
+
+Use `--members` for the six real pharmacy-specific Staff and Locums
+route exports across delegated Admin, Owner and Organisation. Each route
+is mounted at 320px with 140% text, with a failed exact synthetic
+membership GET and one keyboard-activated retry on the same pharmacy.
+The suite also checks late responses after pharmacy/account switches,
+403 fallback to Pharmacies, 401 sign-in return path, and true empty data.
+The managers' ancillary pending applications read remains a synthetic
+empty read. No invitations, reports, messages, changes, external
+navigation or writes. `--members --baseline` checks original outage
+states and captures matched healthy controls on the previous source.

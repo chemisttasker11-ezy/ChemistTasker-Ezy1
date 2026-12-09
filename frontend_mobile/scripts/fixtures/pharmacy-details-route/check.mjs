@@ -28,28 +28,34 @@ try {
     await delay(100);
   }
   browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH, args: ['--disable-gpu','--disable-dev-shm-usage'] });
-  const cases = process.argv.includes('--lists') ? [['admin','list-recovery',320,''],['owner','list-count',390,'']] : [
+  const cases = process.argv.includes('--members') ? [
+    ...['admin','owner','organization'].flatMap(role=>['staff','locums'].map(team=>[role,'members-retry',320,12,team])),
+    ...(baseline ? ['admin','owner','organization'].flatMap(role=>['staff','locums'].map(team=>[role,'members-healthy',320,12,team])) : []),
+    ['admin','members-scope',390,12,'staff'], ['owner','members-account',390,12,'staff'],
+    ['organization','members-denied',320,12,'locums'], ['admin','members-expired',320,12,'locums'],
+    ['owner','members-empty',390,12,'locums'], ['owner','members-guest',320,12,'staff'],
+  ] : process.argv.includes('--lists') ? [['admin','list-recovery',320,''],['owner','list-count',390,'']] : [
     ['owner', 'healthy', 390, 12], ['organization', 'healthy', 390, 28], ['admin', 'healthy', 390, 12],
     ['owner', 'temporary', 320, 12], ['organization','scope-race',390,12], ['admin','denied',390,12],
     ['admin','account',390,12], ['owner','mismatch',390,12], ['organization','missing',390,'missing'],
   ];
-  for (const [role, scenario, width, id] of cases.filter(row => (!baseline || ['healthy','temporary','scope-race','list-recovery','list-count'].includes(row[1]))
-      && (!process.env.CT_PHARMACY_CASE || [row[1], row[0]+':'+row[1]].includes(process.env.CT_PHARMACY_CASE)))) {
+  for (const [role, scenario, width, id, team] of cases.filter(row => (!baseline || ['members-retry','members-healthy','healthy','temporary','scope-race','list-recovery','list-count'].includes(row[1]))
+      && (!process.env.CT_PHARMACY_CASE || [row[1], row[0]+':'+row[1], row[0]+':'+row[4]+':'+row[1]].includes(process.env.CT_PHARMACY_CASE)))) {
     const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
     const errors = [], remote = [], consoleErrors = [];
-    const scale = width === 320 ? (scenario === 'list-recovery' ? 1.4 : 1.5) : 1;
+    const scale = width === 320 ? (team || scenario === 'list-recovery' ? 1.4 : 1.5) : 1;
     page.setDefaultTimeout(18000);
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', msg => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
     await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : (remote.push(route.request().url()),route.abort()));
-    await page.goto(base + '/' + role + '/pharmacies' + (id === '' ? '' : '/' + id) + '?scenario=' + scenario + '&scale=' + scale,
+    await page.goto(base + '/' + role + '/pharmacies' + (id === '' ? '' : '/' + id) + (team ? '/' + team : '') + '?scenario=' + scenario + '&scale=' + scale,
       { waitUntil: 'domcontentloaded', timeout: 45000 });
     const capture = async suffix => {
       if (!evidence) return;
       await page.evaluate(() => document.fonts.ready);
       await delay(450);
-      if (scenario === 'healthy') await page.evaluate(() => document.activeElement?.blur?.());
-      await page.screenshot({ path: resolve(evidence, role + '-' + scenario + '-' + suffix + '.png'), animations: 'disabled' });
+      if (scenario === 'healthy' || suffix === 'healthy') await page.evaluate(() => document.activeElement?.blur?.());
+      await page.screenshot({ path: resolve(evidence, role + (team ? '-' + team : '') + '-' + scenario + '-' + suffix + '.png'), animations: 'disabled' });
     };
     const get = name => page.getByText(name, { exact: true });
     const values = () => page.evaluate(() => window.pharmacyCalls);
@@ -67,7 +73,87 @@ try {
       await press(page.getByRole('button',{name:'Back to pharmacies',exact:true}));
       await get('Fixture navigation destination: /'+role+'/pharmacies').waitFor();
     };
-    if (scenario==='list-recovery') {
+    const teamCalls = () => page.evaluate(() => window.pharmacyCalls.filter(c=>c.endpoint==='memberships').map(c=>[c.method,c.endpoint,c.pharmacy,c.actor,c.authorised]));
+    const countTeam = async n => page.waitForFunction(n=>window.pharmacyCalls?.filter(c=>c.endpoint==='memberships').length===n,n);
+    const inTeam = (pharmacy) => get('Synthetic ' + (team==='locums' && role!=='admin' ? 'Locum' : 'Staff') + ' ' + pharmacy);
+    const noRow = async pharmacy => assert.equal(await page.getByText(new RegExp('Synthetic (Staff|Locum) '+pharmacy)).count(),0);
+    if (scenario==='members-healthy') {
+      await inTeam(12).waitFor();
+      assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true]]);
+      await capture('healthy');
+    } else if (scenario==='members-retry') {
+      if (baseline) {
+        await get(role==='admin' ? 'Failed to load ' + team : 'Unable to load team').waitFor();
+        assert.equal(await retryButton.count(),0);
+        assert.equal(await page.getByRole('button',{name:'Retry',exact:true}).count(),role==='admin' ? 0 : 1);
+        await capture('original-outage');
+      } else {
+        await get('Could not load this team').waitFor();
+        const box = await retryButton.boundingBox();
+        assert.ok(box && box.height>=44 && box.x>=0 && box.x+box.width<=width+1, JSON.stringify(box));
+        assert.equal(await get('Private diagnostics').count(),0);
+        await noRow(12);
+        assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true]]);
+        assert.equal((await values()).length,1);
+        await capture('outage');
+        await press(retryButton);
+        await countTeam(2);
+        await page.keyboard.press('Enter');
+        await noRow(12);
+        assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true],['GET','memberships',12,77,true]]);
+        assert.equal(await page.getByRole('progressbar',{name: team==='staff' ? 'Loading staff' : 'Loading locums'}).count(),1);
+        await page.evaluate(()=>window.releasePharmacyRetry());
+        await inTeam(12).waitFor();
+        if (role!=='admin') assert.equal(await get('Synthetic ' + (team==='locums' ? 'Staff' : 'Locum') + ' 12').count(),0);
+        assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true],['GET','memberships',12,77,true]]);
+        await capture('healthy');
+      }
+    } else if (scenario==='members-scope') {
+      await countTeam(1);
+      await page.evaluate(() => window.visitFixturePharmacy(28));
+      await inTeam(28).waitFor();
+      await page.evaluate(() => window.releaseOldPharmacy());
+      await delay(200);
+      await noRow(12);
+      assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true],['GET','memberships',28,77,true]]);
+    } else if (scenario==='members-account') {
+      await countTeam(1);
+      await page.evaluate(() => window.beginPharmacySwitch());
+      await noRow(12);
+      await page.evaluate(() => window.commitPharmacySwitch());
+      await get('Team unavailable').waitFor();
+      await page.evaluate(() => window.releaseOldPharmacy());
+      await delay(200);
+      await noRow(12);
+      assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true],['GET','memberships',12,88,true]]);
+    } else if (scenario==='members-denied' || scenario==='members-expired') {
+      await get(scenario==='members-denied' ? 'Team unavailable' : 'Sign in to view this team').waitFor();
+      await noRow(12);
+      assert.equal(await get('Private diagnostics').count(),0);
+      assert.equal(await retryButton.count(),0);
+      if (scenario==='members-denied') {
+        await leave();
+      } else {
+        await press(page.getByRole('button',{name:'Sign in',exact:true}));
+        const path = new URL(page.url());
+        assert.equal(path.pathname,'/login');
+        assert.equal(path.searchParams.get('returnTo'),'/admin/pharmacies/12/locums');
+        assert.equal(await page.evaluate(()=>window.sanitizedTeamReturn()),'/admin/pharmacies/12/locums');
+      }
+      assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true]]);
+    } else if (scenario==='members-guest') {
+      await get('Sign in to view this team').waitFor();
+      assert.equal(await get('Your session has ended.').count(),0);
+      await press(page.getByRole('button',{name:'Sign in',exact:true}));
+      assert.equal(new URL(page.url()).searchParams.has('sessionEnded'),false);
+      assert.equal(await page.evaluate(()=>window.sanitizedTeamReturn()),'/owner/pharmacies/12/staff');
+      assert.deepEqual(await teamCalls(),[]);
+    } else if (scenario==='members-empty') {
+      await get('No locums yet. Use "Invite Locum" to add members.').waitFor();
+      await noRow(12);
+      assert.equal(await retryButton.count(),0);
+      assert.deepEqual(await teamCalls(), [['GET','memberships',12,77,true]]);
+    } else if (scenario==='list-recovery') {
       const button = page.getByRole('button',{name:'Try again',exact:true});
       if (baseline) {
         await get('No pharmacies yet').waitFor();
@@ -180,7 +266,7 @@ try {
     assert.deepEqual(remote, []);
     assert.deepEqual(errors, []);
     if (!baseline) assert.deepEqual(consoleErrors, []);
-    console.log('PASS', baseline ? 'baseline' : 'candidate', role, scenario, width, id);
+    console.log('PASS', baseline ? 'baseline' : 'candidate', role, scenario, width, id, team ?? '');
     await page.close();
   }
 } catch (error) { console.error(logs); throw error; } finally { await browser?.close(); server.kill(); }

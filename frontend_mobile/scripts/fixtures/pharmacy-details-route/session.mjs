@@ -5,7 +5,7 @@ const scenario = new URLSearchParams(location.search).get('scenario') ?? 'health
 const roleKey = location.pathname.split('/')[1];
 const role = { owner: 'OWNER', organization: 'OWNER', admin: 'PHARMACIST' }[roleKey];
 let generation = 1;
-let current = { user: { id: 77, role, email: 'synthetic-77@example.invalid' }, isLoading: false, identityGeneration: 1 };
+let current = { user: scenario === 'members-guest' ? null : { id: 77, role, email: 'synthetic-77@example.invalid' }, isLoading: false, identityGeneration: 1 };
 const listeners = new Set();
 const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); };
 const snapshot = () => current;
@@ -18,7 +18,9 @@ window.commitPharmacySwitch = () => {
   current = { user: { id: 88, role, email: 'synthetic-88@example.invalid' }, identityGeneration: generation, isLoading: false };
   emit();
 };
-window.visitFixturePharmacy = id => router.push('/' + roleKey + '/pharmacies/' + id + '?scenario=' + scenario);
+const team = location.pathname.split('/')[4];
+window.visitFixturePharmacy = id => router.push('/' + roleKey + '/pharmacies/' + id + (team ? '/' + team : '') + '?scenario=' + scenario);
+
 window.pharmacyCalls = [];
 window.pharmacyUnexpected = [];
 let releaseOld, releaseRetry;
@@ -34,13 +36,34 @@ window.releasePharmacyListRetry = releaseRetry;
 const transport = async (input, options = {}) => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
   const method = options.method ?? 'GET';
-  const actor = current.user.id;
+  const actor = current.user?.id;
   const authorised = new Headers(options.headers).get('Authorization') === 'Bearer synthetic-' + actor;
   const item = url.pathname.match(/^\/api\/v1\/pharmacies\/(\d+)\/$/);
   const endpoint = url.pathname.split('/')[3];
   const pharmacy = Number(item?.[1] ?? url.searchParams.get('pharmacy_id') ?? url.searchParams.get('pharmacy'));
   const entry = { method, endpoint, pharmacy, actor, authorised };
   window.pharmacyCalls.push(entry);
+  if (scenario.startsWith('members')) {
+    if (url.origin === 'https://fixture.invalid' && method === 'GET' && authorised && endpoint === 'membership-applications'
+        && url.searchParams.get('status') === 'PENDING') return json(200, {results:[], count:0, next:null, previous:null});
+    if (url.origin !== 'https://fixture.invalid' || method !== 'GET' || !authorised || endpoint !== 'memberships'
+      || ![12,28].includes(pharmacy) || url.searchParams.get('page') !== '1') {
+      window.pharmacyUnexpected.push(entry);
+      return json(500, {detail:'Unexpected membership fixture request'});
+    }
+    staffReads++;
+    if (scenario === 'members-retry' && staffReads === 1) return json(503, {detail:'Private diagnostics'});
+    if (scenario === 'members-retry' && staffReads === 2) await retry;
+    if (scenario === 'members-scope' && pharmacy === 12) await old;
+    if (scenario === 'members-account' && actor === 77) await old;
+    if (scenario === 'members-denied' || (scenario === 'members-account' && actor === 88)) return json(403, {detail:'Private diagnostics'});
+    if (scenario === 'members-expired') return json(401, {detail:'Private diagnostics'});
+    const rows = scenario === 'members-empty' ? [] : [
+      { id: pharmacy * 10 + 1, role: 'ASSISTANT', employment_type:'FULL_TIME', invited_name:'Synthetic Staff '+pharmacy },
+      { id: pharmacy * 10 + 2, role: 'PHARMACIST', employment_type:'LOCUM', invited_name:'Synthetic Locum '+pharmacy },
+    ].map(row => ({...row, pharmacy, user: row.id + 50, status:'ACTIVE', is_active:true}));
+    return json(200, { results: rows, next: null, previous: null, count: rows.length });
+  }
   const list = ['memberships', 'pharmacy-admins', 'membership-applications'].includes(endpoint);
   const listScenario = scenario === 'list-recovery' || scenario === 'list-count';
   const pharmacyList = url.pathname === '/api/v1/pharmacies/' && url.searchParams.get('page') === '1';
@@ -91,4 +114,4 @@ const transport = async (input, options = {}) => {
   return json(200, { results, next: null, previous: null, count: results.length });
 };
 Object.defineProperty(window, 'fetch', { value: transport });
-configureApi({ baseURL: 'https://fixture.invalid/api/v1', fetchImpl: transport, getToken: async () => 'synthetic-' + current.user.id, getSessionGeneration });
+configureApi({ baseURL: 'https://fixture.invalid/api/v1', fetchImpl: transport, getToken: async () => current.user ? 'synthetic-' + current.user.id : null, getSessionGeneration });

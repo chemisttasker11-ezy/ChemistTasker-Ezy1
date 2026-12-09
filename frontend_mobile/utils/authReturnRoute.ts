@@ -42,6 +42,7 @@ const SAFE_QUERY_PARAMS = new Set([
  * - /admin-invitations
  * - /explore and /explore/*
  * - /offer-requirements/[positive offer id] (current account is checked by its detail API)
+ * - /{admin,owner,organization}/pharmacies/[positive pharmacy id]/{staff,locums}
  * Rejects external, protocol-relative, backslash, traversal, and encoded escape routes.
  */
 export function sanitizeReturnTo(raw: unknown, mode?: 'session'): string | null {
@@ -96,6 +97,11 @@ export function sanitizeReturnTo(raw: unknown, mode?: 'session'): string | null 
   // Reconstruct the exact receipt path; never let query parameters select an offer.
   const offerRequirement = /^\/offer-requirements\/([1-9]\d*)$/.exec(pathPart);
   if (offerRequirement) return Number.isSafeInteger(Number(offerRequirement[1])) ? pathPart : null;
+
+  // These protected routes still require the workspace and membership API
+  // to authorize the current account. Never carry query context into them.
+  const team = /^\/(?:admin|owner|organization)\/pharmacies\/([1-9]\d*)\/(?:staff|locums)$/.exec(pathPart);
+  if (team) return Number.isSafeInteger(Number(team[1])) ? pathPart : null;
 
   const isAllowedPath =
     ALLOWED_EXACT_PATHS.has(pathPart) ||
