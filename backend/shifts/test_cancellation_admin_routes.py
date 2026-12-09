@@ -1,18 +1,23 @@
 """Resolved OTP/CSRF cancellation actions and privacy-bounded affected export."""
 import json
 from datetime import timedelta
+from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
 
-from django.test import Client, TestCase
+from django.test import Client, RequestFactory, TestCase
 from django.urls import reverse
 from django_otp import DEVICE_ID_SESSION_KEY
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
+from billing.models import FulfillmentCheckout, ShiftPayment
+from billing.payment_events import handle_charge_refunded
 from shifts.test_booking_cancellation import CancellationFixture
 from client_profile.characterization_support import make_user
 from shifts.booking_cancellation import submit_case_response
+from shifts.cancellation_models import is_payer_remedy_action
 from shifts.support_history import cancellation_action_reference
+from support.case_history import export_case_history
 from support.models import DomainAction
 
 
@@ -149,6 +154,39 @@ class CancellationAdministrationRouteTests(CancellationFixture, TestCase):
         for forbidden in ('original_actor_id', 'actor_reference', 'invoice_id', 'replacement_worker_id', 'private_evidence'):
             self.assertNotIn(forbidden, result.content.decode())
         self.assertEqual(client.post(url, {**payload, 'subject_reference': self.other_owner.pk}).status_code, 404)
+
+    def test_refunded_case_exports_support_resolution_with_remedy_only_for_owner(self):
+        payment = ShiftPayment.objects.create(owner=self.owner, shift=self.shift, payment_type='fulfillment',
+            payment_method='card', status='paid', amount_aud='45.00', stripe_payment_intent_id=f'pi_{uuid4().hex}')
+        FulfillmentCheckout.objects.create(shift=self.shift, original_shift_id=self.shift.pk, actor=self.owner,
+            offer_ids=[self.assignment.source_offer_id], parameter_hash='synthetic', expected_amount_cents=4500,
+            state='complete', payment=payment)
+        handle_charge_refunded(SimpleNamespace(data=SimpleNamespace(object={
+            'payment_intent': payment.stripe_payment_intent_id, 'amount_refunded': 4500})))
+        client = self.client_for()
+        self.assertEqual(client.post(self.url, self.data(client)).status_code, 302)
+        decision = DomainAction.objects.get(operation='resolution_uphold')
+        self.assertIn(str(self.worker.pk), decision.subject_references)
+        self.assertEqual(decision.after['platform_remedy'], 'refund_confirmed')
+
+        request = RequestFactory().post('/admin/support/domainaction/export-case/')
+        request.user = self.support
+        for account in (self.owner, self.worker):
+            with self.subTest(account=account.pk):
+                rows = export_case_history(request=request, target_type='shifts.BookingCancellation',
+                    target_reference=self.case.pk, subject_reference=account.pk)['records']
+                resolution, = [row for row in rows if row['reference'] == decision.event_key]
+                self.assertEqual(resolution['operation'], 'resolution_uphold')
+                self.assertEqual(resolution['after']['state'], 'resolved')
+                remedies = [row['operation'] for row in rows if is_payer_remedy_action(row['operation'])]
+                if account == self.owner:
+                    self.assertEqual(resolution['after']['platform_remedy'], 'refund_confirmed')
+                    self.assertIn('provider_refund_recorded', remedies)
+                else:
+                    self.assertEqual(remedies, [])
+                    for row in rows:
+                        self.assertNotIn('platform_remedy', row['before'])
+                        self.assertNotIn('platform_remedy', row['after'])
 
     def test_pending_request_reply_uses_canonical_service_and_permanent_history_without_release(self):
         assignment = self.book(self.now + timedelta(days=2))

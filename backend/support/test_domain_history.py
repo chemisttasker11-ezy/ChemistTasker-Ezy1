@@ -1,5 +1,6 @@
 """Real PostgreSQL permanence, privacy and case export authorization."""
 import json
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 from uuid import uuid4
@@ -13,7 +14,7 @@ from django.test import RequestFactory, TestCase, TransactionTestCase
 
 from support.admin import DomainActionAdmin
 from support.case_history import export_case_history, register_case_history
-from support.domain_history import record_domain_action
+from support.domain_history import public_action, record_domain_action
 from support.models import AdminAction, DomainAction
 
 
@@ -51,7 +52,7 @@ class DomainHistoryTests(TestCase):
             self.record(event_key=key, after={'is_active': False})
         self.assertEqual(DomainAction.objects.count(), 1)
 
-    def test_canonical_event_uuid_prevents_duplicate_rows_in_shared_history(self):
+    def test_case_projection_replaces_domain_action_with_matching_event_uuid(self):
         from support import case_history
         key = str(uuid4())
         row = self.record(event_key=key)
@@ -66,7 +67,8 @@ class DomainHistoryTests(TestCase):
             target_reference=str(self.subject.pk), subject_reference=str(self.subject.pk))
         self.assertEqual(len(output['records']), 1)
         self.assertEqual(output['records'][0]['reference'], key)
-        self.assertEqual(output['records'][0]['reason_code'], 'SUPPORT_CORRECTION')
+        self.assertEqual(output['records'][0]['reason_code'], 'EVIDENCE_REVIEW')
+        self.assertEqual(output['records'][0]['changed_fields'], [])
 
     def test_unapproved_facts_and_freeform_reasons_never_enter_permanent_history(self):
         for changes in [
@@ -170,15 +172,34 @@ class DomainHistoryTests(TestCase):
         row = rows[0]
         output = export_case_history(request=self.request, target_type='users.LegalAgreement',
             target_reference=str(row.pk), subject_reference=str(self.subject.pk))
-        self.assertEqual(output['records'][0]['after']['content_sha256'], row.content_sha256)
+        self.assertEqual(output['records'], [{
+            'reference': str(row.pk), 'occurred_at': row.accepted_at.isoformat(), 'actor': 'account_holder',
+            'operation': 'legal_document_accepted', 'reason_code': 'SELF_REQUEST', 'before': {'accepted': False},
+            'after': {'accepted': True, 'document': row.document, 'version': row.version,
+                      'content_sha256': row.content_sha256}, 'changed_fields': ['accepted'],
+        }])
         self.assertNotIn('document_snapshot', json.dumps(output))
-        self.assertEqual(output['records'][0]['actor'], 'account_holder')
         with self.assertRaises(Http404):
             export_case_history(request=self.request, target_type='users.LegalAgreement',
                 target_reference=str(row.pk), subject_reference=str(self.actor.pk))
         with self.assertRaises(Http404):
             export_case_history(request=self.request, target_type='users.LegalAgreement',
                 target_reference=str(uuid4()), subject_reference=str(self.subject.pk))
+
+    def test_user_export_keeps_support_corrections_and_account_transitions(self):
+        from users.lifecycle_models import AccountLifecycleAction
+        correction = self.record()
+        transition = AccountLifecycleAction.objects.create(subject_reference=self.subject.pk,
+            actor_reference=self.subject.pk, reason_code='SELF_REQUEST', request_id=uuid4(),
+            action='PAUSE', previous_state='ACTIVE', next_state='PAUSED',
+            created_at=correction.occurred_at + timedelta(seconds=1))
+        output = export_case_history(request=self.request, target_type='users.User',
+            target_reference=self.subject.pk, subject_reference=self.subject.pk)
+        self.assertEqual(output['records'], [public_action(correction, subject_reference=self.subject.pk), {
+            'reference': str(transition.pk), 'occurred_at': transition.created_at.isoformat(),
+            'actor': 'account_holder', 'operation': 'pause', 'reason_code': 'SELF_REQUEST',
+            'before': {'state': 'ACTIVE'}, 'after': {'state': 'PAUSED'}, 'changed_fields': ['state'],
+        }])
 
     def test_case_provider_cannot_inject_unapproved_fields_or_actor_identity(self):
         from support import case_history

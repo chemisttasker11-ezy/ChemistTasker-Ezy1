@@ -106,12 +106,14 @@ def export_case_history(*, request, target_type, target_reference, subject_refer
     output = [public_action(row, subject_reference=subject) for row in rows]
     if projection:
         from itertools import islice
-        known = {row["reference"] for row in output}
+        projected = {}
         for value in islice(projection(reference, subject, 1001), 1001):
             item = _projected_action(value)
-            if item["reference"] not in known:
-                output.append(item)
-                known.add(item["reference"])
+            projected.setdefault(item["reference"], item)
+        # A matching projection supplies the affected account's view of the event.
+        known = {row["reference"] for row in output}
+        output = [projected.get(row["reference"], row) for row in output]
+        output.extend(item for key, item in projected.items() if key not in known)
     if len(output) > 1000:
         raise ValidationError("This case exceeds the 1000-record export limit; use a reviewed support export.")
     if not output:

@@ -368,6 +368,29 @@ class RemainingWorkTests(RemainingFixture, TestCase):
                             self.assertFalse(str(entry.get('platform_remedy') or '').startswith('refund_'), action)
                         self.assertNotIn('refund', action['summary'].lower(), action)
 
+    def test_worker_can_read_refund_as_payer_for_another_booking(self):
+        payer = make_user('PHARMACIST')
+        other_shift = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner,
+            role_needed='PHARMACIST', employment_type='LOCUM', visibility='PLATFORM')
+        with patch.multiple(self, shift=other_shift, worker=payer):
+            own_case = self.cancel(assignment=self.book(self.now + timedelta(days=2)))
+        PharmacyAdmin.objects.create(user=payer, pharmacy=self.pharmacy, admin_level=PharmacyAdmin.AdminLevel.MANAGER)
+        self.checkout.actor = payer
+        self.checkout.save(update_fields=['actor'])
+        with transaction.atomic():
+            handle_charge_refunded(self.refund_event())
+
+        client = client_for(payer)
+        own = client.get(f'/api/v1/booking-cancellations/{own_case.pk}/')
+        self.assertEqual(own.status_code, 200, own.data)
+        self.assertEqual(own.data['worker_id'], payer.pk)
+        self.assertEqual(own.data['platform_remedy'], '')
+        managed = client.get(f'/api/v1/booking-cancellations/{self.case.pk}/')
+        self.assertEqual(managed.status_code, 200, managed.data)
+        self.assertEqual(managed.data['platform_remedy'], 'refund_confirmed')
+        self.assertEqual(managed.data['snapshot']['platform_refund']['refunded_amount_aud'], '45.00')
+        self.assertIn('provider_refund_recorded', [row['kind'] for row in managed.data['actions']])
+
     def test_manual_refund_request_stays_between_the_platform_and_the_payer(self):
         from notifications.models import AlertEvent
         from shifts.cancellation_models import CancellationAction
