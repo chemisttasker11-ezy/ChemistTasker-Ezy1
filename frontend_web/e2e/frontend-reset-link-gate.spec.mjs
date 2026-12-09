@@ -15,7 +15,8 @@ const token = 'synthetic-review-link';
 const link = `/reset-password/${uid}/${token}/`;
 const checkPath = '/users/password-reset-link-check/';
 const confirmPath = '/users/password-reset-confirm/';
-const state = { checks: [], submissions: [], replies: [], confirmations: [] };
+const requestPath = '/users/password-reset/';
+const state = { checks: [], submissions: [], replies: [], confirmations: [], requests: [], requestReplies: [] };
 let stub;
 
 function clearFixtures() {
@@ -31,6 +32,10 @@ function fixture(path, method, headers, body) {
   if (path.endsWith(confirmPath) && method === 'POST') {
     state.submissions.push({ body });
     return state.confirmations.shift() ?? json(200, { detail: 'Password has been reset.' });
+  }
+  if (path.endsWith(requestPath) && method === 'POST') {
+    state.requests.push({ body, headers });
+    return state.requestReplies.shift() ?? json(200, { detail: 'Synthetic generic acknowledgement.' });
   }
   if (path.endsWith('/users/logout/') && method === 'POST') return json(200, {});
   return json(401, { detail: 'Synthetic anonymous request.' });
@@ -138,3 +143,50 @@ for (const [site, origin] of [['Vite', vite], ['Next', next]]) {
     expect(state.submissions).toHaveLength(1);
   });
 }
+
+test('Next follows an expired reset link through a fresh request and back to sign in', async ({ page }) => {
+  const email = 'reset-journey@example.invalid';
+  state.replies.push({ status: 200, value: { valid: false } });
+  state.requestReplies.push({ status: 503, value: { detail: 'Synthetic temporary failure.' } });
+  await page.setViewportSize({ width: 320, height: 850 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await isolate(page, next);
+  await page.goto(next + link);
+  await expect(page.getByText('This link is no longer available.')).toBeVisible();
+  const newLink = page.getByRole('link', { name: 'Request a new reset link' });
+  const requestPage = page.waitForRequest(request =>
+    request.isNavigationRequest() && request.url() === next + '/password-reset');
+  await newLink.focus();
+  await page.keyboard.press('Enter');
+  expect((await (await requestPage).allHeaders()).referer).toBeUndefined();
+  await expect(page).toHaveURL(next + '/password-reset');
+  await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible();
+
+  const emailField = page.getByRole('textbox', { name: 'Email' });
+  const send = page.getByRole('button', { name: 'Send Reset Link' });
+  await emailField.fill(email);
+  await send.click();
+  await expect(page.getByText('We couldn’t request a reset link. Try again in a moment.')).toBeVisible();
+  await expect(emailField).toHaveValue(email);
+  expect(state.requests.map(request => request.body)).toEqual([{ email }]);
+
+  await send.click();
+  await expect(page.getByRole('status')).toContainText('If this email is registered, check your inbox or junk folder for a reset link.');
+  expect(state.requests.map(request => request.body)).toEqual([{ email }, { email }]);
+  for (const request of state.requests) {
+    const referer = request.headers.referer ?? '';
+    expect(referer).not.toContain(uid);
+    expect(referer).not.toContain(token);
+    expect(request.headers.authorization).toBeUndefined();
+  }
+  const horizontalOverflow = await page.evaluate(() =>
+    document.documentElement.scrollWidth > window.innerWidth);
+  expect(horizontalOverflow).toBe(false);
+  const back = page.getByRole('link', { name: 'Back to sign in' });
+  await back.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(next + '/login');
+  await expect(page.getByRole('textbox', { name: 'Email' })).toBeVisible();
+  expect(state.checks.map(check => check.body)).toEqual([{ uid, token }]);
+  expect(state.submissions).toHaveLength(0);
+});

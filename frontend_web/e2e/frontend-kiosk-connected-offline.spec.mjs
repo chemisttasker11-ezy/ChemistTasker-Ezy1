@@ -8,10 +8,10 @@ const standaloneOrigin = process.env.PLAYWRIGHT_KIOSK_ORIGIN;
 test.skip(!standaloneOrigin, 'Requires the isolated standalone kiosk acceptance build');
 
 for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']]) {
-  test(`paired kiosk keeps capture and upload evidence distinct across an outage at ${width}px`, async ({ page }, info) => {
+  test(`paired kiosk clears an unattended receipt without losing its offline upload at ${width}px`, async ({ page }, info) => {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await page.clock.setFixedTime(new Date('2026-12-04T06:00:00Z'));
+    await page.clock.install({ time: new Date('2026-12-04T06:00:00Z') });
     const kioskUrl = new URL('/kiosk.html', standaloneOrigin);
     expect(kioskUrl.protocol).toBe('http:');
     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(kioskUrl.hostname);
@@ -79,7 +79,7 @@ for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']
             audit.attempts.push([args.requestedAction, args.localRequestId, args.breakKind ?? null, navigator.onLine]);
             if (args.requestedAction === 'CLOCK_IN' && navigator.onLine && !workerReady) {
               workerReady = true;
-              authorityUntil = Date.now() + 10000;
+              authorityUntil = Date.now() + 60 * 60 * 1000;
             } else if (args.requestedAction === 'BREAK_START' && !navigator.onLine && workerReady && !onBreak &&
                      args.breakKind === 'PAID' && Date.now() < authorityUntil) onBreak = true;
             else if (args.requestedAction === 'BREAK_END' && workerReady && onBreak) {
@@ -162,7 +162,8 @@ for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']
     }
     await start.screenshot({ path: info.outputPath('offline-queued-receipt.png'), animations: 'disabled' });
 
-    await page.clock.setFixedTime(new Date('2026-12-04T06:00:11Z'));
+    await page.clock.setSystemTime(new Date('2026-12-04T08:00:00Z'));
+    await page.clock.runFor(1000); // Let the renderer retire the QR that expired during the outage.
     await breaks.getByRole('button', { name: 'End Break', exact: true }).click();
     await submitSyntheticKioskPin(page, 'Confirm End Break');
     const pin = page.getByRole('region', { name: 'Staff PIN', exact: true });
@@ -179,6 +180,7 @@ for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']
       ['request-CLOCK_IN', 'event-CLOCK_IN'], ['request-BREAK_START', 'event-BREAK_START'],
     ]);
     await page.context().setOffline(false);
+    await page.getByRole('button', { name: 'Retry QR code', exact: true }).press('Enter');
     await expect(qr).toBeVisible();
 
     // In this fixture the manager's local check established no break-end
@@ -187,7 +189,25 @@ for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']
     await submitSyntheticKioskPin(page, 'Confirm End Break');
     const end = page.getByRole('region', { name: 'Break end saved on this kiosk' });
     await expect(end).toContainText('Waiting to send to ChemistTasker. Don’t enter it again.');
-    await end.getByRole('button', { name: 'Dismiss attendance receipt' }).click();
+    await expect(end).toContainText(worker);
+    await expect(end).toBeFocused();
+
+    // Nobody dismisses this receipt. The next visitor should get a clean
+    // staff form, but the two queued records still belong to the first visit.
+    await page.clock.fastForward(6100);
+    await expect(end).toHaveCount(0);
+    await expect(page.getByText(worker, { exact: true })).toHaveCount(0);
+    await expect(pin.getByRole('textbox', { name: 'Staff email or ID' })).toBeFocused();
+    await expect(pin.getByRole('textbox', { name: 'Staff email or ID' })).toHaveValue('');
+    await expect(pin.getByLabel('Masked attendance PIN')).toHaveValue('');
+    await expect(pin.getByRole('button', { name: 'Confirm End Break', exact: true })).toBeDisabled();
+    await pin.getByRole('button', { name: 'Clock In', exact: true }).press('Enter');
+    await expect(pin.getByRole('button', { name: 'Confirm Clock In', exact: true })).toBeDisabled();
+    expect(await page.evaluate(() => window.connectedKioskAudit.attempts)).toHaveLength(4);
+    expect(await page.evaluate(() => window.connectedKioskAudit.batches)).toEqual([]);
+    await page.evaluate(() => document.fonts.ready);
+    await page.screenshot({ path: info.outputPath('ready-after-unattended-receipt.png'), animations: 'disabled' });
+
     await page.getByRole('button', { name: 'Kiosk settings', exact: true }).press('Enter');
     const gate = page.getByRole('dialog', { name: 'Manager Access' });
     await gate.getByLabel('Dashboard PIN').fill('901234');

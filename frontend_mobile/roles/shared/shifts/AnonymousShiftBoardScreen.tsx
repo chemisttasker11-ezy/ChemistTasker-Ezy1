@@ -3,7 +3,7 @@ import { FlatList, StyleSheet, Text, TextInput, useWindowDimensions, View } from
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, LogIn, Search, UserPlus, X } from 'lucide-react-native';
+import { ArrowLeft, Inbox, LogIn, Search, UserPlus, X } from 'lucide-react-native';
 import { getPublicJobBoard, type Shift } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
@@ -82,17 +82,27 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
   const [selectedShift, setSelectedShift] = useState<Shift | null>(null);
   const requestGenRef = useRef(0);
   const searchTerm = search.trim();
+  const hasFilters = Boolean(searchTerm) || selectedRole !== 'ALL';
   const queryKey = JSON.stringify([searchTerm, selectedRole, validOrganizationId]);
   const currentQuery = useRef(queryKey);
   currentQuery.current = queryKey;
   const [settledQuery, setSettledQuery] = useState<string | null>(null);
   const hasCurrentResults = settledQuery === queryKey;
-  const searching = !hasCurrentResults || (loading && !refreshing);
+  const searching = !hasCurrentResults || (loading && !refreshing) || (refreshing && shifts.length === 0);
   const accountScope = `${user?.id || ''}:${user?.role || ''}`;
   const accountScopeRef = useRef(accountScope);
   accountScopeRef.current = accountScope;
   const handoffGeneration = useRef(0);
   useEffect(() => { setSelectedShift(null); return () => { handoffGeneration.current++; }; }, [accountScope]);
+
+  const updateFilters = (nextSearch: string, nextRole: string) => {
+    if (nextSearch.trim() !== searchTerm || nextRole !== selectedRole) {
+      requestGenRef.current++;
+      setSettledQuery(null);
+    }
+    setSearch(nextSearch);
+    setSelectedRole(nextRole);
+  };
 
   const loadShifts = useCallback(async (isRefresh = false) => {
     if (currentQuery.current !== queryKey || getSessionGeneration() !== sessionGeneration) return;
@@ -113,7 +123,8 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
       const response: any = await getPublicJobBoard(payload, { viewerEligibility });
       if (!isCurrent()) return;
 
-      const list = Array.isArray(response?.results) ? response.results : Array.isArray(response) ? response : [];
+      const list = Array.isArray(response) ? response : response?.results;
+      if (!Array.isArray(list)) throw new TypeError('Invalid public shift list');
       const mapped = list.map(mapPublicShift);
       setShifts(mapped);
 
@@ -121,12 +132,12 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
       setTotalCount(count);
       const nextNum = parseNextPage(response?.next) ?? (response?.next ? 2 : null);
       setNextPage(nextNum);
-    } catch (err: any) {
+    } catch {
       if (!isCurrent()) return;
       setShifts([]);
       setNextPage(null);
       setTotalCount(null);
-      setError(err?.message || 'Failed to load public shifts.');
+      setError('Try again to check for available shifts.');
     } finally {
       if (isCurrent()) {
         setSettledQuery(queryKey);
@@ -228,16 +239,16 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
       <View style={styles.filterSection}>
         <View style={styles.searchRow}>
           <Search color={colors.textMuted} size={18} style={styles.searchIcon} />
-          <TextInput accessibilityLabel="Search shifts" autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" onChangeText={setSearch} placeholder="Search suburb, city, or pharmacy..." placeholderTextColor={colors.textMuted} style={styles.searchInput} value={search} />
+          <TextInput accessibilityLabel="Search shifts" autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" onChangeText={(value) => updateFilters(value, selectedRole)} placeholder="Search suburb, city, or pharmacy..." placeholderTextColor={colors.textMuted} style={styles.searchInput} value={search} />
           {search ? (
-            <ScalePressable accessibilityLabel="Clear search" accessibilityRole="button" onPress={() => setSearch('')} style={styles.clearSearchButton}>
+            <ScalePressable accessibilityLabel="Clear search" accessibilityRole="button" onPress={() => updateFilters('', selectedRole)} style={styles.clearSearchButton}>
               <X color={colors.textMuted} size={16} />
             </ScalePressable>
           ) : null}
         </View>
         <ResponsiveSegmentedButtons
           value={selectedRole}
-          onValueChange={setSelectedRole}
+          onValueChange={(role) => updateFilters(search, role)}
           buttons={ROLE_OPTIONS.map((option) => ({ value: option.key, label: option.label }))}
         />
       </View>
@@ -275,7 +286,13 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
           ) : error ? (
             <View style={styles.contentWrap}><ContentState actionLabel="Try again" description={error} kind="error" onAction={() => void loadShifts(false)} title="Could not load shifts" /></View>
           ) : (
-            <View style={styles.contentWrap}><ContentState actionLabel={search || selectedRole !== 'ALL' ? 'Clear filters' : undefined} description="No open shifts match your search criteria. Try removing filters or checking back soon." kind="empty" onAction={() => { setSearch(''); setSelectedRole('ALL'); }} title="No shifts found" /></View>
+            <View style={styles.contentWrap}>
+              {hasFilters ? (
+                <ContentState actionLabel="Clear filters" description="Clear your search and role filters to see more shifts." kind="empty" onAction={() => updateFilters('', 'ALL')} title="No shifts match your filters" />
+              ) : (
+                <ContentState actionLabel="Refresh" description="Refresh to check if any new shifts have been posted." icon={<Inbox />} kind="empty" onAction={() => void loadShifts(false)} title={validOrganizationId ? 'No open shifts here right now' : 'No open shifts right now'} />
+              )}
+            </View>
           )}
           ListFooterComponent={hasCurrentResults && !error && shifts.length > 0 ? (
             loadingMore ? (

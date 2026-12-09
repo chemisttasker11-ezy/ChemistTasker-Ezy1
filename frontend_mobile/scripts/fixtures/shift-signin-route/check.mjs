@@ -12,6 +12,7 @@ const exactLink = '/shifts/link?token=' + token;
 const evidence = process.env.CT_SHIFT_SIGNIN_EVIDENCE;
 const sharedEndpoint = '/api/v1/view-shared-shift/';
 const detailEndpoint = '/api/v1/shifts/314/';
+const boardEndpoint = '/api/v1/public-job-board/';
 let logs = '', browser;
 const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
 for (const out of [server.stdout, server.stderr]) out.on('data', chunk => { logs = (logs + chunk).slice(-7500); });
@@ -63,7 +64,9 @@ try {
       await capture('denied-signed-in');
       await keyPress(button('Browse available shifts'));
       await page.waitForURL(url => url.pathname === '/shifts/public-board');
-      await byText('No shifts found').waitFor();
+      await byText('No open shifts right now').waitFor();
+      await button('Refresh').waitFor();
+      assert.equal(await button('Clear filters').count(), 0);
       await capture('denied-board-recovery');
     }
     const receipt = await page.evaluate(() => ({ calls: window.calls, unexpected: window.unexpected,
@@ -83,6 +86,90 @@ try {
       ['replaceState','/shifts/link',{token}],
     ]);
     console.log('PASS', scenario, width, JSON.stringify({calls:receipt.calls.map(({method,path,auth})=>[method,path,auth]), destinations:receipt.navigation.map(([,path])=>path)}));
+    await page.close();
+  }
+  for (const [scenario, width] of [['board-default', 390], ['board-filtered', 320]]) {
+    const page = await browser.newPage({ viewport: {width, height:900}, reducedMotion:'reduce' });
+    page.setDefaultTimeout(20000);
+    const errors = [], remote = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('**/*', request => new URL(request.request().url()).origin === origin
+      ? request.continue() : (remote.push(request.request().url()), request.abort()));
+    const scoped = scenario === 'board-filtered';
+    await page.goto(origin + '/shifts/public-board?scenario=' + scenario + (scoped ? '&organization=42' : ''), {waitUntil:'domcontentloaded'});
+    const heading = name => page.getByRole('heading', {name, exact:true});
+    const button = name => page.getByRole('button', {name, exact:true});
+    const search = page.getByRole('textbox', {name:'Search shifts', exact:true});
+    const keyPress = async locator => { await locator.focus(); await page.keyboard.press('Enter'); };
+    const capture = async name => {
+      if (!evidence) return;
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({path:resolve(evidence, name + '.png'), animations:'disabled'});
+    };
+    const assertNoOverflow = async () => assert.equal(await page.evaluate(() =>
+      document.documentElement.scrollWidth <= window.innerWidth), true);
+    if (scoped) {
+      await button('Apply for shift').waitFor();
+      await capture('board-scoped-healthy');
+      await keyPress(page.getByRole('button', { name:/^Options, All roles,/ }));
+      await page.getByRole('radio', {name:'Assistant', exact:true}).click();
+      await heading('No shifts match your filters').waitFor();
+      await search.fill('stale');
+      await page.waitForFunction(() => typeof window.finishStaleBoardSearch === 'function');
+      await page.getByText('Searching available shifts...').waitFor();
+      assert.equal(await button('Clear filters').count(), 0, 'Do not show old empty result during a changed query');
+      await search.fill('current');
+      await heading('No shifts match your filters').waitFor();
+      await page.evaluate(async () => {
+        window.finishStaleBoardSearch();
+        // Let the old transport response decode and the browser commit any late render.
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      });
+      assert.equal(await button('Apply for shift').count(), 0, 'Late matching shift must not replace the current empty result');
+      assert.equal(await button('Refresh').count(), 0);
+      await assertNoOverflow();
+      await capture('board-scoped-filtered-empty');
+      await keyPress(button('Clear filters'));
+      await button('Apply for shift').waitFor();
+      assert.equal(await search.inputValue(), '');
+      await page.getByRole('button', { name:/^Options, All roles,/ }).waitFor();
+      await capture('board-scoped-cleared');
+    } else {
+      await heading('No open shifts right now').waitFor();
+      assert.equal(await button('Clear filters').count(), 0);
+      await capture('board-default-empty');
+      await search.fill('   ');
+      assert.equal(await button('Refresh').count(), 1, 'Whitespace is not an applied filter');
+      await keyPress(button('Refresh'));
+      await page.waitForFunction(() => typeof window.finishBoardRefresh === 'function');
+      await page.getByText('Searching available shifts...').waitFor();
+      assert.equal(await heading('No open shifts right now').count(), 0);
+      await page.evaluate(() => window.finishBoardRefresh());
+      await heading('Could not load shifts').waitFor();
+      assert.equal(await heading('No open shifts right now').count(), 0);
+      assert.equal(await page.getByText('Request failed with status 503', {exact:true}).count(), 0);
+      await capture('board-default-unavailable');
+      await keyPress(button('Try again'));
+      await page.waitForFunction(() => window.calls.length === 3);
+      await heading('Could not load shifts').waitFor();
+      assert.equal(await button('Refresh').count(), 0, 'Malformed data is a load failure, not a confirmed empty board');
+      await keyPress(button('Try again'));
+      await button('Apply for shift').waitFor();
+      await assertNoOverflow();
+      await capture('board-default-recovered');
+    }
+    const receipt = await page.evaluate(() => ({ calls:window.calls, unexpected:window.unexpected, navigation:window.navigationReceipts }));
+    assert.deepEqual(receipt.unexpected, []);
+    assert.deepEqual(receipt.navigation, []);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(remote, []);
+    const scope = scoped ? { page:'1', organization:'42' } : { page:'1' };
+    const expected = scoped ? [
+      scope, {...scope, roles:'ASSISTANT'}, {...scope, roles:'ASSISTANT', search:'stale'},
+      {...scope, roles:'ASSISTANT', search:'current'}, scope,
+    ] : [scope, scope, scope, scope];
+    assert.deepEqual(receipt.calls, expected.map(query => ({ method:'GET', path:boardEndpoint, query, auth:false })));
+    console.log('PASS', scenario, width, JSON.stringify(receipt.calls));
     await page.close();
   }
 } catch (error) {

@@ -42,6 +42,33 @@ const shift = { id: 314, visibility: 'PLATFORM', role_needed: 'PHARMACIST', role
   slots: [{ id: 758, date: '2099-01-02', start_time: '15:00:00', end_time: '20:00:00', rate: 70 }],
   can_apply: true, status: 'OPEN' };
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
+const emptyBoard = { results: [], count: 0, next: null };
+const openBoard = { results: [shift], count: 1, next: null };
+let boardReads = 0;
+function publicBoard(url) {
+  boardReads++;
+  const search = url.searchParams.get('search');
+  if (scenario === 'board-default') {
+    if (boardReads === 2) {
+      return new Promise(resolve => {
+        window.finishBoardRefresh = () => resolve(json(503, { detail: 'Try again in a moment.' }));
+      });
+    }
+    if (boardReads === 3) return json(200, { unexpected: 'not a shift list' });
+    if (boardReads > 3) return json(200, openBoard);
+  }
+  if (scenario === 'board-filtered') {
+    if (search === 'stale') {
+      return new Promise(resolve => {
+        window.finishStaleBoardSearch = () => resolve(json(200, { ...openBoard, results: [
+          { ...shift, id: 997, pharmacy_detail: { ...shift.pharmacy_detail, name: 'Outdated Fixture Pharmacy' } },
+        ] }));
+      });
+    }
+    return json(200, search || url.searchParams.has('roles') ? emptyBoard : openBoard);
+  }
+  return json(200, emptyBoard);
+}
 window.calls = []; window.unexpected = []; window.loginAttempts = 0;
 const transport = async (input, options = {}) => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
@@ -52,7 +79,7 @@ const transport = async (input, options = {}) => {
       if (!auth && scenario === 'denied') return json(403, { code: 'shared_shift_login_required', detail: 'Fixture private diagnostic' });
       return scenario === 'denied' ? json(404, { detail: 'Fixture private diagnostic' }) : json(200, shift);
     }
-    if (url.pathname === '/api/v1/public-job-board/' && !auth) return json(200, { results: [], count: 0, next: null });
+    if (url.pathname === '/api/v1/public-job-board/' && !auth) return publicBoard(url);
     if (auth && url.pathname === '/api/v1/shifts/314/') return json(200, shift);
     if (auth && ['/api/v1/dashboard/pharmacist/', '/api/v1/pharmacist/onboarding/me/', '/api/v1/shifts/counter-offers-batch/'].includes(url.pathname)) return json(200, {});
     if (auth && ['/api/v1/shift-interests/', '/api/v1/shift-rejections/', '/api/v1/shift-offers/'].includes(url.pathname)) return json(200, []);
