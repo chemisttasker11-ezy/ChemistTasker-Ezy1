@@ -27,7 +27,7 @@ function harness(screen = 'engagements') {
     'MetricGrid', 'ParityPage', 'PharmacyRequired', 'ScreenLink', 'Section'].map(name => [name, name]));
   const { WorkforceParityScreen } = load('features/parity/workforce.tsx', {
     react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-native': { View: 'View' },
+    'react-native': { View: 'View', useWindowDimensions: () => ({ width: 390, fontScale: 1 }) },
     'react-native-paper': { Button: 'Button', Card: Object.assign('Card', { Content: 'Card.Content' }), Checkbox: 'Checkbox', Chip: 'Chip', IconButton: 'IconButton', Switch: 'Switch', Text: 'Text' },
     '@/components/security/GuardedModal': { GuardedDatePickerInput: 'DatePickerInput' },
     'expo-router': { useRouter: () => ({ push: path => pushes.push(path), replace: path => pushes.push(path) }), useLocalSearchParams: () => params },

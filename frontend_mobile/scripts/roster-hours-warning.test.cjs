@@ -32,10 +32,10 @@ test('actual Expo publication renders the same comparison and submits only its a
   const engine = createHookScheduler(), writes = [];
   const ui = names('ActionButtons ChoiceChips DataRow EmptyState Field InfoNote MetricGrid ParityPage PharmacyRequired ScreenLink Section');
   const { RosterParityScreen } = load('features/parity/roster.tsx', {
-    react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { View: 'View' },
+    react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { View: 'View', useWindowDimensions: () => ({ width: 390, fontScale: 1 }) },
     'react-native-paper': { ...names('Button Card Chip IconButton Text'), Checkbox: { Item: 'Checkbox.Item' } },
     '@chemisttasker/shared-core': { ...commonCore, rosterV2: {
-      getPeriod: async () => ({ period_id: 7, draft_revision: 3, status: 'DRAFT', assignments: [] }),
+      getPeriod: async (pharmacy_id, week_start) => ({ pharmacy_id, week_start, period_id: 7, draft_revision: 3, status: 'DRAFT', assignments: [] }),
       validate: async () => validation, publish: async body => writes.push(body),
     } },
     '@/features/workforce/PlannedBreakEditor': { __esModule: true, default: 'PlannedBreakEditor' },
@@ -108,7 +108,7 @@ test('Expo individually unpublished shifts preview a leave warning and acknowled
     assignment_id: 900 + slot_id, worker_name: `Worker ${slot_id}`,
     slot_date: '2026-12-01', start_time: '09:00', end_time: '17:00', role: 'PHARMACIST', is_unpublished: true }));
   const { RosterParityScreen } = load('features/parity/roster.tsx', {
-    react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { View: 'View' },
+    react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { View: 'View', useWindowDimensions: () => ({ width: 390, fontScale: 1 }) },
     'react-native-paper': { ...names('Button Card Chip IconButton Text'), Checkbox: { Item: 'Checkbox.Item' } },
     '@chemisttasker/shared-core': { ...commonCore, rosterV2: {
       getPeriod: async () => ({ period_id: 7, draft_revision: 3, status: 'PUBLISHED', assignments }),

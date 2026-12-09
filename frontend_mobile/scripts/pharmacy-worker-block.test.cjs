@@ -126,6 +126,7 @@ function fixture(platform) {
           historySiteMatches() { throw Error('No booking-outcomes site selected in the worker profile fixture'); },
         },
         '../../../../landing_next/shared/browser-session': session,
+        '../../../components/dashboard/DashboardContentState': { __esModule: true, default: 'DashboardContentState' },
         './OwnerAssignedShiftBoard': { __esModule: true, default: 'HistoryBoard' },
         './ActiveShiftsPage/components/Dialogs/WorkerProfileDialog': profile,
         '../../../features/ratings/PharmacyWorkerBlockControl': { __esModule: true, default: Component },
