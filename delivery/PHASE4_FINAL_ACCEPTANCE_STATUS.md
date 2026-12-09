@@ -62,6 +62,14 @@
 - **6/6 standalone kiosk Chromium cases passed, zero skips**, rebuilt locally from the exact PR with existing dependencies. Confirmed the staff PIN and manager controls, offline guidance and mixed attendance sync recovery at both 320 px and 1280 px. The test repair uses the same standalone origin for navigation and request scoping. This is browser/fixture evidence, not a Windows installation or proof of all hosted failures.
 - Both local strict Shared Core audits passed: changed lines against current main and full-tree manifest enforcement over 1,819 files, with zero unreviewed callsites. **10/10 related audit contract tests passed.** The exact-head hosted frontend, Shared Core and serializer runs were still underway when checked. No PR edit, merge or deployment.
 
+## W241 follow-through: compact Marketplace role journeys
+
+- **3/3 connected production-build Next.js Chromium cases passed**, at 390 px with reduced motion against isolated Django/SQLite. A buyer enquired and the seller accepted the original price after repricing the listing; replay did not double-reserve. A seller withdrew and relisted a different item without widening its audience or disturbing already committed stock. A receiving manager approved and acknowledged an internal transfer; only the source could dispatch and an unrelated manager could not see or act on it.
+- An independent read verified one active reservation with the original agreed terms, the preserved relist audience, unchanged committed stock, and one completed custody transfer. Fixtures used ordinary goods and captured email locally. No real listing, payment, or supplier was involved.
+- **72/72 maintained PostgreSQL 16.16 cases passed, zero skips.** These separately covered fixture guards, receiving authority, relisting, agreement terms and replay rules.
+- **47/47 separate support and admin Django cases passed, zero skips** on SQLite. They exercise local application views and authority/history contracts, not an operator browser or deployed admin gateway.
+- The current scope stays fixed. Complete the end-to-end pass first, reconcile verified work into one agreed candidate second, and run installed-device testing only on the exact integrated build. No source change, merge, device action, or deployment.
+
 ## Previous exact product checkpoint (W224)
 
 - Source `64c3a1531423eba5081b541dc0a38dee57d48a0e`, tree `d8cdbc113399a74903d2492b783ef8fff2522837`. [Exact recovery and leave verification](../phase4-checkpoints/64c3a1531423eba5081b541dc0a38dee57d48a0e/README.md). Supersedes the W223 cross-zone failure: a Perth browser and owner now both see the correct Melbourne time, including after approval. Unresolvable clock-change times are refused without discarding the draft.
