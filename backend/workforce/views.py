@@ -706,7 +706,8 @@ class TimesheetPeriodListCreateView(APIView):
                 if existing:
                     period, created = existing, False
                 else:
-                    if period.overlapping_periods().exists():
+                    # Timesheet-only reports may overlap (weekly and monthly); payroll settlement may not.
+                    if pharmacy.use_chemisttasker_payroll and period.overlapping_periods().exists():
                         raise DjangoValidationError("Timesheet periods for this pharmacy cannot overlap.")
                     period.timezone = str(get_pharmacy_timezone(pharmacy))
                     period.created_by = request.user

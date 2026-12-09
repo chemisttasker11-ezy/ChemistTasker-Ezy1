@@ -115,11 +115,8 @@ def decide_check(check, user, decision: str, reason: str):
             raise ValidationError("This check belongs to an earlier revision. Refresh and review the current timesheet.")
         source_required = {
             "MISSING_CLOCK_IN", "MISSING_CLOCK_OUT", "UNRESOLVED_PROVISIONAL_ATTENDANCE", "UNLINKED_PAYROLL_CARRYOVER",
-            "MISSING_PAYROLL_ENGAGEMENT",
         }
         if check.code in source_required and decision in {TimesheetCheckDecision.Decision.RESOLVED, TimesheetCheckDecision.Decision.WAIVED}:
-            if check.code == "MISSING_PAYROLL_ENGAGEMENT":
-                raise ValidationError("Record the dated employment engagement before approving payroll.")
             raise ValidationError("This blocker must be corrected at the attendance source; it cannot be waived from the timesheet.")
         if decision not in TimesheetCheckDecision.Decision.values:
             raise ValidationError("Invalid check decision.")
@@ -245,10 +242,6 @@ def lock_period(period, user):
                     day for day in (revision.snapshot.get("days", []) or [])
                     if day.get("assignment_id") in payroll_assignment_ids
                 ]
-                if period.status != TimesheetPeriod.Status.LOCKED and any(
-                    not day.get("employment_engagement_public_id") for day in payroll_days
-                ):
-                    raise ValidationError("Resolve dated employment engagements before locking payroll.")
                 payroll_export.append({
                     "timesheet_id": timesheet.pk,
                     "worker_id": timesheet.user_id,

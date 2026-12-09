@@ -45,17 +45,22 @@ def _contracted_minutes(membership, period: TimesheetPeriod):
 EMPLOYEE_ENGAGEMENT_TYPES = {"FULL_TIME", "PART_TIME", "CASUAL"}
 
 
-def _employment_engagements_for_period(membership, period: TimesheetPeriod):
-    if (
-        not getattr(period.pharmacy, "use_chemisttasker_payroll", False)
-        or not membership
-        or not membership.is_pharmacy_staff_member
-        or membership.employment_type not in EMPLOYEE_ENGAGEMENT_TYPES
-    ):
-        return []
+def _employee_memberships(user_id, period: TimesheetPeriod):
+    # Inactive rows included: a leaver's past hours keep the engagement dated for them.
+    if not getattr(period.pharmacy, "use_chemisttasker_payroll", False):
+        return Membership.objects.none()
+    return Membership.objects.filter(
+        user_id=user_id,
+        pharmacy_id=period.pharmacy_id,
+        status=Membership.Status.ACCEPTED,
+        employment_type__in=EMPLOYEE_ENGAGEMENT_TYPES,
+    ).exclude(role="CONTACT")
+
+
+def _employment_engagements_for_period(user_id, period: TimesheetPeriod):
     return list(
         EmploymentEngagement.objects.filter(
-            membership=membership,
+            membership__in=_employee_memberships(user_id, period),
             effective_from__lte=period.end_date,
         )
         .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=period.start_date))
@@ -99,9 +104,10 @@ def _serialize_pay_engagement(row: EmploymentEngagement):
     }
 
 
-def _attach_employment_engagements(day_rows, membership, period: TimesheetPeriod):
-    engagements = _employment_engagements_for_period(membership, period)
+def _attach_employment_engagements(day_rows, user_id, period: TimesheetPeriod, *, invoice_assignment_ids=()):
+    engagements = _employment_engagements_for_period(user_id, period)
     serialized = [_serialize_pay_engagement(row) for row in engagements]
+    is_employee = _employee_memberships(user_id, period).exists()
     missing_dates = set()
 
     for day_row in day_rows:
@@ -116,13 +122,8 @@ def _attach_employment_engagements(day_rows, membership, period: TimesheetPeriod
             None,
         )
         day_row["employment_engagement_public_id"] = str(match.public_id) if match else None
-        if (
-            membership
-            and membership.is_pharmacy_staff_member
-            and membership.employment_type in EMPLOYEE_ENGAGEMENT_TYPES
-            and getattr(period.pharmacy, "use_chemisttasker_payroll", False)
-            and match is None
-        ):
+        # ABN/invoice work never needs employee payroll terms.
+        if is_employee and match is None and day_row.get("assignment_id") not in invoice_assignment_ids:
             missing_dates.add(work_date)
 
     return serialized, sorted(missing_dates)
@@ -154,8 +155,12 @@ def _roster_rows(user_id, period: TimesheetPeriod, tz, *, attended_assignment_id
                 pharmacy=period.pharmacy, week_start=monday,
                 status__in=(RosterPeriod.Status.PUBLISHED, RosterPeriod.Status.ARCHIVED),
             ).exists()
-        payroll_booking = assignment.source_offer_id is not None and assignment.settlement_channel == "PAYROLL"
-        if not published_week_cache[monday] and not payroll_booking:
+        # Only TFN/employee marketplace bookings reach payroll without a roster; ABN work is invoiced.
+        tfn_payroll_booking = (
+            assignment.source_offer_id is not None and assignment.settlement_channel == "PAYROLL"
+            and assignment.payment_preference_snapshot == "TFN"
+        )
+        if not published_week_cache[monday] and not tfn_payroll_booking:
             continue
         from workforce.leave_staffing import assignment_interval
         from shifts.breaks import planned_break_summary
@@ -451,8 +456,10 @@ def _session_rows(user_id, period: TimesheetPeriod, start_bound, end_bound, tz):
         session_rows.append({
             "session_id": session.pk,
             "assignment_id": session.assignment_id,
+            # ABN work is invoiced, so it never raises a payroll linkage blocker.
             "payroll_assignment": bool(session.assignment and session.assignment.is_rostered
-                                       and session.assignment.settlement_channel == "PAYROLL"),
+                                       and session.assignment.settlement_channel == "PAYROLL"
+                                       and session.assignment.payment_preference_snapshot != "ABN"),
             "crosses_period_boundary": overlaps_period and (
                 actual_start < start_bound or (actual_end is not None and actual_end > end_bound)
             ),

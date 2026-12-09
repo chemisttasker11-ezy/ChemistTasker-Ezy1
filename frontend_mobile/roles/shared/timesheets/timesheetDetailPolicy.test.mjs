@@ -28,7 +28,8 @@ test('critical attendance exceptions require fixing source rather than waiving',
   assert.equal(isSourceCorrectionRequired({ code: 'MISSING_CLOCK_OUT' }), true);
   assert.equal(isSourceCorrectionRequired({ code: 'UNRESOLVED_PROVISIONAL_ATTENDANCE' }), true);
   assert.equal(isSourceCorrectionRequired({ code: 'UNLINKED_PAYROLL_CARRYOVER' }), true);
-  assert.equal(isSourceCorrectionRequired({ code: 'MISSING_PAYROLL_ENGAGEMENT' }), true);
+  // Owner rule 2026-12-09: a missing dated engagement is a warning the manager may resolve or waive.
+  assert.equal(isSourceCorrectionRequired({ code: 'MISSING_EMPLOYMENT_ENGAGEMENT' }), false);
   assert.equal(isSourceCorrectionRequired({ code: 'MINOR_VARIANCE' }), false);
 });
 

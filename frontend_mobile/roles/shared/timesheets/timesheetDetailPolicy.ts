@@ -2,7 +2,7 @@ import type { WorkforceTimesheetCheck, WorkforceTimesheetDetail } from '@chemist
 
 export const sourceFixCheckCodes = [
   'MISSING_CLOCK_IN', 'MISSING_CLOCK_OUT', 'UNRESOLVED_PROVISIONAL_ATTENDANCE',
-  'UNLINKED_PAYROLL_CARRYOVER', 'MISSING_PAYROLL_ENGAGEMENT',
+  'UNLINKED_PAYROLL_CARRYOVER',
 ] as const;
 
 export function canApproveTimesheet(detail: WorkforceTimesheetDetail | null, periodLocked: boolean): boolean {

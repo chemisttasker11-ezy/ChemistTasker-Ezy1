@@ -21,7 +21,7 @@ from onboarding.models import OwnerOnboarding
 from organizations.models import Pharmacy
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from workforce import signals, timesheet_transitions
-from workforce.models import RosterPeriod, Timesheet, TimesheetManifest, TimesheetPeriod
+from workforce.models import EmploymentEngagement, RosterPeriod, Timesheet, TimesheetManifest, TimesheetPeriod
 from workforce.payroll_export import payroll_csv
 from workforce.tests.test_timesheets import create_dated_payroll_engagement
 from workforce.timesheets import approve_timesheet, build_timesheet, correct_locked_period, lock_period
@@ -108,6 +108,45 @@ class MarketplacePayrollWithoutRoster(PayrollFreezeFixture, TestCase):
             [(row["assignment_id"], row["worked_minutes"]) for row in csv.DictReader(content.splitlines())],
             [(str(self.assignment.pk), "480")],
         )
+
+
+    def drop_staff_membership(self):
+        EmploymentEngagement.objects.filter(membership__user=self.worker).delete()
+        Membership.objects.filter(pharmacy=self.pharmacy, user=self.worker).delete()
+
+    def test_tfn_marketplace_worker_without_a_dated_engagement_is_exported(self):
+        # A marketplace TFN casual's agreement is the accepted offer: no engagement flag, no blocker.
+        self.drop_staff_membership()
+        with patch("workforce.signals.rebuild_timesheet_task.delay"):
+            self.assertEqual(self.activate().status_code, 200)
+        revision = self.review()
+        self.assertFalse(revision.checks.filter(code__contains="ENGAGEMENT").exists())
+        self.freeze()
+        content, _, _ = payroll_csv(self.period.pk, self.manager)
+        self.assertEqual(
+            [(row["assignment_id"], row["worked_minutes"], row["employment_engagement_id"])
+             for row in csv.DictReader(content.splitlines())],
+            [(str(self.assignment.pk), "480", "")],
+        )
+
+    def test_abn_marketplace_booking_never_reaches_payroll(self):
+        self.drop_staff_membership()
+        # INVOICE is the real ABN routing; PAYROLL+ABN models a mis-routed legacy row.
+        for channel in ("INVOICE", "PAYROLL"):
+            with self.subTest(channel=channel):
+                ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(
+                    payment_preference_snapshot="ABN", settlement_channel=channel,
+                    engagement_kind="INDEPENDENT_CONTRACTOR",
+                )
+                TimesheetManifest.objects.filter(period=self.period).delete()
+                TimesheetPeriod.objects.filter(pk=self.period.pk).update(status=TimesheetPeriod.Status.OPEN)
+                revision = self.review()
+                self.assertEqual(revision.snapshot["roster"], [])
+                self.assertFalse(revision.checks.filter(severity="BLOCKER").exists())
+                self.assertFalse(revision.checks.filter(code__contains="ENGAGEMENT").exists())
+                self.freeze()
+                content, _, _ = payroll_csv(self.period.pk, self.manager)
+                self.assertEqual(list(csv.DictReader(content.splitlines())), [])
 
 
 class PayrollFreezeContracts(PayrollFreezeFixture, TestCase):

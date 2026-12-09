@@ -95,23 +95,15 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
 
     engagement_rows, missing_engagement_dates = _attach_employment_engagements(
         day_rows,
-        membership,
+        timesheet.user_id,
         period,
+        invoice_assignment_ids={row["assignment_id"] for row in roster_rows if row["settlement_channel"] == "INVOICE"},
     )
-    payroll_assignment_ids = {
-        row["assignment_id"] for row in roster_rows
-        if row["settlement_channel"] == "PAYROLL" and period.pharmacy.use_chemisttasker_payroll
-    }
-    missing_payroll_dates = {
-        day["date"] for day in day_rows
-        if day["assignment_id"] in payroll_assignment_ids and not day["employment_engagement_public_id"]
-    }
-    for missing_date in sorted(set(map(str, missing_engagement_dates)) | missing_payroll_dates):
-        required = missing_date in missing_payroll_dates
+    for missing_date in missing_engagement_dates:
         checks.append(_check(
-            "MISSING_PAYROLL_ENGAGEMENT" if required else "MISSING_EMPLOYMENT_ENGAGEMENT",
-            "BLOCKER" if required else "WARNING",
-            "No dated employment engagement covers this worked/rostered date; payroll terms are not yet resolved.",
+            "MISSING_EMPLOYMENT_ENGAGEMENT",
+            "WARNING",
+            "No dated employment engagement covers this worked/rostered date. Add one, or resolve or waive this warning; payroll can still be approved.",
             work_date=missing_date,
             identity_parts=["employment-engagement", timesheet.user_id, missing_date],
             details={"membership_id": membership.pk if membership else None},

@@ -41,6 +41,8 @@ def post_period(actor, pharmacy, start, end):
 @skipUnless(connection.vendor == "postgresql", "requires PostgreSQL row locks")
 class PeriodCreationConcurrency(WorkforceRosteredCorrectionFixture, TransactionTestCase):
     def test_overlapping_creates_serialize_on_pharmacy(self):
+        # Owner rule 2026-12-09: only payroll pharmacies refuse overlapping periods.
+        Pharmacy.objects.filter(pk=self.pharmacy.pk).update(use_chemisttasker_payroll=True)
         start = self.period.end_date + timedelta(days=1)
         entered, finished = Event(), Event()
         outcome = Queue()
@@ -343,7 +345,17 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
             rows = [row for row in csv.DictReader(content.splitlines()) if row["assignment_id"] == str(assignment.pk)]
             self.assertEqual([row["worked_minutes"] for row in rows], [str(minutes)])
 
-    def test_same_period_midnight_uses_dated_engagement_and_blocks_missing_terms(self):
+    def test_timesheet_only_pharmacy_may_create_overlapping_periods(self):
+        self.pharmacy.use_chemisttasker_payroll = False
+        self.pharmacy.save(update_fields=["use_chemisttasker_payroll"])
+        _, period, _ = self.periods[self.week_b]
+        monthly = post_period(self.owner, self.pharmacy, self.week_a, period.end_date)
+        self.assertEqual(monthly.status_code, 201, monthly.data)
+        self.assertEqual(TimesheetPeriod.objects.get(pk=monthly.data["id"]).overlapping_periods().count(), 2)
+
+    # Owner rule 2026-12-09 (Q5): a missing dated engagement is a waivable warning, never a payroll blocker.
+    # This test asserted the old unwaivable blocker; it now asserts the owner's new rule.
+    def test_same_period_midnight_uses_dated_engagement_and_flags_missing_terms(self):
         saturday, sunday = self.week_b - timedelta(days=2), self.week_b - timedelta(days=1)
         first_engagement = self.engagement(self.week_a, saturday)
         roster, period, sheet = self.periods[self.week_a]
@@ -353,18 +365,39 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         roster.status = RosterPeriod.Status.PUBLISHED
         roster.save(update_fields=["status"])
         revision = build_timesheet(sheet.pk, actor=self.owner)
-        with self.assertRaises(ValidationError):
-            approve_timesheet(sheet, self.owner, revision.revision_number)
-        second_engagement = self.engagement(sunday)
-        revision = build_timesheet(sheet.pk, actor=self.owner)
+        flag = revision.checks.get(code="MISSING_EMPLOYMENT_ENGAGEMENT")
+        self.assertEqual((flag.severity, str(flag.work_date)), ("WARNING", str(sunday)))
+        self.assertFalse(revision.checks.filter(severity="BLOCKER").exists())
+        decide_check(flag, self.owner, TimesheetCheckDecision.Decision.WAIVED, "Agreement is on paper")
         approve_timesheet(sheet, self.owner, revision.revision_number)
         lock_period(period, self.owner)
         content, _, _ = payroll_csv(period.pk, self.owner)
         self.assertEqual(
             [(row["work_date"], row["worked_minutes"], row["employment_engagement_id"])
              for row in csv.DictReader(content.splitlines()) if row["assignment_id"] == str(assignment.pk)],
-            [(str(saturday), "120", str(first_engagement.public_id)),
-             (str(sunday), "360", str(second_engagement.public_id))],
+            [(str(saturday), "120", str(first_engagement.public_id)), (str(sunday), "360", "")],
+        )
+
+    def test_former_employee_keeps_the_engagement_dated_for_past_hours(self):
+        saturday, sunday = self.week_b - timedelta(days=2), self.week_b - timedelta(days=1)
+        engagement = self.engagement(self.week_a, sunday)
+        roster, period, sheet = self.periods[self.week_a]
+        assignment = self.rostered_work(
+            self.week_a, saturday, time(9), time(17), self.at(saturday, 9), self.at(saturday, 17),
+        )
+        roster.status = RosterPeriod.Status.PUBLISHED
+        roster.save(update_fields=["status"])
+        self.membership.is_active = False
+        self.membership.save(update_fields=["is_active"])
+        revision = build_timesheet(sheet.pk, actor=self.owner)
+        self.assertFalse(revision.checks.filter(code="MISSING_EMPLOYMENT_ENGAGEMENT").exists())
+        approve_timesheet(sheet, self.owner, revision.revision_number)
+        lock_period(period, self.owner)
+        content, _, _ = payroll_csv(period.pk, self.owner)
+        self.assertEqual(
+            [(row["work_date"], row["employment_engagement_id"])
+             for row in csv.DictReader(content.splitlines()) if row["assignment_id"] == str(assignment.pk)],
+            [(str(saturday), str(engagement.public_id))],
         )
 
     def test_fractional_paid_minutes_are_allocated_once_across_periods(self):
