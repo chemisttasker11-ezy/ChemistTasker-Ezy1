@@ -65,7 +65,15 @@ test('an approved invoice whose list refresh fails reports the saved change and 
   const dialog = page.getByRole('dialog', { name: 'Approve INV-0041 for payment?', exact: true });
   await dialog.getByRole('button', { name: 'Approve for payment', exact: true }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('alert').filter({ hasText: "The change was saved, but the list didn't refresh" }).first()).toBeVisible();
+  const workspace = page.getByRole('tabpanel', { name: 'Received invoice workspace', exact: true });
+  await expect(workspace.getByRole('status').filter({ hasText: 'Invoice approved for payment.' })).toBeVisible();
+  const stale = workspace.getByRole('alert').filter({
+    has: page.getByRole('heading', { name: 'Couldn’t refresh received invoices', exact: true }),
+  });
+  await expect(stale.getByRole('button', { name: 'Reload received invoices', exact: true })).toBeEnabled();
+  const lastLoaded = workspace.getByRole('region', { name: 'Last loaded invoices', exact: true });
+  await expect(lastLoaded.getByRole('button', { name: /Review INV-0041/ })).toBeDisabled();
+  await expect(lastLoaded.getByRole('button', { name: 'Download INV-0041 PDF', exact: true })).toBeDisabled();
   expect(writes).toEqual([{ version: 1, note: '' }]);
 });
 
