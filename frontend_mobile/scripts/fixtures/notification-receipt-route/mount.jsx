@@ -2,6 +2,10 @@ import { createRoot } from 'react-dom/client';
 import { PaperProvider } from 'react-native-paper';
 import { usePathname } from 'expo-router';
 import { theme } from '../../../constants/theme';
+import RootInbox from '../../../app/notifications';
+import ExplorerInbox from '../../../app/explorer/notifications';
+import StaffInbox from '../../../app/otherstaff/notifications';
+import { sanitizeReturnTo } from '../../../utils/authReturnRoute';
 import Owner from '../../../app/owner/notifications';
 import Organisation from '../../../app/organization/notifications';
 import Pills from '../../../app/rewards/pills';
@@ -11,10 +15,12 @@ import AdminPills from '../../../app/admin/pills';
 import ScopedAdminPills from '../../../app/admin/[pharmacyId]/pills';
 import pillArt from '../../../assets/images/drugs.png';
 import './session';
-const routes={'/owner/notifications':Owner,'/organization/notifications':Organisation,'/rewards/pills':Pills,
+const routes={'/notifications':RootInbox, '/explorer/notifications':ExplorerInbox,
+  '/otherstaff/notifications':StaffInbox, '/owner/notifications':Owner,'/organization/notifications':Organisation,'/rewards/pills':Pills,
   '/owner/pills':OwnerPills,'/organization/pills':OrgPills,'/admin/pills':AdminPills,
   '/admin/105/pills':ScopedAdminPills,'/admin/106/pills':ScopedAdminPills,
   '/':()=>null,'/login':()=>null};
+window.inboxReturnTo=()=>sanitizeReturnTo(new URL(location.href).searchParams.get('returnTo'));
 window.require=request=>{
   if(request==='@/assets/images/drugs.png')return {uri:pillArt};
   throw Error('Unexpected fixture asset: '+request);

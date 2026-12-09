@@ -375,6 +375,18 @@ test('real root gate permits signed email references anonymously, including an e
   }
 });
 
+test('root notifications preserve the exact inbox when the visitor signs in', async () => {
+  const route = { pathname: '/notifications', segments: ['notifications'], params: { source: 'ignored' } };
+  const sanitize = realReturnRoutes.sanitizeReturnTo;
+  assert.equal(sanitize('/notifications?source=ignored'), '/notifications');
+  assert.equal(sanitize('/notifications/history'), null);
+  assert.equal(sanitize('/explorer/notifications'), null);
+  const guest = runAuthGateInVM(extractAuthGateBundle(), { user: null, route, sanitize });
+  assert.deepEqual((await guest.flush()).routerCalls, [
+    { action: 'replace', target: { pathname: '/login', params: { returnTo: '/notifications' } } },
+  ]);
+});
+
 test('real root gate preserves account-request return and allows recipients without unrelated work permissions', async () => {
   const token = '826ec7d7-c83f-4d48-a048-ac820087e226', pathname = `/referee/questionnaire/${token}`;
   const route = { pathname, segments: ['referee', 'questionnaire', '[token]'], params: { token } };

@@ -85,7 +85,7 @@ export function sanitizeReturnTo(raw: unknown, mode?: 'session'): string | null 
 
   const cancellationCase = /^\/booking-cancellations\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(pathPart);
   if (cancellationCase) return pathPart;
-  if (pathPart === '/booking-cancellations' || pathPart === '/personal-calendar') return pathPart;
+  if (pathPart === '/booking-cancellations' || pathPart === '/personal-calendar' || pathPart === '/notifications') return pathPart;
   if (pathPart === '/booking-cancellations/referral') {
     const params = new URLSearchParams(queryPart || '');
     const values = params.getAll('token');

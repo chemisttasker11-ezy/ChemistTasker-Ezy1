@@ -12,6 +12,7 @@ const server=await createServer({
   resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
     dedupe:['react','react-dom','react-native-web','react-native-paper'],
     alias:[
+      {find:'@/components/RootPageHeader',replacement:session},
       {find:'@/context/AuthContext',replacement:session},
       {find:'@/utils/authSession',replacement:session},
       {find:'@/context/AdminWorkspaceContext',replacement:session},

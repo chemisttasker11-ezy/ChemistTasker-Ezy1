@@ -1,4 +1,4 @@
-import React, { useRef, useState, useCallback, useEffect } from 'react';
+import React, { useRef, useState, useCallback, useEffect, useSyncExternalStore } from 'react';
 import { View, StyleSheet, FlatList, Pressable, RefreshControl, DeviceEventEmitter, AppState, Platform } from 'react-native';
 import { Text, Surface, Icon, IconButton, Button, Switch } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
@@ -23,7 +23,7 @@ import { getMessageDetailRoute } from '@/utils/chatRoutes';
 import { shiftPersonaFromPath } from '@/roles/shared/shifts/shiftSurface';
 import { NOTIFICATIONS_READ_EVENT } from './events';
 import { fetchWsTicket } from '@/utils/apiClient';
-import { getSessionGeneration } from '@/utils/authSession';
+import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
 import { useUnsavedChangesRegistry } from '@/roles/shared/forms/UnsavedChangesRegistryProvider';
 import { colors, font, radius, space, touch } from '@/constants/tokens';
 
@@ -53,8 +53,10 @@ const focusedReadControl = (id: number): WebReadFocus | null => {
 
 export default function NotificationsScreen() {
   const router = useRouter();
-  const { user, hasCapability } = useAuth();
-  const notificationSession = getSessionGeneration();
+  const { user, hasCapability, identityGeneration, isLoading } = useAuth();
+  const notificationSession = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+  const pendingIdentity = isLoading || (user != null && identityGeneration !== notificationSession);
+  const readyIdentity = !pendingIdentity && user?.id != null;
   const notificationMounted = useRef(true);
   useEffect(() => { notificationMounted.current = true; return () => { notificationMounted.current = false; }; }, []);
   // /admin/notifications opens admin routes even though a delegated admin's role is PHARMACIST, OWNER etc.
@@ -67,9 +69,9 @@ export default function NotificationsScreen() {
   const persona = shiftPersonaFromPath(pathname);
   const adminCan = useAdminCan();
   const accountId = String(user?.id ?? 'signed-out');
-  const inboxScope = `${accountId}:${notificationSession}`;
+  const inboxScope = `${accountId}:${notificationSession}:${pendingIdentity ? 'pending' : 'committed'}`;
   const visibleInboxScope = useRef(inboxScope);
-  const preferenceScope = settingsView && user?.id != null ? `${accountId}:${notificationSession}` : null;
+  const preferenceScope = settingsView && readyIdentity ? inboxScope : null;
   const renderedPreferenceScope = useRef(preferenceScope);
   renderedPreferenceScope.current = preferenceScope;
   const currentPreferenceScope = useCallback(
@@ -91,6 +93,7 @@ export default function NotificationsScreen() {
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const moreLoadingRef = useRef(false);
+  const activeRetry = useRef<{ scope: string } | null>(null);
   const locallyReadIds = useRef(new Set<number>());
   const readFocus = useRef<(WebReadFocus & { id: number; scope: string; path: string }) | null>(null);
 
@@ -103,7 +106,7 @@ export default function NotificationsScreen() {
     generation.current += 1;
     refreshGeneration.current += 1;
   }
-  const currentAccount = () => notificationMounted.current && visibleInboxScope.current === inboxScope
+  const currentAccount = () => readyIdentity && notificationMounted.current && visibleInboxScope.current === inboxScope
     && renderedInboxScope.current === inboxScope && notificationSession === getSessionGeneration();
 
   // Load on every focus (including initial entry) without marking alerts read.
@@ -129,11 +132,12 @@ export default function NotificationsScreen() {
       moreLoadingRef.current = false;
       setLoadingMore(false);
       setRefreshing(false);
-      if (user?.id != null) void fetchNotifications();
-      else { setNotifications([]); setLoading(false); }
+      if (readyIdentity) void fetchNotifications();
+      else { setNotifications([]); setLoading(pendingIdentity); }
       return () => {
         generation.current += 1;
         refreshGeneration.current += 1;
+        activeRetry.current = null;
         moreLoadingRef.current = false;
         setLoadingMore(false);
         setRefreshing(false);
@@ -196,6 +200,16 @@ export default function NotificationsScreen() {
     }
   };
 
+  const retryInbox = async () => {
+    if (!currentAccount() || activeRetry.current?.scope === inboxScope) return;
+    const ticket = { scope: inboxScope };
+    activeRetry.current = ticket;
+    try { await fetchNotifications(); }
+    finally {
+      if (activeRetry.current === ticket) activeRetry.current = null;
+    }
+  };
+
   useEffect(() => {
     let active = true;
     let socket: WebSocket | null = null;
@@ -218,7 +232,7 @@ export default function NotificationsScreen() {
         socket.onclose = () => { if (active) retry = setTimeout(connect, 5000); };
       } catch { if (active) retry = setTimeout(connect, 15000); }
     };
-    if (user?.id != null) void connect();
+    if (readyIdentity) void connect();
     return () => { active = false; if (retry) clearTimeout(retry); socket?.close(); };
   }, [inboxScope]);
 
@@ -490,6 +504,17 @@ export default function NotificationsScreen() {
     );
   };
 
+  if (!pendingIdentity && !readyIdentity) {
+    return <SafeAreaView style={styles.container}>
+      <View style={styles.centerContainer}>
+        <Text accessibilityRole="header" variant="titleLarge" style={styles.emptyTitle}>Sign in to see your alerts</Text>
+        <Button mode="contained" contentStyle={styles.retryTouch} onPress={() => router.replace({
+          pathname: '/login', params: { returnTo: '/notifications' },
+        })}>Sign in</Button>
+      </View>
+    </SafeAreaView>;
+  }
+
   return (
     <SafeAreaView style={styles.container}>
       {!currentAccount() || (!settingsView && loading && shownNotifications.length === 0 && !loadError) ? (
@@ -535,7 +560,7 @@ export default function NotificationsScreen() {
                 <Text style={styles.errorBody}>{shownNotifications.length
                   ? 'You can still see the alerts that were already loaded.'
                   : 'Try again to see your latest alerts.'}</Text>
-                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void fetchNotifications()}>Try again</Button>
+                <Button mode="outlined" contentStyle={styles.retryTouch} onPress={() => void retryInbox()}>Try again</Button>
               </> : null}
               {activeAlertCheckFailure ? <>
                 <Text accessibilityRole="alert" variant="titleSmall" style={styles.errorTitle}>{retryableAlert ? 'Could not check this alert' : 'Alert unavailable'}</Text>

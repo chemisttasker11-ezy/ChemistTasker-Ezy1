@@ -45,6 +45,35 @@ test('C malformed list results preserve rows and show retryable errors', async (
   h.unmount();
 });
 
+test('same-account inbox retry coalesces repeated taps and retires on blur', async () => {
+  const h = createInbox();
+  const findRetry = nodes => nodes.find(node => node.type === 'Button' && h.text(node) === 'Try again');
+  h.waitFor(1, Error('Initial read failed'));
+  const firstRetry = findRetry(await h.focus());
+  assert.ok(firstRetry);
+  const old = deferred();
+  h.waitFor(1, old);
+  firstRetry.props.onPress();
+  firstRetry.props.onPress();
+  await h.settle();
+  assert.equal(h.calls.filter(([method]) => method === 'GET').length, 2);
+
+  h.waitFor(1, Error('Read failed after returning'));
+  const reopened = findRetry(await h.refocus());
+  assert.ok(reopened);
+  const active = deferred();
+  h.waitFor(1, active);
+  reopened.props.onPress();
+  old.resolve(page([notice(10)]));
+  await h.settle();
+  reopened.props.onPress();
+  assert.equal(h.calls.filter(([method]) => method === 'GET').length, 4);
+  assert.equal(h.rows(await h.settle()).length, 0);
+  active.resolve(page([notice(11)]));
+  assert.deepEqual(Array.from(h.rows(await h.settle()), ({ id }) => id), [11]);
+  h.unmount();
+});
+
 test('C denied admin capability falls back to the account role on notification tap', async () => {
   const h = createInbox();
   h.scope.pathname = '/admin/notifications';
