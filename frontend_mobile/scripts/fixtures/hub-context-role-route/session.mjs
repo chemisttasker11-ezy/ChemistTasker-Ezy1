@@ -6,7 +6,7 @@ const roles = { pharmacist: 'PHARMACIST', otherstaff: 'OTHER_STAFF',
 const scenario = new URLSearchParams(location.search).get('scenario') ?? 'healthy';
 const makeUser = id => ({ id, role: roles[location.pathname.split('/')[1]] });
 let generation = 1;
-let session = { user: scenario === 'public-handoff' ? null : makeUser(77), identityGeneration: generation, isLoading: false };
+let session = { user: location.pathname.startsWith('/explore') ? null : makeUser(77), identityGeneration: generation, isLoading: false };
 const listeners = new Set();
 export const watchSessionGeneration = listener => {
   listeners.add(listener);

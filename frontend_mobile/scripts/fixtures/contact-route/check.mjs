@@ -11,6 +11,7 @@ const port = process.env.CT_CONTACT_FIXTURE_PORT ?? '4688';
 const origin = `http://127.0.0.1:${port}`;
 const evidence = process.env.CT_CONTACT_EVIDENCE;
 const baseline = process.argv.includes('--baseline');
+const denied = process.argv.includes('--access-denied');
 const profile = process.argv.find(arg => arg.startsWith('--profile='))?.split('=')[1];
 const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore','pipe','pipe'] });
 let logs = '';
@@ -48,7 +49,8 @@ try {
       return route.abort('blockedbyclient');
     });
     await page.routeWebSocket('**/*', socket => socket.close());
-    await page.goto(origin + '/contact?' + new URLSearchParams({ scale: String(scale), ...params }), { waitUntil: 'domcontentloaded' });
+    const entry = name.startsWith('denied-') ? '/access-denied' : '/contact';
+    await page.goto(origin + entry + '?' + new URLSearchParams({ scale: String(scale), ...params }), { waitUntil: 'domcontentloaded' });
     page.setDefaultTimeout(10000);
     const label = text => page.getByRole('textbox', { name: text, exact: true });
     const button = text => page.getByRole('button', { name: text, exact: true });
@@ -61,9 +63,30 @@ try {
     assert.deepEqual(unexpected, []);
     assert.deepEqual(errors, []);
     await context.close();
-    console.log(`PASS ${baseline ? 'baseline' : 'candidate'} ${name} /contact ${width} ${scale}`);
+    console.log(`PASS ${baseline ? 'baseline' : 'candidate'} ${name} ${entry} ${width} ${scale}`);
   }
-  await check('guest', 320, 1.4, {}, async ({ page, label, button, capture }) => {
+  if (denied) {
+    await check('denied-contact', 320, 1.4, { persona:'1',reason:'permission',page:'/workforce/leave-requests' }, async ({ page, label, button, capture }) => {
+      await page.getByText(/Your current workspace does not have the permission/).waitFor();
+      const request=button('Request access');
+      await request.waitFor();
+      const bounds=await request.boundingBox();
+      assert.ok(bounds&&bounds.height>=44&&bounds.x>=0&&bounds.x+bounds.width<=320);
+      await request.press('Enter');
+      await page.waitForURL(url=>url.pathname==='/contact'&&url.searchParams.get('request')==='access');
+      await label('Your message').waitFor();
+      assert.equal(await label('Subject').inputValue(),'Access request');
+      assert.match(await label('Your message').inputValue(), /workforce\/leave-requests/);
+      await button('Submit access request').waitFor();
+      await capture();
+    });
+    await check('denied-workspace', 390, 1, { persona:'2',page:'/workforce/leave-requests' }, async ({ page, button, capture }) => {
+      await page.getByText(/You can return to your workspace/).waitFor();
+      await capture();
+      await button('Return to my workspace').press('Enter');
+      assert.deepEqual(await page.evaluate(()=>window.contactNavigation), ['/owner/dashboard']);
+    });
+  } else await check('guest', 320, 1.4, {}, async ({ page, label, button, capture }) => {
     await page.getByText('What can we help with?', { exact: true }).waitFor();
     const send = button('Send message');
     await send.waitFor();
@@ -93,7 +116,7 @@ try {
       assert.deepEqual(violations, []);
     }
   });
-  if (!baseline) {
+  if (!baseline && !denied) {
     await check('access', 320, 1.4, { request:'access',path:'/workforce/leave-requests?ticket=fixture-secret#details' },
       async ({ page, label, button, capture }) => {
         await page.getByText('Request access',{ exact:true }).waitFor();

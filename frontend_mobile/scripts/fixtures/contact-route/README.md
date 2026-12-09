@@ -17,3 +17,9 @@ selected accessible-name rules, and `CT_CONTACT_FIXTURE_PORT` changes the
 loopback port. Shared-module worktrees use `CT_CONTACT_FIXTURE_WORKSPACE`.
 `--profile=guest|access|account-switch` selects a profile. `--baseline` checks
 the original route's unnamed controls, using the new fixture with old source.
+
+Use `--access-denied` to mount the actual Access denied route and its
+real Contact destination. It checks the keyboard handoff with an
+allowlisted portal path in the unsent draft and records the owner
+workspace button's exact destination. It does not grant access,
+submit a request, mount the owner dashboard, or use any API.

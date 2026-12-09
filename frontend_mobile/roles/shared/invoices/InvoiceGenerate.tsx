@@ -75,6 +75,19 @@ export default function InvoiceGenerate({ basePath }: Props) {
     : roleCode === 'OTHER_STAFF' && resolvedBase === '/otherstaff/invoice' ? '/otherstaff/shifts?section=history' : null;
 
   if (isLoading || !user || identityGeneration !== generation) return null;
+  const receivedPath = resolvedBase === '/owner/invoice' || resolvedBase === '/organization/invoice' || resolvedBase === '/admin/invoice'
+    ? resolvedBase : null;
+  if (receivedPath) {
+    return <SafeAreaView style={styles.container}><ScrollView contentContainerStyle={styles.content}>
+      <Card style={styles.card}><Card.Content style={styles.linkedBody}>
+        <Text accessibilityRole="header" variant="titleLarge">This workspace receives invoices</Text>
+        <Text>Pharmacists and other staff issue invoices from their own workspace. Invoices sent to your pharmacies appear in Received.</Text>
+        <Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={() => router.replace(receivedPath)}>
+          Received invoices
+        </Button>
+      </Card.Content></Card>
+    </ScrollView></SafeAreaView>;
+  }
   if (link.kind !== 'manual' && (!historyRoute || link.kind === 'invalid')) {
     return <SafeAreaView style={styles.container}><ScrollView contentContainerStyle={styles.content}>
       <Card style={styles.card}><Card.Content style={styles.linkedBody}>

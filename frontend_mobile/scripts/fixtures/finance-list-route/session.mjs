@@ -5,8 +5,14 @@ const source=location.pathname.split('/')[2];
 const standalone=scenario.startsWith('standalone-');
 const receiptEntry=scenario.startsWith('receipt-entry-');
 const legacyInvoice=scenario==='legacy-invoice';
-const makeUser=id=>({id,role:standalone?'OWNER':'PHARMACIST'});
-let generation=1, session={user:makeUser(77),identityGeneration:generation,isLoading:false};
+const managerScenario=scenario.startsWith('manager-new-');
+const persona=managerScenario ? scenario.split('-').at(-1) : null;
+const managerAccounts={owner:[12,'OWNER'],organization:[13,'ORG_ADMIN'],admin:[14,'PHARMACIST']};
+const makeUser=id=>({
+  id,role:managerScenario ? managerAccounts[persona][1] : standalone ? 'OWNER' : 'PHARMACIST',
+  ...(persona==='admin'?{admin_assignments:[{pharmacy_id:42,role:'ADMIN'}]}:{}),
+});
+let generation=1, session={user:makeUser(managerScenario?managerAccounts[persona][0]:77),identityGeneration:generation,isLoading:false};
 const listeners=new Set();
 const subscribe=fn=>{listeners.add(fn);return()=>listeners.delete(fn);};
 const snapshot=()=>session;
@@ -40,8 +46,20 @@ const transport=async(input,options={})=>{
   const url=new URL(typeof input==='string'||input instanceof URL?input:input.url);
   const id=session.user.id, path=url.pathname, method=options.method??'GET';
   const authorised=new Headers(options.headers).get('Authorization')==='Bearer synthetic-'+id;
-  const record={method,path,id,authorised};
+  const record={method,path,id,authorised,query:url.search};
   window.calls.push(record);
+  if(managerScenario&&url.origin==='https://fixture.invalid'&&method==='GET'&&authorised
+    &&location.pathname==='/'+persona+'/invoice'&&path==='/api/v1/finance/received-invoices/'&&!url.search){
+    return json(200,{results:[],next:null});
+  }
+  if(scenario==='bas-read'&&url.origin==='https://fixture.invalid'&&method==='GET'&&authorised
+    &&path==='/api/v1/finance/bas-worksheet/'
+    &&url.searchParams.get('start')==='2026-01-01'&&url.searchParams.get('end')==='2026-12-07'
+    &&['cash','accrual'].includes(url.searchParams.get('basis'))&&url.searchParams.size===3){
+    if(++exactReads===1)return json(503,{detail:'Synthetic worksheet outage'});
+    return json(200,{G1:'128.00','1A':'11.64','1B':'2.50',estimated_gst_net:'9.14',
+      excluded_legacy_invoice_count:1,warnings:['Synthetic incomplete evidence']});
+  }
   const kind=/^\/api\/v1\/finance\/(customers|items|expenses|invoices)\/$/.exec(path)?.[1];
   if(url.origin==='https://fixture.invalid'&&method==='GET'&&authorised&&receiptEntry&&kind==='expenses'){
     if(scenario==='receipt-entry-missing')return json(200,{results:[row('expenses',id)]});

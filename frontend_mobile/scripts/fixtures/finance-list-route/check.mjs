@@ -16,12 +16,21 @@ const ready=()=>new Promise(done=>{
 const baseline=process.argv.includes('--baseline');
 const evidence=process.env.CT_FINANCE_LIST_EVIDENCE;
 const selected=process.env.CT_FINANCE_LIST_CASE;
+const managerNew=process.argv.includes('--manager-invoice-entry');
+const draftForms=process.argv.includes('--draft-forms');
 const standalone=process.argv.includes('--received-detail');
 const entry=process.argv.includes('--legacy-and-receipt');
 const server=spawn(process.execPath,[fileURLToPath(new URL('./server.mjs',import.meta.url))],{stdio:['ignore','pipe','pipe']});
 let logs='',browser;
 for(const stream of [server.stdout,server.stderr])stream.on('data',chunk=>{logs=(logs+chunk).slice(-12000);});
-const cases=(entry ? [
+const cases=(managerNew ? [
+  ['manager-new-owner','owner','manager-new-owner'],
+  ['manager-new-organization','organization','manager-new-organization'],
+  ['manager-new-admin','admin','manager-new-admin'],
+] : draftForms ? [
+  ['customer-direct','customers/new','draft-customer'],['item-direct','items/new','draft-item'],
+  ['expense-direct','expenses/new','draft-expense'],['bas-read','bas','bas-read'],
+] : entry ? [
   ['receipt-entry-retry','expenses/44/receipt','receipt-entry-retry'],
   ...(baseline ? [] : [
     ['receipt-entry-missing','receipts/51','receipt-entry-missing'],
@@ -47,14 +56,15 @@ try{
   }
   browser=await chromium.launch({executablePath:process.env.CT_CHROMIUM_PATH,args:['--disable-dev-shm-usage','--disable-gpu','--no-zygote','--renderer-process-limit=1','--disk-cache-size=1']});
   for(const [name,kind,scenario] of cases){
-    const width=['retry','empty','standalone-retry','receipt-entry-retry'].includes(scenario)?320:390;
+    const width=(managerNew&&kind!=='organization')||['retry','empty','standalone-retry','receipt-entry-retry','draft-customer','draft-expense','bas-read'].includes(scenario)?320:390;
     const page=await browser.newPage({viewport:{width,height:920},reducedMotion:'reduce'});
     const errors=[],outside=[];
     page.setDefaultTimeout(18000);
     page.on('pageerror',error=>errors.push(error.message));
     await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():(outside.push(route.request().url()),route.abort()));
     await page.clock.setFixedTime(new Date('2026-12-07T00:00:00Z'));
-    await page.goto(origin+(scenario==='legacy-invoice'?'/invoices':'/finance/'+kind)+'?scenario='+scenario+'&scale='+(width===320?1.4:1)
+    await page.goto(origin+(scenario==='legacy-invoice'?'/invoices':managerNew?'/'+kind+'/invoice/new':'/finance/'+kind)+'?scenario='+scenario+'&scale='+(width===320?1.4:1)
+      +(managerNew&&kind!=='owner'?'&shiftId=43&pharmacyId=42&invoice=51':'')
       +(scenario==='legacy-invoice'?'&invoice=43':''),{waitUntil:'commit'});
     const button=name=>page.getByRole('button',{name,exact:true});
     const text=name=>page.getByText(name,{exact:true});
@@ -73,7 +83,67 @@ try{
       await writeFile(resolve(evidence,name+'-'+stamp+'.png'),await page.screenshot({animations:'disabled'}));
     };
     const old=text('Synthetic previous account'), fresh=text('Synthetic current account');
-    if(entry){
+    if(managerNew){
+      await page.getByRole('heading',{name:'This workspace receives invoices',exact:true}).waitFor();
+      const action=button('Received invoices');
+      await action.waitFor();
+      const label=action.getByText('Received invoices',{exact:true});
+      assert.ok(await label.evaluate(node=>node.scrollWidth<=node.clientWidth+1),
+        'the recovery label remains complete at compact width and larger text');
+      assert.deepEqual(await page.evaluate(()=>window.calls),[]);
+      assert.equal(await page.getByRole('textbox').count(),0);
+      assert.equal(await button('Save Invoice').count(),0);
+      await snap('received-entry');
+      await press(action);
+      await page.waitForURL(url=>url.pathname==='/'+kind+'/invoice'&&!url.search);
+      await page.getByRole('tab',{name:'Received',exact:true}).waitFor();
+      await text('No received invoices yet').waitFor();
+      const id={owner:12,organization:13,admin:14}[kind];
+      assert.deepEqual(await page.evaluate(()=>window.calls),[
+        {path:'/api/v1/finance/received-invoices/',id,method:'GET',authorised:true,query:''},
+      ]);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      await snap('received-only-list');
+    }else if(draftForms){
+      const calls=()=>page.evaluate(()=>window.calls.map(c=>[c.path,c.query]));
+      if(scenario==='bas-read'){
+        const calculate=button('Calculate worksheet');
+        await page.getByRole('heading',{name:'GST / BAS worksheet',exact:true}).waitFor();
+        await text('Estimate only').waitFor();
+        assert.equal(await text('Estimated GST net').count(),0);
+        assert.deepEqual(await calls(),[]);
+        await press(calculate);
+        await text('Request failed with status 503').waitFor();
+        assert.equal(await text('Estimated GST net').count(),0);
+        await press(calculate);
+        await text('Estimated GST net').waitFor();
+        await text('$9.14').waitFor();
+        await text('Synthetic incomplete evidence').waitFor();
+        await text('1 legacy invoice(s) excluded. Review the warnings and evidence before any BAS lodgement.').waitFor();
+        const cash=['/api/v1/finance/bas-worksheet/','?start=2026-01-01&end=2026-12-07&basis=cash'];
+        assert.deepEqual(await calls(),[cash,cash]);
+        await button('Accrual').press('Enter');
+        await text('Estimated GST net').waitFor({state:'hidden'});
+        assert.deepEqual(await calls(),[cash,cash]);
+        await snap('draft-basis-changed');
+      }else{
+        const detail={
+          'draft-customer':['New customer','Save customer','customers','Display name'],
+          'draft-item':['New reusable item','Save item','items','Code'],
+          'draft-expense':['New expense','Save & add receipt','expenses','Supplier'],
+        }[scenario];
+        await page.getByRole('heading',{name:detail[0],exact:true}).waitFor();
+        await text(detail[3]).last().waitFor();
+        const save=button(detail[1]);
+        await save.waitFor();
+        assert.equal(await save.isDisabled(),true);
+        assert.equal(await page.getByRole('textbox').first().inputValue(),'');
+        assert.equal(await text('Synthetic previous account').count(),0);
+        assert.deepEqual(await calls(),[['/api/v1/finance/'+detail[2]+'/','']]);
+        await snap('read-only-mounted');
+      }
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    }else if(entry){
       const base='/api/v1/finance/', expense=base+'expenses/';
       const calls=()=>page.evaluate(()=>window.calls.map(c=>c.path));
       if(scenario==='legacy-invoice'){

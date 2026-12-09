@@ -21,7 +21,7 @@ const server = await createServer({
       { find: 'expo-web-browser', replacement: resolve(here, './rn.mjs') },
       { find: 'expo-image-picker', replacement: seams },
       { find: 'expo-image-manipulator', replacement: seams },
-      { find: 'expo-router', replacement: resolve(here, '../manager-roster-route/navigation.jsx') },
+      { find: 'expo-router', replacement: resolve(here, './navigation.jsx') },
       { find: 'expo-linear-gradient', replacement: platform },
       { find: 'react-native-safe-area-context', replacement: platform },
       { find: 'react-native-reanimated', replacement: resolve(here, '../post-shift-route/animations.jsx') },
