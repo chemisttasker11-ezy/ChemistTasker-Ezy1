@@ -1,5 +1,10 @@
 # Phase 4 acceptance status
 
+## W252 follow-through: favourites-only application to pending offer
+
+- **1/1 compact local Chromium journey passed** on unchanged W251. A synthetic favourite locum found the internal shift at the intended pharmacy, applied once from the real community board (HTTP 201), and saw the applied state. A worker with access only to another pharmacy loaded their own board and did not receive the posting. The owner opened the matching applicant and sent one offer (HTTP 200). The intended locum saw that pending offer after reloading.
+- Independent Django reads found one application and one pending offer for the same posting and worker, with no assignment, checkout or payment. The worker did not accept the offer in this case. **43/43 separate PostgreSQL 16.16 checks passed, zero skips**, covering audience access, owner/worker offer handling and offer requirements. No scope change, device test, actual provider delivery, integration, merge or deployment.
+
 ## Latest exact product checkpoint (W251)
 
 - [Booking change time-zone label](../phase4-checkpoints/f36eaafe6ba2a5b50cad71616326ace60cb6adc2/README.md) on Web and Expo manager views. The accepted booked site determines the label even when the pharmacy's current zone is different; unknown stays unknown. The same authoritative field supplies the Web worker label. Proposal/consent writes and the viewer-local response deadline are unchanged.
@@ -37,7 +42,7 @@ The route sweep (546/546) is closed. The rows below identify connected local evi
 | J01 Register, verify, role/workspace | W238 ordinary password reset and sign-in; W219 sign-in and owner setup samples | W248 verifies invited first password separately from reset; check supported registration and role/workspace handoffs; authorized OTP delivery/native links separately |
 | J02 Pharmacy and invitations | W247 one staff invitation through explicit Explorer consent and scoped CV link; W222 recipient negative | Preserve generic consent copy and replay owner/recipient, denied viewer and role/context after integration |
 | J03 Post, edit, draft | W243 private same-ID draft and wrong-pharmacy denial; W229 cross-border preview; W249 one actual internal LOCUM post/reload and separate referenced-slot contracts | Replay on integrated source; keep ordinary material-edit reconfirmation distinct from confirmed-booking amendment |
-| J04 Browse, apply, offers | Production public application and W230 dated worker consent against Django | Replay current terms, response and seller/owner visibility; stale/overlap and each supported audience remain distinct |
+| J04 Browse, apply, offers | Production public application; W230 dated worker consent; W252 favourite applicant to pending offer | Replay linked current terms and owner/recipient visibility; distinct org and other audience variants remain open |
 | J05 Booking and payment | W60 original-dates booking during a pending reduction, no fee; W239 unpaid/expired return | Replay both on the integrated candidate; authorized payment, settlement and installed return remain distinct |
 | J06 Roster, cover, leave | W224 pharmacy-local leave; W233–235 named cover consent through original-slot manager approval | Replay leave-to-cover/republish and roster state; include wrong-site, stale terms, DST and integrated native behavior |
 | J07 Attendance and timesheets | W231/W232 roster-only manager correction; W226 kiosk pairing and replay refusal | Preserve no-PIN behavior, then run overnight/across-period, whole Windows installed and camera/offline/restart proof |
