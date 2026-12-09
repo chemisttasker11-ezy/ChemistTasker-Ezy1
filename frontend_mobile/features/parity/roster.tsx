@@ -14,6 +14,8 @@ import { canPrepareOutsideCover } from './rosterOutsideCoverCommand';
 import { ActionButtons, ChoiceChips, DataRow, EmptyState, Field, InfoNote, MetricGrid, ParityPage, PharmacyRequired, ScreenLink, Section, palette } from './ParityUI';
 import { asArray, dateFromIso, dateLabel, errorMessage, isoDate, idempotencyKey, replaceUnderscore, startOfWeek, toNumber } from './utils';
 import { BrandLoader } from '@/components/ui';
+import { getRoleHome } from '@/utils/mobilePersona';
+import { RosterEntryRecovery, rosterReadFailure, type RosterReadFailure } from './rosterEntryRecovery';
 import { TeamCover } from '@/features/workforce/TeamCover';
 import MemberWorkReview from '@/features/workforce/MemberWorkReview';
 
@@ -78,15 +80,17 @@ export function RosterParityScreen({ screen }: { screen: RosterScreen }) {
     screen={screen}
     pharmacyId={user?.id ? pharmacyId : null}
     pharmacyName={pharmacyName}
+    dashboard={getRoleHome(user?.role)}
     weekStart={weekStart}
     setWeekStart={setWeekStart}
   />;
 }
 
-function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, setWeekStart }: {
+function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, weekStart, setWeekStart }: {
   screen: RosterScreen;
   pharmacyId: number | null;
   pharmacyName: string | null;
+  dashboard: ReturnType<typeof getRoleHome>;
   weekStart: string;
   setWeekStart: React.Dispatch<React.SetStateAction<string>>;
 }) {
@@ -116,6 +120,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
   const [refreshing, setRefreshing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [readFailure, setReadFailure] = useState<RosterReadFailure | null>(null);
   const [republishNotify, setRepublishNotify] = useState<'worker' | 'team' | 'none'>('worker');
   const [republishReview, setRepublishReview] = useState<{ slotId: number; warnings: RosterRepublishWarning[] } | null>(null);
 
@@ -145,6 +150,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
     setBusy(false);
     setLoading(Boolean(pharmacyId));
     setError('');
+    setReadFailure(null);
     setPeriod(null);
     setCoverage([]);
     setTemplates([]);
@@ -189,7 +195,10 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
         setAcknowledgements(result);
       }
     } catch (e) {
-      if (ticket.isCurrent() && authorityCurrent()) setError(errorMessage(e, 'Unable to load roster data.'));
+      if (ticket.isCurrent() && authorityCurrent()) {
+        if (screen === 'workspace') setReadFailure(rosterReadFailure(e));
+        else setError(errorMessage(e, 'Unable to load roster data.'));
+      }
     } finally {
       if (ticket.isCurrent() && authorityCurrent()) { setLoading(false); setRefreshing(false); }
     }
@@ -198,7 +207,12 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
   useEffect(() => { void load(); }, [load]);
 
   if (!pharmacyId) {
-    return <ParityPage title={titles[screen]} subtitle="Manager roster parity"><PharmacyRequired onOpen={() => router.push('/owner/dashboard' as any)} /></ParityPage>;
+    return <ParityPage title={titles[screen]}><PharmacyRequired onOpen={() => router.push(dashboard)} /></ParityPage>;
+  }
+
+  if (screen === 'workspace' && readFailure) {
+    return <RosterEntryRecovery title={titles[screen]} pharmacyName={pharmacyName} failure={readFailure}
+      onRetry={load} onDashboard={() => router.replace(dashboard)} />;
   }
 
   const assignments = flattenAssignments(period);
@@ -498,7 +512,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, weekStart, se
     : [];
 
   return (
-    <ParityPage title={titles[screen]} subtitle={screen === 'workspace' ? 'Plan, validate and publish weekly pharmacy coverage.' : screen === 'calendar' ? 'Week-at-a-glance shift coverage.' : 'Staff-centred roster allocation.'} loading={loading} error={error} onRetry={load} onRefresh={busy ? undefined : () => {setRefreshing(true);void load();}} refreshing={refreshing} right={<IconButton icon="plus" onPress={() => router.push('/manager/roster/shift-editor' as any)} />}>
+    <ParityPage title={titles[screen]} subtitle={screen === 'workspace' ? 'Plan, validate and publish weekly pharmacy coverage.' : screen === 'calendar' ? 'Week-at-a-glance shift coverage.' : 'Staff-centred roster allocation.'} loading={loading} error={error} onRetry={load} onRefresh={busy ? undefined : () => {setRefreshing(true);void load();}} refreshing={refreshing} right={screen === 'workspace' && loading ? undefined : <IconButton icon="plus" onPress={() => router.push('/manager/roster/shift-editor' as any)} />}>
       <View style={{ flexDirection:'row', gap:8, alignItems:'center' }}>
         <DatePickerInput
           locale="en-AU"

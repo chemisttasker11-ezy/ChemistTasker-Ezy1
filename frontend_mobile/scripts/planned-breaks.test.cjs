@@ -82,6 +82,14 @@ function nativeRoster(editing = false) {
     'expo-router': { useLocalSearchParams:()=>params,useRouter:()=>({push: value=>h.routes.push(value),replace:value=>h.routes.push(value)}) },
     '@/context/WorkspaceContext': { useWorkspace:()=>({selectedPharmacyId:42,selectedPharmacyName:'Pharmacy'}) },
     '@/context/AuthContext': { useAuth:()=>({user:{id:17,role:'OWNER'}}) },
+    '@/utils/mobilePersona': load('utils/mobilePersona.ts', {
+      '@react-native-async-storage/async-storage': {},
+      '@chemisttasker/shared-core': {},
+    }),
+    './rosterEntryRecovery': load('features/parity/rosterEntryRecovery.tsx', {
+      'react/jsx-runtime': { jsx, jsxs: jsx }, '@/components/ui': { ContentState: 'ContentState' },
+      './ParityUI': { ParityPage: 'ParityPage' },
+    }),
     './rosterOutsideCoverCommand': load('features/parity/rosterOutsideCoverCommand.ts', {}),
     './RosterOutsideCover': { RosterOutsideCover:'RosterOutsideCover' },
     './ParityUI': { ...ui,palette:{} }, './utils': load('features/parity/utils.ts',{}), '@/components/ui':{BrandLoader:'BrandLoader'},

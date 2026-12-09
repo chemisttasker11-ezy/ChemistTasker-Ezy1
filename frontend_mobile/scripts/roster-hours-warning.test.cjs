@@ -43,6 +43,14 @@ test('actual Expo publication renders the same comparison and submits only its a
     'expo-router': { useLocalSearchParams: () => ({}), useRouter: () => ({ push() {} }) },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: 42, selectedPharmacyName: 'Pharmacy' }) },
     '@/context/AuthContext': { useAuth: () => ({user:{id:17,role:'OWNER'}}) },
+    '@/utils/mobilePersona': load('utils/mobilePersona.ts', {
+      '@react-native-async-storage/async-storage': {},
+      '@chemisttasker/shared-core': {},
+    }),
+    './rosterEntryRecovery': load('features/parity/rosterEntryRecovery.tsx', {
+      'react/jsx-runtime': { jsx, jsxs: jsx }, '@/components/ui': { ContentState: 'ContentState' },
+      './ParityUI': { ParityPage: 'ParityPage' },
+    }),
     './rosterOutsideCoverCommand': load('features/parity/rosterOutsideCoverCommand.ts', {}),
     './RosterOutsideCover': { RosterOutsideCover:'RosterOutsideCover' },
     './ParityUI': { ...ui, palette: {} }, './utils': load('features/parity/utils.ts', {}), '@/components/ui': { BrandLoader: 'BrandLoader' },
@@ -113,6 +121,14 @@ test('Expo individually unpublished shifts preview a leave warning and acknowled
     'expo-router': { useLocalSearchParams: () => ({}), useRouter: () => ({ push() {} }) },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: 7, selectedPharmacyName: 'Pharmacy' }) },
     '@/context/AuthContext': { useAuth: () => ({user:{id:17,role:'OWNER'}}) },
+    '@/utils/mobilePersona': load('utils/mobilePersona.ts', {
+      '@react-native-async-storage/async-storage': {},
+      '@chemisttasker/shared-core': {},
+    }),
+    './rosterEntryRecovery': load('features/parity/rosterEntryRecovery.tsx', {
+      'react/jsx-runtime': { jsx, jsxs: jsx }, '@/components/ui': { ContentState: 'ContentState' },
+      './ParityUI': { ParityPage: 'ParityPage' },
+    }),
     './rosterOutsideCoverCommand': load('features/parity/rosterOutsideCoverCommand.ts', {}),
     './RosterOutsideCover': { RosterOutsideCover:'RosterOutsideCover' },
     './ParityUI': { ...ui, palette: {} }, './utils': load('features/parity/utils.ts', {}), '@/components/ui': { BrandLoader: 'BrandLoader' },
