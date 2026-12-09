@@ -64,6 +64,23 @@ export default function ResetPasswordScreen() {
         }
     };
 
+    if (!uid || !token) {
+        return (
+            <AuthLayout
+                title="This reset link is incomplete"
+                subtitle="You’ll need a new link to choose a password."
+                onBack={router.canGoBack() ? () => router.back() : undefined}
+                footer={<AuthLink label="Back to login" onPress={() => router.replace('/login')} />}
+            >
+                <Button
+                    label="Request a new reset link"
+                    onPress={() => router.replace('/forgot-password')}
+                    haptic="light"
+                />
+            </AuthLayout>
+        );
+    }
+
     return (
         <AuthLayout
             title="Set a new password"
