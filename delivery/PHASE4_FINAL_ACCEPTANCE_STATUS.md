@@ -1,6 +1,12 @@
 # Phase 4 acceptance status
 
-## Latest exact product checkpoint (W224)
+## Latest exact product checkpoint (W232)
+
+- Source `0dce89cb812a8df5df39624fdb7b5183ed54290f`, tree `24843389978f23d1cd781db8c679c6ffa00c37a7`. [Recovery patch and verification](../phase4-checkpoints/0dce89cb812a8df5df39624fdb7b5183ed54290f/README.md). Web staff PIN scope now matches Expo; roster-only managers keep their attendance and timesheet actions without seeing an unrelated connection error.
+- Local production-build Chromium passed the actual Django overnight flow after the fix, including roster-only no-PIN, unrelated manager refusal and authorized owner PIN controls. Web TypeScript, production build and 26 component cases passed. Mobile source, Android build inputs and iOS bundle inputs are unchanged from W224; actual hardware and staging remain open.
+- No route inventory change, merge or deployment.
+
+## Previous exact product checkpoint (W224)
 
 - Source `64c3a1531423eba5081b541dc0a38dee57d48a0e`, tree `d8cdbc113399a74903d2492b783ef8fff2522837`. [Exact recovery and leave verification](../phase4-checkpoints/64c3a1531423eba5081b541dc0a38dee57d48a0e/README.md). Supersedes the W223 cross-zone failure: a Perth browser and owner now both see the correct Melbourne time, including after approval. Unresolvable clock-change times are refused without discarding the draft.
 - One real local stack Chromium journey, seven separate browser fixture cases, 26 PostgreSQL leave checks and **1,677 Expo script cases** passed. Expo typecheck passed; installed acceptance did not run. W221 Android packaging was for the previous Expo source and must be refreshed for this change. Route inventory, main and staging are unchanged.
@@ -47,7 +53,7 @@
 
 - **One connected production-build Chromium case passed** with real isolated Django/SQLite. At 390 px on Perth browser time, a delegated roster manager opened the selected Melbourne pharmacy from Attendance Approvals, reviewed 10 pm–5 am pharmacy-local hours, and explicitly confirmed and explained the recovery. The same revised timesheet showed seven worked hours after reload, with the planned break not deducted as an actual break. A manager from a different pharmacy was denied the timesheet.
 - An independent database read confirmed one attendance session and exactly two manager-attributed punches with matching reasons and no break punches. The maintained roster recovery suite also passed **23/23 PostgreSQL checks**, including lock, changed-revision and selected payroll-output contracts. No live payroll or kiosk device was involved.
-- **Open UX issue found during this pass:** the valid roster-only manager gets a misleading connection-and-retry message for the separate staff PIN panel when its API correctly replies forbidden. Attendance recovery itself is unaffected. Keep the staff PIN authorization unchanged, use the existing Expo access rule on Web, and distinguish denial from temporary failure.
+- **UX issue found and corrected in W232:** the valid roster-only manager gets a misleading connection-and-retry message for the separate staff PIN panel when its API correctly replies forbidden. Attendance recovery itself is unaffected. Keep the staff PIN authorization unchanged, use the existing Expo access rule on Web, and distinguish denial from temporary failure.
 - No source changes, installed-device test, staging deployment or merge.
 
 ## Previous exact product checkpoint (W217)
