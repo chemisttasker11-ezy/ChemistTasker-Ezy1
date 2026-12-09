@@ -1,0 +1,132 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
+import { mkdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
+
+const port = process.env.CT_POST_SHIFT_FIXTURE_PORT ?? '4429';
+const base = 'http://127.0.0.1:' + port;
+const evidence = process.env.CT_POST_SHIFT_EVIDENCE ? resolve(process.env.CT_POST_SHIFT_EVIDENCE) : undefined;
+let serverLogs = '';
+const server = spawn(process.execPath, [fileURLToPath(new URL('./server.mjs', import.meta.url))], { stdio: ['ignore', 'pipe', 'pipe'] });
+for (const output of [server.stdout, server.stderr]) output.on('data', text => { serverLogs = (serverLogs + text).slice(-12000); });
+let browser;
+try {
+  for (let attempt = 0; ; attempt++) {
+    assert.equal(server.exitCode, null, serverLogs);
+    if (await fetch(base).then(res => res.ok).catch(() => false)) break;
+    if (attempt >= 100) throw Error('Local fixture did not start: ' + serverLogs);
+    await delay(100);
+  }
+  if (evidence) await mkdir(evidence, {recursive:true});
+  browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH || undefined, headless:true });
+  async function pageFor(route, width, scenario) {
+    const page = await browser.newPage({viewport:{width,height:960},reducedMotion:'reduce'});
+    const errors = [];
+    page.on('pageerror', error => {errors.push(error.message); console.error(error.stack);});
+    const remote = [];
+    await page.route('**/*', route => {
+      if (new URL(route.request().url()).origin === base) return route.continue();
+      remote.push(route.request().url());
+      return route.abort();
+    });
+    await page.goto(`${base}/${route}?scale=${width===320?1.4:1}&scenario=${scenario}`, {timeout:60000,waitUntil:'domcontentloaded'});
+    page.setDefaultTimeout(25000);
+    return {page, async finish() {
+      assert.deepEqual(errors, [], 'no errors from mounted route');
+      assert.deepEqual(remote, [], 'no production or provider requests');
+      assert.deepEqual(await page.evaluate(() => window.unexpected), [], 'only allowed fixture requests');
+      await page.close();
+    }};
+  }
+  const getWrites = page => page.evaluate(() => window.calls.filter(call=>call.method !== 'GET'));
+  const save = page => page.getByRole('button',{name:'Save private draft',exact:true});
+  const input = page => page.getByPlaceholder('For example: busy community pharmacy, Webster packs on Tuesdays.');
+  const saved = page => page.getByText('Draft saved privately until you delete it.',{exact:true});
+  const frame = async (page, name) => {
+    if (!evidence) return;
+    await page.evaluate(async()=>{await document.fonts.ready;});
+    await page.screenshot({path:resolve(evidence,name+'.png'),animations:'disabled'});
+  };
+
+  for (const [who,site,width] of [['owner',7,390],['owner',7,320],['organization',8,390],['admin',9,390]]) {
+    const {page,finish} = await pageFor(who+'/post-shift',width,'normal');
+    await page.getByText('Pharmacy: Synthetic pharmacy '+site,{exact:true}).waitFor();
+    await input(page).fill('Synthetic draft from '+who);
+    const box = await save(page).boundingBox();
+    assert.ok(box && box.x >= 0 && box.x+box.width <= width+1, 'primary save control fits viewport');
+    assert.deepEqual(await getWrites(page), [], 'mount or typing does not save, post or buy');
+    await frame(page, who+'-'+width+'-before-save');
+    await save(page).click();
+    await saved(page).waitFor();
+    assert.deepEqual((await getWrites(page)).map(call=>[call.method,call.path,call.body.pharmacy_id,call.body.expected_revision,call.body.payload.description]), [
+      ['POST','/api/v1/shift-posting-drafts/',site,0,'Synthetic draft from '+who],
+    ]);
+    await frame(page, who+'-'+width+'-saved');
+    await finish();
+    console.log(`PASS /${who}/post-shift ${width}px authorized → private save at the selected pharmacy`);
+  }
+
+  for (const [scenario, destination] of [['denied','/admin'],['denied-history','back']]) {
+    const {page,finish} = await pageFor('admin/post-shift',320,scenario);
+    await page.getByText('No access',{exact:true}).waitFor();
+    assert.equal(await save(page).count(),0, 'no draft action for delegated staff without roster capability');
+    await page.getByRole('button',{name:'Go back',exact:true}).click();
+    assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),[destination]);
+    await frame(page,'admin-320-'+scenario);
+    assert.deepEqual(await page.evaluate(()=>window.calls),[],'blocked scope reads and writes nothing');
+    await finish();
+    console.log('PASS /admin/post-shift delegated out of scope → '+destination+', zero API reads or writes');
+  }
+
+  {
+    const {page,finish} = await pageFor('admin/post-shift',320,'loading');
+    await page.getByText('Opening your pharmacy workspace…',{exact:true}).waitFor();
+    assert.equal(await save(page).count(),0);
+    assert.deepEqual(await page.evaluate(()=>window.calls),[],'pending workspace scope reads and writes nothing');
+    await frame(page,'admin-320-loading');
+    await page.evaluate(()=>window.completeAdminWorkspace());
+    await page.getByText('Pharmacy: Synthetic pharmacy 9',{exact:true}).waitFor();
+    assert.equal(await save(page).isEnabled(),true);
+    assert.equal((await page.evaluate(()=>window.calls.filter(call=>call.path==='/api/v1/pharmacies/'))).length,1);
+    assert.deepEqual(await getWrites(page),[]);
+    await finish();
+    console.log('PASS /admin/post-shift waits for delegated scope, then reads exactly once and enables draft action');
+  }
+
+  {
+    const {page,finish} = await pageFor('owner/post-shift',320,'lost');
+    await page.getByText('Pharmacy: Synthetic pharmacy 7',{exact:true}).waitFor();
+    await input(page).fill('Initial draft');
+    await save(page).click();
+    await page.waitForFunction(()=>typeof window.releaseLostResponse==='function');
+    assert.equal(await save(page).isDisabled(),true, 'pending save blocks another press');
+    await input(page).fill('Newer draft edits');
+    await page.evaluate(()=>window.releaseLostResponse());
+    await page.getByText('Choose Save private draft to retry the earlier save.',{exact:true}).waitFor();
+    assert.equal(await saved(page).count(),0,'unverified save is not labeled saved');
+    await frame(page,'owner-320-unconfirmed');
+    await save(page).click();
+    await page.getByText('The earlier draft was saved. Your newer edits are still unsaved; choose Save private draft again to save them.',{exact:true}).waitFor();
+    const writes=await getWrites(page);
+    assert.deepEqual(writes[1],writes[0], 'retry preserves exact id, pharmacy, revision and payload');
+    assert.equal(await input(page).inputValue(),'Newer draft edits');
+    await frame(page,'owner-320-newer-unsaved');
+    await save(page).click();
+    await saved(page).waitFor();
+    const newer=(await getWrites(page))[2];
+    assert.equal(newer.method,'POST');
+    assert.equal(newer.path,'/api/v1/shift-posting-drafts/');
+    assert.equal(newer.body.id,writes[0].body.id);
+    assert.equal(newer.body.pharmacy_id,7);
+    assert.equal(newer.body.expected_revision,1);
+    assert.equal(newer.body.payload.description,'Newer draft edits');
+    await finish();
+    console.log('PASS /owner/post-shift holds newer inputs, replays exact unconfirmed draft, then saves newer revision separately');
+  }
+} finally {
+  await browser?.close();
+  server.kill();
+}
