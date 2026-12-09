@@ -49,6 +49,7 @@ function panel(native) {
     'expo-router': { useRouter: () => ({ replace: path => navigations.push(path), push: path => navigations.push(path) }) },
     '@chemisttasker/shared-core': core,
     '../../../contexts/AuthContext': auth, '@/context/AuthContext': auth,
+    '../../../utils/dashboardPath': { resolveDashboardPath: () => '/dashboard/explorer/overview' },
     '../../../contexts/AhpraContext': { useAhpra: () => ({ refresh: async () => {} }) },
     '@/context/AhpraContext': { useAhpra: () => ({ refresh: async () => {} }) },
     '@/constants/tokens': { colors: { status: { red: {}, amber: {}, green: {}, neutral: {} } }, radius: {}, space: {} },
