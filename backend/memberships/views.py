@@ -94,7 +94,10 @@ class MembershipViewSet(viewsets.ModelViewSet):
     def perform_update(self, serializer):
         with transaction.atomic():
             serializer.instance = lock_membership_for_change(serializer.instance, serializer.validated_data)
-            serializer.save()
+            was_member = serializer.instance.is_active and serializer.instance.status == Membership.Status.ACCEPTED
+            member = serializer.save()
+            if was_member and not (member.is_active and member.status == Membership.Status.ACCEPTED):
+                employment_services().end_open_employment_engagements(member)
 
 
     def destroy(self, request, *args, **kwargs):

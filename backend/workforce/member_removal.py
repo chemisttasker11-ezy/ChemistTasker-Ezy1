@@ -13,13 +13,19 @@ from workforce.roster.cover_review import roster_cover_review_rows
 
 
 def end_open_employment_engagements(membership):
-    """A leaver's agreements stop today, so they never cover later work; past hours keep them."""
+    """A leaver's agreements stop on their last day here (today, or their last kept roster shift), so they never
+    cover later work; past hours keep them. Terms that start after that day are kept as records and stay unused."""
+    from django.db.models import Max
     from django.utils import timezone
     from workforce.models import EmploymentEngagement
     today = timezone.localdate()
-    EmploymentEngagement.objects.filter(membership=membership, effective_from__lte=today).filter(
-        Q(effective_to__isnull=True) | Q(effective_to__gt=today),
-    ).update(effective_to=today)
+    last_kept = ShiftSlotAssignment.objects.filter(
+        user_id=membership.user_id, shift__pharmacy_id=membership.pharmacy_id, slot_date__gt=today,
+    ).aggregate(last=Max('slot_date'))['last'] if membership.pharmacy_id else None
+    last_day = last_kept or today
+    EmploymentEngagement.objects.filter(membership=membership, effective_from__lte=last_day).filter(
+        Q(effective_to__isnull=True) | Q(effective_to__gt=last_day),
+    ).update(effective_to=last_day)
 
 
 def membership_removal_impact(membership, *, actor=None):
