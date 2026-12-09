@@ -3,6 +3,7 @@ from datetime import date
 
 from django.db.models import Q
 from django.core.exceptions import PermissionDenied
+from django.utils.dateparse import parse_datetime
 from attendance.models import AttendanceSession
 from workforce.models import Timesheet, TimesheetCheck, WorkforceLeaveRequest
 from workforce.permissions import can_manage_pharmacy, can_view_worker_timesheet, require_manage_pharmacy
@@ -56,6 +57,33 @@ def _with_recovery_targets(snapshot, timesheet):
     ]}
 
 
+def attendance_link_options(snapshot, day):
+    if not day.get("actual_start"):
+        return []
+    start = parse_datetime(day["actual_start"])
+    end = parse_datetime(day["actual_end"]) if day.get("actual_end") else None
+    return [
+        {key: roster[key] for key in ("assignment_id", "start", "end")}
+        for roster in snapshot.get("roster", [])
+        if roster["assignment_id"] == day.get("assignment_id") or (
+            start < parse_datetime(roster["end"]) and (end is None or end > parse_datetime(roster["start"]))
+        )
+    ]
+
+
+def _with_attendance_link_options(snapshot, timesheet):
+    days = {row["session_id"]: row for row in snapshot.get("days", []) if row.get("session_id")}
+    unlinked_ids = AttendanceSession.objects.filter(
+        pk__in=days, user_id=timesheet.user_id, pharmacy_id=timesheet.period.pharmacy_id,
+        assignment__isnull=True, is_provisional=False,
+    ).values_list("pk", flat=True)
+    options = {pk: attendance_link_options(snapshot, days[pk]) for pk in unlinked_ids}
+    return {**snapshot, "days": [
+        {**row, "attendance_link_options": options[row["session_id"]]}
+        if options.get(row.get("session_id")) else row for row in snapshot.get("days", [])
+    ]}
+
+
 def serialize_timesheet(timesheet, *, detail=False, user=None):
     if user is not None and not can_view_worker_timesheet(user, timesheet):
         raise PermissionDenied("You cannot view this timesheet.")
@@ -95,6 +123,7 @@ def serialize_timesheet(timesheet, *, detail=False, user=None):
         snapshot = revision.snapshot if revision else None
         if snapshot and user and can_manage_pharmacy(user, timesheet.period.pharmacy):
             snapshot = _with_recovery_targets(snapshot, timesheet)
+            snapshot = _with_attendance_link_options(snapshot, timesheet)
         # Newly opened periods can contain uncalculated timesheets without a revision.
         # Retain the pharmacy and locked-period authority even without snapshot data.
         data.update({

@@ -38,7 +38,7 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
   const [missingPunchAt, setMissingPunchAt] = useState('');
   const [missingPunchReason, setMissingPunchReason] = useState('');
   const [adjustingDay, setAdjustingDay] = useState<WorkforceTimesheetDay | null>(null);
-  const [recoveringDay, setRecoveringDay] = useState<WorkforceTimesheetDay | null>(null);
+  const [recovery, setRecovery] = useState<{ day: WorkforceTimesheetDay; linkOnly?: boolean } | null>(null);
   const managerAllowed = Boolean(managerMode && data?.pharmacy?.id && hasCapability('MANAGE_ROSTER', data.pharmacy.id));
   const periodLocked = data?.period_status === 'LOCKED';
   const managerCanChange = managerAllowed && !periodLocked;
@@ -59,7 +59,7 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
     setMissingPunchAt('');
     setMissingPunchReason('');
     setAdjustingDay(null);
-    setRecoveringDay(null);
+    setRecovery(null);
   }, [accountKey, timesheetId]);
 
   const load = useCallback(async () => {
@@ -215,7 +215,9 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
               {managerAllowed && day.recovery_timesheet_id != null ?
                 <Button mode="outlined" onPress={() => router.push(`/workforce-timesheets/${day.recovery_timesheet_id}` as any)}>Open roster-date timesheet</Button> :
                 managerCanChange && data.status !== 'APPROVED' && day.recovery_timesheet_id === undefined && day.assignment_id && day.rostered_start && day.rostered_end ?
-                <Button mode="outlined" disabled={busy !== '' || data.needs_rebuild || !data.revision_number} onPress={() => setRecoveringDay(day)}>Use rostered times</Button> : null}
+                <Button mode="outlined" disabled={busy !== '' || data.needs_rebuild || !data.revision_number} onPress={() => setRecovery({ day })}>Use rostered times</Button> : null}
+              {managerCanChange && data.status !== 'APPROVED' && day.attendance_link_options?.length ?
+                <Button mode="outlined" disabled={busy !== '' || data.needs_rebuild || !data.revision_number} onPress={() => setRecovery({ day, linkOnly: true })}>Link and keep clock times</Button> : null}
             </View>)}
         </Card.Content></Card>
 
@@ -227,10 +229,14 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
           </View>)}
         </Card.Content></Card> : null}
 
-        {managerCanChange && recoveringDay ? <TimesheetRosteredRecoverySheet
-          key={`${accountKey}:${timesheetId}:${data.revision_number}:${recoveringDay.assignment_id}:${recoveringDay.session_id}`}
-          timesheet={data} day={recoveringDay} onClose={() => setRecoveringDay(null)}
-          onSaved={(next) => { if (currentAccountRef.current !== accountKey) return; setData(next); setRecoveringDay(null); setSuccess('Rostered clock times recorded with an attendance audit. Review any remaining checks.'); }}
+        {managerCanChange && recovery ? <TimesheetRosteredRecoverySheet
+          key={`${accountKey}:${timesheetId}:${data.revision_number}:${recovery.day.assignment_id}:${recovery.day.session_id}:${recovery.linkOnly}`}
+          timesheet={data} {...recovery} onClose={() => setRecovery(null)}
+          onSaved={(next) => {
+            if (currentAccountRef.current !== accountKey) return;
+            setData(next); setRecovery(null);
+            setSuccess(recovery.linkOnly ? 'Attendance linked. Clock times were kept.' : 'Rostered clock times recorded with an attendance audit. Review any remaining checks.');
+          }}
         /> : null}
         {managerCanChange && data.status !== 'APPROVED' && adjustingDay?.session_id != null ?
           <TimesheetAdjustTimesSheet

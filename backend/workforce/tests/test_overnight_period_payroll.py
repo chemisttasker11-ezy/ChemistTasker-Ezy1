@@ -11,7 +11,7 @@ from django.db import close_old_connections, connection, transaction
 from django.test import TestCase, TransactionTestCase
 from rest_framework.test import APIRequestFactory, force_authenticate
 
-from attendance.approvals import create_attendance_correction
+from attendance.approvals import create_attendance_correction, get_effective_session_timeline
 from attendance.models import AttendanceEvent, AttendanceSession
 from organizations.models import Pharmacy
 from shifts.models import Shift, ShiftSlot, ShiftSlotAssignment
@@ -20,7 +20,7 @@ from workforce.models import (
 )
 from workforce.attendance_edits import append_missing_punch
 from workforce.payroll_export import payroll_csv
-from workforce.rostered_recovery import recover_rostered_times
+from workforce.rostered_recovery import TimesheetRosteredRecoveryView, recover_rostered_times
 from workforce.tests.test_rostered_corrections import WorkforceRosteredCorrectionFixture
 from workforce.timesheet_builder import build_timesheet
 from workforce.timesheet_core import _period_bounds
@@ -122,15 +122,18 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
             timesheet = Timesheet.objects.create(period=period, user=self.worker, membership=self.membership)
             self.periods[week] = (roster, period, timesheet)
 
-    def rostered_work(self, week, work_date, start, end, started_at, ended_at, *, missing_clock_out=False):
+    def roster_assignment(self, week, work_date, start, end):
         roster = self.periods[week][0]
         shift = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner, dedicated_user=self.worker,
                                      role_needed="PHARMACIST", employment_type="FULL_TIME",
                                      min_hourly_rate=50, max_hourly_rate=50)
         slot = ShiftSlot.objects.create(shift=shift, date=work_date, start_time=start, end_time=end,
                                         planned_break_minutes=0, roster_period=roster)
-        assignment = ShiftSlotAssignment.objects.create(shift=shift, slot=slot, slot_date=work_date, user=self.worker,
-                                                        is_rostered=True, settlement_channel="PAYROLL")
+        return ShiftSlotAssignment.objects.create(shift=shift, slot=slot, slot_date=work_date, user=self.worker,
+                                                  is_rostered=True, settlement_channel="PAYROLL")
+
+    def rostered_work(self, week, work_date, start, end, started_at, ended_at, *, missing_clock_out=False):
+        assignment = self.roster_assignment(week, work_date, start, end)
         session = AttendanceSession.objects.create(pharmacy=self.pharmacy, user=self.worker, assignment=assignment,
                                                    source_membership=self.membership,
                                                    started_at=started_at, ended_at=ended_at)
@@ -281,6 +284,64 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
             revision = build_timesheet(sheet.pk, actor=self.owner)
             approve_timesheet(sheet, self.owner, revision.revision_number)
             lock_period(period, self.owner)
+
+    def test_link_only_replaces_deleted_assignment_and_pays_preserved_punches_on_both_sheets(self):
+        sunday, monday = self.week_b - timedelta(days=1), self.week_b
+        self.engagement(self.week_a)
+        start = self.at(sunday, 23) + timedelta(minutes=20)
+        finish = self.at(monday, 5) + timedelta(minutes=10)
+        deleted = self.rostered_work(self.week_a, sunday, time(23), time(5), start, finish)
+        session = AttendanceSession.objects.get(assignment=deleted)
+        events = list(session.events.order_by("pk").values_list("pk", "occurred_at", "source"))
+        deleted.delete()
+        session.refresh_from_db()
+        self.assertIsNone(session.assignment_id)
+
+        roster, _, sheet = self.periods[self.week_b]
+        assignment = self.roster_assignment(self.week_b, monday, time(0), time(6))
+        roster.status = RosterPeriod.Status.PUBLISHED
+        roster.save(update_fields=["status"])
+        before = {}
+        for _, period, affected in self.periods.values():
+            revision = build_timesheet(affected.pk, actor=self.owner)
+            self.assertTrue(revision.checks.filter(code="UNLINKED_PAYROLL_CARRYOVER").exists())
+            before[period.pk] = revision.revision_number
+        detail = serialize_timesheet(sheet, detail=True, user=self.owner)
+        day = next(row for row in detail["snapshot"]["days"] if row["session_id"] == session.pk)
+        self.assertIsNone(day["assignment_id"])
+
+        request = APIRequestFactory().post("/", {
+            "assignment_id": assignment.pk, "session_id": session.pk,
+            "revision_number": detail["revision_number"], "mode": "link_only",
+            "reason": "Confirmed the replacement assignment",
+        }, format="json")
+        force_authenticate(request, user=self.owner)
+        response = TimesheetRosteredRecoveryView.as_view()(request, pk=sheet.pk)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual([option["assignment_id"] for option in day["attendance_link_options"]], [assignment.pk])
+        session.refresh_from_db()
+        self.assertEqual(session.assignment_id, assignment.pk)
+        self.assertEqual((session.started_at, session.ended_at), (start, finish))
+        self.assertEqual(list(session.events.order_by("pk").values_list("pk", "occurred_at", "source")), events)
+        timeline = get_effective_session_timeline(session)
+        self.assertEqual([row["effective_timestamp"] for row in timeline], [start, finish])
+        audit = session.events.get(event_type="CLOCK_IN").corrections.get()
+        self.assertEqual(audit.corrected_by_id, self.owner.pk)
+        self.assertIn("Confirmed the replacement assignment", audit.reason)
+        self.assertIn(str(assignment.pk), audit.reason)
+        self.assertEqual(timeline[0]["correction_id"], audit.pk)
+
+        for (_, period, affected), minutes in zip(self.periods.values(), [40, 310]):
+            affected.refresh_from_db()
+            self.assertFalse(affected.needs_rebuild)
+            revision = affected.revisions.latest("revision_number")
+            self.assertGreater(revision.revision_number, before[period.pk])
+            self.assertFalse(revision.checks.filter(code="UNLINKED_PAYROLL_CARRYOVER").exists())
+            approve_timesheet(affected, self.owner, revision.revision_number)
+            lock_period(period, self.owner)
+            content, _, _ = payroll_csv(period.pk, self.owner)
+            rows = [row for row in csv.DictReader(content.splitlines()) if row["assignment_id"] == str(assignment.pk)]
+            self.assertEqual([row["worked_minutes"] for row in rows], [str(minutes)])
 
     def test_same_period_midnight_uses_dated_engagement_and_blocks_missing_terms(self):
         saturday, sunday = self.week_b - timedelta(days=2), self.week_b - timedelta(days=1)

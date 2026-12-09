@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 const tick = () => new Promise(resolve => setImmediate(resolve));
 
 // Execute the shipped web and native handlers; only their platform renderers and transport are replaced.
-function recovery(platform, overrides = {}) {
+function recovery(platform, overrides = {}, link = false) {
   const state = [], cleanup = [], pendingEffects = [];
   let cursor = 0, tree, active = true;
   const hooks = {
@@ -51,6 +51,12 @@ function recovery(platform, overrides = {}) {
     day: { date: '2026-11-24', assignment_id: 23, session_id: null, rostered_start: '2026-11-24T08:00:00+10:00', rostered_end: '2026-11-24T16:00:00+10:00' },
     onClose() {}, onSaved(next) { saved.push(next); },
   };
+  if (link) {
+    props.linkOnly = true;
+    props.day = { ...props.day, assignment_id: null, session_id: 42,
+      actual_start: '2026-11-24T08:15:00+10:00', actual_end: '2026-11-24T15:55:00+10:00',
+      attendance_link_options: [{ assignment_id: 23, start: props.day.rostered_start, end: props.day.rostered_end }] };
+  }
   function render() {
     cursor = 0; tree = exports.default(props);
     while (pendingEffects.length) pendingEffects.shift()();
@@ -65,7 +71,7 @@ function recovery(platform, overrides = {}) {
   render(); render();
   return {
     requests, saved, nodes, render,
-    saveButton: () => nodes('Button').find(item => item.children === 'Save rostered hours'),
+    saveButton: () => nodes('Button').find(item => item.children === (link ? 'Link attendance' : 'Save rostered hours')),
     press(button) { (button.onClick || button.onPress)(); },
     reason(text) {
       const field = nodes(platform === 'web' ? 'TextField' : 'TextInput').find(item => item.label === 'Reason for recovery');
@@ -83,6 +89,18 @@ function recovery(platform, overrides = {}) {
 }
 
 for (const platform of ['web', 'native']) {
+  test(`${platform}: link only submits the reviewed session and assignment with a reason`, async () => {
+    const ui = recovery(platform, {}, true);
+    assert.equal(ui.saveButton().disabled, true);
+    ui.reason('  Worker confirmed the link  ');
+    assert.equal(ui.saveButton().disabled, false);
+    ui.press(ui.saveButton());
+    assert.deepEqual(ui.requests[0].body, { assignment_id: 23, session_id: 42, revision_number: 3, reason: 'Worker confirmed the link', mode: 'link_only' });
+    ui.requests[0].resolve({ id: 11, revision_number: 4 });
+    await tick();
+    assert.deepEqual(ui.saved, [{ id: 11, revision_number: 4 }]);
+  });
+
   test(`${platform}: missing-session recovery requires explicit worked confirmation and a reason`, async () => {
     const ui = recovery(platform);
     assert.equal(ui.saveButton().disabled, true);

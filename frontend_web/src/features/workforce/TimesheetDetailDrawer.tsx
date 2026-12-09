@@ -34,7 +34,7 @@ import DashboardContentState from '../../components/dashboard/DashboardContentSt
 import { Pill } from '../../components/ui/Pill';
 import { type StatusTone } from '../../components/ui/tone';
 import { approveButtonLabel, formatHours, plural, timesheetStatus } from './timesheetDisplay';
-import type { TimesheetCheck, TimesheetDetail } from './types';
+import type { TimesheetCheck, TimesheetDay, TimesheetDetail } from './types';
 import TimesheetAdjustTimesDialog from './TimesheetAdjustTimesDialog';
 import TimesheetRosteredRecoveryDialog from './TimesheetRosteredRecoveryDialog';
 import TimesheetCorrectionRequests from './TimesheetCorrectionRequests';
@@ -165,7 +165,7 @@ function TimesheetDetailContent({
   const [missingPunchAt, setMissingPunchAt] = useState('');
   const [missingPunchReason, setMissingPunchReason] = useState('');
   const [adjustingDay, setAdjustingDay] = useState<any | null>(null);
-  const [recoveringDay, setRecoveringDay] = useState<any | null>(null);
+  const [recovery, setRecovery] = useState<{ day: TimesheetDay; linkOnly?: boolean } | null>(null);
 
   const readDetail = async (id: number) => {
     const result = await fetchTimesheetDetail(id, managerMode ? undefined : { ownOnly: true });
@@ -335,8 +335,13 @@ function TimesheetDetailContent({
                       ) : managerMode && day.recovery_timesheet_id === undefined && day.assignment_id && day.rostered_start && day.rostered_end ? (
                         <Button size="small" variant="outlined" sx={{ mt: 1.5, minHeight: 36 }}
                           disabled={loading || data.status === 'APPROVED' || data.period_status === 'LOCKED' || data.needs_rebuild || !data.revision_number}
-                          onClick={() => setRecoveringDay(day)}>Use rostered times</Button>
+                          onClick={() => setRecovery({ day })}>Use rostered times</Button>
                       ) : null}
+                      {managerMode && !!day.attendance_link_options?.length && (
+                        <Button size="small" variant="outlined" sx={{ mt: 1.5, minHeight: 36 }}
+                          disabled={loading || data.status === 'APPROVED' || data.period_status === 'LOCKED' || data.needs_rebuild || !data.revision_number}
+                          onClick={() => setRecovery({ day, linkOnly: true })}>Link and keep clock times</Button>
+                      )}
                     </Box>
                   ))}
                 </Stack>
@@ -476,11 +481,11 @@ function TimesheetDetailContent({
           }}
         />
       )}
-      {recoveringDay && data && managerMode && (
+      {recovery && data && managerMode && (
         <TimesheetRosteredRecoveryDialog
-          key={`${data.id}:${data.revision_number}:${recoveringDay.assignment_id}:${recoveringDay.session_id}`}
-          timesheet={data} day={recoveringDay} onClose={() => setRecoveringDay(null)}
-          onSaved={(next) => { setData(next); setRecoveringDay(null); onChanged?.(); }}
+          key={`${data.id}:${data.revision_number}:${recovery.day.assignment_id}:${recovery.day.session_id}:${recovery.linkOnly}`}
+          timesheet={data} {...recovery} onClose={() => setRecovery(null)}
+          onSaved={(next) => { setData(next); setRecovery(null); onChanged?.(); }}
         />
       )}
     </Drawer>

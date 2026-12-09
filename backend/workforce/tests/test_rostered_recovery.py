@@ -381,6 +381,39 @@ class RosteredRecoveryContracts(RecoveryFixture, TestCase):
 
 @skipUnless(connection.vendor == "postgresql", "Real PostgreSQL row-lock acceptance")
 class RosteredRecoveryPostgresContracts(RecoveryFixture, TransactionTestCase):
+    def test_link_only_refuses_locked_punch_or_roster_span(self):
+        boundary = self.period.end_date
+        assignment = self.make_assignment(boundary, start=time(22), end=time(6))
+        next_date = boundary + timedelta(days=1)
+        locked = TimesheetPeriod.objects.create(pharmacy=self.pharmacy, start_date=next_date,
+                                                end_date=next_date, created_by=self.owner)
+        start = datetime.combine(boundary, time(22, 15), tzinfo=self.tz)
+        finish = datetime.combine(boundary, time(23, 45), tzinfo=self.tz)
+        session = AttendanceSession.objects.create(pharmacy=self.pharmacy, user=self.worker,
+                                                    started_at=start, ended_at=finish)
+        AttendanceEvent.objects.create(session=session, event_type="CLOCK_IN", occurred_at=start, source="QR_KIOSK")
+        clock_out = AttendanceEvent.objects.create(session=session, event_type="CLOCK_OUT", occurred_at=finish, source="QR_KIOSK")
+        for span in ("roster", "punches"):
+            if span == "punches":
+                TimesheetPeriod.objects.filter(pk=locked.pk).update(status=TimesheetPeriod.Status.OPEN)
+                self.roster_period.status = RosterPeriod.Status.DRAFT
+                self.roster_period.save(update_fields=["status"])
+                assignment.slot.end_time = time(23, 55)
+                assignment.slot.save(update_fields=["end_time"])
+                self.roster_period.status = RosterPeriod.Status.PUBLISHED
+                self.roster_period.save(update_fields=["status"])
+                create_attendance_correction(self.owner, clock_out.pk, corrected_timestamp=finish + timedelta(hours=1),
+                                             reason="Verified overnight finish")
+            self.revision = build_timesheet(self.timesheet.pk, actor=self.owner)
+            TimesheetPeriod.objects.filter(pk=locked.pk).update(status=TimesheetPeriod.Status.LOCKED)
+            with self.subTest(span=span):
+                response = self.post(self.payload(assignment, session.pk, mode="link_only", confirmed_worked=False))
+                self.assertEqual(response.status_code, 409, response.data)
+                self.assertIn("locked period", response.data["error"])
+                session.refresh_from_db()
+                self.assertIsNone(session.assignment_id)
+                self.assertFalse(session.events.get(event_type="CLOCK_IN").corrections.exists())
+
     def test_concurrent_missing_session_recoveries_commit_only_one_session_and_one_revision(self):
         barrier, results = Barrier(2), Queue()
         before_revisions = self.timesheet.revisions.count()
