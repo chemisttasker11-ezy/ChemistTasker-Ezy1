@@ -154,7 +154,7 @@ function desktopAttendanceError(error: unknown): string {
   return Object.prototype.hasOwnProperty.call(known, message) ? known[message] : unconfirmedAttendance;
 }
 
-type SyncFeedback = { severity: "info" | "success" | "warning"; text: string };
+type SyncFeedback = { severity: "info" | "success" | "warning"; lines: string[] };
 
 function syncFeedback(receipt: unknown, pending: number): SyncFeedback {
   const results: unknown[] | null = receipt && typeof receipt === "object"
@@ -178,14 +178,14 @@ function syncFeedback(receipt: unknown, pending: number): SyncFeedback {
   if (revoked) messages.push("This kiosk registration was revoked.");
   if (accepted) messages.push(`${events(accepted)} accepted by ChemistTasker in this sync.`);
   if (review) messages.push(`${events(review)} ${review === 1 ? "needs" : "need"} manager review and did not count as attendance yet.`);
-  if (rejected) messages.push(`${events(rejected)} ${rejected === 1 ? "was" : "were"} rejected and ${rejected === 1 ? "was" : "were"} not applied. Ask a manager to check the attendance in ChemistTasker.`);
+  if (rejected) messages.push(`${events(rejected)} ${rejected === 1 ? "was" : "were"} rejected and ${rejected === 1 ? "was" : "were"} not applied. Check the attendance records in ChemistTasker.`);
   if (received) messages.push(`${events(received)} ${received === 1 ? "was" : "were"} already received. Attendance status was not confirmed by this sync.`);
-  if (unconfirmed) messages.push("Sync results could not be confirmed. Check the connection and try Sync Now again.");
-  if (pending) messages.push(`${events(pending)} still waiting to upload. Try Sync Now again when connected.`);
+  if (unconfirmed) messages.push(`${accepted || received || review || rejected ? "Some sync results" : "Sync results"} could not be confirmed. Check the connection and try Sync Now again.`);
+  if (pending) messages.push(`${events(pending)} still waiting to upload.${unconfirmed ? "" : " Try Sync Now again when connected."}`);
 
   return {
     severity: revoked || review || rejected || unconfirmed || pending ? "warning" : accepted && !received ? "success" : "info",
-    text: messages.join(" ") || "No new attendance results from this sync.",
+    lines: messages.length > 0 ? messages : ["No new attendance results from this sync."],
   };
 }
 
@@ -246,6 +246,7 @@ export default function KioskPage() {
   const [settingsPin, setSettingsPin] = useState("");
   const [settingsError, setSettingsError] = useState<string | null>(null);
   const [settingsMessage, setSettingsMessage] = useState<SyncFeedback | null>(null);
+  const settingsHaveMultipleOutcomes = (settingsMessage?.lines.length ?? 0) > 1;
   const [settingsBusy, setSettingsBusy] = useState(false);
   const [pendingDisconnectCount, setPendingDisconnectCount] = useState(0);
 
@@ -2472,7 +2473,16 @@ export default function KioskPage() {
             }}>Kiosk Terminal Settings</Typography>
           </Box>
         </DialogTitle>
-        <DialogContent sx={{ px: { xs: 1.75, sm: 3 }, py: { xs: 1.75, sm: 2.5 }, "&.MuiDialogContent-root": { pt: { xs: 1.75, sm: 2.5 } } }}>
+        <DialogContent
+          tabIndex={settingsHaveMultipleOutcomes ? 0 : undefined}
+          role={settingsHaveMultipleOutcomes ? "region" : undefined}
+          aria-label={settingsHaveMultipleOutcomes ? "Kiosk settings details" : undefined}
+          sx={{
+            px: { xs: 1.75, sm: 3 }, py: { xs: 1.75, sm: 2.5 },
+            "&.MuiDialogContent-root": { pt: { xs: 1.75, sm: 2.5 } },
+            "&:focus-visible": { outline: `2px solid ${managerSettings.accent}`, outlineOffset: "-2px" },
+          }}
+        >
           <Stack spacing={{ xs: 1.5, sm: 2 }}>
             {desktopRuntime && (
               <Box component="section" aria-labelledby="kiosk-attendance-sync-heading" sx={{
@@ -2498,14 +2508,18 @@ export default function KioskPage() {
                 )}
               </Box>
             )}
-            {[settingsError ? { severity: "error" as const, text: settingsError } : null, settingsMessage].map((notice) => notice && (
+            {[settingsError ? { severity: "error" as const, lines: [settingsError] } : null, settingsMessage].map((notice) => notice && (
               <Alert key={notice.severity} severity={notice.severity} variant="outlined" sx={{
                 borderRadius: 2, bgcolor: managerSettings.surface, alignItems: "flex-start",
                 borderColor: managerSettings.statusEdge[notice.severity], color: managerSettings.statusInk[notice.severity],
                 "& .MuiAlert-icon": { color: "inherit", opacity: 1 },
                 "& .MuiAlert-message": { overflowWrap: "anywhere", py: .45 },
               }}>
-                {notice.text}
+                {notice.lines.length === 1
+                  ? notice.lines[0]
+                  : <Box component="ul" sx={{ m: 0, listStyle: "disc", paddingInlineStart: "1.2em", "& > li + li": { mt: .6 } }}>
+                      {notice.lines.map((line) => <li key={line}>{line}</li>)}
+                    </Box>}
               </Alert>
             ))}
             <Box component="section" aria-labelledby="kiosk-device-connection-heading" sx={{ px: .15 }}>

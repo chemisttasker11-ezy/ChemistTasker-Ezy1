@@ -562,3 +562,128 @@ for (const { width, height, font } of [{ width: 320, height: 740, font: '175%' }
     await capture(`counter-reconnected-${width}`);
   });
 }
+
+for (const [width, height, rootFontSize] of [[320, 850, '150%'], [1280, 800, '100%']]) {
+  test(`paired kiosk manager can distinguish mixed attendance sync outcomes at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height });
+    await page.clock.setFixedTime('2026-12-04T06:00:00Z');
+    const origin = new URL(testInfo.project.use.baseURL).origin;
+    const blocked = [];
+    await page.route('**/*', (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin === origin && !url.pathname.startsWith('/api/')) return route.continue();
+      blocked.push(url.pathname);
+      return route.abort();
+    });
+    await page.addInitScript((qr) => {
+      let queued = 7;
+      let attempts = 0;
+      const calls = [];
+      window.kioskOutcomeCalls = calls;
+      window.__TAURI_INTERNALS__ = { invoke: async (command, args) => {
+        calls.push(command);
+        if (command === 'kiosk_status') return {
+          paired: true, installation_id: 'synthetic-mixed-sync-terminal', pharmacy_id: qr.pharmacy_id,
+          pharmacy_name: qr.pharmacy_name, pharmacy_timezone: qr.pharmacy_timezone,
+        };
+        if (command === 'fetch_online_qr') return { ...qr, expires_at: '2026-12-04T06:00:45Z' };
+        if (command === 'verify_dashboard_pin') return args.pin === '123456';
+        if (command === 'pending_count') return queued;
+        if (command === 'sync_now') {
+          attempts++;
+          if (attempts === 1) {
+            queued = 2;
+            return { results: [
+              { result: 'accepted' }, { result: 'needs_review' }, { result: 'rejected' },
+              { result: 'already_received' }, { result: 'synthetic_diagnostic_not_for_display' },
+            ] };
+          }
+          if (attempts === 2) {
+            queued = 0;
+            return { results: [{ result: 'accepted' }, { result: 'accepted' }] };
+          }
+          return { results: [] };
+        }
+        throw new Error(`Unexpected synthetic bridge command: ${command}`);
+      } };
+    }, qrCode);
+
+    const capture = async (state) => page.screenshot({ path: testInfo.outputPath(`mixed-sync-${state}-${width}.png`), animations: 'disabled' });
+    await page.goto(kioskRoute);
+    await page.addStyleTag({ content: `html { font-size: ${rootFontSize}; }` });
+    const trigger = page.getByRole('button', { name: 'Kiosk settings', exact: true });
+    await trigger.press('Enter');
+    const gate = page.getByRole('dialog', { name: 'Manager Access' });
+    const pin = gate.getByLabel('Dashboard PIN');
+    await pin.fill('123456');
+    await pin.press('Enter');
+    const manager = page.getByRole('dialog', { name: 'Kiosk Terminal Settings' });
+    const sync = manager.getByRole('button', { name: 'Sync Now' });
+    const disconnect = manager.getByRole('button', { name: 'Disconnect Device' });
+    const queue = manager.getByRole('status').filter({ hasText: 'waiting to sync' });
+    await expect(queue).toContainText('7 attendance events');
+    await expect(disconnect).toBeDisabled();
+    await capture('queued-control');
+
+    await sync.press('Enter');
+    const mixed = manager.getByRole('alert');
+    await expect(mixed).toContainText('1 attendance event accepted by ChemistTasker in this sync.');
+    await expect(mixed).toContainText('needs manager review and did not count as attendance yet');
+    await expect(mixed).toContainText('rejected and was not applied');
+    await expect(mixed).toContainText('Attendance status was not confirmed by this sync.');
+    await expect(mixed).toContainText(/some sync results|sync results could not be confirmed/i);
+    await expect(queue).toContainText('2 attendance events');
+    await expect(disconnect).toBeDisabled();
+    await expect(manager).not.toContainText(/synthetic_diagnostic|no attendance events waiting to upload/i);
+    await expect(sync).toBeInViewport({ ratio: 1 });
+    expect(await manager.evaluate((dialog) => {
+      const content = dialog.querySelector('.MuiDialogContent-root');
+      return dialog.scrollWidth <= dialog.clientWidth && content.scrollWidth <= content.clientWidth;
+    })).toBe(true);
+    await capture('mixed-summary');
+    // A long result must remain readable without losing the fixed action row.
+    await mixed.getByText(/2 attendance events still waiting to upload/).last().scrollIntoViewIfNeeded();
+    await capture('mixed-scrolled');
+    const mixedListSize = await mixed.getByRole('listitem').count();
+
+    let violations = [];
+    if (process.env.CT_KIOSK_AXE_JS) {
+      await page.addScriptTag({ path: process.env.CT_KIOSK_AXE_JS });
+      violations = await manager.evaluate(async (dialog) => (await window.axe.run(dialog, {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
+      })).violations.map(({ id }) => id));
+    }
+
+    if (width === 320 && mixedListSize > 0) {
+      const details = manager.getByRole('region', { name: 'Kiosk settings details' });
+      await details.evaluate((element) => { element.scrollTop = 0; });
+      await sync.focus();
+      await page.keyboard.press('Shift+Tab');
+      await expect(manager.getByRole('button', { name: 'Cancel' })).toBeFocused();
+      await page.keyboard.press('Shift+Tab');
+      await expect(details).toBeFocused();
+      const start = await details.evaluate((element) => element.scrollTop);
+      await page.keyboard.press('PageDown');
+      await expect.poll(() => details.evaluate((element) => element.scrollTop)).toBeGreaterThan(start);
+      await expect(sync).toBeInViewport({ ratio: 1 });
+    }
+
+    await sync.press('Enter');
+    await expect(manager.getByRole('alert')).toHaveText('2 attendance events accepted by ChemistTasker in this sync.');
+    await expect(manager.getByRole('status').filter({ hasText: 'No attendance events' })).toBeVisible();
+    await expect(disconnect).toBeEnabled();
+    await capture('accepted-control');
+
+    await sync.press('Enter');
+    await expect(manager.getByRole('alert')).toHaveText('No new attendance results from this sync.');
+    await expect(disconnect).toBeEnabled();
+    await capture('empty-control');
+
+    await manager.getByRole('button', { name: 'Cancel' }).press('Escape');
+    await expect(trigger).toBeFocused();
+    expect(await page.evaluate(() => window.kioskOutcomeCalls.filter((call) => call === 'sync_now' || call === 'disconnect_device')))
+      .toEqual(['sync_now', 'sync_now', 'sync_now']);
+    expect(blocked).toEqual([]);
+    expect({ mixedListSize, violations }).toEqual({ mixedListSize: 6, violations: [] });
+  });
+}
