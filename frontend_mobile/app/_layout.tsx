@@ -6,7 +6,7 @@ import { useAhpra } from '../context/AhpraContext';
 import AhpraStatus from '../components/AhpraStatus';
 import { BrandLoader } from '../components/ui/BrandLoader';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AppState, Linking, Platform, Pressable, StatusBar, StyleSheet, View } from 'react-native';
+import { AppState, Linking, Platform, Pressable, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, useGlobalSearchParams, useLocalSearchParams, usePathname, useRouter, useSegments } from 'expo-router';
 import { Button, Dialog, PaperProvider, Portal, Text } from 'react-native-paper';
@@ -53,14 +53,17 @@ function hasAdminAccess(user: any) {
   return Array.isArray(user?.admin_assignments) && user.admin_assignments.length > 0;
 }
 
-class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
+// Same public address as the contact page. No account, draft or exception data belongs in this hand-off.
+const crashSupportEmail = 'info@chemisttasker.com';
+
+class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean; supportUnavailable: boolean }> {
   constructor(props: { children: React.ReactNode }) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, supportUnavailable: false };
   }
 
   static getDerivedStateFromError() {
-    return { hasError: true };
+    return { hasError: true, supportUnavailable: false };
   }
 
   componentDidCatch(error: unknown, info: unknown) {
@@ -80,26 +83,51 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
     }
   }
 
+  openSupport = async () => {
+    this.setState({ supportUnavailable: false });
+    try {
+      await Linking.openURL(`mailto:${crashSupportEmail}`);
+    } catch {
+      this.setState({ supportUnavailable: true });
+    }
+  };
+
   render() {
     if (this.state.hasError) {
       return (
         <SafeAreaProvider>
           <SafeAreaView style={crashRecoveryStyles.root} edges={['top', 'bottom', 'left', 'right']}>
             <StatusBar barStyle="dark-content" />
-            <View style={crashRecoveryStyles.card} accessibilityRole="alert">
-              <Text style={crashRecoveryStyles.heading}>We could not open this screen</Text>
-              <Text style={crashRecoveryStyles.description}>
-                Your account information is safe. Try opening the app again. If the issue continues, contact ChemistTasker support.
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Try opening the app again"
-                onPress={() => this.setState({ hasError: false })}
-                style={crashRecoveryStyles.button}
-              >
-                <Text style={crashRecoveryStyles.buttonText}>Try again</Text>
-              </Pressable>
-            </View>
+            <ScrollView contentContainerStyle={crashRecoveryStyles.content}>
+              <View style={crashRecoveryStyles.card}>
+                <Text accessibilityRole="header" style={crashRecoveryStyles.heading}>This screen didn’t open</Text>
+                <Text style={crashRecoveryStyles.description}>
+                  Try again. If it keeps happening, email us.
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Try opening the app again"
+                  onPress={() => this.setState({ hasError: false, supportUnavailable: false })}
+                  style={crashRecoveryStyles.button}
+                >
+                  <Text style={crashRecoveryStyles.buttonText}>Try again</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Email ChemistTasker support"
+                  onPress={this.openSupport}
+                  style={[crashRecoveryStyles.button, crashRecoveryStyles.secondaryButton]}
+                >
+                  <Text style={[crashRecoveryStyles.buttonText, crashRecoveryStyles.secondaryText]}>Email support</Text>
+                </Pressable>
+                <Text selectable style={crashRecoveryStyles.description}>{crashSupportEmail}</Text>
+                {this.state.supportUnavailable && (
+                  <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={crashRecoveryStyles.description}>
+                    Couldn’t open an email app. Use the address above to email us.
+                  </Text>
+                )}
+              </View>
+            </ScrollView>
           </SafeAreaView>
         </SafeAreaProvider>
       );
@@ -112,6 +140,9 @@ const crashRecoveryStyles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: colors.pageBg,
+  },
+  content: {
+    flexGrow: 1,
     justifyContent: 'center',
     padding: space.lg,
   },
@@ -148,6 +179,15 @@ const crashRecoveryStyles = StyleSheet.create({
     color: colors.surfaceBg,
     fontFamily: font.inter.semiBold,
     fontSize: 16,
+    textAlign: 'center',
+  },
+  secondaryButton: {
+    backgroundColor: colors.surfaceBg,
+    borderColor: colors.primary,
+    borderWidth: 1,
+  },
+  secondaryText: {
+    color: colors.primary,
   },
 });
 
