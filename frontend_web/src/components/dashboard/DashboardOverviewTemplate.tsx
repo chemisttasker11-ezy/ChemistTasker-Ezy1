@@ -140,6 +140,7 @@ export default function DashboardOverviewTemplate({
   activity = [],
   metrics,
   stackNarrowMetrics,
+  summaryFeedback,
   invoicePanel,
   onOpenShifts,
   onOpenActivity,
@@ -166,6 +167,8 @@ export default function DashboardOverviewTemplate({
   activity?: DashboardActivity[];
   metrics: DashboardMetric[];
   stackNarrowMetrics?: boolean;
+  /** Replaces dashboard figures while their scoped read is unavailable. */
+  summaryFeedback?: React.ReactNode;
   invoicePanel?: DashboardInvoicePanel;
   onOpenShifts?: () => void;
   onOpenActivity?: () => void;
@@ -237,10 +240,10 @@ export default function DashboardOverviewTemplate({
         aside={pillPanel}
       />
 
-      <MetricStrip
+      {summaryFeedback ?? <MetricStrip
         stackNarrow={stackNarrowMetrics}
         items={metrics.map((item) => ({ label: item.label, value: item.value, caption: item.helper, icon: item.icon, tone: tone[item.tone] }))}
-      />
+      />}
 
       {(workerShifts || recommendedShifts) && (
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "repeat(2, minmax(0, 1fr))" }, gap: 2.5, minWidth: 0 }}>
@@ -349,14 +352,14 @@ export default function DashboardOverviewTemplate({
         </Stack>
 
         <Stack spacing={2.5} sx={{ minWidth: 0 }}>
-          {showUpcoming && (
+          {!summaryFeedback && showUpcoming && (
             <SectionCard title={upcomingTitle} icon={<CalendarDays />}>
               <StatList rows={[{ label: "Today", value: upcoming.today }, { label: "This Week", value: upcoming.week }, { label: "This Month", value: upcoming.month }]} />
               {onOpenShifts && <Box sx={{ mt: 1 }}><ViewAllLink onClick={onOpenShifts}>View all shifts</ViewAllLink></Box>}
             </SectionCard>
           )}
 
-          <SectionCard title="Recent Activity" icon={<Heart />}>
+          {!summaryFeedback && <SectionCard title="Recent Activity" icon={<Heart />}>
             {activity.length === 0 ? (
               <Typography sx={{ color: "var(--ct-text-secondary)", fontSize: 14 }}>No recent activity yet.</Typography>
             ) : (
@@ -374,9 +377,9 @@ export default function DashboardOverviewTemplate({
               />
             )}
             <Box sx={{ mt: 1 }}><ViewAllLink onClick={handleOpenActivity}>View all activity</ViewAllLink></Box>
-          </SectionCard>
+          </SectionCard>}
 
-          {invoicePanel && (
+          {!summaryFeedback && invoicePanel && (
             <Box component="section" sx={{ position: "relative", overflow: "hidden", borderRadius: "var(--ct-card-radius)", p: { xs: 2.5, md: 3 }, color: "#FFFFFF", background: invoiceBackground }}>
               <Typography sx={{ textTransform: "uppercase", letterSpacing: ".08em", color: "#D9D0FA", fontSize: 10.5, fontWeight: 600 }}>{invoicePanel.title}</Typography>
               <Typography sx={{ fontFamily: "var(--ct-font-display)", fontWeight: 500, fontSize: { xs: 30, md: 34 }, lineHeight: 1.15, mt: 0.75, fontVariantNumeric: "tabular-nums" }}>{invoicePanel.total}</Typography>

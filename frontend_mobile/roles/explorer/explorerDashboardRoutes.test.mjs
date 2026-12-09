@@ -12,7 +12,8 @@ test('Explorer home distinguishes backend recommendations from general open boar
  assert.match(source, /title="Open opportunities"/);
  assert.match(source, /data\.dashboard\.recommended\.slice/);
  assert.match(source, /data\.dashboard\.commitments\.slice/);
- assert.match(source, /Personalized matches could not load/);
+ assert.match(source, /We couldn’t load your matches/);
+ assert.match(source, /We couldn’t load your shift activity/);
 });
 test('Explorer direct Talent Board publishing action opens native pitch editor, browsing does not', () => {
  const source = read('./dashboard.tsx');

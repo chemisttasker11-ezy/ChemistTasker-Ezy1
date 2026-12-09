@@ -29,11 +29,11 @@ function TransferInbox() {
     const request = ++generation.current;
     const current = () => focused.current && request === generation.current && session === getSessionGeneration();
     if (!current()) return;
-    setRows([]); setLoading(true); setError('');
+    setRows([]); setNext(false); setLoading(true); setError('');
     try {
       const result = await api.listInternalTransfers(page);
       if (current()) {setRows(result.results); setNext(Boolean(result.next));}
-    } catch {if (current()) setError('Transfers could not be loaded. Please refresh.');}
+    } catch {if (current()) setError('This page of transfers didn’t load.');}
     finally {if (current()) setLoading(false);}
   }, [page, session]);
   useFocusEffect(useCallback(() => {
@@ -52,12 +52,12 @@ function TransferInbox() {
     } finally {sending.current = false; if (focused.current && session === getSessionGeneration()) setBusy(false);}
   };
   return <ParityPage title="Internal transfers" subtitle="The receiving manager decides whether to accept goods. The source owner confirms dispatch." loading={loading} error={error} onRetry={load}>
-    <Button disabled={loading || busy} onPress={() => void load()}>Refresh</Button>
+    {!error ? <Button disabled={loading || busy} onPress={() => void load()}>Refresh</Button> : null}
     {!loading && !error && rows.length === 0 ? <EmptyState title="No transfers" body="No transfers are available in your current pharmacy scope."/> : null}
     {rows.map(row => <Section key={row.id} title={row.listing_title} description={`${row.source_pharmacy.label} → ${row.destination_pharmacy.label}`}>
       <DataRow title="State" status={replaceUnderscore(row.state)} subtitle={typeof row.transport_terms.instructions === 'string' ? row.transport_terms.instructions : undefined}/>
       <ActionButtons>{row.allowed_actions.map(action => <Button key={action} disabled={busy || loading} mode="outlined" onPress={() => void act(row, action)}>{labels[action]}</Button>)}</ActionButtons>
     </Section>)}
-    <ActionButtons><Button disabled={page === 1 || loading || busy} onPress={() => setPage(value => value - 1)}>Previous</Button><Button disabled={!next || loading || busy} onPress={() => setPage(value => value + 1)}>Next</Button></ActionButtons>
+    <ActionButtons><Button disabled={page === 1 || loading || busy} onPress={() => setPage(value => value - 1)}>Previous</Button><Button disabled={!next || Boolean(error) || loading || busy} onPress={() => setPage(value => value + 1)}>Next</Button></ActionButtons>
   </ParityPage>;
 }

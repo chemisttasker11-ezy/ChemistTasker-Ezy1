@@ -56,9 +56,9 @@ try{
         assert.equal(await text('Finish your owner profile').count(),0);
         await frame('owner-home');
       }else{
-        const unavailable=text('Personalized matches could not load. You can still browse open opportunities.');
+        const unavailable=text('We couldn’t load your matches. You can still browse open shifts.');
         await unavailable.waitFor();
-        await text('Your shift activity could not load. Nothing has been assumed about your bookings.').waitFor();
+        await text('We couldn’t load your shift activity. Try again to check your bookings.').waitFor();
         await text('Seeking a pharmacy placement').waitFor();
         await text('No open opportunities right now.').waitFor();
         assert.equal(await text('Confirmed shifts').count(),0);
