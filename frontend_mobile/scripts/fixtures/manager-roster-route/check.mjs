@@ -56,6 +56,23 @@ try {
       await page.getByText(marker,{exact:true}).first().waitFor();
       await page.getByText('Taylor Fixture',{exact:true}).first().waitFor();
       await page.getByText(/09:15.*12:45/).first().waitFor();
+      if (label === 'planner' && !baseline) {
+        await page.evaluate(() => document.fonts.ready);
+        for (const text of ['PUBLISHED', 'Assignments', 'Vacancies']) {
+          const geometry = await page.getByText(text, {exact:true}).evaluate(node => {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            const lines = Array.from(range.getClientRects()).filter(rect => rect.width > 0);
+            const tile = node.closest('[aria-label]')?.getBoundingClientRect();
+            return {
+              rows: new Set(lines.map(rect => Math.round(rect.top))).size,
+              fits: Boolean(tile) && lines.every(rect => rect.left >= tile.left && rect.right <= tile.right
+                && rect.left >= 0 && rect.right <= document.documentElement.clientWidth),
+            };
+          });
+          assert.deepEqual(geometry, {rows:1,fits:true}, `${width}px: ${text} remains readable on one line`);
+        }
+      }
       await frame(page,label+'-'+width+'-healthy');
       if (label === 'planner' && width === 390) {
         await page.getByText('Roster operations',{exact:true}).click();

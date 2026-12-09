@@ -522,7 +522,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
           inputMode="start"
         />
       </View>
-      <MetricGrid items={[
+      <MetricGrid reflowText={screen === 'workspace'} minItemWidth={screen === 'workspace' ? 134 : undefined} items={[
         { label:'Status',value:period?.status || 'DRAFT' },
         { label:'Assignments',value:period?.total_assignments ?? assignments.length },
         { label:'Vacancies',value:vacant.length,tone:vacant.length?'warning':'success' },

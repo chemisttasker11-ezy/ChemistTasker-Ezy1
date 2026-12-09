@@ -180,12 +180,14 @@ export function MetricGrid({ items, minItemWidth = 88, reflowText = false }: {
   /** Let complete values wrap at the preferred text size and prioritise the first tile on compact screens. */
   reflowText?: boolean;
 }) {
-  return reflowText ? <ResponsiveMetrics items={items} /> : <MetricTiles items={items} minItemWidth={minItemWidth} />;
+  return reflowText
+    ? <ResponsiveMetrics items={items} minTileWidth={minItemWidth} />
+    : <MetricTiles items={items} minItemWidth={minItemWidth} />;
 }
 
-function ResponsiveMetrics({ items }: { items: MetricItems }) {
+function ResponsiveMetrics({ items, minTileWidth }: { items: MetricItems; minTileWidth: number }) {
   const { width, fontScale } = useWindowDimensions();
-  const minItemWidth = Math.ceil(108 * Math.max(1, fontScale));
+  const minItemWidth = Math.ceil(Math.max(108, minTileWidth) * Math.max(1, fontScale));
   const rowWidth = items.length * minItemWidth + (items.length - 1) * space.sm + 2 * space.lg;
   const stack = fontScale >= 1.4 && width < 440;
   return <MetricTiles items={items} wrapValues leadFullWidth={width < rowWidth} minItemWidth={minItemWidth} stack={stack} />;
