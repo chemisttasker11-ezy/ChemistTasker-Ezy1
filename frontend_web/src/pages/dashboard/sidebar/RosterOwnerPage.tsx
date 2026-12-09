@@ -1,5 +1,5 @@
 import type { PlannedRosterBreak } from '@chemisttasker/shared-core';
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from 'react';
 import type { SyntheticEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import {
@@ -78,6 +78,8 @@ import {
   ALL_STAFF,
 } from './RosterOwnerPage.model';
 import PageHeader from "../../../components/ui/PageHeader";
+import type { RepublishRecovery } from '../../../components/roster/RosterRepublishReview';
+import { getSessionGeneration } from '../../../../landing_next/shared/browser-session';
 
 const localizer = momentLocalizer(moment);
 
@@ -154,6 +156,34 @@ export default function RosterOwnerPage() {
   const [selectedAssignment, setSelectedAssignment] = useState<AssignmentViewModel | null>(null);
   const [selectedUserForAssignment, setSelectedUserForAssignment] = useState<number | null>(null);
   const [isOptionsDialogOpen, setIsOptionsDialogOpen] = useState(false);
+  const republishWrites = useRef(new Set<string>());
+  const previousRepublishNotify = useRef<Record<string, 'worker' | 'team' | 'none'>>({});
+  const [republishRecoveries, setRepublishRecoveries] = useState<Record<string, RepublishRecovery>>({});
+  const latestRepublishRecoveries = useRef<Record<string, RepublishRecovery>>({});
+  const setRepublishRecovery = (key: string, recovery?: RepublishRecovery) => {
+    const values = { ...latestRepublishRecoveries.current };
+    if (recovery) values[key] = recovery;
+    else delete values[key];
+    latestRepublishRecoveries.current = values;
+    setRepublishRecoveries(values);
+  };
+  const activeRepublishScope = useRef<string | null>(null);
+  const publicationSession = getSessionGeneration();
+  const republishScope = useMemo(() => {
+    const slotId = selectedAssignment?.slotDetail?.id ?? selectedAssignment?.slot;
+    const shiftId = selectedAssignment?.shift;
+    const date = selectedAssignment?.slotDate;
+    const pharmacyId = selectedPharmacyId;
+    if (!slotId || !shiftId || !date || !pharmacyId) return null;
+    const key = [publicationSession, pharmacyId, shiftId, slotId, date].join(':');
+    return { session: publicationSession, slotId, shiftId, date, pharmacyId, key, isOpenShift: selectedAssignment.isOpenShift };
+  }, [publicationSession, selectedAssignment, selectedPharmacyId]);
+  useLayoutEffect(() => {
+    activeRepublishScope.current = isOptionsDialogOpen ? republishScope?.key ?? null : null;
+    return () => { activeRepublishScope.current = null; };
+  }, [isOptionsDialogOpen, republishScope]);
+  const canUpdatePublicationFor = (scope: NonNullable<typeof republishScope>) =>
+    activeRepublishScope.current === scope.key && getSessionGeneration() === scope.session;
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isEscalateDialogOpen, setIsEscalateDialogOpen] = useState(false);
   const [isPostShiftModalOpen, setIsPostShiftModalOpen] = useState(false);
@@ -462,6 +492,10 @@ export default function RosterOwnerPage() {
     setIsActionLoading(true);
     try {
       await rosterV2.unpublishShift(Number(slotId));
+      if (republishScope && canUpdatePublicationFor(republishScope)) {
+        setRepublishRecovery(republishScope.key);
+        delete previousRepublishNotify.current[republishScope.key];
+      }
       setSelectedAssignment((current) => current ? {
         ...current,
         isUnpublished: true,
@@ -477,23 +511,86 @@ export default function RosterOwnerPage() {
   };
 
   const handleRepublishRosterShift = async (notify: 'worker' | 'team' | 'none', keys?: readonly string[]) => {
-    const slotId = selectedAssignment?.slotDetail?.id ?? selectedAssignment?.slot;
-    if (!slotId) {
+    const scope = republishScope;
+    if (!scope) {
       showSnackbar("This roster shift is missing its slot id.");
       return;
     }
+    if (!canUpdatePublicationFor(scope) || latestRepublishRecoveries.current[scope.key]
+      || republishWrites.current.has(scope.key)) return;
+    if (!navigator.onLine) {
+      showSnackbar('Reconnect before republishing. Your notification choice is kept.');
+      return;
+    }
+    republishWrites.current.add(scope.key);
+    previousRepublishNotify.current[scope.key] = notify;
     setIsActionLoading(true);
     try {
-      await rosterV2.republishShift(Number(slotId), notify, keys);
+      const result = await rosterV2.republishShift(Number(scope.slotId), notify, keys) as
+        { slot_id?: unknown; is_unpublished?: unknown } | null;
+      if (result?.slot_id !== scope.slotId || result.is_unpublished !== false) {
+        setRepublishRecovery(scope.key, 'unconfirmed');
+        return;
+      }
+      setRepublishRecovery(scope.key, 'published');
+      if (!canUpdatePublicationFor(scope)) return;
       showSnackbar("Shift republished successfully.");
       setIsOptionsDialogOpen(false);
       reloadAssignments();
-    } catch (err: any) {
+    } catch (err: unknown) {
       const warnings = rosterRepublishWarnings(err);
-      if (warnings) return warnings;
-      showSnackbar(`Unable to republish shift: ${err?.message || 'Failed'}`);
+      if (warnings) return canUpdatePublicationFor(scope) ? warnings : undefined;
+      const status = err instanceof ApiError ? err.status : undefined;
+      setRepublishRecovery(scope.key, status === 401 || status === 403 ? 'unavailable' : 'unconfirmed');
     } finally {
+      republishWrites.current.delete(scope.key);
       setIsActionLoading(false);
+    }
+  };
+
+  const handleCheckShiftPublication = async () => {
+    const scope = republishScope;
+    const recovery = scope && latestRepublishRecoveries.current[scope.key];
+    if (!scope || !canUpdatePublicationFor(scope) || (recovery !== 'unconfirmed' && recovery !== 'retry')) return;
+    setRepublishRecovery(scope.key, 'checking');
+    try {
+      // Read the original pharmacy and occurrence, never resend the command
+      // or treat absence, missing fields or another slot as confirmation.
+      const filter = { pharmacyId: scope.pharmacyId, startDate: scope.date, endDate: scope.date };
+      let visibility: (boolean | undefined)[];
+      if (scope.isOpenShift) {
+        const weekStart = moment(scope.date, 'YYYY-MM-DD', true).startOf('isoWeek').format('YYYY-MM-DD');
+        const period = await rosterV2.getPeriod(scope.pharmacyId, weekStart);
+        visibility = period.pharmacy_id === scope.pharmacyId && period.week_start === weekStart && period.status === 'PUBLISHED'
+          ? [...(period.assignments ?? []), ...(period.vacant_slots ?? [])]
+            .filter(row => row.shift_id === scope.shiftId && row.slot_id === scope.slotId && row.date === scope.date)
+            .map(row => row.is_unpublished)
+          : [];
+      } else {
+        const rows = await fetchRosterOwnerAssignments(filter);
+        visibility = rows.filter(row => row.shift === scope.shiftId && row.slot === scope.slotId && row.slotDate === scope.date)
+          .map(row => row.isPublishedRoster === true ? row.isUnpublished : undefined);
+      }
+      if (!canUpdatePublicationFor(scope)) return;
+      const published = visibility.length > 0 && visibility.every(row => row === false);
+      const unpublished = visibility.length > 0 && visibility.every(row => row === true);
+      if (published) {
+        setRepublishRecovery(scope.key, 'published');
+        showSnackbar('The roster confirms this shift is published.');
+        setIsOptionsDialogOpen(false);
+        reloadAssignments();
+      } else if (unpublished) {
+        setRepublishRecovery(scope.key);
+        showSnackbar('This shift is still unpublished. Review your notification choice before republishing.');
+      } else {
+        setRepublishRecovery(scope.key, 'retry');
+      }
+    } catch (err: unknown) {
+      if (!canUpdatePublicationFor(scope)) return;
+      const status = err instanceof ApiError ? err.status : undefined;
+      setRepublishRecovery(scope.key, status === 401 || status === 403 ? 'unavailable' : 'retry');
+    } finally {
+      if (latestRepublishRecoveries.current[scope.key] === 'checking') setRepublishRecovery(scope.key, 'unconfirmed');
     }
   };
 
@@ -1343,6 +1440,9 @@ export default function RosterOwnerPage() {
           setIsEscalateDialogOpen,
           handleDeleteAssignment,
           handleUnpublishRosterShift,
+          republishRecovery: republishScope ? republishRecoveries[republishScope.key] : undefined,
+          previousRepublishNotify: republishScope ? previousRepublishNotify.current[republishScope.key] : undefined,
+          handleCheckShiftPublication,
           handleRepublishRosterShift,
           onOpenTimesheets: () => navigate(`/dashboard/workforce/timesheets?pharmacy_id=${selectedPharmacyId ?? ''}`),
           onOpenWorkforce: () => navigate(`/dashboard/workforce/settings?pharmacy_id=${selectedPharmacyId ?? ''}`),
