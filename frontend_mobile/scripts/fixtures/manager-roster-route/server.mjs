@@ -29,6 +29,10 @@ const server=await createServer({
       {find:'@expo/vector-icons/MaterialCommunityIcons',replacement:resolve(here,'../post-shift-route/papericons.jsx')},
       {find:/^lucide-react-native$/,replacement:resolve(repo,'frontend_web/node_modules/lucide-react/dist/esm/lucide-react.js')},
       {find:/^react-native$/,replacement:resolve(here,'../post-shift-route/rn.mjs')},
+      {find:'@react-native-community/netinfo',replacement:resolve(here,'../poster-shift-link-route/seams.jsx')},
+      ...(process.env.CT_MANAGER_ROSTER_EXACT_CORE ? [
+        {find:/^@chemisttasker\/shared-core$/,replacement:resolve(repo,'shared-core/dist/index.js')},
+      ] : []),
       {find:'@',replacement:mobile},
     ]},
   optimizeDeps:{noDiscovery:true,include:['react-native-paper','color','react','react-dom','react-dom/client','react-native-web','react/jsx-runtime','react/jsx-dev-runtime','merge-options'],exclude:['react-native-svg']},

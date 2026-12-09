@@ -2,6 +2,8 @@ import { useSyncExternalStore } from 'react';
 import { configureApi } from '@chemisttasker/shared-core';
 const fixture = window;
 const scenario = new URLSearchParams(location.search).get('scenario');
+const cover = scenario?.startsWith('cover-');
+const coverWorker = scenario?.startsWith('cover-worker-');
 const publication = scenario?.startsWith('publication-');
 const inspection = scenario?.startsWith('inspection-');
 const inspectionClock = scenario?.includes('-clock-');
@@ -17,10 +19,10 @@ const exactPharmacyTimeField = pharmacy => scenario?.endsWith('-absent') ? {} :
     scenario?.endsWith('-null') ? null : pharmacy === 12 ? 'Australia/Brisbane' : 'Australia/Sydney' };
 const inspectionInstant = instant => scenario?.endsWith('-wall') ? instant.slice(0,-1) : instant;
 const site = 11;
-const user = { id: 77, role: 'PHARMACY_MANAGER', is_mobile_verified: true };
-const auth = { user, hasCapability: (permission, pharmacyId) => permission === 'MANAGE_ROSTER' && pharmacyId === site };
-let workspace = { workspace: 'internal', selectedPharmacyId: scenario === 'no-site' ? null : scenario?.endsWith('-brisbane') && inspectionClock ? 12 : site,
-  selectedPharmacyName: scenario?.endsWith('-brisbane') && inspectionClock ? 'Synthetic Brisbane Pharmacy' : 'Synthetic Sydney Pharmacy', isLoading: false };
+const user = { id: coverWorker ? 78 : 77, role: coverWorker ? 'PHARMACIST' : 'PHARMACY_MANAGER', is_mobile_verified: true };
+const auth = { user, hasCapability: (permission, pharmacyId) => !coverWorker && permission === 'MANAGE_ROSTER' && (pharmacyId === site || cover && pharmacyId === 12) };
+let workspace = { workspace: 'internal', selectedPharmacyId: scenario === 'no-site' ? null : (cover && !coverWorker || scenario?.endsWith('-brisbane') && inspectionClock) ? 12 : site,
+  selectedPharmacyName: (cover && !coverWorker || scenario?.endsWith('-brisbane') && inspectionClock) ? 'Synthetic Brisbane Pharmacy' : 'Synthetic Sydney Pharmacy', isLoading: false };
 export const useAuth = () => auth;
 const workspaceListeners = new Set();
 const subscribeWorkspace = fn => { workspaceListeners.add(fn); return () => workspaceListeners.delete(fn); };
@@ -49,6 +51,45 @@ const transport = async (input, options = {}) => {
   const query = Object.fromEntries(url.searchParams);
   const key = url.pathname;
   fixture.calls.push({ method, path:key, query });
+  if (cover) {
+    const authorised = url.origin === 'https://fixture.invalid' && method === 'GET'
+      && new Headers(options.headers).get('Authorization') === 'Bearer synthetic-only';
+    if (authorised && !coverWorker && key === '/api/v1/attendance/roster/period/' && query.pharmacy_id === '11') {
+      return response(200,{period_id:101,pharmacy_id:11,week_start:query.week_start,status:'PUBLISHED',
+        total_assignments:1,assignments:[assignment],vacant_slots:[]});
+    }
+    if (authorised && !coverWorker && key === '/api/v1/worker-shift-requests/' && query.pharmacy === '11') {
+      const attempt = fixture.calls.filter(call => call.path === key).length;
+      if (scenario === 'cover-manager-denied') return response(403, { detail:'Fixture authority diagnostic' });
+      if (scenario === 'cover-manager-retry' && attempt === 1) return response(503, { detail:'Fixture transport diagnostic' });
+      if (scenario === 'cover-manager-retry' && attempt === 2) await new Promise(resolve => { fixture.finishCoverRead = resolve; });
+      return response(200, scenario === 'cover-manager-empty' ? [] : [{ id:314, requester_name:'Harbour Fixture Worker',
+        status:'PENDING', slot_date:'2027-01-13', start_time:'09:15:00', end_time:'12:45:00', role:'PHARMACIST' }]);
+    }
+    if (authorised && key === '/api/v1/attendance/roster/team-cover/' && query.pharmacy_id === '11') {
+      const attempt = fixture.calls.filter(call => call.path === key).length;
+      if (scenario === 'cover-worker-denied') return response(403, { detail:'Fixture authority diagnostic' });
+      const invalid = scenario === 'cover-worker-retry' && attempt === 1;
+      return response(200, { pharmacy_id:11, pharmacy_name:'Harbour Fixture Pharmacy',
+        can_manage:!coverWorker, worker_publication_enabled:false,
+        requests:invalid ? null : scenario === 'cover-manager-empty' ? [] : [{
+          id:314, assignment_id:311, requester_name:'Harbour Fixture Worker', kind:'COVER', own:false, status:'PENDING',
+          date:'2027-01-13', start_time:'09:15:00', end_time:'12:45:00', role:'PHARMACIST', timezone:'Australia/Sydney',
+          team_visible:false, can_invite:false, can_respond:coverWorker, note:null, candidates:[],
+          invitations:[{ id:55,target_id:78,target_name:'Cover Fixture Colleague', status:'INVITED',consent_current:false }],
+        }],
+      });
+    }
+    if (authorised && coverWorker && key === '/api/v1/attendance/roster/team-cover/314/') {
+      return response(200, { request_id:314, version:'fixture-read', response:null,
+        snapshot:{ pharmacy_id:11, pharmacy_name:'Harbour Fixture Pharmacy', date:'2027-01-13',
+          start_time:'09:15:00', end_time:'12:45:00', timezone:'Australia/Sydney', role:'PHARMACIST',
+          terms:{ employment_type:'CASUAL', rates:{ weekday:'62.50' } } } });
+    }
+    if (authorised && coverWorker && key === '/api/v1/roster-worker/pharmacies/') return response(200, []);
+    fixture.unexpected.push(fixture.calls.at(-1));
+    return response(500, { detail:'Unexpected cover fixture request' });
+  }
   if (inspection) {
     const pharmacy = workspace.selectedPharmacyId;
     const session = new Headers(options.headers).get('Authorization');

@@ -251,7 +251,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
       }
     } catch (e) {
       if (ticket.isCurrent() && authorityCurrent()) {
-        if (screen === 'workspace' || isInspection) setReadFailure(rosterReadFailure(e));
+        if (screen === 'workspace' || screen === 'approvals' || isInspection) setReadFailure(rosterReadFailure(e));
         else setError(errorMessage(e, 'Unable to load roster data.'));
       }
     } finally {
@@ -271,6 +271,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
       onRetry={load} onDashboard={() => router.replace(dashboard)}
       retryDescription={screen === 'audit' ? 'We couldn’t load this pharmacy’s roster history. Try again to see recent actions.'
         : screen === 'acknowledgements' ? 'We couldn’t check which workers have seen this roster. Try again to see the latest responses.'
+        : screen === 'approvals' ? 'We couldn’t check this pharmacy’s cover requests. Try again before reviewing or acting on them.'
         : undefined} />;
   }
 
@@ -703,7 +704,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
         <ScreenLink title="Acknowledgements" subtitle="Track worker acknowledgement." onPress={() => router.push('/manager/roster/acknowledgements' as any)} />
         <ScreenLink title="Copy week" subtitle="Copy shifts and assignments safely." onPress={() => router.push('/manager/roster/copy-week' as any)} />
         <ScreenLink title="Templates" subtitle="Save and apply reusable rosters." onPress={() => router.push('/manager/roster/templates' as any)} />
-        <ScreenLink title="Swap & cover approvals" subtitle="Review worker change requests." onPress={() => router.push('/manager/roster/approvals' as any)} />
+        <ScreenLink title="Swap & cover approvals" subtitle="Review worker change requests." onPress={() => router.push({ pathname: '/manager/roster/approvals', params: { pharmacyId: String(pharmacyId) } })} />
         <ScreenLink title="Roster audit" subtitle="Review immutable manager actions." onPress={() => router.push('/manager/roster/audit' as any)} />
       </Section> : null}
     </ParityPage>

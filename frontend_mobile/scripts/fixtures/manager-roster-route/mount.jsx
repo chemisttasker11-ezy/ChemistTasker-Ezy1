@@ -1,12 +1,26 @@
+import { lazy, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { PaperProvider } from 'react-native-paper';
 import { theme } from "../../../constants/theme";
-import { usePathname } from './navigation';
+import { usePathname, router } from './navigation';
+import { resolveWorkforceNotificationRoute } from '../../../utils/notificationNavigation';
 import Roster from '../../../app/manager/roster/index';
 import Operations from '../../../app/manager/roster/operations';
 import Audit from '../../../app/manager/roster/audit';
 import Acknowledgements from '../../../app/manager/roster/acknowledgements';
 import './session';
+const Approvals = lazy(() => import('../../../app/manager/roster/approvals'));
+const TeamCover = lazy(() => import('../../../app/team-cover'));
+const MyRoster = lazy(() => import('../../../app/my-roster'));
+
+function CoverNotification() {
+    const destination = resolveWorkforceNotificationRoute({
+        actionUrl: '/dashboard/team-cover?pharmacy_id=11',
+        payload: {kind:'roster_cover_invited', pharmacy_id:11},
+    });
+    if (!destination) throw new Error('Synthetic cover notice did not resolve');
+    return <button onClick={() => router.push(destination)}>Open cover invitation</button>;
+}
 const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
 const style = document.createElement('style');
 style.textContent = brandFonts.map(([file, url]) => {
@@ -14,10 +28,11 @@ style.textContent = brandFonts.map(([file, url]) => {
     return `@font-face{font-family:'${family}';src:url('${url}') format('truetype');font-display:swap}`;
 }).join('');
 document.head.append(style);
-const routes = { '/manager/roster': Roster, '/manager/roster/operations': Operations, '/manager/roster/audit': Audit, '/manager/roster/acknowledgements': Acknowledgements };
+const routes = { '/manager/roster': Roster, '/manager/roster/operations': Operations, '/manager/roster/audit': Audit, '/manager/roster/acknowledgements': Acknowledgements, '/manager/roster/approvals': Approvals,
+    '/team-cover': TeamCover, '/my-roster': MyRoster, '/fixture/cover-notification': CoverNotification };
 function FixtureRoute() {
     const pathname = usePathname();
     const Screen = routes[pathname];
     return Screen ? <Screen key={pathname} /> : <main>Fixture destination: {pathname}</main>;
 }
-createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><FixtureRoute /></PaperProvider>);
+createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Suspense fallback={null}><FixtureRoute /></Suspense></PaperProvider>);

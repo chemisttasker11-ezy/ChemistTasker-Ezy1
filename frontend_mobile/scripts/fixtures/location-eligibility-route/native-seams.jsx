@@ -1,0 +1,11 @@
+const storage = new Map();
+export const getItemAsync = async key => storage.get(key) ?? null;
+export const setItemAsync = async (key, value) => { storage.set(key, value); };
+export const deleteItemAsync = async key => { storage.delete(key); };
+export const useNetInfo = () => ({ isConnected: true, isInternetReachable: true });
+export const randomUUID = () => globalThis.crypto.randomUUID();
+const forbidden = () => { window.providerCalls++; throw new Error('Location provider is outside the fixture scope'); };
+export const Accuracy = { High: 4 };
+export const getForegroundPermissionsAsync = forbidden;
+export const requestForegroundPermissionsAsync = forbidden;
+export const getCurrentPositionAsync = forbidden;
