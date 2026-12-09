@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, RadioButton, Text, TextInput } from 'react-native-paper';
@@ -21,6 +21,7 @@ export default function KioskLinkPrompt() {
 }
 
 export function KioskLinkForm({ generation }: { generation: number }) {
+  const router = useRouter();
   const mounted = useRef(true);
   const issuing = useRef(false);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -38,6 +39,8 @@ export function KioskLinkForm({ generation }: { generation: number }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const [noticeError, setNoticeError] = useState<'expired' | 'missing' | 'temporary' | null>(null);
+  const [noticeRetry, setNoticeRetry] = useState(0);
   useEffect(() => {
     if (!prompted) { setLoading(false); return; }
     let active = true;
@@ -59,14 +62,24 @@ export function KioskLinkForm({ generation }: { generation: number }) {
   useEffect(() => {
     if (!params.authorization_id) return;
     let active = true;
+    setNoticeError(null);
     attendance.getNoticeCode('pairing', params.authorization_id).then(data => {
       if (!active || !current()) return;
       setSelected(String(data.pharmacy_id)); setDeviceName(data.device_name || 'Front counter');
       setClientKind(data.client_kind || 'NATIVE_OFFLINE');
-      setCode(data.code); setExpiresAt(Date.parse(data.expires_at || ''));
-    }).catch(() => { if (active && current()) setError('This pairing code is unavailable or expired. Create a new code.'); });
+      const readAt = Date.now();
+      const expiry = Date.parse(data.expires_at || '');
+      if (!Number.isFinite(expiry) || expiry <= readAt) {
+        setNoticeError('expired');
+        return;
+      }
+      setNow(readAt);
+      setCode(data.code); setExpiresAt(expiry);
+    }).catch((failure: { status?: number } | null) => {
+      if (active && current()) setNoticeError([403, 404, 410].includes(failure?.status ?? 0) ? 'missing' : 'temporary');
+    });
     return () => { active = false; };
-  }, [params.authorization_id]);
+  }, [params.authorization_id, noticeRetry]);
   const pharmacy = pharmacies.find(p => String(p.id) === selected);
   const expired = !!code && (!Number.isFinite(expiresAt) || now >= expiresAt);
   const createCode = async () => {
@@ -92,6 +105,14 @@ export function KioskLinkForm({ generation }: { generation: number }) {
       <Text style={styles.body}>Choose the pharmacy where this terminal will record attendance. Each terminal belongs to one pharmacy.</Text>
       {loading && <ActivityIndicator accessibilityLabel="Loading authorized pharmacies" />}
       {error && <View accessibilityLiveRegion="polite"><Text style={styles.error}>{error}</Text><Button onPress={() => setRefresh(v => v + 1)}>Retry</Button></View>}
+      {noticeError && <View accessibilityLiveRegion="polite">
+        <Text style={styles.error}>{noticeError === 'expired' ? 'Expired' : noticeError === 'missing' ? 'This pairing code is unavailable or expired.'
+          : 'We couldn’t load the pairing code. Try again.'}</Text>
+        {noticeError === 'temporary' && <Button mode="outlined" contentStyle={styles.button}
+          onPress={() => setNoticeRetry(value => value + 1)}>Retry code</Button>}
+      </View>}
+      {(noticeError === 'missing' || noticeError === 'expired' || (expired && !!params.authorization_id)) && <Button mode="outlined" contentStyle={styles.button}
+        onPress={() => router.replace('/kiosk-link')}>Open terminal setup instructions</Button>}
       {!loading && pharmacies.length === 0 && !error && <Text>No pharmacies are available. Ask the owner to grant terminal-management access.</Text>}
       <RadioButton.Group value={selected} onValueChange={value => { setSelected(value); setCode(null); }}>
         {pharmacies.map(p => <Card key={p.id} style={[styles.pharmacy, selected === String(p.id) && styles.selected]}>

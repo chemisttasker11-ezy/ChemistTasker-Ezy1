@@ -4,6 +4,7 @@ import { theme } from "../../../constants/theme";
 import { usePathname } from './navigation';
 import ReviewList from '../../../app/attendance/reviews/index';
 import Review from '../../../app/attendance/reviews/[id]/index';
+import Exception from '../../../app/attendance/exceptions/[id]';
 import Decision from '../../../app/attendance/reviews/[id]/decision';
 import './session';
 const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
@@ -17,7 +18,8 @@ function FixtureRoute() {
     const pathname = usePathname();
     const Screen = pathname === '/attendance/reviews' ? ReviewList
       : /^\/attendance\/reviews\/[^/]+\/decision$/.test(pathname) ? Decision
-        : /^\/attendance\/reviews\/[^/]+$/.test(pathname) ? Review : null;
+        : /^\/attendance\/reviews\/[^/]+$/.test(pathname) ? Review
+          : /^\/attendance\/exceptions\/[^/]+$/.test(pathname) ? Exception : null;
     return Screen ? <Screen key={pathname} /> : <main>Fixture destination: {pathname}</main>;
 }
 createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><FixtureRoute /></PaperProvider>);

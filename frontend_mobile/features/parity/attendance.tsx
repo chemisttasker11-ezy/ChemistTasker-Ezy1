@@ -112,7 +112,6 @@ function AttendanceParityContent({
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const loadSequence=useRef(0);
-  const timelineSequence=useRef(0);
   const currentReviewRows=useRef<any[]>([]);
   const focusSequence=useRef(0);
   const focusedEpoch=useRef<number|null>(null);
@@ -127,12 +126,12 @@ function AttendanceParityContent({
   useEffect(() => {
     return () => {
       loadSequence.current += 1;
-      timelineSequence.current += 1;
       currentReviewRows.current = [];
     };
   }, []);
 
-  const requiresEvidence=isScopedReviewDetail(screen);
+  // The exception entry reads the same confirmed attendance evidence as the review detail.
+  const requiresEvidence=isScopedReviewDetail(screen)||screen==='exception';
   const [readIssue,setReadIssue]=useState<ReviewReadIssue|null>(null);
   const selectedPending=useMemo(()=>pending.find((row:any)=>String(row.provisional_id||row.id)===String(params.id||''))||null,[pending,params.id]);
 
@@ -248,37 +247,9 @@ function AttendanceParityContent({
       if(focusedEpoch.current!==epoch)return;
       focusedEpoch.current=null;
       loadSequence.current+=1;
-      timelineSequence.current+=1;
       currentReviewRows.current=[];
     };
   },[load,reviewSession]));
-
-  useEffect(()=>{
-    if(screen!=='exception'||!ownsReviewFocus(reviewFocus))return;
-    const seq=++timelineSequence.current;
-    const currentAccount=accountKey;
-    const currentPharmacy=pharmacyId;
-    const sessionId=selectedPending?.session_id||toNumber(params.sessionId);
-    const isCurrent=()=>seq===timelineSequence.current&&accountRef.current===currentAccount
-      &&pharmacyRef.current===currentPharmacy&&ownsReviewFocus(reviewFocus);
-    setTimeline(null);
-    if(manager && pharmacyId && sessionId){
-      attendance.getManagerTimeline(Number(sessionId))
-        .then((result)=>{
-          if(isCurrent()){
-            setTimeline(result);
-          }
-        })
-        .catch((e)=>{
-          if(isCurrent()){
-            setError(errorMessage(e,'Unable to load attendance timeline.'));
-          }
-        });
-    }
-    return ()=>{
-      timelineSequence.current+=1;
-    };
-  },[screen,selectedPending,params.sessionId,accountKey,pharmacyId,manager,reviewFocus,ownsReviewFocus]);
 
   if(isReviewScreen(screen)){
     if(!pharmacyId) {

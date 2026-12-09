@@ -37,7 +37,7 @@ function prompt({ authorizationId } = {}) {
   } };
   const mocks = {
     react: { useState: value => h.useState(value), useRef: value => h.useRef(value), useEffect: (fn, deps) => h.useEffect(fn, deps) },
-    'react/jsx-runtime': { jsx, jsxs: jsx }, 'expo-router': { useLocalSearchParams: () => params },
+    'react/jsx-runtime': { jsx, jsxs: jsx }, 'expo-router': { useLocalSearchParams: () => params, useRouter: () => ({ replace() {} }) },
     'react-native': { ScrollView: 'ScrollView', View: 'View', StyleSheet: { create: value => value } },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     'react-native-paper': { Button: 'Button', Text: 'Text', TextInput: 'TextInput',

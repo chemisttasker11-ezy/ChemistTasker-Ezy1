@@ -55,9 +55,18 @@ const transport = async (input, options = {}) => {
   fixture.calls.push({ method, path:key, query });
   if (preflight) {
     const route = location.pathname;
-    if (url.origin === 'https://fixture.invalid' && method === 'GET'
-      && new Headers(options.headers).get('Authorization') === 'Bearer synthetic-only'
-      && key === '/api/v1/attendance/roster/period/' && query.pharmacy_id === '11') {
+    const allowedRead = url.origin === 'https://fixture.invalid' && method === 'GET'
+      && new Headers(options.headers).get('Authorization') === 'Bearer synthetic-only' && query.pharmacy_id === '11';
+    if (allowedRead && scenario.startsWith('preflight-staffing-') && key === '/api/v1/attendance/roster/templates/') {
+      const attempts = preflightReads.templates = (preflightReads.templates ?? 0) + 1;
+      if (scenario === 'preflight-staffing-denied') return response(403, { detail:'Synthetic private roster diagnostic' });
+      if (scenario === 'preflight-staffing-linked' && attempts === 1) return response(200, {results:null});
+      return response(200, scenario === 'preflight-staffing-empty' ? [] : [{
+        id:526, pharmacy_id:11, name:'Harbour Fixture Template', total_slots:4,
+        created_at:'2031-01-14T01:00:00Z', updated_at:'2031-01-14T01:00:00Z',
+      }]);
+    }
+    if (allowedRead && key === '/api/v1/attendance/roster/period/') {
       const attempts = preflightReads[route] = (preflightReads[route] ?? 0) + 1;
       const entry = route === '/manager/roster/validate' || route === '/manager/roster/publish';
       if (entry && query.week_start !== '2031-02-03') {
@@ -73,15 +82,25 @@ const transport = async (input, options = {}) => {
       }
       const wrongWeek = entry && scenario === 'preflight-linked' && attempts === 1 && route.endsWith('/publish');
       const periodMissing = entry && scenario === 'preflight-empty';
-      const candidate = query.week_start === '2031-02-03';
+      const staff = route.endsWith('/staff');
+      const templates = route.endsWith('/templates');
+      const nextWeek = query.week_start === '2031-02-10';
+      if (staff && scenario === 'preflight-staffing-linked' && attempts === 1) {
+        return response(503, {detail:'Synthetic private roster diagnostic'});
+      }
+      if ((staff || templates) && !(query.week_start === '2031-02-03' || staff && nextWeek)) {
+        fixture.unexpected.push(fixture.calls.at(-1));
+        return response(500, {detail:'Unexpected staff/template week'});
+      }
+      const candidate = query.week_start === '2031-02-03' || staff && nextWeek;
       return response(200, {
         period_id:periodMissing ? null : candidate ? 221 : 101, pharmacy_id:11,
         pharmacy_name:'Harbour Fixture Pharmacy',
         week_start:wrongWeek ? '2031-02-10' : query.week_start,
         status:periodMissing || candidate && !wrongWeek ? 'DRAFT' : 'PUBLISHED',
         draft_revision:3,
-        total_assignments:periodMissing ? 0 : candidate ? 2 : 1,
-        assignments:periodMissing ? [] : [assignment], vacant_slots:[],
+        total_assignments:periodMissing || staff && nextWeek ? 0 : candidate ? 2 : 1,
+        assignments:periodMissing || staff && nextWeek ? [] : [assignment], vacant_slots:[],
       });
     }
     fixture.unexpected.push(fixture.calls.at(-1));

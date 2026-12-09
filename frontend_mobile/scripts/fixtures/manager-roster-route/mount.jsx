@@ -9,6 +9,8 @@ import Operations from '../../../app/manager/roster/operations';
 import Audit from '../../../app/manager/roster/audit';
 import Acknowledgements from '../../../app/manager/roster/acknowledgements';
 import './session';
+const ByStaff = lazy(() => import('../../../app/manager/roster/staff'));
+const Templates = lazy(() => import('../../../app/manager/roster/templates'));
 const Validate = lazy(() => import('../../../app/manager/roster/validate'));
 const Publish = lazy(() => import('../../../app/manager/roster/publish'));
 const Approvals = lazy(() => import('../../../app/manager/roster/approvals'));
@@ -31,6 +33,7 @@ style.textContent = brandFonts.map(([file, url]) => {
 }).join('');
 document.head.append(style);
 const routes = { '/manager/roster': Roster, '/manager/roster/operations': Operations, '/manager/roster/audit': Audit, '/manager/roster/acknowledgements': Acknowledgements, '/manager/roster/approvals': Approvals,
+    '/manager/roster/staff': ByStaff, '/manager/roster/templates': Templates,
     '/manager/roster/validate': Validate, '/manager/roster/publish': Publish,
     '/team-cover': TeamCover, '/my-roster': MyRoster, '/fixture/cover-notification': CoverNotification };
 function FixtureRoute() {

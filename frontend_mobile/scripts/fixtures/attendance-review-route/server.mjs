@@ -12,6 +12,8 @@ const server=await createServer({
   resolve:{extensions:['.web.mjs','.web.js','.mjs','.js','.mts','.ts','.jsx','.tsx','.json'],
     dedupe:['react','react-dom','react-native-web','react-native-paper'],
     alias:[
+      ...(process.env.CT_ATTENDANCE_REVIEW_EXACT_CORE === '1'
+        ? [{find:/^@chemisttasker\/shared-core$/,replacement:resolve(repo,'shared-core/dist/index.js')}] : []),
       {find:'@/context/AuthContext',replacement:session},
       {find:'@/context/WorkspaceContext',replacement:session},
       {find:'@/components/security/GuardedModal',replacement:platform},

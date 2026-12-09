@@ -22,3 +22,13 @@ The visual direction is calm and decisive: preserve ChemistTasker's navy heading
 Outfit and Inter, violet actions and amber status, but give the manager one truthful next
 step. Matched compact controls show why the full pharmacy-local time now reflows
 rather than truncates. No additional motion or dependencies were introduced.
+
+The actual exception direct entry also mounts in this harness. Run
+`npm --prefix ../shared-core run build` and then
+`node scripts/fixtures/attendance-review-route/check-exception.mjs` with the same
+environment options. A single scenario can be selected with
+`CT_ATTENDANCE_EXCEPTION_CASE`: `healthy`, `evidence-failure`, `missing`,
+`local-denied`, or `pending-denied`. This proof checks a matching pharmacy's
+pending record and timeline, a retry after an unavailable timeline, and normal
+missing or denied states. It does not submit a decision or claim an app link
+into the exception entry.

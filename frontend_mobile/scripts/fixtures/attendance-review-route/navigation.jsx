@@ -8,6 +8,7 @@ const subscribe = (notify) => {
 const snapshot = () => location.pathname + location.search;
 export function useLocalSearchParams() {
   const url = new URL(useSyncExternalStore(subscribe, snapshot), location.origin);
-  const [, id] = url.pathname.match(/^\/attendance\/reviews\/([^/]+)(?:\/decision)?$/) ?? [];
+  const [, id] = url.pathname.match(/^\/attendance\/reviews\/([^/]+)(?:\/decision)?$/)
+    ?? url.pathname.match(/^\/attendance\/exceptions\/([^/]+)$/) ?? [];
   return { ...Object.fromEntries(url.searchParams), id };
 }

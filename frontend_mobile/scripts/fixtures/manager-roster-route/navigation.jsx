@@ -15,6 +15,14 @@ function open(destination, method) {
   listeners.forEach(fn => fn());
 }
 export const router = { push: path => open(path, 'pushState'), replace: path => open(path, 'replaceState'),
+    setParams: params => {
+        const url = new URL(location.href);
+        for (const [key, value] of Object.entries(params)) {
+            if (value == null) url.searchParams.delete(key);
+            else url.searchParams.set(key, value);
+        }
+        open(url.pathname + url.search, 'replaceState');
+    },
     canGoBack: () => history.length > 1, back: () => history.back() };
 export const useRouter = () => router;
 export const usePathname = () => useSyncExternalStore(subscribe, read).split('?')[0];

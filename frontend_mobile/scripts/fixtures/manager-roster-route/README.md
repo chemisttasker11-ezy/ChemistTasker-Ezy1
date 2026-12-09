@@ -22,3 +22,7 @@ Build Shared Core from the checkout, then run `node frontend_mobile/scripts/fixt
 ## Validate and Publish entry preflight
 
 Build Shared Core from the checkout, then run `node frontend_mobile/scripts/fixtures/manager-roster-route/check-preflight.mjs` with the same browser settings. The actual planner opens Validate and Publish for the same explicitly viewed pharmacy and selected Monday, even when the normal workspace is a different pharmacy. The date picker seam supplies one fixed local Monday. The actual screens distinguish a confirmed draft or uninitialised period from an unavailable, wrong-week or denied response, and expose only the right retry or contextual exit. All transport is authenticated synthetic GET. The test does not activate Validate/Review, Publish or Unpublish, check real credentials, or establish installed-device acceptance. Reselecting the week after fixture back does not represent the behaviour of the native navigation stack.
+
+## By Staff and Templates entry recovery
+
+Use the same preflight fixture with `CT_MANAGER_ROSTER_PREFLIGHT_CASE=staffing`. It mounts the actual planner, By Staff and Templates screens, follows the selected pharmacy and Monday, and distinguishes temporary or malformed reads from genuine empty and denied results. The calendar seam changes the selected staff week; it does not claim native date-picker acceptance. All requests are synthetic GET; no template is saved/applied and no roster is edited.
