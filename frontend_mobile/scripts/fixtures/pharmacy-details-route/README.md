@@ -50,3 +50,5 @@ then checks the expected employees or locums, with management tools hidden
 until the list is known. With no pharmacy selected the workspace choice
 opens the actual My pharmacies screen, without a membership read on the
 index. No invitations, messages or member actions are sent.
+
+`--owner-legacy` mounts the exact older `/owner/pharmacy` Expo entry. It renders the existing owner pharmacy list, verifies its per-pharmacy count retry and confirms that the compact card keeps the pharmacy name readable at 320 px / 140% text. All requests are synthetic reads; no claim, edit, deletion or invitation is performed.

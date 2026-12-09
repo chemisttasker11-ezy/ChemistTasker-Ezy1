@@ -31,12 +31,27 @@ const pharmacy = (pharmacyId) => ({
     allowed_escalation_levels: ['FULL_PART_TIME', 'LOCUM_CASUAL'], region: 'QLD',
 });
 const legacy = scenario === 'legacy-default' || scenario === 'legacy-scoped';
+const delegatedEntry = scenario === 'delegated-read' || scenario === 'delegated-wrong-scope';
 const transport = async (input, options = {}) => {
     const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
     const method = options.method ?? 'GET';
     const body = options.body ? JSON.parse(options.body) : null;
     const query = Object.fromEntries(url.searchParams);
-    fixture.calls.push(legacy ? { method, path: url.pathname, body, query } : { method, path: url.pathname, body });
+    fixture.calls.push(legacy || delegatedEntry ? { method, path: url.pathname, body, query } : { method, path: url.pathname, body });
+    if (delegatedEntry) {
+        const allowed = url.origin === 'https://fixture.invalid' && method === 'GET' && body === null
+            && new Headers(options.headers).get('authorization') === 'Bearer synthetic-only';
+        if (allowed && scenario === 'delegated-read' && url.pathname === '/api/v1/pharmacies/') {
+            if (++pharmacyReads === 1) return response(503, { detail: 'Synthetic private diagnostic' });
+            return response(200, { results: [pharmacy(17),pharmacy(id)], next: null });
+        }
+        if (allowed && scenario === 'delegated-read' && url.pathname === '/api/v1/shift-description-templates/'
+            && query.pharmacy === String(id) && query.role_needed === 'PHARMACIST') return response(200, []);
+        if (allowed && scenario === 'delegated-read' && url.pathname === '/api/v1/shift-posting-purchases/capability/')
+            return response(200, { enabled:false });
+        fixture.unexpected.push({ method, path: url.pathname, query });
+        return response(500, { detail: 'Unexpected request in delegated entry' });
+    }
     if (legacy) {
         const allowed = url.origin === 'https://fixture.invalid' && method === 'GET' && body === null
             && new Headers(options.headers).get('authorization') === 'Bearer synthetic-only';

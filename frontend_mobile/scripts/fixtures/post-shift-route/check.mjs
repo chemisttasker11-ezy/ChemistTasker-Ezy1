@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from '../../../../frontend_web/e2e/node_modules/playwright/index.mjs';
 
 const modes = process.argv.slice(2);
-assert.ok(modes.length <= 1 && modes.every(m => ['--draft', '--review', '--legacy'].includes(m)), 'Use no option, --draft, --review or --legacy');
+assert.ok(modes.length <= 1 && modes.every(m => ['--draft', '--review', '--legacy', '--delegated'].includes(m)), 'Use no option, --draft, --review, --legacy or --delegated');
 const port = process.env.CT_POST_SHIFT_FIXTURE_PORT ?? '4429';
 const base = 'http://127.0.0.1:' + port;
 const evidence = process.env.CT_POST_SHIFT_EVIDENCE ? resolve(process.env.CT_POST_SHIFT_EVIDENCE) : undefined;
@@ -54,6 +54,43 @@ try {
     await page.screenshot({path:resolve(evidence,name+'.png'),animations:'disabled'});
   };
 
+  if (modes.includes('--delegated')) {
+    const current = {method:'GET',path:'/api/v1/pharmacies/',query:{page:'1'},body:null};
+    const calls = page => page.evaluate(() => window.calls);
+    const activate = async button => { await button.focus(); await button.press('Enter'); };
+    for (const [site,scenario] of [[9,'delegated-read'],[17,'delegated-wrong-scope']]) {
+      const {page,finish}=await pageFor('admin/'+site+'/post-shift',320,scenario);
+      if (site===9) {
+        await page.getByText('Could not load pharmacies',{exact:true}).waitFor();
+        assert.equal(await input(page).count(),0);
+        assert.equal(await page.getByText('Synthetic private diagnostic',{exact:true}).count(),0);
+        assert.deepEqual(await calls(page),[current]);
+        await activate(page.getByRole('button',{name:'Try again',exact:true}));
+        await page.getByText(/^(Pharmacy: )?Synthetic pharmacy 9$/).first().waitFor().catch(async error => {
+          console.error(await page.evaluate(() => ({text:document.body.innerText,calls:window.calls,unexpected:window.unexpected})));
+          throw error;
+        });
+        assert.equal(await page.getByText(/^Pharmacy: Synthetic pharmacy 17$/).count(),0);
+        await input(page).fill('Synthetic only: do not save');
+        await page.waitForFunction(() => window.calls.some(call => call.path.endsWith('/shift-description-templates/')));
+        const observed=await calls(page);
+        assert.deepEqual(observed.slice(0,2),[current,current]);
+        assert.ok(observed.every(call => call.method==='GET'));
+        assert.ok(observed.some(call=>call.query?.pharmacy==='9'));
+        assert.equal(await page.evaluate(()=>window.fixtureStorageWrites.length),0);
+      } else {
+        await page.getByText('No access',{exact:true}).waitFor();
+        assert.equal(await input(page).count()+await save(page).count(),0);
+        await activate(page.getByRole('button',{name:'Go back',exact:true}));
+        assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),['/admin']);
+        assert.deepEqual(await calls(page),[]);
+      }
+      await frame(page,scenario);
+      await finish();
+      console.log('PASS exact Expo delegated post-shift site',site,scenario);
+    }
+  }
+
   if (modes.includes('--legacy')) {
     for (const [scenario, width, site, query] of [
       ['legacy-default',390,7,''], ['legacy-scoped',320,17,'&pharmacy_id=17'],
@@ -93,7 +130,7 @@ try {
       console.log('PASS legacy Expo /owner/shifts/create → exact existing Post Shift entry',scenario,width,site);
     }
   }
-  if (!modes.includes('--review') && !modes.includes('--legacy')) {
+  if (!modes.includes('--review') && !modes.includes('--legacy') && !modes.includes('--delegated')) {
   for (const [who,site,width] of [['owner',7,390],['owner',7,320],['organization',8,390],['admin',9,390]]) {
     const {page,finish} = await pageFor(who+'/post-shift',width,'normal');
     await page.getByText('Pharmacy: Synthetic pharmacy '+site,{exact:true}).waitFor();
@@ -170,7 +207,7 @@ try {
     console.log('PASS /owner/post-shift holds newer inputs, replays exact unconfirmed draft, then saves newer revision separately');
   }
   }
-  if (!modes.includes('--draft') && !modes.includes('--legacy')) {
+  if (!modes.includes('--draft') && !modes.includes('--legacy') && !modes.includes('--delegated')) {
     for (const [who, site, width] of [['owner', 7, 320], ['organization', 8, 390], ['admin', 9, 320]]) {
       const {page,finish} = await pageFor(who+'/post-shift', width, 'review');
       const next = page.getByRole('button', { name: 'Next', exact: true });

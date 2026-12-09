@@ -11,7 +11,7 @@ export default function OrganizationAddPharmacyScreen() {
     <PharmacyForm
       mode="create"
       onSuccess={() => router.push('/organization/pharmacies')}
-      onCancel={() => guardedNavigation(() => router.back())}
+      onCancel={() => guardedNavigation(() => router.canGoBack() ? router.back() : router.replace('/organization/pharmacies'))}
     />
   );
 }

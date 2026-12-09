@@ -9,10 +9,11 @@ import { parseChemistTaskerShareCode, safeShareCodeLabel, type ShareCode } from 
 import { saveContact } from '@/features/share/savedContacts';
 import InviteFromWorkerQr from '@/features/share/InviteFromWorkerQr';
 import { colors, radius, space } from '@/constants/tokens';
+import { getRoleHome } from '@/utils/mobilePersona';
 
 export default function ShareCodeScanner() {
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
   const [scanning, setScanning] = useState(false);
   const [processing, setProcessing] = useState(false);
@@ -43,7 +44,7 @@ export default function ShareCodeScanner() {
     setProcessing(true); inspect(data);
   };
   const save = async () => {
-    if (user?.id == null || !code) return;
+    if (isLoading || user?.id == null || !code) return;
     try {
       const rows=await saveContact(user.id, code);
       const selected=rows.find(item=>item.url===code.url);
@@ -58,26 +59,33 @@ export default function ShareCodeScanner() {
       return;
     }
     try { await Linking.openURL(code.url); }
-    catch { setError('This contact could not be opened. You can save it for later.'); }
+    catch { setError(user?.id == null ? 'This contact could not be opened. Check the link and try again.' : 'This contact could not be opened. You can save it for later.'); }
   };
 
   return <SafeAreaView style={styles.page} edges={['top','left','right','bottom']}>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Button icon="arrow-left" onPress={() => router.back()}>Back</Button>
+      <Button icon="arrow-left" contentStyle={styles.action} onPress={() => {
+        if (router.canGoBack()) router.back();
+        else router.replace(user ? getRoleHome(user.role) : '/explore');
+      }}>Back</Button>
       <Text variant="headlineMedium" style={styles.title}>Scan a ChemistTasker code</Text>
       <Text style={styles.muted}>Scan a worker&apos;s public listing, a pharmacy membership invitation or an organisation profile. You will review the result before opening or saving it.</Text>
       {scanning ? <View style={styles.scanner}>
         <CameraView style={StyleSheet.absoluteFill} facing="back" barcodeScannerSettings={{ barcodeTypes: ['qr'] }} onBarcodeScanned={processing ? undefined : scanned} />
         <Button mode="contained" onPress={() => setScanning(false)} style={styles.close}>Close camera</Button>
       </View> : <Button mode="contained" onPress={() => void start()}>Scan QR with camera</Button>}
-      <TextInput mode="outlined" autoCapitalize="none" label="Or paste a ChemistTasker link" value={manual} onChangeText={setManual} multiline />
+      <TextInput mode="outlined" autoCapitalize="none" label="Or paste a ChemistTasker link" accessibilityLabel="Paste a ChemistTasker link" value={manual} onChangeText={setManual} multiline />
       <Button mode="outlined" disabled={!manual.trim()} onPress={() => inspect(manual)}>Review link</Button>
       {code ? <Card mode="outlined" style={styles.card}><Card.Content style={styles.contentInner}>
         <Text variant="titleMedium">{safeShareCodeLabel(code)}</Text>
         <Text selectable style={styles.muted}>{code.url}</Text>
         <Text style={styles.muted}>A QR is not proof of employment or verification. Pharmacy admission, favourite status and invitations require existing server approval.</Text>
         <Button mode="contained" onPress={() => void open()}>{code.kind === 'pharmacy-invitation' ? 'Review membership application' : 'View public details'}</Button>
-        <Button mode="outlined" onPress={() => void save()}>Save privately for later</Button>
+        {!isLoading && (user?.id == null ? <>
+          <Text style={styles.muted}>To save this contact privately, sign in, then paste the link again.</Text>
+          <Button mode="outlined" contentStyle={styles.action}
+            onPress={() => router.push({ pathname: '/login', params: { returnTo: '/share/scan' } })}>Sign in to save</Button>
+        </> : <Button mode="outlined" contentStyle={styles.action} onPress={() => void save()}>Save privately for later</Button>)}
         {user && code.kind === 'worker-public-listing' ? <InviteFromWorkerQr key={`${user.id}:${code.referenceCode}`} referenceCode={code.referenceCode} /> : null}
       </Card.Content></Card> : null}
       {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
@@ -89,6 +97,7 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.pageBg },
   content: { padding: space.lg, gap: space.lg, paddingBottom: space['3xl'] },
   contentInner: { gap: space.md },
+  action: { minHeight: 44 },
   title: { color: colors.textPrimary, fontWeight: '700' },
   muted: { color: colors.textSecondary, lineHeight: 22 },
   card: { backgroundColor: colors.surfaceBg, borderColor: colors.border, borderRadius: radius.card },

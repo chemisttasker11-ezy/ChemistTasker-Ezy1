@@ -33,7 +33,8 @@ try {
   const roles = ['admin', 'owner', 'organization'];
   const teamKinds = ['staff', 'locums'];
   const ownerIndex = process.argv.includes('--owner-team-index');
-  const cases = ownerIndex ? teamKinds.flatMap(team=>[
+  const ownerLegacy = process.argv.includes('--owner-legacy');
+  const cases = ownerLegacy ? [['owner','list-count',320,'']] : ownerIndex ? teamKinds.flatMap(team=>[
     ['owner','owner-team-retry',320,12,team], ['owner','owner-team-no-scope',390,'',team],
   ]) : (process.argv.includes('--toolbar') || roleBadges) ? roles.flatMap(role=>teamKinds.flatMap(team=>
     [320,390].map(width=>[role,'members-toolbar',width,12,team]))) : process.argv.includes('--members') ? [
@@ -51,12 +52,12 @@ try {
       && (!process.env.CT_PHARMACY_CASE || [row[1], row[0]+':'+row[1], row[0]+':'+row[4]+':'+row[1]].includes(process.env.CT_PHARMACY_CASE)))) {
     const page = await browser.newPage({ viewport: { width, height: 900 }, reducedMotion: 'reduce' });
     const errors = [], remote = [], consoleErrors = [];
-    const scale = width === 320 ? (team || scenario === 'list-recovery' ? 1.4 : 1.5) : 1;
+    const scale = width === 320 ? (team || ownerLegacy || scenario === 'list-recovery' ? 1.4 : 1.5) : 1;
     page.setDefaultTimeout(18000);
     page.on('pageerror', error => errors.push(error.message));
     page.on('console', msg => { if (msg.type() === 'error') consoleErrors.push(msg.text()); });
     await page.route('**/*', route => new URL(route.request().url()).origin === base ? route.continue() : (remote.push(route.request().url()),route.abort()));
-    await page.goto(base + (ownerIndex ? '/owner/'+team : '/' + role + '/pharmacies' + (id === '' ? '' : '/' + id) + (team ? '/' + team : '')) + '?scenario=' + scenario + '&scale=' + scale,
+    await page.goto(base + (ownerLegacy ? '/owner/pharmacy' : ownerIndex ? '/owner/'+team : '/' + role + '/pharmacies' + (id === '' ? '' : '/' + id) + (team ? '/' + team : '')) + '?scenario=' + scenario + '&scale=' + scale,
       { waitUntil: 'domcontentloaded', timeout: 45000 });
     const capture = async suffix => {
       if (!evidence) return;
@@ -275,6 +276,20 @@ try {
         await get('Staff: 1').waitFor();
         assert.equal(await get('Staff count unavailable').count(),0);
         const calls = await values();
+        if (ownerLegacy) {
+          assert.equal(await get('Owner - Pharmacy').count(),0);
+          assert.equal(await page.getByRole('button',{name:'Add Pharmacy',exact:true}).count(),1);
+          const textFits=await get('Banksia Pharmacy').evaluate(node => {
+            const content=node.firstChild;
+            const [start,end]=[content.textContent.indexOf('Pharmacy'),content.length];
+            const range=document.createRange();
+            range.setStart(content,start);range.setEnd(content,end);
+            const boxes=[...range.getClientRects()].filter(box=>box.width>0);
+            return boxes.length===1 && boxes[0].right<=innerWidth;
+          });
+          assert.ok(textFits,'the pharmacy name must wrap between words, not through Pharmacy');
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true);
+        }
         assert.equal(calls.filter(c=>c.endpoint==='pharmacies').length,1);
         assert.equal(calls.filter(c=>c.endpoint==='pharmacy-claims').length,1);
         assert.deepEqual(calls.filter(c=>c.endpoint==='memberships').map(c=>c.pharmacy),[12,12]);

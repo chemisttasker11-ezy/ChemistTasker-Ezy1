@@ -2,7 +2,8 @@ import { forwardRef, useCallback, useEffect } from 'react';
 import { StyleSheet, Text as WebText, View } from 'react-native-web';
 export function useFocusEffect(effect) { useEffect(effect, [effect]); }
 const search = new URLSearchParams(location.search);
-const params = Object.fromEntries(search);
+const nestedAdmin = /^\/admin\/([^/]+)\/post-shift$/.exec(location.pathname);
+const params = { ...Object.fromEntries(search), ...(nestedAdmin ? { pharmacyId: nestedAdmin[1] } : {}) };
 const routes = window.fixtureRoutes = [];
 const router = { canGoBack: () => search.get('scenario') === 'denied-history', back: () => routes.push('back'), push: (path) => routes.push(path), replace: (path) => routes.push(path) };
 export const useLocalSearchParams = () => params;

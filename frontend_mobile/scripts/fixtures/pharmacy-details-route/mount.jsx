@@ -6,6 +6,7 @@ import Owner from '../../../app/owner/pharmacies/[id]';
 import Organization from '../../../app/organization/pharmacies/[id]';
 import Admin from '../../../app/admin/pharmacies/[id]';
 import OwnerList from '../../../app/owner/pharmacies/index';
+import OwnerLegacyPharmacy from '../../../app/owner/pharmacy';
 import AdminList from '../../../app/admin/pharmacies/index';
 import AdminStaff from '../../../app/admin/pharmacies/[id]/staff';
 import AdminLocums from '../../../app/admin/pharmacies/[id]/locums';
@@ -32,6 +33,7 @@ document.head.append(style);
 function Route() {
   const path = usePathname();
   const [, role, family, id, team] = path.split('/');
+  if(path==='/owner/pharmacy')return <OwnerLegacyPharmacy/>;
   if(path==='/owner/staff')return <OwnerStaffIndex/>;
   if(path==='/owner/locums')return <OwnerLocumIndex/>;
   if (teamFixture && !team) return <Text>Fixture navigation destination: {path}</Text>;

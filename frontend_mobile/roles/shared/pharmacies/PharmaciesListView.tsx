@@ -2,7 +2,7 @@
 // Displays grid of pharmacy cards with Open, Edit, Delete actions
 
 import React, { useEffect, useRef } from 'react';
-import { Platform, View, StyleSheet, ScrollView } from 'react-native';
+import { Platform, View, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
 import { Card, Text, Button, Surface, Icon, IconButton, Chip, Divider } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { PharmacyDTO, surfaceTokens } from './types';
@@ -67,6 +67,8 @@ export default function PharmaciesListView({
     onDeletePharmacy,
     onAddPharmacy,
 }: PharmaciesListViewProps) {
+    const { width, fontScale } = useWindowDimensions();
+    const reflow = width <= 340 || fontScale >= 1.4;
     const openControls = useRef(new Map<string, React.ComponentRef<typeof Button>>());
     const restoreFocusTo = useRef<string | null>(null);
     useEffect(() => {
@@ -209,7 +211,7 @@ export default function PharmaciesListView({
 
                 return (
                     <Card key={pharmacy.id} style={styles.card} mode="outlined">
-                        <Card.Content style={styles.cardContent}>
+                        <Card.Content style={[styles.cardContent, reflow && styles.compactCardContent]}>
                             {/* Icon */}
                             <Surface style={styles.iconContainer} elevation={0}>
                                 {onRetryStaffCount ? (
@@ -255,7 +257,7 @@ export default function PharmaciesListView({
                             </View>
 
                             {/* Actions */}
-                            <View style={styles.actionsContainer}>
+                            <View style={[styles.actionsContainer, reflow && styles.compactActions]}>
                                 <Button
                                     mode="outlined"
                                     compact
@@ -458,6 +460,16 @@ const styles = StyleSheet.create({
         alignItems: 'flex-start',
         gap: 12,
         padding: 16,
+    },
+    compactCardContent: {
+        flexWrap: 'wrap',
+    },
+    compactActions: {
+        width: '100%',
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
     },
     iconContainer: {
         backgroundColor: surfaceTokens.hover,

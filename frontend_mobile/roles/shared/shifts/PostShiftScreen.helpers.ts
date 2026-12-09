@@ -446,11 +446,12 @@ export function canAccessPostShift(
     hasCapability?: (capability: string, pharmacyId?: number | null) => boolean,
 ): boolean {
     if (!surface.ready) return true;
-    if (surface.canManageShifts) return true;
-    if (surface.persona === 'admin' && routePharmacyId != null && hasCapability?.('MANAGE_ROSTER', routePharmacyId)) {
-        return true;
+    // A delegated link names the pharmacy to act in. Rights in the currently
+    // selected workspace do not establish rights in a different named pharmacy.
+    if (surface.persona === 'admin' && routePharmacyId != null) {
+        return Boolean(hasCapability?.('MANAGE_ROSTER', routePharmacyId));
     }
-    return false;
+    return surface.canManageShifts;
 }
 
 export type PostShiftInitScope = {
