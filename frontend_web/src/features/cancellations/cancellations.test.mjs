@@ -150,9 +150,9 @@ const cardUi = (changes = {}) => {
   return { ui, actions, props };
 };
 
-test('case status shows neutral support review and preserves the dispute label', () => {
-  const { ui } = cardUi({ state: 'under_support_review', platform_remedy: '' });
-  assert.match(ui.text, /Status:\s+Under support review/);
+test('case status shows the projected state without remedy wording', () => {
+  const { ui } = cardUi({ state: 'resolved', platform_remedy: '' });
+  assert.match(ui.text, /Status:\s+resolved/);
   assert.doesNotMatch(ui.text, /refund|repost/i);
   assert.match(cardUi({ state: 'disputed', platform_remedy: '' }).ui.text, /Status:\s+disputed/);
 });

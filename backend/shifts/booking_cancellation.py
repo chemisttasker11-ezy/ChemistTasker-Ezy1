@@ -16,6 +16,7 @@ from django.core.exceptions import ValidationError as ModelValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from organizations.access import user_can_manage_pharmacy, managed_pharmacies
@@ -103,7 +104,8 @@ def cancellation_invoice_policy(invoice_id, *, actor=None):
     collectible = approved_pharmacy_cancellation_pay(case)
     return {'accessible': accessible, 'receivable': collectible and pharmacy_actor,
             'collectible': collectible, 'fee_state': case.fee_state,
-            'state': case.state, 'fee_amount': case.fee_amount}
+            # The invoice is the worker's pay; a payer-only review does not dispute it.
+            'state': worker_case_view(case).state, 'fee_amount': case.fee_amount}
 
 
 def cancellation_invoice_received_ids(actor):
@@ -594,6 +596,30 @@ def respond_to_mutual(actor, *, case_id, agree, request_key, now=None):
     return case
 
 
+def worker_case_view(case, actor=None):
+    """The case as its booked worker sees and acts on it (owner, 2026-12-09); actor=None means the worker.
+
+    A payer refund or repost review that moved the case into 'disputed' is not the worker's
+    dispute: they keep the state and support deadline from just before it, and so the same
+    actions and pay invoice, until a party responds, disputes or appeals. Only the latest move counts.
+    """
+    if (actor is not None and actor.pk != case.worker_id) or case.state != 'disputed':
+        return case
+    prior = None
+    for action in case.actions.all():
+        if action.kind in ('response', 'dispute', 'appeal'):
+            prior = None
+        elif (is_payer_remedy_action(action.kind)
+                and action.before.get('state') != 'disputed' and action.after.get('state') == 'disputed'):
+            prior = action.before
+    if prior is None:
+        return case
+    view = copy(case)
+    view.state = prior['state']
+    view.support_due_at = parse_datetime(prior['support_due_at']) if prior.get('support_due_at') else None
+    return view
+
+
 def can_submit_no_show_response(case, actor, *, now):
     """A dispute does not remove the worker's one reply during the original window."""
     return (case.kind == 'no_show' and actor.pk == case.worker_id
@@ -615,13 +641,14 @@ def submit_case_response(actor, *, case_id, kind, message, request_key, evidence
         raise ValidationError({'message': 'Give a response of 1–4000 characters and a supported action.'})
     if _repeat_action(case, actor, request_key, kind, message, evidence):
         return case
+    view = worker_case_view(case, actor)
     if kind == 'response':
-        if not can_submit_no_show_response(case, actor, now=now):
+        if not can_submit_no_show_response(view, actor, now=now):
             raise ValidationError({'detail': 'The 48-hour response window is closed. Use the appeal or support route.'})
     elif kind == 'appeal':
-        if not case.appeal_until or now > case.appeal_until or case.state == 'awaiting_agreement':
+        if not case.appeal_until or now > case.appeal_until or view.state == 'awaiting_agreement':
             raise ValidationError({'detail': 'The 14-day appeal window is closed.'})
-    elif case.state not in ('cancelled', 'disputed', 'response_due'):
+    elif view.state not in ('cancelled', 'disputed', 'response_due'):
         raise ValidationError({'detail': 'This case cannot be disputed in its current state.'})
     if evidence and kind not in ('dispute', 'appeal'):
         raise ValidationError({'evidence': 'Proof is requested only for a dispute or appeal.'})
@@ -811,7 +838,7 @@ def prepare_cancellation_invoice(actor, *, case_id, request_key):
     if _repeat_action(case, actor, request_key, 'invoice_draft', summary):
         return case
     before = audit_state(case)
-    cancellation_services().prepare_cancellation_invoice(case, actor=actor)
+    cancellation_services().prepare_cancellation_invoice(case, actor=actor, state=worker_case_view(case, actor).state)
     _action(case, actor, 'invoice_draft', summary, key=request_key, before=before)
     return case
 

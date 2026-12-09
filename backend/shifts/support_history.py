@@ -32,6 +32,20 @@ def cancellation_history_subjects(case):
                                case.snapshot.get('pharmacy_owner_user_id')) if value}
 
 
+def require_independent_case_reviewer(actor, reference):
+    """Support's history export follows the cancellation admin: a booking party never exports its case."""
+    from django.core.exceptions import PermissionDenied as AdminPermissionDenied
+    from rest_framework.exceptions import APIException
+    from shifts.booking_cancellation import require_independent_support_reviewer
+    case = BookingCancellation.objects.select_related('pharmacy').filter(pk=reference).first()
+    if case is None:
+        return
+    try:
+        require_independent_support_reviewer(actor, case, permission='shifts.view_bookingcancellation')
+    except APIException as error:
+        raise AdminPermissionDenied(str(error.detail)) from None
+
+
 def cancellation_case_history(reference, subject, limit):
     case = BookingCancellation.objects.filter(pk=reference).first()
     if case is None or str(subject) not in {str(value) for value in cancellation_history_subjects(case)}:

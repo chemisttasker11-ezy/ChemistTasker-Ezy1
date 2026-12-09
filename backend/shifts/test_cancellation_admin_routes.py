@@ -359,7 +359,7 @@ class CancellationAdministrationRouteTests(CancellationFixture, TestCase):
         self.assertNotIn(row, client.get(changelist).context['cl'].result_list)
         self.assertNotEqual(client.get(change).status_code, 200)
 
-    def test_staff_never_reads_payments_or_refunds_of_their_own_booking(self):
+    def own_and_unrelated_payments(self):
         values = dict(owner=self.owner, payment_type='fulfillment', payment_method='card', amount_aud='45.00',
                       status='partially_refunded', refunded_amount_aud='10.00', reconciliation_required=True,
                       reconciliation_opened_at=self.now, reconciliation_reason='locked_payroll_period')
@@ -367,6 +367,75 @@ class CancellationAdministrationRouteTests(CancellationFixture, TestCase):
         other_shift = type(self.shift).objects.create(pharmacy=self.pharmacy, created_by=self.owner,
             visibility='PLATFORM', role_needed='PHARMACIST', employment_type='LOCUM')
         unrelated = ShiftPayment.objects.create(shift=other_shift, stripe_payment_intent_id=f'pi_{uuid4().hex}', **values)
+        return own, unrelated
+
+    def test_staff_never_lists_refund_decisions_on_their_own_booking_payment(self):
+        from django.db import transaction
+        from billing.payment_reconciliation import _OPERATION, _TARGET
+        from support.domain_history import record_domain_action
+        own, unrelated = self.own_and_unrelated_payments()
+        with transaction.atomic():
+            # The reconciliation writer names no subject, so only the payment's booking links it to the worker.
+            decisions = {payment: record_domain_action(actor=self.support, category='payment', operation=_OPERATION,
+                reason_code='EVIDENCE_REVIEW', target_type=_TARGET, target_reference=payment.pk, subject_references=(),
+                before={'state': 'decision_pending'}, after={'state': 'decision_recorded', 'decision': 'REFUND'},
+                changed_fields=('decision',)) for payment in (own, unrelated)}
+        codes = ('support.view_domainaction', 'billing.view_shiftpayment')
+        colleague = self.staff(make_user('OWNER'), *codes)
+        party = self.staff(self.worker, *codes)
+        changelist = reverse('otpadmin:support_domainaction_changelist')
+
+        def check(actor, own_visible):
+            client = self.client_for(actor=actor)
+            listed = list(client.get(changelist).context['cl'].result_list)
+            for payment, visible in ((own, own_visible), (unrelated, True)):
+                with self.subTest(actor=actor.pk, payment=payment.pk):
+                    self.assertEqual(decisions[payment] in listed, visible)
+                    change = client.get(reverse('otpadmin:support_domainaction_change', args=[decisions[payment].pk]))
+                    self.assertEqual(change.status_code == 200, visible)
+
+        for actor, own_visible in ((colleague, True), (self.support, True), (party, False)):
+            check(actor, own_visible)
+        type(party).objects.filter(pk=party.pk).update(is_superuser=True)
+        check(type(party).objects.get(pk=party.pk), False)
+
+    def test_reviewer_never_exports_a_case_that_names_them(self):
+        from organizations.models import PharmacyAdmin
+        client = self.client_for(); self.assertEqual(client.post(self.url, self.data(client)).status_code, 302)
+        self.record_account_history()
+        codes = ('support.view_domainaction', 'support.export_domainaction', 'shifts.view_bookingcancellation',
+                 'users.view_user')
+        colleague = self.staff(make_user('OWNER'), *codes)
+        party = self.staff(self.worker, *codes)
+        # A pharmacy manager is a booking party without being a named subject.
+        manager = self.staff(make_user('PHARMACY_MANAGER'), *codes)
+        PharmacyAdmin.objects.create(user=manager, pharmacy=self.pharmacy, admin_level=PharmacyAdmin.AdminLevel.MANAGER)
+        url = reverse('otpadmin:support_domainaction_export_case')
+        cancellation = {'target_type': 'shifts.BookingCancellation', 'target_reference': str(self.case.pk),
+                        'subject_reference': str(self.owner.pk)}
+        account = {'target_type': 'users.User', 'target_reference': str(self.worker.pk),
+                   'subject_reference': str(self.worker.pk)}
+
+        def export(actor, case):
+            client = self.client_for(actor=actor)
+            self.assertEqual(client.get(url).status_code, 200)
+            return client.post(url, {**case, 'requested_by_account': 'on',
+                                     'csrfmiddlewaretoken': client.cookies['csrftoken'].value}).status_code
+
+        for actor, case, status in ((colleague, cancellation, 200), (self.support, cancellation, 200),
+                                    (colleague, account, 200), (party, cancellation, 403), (manager, cancellation, 403),
+                                    (party, account, 403)):
+            with self.subTest(actor=actor.pk, case=case['target_type']):
+                self.assertEqual(export(actor, case), status)
+        type(party).objects.filter(pk=party.pk).update(is_superuser=True)
+        type(manager).objects.filter(pk=manager.pk).update(is_superuser=True)
+        for actor, case in ((party, cancellation), (manager, cancellation), (party, account)):
+            with self.subTest(superuser=actor.pk, case=case['target_type']):
+                self.assertEqual(export(type(actor).objects.get(pk=actor.pk), case), 403)
+        self.assertEqual(DomainAction.objects.filter(category='export').count(), 3)
+
+    def test_staff_never_reads_payments_or_refunds_of_their_own_booking(self):
+        own, unrelated = self.own_and_unrelated_payments()
         codes = ('billing.view_shiftpayment',)
         colleague = self.staff(make_user('OWNER'), *codes)
         party = self.staff(self.worker, *codes)

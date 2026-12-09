@@ -9,7 +9,7 @@ from django.template.response import TemplateResponse
 from django.urls import path
 
 from support.models import AdminAction, DomainAction
-from support.case_history import case_choices, export_case_history, naming_subject, visible_case_types
+from support.case_history import case_choices, cases_naming, export_case_history, visible_case_types
 
 
 @admin.register(AdminAction)
@@ -67,7 +67,7 @@ class DomainActionAdmin(admin.ModelAdmin):
         actor = require_admin_permission(request, "support.view_domainaction")
         rows = super().get_queryset(request).filter(target_type__in=visible_case_types(actor))
         # As in the cancellation admin, a reviewer (superuser included) never reads a case that names them.
-        return rows.exclude(pk__in=naming_subject(DomainAction.objects.all(), str(actor.pk)).values("pk"))
+        return rows.exclude(cases_naming(actor))
 
     def has_add_permission(self, request):
         return False

@@ -9,10 +9,13 @@ from worker_finance.services import (invoice_defaults, _customer_for_pharmacy,
                                      save_draft, record_revision_state)
 
 
-def prepare_cancellation_invoice(case, *, actor):
-    """Caller holds the booking and case locks. Draft delivery remains explicit."""
+def prepare_cancellation_invoice(case, *, actor, state=None):
+    """Caller holds the booking and case locks. Draft delivery remains explicit.
+
+    state: the case state as the actor sees it; a payer-only review does not dispute the worker's pay.
+    """
     if (not case.cancelled_at or case.fee_amount <= 0 or case.fee_state != 'assessed'
-            or case.state == 'disputed' or case.kind == 'mutual'):
+            or (state or case.state) == 'disputed' or case.kind == 'mutual'):
         raise ValidationError({'invoice': 'Only an undisputed assessed cancellation fee can be invoiced.'})
     recipient = case.snapshot['fee_recipient']
     worker_receives = recipient == 'worker'

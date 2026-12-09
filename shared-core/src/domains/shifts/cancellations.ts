@@ -43,10 +43,10 @@ export interface WholePostCancellationPreview {
 }
 
 export type BookingCancellationState = 'awaiting_agreement' | 'awaiting_approval' | 'response_due' | 'cancelled'
-  | 'disputed' | 'under_support_review' | 'resolved' | 'declined' | 'withdrawn';
+  | 'disputed' | 'resolved' | 'declined' | 'withdrawn';
 
 export function cancellationCaseStatusLabel(state: BookingCancellationState): string {
-  return state === 'under_support_review' ? 'Under support review' : state.replace(/_/g, ' ');
+  return state.replace(/_/g, ' ');
 }
 
 export interface BookingCancellationCase {

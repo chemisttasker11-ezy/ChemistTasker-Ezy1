@@ -358,7 +358,7 @@ class RemainingWorkTests(RemainingFixture, TestCase):
                     self.assertTrue(all('platform_refund' in action['after'] for action in actions))
                     self.assertTrue(any('platform_refund' in action['before'] for action in actions))
                 else:
-                    self.assertEqual(response.data['state'], 'under_support_review')
+                    self.assertEqual(response.data['state'], 'cancelled')
                     self.assertEqual(response.data['platform_remedy'], '')
                     self.assertEqual(actions, [])
                     self.assertNotIn('platform_refund', response.data['snapshot'])
@@ -458,7 +458,7 @@ class RemainingWorkTests(RemainingFixture, TestCase):
             self.assertEqual(response.status_code, 200, response.data)
             self.assertTrue(response.data['replacement_occurrences'])
             if actor == self.worker:
-                self.assertEqual(response.data['state'], 'under_support_review')
+                self.assertEqual(response.data['state'], 'cancelled')
                 self.assertEqual(response.data['platform_remedy'], '')
                 self.assertNotIn('platform_refund', response.data['snapshot'])
                 self.assertNotIn('provider_refund_recorded', [row['kind'] for row in response.data['actions']])
@@ -479,7 +479,7 @@ class RemainingWorkTests(RemainingFixture, TestCase):
         self.assertEqual(self.case.state, 'disputed')
         endpoint = f'/api/v1/booking-cancellations/{self.case.pk}/'
         worker = client_for(self.worker)
-        self.assertEqual(worker.get(endpoint).data['state'], 'under_support_review')
+        self.assertEqual(worker.get(endpoint).data['state'], 'cancelled')
         for actor in (self.owner, self.worker):
             for kind in ('dispute', 'appeal'):
                 with self.subTest(actor=actor.pk, kind=kind), transaction.atomic():
@@ -494,28 +494,91 @@ class RemainingWorkTests(RemainingFixture, TestCase):
                     self.assertIn(kind, [row['kind'] for row in projection['actions']])
                     transaction.set_rollback(True)
 
-    def test_payer_review_after_a_resolved_dispute_shows_the_worker_support_review(self):
+    @staticmethod
+    def worker_actions(projection):
+        return {key: value for key, value in projection.items()
+                if key.startswith('can_') or key in ('available_remedies', 'support_due_at')}
+
+    def test_payer_refund_review_keeps_the_workers_settled_status_and_actions(self):
+        endpoint = f'/api/v1/booking-cancellations/{self.case.pk}/'
+        worker = client_for(self.worker)
+        settled = worker.get(endpoint).data
+        self.assertEqual(settled['state'], 'cancelled')
+        with transaction.atomic():
+            handle_charge_refunded(self.refund_event(1000))
+        self.case.refresh_from_db()
+        self.assertEqual((self.case.state, self.case.platform_remedy), ('disputed', 'refund_review'))
+        during = worker.get(endpoint).data
+        self.assertEqual(during['state'], 'cancelled')
+        self.assertEqual(self.worker_actions(during), self.worker_actions(settled))
+        self.assertEqual(client_for(self.owner).get(endpoint).data['state'], 'disputed')
+        result = worker.post(endpoint, {'action': 'dispute', 'message': 'I was unwell', 'request_key': str(uuid4())},
+                             format='json')
+        self.assertEqual(result.status_code, 200, result.data)
+        self.assertEqual(result.data['state'], 'disputed')
+        self.assertEqual(worker.get(endpoint).data['state'], 'disputed')
+
+    def test_payer_review_after_a_resolved_dispute_keeps_the_workers_resolved_status_and_actions(self):
         from shifts.booking_cancellation import resolve_cancellation_case, submit_case_response
         submit_case_response(self.worker, case_id=self.case.pk, kind='dispute', message='I was unwell',
                              request_key=uuid4())
         resolve_cancellation_case(self.support, case_id=self.case.pk, outcome='uphold', summary='Reviewed',
                                   request_key=uuid4())
+        endpoint = f'/api/v1/booking-cancellations/{self.case.pk}/'
+        worker = client_for(self.worker)
+        resolved = worker.get(endpoint).data
+        self.assertEqual(resolved['state'], 'resolved')
+        self.assertFalse(resolved['can_dispute'])
         with transaction.atomic():
             handle_charge_refunded(self.refund_event(1000))
         self.case.refresh_from_db()
         self.assertEqual((self.case.state, self.case.platform_remedy), ('disputed', 'refund_review'))
-        endpoint = f'/api/v1/booking-cancellations/{self.case.pk}/'
-        self.assertEqual(client_for(self.worker).get(endpoint).data['state'], 'under_support_review')
+        during = worker.get(endpoint).data
+        self.assertEqual(during['state'], 'resolved')
+        self.assertEqual(self.worker_actions(during), self.worker_actions(resolved))
         self.assertEqual(client_for(self.owner).get(endpoint).data['state'], 'disputed')
+        # The payer's review does not reopen the worker's dispute route; the appeal stays theirs.
+        refused = worker.post(endpoint, {'action': 'dispute', 'message': 'Again', 'request_key': str(uuid4())},
+                              format='json')
+        self.assertEqual(refused.status_code, 400, refused.data)
+        appeal = worker.post(endpoint, {'action': 'appeal', 'message': 'Please review', 'request_key': str(uuid4())},
+                             format='json')
+        self.assertEqual(appeal.status_code, 200, appeal.data)
+        self.assertEqual(worker.get(endpoint).data['state'], 'disputed')
 
-    def test_remedy_choice_refund_review_shows_the_worker_support_review(self):
+    def test_payer_review_keeps_the_workers_cancellation_pay_invoice(self):
+        assignment = self.book(self.now + timedelta(hours=20))
+        self.checkout.offer_ids.append(assignment.source_offer_id)
+        self.checkout.save(update_fields=['offer_ids'])
+        case = self.cancel(actor=self.owner, assignment=assignment)
+        endpoint = f'/api/v1/booking-cancellations/{case.pk}/'
+        worker = client_for(self.worker)
+        settled = worker.get(endpoint).data
+        self.assertTrue(settled['can_invoice'], settled)
+        with transaction.atomic():
+            handle_charge_refunded(self.refund_event(1000))
+        case.refresh_from_db()
+        self.assertEqual(case.state, 'disputed')
+        during = worker.get(endpoint).data
+        self.assertEqual(during['state'], settled['state'])
+        self.assertEqual(self.worker_actions(during), self.worker_actions(settled))
+        result = worker.post(endpoint, {'action': 'invoice', 'request_key': str(uuid4())}, format='json')
+        self.assertEqual(result.status_code, 200, result.data)
+        case.refresh_from_db()
+        self.assertIsNotNone(case.invoice_id)
+        self.assertEqual(case.state, 'disputed')
+
+    def test_remedy_choice_refund_review_keeps_the_workers_status(self):
         other = self.book(self.now + timedelta(days=2))
         self.checkout.offer_ids.append(other.source_offer_id)
         self.checkout.save(update_fields=['offer_ids'])
+        endpoint = f'/api/v1/booking-cancellations/{self.case.pk}/'
+        settled = client_for(self.worker).get(endpoint).data
         case = choose_platform_remedy(self.owner, case_id=self.case.pk, remedy='refund', request_key=uuid4())
         self.assertEqual((case.state, case.platform_remedy), ('disputed', 'refund_review'))
-        endpoint = f'/api/v1/booking-cancellations/{self.case.pk}/'
-        self.assertEqual(client_for(self.worker).get(endpoint).data['state'], 'under_support_review')
+        during = client_for(self.worker).get(endpoint).data
+        self.assertEqual(during['state'], 'cancelled')
+        self.assertEqual(self.worker_actions(during), self.worker_actions(settled))
         self.assertEqual(client_for(self.owner).get(endpoint).data['state'], 'disputed')
 
     def test_worker_no_show_response_after_a_payer_review_shows_disputed(self):
@@ -531,7 +594,9 @@ class RemainingWorkTests(RemainingFixture, TestCase):
         self.assertEqual((self.case.state, self.case.platform_remedy), ('disputed', 'refund_review'))
         endpoint = f'/api/v1/booking-cancellations/{self.case.pk}/'
         worker = client_for(self.worker)
-        self.assertEqual(worker.get(endpoint).data['state'], 'under_support_review')
+        during = worker.get(endpoint).data
+        self.assertEqual(during['state'], 'response_due')
+        self.assertTrue(during['can_respond'])
         result = worker.post(endpoint, {'action': 'response', 'message': 'I attended', 'request_key': str(uuid4())},
                              format='json')
         self.assertEqual(result.status_code, 200, result.data)
@@ -581,7 +646,7 @@ class RemainingWorkTests(RemainingFixture, TestCase):
             self.assertEqual(response.status_code, 200, response.data)
             self.assertTrue(response.data['replacement_occurrences'])
             if actor == self.worker:
-                self.assertEqual(response.data['state'], 'under_support_review')
+                self.assertEqual(response.data['state'], 'cancelled')
                 self.assertEqual(response.data['platform_remedy'], '')
                 summaries = [row['summary'] for row in response.data['actions'] if row['kind'] == 'replacement_review']
                 self.assertEqual(summaries, ['Replacement completion needs support review.'])

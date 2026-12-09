@@ -74,8 +74,8 @@ const click = (nodes, label) => button(nodes, label).props.onPress();
 const input = (nodes, label, value) => nodes.find(node => node.type === 'TextInput' && node.props.label === label).props.onChangeText(value);
 const select = nodes => nodes.find(node => node.type === 'Checkbox').props.onPress();
 
-test('case status shows neutral support review and preserves the dispute label', async () => {
-  for (const [state, label] of [['under_support_review', 'Under support review'], ['disputed', 'disputed']]) {
+test('case status shows the projected state without remedy wording', async () => {
+  for (const [state, label] of [['resolved', 'resolved'], ['response_due', 'response due'], ['disputed', 'disputed']]) {
     const h = harness({ cases: [record({ state, platform_remedy: '' })] });
     const nodes = await h.settle();
     const status = text(nodes.find(node => node.props?.testID === `cancellation-status-${caseId}`));
