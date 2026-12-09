@@ -1,6 +1,7 @@
 import { configureApi, createChemistTaskerApi } from '@chemisttasker/shared-core';
 
-const publicProfile = location.pathname.startsWith('/marketplace/items/');
+const filterProfile = location.pathname === '/marketplace/filters';
+const publicProfile = location.pathname.startsWith('/marketplace/items/') || filterProfile;
 const scenario = new URLSearchParams(location.search).get('scenario') || 'retry';
 const user = publicProfile ? null : { id: 77, role: 'PHARMACY_OWNER', is_mobile_verified: true };
 const token = 'synthetic-details';
@@ -25,8 +26,21 @@ const transport = async (input, options = {}) => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
   const method = options.method ?? 'GET', auth = options.headers?.get('Authorization') ?? null;
   const current = location.pathname;
-  calls.push({ method, path: url.pathname, auth });
+  calls.push(filterProfile ? { method, path: url.pathname, auth, query: Object.fromEntries(url.searchParams) } : { method, path: url.pathname, auth });
   if (url.origin === 'https://fixture.invalid' && method === 'GET') {
+    if (filterProfile && !auth && current === '/marketplace/filters') {
+      if (url.pathname === '/api/v1/marketplace/categories/') {
+        if (first && scenario === 'retry') {
+          first = false;
+          await new Promise(done => { window.releaseRead = done; });
+          return body(503, { detail: 'Private synthetic diagnostic' });
+        }
+        if (scenario === 'continue') return body(503, { detail: 'Private synthetic diagnostic' });
+        return body(200, [category, { id: 6, slug: 'workwear', name: 'Workwear' }]);
+      }
+      if (url.pathname === '/api/v1/marketplace/listings/') return scenario === 'healthy'
+        ? body(200, { count: 1, next: null, results: [publicListing] }) : body(503, {});
+    }
     const publicDetail = publicProfile && !auth && url.pathname === '/api/v1/marketplace/listings/stand/';
     const sellerDetail = !publicProfile && auth === 'Bearer ' + token && url.pathname === '/api/v1/marketplace/me/listings/dashboard/';
     if ((publicDetail && current === '/marketplace/items/stand') || (sellerDetail && current === '/marketplace/mine/private-stand')) {
@@ -40,7 +54,10 @@ const transport = async (input, options = {}) => {
     }
     if (sellerDetail && current === '/marketplace/mine') return body(200, []);
     if (publicProfile && current === '/marketplace') {
-      if (url.pathname === '/api/v1/marketplace/listings/') return body(200, { count: 0, next: null, results: [] });
+      if (url.pathname === '/api/v1/marketplace/listings/') {
+        const results = filterProfile ? [publicListing] : [];
+        return body(200, { count: results.length, next: null, results });
+      }
       if (url.pathname === '/api/v1/marketplace/categories/') return body(200, []);
     }
   }

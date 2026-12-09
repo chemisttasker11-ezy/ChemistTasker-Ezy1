@@ -274,6 +274,86 @@ for (const role of ['otherstaff', 'explorer']) test(`${role} availability alias 
   assertSandbox(facts);
 });
 
+test('Explorer cold availability entry keeps recovery in the Explorer workspace', async ({ page, baseURL }, testInfo) => {
+  if (new URL(baseURL).hostname !== '127.0.0.1') throw new Error('Explorer availability fixtures require loopback.');
+  await page.setViewportSize({ width: 320, height: 900 });
+  const response = deferred();
+  const facts = await install(page, baseURL, { role: 'explorer', onRead: async (request, n) => {
+    if (n === 1) return outage(request);
+    if (n === 2) {
+      await response.pending;
+      return rows(request, [regular, dateOff]);
+    }
+    return json(request, { detail: 'Access denied' }, 403);
+  } });
+  const explorerPath = route('explorer');
+  await page.goto(explorerPath);
+  await expect(page).toHaveURL(url => url.pathname === explorerPath);
+  await expect(storedError(page)).toBeVisible();
+  await expect(slotsEmpty(page)).toHaveCount(0);
+  await expect(datesEmpty(page)).toHaveCount(0);
+  await expect(addSlot(page)).toBeDisabled();
+  const retry = refresh(page);
+  const retryBounds = await retry.boundingBox();
+  expect(retryBounds).not.toBeNull();
+  expect(retryBounds.x).toBeGreaterThanOrEqual(0);
+  expect(retryBounds.x + retryBounds.width).toBeLessThanOrEqual(320);
+  expect(retryBounds.height).toBeGreaterThanOrEqual(44);
+  await capture(page, testInfo, 'explorer-outage', storedError(page), facts, true);
+  await retry.focus();
+  await expect(refresh(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  try {
+    await expect(status(page)).toBeVisible();
+    await expect(area(page)).toBeFocused();
+    await expect(addSlot(page)).toBeDisabled();
+    await expect(slotsEmpty(page)).toHaveCount(0);
+    await expect(datesEmpty(page)).toHaveCount(0);
+    expect(facts.reads).toEqual([read, read]);
+  } finally {
+    response.release();
+  }
+  await expect(slot(page)).toBeVisible();
+  await expect(offDate(page)).toBeVisible();
+  await expect(page).toHaveURL(url => url.pathname === explorerPath);
+  await capture(page, testInfo, 'explorer-recovered', area(page), facts);
+  await refresh(page).click();
+  await expect(area(page).getByText('Saved availability isn’t accessible for this sign-in.')).toBeVisible();
+  await expect(slot(page)).toHaveCount(0);
+  await expect(offDate(page)).toHaveCount(0);
+  await expect(addSlot(page)).toBeDisabled();
+  await expect(refresh(page)).toHaveCount(0);
+  const overview = area(page).getByRole('link', { name: 'Open overview', exact: true });
+  await expect(overview).toHaveAttribute('href', '/dashboard/explorer/overview');
+  await overview.focus();
+  await expect(overview).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(url => url.pathname === '/dashboard/explorer/overview');
+  expect(facts.reads).toEqual([read, read, read]);
+  expect(facts.writes).toEqual([]);
+  assertSandbox(facts);
+});
+
+test('signed-out Explorer availability asks for sign-in before any private reads', async ({ page, baseURL }) => {
+  const origin = new URL(baseURL).origin;
+  if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Explorer availability fixtures require loopback.');
+  const privateReads = [];
+  await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
+  await page.routeWebSocket('**/*', socket => socket.close());
+  await page.route('**/*', request => new URL(request.request().url()).origin === origin
+    ? request.fallback() : request.abort('blockedbyclient'));
+  await page.route('**/api/**', request => {
+    const { pathname } = new URL(request.request().url());
+    if (!/\/users\/(?:me|csrf|token\/refresh)\/$/.test(pathname)) privateReads.push(pathname);
+    return json(request, {}, 401);
+  });
+  const explorerPath = route('explorer');
+  await page.goto(explorerPath);
+  await expect(page).toHaveURL(url => url.pathname === '/login' && url.searchParams.get('next') === explorerPath);
+  await expect(area(page)).toHaveCount(0);
+  expect(privateReads).toEqual([]);
+});
+
 test('partly confirmed regular save never resubmits already-confirmed dates after reread', async ({ page, baseURL }) => {
   const successDate = '2026-12-20', missedDate = '2026-12-21', confirmed = [];
   const lastResult = deferred();

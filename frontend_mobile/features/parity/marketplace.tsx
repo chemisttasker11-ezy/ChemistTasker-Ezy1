@@ -16,7 +16,7 @@ import{browseModes,browseQuery,categorySlug,normalizeBrowseMode,enquiryValidatio
 import { MarketplaceAccessResolution } from './MarketplaceAccessResolution';
 import { ContentState } from '@/components/ui/ContentState';
 
-type MarketplaceScreen='browse'|'filters'|'item'|'seller'|'category'|'details'|'photos'|'audience'|'review'|'mine'|'mine-detail'|'exchanges'|'exchange-detail'|'report';
+type MarketplaceScreen='browse'|'item'|'seller'|'category'|'details'|'photos'|'audience'|'review'|'mine'|'mine-detail'|'exchanges'|'exchange-detail'|'report';
 const api=chemistTaskerApi.marketplace;
 const completionAction='confirm-completion';
 const exchangeUnavailable=(cause:unknown)=>[401,403,404,410].includes((cause as {status?:number}|null)?.status??0);
@@ -70,9 +70,9 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
  const load=useCallback(async()=>{const request=++requestRef.current;
    const session=getSessionGeneration();
    const sameSeller=()=>request===requestRef.current&&session===getSessionGeneration();
-   if(screen==='browse'||screen==='filters'){setBrowseResultKey(null);moreRequestRef.current+=1;moreBusyRef.current=false;setNextPage(null);setLoadingMore(false);setMoreError('');}
-   if(screen!=='browse'&&screen!=='filters')setLoading(true);setError('');try{
-   if(screen==='browse'||screen==='filters'){const[page,cats]=await Promise.all([api.listListings(browseQuery({search:query,category:categoryFilter,mode:modeFilter})),api.listCategories()]);if(request===requestRef.current){const rows=asArray<MarketplacePublicListing>((page as any)?.results??page);setListings(rows);setListingCount(Number.isFinite(Number((page as any)?.count))?Number((page as any).count):rows.length);setNextPage(nextBrowsePage(page,1));setCategories(asArray(cats));setBrowseResultKey(browseKey);}}
+   if(screen==='browse'){setBrowseResultKey(null);moreRequestRef.current+=1;moreBusyRef.current=false;setNextPage(null);setLoadingMore(false);setMoreError('');}
+   if(screen!=='browse')setLoading(true);setError('');try{
+   if(screen==='browse'){const[page,cats]=await Promise.all([api.listListings(browseQuery({search:query,category:categoryFilter,mode:modeFilter})),api.listCategories()]);if(request===requestRef.current){const rows=asArray<MarketplacePublicListing>((page as any)?.results??page);setListings(rows);setListingCount(Number.isFinite(Number((page as any)?.count))?Number((page as any).count):rows.length);setNextPage(nextBrowsePage(page,1));setCategories(asArray(cats));setBrowseResultKey(browseKey);}}
    if(screen==='item'){
      setListing(null);
      if(id){const result=await api.getListing(id);if(sameSeller())setListing(result?.id===id?result:null);}
@@ -125,7 +125,7 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
        if(!exchangeUnavailable(e))setError('We couldn’t check this exchange right now.');
      }
    }else if(request===requestRef.current){
-     if(screen==='browse'||screen==='filters'){setError('Marketplace listings could not load.');setListings([]);setListingCount(null);setBrowseResultKey(browseKey);}
+     if(screen==='browse'){setError('Marketplace listings could not load.');setListings([]);setListingCount(null);setBrowseResultKey(browseKey);}
      else setError(errorMessage(e,'Unable to load Marketplace.'));
    }
  }finally{if(['mine','mine-detail','item'].includes(screen)?sameSeller():request===requestRef.current){setLoading(false);setRefreshing(false);}}},[screen,id,query,categoryFilter,modeFilter,browseKey,draftScope,user?.id]);
@@ -162,7 +162,6 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
  if(screen==='exchange-detail')return <ExchangeDetail key={id} id={id} account={user?.id==null?'':String(user.id)}
     row={exchange?.id===id?exchange:null} loading={loading} error={error} onReload={load}
     onRead={fresh=>{requestRef.current+=1;setExchange(fresh);setError('');setLoading(false);}}/>;
- if(screen==='filters')return <ParityPage title="Marketplace filters" subtitle="Narrow approved ordinary goods by category and exchange type." loading={loading} error={error} onRetry={load}><Searchbar value={query} onChangeText={setQuery} placeholder="Search Marketplace"/><Section title="Categories"><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}><Chip selected={!categoryFilter} onPress={()=>setCategoryFilter('')}>All</Chip>{categories.map(category=><Chip key={category.id} selected={categoryFilter===categorySlug(category)} onPress={()=>setCategoryFilter(categorySlug(category))}>{category.name}</Chip>)}</View></Section><Section title="Exchange type"><View style={{flexDirection:'row',flexWrap:'wrap',gap:8}}>{browseModes.map(mode=><Chip key={mode.value||'all'} selected={modeFilter===mode.value} onPress={()=>setModeFilter(mode.value)}>{mode.label}</Chip>)}</View></Section><ActionButtons><Button mode="outlined" onPress={()=>{setQuery('');setCategoryFilter('');setModeFilter('');}}>Clear filters</Button><Button mode="contained" onPress={()=>router.replace({pathname:'/marketplace',params:browseQuery({search:query,category:categoryFilter,mode:modeFilter})} as any)}>Show results</Button></ActionButtons></ParityPage>;
  if(screen==='mine'){
    const browseListings=()=>router.replace('/marketplace' as any);
    const addListing=()=>router.push('/marketplace/new/seller' as any);

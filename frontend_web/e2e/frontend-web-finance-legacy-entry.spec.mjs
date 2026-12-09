@@ -74,6 +74,29 @@ for (const role of ['owner','organization']) {
   });
 }
 
+test('delegated admin legacy new-invoice link returns to received invoices for the same pharmacy', async ({page}) => {
+  const fallback = reviewApi();
+  const base = '/dashboard/admin/101/invoice';
+  const query = 'workspace=internal&pharmacy_id=101';
+  const facts = await install(page, roleUsers.admin, (route, ctx) => {
+    if (ctx.path === '/api/v1/pharmacies/') return json(route, result([pharmacyRecord]));
+    if (ctx.path === received) return json(route, result([]));
+    return fallback(route, ctx);
+  });
+  await page.goto(`${base}/new?${query}&shiftId=56&invoice=41`);
+  await expect(page.getByRole('heading', {name:'This workspace receives invoices', exact:true})).toBeVisible();
+  await expect(page.getByRole('button', {name:/generate invoice|save invoice/i})).toHaveCount(0);
+  const action = page.getByRole('link', {name:'View received invoices', exact:true});
+  await expect(action).toHaveAttribute('href', `${base}?${query}`);
+  await action.focus();
+  await expect(action).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(url => url.pathname === base && url.searchParams.toString() === query);
+  await expect(page.getByRole('heading', {name:'Received invoices', exact:true})).toBeVisible();
+  expect(facts.reads).toEqual([[received, '']]);
+  expect(facts.writes).toEqual([]);
+});
+
 test('pharmacist legacy new-invoice link preserves the exact linked shift without creating an invoice',async ({page}) => {
   const fallback=financeApi();
   const facts=await install(page,roleUsers.pharmacist,(route,ctx)=>{

@@ -6,7 +6,11 @@ const read = p => readFileSync(resolve(__dirname, '..', p), 'utf8');
 test('marketplace browser routes native category and mode filters to the approved catalogue API', () => {
  const src=read('features/parity/marketplace.tsx');
  assert.match(src,/api\.listListings\(browseQuery\(\{search:query,category:categoryFilter,mode:modeFilter\}\)\)/);
- assert.match(src,/router\.replace\(\{pathname:'\/marketplace',params:browseQuery/);
+ const filter=read('app/marketplace/filters.tsx');
+ assert.match(filter,/router\.replace\(\{\s*pathname: '\/marketplace',\s*params: browseQuery\(\{ search: query, category, mode \}\)/);
+ assert.match(filter,/listCategories\(\)/);
+ assert.match(filter,/categorySlug\(row\)/);
+ assert.doesNotMatch(filter,/listListings\(/);
  assert.match(src,/categorySlug\(category\)/);
  assert.match(src,/request===requestRef\.current/);
  assert.match(src,/listingCount/);

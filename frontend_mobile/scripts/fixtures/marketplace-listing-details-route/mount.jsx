@@ -6,6 +6,7 @@ import PublicListing from '../../../app/marketplace/items/[id]/index';
 import OwnListing from '../../../app/marketplace/mine/[id]';
 import Mine from '../../../app/marketplace/mine/index';
 import Browse from '../../../app/marketplace/index';
+import Filters from '../../../app/marketplace/filters';
 import './session';
 const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf', { eager: true, query: '?url', import: 'default' }));
 const style = document.createElement('style');
@@ -19,6 +20,7 @@ const routes = {
     '/marketplace/mine/private-stand': OwnListing,
     '/marketplace/mine': Mine,
     '/marketplace': Browse,
+    '/marketplace/filters': Filters,
 };
 function FixtureRoute() {
     const pathname = usePathname();
