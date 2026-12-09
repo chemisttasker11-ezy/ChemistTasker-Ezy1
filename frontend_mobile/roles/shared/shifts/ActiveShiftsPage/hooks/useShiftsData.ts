@@ -17,7 +17,7 @@ interface UseShiftsDataParams {
 
 export function useShiftsData({ selectedPharmacyId, shiftId, scopeKey, notificationKey, enabled = true }: UseShiftsDataParams) {
     const [shifts, setShifts] = useState<Shift[]>(EMPTY_SHIFTS);
-    const [loading, setLoading] = useState(shiftId != null);
+    const [loading, setLoading] = useState(enabled || shiftId != null);
     const [error, setError] = useState<string | null>(null);
     const [errorStatus, setErrorStatus] = useState<number | null>(null);
     // The linked shift (shiftId) as the server returned it, before the pharmacy filter.

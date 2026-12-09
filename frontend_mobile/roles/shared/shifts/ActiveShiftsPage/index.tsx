@@ -1247,15 +1247,14 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
         );
     }
 
-    // GAP 2 FIX: Render retryable ContentState for every current load error (even if cached shifts exist, incl. 403)
     if (shiftsError) {
-        const isForbidden = shiftsError.includes('403') || shiftsError.toLowerCase().includes('permission');
+        const isForbidden = shiftsErrorStatus === 401 || shiftsErrorStatus === 403;
         return (
             <SafeAreaView style={styles.container} edges={['left', 'right']}>
                 <ContentState
                     kind={isForbidden ? 'forbidden' : 'error'}
                     title={isForbidden ? 'No shift management access' : 'Active shifts did not load'}
-                    description={isForbidden ? shiftsError : `${shiftsError.replace(/\.$/, '')}. Check your connection and try again.`}
+                    description={isForbidden ? 'This workspace couldn’t load active shifts.' : 'Try again to see the latest active shifts in this workspace.'}
                     actionLabel="Try again"
                     onAction={loadShifts}
                     style={styles.stateCard}

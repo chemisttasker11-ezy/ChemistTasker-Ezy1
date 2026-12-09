@@ -11,7 +11,7 @@ export const getSessionGeneration=()=>1;
 const listeners=new Set();
 const subscribe=fn=>{listeners.add(fn);return()=>listeners.delete(fn);};
 const setWorkspace=next=>{workspace={...workspace,...next};listeners.forEach(fn=>fn());};
-let workspace={selectedPharmacyId:11,selectedPharmacyName:'Synthetic linked pharmacy',isLoading:false,workspace:'internal',canUsePlatform:false,
+let workspace={selectedPharmacyId:scenario==='centre-admin'?22:11,selectedPharmacyName:'Synthetic linked pharmacy',isLoading:false,workspace:'internal',canUsePlatform:false,
   setSelectedPharmacyId:id=>setWorkspace({selectedPharmacyId:id}),setSelectedPharmacyName:name=>setWorkspace({selectedPharmacyName:name})};
 export const useWorkspace=()=>useSyncExternalStore(subscribe,()=>workspace);
 const admin={activePharmacyId:11,isLoading:false};
@@ -23,7 +23,7 @@ window.releaseRead=release;
 window.calls=[];window.unexpected=[];
 const baseURL='https://fixture.invalid/api/v1';
 const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json'}});
-let detailReads=0;
+let detailReads=0,centreReads=0;
 const fixtureRow={id:42,role_needed:'PHARMACIST',employment_type:'LOCUM',visibility:'PLATFORM',status:'PUBLISHED',
   pharmacy:scenario==='different-scope'?99:11,pharmacy_detail:{id:scenario==='different-scope'?99:11,name:'Synthetic linked pharmacy',timezone:'Australia/Brisbane'},
   allowed_escalation_levels:['PLATFORM'],single_user_only:true,
@@ -49,7 +49,17 @@ const transport=async(input,options={})=>{
     if(scenario==='booked'&&(path==='/api/v1/shifts/confirmed/'||path==='/api/v1/shift-offers/'))return json(200,{results:[]});
     if(path==='/api/v1/shifts/counter-offers-batch/')return json(200,{'42':[]});
     if(path==='/api/v1/shift-interests/'||/^\/api\/v1\/shifts\/active\/42\/member_status\/$/.test(path))return json(200,{results:[]});
-    if(path==='/api/v1/shifts/active/')return json(200,{results:[]});
+    if(path==='/api/v1/shifts/active/'){
+      if(scenario.startsWith('centre-')){
+        centreReads++;
+        if(scenario==='centre-retry'&&centreReads===1)return json(503,{detail:'Synthetic transport detail'});
+        await blocked;
+        const results=scenario==='centre-empty'?[]:scenario==='centre-retry'?
+          [fixtureRow,{...fixtureRow,id:43,pharmacy:22,pharmacy_detail:{id:22,name:'Second fixture pharmacy',timezone:'Australia/Brisbane'}}]:[fixtureRow];
+        return json(200,{results,next:null});
+      }
+      return json(200,{results:[]});
+    }
   }
   window.unexpected.push(record);
   return json(500,{detail:'Unexpected fixture request'});
