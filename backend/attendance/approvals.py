@@ -334,13 +334,18 @@ def create_attendance_correction(
         raise ValidationError("Corrected timestamp cannot be in the future.")
 
     with transaction.atomic():
+        from workforce.attendance_edits import require_open_attendance_periods
+
+        session_id = AttendanceEvent.objects.values_list("session_id", flat=True).get(pk=event_id)
+        session = AttendanceSession.objects.select_for_update(
+            of=("self",), no_key=True,
+        ).select_related("pharmacy").get(pk=session_id)
         event = (
-            AttendanceEvent.objects.select_for_update()
-            .select_related("session", "session__pharmacy")
-            .get(pk=event_id)
+            AttendanceEvent.objects.select_for_update(of=("self",))
+            .get(pk=event_id, session_id=session_id)
         )
 
-        destination_pharmacy = event.session.pharmacy
+        destination_pharmacy = session.pharmacy
 
         # Destination-pharmacy capability check
         manager_user = _current_attendance_manager(manager_user, destination_pharmacy)
@@ -350,7 +355,8 @@ def create_attendance_correction(
             )
 
         # Chronology validation within the session
-        session = event.session
+        require_open_attendance_periods(session, get_effective_session_timeline(session), corrected_timestamp)
+        event.session = session
         other_events = session.events.exclude(pk=event.id).prefetch_related("corrections")
 
         for other in other_events:

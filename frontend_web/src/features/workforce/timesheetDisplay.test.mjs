@@ -1,6 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { approveButtonLabel, formatHours, timesheetStatus, plural } from './timesheetDisplay.ts';
+
+for (const file of [
+  './TimesheetDetailDrawer.tsx',
+  '../../../../frontend_mobile/roles/shared/timesheets/TimesheetDetailScreen.tsx',
+]) {
+  test(`${file}: daily comparison displays clipped work bounds`, () => {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.ok(source.includes('day.worked_start'));
+    assert.ok(source.includes('day.worked_end'));
+  });
+}
 
 test('formatHours formats attendance minutes into hours and minutes display', () => {
   assert.equal(formatHours(505), '8 h 25 min');

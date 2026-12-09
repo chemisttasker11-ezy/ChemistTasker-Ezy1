@@ -1,16 +1,105 @@
 """An overnight payroll shift that crosses a timesheet period boundary is paid in full."""
 import csv
 from datetime import datetime, time, timedelta
+from queue import Queue
+from threading import Event, Thread
+from unittest import skipUnless
+from zoneinfo import ZoneInfo
 
-from django.test import TestCase
+from django.core.exceptions import ValidationError
+from django.db import close_old_connections, connection, transaction
+from django.test import TestCase, TransactionTestCase
+from rest_framework.test import APIRequestFactory, force_authenticate
 
+from attendance.approvals import create_attendance_correction
 from attendance.models import AttendanceEvent, AttendanceSession
+from organizations.models import Pharmacy
 from shifts.models import Shift, ShiftSlot, ShiftSlotAssignment
-from workforce.models import EmploymentEngagement, RosterPeriod, Timesheet, TimesheetPeriod
+from workforce.models import (
+    EmploymentEngagement, RosterPeriod, Timesheet, TimesheetCheckDecision, TimesheetPeriod, WorkforceLeaveRequest,
+)
+from workforce.attendance_edits import append_missing_punch
 from workforce.payroll_export import payroll_csv
+from workforce.rostered_recovery import recover_rostered_times
 from workforce.tests.test_rostered_corrections import WorkforceRosteredCorrectionFixture
 from workforce.timesheet_builder import build_timesheet
-from workforce.timesheet_transitions import approve_timesheet, lock_period
+from workforce.timesheet_serialization import serialize_timesheet
+from workforce.timesheet_transitions import approve_timesheet, decide_check, lock_period
+from workforce.views import TimesheetPeriodListCreateView
+
+
+def post_period(actor, pharmacy, start, end):
+    request = APIRequestFactory().post("/timesheet-periods/", {
+        "pharmacy_id": pharmacy.pk, "start_date": str(start), "end_date": str(end),
+    }, format="json")
+    force_authenticate(request, user=actor)
+    return TimesheetPeriodListCreateView.as_view()(request)
+
+
+@skipUnless(connection.vendor == "postgresql", "requires PostgreSQL row locks")
+class PeriodCreationConcurrency(WorkforceRosteredCorrectionFixture, TransactionTestCase):
+    def test_overlapping_creates_serialize_on_pharmacy(self):
+        start = self.period.end_date + timedelta(days=1)
+        entered, finished = Event(), Event()
+        outcome = Queue()
+
+        def create():
+            try:
+                entered.set()
+                outcome.put(post_period(self.owner, self.pharmacy, start + timedelta(days=1),
+                                        start + timedelta(days=2)).status_code)
+            except Exception as exc:
+                outcome.put(exc)
+            finally:
+                close_old_connections()
+                finished.set()
+
+        writer = Thread(target=create)
+        with transaction.atomic():
+            Pharmacy.objects.select_for_update(no_key=True).get(pk=self.pharmacy.pk)
+            writer.start()
+            self.assertTrue(entered.wait(5))
+            completed_while_locked = finished.wait(0.5)
+            self.assertEqual(post_period(self.owner, self.pharmacy, start, start + timedelta(days=1)).status_code, 201)
+        writer.join(10)
+        self.assertFalse(writer.is_alive())
+        self.assertFalse(completed_while_locked)
+        self.assertEqual(outcome.get_nowait(), 400)
+
+    def test_punch_correction_refuses_a_period_currently_being_frozen(self):
+        attempted = Event()
+        outcome = Queue()
+
+        def observe_period_lock(execute, sql, params, many, context):
+            if "FOR NO KEY UPDATE" in sql and TimesheetPeriod._meta.db_table in sql:
+                attempted.set()
+            return execute(sql, params, many, context)
+
+        def correct():
+            try:
+                with connection.execute_wrapper(observe_period_lock):
+                    outcome.put(create_attendance_correction(
+                        self.owner, self.clock_out.pk, corrected_timestamp=self.end_dt + timedelta(minutes=30),
+                        reason="Confirmed finish",
+                    ))
+            except Exception as exc:
+                outcome.put(exc)
+            finally:
+                close_old_connections()
+
+        writer = Thread(target=correct)
+        with transaction.atomic():
+            TimesheetPeriod.objects.select_for_update(no_key=True).get(pk=self.period.pk)
+            writer.start()
+            attempted_period_lock = attempted.wait(5)
+            TimesheetPeriod.objects.filter(pk=self.period.pk).update(status=TimesheetPeriod.Status.LOCKED)
+        writer.join(10)
+        self.assertTrue(attempted_period_lock)
+        self.assertFalse(writer.is_alive())
+        refusal = outcome.get_nowait()
+        self.assertIsInstance(refusal, ValidationError)
+        self.assertIn("locked period", str(refusal))
+        self.assertFalse(self.clock_out.corrections.exists())
 
 
 class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCase):
@@ -31,7 +120,7 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
             timesheet = Timesheet.objects.create(period=period, user=self.worker, membership=self.membership)
             self.periods[week] = (roster, period, timesheet)
 
-    def rostered_work(self, week, work_date, start, end, started_at, ended_at):
+    def rostered_work(self, week, work_date, start, end, started_at, ended_at, *, missing_clock_out=False):
         roster = self.periods[week][0]
         shift = Shift.objects.create(pharmacy=self.pharmacy, created_by=self.owner, dedicated_user=self.worker,
                                      role_needed="PHARMACIST", employment_type="FULL_TIME",
@@ -45,12 +134,328 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
                                                    started_at=started_at, ended_at=ended_at)
         for kind, moment in ((AttendanceEvent.EventType.CLOCK_IN, started_at),
                              (AttendanceEvent.EventType.CLOCK_OUT, ended_at)):
+            if missing_clock_out and kind == AttendanceEvent.EventType.CLOCK_OUT:
+                continue
             AttendanceEvent.objects.create(session=session, event_type=kind, occurred_at=moment,
                                            source=AttendanceEvent.Source.QR_KIOSK)
         return assignment
 
     def at(self, day, hour):
         return datetime.combine(day, time(hour), tzinfo=self.tz)
+
+    def engagement(self, start, end=None):
+        return EmploymentEngagement.objects.create(
+            membership=self.membership, effective_from=start, effective_to=end,
+            role="PHARMACIST", employment_type="FULL_TIME", pay_basis="ABOVE_AWARD",
+            rate_weekday=50, rate_saturday=60, rate_sunday=70, rate_public_holiday=100,
+            created_by=self.owner, updated_by=self.owner,
+        )
+
+    def test_stale_roster_projection_requires_rebuild_and_reapproval(self):
+        _, period, sheet = self.periods[self.week_b]
+        stale = build_timesheet(sheet.pk, actor=self.owner)
+        stale.snapshot.pop("payroll_projection_version", None)
+        stale.save(update_fields=["snapshot"])
+        with self.subTest(action="approve"), self.assertRaisesMessage(ValidationError, "Recalculate"):
+            approve_timesheet(sheet, self.owner, stale.revision_number)
+        Timesheet.objects.filter(pk=sheet.pk).update(status=Timesheet.Status.APPROVED)
+        with self.subTest(action="lock"), self.assertRaisesMessage(ValidationError, "Recalculate"):
+            lock_period(period, self.owner)
+        current = build_timesheet(sheet.pk, actor=self.owner)
+        self.assertGreater(current.revision_number, stale.revision_number)
+        with self.assertRaises(ValidationError):
+            lock_period(period, self.owner)
+        approve_timesheet(sheet, self.owner, current.revision_number)
+        lock_period(period, self.owner)
+
+    def test_corrections_cannot_change_a_session_touching_a_locked_neighbour(self):
+        sunday, monday = self.week_b - timedelta(days=1), self.week_b
+        assignment = self.rostered_work(
+            self.week_a, sunday, time(22), time(6), self.at(sunday, 22), self.at(monday, 6),
+            missing_clock_out=True,
+        )
+        session = AttendanceSession.objects.get(assignment=assignment)
+        _, locked, _ = self.periods[self.week_a]
+        _, _, sheet = self.periods[self.week_b]
+        TimesheetPeriod.objects.filter(pk=locked.pk).update(status=TimesheetPeriod.Status.LOCKED)
+        clock_in = session.events.get(event_type="CLOCK_IN")
+        with self.subTest(action="correct"), self.assertRaisesMessage(ValidationError, "locked period"):
+            create_attendance_correction(
+                self.owner, clock_in.pk, corrected_timestamp=self.at(monday, 1), reason="Confirmed punch",
+            )
+        with self.subTest(action="append"), self.assertRaisesMessage(ValidationError, "locked period"):
+            append_missing_punch(
+                timesheet=sheet, manager=self.owner, session_id=session.pk, event_type="CLOCK_OUT",
+                occurred_at=self.at(monday, 7), reason="Confirmed punch",
+            )
+
+    def test_period_creation_and_payroll_lock_refuse_overlapping_dates(self):
+        _, period, sheet = self.periods[self.week_b]
+        revision = build_timesheet(sheet.pk, actor=self.owner)
+        approve_timesheet(sheet, self.owner, revision.revision_number)
+        self.assertEqual(post_period(self.owner, self.pharmacy, period.start_date, period.end_date).status_code, 200)
+        with self.subTest(action="create"):
+            self.assertEqual(post_period(self.owner, self.pharmacy, period.end_date,
+                                         period.end_date + timedelta(days=1)).status_code, 400)
+        TimesheetPeriod.objects.get_or_create(
+            pharmacy=self.pharmacy, start_date=period.end_date, end_date=period.end_date + timedelta(days=1),
+            defaults={"created_by": self.owner},
+        )
+        with self.subTest(action="lock"), self.assertRaisesMessage(ValidationError, "overlap"):
+            lock_period(period, self.owner)
+
+    def test_roster_publication_invalidates_and_payroll_mutations_guard_the_third_period(self):
+        sunday, monday = self.week_b - timedelta(days=1), self.week_b
+        third_day = monday + timedelta(days=7)
+        roster, _, _ = self.periods[self.week_a]
+        third = TimesheetPeriod.objects.create(
+            pharmacy=self.pharmacy, start_date=third_day, end_date=third_day, created_by=self.owner,
+        )
+        sheet = Timesheet.objects.create(period=third, user=self.worker, membership=self.membership)
+        assignment = self.rostered_work(
+            self.week_a, sunday, time(22), time(6), self.at(sunday, 22), self.at(monday, 6),
+        )
+        clock_out = AttendanceEvent.objects.get(session__assignment=assignment, event_type="CLOCK_OUT")
+        create_attendance_correction(
+            self.owner, clock_out.pk, corrected_timestamp=self.at(third_day, 1), reason="Confirmed punch",
+        )
+        build_timesheet(sheet.pk, actor=self.owner)
+        roster.status = RosterPeriod.Status.PUBLISHED
+        roster.save(update_fields=["status"])
+        sheet.refresh_from_db()
+        with self.subTest(action="publish"):
+            self.assertTrue(sheet.needs_rebuild)
+        roster.status = RosterPeriod.Status.DRAFT
+        roster.save(update_fields=["status"])
+
+        TimesheetPeriod.objects.filter(pk=third.pk).update(status=TimesheetPeriod.Status.LOCKED)
+        assignment.settlement_channel = "INVOICE"
+        slot = assignment.slot
+        slot.end_time = time(7)
+        for action, write in (
+            ("assignment", lambda: assignment.save(update_fields=["settlement_channel"])),
+            ("slot", lambda: slot.save(update_fields=["end_time"])),
+            ("delete", lambda: ShiftSlotAssignment.objects.filter(pk=assignment.pk).delete()),
+        ):
+            with self.subTest(action=action), self.assertRaisesMessage(ValidationError, "locked timesheet period"):
+                with transaction.atomic():
+                    write()
+                    transaction.set_rollback(True)
+
+    def test_unlinked_overnight_payroll_requires_reviewed_assignment_on_both_sheets(self):
+        sunday, monday = self.week_b - timedelta(days=1), self.week_b
+        self.engagement(self.week_a)
+        assignment = self.rostered_work(
+            self.week_a, sunday, time(22), time(6), self.at(sunday, 22), self.at(monday, 6),
+        )
+        session = AttendanceSession.objects.get(assignment=assignment)
+        AttendanceSession.objects.filter(pk=session.pk).update(assignment=None)
+        roster = self.periods[self.week_a][0]
+        roster.status = RosterPeriod.Status.PUBLISHED
+        roster.save(update_fields=["status"])
+        for _, period, sheet in self.periods.values():
+            revision = build_timesheet(sheet.pk, actor=self.owner)
+            with self.subTest(period=period.pk, action="check"):
+                blocker = revision.checks.get(code="UNLINKED_PAYROLL_CARRYOVER", severity="BLOCKER")
+                with self.assertRaises(ValidationError):
+                    decide_check(blocker, self.owner, TimesheetCheckDecision.Decision.WAIVED, "Review")
+            # Lock must refuse even after a legacy approval or an inadvertent status change.
+            Timesheet.objects.filter(pk=sheet.pk).update(status=Timesheet.Status.APPROVED)
+            with self.subTest(period=period.pk, action="lock"), self.assertRaisesMessage(
+                ValidationError, "link",
+            ):
+                lock_period(period, self.owner)
+            Timesheet.objects.filter(pk=sheet.pk).update(status=Timesheet.Status.NEEDS_REVIEW)
+        roster_sheet = self.periods[self.week_a][2]
+        recover_rostered_times(timesheet_id=roster_sheet.pk, actor=self.owner, payload={
+            "assignment_id": assignment.pk, "session_id": session.pk,
+            "revision_number": roster_sheet.revisions.latest("revision_number").revision_number,
+            "confirmed_worked": True, "reason": "Confirmed with worker",
+        })
+        session.refresh_from_db()
+        self.assertEqual(session.assignment_id, assignment.pk)
+        self.assertIn("Confirmed link", session.events.get(event_type="CLOCK_IN").corrections.get().reason)
+        for _, period, sheet in self.periods.values():
+            revision = build_timesheet(sheet.pk, actor=self.owner)
+            approve_timesheet(sheet, self.owner, revision.revision_number)
+            lock_period(period, self.owner)
+
+    def test_same_period_midnight_uses_dated_engagement_and_blocks_missing_terms(self):
+        saturday, sunday = self.week_b - timedelta(days=2), self.week_b - timedelta(days=1)
+        first_engagement = self.engagement(self.week_a, saturday)
+        roster, period, sheet = self.periods[self.week_a]
+        assignment = self.rostered_work(
+            self.week_a, saturday, time(22), time(6), self.at(saturday, 22), self.at(sunday, 6),
+        )
+        roster.status = RosterPeriod.Status.PUBLISHED
+        roster.save(update_fields=["status"])
+        revision = build_timesheet(sheet.pk, actor=self.owner)
+        with self.assertRaises(ValidationError):
+            approve_timesheet(sheet, self.owner, revision.revision_number)
+        second_engagement = self.engagement(sunday)
+        revision = build_timesheet(sheet.pk, actor=self.owner)
+        approve_timesheet(sheet, self.owner, revision.revision_number)
+        lock_period(period, self.owner)
+        content, _, _ = payroll_csv(period.pk, self.owner)
+        self.assertEqual(
+            [(row["work_date"], row["worked_minutes"], row["employment_engagement_id"])
+             for row in csv.DictReader(content.splitlines()) if row["assignment_id"] == str(assignment.pk)],
+            [(str(saturday), "120", str(first_engagement.public_id)),
+             (str(sunday), "360", str(second_engagement.public_id))],
+        )
+
+    def test_fractional_paid_minutes_are_allocated_once_across_periods(self):
+        sunday, monday = self.week_b - timedelta(days=1), self.week_b
+        midnight = self.at(monday, 0)
+        self.engagement(self.week_a)
+        assignment = self.rostered_work(
+            self.week_a, sunday, time(23, 59), time(0, 1),
+            midnight - timedelta(seconds=45), midnight + timedelta(seconds=45),
+        )
+        session = AttendanceSession.objects.get(assignment=assignment)
+        for kind, moment in (
+            ("BREAK_START", midnight - timedelta(seconds=15)),
+            ("BREAK_END", midnight + timedelta(seconds=15)),
+        ):
+            AttendanceEvent.objects.create(
+                session=session, event_type=kind, occurred_at=moment, source="QR_KIOSK",
+                break_kind="PAID" if kind == "BREAK_START" else "",
+            )
+        roster = self.periods[self.week_a][0]
+        roster.status = RosterPeriod.Status.PUBLISHED
+        roster.save(update_fields=["status"])
+        self.assertEqual(
+            [build_timesheet(sheet.pk, actor=self.owner).worked_minutes for _, _, sheet in self.periods.values()],
+            [1, 1],
+        )
+
+    def test_leave_overlaps_work_on_carried_day_without_counting_scheduled_leave(self):
+        sunday, monday = self.week_b - timedelta(days=1), self.week_b
+        self.engagement(self.week_a)
+        assignment = self.rostered_work(
+            self.week_a, sunday, time(22), time(6), self.at(sunday, 22), self.at(monday, 6),
+        )
+        roster = self.periods[self.week_a][0]
+        roster.status = RosterPeriod.Status.PUBLISHED
+        roster.save(update_fields=["status"])
+        for start, end in ((4, 5), (6, 7)):
+            WorkforceLeaveRequest.objects.create(
+                pharmacy=self.pharmacy, user=self.worker, membership=self.membership,
+                slot_assignment=assignment, leave_type="SICK", status=WorkforceLeaveRequest.Status.APPROVED,
+                start_at=self.at(monday, start), end_at=self.at(monday, end),
+            )
+        revision = build_timesheet(self.periods[self.week_b][2].pk, actor=self.owner)
+        self.assertEqual(revision.approved_leave_minutes, 0)
+        self.assertEqual(list(revision.checks.filter(code="WORK_OVERLAPS_APPROVED_LEAVE")
+                              .values_list("work_date", flat=True)), [monday])
+
+    def test_carried_row_exports_clipped_bounds_and_keeps_punches_for_corrections(self):
+        sunday, monday = self.week_b - timedelta(days=1), self.week_b
+        start, finish = self.at(sunday, 22), self.at(monday, 6)
+        self.engagement(self.week_a)
+        self.rostered_work(self.week_a, sunday, time(22), time(6), start, finish)
+        roster = self.periods[self.week_a][0]
+        roster.status = RosterPeriod.Status.PUBLISHED
+        roster.save(update_fields=["status"])
+        _, period, sheet = self.periods[self.week_b]
+        revision = build_timesheet(sheet.pk, actor=self.owner)
+        day = revision.snapshot["days"][0]
+        self.assertEqual(datetime.fromisoformat(day["actual_start"]), start)
+        self.assertEqual(datetime.fromisoformat(day["actual_end"]), finish)
+        approve_timesheet(sheet, self.owner, revision.revision_number)
+        lock_period(period, self.owner)
+        content, _, _ = payroll_csv(period.pk, self.owner)
+        row = next(csv.DictReader(content.splitlines()))
+        self.assertEqual(datetime.fromisoformat(row.get("worked_start", row["actual_start"])), self.at(monday, 0))
+        self.assertEqual(datetime.fromisoformat(row["worked_end"]), finish)
+        self.assertEqual(row["actual_start"], row["worked_start"])
+        self.assertEqual(day["worked_start"], row["worked_start"])
+
+    def test_carried_row_routes_recovery_to_fresh_roster_date_sheet(self):
+        sunday, monday = self.week_b - timedelta(days=1), self.week_b
+        self.engagement(self.week_a)
+        assignment = self.rostered_work(
+            self.week_a, sunday, time(22), time(6), self.at(sunday, 22), self.at(monday, 5),
+        )
+        roster, _, roster_sheet = self.periods[self.week_a]
+        roster.status = RosterPeriod.Status.PUBLISHED
+        roster.save(update_fields=["status"])
+        roster_revision = build_timesheet(roster_sheet.pk, actor=self.owner)
+        _, _, carried_sheet = self.periods[self.week_b]
+        build_timesheet(carried_sheet.pk, actor=self.owner)
+        carried_sheet.refresh_from_db()
+        detail = serialize_timesheet(carried_sheet, detail=True, user=self.owner)
+        day = detail["snapshot"]["days"][0]
+        self.assertEqual(day.get("recovery_timesheet_id"), roster_sheet.pk)
+        self.assertNotIn(
+            "recovery_timesheet_id",
+            serialize_timesheet(carried_sheet, detail=True, user=self.worker)["snapshot"]["days"][0],
+        )
+        recovered = recover_rostered_times(timesheet_id=day["recovery_timesheet_id"], actor=self.owner, payload={
+            "assignment_id": assignment.pk, "session_id": day["session_id"],
+            "revision_number": roster_revision.revision_number,
+            "confirmed_worked": True, "reason": "Confirmed with worker",
+        })
+        self.assertEqual(recovered["id"], roster_sheet.pk)
+        carried_sheet.refresh_from_db()
+        self.assertTrue(carried_sheet.needs_rebuild)
+
+    def test_roster_date_sheet_compares_full_duration_and_break_once(self):
+        sunday, monday = self.week_b - timedelta(days=1), self.week_b
+        self.engagement(self.week_a)
+        assignment = self.rostered_work(
+            self.week_a, sunday, time(22), time(6), self.at(sunday, 22), self.at(monday, 6),
+        )
+        slot = assignment.slot
+        slot.planned_break_minutes = 30
+        slot.save(update_fields=["planned_break_minutes"])
+        session = AttendanceSession.objects.get(assignment=assignment)
+        for kind, moment in (
+            ("BREAK_START", self.at(monday, 3)),
+            ("BREAK_END", self.at(monday, 3) + timedelta(minutes=30)),
+        ):
+            break_event = AttendanceEvent.objects.create(
+                session=session, event_type=kind, occurred_at=moment, source="QR_KIOSK",
+            )
+        roster = self.periods[self.week_a][0]
+        roster.status = RosterPeriod.Status.PUBLISHED
+        roster.save(update_fields=["status"])
+        codes = ["BREAK_DIFFERS_FROM_PLAN", "DURATION_DIFFERS_FROM_ROSTER"]
+        for _, _, sheet in self.periods.values():
+            exact = build_timesheet(sheet.pk, actor=self.owner)
+            with self.subTest(sheet=sheet.pk, evidence="exact"):
+                self.assertFalse(exact.checks.filter(code__in=codes).exists())
+        create_attendance_correction(
+            self.owner, break_event.pk, corrected_timestamp=self.at(monday, 3) + timedelta(minutes=15),
+            reason="Confirmed shorter break",
+        )
+        origin = build_timesheet(self.periods[self.week_a][2].pk, actor=self.owner)
+        carryover = build_timesheet(self.periods[self.week_b][2].pk, actor=self.owner)
+        self.assertCountEqual(origin.checks.filter(code__in=codes).values_list("code", "work_date"),
+                              [(code, sunday) for code in codes])
+        self.assertFalse(carryover.checks.filter(code__in=codes).exists())
+
+    def test_spring_forward_uses_elapsed_time_for_roster_and_payroll(self):
+        self.tz = ZoneInfo("Australia/Sydney")
+        self.pharmacy.timezone = self.tz.key
+        self.pharmacy.save(update_fields=["timezone"])
+        saturday = datetime(2025, 10, 4).date()
+        sunday = saturday + timedelta(days=1)
+        week = saturday - timedelta(days=saturday.weekday())
+        self.engagement(week)
+        roster = RosterPeriod.objects.create(pharmacy=self.pharmacy, week_start=week, created_by=self.owner)
+        period = TimesheetPeriod.objects.create(
+            pharmacy=self.pharmacy, start_date=week, end_date=sunday, created_by=self.owner,
+        )
+        sheet = Timesheet.objects.create(period=period, user=self.worker, membership=self.membership)
+        self.periods[week] = (roster, period, sheet)
+        self.rostered_work(week, saturday, time(22), time(6), self.at(saturday, 22), self.at(sunday, 6))
+        roster.status = RosterPeriod.Status.PUBLISHED
+        roster.save(update_fields=["status"])
+        revision = build_timesheet(sheet.pk, actor=self.owner)
+        self.assertEqual([row["worked_minutes"] for row in revision.snapshot["days"]], [120, 300])
+        self.assertEqual(revision.rostered_minutes, 420)
+        self.assertFalse(revision.checks.filter(code="DURATION_DIFFERS_FROM_ROSTER").exists())
 
     def test_overnight_shift_across_the_period_boundary_exports_every_worked_minute(self):
         sunday, monday = self.week_b - timedelta(days=1), self.week_b

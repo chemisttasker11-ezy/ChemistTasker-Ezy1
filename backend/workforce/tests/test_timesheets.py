@@ -41,6 +41,15 @@ from workforce.roster.validation import worker_issues
 from users.models import OrganizationMembership
 
 
+def create_dated_payroll_engagement(membership, start, actor):
+    return EmploymentEngagement.objects.create(
+        membership=membership, effective_from=start, role=membership.role,
+        employment_type=membership.employment_type, pay_basis="ABOVE_AWARD",
+        rate_weekday=50, rate_saturday=60, rate_sunday=70, rate_public_holiday=100,
+        created_by=actor, updated_by=actor,
+    )
+
+
 class TimesheetProjectionTests(TestCase):
     def setUp(self):
         User = get_user_model()

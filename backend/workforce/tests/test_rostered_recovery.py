@@ -21,6 +21,7 @@ from workforce.models import ManagerAttendanceEventAudit, RosterPeriod, Timeshee
 from workforce.payroll_export import payroll_csv
 from workforce.rostered_recovery import TimesheetRosteredRecoveryView, recover_rostered_times
 from workforce.tests.test_rostered_corrections import WorkforceRosteredCorrectionFixture
+from workforce.tests.test_timesheets import create_dated_payroll_engagement
 from workforce.timesheet_builder import build_timesheet
 from workforce.timesheet_transitions import approve_timesheet, lock_period
 
@@ -74,6 +75,7 @@ class RosteredRecoveryContracts(RecoveryFixture, TestCase):
         self.pharmacy.use_chemisttasker_payroll = True
         self.pharmacy.save(update_fields=["use_chemisttasker_payroll"])
         ShiftSlotAssignment.objects.filter(pk=self.target.pk).update(settlement_channel="PAYROLL")
+        create_dated_payroll_engagement(self.membership, self.period.start_date, self.owner)
 
     def locked_payroll_minutes(self, revision_number):
         self.timesheet.refresh_from_db()

@@ -699,17 +699,21 @@ class TimesheetPeriodListCreateView(APIView):
                 raise DjangoValidationError("end_date cannot be before start_date.")
             if (end_date - start_date).days > 30:
                 raise DjangoValidationError("A reviewed-time period cannot exceed 31 days.")
-            period, created = TimesheetPeriod.objects.get_or_create(
-                pharmacy=pharmacy,
-                start_date=start_date,
-                end_date=end_date,
-                defaults={
-                    "timezone": str(get_pharmacy_timezone(pharmacy)),
-                    "created_by": request.user,
-                },
-            )
-            ensure_period_timesheets(period)
-            transaction.on_commit(lambda: rebuild_timesheet_period_task.delay(period.pk), robust=True)
+            with transaction.atomic():
+                pharmacy = Pharmacy.objects.select_for_update(no_key=True).get(pk=pharmacy.pk)
+                period = TimesheetPeriod(pharmacy=pharmacy, start_date=start_date, end_date=end_date)
+                existing = period.overlapping_periods().filter(start_date=start_date, end_date=end_date).first()
+                if existing:
+                    period, created = existing, False
+                else:
+                    if period.overlapping_periods().exists():
+                        raise DjangoValidationError("Timesheet periods for this pharmacy cannot overlap.")
+                    period.timezone = str(get_pharmacy_timezone(pharmacy))
+                    period.created_by = request.user
+                    period.save()
+                    created = True
+                ensure_period_timesheets(period)
+                transaction.on_commit(lambda: rebuild_timesheet_period_task.delay(period.pk), robust=True)
             return Response({"id": period.pk, "created": created, "status": period.status}, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
         except DjangoPermissionDenied as exc:
             return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)

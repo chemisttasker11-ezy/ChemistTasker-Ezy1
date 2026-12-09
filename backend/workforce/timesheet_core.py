@@ -2,7 +2,7 @@
 dates, datetime serialisation and building a check record."""
 import hashlib
 import json
-from datetime import datetime, time, timedelta
+from datetime import datetime, time, timedelta, timezone
 from organizations.timezone import get_pharmacy_timezone
 from workforce.models import TimesheetPeriod
 
@@ -13,9 +13,10 @@ def _hash(payload) -> str:
 
 
 def _minutes(start: datetime, end: datetime) -> int:
-    if not start or not end or end <= start:
+    if not start or not end:
         return 0
-    return max(int(round((end - start).total_seconds() / 60.0)), 0)
+    elapsed = end.astimezone(timezone.utc) - start.astimezone(timezone.utc)
+    return max(int(round(elapsed.total_seconds() / 60.0)), 0)
 
 
 def _period_bounds(period: TimesheetPeriod):

@@ -355,6 +355,11 @@ class TimesheetPeriod(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    def overlapping_periods(self):
+        return type(self).objects.filter(
+            pharmacy_id=self.pharmacy_id, start_date__lte=self.end_date, end_date__gte=self.start_date,
+        ).exclude(pk=self.pk)
+
     class Meta:
         ordering = ["-start_date", "-id"]
         constraints = [

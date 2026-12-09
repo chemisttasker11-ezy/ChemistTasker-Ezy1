@@ -1,4 +1,7 @@
 """Timesheet representations for the API: checks, a timesheet (list or detail, per viewer) and the period summary."""
+from datetime import date
+
+from django.db.models import Q
 from django.core.exceptions import PermissionDenied
 from attendance.models import AttendanceSession
 from workforce.models import Timesheet, TimesheetCheck, WorkforceLeaveRequest
@@ -25,6 +28,32 @@ def serialize_check(check):
             "created_at": decision.created_at.isoformat(),
         },
     }
+
+
+def _with_recovery_targets(snapshot, timesheet):
+    period = timesheet.period
+    roster_dates = {
+        row["assignment_id"]: date.fromisoformat(row["date"])
+        for row in snapshot.get("roster", [])
+    }
+    carried_dates = {day for day in roster_dates.values() if not period.start_date <= day <= period.end_date}
+    if not carried_dates:
+        return snapshot
+    matches = Q(pk__in=[])
+    for day in carried_dates:
+        matches |= Q(period__start_date__lte=day, period__end_date__gte=day)
+    sheets = list(Timesheet.objects.filter(
+        matches, user_id=timesheet.user_id, period__pharmacy_id=period.pharmacy_id,
+    ).values_list("pk", "period__start_date", "period__end_date"))
+    targets = {}
+    for day in carried_dates:
+        matching_ids = [pk for pk, start, end in sheets if start <= day <= end]
+        targets[day] = matching_ids[0] if len(matching_ids) == 1 else None
+    return {**snapshot, "days": [
+        {**row, "recovery_timesheet_id": targets[roster_dates[row["assignment_id"]]]}
+        if roster_dates.get(row.get("assignment_id")) in targets else row
+        for row in snapshot.get("days", [])
+    ]}
 
 
 def serialize_timesheet(timesheet, *, detail=False, user=None):
@@ -63,13 +92,16 @@ def serialize_timesheet(timesheet, *, detail=False, user=None):
         "last_built_at": timesheet.last_built_at.isoformat() if timesheet.last_built_at else None,
     }
     if detail:
+        snapshot = revision.snapshot if revision else None
+        if snapshot and user and can_manage_pharmacy(user, timesheet.period.pharmacy):
+            snapshot = _with_recovery_targets(snapshot, timesheet)
         # Newly opened periods can contain uncalculated timesheets without a revision.
         # Retain the pharmacy and locked-period authority even without snapshot data.
         data.update({
             "pharmacy": {"id": timesheet.period.pharmacy_id, "name": timesheet.period.pharmacy.name},
             "period_status": timesheet.period.status,
             "period_timezone": timesheet.period.timezone,
-            "snapshot": revision.snapshot if revision else None,
+            "snapshot": snapshot,
             "checks": [serialize_check(check) for check in revision.checks.all().order_by("work_date", "severity", "code", "id")] if revision else [],
             "effective_blocking_checks": effective_blockers,
             "effective_warning_checks": effective_warnings,

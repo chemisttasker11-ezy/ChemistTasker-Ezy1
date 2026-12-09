@@ -2,6 +2,7 @@
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
+from organizations.models import Pharmacy
 from workforce.models import (
     Timesheet,
     TimesheetApproval,
@@ -13,7 +14,7 @@ from workforce.models import (
 )
 from workforce.permissions import can_manage_pharmacy, can_view_worker_timesheet, require_manage_pharmacy
 from users.presentation import user_display_name
-from workforce.timesheet_builder import ensure_period_timesheets
+from workforce.timesheet_builder import ensure_period_timesheets, has_current_payroll_projection
 from workforce.timesheet_checks import _latest_revision, effective_open_checks
 from workforce.timesheet_core import _hash
 
@@ -67,6 +68,8 @@ def approve_timesheet(timesheet, user, revision_number: int, *, reason=""):
             raise ValidationError("Timesheet changed. Refresh and review the current revision.")
         if timesheet.needs_rebuild:
             raise ValidationError("Timesheet needs recalculation before approval.")
+        if period.pharmacy.use_chemisttasker_payroll and not has_current_payroll_projection(revision):
+            raise ValidationError("Recalculate and review the current payroll projection before approval.")
         blockers = [check for check in effective_open_checks(revision) if check.severity == TimesheetCheck.Severity.BLOCKER]
         if blockers:
             raise ValidationError({"code": "TIMESHEET_BLOCKERS", "check_ids": [check.pk for check in blockers]})
@@ -110,8 +113,13 @@ def decide_check(check, user, decision: str, reason: str):
         current = _latest_revision(timesheet)
         if not current or check.revision_id != current.pk:
             raise ValidationError("This check belongs to an earlier revision. Refresh and review the current timesheet.")
-        source_required = {"MISSING_CLOCK_IN", "MISSING_CLOCK_OUT", "UNRESOLVED_PROVISIONAL_ATTENDANCE"}
+        source_required = {
+            "MISSING_CLOCK_IN", "MISSING_CLOCK_OUT", "UNRESOLVED_PROVISIONAL_ATTENDANCE", "UNLINKED_PAYROLL_CARRYOVER",
+            "MISSING_PAYROLL_ENGAGEMENT",
+        }
         if check.code in source_required and decision in {TimesheetCheckDecision.Decision.RESOLVED, TimesheetCheckDecision.Decision.WAIVED}:
+            if check.code == "MISSING_PAYROLL_ENGAGEMENT":
+                raise ValidationError("Record the dated employment engagement before approving payroll.")
             raise ValidationError("This blocker must be corrected at the attendance source; it cannot be waived from the timesheet.")
         if decision not in TimesheetCheckDecision.Decision.values:
             raise ValidationError("Invalid check decision.")
@@ -172,7 +180,12 @@ def _notify_correction_request(timesheet, comment):
 def lock_period(period, user):
     require_manage_pharmacy(user, period.pharmacy)
     with transaction.atomic():
+        pharmacy = Pharmacy.objects.select_for_update(no_key=True).get(pk=period.pharmacy_id)
         period = TimesheetPeriod.objects.select_for_update().get(pk=period.pk)
+        period.pharmacy = pharmacy
+        payroll_enabled = pharmacy.use_chemisttasker_payroll
+        if payroll_enabled and period.status != TimesheetPeriod.Status.LOCKED and period.overlapping_periods().exists():
+            raise ValidationError("Timesheet periods for this pharmacy cannot overlap when locking payroll.")
         ensure_period_timesheets(period)
         if period.timesheets.filter(needs_rebuild=True).exists():
             raise ValidationError("Recalculate all timesheets before locking this period.")
@@ -181,14 +194,17 @@ def lock_period(period, user):
             raise ValidationError({"code": "UNAPPROVED_TIMESHEETS", "timesheet_ids": unapproved})
         snapshots = []
         payroll_export = []
-        payroll_enabled = bool(getattr(period.pharmacy, "use_chemisttasker_payroll", False))
         for timesheet in period.timesheets.select_related("user").order_by("user_id"):
             revision = _latest_revision(timesheet)
             if (
                 payroll_enabled and period.status != TimesheetPeriod.Status.LOCKED
-                and "roster" not in revision.snapshot
+                and not has_current_payroll_projection(revision)
             ):
                 raise ValidationError("Recalculate and review timesheets before locking payroll settlement routing.")
+            if payroll_enabled and period.status != TimesheetPeriod.Status.LOCKED and revision.checks.filter(
+                code="UNLINKED_PAYROLL_CARRYOVER",
+            ).exists():
+                raise ValidationError("Resolve payroll attendance linkage before locking this period.")
             roster_rows = revision.snapshot.get("roster", []) or []
             payroll_assignment_ids = [
                 row.get("assignment_id")
@@ -229,6 +245,10 @@ def lock_period(period, user):
                     day for day in (revision.snapshot.get("days", []) or [])
                     if day.get("assignment_id") in payroll_assignment_ids
                 ]
+                if period.status != TimesheetPeriod.Status.LOCKED and any(
+                    not day.get("employment_engagement_public_id") for day in payroll_days
+                ):
+                    raise ValidationError("Resolve dated employment engagements before locking payroll.")
                 payroll_export.append({
                     "timesheet_id": timesheet.pk,
                     "worker_id": timesheet.user_id,

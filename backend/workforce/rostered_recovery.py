@@ -21,7 +21,9 @@ from attendance.models import AttendanceEvent, AttendanceSession
 from organizations.models import Pharmacy
 from organizations.timezone import get_pharmacy_timezone
 from shifts.models import Shift, ShiftSlot, ShiftSlotAssignment
-from workforce.attendance_edits import append_missing_punch
+from workforce.attendance_edits import (
+    LOCKED_ATTENDANCE_MESSAGE, append_missing_punch, attendance_touches_locked_period,
+)
 from workforce.models import RosterPeriod, Timesheet, TimesheetPeriod, WorkforceLeaveRequest
 from workforce.permissions import require_manage_pharmacy
 from workforce.timesheet_builder import build_timesheet
@@ -84,9 +86,8 @@ def recover_rostered_times(*, timesheet_id, actor, payload):
             raise RosteredRecoveryConflict("Timesheet changed. Recalculate and review the current revision before recovering times.")
         selected = [row for row in revision.snapshot.get("days", [])
                     if row.get("assignment_id") == assignment_id and row.get("session_id") == session_id]
-        if len(selected) != 1:
+        if not selected:
             raise RosteredRecoveryConflict("This attendance row no longer matches the reviewed timesheet.")
-        day = selected[0]
         assignment = (ShiftSlotAssignment.objects.select_for_update(of=("self",), nowait=True)
                       .select_related("slot", "shift__pharmacy").get(pk=assignment_id))
         if (assignment.user_id != sheet.user_id or assignment.shift.pharmacy_id != period.pharmacy_id
@@ -105,15 +106,14 @@ def recover_rostered_times(*, timesheet_id, actor, payload):
         if len(rows) != 1:
             raise RosteredRecoveryConflict("The assignment is no longer in the published roster. Recalculate and review.")
         start, end = rows[0]["start"], rows[0]["end"]
-        if (parse_datetime(day.get("rostered_start") or "") != start
-                or parse_datetime(day.get("rostered_end") or "") != end):
+        if any(parse_datetime(day.get("rostered_start") or "") != start
+               or parse_datetime(day.get("rostered_end") or "") != end for day in selected):
             raise RosteredRecoveryConflict("Rostered times changed. Recalculate and review before recovery.")
         if end > timezone.now() or start >= end:
             raise ValidationError("Only completed rostered hours can be recorded as worked.")
-        if any(row.status == TimesheetPeriod.Status.LOCKED
-               and row.start_date <= end.astimezone(zone).date()
-               and row.end_date >= start.astimezone(zone).date() for row in periods):
-            raise RosteredRecoveryConflict("The attendance touches a locked period. Use its audited correction workflow first.")
+        scheduled_dates = [start.astimezone(zone).date(), end.astimezone(zone).date()]
+        if attendance_touches_locked_period(period.pharmacy_id, scheduled_dates, periods=periods):
+            raise RosteredRecoveryConflict(LOCKED_ATTENDANCE_MESSAGE)
         overlapping_leave = list(WorkforceLeaveRequest.objects.select_for_update(of=("self",), nowait=True).filter(
             pharmacy_id=period.pharmacy_id, user_id=sheet.user_id,
             start_at__lt=end, end_at__gt=start,
@@ -142,8 +142,7 @@ def recover_rostered_times(*, timesheet_id, actor, payload):
                               if row["event_type"] == "CLOCK_OUT"), other.ended_at)
             if other.assignment_id == assignment_id or (other_start < end and (other_end is None or other_end > start)):
                 raise RosteredRecoveryConflict("Another attendance session overlaps these hours. Review it before recovering the rostered times.")
-        # The established correction service also locks the destination pharmacy.
-        # Acquire it without waiting while period/source locks are held.
+        # Recheck authority without waiting on the pharmacy while period locks are held.
         period.pharmacy = Pharmacy.objects.select_for_update(of=("self",), nowait=True).get(pk=period.pharmacy_id)
         require_manage_pharmacy(current_actor, period.pharmacy)
         if session is None:
@@ -158,9 +157,8 @@ def recover_rostered_times(*, timesheet_id, actor, payload):
         dates = [moment.astimezone(zone).date() for moment in moments if moment]
         if min(dates) < period.start_date-timedelta(days=1) or max(dates) > period.end_date+timedelta(days=1):
             raise ValidationError("This session spans another timesheet period. Review its attendance individually before using rostered times.")
-        if any(row.status == TimesheetPeriod.Status.LOCKED
-               and row.start_date <= max(dates) and row.end_date >= min(dates) for row in periods):
-            raise RosteredRecoveryConflict("The attendance touches a locked period. Use its audited correction workflow first.")
+        if attendance_touches_locked_period(period.pharmacy_id, dates, periods=periods):
+            raise RosteredRecoveryConflict(LOCKED_ATTENDANCE_MESSAGE)
         if any(row["event_type"] in ("BREAK_START", "BREAK_END")
                and not start <= row["effective_timestamp"] <= end for row in timeline):
             raise ValidationError("A recorded break is outside these rostered hours. Review the break before changing the clock times.")
@@ -173,13 +171,26 @@ def recover_rostered_times(*, timesheet_id, actor, payload):
             raise ValidationError("The recorded session ends before the rostered start. Review its attendance individually.")
         previous_finish = events.get("CLOCK_OUT", {}).get("effective_timestamp") or session.ended_at
         order = [("CLOCK_OUT", end), ("CLOCK_IN", start)] if previous_finish and start > previous_finish else [("CLOCK_IN", start), ("CLOCK_OUT", end)]
+        audit_reason = reason.strip()
+        linking = session.assignment_id is None
+        if linking:
+            audit_reason = f"Confirmed link to roster assignment {assignment_id}. {audit_reason}"
+        audited = False
         for kind, target in order:
             event = events.get(kind)
             if event is None:
                 append_missing_punch(timesheet=sheet, manager=current_actor, session_id=session.pk,
-                                     event_type=kind, occurred_at=target, reason=reason.strip())
+                                     event_type=kind, occurred_at=target, reason=audit_reason)
+                audited = True
             elif event["effective_timestamp"] != target:
-                create_attendance_correction(current_actor, event["event_id"], corrected_timestamp=target, reason=reason.strip())
+                create_attendance_correction(current_actor, event["event_id"], corrected_timestamp=target, reason=audit_reason)
+                audited = True
+        if linking:
+            if not audited:
+                create_attendance_correction(current_actor, events["CLOCK_IN"]["event_id"],
+                                             corrected_timestamp=start, reason=audit_reason)
+            session.assignment_id = assignment_id
+            session.save(update_fields=["assignment", "updated_at"])
         # One transaction covers both punches and the recalculated revision.
         # A calculation failure cannot leave half a manager recovery committed.
         build_timesheet(sheet.pk, actor=current_actor, force=True)

@@ -12,13 +12,16 @@ from django.db import close_old_connections, connection
 from django.test import TestCase, TransactionTestCase
 from rest_framework.test import APIClient
 
+from attendance.approvals import create_attendance_correction
 from attendance.models import AttendanceEvent, AttendanceSession
 from client_profile import test_membership_application_integrity as fixtures
+from memberships.models import Membership
 from onboarding.models import OwnerOnboarding
 from organizations.models import Pharmacy
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from workforce import signals, timesheet_transitions
 from workforce.models import RosterPeriod, Timesheet, TimesheetManifest, TimesheetPeriod
+from workforce.tests.test_timesheets import create_dated_payroll_engagement
 from workforce.timesheets import approve_timesheet, build_timesheet, correct_locked_period, lock_period
 
 
@@ -32,6 +35,10 @@ class PayrollFreezeFixture:
             )
             self.pharmacy.timezone = "Australia/Brisbane"
             self.pharmacy.save(update_fields=["owner", "timezone"])
+            membership = Membership.objects.create(
+                pharmacy=self.pharmacy, user=self.worker, role="ASSISTANT", employment_type="CASUAL",
+            )
+            create_dated_payroll_engagement(membership, self.slot.date, self.manager)
             ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(is_rostered=True)
             RosterPeriod.objects.create(
                 pharmacy=self.pharmacy,
@@ -224,6 +231,22 @@ class PayrollFreezeContracts(PayrollFreezeFixture, TestCase):
         with patch("workforce.signals.rebuild_timesheet_task.delay"):
             response = self.activate()
         self.assertEqual(response.status_code, 200, response.data)
+
+    def test_activation_refuses_locked_period_touched_only_by_corrected_attendance(self):
+        extra_day = self.slot.date + timedelta(days=2)
+        clock_out = AttendanceEvent.objects.get(session__assignment=self.assignment, event_type="CLOCK_OUT")
+        create_attendance_correction(
+            self.manager, clock_out.pk, corrected_timestamp=clock_out.occurred_at + timedelta(days=2),
+            reason="Confirmed finish",
+        )
+        extra_period = TimesheetPeriod.objects.create(
+            pharmacy=self.pharmacy, start_date=extra_day, end_date=extra_day,
+            created_by=self.manager, status=TimesheetPeriod.Status.LOCKED,
+        )
+        response = self.activate()
+        self.assertEqual(response.status_code, 409, response.data)
+        self.assertEqual(response.data["period_ids"], [extra_period.pk])
+        self.assert_not_activated()
 
     def test_pending_overnight_slot_and_whole_offer_check_finishing_lock(self):
         finishing = self.overnight_finishing_period()
