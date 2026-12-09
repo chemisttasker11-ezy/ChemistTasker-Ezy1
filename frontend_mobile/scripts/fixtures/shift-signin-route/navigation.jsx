@@ -5,7 +5,7 @@ const read = () => location.pathname + location.search;
 const subscribe = listener => { listeners.add(listener); return () => listeners.delete(listener); };
 const notify = () => listeners.forEach(listener => listener());
 window.addEventListener('popstate', notify);
-const allowed = /^\/(?:shifts\/(?:link|public-board)|login|mobile-verify|pharmacist\/(?:dashboard|shifts(?:\/[1-9]\d*)?))$/;
+const allowed = /^\/(?:shifts\/(?:link|public-board)|login|mobile-verify|(?:pharmacist|otherstaff|explorer)\/(?:dashboard|profile|shifts(?:\/[1-9]\d*)?))$/;
 function open(destination, method) {
   const target = new URL(typeof destination === 'string' ? destination : destination.pathname, location.origin);
   if (target.origin !== location.origin || !allowed.test(target.pathname)) throw new Error('Unexpected fixture navigation: ' + target.pathname);
@@ -23,7 +23,7 @@ export const useLocalSearchParams = () => {
   const route = useSyncExternalStore(subscribe, read);
   return useMemo(() => {
     const url = new URL(route, location.origin);
-    const id = /^\/pharmacist\/shifts\/([1-9]\d*)$/.exec(url.pathname)?.[1];
+    const id = /^\/(?:pharmacist|otherstaff|explorer)\/shifts\/([1-9]\d*)$/.exec(url.pathname)?.[1];
     return { ...Object.fromEntries(url.searchParams), ...(id ? { id } : {}) };
   }, [route]);
 };

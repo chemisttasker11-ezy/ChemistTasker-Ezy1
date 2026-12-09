@@ -323,7 +323,11 @@ test('C: actual Vite owner/admin entry wrappers preserve the same shared PostShi
   const owner=execute('../../src/pages/dashboard/sidebar/PostShiftPage.tsx',hostImports);
   const admin=execute('../../src/pages/dashboard/admin/AdminPostShiftPage.tsx',{
     'react/jsx-runtime':{jsx,jsxs:jsx},
-    '../../../contexts/AdminScopeContext':{useAdminScope:()=>({})},
+    '@mui/material': { Alert: 'Alert', Button: 'Button', Stack: 'Stack', Typography: 'Typography' },
+    'react-router-dom': { Link: 'Link' },
+    '../../../constants/adminCapabilities': { ADMIN_CAPABILITY_MANAGE_ROSTER: 'MANAGE_ROSTER' },
+    '../../../contexts/AdminScopeContext':{useAdminScope:()=>({ pharmacyId: 4 })},
+    '../../../contexts/AuthContext': { useAuth: () => ({ hasCapability: (cap, site) => cap === 'MANAGE_ROSTER' && site === 4 }) },
     '../sidebar/PostShiftPage':owner,
   });
   const ownerElement=owner.default({});
@@ -469,7 +473,7 @@ function realPostShiftHost(persona, options = {}) {
   }, window: options.ownerExpiry ? { location: { pathname, get search() { return search; }, hash: '' } } : undefined,
     document: { querySelector: selector => ({ scrollIntoView: options => scrolled.push({ selector, options }) }) } });
   const auth = { user: { id: 22, role: persona === 'admin' ? 'ADMIN' : 'OWNER' },
-    activePersona: options.ownerExpiry && persona === 'owner' ? 'staff' : persona, activeAdminPharmacyId: persona === 'admin' ? 4 : null, hasCapability: (_cap, site) => site === 4 && options.manages !== false };
+    activePersona: options.ownerExpiry && persona === 'owner' ? 'staff' : persona, activeAdminPharmacyId: persona === 'admin' ? 4 : null, hasCapability: (cap, site) => cap === 'MANAGE_ROSTER' && site === 4 && options.manages !== false };
   const go = (...args) => navigation.push(args);
   const owner = execute('../../src/pages/dashboard/sidebar/PostShiftPage.tsx', {
     react: fullReact,
@@ -486,7 +490,11 @@ function realPostShiftHost(persona, options = {}) {
   });
   const admin = execute('../../src/pages/dashboard/admin/AdminPostShiftPage.tsx', {
     'react/jsx-runtime': { jsx, jsxs:jsx },
+    '@mui/material': uiComponents,
+    'react-router-dom': { Link: 'Link' },
+    '../../../constants/adminCapabilities': { ADMIN_CAPABILITY_MANAGE_ROSTER: 'MANAGE_ROSTER' },
     '../../../contexts/AdminScopeContext': { useAdminScope: () => ({ pharmacyId:4 }) },
+    '../../../contexts/AuthContext': { useAuth: () => auth },
     '../sidebar/PostShiftPage': { __esModule:true, default:owner.default },
   });
   function flatten(element, key = 'root', output = []) {
@@ -2017,8 +2025,23 @@ for (const persona of ['admin', 'organization']) test(`GM01-Q08 restores ${perso
       return { ...cleanCopyRecord(), purchaseId: retainedPurchase ? 'issued' : null };
     } });
     const result = await reopened.settle();
-    const description = nodeType(result, 'PostShiftDetailsStep').props.description;
-    assert.equal(description === 'Unsaved delegated edit', scenario === 'allowed');
+    const details = nodeType(result, 'PostShiftDetailsStep');
+    if (persona === 'admin' && scenario === 'revoked') {
+      // The admin entry now denies unauthorized pharmacies before mounting the
+      // wizard, so test the safe exit instead of reading absent draft fields.
+      assert.equal(details, undefined);
+      assert.equal(nodeType(result, 'PostShiftWizardShell'), undefined);
+      assert.equal(nodeType(result, 'Alert')?.props.severity, 'warning');
+      assert.ok(result.some(node => node.type === 'Typography' &&
+        node.props.children === 'You don’t have permission to post shifts for this pharmacy.'));
+      const back = result.find(node => node.type === 'Button' && node.props.children === 'Back to overview');
+      assert.equal(back?.props.component, 'Link');
+      assert.equal(back?.props.to, '/dashboard/admin/4/overview?workspace=internal&pharmacy_id=4');
+      assert.ok(expiry.read('22', false), 'a denied route must not consume the retained draft');
+    } else {
+      assert.ok(details, 'the reachable wizard must render its details step');
+      assert.equal(details.props.description === 'Unsaved delegated edit', scenario === 'allowed');
+    }
     assert.equal(reopened.submitted.length, 0);
     const checks = scenario === 'revoked' ? 0 : scenario === 'purchase' ? 1 : 2;
     assert.deepEqual(seen, Array(checks).fill(persona));

@@ -4,9 +4,13 @@ import { configureApi } from '@chemisttasker/shared-core';
 const scenario = new URLSearchParams(location.search).get('scenario') ?? 'open';
 const listeners = new Set();
 const subscribe = fn => { listeners.add(fn); return () => listeners.delete(fn); };
-let identity = { user: null, identityGeneration: 1 };
 const snapshot = () => identity;
-const worker = { id: 71, role: 'PHARMACIST', is_mobile_verified: true, email: 'fixture-worker@example.invalid' };
+const isOtherStaff = scenario === 'application-otherstaff';
+const isExplorer = scenario === 'application-explorer-community';
+const worker = { id: isOtherStaff ? 72 : isExplorer ? 73 : 71,
+  role: isOtherStaff ? 'OTHER_STAFF' : isExplorer ? 'EXPLORER' : 'PHARMACIST', is_mobile_verified: true, email: 'fixture-worker@example.invalid' };
+const applicationScenario = scenario.startsWith('application-');
+let identity = { user: applicationScenario && sessionStorage.fixtureSignedIn === '1' ? worker : null, identityGeneration: 1 };
 const hasCapability = () => false;
 export function useAuth() {
   return { ...useSyncExternalStore(subscribe, snapshot), hasCapability, isLoading: false, expiredSession: null,
@@ -43,9 +47,37 @@ const shift = { id: 314, visibility: 'PLATFORM', role_needed: 'PHARMACIST', role
   can_apply: true, status: 'OPEN' };
 const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } });
 const emptyBoard = { results: [], count: 0, next: null };
+const selectedApplicationShift = { ...shift, id: 817, single_user_only: true,
+  can_apply: scenario !== 'application-denied',
+  role_needed: isOtherStaff ? 'ASSISTANT' : shift.role_needed,
+  role_label: isOtherStaff ? 'Assistant' : shift.role_label,
+  pharmacy_detail: { ...shift.pharmacy_detail, name: 'Riverside Fixture Pharmacy' },
+  slots: [{ ...shift.slots[0], id: 957, date:'2099-01-05' }] };
+const applicationBoard = { results: [shift, selectedApplicationShift], count:2, next:null };
+const applicationPosts = [];
+window.applicationPosts = applicationPosts;
+const savedInterests = () => JSON.parse(sessionStorage.fixtureApplicationInterests ?? '[]');
+const applicationWrite = options => {
+  const body = JSON.parse(options.body);
+  applicationPosts.push(body);
+  if (scenario === 'application-denied' || JSON.stringify(body) !== '{"slot_id":null}') {
+    window.unexpected.push({ action:'invalid application', body });
+    return json(403, { detail:'Internal refusal must not appear as an accepted application.' });
+  }
+  return new Promise(resolve => {
+    window.finishApplicationPost = (persist = true) => {
+      window.finishApplicationPost = undefined;
+      if (!persist) return resolve(json(503, { detail:'Could not send your application. Try again.' }));
+      const records = [{ id:2501, shift:selectedApplicationShift.id, slot:null, user:worker.id }];
+      sessionStorage.fixtureApplicationInterests = JSON.stringify(records);
+      resolve(json(201, records));
+    };
+  });
+};
 const openBoard = { results: [shift], count: 1, next: null };
 let boardReads = 0;
 function publicBoard(url) {
+  if (applicationScenario) return json(200, applicationBoard);
   boardReads++;
   const search = url.searchParams.get('search');
   if (scenario === 'board-default') {
@@ -74,12 +106,18 @@ const transport = async (input, options = {}) => {
   const url = new URL(typeof input === 'string' || input instanceof URL ? input : input.url);
   const method = options.method ?? 'GET', auth = new Headers(options.headers).get('Authorization') === 'Bearer synthetic-worker';
   window.calls.push({ method, path: url.pathname, query: Object.fromEntries(url.searchParams), auth });
+  if (url.origin === 'https://fixture.invalid' && applicationScenario && auth && method === 'POST'
+    && url.pathname === '/api/v1/shifts/817/express_interest/') return applicationWrite(options);
   if (url.origin === 'https://fixture.invalid' && method === 'GET') {
     if (url.pathname === '/api/v1/view-shared-shift/' && url.searchParams.get('token') === token) {
       if (!auth && scenario === 'denied') return json(403, { code: 'shared_shift_login_required', detail: 'Fixture private diagnostic' });
       return scenario === 'denied' ? json(404, { detail: 'Fixture private diagnostic' }) : json(200, shift);
     }
     if (url.pathname === '/api/v1/public-job-board/' && !auth) return publicBoard(url);
+    if (applicationScenario && auth && url.pathname === '/api/v1/shifts/817/') {
+      return isExplorer ? json(403, {detail:'Internal community shift refusal'}) : json(200, selectedApplicationShift);
+    }
+    if (applicationScenario && auth && url.pathname === '/api/v1/shift-interests/') return json(200, savedInterests());
     if (auth && url.pathname === '/api/v1/shifts/314/') return json(200, shift);
     if (auth && ['/api/v1/dashboard/pharmacist/', '/api/v1/pharmacist/onboarding/me/', '/api/v1/shifts/counter-offers-batch/'].includes(url.pathname)) return json(200, {});
     if (auth && ['/api/v1/shift-interests/', '/api/v1/shift-rejections/', '/api/v1/shift-offers/'].includes(url.pathname)) return json(200, []);

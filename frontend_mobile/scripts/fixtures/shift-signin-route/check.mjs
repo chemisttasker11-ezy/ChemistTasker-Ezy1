@@ -10,6 +10,7 @@ const token = '837c52a2-c53a-4361-8983-c34576998734';
 const origin = 'http://127.0.0.1:' + (process.env.CT_SHIFT_SIGNIN_PORT ?? '4691');
 const exactLink = '/shifts/link?token=' + token;
 const evidence = process.env.CT_SHIFT_SIGNIN_EVIDENCE;
+const applicationOnly = process.env.CT_SHIFT_APPLICATION_ONLY === '1';
 const sharedEndpoint = '/api/v1/view-shared-shift/';
 const detailEndpoint = '/api/v1/shifts/314/';
 const boardEndpoint = '/api/v1/public-job-board/';
@@ -26,7 +27,7 @@ try {
   }
   browser = await chromium.launch({ executablePath: process.env.CT_CHROMIUM_PATH,
     args: ['--no-sandbox', '--renderer-process-limit=1', '--disable-gpu'] });
-  for (const [scenario, width] of [['open', 390], ['denied', 320]]) {
+  if (!applicationOnly) for (const [scenario, width] of [['open', 390], ['denied', 320]]) {
     const page = await browser.newPage({ viewport: {width, height: 900}, reducedMotion:'reduce' });
     page.setDefaultTimeout(20000);
     const errors = [], remote = [];
@@ -88,7 +89,7 @@ try {
     console.log('PASS', scenario, width, JSON.stringify({calls:receipt.calls.map(({method,path,auth})=>[method,path,auth]), destinations:receipt.navigation.map(([,path])=>path)}));
     await page.close();
   }
-  for (const [scenario, width] of [['board-default', 390], ['board-filtered', 320]]) {
+  if (!applicationOnly) for (const [scenario, width] of [['board-default', 390], ['board-filtered', 320]]) {
     const page = await browser.newPage({ viewport: {width, height:900}, reducedMotion:'reduce' });
     page.setDefaultTimeout(20000);
     const errors = [], remote = [];
@@ -172,7 +173,7 @@ try {
     console.log('PASS', scenario, width, JSON.stringify(receipt.calls));
     await page.close();
   }
-  for (const [width, height, scale] of [[390, 780, 1], [320, 780, 2], [320, 780, 1], [390, 680, 2]]) {
+  if (!applicationOnly) for (const [width, height, scale] of [[390, 780, 1], [320, 780, 2], [320, 780, 1], [390, 680, 2]]) {
     const page = await browser.newPage({
       ...devices['Pixel 5'], viewport: {width, height}, deviceScaleFactor: 1,
       locale:'en-AU', timezoneId:'Australia/Brisbane', reducedMotion:'reduce', serviceWorkers:'block',
@@ -249,6 +250,102 @@ try {
     assert.deepEqual(errors, []);
     assert.deepEqual(remote, []);
     console.log('PASS board apply handoff', width, height, scale, JSON.stringify({lines, actions, navigation:receipt.navigation}));
+    await page.close();
+  }
+  for (const scenario of ['application-success', 'application-retry', 'application-denied', 'application-otherstaff']) {
+    const page = await browser.newPage({ viewport:{width:390,height:844}, reducedMotion:'reduce' });
+    page.setDefaultTimeout(20000);
+    const errors = [], remote = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => { sessionStorage.fixtureSignedIn = '1'; });
+    await page.route('**/*', route => new URL(route.request().url()).origin === origin
+      ? route.continue() : (remote.push(route.request().url()), route.abort()));
+    const button = name => page.getByRole('button', {name,exact:true});
+    const capture = async part => {
+      if (!evidence) return;
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({path:resolve(evidence, scenario + '-' + part + '.png'), animations:'disabled'});
+    };
+    const suffix = '?scenario=' + scenario;
+    const otherStaff = scenario === 'application-otherstaff';
+    const workerId = otherStaff ? 72 : 71;
+    const detailPath = (otherStaff ? '/otherstaff' : '/pharmacist') + '/shifts/817';
+    await page.goto(origin + '/shifts/public-board' + suffix, {waitUntil:'domcontentloaded'});
+    await page.getByText('Riverside Fixture Pharmacy', {exact:true}).waitFor();
+    assert.equal(await button('View shift').count(), 2);
+    await button('View shift').nth(1).click();
+    await page.waitForURL(url => url.pathname === detailPath);
+    await page.getByText('Shift Details', {exact:true}).waitFor();
+    await page.getByText('Riverside Fixture Pharmacy', {exact:true}).first().waitFor();
+    assert.equal(await page.getByText('Bayside Mock Pharmacy', {exact:true}).count(), 0);
+    const apply = button('Apply now');
+    await apply.waitFor();
+    if (scenario === 'application-denied') {
+      assert.equal(await apply.isDisabled(), true);
+      await page.getByText("You can view this shift, but your account isn't eligible for this role.", {exact:true}).waitFor();
+      assert.deepEqual(await page.evaluate(() => window.applicationPosts), []);
+      await capture('role-denied');
+    } else {
+      await apply.click();
+      await page.waitForFunction(() => typeof window.finishApplicationPost === 'function');
+      assert.equal(await apply.isDisabled(), true, 'A second tap cannot submit while the first is pending');
+      assert.deepEqual(await page.evaluate(() => window.applicationPosts), [{slot_id:null}]);
+      await capture('pending');
+      if (scenario === 'application-retry') {
+        await page.evaluate(() => window.finishApplicationPost(false));
+        await page.getByText('Could not send your application. Try again.', {exact:true}).waitFor();
+        assert.equal(await button('Applied').count(), 0);
+        assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.fixtureApplicationInterests ?? '[]')), []);
+        await capture('retry');
+        await apply.click();
+        await page.waitForFunction(() => typeof window.finishApplicationPost === 'function');
+        assert.deepEqual(await page.evaluate(() => window.applicationPosts), [{slot_id:null}, {slot_id:null}]);
+      }
+      await page.evaluate(() => window.finishApplicationPost());
+      await button('Applied').waitFor();
+      assert.equal(await button('Applied').isDisabled(), true);
+      assert.deepEqual(await page.evaluate(() => JSON.parse(sessionStorage.fixtureApplicationInterests)), [
+        {id:2501,shift:817,slot:null,user:workerId},
+      ]);
+      // Full document revisit, not an optimistic UI assertion or reused React state.
+      await page.goto(origin + detailPath + suffix, {waitUntil:'domcontentloaded'});
+      await button('Applied').waitFor();
+      assert.deepEqual(await page.evaluate(() => window.applicationPosts), []);
+      const queries = await page.evaluate(() => window.calls.filter(call => call.path === '/api/v1/shift-interests/'));
+      assert.equal(queries.length, 1);
+      assert.equal(queries[0].auth, true);
+      assert.equal(queries[0].query.user, String(workerId));
+      await capture('applied-after-revisit');
+    }
+    assert.deepEqual(await page.evaluate(() => window.unexpected), []);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(remote, []);
+    console.log('PASS', scenario, 'signed-in mounted Expo board → selected worker detail');
+    await page.close();
+  }
+  {
+    const page = await browser.newPage({viewport:{width:320,height:844}, reducedMotion:'reduce'});
+    page.setDefaultTimeout(20000);
+    const errors = [], remote = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.addInitScript(() => { sessionStorage.fixtureSignedIn = '1'; });
+    await page.route('**/*', route => new URL(route.request().url()).origin === origin
+      ? route.continue() : (remote.push(route.request().url()), route.abort()));
+    await page.goto(origin + '/explorer/shifts/817?scenario=application-explorer-community');
+    await page.getByText('Community shifts are for pharmacy teams', {exact:true}).waitFor();
+    assert.equal(await page.getByText('Riverside Fixture Pharmacy', {exact:true}).count(), 0);
+    assert.equal(await page.getByRole('button', {name:'Apply now',exact:true}).count(), 0);
+    if (evidence) {
+      await page.evaluate(() => document.fonts.ready);
+      await page.screenshot({path:resolve(evidence, 'application-explorer-community-denied.png'), animations:'disabled'});
+    }
+    await page.getByRole('button', {name:'Upgrade my account',exact:true}).click();
+    await page.waitForURL(origin + '/explorer/profile');
+    assert.deepEqual(await page.evaluate(() => window.applicationPosts), []);
+    assert.deepEqual(await page.evaluate(() => window.unexpected), []);
+    assert.deepEqual(errors, []);
+    assert.deepEqual(remote, []);
+    console.log('PASS application-explorer-community', 'read-only role recovery from exact Explorer detail wrapper');
     await page.close();
   }
 } catch (error) {

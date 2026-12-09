@@ -10,8 +10,11 @@ const worker = 'Synthetic Night Shift Worker';
 const standardExpiry = '2026-12-04T06:00:05Z';
 const extendedExpiry = '2026-12-04T06:00:15Z';
 
-for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
-  test(`reopened renderer separates verified manager review from unreadable local queue at ${width}px`, async ({ page }, info) => {
+for (const [width, textSize, interruptedUpload] of [[640, '150%', false], [1280, '100%', false], [640, '150%', true]]) {
+  const scenario = interruptedUpload
+    ? 'a reopened kiosk only retries unresolved review attendance on manager request'
+    : 'reopened renderer separates verified manager review from unreadable local queue';
+  test(`${scenario} at ${width}px`, async ({ page }, info) => {
     const kioskUrl = new URL('/kiosk.html', standaloneOrigin);
     expect(kioskUrl.protocol).toBe('http:');
     expect(['127.0.0.1', 'localhost', '[::1]']).toContain(kioskUrl.hostname);
@@ -34,10 +37,10 @@ for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
       rejectedRequests.push([request.method(), url.pathname]);
       return route.abort();
     });
-    await page.addInitScript(({ pharmacy, worker, standardExpiry, extendedExpiry, textSize }) => {
+    await page.addInitScript(({ pharmacy, worker, standardExpiry, extendedExpiry, textSize, interruptedUpload }) => {
       document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = textSize; });
       const key = 'test-native-review-reopen';
-      const get = () => JSON.parse(sessionStorage.getItem(key) || '{"pending":0,"records":[],"commands":[],"unexpected":[]}');
+      const get = () => JSON.parse(sessionStorage.getItem(key) || '{"pending":0,"records":[],"uploads":[],"reviewed":[],"commands":[],"unexpected":[]}');
       const mark = edit => {
         const state = get();
         edit(state);
@@ -78,20 +81,31 @@ for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
             return;
           case 'verify_dashboard_pin': return args.pin === '901234';
           case 'pending_count':
-            if (state.commands.filter(cmd => cmd === 'sync_now').length === 0) return state.pending;
+            if (state.reviewed.length === 0) return state.pending;
             if (!window.queueReadRetry) {
               window.queueReadRetry = true;
               throw 'Synthetic local storage diagnostic';
             }
             return new Promise(resolve => { window.releaseQueueRead = () => resolve(get().pending); });
-          case 'sync_now':
-            if (!navigator.onLine || state.pending !== 1) return rejectUnexpected('Unexpected repeat upload');
-            mark(s => { s.pending = 0; });
-            return { results: [{ result: 'needs_review', event_id: 'synthetic-review-event', reason: 'fixture reason not for the UI' }] };
+          case 'sync_now': {
+            const limit = interruptedUpload ? 2 : 1;
+            if (!navigator.onLine || state.pending !== 1 || state.uploads.length >= limit || state.reviewed.length) {
+              return rejectUnexpected('Unexpected repeat upload');
+            }
+            const [eventId] = state.records;
+            mark(s => s.uploads.push(eventId));
+            if (interruptedUpload && state.uploads.length === 0) {
+              // The fixture keeps the event because the server did not receive
+              // the request; the renderer only gets an uncertain outcome.
+              throw 'Synthetic upload interrupted before server delivery';
+            }
+            mark(s => { s.pending = 0; s.reviewed.push(eventId); });
+            return { results: [{ result: 'needs_review', event_id: eventId, reason: 'fixture reason not for the UI' }] };
+          }
           default: return rejectUnexpected('Unplanned bridge command: ' + command);
         }
       } };
-    }, { pharmacy, worker, standardExpiry, extendedExpiry, textSize });
+    }, { pharmacy, worker, standardExpiry, extendedExpiry, textSize, interruptedUpload });
 
     await page.goto(kioskUrl.href);
     const qr = page.locator('svg title').filter({ hasText: 'Attendance QR code' });
@@ -136,6 +150,32 @@ for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
     await expect(disconnect).toBeDisabled();
     await page.evaluate(() => document.fonts.ready);
     await settings.screenshot({ path: info.outputPath('known-pending-before-sync.png'), animations: 'disabled' });
+    if (interruptedUpload) {
+      await sync.press('Enter');
+      await expect(settings.getByRole('alert')).toContainText('Attendance upload couldn’t be confirmed.');
+      await expect(settings.getByRole('status')).toContainText('1 attendance event waiting to sync.');
+      await expect(settings).not.toContainText(/needs manager review|accepted by ChemistTasker|Synthetic upload interrupted/i);
+      await expect(disconnect).toBeDisabled();
+      const beforeReopen = await page.evaluate(() => window.kioskReviewAudit());
+      expect(beforeReopen.uploads).toEqual(['synthetic-review-event']);
+      expect(beforeReopen.reviewed).toEqual([]);
+
+      // Closing/reopening the renderer must neither retry the event nor restore
+      // the previous manager unlock or worker receipt.
+      await page.reload();
+      await expect(qr).toHaveCount(1);
+      await expect(settings).toHaveCount(0);
+      await expect(page.getByText(worker, { exact: true })).toHaveCount(0);
+      await expect(page.getByLabel('Staff email or ID')).toHaveValue('');
+      expect(await page.evaluate(() => window.kioskReviewAudit().uploads)).toEqual(['synthetic-review-event']);
+      await page.getByRole('button', { name: 'Kiosk settings' }).press('Enter');
+      await expect(gate.getByLabel('Dashboard PIN')).toHaveValue('');
+      await gate.getByLabel('Dashboard PIN').fill('901234');
+      await gate.getByRole('button', { name: 'Unlock Settings' }).press('Enter');
+      await expect(settings.getByRole('status')).toContainText('1 attendance event waiting to sync.');
+      await expect(disconnect).toBeDisabled();
+      expect(await page.evaluate(() => window.kioskReviewAudit().uploads)).toEqual(['synthetic-review-event']);
+    }
     await sync.press('Enter');
     await expect(settings).toContainText(reviewCopy);
     await expect(settings.getByRole('status')).toContainText('Waiting attendance records couldn’t be checked.');
@@ -158,7 +198,8 @@ for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
     await expect(disconnect).toBeDisabled();
     await page.waitForFunction(() => typeof window.releaseQueueRead === 'function');
     await page.keyboard.press('Enter');
-    expect(await page.evaluate(() => window.kioskReviewAudit().commands.filter(cmd => cmd === 'pending_count').length)).toBe(3);
+    expect(await page.evaluate(() => window.kioskReviewAudit().commands.filter(cmd => cmd === 'pending_count').length))
+      .toBe(interruptedUpload ? 4 : 3);
     await page.evaluate(() => window.releaseQueueRead());
     await expect(settings.getByRole('status')).toContainText('No attendance events waiting to upload.');
     await expect(settings).toContainText(reviewCopy);
@@ -166,9 +207,14 @@ for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
     await expect(sync).toBeFocused();
     const audit = await page.evaluate(() => window.kioskReviewAudit());
     expect(audit.records).toEqual(['synthetic-review-event']);
+    expect(audit.reviewed).toEqual(['synthetic-review-event']);
+    expect(audit.uploads).toEqual(Array(interruptedUpload ? 2 : 1).fill('synthetic-review-event'));
     expect(audit.unexpected).toEqual([]);
     expect(audit.commands.filter(cmd => ['verify_dashboard_pin', 'pending_count', 'sync_now', 'disconnect_device'].includes(cmd)))
-      .toEqual(['verify_dashboard_pin', 'pending_count', 'sync_now', 'pending_count', 'pending_count']);
+      .toEqual([
+        ...(interruptedUpload ? ['verify_dashboard_pin', 'pending_count', 'sync_now'] : []),
+        'verify_dashboard_pin', 'pending_count', 'sync_now', 'pending_count', 'pending_count',
+      ]);
     expect(audit.commands.filter(cmd => cmd === 'capture_pin_attendance')).toHaveLength(2);
     expect(audit.commands.filter(cmd => cmd === 'confirm_capture_receipt')).toHaveLength(1);
     expect(pageErrors).toEqual([]);

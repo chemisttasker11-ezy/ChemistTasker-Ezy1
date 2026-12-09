@@ -166,6 +166,8 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
     const offerMutationTracker = useRef(createOfferMutationTracker());
     const pendingOfferReview = useRef<AbortController | null>(null);
 
+    const applicationInFlight = useRef(false);
+    const [applicationPending, setApplicationPending] = useState(false);
     const [appliedShiftIds, setAppliedShiftIds] = useState<number[]>([]);
     const [appliedSlotIds, setAppliedSlotIds] = useState<number[]>([]);
     const [rejectedShiftIds, setRejectedShiftIds] = useState<number[]>([]);
@@ -306,39 +308,49 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
         if (reason) throw new Error(reason);
     };
 
-    const handleApplyAll = async (targetShift: Shift) => {
+    const submitApplication = async (
+        targetShift: Shift,
+        selection: { slotId: number | null } | { slotIds: number[] },
+    ) => {
+        // State disables the controls; the ref also closes the gap before React repaints.
+        if (!review.owns() || applicationInFlight.current) throw new Error('Application action is unavailable.');
+        applicationInFlight.current = true;
+        setApplicationPending(true);
         try {
             requireApplicationRole(targetShift);
-            const shiftSlots = targetShift.slots ?? [];
-            if (targetShift.singleUserOnly || shiftSlots.length === 0) {
-                await expressInterestInShiftService({ shiftId: targetShift.id, slotId: null });
+            await expressInterestInShiftService({ shiftId: targetShift.id, ...selection });
+            if (!review.owns()) return;
+            const slotIds = 'slotIds' in selection ? selection.slotIds
+                : selection.slotId === null ? [] : [selection.slotId];
+            if (slotIds.length) {
+                setAppliedSlotIds((prev) => Array.from(new Set([...prev, ...slotIds])));
+            } else {
                 setAppliedShiftIds((prev) => Array.from(new Set([...prev, targetShift.id])));
-                return;
             }
-            await expressInterestInShiftService({ shiftId: targetShift.id, slotIds: shiftSlots.map((slot) => slot.id) } as any);
-            setAppliedSlotIds((prev) => Array.from(new Set([...prev, ...shiftSlots.map((s) => s.id)])));
         } catch (err) {
-            setSnackbar({
-                open: true,
-                message: getErrorMessage(err, 'Failed to express interest.'),
-            });
+            if (review.owns()) {
+                const status = getErrorHttpStatus(err);
+                const fallback = 'Could not send your application. Try again.';
+                setSnackbar({
+                    open: true,
+                    message: status == null || status >= 500 ? fallback : getErrorMessage(err, fallback),
+                });
+            }
             throw err;
+        } finally {
+            applicationInFlight.current = false;
+            if (review.owns()) setApplicationPending(false);
         }
     };
 
-    const handleApplySlot = async (targetShift: Shift, slotId: number) => {
-        try {
-            requireApplicationRole(targetShift);
-            await expressInterestInShiftService({ shiftId: targetShift.id, slotId });
-            setAppliedSlotIds((prev) => Array.from(new Set([...prev, slotId])));
-        } catch (err) {
-            setSnackbar({
-                open: true,
-                message: getErrorMessage(err, 'Failed to express interest.'),
-            });
-            throw err;
-        }
+    const handleApplyAll = (targetShift: Shift) => {
+        const shiftSlots = targetShift.slots ?? [];
+        return submitApplication(targetShift, targetShift.singleUserOnly || shiftSlots.length === 0
+            ? { slotId: null }
+            : { slotIds: shiftSlots.map((slot) => slot.id) });
     };
+
+    const handleApplySlot = (targetShift: Shift, slotId: number) => submitApplication(targetShift, { slotId });
 
     const handleRejectShift = async (targetShift: Shift) => {
         try {
@@ -367,19 +379,9 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
     };
 
     const handleApplySlots = async (targetShift: Shift, slotIds: number[]) => {
-        try {
-            requireApplicationRole(targetShift);
-            const uniqueSlotIds = Array.from(new Set(slotIds)).filter((slotId) => Number.isFinite(slotId));
-            if (uniqueSlotIds.length === 0) return;
-            await expressInterestInShiftService({ shiftId: targetShift.id, slotIds: uniqueSlotIds } as any);
-            setAppliedSlotIds((prev) => Array.from(new Set([...prev, ...uniqueSlotIds])));
-        } catch (err) {
-            setSnackbar({
-                open: true,
-                message: getErrorMessage(err, 'Failed to express interest in selected slots.'),
-            });
-            throw err;
-        }
+        const uniqueSlotIds = Array.from(new Set(slotIds)).filter((slotId) => Number.isFinite(slotId));
+        if (uniqueSlotIds.length === 0) return;
+        await submitApplication(targetShift, { slotIds: uniqueSlotIds });
     };
 
     const handleRejectSlots = async (targetShift: Shift, slotIds: number[]) => {
@@ -665,6 +667,7 @@ function ScopedWorkerShiftDetail({ id, offerParam, surface }: { id?: string; off
                 onApplySlots={handleApplySlots}
                 onSubmitCounterOffer={handleSubmitCounterOffer}
                 applicationUnavailableReason={applicationUnavailableReason}
+                actionDisabledGuard={() => applicationPending}
                 onRejectShift={handleRejectShift}
                 onRejectSlot={handleRejectSlot}
                 onRejectSlots={handleRejectSlots}
