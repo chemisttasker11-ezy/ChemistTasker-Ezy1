@@ -22,6 +22,7 @@ import { errorMessage, replaceUnderscore } from '@/features/parity/utils';
 import { LeaveCoverActions } from '@/features/workforce/LeaveCoverActions';
 import LeavePayTreatment from '@/features/workforce/LeavePayTreatment';
 import { LeaveBalanceAccounts, LeaveBalanceEstimate } from '@/features/workforce/LeaveBalanceSummary';
+import { colors, themed } from '@/constants/tokens';
 
 const localTime = (value: string, zone?: string) => `${new Date(value).toLocaleString(undefined, { timeZone: zone || 'UTC' })} (${zone || 'UTC'})`;
 const statusOf = (failure: any) => failure?.response?.status ?? failure?.status;
@@ -303,7 +304,7 @@ function ManagerLeaveScoped({
               {String(row.status || '').toUpperCase() === 'PENDING' ? (
                 <ActionButtons>
                   <Button testID={`leave-approve-${row.id}`} mode="contained" disabled={busy || loading || balanceStale} onPress={() => openDecision(row, 'APPROVED')}>Approve</Button>
-                  <Button mode="outlined" textColor="#C53B47" disabled={busy || loading || balanceStale} onPress={() => openDecision(row, 'REJECTED')}>Reject</Button>
+                  <Button mode="outlined" textColor={themed('#C53B47', colors.status.red.fg)} disabled={busy || loading || balanceStale} onPress={() => openDecision(row, 'REJECTED')}>Reject</Button>
                 </ActionButtons>
               ) : null}
             </View>

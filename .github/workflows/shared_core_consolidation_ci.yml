@@ -250,6 +250,9 @@ jobs:
       - name: Package C native personal calendar adapter and recovery
         run: node --test scripts/personal-calendar*.test.cjs
         working-directory: frontend_mobile
+      - name: Expo dark mode scheme and raw colour guard
+        run: node --test scripts/color-scheme.test.cjs scripts/no-raw-hex-colours.test.cjs
+        working-directory: frontend_mobile
       - name: Phase 1 location attendance and profile networking
         run: node --test scripts/location-attendance.test.cjs scripts/profile-qr*.test.cjs scripts/legacy-interests-routing.test.cjs scripts/membership-review-scope.test.cjs
         working-directory: frontend_mobile

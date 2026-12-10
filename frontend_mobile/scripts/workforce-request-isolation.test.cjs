@@ -120,6 +120,7 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
       if (id === '@/features/parity/ParityUI') return {
         ChoiceChips: 'ChoiceChips', DataRow: 'DataRow', EmptyState: 'EmptyState', Field: 'Field', InfoNote: 'InfoNote', MetricGrid: 'MetricGrid', ParityPage: 'ParityPage', Section: 'Section',
       };
+      if (id === '@/constants/tokens') return require('./tokens-fixture.cjs');
       throw new Error(`Unmocked dependency ${id}`);
     },
     console, Date, Promise, Set, Array, Object, Number, String, Boolean, Error,
@@ -252,6 +253,7 @@ test('my-roster production: scope transition does not deadlock, ignores stale co
       };
       if (id === '@chemisttasker/shared-core') return workforceMock;
       if (id === '@/roles/shared/forms/useUnsavedChangesGuard') return { useUnsavedChangesGuard: () => ({}) };
+      if (id === '@/constants/tokens') return require('./tokens-fixture.cjs');
       throw new Error(`Unmocked dependency ${id}`);
     },
     console, Date, Promise, Set, Array, Object, Number, String, Boolean, Error,
@@ -427,6 +429,7 @@ test('manager leave approval requires explicit choices, suppresses duplicate wri
       if (id === '@/features/workforce/LeavePayTreatment') return { default: 'LeavePayTreatment', __esModule: true };
       if (id === '@/features/workforce/LeaveBalanceSummary') return { LeaveBalanceAccounts: 'LeaveBalanceAccounts', LeaveBalanceEstimate: 'LeaveBalanceEstimate' };
       if (id === '@/features/parity/ParityUI') return Object.fromEntries(['ActionButtons', 'ChoiceChips', 'DataRow', 'EmptyState', 'Field', 'InfoNote', 'MetricGrid', 'ParityPage', 'PharmacyRequired', 'Section'].map(s => [s, s]));
+      if (id === '@/constants/tokens') return require('./tokens-fixture.cjs');
       throw new Error(`Unmocked dependency ${id}`);
     },
   });
@@ -580,6 +583,7 @@ function createWorkforceHarness({ preferredPharmacyId = null, workspaceLoading =
       };
       if (id === '@/components/RootPageHeader') return { RootPageHeader: (p) => ({ type: 'RootPageHeader', props: p }) };
       if (id === '@/roles/shared/forms/useUnsavedChangesGuard') return { useUnsavedChangesGuard: unsavedMock };
+      if (id === '@/constants/tokens') return require('./tokens-fixture.cjs');
       throw new Error(`Unmocked dependency ${id}`);
     },
     console, Date, Promise, Set, Map, Array, Object, Number, String, Boolean, Error, Math,

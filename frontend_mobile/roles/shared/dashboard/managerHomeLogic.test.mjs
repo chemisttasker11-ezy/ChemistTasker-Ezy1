@@ -161,7 +161,7 @@ test('legacy organization role never grants Invite; roster-only retains its own 
 // These tests exercise dashboard scope, not persona switching: make accidental session reads fail.
 const scopedOnlySession = { getSessionGeneration: () => assert.fail('Unexpected persona-session read in dashboard-scope fixture') };
 const dashboardScope = loadTs('./dashboardScope.tsx', {
-  react: {}, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native,
+  react: {}, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, '@/constants/tokens': tokens,
   'react-native-paper': {}, 'expo-router': {}, '@chemisttasker/shared-core': { ORG_PORTAL_ROLES: [] },
   '@/context/AuthContext': {}, '@/context/WorkspaceContext': {}, '@/utils/mobilePersona': {},
   '@/utils/authSession': scopedOnlySession,
@@ -210,6 +210,7 @@ function scopedDashboardHook({ role = 'OWNER', pharmacyId = 1, pharmacies = [{ i
       useEffect: (effect, deps) => { if (deps.length === 0 && !cleanup) cleanup = effect(); },
     },
     'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, 'react-native-paper': {}, 'expo-router': {},
+    '@/constants/tokens': tokens,
     '@chemisttasker/shared-core': {
       ORG_PORTAL_ROLES: ['ORGANIZATION'], getOrganizationMembership: () => ({ organization_id: 8 }),
       getOwnerDashboard: read, getPharmacistDashboard: read, getOtherStaffDashboard: read,

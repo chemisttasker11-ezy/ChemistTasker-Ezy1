@@ -20,6 +20,7 @@ import { ProfileReadBoundary } from '../../shared/profile/ProfileReadBoundary';
 import { pickSingleDocument, toRNFile } from './shared';
 import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
 import { EvidenceStatus } from '../../shared/skills/VerificationBadges';
+import { colors, themed } from '@/constants/tokens';
 
 type Role = 'INTERN' | 'TECHNICIAN' | 'ASSISTANT' | 'STUDENT' | '';
 type FileField = 'certificate' | 'university_id' | 'cpr_certificate' | 's8_certificate';
@@ -235,13 +236,13 @@ function RegulatoryForm({ initial, isCurrent }: { initial: ApiData; isCurrent: (
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   content: { padding: 16, gap: 12, paddingBottom: 32 },
-  title: { fontWeight: '600', color: '#06214A' },
-  section: { fontSize: 16, fontWeight: '600', color: '#06214A', marginTop: 8 },
-  help: { fontSize: 13, lineHeight: 19, color: '#445474' },
+  title: { fontWeight: '600', color: colors.textNavy },
+  section: { fontSize: 16, fontWeight: '600', color: colors.textNavy, marginTop: 8 },
+  help: { fontSize: 13, lineHeight: 19, color: themed('#445474', colors.textSecondary) },
   select: { justifyContent: 'flex-start', minHeight: 44 },
-  evidence: { gap: 6, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: '#D5DCE8', backgroundColor: '#FFFFFF' },
-  evidenceTitle: { fontSize: 14.5, fontWeight: '600', color: '#06214A' },
+  evidence: { gap: 6, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: themed('#D5DCE8', colors.border), backgroundColor: colors.surfaceBg },
+  evidenceTitle: { fontSize: 14.5, fontWeight: '600', color: colors.textNavy },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
 });

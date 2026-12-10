@@ -34,6 +34,7 @@ function loadHelpers() {
         isValidShiftPostingTimeRange: (start, end) => start !== end,
         ...policy.exports,
       };
+      if (name === '@/constants/tokens') return require('./tokens-fixture.cjs');
       throw new Error('Unmocked import: ' + name);
     },
   }, { filename });

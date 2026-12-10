@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
+import { createRequire } from 'node:module';
 
 const tick = () => new Promise(setImmediate);
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
@@ -44,6 +45,7 @@ function prompt({ authorizationId } = {}) {
       Card: Object.assign('Card', { Content: 'CardContent' }), RadioButton: { Group: 'RadioGroup', Item: 'RadioItem' } },
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Spinner' },
     '@/components/RootPageHeader': { RootPageHeader: 'RootPageHeader' },
+    '@/constants/tokens': createRequire(import.meta.url)('../scripts/tokens-fixture.cjs'),
     '@/context/AuthContext': { useAuth: () => ({ user }) },
     '@/utils/authSession': { getSessionGeneration: () => generation },
     '@chemisttasker/shared-core': core,

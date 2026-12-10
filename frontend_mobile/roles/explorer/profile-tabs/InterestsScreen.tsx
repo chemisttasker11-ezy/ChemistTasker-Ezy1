@@ -5,6 +5,7 @@ import { Button, Checkbox, HelperText, Text } from 'react-native-paper';
 import { updateOnboardingForm } from '@chemisttasker/shared-core';
 import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
 import { ProfileReadBoundary } from '../../shared/profile/ProfileReadBoundary';
+import { colors } from '@/constants/tokens';
 
 const INTEREST_CHOICES: Array<{ value: string; label: string }> = [
   { value: 'SHADOWING', label: 'Shadowing' },
@@ -101,9 +102,9 @@ function InterestsForm({ initial, isCurrent }: { initial: ApiData; isCurrent: ()
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   content: { padding: 16, gap: 8, paddingBottom: 32 },
-  title: { fontWeight: '700', color: '#111827', marginBottom: 4 },
+  title: { fontWeight: '700', color: colors.textStrong, marginBottom: 4 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
-  rowText: { color: '#111827' },
+  rowText: { color: colors.textStrong },
 });

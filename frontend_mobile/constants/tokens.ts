@@ -1,5 +1,33 @@
 import { Platform } from 'react-native';
 
+export type ColorScheme = 'light' | 'dark';
+const COLOR_SCHEME_KEY = 'ct-theme-mode';
+
+// About 230 module-level StyleSheets read `colors` once, so the scheme is read synchronously here and is fixed
+// for the JS run; changing it saves the choice and reloads the app. Any read failure (tests, web, locked keychain) => light.
+function readColorScheme(): ColorScheme {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    return require('expo-secure-store').getItem(COLOR_SCHEME_KEY) === 'dark' ? 'dark' : 'light';
+  } catch {
+    return 'light';
+  }
+}
+
+export const colorScheme: ColorScheme = readColorScheme();
+export const isDark = colorScheme === 'dark';
+
+export function saveColorScheme(scheme: ColorScheme) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const SecureStore = require('expo-secure-store');
+  SecureStore.setItem(COLOR_SCHEME_KEY, scheme, { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK });
+}
+
+/** A rare legacy colour: light keeps it exactly, dark uses the given semantic token. */
+export function themed(light: string, dark: string): string {
+  return isDark ? dark : light;
+}
+
 export const font = {
   outfit: {
     medium: Platform.OS === 'ios' ? 'Outfit-Medium' : 'Outfit_500Medium',
@@ -227,6 +255,25 @@ export const tokens = {
     disabledBg: '#F1F5F9',
     disabledFg: '#94A3B8',
     scrim: 'rgba(6,18,58,0.48)',
+    onPrimary: '#FFFFFF',
+    // Legacy hard-coded shades, kept exact in light; dark maps each to its semantic tier.
+    textStrong: '#111827',
+    textBody: '#4B5563',
+    textSubtle: '#6B7280',
+    textFaint: '#9CA3AF',
+    textNavy: '#06214A',
+    divider: '#E5E7EB',
+    surfaceMuted: '#F9FAFB',
+    accent: '#6366F1',
+    accentText: '#4338CA',
+    accentSoftBg: '#EEF2FF',
+    danger: '#DC2626',
+    dangerText: '#B91C1C',
+    dangerSoftBg: '#FEF2F2',
+    // Profile screens' header: pastel gradient, glass chips and the avatar ring.
+    profileHero: ['#D7E8FF', '#E9D5FF', '#F9C2DE'],
+    heroGlass: 'rgba(255,255,255,0.86)',
+    heroRing: 'rgba(255,255,255,0.96)',
     tone: {
       violet: { bg: '#EFE9FD', fg: '#3C18A8', border: '#D5C8FA' },
       blue: { bg: '#E6F1FC', fg: '#0063A8' },
@@ -268,6 +315,23 @@ export const tokens = {
     disabledBg: 'rgba(255,255,255,0.08)',
     disabledFg: 'rgba(234,241,255,0.38)',
     scrim: 'rgba(2,8,23,0.68)',
+    onPrimary: '#101A2D',
+    textStrong: '#EAF1FF',
+    textBody: '#A9B8D3',
+    textSubtle: '#8E9BB5',
+    textFaint: '#8E9BB5',
+    textNavy: '#EAF1FF',
+    divider: 'rgba(148,163,184,0.24)',
+    surfaceMuted: '#0C1628',
+    accent: '#A5B4FC',
+    accentText: '#A5B4FC',
+    accentSoftBg: 'rgba(99,102,241,0.18)',
+    danger: '#F7A39B',
+    dangerText: '#F7A39B',
+    dangerSoftBg: 'rgba(240,106,94,0.18)',
+    profileHero: ['#132A4D', '#26194F', '#3B1841'],
+    heroGlass: 'rgba(16,26,45,0.86)',
+    heroRing: 'rgba(16,26,45,0.96)',
     tone: {
       violet: { bg: 'rgba(139,108,240,0.18)', fg: '#C6B6F7', border: '#C6B6F7' },
       blue: { bg: 'rgba(63,155,232,0.18)', fg: '#8CC6F5' },
@@ -280,12 +344,12 @@ export const tokens = {
       red: { solid: '#FF8A97', bg: 'rgba(240,106,94,0.18)', fg: '#F7A39B' },
     },
     persona: {
-      owner: { softBg: '#EEF2FF', accentFill: '#4F46E5', textAA: '#C6B6F7' },
-      pharmacist: { softBg: '#E0F2FE', accentFill: '#0EA5E9', textAA: '#7DD3FC' },
-      otherStaff: { softBg: '#DCFCE7', accentFill: '#22C55E', textAA: '#8EE0B3' },
-      explorer: { softBg: '#FFEDD5', accentFill: '#F97316', textAA: '#FDBA74' },
-      organization: { softBg: '#E0F2FE', accentFill: '#0369A1', textAA: '#8CC6F5' },
-      admin: { softBg: '#EEF2FF', accentFill: '#6366F1', textAA: '#A5B4FC' },
+      owner: { softBg: 'rgba(99,102,241,0.18)', accentFill: '#4F46E5', textAA: '#C6B6F7' },
+      pharmacist: { softBg: 'rgba(14,165,233,0.16)', accentFill: '#0EA5E9', textAA: '#7DD3FC' },
+      otherStaff: { softBg: 'rgba(34,197,94,0.16)', accentFill: '#22C55E', textAA: '#8EE0B3' },
+      explorer: { softBg: 'rgba(249,115,22,0.16)', accentFill: '#F97316', textAA: '#FDBA74' },
+      organization: { softBg: 'rgba(56,189,248,0.14)', accentFill: '#0369A1', textAA: '#8CC6F5' },
+      admin: { softBg: 'rgba(99,102,241,0.18)', accentFill: '#6366F1', textAA: '#A5B4FC' },
     },
   },
   space,
@@ -297,10 +361,10 @@ export const tokens = {
   gradient,
 } as const;
 
-export const colors = tokens.light;
-export const tone = tokens.light.tone;
-export const status = tokens.light.status;
-export const persona = tokens.light.persona;
+export const colors = isDark ? tokens.dark : tokens.light;
+export const tone = colors.tone;
+export const status = colors.status;
+export const persona = colors.persona;
 export const spacing = space;
 
 export type Tokens = typeof tokens;

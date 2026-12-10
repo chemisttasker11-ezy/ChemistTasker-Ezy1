@@ -293,11 +293,13 @@ test('the actual Expo More account entry navigates to settings without writing a
   const legal = load('frontend_mobile/components/LegalAgreementsPanel.tsx', hookImports, {AbortController}, true);
   const { MoreScreen } = load('frontend_mobile/components/shell/MoreScreen.tsx', {
     ...hookImports, 'lucide-react-native': generic, '@/components/ui': generic,
+    'react-native': { ...hookImports['react-native'], DevSettings: { reload() {} } },
+    'expo-updates': { isEnabled: false, reloadAsync: async () => {} },
     '@/components/ParityToolsCard': { usePlatformTools: () => [] },
     '@/config/api': { chemistTaskerApi: { contentManagement: { getMe: async () => ({}) } } },
     '@/context/AuthContext': { useAuth: () => ({ user: { id: 1, role: 'OWNER' } }) },
     '@/components/LegalAgreementsPanel': legal,
-    '@/constants/tokens': { colors: { status: { red: {} } }, font: { inter: {} }, radius: {}, space: {}, type: { bodyLarge: {} } },
+    '@/constants/tokens': { colorScheme: 'light', saveColorScheme() {}, colors: { status: { red: {} } }, font: { inter: {} }, radius: {}, space: {}, type: { bodyLarge: {} } },
     './ShellContext': { useShell: () => ({ more: [], account: [], navigate: path => routes.push(path) }) },
   }, {}, true);
   const first = await h.settle(MoreScreen);

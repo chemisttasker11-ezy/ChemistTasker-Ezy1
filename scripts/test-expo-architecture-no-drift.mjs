@@ -22,20 +22,27 @@ test('pharmacy GET recovery is enabled, is retry-only and cannot resubmit a writ
 test('intentional Expo redesign keeps canonical brand and persona color contracts', () => {
   // The 2026 mobile mirror deliberately changed theme.ts: do not assert
   // legacy hardcoded accents or reject a reviewed redesign as visual drift.
+  // Owner 2026-12-10: dark mode is an in-app choice, so theme.ts reads the scheme-selected palette `colors`.
+  const light = tokens.slice(tokens.indexOf('\n  light: {'), tokens.indexOf('\n  dark: {'));
+  assert.ok(light.length > 0, 'Missing the tokens.light block');
   const approvedAccents = {
     owner: '#4F46E5', pharmacist: '#0EA5E9', otherStaff: '#22C55E',
     explorer: '#F97316', organization: '#0369A1', admin: '#6366F1',
   };
   for (const [persona, accent] of Object.entries(approvedAccents)) {
     const tokenLine = new RegExp(`${persona}: \\{[^\\n]*accentFill: '${accent}'`);
-    assert.match(tokens, tokenLine, `Missing approved ${persona} accent token`);
-    const themeRef = new RegExp(`accent: tokens\\.light\\.persona\\.${persona}\\.accentFill`);
+    assert.match(light, tokenLine, `Missing approved ${persona} accent token`);
+    const themeRef = new RegExp(`accent: colors\\.persona\\.${persona}\\.accentFill`);
     assert.match(theme, themeRef, `Theme must consume the ${persona} token`);
   }
-  assert.match(tokens, /brandNavy: '#06214A'/);
-  assert.match(tokens, /primary: '#5222B8'/);
-  assert.match(theme, /navy: tokens\.light\.brandNavy/);
-  assert.match(theme, /purple: tokens\.light\.primary/);
-  assert.match(theme, /\.\.\.MD3LightTheme/);
-  assert.equal(appConfig.expo.userInterfaceStyle, 'light', 'Launch UI must remain light until dark QA is approved');
+  assert.match(light, /brandNavy: '#06214A'/);
+  assert.match(light, /primary: '#5222B8'/);
+  assert.match(tokens, /export const colors = isDark \? tokens\.dark : tokens\.light;/, 'colors must be the scheme-selected palette');
+  assert.match(theme, /import \{[^}]*\bcolors\b[^}]*\} from '\.\/tokens'/);
+  assert.match(theme, /navy: colors\.brandNavy/);
+  assert.match(theme, /purple: colors\.primary/);
+  assert.doesNotMatch(theme, /tokens\.(light|dark)\./, 'Theme colours must come from the scheme-selected palette, not a fixed one');
+  assert.match(theme, /const paperBase = isDark \? MD3DarkTheme : MD3LightTheme;/, 'Light must spread MD3LightTheme and dark MD3DarkTheme');
+  assert.match(theme, /export const theme = \{\s*\.\.\.paperBase,/);
+  assert.equal(appConfig.expo.userInterfaceStyle, 'light', 'System appearance stays light; dark mode is only the in-app choice');
 });

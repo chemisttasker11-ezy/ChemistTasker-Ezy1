@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { GuardedModal as Modal } from '@/components/security/GuardedModal';
 import { View, StyleSheet, ScrollView } from 'react-native';
 import { Button, Chip, TextInput, Divider, Text, IconButton } from 'react-native-paper';
+import { colors } from '@/constants/tokens';
 
 export type ShiftFilters = {
     dateFrom?: string;
@@ -283,7 +284,7 @@ const styles = StyleSheet.create({
         justifyContent: 'flex-end',
     },
     modalContainer: {
-        backgroundColor: '#FFFFFF',
+        backgroundColor: colors.surfaceBg,
         borderTopLeftRadius: 24,
         borderTopRightRadius: 24,
         maxHeight: '90%',
@@ -296,14 +297,14 @@ const styles = StyleSheet.create({
         paddingTop: 20,
         paddingBottom: 12,
         borderBottomWidth: 1,
-        borderBottomColor: '#E5E7EB',
+        borderBottomColor: colors.divider,
     },
     title: {
         fontWeight: 'bold',
-        color: '#111827',
+        color: colors.textStrong,
     },
     subtitle: {
-        color: '#6366F1',
+        color: colors.accent,
         marginTop: 4,
     },
     content: {
@@ -315,17 +316,17 @@ const styles = StyleSheet.create({
     },
     sectionTitle: {
         fontWeight: '600',
-        color: '#111827',
+        color: colors.textStrong,
         marginBottom: 12,
     },
     label: {
-        color: '#6B7280',
+        color: colors.textSubtle,
         marginBottom: 8,
         marginTop: 8,
     },
     input: {
         marginBottom: 8,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: colors.surfaceBg,
     },
     chipRow: {
         flexDirection: 'row',
@@ -344,7 +345,7 @@ const styles = StyleSheet.create({
         padding: 20,
         gap: 12,
         borderTopWidth: 1,
-        borderTopColor: '#E5E7EB',
+        borderTopColor: colors.divider,
     },
     clearButton: {
         flex: 1,

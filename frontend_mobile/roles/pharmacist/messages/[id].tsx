@@ -8,6 +8,7 @@ import { getRoomMessages, sendRoomMessage, markRoomAsRead } from '@chemisttasker
 import { useAuth } from '../../../context/AuthContext';
 import { fetchWsTicket } from '../../../utils/apiClient';
 import { getSessionGeneration } from '../../../utils/authSession';
+import { colors } from '@/constants/tokens';
 
 interface MessageDisplay {
   id: number;
@@ -221,7 +222,7 @@ export default function PharmacistMessageDetailScreen() {
 
         {loading ? (
           <View style={styles.centerContainer}>
-            <ActivityIndicator size="large" color="#6366F1" />
+            <ActivityIndicator size="large" color={colors.accent} />
           </View>
         ) : (
           <FlatList
@@ -253,7 +254,7 @@ export default function PharmacistMessageDetailScreen() {
                   accessibilityLabel="Send message"
                   onPress={sendMessage}
                   disabled={sending || !newMessage.trim()}
-                  color={newMessage.trim() ? '#6366F1' : '#9CA3AF'}
+                  color={newMessage.trim() ? colors.accent : colors.textFaint}
                 />
               }
             />
@@ -267,15 +268,15 @@ export default function PharmacistMessageDetailScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.surfaceMuted,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     padding: 8,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: colors.divider,
   },
   titleRow: {
     flex: 1,
@@ -312,39 +313,39 @@ const styles = StyleSheet.create({
   },
   myMessageBubble: {
     marginLeft: 'auto',
-    backgroundColor: '#EEF2FF',
+    backgroundColor: colors.accentSoftBg,
   },
   theirMessageBubble: {
     marginRight: 'auto',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
   },
   messageText: {
     fontSize: 14,
   },
   myMessageText: {
-    color: '#111827',
+    color: colors.textStrong,
   },
   theirMessageText: {
-    color: '#111827',
+    color: colors.textStrong,
   },
   timestamp: {
     fontSize: 11,
     marginTop: 4,
   },
   myTimestamp: {
-    color: '#4B5563',
+    color: colors.textBody,
     textAlign: 'right',
   },
   theirTimestamp: {
-    color: '#9CA3AF',
+    color: colors.textFaint,
     textAlign: 'left',
   },
   inputContainer: {
     padding: 8,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
   },
   input: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
   },
   inputOutline: {
     borderRadius: 12,

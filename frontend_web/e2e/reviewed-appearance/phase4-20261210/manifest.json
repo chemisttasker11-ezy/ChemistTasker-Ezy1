@@ -24,20 +24,35 @@
       "height": 960,
       "sha256": "d44cd93e7d23bed48e25acf3aecd877f522e829dfd76269d5b5571e6a54fe0b5"
     },
-    "invoices-light-390-chromium-win32.png": {
-      "width": 390,
-      "height": 960,
-      "sha256": "3de15a79b54036649b18cacbf8469bb5e23234a326140247607342235808c804"
-    },
     "invoice-review-dark-1440-chromium-win32.png": {
       "width": 1440,
       "height": 960,
       "sha256": "ba9ab97b28881a1a7ec0dc03e9c6b342ee49f434a8e7c146de22d16c08dee4ba"
     },
+    "invoices-dark-1440-chromium-win32.png": {
+      "width": 1440,
+      "height": 960,
+      "sha256": "a765ce0acded97775cd96cddb0da7e50903067122032f34cdb90343c0a40ab69"
+    },
     "invoices-dark-390-chromium-win32.png": {
       "width": 390,
       "height": 960,
       "sha256": "b805039c4d250a1638b9a535bc3506460aaa91023ca19a880d9ba335b791be50"
+    },
+    "invoices-light-1440-chromium-win32.png": {
+      "width": 1440,
+      "height": 960,
+      "sha256": "cbb8afee4835872651117617bf6941f8ac5d5602eb4d9dd9ac412f04e60e3375"
+    },
+    "invoices-light-390-chromium-win32.png": {
+      "width": 390,
+      "height": 960,
+      "sha256": "3de15a79b54036649b18cacbf8469bb5e23234a326140247607342235808c804"
+    },
+    "pharmacy-overview-dark-1440-chromium-win32.png": {
+      "width": 1440,
+      "height": 960,
+      "sha256": "8d0586532b6e2de09dce12d856b69fcbb13e2b57d57fd96a231e0bfd887425d9"
     },
     "pharmacy-overview-dark-390-chromium-win32.png": {
       "width": 390,
@@ -54,20 +69,10 @@
       "height": 960,
       "sha256": "006e837bba14e7f52e5f2cb1102e342f28ee0143a0344430b9b9e8db00296ee2"
     },
-    "pharmacy-settings-light-390-chromium-win32.png": {
-      "width": 390,
-      "height": 960,
-      "sha256": "3c863b4ecb0eb360e86bb2c39bacb48ce97111d50f4ae0da9cdc25a993c31b5a"
-    },
     "pharmacy-settings-dark-1440-chromium-win32.png": {
       "width": 1440,
       "height": 960,
       "sha256": "b0887a78e335e5d356e8725b979b559c1efe83db9cb15199e122283487cc75df"
-    },
-    "pharmacy-overview-dark-1440-chromium-win32.png": {
-      "width": 1440,
-      "height": 960,
-      "sha256": "8d0586532b6e2de09dce12d856b69fcbb13e2b57d57fd96a231e0bfd887425d9"
     },
     "pharmacy-settings-dark-390-chromium-win32.png": {
       "width": 390,
@@ -79,15 +84,52 @@
       "height": 960,
       "sha256": "6da05eded9741f45c77bf28a603f283829a9293f985276fe57414a187b6ad91e"
     },
-    "shift-filters-light-390-chromium-win32.png": {
+    "pharmacy-settings-light-390-chromium-win32.png": {
       "width": 390,
       "height": 960,
-      "sha256": "e4fb05da3b7e75b9f63a315f8d611099f4e5bcac5d20913f8fc54077c94fd81d"
+      "sha256": "3c863b4ecb0eb360e86bb2c39bacb48ce97111d50f4ae0da9cdc25a993c31b5a"
+    },
+    "shift-filters-dark-1440-chromium-win32.png": {
+      "width": 1440,
+      "height": 960,
+      "sha256": "14fdb31b610b523b2099abe344e5cad216641841c43fb84aca4b00e5e791a572"
     },
     "shift-filters-dark-390-chromium-win32.png": {
       "width": 390,
       "height": 960,
       "sha256": "c9ad39e340c717d8ce4bcfd6ccb3e104fae3efe9e9fc9929336b9270e2b41e0a"
+    },
+    "shift-filters-light-1440-chromium-win32.png": {
+      "width": 1440,
+      "height": 960,
+      "sha256": "91f59f6d82771b2766d07b5ba71f0c275d00f24f7a75d95553f5228b04779b0e"
+    },
+    "shift-filters-light-390-chromium-win32.png": {
+      "width": 390,
+      "height": 960,
+      "sha256": "e4fb05da3b7e75b9f63a315f8d611099f4e5bcac5d20913f8fc54077c94fd81d"
+    }
+  },
+  "header_strip_from_run": {
+    "invoices-light-1440-chromium-win32.png": {
+      "run": "48477891295",
+      "rows": "0-79",
+      "base": "phase4-20261206"
+    },
+    "invoices-dark-1440-chromium-win32.png": {
+      "run": "48477891295",
+      "rows": "0-79",
+      "base": "phase4-20261206"
+    },
+    "shift-filters-dark-1440-chromium-win32.png": {
+      "run": "48477891295",
+      "rows": "0-79",
+      "base": "phase4-20261206"
+    },
+    "shift-filters-light-1440-chromium-win32.png": {
+      "run": "48477891295",
+      "rows": "0-79",
+      "base": "phase4-20261206"
     }
   }
 }

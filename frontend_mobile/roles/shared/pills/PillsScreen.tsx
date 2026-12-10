@@ -8,6 +8,7 @@ import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
 import { fetchPillBalanceService, fetchPillHistoryService, fetchPillReferralsService } from '@chemisttasker/shared-core';
+import { colors, themed } from '@/constants/tokens';
 
 type PillBalance = {
   balance: number;
@@ -205,7 +206,7 @@ function ScopedPillsScreen({ generation, pharmacyId, signIn }: {
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadPills} tintColor="#6366F1" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadPills} tintColor={colors.accent} />}
         showsVerticalScrollIndicator={false}
       >
         <Surface style={styles.heroSurface}>
@@ -422,7 +423,7 @@ function ScopedPillsScreen({ generation, pharmacyId, signIn }: {
 const styles = StyleSheet.create({
   readState: { gap: 8 },
   readAction: { minHeight: 44 },
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   scrollView: { flex: 1 },
   scrollContent: { padding: 20, paddingBottom: 32 },
   heroSurface: {
@@ -462,7 +463,7 @@ const styles = StyleSheet.create({
   rateCard: {
     flex: 1,
     borderRadius: 18,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     padding: 16,
     elevation: 1,
     shadowColor: '#000',
@@ -470,15 +471,15 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.05,
     shadowRadius: 5,
   },
-  rateLabel: { color: '#6B7280', marginBottom: 8 },
-  rateValue: { color: '#111827', fontWeight: '900' },
-  rateHelp: { color: '#6B7280' },
+  rateLabel: { color: colors.textSubtle, marginBottom: 8 },
+  rateValue: { color: colors.textStrong, fontWeight: '900' },
+  rateHelp: { color: colors.textSubtle },
   readPanel: { borderRadius: 14, padding: 16, marginTop: 12 },
-  errorText: { color: '#B91C1C', fontWeight: '600' },
+  errorText: { color: colors.dangerText, fontWeight: '600' },
   activityCard: {
     marginTop: 18,
     borderRadius: 18,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     overflow: 'hidden',
     elevation: 1,
     shadowColor: '#000',
@@ -487,34 +488,34 @@ const styles = StyleSheet.create({
     shadowRadius: 5,
   },
   activityHeader: { padding: 18 },
-  activityTitle: { color: '#111827', fontWeight: '800' },
-  activitySubtitle: { color: '#6B7280', marginTop: 4 },
+  activityTitle: { color: colors.textStrong, fontWeight: '800' },
+  activitySubtitle: { color: colors.textSubtle, marginTop: 4 },
   emptyState: { padding: 24 },
-  emptyTitle: { color: '#111827', fontWeight: '700' },
-  emptyText: { color: '#6B7280', marginTop: 4 },
+  emptyTitle: { color: colors.textStrong, fontWeight: '700' },
+  emptyText: { color: colors.textSubtle, marginTop: 4 },
   entryRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, padding: 16 },
   entryCopy: { flex: 1, minWidth: 0 },
-  entryTitle: { color: '#111827', fontWeight: '800' },
-  entryMeta: { color: '#6B7280', marginTop: 3 },
-  entryDate: { color: '#9CA3AF', marginTop: 4 },
+  entryTitle: { color: colors.textStrong, fontWeight: '800' },
+  entryMeta: { color: colors.textSubtle, marginTop: 3 },
+  entryDate: { color: colors.textFaint, marginTop: 4 },
   entryAmount: { alignItems: 'flex-end', justifyContent: 'center' },
   entryDelta: { fontWeight: '900', fontSize: 18 },
-  entryDeltaEarned: { color: '#059669' },
-  entryDeltaSpent: { color: '#DC2626' },
-  entryBalance: { color: '#6B7280', fontSize: 11, marginTop: 4 },
+  entryDeltaEarned: { color: themed('#059669', colors.status.green.fg) },
+  entryDeltaSpent: { color: colors.danger },
+  entryBalance: { color: colors.textSubtle, fontSize: 11, marginTop: 4 },
   pipelineBody: { padding: 16 },
   pipelineGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   pipelineStat: {
     width: '48%',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#E5E7EB',
-    backgroundColor: '#F8FAFC',
+    borderColor: colors.divider,
+    backgroundColor: themed('#F8FAFC', colors.surfaceMuted),
     borderRadius: 14,
     padding: 14,
   },
-  pipelineValue: { color: '#111827', fontWeight: '900', fontSize: 22 },
-  pipelineLabel: { color: '#6B7280', marginTop: 3, fontSize: 12 },
-  pipelineLatest: { color: '#6B7280', marginTop: 12, lineHeight: 18 },
+  pipelineValue: { color: colors.textStrong, fontWeight: '900', fontSize: 22 },
+  pipelineLabel: { color: colors.textSubtle, marginTop: 3, fontSize: 12 },
+  pipelineLatest: { color: colors.textSubtle, marginTop: 12, lineHeight: 18 },
   paginationRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -522,7 +523,7 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 14,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#E5E7EB',
+    borderTopColor: colors.divider,
   },
-  paginationText: { color: '#374151', fontWeight: '700' },
+  paginationText: { color: themed('#374151', colors.textSecondary), fontWeight: '700' },
 });

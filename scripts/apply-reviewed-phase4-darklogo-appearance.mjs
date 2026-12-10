@@ -12,13 +12,13 @@ const archive = join(e2e, 'reviewed-appearance', 'phase4-20261210');
 const snapshotDir = join(e2e, 'frontend-appearance.spec.mjs-snapshots');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const manifestSource = readFileSync(join(archive, 'manifest.json'), 'utf8').replace(/\r\n/g, '\n');
-assert.equal(hash(manifestSource), '9ff383c12ea9e9ea1c239adc3134a9646aba3aa0df68b9b3e0b29171991c8e3a',
+assert.equal(hash(manifestSource), 'e0854ca069d88e0dac4c7cf1fc74b31f057746d3f3066a620771947aa8cd796f',
   'Invalid reviewed dark-logo manifest');
 const manifest = JSON.parse(manifestSource);
 assert.match(manifest.source, /^[0-9a-f]{40}$/);
 assert.ok(readFileSync(join(root, manifest.review), 'utf8').includes(manifest.source), 'Review must name the source commit');
 const names = Object.keys(manifest.promoted).sort();
-assert.equal(names.length, 17);
+assert.equal(names.length, 21);
 assert.deepEqual(readdirSync(archive).sort(), [...names, 'manifest.json'].sort());
 
 const files = new Map();

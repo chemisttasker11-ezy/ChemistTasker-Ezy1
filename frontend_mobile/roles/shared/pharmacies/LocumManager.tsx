@@ -39,6 +39,7 @@ import {
 } from './inviteUtils';
 import { surfaceTokens } from './types';
 import MembershipApplicationsPanel, { PendingDirectInvitationsPanel } from './MembershipApplicationsPanel';
+import { colors, themed } from '@/constants/tokens';
 
 const LOCUM_WORK_TYPES = ['LOCUM', 'SHIFT_HERO'] as const;
 
@@ -833,7 +834,7 @@ const styles = StyleSheet.create({
     staffName: {
         fontSize: 16,
         fontWeight: '600',
-        color: '#1F2937',
+        color: themed('#1F2937', colors.textPrimary),
     },
     staffDetails: {
         fontSize: 12,

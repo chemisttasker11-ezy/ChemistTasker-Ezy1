@@ -10,6 +10,7 @@ import { useAuth } from '../../../context/AuthContext';
 import { WorkRightsMenu } from '../../shared/forms/WorkRightsMenu';
 import { BrandLoader, ContentState } from '@/components/ui';
 import { getSessionGeneration } from '@/utils/authSession';
+import { colors, themed } from '@/constants/tokens';
 
 type ExplorerRole = typeof NEWCOMER_TYPES[number]['value'] | '';
 type ApiData = {
@@ -287,11 +288,11 @@ function ExplorerBasicInfoForm({ generation }: { generation: number }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   content: { padding: 16, gap: 12, paddingBottom: 32 },
-  title: { fontWeight: '700', color: '#111827' },
-  sectionTitle: { marginTop: 4, color: '#374151', fontWeight: '600' },
+  title: { fontWeight: '700', color: colors.textStrong },
+  sectionTitle: { marginTop: 4, color: themed('#374151', colors.textSecondary), fontWeight: '600' },
   row: { flexDirection: 'row', gap: 8 },
   flex: { flex: 1 },
   actions: { marginTop: 4, flexDirection: 'row', justifyContent: 'space-between' },

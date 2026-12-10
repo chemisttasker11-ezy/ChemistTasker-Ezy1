@@ -297,6 +297,7 @@ function createMarketplace(shared = {}) {
     } },
     '@/config/api': { chemistTaskerApi: { marketplace: api } },
     '@/context/AuthContext': { useAuth: () => ({ user: env.user }) },
+    '@/constants/tokens': require('./tokens-fixture.cjs'),
     '@/utils/authSession': { getSessionGeneration: () => env.generation || 0 },
     '@chemisttasker/shared-core': sharedCore,
     'expo-file-system': fileSystem,

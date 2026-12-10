@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+import { colors, themed } from '@/constants/tokens';
 
 export function useSubmissionGuard() {
   const lockRef = useRef(false);
@@ -42,8 +43,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: '#EFF6FF',
-    borderColor: '#BFDBFE',
+    backgroundColor: themed('#EFF6FF', colors.tone.blue.bg),
+    borderColor: themed('#BFDBFE', colors.border),
     borderWidth: 1,
     borderRadius: 10,
     paddingHorizontal: 12,
@@ -51,7 +52,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   noticeText: {
-    color: '#1D4ED8',
+    color: themed('#1D4ED8', colors.tone.blue.fg),
     flex: 1,
     fontWeight: '600',
   },

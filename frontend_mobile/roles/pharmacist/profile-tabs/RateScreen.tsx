@@ -6,6 +6,7 @@ import { updateOnboardingForm } from '@chemisttasker/shared-core';
 import { roleKey } from './shared';
 import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
 import { ProfileReadBoundary } from '../../shared/profile/ProfileReadBoundary';
+import { colors } from '@/constants/tokens';
 
 type RatePref = {
   weekday: string;
@@ -127,8 +128,8 @@ function RateForm({ initial, isCurrent }: { initial: ApiData; isCurrent: () => b
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   content: { padding: 16, gap: 12, paddingBottom: 32 },
-  title: { fontWeight: '700', color: '#111827' },
+  title: { fontWeight: '700', color: colors.textStrong },
   checkboxRow: { flexDirection: 'row', alignItems: 'center', marginTop: -6 },
 });

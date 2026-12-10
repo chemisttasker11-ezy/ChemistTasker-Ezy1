@@ -62,7 +62,7 @@ function panel(native) {
     '../../../utils/dashboardPath': { resolveDashboardPath: () => '/dashboard/explorer/overview' },
     '../../../contexts/AhpraContext': { useAhpra: () => ({ refresh: async () => {} }) },
     '@/context/AhpraContext': { useAhpra: () => ({ refresh: async () => {} }) },
-    '@/constants/tokens': { colors: { status: { red: {}, amber: {}, green: {}, neutral: {} } }, radius: {}, space: {} },
+    '@/constants/tokens': { colors: { status: { red: {}, amber: {}, green: {}, neutral: {} } }, radius: {}, space: {}, themed: light => light },
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Spinner' },
     '@/roles/shared/forms/useUnsavedChangesGuard': { useUnsavedChangesGuard() {} },
     '../../../components/ui/PageHeader': { __esModule: true, default: 'PageHeader' },

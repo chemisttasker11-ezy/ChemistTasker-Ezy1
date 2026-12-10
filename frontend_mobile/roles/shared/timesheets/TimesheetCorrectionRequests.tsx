@@ -6,6 +6,7 @@ import { correctionContextLines, correctionMoment, createAsyncScope, getApiConfi
   type WorkforceCorrectionWorkspace, type WorkforceCorrectionWrite } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { idempotencyKey } from '@/features/parity/utils';
+import { colors, themed } from '@/constants/tokens';
 
 export default function TimesheetCorrectionRequests({ timesheetId, revisionNumber, managerMode }: {
   timesheetId: number; revisionNumber: number | null; managerMode: boolean;
@@ -113,7 +114,7 @@ export default function TimesheetCorrectionRequests({ timesheetId, revisionNumbe
       <Button mode="outlined" disabled={busy || loading || (!pending.current && (!selected || !body.trim()))} onPress={() => void save()}>{pending.current ? 'Retry same request' : 'Send correction request'}</Button>
     </> : null}
     {data && !data.requests.length ? <Text>No shift correction requests yet.</Text> : null}
-    {data?.requests.map(row => <View key={row.id} style={{ gap: 8, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, padding: 12 }}>
+    {data?.requests.map(row => <View key={row.id} style={{ gap: 8, borderWidth: 1, borderColor: themed('#CBD5E1', colors.border), borderRadius: 8, padding: 12 }}>
       <Text variant="titleSmall">Request {row.id} · {row.status.replace(/_/g, ' ')}</Text>
       {correctionContextLines(row.context).map(line => <Text key={line}>{line}</Text>)}
       <Text>{row.body}</Text>

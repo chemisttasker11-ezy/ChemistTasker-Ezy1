@@ -53,7 +53,7 @@ function harness(relative, initial = {}, extra = {}, exportName) {
     '@chemisttasker/shared-core/skills_registry.json': { skills: [] },
     '@/components/ui/SegmentTabs': { SegmentTabs: segment, tabPanelProps: (id, value) => ({ nativeID: `${id}-panel`, accessibilityLabelledBy: `${id}-tab-${value}` }) },
     '@/components/ui/ResponsiveSegmentedButtons': { ResponsiveSegmentedButtons: choices },
-    '@/constants/tokens': { colors: token, font: token, radius: token, space: token, touch: { min: 48 }, type: token },
+    '@/constants/tokens': { themed: light => light, colors: token, font: token, radius: token, space: token, touch: { min: 48 }, type: token },
     '@/context/AuthContext': { useAuth: () => ({ user: null, hasCapability: () => false }) },
     '@/utils/authSession': { getSessionGeneration: () => 0, watchSessionGeneration: () => () => {} },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ isLoading: false }) },

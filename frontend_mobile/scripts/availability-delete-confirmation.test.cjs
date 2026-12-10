@@ -173,6 +173,7 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, initi
   }).outputText;
 
   const mocks = {
+    '@/constants/tokens': require('./tokens-fixture.cjs'),
     react,
     'react-native': {
       LayoutAnimation: { configureNext: () => {}, Presets: { easeInEaseOut: {} } },

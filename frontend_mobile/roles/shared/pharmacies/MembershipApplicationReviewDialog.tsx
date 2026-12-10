@@ -21,6 +21,7 @@ import {
 import { surfaceTokens } from './types';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
+import { colors, themed } from '@/constants/tokens';
 
 type EmploymentType = 'FULL_TIME' | 'PART_TIME' | 'CASUAL' | 'LOCUM' | 'SHIFT_HERO';
 type PayBasis = 'AWARD' | 'ABOVE_AWARD';
@@ -599,10 +600,10 @@ const styles = StyleSheet.create({
     chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     sectionTitle: { fontSize: 16, fontWeight: '700', marginTop: 4 },
     notice: { color: surfaceTokens.textMuted, lineHeight: 20 },
-    success: { color: '#166534', lineHeight: 20 },
-    warning: { color: '#92400E', lineHeight: 20 },
+    success: { color: themed('#166534', colors.status.green.fg), lineHeight: 20 },
+    warning: { color: themed('#92400E', colors.status.amber.fg), lineHeight: 20 },
     error: { color: surfaceTokens.error, lineHeight: 20 },
-    dayCard: { borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, padding: 8, gap: 8 },
+    dayCard: { borderWidth: 1, borderColor: themed('#E2E8F0', colors.border), borderRadius: 10, padding: 8, gap: 8 },
     breakRow: { flexDirection: 'row', flexWrap: 'wrap' },
     breakItem: { minWidth: 100 },
 });

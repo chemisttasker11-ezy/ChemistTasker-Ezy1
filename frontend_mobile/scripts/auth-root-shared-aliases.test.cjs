@@ -116,6 +116,7 @@ function runAuthGateInVM(transpiledCode, {
     useAhpra: () => ahpra,
     useEffect: (fn) => { registeredEffect = fn; },
     View: 'View',
+    colors: { surfaceBg: '#FFFFFF' },
     BrandLoader: 'BrandLoader',
     AhpraStatus: 'AhpraStatus',
     ownerSetupPaths: { dashboard: '/owner/dashboard' },

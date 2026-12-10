@@ -88,6 +88,6 @@ test('settings renders and filters 20 real pharmacy options and guards scope cha
   assert.equal(findNodes(tree, 'ListItem').filter(p => p.accessibilityState.checked).length, 0, 'filtered non-selected options did not become selected');
   deferredAction.resolve({ id: 999 }); await new Promise(setImmediate);
 });\n`;
-  const context = {test, assert, fs, path, vm, ts: dependency('typescript'), text: fs.readFileSync(path.join(__dirname, '../app/workforce-timesheets.tsx'), 'utf8'), __dirname, setImmediate, console, Promise};
+  const context = {test, assert, fs, path, vm, require, ts: dependency('typescript'), text: fs.readFileSync(path.join(__dirname, '../app/workforce-timesheets.tsx'), 'utf8'), __dirname, setImmediate, console, Promise};
   vm.runInNewContext(caseSource, context);
 }

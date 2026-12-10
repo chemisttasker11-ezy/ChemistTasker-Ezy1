@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { SOFTWARE_GROUP, pharmacySoftwareByCategory, softwareSubgroups, type SkillDefinition } from '@chemisttasker/shared-core';
 import { SkillIcon } from '../../../components/SkillIcon';
+import { colors } from '@/constants/tokens';
 
 const registry = require('@chemisttasker/shared-core/skills_registry.json') as any;
 // Every pharmacy checks its state RTPM system, so Monitoring is not a pharmacy choice.
@@ -44,11 +45,11 @@ export function PharmacySoftwareFields({ value, onChange }: { value: string[]; o
 
 const styles = StyleSheet.create({
   section: { gap: 12, marginTop: 16 },
-  header: { fontSize: 16, fontWeight: '600', color: '#06214A' },
-  helper: { color: '#4B5563', fontSize: 13 },
-  category: { fontSize: 11, fontWeight: '600', letterSpacing: 0.6, color: '#4B5563' },
+  header: { fontSize: 16, fontWeight: '600', color: colors.textNavy },
+  helper: { color: colors.textBody, fontSize: 13 },
+  category: { fontSize: 11, fontWeight: '600', letterSpacing: 0.6, color: colors.textBody },
   wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#FFFFFF' },
-  chipOn: { borderColor: '#3C18A8', backgroundColor: '#EFE9FD' },
-  chipText: { color: '#111827', fontSize: 14 },
+  chip: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.surfaceBg },
+  chipOn: { borderColor: colors.accentStrong, backgroundColor: colors.tone.violet.bg },
+  chipText: { color: colors.textStrong, fontSize: 14 },
 });

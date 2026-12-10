@@ -10,6 +10,7 @@ import { BrandLoader, ContentState } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
 import { useUnsavedChangesGuard } from '../forms/useUnsavedChangesGuard';
+import { colors } from '@/constants/tokens';
 
 type Role = 'explorer' | 'pharmacist' | 'otherstaff';
 type BioData = { short_bio?: string | null; resume?: string | null };
@@ -221,8 +222,8 @@ function ScopedBio({ role, generation, children, signIn, goToProfile }: {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   content: { padding: 16, gap: 12, paddingBottom: 32 },
-  title: { fontWeight: '700', color: '#111827' },
+  title: { fontWeight: '700', color: colors.textStrong },
 });

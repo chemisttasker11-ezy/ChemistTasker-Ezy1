@@ -35,7 +35,7 @@ function mount(firstPosts, firstPolls, initialScope = { type: 'orgGroup', id: 42
       TouchableOpacity: 'TouchableOpacity', RefreshControl: 'RefreshControl', Alert: {},
     },
     'expo-linear-gradient': { LinearGradient: 'LinearGradient' },
-    '@/constants/tokens': { colors: { brandNavy: '#06214A' }, font: { outfit: { semiBold: 'Outfit' } },
+    '@/constants/tokens': { themed: light => light, colors: { brandNavy: '#06214A' }, font: { outfit: { semiBold: 'Outfit' } },
       gradient: { brand: { colors: ['#061B54', '#361E82', '#60146D'], locations: [0, 0.67, 1] } },
       radius: { pill: 999 }, touch: { min: 44 } },
     'react-native-paper': paper, '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },

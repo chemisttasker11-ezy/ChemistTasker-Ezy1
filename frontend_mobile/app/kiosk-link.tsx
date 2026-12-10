@@ -8,6 +8,7 @@ import { RootPageHeader } from '@/components/RootPageHeader';
 import { attendance } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
+import { colors, themed } from '@/constants/tokens';
 
 type Pharmacy = { id: number; name: string; timezone: string };
 export default function KioskLinkPrompt() {
@@ -139,10 +140,10 @@ export function KioskLinkForm({ generation }: { generation: number }) {
   </ScrollView></SafeAreaView>;
 }
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#F5F8FC' }, content: { padding: 24, gap: 18 },
-  heading: { color: '#06214A', fontWeight: '700' }, body: { color: '#46566C', lineHeight: 22 },
-  pharmacy: { marginBottom: 10, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#D6DEEA' },
-  selected: { borderColor: '#5222B8', borderWidth: 2 }, zone: { paddingHorizontal: 16, paddingBottom: 12, color: '#46566C' },
-  receipt: { backgroundColor: '#FFFFFF' }, code: { fontSize: 36, letterSpacing: 6, color: '#06214A', paddingVertical: 20, fontWeight: '700' },
-  error: { color: '#B42318' }, button: { minHeight: 52 },
+  page: { flex: 1, backgroundColor: themed('#F5F8FC', colors.surfaceMuted) }, content: { padding: 24, gap: 18 },
+  heading: { color: colors.textNavy, fontWeight: '700' }, body: { color: themed('#46566C', colors.textSecondary), lineHeight: 22 },
+  pharmacy: { marginBottom: 10, backgroundColor: colors.surfaceBg, borderWidth: 1, borderColor: themed('#D6DEEA', colors.border) },
+  selected: { borderColor: colors.primary, borderWidth: 2 }, zone: { paddingHorizontal: 16, paddingBottom: 12, color: themed('#46566C', colors.textSecondary) },
+  receipt: { backgroundColor: colors.surfaceBg }, code: { fontSize: 36, letterSpacing: 6, color: colors.textNavy, paddingVertical: 20, fontWeight: '700' },
+  error: { color: colors.status.red.fg }, button: { minHeight: 52 },
 });

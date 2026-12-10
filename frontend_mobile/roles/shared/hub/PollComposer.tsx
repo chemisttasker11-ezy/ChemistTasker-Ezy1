@@ -4,6 +4,7 @@ import { Button, Modal, Portal, Text, TextInput, IconButton, HelperText } from '
 import { createHubPoll, updateHubPoll } from './api';
 import type { HubPollPayload, HubPoll } from './types';
 import { SubmissionNotice, useSubmissionGuard } from './submissionGuard';
+import { colors } from '@/constants/tokens';
 
 type Scope =
   | { type: 'pharmacy'; id: number }
@@ -177,7 +178,7 @@ export default PollComposer;
 const styles = StyleSheet.create({
   modal: {
     marginHorizontal: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     padding: 16,
     borderRadius: 12,
   },

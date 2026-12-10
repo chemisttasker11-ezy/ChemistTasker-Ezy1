@@ -43,6 +43,7 @@ import {
 import { surfaceTokens } from './types';
 import MembershipApplicationsPanel, { PendingDirectInvitationsPanel } from './MembershipApplicationsPanel';
 import { useAuth } from '../../../context/AuthContext';
+import { colors, themed } from '@/constants/tokens';
 
 const EMPLOYMENT_TYPES = ['FULL_TIME', 'PART_TIME', 'CASUAL'] as const;
 const employmentNeedsJobTitle = (value: string) =>
@@ -941,7 +942,7 @@ const styles = StyleSheet.create({
     staffName: {
         fontSize: 16,
         fontWeight: '600',
-        color: '#1F2937',
+        color: themed('#1F2937', colors.textPrimary),
     },
     staffDetails: {
         fontSize: 12,

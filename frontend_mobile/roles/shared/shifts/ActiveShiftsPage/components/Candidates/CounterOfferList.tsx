@@ -5,6 +5,7 @@ import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { Surface, Text, Button } from 'react-native-paper';
 import { customTheme } from '../../theme';
+import { colors } from '@/constants/tokens';
 
 interface CounterOfferListProps {
     offers: any[];
@@ -71,7 +72,7 @@ const styles = StyleSheet.create({
         borderRadius: 8,
         borderWidth: 1,
         borderColor: customTheme.colors.border,
-        backgroundColor: '#fff',
+        backgroundColor: colors.surfaceBg,
     },
     offerRow: {
         flexDirection: 'row',

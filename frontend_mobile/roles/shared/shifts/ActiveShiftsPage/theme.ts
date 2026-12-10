@@ -1,23 +1,24 @@
+import { colors, themed } from '@/constants/tokens';
 // ActiveShiftsPage Theme
 // Custom theme colors and styles
 
 export const customTheme = {
     colors: {
         primary: '#7C3AED',
-        primaryLight: '#F3E8FF',
+        primaryLight: themed('#F3E8FF', colors.tone.violet.bg),
         success: '#10B981',
-        successLight: '#D1FAE5',
+        successLight: themed('#D1FAE5', colors.status.green.bg),
         warning: '#F59E0B',
-        warningLight: '#FEF3C7',
+        warningLight: themed('#FEF3C7', colors.status.amber.bg),
         error: '#EF4444',
-        errorLight: '#FEE2E2',
+        errorLight: themed('#FEE2E2', colors.status.red.bg),
         info: '#3B82F6',
-        infoLight: '#DBEAFE',
+        infoLight: themed('#DBEAFE', colors.tone.blue.bg),
         grey: '#6B7280',
-        greyLight: '#F3F4F6',
-        border: '#E5E7EB',
-        text: '#111827',
-        textMuted: '#9CA3AF',
+        greyLight: themed('#F3F4F6', colors.surfaceMuted),
+        border: colors.divider,
+        text: colors.textStrong,
+        textMuted: colors.textFaint,
     },
     spacing: {
         xs: 4,

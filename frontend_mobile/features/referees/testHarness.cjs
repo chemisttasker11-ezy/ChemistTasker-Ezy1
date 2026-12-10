@@ -43,7 +43,7 @@ function harness(options = {}) {
     } }) },
     '@/utils/authSession': { getSessionGeneration: () => scope.generation },
     '@/utils/authReturnRoute': routes,
-    '@/constants/tokens': { colors: { pageBg: '#fff', status: { red: { fg: '#900' } } }, space: { xs: 4, sm: 8, md: 12, lg: 16, '3xl': 32 }, touch: { min: 44 } },
+    '@/constants/tokens': { themed: light => light, colors: { pageBg: '#fff', status: { red: { fg: '#900' } } }, space: { xs: 4, sm: 8, md: 12, lg: 16, '3xl': 32 }, touch: { min: 44 } },
     './model': model,
   }, { setTimeout: callback => { const id = ++sequence; timers.set(id, callback); return id; }, clearTimeout: id => timers.delete(id) }).default;
   const Root = () => jsx(Component, { mode: scope.mode });

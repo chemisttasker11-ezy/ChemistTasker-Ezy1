@@ -15,6 +15,7 @@ import{clearMarketplaceCompletionCheck,loadMarketplaceCompletionCheck,reserveMar
 import{browseModes,browseQuery,categorySlug,normalizeBrowseMode,enquiryValidation,appendBrowsePage,nextBrowsePage,type BrowseMode}from'./marketplaceBrowseModel';
 import { MarketplaceAccessResolution } from './MarketplaceAccessResolution';
 import { ContentState } from '@/components/ui/ContentState';
+import { colors } from '@/constants/tokens';
 
 type MarketplaceScreen='browse'|'item'|'seller'|'category'|'details'|'photos'|'audience'|'review'|'mine'|'mine-detail'|'exchanges'|'exchange-detail';
 const api=chemistTaskerApi.marketplace;
@@ -201,7 +202,7 @@ function MarketplaceParityContent({screen}:{screen:MarketplaceScreen}){
  </>:null}</Section></ParityPage>;
 }
 
-function ListingCard({row,onPress}:{row:MarketplacePublicListing;onPress:()=>void}){const image=row.images?.[0]?.derivative_url;return <Card mode="outlined" onPress={onPress} style={{overflow:'hidden'}}>{image?<Image source={{uri:image}} style={{width:'100%',height:170,backgroundColor:'#EEF2FF'}} resizeMode="cover"/>:null}<Card.Content style={{gap:6,paddingTop:12}}><Text variant="titleMedium">{row.title}</Text><Text variant="bodySmall" style={{color:palette.muted}}>{row.summary||row.description}</Text><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Chip compact>{row.category?.name||replaceUnderscore(row.mode)}</Chip><Text variant="titleSmall">{row.mode==='FREE'?'Free':row.mode==='SWAP'?'Swap':money(row.item_amount)}</Text></View></Card.Content></Card>;}
+function ListingCard({row,onPress}:{row:MarketplacePublicListing;onPress:()=>void}){const image=row.images?.[0]?.derivative_url;return <Card mode="outlined" onPress={onPress} style={{overflow:'hidden'}}>{image?<Image source={{uri:image}} style={{width:'100%',height:170,backgroundColor:colors.accentSoftBg}} resizeMode="cover"/>:null}<Card.Content style={{gap:6,paddingTop:12}}><Text variant="titleMedium">{row.title}</Text><Text variant="bodySmall" style={{color:palette.muted}}>{row.summary||row.description}</Text><View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}><Chip compact>{row.category?.name||replaceUnderscore(row.mode)}</Chip><Text variant="titleSmall">{row.mode==='FREE'?'Free':row.mode==='SWAP'?'Swap':money(row.item_amount)}</Text></View></Card.Content></Card>;}
 
 
 function ListingDetail({listing,loading,error,onReload}:{listing:MarketplacePublicListing|null;loading:boolean;error:string;onReload:()=>Promise<void>}){

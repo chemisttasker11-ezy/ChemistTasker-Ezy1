@@ -5,6 +5,7 @@ import { Button, Chip, HelperText, Menu, Text, TextInput, useTheme } from 'react
 import { updateOnboardingForm } from '@chemisttasker/shared-core';
 import { useUnsavedChangesGuard } from '../forms/useUnsavedChangesGuard';
 import { ProfileReadBoundary } from './ProfileReadBoundary';
+import { colors, themed } from '@/constants/tokens';
 
 const REL_CHOICES = [
   { value: 'manager', label: 'Manager' },
@@ -34,8 +35,8 @@ type ApiData = {
 };
 
 function RefStatus({ confirmed, rejected }: { confirmed?: boolean | null; rejected?: boolean | null }) {
-  if (confirmed) return <Chip mode="outlined" icon="check-circle-outline" textStyle={{ color: '#16A34A' }}>Accepted</Chip>;
-  if (rejected) return <Chip mode="outlined" icon="close-circle-outline" textStyle={{ color: '#DC2626' }}>Declined</Chip>;
+  if (confirmed) return <Chip mode="outlined" icon="check-circle-outline" textStyle={{ color: themed('#16A34A', colors.status.green.fg) }}>Accepted</Chip>;
+  if (rejected) return <Chip mode="outlined" icon="close-circle-outline" textStyle={{ color: colors.danger }}>Declined</Chip>;
   return <Chip mode="outlined" icon="clock-outline">Pending</Chip>;
 }
 

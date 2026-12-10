@@ -65,6 +65,7 @@ import {
 } from './calendarModel';
 
 
+import { colors, themed } from '@/constants/tokens';
 export default function SharedCalendarScreen() {
   return <CalendarScopeGate>{props => <CalendarContent key={JSON.stringify(props.scope)} {...props} />}</CalendarScopeGate>;
 }
@@ -1364,7 +1365,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: themed('#F8FAFC', colors.surfaceMuted),
   },
   scrollContent: {
     padding: 16,
@@ -1384,7 +1385,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderRadius: 16,
     padding: 16,
     marginBottom: 16,
@@ -1405,14 +1406,14 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontWeight: '700',
-    color: '#111827',
+    color: colors.textStrong,
   },
   headerSubtitle: {
-    color: '#6B7280',
+    color: colors.textSubtle,
   },
   card: {
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     marginBottom: 16,
   },
   toolbarRow: {
@@ -1429,14 +1430,14 @@ const styles = StyleSheet.create({
   monthLabel: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#111827',
+    color: colors.textStrong,
   },
   selectorRow: {
     marginBottom: 12,
   },
   selectorLabel: {
     marginBottom: 6,
-    color: '#374151',
+    color: themed('#374151', colors.textSecondary),
     fontWeight: '600',
   },
   weekdayRow: {
@@ -1449,7 +1450,7 @@ const styles = StyleSheet.create({
     width: '14.28%',
     textAlign: 'center',
     fontSize: 12,
-    color: '#6B7280',
+    color: colors.textSubtle,
   },
   calendarGrid: {
     flexDirection: 'row',
@@ -1468,7 +1469,7 @@ const styles = StyleSheet.create({
     opacity: 0.35,
   },
   dayCellSelected: {
-    backgroundColor: '#EEF2FF',
+    backgroundColor: colors.accentSoftBg,
   },
   dayCellToday: {
     borderWidth: 1,
@@ -1477,13 +1478,13 @@ const styles = StyleSheet.create({
   dayNumber: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#111827',
+    color: colors.textStrong,
   },
   dayNumberMuted: {
-    color: '#9CA3AF',
+    color: colors.textFaint,
   },
   dayNumberSelected: {
-    color: '#4338CA',
+    color: colors.accentText,
   },
   dayDots: {
     flexDirection: 'row',
@@ -1509,10 +1510,10 @@ const styles = StyleSheet.create({
   },
   dayHeaderTitle: {
     fontWeight: '700',
-    color: '#111827',
+    color: colors.textStrong,
   },
   dayHeaderSubtitle: {
-    color: '#6B7280',
+    color: colors.textSubtle,
   },
   filterRow: {
     flexDirection: 'row',
@@ -1540,11 +1541,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   emptyStateText: {
-    color: '#6B7280',
+    color: colors.textSubtle,
   },
   itemCard: {
     marginBottom: 12,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.surfaceMuted,
     borderRadius: 12,
   },
   itemHeader: {
@@ -1564,10 +1565,10 @@ const styles = StyleSheet.create({
   },
   itemTitle: {
     fontWeight: '600',
-    color: '#111827',
+    color: colors.textStrong,
   },
   itemMeta: {
-    color: '#6B7280',
+    color: colors.textSubtle,
     fontSize: 12,
   },
   statusChip: {
@@ -1578,7 +1579,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   itemDetailText: {
-    color: '#374151',
+    color: themed('#374151', colors.textSecondary),
   },
   itemActions: {
     flexDirection: 'row',
@@ -1587,7 +1588,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   dialog: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
   },
   dialogScroll: {
     maxHeight: 420,

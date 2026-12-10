@@ -8,7 +8,7 @@ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/Bra
 import { Tag, UserCheck, Star } from 'lucide-react-native';
 import { Shift, ShiftInterest } from '@chemisttasker/shared-core';
 import { Pill } from '@/components/ui/Pill';
-import { colors as tokenColors, font, radius, space, touch } from '@/constants/tokens';
+import { colors as tokenColors, font, radius, space, touch, themed } from '@/constants/tokens';
 import SlotSelector from './SlotSelector';
 import { findInterestForOffer, getInterestDisplayName } from '../../utils/candidateHelpers';
 
@@ -158,7 +158,7 @@ export default function PublicLevelView({
                 <PublicCandidateCard
                     title="Counter offers"
                     count={slotOffers.length}
-                    icon={<Tag size={18} color="#6D28D9" />}
+                    icon={<Tag size={18} color={themed('#6D28D9', tokenColors.tone.violet.fg)} />}
                     tone="violet"
                     emptyTitle="No counter offers yet."
                     emptySubtitle="Review proposed changes to rates or times."
@@ -233,7 +233,7 @@ export default function PublicLevelView({
                 <PublicCandidateCard
                     title="Interested"
                     count={slotInterestsFiltered.length}
-                    icon={<UserCheck size={18} color="#008EA6" />}
+                    icon={<UserCheck size={18} color={themed('#008EA6', tokenColors.tone.cyan.fg)} />}
                     tone="cyan"
                     emptyTitle="No platform applicants yet."
                     emptySubtitle="When verified professionals apply, they will appear here."
@@ -288,7 +288,7 @@ export default function PublicLevelView({
                                             accessibilityLabel={`${actionLabel} ${candidateName}`}
                                         >
                                             {isRevealing ? (
-                                                <ActivityIndicator size={14} color="#FFFFFF" />
+                                                <ActivityIndicator size={14} color={tokenColors.onPrimary} />
                                             ) : (
                                                 <Text
                                                     style={
@@ -316,7 +316,7 @@ export default function PublicLevelView({
                                                     accessibilityLabel={`Buzz candidate for offer ${pendingOfferId}`}
                                                 >
                                                     {buzzLoadingOfferId === Number(pendingOfferId) ? (
-                                                        <ActivityIndicator size={14} color="#713F12" />
+                                                        <ActivityIndicator size={14} color={themed('#713F12', tokenColors.status.amber.fg)} />
                                                     ) : (
                                                         <Text style={styles.actionBtnLabelBuzz}>Buzz</Text>
                                                     )}
@@ -348,9 +348,9 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     dividerChip: {
-        backgroundColor: '#F5F0FF',
+        backgroundColor: themed('#F5F0FF', tokenColors.tone.violet.bg),
         borderWidth: 1,
-        borderColor: '#C4B5FD',
+        borderColor: themed('#C4B5FD', tokenColors.border),
         borderRadius: radius.pill,
         paddingHorizontal: space.md,
         paddingVertical: 6,
@@ -366,13 +366,13 @@ const styles = StyleSheet.create({
         fontSize: 13,
         fontWeight: '800',
         fontFamily: font.inter.semiBold,
-        color: '#4C1D95',
+        color: themed('#4C1D95', tokenColors.tone.violet.fg),
     },
     grid: {
         gap: space.md,
     },
     card: {
-        backgroundColor: '#FFFFFF',
+        backgroundColor: tokenColors.surfaceBg,
         borderWidth: 1,
         borderColor: tokenColors.border,
         borderRadius: radius.card,
@@ -401,7 +401,7 @@ const styles = StyleSheet.create({
         width: 32,
         height: 32,
         borderRadius: radius.pill,
-        backgroundColor: '#F8FAFC',
+        backgroundColor: themed('#F8FAFC', tokenColors.surfaceMuted),
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -421,7 +421,7 @@ const styles = StyleSheet.create({
         gap: space.xs + 2,
     },
     memberCard: {
-        backgroundColor: '#FFFFFF',
+        backgroundColor: tokenColors.surfaceBg,
         borderRadius: radius.nested,
         borderWidth: 1,
         borderColor: tokenColors.border,
@@ -470,7 +470,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     actionBtnLabelPrimary: {
-        color: '#FFFFFF',
+        color: tokenColors.onPrimary,
         fontSize: 11,
         fontWeight: '700',
         fontFamily: font.inter.semiBold,
@@ -482,7 +482,7 @@ const styles = StyleSheet.create({
         borderRadius: radius.control,
         borderWidth: 1,
         borderColor: tokenColors.border,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: tokenColors.surfaceBg,
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -497,12 +497,12 @@ const styles = StyleSheet.create({
         minWidth: 48,
         paddingHorizontal: space.xs + 4,
         borderRadius: radius.control,
-        backgroundColor: '#FEF08A',
+        backgroundColor: themed('#FEF08A', tokenColors.status.amber.bg),
         alignItems: 'center',
         justifyContent: 'center',
     },
     actionBtnLabelBuzz: {
-        color: '#713F12',
+        color: themed('#713F12', tokenColors.status.amber.fg),
         fontSize: 11,
         fontWeight: '800',
         fontFamily: font.inter.semiBold,

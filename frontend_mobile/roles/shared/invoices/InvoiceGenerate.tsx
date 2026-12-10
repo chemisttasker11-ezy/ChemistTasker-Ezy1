@@ -32,7 +32,7 @@ import {
 } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
-import { colors, space, touch } from '@/constants/tokens';
+import { colors, space, touch, themed } from '@/constants/tokens';
 import { bookingInvoiceLink, bookingLinkUnavailable, findLinkedInvoiceBooking, type LinkedBooking } from './bookingInvoiceHandoff';
 import {
   acceptedGenerationLines,
@@ -884,7 +884,7 @@ function InvoiceGeneratorPanel({ resolvedBase, linked, session, historyRoute }: 
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -893,7 +893,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontWeight: '700' },
   content: { padding: 12, gap: 12 },
-  card: { borderRadius: 14, backgroundColor: '#FFFFFF' },
+  card: { borderRadius: 14, backgroundColor: colors.surfaceBg },
   sectionTitle: { fontWeight: '700' },
   input: { marginTop: 8 },
   linkedBody: { gap: space.sm, marginTop: space.sm },
@@ -912,8 +912,8 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    backgroundColor: '#F9FAFB',
+    borderColor: colors.divider,
+    backgroundColor: colors.surfaceMuted,
   },
   rowInputs: { flexDirection: 'row', gap: 10, marginTop: 8 },
   halfInput: { flex: 1 },
@@ -924,9 +924,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: colors.divider,
   },
-  tableHeader: { backgroundColor: '#F3F4F6' },
+  tableHeader: { backgroundColor: themed('#F3F4F6', colors.surfaceMuted) },
   cell: { paddingHorizontal: 6, paddingVertical: 4 },
   cellCategory: { width: 180 },
   cellDescription: { width: 200 },
@@ -940,5 +940,5 @@ const styles = StyleSheet.create({
   cellAction: { width: 44 },
   selectButton: { alignSelf: 'flex-start' },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
-  subdued: { color: '#6B7280' },
+  subdued: { color: colors.textSubtle },
 });

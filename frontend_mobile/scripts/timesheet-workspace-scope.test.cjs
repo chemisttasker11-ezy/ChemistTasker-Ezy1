@@ -120,6 +120,7 @@ test('production timesheets screen: busy pharmacy changes are blocked and later 
         workforce: workforceMock,
         formatAttendanceMinutes: m => `${m}m`,
       };
+      if (id === '@/constants/tokens') return require('./tokens-fixture.cjs');
       throw new Error(`Unmocked dependency ${id}`);
     },
     console, Date, Promise, Set, Array, Object, Number, String, Boolean, Error,

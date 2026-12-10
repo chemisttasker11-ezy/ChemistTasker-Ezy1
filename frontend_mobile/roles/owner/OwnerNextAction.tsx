@@ -4,8 +4,11 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { ScalePressable } from '@/components/ui';
 import { sizeIcon } from '@/components/ui/icon';
-import { colors, font, radius, space, touch, type } from '@/constants/tokens';
+import { font, radius, space, tokens, touch, type } from '@/constants/tokens';
 import type { NextStep } from '@/roles/shared/dashboard/ManagerHome';
+
+// A fixed navy brand card: it keeps the light palette in both modes.
+const colors = tokens.light;
 
 /**
  * Owner's lead action, not another dashboard header. content, priority and

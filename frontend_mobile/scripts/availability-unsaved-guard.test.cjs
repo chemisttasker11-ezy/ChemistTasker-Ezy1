@@ -199,6 +199,7 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, usePr
   }).outputText;
 
   const mocks = {
+    '@/constants/tokens': require('./tokens-fixture.cjs'),
     react,
     'react-native': {
       LayoutAnimation: { configureNext: () => {}, Presets: { easeInEaseOut: {} } },
@@ -628,6 +629,7 @@ test('actual Places component allows manual entry when no key is configured', ()
   const react = { useState: v => [v, () => {}], useRef: () => ({ current: null }), useEffect: () => {}, createElement: (type, props, ...children) => ({ type, props: { ...props, children } }) };
   const input = function Input() {};
   const mocks = {
+    '@/constants/tokens': require('./tokens-fixture.cjs'),
     react,
     'react-native': { View: 'View', StyleSheet: { create: s => s }, Platform: { OS: 'ios', select: x => x.ios }, LogBox: { ignoreLogs() {} } },
     'react-native-paper': { TextInput: input, HelperText: 'HelperText' },
@@ -692,6 +694,7 @@ test('Places input syncs an empty value only for manual-edit callers', () => {
   const writes = [];
   const react = { useState: v => [v, () => {}], useRef: () => ({ current: { getAddressText: () => 'typed text', setAddressText: v => writes.push(v) } }), useEffect: fn => fn(), createElement: (type, props, ...children) => ({ type, props: { ...props, children } }) };
   const mocks = {
+    '@/constants/tokens': require('./tokens-fixture.cjs'),
     react,
     'react-native': { View: 'View', StyleSheet: { create: s => s }, Platform: { OS: 'ios', select: x => x.ios }, LogBox: { ignoreLogs() {} } },
     'react-native-paper': { TextInput: 'TextInput', HelperText: 'HelperText' },

@@ -23,6 +23,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { ProfileVerificationCard } from '../shared/skills/ProfileVerificationCard';
 import { ContentState } from '@/components/ui/ContentState';
 import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+import { colors, themed } from '@/constants/tokens';
 
 export default function OtherStaffProfileScreen() {
   const { user, identityGeneration, isLoading } = useAuth();
@@ -159,7 +160,7 @@ function ScopedProfile({ generation }: { generation: number }) {
 
         <Card style={styles.profileCard}>
           <LinearGradient
-            colors={['#D7E8FF', '#E9D5FF', '#F9C2DE']}
+            colors={colors.profileHero}
             locations={[0, 0.58, 1]}
             start={{ x: 0, y: 0.1 }}
             end={{ x: 1, y: 1 }}
@@ -174,14 +175,14 @@ function ScopedProfile({ generation }: { generation: number }) {
                   size={72}
                   label={initialsOf(displayName || user?.email || '')}
                   style={styles.avatar}
-                  color="#4338CA"
+                  color={colors.accentText}
                 />
               )}
               <IconButton
                 icon="camera"
                 size={18}
-                iconColor="#4338CA"
-                containerColor="#FFFFFF"
+                iconColor={colors.accentText}
+                containerColor={colors.surfaceBg}
                 style={styles.cameraButton}
                 accessibilityLabel="Change profile photo"
                 onPress={pickImage}
@@ -210,13 +211,13 @@ function ScopedProfile({ generation }: { generation: number }) {
             <Card key={index} style={styles.menuCard} onPress={() => router.push(item.route as any)}>
               <Card.Content style={styles.menuContent}>
                 <View style={styles.menuIcon}>
-                  <IconButton icon={item.icon} size={24} iconColor="#6366F1" />
+                  <IconButton icon={item.icon} size={24} iconColor={colors.accent} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text variant="titleMedium" style={styles.menuTitle}>{item.title}</Text>
                   <Text variant="bodySmall" style={styles.menuDesc}>{item.description}</Text>
                 </View>
-                <IconButton icon="chevron-right" size={24} iconColor="#9CA3AF" />
+                <IconButton icon="chevron-right" size={24} iconColor={colors.textFaint} />
               </Card.Content>
             </Card>
           ))}
@@ -264,7 +265,7 @@ function ScopedProfile({ generation }: { generation: number }) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   header: {
     paddingHorizontal: 20,
     paddingTop: 12,
@@ -272,7 +273,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontWeight: 'bold',
-    color: '#111827',
+    color: colors.textStrong,
   },
   profileCard: {
     marginHorizontal: 20,
@@ -280,7 +281,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginBottom: 18,
     borderWidth: 1,
-    borderColor: '#D6DCEF',
+    borderColor: themed('#D6DCEF', colors.border),
     elevation: 0,
   },
   gradientHeader: {
@@ -292,9 +293,9 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   avatar: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderWidth: 3,
-    borderColor: 'rgba(255,255,255,0.96)',
+    borderColor: colors.heroRing,
   },
   cameraButton: {
     position: 'absolute',
@@ -302,12 +303,12 @@ const styles = StyleSheet.create({
     right: -4,
     margin: 0,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: themed('#CBD5E1', colors.border),
   },
-  name: { color: '#0F172A', fontWeight: 'bold', marginTop: 12 },
-  email: { color: '#475569', marginTop: 4 },
+  name: { color: themed('#0F172A', colors.textPrimary), fontWeight: 'bold', marginTop: 12 },
+  email: { color: themed('#475569', colors.textSecondary), marginTop: 4 },
   roleChip: {
-    backgroundColor: 'rgba(255,255,255,0.86)',
+    backgroundColor: colors.heroGlass,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
@@ -316,24 +317,24 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(109, 40, 217, 0.22)',
   },
   roleText: {
-    color: '#5B21B6',
+    color: themed('#5B21B6', colors.tone.violet.fg),
     fontWeight: '600',
   },
   section: { paddingHorizontal: 16, marginTop: 16 },
   menuContainer: { paddingHorizontal: 16, gap: 10, marginTop: 8 },
-  menuCard: { backgroundColor: '#FFFFFF', borderRadius: 16, elevation: 0, borderWidth: 1, borderColor: '#E5E7EB' },
+  menuCard: { backgroundColor: colors.surfaceBg, borderRadius: 16, elevation: 0, borderWidth: 1, borderColor: colors.divider },
   menuContent: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, paddingHorizontal: 8, gap: 8 },
-  menuIcon: { width: 48, height: 48, borderRadius: 12, backgroundColor: '#EEF2FF', justifyContent: 'center', alignItems: 'center' },
-  menuTitle: { fontWeight: '600', color: '#111827' },
-  menuDesc: { color: '#6B7280', marginTop: 2 },
+  menuIcon: { width: 48, height: 48, borderRadius: 12, backgroundColor: colors.accentSoftBg, justifyContent: 'center', alignItems: 'center' },
+  menuTitle: { fontWeight: '600', color: colors.textStrong },
+  menuDesc: { color: colors.textSubtle, marginTop: 2 },
   sectionTitle: {
-    color: '#6B7280',
+    color: colors.textSubtle,
     marginBottom: 8,
     marginLeft: 4,
     fontWeight: '600',
   },
   listSurface: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderRadius: 12,
     overflow: 'hidden',
   },
@@ -342,17 +343,17 @@ const styles = StyleSheet.create({
     marginTop: 24,
   },
   deleteButton: {
-    borderColor: '#FEE2E2',
-    backgroundColor: '#FEF2F2',
+    borderColor: themed('#FEE2E2', colors.border),
+    backgroundColor: colors.dangerSoftBg,
   },
   deleteDescription: {
-    color: '#9CA3AF',
+    color: colors.textFaint,
     marginBottom: 12,
     textAlign: 'center',
   },
   versionText: {
     textAlign: 'center',
-    color: '#9CA3AF',
+    color: colors.textFaint,
     marginTop: 8,
   },
 });

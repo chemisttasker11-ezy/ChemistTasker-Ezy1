@@ -41,7 +41,7 @@ function harness(native) {
     'FormControlLabel', 'Stack', 'Typography', 'FormControl', 'InputLabel', 'MenuItem', 'Select', 'TextField'].map(name => [name, name]));
   const paper = { Button: 'Button', Checkbox: { Item: 'CheckboxItem' }, Modal: 'Modal', Text: 'Text', Portal: 'Portal',
     RadioButton: { Group: 'RadioGroup', Item: 'RadioItem' }, TextInput: 'TextInput' };
-  const ui = native ? { 'react-native': { View: 'View', ScrollView: 'ScrollView' }, 'react-native-paper': paper }
+  const ui = native ? { 'react-native': { View: 'View', ScrollView: 'ScrollView' }, 'react-native-paper': paper, '@/constants/tokens': require('./tokens-fixture.cjs') }
     : { '@mui/material': mui };
   const prefix = native ? 'features/workforce/' : '../frontend_web/src/features/workforce/';
   const Review = load(prefix + 'MemberWorkReview.tsx', { ...common, ...ui }).default;

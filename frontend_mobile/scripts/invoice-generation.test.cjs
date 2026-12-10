@@ -124,7 +124,7 @@ async function mount({ onboarding, source, preview, sharedSuperRate = SUPER_GUAR
       useRouter: () => ({ back() {}, replace: value => calls.routes.push(value) }) },
     '@/context/AuthContext': { useAuth: () => ({ user, identityGeneration: 0, isLoading: false }) },
     '@/utils/authSession': { getSessionGeneration: () => session.value, watchSessionGeneration: () => () => {} },
-    '@/constants/tokens': { colors: { tone: { violet: {} } }, space: {}, touch: { min: 44 } },
+    '@/constants/tokens': { themed: light => light, colors: { tone: { violet: {} } }, space: {}, touch: { min: 44 } },
     '@chemisttasker/shared-core': api,
   };
   function load(filename) {

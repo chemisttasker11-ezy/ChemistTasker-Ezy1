@@ -46,7 +46,7 @@ function mount(native) {
     'react-native': { View: 'View', Image: 'Image', ScrollView: 'ScrollView', TouchableOpacity: 'TouchableOpacity', StyleSheet: { create: x => x } },
     'react-native-paper': widgets, '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Spinner' },
     'lucide-react-native': widgets, '@/components/ui/Pill': widgets,
-    '@/constants/tokens': { colors: {}, font: { inter: {} }, radius: {}, space: {}, touch: {} },
+    '@/constants/tokens': require('./tokens-fixture.cjs'),
     '../../../../../../assets/images/chemisttasker-platform.png': 'badge',
   });
   const View = native ? candidateView.default : candidateView.PublicLevelView;

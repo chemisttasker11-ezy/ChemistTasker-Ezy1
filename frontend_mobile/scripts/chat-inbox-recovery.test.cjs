@@ -26,6 +26,7 @@ function mount(replies) {
   const modules = {
     react, 'react/jsx-runtime': {jsx, jsxs: jsx},
     '@chemisttasker/shared-core': core,
+    '@/constants/tokens': require('./tokens-fixture.cjs'),
     '@/context/AuthContext': {useAuth: () => ({user:{id:7, role:'PHARMACIST'}})},
   };
   const Component = load('roles/shared/chat/ChatPage.tsx', {

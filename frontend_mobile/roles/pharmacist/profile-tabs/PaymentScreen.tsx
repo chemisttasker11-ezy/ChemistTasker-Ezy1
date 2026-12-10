@@ -8,6 +8,7 @@ import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuar
 import { BrandLoader } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+import { colors, themed } from '@/constants/tokens';
 
 type ApiData = {
   payment_preference?: string | null;
@@ -415,13 +416,13 @@ function PaymentProfileEditor({ initialData, ownsScope, heading }: {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   content: { padding: 16, gap: 12, paddingBottom: 32 },
-  title: { fontWeight: '700', color: '#111827' },
+  title: { fontWeight: '700', color: colors.textStrong },
   row: { flexDirection: 'row', gap: 8 },
   flex: { flex: 1 },
   switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  abnBox: { borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, padding: 10, backgroundColor: '#FFFFFF', gap: 2 },
-  abnText: { color: '#374151' },
+  abnBox: { borderWidth: 1, borderColor: colors.divider, borderRadius: 12, padding: 10, backgroundColor: colors.surfaceBg, gap: 2 },
+  abnText: { color: themed('#374151', colors.textSecondary) },
 });

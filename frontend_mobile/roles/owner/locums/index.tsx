@@ -10,6 +10,7 @@ import { useRouter } from 'expo-router';
 import LocumManager from '@/roles/shared/pharmacies/LocumManager';
 import { surfaceTokens } from '@/roles/shared/pharmacies/types';
 import { getMessageDetailRoute } from '@/utils/chatRoutes';
+import { colors } from '@/constants/tokens';
 
 const LOCUM_TYPES = new Set(['LOCUM', 'SHIFT_HERO']);
 const getEmploymentType = (membership: MembershipDTO) =>
@@ -175,10 +176,10 @@ const styles = StyleSheet.create({
         marginTop: 12,
         padding: 12,
         borderRadius: 12,
-        backgroundColor: '#FEF2F2',
+        backgroundColor: colors.dangerSoftBg,
     },
     errorText: {
-        color: '#B91C1C',
+        color: colors.dangerText,
         marginBottom: 4,
     },
 });

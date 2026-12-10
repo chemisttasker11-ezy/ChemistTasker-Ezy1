@@ -7,6 +7,7 @@ import { Card, Text } from 'react-native-paper';
 import { Shift } from '@chemisttasker/shared-core';
 import { formatDateLong } from '../utils/date';
 import { expandOfferSlotsForDisplay } from '../utils/shift';
+import { colors, themed } from '@/constants/tokens';
 
 type ReviewOfferSlotListProps = {
     offers: any[];
@@ -77,10 +78,10 @@ const styles = StyleSheet.create({
         fontWeight: '600',
     },
     slotTime: {
-        color: '#666',
+        color: themed('#666666', colors.textMuted),
     },
     slotRate: {
-        color: '#666',
+        color: themed('#666666', colors.textMuted),
     },
 });
 

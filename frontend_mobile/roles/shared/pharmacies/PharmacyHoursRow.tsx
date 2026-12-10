@@ -3,6 +3,7 @@ import { TouchableOpacity, View } from 'react-native';
 import { Text, TextInput } from 'react-native-paper';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { styles } from './PharmacyForm.styles';
+import { colors, themed } from '@/constants/tokens';
 
 /** The form owns state; this component only renders and forwards actions.
  * Preserve its original open/closed time reset semantics across weekdays.
@@ -43,7 +44,7 @@ function HoursRow<T extends Record<string, unknown>>({
                     <MaterialCommunityIcons
                         name="block-helper"
                         size={16}
-                        color={isClosed ? '#B91C1C' : '#64748B'}
+                        color={isClosed ? colors.dangerText : themed('#64748B', colors.textMuted)}
                     />
                     <Text style={[styles.closedToggleText, isClosed ? styles.closedToggleTextActive : null]}>
                         Closed

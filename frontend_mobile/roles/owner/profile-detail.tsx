@@ -12,6 +12,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useUnsavedChangesGuard } from '../shared/forms/useUnsavedChangesGuard';
 import { AHPRA_CONSENT_TEXT } from '../../constants/ahpraConsent';
 import { OwnerProfileReadBoundary, type OwnerProfileRead } from './OwnerProfileReadBoundary';
+import { colors, themed } from '@/constants/tokens';
 
 type OwnerRole = 'MANAGER' | 'PHARMACIST';
 
@@ -48,16 +49,16 @@ const GENDER_OPTIONS = [
   { value: 'PREFER_NOT_TO_SAY', label: 'Prefer not to say' },
 ] as const;
 
-const LIGHT_PAGE_BG = '#F4F7FB';
-const LIGHT_SURFACE = '#FFFFFF';
-const LIGHT_BORDER = '#D9E2F2';
+const LIGHT_PAGE_BG = themed('#F4F7FB', colors.pageBg);
+const LIGHT_SURFACE = colors.surfaceBg;
+const LIGHT_BORDER = themed('#D9E2F2', colors.border);
 
 const inputTheme = {
   colors: {
     background: LIGHT_SURFACE,
     surface: LIGHT_SURFACE,
-    onSurface: '#111827',
-    onSurfaceVariant: '#64748B',
+    onSurface: colors.textStrong,
+    onSurfaceVariant: themed('#64748B', colors.textMuted),
     primary: '#6366F1',
     outline: LIGHT_BORDER,
   },
@@ -250,7 +251,7 @@ function OwnerProfileDetailForm({
 
         <Card style={styles.heroCard} mode="contained">
           <LinearGradient
-            colors={['#D7E8FF', '#E9D5FF', '#F9C2DE']}
+            colors={colors.profileHero}
             locations={[0, 0.58, 1]}
             start={{ x: 0, y: 0.1 }}
             end={{ x: 1, y: 1 }}
@@ -265,15 +266,15 @@ function OwnerProfileDetailForm({
                     size={76}
                     label={`${form.first_name?.[0] || ''}${form.last_name?.[0] || ''}`.toUpperCase() || 'Y'}
                     style={styles.avatar}
-                    color="#4338CA"
+                    color={colors.accentText}
                   />
                 )}
                 <IconButton
                   icon="camera"
                   size={18}
                   style={styles.cameraButton}
-                  iconColor="#4338CA"
-                  containerColor="#FFFFFF"
+                  iconColor={colors.accentText}
+                  containerColor={colors.surfaceBg}
                   onPress={pickImage}
                 />
               </View>
@@ -364,7 +365,7 @@ function OwnerProfileDetailForm({
             visible={genderMenuVisible}
             onDismiss={() => setGenderMenuVisible(false)}
             anchor={
-              <Button mode="outlined" onPress={() => setGenderMenuVisible(true)} style={styles.menuButton} textColor="#111827">
+              <Button mode="outlined" onPress={() => setGenderMenuVisible(true)} style={styles.menuButton} textColor={colors.textStrong}>
                 {genderLabel}
               </Button>
             }
@@ -389,7 +390,7 @@ function OwnerProfileDetailForm({
                 onPress={() => setForm((prev) => ({ ...prev, chain_pharmacy: true }))}
                 style={{ borderTopRightRadius: 0, borderBottomRightRadius: 0, minWidth: 64 }}
                 buttonColor={form.chain_pharmacy ? '#16a34a' : LIGHT_SURFACE}
-                textColor={form.chain_pharmacy ? '#FFFFFF' : '#111827'}
+                textColor={form.chain_pharmacy ? '#FFFFFF' : colors.textStrong}
                 compact
               >
                 Yes
@@ -405,7 +406,7 @@ function OwnerProfileDetailForm({
                 }}
                 style={{ borderTopLeftRadius: 0, borderBottomLeftRadius: 0, marginLeft: -1, minWidth: 64 }}
                 buttonColor={!form.chain_pharmacy ? '#dc2626' : LIGHT_SURFACE}
-                textColor={!form.chain_pharmacy ? '#FFFFFF' : '#111827'}
+                textColor={!form.chain_pharmacy ? '#FFFFFF' : colors.textStrong}
                 compact
               >
                 No
@@ -436,7 +437,7 @@ function OwnerProfileDetailForm({
             visible={roleMenuVisible}
             onDismiss={() => setRoleMenuVisible(false)}
             anchor={
-              <Button mode="outlined" onPress={() => setRoleMenuVisible(true)} style={styles.menuButton} textColor="#111827">
+              <Button mode="outlined" onPress={() => setRoleMenuVisible(true)} style={styles.menuButton} textColor={colors.textStrong}>
                 {roleLabel}
               </Button>
             }
@@ -508,7 +509,7 @@ function OwnerProfileDetailForm({
                 });
               }}
               disabled={saving}
-              textColor="#111827"
+              textColor={colors.textStrong}
             >
               Cancel
             </Button>
@@ -541,9 +542,9 @@ const styles = StyleSheet.create({
     backgroundColor: LIGHT_PAGE_BG,
   },
   topBar: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5EAF3',
+    borderBottomColor: themed('#E5EAF3', colors.border),
     paddingHorizontal: 16,
     paddingVertical: 12,
   },
@@ -562,7 +563,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#D6DCEF',
+    borderColor: themed('#D6DCEF', colors.border),
     elevation: 0,
   },
   gradientHeader: {
@@ -578,30 +579,30 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   avatar: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     marginBottom: 6,
     borderWidth: 3,
-    borderColor: 'rgba(255,255,255,0.96)',
+    borderColor: colors.heroRing,
   },
   cameraButton: {
     position: 'absolute',
     bottom: -4,
     right: -4,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: themed('#CBD5E1', colors.border),
   },
   name: {
     fontWeight: 'bold',
-    color: '#0F172A',
+    color: themed('#0F172A', colors.textPrimary),
     marginBottom: 2,
     marginTop: 0,
   },
   email: {
-    color: '#475569',
+    color: themed('#475569', colors.textSecondary),
     marginBottom: 6,
   },
   roleBadge: {
-    backgroundColor: 'rgba(255,255,255,0.86)',
+    backgroundColor: colors.heroGlass,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 16,
@@ -610,7 +611,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(109, 40, 217, 0.22)',
   },
   roleText: {
-    color: '#5B21B6',
+    color: themed('#5B21B6', colors.tone.violet.fg),
     fontWeight: '700',
     textTransform: 'uppercase',
   },
@@ -630,11 +631,11 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   title: {
-    color: '#111827',
+    color: colors.textStrong,
     fontWeight: '800',
   },
   subtitle: {
-    color: '#64748B',
+    color: themed('#64748B', colors.textMuted),
     marginTop: 4,
   },
   input: {
@@ -646,25 +647,25 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   successChip: {
-    borderColor: '#86EFAC',
-    backgroundColor: '#F0FDF4',
+    borderColor: themed('#86EFAC', colors.border),
+    backgroundColor: themed('#F0FDF4', colors.status.green.bg),
   },
   successChipText: {
-    color: '#166534',
+    color: themed('#166534', colors.status.green.fg),
   },
   errorChip: {
-    borderColor: '#FCA5A5',
-    backgroundColor: '#FEF2F2',
+    borderColor: themed('#FCA5A5', colors.border),
+    backgroundColor: colors.dangerSoftBg,
   },
   errorChipText: {
-    color: '#B91C1C',
+    color: colors.dangerText,
   },
   pendingChip: {
-    borderColor: '#FDBA74',
-    backgroundColor: '#FFF7ED',
+    borderColor: themed('#FDBA74', colors.border),
+    backgroundColor: themed('#FFF7ED', colors.status.amber.bg),
   },
   pendingChipText: {
-    color: '#B45309',
+    color: themed('#B45309', colors.status.amber.fg),
   },
   menuButton: {
     justifyContent: 'space-between',
@@ -681,7 +682,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   switchLabel: {
-    color: '#111827',
+    color: colors.textStrong,
     flex: 1,
   },
   actions: {

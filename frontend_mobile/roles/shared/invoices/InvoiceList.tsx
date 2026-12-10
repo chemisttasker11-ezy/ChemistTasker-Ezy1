@@ -22,7 +22,7 @@ import {
 import { shareLegacyInvoicePdf } from './shareLegacyInvoicePdf';
 import { useAuth } from '@/context/AuthContext';
 import MobileInvoiceStats from './MobileInvoiceStats';
-import { colors, font, radius, space, touch } from '@/constants/tokens';
+import { colors, font, radius, space, touch, themed } from '@/constants/tokens';
 import FinanceWorkspace from './FinanceWorkspace';
 import {
   filterInvoicesByTimeframe,
@@ -268,7 +268,7 @@ function LegacyInvoiceList({ basePath, header }: Props & { header?: ReactNode })
         <Card.Content style={styles.cardContent}>
           <View style={styles.row}>
             <View style={styles.iconBox}>
-              <IconButton icon="file-document-outline" size={22} iconColor="#4F46E5" />
+              <IconButton icon="file-document-outline" size={22} iconColor={themed('#4F46E5', colors.accent)} />
             </View>
             <View style={{ flex: 1 }}>
               <Text variant="titleMedium" style={styles.title}>
@@ -413,7 +413,7 @@ function LegacyInvoiceList({ basePath, header }: Props & { header?: ReactNode })
         </View>
 
       </View>
-            {loading && !refreshing ? <View style={styles.loader}><ActivityIndicator size="large" color="#4F46E5" /></View> : null}
+            {loading && !refreshing ? <View style={styles.loader}><ActivityIndicator size="large" color={themed('#4F46E5', colors.accent)} /></View> : null}
             {loadError ? <Card style={styles.errorCard}>
               <Card.Content style={{ gap: space.sm }}>
                 <Text accessibilityRole="alert" variant="titleSmall" style={{ color: colors.status.red.fg }}>
@@ -436,7 +436,7 @@ function LegacyInvoiceList({ basePath, header }: Props & { header?: ReactNode })
             /> : null}
           </View>}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#4F46E5" />
+            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={themed('#4F46E5', colors.accent)} />
           }
           onEndReachedThreshold={0.4}
           onEndReached={() => {
@@ -462,13 +462,13 @@ function LegacyInvoiceList({ basePath, header }: Props & { header?: ReactNode })
 }
 
 const statusStyle = (status?: string) => {
-  const base = { backgroundColor: '#EEF2FF', color: '#4338CA' };
+  const base = { backgroundColor: colors.accentSoftBg, color: colors.accentText };
   if (!status) return base;
   const key = status.toLowerCase();
-  if (key === 'paid') return { backgroundColor: '#DCFCE7', color: '#166534' };
-  if (key === 'sent' || key === 'pending') return { backgroundColor: '#FEF3C7', color: '#B45309' };
-  if (key === 'draft') return { backgroundColor: '#E0E7FF', color: '#4338CA' };
-  if (key === 'overdue') return { backgroundColor: '#FEE2E2', color: '#B91C1C' };
+  if (key === 'paid') return { backgroundColor: themed('#DCFCE7', colors.status.green.bg), color: themed('#166534', colors.status.green.fg) };
+  if (key === 'sent' || key === 'pending') return { backgroundColor: themed('#FEF3C7', colors.status.amber.bg), color: themed('#B45309', colors.status.amber.fg) };
+  if (key === 'draft') return { backgroundColor: themed('#E0E7FF', colors.tone.violet.bg), color: colors.accentText };
+  if (key === 'overdue') return { backgroundColor: themed('#FEE2E2', colors.status.red.bg), color: colors.dangerText };
   return base;
 };
 
@@ -494,15 +494,15 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: colors.accentSoftBg,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 8,
   },
-  title: { fontWeight: '700', color: '#111827' },
-  sub: { color: '#6B7280' },
-  ref: { color: '#4B5563', marginTop: 2 },
-  amount: { fontWeight: '700', color: '#111827' },
+  title: { fontWeight: '700', color: colors.textStrong },
+  sub: { color: colors.textSubtle },
+  ref: { color: colors.textBody, marginTop: 2 },
+  amount: { fontWeight: '700', color: colors.textStrong },
   status: {
     paddingHorizontal: 10,
     paddingVertical: 4,

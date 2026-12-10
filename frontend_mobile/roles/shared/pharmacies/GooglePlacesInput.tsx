@@ -8,6 +8,7 @@ import { GooglePlacesAutocomplete } from 'react-native-google-places-autocomplet
 import { Autocomplete as WebAutocomplete, useJsApiLoader } from '@react-google-maps/api';
 import { surfaceTokens } from './types';
 import { LogBox } from 'react-native';
+import { colors } from '@/constants/tokens';
 
 LogBox.ignoreLogs(['VirtualizedLists should never be nested']);
 
@@ -260,7 +261,7 @@ function WebPlacesInput({
                             border: `1px solid ${surfaceTokens.border}`,
                             padding: '0 12px',
                             fontSize: 16,
-                            color: '#111827',
+                            color: colors.textStrong,
                             backgroundColor: surfaceTokens.bg,
                         }}
                     />
@@ -297,7 +298,7 @@ const styles = StyleSheet.create({
         borderRadius: 4,
         paddingHorizontal: 12,
         fontSize: 16,
-        color: '#111827',
+        color: colors.textStrong,
     },
     listView: {
         backgroundColor: surfaceTokens.bg,
@@ -322,6 +323,6 @@ const styles = StyleSheet.create({
     },
     description: {
         fontSize: 14,
-        color: '#111827',
+        color: colors.textStrong,
     },
 });

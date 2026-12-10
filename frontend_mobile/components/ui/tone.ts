@@ -38,7 +38,7 @@ export const toneColors = (tone: StatusTone): { bg: string; fg: string } => {
     case 'neutral':
       return { bg: colors.subtleBg, fg: colors.textSecondary };
     case 'navy':
-      return { bg: colors.brandNavy, fg: colors.surfaceBg };
+      return { bg: colors.textNavy, fg: colors.surfaceBg }; // navy chip; inverts in dark
     default:
       return colors.tone[tone];
   }

@@ -29,6 +29,7 @@ const chat = loadTs('../../../utils/chatRoutes.ts');
 const jsx = (type, props) => ({ type, props });
 const dashboardScope = loadTs('../dashboard/dashboardScope.tsx', {
   react: {}, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { StyleSheet: { create: (s) => s } },
+  '@/constants/tokens': loadTs('../../../constants/tokens.ts', { 'react-native': { Platform: { OS: 'ios' } } }),
   'react-native-paper': {}, 'expo-router': {}, '@chemisttasker/shared-core': { ORG_PORTAL_ROLES: [] },
   '@/context/AuthContext': {}, '@/context/WorkspaceContext': {}, '@/utils/mobilePersona': {},
   '@/utils/authSession': { getSessionGeneration: () => 0 },

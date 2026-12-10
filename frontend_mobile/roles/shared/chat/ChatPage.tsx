@@ -20,6 +20,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getActiveRoomId, setActiveRoomId } from './activeRoomState';
 import { displayNameFromUser } from './displayName';
 import { getMessageDetailRoute } from '@/utils/chatRoutes';
+import { colors } from '@/constants/tokens';
 
 function resolveName(room: ChatRoom): string {
   const pharm = (room as any)?.pharmacy;
@@ -386,7 +387,7 @@ export default function ChatPage() {
                 icon="plus"
                 style={[styles.fab, { backgroundColor: theme.colors.primary }]}
                 onPress={() => setFabMenuVisible(true)}
-                color="#fff"
+                color={colors.onPrimary}
               />
             }
           >

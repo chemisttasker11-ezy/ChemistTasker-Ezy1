@@ -1,7 +1,7 @@
 ﻿import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { Animated, FlatList, Image, RefreshControl, View, StyleSheet, TouchableOpacity, Alert, ScrollView, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { colors, font, gradient, radius, touch } from '@/constants/tokens';
+import { colors, font, gradient, radius, touch, themed } from '@/constants/tokens';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
@@ -141,8 +141,8 @@ function PollCardMobile({
         <View style={{ flexDirection: 'row', flex: 1, gap: 10 }}>
           {authorAvatar ? <Avatar.Image size={36} source={{ uri: authorAvatar }} /> : <Avatar.Text size={36} label={authorName.charAt(0) || 'U'} />}
           <View style={{ flex: 1 }}>
-            <Text style={{ fontWeight: '700', color: '#111827' }}>{authorLabel}</Text>
-            <Text style={{ color: '#6B7280', fontSize: 12 }}>{formatHubDate(poll.createdAt)}</Text>
+            <Text style={{ fontWeight: '700', color: colors.textStrong }}>{authorLabel}</Text>
+            <Text style={{ color: colors.textSubtle, fontSize: 12 }}>{formatHubDate(poll.createdAt)}</Text>
             <Text style={[pollStyles.question, { marginTop: 6 }]}>{poll.question}</Text>
           </View>
         </View>
@@ -219,7 +219,7 @@ function PollCardMobile({
           <Button compact onPress={async () => { if (!isCurrent()) return; const next = !commentsOpen; setCommentsOpen(next); if (next) await loadComments(); }}>
             Comment{(poll as any).commentCount ? ` (${(poll as any).commentCount})` : ''}
           </Button>
-          <Text style={{ color: '#6B7280', fontSize: 12 }}>{poll.totalVotes} votes</Text>
+          <Text style={{ color: colors.textSubtle, fontSize: 12 }}>{poll.totalVotes} votes</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           {reactionEntries.map(([reaction, count]) => (
@@ -238,17 +238,17 @@ function PollCardMobile({
               const commentUser = commentAuthor.user || commentAuthor.userDetails || commentAuthor.user_details || {};
               const commentName = getHubAuthorName(commentUser, 'Member');
               return (
-                <View key={comment.id} style={{ paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E5E7EB' }}>
-                  <Text style={{ fontWeight: '600', color: '#111827' }}>
+                <View key={comment.id} style={{ paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.divider }}>
+                  <Text style={{ fontWeight: '600', color: colors.textStrong }}>
                     {formatMemberLabel(commentName, commentAuthor.role, null, 'Member')}
                   </Text>
-                  <Text style={{ color: '#6B7280', fontSize: 12 }}>{formatHubDate(comment.createdAt || comment.created_at)}</Text>
-                  <Text style={{ color: '#111827', marginTop: 4 }}>{comment.body}</Text>
+                  <Text style={{ color: colors.textSubtle, fontSize: 12 }}>{formatHubDate(comment.createdAt || comment.created_at)}</Text>
+                  <Text style={{ color: colors.textStrong, marginTop: 4 }}>{comment.body}</Text>
                 </View>
               );
             })
           ) : (
-            <Text style={{ color: '#6B7280' }}>No comments yet.</Text>
+            <Text style={{ color: colors.textSubtle }}>No comments yet.</Text>
           )}
           <TextInput mode="outlined" label="Add a comment" value={commentDraft} onChangeText={setCommentDraft} multiline />
           {commentError ? <HelperText type="error">{commentError}</HelperText> : null}
@@ -439,8 +439,8 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
           paddingHorizontal: 10,
           borderRadius: 10,
           borderWidth: 1,
-          borderColor: '#E5E7EB',
-          backgroundColor: '#FFFFFF',
+          borderColor: colors.divider,
+          backgroundColor: colors.surfaceBg,
           marginTop: depth ? 6 : 10,
           marginLeft: depth ? 12 : 0,
           gap: 6,
@@ -449,12 +449,12 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Avatar.Text size={28} label={initials} style={{ backgroundColor: '#4B5563' }} />
           <View style={{ flex: 1 }}>
-            <Text style={{ fontWeight: '700', color: '#111827' }}>{displayName}</Text>
-            {created ? <Text style={{ color: '#6B7280', fontSize: 12 }}>{formatHubDate(created)}</Text> : null}
+            <Text style={{ fontWeight: '700', color: colors.textStrong }}>{displayName}</Text>
+            {created ? <Text style={{ color: colors.textSubtle, fontSize: 12 }}>{formatHubDate(created)}</Text> : null}
           </View>
         </View>
 
-        <Text style={{ color: '#111827', marginTop: 2 }}>{c.body}</Text>
+        <Text style={{ color: colors.textStrong, marginTop: 2 }}>{c.body}</Text>
 
         {Object.entries(summary).filter(([, v]) => Number(v) > 0).length ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginTop: 4 }}>
@@ -466,7 +466,7 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
                 return (
                   <View key={reaction} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                     <Text style={{ fontSize: 14 }}>{emoji}</Text>
-                    <Text style={{ color: '#111827', fontSize: 12 }}>{qty}</Text>
+                    <Text style={{ color: colors.textStrong, fontSize: 12 }}>{qty}</Text>
                   </View>
                 );
               })}
@@ -538,7 +538,7 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
           {c.can_edit || c.is_admin ? (
             <Button
               compact
-              textColor="#DC2626"
+              textColor={colors.danger}
               onPress={async () => {
                 if (!ownsComment()) return;
                 try {
@@ -757,7 +757,7 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
 
   return (
     <View style={{ flex: 1 }}>
-      {scope?.type === "platform" && <Text accessibilityRole="text" style={{ padding: 16, backgroundColor: "#F5F8FC", color: "#06214A", borderLeftWidth: 3, borderLeftColor: "#5222B8" }}>Posts and discussions in this hub are publicly readable. Share only information intended for a public audience.</Text>}
+      {scope?.type === "platform" && <Text accessibilityRole="text" style={{ padding: 16, backgroundColor: themed('#F5F8FC', colors.surfaceMuted), color: colors.textNavy, borderLeftWidth: 3, borderLeftColor: colors.primary }}>Posts and discussions in this hub are publicly readable. Share only information intended for a public audience.</Text>}
       {header ? (
         <Animated.View style={[feedStyles.headerContainer, { height: headerHeight }]}>
           <HubCover key={header.cover ?? 'brand'} cover={header.cover} />
@@ -807,7 +807,7 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
                       }}
                       title={action.title}
                       leadingIcon={action.icon}
-                      titleStyle={action.destructive ? { color: '#DC2626' } : undefined}
+                      titleStyle={action.destructive ? { color: colors.danger } : undefined}
                     />
                   ))}
                 </Menu>
@@ -927,7 +927,7 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
             </View>
           ) : postsError || pollsError ? undefined : (
             <View style={{ padding: 16 }}>
-              <Text style={{ color: '#6B7280' }}>No posts yet.</Text>
+              <Text style={{ color: colors.textSubtle }}>No posts yet.</Text>
             </View>
           )
         }
@@ -987,7 +987,7 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
                 {buildCommentTree(comments).map((node) => renderCommentNode(node, 0))}
               </View>
             ) : commentError ? null : (
-              <Text style={{ color: '#6B7280', marginVertical: 8 }}>No comments yet.</Text>
+              <Text style={{ color: colors.textSubtle, marginVertical: 8 }}>No comments yet.</Text>
             )}
           </ScrollView>
         <Divider style={{ marginVertical: 8 }} />
@@ -1060,7 +1060,7 @@ const feedStyles = StyleSheet.create({
   },
   coverDot: {
     width: 10, height: 10, borderRadius: radius.pill, position: 'absolute', top: 61, right: 69,
-    borderWidth: 2, borderColor: '#9DE8F0', backgroundColor: '#007486',
+    borderWidth: 2, borderColor: themed('#9DE8F0', colors.border), backgroundColor: '#007486',
   },
   headerControl: { margin: 0, minWidth: touch.min, minHeight: touch.min },
   headerTopRow: {
@@ -1094,8 +1094,8 @@ const pollStyles = StyleSheet.create({
   card: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    backgroundColor: '#FFFFFF',
+    borderColor: colors.divider,
+    backgroundColor: colors.surfaceBg,
     padding: 12,
     shadowColor: '#000',
     shadowOpacity: 0.04,
@@ -1103,23 +1103,23 @@ const pollStyles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 1,
   },
-  question: { fontWeight: '700', color: '#111827', marginBottom: 8 },
+  question: { fontWeight: '700', color: colors.textStrong, marginBottom: 8 },
   option: {
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
     borderRadius: 10,
     padding: 10,
     marginBottom: 6,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.surfaceMuted,
   },
-  optionSelected: { borderColor: '#6366F1', backgroundColor: '#EEF2FF' },
-  optionLabel: { fontWeight: '600', color: '#111827' },
-  optionMeta: { color: '#6B7280', marginTop: 2, fontSize: 12 },
+  optionSelected: { borderColor: '#6366F1', backgroundColor: colors.accentSoftBg },
+  optionLabel: { fontWeight: '600', color: colors.textStrong },
+  optionMeta: { color: colors.textSubtle, marginTop: 2, fontSize: 12 },
 });
 
 const commentModalStyles = StyleSheet.create({
   container: {
-    backgroundColor: 'white',
+    backgroundColor: colors.surfaceBg,
     margin: 16,
     padding: 16,
     borderRadius: 12,

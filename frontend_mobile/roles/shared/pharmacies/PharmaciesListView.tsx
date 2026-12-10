@@ -6,6 +6,7 @@ import { Platform, View, StyleSheet, ScrollView, useWindowDimensions } from 'rea
 import { Card, Text, Button, Surface, Icon, IconButton, Chip, Divider } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { PharmacyDTO, surfaceTokens } from './types';
+import { colors, themed } from '@/constants/tokens';
 
 type ClaimStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED';
 
@@ -340,7 +341,7 @@ const styles = StyleSheet.create({
     },
     emptyTitle: {
         fontWeight: '600',
-        color: '#111827',
+        color: colors.textStrong,
         fontSize: 18,
     },
     emptyText: {
@@ -368,7 +369,7 @@ const styles = StyleSheet.create({
     },
     claimSectionTitle: {
         fontWeight: '700',
-        color: '#111827',
+        color: colors.textStrong,
         fontSize: 18,
     },
     claimSectionSubtitle: {
@@ -419,7 +420,7 @@ const styles = StyleSheet.create({
     },
     claimItemTitle: {
         fontWeight: '600',
-        color: '#111827',
+        color: colors.textStrong,
         fontSize: 15,
     },
     claimItemMeta: {
@@ -430,7 +431,7 @@ const styles = StyleSheet.create({
         alignSelf: 'flex-start',
     },
     claimMessage: {
-        color: '#374151',
+        color: themed('#374151', colors.textSecondary),
         fontSize: 13,
         fontStyle: 'italic',
     },
@@ -488,7 +489,7 @@ const styles = StyleSheet.create({
     },
     pharmacyName: {
         fontWeight: '600',
-        color: '#111827',
+        color: colors.textStrong,
         fontSize: 16,
     },
     address: {

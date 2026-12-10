@@ -415,9 +415,9 @@ function ScopedWorkforceSettings({
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.pageBg },
   content: { padding: 18, gap: 14, paddingBottom: 48 },
-  title: { fontFamily: font.outfit.medium, color: colors.brandNavy },
+  title: { fontFamily: font.outfit.medium, color: colors.textNavy },
   subtitle: { color: colors.textSecondary, marginTop: space.xs },
-  sectionTitle: { fontFamily: font.outfit.medium, color: colors.brandNavy },
+  sectionTitle: { fontFamily: font.outfit.medium, color: colors.textNavy },
   chips: { gap: 8, paddingVertical: 4 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   strong: { fontWeight: '800' },

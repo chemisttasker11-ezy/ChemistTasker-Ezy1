@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
     gap: space.sm,
   },
   title: {
-    color: colors.brandNavy,
+    color: colors.textNavy,
     fontFamily: font.outfit.medium,
     fontSize: type.headlineMedium.fontSize,
     lineHeight: type.headlineMedium.lineHeight,

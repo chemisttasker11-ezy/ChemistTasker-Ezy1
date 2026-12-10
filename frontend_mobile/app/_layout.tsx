@@ -8,7 +8,7 @@ import { BrandLoader } from '../components/ui/BrandLoader';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, Pressable, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { Stack, useGlobalSearchParams, useLocalSearchParams, usePathname, useRouter, useSegments } from 'expo-router';
+import { DarkTheme, Stack, ThemeProvider, useGlobalSearchParams, useLocalSearchParams, usePathname, useRouter, useSegments } from 'expo-router';
 import { Button, Dialog, PaperProvider, Portal, Text } from 'react-native-paper';
 import * as Updates from 'expo-updates';
 import * as Notifications from 'expo-notifications';
@@ -17,7 +17,7 @@ import { useAppLockState } from '@/utils/appLock';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { WorkspaceProvider, useWorkspace } from '../context/WorkspaceContext';
 import { theme } from '../constants/theme';
-import { colors, font, radius, space, touch } from '../constants/tokens';
+import { colors, font, isDark, radius, space, touch } from '../constants/tokens';
 import OfflineBanner from '../components/OfflineBanner';
 import '../config/api'; // Configure shared-core on app load
 import { en, registerTranslation } from 'react-native-paper-dates';
@@ -97,7 +97,7 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
       return (
         <SafeAreaProvider>
           <SafeAreaView style={crashRecoveryStyles.root} edges={['top', 'bottom', 'left', 'right']}>
-            <StatusBar barStyle="dark-content" />
+            <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
             <ScrollView contentContainerStyle={crashRecoveryStyles.content}>
               <View style={crashRecoveryStyles.card}>
                 <Text accessibilityRole="header" style={crashRecoveryStyles.heading}>This screen didn’t open</Text>
@@ -135,6 +135,11 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
     return this.props.children;
   }
 }
+
+// Dark only: in light the navigators keep their stock theme so light mode renders exactly as before.
+const navigationTheme = { ...DarkTheme, colors: { ...DarkTheme.colors, primary: colors.primary, background: colors.pageBg, card: colors.surfaceBg, text: colors.textPrimary, border: colors.border } };
+
+const rootStack = <Stack screenOptions={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />;
 
 const crashRecoveryStyles = StyleSheet.create({
   root: {
@@ -627,7 +632,7 @@ function AuthGate() {
   }, [hasCapability, isLoading, router, segments, selectedPharmacyId, user, ahpraLoading, ahpraSummary?.frozen, ahpraSummary?.state, ahpraRefusal, clearRefusal, ahpraPath, onAhpraStep, onInvitePage, onAlertInbox, onExistingWorkTools, pathname, localParams, expiredSession, awaitingExpiryReturn, reference?.path, reference?.requiresAccount]);
 
   if (user && !reference && (ahpraLoading || (user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal) && !onAhpraStep && !onInvitePage && !onAlertInbox && !onExistingWorkTools))) {
-    return <View style={{ position: 'absolute', inset: 0, zIndex: 10000, backgroundColor: '#FFFFFF', padding: 24, justifyContent: 'center' }}>
+    return <View style={{ position: 'absolute', inset: 0, zIndex: 10000, backgroundColor: colors.surfaceBg, padding: 24, justifyContent: 'center' }}>
       {ahpraLoading ? <BrandLoader size={56} accessibilityLabel="Checking registration status" /> : <AhpraStatus />}
     </View>;
   }
@@ -672,8 +677,8 @@ export default function RootLayout() {
   return (
     <ErrorBoundary>
       <SafeAreaProvider>
-        <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }} edges={['left', 'right']}>
-          <StatusBar barStyle="dark-content" />
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.surfaceBg }} edges={['left', 'right']}>
+          <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
           <PaperProvider theme={theme}>
             <AuthProvider>
               <UnsavedChangesDialogProvider>
@@ -685,7 +690,7 @@ export default function RootLayout() {
                       <PersonalCalendarSyncGate />
                       <UpdatePrompt />
                       <OfflineBanner />
-                      <Stack screenOptions={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />
+                      {isDark ? <ThemeProvider value={navigationTheme}>{rootStack}</ThemeProvider> : rootStack}
                       <AuthGate />
                     </GuardedRootContent>
                     <AppLockGate />

@@ -144,6 +144,7 @@ function createPitchHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, init
   };
 
   const mocks = {
+    '@/constants/tokens': require('./tokens-fixture.cjs'),
     react,
     'react-native': {
       Alert: { alert: (_title, _message, buttons) => { alertButtons = buttons; } },

@@ -198,6 +198,7 @@ function createHarness({ componentRelativePath, roleKey, initialOnboardingData, 
         };
       },
     },
+    '@/constants/tokens': require('./tokens-fixture.cjs'),
     '@/context/AuthContext': {
       useAuth: () => ({
         user: { id: auth.id, role: roleKey === 'otherstaff' ? 'OTHER_STAFF' : 'PHARMACIST' },

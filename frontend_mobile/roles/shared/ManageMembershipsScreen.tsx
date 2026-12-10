@@ -12,7 +12,7 @@ import {
 } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { useAhpra } from '@/context/AhpraContext';
-import { colors, radius, space } from '@/constants/tokens';
+import { colors, radius, space, themed } from '@/constants/tokens';
 import { BrandActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { useUnsavedChangesGuard } from '@/roles/shared/forms/useUnsavedChangesGuard';
 import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
@@ -447,7 +447,7 @@ const styles = StyleSheet.create({
   neutralChip: { backgroundColor: colors.subtleBg },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 16 },
   primaryButton: { borderRadius: 12 },
-  dangerOutline: { borderRadius: 12, borderColor: '#FCA5A5' },
+  dangerOutline: { borderRadius: 12, borderColor: themed('#FCA5A5', colors.border) },
   modal: { margin: 20, padding: 20, borderRadius: 16 },
   modalTitle: { color: colors.textPrimary, fontWeight: '600', marginBottom: 8 },
   modalBody: { color: colors.textSecondary, lineHeight: 20 },

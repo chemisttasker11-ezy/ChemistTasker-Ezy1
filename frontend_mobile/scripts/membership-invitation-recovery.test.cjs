@@ -87,6 +87,7 @@ test('actual Expo organization invite screen retries options without sending', a
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '@/components/ui': { ContentState: 'ContentState' },
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Loader' },
+    '@/constants/tokens': require('./tokens-fixture.cjs'),
     '@/context/AuthContext': { useAuth: () => ({ user }) },
     '@/roles/shared/dashboard/ManagerHome': { orgCapabilities: () => ({ invite: true }) },
     '@/roles/shared/pharmacies/types': { surfaceTokens: {} },

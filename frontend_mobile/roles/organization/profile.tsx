@@ -22,6 +22,7 @@ import { useAuth } from '@/context/AuthContext';
 import { orgCapabilities } from '@/roles/shared/dashboard/ManagerHome';
 import OrganizationBillingScreen from './billing';
 import RegionalEscalationPolicy from '../shared/pharmacies/RegionalEscalationPolicy';
+import { colors, themed } from '@/constants/tokens';
 
 const webBaseUrl = 'https://www.chemisttasker.com.au';
 
@@ -160,7 +161,7 @@ export default function OrganizationProfileScreen() {
           <RegionalEscalationPolicy key={`${user?.id}:${getOrganizationMembership(user)?.organization_id}`} organizationId={Number(getOrganizationMembership(user)?.organization_id)} />}
         <Card style={styles.heroCard} mode="contained">
           <LinearGradient
-            colors={['#D7E8FF', '#E9D5FF', '#F9C2DE']}
+            colors={colors.profileHero}
             locations={[0, 0.58, 1]}
             start={{ x: 0, y: 0.1 }}
             end={{ x: 1, y: 1 }}
@@ -194,13 +195,13 @@ export default function OrganizationProfileScreen() {
             <Card key={item.route} style={styles.menuCard} onPress={() => router.push(item.route as any)}>
               <Card.Content style={styles.menuContent}>
                 <View style={styles.menuIcon}>
-                  <IconButton icon={item.icon} size={24} iconColor="#6366F1" />
+                  <IconButton icon={item.icon} size={24} iconColor={colors.accent} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text variant="titleMedium" style={styles.menuTitle}>{item.title}</Text>
                   <Text variant="bodySmall" style={styles.menuDesc}>{item.description}</Text>
                 </View>
-                <IconButton icon="chevron-right" size={24} iconColor="#9CA3AF" />
+                <IconButton icon="chevron-right" size={24} iconColor={colors.textFaint} />
               </Card.Content>
             </Card>
           ))}
@@ -259,7 +260,7 @@ export default function OrganizationProfileScreen() {
           <Card style={styles.menuCard} onPress={shareFriendReferral}>
             <Card.Content style={styles.menuContent}>
               <View style={styles.menuIcon}>
-                <IconButton icon="account-plus-outline" size={24} iconColor="#6366F1" />
+                <IconButton icon="account-plus-outline" size={24} iconColor={colors.accent} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text variant="titleMedium" style={styles.menuTitle}>Refer a colleague </Text>
@@ -267,7 +268,7 @@ export default function OrganizationProfileScreen() {
                   Share a referral link and earn pills when they register.
                 </Text>
               </View>
-              <IconButton icon={referralLoading ? 'progress-clock' : 'share-variant'} size={24} iconColor="#9CA3AF" />
+              <IconButton icon={referralLoading ? 'progress-clock' : 'share-variant'} size={24} iconColor={colors.textFaint} />
             </Card.Content>
           </Card>
         </View>
@@ -280,7 +281,7 @@ export default function OrganizationProfileScreen() {
           <Card style={styles.menuCard} onPress={() => router.push('/organization/pills' as any)}>
             <Card.Content style={styles.menuContent}>
               <View style={styles.menuIcon}>
-                <IconButton icon="credit-card-outline" size={24} iconColor="#6366F1" />
+                <IconButton icon="credit-card-outline" size={24} iconColor={colors.accent} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text variant="titleMedium" style={styles.menuTitle}>Organization pills</Text>
@@ -289,7 +290,7 @@ export default function OrganizationProfileScreen() {
                     : pillStatus === 'loading' ? 'Checking shift posting cost…' : 'Shift posting cost unavailable'}
                 </Text>
               </View>
-              <IconButton icon="chevron-right" size={24} iconColor="#9CA3AF" />
+              <IconButton icon="chevron-right" size={24} iconColor={colors.textFaint} />
             </Card.Content>
           </Card>
         </View>
@@ -308,7 +309,7 @@ export default function OrganizationProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   scrollView: { flex: 1 },
   heroCard: {
     marginHorizontal: 16,
@@ -317,7 +318,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#D6DCEF',
+    borderColor: themed('#D6DCEF', colors.border),
     elevation: 0,
   },
   gradientHeader: {
@@ -327,29 +328,29 @@ const styles = StyleSheet.create({
   },
   heroContent: { alignItems: 'center', gap: 4 },
   avatar: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     marginBottom: 6,
     borderWidth: 3,
-    borderColor: 'rgba(255,255,255,0.96)',
+    borderColor: colors.heroRing,
   },
   avatarLabel: {
-    color: '#4338CA',
+    color: colors.accentText,
     fontWeight: '800',
   },
   name: {
     fontWeight: 'bold',
-    color: '#111827',
+    color: colors.textStrong,
     marginBottom: 4,
     marginTop: 2,
     textAlign: 'center',
   },
   email: {
-    color: '#475569',
+    color: themed('#475569', colors.textSecondary),
     marginBottom: 6,
     textAlign: 'center',
   },
   roleBadge: {
-    backgroundColor: 'rgba(255,255,255,0.86)',
+    backgroundColor: colors.heroGlass,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 16,
@@ -358,7 +359,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(109, 40, 217, 0.22)',
   },
   roleText: {
-    color: '#5B21B6',
+    color: themed('#5B21B6', colors.tone.violet.fg),
     fontWeight: '700',
     textTransform: 'uppercase',
   },
@@ -373,17 +374,17 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   sectionTitle: {
-    color: '#6B7280',
+    color: colors.textSubtle,
     marginBottom: 8,
     marginLeft: 4,
     fontWeight: '600',
   },
   menuCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderRadius: 16,
     elevation: 0,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
   },
   menuContent: {
     flexDirection: 'row',
@@ -396,20 +397,20 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 12,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: colors.accentSoftBg,
     justifyContent: 'center',
     alignItems: 'center',
   },
   menuTitle: {
     fontWeight: '600',
-    color: '#111827',
+    color: colors.textStrong,
   },
   menuDesc: {
-    color: '#6B7280',
+    color: colors.textSubtle,
     marginTop: 2,
   },
   listSurface: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderRadius: 12,
     overflow: 'hidden',
   },
@@ -419,17 +420,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   logoutButton: {
-    borderColor: '#FEE2E2',
-    backgroundColor: '#FEF2F2',
+    borderColor: themed('#FEE2E2', colors.border),
+    backgroundColor: colors.dangerSoftBg,
     width: '100%',
     marginBottom: 16,
   },
   deleteDescription: {
-    color: '#9CA3AF',
+    color: colors.textFaint,
     marginBottom: 12,
     textAlign: 'center',
   },
   versionText: {
-    color: '#9CA3AF',
+    color: colors.textFaint,
   },
 });

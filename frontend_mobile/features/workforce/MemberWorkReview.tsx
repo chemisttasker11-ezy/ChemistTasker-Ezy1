@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Button, Modal, Portal, RadioButton, Text, TextInput } from 'react-native-paper';
 import { createAsyncScope, rosterCoverRequiresFreshReview, rosterV2, type MemberRemovalAssignment } from '@chemisttasker/shared-core';
+import { colors, themed } from '@/constants/tokens';
 
 const labels: Record<string, string> = { FULL_PART_TIME: 'Own staff', LOCUM_CASUAL: 'Favourite locums and casuals', OWNER_CHAIN: 'Owner chain', ORG_CHAIN: 'Organisation', PLATFORM: 'Public board' };
 const clock = (value: string, zone?: string) => new Date(value).toLocaleString(undefined, { timeZone: zone || 'UTC' });
@@ -60,13 +61,13 @@ export default function MemberWorkReview({ rows, onSaved, acquire, release }: {
   };
   return <View style={{ gap: 12 }}>
     {!!notice && <Text accessibilityRole="alert">{notice}</Text>}
-    {rows.map(row => <View key={row.assignment_id} style={{ gap: 6, borderBottomWidth: 1, borderColor: '#DCE4EF', paddingBottom: 10 }}>
+    {rows.map(row => <View key={row.assignment_id} style={{ gap: 6, borderBottomWidth: 1, borderColor: themed('#DCE4EF', colors.border), paddingBottom: 10 }}>
       <Text variant="titleSmall">{row.worker_name} · {clock(row.start_at, row.timezone)} – {clock(row.end_at, row.timezone)} ({row.timezone})</Text>
       <Text>{row.kind === 'BOOKING' ? 'Confirmed work stays booked. Use the booking workflow to cancel or reassign it.' : row.cover_vacancy ? `Cover is ${row.cover_vacancy.status.toLowerCase()} on the original shift.` : 'Internal roster assignment stays assigned until you choose cover.'}</Text>
       {row.needs_unpublish && row.kind === 'INTERNAL_ROSTER' && <Text>Unpublish this shift in the roster before opening cover, then republish the reviewed change.</Text>}
       {row.can_request_cover && (!row.cover_vacancy || row.cover_vacancy.audience === 'FULL_PART_TIME') && <Button disabled={busy || row.needs_unpublish} onPress={() => { setSelected(row); setAudience(''); setRate(''); setError(needsFreshReview.current.get(row.assignment_id) || ''); }}>Review open cover</Button>}
     </View>)}
-    <Portal><Modal visible={!!selected} onDismiss={busy ? undefined : () => setSelected(null)} contentContainerStyle={{ margin: 20, padding: 20, backgroundColor: 'white', borderRadius: 16, maxHeight: '90%' }}>
+    <Portal><Modal visible={!!selected} onDismiss={busy ? undefined : () => setSelected(null)} contentContainerStyle={{ margin: 20, padding: 20, backgroundColor: colors.surfaceBg, borderRadius: 16, maxHeight: '90%' }}>
       <ScrollView contentContainerStyle={{ gap: 12 }}><Text variant="titleLarge">Open this shift for cover</Text>
         <Text>The original assignment and pay history are retained. Own staff use the internal roster. Outside cover uses the usual offer and booking confirmation process.</Text>
         <Text>{selected && `${clock(selected.start_at, selected.timezone)} – ${clock(selected.end_at, selected.timezone)}`}</Text>

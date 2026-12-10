@@ -204,6 +204,7 @@ function createTimesheetsVM(options = {}) {
           formatAttendanceMinutes: (m) => `${m}m`,
         };
       }
+      if (id === '@/constants/tokens') return require('./tokens-fixture.cjs');
       throw new Error(`Unmocked dependency in test: ${id}`);
     },
     console,

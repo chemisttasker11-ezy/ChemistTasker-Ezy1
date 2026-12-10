@@ -24,7 +24,7 @@ function mount(openURL = async () => {}) {
   const tokens = {
     colors: { pageBg: 'page', surfaceBg: 'surface', border: 'border', textPrimary: 'text', textSecondary: 'muted', primary: 'violet' },
     font: { outfit: { medium: 'Outfit' }, inter: { regular: 'Inter', semiBold: 'Inter Bold' } },
-    radius: { card: 20, control: 10 }, space: { xl: 24, lg: 16, sm: 8 }, touch: { min: 44 },
+    radius: { card: 20, control: 10 }, space: { xl: 24, lg: 16, sm: 8 }, touch: { min: 44 }, isDark: false,
   };
   const supportAddress = parsed.statements.find(node => ts.isVariableStatement(node)
     && node.declarationList.declarations[0]?.name.getText(parsed) === 'crashSupportEmail');

@@ -3,6 +3,7 @@ import { View, TouchableOpacity, StyleSheet } from 'react-native';
 import { Text, Avatar, Badge, Menu, IconButton, useTheme } from 'react-native-paper';
 import { formatDistanceToNow } from 'date-fns';
 import type { ChatRoom } from './types';
+import { colors } from '@/constants/tokens';
 
 type Props = {
   room: ChatRoom;
@@ -116,11 +117,11 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     flex: 1,
-    color: '#4B5563',
+    color: colors.textBody,
     marginRight: 8,
   },
   time: {
-    color: '#9CA3AF',
+    color: colors.textFaint,
   },
   pinAction: {
     display: 'none',

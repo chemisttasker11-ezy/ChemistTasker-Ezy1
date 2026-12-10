@@ -225,6 +225,7 @@ function createRosterHarness({
       }
       if (id === '@chemisttasker/shared-core') return workforceMock;
       if (id === '@/roles/shared/forms/useUnsavedChangesGuard') return { useUnsavedChangesGuard: () => ({}) };
+      if (id === '@/constants/tokens') return require('./tokens-fixture.cjs');
       throw new Error(`Unmocked dependency ${id}`);
     },
     console,

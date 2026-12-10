@@ -87,7 +87,7 @@ test('app-lock choices retain all values, disabled state and authenticated callb
       '@/components/ui/BrandActivityIndicator': {BrandActivityIndicator: 'Loader'},
       '@/components/ui/ResponsiveSegmentedButtons': {ResponsiveSegmentedButtons: 'ResponsiveSegmentedButtons'},
       '@chemisttasker/shared-core': { getNotificationPushPreferences: async () => ({ quiet_hours_enabled: false }) },
-      '@/constants/tokens': {colors: {status: {red: {fg: '#b42318'}}}, radius: {}, space: {}},
+      '@/constants/tokens': { themed: light => light,colors: {status: {red: {fg: '#b42318'}}}, radius: {}, space: {}},
       '@/utils/appLock': {APP_LOCK_CHANGED: 'changed', getAppLockPreference: async () => ({ status: 'ready', enabled: true, delaySeconds: 60 }), validDelay: n => [0,30,60,300].includes(n), setAppLockPreference: async (id, pref) => calls.push([id,pref])},
       '@/utils/appUpdates': {getInstalledAppVersion: () => '1.0.0', fetchMobileAppConfig: async () => null, decideAppUpdate: () => ({})},
       '@/utils/biometricAuth': {

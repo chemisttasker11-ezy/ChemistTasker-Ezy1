@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import { View, StyleSheet } from 'react-native';
 import { Button, HelperText, Text } from 'react-native-paper';
 import { useAhpra } from '../context/AhpraContext';
+import { colors, themed } from '@/constants/tokens';
 
 export interface AhpraStatusProps {
   submitLabel?: string;
@@ -79,29 +80,29 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   blockedContainer: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
+    backgroundColor: colors.dangerSoftBg,
+    borderColor: themed('#FECACA', colors.border),
   },
   infoContainer: {
-    backgroundColor: '#F0F9FF',
-    borderColor: '#BAE6FD',
+    backgroundColor: themed('#F0F9FF', colors.tone.blue.bg),
+    borderColor: themed('#BAE6FD', colors.border),
   },
   title: {
     fontWeight: '700',
   },
   blockedTitle: {
-    color: '#991B1B',
+    color: themed('#991B1B', colors.status.red.fg),
   },
   infoTitle: {
-    color: '#075985',
+    color: themed('#075985', colors.tone.blue.fg),
   },
   message: {
-    color: '#1F2937',
+    color: themed('#1F2937', colors.textPrimary),
     fontSize: 14,
     lineHeight: 20,
   },
   hint: {
-    color: '#374151',
+    color: themed('#374151', colors.textSecondary),
     fontSize: 13,
     fontWeight: '600',
     lineHeight: 18,
@@ -110,7 +111,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#E5E7EB',
+    borderTopColor: colors.divider,
   },
   cooldownBadge: {
     minHeight: 44,
@@ -123,7 +124,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   cooldownText: {
-    color: '#334155',
+    color: themed('#334155', colors.textSecondary),
     fontWeight: '600',
     fontSize: 14,
   },

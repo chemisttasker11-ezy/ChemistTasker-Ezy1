@@ -73,7 +73,7 @@ function pillsJourney(role) {
   const paper = components(['Button', 'Chip', 'Divider', 'Surface', 'Text', 'Card']);
   const base = {
     react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
-    'react-native': native, 'react-native-paper': paper,
+    'react-native': native, 'react-native-paper': paper, '@/constants/tokens': require('./tokens-fixture.cjs'),
     'expo-router': { useRouter: () => router, usePathname: () => `/${role}/more`,
       useLocalSearchParams: () => ({ pharmacyId: state.pharmacyId }), Tabs: { Screen: 'TabScreen' } },
     'lucide-react-native': new Proxy({}, { get: (_, name) => String(name) }),

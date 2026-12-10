@@ -163,7 +163,7 @@ function invoiceScreen(config = {}) {
     },
     '@chemisttasker/shared-core': core,
     '@/context/AuthContext': { useAuth: () => ({ user: { id: state.userId } }) },
-    '@/constants/tokens': { colors: { textPrimary: '#06214A', status: { amber: { bg: '#FDF0D9', fg: '#8A4B00' } } },
+    '@/constants/tokens': { themed: light => light, colors: { textPrimary: '#06214A', status: { amber: { bg: '#FDF0D9', fg: '#8A4B00' }, green: {}, red: {} }, tone: { violet: {} } },
       radius: { card: 20 }, space: { lg: 16, md: 12 }, font: { outfit: { semiBold: '' }, inter: { regular: '' } } },
     './shareLegacyInvoicePdf': { shareLegacyInvoicePdf: async () => {} },
   });
@@ -353,7 +353,7 @@ function financeWorkspace(config = {}) {
   paper.List = { Item: 'ListItem' }; paper.Checkbox = { Item: 'CheckboxItem' };
   paper.useTheme = () => ({ colors: { background: '#fff', onSurfaceVariant: '#444',
     error: '#a00', surfaceVariant: '#eee' } });
-  const palette = { colors: { textPrimary: '#000', textSecondary: '#333', surfaceBg: '#fff',
+  const palette = { themed: light => light, colors: { textPrimary: '#000', textSecondary: '#333', surfaceBg: '#fff',
     border: '#eee', status: { red: { bg: '#fee', fg: '#c00' } } },
     font: { outfit: { medium: 'Outfit' } }, radius: { card: 12, control: 8 },
     space: { sm: 4, md: 8, lg: 16, '2xl': 32 }, touch: { min: 44 } };
@@ -576,7 +576,7 @@ test('canonical invoice screens retain received and issued persona modes', async
       'expo-router': { useSegments: () => [role] }, '@chemisttasker/shared-core': {},
       './shareLegacyInvoicePdf': {}, './MobileInvoiceStats': {}, './FinanceWorkspace': { __esModule: true, default: 'FinanceWorkspace' },
       '@/context/AuthContext': {}, './invoiceStats': {},
-      '@/constants/tokens': { colors: { status: { red: {} } }, font: { outfit: {} }, radius: {}, space: {}, touch: {} },
+      '@/constants/tokens': { themed: light => light, colors: { status: { red: {} } }, font: { outfit: {} }, radius: {}, space: {}, touch: {} },
     });
     const nodes = await h.settled(module.default, {});
     assert.equal(nodes.find(n => n.type === 'FinanceWorkspace').props.receivedMode,
@@ -1222,6 +1222,7 @@ test('owner profile without a username (sign-up never sets one) still loads', ()
   const { confirmedOwnerProfile } = compile('frontend_mobile/roles/owner/OwnerProfileReadBoundary.tsx', {
     react: {}, 'react-native': { StyleSheet: { create: x => x } }, 'react-native-safe-area-context': {}, 'expo-router': {},
     '@chemisttasker/shared-core': {}, '@/components/ui': {}, '@/context/AuthContext': {}, '@/utils/authSession': {}, 'react/jsx-runtime': {},
+    '@/constants/tokens': require('./tokens-fixture.cjs'),
   });
   assert.equal(confirmedOwnerProfile({ username: null, first_name: '', last_name: '' }), true);
   assert.equal(confirmedOwnerProfile({ username: 'owner', first_name: 'A', last_name: 'B' }), true);
@@ -1259,6 +1260,7 @@ for (const role of ['owner', 'organization']) {
         '@chemisttasker/shared-core': core, '../../context/AuthContext': auth, '@/context/AuthContext': auth,
         '@/components/ui/BrandLoader': { BrandLoader:'Loader' },
         '@/components/ui': { BrandLoader: 'Loader', ContentState: 'ContentState', ScalePressable: 'ScalePressable' },
+        '@/constants/tokens': require('./tokens-fixture.cjs'),
         '@/utils/authSession': {
           getSessionGeneration: () => 0,
           watchSessionGeneration: listener => { listeners.add(listener); return () => listeners.delete(listener); },
@@ -1420,7 +1422,7 @@ function invoiceEditor({ defaults, sources, initial } = {}) {
       },
     },
     '@/features/parity/utils': { dateFromIso: () => undefined },
-    '@/constants/tokens': { colors: { status: { red: {} } }, font: {}, radius: {}, space: {}, touch: {} },
+    '@/constants/tokens': { themed: light => light, colors: { status: { red: {} } }, font: {}, radius: {}, space: {}, touch: {} },
     './financeInvoiceDefaults': compile(path + 'financeInvoiceDefaults.ts', {}),
   });
   const props = { initial, customers: [], items: [], requestKey: 'synthetic-invoice-draft' };
@@ -1504,7 +1506,7 @@ function historyRoute(read) {
     'react-native': { Text: 'Text', View: 'View', StyleSheet: { create: value => value } },
     'react-native-paper': { Button: 'Button' },
     '@/components/ui/tone': { toneColors: () => ({}) },
-    '@/constants/tokens': { colors: {}, font: { inter: {} }, radius: {}, space: {} },
+    '@/constants/tokens': { themed: light => light, colors: {}, font: { inter: {} }, radius: {}, space: {} },
     './statusTone': compile('frontend_mobile/features/parity/statusTone.ts', {}),
     'expo-router': { useLocalSearchParams: () => ({ id: state.id }), useRouter: () => router },
     '@chemisttasker/shared-core': { finance: { invoice: id => {

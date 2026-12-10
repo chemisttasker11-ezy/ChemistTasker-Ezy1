@@ -40,6 +40,7 @@ import { PublishedRosterNotice } from '@/features/parity/PublishedRosterNotice';
 import { PharmacyUnavailability } from '@/features/workforce/PharmacyUnavailability';
 import { TeamCover } from '@/features/workforce/TeamCover';
 import { ownRosterAssignments } from '@/roles/shared/dashboard/workerHomeLogic';
+import { colors, themed } from '@/constants/tokens';
 
 const addDays = (value: string, days: number) => {
   const date = dateFromIso(value);
@@ -703,7 +704,7 @@ function MyRosterScreenInner({
           </Dialog.ScrollArea>
           <Dialog.Actions>
             {edit?.type === 'leave' && edit.existing?.id && String(edit.existing?.status || '').toUpperCase() === 'PENDING'
-              ? <Button textColor="#C53B47" disabled={busy} onPress={() => void cancelLeave()}>Cancel request</Button>
+              ? <Button textColor={themed('#C53B47', colors.status.red.fg)} disabled={busy} onPress={() => void cancelLeave()}>Cancel request</Button>
               : null}
             <Button disabled={busy} onPress={() => setEdit(null)}>Close</Button>
             <Button
@@ -728,7 +729,7 @@ function MyRosterScreenInner({
           </Dialog.Content>
           <Dialog.Actions>
             {edit?.type === 'cover' && edit.existing?.id
-              ? <Button textColor="#C53B47" disabled={busy} onPress={() => void cancelCover()}>Cancel request</Button>
+              ? <Button textColor={themed('#C53B47', colors.status.red.fg)} disabled={busy} onPress={() => void cancelCover()}>Cancel request</Button>
               : null}
             <Button disabled={busy} onPress={() => setEdit(null)}>Close</Button>
             <Button mode="contained" loading={busy} disabled={busy || !coverTiming.canSubmit} onPress={() => void saveCover()}>Save</Button>

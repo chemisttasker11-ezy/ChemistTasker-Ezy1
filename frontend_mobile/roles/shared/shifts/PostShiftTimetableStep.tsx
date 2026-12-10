@@ -442,7 +442,7 @@ export default function PostShiftTimetableStep({
                       onPress={() => addSelectedDateSlot(date)}
                       accessibilityLabel="Add slot for date"
                     >
-                      <Plus size={18} color="#FFFFFF" />
+                      <Plus size={18} color={colors.onPrimary} />
                     </TouchableOpacity>
                   </View>
 

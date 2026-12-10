@@ -57,10 +57,16 @@ for (const mode of ['dark', 'light']) test(`desktop title and approved logo stay
     await expect(logo).toBeVisible();
     const logoImage = logo.getByRole('img', { name: 'ChemistTasker' });
     await expect(logoImage).toHaveCSS('width', '124px');
+    // Owner 2026-12-10: dark mode shows the light-on-dark artwork instead of the navy wordmark on a white plate.
+    const artwork = await logoImage.getAttribute('src');
     if (mode === 'dark') {
-      const backing = rgba(await logo.evaluate(node => getComputedStyle(node).backgroundColor));
-      expect.soft(backing[3], 'Approved navy artwork needs an opaque backing in the dark sidebar').toBe(1);
-      expect.soft(luminance(backing), 'The existing navy artwork needs a pale backing').toBeGreaterThanOrEqual(0.9);
+      expect(artwork, 'Dark sidebar shows the light-on-dark artwork').toMatch(/chemisttasker-logo-on-dark/);
+      const sidebarBackground = rgba(await logo.evaluate(node => getComputedStyle(node.closest('aside')).backgroundColor));
+      expect.soft(sidebarBackground[3], 'The dark sidebar behind the artwork is opaque').toBe(1);
+      // #EAF1FF is the artwork's ink (the dark theme text colour); it must read on the sidebar it sits on.
+      expect.soft(contrast([234, 241, 255, 1], sidebarBackground), 'Logo ink contrast on the dark sidebar').toBeGreaterThanOrEqual(4.5);
+    } else {
+      expect(artwork, 'Light sidebar keeps the approved navy artwork').not.toMatch(/chemisttasker-logo-on-dark/);
     }
     // Keyboard focus remains on the real home link, with a visible outline
     // against the surrounding sidebar; no overlay or replacement image.

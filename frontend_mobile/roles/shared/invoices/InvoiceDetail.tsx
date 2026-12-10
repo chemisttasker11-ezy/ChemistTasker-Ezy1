@@ -24,7 +24,7 @@ import {
 import { shareLegacyInvoicePdf } from './shareLegacyInvoicePdf';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
-import { colors, font, radius, space } from '@/constants/tokens';
+import { colors, font, radius, space, themed } from '@/constants/tokens';
 
 type LineItem = {
   id?: number | string;
@@ -331,7 +331,7 @@ export default function InvoiceDetail({ basePath }: Props) {
   if (loading || (!invoice && !loadIssue)) {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator size="large" color="#4F46E5" />
+        <ActivityIndicator size="large" color={themed('#4F46E5', colors.accent)} />
       </View>
     );
   }
@@ -770,18 +770,18 @@ export default function InvoiceDetail({ basePath }: Props) {
 }
 
 const statusStyle = (status?: string) => {
-  const base = { bg: '#EEF2FF', fg: '#4338CA' };
+  const base = { bg: colors.accentSoftBg, fg: colors.accentText };
   if (!status) return base;
   const key = status.toLowerCase();
-  if (key === 'paid') return { bg: '#DCFCE7', fg: '#166534' };
-  if (key === 'sent' || key === 'pending') return { bg: '#FEF3C7', fg: '#92400E' };
-  if (key === 'draft') return { bg: '#E0E7FF', fg: '#4338CA' };
-  if (key === 'overdue') return { bg: '#FEE2E2', fg: '#B91C1C' };
+  if (key === 'paid') return { bg: themed('#DCFCE7', colors.status.green.bg), fg: themed('#166534', colors.status.green.fg) };
+  if (key === 'sent' || key === 'pending') return { bg: themed('#FEF3C7', colors.status.amber.bg), fg: themed('#92400E', colors.status.amber.fg) };
+  if (key === 'draft') return { bg: themed('#E0E7FF', colors.tone.violet.bg), fg: colors.accentText };
+  if (key === 'overdue') return { bg: themed('#FEE2E2', colors.status.red.bg), fg: colors.dangerText };
   return base;
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   header: {
     flexDirection: 'row',
@@ -791,7 +791,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontWeight: '700' },
   content: { padding: 12, gap: 12 },
-  card: { borderRadius: 14, backgroundColor: '#FFFFFF' },
+  card: { borderRadius: 14, backgroundColor: colors.surfaceBg },
   sectionTitle: { fontWeight: '700' },
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
   statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -804,8 +804,8 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    backgroundColor: '#F9FAFB',
+    borderColor: colors.divider,
+    backgroundColor: colors.surfaceMuted,
   },
   rowInputs: { flexDirection: 'row', gap: 10, marginTop: 8 },
   halfInput: { flex: 1 },

@@ -15,6 +15,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { RootPageHeader } from '@/components/RootPageHeader';
+import { colors, themed } from '@/constants/tokens';
 
 type PeriodReview = {
   account: string;
@@ -432,7 +433,7 @@ export default function WorkforceTimesheetsScreen() {
                 mode="outlined"
                 style={[styles.actionButton, styles.halfRow, styles.lockButton]}
                 contentStyle={styles.buttonContent}
-                textColor={!periodId || isBusy || selectedPeriod?.status === 'LOCKED' ? undefined : '#B42318'}
+                textColor={!periodId || isBusy || selectedPeriod?.status === 'LOCKED' ? undefined : colors.status.red.fg}
                 disabled={!periodId || isBusy || selectedPeriod?.status === 'LOCKED'}
                 onPress={lockPeriod}
               >
@@ -464,7 +465,7 @@ export default function WorkforceTimesheetsScreen() {
                   mode="outlined"
                   style={styles.actionButton}
                   contentStyle={styles.buttonContent}
-                  textColor="#B42318"
+                  textColor={colors.status.red.fg}
                   disabled={isBusy}
                   onPress={correctPeriod}
                 >
@@ -576,10 +577,10 @@ export default function WorkforceTimesheetsScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#F7FAFF' },
+  safe: { flex: 1, backgroundColor: themed('#F7FAFF', colors.surfaceMuted) },
   content: { padding: 18, gap: 14, paddingBottom: 48 },
-  title: { fontWeight: '900', color: '#06214A' },
-  subtitle: { color: '#52617A', marginTop: 4 },
+  title: { fontWeight: '900', color: colors.textNavy },
+  subtitle: { color: themed('#52617A', colors.textSecondary), marginTop: 4 },
   chips: { gap: 8, paddingVertical: 4 },
   actionContainer: { gap: 6 },
   actionRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
@@ -588,19 +589,19 @@ const styles = StyleSheet.create({
   // Open is the primary action on its own row; Recalculate and Lock share the next one.
   fullRow: { flexBasis: '100%' },
   halfRow: { flexGrow: 1, flexBasis: 0 },
-  lockButton: { borderColor: '#FECDCA' },
+  lockButton: { borderColor: themed('#FECDCA', colors.border) },
   loader: { marginVertical: 24, alignItems: 'center' },
-  disabledReason: { color: '#52617A', marginTop: 2, paddingHorizontal: 2 },
+  disabledReason: { color: themed('#52617A', colors.textSecondary), marginTop: 2, paddingHorizontal: 2 },
   correctionContainer: { width: '100%', gap: 6, marginTop: 4 },
-  emptyCard: { backgroundColor: '#FFFFFF', borderColor: '#DCE5F4', borderWidth: 1, borderRadius: 12 },
-  emptyTitle: { fontWeight: '700', color: '#06214A', marginBottom: 4 },
-  emptyBody: { color: '#52617A', lineHeight: 20 },
-  reviewNotice: { borderColor: '#CFDBEF', backgroundColor: '#F0F5FD' },
+  emptyCard: { backgroundColor: colors.surfaceBg, borderColor: themed('#DCE5F4', colors.border), borderWidth: 1, borderRadius: 12 },
+  emptyTitle: { fontWeight: '700', color: colors.textNavy, marginBottom: 4 },
+  emptyBody: { color: themed('#52617A', colors.textSecondary), lineHeight: 20 },
+  reviewNotice: { borderColor: themed('#CFDBEF', colors.border), backgroundColor: themed('#F0F5FD', colors.surfaceMuted) },
   reviewNoticeContent: { gap: 10 },
   retryContainer: { gap: 12 },
   metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 18, marginTop: 14 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   strong: { fontWeight: '800' },
-  error: { backgroundColor: '#FFF1F0' },
-  errorText: { color: '#B42318' },
+  error: { backgroundColor: themed('#FFF1F0', colors.status.red.bg) },
+  errorText: { color: colors.status.red.fg },
 });

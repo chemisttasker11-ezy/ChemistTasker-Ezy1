@@ -7,6 +7,7 @@ import type { ChatRoom } from './types';
 import { searchParticipants } from './hooks';
 import { deleteRoomService, createOrUpdateGroupRoom } from '@chemisttasker/shared-core';
 import { getSessionGeneration } from '@/utils/authSession';
+import { colors } from '@/constants/tokens';
 
 type Props = {
   room: ChatRoom | null;
@@ -238,12 +239,12 @@ export default function GroupManageModal({ room, visible, onDismiss, onUpdated, 
 }
 
 const styles = StyleSheet.create({
-  modal: { margin: 16, padding: 16, borderRadius: 12, backgroundColor: '#fff', maxHeight: '90%' },
+  modal: { margin: 16, padding: 16, borderRadius: 12, backgroundColor: colors.surfaceBg, maxHeight: '90%' },
   title: { fontWeight: '700', marginBottom: 8 },
   loading: { paddingVertical: 12 },
   section: { marginTop: 12, marginBottom: 4, fontWeight: '600' },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 8 },
-  sub: { color: '#6B7280', fontSize: 12 },
-  empty: { textAlign: 'center', color: '#6B7280', paddingVertical: 8 },
+  sub: { color: colors.textSubtle, fontSize: 12 },
+  empty: { textAlign: 'center', color: colors.textSubtle, paddingVertical: 8 },
   input: { marginBottom: 8 },
 });

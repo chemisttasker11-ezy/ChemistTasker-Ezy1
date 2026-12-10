@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react'
 import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, TouchableOpacity } from 'react-native';
 import { Text, TextInput, IconButton, Surface, Menu, Divider, Snackbar, Avatar, Icon, Button, Dialog, Portal } from 'react-native-paper';
 import { ContentState } from '@/components/ui/ContentState';
-import { colors, space } from '@/constants/tokens';
+import { colors, space, themed } from '@/constants/tokens';
 import { shiftPersonaFromPath } from '@/roles/shared/shifts/shiftSurface';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -970,7 +970,7 @@ const pinnedMessage = useMemo(() => {
                 title: (name as string) || 'Chat',
                 headerTitleAlign: 'left',
                 headerStyle: {
-                    backgroundColor: '#FFFFFF',
+                    backgroundColor: colors.surfaceBg,
                 },
                 headerBackTitle: 'Messages',
                 headerRight: () => (
@@ -1088,7 +1088,7 @@ const pinnedMessage = useMemo(() => {
                                 accessibilityLabel={editingId ? 'Save edit' : 'Send message'}
                                 onPress={sendMessage}
                                 disabled={sending || !visibleNewMessage.trim()}
-                                color={visibleNewMessage.trim() ? '#6366F1' : '#9CA3AF'}
+                                color={visibleNewMessage.trim() ? colors.accent : colors.textFaint}
                             />
                         }
                     />
@@ -1147,9 +1147,9 @@ const styles = StyleSheet.create({
     },
     historyHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, flexWrap: 'wrap', paddingVertical: 8 },
     recovery: { width: '100%', maxWidth: 560, padding: space.lg, alignSelf: 'center' },
-    historyHint: { fontSize: 12, color: '#52617A' },
-    historyError: { color: '#B42318', width: '100%', textAlign: 'center' },
-    jumpRow: { position: 'absolute', right: 16, bottom: 18, borderRadius: 22, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', backgroundColor: '#E8F0FF', borderColor: '#BBCDF9', borderWidth: 1 },
+    historyHint: { fontSize: 12, color: themed('#52617A', colors.textSecondary) },
+    historyError: { color: colors.status.red.fg, width: '100%', textAlign: 'center' },
+    jumpRow: { position: 'absolute', right: 16, bottom: 18, borderRadius: 22, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', backgroundColor: themed('#E8F0FF', colors.tone.blue.bg), borderColor: themed('#BBCDF9', colors.border), borderWidth: 1 },
     messageContainer: {
         flexDirection: 'row',
         alignItems: 'flex-start',
@@ -1169,12 +1169,12 @@ const styles = StyleSheet.create({
         alignItems: 'center',
     },
     senderAvatar: {
-        backgroundColor: '#DDE3EF',
+        backgroundColor: themed('#DDE3EF', colors.surfaceMuted),
     },
     senderAvatarLabel: {
         fontSize: 12,
         fontWeight: '700',
-        color: '#4B5563',
+        color: colors.textBody,
     },
     messageTouchTarget: {
         maxWidth: '82%',
@@ -1196,10 +1196,10 @@ const styles = StyleSheet.create({
         marginBottom: 4,
     },
     mySenderName: {
-        color: '#065F46',
+        color: themed('#065F46', colors.status.green.fg),
     },
     theirSenderName: {
-        color: '#374151',
+        color: themed('#374151', colors.textSecondary),
     },
     menuButton: {
         margin: 0,
@@ -1208,35 +1208,35 @@ const styles = StyleSheet.create({
     },
     myMessageBubble: {
         marginLeft: 'auto',
-        backgroundColor: '#C7F9CC',
+        backgroundColor: themed('#C7F9CC', colors.status.green.bg),
         borderColor: '#34D399',
         borderWidth: 1,
     },
     theirMessageBubble: {
         marginRight: 'auto',
-        backgroundColor: '#E5E7EB',
-        borderColor: '#D1D5DB',
+        backgroundColor: colors.divider,
+        borderColor: themed('#D1D5DB', colors.border),
         borderWidth: 1,
     },
     messageText: {
         fontSize: 14,
     },
     myMessageText: {
-        color: '#111827',
+        color: colors.textStrong,
     },
     theirMessageText: {
-        color: '#111827',
+        color: colors.textStrong,
     },
     timestamp: {
         fontSize: 11,
         marginTop: 4,
     },
     myTimestamp: {
-        color: '#4B5563',
+        color: colors.textBody,
         textAlign: 'right',
     },
     theirTimestamp: {
-        color: '#9CA3AF',
+        color: colors.textFaint,
         textAlign: 'left',
     },
     attachment: {
@@ -1250,7 +1250,7 @@ const styles = StyleSheet.create({
         maxWidth: '100%',
         aspectRatio: 4 / 3,
         borderRadius: 10,
-        backgroundColor: '#E5E7EB',
+        backgroundColor: colors.divider,
     },
     attachmentFile: {
         minHeight: 48,
@@ -1260,11 +1260,11 @@ const styles = StyleSheet.create({
         paddingHorizontal: 12,
         paddingVertical: 8,
         borderRadius: 10,
-        backgroundColor: 'rgba(255,255,255,0.72)',
+        backgroundColor: themed('rgba(255,255,255,0.72)', colors.surfaceMuted),
     },
     attachmentLabel: {
         flex: 1,
-        color: '#1D4ED8',
+        color: themed('#1D4ED8', colors.tone.blue.fg),
         fontWeight: '600',
     },
     reactionsRow: {
@@ -1282,7 +1282,7 @@ const styles = StyleSheet.create({
         width: 36,
         height: 36,
         borderRadius: 18,
-        backgroundColor: '#EEF2FF',
+        backgroundColor: colors.accentSoftBg,
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -1290,13 +1290,13 @@ const styles = StyleSheet.create({
         fontSize: 18,
     },
     reactionChip: {
-        backgroundColor: '#E0E7FF',
+        backgroundColor: themed('#E0E7FF', colors.tone.violet.bg),
         borderRadius: 10,
         paddingHorizontal: 6,
         paddingVertical: 2,
     },
     myReactionChip: {
-        backgroundColor: '#C7D2FE',
+        backgroundColor: themed('#C7D2FE', colors.tone.violet.bg),
     },
     pinned: {
         borderWidth: 1,
@@ -1309,40 +1309,40 @@ const styles = StyleSheet.create({
         paddingHorizontal: 12,
         paddingVertical: 8,
         borderRadius: 10,
-        backgroundColor: '#FFFBEB',
+        backgroundColor: themed('#FFFBEB', colors.status.amber.bg),
         flexDirection: 'row',
         alignItems: 'center',
         gap: 8,
     },
     pinnedTitle: {
         fontSize: 12,
-        color: '#92400E',
+        color: themed('#92400E', colors.status.amber.fg),
         fontWeight: '600',
     },
     pinnedBody: {
         flex: 1,
         fontSize: 13,
-        color: '#78350F',
+        color: themed('#78350F', colors.status.amber.fg),
     },
     typing: {
         paddingHorizontal: 12,
         paddingVertical: 4,
-        color: '#6B7280',
+        color: colors.textSubtle,
         fontSize: 12,
     },
     readReceipt: {
         paddingHorizontal: 12,
         paddingVertical: 4,
-        color: '#9CA3AF',
+        color: colors.textFaint,
         fontSize: 11,
         textAlign: 'right',
     },
     inputContainer: {
         padding: 8,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: colors.surfaceBg,
     },
     input: {
-        backgroundColor: '#FFFFFF',
+        backgroundColor: colors.surfaceBg,
     },
     inputOutline: {
         borderRadius: 12,

@@ -38,6 +38,7 @@ import { TalentOfferDialog } from './components/TalentOfferDialog';
 import TalentCardV2 from './components/TalentCardV2';
 import { usePublicAvailabilityEligibility } from './publicAvailabilityEligibility';
 import { mobilePendingPitchStore, submitPendingPitch } from './pendingPitch';
+import { colors } from '@/constants/tokens';
 
 const titleCase = (value: string) =>
   value
@@ -1109,7 +1110,7 @@ export function TalentBoardInner({
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
-        refreshControl={feedNeedsSignIn || feedUnavailable ? undefined : <RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); try { await Promise.all([reload(), retryEligibility()]); } finally { setRefreshing(false); } }} tintColor="#6366F1" />}
+        refreshControl={feedNeedsSignIn || feedUnavailable ? undefined : <RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); try { await Promise.all([reload(), retryEligibility()]); } finally { setRefreshing(false); } }} tintColor={colors.accent} />}
       >
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
         {pendingPitch || pendingError ? (
@@ -1263,15 +1264,15 @@ export function TalentBoardInner({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   scroll: { flex: 1 },
   content: { padding: 12, paddingBottom: 80, gap: 10 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontWeight: '700', color: '#111827' },
-  subtitle: { color: '#6B7280' },
-  errorText: { color: '#DC2626', marginBottom: 4 },
+  title: { fontWeight: '700', color: colors.textStrong },
+  subtitle: { color: colors.textSubtle },
+  errorText: { color: colors.danger, marginBottom: 4 },
   chipsRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  emptyBox: { borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, backgroundColor: '#FFFFFF', padding: 20, alignItems: 'center', gap: 8 },
+  emptyBox: { borderWidth: 1, borderColor: colors.divider, borderRadius: 12, backgroundColor: colors.surfaceBg, padding: 20, alignItems: 'center', gap: 8 },
   readAction: { minHeight: 44 },
   paginationRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
   fab: { position: 'absolute', right: 20, bottom: 24, width: 56, height: 56, borderRadius: 28, backgroundColor: '#6366F1', justifyContent: 'center', alignItems: 'center', elevation: 6 },

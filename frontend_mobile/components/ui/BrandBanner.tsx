@@ -1,10 +1,13 @@
 import React, { type ReactNode } from 'react';
 import { type StyleProp, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { colors, font, radius, space, touch, type } from '@/constants/tokens';
+import { font, radius, space, tokens, touch, type } from '@/constants/tokens';
 import { sizeIcon } from './icon';
 import { type HapticFeedbackType, ScalePressable } from './ScalePressable';
 import { alpha } from './tone';
+
+// Everything here sits on the fixed brand gradient, so the banner keeps the light palette in both modes.
+const colors = tokens.light;
 
 export type BannerAction = { label: string; icon?: ReactNode; onPress: () => void; haptic?: HapticFeedbackType };
 

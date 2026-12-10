@@ -48,7 +48,7 @@ import {
   stateOptions,
   toLocalIsoDate,
   GOOGLE_LIBRARIES,
-  DNA,
+  DNA as MODEL_DNA,
   type LocationFormState,
   normalizeOnboardingRole,
   computeMonthAvailabilityDates,
@@ -61,6 +61,16 @@ import { BrandLoader, ConfirmDialog } from '@/components/ui';
 import { useOfflineActions } from '@/features/nextShift/useOfflineActions';
 import OfflineActionsPanel from '@/features/nextShift/OfflineActionsPanel';
 import { PartialOfflineAvailabilityError, saveAvailabilityDraftForSync, saveAvailabilityDeleteForSync } from './offlineAvailability';
+import { colors, themed, tokens } from '@/constants/tokens';
+
+// The model's palette, with its neutrals and violet text following the colour scheme.
+const DNA = {
+  ...MODEL_DNA,
+  ink: colors.textPrimary,
+  muted: themed(MODEL_DNA.muted, colors.textMuted),
+  line: colors.border,
+  violet: themed(MODEL_DNA.violet, colors.tone.violet.fg),
+};
 
 export function formatSlotEnAuDate(iso: string): string {
   if (!iso) return '';
@@ -203,7 +213,7 @@ function AvailabilityWebLocationField({
               padding: '0 12px',
               fontSize: 16,
               color: DNA.ink,
-              backgroundColor: '#FFFFFF',
+              backgroundColor: colors.surfaceBg,
               boxShadow: '0 10px 24px rgba(6, 18, 58, 0.05)',
             }}
           />
@@ -1203,7 +1213,7 @@ export function SetAvailabilityInner() {
               })}>Edit</Button> : null}
               <Button
                 testID={`availability-slot-delete-${item.id}`}
-                textColor="#DC2626"
+                textColor={colors.danger}
                 disabled={isBusy || controller.isBusy || Boolean(pendingDeleteTarget)}
                 accessibilityLabel={`Delete ${item.isRecurring ? 'repeating ' : ''}slot ${item.date || ''} ${item.isAllDay ? 'All Day' : `${item.startTime}-${item.endTime}`}`}
                 onPress={() => handleRequestDelete(item)}
@@ -1233,7 +1243,7 @@ export function SetAvailabilityInner() {
             !locationLoaded ? (
               locationLoadError ? (
                 <View style={{ gap: 8 }}>
-                  <Text style={[styles.hint, { color: '#DC2626' }]}>Failed to load location.</Text>
+                  <Text style={[styles.hint, { color: colors.danger }]}>Failed to load location.</Text>
                   <Button mode="outlined" onPress={() => setLocationReloadKey((k) => k + 1)}>Retry location load</Button>
                 </View>
               ) : (
@@ -1438,7 +1448,8 @@ export function SetAvailabilityInner() {
       />
 
       <Snackbar visible={snackbarOpen} onDismiss={() => setSnackbarOpen(false)} duration={4000}>
-        <Text style={{ color: snackbarSeverity === 'error' ? '#FCA5A5' : '#86EFAC' }}>{snackbarMsg}</Text>
+        {/* Paper snackbars sit on the inverse (light) surface in dark mode. */}
+        <Text style={{ color: snackbarSeverity === 'error' ? themed('#FCA5A5', tokens.light.status.red.fg) : themed('#86EFAC', tokens.light.status.green.fg) }}>{snackbarMsg}</Text>
       </Snackbar>
     </SafeAreaView>
   );
@@ -1451,17 +1462,17 @@ export default function SetAvailabilityScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F7F9FF' },
+  container: { flex: 1, backgroundColor: themed('#F7F9FF', colors.surfaceMuted) },
   content: { paddingHorizontal: 16, paddingVertical: 14, gap: 14, paddingBottom: 32 },
   title: { fontWeight: '900', color: DNA.ink, letterSpacing: -0.4 },
   scopeDescription: { color: DNA.muted, fontSize: 14, fontWeight: '400', lineHeight: 20 },
   card: {
     borderRadius: 18,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     padding: 14,
     gap: 10,
     borderWidth: 1,
-    borderColor: '#E8EEF8',
+    borderColor: themed('#E8EEF8', colors.border),
     shadowColor: '#06123A',
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.08,
@@ -1471,10 +1482,10 @@ const styles = StyleSheet.create({
   locationHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 },
   notifyCard: {
     borderRadius: 16,
-    backgroundColor: '#F0FDF4',
+    backgroundColor: themed('#F0FDF4', colors.status.green.bg),
     padding: 12,
     borderWidth: 1,
-    borderColor: '#BBF7D0',
+    borderColor: themed('#BBF7D0', colors.border),
     gap: 4,
   },
   notifyDescription: { color: DNA.muted, fontSize: 14, fontWeight: '400', paddingLeft: 42 },
@@ -1486,14 +1497,14 @@ const styles = StyleSheet.create({
   modeButtonContent: { minHeight: 48 },
   modeDescription: { color: DNA.muted, fontSize: 14, fontWeight: '400', textAlign: 'center', alignSelf: 'center', maxWidth: 560 },
   flex: { flex: 1 },
-  input: { backgroundColor: '#FFFFFF' },
-  inputOutline: { borderRadius: 14, borderColor: '#DCE5F4' },
+  input: { backgroundColor: colors.surfaceBg },
+  inputOutline: { borderRadius: 14, borderColor: themed('#DCE5F4', colors.border) },
   checkboxRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFF',
+    backgroundColor: themed('#F8FAFF', colors.surfaceMuted),
     borderWidth: 1,
-    borderColor: '#E5ECF7',
+    borderColor: colors.border,
     borderRadius: 14,
     paddingRight: 10,
     minHeight: 44,
@@ -1506,17 +1517,17 @@ const styles = StyleSheet.create({
   rowText: { color: DNA.ink, flexShrink: 1, fontWeight: '700' },
   checkboxItem: { paddingVertical: 0 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { backgroundColor: '#F3F6FD', minHeight: 44, justifyContent: 'center' },
-  chipSelected: { backgroundColor: '#EDE9FE', minHeight: 44, justifyContent: 'center' },
+  chip: { backgroundColor: themed('#F3F6FD', colors.surfaceMuted), minHeight: 44, justifyContent: 'center' },
+  chipSelected: { backgroundColor: themed('#EDE9FE', colors.tone.violet.bg), minHeight: 44, justifyContent: 'center' },
   chipText: { color: DNA.ink, fontWeight: '700' },
   chipSelectedText: { color: DNA.violet, fontWeight: '900' },
   empty: { color: DNA.muted, fontWeight: '700', fontSize: 14 },
   slotItem: {
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
     borderRadius: 16,
     padding: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -1531,7 +1542,7 @@ const styles = StyleSheet.create({
   mapWrap: {
     height: 220,
     borderWidth: 1,
-    borderColor: '#DDF1F8',
+    borderColor: themed('#DDF1F8', colors.border),
     borderRadius: 16,
     overflow: 'hidden',
     shadowColor: '#08BEEA',
@@ -1547,17 +1558,17 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.surfaceMuted,
     padding: 12,
   },
   calendarPanel: {
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
     borderRadius: 14,
     paddingVertical: 8,
     paddingHorizontal: 0,
     minWidth: 310,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     width: '100%',
     maxWidth: 520,
     alignSelf: 'center',
@@ -1585,11 +1596,11 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   calendarCellPad: { opacity: 0 },
-  calendarCellSaved: { borderColor: '#A5B4FC', borderWidth: 2 },
-  calendarCellRecurring: { backgroundColor: '#DCFCE7' },
+  calendarCellSaved: { borderColor: themed('#A5B4FC', colors.border), borderWidth: 2 },
+  calendarCellRecurring: { backgroundColor: themed('#DCFCE7', colors.status.green.bg) },
   calendarCellSelected: { backgroundColor: DNA.blue },
   calendarCellText: { color: DNA.ink, fontWeight: '700' },
-  calendarCellTextRecurring: { color: '#166534', fontWeight: '900' },
+  calendarCellTextRecurring: { color: themed('#166534', colors.status.green.fg), fontWeight: '900' },
   calendarCellTextSelected: { color: '#FFFFFF', fontWeight: '900' },
   hint: { color: DNA.muted, fontSize: 14, fontWeight: '400' },
   helperText: { fontSize: 14, fontWeight: '400' },
@@ -1613,7 +1624,7 @@ const styles = StyleSheet.create({
   },
   outlineButton: {
     borderRadius: 14,
-    borderColor: '#DCE5F4',
-    backgroundColor: '#FFFFFF',
+    borderColor: themed('#DCE5F4', colors.border),
+    backgroundColor: colors.surfaceBg,
   },
 });

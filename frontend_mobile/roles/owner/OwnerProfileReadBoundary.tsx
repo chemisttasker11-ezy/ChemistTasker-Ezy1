@@ -6,6 +6,7 @@ import { getOnboarding, type OnboardingApi } from '@chemisttasker/shared-core';
 import { BrandLoader, ContentState } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+import { colors } from '@/constants/tokens';
 
 export type OwnerProfileRead = OnboardingApi & {
   username: string | null;
@@ -128,7 +129,7 @@ function Recovery({ title, action, onAction, backLabel, onBack }: {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: '#F9FAFB' },
+  page: { flex: 1, backgroundColor: colors.surfaceMuted },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   content: { padding: 16 },
 });

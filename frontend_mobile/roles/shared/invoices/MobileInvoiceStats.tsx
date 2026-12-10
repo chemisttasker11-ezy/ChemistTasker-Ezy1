@@ -10,6 +10,7 @@ import {
   type InvoiceSummaryItem,
   type InvoiceTimeframe,
 } from './invoiceStats';
+import { colors, themed } from '@/constants/tokens';
 
 type Props = {
   invoices: InvoiceSummaryItem[];
@@ -19,9 +20,9 @@ type Props = {
 };
 
 const CARD_COPY = [
-  { key: 'draftTotal', title: 'Total Draft Amount', accent: '#5222B8' },
-  { key: 'pendingTotal', title: 'Total Pending Amount', accent: '#D97706' },
-  { key: 'revenueTotal', title: 'Revenue T.Y.', accent: '#059669' },
+  { key: 'draftTotal', title: 'Total Draft Amount', accent: colors.primary },
+  { key: 'pendingTotal', title: 'Total Pending Amount', accent: themed('#D97706', colors.status.amber.fg) },
+  { key: 'revenueTotal', title: 'Revenue T.Y.', accent: themed('#059669', colors.status.green.fg) },
 ] as const;
 
 export default function MobileInvoiceStats({ invoices, timeframe, onTimeframeChange, mode = 'sent' }: Props) {
@@ -29,8 +30,8 @@ export default function MobileInvoiceStats({ invoices, timeframe, onTimeframeCha
   const stats = buildInvoiceStats(filtered);
   const cards = mode === 'received'
     ? [
-        { key: 'paidTotal', title: 'Paid', accent: '#059669' },
-        { key: 'unpaidTotal', title: 'Unpaid', accent: '#D97706' },
+        { key: 'paidTotal', title: 'Paid', accent: themed('#059669', colors.status.green.fg) },
+        { key: 'unpaidTotal', title: 'Unpaid', accent: themed('#D97706', colors.status.amber.fg) },
       ] as const
     : CARD_COPY;
 
@@ -84,10 +85,10 @@ const styles = StyleSheet.create({
   },
   title: {
     fontWeight: '700',
-    color: '#06214A',
+    color: colors.textNavy,
   },
   subtitle: {
-    color: '#59677E',
+    color: themed('#59677E', colors.textSecondary),
     marginTop: 2,
   },
   grid: {
@@ -99,12 +100,12 @@ const styles = StyleSheet.create({
     minWidth: '31%',
     flexGrow: 1,
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderWidth: 1,
-    borderColor: '#E6EAF2',
+    borderColor: themed('#E6EAF2', colors.border),
   },
   cardLabel: {
-    color: '#59677E',
+    color: themed('#59677E', colors.textSecondary),
     marginBottom: 8,
   },
   cardValue: {

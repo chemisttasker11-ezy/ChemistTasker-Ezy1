@@ -8,6 +8,7 @@ import { AUS_STATES, DOC_TYPES, pickSingleDocument, roleKey, toRNFile } from './
 import { EvidenceStatus } from '../../shared/skills/VerificationBadges';
 import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
 import { ProfileReadBoundary } from '../../shared/profile/ProfileReadBoundary';
+import { colors } from '@/constants/tokens';
 
 type ApiData = {
   government_id?: string | null;
@@ -210,9 +211,9 @@ function IdentityForm({ initial, isCurrent }: { initial: ApiData; isCurrent: () 
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   content: { padding: 16, gap: 12, paddingBottom: 32 },
-  title: { fontWeight: '700', color: '#111827' },
-  muted: { color: '#6B7280' },
+  title: { fontWeight: '700', color: colors.textStrong },
+  muted: { color: colors.textSubtle },
   actions: { marginTop: 4, flexDirection: 'row', justifyContent: 'space-between' },
 });

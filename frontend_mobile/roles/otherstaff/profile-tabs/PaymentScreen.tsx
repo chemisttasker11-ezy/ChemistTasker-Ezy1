@@ -6,6 +6,7 @@ import { updateOnboardingForm } from '@chemisttasker/shared-core';
 import { roleKey } from './shared';
 import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
 import { ProfileReadBoundary } from '../../shared/profile/ProfileReadBoundary';
+import { colors, themed } from '@/constants/tokens';
 
 type ApiData = {
   payment_preference?: 'ABN' | 'TFN' | string;
@@ -279,12 +280,12 @@ function PaymentForm({ initial, isCurrent }: { initial: ApiData; isCurrent: () =
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   content: { padding: 16, gap: 12, paddingBottom: 32 },
-  title: { fontWeight: '700', color: '#111827' },
+  title: { fontWeight: '700', color: colors.textStrong },
   row: { flexDirection: 'row', gap: 8 },
   flex: { flex: 1 },
   switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  abnBox: { borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, padding: 10, backgroundColor: '#FFFFFF', gap: 2 },
-  abnText: { color: '#374151' },
+  abnBox: { borderWidth: 1, borderColor: colors.divider, borderRadius: 12, padding: 10, backgroundColor: colors.surfaceBg, gap: 2 },
+  abnText: { color: themed('#374151', colors.textSecondary) },
 });

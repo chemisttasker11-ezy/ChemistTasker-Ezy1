@@ -56,7 +56,7 @@ export const humanize = (value?: string | null) =>
 
 function Pill({ label, tone = 'neutral' }: { label: string; tone?: 'navy' | 'green' | 'neutral' }) {
   const look = {
-    navy: [colors.brandNavy, colors.surfaceBg],
+    navy: [colors.textNavy, colors.surfaceBg], // inverts in dark
     green: [colors.status.green.bg, colors.status.green.fg],
     neutral: [colors.subtleBg, colors.textSecondary],
   }[tone];

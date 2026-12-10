@@ -10,6 +10,7 @@ import { pickSingleDocument, roleKey, toRNFile } from './shared';
 import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
 import { ProfileReadBoundary } from '../../shared/profile/ProfileReadBoundary';
 import { SegmentTabs, tabPanelProps } from '@/components/ui/SegmentTabs';
+import { colors, themed } from '@/constants/tokens';
 
 type CertRow = { skill_code: string; path?: string; url?: string | null; uploaded_at?: string | null };
 type ApiData = { skills?: string[]; skill_certificates?: CertRow[]; role_type?: string | null; verification?: unknown };
@@ -130,7 +131,7 @@ function SkillsForm({ initial, isCurrent }: { initial: ApiData; isCurrent: () =>
           const required = requiresCert(item.code);
           const state: EvidenceState = evidence[item.code] ?? (hasExisting(item.code) ? 'pending' : 'not_supplied');
           return (
-            <View key={item.code} style={[styles.rowCard, checked && { borderColor: '#2463A6', backgroundColor: '#F0F6FC' }]}>
+            <View key={item.code} style={[styles.rowCard, checked && { borderColor: themed('#2463A6', colors.tone.blue.fg), backgroundColor: themed('#F0F6FC', colors.surfaceMuted) }]}>
               <View style={styles.rowTop}>
                 <Checkbox.Item label="" accessibilityLabel={`Select ${item.label}`} style={{ width: 48, paddingHorizontal: 0 }} position="leading" disabled={saving} status={checked ? 'checked' : 'unchecked'} onPress={() => toggle(item.code)} />
                 <View style={{ flex: 1 }}>
@@ -171,13 +172,13 @@ function SkillsForm({ initial, isCurrent }: { initial: ApiData; isCurrent: () =>
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   content: { padding: 16, gap: 12, paddingBottom: 32 },
-  title: { fontWeight: '700', color: '#111827' },
-  help: { color: '#6B7280' },
-  rowCard: { borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, padding: 10, gap: 8, backgroundColor: '#FFFFFF' },
+  title: { fontWeight: '700', color: colors.textStrong },
+  help: { color: colors.textSubtle },
+  rowCard: { borderWidth: 1, borderColor: colors.divider, borderRadius: 12, padding: 10, gap: 8, backgroundColor: colors.surfaceBg },
   rowTop: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  itemLabel: { color: '#111827', fontWeight: '600' },
-  itemDesc: { color: '#6B7280', marginTop: 2 },
+  itemLabel: { color: colors.textStrong, fontWeight: '600' },
+  itemDesc: { color: colors.textSubtle, marginTop: 2 },
 });
 

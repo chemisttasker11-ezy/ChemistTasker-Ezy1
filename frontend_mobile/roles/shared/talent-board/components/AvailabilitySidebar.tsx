@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Button, Divider, IconButton, Surface, Text } from 'react-native-paper';
 import { Candidate } from '../types';
+import { colors, themed } from '@/constants/tokens';
 
 const weekDayLabels = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -151,14 +152,14 @@ const styles = StyleSheet.create({
     marginTop: 12,
     marginBottom: 8,
     borderRadius: 14,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     overflow: 'hidden',
   },
   header: {
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: colors.divider,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -166,18 +167,18 @@ const styles = StyleSheet.create({
   title: { fontWeight: '700' },
   body: { paddingHorizontal: 12, paddingTop: 12, maxHeight: 420 },
   infoBox: {
-    backgroundColor: '#EEF2FF',
+    backgroundColor: colors.accentSoftBg,
     borderWidth: 1,
-    borderColor: '#A5B4FC',
+    borderColor: themed('#A5B4FC', colors.border),
     borderRadius: 10,
     padding: 10,
     marginBottom: 10,
   },
-  infoTitle: { color: '#4F46E5', fontWeight: '700' },
-  infoText: { color: '#6B7280', fontSize: 12 },
-  caption: { color: '#6B7280', fontSize: 12, marginBottom: 6 },
+  infoTitle: { color: themed('#4F46E5', colors.accent), fontWeight: '700' },
+  infoText: { color: colors.textSubtle, fontSize: 12 },
+  caption: { color: colors.textSubtle, fontSize: 12, marginBottom: 6 },
   weekHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
-  weekText: { width: '14.1%', textAlign: 'center', color: '#9CA3AF', fontWeight: '700', fontSize: 12 },
+  weekText: { width: '14.1%', textAlign: 'center', color: colors.textFaint, fontWeight: '700', fontSize: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 4 },
   cell: {
     width: '13.5%',
@@ -187,10 +188,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  available: { backgroundColor: '#DCFCE7', borderColor: '#22C55E' },
-  unavailable: { backgroundColor: '#F9FAFB', borderColor: '#E5E7EB' },
-  selected: { backgroundColor: '#DBEAFE', borderColor: '#2563EB' },
-  cellText: { fontWeight: '700', color: '#166534' },
-  unavailableText: { color: '#9CA3AF', fontWeight: '500' },
+  available: { backgroundColor: themed('#DCFCE7', colors.status.green.bg), borderColor: '#22C55E' },
+  unavailable: { backgroundColor: colors.surfaceMuted, borderColor: colors.divider },
+  selected: { backgroundColor: themed('#DBEAFE', colors.tone.blue.bg), borderColor: '#2563EB' },
+  cellText: { fontWeight: '700', color: themed('#166534', colors.status.green.fg) },
+  unavailableText: { color: colors.textFaint, fontWeight: '500' },
   footer: { padding: 12, gap: 6 },
 });

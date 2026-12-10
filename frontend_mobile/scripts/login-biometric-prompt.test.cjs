@@ -360,7 +360,7 @@ test('GM27-Q04 the actual workspace switch persists Organization before reloadin
   let user = dual, generation = 1, next;
   const { usePersonaSwitch } = load('roles/shared/dashboard/dashboardScope.tsx', {
     react: {}, 'react/jsx-runtime': {}, 'react-native': { StyleSheet: { create: x => x } }, 'react-native-paper': {},
-    '@/components/ui/BrandActivityIndicator': {},
+    '@/components/ui/BrandActivityIndicator': {}, '@/constants/tokens': require('./tokens-fixture.cjs'),
     'expo-router': { usePathname: () => '/pharmacist/dashboard', useRouter: () => ({ replace: route => steps.push(route) }) },
     '@chemisttasker/shared-core': sharedPolicy, '@/context/AuthContext': { useAuth: () => ({ user }) },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ reloadWorkspace: async () => steps.push(await store.persona.resolveWorkspacePersona(user)) }) },

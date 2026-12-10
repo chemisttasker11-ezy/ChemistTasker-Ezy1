@@ -8,7 +8,7 @@ import { getRefereeRequest, refereeRejectByToken, submitRefereeResponse, type Re
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
 import { refereeDestination, refereeToken, refereeUsesAccount } from '@/utils/authReturnRoute';
-import { colors, space, touch } from '@/constants/tokens';
+import { colors, space, touch, themed } from '@/constants/tokens';
 import { emptyRefereeDraft, refereeFailureStatus, refereeFields, refereeValidationErrors, reviewRefereeDraft, type RefereeDraft, type RefereeTextField } from './model';
 
 type Mode = 'questionnaire' | 'decline';
@@ -247,6 +247,6 @@ const styles = StyleSheet.create({
   content: { padding: space.lg, paddingBottom: space['3xl'], gap: space.lg, maxWidth: 760, width: '100%', alignSelf: 'center' },
   recoveryAction: { minHeight: touch.min },
   group: { gap: space.sm }, field: { gap: space.xs },
-  confirmation: { gap: space.md, padding: space.md, borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 12 },
+  confirmation: { gap: space.md, padding: space.md, borderWidth: 1, borderColor: themed('#CBD5E1', colors.border), borderRadius: 12 },
   error: { color: colors.status.red.fg },
 });

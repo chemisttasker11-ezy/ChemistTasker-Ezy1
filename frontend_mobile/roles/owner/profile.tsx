@@ -14,6 +14,7 @@ import { getOnboarding, updateOnboardingForm, getCurrentSubscription } from '@ch
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
 import { OwnerProfileReadBoundary, confirmedOwnerProfile, type OwnerProfileRead } from './OwnerProfileReadBoundary';
+import { colors, themed } from '@/constants/tokens';
 
 export default function OwnerProfileScreen() {
   return <OwnerProfileReadBoundary>
@@ -177,7 +178,7 @@ function OwnerProfileContent({ initialProfile, isCurrent }: { initialProfile: Ow
         {/* Header Profile Section */}
         <Card style={styles.heroCard} mode="contained">
           <LinearGradient
-            colors={['#D7E8FF', '#E9D5FF', '#F9C2DE']}
+            colors={colors.profileHero}
             locations={[0, 0.58, 1]}
             start={{ x: 0, y: 0.1 }}
             end={{ x: 1, y: 1 }}
@@ -192,15 +193,15 @@ function OwnerProfileContent({ initialProfile, isCurrent }: { initialProfile: Ow
                     size={76}
                     label={`${profile?.first_name?.[0] || ''}${profile?.last_name?.[0] || ''}`}
                     style={styles.avatar}
-                    color="#4338CA"
+                    color={colors.accentText}
                   />
                 )}
                 <IconButton
                   icon="camera"
                   size={18}
                   style={styles.cameraButton}
-                  iconColor="#4338CA"
-                  containerColor="#FFFFFF"
+                  iconColor={colors.accentText}
+                  containerColor={colors.surfaceBg}
                   onPress={pickImage}
                 />
               </View>
@@ -231,14 +232,14 @@ function OwnerProfileContent({ initialProfile, isCurrent }: { initialProfile: Ow
               <Card style={styles.menuCard}>
                 <Card.Content style={styles.menuContent}>
                   <View style={styles.menuIcon} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                    <Icon source={item.icon} size={24} color="#6366F1" />
+                    <Icon source={item.icon} size={24} color={colors.accent} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text variant="titleMedium" style={styles.menuTitle}>{item.title}</Text>
                     <Text variant="bodySmall" style={styles.menuDesc}>{item.description}</Text>
                   </View>
                   <View style={styles.menuChevron} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                    <Icon source="chevron-right" size={24} color="#9CA3AF" />
+                    <Icon source="chevron-right" size={24} color={colors.textFaint} />
                   </View>
                 </Card.Content>
               </Card>
@@ -302,7 +303,7 @@ function OwnerProfileContent({ initialProfile, isCurrent }: { initialProfile: Ow
           <Card style={styles.menuCard} onPress={shareFriendReferral}>
             <Card.Content style={styles.menuContent}>
               <View style={styles.menuIcon}>
-                <IconButton icon="account-plus-outline" size={24} iconColor="#6366F1" />
+                <IconButton icon="account-plus-outline" size={24} iconColor={colors.accent} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text variant="titleMedium" style={styles.menuTitle}>Refer a colleague </Text>
@@ -310,7 +311,7 @@ function OwnerProfileContent({ initialProfile, isCurrent }: { initialProfile: Ow
                   Share a referral link and earn pills when they register.
                 </Text>
               </View>
-              <IconButton icon={referralLoading ? 'progress-clock' : 'share-variant'} size={24} iconColor="#9CA3AF" />
+              <IconButton icon={referralLoading ? 'progress-clock' : 'share-variant'} size={24} iconColor={colors.textFaint} />
             </Card.Content>
           </Card>
         </View>
@@ -320,7 +321,7 @@ function OwnerProfileContent({ initialProfile, isCurrent }: { initialProfile: Ow
           <Card style={styles.menuCard} onPress={() => router.push('/owner/subscription-seats' as any)}>
             <Card.Content style={styles.menuContent}>
               <View style={styles.menuIcon}>
-                <IconButton icon="credit-card-outline" size={24} iconColor="#6366F1" />
+                <IconButton icon="credit-card-outline" size={24} iconColor={colors.accent} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text variant="titleMedium" style={styles.menuTitle}>Subscription and seats</Text>
@@ -330,7 +331,7 @@ function OwnerProfileContent({ initialProfile, isCurrent }: { initialProfile: Ow
                     : subscriptionSummary ? 'Open subscription first, then manage extra seats here.' : 'View subscription and seats.'}
                 </Text>
               </View>
-              <IconButton icon="chevron-right" size={24} iconColor="#9CA3AF" />
+              <IconButton icon="chevron-right" size={24} iconColor={colors.textFaint} />
             </Card.Content>
           </Card>
         </View>
@@ -350,7 +351,7 @@ function OwnerProfileContent({ initialProfile, isCurrent }: { initialProfile: Ow
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.surfaceMuted,
   },
   centerContent: {
     flex: 1,
@@ -367,7 +368,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#D6DCEF',
+    borderColor: themed('#D6DCEF', colors.border),
     elevation: 0,
   },
   gradientHeader: {
@@ -383,30 +384,30 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   avatar: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     marginBottom: 6,
     borderWidth: 3,
-    borderColor: 'rgba(255,255,255,0.96)',
+    borderColor: colors.heroRing,
   },
   cameraButton: {
     position: 'absolute',
     bottom: -4,
     right: -4,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: themed('#CBD5E1', colors.border),
   },
   name: {
     fontWeight: 'bold',
-    color: '#0F172A',
+    color: themed('#0F172A', colors.textPrimary),
     marginBottom: 2,
     marginTop: 0,
   },
   email: {
-    color: '#475569',
+    color: themed('#475569', colors.textSecondary),
     marginBottom: 6,
   },
   roleBadge: {
-    backgroundColor: 'rgba(255,255,255,0.86)',
+    backgroundColor: colors.heroGlass,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 16,
@@ -415,7 +416,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(109, 40, 217, 0.22)',
   },
   roleText: {
-    color: '#5B21B6',
+    color: themed('#5B21B6', colors.tone.violet.fg),
     fontWeight: '700',
     textTransform: 'uppercase',
   },
@@ -424,7 +425,7 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   sectionTitle: {
-    color: '#6B7280',
+    color: colors.textSubtle,
     marginBottom: 8,
     marginLeft: 4,
     fontWeight: '600',
@@ -435,11 +436,11 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   menuCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderRadius: 16,
     elevation: 0,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
   },
   menuContent: {
     flexDirection: 'row',
@@ -452,21 +453,21 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 12,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: colors.accentSoftBg,
     justifyContent: 'center',
     alignItems: 'center',
   },
   menuChevron: { width: 52, alignItems: 'center' },
   menuTitle: {
     fontWeight: '600',
-    color: '#111827',
+    color: colors.textStrong,
   },
   menuDesc: {
-    color: '#6B7280',
+    color: colors.textSubtle,
     marginTop: 2,
   },
   listSurface: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderRadius: 12,
     overflow: 'hidden',
   },
@@ -476,17 +477,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   logoutButton: {
-    borderColor: '#FEE2E2',
-    backgroundColor: '#FEF2F2',
+    borderColor: themed('#FEE2E2', colors.border),
+    backgroundColor: colors.dangerSoftBg,
     width: '100%',
     marginBottom: 16,
   },
   deleteDescription: {
-    color: '#9CA3AF',
+    color: colors.textFaint,
     marginBottom: 12,
     textAlign: 'center',
   },
   versionText: {
-    color: '#9CA3AF',
+    color: colors.textFaint,
   },
 });

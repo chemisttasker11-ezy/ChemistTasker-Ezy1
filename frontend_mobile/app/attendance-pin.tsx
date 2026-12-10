@@ -6,6 +6,7 @@ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/Bra
 import { RootPageHeader } from '@/components/RootPageHeader';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { attendance } from '@chemisttasker/shared-core';
+import { colors, themed } from '@/constants/tokens';
 
 type Pharmacy = { id: number; name: string; has_pin: boolean };
 export default function AttendancePinScreen() {
@@ -120,4 +121,4 @@ export default function AttendancePinScreen() {
     {!!success && <Text accessibilityLiveRegion="polite" style={styles.success}>{success}</Text>}
   </ScrollView></SafeAreaView>;
 }
-const styles = StyleSheet.create({ page: { flex: 1, backgroundColor: '#F5F8FC' }, content: { padding: 24, gap: 18 }, button: { minHeight: 52 }, success: { color: '#116647', lineHeight: 23 }, guidanceText: { color: '#334155', lineHeight: 22, fontSize: 15 } });
+const styles = StyleSheet.create({ page: { flex: 1, backgroundColor: themed('#F5F8FC', colors.surfaceMuted) }, content: { padding: 24, gap: 18 }, button: { minHeight: 52 }, success: { color: themed('#116647', colors.status.green.fg), lineHeight: 23 }, guidanceText: { color: themed('#334155', colors.textSecondary), lineHeight: 22, fontSize: 15 } });
