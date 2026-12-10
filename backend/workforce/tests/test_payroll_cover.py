@@ -130,6 +130,33 @@ class PayrollCoverTests(TestCase):
                                                (str(cover.backfill_assignment_id), "60")]))
         self.assertEqual(self.include(self.owner, cover).status_code, 400)  # locked period
 
+    def test_manager_can_reverse_inclusion_without_losing_attendance_or_approval_history(self):
+        cover = self.approve_cover()
+        ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(settlement_channel="PAYROLL")
+        build_timesheet(self.timesheet.pk, actor=self.owner)
+        self.complete_payroll_details()
+        self.assertEqual(self.include(self.owner, cover).status_code, 200)
+        revision = self.timesheet.revisions.latest("revision_number")
+        approve_timesheet(self.timesheet, self.owner, revision.revision_number)
+        self.assertEqual(self.include(self.worker, cover, include=False).status_code, 403)
+        self.assertEqual(self.include(self.owner, cover, include="false").status_code, 400)
+        self.assertEqual(self.include(self.owner, cover, include=False, reason=" ").status_code, 400)
+        self.assertEqual(self.include(self.owner, cover, include=False,
+                                      revision_number=revision.revision_number - 1).status_code, 400)
+        response = self.include(self.owner, cover, include=False, reason="Selected the wrong cover")
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["included_payroll_cover"], [])
+        self.assertEqual(response.data["payroll_cover_flags"][0]["session_id"], cover.session_id)
+        self.assertGreater(response.data["revision_number"], revision.revision_number)
+        self.timesheet.refresh_from_db()
+        self.assertNotEqual(self.timesheet.status, "APPROVED")
+        self.assertFalse(self.timesheet.payroll_cover_inclusions.exists())
+        self.assertTrue(self.timesheet.comments.filter(worker_visible=False, body__contains="Selected the wrong cover").exists())
+        self.assertTrue(AttendanceSession.objects.filter(pk=cover.session_id).exists())
+        self.assertEqual(self.include(self.owner, cover, include=False).status_code, 200)
+        self.assertEqual(self.lock_and_export(), [(str(self.assignment.pk), "441")])
+        self.assertEqual(self.include(self.owner, cover, include=False).status_code, 400)
+
     def test_worker_cannot_include_and_abn_or_non_payroll_cover_is_never_flagged(self):
         cover = self.approve_cover()
         build_timesheet(self.timesheet.pk, actor=self.owner)

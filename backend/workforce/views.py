@@ -976,7 +976,7 @@ class TimesheetCoverPayrollView(APIView):
             timesheet = Timesheet.objects.select_related("period__pharmacy", "user").get(pk=pk)
             include_cover_in_payroll(
                 timesheet, request.user, request.data.get("session_id"), request.data.get("reason"),
-                request.data.get("revision_number"),
+                request.data.get("revision_number"), include=request.data.get("include", True),
             )
             timesheet.refresh_from_db()
             return Response(serialize_timesheet(timesheet, detail=True, user=request.user))

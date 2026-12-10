@@ -9,7 +9,7 @@ from attendance.models import AttendanceSession
 from workforce.models import Timesheet, TimesheetCheck, TimesheetPeriod, WorkforceLeaveRequest
 from workforce.permissions import can_manage_pharmacy, can_view_worker_timesheet, require_manage_pharmacy
 from workforce.timesheet_builder import ensure_period_timesheets
-from workforce.timesheet_checks import _latest_revision, effective_open_checks, latest_check_decision, payroll_cover_flags
+from workforce.timesheet_checks import _latest_revision, effective_open_checks, latest_check_decision, payroll_cover_flags, included_payroll_cover
 from users.presentation import user_display_name
 
 
@@ -147,6 +147,7 @@ def serialize_timesheet(timesheet, *, detail=False, user=None):
     }
     if detail and manager_view and revision:
         data["payroll_cover_flags"] = payroll_cover_flags(timesheet, revision)
+        data["included_payroll_cover"] = included_payroll_cover(timesheet, revision)
     if detail:
         snapshot = revision.snapshot if revision else None
         if snapshot:

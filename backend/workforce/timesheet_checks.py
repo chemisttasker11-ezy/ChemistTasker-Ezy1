@@ -75,6 +75,19 @@ def payroll_cover_flags(timesheet, revision):
     ]
 
 
+def included_payroll_cover(timesheet, revision):
+    # Read the reviewed routing, not today's profile. Managers must be able to
+    # undo a mistaken selection even if the worker subsequently changes profile.
+    days = payroll_cover_days(revision.snapshot.get("days", []))
+    return [
+        {"session_id": int(key), "date": days[int(key)][0]["date"],
+         "worked_minutes": sum(day["worked_minutes"] for day in days[int(key)]),
+         "payroll_details_complete": True, "message": "Approved cover hours included in payroll"}
+        for key in revision.snapshot.get("payroll_cover_routing", {})
+        if int(key) in days
+    ]
+
+
 def _nearest_roster(session_row, roster_rows, used_assignment_ids):
     if session_row.get("assignment_id"):
         for row in roster_rows:

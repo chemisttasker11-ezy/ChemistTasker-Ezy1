@@ -30,6 +30,7 @@ import {
   recalculateTimesheet,
   reopenTimesheet,
   includeCoverInPayroll,
+  removeCoverFromPayroll,
 } from './api';
 import DashboardContentState from '../../components/dashboard/DashboardContentState';
 import { Pill } from '../../components/ui/Pill';
@@ -400,6 +401,20 @@ function TimesheetDetailContent({
               </Stack>
             </Box>
 
+            {managerMode && data.included_payroll_cover?.map(flag => (
+              <Alert key={flag.session_id} severity="info">
+                <Stack spacing={1}>
+                  <Typography variant="body2">{flag.message}: {formatHours(flag.worked_minutes)} on {flag.date}.</Typography>
+                  {data.period_status !== 'LOCKED' && <>
+                    <TextField size="small" value={coverReasons[flag.session_id] ?? ''} onChange={(e) => setCoverReasons(prev => ({ ...prev, [flag.session_id]: e.target.value }))} label="Reason to remove from payroll" disabled={loading} />
+                    <Button variant="outlined" disabled={!(coverReasons[flag.session_id] ?? '').trim() || !data.revision_number || loading || data.needs_rebuild} startIcon={spin('cover')} sx={{ minHeight: 44, alignSelf: 'flex-start' }}
+                      onClick={() => timesheetId && data.revision_number && run('cover', async () => { const next = await removeCoverFromPayroll(timesheetId, flag.session_id, coverReasons[flag.session_id], data.revision_number!); setCoverReasons(prev => ({ ...prev, [flag.session_id]: '' })); return next; })}>
+                      Remove from payroll
+                    </Button>
+                  </>}
+                </Stack>
+              </Alert>
+            ))}
             {managerMode && data.payroll_cover_flags?.map(flag => (
               <Alert key={flag.session_id} severity="warning">
                 <Stack spacing={1}>

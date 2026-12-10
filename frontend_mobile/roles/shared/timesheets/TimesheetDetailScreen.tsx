@@ -336,6 +336,14 @@ function ScopedTimesheetDetail({ accountKey, managerMode, timesheetId }: { accou
           }, 'Comment added.')}>Add comment</Button>
         </Card.Content></Card>
 
+        {managerAllowed ? data.included_payroll_cover?.map(flag => <Card key={flag.session_id} mode="outlined" style={styles.card}><Card.Content style={styles.section}>
+          <Text>{flag.message}: {formatTimesheetMinutes(flag.worked_minutes)} on {flag.date}.</Text>
+          {!periodLocked && <>
+            <TextInput mode="outlined" label="Reason to remove from payroll" value={coverReasons[flag.session_id] ?? ''} onChangeText={text => setCoverReasons(prev => ({ ...prev, [flag.session_id]: text }))} disabled={busy !== ''} />
+            <Button mode="outlined" disabled={!(coverReasons[flag.session_id] ?? '').trim() || !data.revision_number || busy !== '' || data.needs_rebuild} contentStyle={styles.touch}
+              onPress={() => void run('cover', async () => { await workforce.removeCoverFromPayroll(timesheetId, flag.session_id, coverReasons[flag.session_id].trim(), data.revision_number!); setCoverReasons(prev => ({ ...prev, [flag.session_id]: '' })); }, 'Cover removed from payroll. Review and approve the updated hours.')}>Remove from payroll</Button>
+          </>}
+        </Card.Content></Card>) : null}
         {managerAllowed ? data.payroll_cover_flags?.map(flag => <Card key={flag.session_id} mode="outlined" style={styles.card}><Card.Content style={styles.section}>
           <Text style={styles.warningText}>{flag.message}: {formatTimesheetMinutes(flag.worked_minutes)} on {flag.date}.</Text>
           {periodLocked ? null : flag.payroll_details_complete ? <>
