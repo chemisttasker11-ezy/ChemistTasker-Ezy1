@@ -45,7 +45,7 @@ test('mounted Marketplace clear filters leads back to the unfiltered goods list 
   emptyResults.props.onAction();
   nodes = await h.render();
   assert.equal(empty(nodes)?.props.title, 'No listings yet');
-  assert.equal(empty(nodes)?.props.actionLabel, undefined);
+  assert.equal(empty(nodes)?.props.actionLabel, 'Add item');
   assert.equal(nodes.find(node => node.type === 'Searchbar').props.value, '');
   assert.deepEqual({ ...h.callsOf('listings').at(-1).query }, {});
   assert.equal(h.callsOf('listings').length, 2);
