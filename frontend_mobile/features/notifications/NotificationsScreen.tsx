@@ -546,7 +546,7 @@ export default function NotificationsScreen() {
               </Text>
               {!settingsView && <View style={styles.headerActions}>
                 <Button mode="outlined" icon="cog-outline" style={styles.headerAction}
-                  contentStyle={styles.retryTouch} onPress={() => router.push("/alert-settings" as any)}>Alert settings</Button>
+                  contentStyle={styles.retryTouch} onPress={() => router.push("/alert-settings" as any)}>Notification settings</Button>
                 {shownNotifications.some((item) => !item.readAt) || nextPage != null ? (
                   <Button style={styles.headerAction} contentStyle={styles.retryTouch}
                     disabled={pendingReads.has('all')} onPress={() => void submitRead('all')}>Mark all as read</Button>

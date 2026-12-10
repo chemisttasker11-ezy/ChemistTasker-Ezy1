@@ -603,7 +603,7 @@ test('Expo inbox exposes full notification text and status without relying on co
   assert.equal(check.props.accessibilityHint, 'Notification 1');
   assert.ok(check.props.style.width >= 44 && check.props.style.height >= 44);
   assert.equal(h.readError(nodes).includes('Mark all as read'), true);
-  assert.equal(h.readError(nodes).includes('Alert settings'), true);
+  assert.equal(h.readError(nodes).includes('Notification settings'), true);
 });
 
 test('Expo inbox can mark all as read if older rows may contain unread alerts', async t => {
