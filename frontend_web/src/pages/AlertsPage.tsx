@@ -1,5 +1,5 @@
 import React from 'react';
-import { Alert, Box, Button, Checkbox, Chip, FormControl, FormControlLabel, InputLabel, List, ListItem, NativeSelect, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Checkbox, FormControl, FormControlLabel, InputLabel, List, ListItem, NativeSelect, Stack, Typography } from '@mui/material';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Bell, ChevronRight, Settings2, SlidersHorizontal } from 'lucide-react';
 import PageHeader from '../components/ui/PageHeader';
@@ -119,7 +119,7 @@ function AlertsContent() {
                 <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap spacing={0.75}>
                   <Typography component="h3" sx={{ fontWeight: row.read_at ? 500 : 600, minWidth: 0 }}>{row.title}</Typography>
                   {!row.read_at && <Pill label="Unread" tone="violet" />}
-                  {row.payload?.important === true && <Chip size="small" label="Important" color="error" variant="outlined" />}
+                  {row.payload?.important === true && <Pill label="Important" tone="red" />}
                 </Stack>
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>{row.body}</Typography>
                 <Typography variant="caption" component="time" dateTime={row.created_at} sx={{ display: 'block', mt: 0.75, color: 'text.secondary' }}>

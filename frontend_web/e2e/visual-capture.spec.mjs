@@ -69,7 +69,7 @@ const allViews = [
   ['public-board', { ...roleUsers.pharmacist, memberships: [], verified: true }, '/dashboard/pharmacist/shifts/public?workspace=platform', 'Northbank Pharmacy'],
   ['shift-detail', { ...roleUsers.pharmacist, memberships: [], verified: true }, '/dashboard/pharmacist/shifts/825', 'Northbank Pharmacy'],
   ['alerts', roleUsers.pharmacist, '/dashboard/alerts', 'Your availability was updated'],
-  ['alert-settings', roleUsers.pharmacist, '/dashboard/alerts/settings', 'Offer changed'],
+  ['alert-settings', roleUsers.pharmacist, '/dashboard/alerts/settings', 'Individual alerts'],
   ['profile', roleUsers.pharmacist, '/dashboard/pharmacist/onboarding', 'Your profile'],
   ['owner-dashboard', owner, '/dashboard/owner/overview?workspace=internal&pharmacy_id=101', 'Booked cover'],
   ['worker-dashboard', worker, '/dashboard/pharmacist/overview', workerSite],
