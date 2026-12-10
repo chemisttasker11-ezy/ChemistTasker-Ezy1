@@ -13,6 +13,13 @@ for (const file of [
     assert.ok(source.includes('day.worked_end'));
     assert.ok(source.includes("day.worked_start === undefined ? 'Punches' : 'Counted time'"));
   });
+
+  test(`${file}: each TFN cover flag keeps its own reason and sends the reviewed revision`, () => {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /\bcoverReason\b/);
+    assert.match(source, /coverReasons\[flag\.session_id\]/);
+    assert.match(source, /includeCoverInPayroll\(timesheetId, flag\.session_id, [^;]*data\.revision_number/);
+  });
 }
 
 test('formatHours formats attendance minutes into hours and minutes display', () => {

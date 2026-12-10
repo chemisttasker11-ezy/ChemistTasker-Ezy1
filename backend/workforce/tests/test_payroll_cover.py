@@ -62,9 +62,28 @@ class PayrollCoverTests(TestCase):
             tfn_number="123456782", super_fund_name="Test Super", super_usi="TST0001AU", super_member_number="M-1",
         )
 
-    def include(self, actor, cover, reason="Worked cover for the rostered pharmacist"):
-        return client_for(actor).post(f"{self.url}include-cover-in-payroll/",
-                                      {"session_id": cover.session_id, "reason": reason}, format="json")
+    def include(self, actor, cover, reason="Worked cover for the rostered pharmacist", **body):
+        latest = self.timesheet.revisions.order_by("-revision_number").first()
+        payload = {"session_id": cover.session_id, "reason": reason,
+                   "revision_number": latest.revision_number if latest else None, **body}
+        return client_for(actor).post(f"{self.url}include-cover-in-payroll/", payload, format="json")
+
+    def test_include_needs_the_reviewed_current_revision_and_strict_types(self):
+        cover = self.approve_cover()
+        ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(settlement_channel="PAYROLL")
+        revision = build_timesheet(self.timesheet.pk, actor=self.owner)
+        self.complete_payroll_details()
+        for body in ({"reason": 123}, {"reason": ["r"]}, {"session_id": str(cover.session_id)},
+                     {"session_id": float(cover.session_id)}, {"session_id": True},
+                     {"revision_number": None}, {"revision_number": str(revision.revision_number)},
+                     {"revision_number": revision.revision_number - 1}):
+            with self.subTest(body=body):
+                self.assertEqual(self.include(self.owner, cover, **body).status_code, 400)
+        self.timesheet.__class__.objects.filter(pk=self.timesheet.pk).update(needs_rebuild=True)
+        self.assertEqual(self.include(self.owner, cover).status_code, 400)  # source changed since review
+        self.assertFalse(self.timesheet.payroll_cover_inclusions.exists())
+        build_timesheet(self.timesheet.pk, actor=self.owner)
+        self.assertEqual(self.include(self.owner, cover).status_code, 200)
 
     def flags(self, actor):
         return client_for(actor).get(self.url).data.get("payroll_cover_flags")

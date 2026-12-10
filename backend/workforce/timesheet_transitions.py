@@ -103,9 +103,15 @@ def reopen_timesheet(timesheet, user, reason: str):
         return revision
 
 
-def include_cover_in_payroll(timesheet, user, session_id, reason: str):
+def include_cover_in_payroll(timesheet, user, session_id, reason, revision_number):
     """Owner decision: approved TFN cover is flagged, and a roster manager may route it into payroll."""
     from shifts.engagement import validate_tfn_payroll_profile
+    if type(session_id) is not int:
+        raise ValidationError("Choose the cover hours to include.")
+    if type(revision_number) is not int:
+        raise ValidationError("Timesheet changed. Refresh and review the current revision.")
+    if not isinstance(reason, str) or not reason.strip():
+        raise ValidationError("A reason is required to include cover hours in payroll.")
     with transaction.atomic():
         timesheet, period = _locked_timesheet_and_period(timesheet)
         require_manage_pharmacy(user, period.pharmacy)
@@ -113,14 +119,13 @@ def include_cover_in_payroll(timesheet, user, session_id, reason: str):
             raise ValidationError("Locked periods cannot change which hours are in the payroll file.")
         if not period.pharmacy.use_chemisttasker_payroll:
             raise ValidationError("This pharmacy does not use ChemistTasker payroll.")
-        if not (reason or "").strip():
-            raise ValidationError("A reason is required to include cover hours in payroll.")
         revision = _latest_revision(timesheet)
-        days = payroll_cover_days(revision.snapshot.get("days", []) if revision else [])
-        try:
-            session_id = int(session_id)
-        except (TypeError, ValueError):
-            raise ValidationError("Choose the cover hours to include.") from None
+        # The same freshness approval demands: the manager decides on the hours they reviewed, as they stand now.
+        if not revision or revision.revision_number != revision_number or timesheet.needs_rebuild:
+            raise ValidationError("Timesheet changed. Refresh and review the current revision.")
+        if not has_current_payroll_projection(revision):
+            raise ValidationError("Recalculate and review the current payroll projection first.")
+        days = payroll_cover_days(revision.snapshot.get("days", []))
         cover = approved_tfn_backfills(timesheet, days.keys()).filter(session_id=session_id).first()
         if cover is None:
             raise ValidationError("These hours are not approved TFN cover on this timesheet.")

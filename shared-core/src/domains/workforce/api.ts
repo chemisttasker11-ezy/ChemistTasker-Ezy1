@@ -51,7 +51,7 @@ export const workforce = {
     submitTimesheet: (id: number | string, revisionNumber: number) => operationalRequest(API_ENDPOINTS.workforce.timesheetSubmit(id), { method: 'POST', body: { revision_number: revisionNumber } }),
     approveTimesheet: (id: number | string, revisionNumber: number, reason = '') => operationalRequest(API_ENDPOINTS.workforce.timesheetApprove(id), { method: 'POST', body: { revision_number: revisionNumber, reason } }),
     reopenTimesheet: (id: number | string, reason: string) => operationalRequest(API_ENDPOINTS.workforce.timesheetReopen(id), { method: 'POST', body: { reason } }),
-    includeCoverInPayroll: (id: number | string, sessionId: number, reason: string) => operationalRequest(API_ENDPOINTS.workforce.timesheetIncludeCover(id), { method: 'POST', body: { session_id: sessionId, reason } }),
+    includeCoverInPayroll: (id: number | string, sessionId: number, reason: string, revisionNumber: number) => operationalRequest(API_ENDPOINTS.workforce.timesheetIncludeCover(id), { method: 'POST', body: { session_id: sessionId, reason, revision_number: revisionNumber } }),
     addTimesheetComment: (id: number | string, body: unknown, workerVisible = true) => operationalRequest(API_ENDPOINTS.workforce.timesheetComments(id), { method: 'POST', body: { body, worker_visible: workerVisible } }),
     getCorrectionRequests: (id: number | string) => operationalRequest<WorkforceCorrectionWorkspace>(API_ENDPOINTS.workforce.timesheetCorrectionRequests(id)),
     requestTimesheetCorrection: (id: number | string, body: WorkforceCorrectionWrite) => operationalRequest<WorkforceCorrectionRequest>(API_ENDPOINTS.workforce.timesheetCorrectionRequests(id), { method: 'POST', body }),

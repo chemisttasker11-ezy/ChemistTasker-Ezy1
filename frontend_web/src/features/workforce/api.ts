@@ -16,7 +16,7 @@ export const recalculateTimesheet = (timesheetId: number) => workforce.recalcula
 export const useRosteredTimes = workforce.useRosteredTimes;
 export const approveTimesheet = (timesheetId: number, revisionNumber: number, reason = '') => workforce.approveTimesheet(timesheetId, revisionNumber, reason);
 export const reopenTimesheet = (timesheetId: number, reason: string) => workforce.reopenTimesheet(timesheetId, reason);
-export const includeCoverInPayroll = (timesheetId: number, sessionId: number, reason: string) => workforce.includeCoverInPayroll(timesheetId, sessionId, reason);
+export const includeCoverInPayroll = (timesheetId: number, sessionId: number, reason: string, revisionNumber: number) => workforce.includeCoverInPayroll(timesheetId, sessionId, reason, revisionNumber);
 export const submitMyTimesheet = (timesheetId: number, revisionNumber: number) => workforce.submitTimesheet(timesheetId, revisionNumber);
 export const decideTimesheetCheck = (checkId: number, decision: 'RESOLVED' | 'WAIVED' | 'REOPENED', reason: string) => workforce.decideTimesheetCheck(checkId, decision, reason);
 export const addTimesheetComment = (timesheetId: number, body: string, workerVisible = true) => workforce.addTimesheetComment(timesheetId, body, workerVisible);

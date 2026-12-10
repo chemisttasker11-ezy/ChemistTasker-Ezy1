@@ -162,7 +162,7 @@ function TimesheetDetailContent({
   const [comment, setComment] = useState('');
   const [workerVisible, setWorkerVisible] = useState(true);
   const [reopenReason, setReopenReason] = useState('');
-  const [coverReason, setCoverReason] = useState('');
+  const [coverReasons, setCoverReasons] = useState<Record<number, string>>({});
   const [missingPunchCheck, setMissingPunchCheck] = useState<TimesheetCheck | null>(null);
   const [missingPunchAt, setMissingPunchAt] = useState('');
   const [missingPunchReason, setMissingPunchReason] = useState('');
@@ -403,9 +403,9 @@ function TimesheetDetailContent({
                 <Stack spacing={1}>
                   <Typography variant="body2">{flag.message}: {formatHours(flag.worked_minutes)} on {flag.date}.</Typography>
                   {data.period_status === 'LOCKED' ? null : flag.payroll_details_complete ? <>
-                    <TextField size="small" value={coverReason} onChange={(e) => setCoverReason(e.target.value)} label="Reason to include in payroll" disabled={loading} />
-                    <Button variant="outlined" disabled={!coverReason.trim() || loading} startIcon={spin('cover')} sx={{ minHeight: 44, alignSelf: 'flex-start' }}
-                      onClick={() => timesheetId && run('cover', async () => { const next = await includeCoverInPayroll(timesheetId, flag.session_id, coverReason); setCoverReason(''); return next; })}>
+                    <TextField size="small" value={coverReasons[flag.session_id] ?? ''} onChange={(e) => setCoverReasons(prev => ({ ...prev, [flag.session_id]: e.target.value }))} label="Reason to include in payroll" disabled={loading} />
+                    <Button variant="outlined" disabled={!(coverReasons[flag.session_id] ?? '').trim() || !data.revision_number || loading} startIcon={spin('cover')} sx={{ minHeight: 44, alignSelf: 'flex-start' }}
+                      onClick={() => timesheetId && data.revision_number && run('cover', async () => { const next = await includeCoverInPayroll(timesheetId, flag.session_id, coverReasons[flag.session_id], data.revision_number!); setCoverReasons(prev => ({ ...prev, [flag.session_id]: '' })); return next; })}>
                       Include in payroll
                     </Button>
                   </> : <Typography variant="body2">Add the worker’s TFN and super details before including these hours.</Typography>}
