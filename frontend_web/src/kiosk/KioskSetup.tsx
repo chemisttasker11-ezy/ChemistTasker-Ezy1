@@ -68,7 +68,7 @@ export default function KioskSetup({ onPaired, initialError }: { onPaired: (stat
             sx={{ fontFamily: setupTheme.typography.fontFamily, scrollMarginBlock: 3, '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 4 } }}>1. Scan with the owner's phone</Typography>
           <Typography color="text.secondary">Open the link in ChemistTasker, choose the pharmacy, and tap “Confirm pharmacy and create code”.</Typography>
           <Typography fontWeight={700}>2. Enter the code here</Typography>
-          <Typography color="text.secondary">The code lasts 15 minutes and connects only one terminal. The phone must use the same ChemistTasker backend as this computer.</Typography>
+          <Typography color="text.secondary">The code lasts 15 minutes and connects only one terminal. The phone must be signed in to the same ChemistTasker server as this computer.</Typography>
         </Stack>
         <Box component="form" onSubmit={e => { e.preventDefault(); void submit(); }} sx={{ p: { xs: 3, md: 4 } }}>
           <Stack spacing={2.5}>

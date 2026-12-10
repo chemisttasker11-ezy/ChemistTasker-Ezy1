@@ -1454,9 +1454,9 @@ export default function KioskPage() {
               aria-labelledby="attendance-receipt-heading"
               elevation={0}
               sx={{
-                mb: 2, p: { xs: 3, sm: 5 }, minWidth: 0, minHeight: 300, display: "grid", alignItems: "center",
+                mb: 2, p: { xs: 3, sm: 4 }, minWidth: 0, minHeight: 220, display: "grid", alignItems: "center",
                 border: `1px solid ${edge}`, borderRadius: 2, bgcolor: surface, color: ink,
-                "&:focus": { outline: `2px solid ${counter.focus}`, outlineOffset: 2 },
+                "&:focus-visible": { outline: `2px solid ${counter.focus}`, outlineOffset: 2 },
               }}
             >
               <Stack direction={{ xs: "column", sm: "row" }} spacing={1.5}
@@ -1477,7 +1477,7 @@ export default function KioskPage() {
                     </Typography>
                   </Box>
                 </Stack>
-                <Button variant="outlined" aria-label="Dismiss attendance receipt" sx={{ ...counterAction, minWidth: 76 }}
+                <Button variant="outlined" aria-label="Dismiss attendance receipt" sx={{ ...counterAction, minWidth: 120, minHeight: 56, fontSize: 18 }}
                   onClick={dismissReceipt}>
                   Done
                 </Button>
@@ -2090,7 +2090,7 @@ export default function KioskPage() {
                   />
 
                   {desktopRuntime && (
-                    <Grid container spacing={1.2}>
+                    <Grid container spacing={1}>
                       <Grid size={{ xs: 6 }}>
                       <Button
                         fullWidth
@@ -2165,15 +2165,15 @@ export default function KioskPage() {
                     </Grid>
                   )}
 
-                  <Box aria-label={`Staff PIN, ${pin.length} digits entered`}>
-                    <Typography sx={{ fontWeight: 700, fontSize: 15 }}>Staff PIN <Box component="span" sx={{ fontWeight: 400, color: counter.muted }}>· 4 to 6 digits</Box></Typography>
-                    <Stack direction="row" spacing={1} sx={{ mt: .25 }}>
+                  <Stack direction="row" alignItems="center" spacing={1.5} aria-label={`Staff PIN, ${pin.length} digits entered`}>
+                    <Typography sx={{ fontWeight: 700, fontSize: 15, flexShrink: 0 }}>Staff PIN <Box component="span" sx={{ fontWeight: 400, color: counter.muted }}>· 4 to 6 digits</Box></Typography>
+                    <Stack direction="row" spacing={1}>
                       {Array.from({ length: Math.max(4, pin.length) }, (_, i) => <Box key={i} aria-hidden="true" sx={{ width: 36, height: 32, border: `1px solid ${counter.line}`, borderRadius: 1, display: "grid", placeItems: "center", bgcolor: "#fff", fontSize: 24, color: counter.ink }}>{i < pin.length ? "•" : ""}</Box>)}
                     </Stack>
-                  </Box>
+                  </Stack>
 
                   {/* Touch Keypad */}
-                  <Grid container spacing={1.2} sx={{ mt: 0.5 }}>
+                  <Grid container spacing={1} sx={{ mt: 0.25 }}>
                     {["1", "2", "3", "4", "5", "6", "7", "8", "9"].map((digit) => (
                       <Grid size={{ xs: 4 }} key={digit}>
                         <Button
@@ -2294,6 +2294,7 @@ export default function KioskPage() {
                         ) : pinError}
                       </Alert>
                     )}
+                    <Stack direction={offerUnconfirmedExit ? "row" : "column"} spacing={1.25} sx={{ "& > *": { flex: 1 } }}>
                     <Button
                       variant={offerUnconfirmedExit ? "outlined" : "contained"}
                       size="large"
@@ -2301,7 +2302,7 @@ export default function KioskPage() {
                       aria-describedby={pinError ? "counter-pin-feedback" : undefined}
                       disabled={pinLocked || pinSubmitting || !identifier.trim() || pin.length < 4}
                       sx={{
-                        minHeight: 48,
+                        minHeight: 56,
                         fontWeight: 650,
                         fontSize: 16,
                         bgcolor: offerUnconfirmedExit ? "#fff" : "#028DE0",
@@ -2338,7 +2339,7 @@ export default function KioskPage() {
                         aria-describedby="counter-pin-feedback"
                         onClick={clearUnconfirmedStaffDetails}
                         sx={{
-                          ...counterAction, minHeight: 48, whiteSpace: "normal",
+                          ...counterAction, minHeight: 56, whiteSpace: "normal",
                           bgcolor: "#183e65", color: "#fff", boxShadow: "none",
                           "&:hover": { bgcolor: "#255581", boxShadow: "none" },
                         }}
@@ -2346,6 +2347,7 @@ export default function KioskPage() {
                         Clear my details
                       </Button>
                     )}
+                    </Stack>
                   </Stack>
 
                   <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap columnGap={0.5}>
@@ -2356,12 +2358,12 @@ export default function KioskPage() {
                     <Stack direction="row" spacing={0.5}>
                       <Button onClick={() => handleCheckOrTriggerSetup(false)} disabled={setupLoading}
                         aria-describedby={pinError ? "counter-pin-feedback" : undefined}
-                        sx={{ ...counterAction, px: 1 }}>
+                        sx={{ ...counterAction, px: 1, minHeight: 44 }}>
                         {setupLoading ? <CircularProgress size={14} /> : "Set up PIN"}
                       </Button>
                       <Button onClick={() => handleCheckOrTriggerSetup(true)} disabled={setupLoading}
                         aria-describedby={pinError ? "counter-pin-feedback" : undefined}
-                        sx={{ ...counterAction, px: 1 }}>
+                        sx={{ ...counterAction, px: 1, minHeight: 44 }}>
                         Reset PIN
                       </Button>
                     </Stack>
