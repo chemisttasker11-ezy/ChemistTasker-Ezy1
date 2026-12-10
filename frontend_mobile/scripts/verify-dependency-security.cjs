@@ -17,7 +17,7 @@ function verifyInstalled() {
     assert.equal(actual, expected, `Missing or modified security patch: ${relative}`);
   }
   assert.equal(mobileRequire('@grpc/grpc-js/package.json').version, '1.13.6');
-  // Metro 0.87 (root 0.87.2, Expo's bundler @expo/metro 0.87.1) reads image bytes with its own fingerprinted dimension parser.
+  // Metro 0.87 (root 0.87.2; Expo's bundler @expo/metro 58.1 ships metro 0.88.1, same Assets/imageSize code) reads image bytes with its own fingerprinted dimension parser.
   // SDK 56: @expo/xcpretty (Podfile.lock parser) is the js-yaml consumer; every locked copy stays on 4.3.2.
   const yamlRequire = createRequire(mobileRequire.resolve('@expo/xcpretty/package.json'));
   assert.equal(yamlRequire('js-yaml/package.json').version, '4.3.2');

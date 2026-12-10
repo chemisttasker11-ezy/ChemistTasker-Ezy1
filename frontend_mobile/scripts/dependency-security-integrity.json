@@ -15,9 +15,9 @@
     "node_modules/deepmerge/dist/umd.js": "88e2fb95a180eaa6d0e739d051a2faf9e2d9c7a1111022a4709d56d7da53dfe0",
     "node_modules/metro/src/lib/imageSize.js": "611312a04a65ffedfefa6d165893717db6866e28411de07cde485e62b4e7351c",
     "node_modules/metro/src/lib/imageSize.js.flow": "0b033001d33a1c30235673f6cfc13c5c817c0077afc9d468bd126f9498c4e3ef",
-    "node_modules/@expo/metro/node_modules/metro/src/Assets.js": "5c60a372e8c8053342160a2ad195d2214b8bb8c766e953be63cbf534bcbd1fe3",
-    "node_modules/@expo/metro/node_modules/metro/src/Assets.js.flow": "c8d7f82b17f7f95646c8c899badc91992e1616b696a246350c6c1404c01de1d8",
-    "node_modules/@expo/metro/node_modules/metro/src/lib/imageSize.js": "0d730a1748d389687e7d05768a91475510aec7a2427eafc8c345bbc1d3fa45eb",
-    "node_modules/@expo/metro/node_modules/metro/src/lib/imageSize.js.flow": "343986e611195b03971f87b9eb59b430ed93f5104826e97181a592faf70bb9f6"
+    "node_modules/@expo/metro/node_modules/metro/src/Assets.js": "7b7d34e62514c19b2728627bb1cc2a5512ff89f1525bdd4930916f0b532d3dc8",
+    "node_modules/@expo/metro/node_modules/metro/src/Assets.js.flow": "c8274d7e6cc87f2e89a79a10012d1e42696ea26a641394a94485ed959427a564",
+    "node_modules/@expo/metro/node_modules/metro/src/lib/imageSize.js": "611312a04a65ffedfefa6d165893717db6866e28411de07cde485e62b4e7351c",
+    "node_modules/@expo/metro/node_modules/metro/src/lib/imageSize.js.flow": "4f52bf379e4bcffe18b1eff16f428dd3c83d2e9e0c8ede624e37c3b1bec1b7b7"
   }
 }
