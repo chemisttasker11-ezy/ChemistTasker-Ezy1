@@ -2,6 +2,13 @@ import { isValid } from 'date-fns';
 
 export type ItemType = 'all' | 'events' | 'notes' | 'birthdays';
 
+export type ChecklistLine = {
+  id: number;
+  label: string;
+  done: boolean;
+  completedBy?: string[];
+};
+
 export type CalendarItem = {
   id: number | string;
   seriesId?: number;
@@ -16,6 +23,7 @@ export type CalendarItem = {
   assigneeMembershipIds?: number[];
   status?: string;
   completedBy?: string[];
+  checklistItems?: ChecklistLine[];
   readOnly?: boolean;
   description?: string;
   eventData?: any;
@@ -30,6 +38,14 @@ export function pickAllowedCalendarPharmacyId(memberships: readonly any[], reque
   const candidate = Number(requested);
   return allowed.includes(candidate) ? candidate : allowed[0] ?? null;
 }
+
+export const mapNoteChecklistItems = (note: any): ChecklistLine[] =>
+  ((note?.checklist_items ?? note?.checklistItems ?? []) as any[]).map((line: any) => ({
+    id: Number(line?.id),
+    label: String(line?.label ?? ''),
+    done: Boolean(line?.done),
+    completedBy: Array.isArray(line?.completed_by) ? line.completed_by : line?.completedBy,
+  }));
 
 export const WEEKDAYS = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'];
 
