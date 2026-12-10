@@ -38,7 +38,7 @@ test('a worker cannot find owner-only pages through dashboard search', async ({ 
   await installApiFixture(page, roleUsers.otherstaff);
   await page.goto('/dashboard/otherstaff/overview?workspace=internal&pharmacy_id=101');
   await page.getByPlaceholder('Search pages...').fill('Manage Pharmacies');
-  await expect(page.getByRole('option', { name: 'Manage Pharmacies', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('option', { name: 'Manage pharmacies', exact: true })).toHaveCount(0);
   await page.keyboard.press('Enter');
   expect(new URL(page.url()).pathname).toBe('/dashboard/otherstaff/overview');
 });

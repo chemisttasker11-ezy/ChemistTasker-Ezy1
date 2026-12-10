@@ -122,7 +122,7 @@ test('actual assignment switch leaves the late A list behind; keyboard retries o
     await expect(page).toHaveURL(url => url.pathname === route(siteB, 'overview') && url.searchParams.get('pharmacy_id') === '144');
     await expect.poll(() => page.evaluate(() => localStorage.getItem('ct-active-persona:2'))).toBe('ADMIN:244');
 
-    await navigateMenu(page, 'Confirmed Shifts');
+    await navigateMenu(page, 'Confirmed shifts');
     await expect(page).toHaveURL(url => url.pathname === route(siteB) && url.searchParams.get('pharmacy_id') === '144');
     await expect(page.getByRole('tab', { name: 'Confirmed', exact: true })).toHaveAttribute('aria-selected', 'true');
     await expect(loading(page)).toBeVisible();
@@ -176,7 +176,7 @@ test('late B response never replaces a new B view after leaving the same assignm
     await withheld(page);
     await navigateMenu(page, 'Overview');
     await expect(page).toHaveURL(url => url.pathname === route(siteB, 'overview'));
-    await navigateMenu(page, 'Confirmed Shifts');
+    await navigateMenu(page, 'Confirmed shifts');
     await expect(loading(page)).toBeVisible();
     await expect.poll(() => facts.reads).toEqual([read(siteB), read(siteB)]);
     const late = page.waitForResponse(r => new URL(r.url()).pathname === listPath);
