@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { useNetInfo } from '@react-native-community/netinfo';
-import { Button, Checkbox, Text } from 'react-native-paper';
+import { Button, Checkbox, Text, List } from 'react-native-paper';
 import { acceptLegalAgreements, getApiConfig, getLegalAgreements, legalDocumentPath, type LegalAgreementStatus } from '@chemisttasker/shared-core';
 import { openWebPage } from '@/features/explore/webLinks';
 
@@ -95,8 +95,8 @@ export default function LegalAgreementsPanel({ accountId }: { accountId: number 
     {!online ? <Text>Connect to view your legal agreements.</Text> : null}
     {focused && online && !status && !error ? <Text>Loading agreement history…</Text> : null}
     {status ? <>
-      <Button onPress={() => void openDocument('terms-of-service')}>Terms of Service</Button>
-      <Button onPress={() => void openDocument('privacy-policy')}>Privacy Policy</Button>
+      <List.Item title="Terms of Service" right={props => <List.Icon {...props} icon="chevron-right" />} onPress={() => void openDocument('terms-of-service')} />
+      <List.Item title="Privacy Policy" right={props => <List.Icon {...props} icon="chevron-right" />} onPress={() => void openDocument('privacy-policy')} />
       {status.requires_acceptance ? <>
         <Text>Please review your Terms of Service and Privacy Policy.</Text>
         <Checkbox.Item status={accepted ? 'checked' : 'unchecked'} disabled={saving} onPress={() => setAccepted(value => !value)}
@@ -106,7 +106,7 @@ export default function LegalAgreementsPanel({ accountId }: { accountId: number 
       {status.agreements.map(row => <Text key={`${row.document}:${row.version}`}>
         {row.document === 'terms-of-service' ? 'Terms of Service' : 'Privacy Policy'} · {row.version} · {new Date(row.accepted_at).toLocaleDateString('en-AU')}
       </Text>)}
-      {!status.agreements.length ? <Text>No versioned agreements are recorded yet. Any earlier signup confirmation is retained separately.</Text> : null}
+      {!status.agreements.length ? <Text>No agreement versions to show yet. Terms you accepted at sign-up stay on record.</Text> : null}
     </> : null}
   </View>;
 }

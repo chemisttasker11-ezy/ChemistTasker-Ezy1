@@ -180,10 +180,11 @@ function PharmacistBasicInfoForm({ generation }: { generation: number }) {
         <TextInput mode="outlined" label="Phone Number" value={form.phone_number || ''} onChangeText={(v) => setField('phone_number', v)} editable={!isMobileVerified} keyboardType="phone-pad" />
         <TextInput mode="outlined" label="Date of Birth" value={form.date_of_birth || ''} onChangeText={(v) => setField('date_of_birth', v)} placeholder="YYYY-MM-DD" />
         <WorkRightsMenu value={form.work_rights} onChange={(v) => setField('work_rights', v)} />
+        <Text>Gender</Text>
         <Menu
           visible={genderMenuVisible}
           onDismiss={() => setGenderMenuVisible(false)}
-          anchor={<Button mode="outlined" onPress={() => setGenderMenuVisible(true)}>{genderLabel}</Button>}
+          anchor={<Button mode="outlined" icon="chevron-down" style={{ borderColor: colors.border }} onPress={() => setGenderMenuVisible(true)}>{genderLabel}</Button>}
         >
           {GENDER_OPTIONS.map((opt) => (
             <Menu.Item key={opt.value} title={opt.label} onPress={() => { setField('gender', opt.value); setGenderMenuVisible(false); }} />

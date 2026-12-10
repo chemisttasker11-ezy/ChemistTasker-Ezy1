@@ -91,8 +91,8 @@ export default function AppPreferencesScreen() {
           {settingsFailed ? <Text accessibilityRole="alert" style={styles.error}>
             Open ChemistTasker from your device’s Settings app, then choose Notifications.
           </Text> : null}
-          <Button mode="contained-tonal" icon="cog" onPress={() => void openDeviceSettings()} contentStyle={styles.action}>Device settings</Button>
-          <Button mode="text" disabled={loading} contentStyle={styles.action} onPress={() => void refresh()}>Refresh status</Button>
+          <Button mode={status === 'Not enabled' || status === 'Blocked by device settings' ? "contained" : "outlined"} icon="cog" onPress={() => void openDeviceSettings()} contentStyle={styles.action}>Device settings</Button>
+          <Button mode="outlined" disabled={loading} contentStyle={styles.action} onPress={() => void refresh()}>Refresh status</Button>
         </Card.Content></Card>
         <Card mode="outlined" style={styles.card}><Card.Content style={styles.cardContent}>
           <Text variant="titleMedium">In-app messages and alerts</Text>

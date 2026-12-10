@@ -67,11 +67,11 @@ test('Hub loading and a valid empty context display different states', async () 
   const h = mount(pending.promise);
   const loading = await h.settle();
   assert.match(names(loading), /Loading hub/);
-  assert.doesNotMatch(names(loading), /No pharmacies available|Coming soon/i);
+  assert.doesNotMatch(names(loading), /not part of a pharmacy team yet|Coming soon/i);
   pending.resolve(empty);
   const loaded = await h.settle();
-  assert.match(names(loaded), /No pharmacies available/);
-  assert.match(names(loaded), /No community groups/);
+  assert.match(names(loaded), /not part of a pharmacy team yet/);
+  assert.match(names(loaded), /No groups yet/);
   assert.equal(retry(loaded), undefined);
   assert.deepEqual(h.requests, ['/hub/context/']);
 });
@@ -86,7 +86,7 @@ test('invalid Hub context and transport failures show safe copy and recover thro
     h.next(empty);
     await action.props.onPress();
     const recovered = await h.settle();
-    assert.match(names(recovered), /No pharmacies available/);
+    assert.match(names(recovered), /not part of a pharmacy team yet/);
     assert.equal(retry(recovered), undefined);
     assert.deepEqual(h.requests, ['/hub/context/', '/hub/context/']);
   }
@@ -103,7 +103,7 @@ test('loaded context disappears between accounts, and a late old response cannot
     h.beginSwitch();
     const gap = await h.settle();
     assert.match(names(gap), /Loading hub/);
-    assert.doesNotMatch(names(gap), /Harbour Pharmacy|No pharmacies available/);
+    assert.doesNotMatch(names(gap), /Harbour Pharmacy|not part of a pharmacy team yet/);
     h.next(second);
     h.finishSwitch();
     const fresh = await h.settle();
@@ -127,7 +127,7 @@ test('duplicate Retry shares one in-flight context read and only a settled empty
   assert.deepEqual(h.requests, ['/hub/context/', '/hub/context/']);
   pending.resolve(empty);
   await Promise.all([first, second]);
-  assert.match(names(await h.settle()), /No pharmacies available/);
+  assert.match(names(await h.settle()), /not part of a pharmacy team yet/);
 });
 
 test('public Hub deep links hand off only when present in the returned scope', async () => {

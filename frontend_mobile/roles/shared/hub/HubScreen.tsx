@@ -723,7 +723,7 @@ function CurrentHub({ generation }: { generation: number }) {
         about: profileAbout,
         coverImage: profileCover ?? undefined,
       } as any);
-      setSnackbar('Organization profile updated');
+      setSnackbar('Organisation profile updated');
       setOrganizationProfileVisible(false);
       await loadContext();
     } catch (err: any) {
@@ -768,7 +768,7 @@ function CurrentHub({ generation }: { generation: number }) {
       selection.type === 'pharmacy'
         ? selectedPharmacy?.name || 'Pharmacy'
         : selection.type === 'organization'
-          ? selectedOrganization?.name || 'Organization'
+          ? selectedOrganization?.name || 'Organisation'
           : selection.type === 'group'
             ? selectedGroup?.name || 'Group'
             : selection.type === 'orgGroup'
@@ -863,13 +863,12 @@ function CurrentHub({ generation }: { generation: number }) {
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
       <ScrollView contentContainerStyle={styles.scroll}>
         <View style={styles.header}>
-          <Text variant="titleLarge">Hub</Text>
           <Text style={styles.muted}>Switch hubs and jump into spaces to post updates and polls.</Text>
         </View>
 
         <Card style={styles.sidebarCard} mode="elevated">
           <Card.Content>
-            <Text style={styles.sectionLabel}>PHARMACY HOMES</Text>
+            <Text style={styles.sectionLabel}>Your pharmacies</Text>
             {(hub.pharmacies || []).map((pharm) => (
               <TouchableOpacity
                 key={pharm.id}
@@ -882,21 +881,19 @@ function CurrentHub({ generation }: { generation: number }) {
                 ) : null}
               </TouchableOpacity>
             ))}
-            {!hub.pharmacies?.length && <Text style={styles.muted}>No pharmacies available.</Text>}
+            {!hub.pharmacies?.length && <Text style={styles.muted}>You&#39;re not part of a pharmacy team yet.</Text>}
 
             {/* Community groups */}
             <View style={styles.sectionRow}>
-              <Text style={styles.sectionLabel}>COMMUNITY GROUPS</Text>
-              <IconButton
-                icon="plus"
-                size={18}
+              <Text style={styles.sectionLabel}>Community groups</Text>
+              <Button icon="plus" mode="text" contentStyle={{ minHeight: 48 }}
                 onPress={() => {
                   const pid = firstPharmacyId;
                   if (pid) openGroupModal({ type: 'pharmacy', id: pid });
                   else setSnackbar('Select or add a pharmacy to create groups');
                 }}
                 disabled={!canCreatePharmacyGroup}
-              />
+              >New group</Button>
             </View>
             {communityGroups.length ? (
               communityGroups.map((group: HubGroup) => {
@@ -939,7 +936,7 @@ function CurrentHub({ generation }: { generation: number }) {
                 );
               })
             ) : (
-              <Text style={styles.muted}>No community groups.</Text>
+              <Text style={styles.muted}>No groups yet. Create one to talk with colleagues.</Text>
             )}
 
             {/* Organization section (if claimed) */}
@@ -950,11 +947,11 @@ function CurrentHub({ generation }: { generation: number }) {
                   style={[styles.tile, styles.orgTile]}
                   onPress={() => setSelection({ type: 'organization', id: effectiveOrg.id })}
                 >
-                  <Text style={styles.tileTitle}>Organization Home</Text>
+                  <Text style={styles.tileTitle}>Organisation home</Text>
                   <Text style={styles.meta}>{effectiveOrg.name}</Text>
                 </TouchableOpacity>
                 <View style={styles.sectionRow}>
-                  <Text style={styles.sectionLabel}>ORGANIZATION GROUPS</Text>
+                  <Text style={styles.sectionLabel}>Organisation groups</Text>
                   <IconButton
                     icon="plus"
                     size={18}
@@ -1005,7 +1002,7 @@ function CurrentHub({ generation }: { generation: number }) {
                         );
                       })
                 ) : (
-                  <Text style={styles.muted}>No organization groups.</Text>
+                  <Text style={styles.muted}>No organisation groups.</Text>
                 )}
               </>
             ) : null}
@@ -1013,7 +1010,7 @@ function CurrentHub({ generation }: { generation: number }) {
             {chemisttaskerHubs.length ? (
               <>
                 <Divider style={{ marginVertical: 8 }} />
-                <Text style={styles.sectionLabel}>CHEMISTTASKER HUB</Text>
+                <Text style={styles.sectionLabel}>ChemistTasker hubs</Text>
                 {chemisttaskerHubs.map((hubItem) => (
                   <TouchableOpacity
                     key={hubItem.key}
@@ -1021,7 +1018,7 @@ function CurrentHub({ generation }: { generation: number }) {
                     onPress={() => setSelection({ type: 'platform', id: hubItem.key })}
                   >
                     <Text style={styles.tileTitle}>{hubItem.label}</Text>
-                    <Text style={styles.meta}>{hubItem.audienceType.replace(/_/g, ' ')}</Text>
+                    <Text style={styles.meta}>{hubItem.audienceType.replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase())}</Text>
                   </TouchableOpacity>
                 ))}
               </>
@@ -1033,7 +1030,7 @@ function CurrentHub({ generation }: { generation: number }) {
         <Card style={styles.spaceCard} mode="outlined">
           <Card.Content>
             <Text variant="titleMedium">Select a space</Text>
-            <Text style={styles.muted}>Choose a ChemistTasker hub, Pharmacy Home, Organization Home, or any group to view and post.</Text>
+            <Text style={styles.muted}>Pick a space above to read and post.</Text>
           </Card.Content>
         </Card>
       </ScrollView>
@@ -1264,7 +1261,7 @@ function CurrentHub({ generation }: { generation: number }) {
         >
           <ScrollView contentContainerStyle={styles.profileContent} showsVerticalScrollIndicator={false}>
             <View style={styles.modalHeader}>
-              <Text variant="titleMedium">Edit Organization Profile</Text>
+              <Text variant="titleMedium">Edit organisation profile</Text>
               <IconButton icon="close" onPress={() => { setOrganizationProfileVisible(false); setProfileCover(null); }} />
             </View>
             {profilecoverImage ? (
