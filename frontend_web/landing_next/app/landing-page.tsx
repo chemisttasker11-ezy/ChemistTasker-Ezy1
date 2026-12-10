@@ -3,6 +3,12 @@
 import PublicHeader from '@/public/header';
 import Link from 'next/link';
 import Image from 'next/image';
+import LinkedInIcon from '@mui/icons-material/LinkedIn';
+import FacebookIcon from '@mui/icons-material/Facebook';
+import InstagramIcon from '@mui/icons-material/Instagram';
+import YouTubeIcon from '@mui/icons-material/YouTube';
+import WhatsAppIcon from '@mui/icons-material/WhatsApp';
+import LanguageIcon from '@mui/icons-material/Language';
 import { staffPersonas } from './persona-data';
 import { mobileAppLinks, publicRoutes } from '@/public/routes';
 import {useSession} from '@/shared/session-provider';
@@ -24,12 +30,12 @@ const features = [
   { icon: FileText, title: 'Less invoice admin.', text: 'Create and manage shift invoices with the details already close at hand.', colour: 'purple' },
 ];
 const officialLinks = [
-  ['LinkedIn', 'https://www.linkedin.com/company/chemisttasker/'],
-  ['Facebook', 'https://www.facebook.com/ChemistTasker'],
-  ['Instagram', 'https://www.instagram.com/chemisttasker_au/'],
-  ['YouTube', 'https://www.youtube.com/@ChemistTasker'],
-  ['WhatsApp Business', 'https://wa.me/61493012859'],
-  ['Website', 'https://www.chemisttasker.com.au'],
+  ['LinkedIn', 'https://www.linkedin.com/company/chemisttasker/', LinkedInIcon],
+  ['Facebook', 'https://www.facebook.com/ChemistTasker', FacebookIcon],
+  ['Instagram', 'https://www.instagram.com/chemisttasker_au/', InstagramIcon],
+  ['YouTube', 'https://www.youtube.com/@ChemistTasker', YouTubeIcon],
+  ['WhatsApp Business', 'https://wa.me/61493012859', WhatsAppIcon],
+  ['Website', 'https://www.chemisttasker.com.au', LanguageIcon],
 ] as const;
 
 const faqs = [
@@ -226,7 +232,9 @@ export default function LandingPage() {
     <footer className="landing-footer-shell"><div className="container footer landing-footer">
       <div className="footer-main"><div><Logo footer/><p>The people behind every pharmacy.<br/>The platform bringing them together.</p></div><div><h2>Platform</h2><a href="#features">Features</a><Link href={publicRoutes.publicShifts}>Find a Shift</Link><Link href={publicRoutes.publicTalent}>Find Talent</Link><Link href={publicRoutes.pricing}>Pricing</Link><Link href={publicRoutes.organizationPricing}>Organisations</Link></div><div><h2>Your workspace</h2><a href="#workspaces" onClick={()=>setStaffRole(0)}>Owner</a><a href="#workspaces" onClick={()=>setStaffRole(2)}>Pharmacist</a><a href="#workspaces" onClick={()=>setStaffRole(4)}>Pharmacy team</a><Link href={user?publicRoutes.dashboard:`${publicRoutes.register}?role=EXPLORER`}>New to pharmacy</Link></div><div><h2>Ready when you are</h2><AccountControls/><span className="footer-caption">Made for Australian pharmacies.</span></div></div>
       <nav className="landing-footer-links" aria-label="Official ChemistTasker links">
-        {officialLinks.map(([label, url]) => <a key={url} href={url}>{label}</a>)}
+        {officialLinks.map(([label, url, Icon]) => (
+          <a key={url} href={url}><Icon aria-hidden="true" focusable="false" fontSize="inherit" />{label}</a>
+        ))}
       </nav>
       <div className="footer-bottom"><span>© {new Date().getFullYear()} ChemistTasker. All rights reserved.</span><div><Link href={publicRoutes.privacy}>Privacy policy</Link><Link href={publicRoutes.terms}>Terms of service</Link></div><span>People. Pharmacy. Possibility.</span></div></div></footer>
   </>;
