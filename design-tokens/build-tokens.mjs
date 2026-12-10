@@ -45,7 +45,7 @@ const lum = hex => { const [r, g, b] = hexToRgb(hex).map(toLin); return 0.2126 *
 export const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
 
 // ---------- primitives ----------
-const BRAND = { navy: '#06214A', violet: '#5222B8', magenta: '#D600C8', cyan: '#00BDD2', blue: '#008DDB' }; // UX & Frontend Handbook 2026 token layer (D1)
+const BRAND = { navy: '#021F4C', violet: '#421CAD', magenta: '#CD06BA', cyan: '#01C2D9', blue: '#028DE0' }; // logo palette (owner, 11 Dec 2026; D1), from brand/logo-kit lockup SVG
 const STEPS = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
 const L_TARGET = [0.97, 0.93, 0.86, 0.77, 0.67, 0.555, 0.48, 0.40, 0.32, 0.24, 0.15]; // 500 at 0.555 so non-brand 500s pass 4.5:1 as text
 
@@ -78,7 +78,7 @@ const light = { // VISUAL_SYSTEM D2-D9
   'surface.page': '#F7F9FC', 'surface.card': '#FFFFFF', 'surface.raised': '#FFFFFF', 'surface.subtle': '#F6F8FA', 'surface.selected': '#EAF0F7',
   'text.heading': BRAND.navy, 'text.primary': '#16283F', 'text.secondary': '#475569', 'text.muted': '#64748B', 'text.link': '#0369A1', 'text.on-action': '#FFFFFF', 'text.on-navy': '#E6F2FF',
   'border.default': '#D9E2EC', 'border.strong': '#94A3B8', 'border.input': '#64748B',
-  'action.primary': BRAND.violet, 'action.primary-hover': '#43199B', 'action.primary-pressed': '#370187', 'action.secondary-border': BRAND.navy, 'action.destructive': '#B42318', 'action.destructive-hover': '#8F1B13', 'action.success': '#0F6B3A',
+  'action.primary': BRAND.violet, 'action.primary-hover': ramps.violet.scale[800], 'action.primary-pressed': ramps.violet.scale[900], 'action.secondary-border': BRAND.navy, 'action.destructive': '#B42318', 'action.destructive-hover': '#8F1B13', 'action.success': '#0F6B3A',
   'focus.ring': '#0369A1', 'focus.ring-inner': '#FFFFFF',
   'accent.pharmacist': BRAND.violet, 'accent.other-staff-text': '#C000B4', 'accent.explorer-text': '#007486', 'accent.organization-text': '#0369A1',
   'feedback.success.fg': '#0F6B3A', 'feedback.success.bg': '#E6F4EA',
