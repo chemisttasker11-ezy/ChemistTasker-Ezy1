@@ -204,7 +204,7 @@ export function startsIn(start: Date, now: Date): string {
   if (minutes < 1) return 'Starts now';
   if (minutes < 60) return `Starts in ${minutes} min`;
   const hours = Math.round(minutes / 60);
-  return `Starts in ${hours} h`;
+  return `Starts in ${hours}h`;
 }
 
 export type WorkerStepKey = 'retry' | 'clockedIn' | 'soon' | 'payment' | 'profile' | 'upcoming' | 'availability' | 'publish';

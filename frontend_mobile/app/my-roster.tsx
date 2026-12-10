@@ -595,6 +595,7 @@ function MyRosterScreenInner({
               inputMode="start"
               disabled={busy}
             />
+            <Text>{dateFromIso(weekStart)?.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</Text>
           </Section>
         </View>
       ) : null}
@@ -618,16 +619,16 @@ function MyRosterScreenInner({
           <PublishedRosterNotice />
           {coverNotice ? <InfoNote title="Contact your manager">{coverNotice}</InfoNote> : null}
           <PharmacyUnavailability key={`${accountKey}:${pharmacyId}`} pharmacyId={pharmacyId} />
-          <TeamCover pharmacyId={pharmacyId} />
         </>
       ) : null}
 
+      {pharmacyId && showWeek && rosterLoad !== 'ready' ? <TeamCover pharmacyId={pharmacyId} /> : null}
       {showWeek && rosterLoad === 'ready' ? <>
 
-      <MetricGrid items={[
+      <MetricGrid reflowText minItemWidth={140} items={[
         { label: 'Assigned', value: assignments.length },
-        { label: 'Open slots', value: openShifts.reduce((sum, shift) => sum + openShiftSlots(shift).length, 0), tone: openShifts.length ? 'warning' : 'success' },
-        { label: 'Cover requests', value: pendingRequests.length, tone: pendingRequests.length ? 'warning' : 'success' },
+        { label: 'Open slots', value: openShifts.reduce((sum, shift) => sum + openShiftSlots(shift).length, 0), tone: openShifts.length ? 'warning' : 'primary' },
+        { label: 'Cover requests', value: pendingRequests.length, tone: pendingRequests.length ? 'warning' : 'primary' },
       ]} />
 
       <Section title="My assigned shifts">
@@ -655,6 +656,8 @@ function MyRosterScreenInner({
           );
         }) : <EmptyState title="No assigned shifts" body="You have no assigned roster shifts at this pharmacy for the selected week." />}
       </Section>
+
+      <TeamCover pharmacyId={pharmacyId!} />
 
       <Section title="Open roster slots" description="Claim an unassigned slot at this pharmacy without leaving the roster context.">
         {openShifts.length ? openShifts.flatMap((shift) =>

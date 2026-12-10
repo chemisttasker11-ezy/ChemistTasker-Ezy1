@@ -240,9 +240,8 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
     const directions = next?.address
       ? { label: 'Directions', icon: <Navigation />, onPress: () => openMap(next.address) }
       : undefined;
-    const where = (shift: WorkerShift) => [roleWord(shift.role), shift.pharmacyName].filter(Boolean).join(' at ');
     const when = (shift: WorkerShift) => shift.source === 'booked'
-      ? `${bookedDayLabel(shift.date)} ${timeRange(shift.startTime, shift.endTime)} (pharmacy time)`
+      ? `${bookedDayLabel(shift.date).replace(',', '')}, ${timeRange(shift.startTime, shift.endTime).replace('-', '–')} (pharmacy time)`
       : `${formatDay(shift.start, now)} ${timeRange(shift.startTime, shift.endTime)}`;
     const steps: Record<WorkerStepKey, () => NextStep> = {
       retry: () => ({
@@ -266,7 +265,7 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       soon: () => ({
         key: 'soon',
         title: next && isRunning(next, now) ? `On now at ${next.pharmacyName}` : `${startsIn(next!.start, now)} at ${next!.pharmacyName}`,
-        body: `${where(next!)}, ${when(next!)}.`,
+        body: `${roleWord(next!.role)} · ${when(next!)}`,
         action: canClockIn(next!, now) ? 'Clock in' : 'View shift',
         icon: canClockIn(next!, now) ? <Clock /> : <CalendarDays />,
         onPress: () => go(canClockIn(next!, now) ? '/attendance/clock' : shiftRoute(next!)),
@@ -298,7 +297,7 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       upcoming: () => ({
         key: 'upcoming',
         title: `${data.bookedTimingUnavailable ? 'Confirmed shift' : 'Next shift'} at ${next!.pharmacyName}`,
-        body: `${roleWord(next!.role)}, ${when(next!)}.`,
+        body: `${roleWord(next!.role)} · ${when(next!)}`,
         action: 'View shift',
         icon: <CalendarDays />,
         onPress: () => go(shiftRoute(next!)),
@@ -353,13 +352,12 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
         <View style={styles.nextShiftsLinkWrap}>
           <Button
             mode="text"
-            compact
             icon="calendar-check"
             accessibilityRole="link"
             accessibilityLabel="View my confirmed shifts"
             textColor={colors.primary}
             onPress={() => go('/next-shifts')}
-            style={styles.nextShiftsButton}
+            style={[styles.nextShiftsButton, { minHeight: 48, alignSelf: 'stretch' }]}
             labelStyle={styles.nextShiftsButtonLabel}
           >
             My next shifts
@@ -541,7 +539,7 @@ function Money({ data, loading, persona, go, onRetry }: BlockProps & { persona: 
         <Rows>
           <ItemRow
             icon={<ReceiptText />}
-            tone="magenta"
+            tone={unpaid ? "magenta" : "blue"}
             label={unpaid ? 'Unpaid invoices' : 'No unpaid invoices'}
             detail={[unpaid && summary?.unpaid_total != null ? `${summary.unpaid_total} outstanding` : null, billed != null ? `${billed} billed` : null].filter(Boolean).join(', ') || undefined}
             count={unpaid || undefined}

@@ -268,14 +268,14 @@ test('worker My Hours gives a safe first-load retry and explains invoice-track w
   const failed = await hooks.settle(Screen);
   assert.equal(failed.some(node => node.type === 'Text' && node.props.children === 'Raw 503 test response'), false);
   assert.ok(failed.some(node => node.type === 'Text' && node.props.children === 'We couldn’t load your hours.'));
-  assert.equal(failed.some(node => node.type === 'Text' && node.props.children === 'No timesheet periods are available yet.'), false);
+  assert.equal(failed.some(node => node.type === 'Text' && node.props.children === 'No timesheets yet'), false);
   const retry = failed.find(node => node.type === 'Button' && node.props.children === 'Try again');
   assert.ok(retry && !retry.props.disabled);
   retry.props.onPress();
   const recovered = await hooks.settle(Screen);
   assert.equal(calls, 2);
-  assert.ok(recovered.some(node => node.type === 'Text' && node.props.children === 'No timesheet periods are available yet.'));
-  assert.ok(recovered.some(node => node.type === 'Text' && node.props.children.includes('Attendance is not required to invoice.')));
+  assert.ok(recovered.some(node => node.type === 'Text' && node.props.children === 'No timesheets yet'));
+  assert.ok(recovered.some(node => node.type === 'Text' && node.props.children.includes("You don't need a timesheet to invoice.")));
   hooks.unmount();
 });
 
@@ -308,7 +308,7 @@ test('transient earlier-page failure keeps recent hours and offers the exact cur
   const failed = await h.settle();
   assert.ok(shown(failed, 'Recent site'));
   assert.ok(shown(failed, 'We couldn’t load earlier timesheets.'));
-  assert.equal(shown(failed, 'No timesheet periods are available yet.'), false);
+  assert.equal(shown(failed, 'No timesheets yet'), false);
   assert.equal(myHoursButton(failed, 'Load earlier timesheets'), undefined);
   const retry = myHoursButton(failed, 'Retry earlier');
   retry.props.onPress(); retry.props.onPress();

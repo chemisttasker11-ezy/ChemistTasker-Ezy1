@@ -139,7 +139,7 @@ test('clock in opens two hours before the start and closes at the end; the Now c
   assert.equal(canClockIn(row, new Date(2026, 10, 4, 15, 0)), false);
   assert.equal(isSoon(row, new Date(2026, 10, 3, 23, 30)), true);
   assert.equal(isSoon(row, new Date(2026, 10, 3, 23, 0)), false);
-  assert.equal(startsIn(row.start, now), 'Starts in 2 h');
+  assert.equal(startsIn(row.start, now), 'Starts in 2h');
   assert.equal(startsIn(row.start, new Date(2026, 10, 4, 11, 0)), 'Starts in 30 min');
 });
 

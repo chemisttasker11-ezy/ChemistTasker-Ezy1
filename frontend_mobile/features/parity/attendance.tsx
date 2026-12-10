@@ -653,11 +653,11 @@ function ClockScreen({status,statusTicket,loading,error,onRetry,onReload,ownsSco
 
   const cameraBlocked=permission?.status==='denied'&&!permission.canAskAgain;
 
-  return <ParityPage title="Clock & breaks" subtitle="Scan the rotating pharmacy kiosk QR to clock in or out. Break actions use your active session."
+  return <ParityPage title="Clock & breaks" subtitle="Scan the QR on your pharmacy's kiosk to clock in or out, then log breaks here."
     loading={loading} error={error||localError} onRetry={error?onRetry:undefined}>
-    {status?<><MetricGrid minItemWidth={140} items={[{label:'Status',value:active?'Clocked in':'Not clocked in',tone:active?'success':'primary'},{label:'Pharmacy',value:status.pharmacy_name||'—'},{label:'Started',value:status.started_at?dateLabel(status.started_at):'—'}]}/>
+    {status?<>{active?<MetricGrid minItemWidth={140} items={[{label:'Status',value:'Clocked in',tone:'success'},{label:'Pharmacy',value:status.pharmacy_name||'—'},{label:'Started',value:status.started_at?dateLabel(status.started_at):'—'}]}/>:<MetricGrid items={[{label:'Status',value:'Not clocked in'}]}/>}
       <ProvisionalNote status={status}/></>:null}
-    <ScreenLink title="Clock in or out with location" subtitle="Optional mobile attendance for an eligible confirmed locum shift." onPress={()=>{if(ownsScope())router.push('/attendance/location' as any);}}/>
+    {!status?<ScreenLink title="Clock in or out with location" subtitle="Available when your confirmed shift allows clock-in by location." onPress={()=>{if(ownsScope())router.push('/attendance/location' as any);}}/>:null}
     {status?<>
       <Section title={active?'Scan to clock out':'Scan to clock in'} description="The kiosk QR changes regularly and is valid only for its pharmacy.">
         {scannerOpen ? <View style={scannerStyles.scannerShell}>
@@ -693,13 +693,14 @@ function ClockScreen({status,statusTicket,loading,error,onRetry,onReload,ownsSco
         </View>}
       </Section>
 
+      <ScreenLink title="Clock in or out with location" subtitle="Available when your confirmed shift allows clock-in by location." onPress={()=>{if(ownsScope())router.push('/attendance/location' as any);}}/>
       {active?<Section title="Clock-out note" description="Optional. Your manager can see this explanation with the recorded attendance.">
         <Field label="Clock-out note (optional)" value={clockOutNote} onChangeText={(value)=>setClockOutNote(value.slice(0,1000))} multiline disabled={busy}/>
       </Section>:null}
-      <Section title="Manual fallback" description="Use the token only when the camera cannot scan the displayed code.">
-        <Field label="Kiosk QR token" value={qrToken} onChangeText={setQrToken} placeholder="Paste or enter the QR token"/>
-        {!active?<Button mode="outlined" loading={busy} disabled={!qrToken.trim()||busy} onPress={()=>void run('in')}>Clock in with token</Button>:null}
-        {active?<Button mode="outlined" loading={busy} disabled={!qrToken.trim()||busy} onPress={()=>void run('out')}>Clock out with token</Button>:null}
+      <Section title="Can't scan?" description="Type the code shown under the kiosk QR instead.">
+        <Field label="Kiosk code" value={qrToken} onChangeText={setQrToken} placeholder="Enter the code shown under the QR"/>
+        {!active?<Button mode="outlined" loading={busy} disabled={!qrToken.trim()||busy} onPress={()=>void run('in')}>Clock in with code</Button>:null}
+        {active?<Button mode="outlined" loading={busy} disabled={!qrToken.trim()||busy} onPress={()=>void run('out')}>Clock out with code</Button>:null}
       </Section>
 
       {active?<Section title="Breaks" description="Break actions use your current attendance session and do not need another scan.">
