@@ -12,11 +12,13 @@ type Props = {
     addNote: () => void;
     editEvent: (item: CalendarItem) => void;
     editNote: (item: CalendarItem) => void;
+    signOffNote?: (item: CalendarItem) => void;
+    signOffBusy?: boolean;
 };
 
 const dateKey = (date: Date) => format(date, 'yyyy-MM-dd');
 
-export default function PharmacyCalendarWeek({ date, items, status, select, addEvent, addNote, editEvent, editNote }: Props) {
+export default function PharmacyCalendarWeek({ date, items, status, select, addEvent, addNote, editEvent, editNote, signOffNote, signOffBusy }: Props) {
     const start = startOfWeek(date, { weekStartsOn: 1 });
     const end = endOfWeek(date, { weekStartsOn: 1 });
     const day = dateKey(date);
@@ -80,6 +82,10 @@ export default function PharmacyCalendarWeek({ date, items, status, select, addE
                             </Box>
                             <Chip label={label} icon={note ? <ListAlt /> : <Event />} size="small" variant="outlined" />
                             {note && item.status === 'DONE' && <Chip label="Done" size="small" color="success" />}
+                            {note && item.noteData?.signed_off_at
+                                ? <Chip label={`Signed off${item.noteData?.signed_off_by_name ? ` by ${item.noteData.signed_off_by_name}` : ''}`} size="small" color="primary" variant="outlined" />
+                                : note && item.status === 'DONE' && signOffNote && <Button type="button" size="small" variant="outlined" color="primary"
+                                    aria-label={`Sign off ${item.title}`} disabled={signOffBusy} onClick={() => signOffNote(item)} sx={{ minHeight: 44 }}>Sign off</Button>}
                             {editable && <Button type="button" size="small" aria-label={`Edit ${item.title}`} onClick={() => note ? editNote(item) : editEvent(item)} sx={{ minHeight: 44 }}>Edit</Button>}
                         </Stack>
                     </Paper>;

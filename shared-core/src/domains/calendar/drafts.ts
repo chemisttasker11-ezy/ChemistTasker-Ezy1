@@ -82,3 +82,25 @@ export function createCalendarTaskStarter(pharmacy: number, fields: { title: str
 export function deleteCalendarTaskStarter(pharmacy: number, id: number) {
     return fetchApi<void>(`${path(pharmacy)}starters/${id}/`, { method: 'DELETE' });
 }
+
+export interface CalendarWeekSummary {
+    week: string;
+    drafts_open: number;
+    drafts_unassigned: number;
+    notes: number;
+    notes_completed: number;
+    notes_open: number;
+    notes_signed_off: number;
+    excludes_recurring: boolean;
+}
+
+export async function getCalendarWeekSummary(pharmacy: number, week: string, signal?: AbortSignal) {
+    const response = await fetchApi<CalendarWeekSummary>(`${path(pharmacy)}summary/?${new URLSearchParams({ week })}`, { signal });
+    if (typeof response?.notes !== 'number') throw new Error('Calendar summary response unavailable.');
+    return response;
+}
+
+export function signOffCalendarWorkNote(pharmacy: number, noteId: number) {
+    return fetchApi<{ note_id: number; signed_off_at: string; signed_off_by: string }>(
+        `${path(pharmacy)}sign-off/`, { method: 'POST', body: JSON.stringify({ note_id: noteId }) });
+}

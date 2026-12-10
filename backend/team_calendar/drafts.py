@@ -2,6 +2,7 @@
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from rest_framework import permissions, serializers
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.response import Response
@@ -9,7 +10,7 @@ from rest_framework.views import APIView
 
 from memberships.models import Membership
 from team_calendar.audit import record_change, snapshot
-from team_calendar.models import CalendarWorkDraft, WorkNote, WorkNoteAssignee
+from team_calendar.models import CalendarWorkDraft, WorkNote, WorkNoteAssignee, WorkNoteCompletion
 from team_calendar.scope import refresh_mutation_scope, request_calendar_scope
 
 BATCH_LIMIT = 100
@@ -209,3 +210,53 @@ class DraftReadinessView(APIView):
                     .values('date').iterator()):
             days[row['date'].isoformat()]['unassigned'] += 1
         return private({'month': month.isoformat(), 'days': sorted(days.values(), key=lambda row: row['date'])})
+
+
+class NoteSelection(serializers.Serializer):
+    note_id = serializers.IntegerField(min_value=1)
+
+
+class WeekSummaryView(APIView):
+    """Manager-only weekly work summary from live Calendar data. One-off notes only; recurring series are excluded."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pharmacy_id):
+        authorize(request, pharmacy_id)
+        week = clean(WeekQuery, request.query_params)['week']
+        end = week + timedelta(days=7)
+        drafts = CalendarWorkDraft.objects.filter(pharmacy_id=pharmacy_id, published_note_id__isnull=True,
+                                                  date__range=(week, end - timedelta(days=1)))
+        plain = Q(recurrence__isnull=True) | Q(recurrence={})
+        notes = WorkNote.objects.filter(pharmacy_id=pharmacy_id, date__range=(week, end - timedelta(days=1))).filter(plain)
+        completed = WorkNoteCompletion.objects.filter(work_note__in=notes, occurrence_date__range=(week, end - timedelta(days=1))
+                                                      ).values('work_note_id').distinct().count()
+        signed = notes.filter(signed_off_at__isnull=False).count()
+        total = notes.count()
+        return private({'week': week.isoformat(), 'drafts_open': drafts.count(),
+                        'drafts_unassigned': drafts.filter(assignee_ids=[]).count(),
+                        'notes': total, 'notes_completed': completed, 'notes_open': total - completed,
+                        'notes_signed_off': signed, 'excludes_recurring': True})
+
+
+class SignOffView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, pharmacy_id):
+        authorize(request, pharmacy_id, write=True)
+        note_id = clean(NoteSelection, request.data)['note_id']
+        note = WorkNote.objects.select_for_update().filter(pk=note_id, pharmacy_id=pharmacy_id).first()
+        authorize(request, pharmacy_id, write=True)
+        if note is None:
+            raise NotFound('This work note is no longer available.')
+        if not note.completions.exists():
+            raise ValidationError({'note_id': 'Only completed work can be signed off.'})
+        if note.signed_off_at is None:
+            from django.utils import timezone
+            note.signed_off_by = request.user
+            note.signed_off_at = timezone.now()
+            note.save(update_fields=['signed_off_by', 'signed_off_at'])
+            record_change(note, actor=request.user, action='sign_off',
+                          before={'signed_off': False}, after={'signed_off': True, 'signed_off_at': note.signed_off_at.isoformat()})
+        return private({'note_id': note.pk, 'signed_off_at': note.signed_off_at.isoformat(),
+                        'signed_off_by': note.signed_off_by.get_full_name() or note.signed_off_by.email})

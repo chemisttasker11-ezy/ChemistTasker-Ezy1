@@ -73,6 +73,12 @@ class WorkNoteSerializer(serializers.ModelSerializer):
         help_text="List of membership IDs to assign this note to"
     )
     created_by_name = serializers.SerializerMethodField()
+    signed_off_by_name = serializers.SerializerMethodField()
+
+    def get_signed_off_by_name(self, obj):
+        if obj.signed_off_by:
+            return obj.signed_off_by.get_full_name() or obj.signed_off_by.email
+        return None
 
     def validate_recurrence(self, value):
         return valid_recurrence(value)
@@ -96,9 +102,10 @@ class WorkNoteSerializer(serializers.ModelSerializer):
             'id', 'pharmacy', 'date', 'title', 'body', 'status',
             'notify_on_shift_start', 'is_general', 'recurrence',
             'assignees', 'assignee_membership_ids',
+            'signed_off_at', 'signed_off_by_name',
             'created_by', 'created_by_name', 'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'created_by', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'created_by', 'signed_off_at', 'signed_off_by_name', 'created_at', 'updated_at']
     
     def get_created_by_name(self, obj):
         if obj.created_by:

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
 import { Add, ContentCopyOutlined, LockOutlined, MenuBookOutlined } from '@mui/icons-material';
 import { addDays, format } from 'date-fns';
-import { ApiError, copyLastCalendarWeek, createCalendarDraft, createCalendarTaskStarter, deleteCalendarTaskStarter, getCalendarTaskStarters, deleteCalendarDraft, getCalendarDrafts, previewCalendarDraftCopy, publishCalendarDrafts, updateCalendarDraft, type CalendarDraft, type CalendarDraftFields, type CalendarTaskStarter } from '@chemisttasker/shared-core';
+import { ApiError, copyLastCalendarWeek, createCalendarDraft, createCalendarTaskStarter, deleteCalendarTaskStarter, getCalendarTaskStarters, deleteCalendarDraft, getCalendarDrafts, getCalendarWeekSummary, previewCalendarDraftCopy, publishCalendarDrafts, updateCalendarDraft, type CalendarDraft, type CalendarDraftFields, type CalendarTaskStarter, type CalendarWeekSummary } from '@chemisttasker/shared-core';
 
 type Member = { id: number; label: string };
 type Props = {
@@ -16,12 +16,13 @@ type Props = {
     isCurrent: () => boolean;
     onPublish: () => void;
     onDenied: () => void;
+    activity?: number;
 };
 type Editor = { source?: CalendarDraft; fields: CalendarDraftFields; removing?: boolean };
 
 const initialFields = (date: string): CalendarDraftFields => ({ date, title: '', body: '', assignee_ids: [] });
 
-export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date, members, directoryReady, retryDirectory, isCurrent, onPublish, onDenied }: Props) {
+export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date, members, directoryReady, retryDirectory, isCurrent, onPublish, onDenied, activity = 0 }: Props) {
     const [drafts, setDrafts] = useState<CalendarDraft[] | null>(null);
     const [hasMore, setHasMore] = useState(false);
     const [refresh, setRefresh] = useState(0);
@@ -38,6 +39,7 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
     const [startersFailed, setStartersFailed] = useState(false);
     const [startersOpen, setStartersOpen] = useState(false);
     const [newStarter, setNewStarter] = useState<{ title: string; body: string } | null>(null);
+    const [summary, setSummary] = useState<CalendarWeekSummary | null>(null);
     const alive = useRef(false);
     const canAct = () => alive.current && isCurrent();
     const latest = useRef({ isCurrent, onDenied });
@@ -77,6 +79,19 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
         });
         return () => controller.abort();
     }, [copyOpen, pharmacy, week]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        getCalendarWeekSummary(pharmacy, week, controller.signal).then(result => {
+            if (!controller.signal.aborted && latest.current.isCurrent()) setSummary(result);
+        }).catch((cause: unknown) => {
+            if (!controller.signal.aborted && latest.current.isCurrent()) {
+                setSummary(null);
+                if (cause instanceof ApiError && cause.status === 403) latest.current.onDenied();
+            }
+        });
+        return () => controller.abort();
+    }, [pharmacy, week, refresh, activity]);
 
     useEffect(() => {
         const controller = new AbortController();
@@ -130,7 +145,10 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
         <Stack spacing={1.5}>
             <Stack direction="row" gap={1} justifyContent="space-between" alignItems="center" flexWrap="wrap">
                 <div><Typography variant="h6" component="h3" id="calendar-drafts-heading">Private work drafts</Typography>
-                    <Typography variant="body2" color="text.secondary">Drafts are visible only to managers with access to this pharmacy.</Typography></div>
+                    <Typography variant="body2" color="text.secondary">Drafts are visible only to managers with access to this pharmacy.</Typography>
+                    {summary && <Typography variant="body2" color="text.secondary" aria-label="Weekly work summary">
+                        This week: {summary.notes} {summary.notes === 1 ? 'note' : 'notes'} · {summary.notes_completed} completed · {summary.notes_signed_off} signed off · {summary.drafts_open} {summary.drafts_open === 1 ? 'draft' : 'drafts'} open{summary.drafts_unassigned ? ` (${summary.drafts_unassigned} needs assignment)` : ''}
+                    </Typography>}</div>
                 <Stack direction="row" gap={0.75} flexWrap="wrap">
                     <Button variant="outlined" startIcon={<MenuBookOutlined />} onClick={() => { setError(''); setStartersOpen(true); }} disabled={busy} sx={{ minHeight: 44 }}>Starters</Button>
                     <Button variant="outlined" startIcon={<ContentCopyOutlined />} onClick={() => { setError(''); setCopyOpen(true); }} disabled={busy} sx={{ minHeight: 44 }}>Copy last week</Button>
