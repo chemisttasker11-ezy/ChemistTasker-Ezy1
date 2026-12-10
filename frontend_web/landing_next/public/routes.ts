@@ -1,5 +1,6 @@
 export const publicRoutes = {
   home: '/',
+  platformOverview: '/?view=platform',
   register: '/register',
   dashboard: '/dashboard',
   adminInvitations: '/dashboard/admin-invitations',
