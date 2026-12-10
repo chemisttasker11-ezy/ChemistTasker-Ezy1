@@ -573,6 +573,9 @@
 .landing-footer :is(a,button,summary):focus-visible { outline:3px solid #79dbe7; outline-offset:3px; }
 .landing-footer .footer-logo { width:154px; height:auto; max-width:100%; min-height:56px; background:#fff; border-radius:12px; padding:8px 12px; }
 .landing-footer .footer-logo img { width:100%; height:auto; }
+.landing-footer-links { display:flex; flex-wrap:wrap; gap:0 1.25rem; padding:0 0 .5rem; }
+.landing-footer-links a { display:inline-flex; align-items:center; min-height:44px; color:#e6ecf5; font-size:.875rem; text-decoration:underline; text-underline-offset:.18em; }
+.landing-footer-links a:hover { color:#fff; }
 .landing-footer .footer-bottom { color:#a9bad3; border-color:#1d2d49; font-size:.75rem; flex-wrap:wrap; }
 .landing-footer .footer-bottom > div { flex-wrap:wrap; gap:6px 16px; }
 .landing-footer .footer-bottom a { display:inline-flex; align-items:center; min-height:44px; }
