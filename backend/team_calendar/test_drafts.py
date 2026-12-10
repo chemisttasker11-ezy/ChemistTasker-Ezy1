@@ -100,3 +100,17 @@ class CalendarDraftTests(TestCase):
         row = CalendarWorkDraft.objects.get()
         self.assertEqual((row.date.isoformat(), row.title, row.body, row.assignee_ids), (self.day, source.title, source.body, []))
         self.assertEqual([row['title'] for row in self.feed(client_for(self.worker))], ['Repeats'])
+
+    def test_monthly_readiness_counts_unassigned_privately(self):
+        self.add()
+        self.add('Unassigned one', [])
+        self.add('Outside month', [self.other_member.pk] if False else None)
+        CalendarWorkDraft.objects.filter(title='Outside month').update(date='2027-01-05')
+        published = self.add('Done')
+        self.publish(published)
+        response = self.manager.get(self.base + 'readiness/', {'month': '2026-12-01'})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['days'], [{'date': self.day, 'total': 2, 'unassigned': 1}])
+        self.assertEqual(self.manager.get(self.base + 'readiness/', {'month': '2026-12-15'}).status_code, 400)
+        self.assertEqual(client_for(self.worker).get(self.base + 'readiness/', {'month': '2026-12-01'}).status_code, 403)
+        self.assertEqual(client_for(self.other).get(self.base + 'readiness/', {'month': '2026-12-01'}).status_code, 403)

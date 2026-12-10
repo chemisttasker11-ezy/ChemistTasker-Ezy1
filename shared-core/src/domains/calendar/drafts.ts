@@ -48,3 +48,16 @@ export function copyLastCalendarWeek(pharmacy: number, week: string) {
     return fetchApi<{ created_count: number; already_copied_count: number; skips_repeats: boolean }>(
         `${path(pharmacy)}copy-last-week/`, { method: 'POST', body: JSON.stringify({ week }) });
 }
+
+export interface CalendarDraftReadinessDay {
+    date: string;
+    total: number;
+    unassigned: number;
+}
+
+export async function getCalendarDraftReadiness(pharmacy: number, month: string, signal?: AbortSignal) {
+    const response = await fetchApi<{ month: string; days: CalendarDraftReadinessDay[] }>(
+        `${path(pharmacy)}readiness/?${new URLSearchParams({ month })}`, { signal });
+    if (!Array.isArray(response?.days)) throw new Error('Calendar readiness response unavailable.');
+    return response;
+}
