@@ -69,6 +69,8 @@ const allViews = [
   ['public-board', { ...roleUsers.pharmacist, memberships: [], verified: true }, '/dashboard/pharmacist/shifts/public?workspace=platform', 'Northbank Pharmacy'],
   ['shift-detail', { ...roleUsers.pharmacist, memberships: [], verified: true }, '/dashboard/pharmacist/shifts/825', 'Northbank Pharmacy'],
   ['alerts', roleUsers.pharmacist, '/dashboard/alerts', 'Your availability was updated'],
+  ['alert-settings', roleUsers.pharmacist, '/dashboard/alerts/settings', 'Offer changed'],
+  ['profile', roleUsers.pharmacist, '/dashboard/pharmacist/onboarding', 'Your profile'],
   ['owner-dashboard', owner, '/dashboard/owner/overview?workspace=internal&pharmacy_id=101', 'Booked cover'],
   ['worker-dashboard', worker, '/dashboard/pharmacist/overview', workerSite],
   ['pharmacy-hub', { ...roleUsers.pharmacist, public_community_enabled: true }, '/dashboard/pharmacy-hub?scope=platform&platform_hub=pharmacist', hubText],
@@ -104,8 +106,8 @@ for (const { view: [name, user, url, ready], width, mode } of captures) {
       const review = reviewApi();
       await installApiFixture(page, user, (route, ctx) => {
         const { path } = ctx;
-        if (name === 'alerts' && path.endsWith('/alert-preferences/')) return json(route, alertPrefs);
-        if (name === 'alerts' && path.endsWith('/alerts/')) return json(route, { next: null, results: alertRows });
+        if (name.startsWith('alert') && path.endsWith('/alert-preferences/')) return json(route, alertPrefs);
+        if (name.startsWith('alert') && path.endsWith('/alerts/')) return json(route, { next: null, results: alertRows });
         if (path === '/api/v1/shifts/825/') return json(route, boardShift);
         if (path === '/api/v1/public-shifts/') return json(route, boardList([boardShift, { ...boardShift, id: 830, pharmacy_detail: { ...boardShift.pharmacy_detail, id: 98, name: 'Bayside Family Pharmacy', suburb: 'Manly' } }]));
         if (path === '/api/v1/shift-interests/') return json(route, boardList([]));

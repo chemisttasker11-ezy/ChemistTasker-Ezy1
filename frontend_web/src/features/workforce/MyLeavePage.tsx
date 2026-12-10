@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Alert, Box, Button, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, InputLabel, MenuItem, Paper, Select, Stack, TextField, Typography } from '@mui/material';
 import { ApiError, leaveRequestMemberships, WORKFORCE_LEAVE_TYPE_OPTIONS, type WorkforceLeaveBalanceAccount } from '@chemisttasker/shared-core';
 import { useAuth } from '../../contexts/AuthContext';
+import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { resolveDashboardPath } from '../../utils/dashboardPath';
 import { createWorkforceLeave, decideWorkforceLeave, listWorkforceLeave, listWorkforceLeaveBalances } from './api';
 import LeavePayTreatment from './LeavePayTreatment';
@@ -30,6 +31,7 @@ function MyLeaveAccount({ accountKey, user }: { accountKey: string; user: any })
   const [loading, setLoading] = useState(true);
   const [readFailure, setReadFailure] = useState<'unavailable' | 'denied' | null>(null);
   const [rows,setRows]=useState<any[]>([]); const [open,setOpen]=useState(false); const [error,setError]=useState('');
+  const [withdrawal, setWithdrawal] = useState<{ id: number; body: string } | null>(null);
   const [form,setForm]=useState({membership_id:'',leave_type:'ANNUAL',start_at:'',end_at:'',note:''});
   const load = useCallback(async () => {
     if (!mounted.current) return;
@@ -97,12 +99,30 @@ function MyLeaveAccount({ accountKey, user }: { accountKey: string; user: any })
             <Typography variant="body2">{leaveTypeName(row.leave_type)} · {formatLeaveWindow(row.start_at, row.end_at, row.timezone)}</Typography>
             {row.manager_note && <Typography variant="body2" color="text.secondary">{row.manager_note}</Typography>}
           </Stack>
-          {row.status === 'PENDING' && <Button color="error" sx={{ alignSelf: { xs: 'flex-start', sm: 'center' }, minHeight: 44 }} disabled={busy} onClick={() => void mutate(() => decideWorkforceLeave(row.id, 'CANCELLED', 'Cancelled by worker'))}>Cancel request</Button>}
+          {row.status === 'PENDING' && <Button color="error" sx={{ alignSelf: { xs: 'flex-start', sm: 'center' }, minHeight: 44 }} disabled={busy} onClick={() => setWithdrawal({
+            id: row.id,
+            body: `${row.pharmacy_name} · ${formatLeaveWindow(row.start_at, row.end_at, row.timezone)}`,
+          })}>Cancel request</Button>}
         </Stack>
         <LeaveBalanceEstimate value={row.leave_balance} />
         {row.status === 'APPROVED' && <LeavePayTreatment value={row.pay_treatment} />}
       </Paper>)}
     </Stack>
+    <ConfirmDialog
+      open={withdrawal !== null}
+      title="Withdraw this leave request?"
+      body={withdrawal?.body}
+      confirmLabel="Withdraw request"
+      cancelLabel="Keep request"
+      busyLabel="Withdrawing request…"
+      busy={busy}
+      onClose={() => setWithdrawal(null)}
+      onConfirm={() => {
+        if (!withdrawal) return;
+        setWithdrawal(null);
+        void mutate(() => decideWorkforceLeave(withdrawal.id, 'CANCELLED', 'Cancelled by worker'));
+      }}
+    />
     <Dialog open={open} onClose={() => setOpen(false)} maxWidth="sm" fullWidth>
       <DialogTitle>Request leave</DialogTitle>
       <DialogContent dividers>

@@ -44,7 +44,7 @@ import { useFilterSort } from './hooks/useFilterSort';
 import { useShiftPersistence } from './hooks/useShiftPersistence';
 
 const EMPLOYMENT_LABELS: Record<string, string> = { FULL_TIME: 'Full-time', PART_TIME: 'Part-time', LOCUM: 'Locum' };
-import { getUpcomingSlotsForDisplay, getShiftPharmacyId } from './utils/shift';
+import { getUpcomingSlotsForDisplay, getShiftPharmacyId, SHIFT_ROLE_LABELS } from './utils/shift';
 
 const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
   title,
@@ -561,6 +561,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
       filterConfig={filterConfig}
       setFilterConfig={updateFilterConfig}
       roleOptions={roleOptions}
+      roleLabel={(role) => SHIFT_ROLE_LABELS[role] ?? role}
       locationGroups={locationGroups}
       expandedStates={expandedStates}
       toggleStateExpand={toggleStateExpand}
@@ -702,7 +703,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
                 <Chip label="Accommodation" onDelete={() => toggleBooleanFilter('accommodationProvided')} size="small" />
               )}
               {filterConfig.roles.map((role) => (
-                <Chip key={role} label={role} onDelete={() => toggleFilter('roles', role)} size="small" />
+                <Chip key={role} label={SHIFT_ROLE_LABELS[role] ?? role} onDelete={() => toggleFilter('roles', role)} size="small" />
               ))}
               {filterConfig.employmentTypes.map((type) => (
                 <Chip key={type} label={EMPLOYMENT_LABELS[type] ?? type} onDelete={() => toggleFilter('employmentTypes', type)} size="small" />

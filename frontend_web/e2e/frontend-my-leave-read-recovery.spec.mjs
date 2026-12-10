@@ -122,6 +122,32 @@ for (const width of [390, 1440]) {
   });
 }
 
+test('withdraws a pending leave request only after confirmation', async ({ page, baseURL }) => {
+  test.skip(process.env.CT_MY_LEAVE_BASELINE === '1', 'Confirmation is specific to the candidate.');
+  const decisions = [];
+  const audit = await install(page, baseURL, (route, path) => json(route, path === balancesPath ? [balance]
+    : [{ ...leave, status: decisions.length ? 'CANCELLED' : 'PENDING' }]));
+  await page.route(`**${requestsPath}${leave.id}/decision/`, route => {
+    decisions.push(route.request().postDataJSON());
+    return json(route, { id: leave.id, status: 'CANCELLED' });
+  });
+  await page.goto('/dashboard/my-leave');
+  const cancel = page.getByRole('button', { name: 'Cancel request', exact: true });
+  const dialog = page.getByRole('dialog', { name: 'Withdraw this leave request?' });
+  await cancel.click();
+  await expect(dialog.getByText(/Smoke Pharmacy.*11:00 am to 1:07 pm/)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Keep request' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(cancel).toBeEnabled();
+  expect(decisions).toEqual([]);
+
+  await cancel.click();
+  await dialog.getByRole('button', { name: 'Withdraw request' }).click();
+  await expect(page.getByText('Cancelled', { exact: true })).toBeVisible();
+  expect(decisions).toEqual([{ decision: 'CANCELLED', manager_note: 'Cancelled by worker' }]);
+  expect(audit.unexpected).toEqual([]);
+});
+
 test('unauthorized balance refresh clears previous data and opens the actual worker dashboard', async ({ page, baseURL }, info) => {
   test.skip(process.env.CT_MY_LEAVE_BASELINE === '1', 'Denial checks are specific to the candidate.');
   let deny = false;

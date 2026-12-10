@@ -566,7 +566,7 @@ export default function WorkerAttendancePage() {
                   <Box sx={{ minWidth: 0 }}>
                     <Typography component="h2" sx={cardTitleSx}>Clock-in status</Typography>
                     <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
-                      {isClockedIn ? `At ${statusInfo?.pharmacy_name || "your pharmacy"}` : "No shift open"}
+                      {isClockedIn ? `At ${statusInfo?.pharmacy_name || "your pharmacy"}` : "No active clock-in"}
                     </Typography>
                   </Box>
                 </Stack>
