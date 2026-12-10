@@ -548,7 +548,7 @@ function CommentField({
   return (
     <Stack direction="row" spacing={1.25} alignItems="flex-end" component="form" onSubmit={onSubmit}>
       {avatar}
-      <Box sx={{ flex: 1, display: 'flex', alignItems: 'flex-end', borderRadius: '18px', border: '1px solid var(--ct-border-color)', bgcolor: 'var(--ct-subtle-bg)', '&:focus-within': { borderColor: 'var(--ct-accent-strong)', bgcolor: 'var(--ct-surface-bg)' } }}>
+      <Box sx={{ flex: 1, display: 'flex', alignItems: 'flex-end', borderRadius: '18px', border: '1px solid var(--ct-text-muted)', bgcolor: 'var(--ct-subtle-bg)', '&:focus-within': { borderColor: 'var(--ct-accent-strong)', bgcolor: 'var(--ct-surface-bg)' } }}>
         <InputBase
           multiline
           maxRows={6}

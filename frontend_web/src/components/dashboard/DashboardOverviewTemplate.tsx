@@ -388,7 +388,7 @@ export default function DashboardOverviewTemplate({
               <Typography sx={{ textTransform: "uppercase", letterSpacing: ".08em", color: "#D9D0FA", fontSize: 10.5, fontWeight: 600 }}>{invoicePanel.title}</Typography>
               <Typography sx={{ fontFamily: "var(--ct-font-display)", fontWeight: 500, fontSize: { xs: 30, md: 34 }, lineHeight: 1.15, mt: 0.75, fontVariantNumeric: "tabular-nums" }}>{invoicePanel.total}</Typography>
               <Typography sx={{ color: "#E0DAFA", fontSize: 13 }}>{invoicePanel.totalLabel}</Typography>
-              <Stack direction="row" spacing={1.25} sx={{ mt: 2 }}>
+              <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} sx={{ mt: 2, "@media (min-width: 360px)": { flexDirection: "row" } }}>
                 {[[invoicePanel.unpaidCount, "Unpaid invoices"], [invoicePanel.unpaidTotal, "Unpaid total"]].map(([value, label]) => (
                   <Box key={String(label)} sx={{ flex: 1, minWidth: 0, px: 1.5, py: 1.25, borderRadius: "14px", bgcolor: "rgba(255,255,255,0.12)", border: "1px solid rgba(255,255,255,0.22)" }}>
                     <Typography sx={{ fontFamily: "var(--ct-font-display)", fontWeight: 500, fontSize: 22, lineHeight: 1.1, fontVariantNumeric: "tabular-nums", overflowWrap: "anywhere" }}>{value}</Typography>

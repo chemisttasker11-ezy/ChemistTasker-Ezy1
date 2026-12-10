@@ -149,7 +149,7 @@ export default function OrganizationOverviewPage() {
 
   const metrics: DashboardMetric[] = [
     { label: "Pending Claims", value: pendingClaims, helper: "Awaiting approval", icon: <UserCheck />, tone: "purple" },
-    { label: "Connected Pharmacies", value: acceptedClaims, helper: "Approved organisation stores", icon: <Store />, tone: "blue" },
+    { label: "Connected Pharmacies", value: acceptedClaims, helper: "Approved stores", icon: <Store />, tone: "blue" },
     { label: "Open Shifts", value: data?.shift_summary?.open_count ?? 0, helper: selectedPharmacy ? scopeName : "All organisation pharmacies", icon: <CalendarDays />, tone: "cyan" },
     { label: "Confirmed Shifts", value: data?.shift_summary?.confirmed_count ?? data?.confirmed_shifts_count ?? 0, helper: "Booked work", icon: <Users />, tone: "pink" },
   ];

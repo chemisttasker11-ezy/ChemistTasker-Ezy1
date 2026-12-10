@@ -42,8 +42,20 @@ const orgDashboard = { organization: { id: 301, name: 'Harbour Health Group' }, 
   shift_summary: { open_count: 7, confirmed_count: 3 }, upcoming_stats: { today: 2, week: 5, month: 8 },
   invoice_summary: { total_billed: '$14,500.00', unpaid_count: 2, unpaid_total: '$3,100.00' },
   activity: [{ title: 'Cover confirmed', description: pharmacy.name, time: 'Today' }] };
+const leaveAt = '2027-01-12T23:00:00Z';
+const leaveBalance = { account_id: 13, membership_id: 702, pharmacy_id: 101, pharmacy_name: pharmacy.name, worker_id: 4,
+  worker_name: 'Jordan Lee', account_code: 'ANNUAL', unit: 'hours', revision: 3, status: 'READY', as_of: leaveAt, opening_as_of: leaveAt,
+  posted: '38.000000', approved_commitments: '8.000000', available: '30.000000',
+  history: [{ id: 21, entry_type: 'OPENING', quantity: '38.000000', source: 'CERTIFIED_OPENING', source_reference: 'payroll-import', effective_at: leaveAt, recorded_at: leaveAt }] };
+const leaveRequest = { id: 31, worker_name: 'Jordan Lee', pharmacy_name: pharmacy.name, leave_type: 'ANNUAL',
+  start_at: '2027-01-18T23:00:00Z', end_at: '2027-01-19T07:00:00Z', timezone: 'Australia/Brisbane', status: 'PENDING',
+  affected_assignments: [{ assignment_id: 901, start_at: '2027-01-19T09:00:00+10:00', end_at: '2027-01-19T17:00:00+10:00', timezone: 'Australia/Brisbane', can_request_cover: true, role: 'PHARMACIST', cover_audiences: ['PLATFORM'] }],
+  leave_balance: { status: 'READY', account: leaveBalance, requested_quantity: '8', unit: 'hours', approval_token: 'demo-token' } };
 const allViews = [
   ['org-dashboard', orgUser, '/dashboard/organization?workspace=internal&pharmacy_id=101', 'Cover confirmed'],
+  ['my-leave', roleUsers.pharmacist, '/dashboard/my-leave', 'Leave balances'],
+  ['manager-leave', roleUsers.owner, '/dashboard/workforce/leave?pharmacy_id=101', 'Jordan Lee'],
+  ['my-attendance', roleUsers.pharmacist, '/dashboard/pharmacist/attendance', 'My attendance'],
   ['owner-dashboard', owner, '/dashboard/owner/overview?workspace=internal&pharmacy_id=101', 'Booked cover'],
   ['worker-dashboard', worker, '/dashboard/pharmacist/overview', workerSite],
   ['pharmacy-hub', { ...roleUsers.pharmacist, public_community_enabled: true }, '/dashboard/pharmacy-hub?scope=platform&platform_hub=pharmacist', hubText],
@@ -79,6 +91,10 @@ for (const { view: [name, user, url, ready], width, mode } of captures) {
       const review = reviewApi();
       await installApiFixture(page, user, (route, ctx) => {
         const { path } = ctx;
+        if (name.endsWith('-leave') && path.endsWith('/workforce/leave-balances/')) return json(route, [leaveBalance]);
+        if (name.endsWith('-leave') && path.endsWith('/workforce/leave/')) return json(route, ctx.url.searchParams.get('status') === 'APPROVED' ? [] : [leaveRequest]);
+        if (name === 'manager-leave' && path.endsWith('/pharmacies/')) return json(route, [{ ...pharmacy, payroll_enabled: false }]);
+        if (name === 'my-attendance' && path.endsWith('/attendance/worker/status/')) return json(route, { has_active_session: false, session_id: null, pharmacy_id: null, pharmacy_name: null });
         if (name === 'org-dashboard' && path.endsWith('/dashboard/organization/301/')) return json(route, orgDashboard);
         if (name === 'org-dashboard' && path.endsWith('/pill-rewards/balance/')) return json(route, { balance: 20, shift_post_cost: 5 });
         if (name === 'owner-dashboard' && path.endsWith('/dashboard/owner/')) return json(route, ownerDashboard);
