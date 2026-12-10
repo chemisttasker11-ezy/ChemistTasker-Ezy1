@@ -19,8 +19,8 @@ type ListingsRead =
  | { status: 'ready'; access: GoodsAccess; rows: Row[] };
 
 type PhotoState =
- | { status: 'uploading' | 'checking'; key: string }
- | { status: 'uncertain'; key: string; message: string }
+ | { status: 'uploading' | 'checking'; key: string; file: File }
+ | { status: 'uncertain'; key: string; file: File; message: string }
  | { status: 'received' | 'rejected'; message: string };
 
 function uploadReceiptMessage(receipt: {id: number; moderation_status: string} | undefined) {
@@ -97,11 +97,21 @@ function GoodsListingsForAccount(){
   const form=event.currentTarget;
   const previous=photoJobs.current[row.id];
   if(!currentAccount()||(previous&&['uploading','uncertain','checking'].includes(previous.status)))return;
-  const body=new FormData(form);
-  const image=body.get('image');
+  const image=new FormData(form).get('image');
   if(!(image instanceof File)||image.size===0)return;
-  const key=crypto.randomUUID();
-  updatePhoto(row.id,{status:'uploading',key});
+  await sendPhoto(row,image,crypto.randomUUID(),form);
+ }
+ async function retryPhoto(row:Row){
+  // Resend only this listing's unconfirmed file with its original key; the server replays a recorded upload.
+  const previous=photoJobs.current[row.id];
+  if(!currentAccount()||previous?.status!=='uncertain')return;
+  await sendPhoto(row,previous.file,previous.key,photoForms.current[row.id]);
+ }
+ async function sendPhoto(row:Row,file:File,key:string,form:HTMLFormElement|null){
+  const body=new FormData();
+  body.append('image',file);
+  updatePhoto(row.id,{status:'uploading',key,file});
+  const unconfirmed='We couldn’t confirm the upload. Check its status, or retry the same photo. It won’t be added twice.';
   let message:string|undefined;
   try{
    message=uploadReceiptMessage(await marketplaceApi.uploadImage(row.id,body,key));
@@ -110,15 +120,15 @@ function GoodsListingsForAccount(){
    // Only the existing validation responses establish that no image was added.
    if(reason instanceof ApiError&&[400,413,415,422].includes(reason.status)){
     updatePhoto(row.id,{status:'rejected',message:'This photo wasn’t added. Choose a JPG, PNG or WebP up to 4 MB, and keep the listing to six photos.'});
-   }else updatePhoto(row.id,{status:'uncertain',key,message:'We couldn’t confirm the upload. Check its status before adding the photo again.'});
+   }else updatePhoto(row.id,{status:'uncertain',key,file,message:unconfirmed});
    return;
   }
   if(!currentAccount())return;
   if(!message){
-   updatePhoto(row.id,{status:'uncertain',key,message:'We couldn’t confirm the upload. Check its status before adding the photo again.'});
+   updatePhoto(row.id,{status:'uncertain',key,file,message:unconfirmed});
    return;
   }
-  if(form.isConnected){
+  if(form?.isConnected){
    if(form.contains(document.activeElement))nextPhotoFocus.current=row.id;
    form.reset();
   }
@@ -129,8 +139,8 @@ function GoodsListingsForAccount(){
  async function checkPhoto(row:Row,trigger:HTMLButtonElement){
   const previous=photoJobs.current[row.id];
   if(!currentAccount()||previous?.status!=='uncertain')return;
-  const {key}=previous;
-  updatePhoto(row.id,{status:'checking',key});
+  const {key,file}=previous;
+  updatePhoto(row.id,{status:'checking',key,file});
   try{
    const result=await marketplaceApi.checkImageUpload(row.id,key);
    if(!currentAccount())return;
@@ -142,10 +152,10 @@ function GoodsListingsForAccount(){
     await load();
    }else{
     // The backend uses not_observed for missing and still in-flight, not as permission to repost.
-    updatePhoto(row.id,{status:'uncertain',key,message:'The upload isn’t confirmed yet. Check again later; don’t upload the same photo again.'});
+    updatePhoto(row.id,{status:'uncertain',key,file,message:'The upload isn’t confirmed yet. Check again later, or retry the same photo. It won’t be added twice.'});
    }
   }catch{
-   if(currentAccount())updatePhoto(row.id,{status:'uncertain',key,message:'We couldn’t check the upload. Try checking again; don’t upload the same photo again.'});
+   if(currentAccount())updatePhoto(row.id,{status:'uncertain',key,file,message:'We couldn’t check the upload. Try checking again, or retry the same photo. It won’t be added twice.'});
   }
  }
  function photoForm(row:Row){
@@ -166,6 +176,7 @@ function GoodsListingsForAccount(){
     {photo.status==='uploading'?'Uploading photo…':photo.status==='checking'?'Checking photo status…':'message' in photo?photo.message:null}
    </p>}
    {uncertain&&<button type="button" onClick={event=>void checkPhoto(row,event.currentTarget)} aria-disabled={working} style={{minHeight:44,cursor:working?'progress':undefined}}>Check photo status</button>}
+   {photo?.status==='uncertain'&&<button type="button" className="quiet" onClick={()=>void retryPhoto(row)} style={{minHeight:44}}>Retry upload</button>}
   </div>;
  }
  function schedule(row: Row, next: string, event: FormEvent<HTMLFormElement>) {

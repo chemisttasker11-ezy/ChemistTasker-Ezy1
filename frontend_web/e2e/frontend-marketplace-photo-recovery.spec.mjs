@@ -46,7 +46,7 @@ async function install(page, baseURL, variant) {
    if(!process.env.CT_PHOTO_BASELINE)expect(key).toMatch(/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i);
    first.release();
    if(variant==='slow'||variant==='switch')return post.wait.then(async()=>{received=true;await json(route,{id:815,moderation_status:'APPROVED'},201);return true;});
-   if(variant==='unknown')return json(route,{detail:'Synthetic upstream outage'},503);
+   if(variant==='unknown'||(variant==='retry'&&count(calls,'POST',imagePath)===1))return json(route,{detail:'Synthetic upstream outage'},503);
    if(variant==='invalid-receipt')return json(route,{id:815,moderation_status:'UNKNOWN'},201);
    if(variant==='invalid-file')return json(route,{image:'Invalid image'},400);
    received=true;
@@ -132,6 +132,22 @@ for(const variant of ['unknown','invalid-receipt'])test(`uncertain ${variant} us
  expect(operations.map(call=>call.method)).toEqual(['POST','GET','GET']);
  expect(new Set(operations.map(call=>call.key)).size).toBe(1);
  expect(count(calls,'GET',dashboard)).toBe(2);
+});
+
+test('unobserved upload retries the same photo with the same key, never a fresh one',async({page,baseURL})=>{
+ const {row,input,add,calls}=await install(page,baseURL,'retry');
+ await add.click();
+ const retry=row.getByRole('button',{name:'Retry upload',exact:true});
+ await expect(retry).toBeVisible();
+ await expect(add).toBeDisabled();
+ await expect(input).toBeDisabled();
+ await retry.press('Enter');
+ await expect(row.getByRole('status')).toHaveText('Photo uploaded.');
+ await expect(input).toHaveValue('');
+ const posts=calls.filter(call=>call.method==='POST'&&call.path.endsWith(imagePath));
+ expect(posts).toHaveLength(2);
+ expect(posts[1].key).toBe(posts[0].key);
+ expect(count(calls,'GET',imagePath)).toBe(0);
 });
 
 test('confirmed receipt stays truthful when the listings read fails',async({page,baseURL})=>{

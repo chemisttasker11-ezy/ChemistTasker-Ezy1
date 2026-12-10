@@ -167,6 +167,33 @@ test('lost confirmation response is not a rejection, even when a same-version st
   await clean(state);
 });
 
+test('an unobserved confirmation is retried with the same request key and version after a recheck and a return', async ({ page }, info) => {
+  const state = await fixture(page, info);
+  let lost = true;
+  state.setWrite(() => {
+    if (lost) { lost = false; return response({ detail: 'Interrupted before the write' }, 503); }
+    const applied = state.exchange(id, state.initial.version + 1, true, false);
+    state.setCanonical(applied);
+    return response({ id, state: applied.state, version: applied.version });
+  });
+  const retry = () => article(page).getByRole('button', { name: 'Retry confirmation', exact: true });
+  await page.goto(route);
+  await confirm(page).press('Enter');
+  await expect(article(page).getByText(/couldn’t tell whether your confirmation was recorded/i)).toBeVisible();
+  await recover(page).press('Enter'); // Same-version read: still unknown, no write happened.
+  await expect(recover(page)).toBeFocused();
+  await expect(confirm(page)).toHaveCount(0);
+  expect((await metadata(page, state.account().id))[0][1].requestId).toBe(state.writes[0].client_request_id);
+  await page.reload();
+  await retry().press('Enter');
+  await expect(delivery(page)).toHaveText('Delivery confirmation: buyer confirmed; seller pending.');
+  await expect(retry()).toHaveCount(0);
+  expect(state.writes[1]).toEqual(state.writes[0]);
+  expect(state.writes[0].expected_version).toBe(state.initial.version);
+  expect(await metadata(page, state.account().id)).toEqual([]);
+  await clean(state, 2);
+});
+
 test('a definitive rejection restores only the action still permitted by a fresh exact read', async ({ page }, info) => {
   const state = await fixture(page, info);
   state.setWrite(() => response({ code: 'INVALID_TRANSITION', detail: 'Synthetic rejection detail' }, 409));

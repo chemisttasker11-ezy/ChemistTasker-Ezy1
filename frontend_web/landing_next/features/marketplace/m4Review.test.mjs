@@ -90,8 +90,8 @@ function nextWizard(options = {}) {
       calls.push({ method: 'audience', id, body });
       return { version: body.expected_version + 1 };
     },
-    uploadImage: async (id, body) => {
-      calls.push({ method: 'upload', id, body });
+    uploadImage: async (id, body, key) => {
+      calls.push({ method: 'upload', id, body, key });
       return options.upload ? options.upload(id, body) : { id: 88 };
     },
     deleteImage: async id => { calls.push({ method: 'delete', id }); },
@@ -234,6 +234,20 @@ test('C: upload retry retains the same listing receipt and progress', async () =
   assert.deepEqual(app.calls.map(c => c.method), ['create', 'upload', 'update', 'upload']);
   assert.equal(app.calls[2].id, app.calls[1].id);
   assert.equal(app.calls[2].body.client_request_id, app.calls[0].body.client_request_id);
+});
+
+test('R: an unobserved photo upload is retried with the same file and the same request key', async () => {
+  let attempt = 0;
+  const app = nextWizard({ upload: async () => { if (++attempt === 1) throw Error('Response lost'); return { id: 88 }; } });
+  await app.toFinal(true);
+  await app.click('Save as private draft');
+  await app.click('Save as private draft');
+  const uploads = app.calls.filter(c => c.method === 'upload');
+  assert.equal(uploads.length, 2);
+  assert.match(String(uploads[0].key), /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
+  assert.equal(uploads[1].key, uploads[0].key);
+  assert.equal(uploads[1].id, uploads[0].id);
+  assert.equal(await uploads[1].body.get('image').text(), await uploads[0].body.get('image').text());
 });
 
 test('R: changed pharmacy audience is reapplied after an upload failure', async () => {

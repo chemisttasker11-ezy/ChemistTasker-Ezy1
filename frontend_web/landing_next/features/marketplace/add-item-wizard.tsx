@@ -127,6 +127,8 @@ function ListingForm({ session }: { session: ReturnType<typeof useSession> }) {
   const createReceipt = useRef<string>(crypto.randomUUID());
   const durable = useRef<{ id: string; version: number; audienceCircle: string | null } | null>(null);
   const uploaded = useRef(new Map<string, number | undefined>());
+  // One upload key per chosen photo, so a retry after an unobserved response replays it instead of adding a copy.
+  const photoKeys = useRef(new Map<string, string>());
   const removingPhoto = useRef(false);
   const completing = useRef(false);
   const generation = useRef(0);
@@ -144,6 +146,7 @@ function ListingForm({ session }: { session: ReturnType<typeof useSession> }) {
     completing.current = false;
     durable.current = null;
     uploaded.current.clear();
+    photoKeys.current.clear();
     createReceipt.current = crypto.randomUUID();
     accountRef.current = account;
   }
@@ -341,7 +344,9 @@ function ListingForm({ session }: { session: ReturnType<typeof useSession> }) {
         const formData = new FormData();
         formData.append('image', item.file);
         // Never swallow an upload failure or claim publication with missing photos.
-        const image = await marketplaceApi.uploadImage(receipt.id, formData);
+        const key = photoKeys.current.get(item.url) ?? crypto.randomUUID();
+        photoKeys.current.set(item.url, key);
+        const image = await marketplaceApi.uploadImage(receipt.id, formData, key);
         if (!current()) return;
         uploaded.current.set(item.url, image?.id);
       }
@@ -458,6 +463,7 @@ function ListingForm({ session }: { session: ReturnType<typeof useSession> }) {
                 onClick={() => {
                   durable.current = null;
                   uploaded.current.clear();
+                  photoKeys.current.clear();
                   createReceipt.current = crypto.randomUUID();
                   setCreated(undefined);
                   setContext(undefined);

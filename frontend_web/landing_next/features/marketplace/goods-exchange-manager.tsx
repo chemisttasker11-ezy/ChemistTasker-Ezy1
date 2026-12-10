@@ -16,6 +16,8 @@ type CompletionCheck = {
   submittedVersion: number;
   minimumVersion: number;
   outcome: 'unknown' | 'recorded' | 'rejected' | 'unavailable';
+  // Kept only while the outcome is unknown, so a retry replays the same server receipt.
+  requestId?: string;
 };
 type CompletionChecks = Map<string, CompletionCheck>;
 let inMemory: {account: number; session: number; checks: CompletionChecks} | undefined;
@@ -37,8 +39,10 @@ function getCompletionChecks(account?: number, session = getSessionGeneration())
       const value = item[1] as CompletionCheck | null;
       return Boolean(value && safeVersion(value.submittedVersion) && safeVersion(value.minimumVersion) &&
         value.minimumVersion >= value.submittedVersion &&
-        ['unknown', 'recorded', 'rejected', 'unavailable'].includes(value.outcome));
-    }).map(([id, {submittedVersion, minimumVersion, outcome}]) => [id, {submittedVersion, minimumVersion, outcome}]));
+        ['unknown', 'recorded', 'rejected', 'unavailable'].includes(value.outcome) &&
+        (value.requestId === undefined || (value.outcome === 'unknown' && exchangeId.test(value.requestId))));
+    }).map(([id, {submittedVersion, minimumVersion, outcome, requestId}]) =>
+      [id, {submittedVersion, minimumVersion, outcome, ...(requestId ? {requestId} : {})}]));
   } catch {
     return new Map();
   }
@@ -111,31 +115,41 @@ export default function GoodsExchangeManager({initial, accountId}: {initial: unk
       setCheck(row.id, null);
     } catch (cause) {
       if (current() && checkRef.current.get(row.id) === check && unavailableStatus(cause)) {
-        setCheck(row.id, {...check, outcome: 'unavailable'});
+        setCheck(row.id, {submittedVersion: check.submittedVersion, minimumVersion: check.minimumVersion, outcome: 'unavailable'});
       }
     }
   }
   async function confirmCompletion(row: MarketplaceExchange) {
     if (!current() || sending.current || checkRef.current.has(row.id) ||
       !row.allowed_actions.includes(completion) || !exchangeId.test(row.id) || !safeVersion(row.version)) return;
-    const initial = {submittedVersion: row.version, minimumVersion: row.version + 1, outcome: 'unknown'} as const;
-    const clientRequestId = crypto.randomUUID();
+    await submitCompletion(row, {submittedVersion: row.version, minimumVersion: row.version + 1, outcome: 'unknown',
+      requestId: crypto.randomUUID()});
+  }
+  async function retryCompletion(row: MarketplaceExchange) {
+    // Only this account's stored unknown attempt for this exchange is resent, with its original key and version.
+    const check = checkRef.current.get(row.id);
+    if (!current() || sending.current || check?.outcome !== 'unknown' || !check.requestId) return;
+    await submitCompletion(row, {...check, requestId: check.requestId});
+  }
+  async function submitCompletion(row: MarketplaceExchange, initial: CompletionCheck & {requestId: string}) {
+    const {submittedVersion, requestId} = initial;
     sending.current = true;
     setBusy(true);
     setCheckingId(row.id);
     focusRow.current = row.id;
-    // Save only the read fence before submitting. No request key or body is retained.
+    // Save the read fence and request key before submitting; the key leaves storage once the outcome is known.
     setCheck(row.id, initial);
     try {
       let check: CompletionCheck = initial;
+      const settled = {submittedVersion, minimumVersion: initial.minimumVersion};
       try {
-        const response = await marketplaceApi.confirmExchangeCompletion(row.id, {expected_version: row.version, client_request_id: clientRequestId});
-        if (response?.id === row.id && safeVersion(response.version) && response.version >= initial.minimumVersion) {
-          check = {...initial, minimumVersion: response.version, outcome: 'recorded'};
+        const response = await marketplaceApi.confirmExchangeCompletion(row.id, {expected_version: submittedVersion, client_request_id: requestId});
+        if (response?.id === row.id && safeVersion(response.version) && response.version >= submittedVersion + 1) {
+          check = {...settled, minimumVersion: response.version, outcome: 'recorded'};
         }
       } catch (cause) {
-        if (unavailableStatus(cause)) check = {...initial, outcome: 'unavailable'};
-        else if (rejectedConfirmation(cause)) check = {...initial, minimumVersion: row.version, outcome: 'rejected'};
+        if (unavailableStatus(cause)) check = {...settled, outcome: 'unavailable'};
+        else if (rejectedConfirmation(cause)) check = {...settled, minimumVersion: submittedVersion, outcome: 'rejected'};
       }
       if (!current()) return;
       setCheck(row.id, check);
@@ -198,8 +212,12 @@ export default function GoodsExchangeManager({initial, accountId}: {initial: unk
           <p role="status">{checking ? 'Checking this exchange…' : check.outcome === 'recorded'
             ? 'Your confirmation was received. Check the exchange for the latest status.'
             : check.outcome === 'rejected' ? 'The confirmation was not recorded. Check the exchange before taking another action.'
-              : 'We couldn’t tell whether your confirmation was recorded. Check the exchange before taking another action.'}</p>
+              : check.requestId
+                ? 'We couldn’t tell whether your confirmation was recorded. Check the exchange, or retry the same confirmation. It won’t be recorded twice.'
+                : 'We couldn’t tell whether your confirmation was recorded. Check the exchange before taking another action.'}</p>
           {!checking && <button id={`exchange-next-${row.id}`} disabled={busy} onClick={() => void checkCompletion(row)}>Check exchange status</button>}
+          {!checking && check.outcome === 'unknown' && check.requestId &&
+            <button className="quiet" disabled={busy} onClick={() => void retryCompletion(row)}>Retry confirmation</button>}
         </div>}
         {!check && updatedRows.has(row.id) && <p role="status">Exchange status updated.</p>}
         <AgreementTerms key={`${row.id}:${row.version}`} row={row} busy={busy || Boolean(check)} checkingCompletion={Boolean(check)}
