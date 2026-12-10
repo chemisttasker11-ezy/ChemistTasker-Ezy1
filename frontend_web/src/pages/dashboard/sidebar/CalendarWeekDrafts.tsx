@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
-import { Add, ContentCopyOutlined, LockOutlined } from '@mui/icons-material';
+import { Add, ContentCopyOutlined, LockOutlined, MenuBookOutlined } from '@mui/icons-material';
 import { addDays, format } from 'date-fns';
-import { ApiError, copyLastCalendarWeek, createCalendarDraft, deleteCalendarDraft, getCalendarDrafts, previewCalendarDraftCopy, publishCalendarDrafts, updateCalendarDraft, type CalendarDraft, type CalendarDraftFields } from '@chemisttasker/shared-core';
+import { ApiError, copyLastCalendarWeek, createCalendarDraft, createCalendarTaskStarter, deleteCalendarTaskStarter, getCalendarTaskStarters, deleteCalendarDraft, getCalendarDrafts, previewCalendarDraftCopy, publishCalendarDrafts, updateCalendarDraft, type CalendarDraft, type CalendarDraftFields, type CalendarTaskStarter } from '@chemisttasker/shared-core';
 
 type Member = { id: number; label: string };
 type Props = {
@@ -34,6 +34,10 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
     const [copyOpen, setCopyOpen] = useState(false);
     const [copyPreview, setCopyPreview] = useState<Awaited<ReturnType<typeof previewCalendarDraftCopy>> | null>(null);
     const [copyFailed, setCopyFailed] = useState(false);
+    const [starters, setStarters] = useState<CalendarTaskStarter[] | null>(null);
+    const [startersFailed, setStartersFailed] = useState(false);
+    const [startersOpen, setStartersOpen] = useState(false);
+    const [newStarter, setNewStarter] = useState<{ title: string; body: string } | null>(null);
     const alive = useRef(false);
     const canAct = () => alive.current && isCurrent();
     const latest = useRef({ isCurrent, onDenied });
@@ -73,6 +77,20 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
         });
         return () => controller.abort();
     }, [copyOpen, pharmacy, week]);
+
+    useEffect(() => {
+        const controller = new AbortController();
+        setStartersFailed(false);
+        getCalendarTaskStarters(pharmacy, controller.signal).then(result => {
+            if (!controller.signal.aborted && latest.current.isCurrent()) setStarters(result.items);
+        }).catch((cause: unknown) => {
+            if (!controller.signal.aborted && latest.current.isCurrent()) {
+                setStartersFailed(true);
+                if (cause instanceof ApiError && cause.status === 403) latest.current.onDenied();
+            }
+        });
+        return () => controller.abort();
+    }, [pharmacy, refresh]);
 
     const ready = drafts?.filter(row => !row.blocker) ?? [];
     const assigneeList = (ids: number[]) => ids.map(id => members.find(member => member.id === id)?.label ?? 'Unavailable staff member').join(', ');
@@ -114,6 +132,7 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
                 <div><Typography variant="h6" component="h3" id="calendar-drafts-heading">Private work drafts</Typography>
                     <Typography variant="body2" color="text.secondary">Drafts are visible only to managers with access to this pharmacy.</Typography></div>
                 <Stack direction="row" gap={0.75} flexWrap="wrap">
+                    <Button variant="outlined" startIcon={<MenuBookOutlined />} onClick={() => { setError(''); setStartersOpen(true); }} disabled={busy} sx={{ minHeight: 44 }}>Starters</Button>
                     <Button variant="outlined" startIcon={<ContentCopyOutlined />} onClick={() => { setError(''); setCopyOpen(true); }} disabled={busy} sx={{ minHeight: 44 }}>Copy last week</Button>
                     <Button variant="outlined" startIcon={<Add />} onClick={() => openDraft()} disabled={busy} sx={{ minHeight: 44 }}>Add draft</Button>
                 </Stack>
@@ -153,11 +172,54 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
                 onClick={() => void run(() => copyLastCalendarWeek(pharmacy, week), result =>
                     `${result.created_count} copied to draft. ${result.already_copied_count} already copied.`, () => setCopyOpen(false))}>Copy to draft</Button></DialogActions>
         </Dialog>
+        <Dialog open={startersOpen} fullWidth maxWidth="sm" onClose={() => !busy && setStartersOpen(false)}>
+            <DialogTitle>Work starters</DialogTitle>
+            <DialogContent dividers><Stack spacing={1.25}>
+                <Typography variant="body2">Reusable starting points for {pharmacyName} drafts. Starters are private to managers and never publish anything.</Typography>
+                {error && <Alert severity="error">{error}</Alert>}
+                {newStarter ? <Stack spacing={1.5}>
+                    <TextField label="Starter name" value={newStarter.title} disabled={busy} inputProps={{ maxLength: 255 }}
+                        onChange={event => setNewStarter({ ...newStarter, title: event.target.value })} />
+                    <TextField label="Instructions (optional)" multiline minRows={2} value={newStarter.body} disabled={busy} inputProps={{ maxLength: 4000 }}
+                        onChange={event => setNewStarter({ ...newStarter, body: event.target.value })} />
+                    <Stack direction="row" gap={1} justifyContent="flex-end">
+                        <Button onClick={() => setNewStarter(null)} disabled={busy}>Cancel</Button>
+                        <Button variant="contained" disabled={busy || !newStarter.title.trim()} onClick={() => {
+                            const fields = { title: newStarter.title.trim(), body: newStarter.body };
+                            void run(() => createCalendarTaskStarter(pharmacy, fields), 'Starter saved.', () => setNewStarter(null));
+                        }}>Save starter</Button>
+                    </Stack>
+                </Stack> : <>
+                    {starters === null && !startersFailed && <CircularProgress size={20} aria-label="Loading starters" />}
+                    {startersFailed && <Alert severity="error" action={<Button onClick={() => setRefresh(value => value + 1)}>Retry starters</Button>}>Starters could not be loaded.</Alert>}
+                    {starters?.length === 0 && <Typography variant="body2" color="text.secondary">No starters yet. Save one to speed up weekly planning.</Typography>}
+                    {starters?.map(row => <Paper key={row.id} variant="outlined" sx={{ p: 1.25 }}>
+                        <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
+                            <div><Typography fontWeight={650} sx={{ overflowWrap: 'anywhere' }}>{row.title}</Typography>
+                                {row.body && <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{row.body}</Typography>}</div>
+                            <Button color="error" size="small" aria-label={`Delete starter ${row.title}`} disabled={busy} sx={{ minHeight: 44 }}
+                                onClick={() => void run(() => deleteCalendarTaskStarter(pharmacy, row.id), 'Starter removed.')}>Delete</Button>
+                        </Stack>
+                    </Paper>)}
+                </>}
+            </Stack></DialogContent>
+            <DialogActions><Button onClick={() => setStartersOpen(false)} disabled={busy}>Close</Button>
+                {!newStarter && <Button variant="outlined" startIcon={<Add />} disabled={busy} onClick={() => { setError(''); setNewStarter({ title: '', body: '' }); }}>New starter</Button>}
+            </DialogActions>
+        </Dialog>
         <Dialog open={Boolean(editor)} fullWidth maxWidth="sm" onClose={() => !busy && setEditor(null)}>
             <DialogTitle>{editor?.removing ? 'Remove draft?' : editor?.source ? 'Edit private draft' : 'Add private draft'}</DialogTitle>
             {editor && <DialogContent dividers>
                 {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
                 {editor.removing ? <Typography>{editor.fields.title} will not be added to Calendar.</Typography> : <Stack spacing={2}>
+                    {startersFailed && <Alert severity="info" action={<Button onClick={() => setRefresh(value => value + 1)}>Retry starters</Button>}>Saved starters could not be loaded.</Alert>}
+                    {Boolean(starters?.length) && <TextField select label="Start from a starter (optional)" value=""
+                        onChange={event => {
+                            const chosen = starters?.find(row => row.id === Number(event.target.value));
+                            if (chosen) update({ title: chosen.title, body: chosen.body });
+                        }} disabled={busy}>
+                        {starters!.map(row => <MenuItem key={row.id} value={row.id}>{row.title}</MenuItem>)}
+                    </TextField>}
                     <TextField label="Title" value={editor.fields.title} onChange={event => update({ title: event.target.value })} disabled={busy} inputProps={{ maxLength: 255 }} />
                     <TextField label="Date" type="date" value={editor.fields.date} onChange={event => update({ date: event.target.value })} disabled={busy} slotProps={{ inputLabel: { shrink: true } }} />
                     <TextField label="Instructions (optional)" multiline minRows={2} value={editor.fields.body} onChange={event => update({ body: event.target.value })} disabled={busy} inputProps={{ maxLength: 4000 }} />

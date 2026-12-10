@@ -61,3 +61,24 @@ export async function getCalendarDraftReadiness(pharmacy: number, month: string,
     if (!Array.isArray(response?.days)) throw new Error('Calendar readiness response unavailable.');
     return response;
 }
+
+export interface CalendarTaskStarter {
+    id: number;
+    title: string;
+    body: string;
+}
+
+export async function getCalendarTaskStarters(pharmacy: number, signal?: AbortSignal) {
+    const response = await fetchApi<{ items: CalendarTaskStarter[]; has_more: boolean }>(
+        `${path(pharmacy)}starters/`, { signal });
+    if (!Array.isArray(response?.items)) throw new Error('Task starters response unavailable.');
+    return response;
+}
+
+export function createCalendarTaskStarter(pharmacy: number, fields: { title: string; body?: string }) {
+    return fetchApi<CalendarTaskStarter>(`${path(pharmacy)}starters/`, { method: 'POST', body: JSON.stringify(fields) });
+}
+
+export function deleteCalendarTaskStarter(pharmacy: number, id: number) {
+    return fetchApi<void>(`${path(pharmacy)}starters/${id}/`, { method: 'DELETE' });
+}

@@ -251,3 +251,16 @@ class CalendarWorkDraft(models.Model):
         indexes = [models.Index(fields=['pharmacy', 'date', 'published_note_id'], name='calendar_draft_scope_idx')]
         constraints = [models.UniqueConstraint(fields=['pharmacy', 'copied_from_note_id', 'copied_to_date'],
                                                name='calendar_draft_unique_copy')]
+
+
+class CalendarTaskStarter(models.Model):
+    """Reusable manager-owned work-note starter for one pharmacy."""
+
+    pharmacy = models.ForeignKey('client_profile.Pharmacy', on_delete=models.CASCADE)
+    title = models.CharField(max_length=255)
+    body = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['pharmacy', 'title'], name='calendar_starter_unique_title')]
+        ordering = ['title', 'pk']
