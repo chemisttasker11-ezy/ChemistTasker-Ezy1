@@ -86,6 +86,7 @@ function mountBell() {
     '../features/notifications/marketplaceNotification': marketplace,
     '../features/notifications/invoiceAlertDestination': invoiceDestination,
     '../constants/api': { API_BASE_URL: 'https://test.example' },
+    '../constants/brandTheme': { BRAND_COLORS: { purple: '#421CAD' } },
     '../utils/tokenService': { fetchWsTicket: async () => 'ticket' },
     '../utils/displayName': { dashboardGreetingName: () => 'Current user' },
     '../utils/roleLabels': { adminAssignmentLabel: () => 'Admin', otherStaffRoleLabel: () => 'Staff', userRoleLabel: () => 'Pharmacist' },

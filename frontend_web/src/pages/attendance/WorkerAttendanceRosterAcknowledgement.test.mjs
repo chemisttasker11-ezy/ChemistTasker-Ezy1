@@ -14,7 +14,7 @@ function mount({holdClockStatus=false}={}){
  let id=101,generation=1;
  const generic=new Proxy({},{get:(_,name)=>String(name)});
  const mocked={react:h.react,'react/jsx-runtime':{jsx,jsxs:jsx,Fragment:'Fragment'},'@mui/material':generic,'lucide-react':generic,moment:()=>({format:()=>''}),
- 'react-router-dom':{useNavigate:()=>()=>{}},'../../contexts/AuthContext':{useAuth:()=>({user:{id,role:'PHARMACIST'}})},
+ 'react-router-dom':{useNavigate:()=>()=>{}},'../../constants/brandTheme':{BRAND_COLORS:new Proxy({},{get:()=>'#421CAD'})},'../../contexts/AuthContext':{useAuth:()=>({user:{id,role:'PHARMACIST'}})},
  '../../../landing_next/shared/browser-session':{getSessionGeneration:()=>generation},
  '@chemisttasker/shared-core':{attendance:{getWorkerStatus:()=>{
   if(!holdClockStatus)return Promise.resolve({has_active_session:false});
