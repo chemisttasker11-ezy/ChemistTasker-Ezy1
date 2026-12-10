@@ -62,13 +62,13 @@ function MyLeaveAccount({ accountKey, user }: { accountKey: string; user: any })
     () => { setOpen(false); setForm(f=>({...f,start_at:'',end_at:'',note:''})); });
   return <Container maxWidth="md" sx={{ py: 3 }}>
     <Stack spacing={2}>
-      <Stack direction="row" justifyContent="space-between" alignItems="center">
+      <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} gap={1.5}>
         <Box>
           <Typography variant="h4" fontWeight={900} color="#06214A">My leave</Typography>
           <Typography color="text.secondary">Request full-day or partial-day leave before or after a roster is created.</Typography>
         </Box>
         {(readFailure === null || (readFailure === 'unavailable' && memberships.length > 0)) && (
-          <Button variant="contained" onClick={() => setOpen(true)}>Request leave</Button>
+          <Button variant="contained" onClick={() => setOpen(true)} sx={{ minHeight: 44, flexShrink: 0, whiteSpace: 'nowrap' }}>Request leave</Button>
         )}
       </Stack>
       {error && !open && <Alert severity="error" action={<Button disabled={loading || busy} onClick={() => void load()}>Refresh</Button>} onClose={() => setError('')}>{error}</Alert>}

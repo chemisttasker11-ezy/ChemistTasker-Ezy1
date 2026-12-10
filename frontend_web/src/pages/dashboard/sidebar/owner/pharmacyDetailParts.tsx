@@ -67,7 +67,8 @@ export function StatButton({ icon, tone, label, value, detail, onClick }: { icon
     >
       <Box className="ct-stat-icon"><IconTile icon={icon} tone={tone} size={40} /></Box>
       <Box sx={{ minWidth: 0 }}>
-        <Typography sx={{ color: "var(--ct-text-secondary)", fontSize: 13, lineHeight: 1.3 }}>{label}</Typography>
+        {/* Phones reserve two label lines so counts line up when one label wraps. */}
+        <Typography sx={{ color: "var(--ct-text-secondary)", fontSize: 13, lineHeight: 1.3, minHeight: { xs: "2.6em", sm: 0 } }}>{label}</Typography>
         <Typography sx={{ color: "var(--ct-text-primary)", fontFamily: "var(--ct-font-display)", fontWeight: 500, fontSize: 26, lineHeight: 1.15, fontVariantNumeric: "tabular-nums" }}>{value}</Typography>
         {detail ? <Typography component="div" className="ct-stat-detail" sx={{ color: "var(--ct-text-secondary)", fontSize: 12.5, mt: 0.25 }}>{detail}</Typography> : null}
       </Box>

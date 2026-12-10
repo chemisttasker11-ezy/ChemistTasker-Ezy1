@@ -229,7 +229,7 @@ for (const platform of ['web', 'native']) test(`actual ${platform} history pages
   const Component = (platform === 'web'
     ? load('../frontend_web/src/features/workforce/LeaveBalanceSummary.tsx', { ...common, '@mui/material': names('Alert Box Button Paper Stack Typography') })
     : load('features/workforce/LeaveBalanceSummary.tsx', { ...common, 'react-native': { View: 'View' },
-      'react-native-paper': names('Button Text'), '@/features/parity/ParityUI': names('InfoNote Section') })).LeaveBalanceAccounts;
+      'react-native-paper': names('Button Text'), '@/features/parity/ParityUI': names('InfoNote Section'), '@/constants/tokens': { touch: { min: 48 } } })).LeaveBalanceAccounts;
   const Page = () => jsx(Component, { accounts: [account], loading: false, onRefresh() {} });
   const tap = (tree, label) => { const button = tree.find(node => node.type === 'Button' && words(node.props.children) === label); assert.ok(button, label); (button.props.onClick || button.props.onPress)(); };
   let tree = await engine.settle(Page); assert.equal(calls.length, 0); tap(tree, 'Show balance history'); tree = await engine.settle(Page);

@@ -432,7 +432,7 @@ export default function RosterPlanningToolbar({
                   </Tooltip>
                 )}
 
-                {period && (
+                {typeof period?.total_assignments === 'number' && (
                   <Typography variant="body2" sx={{ color: 'var(--ct-text-secondary)', fontWeight: 500 }}>
                     {period.total_assignments} {period.total_assignments === 1 ? 'shift' : 'shifts'} scheduled
                   </Typography>

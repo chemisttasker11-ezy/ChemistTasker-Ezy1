@@ -370,12 +370,12 @@ test('paused worker Vite guard permits own alerts while preserving restricted wo
     '@chemisttasker/shared-core': { hasOrganizationAccess: () => false },
     '../utils/dashboardPath': { resolveDashboardPath: () => '/dashboard/pharmacist' },
     './routeAccess': compile('../components/routeAccess.ts'),
-    './RouteAccessDenied': { __esModule: true, default: 'RouteAccessDenied' },
+    './RouteAccessDenied': { __esModule: true, default: 'RouteAccessDenied', AccessPage: 'AccessPage' },
   }).default;
   assert.equal(guard({ children: 'private inbox' }), 'private inbox');
   assert.equal(guard({ children: 'privileged content', requiredCapability: 'MANAGE_STAFF' }).type, 'RouteAccessDenied');
   location.pathname = '/dashboard/pharmacist/shifts';
-  assert.equal(guard({ children: 'work' }).type, 'Container');
+  assert.equal(guard({ children: 'work' }).type, 'AccessPage');
 });
 
 test('money receipts accept only the private inbox destination with an exact event family', () => {

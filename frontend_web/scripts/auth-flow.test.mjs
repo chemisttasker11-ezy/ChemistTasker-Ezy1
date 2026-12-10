@@ -991,6 +991,7 @@ test('F21 web access denials: wrong role vs missing permission reach the right r
   };
   const denied = execute('../src/components/RouteAccessDenied.tsx', {
     'react-router-dom': { Link: 'Link' }, '@chemisttasker/shared-core': shared, '../contexts/AuthContext': auth,
+    '../theme/sleekTheme': { EnsureColorMode: 'EnsureColorMode' },
   });
   const guard = execute('../src/components/ProtectedRoute.tsx', {
     '../contexts/AuthContext': auth,

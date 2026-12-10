@@ -5,6 +5,7 @@ from decimal import Decimal
 from django.test import TestCase
 
 from client_profile.characterization_support import BASE, client_for, make_owner_with_pharmacy, make_user
+from organizations.proprietor_test_support import verified_publication_proprietor
 from public_hub.models import BoardReport, ContentAssignment
 from shifts.models import Shift, ShiftSlot
 from talent.models import ExplorerPost
@@ -42,6 +43,7 @@ class BoardReportTests(TestCase):
 
     def test_hidden_shift_leaves_the_public_job_board(self):
         owner, pharmacy = make_owner_with_pharmacy()
+        verified_publication_proprietor(pharmacy, owner)  # public pharmacist posts need a verified proprietor
         shift = Shift.objects.create(pharmacy=pharmacy, created_by=owner, role_needed="PHARMACIST", employment_type="LOCUM", visibility="PLATFORM")
         ShiftSlot.objects.create(shift=shift, date=date.today() + timedelta(days=3), start_time=time(9), end_time=time(17), rate=Decimal("60.00"))
         board = lambda: [item["id"] for item in (lambda data: data["results"] if isinstance(data, dict) else data)(

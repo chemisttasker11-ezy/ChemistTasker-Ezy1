@@ -110,7 +110,8 @@ export default function CancellationCaseCard({ item, controller, busy, invoiceTr
     {item.resolution_summary && <Typography sx={{ whiteSpace: 'pre-wrap' }}>Decision: {item.resolution_summary}</Typography>}
     {item.snapshot.pill_return && <Typography>Pills returned: {item.snapshot.pill_return.returned}{item.snapshot.pill_return.review_required ? '. The remaining allocation needs support review.' : '.'}</Typography>}
     {(item.platform_remedy.includes('review') || item.fee_state === 'review') && <Alert severity="info">A financial review remains open.{!bookedWorker && ' This status does not confirm a refund or an amended invoice.'}</Alert>}
-    <Stack direction="row" useFlexGap flexWrap="wrap" gap={1}>
+    <Stack direction="row" useFlexGap flexWrap="wrap" gap={1}
+      sx={{ '& > .MuiButton-root': { minHeight: 44, px: 2, border: '1px solid var(--ct-border-color)' } }}>
       {item.can_prepare_remaining && <Button disabled={blocked} onClick={() => choose('prepare_remaining')}>{labels.prepare_remaining}</Button>}
       {item.can_review_worker_request && <><Button disabled={blocked} onClick={() => choose('approve_worker')}>{labels.approve_worker}</Button><Button disabled={blocked} onClick={() => choose('decline_worker')}>{labels.decline_worker}</Button></>}
       {item.can_withdraw_worker_request && <Button disabled={blocked} onClick={() => choose('withdraw_worker')}>{labels.withdraw_worker}</Button>}

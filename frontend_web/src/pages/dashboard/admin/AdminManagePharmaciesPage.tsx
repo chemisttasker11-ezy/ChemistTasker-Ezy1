@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Alert, Box, Button, CircularProgress, Stack, Typography } from "@mui/material";
+import { Link as RouterLink } from "react-router-dom";
 import OwnerPharmacyDetailPage from "../sidebar/owner/OwnerPharmacyDetailPage";
 import type {
   MembershipDTO,
@@ -230,6 +231,10 @@ function ScopedAdminPharmacy({ pharmacyId, session }: { pharmacyId: number; sess
         <Alert severity="info">
           <Typography variant="body2" fontWeight={600}>This pharmacy is unavailable.</Typography>
           <Typography variant="body2">It may have been removed, or you may no longer have access. If you think this is a mistake, contact the pharmacy’s owner or admin.</Typography>
+          <Button component={RouterLink} to={`/dashboard/admin/${pharmacyId}/overview?${new URLSearchParams({ workspace: "internal", pharmacy_id: String(pharmacyId) })}`}
+            color="inherit" sx={{ mt: 0.5, ml: -1, minHeight: 44 }}>
+            Back to overview
+          </Button>
         </Alert>
       )}
       {status === "ready" && read.status === "ready" && (

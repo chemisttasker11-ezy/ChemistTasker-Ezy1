@@ -41,10 +41,11 @@ export default function MetricStrip({ items, loading = false, label = "Key figur
               : <IconTile icon={item.icon} tone={item.tone} />}
             <Box sx={{ minWidth: 0, textAlign: "left" }}>
               <Typography
-                sx={{ color: "var(--ct-text-secondary)", fontSize: 12, lineHeight: 1.4, ...(compact ? { display: "flex", alignItems: "center", gap: 0.25 } : {}) }}
+                sx={{ color: "var(--ct-text-secondary)", fontSize: 12, lineHeight: 1.4 }}
               >
                 {item.label}
-                {compact && item.onClick && <ChevronRight size={14} aria-hidden="true" style={{ color: "var(--ct-accent-strong)", flexShrink: 0 }} />}
+                {/* Inline, so a wrapped label keeps the chevron right after its last word. */}
+                {compact && item.onClick && <ChevronRight size={14} aria-hidden="true" style={{ display: "inline-block", color: "var(--ct-accent-strong)", marginLeft: 2, verticalAlign: "-2px" }} />}
               </Typography>
               {loading ? (
                 <Skeleton variant="text" width={48} sx={{ fontSize: 28 }} />

@@ -91,8 +91,8 @@ export function VerificationBadges({ summary, role, audience = 'employer', compa
       <View style={styles.row}>
         {items.map(item => (
           <Pressable key={item.key} onPress={() => setOpen(open === item.key ? null : item.key)} accessibilityRole="button"
-            accessibilityState={{ expanded: open === item.key }} accessibilityLabel={`${item.title}. ${item.body}`} hitSlop={6}
-            style={({ pressed }) => [styles.pill, (pressed || open === item.key) && styles.pillActive]}>
+            accessibilityState={{ expanded: open === item.key }} accessibilityLabel={`${item.title}. ${item.body}`} hitSlop={4}
+            style={({ pressed }) => [styles.pill, styles.pillPressable, (pressed || open === item.key) && styles.pillActive]}>
             {item.subject ? <BadgeGlyph subject={item.subject} state={item.state} /> : item.state ? <StatusMark state={item.state} size={16} /> : null}
             <Text style={styles.pillText}>{item.text}{item.note && item.state
               ? <Text style={[styles.pillNote, { color: NOTE_COLOR[markOf(item.state)] }]}> · {item.note}</Text> : null}</Text>
@@ -177,9 +177,11 @@ export function BadgeGuideButton({ label = VERIFICATION_GUIDE.title }: { label?:
 
 const styles = StyleSheet.create({
   wrap: { gap: 6 },
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  // 40pt pill + 4pt slop on each side = a 48pt target; the 8pt gap keeps neighbouring slops apart.
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pill: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 34, paddingLeft: 7, paddingRight: 12, borderRadius: 999,
     borderWidth: 1, borderColor: '#DCE3EE', backgroundColor: '#FFFFFF' },
+  pillPressable: { minHeight: 40 },
   pillActive: { borderColor: '#8A97AD' },
   pillText: { fontSize: 12.5, fontWeight: '600', color: '#06214A' },
   pillNote: { fontWeight: '500' },

@@ -2810,6 +2810,9 @@ export default function PostShiftScreen() {
 
                 {error && activeStep !== 'timetable' ? <HelperText type="error" accessibilityLiveRegion="polite" style={{ fontSize: 14, fontWeight: '600' }}>{error}</HelperText> : null}
 
+                {/* In the scroll, not under the footer, so the raised Post shift tab never covers it. */}
+                {!editingId && !freshDraft && !showingPostSuccess && <Button onPress={anotherPost} disabled={loading || hydrating || purchaseRecovery.view.busy || purchaseRecovery.view.hasRecovery || purchaseRecovery.locator.kind !== 'none'}>Start over</Button>}
+
             </ScrollView>
 
                 {error && activeStep === 'timetable' ? (
@@ -2861,7 +2864,6 @@ export default function PostShiftScreen() {
                 </View>
             </KeyboardAvoidingView>
 
-            {!editingId && !freshDraft && !showingPostSuccess && <Button onPress={anotherPost} disabled={loading || hydrating || purchaseRecovery.view.busy || purchaseRecovery.view.hasRecovery || purchaseRecovery.locator.kind !== 'none'}>Start over</Button>}
             <Snackbar
                 visible={!!toast}
                 onDismiss={dismissToast}

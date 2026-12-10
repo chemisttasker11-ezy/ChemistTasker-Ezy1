@@ -98,7 +98,7 @@ function DatesOff({ onChanged }: { onChanged: () => void }) {
     {notice ? <Text>{notice}</Text> : null}
     <TextInput label="Date off (YYYY-MM-DD)" value={date} placeholder={availabilityToday()} autoCapitalize="none"
       disabled={busy || !ready || Boolean(pending.current)} onChangeText={setDate} />
-    <Button onPress={add} disabled={busy || !ready || !date || Boolean(pending.current)}>Add date off</Button>
+    <Button mode="outlined" onPress={add} disabled={busy || !ready || !date || Boolean(pending.current)}>Add date off</Button>
     {pending.current && <Button onPress={() => { if (pending.current) void submit(pending.current); }} disabled={busy || !ready}>Retry saved change</Button>}
     {ready && !rows.length && <Text>No dates off saved.</Text>}
     {rows.map(row => <View key={row.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>

@@ -941,6 +941,11 @@ export default function HorizontalCalendarGrid({
                         alignItems: 'center',
                         gap: 1,
                         pointerEvents: 'none',
+                        // Sits above the shaded pre-open/post-close zones so their dashed edges never cut the text.
+                        zIndex: 2,
+                        px: 1,
+                        borderRadius: 1,
+                        bgcolor: day.isToday ? 'var(--ct-subtle-bg)' : 'var(--ct-surface-bg)',
                       }}
                     >
                       <AddIcon fontSize="small" sx={{ color: 'var(--ct-accent-strong)' }} />

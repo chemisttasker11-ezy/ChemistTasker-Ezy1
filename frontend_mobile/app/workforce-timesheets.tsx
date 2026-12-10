@@ -412,7 +412,7 @@ export default function WorkforceTimesheetsScreen() {
             <View style={styles.actionRow}>
               <Button
                 mode="contained"
-                style={styles.actionButton}
+                style={[styles.actionButton, styles.fullRow]}
                 contentStyle={styles.buttonContent}
                 disabled={!pharmacyId || isBusy || loading || periodsLoading || periodsLoadedPharmacyId !== pharmacyId}
                 onPress={openCurrent}
@@ -421,7 +421,7 @@ export default function WorkforceTimesheetsScreen() {
               </Button>
               <Button
                 mode="outlined"
-                style={styles.actionButton}
+                style={[styles.actionButton, styles.halfRow]}
                 contentStyle={styles.buttonContent}
                 disabled={!periodId || isBusy || selectedPeriod?.status === 'LOCKED'}
                 onPress={() => void run(() => workforce.recalculateTimesheetPeriod(periodId!, true))}
@@ -430,7 +430,7 @@ export default function WorkforceTimesheetsScreen() {
               </Button>
               <Button
                 mode="outlined"
-                style={[styles.actionButton, styles.lockButton]}
+                style={[styles.actionButton, styles.halfRow, styles.lockButton]}
                 contentStyle={styles.buttonContent}
                 textColor={!periodId || isBusy || selectedPeriod?.status === 'LOCKED' ? undefined : '#B42318'}
                 disabled={!periodId || isBusy || selectedPeriod?.status === 'LOCKED'}
@@ -509,9 +509,9 @@ export default function WorkforceTimesheetsScreen() {
             </Card>
           )}
 
-          {(loading || periodsLoading) && <ActivityIndicator style={{ marginVertical: 24 }} accessibilityLabel="Loading timesheets" />}
+          {(loading || periodsLoading) && <ActivityIndicator size="large" style={styles.loader} accessibilityLabel="Loading timesheets" />}
           {periodId != null && !loading && !periodsLoading && (!activeReview || activeReview.status === 'loading') && (
-            <ActivityIndicator accessibilityLabel="Loading hours for this period" />
+            <ActivityIndicator size="large" style={styles.loader} accessibilityLabel="Loading hours for this period" />
           )}
           {activeReview?.status === 'unavailable' && (
             <Card mode="outlined" style={styles.reviewNotice}>
@@ -585,7 +585,11 @@ const styles = StyleSheet.create({
   actionRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
   actionButton: { maxWidth: '100%', minHeight: 44, justifyContent: 'center', borderRadius: 8 },
   buttonContent: { minHeight: 44, paddingHorizontal: 10 },
+  // Open is the primary action on its own row; Recalculate and Lock share the next one.
+  fullRow: { flexBasis: '100%' },
+  halfRow: { flexGrow: 1, flexBasis: 0 },
   lockButton: { borderColor: '#FECDCA' },
+  loader: { marginVertical: 24, alignItems: 'center' },
   disabledReason: { color: '#52617A', marginTop: 2, paddingHorizontal: 2 },
   correctionContainer: { width: '100%', gap: 6, marginTop: 4 },
   emptyCard: { backgroundColor: '#FFFFFF', borderColor: '#DCE5F4', borderWidth: 1, borderRadius: 12 },

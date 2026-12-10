@@ -57,7 +57,7 @@ try{
    await unrevealed();
    await activate(retry);
    await text('Harbour Pharmacy Synthetic Worker').waitFor();
-   await text(/2031-02-04.*09:15:00–12:45:00/).waitFor();
+   await text(/2031-02-04.*09:15–12:45/).waitFor();
    await capture('confirmed');
    for(const value of ['Status','Assignments','Vacancies']){
     assert.equal(await text(value).evaluate(el=>{

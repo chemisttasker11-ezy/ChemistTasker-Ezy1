@@ -949,7 +949,7 @@ export default function RosterGridViews({
                                   sx={{
                                     mt: 0.5,
                                     p: 0,
-                                    fontSize: 10,
+                                    fontSize: 11,
                                     color: 'var(--ct-status-amber-fg)',
                                     fontWeight: 700,
                                     textTransform: 'none',
@@ -960,7 +960,7 @@ export default function RosterGridViews({
                                   Assign to...
                                 </Button>
                               ) : (
-                                <Typography variant="caption" sx={{ display: 'block', mt: 0.5, fontSize: 10, fontWeight: 700, color: 'var(--ct-status-amber-fg)' }}>
+                                <Typography variant="caption" sx={{ display: 'block', mt: 0.5, fontSize: 11, fontWeight: 700, color: 'var(--ct-status-amber-fg)' }}>
                                   View only
                                 </Typography>
                               )}
@@ -1050,8 +1050,8 @@ export default function RosterGridViews({
                               label={staff.role || 'Staff'}
                               size="small"
                               sx={{
-                                height: 16,
-                                fontSize: 9,
+                                height: 18,
+                                fontSize: 10,
                                 fontWeight: 700,
                                 bgcolor: staffRoleStyle.bg,
                                 color: staffRoleStyle.text,
@@ -1218,7 +1218,7 @@ export default function RosterGridViews({
                                     <PlannedBreakSummary value={shift.planned_breaks} legacyUnpaidMinutes={shift.planned_break_minutes} />
 
                                     <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 0.25 }}>
-                                      <Typography variant="caption" sx={{ fontSize: 10, color: 'var(--ct-text-secondary)', fontWeight: 600 }}>
+                                      <Typography variant="caption" sx={{ fontSize: 11, color: 'var(--ct-text-secondary)', fontWeight: 600 }}>
                                         {shift.hours.toFixed(1)} hrs
                                       </Typography>
 
@@ -1227,7 +1227,7 @@ export default function RosterGridViews({
                                           <DragIndicatorIcon sx={{ fontSize: 14, color: 'var(--ct-text-muted)' }} />
                                         </Tooltip>
                                       ) : !isPublished && (
-                                        <Typography variant="caption" sx={{ fontSize: 10, fontWeight: 700, color: 'var(--ct-text-secondary)', textAlign: 'right' }}>
+                                        <Typography variant="caption" sx={{ fontSize: 11, fontWeight: 700, color: 'var(--ct-text-secondary)', textAlign: 'right' }}>
                                           View only
                                         </Typography>
                                       )}

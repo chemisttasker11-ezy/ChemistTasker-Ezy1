@@ -279,7 +279,8 @@ export function useScopedDashboard(roleOverride?: string | null) {
       ? 'ChemistTasker Platform'
       : selectedPharmacyId == null && ORG_ROLES.has(String(role || '').toUpperCase())
         ? 'All organization pharmacies'
-        : selectedPharmacyName || pharmacies.find((item) => item.id === selectedPharmacyId)?.name || 'Selected pharmacy';
+        : selectedPharmacyName || pharmacies.find((item) => item.id === selectedPharmacyId)?.name
+          || (selectedPharmacyId == null ? 'Choose pharmacy' : 'Selected pharmacy');
 
   return {
     workspace: scopedWorkspace,

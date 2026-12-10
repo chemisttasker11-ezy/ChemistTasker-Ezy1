@@ -1,6 +1,7 @@
 import AccountLifecyclePanel from '../shared/AccountLifecyclePanel';
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ScrollView, StyleSheet, View, Alert } from 'react-native';
+import { ScrollView, StyleSheet, View, Alert, Pressable } from 'react-native';
+import { initialsOf } from '@/components/ui/InitialsAvatar';
 import { openWebPage } from '@/features/explore/webLinks';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
@@ -37,6 +38,8 @@ function ScopedProfile({ generation }: { generation: number }) {
   const { user, refreshUser, updateUserProfilePhoto } = useAuth();
   const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
   const profilePhoto = previewPhoto || user?.profile_photo || user?.profile_photo_url || (user as any)?.profilePhoto;
+  // Same name the header avatar uses; seeded and invited accounts often have no username.
+  const displayName = [user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.username;
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
@@ -162,13 +165,14 @@ function ScopedProfile({ generation }: { generation: number }) {
             end={{ x: 1, y: 1 }}
             style={styles.gradientHeader}
           >
-            <View style={styles.avatarContainer}>
+            {/* The whole avatar opens the picker: the camera badge alone is too small to hit. */}
+            <Pressable onPress={pickImage} disabled={uploading} accessible={false} style={styles.avatarContainer}>
               {profilePhoto ? (
                 <Avatar.Image size={72} source={{ uri: profilePhoto }} style={styles.avatar} />
               ) : (
                 <Avatar.Text
                   size={72}
-                  label={(user?.username || user?.email || 'U').substring(0, 2).toUpperCase()}
+                  label={initialsOf(displayName || user?.email || '')}
                   style={styles.avatar}
                   color="#4338CA"
                 />
@@ -183,9 +187,9 @@ function ScopedProfile({ generation }: { generation: number }) {
                 onPress={pickImage}
                 disabled={uploading}
               />
-            </View>
+            </Pressable>
             <Text variant="headlineSmall" style={styles.name}>
-              {user?.username || 'Pharmacy team member'}
+              {displayName || 'Pharmacy team member'}
             </Text>
             <Text variant="bodyMedium" style={styles.email}>
               {user?.email || ''}

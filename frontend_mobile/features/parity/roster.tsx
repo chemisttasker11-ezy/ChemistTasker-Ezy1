@@ -85,10 +85,12 @@ function flattenAssignments(period: any) {
 
 function slotSummary(row: any) {
   const date = row.slot_date || row.date || row.slot?.date || row.shift_date || '';
-  const start = row.start_time || row.slot?.start_time || row.slot_detail?.start_time || row.slotDetail?.startTime || '';
-  const end = row.end_time || row.slot?.end_time || row.slot_detail?.end_time || row.slotDetail?.endTime || '';
+  // The API sends HH:MM:SS; people read HH:MM.
+  const hm = (time: unknown) => String(time || '').slice(0, 5);
+  const start = hm(row.start_time || row.slot?.start_time || row.slot_detail?.start_time || row.slotDetail?.startTime);
+  const end = hm(row.end_time || row.slot?.end_time || row.slot_detail?.end_time || row.slotDetail?.endTime);
   const plan = asArray<PlannedRosterBreakApi>(row.planned_breaks);
-  const breaks = plan.map(item=>`${item.kind==='PAID'?'Paid':'Unpaid'} ${item.minutes} min at ${item.start_time}`).join(' · ');
+  const breaks = plan.map(item=>`${item.kind==='PAID'?'Paid':'Unpaid'} ${item.minutes} min at ${hm(item.start_time)}`).join(' · ');
   return `${date || 'Date not set'} · ${start || '—'}–${end || '—'}${breaks ? ' · '+breaks : row.planned_break_minutes ? ' · Unpaid '+row.planned_break_minutes+' min (unscheduled)' : ''}`;
 }
 
@@ -736,7 +738,7 @@ function RosterSelectionScreen({ screen, pharmacyId, pharmacyName, dashboard, we
       {screen === 'staff' ? <Section title="Staff allocation">
         {(grouped as any[]).length ? (grouped as any[]).map((group:any,index:number)=><Card key={index} mode="outlined"><Card.Content style={{gap:8}}><Text variant="titleSmall">{group.label}</Text>{group.rows.map((row:any,i:number)=><View key={i} style={{gap:4}}><Text variant="bodySmall" style={{color:palette.muted}}>{slotSummary(row)} · {replaceUnderscore(row.role || row.role_needed || '')}</Text>{renderShiftActions(row)}</View>)}</Card.Content></Card>) : <EmptyState title="No assignments" body="Create roster shifts or assign workers to this week." />}
       </Section> : <Section title={screen === 'calendar' ? 'Week schedule' : 'Roster assignments'}>
-        {assignments.length ? assignments.map((row:any,index:number)=><View key={row.assignment_id || row.id || index} style={{gap:4}}><DataRow title={row.worker_name || row.user_name || row.user?.name || 'Assigned worker'} subtitle={`${slotSummary(row)} · ${replaceUnderscore(row.role || row.role_needed || row.shift?.role_needed || '')}`} wrapText={reflowRosterCalendar} statusBelow={reflowRosterCalendar} status={row.cover_released_at ? "Original retained" : publicationIsUncertain(row) ? undefined : isRowUnpublished(row) ? "Unpublished" : "Assigned"} />{renderShiftActions(row)}</View>) : <EmptyState title="No assignments" body="This roster week has no assigned shifts yet." />}
+        {assignments.length ? assignments.map((row:any,index:number)=><View key={row.assignment_id || row.id || index} style={{gap:4}}><DataRow title={row.worker_name || row.user_name || row.user?.name || 'Assigned worker'} subtitle={`${slotSummary(row)} · ${replaceUnderscore(row.role || row.role_needed || row.shift?.role_needed || '')}`} wrapText={reflowRosterCalendar} statusBelow={reflowRosterCalendar} status={row.cover_released_at ? "Original retained" : publicationIsUncertain(row) ? undefined : isRowUnpublished(row) ? "Unpublished" : "Assigned"} />{renderShiftActions(row)}</View>) : vacant.length ? null : <EmptyState title="No assignments" body="This roster week has no assigned shifts yet." />}
         {vacant.map((row:any,index:number)=><View key={'vacant'+(row.id||index)} style={{gap:4}}><DataRow title={replaceUnderscore(row.role || row.role_needed || 'Open role')} subtitle={slotSummary(row)} wrapText={reflowRosterCalendar} statusBelow={reflowRosterCalendar} status={publicationIsUncertain(row) ? undefined : isRowUnpublished(row) ? "Unpublished" : "Vacant"} />{renderShiftActions(row)}</View>)}
       </Section>}
       {screen === 'workspace' ? <Section title="Roster tools">

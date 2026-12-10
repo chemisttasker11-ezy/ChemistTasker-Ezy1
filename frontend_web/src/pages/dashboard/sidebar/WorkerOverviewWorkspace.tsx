@@ -63,7 +63,7 @@ function WorkRows({ shifts, open, recommendations = false, featured = false }: {
               sx={{ width: "100%", minHeight: 44, px: featured ? 1.15 : 0.5, py: { xs: 1, sm: 1.25 }, gap: 1,
                 display: "flex", justifyContent: "space-between", textAlign: "left", borderRadius: 1,
                 "&:hover": { bgcolor: "var(--ct-hover-bg)" },
-                "&:focus-visible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: 2 } }}
+                "&:focus-visible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: -2 } }}
             >
               <Box component="span" sx={{ minWidth: 0, display: "block" }}>
                 <Stack component="span" direction="row" useFlexGap flexWrap="wrap" alignItems="center" gap={0.65}>
@@ -131,7 +131,7 @@ export default function WorkerOverviewWorkspace({
         component="header"
         data-worker-masthead
         sx={{ mb: { xs: 1.5, md: 2 }, position: "relative", overflow: "hidden", isolation: "isolate",
-          px: { xs: 1.75, md: 2.4 }, py: { xs: 1.2, md: 1.35 }, pr: { xs: 1.75, md: 20 },
+          px: { xs: 1.75, md: 2.4 }, py: { xs: 1.2, md: 1.35 }, pr: { xs: 7, md: 20 },
           bgcolor: "#111D54", backgroundImage: workerMasthead, color: "#FFFFFF",
           borderRadius: "14px", border: "1px solid #5545A0", boxShadow: "0 7px 18px rgba(20, 23, 72, .22)" }}
       >

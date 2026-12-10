@@ -13,6 +13,7 @@ import {
   type WorkforceLeaveBalanceEstimate,
 } from '@chemisttasker/shared-core';
 import { InfoNote, Section } from '@/features/parity/ParityUI';
+import { touch } from '@/constants/tokens';
 
 const recordedTime = (value: string | null) => value
   ? new Date(value).toLocaleString('en-AU', {
@@ -72,7 +73,7 @@ export function LeaveBalanceAccounts({ accounts, loading, disabled, manager = fa
   onRefresh: () => void;
 }) {
   return <Section title="Leave balances">
-    <Button compact disabled={loading || disabled} onPress={onRefresh} accessibilityLabel="Refresh leave balances" style={{ alignSelf: 'flex-start' }}>Refresh</Button>
+    <Button compact disabled={loading || disabled} onPress={onRefresh} accessibilityLabel="Refresh leave balances" style={{ alignSelf: 'flex-start' }} contentStyle={{ minHeight: touch.min }}>Refresh</Button>
     {loading ? <Text accessibilityRole="progressbar">Loading leave balances…</Text> : accounts.length
       ? accounts.map(account => <BalanceAccount key={`${account.pharmacy_id}:${account.membership_id}:${account.account_code}`} account={account} manager={manager} />)
       : <InfoNote title="Balance unavailable">An authoritative leave balance is not available yet. An unavailable balance does not mean zero entitlement.</InfoNote>}

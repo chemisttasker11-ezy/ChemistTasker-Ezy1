@@ -1,6 +1,8 @@
 import React, { useMemo } from 'react';
 import { View, StyleSheet, FlatList, ScrollView } from 'react-native';
-import { Searchbar, Button, Text, Divider, Chip, IconButton, Menu, useTheme } from 'react-native-paper';
+import { Searchbar, Button, Text, Divider, IconButton, Menu, useTheme } from 'react-native-paper';
+import { Users } from 'lucide-react-native';
+import { Pill } from '@/components/ui/Pill';
 import type { ChatRoom } from './types';
 import ChatListItem from './ChatListItem';
 import { deleteRoomService } from '@chemisttasker/shared-core';
@@ -112,7 +114,7 @@ export default function ChatSidebar({
   return (
     <View style={[styles.container, { backgroundColor: theme.colors.background }]}>
       <View style={styles.headerRow}>
-        <Text variant="titleMedium" style={{ fontWeight: '700' }}>Messages</Text>
+        <Text variant="titleMedium" style={{ fontWeight: '700', flex: 1 }}>Messages</Text>
         {notificationControl}
         {canCreate ? (
           <Menu
@@ -146,18 +148,10 @@ export default function ChatSidebar({
       ) : null}
 
       <View style={styles.filters}>
-        <Chip selected={filter === 'all'} onPress={() => setFilter('all')} compact>
-          All
-        </Chip>
-        <Chip selected={filter === 'group'} onPress={() => setFilter('group')} compact>
-          Groups
-        </Chip>
-        <Chip selected={filter === 'dm'} onPress={() => setFilter('dm')} compact>
-          DMs
-        </Chip>
-        <Chip selected={filter === 'shift'} onPress={() => setFilter('shift')} compact>
-          Shifts
-        </Chip>
+        <Pill label="All" selected={filter === 'all'} onPress={() => setFilter('all')} />
+        <Pill label="Groups" selected={filter === 'group'} onPress={() => setFilter('group')} />
+        <Pill label="DMs" selected={filter === 'dm'} onPress={() => setFilter('dm')} />
+        <Pill label="Shifts" selected={filter === 'shift'} onPress={() => setFilter('shift')} />
       </View>
 
       {pharmacyTeams.length > 0 && (filter === 'all' || filter === 'group') ? (
@@ -166,9 +160,8 @@ export default function ChatSidebar({
           <Text style={[styles.teamHint, { color: theme.colors.onSurfaceVariant }]}>Open your pharmacy’s shared team conversation</Text>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.teamChips}>
             {pharmacyTeams.map(pharmacy => (
-              <Chip key={pharmacy.id} mode="outlined" icon="account-group" disabled={openingPharmacyId != null} onPress={() => onOpenPharmacyTeam?.(pharmacy.id)} accessibilityLabel={`Open ${pharmacy.name} team chat`}>
-                {openingPharmacyId === pharmacy.id ? 'Opening…' : pharmacy.name}
-              </Chip>
+              <Pill key={pharmacy.id} icon={<Users />} disabled={openingPharmacyId != null} onPress={() => onOpenPharmacyTeam?.(pharmacy.id)} accessibilityLabel={`Open ${pharmacy.name} team chat`}
+                label={openingPharmacyId === pharmacy.id ? 'Opening…' : pharmacy.name} />
             ))}
           </ScrollView>
         </View>

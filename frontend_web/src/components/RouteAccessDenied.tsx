@@ -1,8 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Alert, Box, Button, Container, Dialog, DialogActions, DialogContent, DialogTitle, Paper, Stack, TextField, Typography } from '@mui/material';
 import { Link } from 'react-router-dom';
 import { authDomain, contactSupport } from '@chemisttasker/shared-core';
 import { useAuth } from '../contexts/AuthContext';
+import { EnsureColorMode } from '../theme/sleekTheme';
+
+/** ProtectedRoute wraps whole shells, so its refusal pages bring the app theme themselves. */
+export function AccessPage({ children }: { children: ReactNode }) {
+  return <EnsureColorMode><Container maxWidth="sm" sx={{ py: 6 }}>{children}</Container></EnsureColorMode>;
+}
 
 export default function RouteAccessDenied({ requestedPath, dashboardPath, reason, detail }: {
   requestedPath: string;
@@ -12,7 +18,7 @@ export default function RouteAccessDenied({ requestedPath, dashboardPath, reason
 }) {
   const { user } = useAuth();
   const copy = authDomain.accessDeniedCopy(reason, { path: requestedPath, role: user?.role, detail });
-  return <Container maxWidth="sm" sx={{ py: 6 }}>
+  return <AccessPage>
     <Paper variant="outlined" sx={{ p: 4, borderRadius: 3 }}>
       <Stack spacing={2}>
         <Typography component="h1" variant="h5">{copy.title}</Typography>
@@ -23,7 +29,7 @@ export default function RouteAccessDenied({ requestedPath, dashboardPath, reason
         </Stack></Box>
       </Stack>
     </Paper>
-  </Container>;
+  </AccessPage>;
 }
 
 /** Support can act only on account-level problems (paused, no workspace); never offer it for pharmacy access. */

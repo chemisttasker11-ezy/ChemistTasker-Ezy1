@@ -47,7 +47,7 @@ function harness(platform, manager, options = {}) {
   const common = { react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@chemisttasker/shared-core': shared };
   const balanceView = load(platform === 'web' ? '../frontend_web/src/features/workforce/LeaveBalanceSummary.tsx' : 'features/workforce/LeaveBalanceSummary.tsx', {
     ...common, '@mui/material': mui, 'react-native': { View: 'View' }, 'react-native-paper': paper,
-    '@/features/parity/ParityUI': ui,
+    '@/features/parity/ParityUI': ui, '@/constants/tokens': { touch: { min: 48 } },
   });
   let Component;
   if (platform === 'web') {

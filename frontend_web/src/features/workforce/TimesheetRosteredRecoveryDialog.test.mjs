@@ -194,6 +194,24 @@ for (const platform of ['web', 'native']) {
       assert.equal(ui.requests[1].body.revision_number, 4);
     }
   });
+  test(`${platform}: a stale link-only recovery locks its inputs and refreshes once without replaying the link`, async () => {
+    const ui = recovery(platform, {}, true);
+    ui.reason('Worker confirmed the link');
+    const retained = ui.saveButton();
+    ui.press(retained);
+    ui.requests[0].reject({ status: 409, payload: { code: 'ROSTERED_RECOVERY_CONFLICT', error: 'Timesheet changed. Recalculate and review.' } });
+    await tick(); ui.render();
+    assert.equal(ui.saved.length, 0);
+    assert.equal(ui.nodes(platform === 'web' ? 'TextField' : 'TextInput')[0].disabled, true);
+    assert.equal(ui.saveButton(), undefined);
+    ui.press(retained);
+    assert.equal(ui.requests.length, 1, 'A stale link cannot be sent again');
+    const refresh = ui.refreshButton();
+    assert.ok(refresh);
+    ui.press(refresh); ui.press(refresh);
+    assert.equal(ui.refreshCount(), 1);
+    assert.equal(ui.requests.length, 1, 'Refresh never replays the link');
+  });
   test(`${platform}: ordinary validation errors remain editable without forcing a refresh`, async () => {
     const ui = recovery(platform);
     ui.reason('Needs clarification'); ui.confirm(); ui.press(ui.saveButton());

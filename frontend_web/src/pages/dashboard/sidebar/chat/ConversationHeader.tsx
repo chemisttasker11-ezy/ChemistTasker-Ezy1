@@ -33,9 +33,10 @@ export function ConversationHeader({
           <ArrowLeft size={20} />
         </IconButton>
       )}
-      <Avatar className="conversation-avatar" sx={{ width: 40, height: 40, fontSize: 14, fontWeight: 600, bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)' }}>
+      {/* Phones give the decorative initials' width to the title and member count. */}
+      {!isMobile && <Avatar className="conversation-avatar" sx={{ width: 40, height: 40, fontSize: 14, fontWeight: 600, bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)' }}>
         {initialsOf(null, null, title)}
-      </Avatar>
+      </Avatar>}
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Typography component="h2" noWrap title={title} sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 18, lineHeight: 1.25, color: 'var(--chat-text)' }}>
           {title}

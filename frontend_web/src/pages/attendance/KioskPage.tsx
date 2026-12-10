@@ -2343,20 +2343,23 @@ export default function KioskPage() {
                     )}
                   </Stack>
 
-                  <Stack direction="row" alignItems="center" flexWrap="wrap" spacing={0.5}>
+                  <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap columnGap={0.5}>
                     <Typography component="span" sx={{ color: counter.muted, fontSize: 13, mr: 0.5 }}>
                       Need help with your PIN?
                     </Typography>
-                    <Button onClick={() => handleCheckOrTriggerSetup(false)} disabled={setupLoading}
-                      aria-describedby={pinError ? "counter-pin-feedback" : undefined}
-                      sx={{ ...counterAction, px: 1 }}>
-                      {setupLoading ? <CircularProgress size={14} /> : "Set up PIN"}
-                    </Button>
-                    <Button onClick={() => handleCheckOrTriggerSetup(true)} disabled={setupLoading}
-                      aria-describedby={pinError ? "counter-pin-feedback" : undefined}
-                      sx={{ ...counterAction, px: 1 }}>
-                      Reset PIN
-                    </Button>
+                    {/* Both PIN actions wrap as one row on narrow screens. */}
+                    <Stack direction="row" spacing={0.5}>
+                      <Button onClick={() => handleCheckOrTriggerSetup(false)} disabled={setupLoading}
+                        aria-describedby={pinError ? "counter-pin-feedback" : undefined}
+                        sx={{ ...counterAction, px: 1 }}>
+                        {setupLoading ? <CircularProgress size={14} /> : "Set up PIN"}
+                      </Button>
+                      <Button onClick={() => handleCheckOrTriggerSetup(true)} disabled={setupLoading}
+                        aria-describedby={pinError ? "counter-pin-feedback" : undefined}
+                        sx={{ ...counterAction, px: 1 }}>
+                        Reset PIN
+                      </Button>
+                    </Stack>
                   </Stack>
                 </Stack>
               )}
@@ -2561,7 +2564,7 @@ export default function KioskPage() {
             color: managerSettings.accent, bgcolor: "#203e52", border: "1px solid #497282",
           }}><SettingsIcon sx={{ fontSize: 22 }} /></Box>
           <Box sx={{ minWidth: 0 }}>
-            <Typography component="div" sx={{ fontSize: { xs: 10, sm: 11 }, fontWeight: 800, letterSpacing: ".08em", color: managerSettings.accent, textTransform: "uppercase" }}>
+            <Typography component="div" sx={{ fontSize: 12, fontWeight: 800, letterSpacing: ".08em", color: managerSettings.accent, textTransform: "uppercase" }}>
               ChemistTasker · Manager tools
             </Typography>
             <Typography component="h2" id="kiosk-terminal-settings-title" sx={{

@@ -411,7 +411,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                             {(shift as any).pharmacyDetail?.name ?? 'Unnamed Pharmacy'}
                                         </Text>
                                         {summaryText ? (
-                                            <Text style={styles.cardSubtitle} numberOfLines={1}>
+                                            <Text style={styles.cardSubtitle} numberOfLines={2}>
                                                 {summaryText}
                                             </Text>
                                         ) : null}
@@ -525,6 +525,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                         accessibilityState={{ expanded: isExpanded }}
                                         onPress={() => toggleShiftExpansion(shift.id)}
                                         style={localStyles.manageCandidates}
+                                        contentStyle={localStyles.manageCandidatesContent}
                                     >
                                         {isExpanded ? 'Hide candidates' : 'Manage candidates'}
                                     </Button>
@@ -801,6 +802,8 @@ const localStyles = StyleSheet.create({
   statusBar: { borderTopWidth: 1, borderColor: tokenColors.border, paddingVertical: space.sm, paddingHorizontal: space.md, gap: space.sm },
   statusPills: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.xs },
   manageCandidates: { minHeight: touch.min, alignSelf: 'flex-end', justifyContent: 'center' },
+  // Paper sizes the pressable from contentStyle, not style.
+  manageCandidatesContent: { minHeight: touch.min },
   iconTouchTarget: {
     minHeight: touch.min,
     minWidth: touch.min,
