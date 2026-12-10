@@ -109,7 +109,7 @@ def cancellation_invoice_publishable(record):
 
 def require_cancellation_invoice_publishable(record):
     if not cancellation_invoice_publishable(record):
-        raise ValidationError('The cancellation fee changed or needs review. Resolve the case before sending this invoice.')
+        raise ValidationError('This cancellation pay changed or is under support review. It can be sent once the review is finished.')
 
 
 def lock_cancellation_issuer(invoice_id, *, actor=None):

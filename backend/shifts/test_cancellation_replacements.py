@@ -566,9 +566,18 @@ class RemainingWorkTests(RemainingFixture, TestCase):
         self.assertFalse(during['can_invoice'], during)
         result = worker.post(endpoint, {'action': 'invoice', 'request_key': str(uuid4())}, format='json')
         self.assertEqual(result.status_code, 400, result.data)
+        self.assertNotIn('disput', str(result.data).lower())  # the worker is not told about the payer's review
         case.refresh_from_db()
         self.assertIsNone(case.invoice_id)
         self.assertEqual(case.state, 'disputed')
+        # Once support closes the review with the fee upheld, the worker can invoice again.
+        from shifts.booking_cancellation import resolve_cancellation_case
+        support = make_user('OWNER', is_staff=True, is_superuser=True)
+        resolve_cancellation_case(support, case_id=case.pk, outcome='uphold', summary='Reviewed',
+                                  request_key=uuid4())
+        self.assertTrue(worker.get(endpoint).data['can_invoice'])
+        result = worker.post(endpoint, {'action': 'invoice', 'request_key': str(uuid4())}, format='json')
+        self.assertEqual(result.status_code, 200, result.data)
 
     def test_remedy_choice_refund_review_keeps_the_workers_status(self):
         other = self.book(self.now + timedelta(days=2))

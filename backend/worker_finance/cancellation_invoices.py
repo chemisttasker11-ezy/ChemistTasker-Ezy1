@@ -11,6 +11,8 @@ from worker_finance.services import (invoice_defaults, _customer_for_pharmacy,
 
 def prepare_cancellation_invoice(case, *, actor):
     """Caller holds the booking and case locks. Draft delivery remains explicit."""
+    if case.state == 'disputed':  # neutral: the worker must not learn of a payer's review from this message
+        raise ValidationError({'invoice': 'Cancellation pay is on hold while this booking is under support review.'})
     if (not case.cancelled_at or case.fee_amount <= 0 or case.fee_state != 'assessed'
             or case.state == 'disputed' or case.kind == 'mutual'):
         raise ValidationError({'invoice': 'Only an undisputed assessed cancellation fee can be invoiced.'})
