@@ -48,7 +48,7 @@ def payroll_cover_flags(timesheet, revision):
     period = timesheet.period
     payroll_enabled = (
         snapshot.get("pharmacy", {}).get("use_chemisttasker_payroll")
-        if period.status == TimesheetPeriod.Status.LOCKED else period.pharmacy.use_chemisttasker_payroll
+        if period.status == TimesheetPeriod.Status.LOCKED else period.payroll_preparation_enabled()
     )
     if not payroll_enabled:
         return []
@@ -109,7 +109,7 @@ def _compare_roster_and_actual(session_rows, roster_rows, approved_legacy_assign
     for session in session_rows:
         roster = _nearest_roster(session, roster_rows, used)
         unlinked_carryover = not session["assignment_id"] and session["crosses_period_boundary"]
-        if period.pharmacy.use_chemisttasker_payroll and session["overlaps_period"] and (
+        if period.payroll_preparation_enabled() and session["overlaps_period"] and (
             unlinked_carryover or (session["payroll_assignment"] and not roster)
         ):
             checks.append(_check(

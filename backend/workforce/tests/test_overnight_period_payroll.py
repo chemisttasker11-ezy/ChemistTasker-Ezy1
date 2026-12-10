@@ -408,6 +408,34 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         with self.assertRaisesMessage(ValidationError, "cannot overlap when locking payroll"):
             lock_period(legacy, self.owner)
 
+    def test_overlapping_never_payroll_report_can_be_corrected_without_duplicate_settlement(self):
+        self.pharmacy.use_chemisttasker_payroll = False
+        self.pharmacy.save(update_fields=["use_chemisttasker_payroll"])
+        monthly = post_period(self.owner, self.pharmacy, self.week_a, self.week_b + timedelta(days=6))
+        monthly = TimesheetPeriod.objects.get(pk=monthly.data["id"])
+        self.lock_report(monthly)
+        old_hash = monthly.manifest.manifest_hash
+        self.assertEqual(set_payroll(self.owner, self.pharmacy, True).status_code, 200)
+        weekly = TimesheetPeriod.objects.get(pk=self.periods[self.week_a][1].pk)
+        self.lock_report(weekly)
+        payroll_hash = weekly.manifest.manifest_hash
+        correction = correct_locked_period(monthly, self.owner, "Correct the reporting record")
+        self.assertTrue(correction["report_only"])
+        monthly.refresh_from_db()
+        self.assertFalse(monthly.payroll_preparation_enabled())
+        self.assertFalse(weekly.payroll_overlapping_periods().filter(pk=monthly.pk).exists())
+        self.lock_report(monthly)
+        monthly.refresh_from_db()
+        self.assertEqual(monthly.status, TimesheetPeriod.Status.LOCKED)
+        self.assertFalse(monthly.manifest.snapshot["payroll_enabled"])
+        self.assertEqual(monthly.manifest.snapshot["payroll_export"], [])
+        self.assertEqual(monthly.manifest.snapshot["adjustment"]["supersedes_manifest_hash"], old_hash)
+        self.assertEqual(lock_period(monthly, self.owner).manifest_hash, monthly.manifest.manifest_hash)
+        weekly.refresh_from_db()
+        self.assertEqual(weekly.manifest.manifest_hash, payroll_hash)
+        with self.assertRaisesMessage(ValidationError, "Payroll preparation was not enabled"):
+            payroll_csv(monthly.pk, self.owner)
+
     def test_profile_payroll_switch_rechecks_overlaps_when_it_saves(self):
         # Claude A P3-1: a period created between validation and save (a concurrent request) must still refuse it.
         from rest_framework.exceptions import ValidationError as DRFValidationError
@@ -825,6 +853,15 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
             "confirmed_worked": True, "reason": "Confirmed with worker",
         })
         self.assertEqual(recovered["id"], created.pk)
+        # An existing locked sheet must not be advertised as a writable target,
+        # nor may a wider open report bypass the locked attendance source.
+        TimesheetPeriod.objects.filter(pk=roster_period.pk).update(status=TimesheetPeriod.Status.LOCKED)
+        blocked = carried_day()
+        self.assertIsNone(blocked["recovery_timesheet_id"])
+        self.assertEqual([item["id"] for item in blocked["recovery_blocking_periods"]], [roster_period.pk])
+        self.assertEqual(blocked["recovery_roster_date"], str(sunday))
+        TimesheetPeriod.objects.filter(pk=roster_period.pk).update(status=TimesheetPeriod.Status.OPEN)
+        self.assertEqual(carried_day()["recovery_timesheet_id"], created.pk)
         # No period covers the roster date at all: nothing to open, and the clients explain why.
         Timesheet.objects.filter(period__in=[roster_period, monthly]).delete()
         TimesheetPeriod.objects.filter(pk__in=[roster_period.pk, monthly.pk]).delete()

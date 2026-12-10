@@ -360,16 +360,41 @@ class TimesheetPeriod(models.Model):
             pharmacy_id=self.pharmacy_id, start_date__lte=self.end_date, end_date__gte=self.start_date,
         ).exclude(pk=self.pk)
 
+    @staticmethod
+    def manifest_has_payroll_history(snapshot):
+        snapshot = snapshot or {}
+        return any(
+            row.get("payroll_enabled") or row.get("payroll_export")
+            for row in [snapshot, *((c.get("superseded_manifest") or {})
+                                     for c in snapshot.get("corrections", []))]
+        )
+
+    @staticmethod
+    def manifest_is_report_only_correction(snapshot):
+        corrections = (snapshot or {}).get("corrections", [])
+        return bool(corrections and not corrections[-1].get("closed_at")
+                    and corrections[-1].get("report_only")
+                    and not TimesheetPeriod.manifest_has_payroll_history(snapshot))
+
+    def is_report_only_correction(self):
+        if not self.pk or self.status == self.Status.LOCKED:
+            return False
+        snapshot = TimesheetManifest.objects.filter(period_id=self.pk).values_list("snapshot", flat=True).first()
+        return self.manifest_is_report_only_correction(snapshot)
+
+    def payroll_preparation_enabled(self):
+        return bool(self.pharmacy.use_chemisttasker_payroll and not self.is_report_only_correction())
+
     def payroll_overlapping_periods(self):
-        """Overlaps that could settle the same work twice. A locked report that was never locked with payroll never pays."""
+        """Exclude only audited reports that cannot settle the same work twice."""
         overlaps = self.overlapping_periods()
         never_pays = [
-            manifest.period_id
-            for manifest in TimesheetManifest.objects.filter(period__in=overlaps, period__status=self.Status.LOCKED)
-            if not any(snapshot.get("payroll_enabled") for snapshot in [
-                manifest.snapshot or {},
-                *((c.get("superseded_manifest") or {}) for c in (manifest.snapshot or {}).get("corrections", [])),
-            ])
+            period_id
+            for period_id, period_status, snapshot in TimesheetManifest.objects.filter(
+                period__in=overlaps,
+            ).values_list("period_id", "period__status", "snapshot")
+            if not self.manifest_has_payroll_history(snapshot)
+            and (period_status == self.Status.LOCKED or self.manifest_is_report_only_correction(snapshot))
         ]
         return overlaps.exclude(pk__in=never_pays)
 

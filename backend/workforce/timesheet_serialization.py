@@ -1,5 +1,6 @@
 """Timesheet representations for the API: checks, a timesheet (list or detail, per viewer) and the period summary."""
 from datetime import date
+from organizations.timezone import get_pharmacy_timezone
 
 from django.db.models import Q
 from django.core.exceptions import PermissionDenied
@@ -43,24 +44,43 @@ def _with_recovery_targets(snapshot, timesheet):
     covering = Q(pk__in=[])
     for day in carried_dates:
         covering |= Q(start_date__lte=day, end_date__gte=day)
-    # A roster-date period without this worker's sheet yet gets one, as listing that period would.
-    for other in TimesheetPeriod.objects.filter(covering, pharmacy_id=period.pharmacy_id).exclude(
-            timesheets__user_id=timesheet.user_id):
+    open_periods = TimesheetPeriod.objects.filter(covering, pharmacy_id=period.pharmacy_id).exclude(
+        status=TimesheetPeriod.Status.LOCKED)
+    # Listing a roster-date period creates an eligible worker's missing sheet.
+    for other in open_periods.exclude(timesheets__user_id=timesheet.user_id):
         ensure_period_timesheets(other)
     sheets = list(Timesheet.objects.filter(
-        user_id=timesheet.user_id, period__in=TimesheetPeriod.objects.filter(covering, pharmacy_id=period.pharmacy_id),
+        user_id=timesheet.user_id, period__in=open_periods,
     ).values_list("pk", "period__start_date", "period__end_date"))
-    targets = {}
-    for day in carried_dates:
-        # Overlapping timesheet-only reports all cover the date and any can recover it: open the most specific.
-        matching = sorted((end - start, pk) for pk, start, end in sheets if start <= day <= end)
-        targets[day] = matching[0][1] if matching else None
-    return {**snapshot, "days": [
-        {**row, "recovery_timesheet_id": targets[roster_dates[row["assignment_id"]]]}
-        if roster_dates.get(row.get("assignment_id")) in targets else row
-        for row in snapshot.get("days", [])
-    ]}
+    zone = get_pharmacy_timezone(period.pharmacy)
+    locked = list(TimesheetPeriod.objects.filter(
+        pharmacy_id=period.pharmacy_id, status=TimesheetPeriod.Status.LOCKED,
+    ).order_by("start_date", "pk").values("id", "start_date", "end_date"))
 
+    def recovery(row):
+        day = roster_dates.get(row.get("assignment_id"))
+        if day not in carried_dates:
+            return row
+        # A source correction is forbidden if ANY locked period touches the
+        # rostered or recorded span, even if another open report covers the date.
+        dates = [day]
+        for key in ("rostered_start", "rostered_end", "actual_start", "actual_end"):
+            if row.get(key):
+                stamp = parse_datetime(row[key])
+                if stamp is not None:
+                    dates.append(stamp.astimezone(zone).date())
+        blockers = [
+            {"id": item["id"], "start_date": str(item["start_date"]), "end_date": str(item["end_date"])}
+            for item in locked if item["start_date"] <= max(dates) and item["end_date"] >= min(dates)
+        ]
+        matching = sorted((end - start, pk) for pk, start, end in sheets if start <= day <= end)
+        return {
+            **row, "recovery_roster_date": str(day),
+            "recovery_timesheet_id": matching[0][1] if matching and not blockers else None,
+            "recovery_blocking_periods": blockers,
+        }
+
+    return {**snapshot, "days": [recovery(row) for row in snapshot.get("days", [])]}
 
 def attendance_link_options(snapshot, day):
     if not day.get("actual_start"):

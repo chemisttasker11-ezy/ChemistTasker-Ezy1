@@ -94,7 +94,7 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
     checks.extend(comparison_checks)
     # Fail closed: an ABN (invoiced) booking routed to PAYROLL would be paid twice. Only a routing fix clears it.
     for roster in roster_rows:
-        if (period.pharmacy.use_chemisttasker_payroll and roster["settlement_channel"] == "PAYROLL"
+        if (period.payroll_preparation_enabled() and roster["settlement_channel"] == "PAYROLL"
                 and roster["payment_preference"] == "ABN"):
             checks.append(_check(
                 "CONTRADICTORY_PAYROLL_ROUTING", "BLOCKER",
@@ -113,7 +113,7 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
     # Approved TFN cover a manager chose to include in payroll. Its days took the worker's dated agreement
     # above like every payroll row (owner, 2026-12-10: "as normal"); a missing one is the usual warning.
     cover_routing = {}
-    if period.pharmacy.use_chemisttasker_payroll:
+    if period.payroll_preparation_enabled():
         cover_days = payroll_cover_days(day_rows)
         covers = approved_tfn_backfills(timesheet, cover_days.keys()).filter(
             pk__in=timesheet.payroll_cover_inclusions.values("cover_id"),
@@ -234,6 +234,9 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
         "leave": leave_rows,
         "checks": [{**c, "work_date": str(c["work_date"]) if c["work_date"] else None} for c in checks],
     }
+    # Report-only correction must never reuse a payroll-producing projection.
+    if period.is_report_only_correction():
+        source_payload["report_only_correction"] = True
     # The optional flag does not invalidate approvals. The explicit routing decision does.
     if cover_routing:
         source_payload["payroll_cover_routing"] = cover_routing
@@ -244,7 +247,7 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
         "pharmacy": {
             "id": period.pharmacy_id,
             "name": period.pharmacy.name,
-            "use_chemisttasker_payroll": bool(getattr(period.pharmacy, "use_chemisttasker_payroll", False)),
+            "use_chemisttasker_payroll": period.payroll_preparation_enabled(),
         },
         "period": {"id": period.pk, "start_date": str(period.start_date), "end_date": str(period.end_date), "timezone": tz_name},
         "employment_engagements": engagement_rows,
@@ -291,7 +294,7 @@ def build_timesheet(timesheet_id: int, *, actor=None, force=False):
         membership, source_payload, snapshot, segments, checks = _timesheet_projection(timesheet, period)
         fingerprint = _hash(source_payload)
         reusable = previous and "roster" in previous.snapshot and (
-            not period.pharmacy.use_chemisttasker_payroll or has_current_payroll_projection(previous)
+            not period.payroll_preparation_enabled() or has_current_payroll_projection(previous)
         )
         unchanged = reusable and previous.source_fingerprint == fingerprint
         previous_timezone = previous.snapshot.get("period", {}).get("timezone") if previous else None
