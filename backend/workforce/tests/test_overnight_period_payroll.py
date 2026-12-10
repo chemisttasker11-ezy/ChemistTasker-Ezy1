@@ -449,6 +449,15 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         engagement.refresh_from_db()
         self.assertEqual(engagement.effective_to, kept_day)
 
+    def test_removal_keeps_agreements_through_an_overnight_last_shift(self):
+        from django.utils import timezone
+        kept_day = timezone.localdate() + timedelta(days=10)
+        self.roster_assignment(self.week_a, kept_day, time(22), time(6))  # ends the next morning
+        engagement = self.engagement(self.week_a)
+        self.membership.remove()
+        engagement.refresh_from_db()
+        self.assertEqual(engagement.effective_to, kept_day + timedelta(days=1))
+
     def test_removal_ends_agreements_on_the_pharmacy_local_day(self):
         from unittest.mock import patch
         self.pharmacy.timezone = "Australia/Perth"
