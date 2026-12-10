@@ -53,6 +53,7 @@ function screen(platform: string, options: any = {}) {
     if (name === '@react-native-community/netinfo') return { default: { fetch: options.connection || (async () => ({ isConnected: env.online })) } };
     if (name.endsWith('/AuthContext')) return { useAuth: () => ({ user: env.user }) };
     if (name === '@/features/parity/utils') return { idempotencyKey: () => request.request_key };
+    if (name === '@/constants/tokens') return { colors: {}, themed: (light: string) => light };
     if (name === '@chemisttasker/shared-core') return { createAsyncScope, workforce: api, correctionContextLines, correctionMoment,
       getApiConfig: () => ({ getSessionGeneration: () => env.session }) };
     throw new Error(`Unmocked component import: ${name}`);
