@@ -115,7 +115,8 @@ class CalendarDraftTests(TestCase):
         self.assertEqual(client_for(self.worker).get(self.base + 'readiness/', {'month': '2026-12-01'}).status_code, 403)
         self.assertEqual(client_for(self.other).get(self.base + 'readiness/', {'month': '2026-12-01'}).status_code, 403)
 
-    def test_checklist_is_carried_into_the_published_note_body(self):
+    def test_checklist_becomes_tickable_items_on_publish(self):
+        from team_calendar.models import WorkNoteChecklistItem
         row = self.add()
         detail = f"{self.base}{row['id']}/"
         updated = self.manager.put(detail, row | {'checklist': ['Count safe', ' Sign register ', '']}, format='json')
@@ -123,7 +124,9 @@ class CalendarDraftTests(TestCase):
         self.assertEqual(updated.data['checklist'], ['Count safe', 'Sign register'])
         self.assertEqual(self.publish(updated.data).status_code, 200)
         note = WorkNote.objects.get()
-        self.assertIn('Checklist:\n- Count safe\n- Sign register', note.body)
+        self.assertNotIn('Checklist:', note.body)
+        self.assertEqual(list(WorkNoteChecklistItem.objects.filter(work_note=note).values_list('label', 'ordering')),
+                         [('Count safe', 0), ('Sign register', 1)])
         too_many = self.manager.post(self.base, {'date': self.day, 'title': 'Too long',
             'checklist': [f'Item {n}' for n in range(21)]}, format='json')
         self.assertEqual(too_many.status_code, 400)

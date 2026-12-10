@@ -5,7 +5,7 @@ from rest_framework import serializers
 from django.utils import timezone
 
 from memberships.models import Membership
-from team_calendar.models import CalendarEvent, WorkNote, WorkNoteAssignee
+from team_calendar.models import CalendarEvent, WorkNote, WorkNoteAssignee, WorkNoteChecklistCompletion
 from team_calendar.scope import request_calendar_scope
 from django.utils.dateparse import parse_date
 
@@ -29,6 +29,21 @@ def valid_recurrence(value):
                                 any(type(day) is not int or not 0 <= day <= 6 for day in value['byweekday'])):
         raise serializers.ValidationError('Choose valid weekdays from 0 to 6.')
     return value
+
+
+def checklist_state(note, request, day):
+    """Per-line checklist state for the requesting member at one occurrence date."""
+    items = list(note.checklist_items.all())
+    if not items:
+        return []
+    done_ids = set()
+    if request is not None and getattr(request.user, 'is_authenticated', False):
+        membership = Membership.objects.filter(user=request.user, pharmacy_id=note.pharmacy_id, is_active=True).first()
+        if membership:
+            done_ids = set(WorkNoteChecklistCompletion.objects.filter(
+                item__in=[item.pk for item in items], membership=membership, occurrence_date=day,
+            ).values_list('item_id', flat=True))
+    return [{'id': item.pk, 'label': item.label, 'ordering': item.ordering, 'done': item.pk in done_ids} for item in items]
 
 
 def format_membership_display_name(membership):
@@ -89,11 +104,14 @@ class WorkNoteSerializer(serializers.ModelSerializer):
         if request is not None:
             raw = request.query_params.get('occurrence_date')
             occurrence = parse_date(raw) if raw else None
-            return request_calendar_scope(request).project(
+            data = request_calendar_scope(request).project(
                 instance, data, occurrence,
                 parse_date(request.query_params['date_from']) if request.query_params.get('date_from') else None,
                 parse_date(request.query_params['date_to']) if request.query_params.get('date_to') else None,
             )
+            data['checklist_items'] = checklist_state(instance, request, occurrence or instance.date)
+            return data
+        data['checklist_items'] = checklist_state(instance, None, instance.date)
         return data
 
     class Meta:

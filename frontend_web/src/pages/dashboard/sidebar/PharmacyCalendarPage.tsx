@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
+import { Checkbox,
     Alert,
     Box,
     Button,
@@ -54,6 +54,7 @@ import {
     getCalendarDraftReadiness,
     signOffCalendarWorkNote,
     getCalendarFeed,
+    toggleWorkNoteChecklistItem,
     updateCalendarEvent,
     updateWorkNote,
 } from "@chemisttasker/shared-core";
@@ -313,6 +314,12 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                     source: "work_note",
                     assignees: assigneeNames,
                     completedBy: Array.isArray(note.completed_by) ? note.completed_by : [],
+                    checklistItems: ((note.checklist_items ?? note.checklistItems ?? []) as any[]).map((line: any) => ({
+                        id: line.id,
+                        label: line.label,
+                        done: Boolean(line.done),
+                        completedBy: Array.isArray(line.completed_by) ? line.completed_by : line.completedBy,
+                    })),
                     assigneeMembershipIds: (note.assignees ?? []).map((a: any) => a.membershipId ?? a.membership_id),
                     status: (note.status ?? "").toString().toUpperCase(),
                     noteData: note,
@@ -583,6 +590,18 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         }
     };
 
+    const handleToggleChecklist = async (item: CalendarItem, lineId: number) => {
+        if (!canWriteNotes || !isCurrent() || !item.noteData) return;
+        const baseId = getBaseItemId(item);
+        if (!baseId) return;
+        try {
+            await toggleWorkNoteChecklistItem(baseId, lineId, { occurrence_date: format(item.date, "yyyy-MM-dd") });
+            if (isCurrent()) void loadFeed();
+        } catch (e) {
+            if (isCurrent()) setChangeError("This calendar change could not be saved. Please retry.");
+        }
+    };
+
   const handleEditNote = (item: CalendarItem) => {
     if (!canWriteNotes || !isCurrent() || !item.noteData) return;
     const note = item.noteData;
@@ -841,7 +860,8 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
             {showWeek && !checking && <PharmacyCalendarWeek date={selectedDay} items={items} status={currentFeed?.status}
                 select={date => { selectDay(date); if (!dateFromUrl) setCurrentMonth(date); }} addEvent={handleOpenEventModal}
                 addNote={handleOpenNoteModal} editEvent={handleEditEvent} editNote={handleEditNote}
-                signOffNote={item => void handleSignOff(item)} signOffBusy={signOffBusy} />}
+                signOffNote={item => void handleSignOff(item)} signOffBusy={signOffBusy}
+                toggleChecklist={canWriteNotes ? (item, line) => void handleToggleChecklist(item, line.id) : undefined} />}
             {showWeek && !checking && <CalendarWeekDrafts key={dateRange.from} pharmacy={selectedPharmacyId} pharmacyName={scope.name}
                 week={dateRange.from} date={format(selectedDay, "yyyy-MM-dd")} members={pharmacyMembers.filter(member => member.status === "ACCEPTED" && member.role !== "CONTACT")
                     .map(member => ({ id: member.id, label: getMemberLabel(member) }))}
@@ -1266,6 +1286,38 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                                             >
                                                                 {item.noteData.body}
                                                             </Typography>
+                                                        )}
+                                                        {Boolean(item.checklistItems?.length) && (
+                                                            <Box sx={{ mt: 0.5 }}>
+                                                                {item.checklistItems!.map((line) => (
+                                                                    <Stack key={line.id} direction="row" spacing={0.5} alignItems="flex-start"
+                                                                        onClick={(e) => e.stopPropagation()}>
+                                                                        <Checkbox
+                                                                            size="small"
+                                                                            checked={line.done}
+                                                                            disabled={!canWriteNotes}
+                                                                            onChange={() => void handleToggleChecklist(item, line.id)}
+                                                                            inputProps={{ "aria-label": `${line.done ? "Untick" : "Tick"} ${line.label}` }}
+                                                                            sx={{ p: 0.25, mt: 0.25 }}
+                                                                        />
+                                                                        <Typography
+                                                                            variant="body2"
+                                                                            sx={{
+                                                                                color: line.done ? "text.secondary" : "text.primary",
+                                                                                textDecoration: line.done ? "line-through" : "none",
+                                                                                fontFamily: '"Inter", sans-serif',
+                                                                            }}
+                                                                        >
+                                                                            {line.label}
+                                                                            {line.completedBy && line.completedBy.length > 0 && (
+                                                                                <Box component="span" sx={{ color: "text.secondary", fontSize: "0.75rem" }}>
+                                                                                    {` (${line.completedBy.length}/${(item.assignees ?? []).length || line.completedBy.length} - ${line.completedBy.join(", ")})`}
+                                                                                </Box>
+                                                                            )}
+                                                                        </Typography>
+                                                                    </Stack>
+                                                                ))}
+                                                            </Box>
                                                         )}
                                                         {item.completedBy && item.completedBy.length > 0 && (
                                                             <Box sx={{ mt: 0.5 }}>

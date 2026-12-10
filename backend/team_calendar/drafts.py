@@ -10,7 +10,8 @@ from rest_framework.views import APIView
 
 from memberships.models import Membership
 from team_calendar.audit import record_change, snapshot
-from team_calendar.models import CalendarWorkDraft, WorkNote, WorkNoteAssignee, WorkNoteCompletion
+from team_calendar.models import (CalendarWorkDraft, WorkNote, WorkNoteAssignee,
+                                     WorkNoteChecklistItem, WorkNoteCompletion)
 from team_calendar.scope import refresh_mutation_scope, request_calendar_scope
 
 BATCH_LIMIT = 100
@@ -174,9 +175,13 @@ class DraftPublishView(APIView):
         published = []
         for row in rows:
             if not row.published_note_id:
-                body = row.body if not row.checklist else (row.body + '\n\n' if row.body else '') + 'Checklist:\n' + '\n'.join(f'- {line}' for line in row.checklist)
-                note = WorkNote.objects.create(pharmacy_id=pharmacy_id, title=row.title, body=body, date=row.date, created_by=request.user)
+                note = WorkNote.objects.create(pharmacy_id=pharmacy_id, title=row.title, body=row.body, date=row.date, created_by=request.user)
                 WorkNoteAssignee.objects.bulk_create([WorkNoteAssignee(work_note=note, membership_id=pk) for pk in row.assignee_ids])
+                if row.checklist:
+                    WorkNoteChecklistItem.objects.bulk_create([
+                        WorkNoteChecklistItem(work_note=note, label=line, ordering=index)
+                        for index, line in enumerate(row.checklist)
+                    ])
                 record_change(note, actor=request.user, action='create', after=snapshot(note))
                 row.published_note_id = note.pk
                 row.save(update_fields=['published_note_id'])

@@ -1,4 +1,4 @@
-import type { CalendarEventApi, WorkNoteApi, WorkNoteAssigneeApi } from '../../contracts/calendar';
+import type { CalendarEventApi, WorkNoteApi, WorkNoteAssigneeApi, WorkNoteChecklistItemApi } from '../../contracts/calendar';
 /** Domain-owned operations extracted from the established shared API. */
 import { ensureArray } from '../../utils/serialization';
 export const mapCalendarEvent = (api: CalendarEventApi) => ({
@@ -20,6 +20,13 @@ export const mapCalendarEvent = (api: CalendarEventApi) => ({
     createdAt: api.created_at,
     updatedAt: api.updated_at,
 });
+const mapWorkNoteChecklistItem = (api: WorkNoteChecklistItemApi) => ({
+    id: api.id,
+    label: api.label,
+    ordering: api.ordering,
+    done: api.done ?? false,
+    completedBy: api.completed_by,
+});
 const mapWorkNoteAssignee = (api: WorkNoteAssigneeApi) => ({
     id: api.id,
     membershipId: api.membership_id,
@@ -38,6 +45,7 @@ export const mapWorkNote = (api: WorkNoteApi) => ({
     notifyOnShiftStart: api.notify_on_shift_start ?? false,
     isGeneral: api.is_general ?? false,
     assignees: ensureArray(api.assignees).map(mapWorkNoteAssignee),
+    checklistItems: ensureArray(api.checklist_items).map(mapWorkNoteChecklistItem),
     createdBy: api.created_by,
     createdByName: api.created_by_name,
     createdAt: api.created_at,
