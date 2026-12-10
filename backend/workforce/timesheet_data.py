@@ -47,7 +47,7 @@ EMPLOYEE_ENGAGEMENT_TYPES = {"FULL_TIME", "PART_TIME", "CASUAL"}
 
 def _employee_memberships(user_id, period: TimesheetPeriod):
     # Leavers included: removed (ACCEPTED, inactive) or quit (LEFT) keep the engagement dated for past hours.
-    if not getattr(period.pharmacy, "use_chemisttasker_payroll", False):
+    if not period.payroll_preparation_enabled():
         return Membership.objects.none()
     return Membership.objects.filter(
         user_id=user_id,
@@ -158,7 +158,7 @@ def _roster_rows(user_id, period: TimesheetPeriod, tz, *, attended_assignment_id
         # Only TFN/employee marketplace bookings reach payroll without a roster; ABN work is invoiced, and a
         # pharmacy that switched payroll off keeps its frozen PAYROLL rows out (timesheet-only again).
         tfn_payroll_booking = (
-            period.pharmacy.use_chemisttasker_payroll
+            period.payroll_preparation_enabled()
             and assignment.source_offer_id is not None and assignment.settlement_channel == "PAYROLL"
             # Same test as the session's payroll_assignment flag: only ABN is invoiced. A blank legacy snapshot
             # must not be dropped here while its attendance is held as payroll work (unclearable blocker).

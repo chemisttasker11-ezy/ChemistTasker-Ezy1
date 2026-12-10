@@ -21,10 +21,15 @@ for (const file of [
     assert.match(source, /includeCoverInPayroll\(timesheetId, flag\.session_id, [^;]*data\.revision_number/);
   });
 
-  test(`${file}: a carried row with no roster-date timesheet explains the recovery instead of a dead end`, () => {
+  test(`${file}: a carried row exposes scoped period recovery instead of a dead end`, () => {
     const source = readFileSync(new URL(file, import.meta.url), 'utf8');
     assert.match(source, /day\.recovery_timesheet_id === null \?/);
-    assert.ok(source.includes('No open timesheet covers this shift’s roster date. Create a period for that date, or correct the locked period that covers it, then recover these hours there.'));
+    assert.match(source, /day\.recovery_blocking_periods\.map/);
+    assert.match(source, /correctTimesheetPeriod\(periodRecovery\.id, periodReason\.trim\(\)\)/);
+    assert.match(source, /openTimesheetPeriod\(data\.pharmacy\.id, recoveryStart, recoveryEnd\)/);
+    assert.ok(source.includes('Open roster-date period'));
+    assert.ok(source.includes('Message worker'));
+    assert.match(source, /removeCoverFromPayroll\(timesheetId, flag\.session_id, [^;]*data\.revision_number/);
   });
 }
 

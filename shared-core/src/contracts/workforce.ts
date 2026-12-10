@@ -142,6 +142,8 @@ export interface WorkforceTimesheetDay {
   worked_start?: string | null;
   worked_end?: string | null;
   recovery_timesheet_id?: number | null;
+  recovery_roster_date?: string;
+  recovery_blocking_periods?: { id: number; start_date: string; end_date: string }[];
   attendance_link_options?: { assignment_id: number; start: string; end: string }[];
   recorded_break_minutes: number;
   worked_minutes: number;
@@ -183,6 +185,7 @@ export interface WorkforceTimesheetDetail extends WorkforceTimesheetRow {
   comments: Array<{ id: number; author_id: number; author_name: string; body: string; worker_visible: boolean; created_at: string }>;
   /** Roster managers only: approved TFN cover hours that are not in the payroll file. */
   payroll_cover_flags?: WorkforcePayrollCoverFlag[];
+  included_payroll_cover?: WorkforcePayrollCoverFlag[];
 }
 
 export interface WorkforcePayrollCoverFlag {
