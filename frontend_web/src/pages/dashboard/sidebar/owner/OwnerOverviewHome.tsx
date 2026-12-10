@@ -253,7 +253,10 @@ export default function OwnerOverviewHome({
           position: "relative",
           minHeight: 44,
           flexShrink: 0,
-          border: "1px solid rgb(255 255 255 / 20%)",
+          bgcolor: "#fff",
+          color: "#421CAD",
+          boxShadow: "0 3px 10px rgb(9 15 52 / 23%)",
+          "&:hover": { bgcolor: "#f1edfd", boxShadow: "0 4px 12px rgb(9 15 52 / 28%)" },
           "&:focus-visible": { outline: "2px solid #b3f0e9", outlineOffset: 3 },
         }}>
           Post a shift
@@ -315,6 +318,10 @@ export default function OwnerOverviewHome({
                         backgroundImage: "linear-gradient(90deg, color-mix(in srgb, var(--ct-tone-violet-bg) 46%, transparent), transparent 78%)",
                         borderBottomLeftRadius: 8,
                         borderBottomRightRadius: 8,
+                        "@media (width < 360px)": {
+                          gap: 0.5,
+                          "& > :first-child": { width: 28, height: 28 },
+                        },
                         "&:hover": { bgcolor: "var(--ct-hover-bg)" },
                         "&:focus-visible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: -2 },
                       }}

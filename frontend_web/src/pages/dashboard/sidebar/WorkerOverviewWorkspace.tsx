@@ -92,8 +92,11 @@ const workSummaryGrid = {
   m: 0,
   display: "grid",
   gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
-  gap: 1,
+  columnGap: 1,
   "& dd": { overflowWrap: "anywhere" },
+  "@media (width >= 360px)": {
+    "& > div": { display: "grid", gridRow: "span 2", gridTemplateRows: "subgrid" },
+  },
   "@media (width < 360px)": {
     gridTemplateColumns: "minmax(0, 1fr)",
     gap: 0.5,
@@ -219,10 +222,12 @@ export default function WorkerOverviewWorkspace({
               {!recommendations ? <Typography variant="body2" sx={muted}>We don’t have your shift matches right now. You can still browse available work.</Typography>
                 : recommendations.length === 0 ? <Typography variant="body2" sx={muted}>No shifts currently match your availability and travel preferences.</Typography>
                   : <WorkRows shifts={recommendations.slice(0, 4)} open={openShift} recommendations />}
-              <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" useFlexGap sx={{ mt: 1.25 }}>
+              <Stack alignItems="flex-start" gap={1} useFlexGap sx={{ mt: 1.25 }}>
                 <Button variant="contained" onClick={browse} sx={{ minHeight: 44 }}>{browseLabel}</Button>
-                <Button onClick={updateAvailability} sx={{ minHeight: 44 }}>Edit availability</Button>
-                <Button onClick={publishAvailability} sx={{ minHeight: 44 }}>Publish availability</Button>
+                <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" useFlexGap>
+                  <Button onClick={updateAvailability} sx={{ minHeight: 44 }}>Edit availability</Button>
+                  <Button onClick={publishAvailability} sx={{ minHeight: 44 }}>Publish availability</Button>
+                </Stack>
               </Stack>
             </SectionCard>
           </Stack>
