@@ -390,7 +390,7 @@ export default function OwnerOverviewHome({
                     {pillBalance === null ? "—" : `${readableCount(pillBalance)} pills`}
                   </Typography>
                 </Box>
-                <ViewAllLink onClick={onOpenPills}>View Pill activity</ViewAllLink>
+                <ViewAllLink onClick={onOpenPills}>View pill activity</ViewAllLink>
               </Stack>
             )}
           </SectionCard>
