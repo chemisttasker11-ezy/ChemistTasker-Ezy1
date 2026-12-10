@@ -345,7 +345,7 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
                         <Text style={{ fontWeight: '600' }}>{row.title}</Text>
                         {Boolean(row.body) && <Text variant="bodySmall">{row.body}</Text>}
                       </View>
-                      <Button textColor="#B3261E" compact accessibilityLabel={`Delete starter ${row.title}`} disabled={busy}
+                      <Button textColor={theme.colors.error} compact accessibilityLabel={`Delete starter ${row.title}`} disabled={busy}
                         onPress={() => void run(() => withCalendarRequestBudget(() => deleteCalendarTaskStarter(pharmacy, row.id)), 'Starter removed.')}>Delete</Button>
                     </View>
                   ))}
@@ -449,10 +449,10 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
             <Button onPress={() => setEditor(null)} disabled={busy}>Cancel</Button>
             {Boolean(error) && <Button disabled={busy} onPress={() => { setEditor(null); setRefresh((value) => value + 1); }}>Reload drafts</Button>}
             {editor?.source && !editor.removing && (
-              <Button textColor="#B3261E" disabled={busy} onPress={() => setEditor({ ...editor, removing: true })}>Remove</Button>
+              <Button textColor={theme.colors.error} disabled={busy} onPress={() => setEditor({ ...editor, removing: true })}>Remove</Button>
             )}
             {editor?.source && editor.removing ? (
-              <Button mode="contained" buttonColor="#B3261E" disabled={busy} onPress={() => {
+              <Button mode="contained" buttonColor={theme.colors.error} textColor={theme.colors.onError} disabled={busy} onPress={() => {
                 const source = editor.source!;
                 void run(() => withCalendarRequestBudget(() => deleteCalendarDraft(pharmacy, source.id, source.revision)), 'Draft removed.');
               }}>Remove draft</Button>
@@ -479,9 +479,9 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
               )}
               {Boolean(error) && <HelperText type="error" visible>{error}</HelperText>}
               {review?.map((row) => (
-                <View key={row.id} style={{ marginTop: 8, borderWidth: 1, borderColor: '#D0D5DD', borderRadius: 8, padding: 10 }}>
+                <View key={row.id} style={{ marginTop: 8, borderWidth: 1, borderColor: theme.colors.outlineVariant, borderRadius: 8, padding: 10 }}>
                   <Text style={{ fontWeight: '600' }}>{dayLabel(row.date)} · {row.title}</Text>
-                  <Text variant="bodySmall" style={row.blocker ? { color: '#B45309' } : undefined}>
+                  <Text variant="bodySmall" style={row.blocker ? { color: theme.colors.error } : undefined}>
                     {row.blocker ? `Held: ${row.blocker}` : directoryReady ? assigneeList(row.assignee_ids) : 'Staff list unavailable'}
                   </Text>
                   {Boolean(row.due_time || row.recurrence) && <Text variant="bodySmall">{[row.due_time?.slice(0, 5), row.recurrence?.freq.toLowerCase()].filter(Boolean).join(' · ')}</Text>}

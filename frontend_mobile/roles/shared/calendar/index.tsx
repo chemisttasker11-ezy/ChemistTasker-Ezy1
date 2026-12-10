@@ -76,7 +76,7 @@ import {
 } from './calendarModel';
 
 
-import { colors, themed } from '@/constants/tokens';
+import { colors } from '@/constants/tokens';
 export default function SharedCalendarScreen() {
   return <CalendarScopeGate>{props => <CalendarContent key={JSON.stringify(props.scope)} {...props} />}</CalendarScopeGate>;
 }
@@ -667,9 +667,9 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
       case 'event':
         return theme.colors.primary;
       case 'note':
-        return '#f59e0b';
+        return colors.status.amber.solid;
       case 'birthday':
-        return '#10b981';
+        return colors.status.green.solid;
       default:
         return theme.colors.primary;
     }
@@ -742,7 +742,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         <View style={styles.headerCard}>
           <View style={styles.headerRow}>
             <View style={styles.headerIcon}>
-              <IconButton icon="calendar" size={24} iconColor="#FFFFFF" />
+              <IconButton icon="calendar" size={24} iconColor={theme.colors.onPrimary} />
             </View>
             <View style={styles.headerCopy}>
               <Text variant="titleLarge" style={styles.headerTitle}>
@@ -1176,7 +1176,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                             )}
 
                             {item.type === 'note' && item.noteData?.signed_off_at ? (
-                              <Chip compact mode="outlined" textStyle={{ color: '#6366F1' }}>
+                              <Chip compact mode="outlined" textStyle={{ color: theme.colors.primary }}>
                                 Signed off{item.noteData?.signed_off_by_name ? ` by ${item.noteData.signed_off_by_name}` : ''}
                               </Chip>
                             ) : item.type === 'note' && (item.noteData?.can_sign_off ?? item.status === 'DONE') && !item.isOccurrence && !item.noteData?.recurrence?.freq && canManage && canWriteNotes && (
@@ -1607,7 +1607,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: themed('#F8FAFC', colors.surfaceMuted),
+    backgroundColor: colors.surfaceMuted,
   },
   scrollContent: {
     padding: 16,
@@ -1642,7 +1642,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 12,
-    backgroundColor: '#6366F1',
+    backgroundColor: colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1679,7 +1679,7 @@ const styles = StyleSheet.create({
   },
   selectorLabel: {
     marginBottom: 6,
-    color: themed('#374151', colors.textSecondary),
+    color: colors.textSecondary,
     fontWeight: '600',
   },
   weekRangeLabel: {
@@ -1697,15 +1697,15 @@ const styles = StyleSheet.create({
     minWidth: 72,
     minHeight: 50,
     borderWidth: 1,
-    borderColor: '#D0D5DD',
+    borderColor: colors.inputBorder,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 6,
   },
   weekDayButtonSelected: {
-    backgroundColor: '#6366F1',
-    borderColor: '#6366F1',
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
   },
   weekDayLabel: {
     fontSize: 13,
@@ -1716,7 +1716,7 @@ const styles = StyleSheet.create({
     opacity: 0.8,
   },
   weekDayTextSelected: {
-    color: '#FFFFFF',
+    color: colors.onPrimary,
   },
   weekdayRow: {
     flexDirection: 'row',
@@ -1751,7 +1751,7 @@ const styles = StyleSheet.create({
   },
   dayCellToday: {
     borderWidth: 1,
-    borderColor: '#6366F1',
+    borderColor: colors.primary,
   },
   dayNumber: {
     fontSize: 14,
@@ -1783,11 +1783,11 @@ const styles = StyleSheet.create({
   },
   readinessReady: {
     borderRadius: 4,
-    backgroundColor: '#10B981',
+    backgroundColor: colors.status.green.solid,
   },
   readinessNeeds: {
     borderRadius: 1,
-    backgroundColor: '#F59E0B',
+    backgroundColor: colors.status.amber.solid,
   },
   readinessLegend: {
     flexDirection: 'row',
@@ -1836,10 +1836,10 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   filterChipActive: {
-    backgroundColor: '#6366F1',
+    backgroundColor: colors.primary,
   },
   filterChipTextActive: {
-    color: '#FFFFFF',
+    color: colors.onPrimary,
   },
   loadingRow: {
     flexDirection: 'row',
@@ -1906,7 +1906,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   itemDetailText: {
-    color: themed('#374151', colors.textSecondary),
+    color: colors.textSecondary,
   },
   itemActions: {
     flexDirection: 'row',
