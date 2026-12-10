@@ -1,7 +1,7 @@
 import React, { Fragment, type ReactNode, useEffect, useState } from 'react';
-import { DevSettings, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Switch } from 'react-native-paper';
-import * as Updates from 'expo-updates';
+import { reloadAppAsync } from 'expo';
 import { useRouter } from 'expo-router';
 import {
   BookOpen,
@@ -108,8 +108,10 @@ function DarkModeRow() {
     setOn(next);
     try {
       // Styles read the palette once at load, so the app restarts to apply the saved choice.
-      if (__DEV__ || !Updates.isEnabled) DevSettings.reload();
-      else await Updates.reloadAsync();
+      // reloadAppAsync restarts the same bundle in release and dev builds; DevSettings.reload does nothing in release.
+      await reloadAppAsync('Dark mode changed');
+      // A working restart ends this screen first; if it is still here, the restart did nothing.
+      setTimeout(() => setError('Close and reopen the app to apply this.'), 3000);
     } catch {
       setError('Close and reopen the app to apply this.');
     }
