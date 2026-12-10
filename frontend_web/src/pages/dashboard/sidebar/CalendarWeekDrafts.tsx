@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Alert, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
-import { Add, LockOutlined } from '@mui/icons-material';
-import { format } from 'date-fns';
-import { ApiError, createCalendarDraft, deleteCalendarDraft, getCalendarDrafts, publishCalendarDrafts, updateCalendarDraft, type CalendarDraft, type CalendarDraftFields } from '@chemisttasker/shared-core';
+import { Add, ContentCopyOutlined, LockOutlined } from '@mui/icons-material';
+import { addDays, format } from 'date-fns';
+import { ApiError, copyLastCalendarWeek, createCalendarDraft, deleteCalendarDraft, getCalendarDrafts, previewCalendarDraftCopy, publishCalendarDrafts, updateCalendarDraft, type CalendarDraft, type CalendarDraftFields } from '@chemisttasker/shared-core';
 
 type Member = { id: number; label: string };
 type Props = {
@@ -31,6 +31,9 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
     const [editor, setEditor] = useState<Editor | null>(null);
     const [review, setReview] = useState<CalendarDraft[] | null>(null);
     const [busy, setBusy] = useState(false);
+    const [copyOpen, setCopyOpen] = useState(false);
+    const [copyPreview, setCopyPreview] = useState<Awaited<ReturnType<typeof previewCalendarDraftCopy>> | null>(null);
+    const [copyFailed, setCopyFailed] = useState(false);
     const alive = useRef(false);
     const canAct = () => alive.current && isCurrent();
     const latest = useRef({ isCurrent, onDenied });
@@ -52,6 +55,25 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
         return () => controller.abort();
     }, [pharmacy, week, refresh]);
 
+    useEffect(() => {
+        if (!copyOpen) return;
+        const controller = new AbortController();
+        setCopyPreview(null);
+        setCopyFailed(false);
+        previewCalendarDraftCopy(pharmacy, week, controller.signal).then(result => {
+            if (!controller.signal.aborted && latest.current.isCurrent()) {
+                if (!Number.isInteger(result?.source_count)) setCopyFailed(true);
+                else setCopyPreview(result);
+            }
+        }).catch((cause: unknown) => {
+            if (!controller.signal.aborted && latest.current.isCurrent()) {
+                setCopyFailed(true);
+                if (cause instanceof ApiError && cause.status === 403) latest.current.onDenied();
+            }
+        });
+        return () => controller.abort();
+    }, [copyOpen, pharmacy, week]);
+
     const ready = drafts?.filter(row => !row.blocker) ?? [];
     const assigneeList = (ids: number[]) => ids.map(id => members.find(member => member.id === id)?.label ?? 'Unavailable staff member').join(', ');
     const dayLabel = (day: string) => format(new Date(`${day}T12:00:00`), 'EEE d MMM');
@@ -61,17 +83,17 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
         setEditor({ source, fields: source ? { date: source.date, title: source.title, body: source.body, assignee_ids: source.assignee_ids } : initialFields(date) });
     };
     const beginReview = () => { setError(''); setReview(drafts ?? []); };
-    async function run(operation: () => Promise<unknown>, done: string, after?: () => void) {
+    async function run<T>(operation: () => Promise<T>, done: string | ((result: T) => string), after?: () => void) {
         if (busy || !canAct()) return;
         setBusy(true);
         setError('');
         setNotice('');
         try {
-            await operation();
+            const result = await operation();
             if (!canAct()) return;
             setEditor(null);
             setReview(null);
-            setNotice(done);
+            setNotice(typeof done === 'function' ? done(result) : done);
             setRefresh(value => value + 1);
             after?.();
         } catch (cause) {
@@ -91,7 +113,10 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
             <Stack direction="row" gap={1} justifyContent="space-between" alignItems="center" flexWrap="wrap">
                 <div><Typography variant="h6" component="h3" id="calendar-drafts-heading">Private work drafts</Typography>
                     <Typography variant="body2" color="text.secondary">Drafts are visible only to managers with access to this pharmacy.</Typography></div>
-                <Button variant="outlined" startIcon={<Add />} onClick={() => openDraft()} disabled={busy} sx={{ minHeight: 44 }}>Add draft</Button>
+                <Stack direction="row" gap={0.75} flexWrap="wrap">
+                    <Button variant="outlined" startIcon={<ContentCopyOutlined />} onClick={() => { setError(''); setCopyOpen(true); }} disabled={busy} sx={{ minHeight: 44 }}>Copy last week</Button>
+                    <Button variant="outlined" startIcon={<Add />} onClick={() => openDraft()} disabled={busy} sx={{ minHeight: 44 }}>Add draft</Button>
+                </Stack>
             </Stack>
             {notice && <Alert severity="success">{notice}</Alert>}
             {failed ? <Alert severity="error" action={<Button onClick={() => setRefresh(value => value + 1)}>Retry drafts</Button>}>Drafts could not be loaded.</Alert>
@@ -111,6 +136,23 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
                 <Button variant="contained" startIcon={<LockOutlined />} onClick={beginReview} disabled={busy} sx={{ minHeight: 44 }}>Review &amp; publish</Button>
             </Stack>}
         </Stack>
+        <Dialog open={copyOpen} fullWidth maxWidth="sm" onClose={() => !busy && setCopyOpen(false)}>
+            <DialogTitle>Copy last week to draft?</DialogTitle>
+            <DialogContent dividers><Stack spacing={1}>
+                <Typography fontWeight={650}>{pharmacyName} · Week of {dayLabel(week)}</Typography>
+                <Typography variant="body2">Source: week of {format(addDays(new Date(`${week}T12:00:00`), -7), 'EEE d MMM')}.</Typography>
+                <Typography variant="body2">Copies only one-off work notes, without assignees or completions. Events and repeating work are not copied. Nothing is published.</Typography>
+                {copyFailed ? <Alert severity="error">Could not check the previous week. Close this and try again.</Alert>
+                    : !copyPreview ? <CircularProgress size={20} aria-label="Checking last week" />
+                    : copyPreview.source_count > copyPreview.limit ? <Alert severity="warning">Too many notes to copy in one action. Add drafts individually.</Alert>
+                    : <Typography>{copyPreview.source_count} one-off work {copyPreview.source_count === 1 ? 'note' : 'notes'} found. Anything already copied to this week will be skipped.</Typography>}
+                {error && <Alert severity="error">{error}</Alert>}
+            </Stack></DialogContent>
+            <DialogActions><Button onClick={() => setCopyOpen(false)} disabled={busy}>Cancel</Button><Button variant="contained"
+                disabled={busy || !copyPreview?.source_count || copyPreview.source_count > copyPreview.limit}
+                onClick={() => void run(() => copyLastCalendarWeek(pharmacy, week), result =>
+                    `${result.created_count} copied to draft. ${result.already_copied_count} already copied.`, () => setCopyOpen(false))}>Copy to draft</Button></DialogActions>
+        </Dialog>
         <Dialog open={Boolean(editor)} fullWidth maxWidth="sm" onClose={() => !busy && setEditor(null)}>
             <DialogTitle>{editor?.removing ? 'Remove draft?' : editor?.source ? 'Edit private draft' : 'Add private draft'}</DialogTitle>
             {editor && <DialogContent dividers>
