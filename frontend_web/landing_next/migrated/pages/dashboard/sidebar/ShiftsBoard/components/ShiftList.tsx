@@ -365,7 +365,7 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
                       </Stack>
                     )}
                     <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap alignItems="center" sx={{ mt: 1 }}>
-                      <Chip icon={<WorkOutlineIcon />} label={getShiftRoleLabel(shift)} size="small" sx={publicPresentation ? { bgcolor: '#F0ECFC', color: '#5222B8', fontWeight: 800, borderRadius: '7px' } : undefined} />
+                      <Chip icon={<WorkOutlineIcon />} label={getShiftRoleLabel(shift)} size="small" sx={publicPresentation ? { bgcolor: '#F0ECFC', color: '#421CAD', fontWeight: 800, borderRadius: '7px' } : undefined} />
                       {publicPresentation && urgent && <Chip label="Urgent" size="small" sx={{ bgcolor: '#FFF0DB', color: '#805000', fontWeight: 800, borderRadius: '7px' }} />}
                       {!publicPresentation && (shift.mustHave || []).map(skill => <Chip key={`required-${skill}`} icon={<SkillIcon skill={skill}/>} label={`Required: ${skillLabel(skill)}`} size="small" />)}
                       {!publicPresentation && (shift.niceToHave || []).map(skill => <Chip key={`preferred-${skill}`} icon={<SkillIcon skill={skill}/>} label={`Preferred: ${skillLabel(skill)}`} size="small" variant="outlined" />)}
@@ -479,7 +479,7 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
                   <Stack spacing={1} sx={{ mt: 1 }}>
                     <Button
                       variant="contained"
-                      sx={publicPresentation ? { minHeight: 46, minWidth: { md: 144 }, bgcolor: '#5222B8', borderRadius: '9px', fontWeight: 800, textTransform: 'none', '&:hover': { bgcolor: '#40168F' } } : undefined}
+                      sx={publicPresentation ? { minHeight: 46, minWidth: { md: 144 }, bgcolor: '#421CAD', borderRadius: '9px', fontWeight: 800, textTransform: 'none', '&:hover': { bgcolor: '#31018C' } } : undefined}
                       disabled={shiftActionsDisabled || (!shift.singleUserOnly && hasRejectedSlots) || (isOffersMode && (!hasPendingOffer || hasAwaitingPaymentSlots))}
                       onClick={() => handleApplyAll(shift)}
                     >
@@ -532,7 +532,7 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
             </Stack>
 
             {publicPresentation && (
-              <Button variant='text' onClick={() => toggleExpandedCard(shift.id)} endIcon={isExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />} aria-expanded={isExpanded} aria-controls={`shift-detail-${shift.id}`} aria-label={(isExpanded ? 'Hide details for ' : 'Show details for ') + getShiftPharmacyName(shift)} sx={{ alignSelf: 'flex-start', px: 0, color: '#5222B8', textTransform: 'none', fontWeight: 800, minHeight: 44 }}>
+              <Button variant='text' onClick={() => toggleExpandedCard(shift.id)} endIcon={isExpanded ? <ExpandLessIcon /> : <ExpandMoreIcon />} aria-expanded={isExpanded} aria-controls={`shift-detail-${shift.id}`} aria-label={(isExpanded ? 'Hide details for ' : 'Show details for ') + getShiftPharmacyName(shift)} sx={{ alignSelf: 'flex-start', px: 0, color: '#421CAD', textTransform: 'none', fontWeight: 800, minHeight: 44 }}>
                 {isExpanded ? 'Hide details' : 'View details and dates'}
               </Button>
             )}

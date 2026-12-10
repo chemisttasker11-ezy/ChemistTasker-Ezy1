@@ -3,9 +3,9 @@
   --public-muted:#5E6B8D;
   --public-line:#E5ECF7;
   --public-soft:#F7F9FC;
-  --public-purple:#5222B8;
-  --public-pink:#D600C8;
-  --public-cyan:#00BDD2;
+  --public-purple:#421CAD;
+  --public-pink:#CD06BA;
+  --public-cyan:#01C2D9;
   --public-blue:#008DDB;
   --public-shadow:0 18px 52px rgba(6,18,58,.08);
 }
@@ -70,7 +70,7 @@
 .board-art-label strong{font:600 17px Outfit,sans-serif;color:var(--public-ink)}
 .board-art-label small{display:block;color:var(--public-muted);font-size:13px;margin-top:3px}
 .skill-legend{position:absolute;bottom:-4px;left:0;display:flex;flex-wrap:wrap;gap:8px}
-.skill-badge{display:inline-flex;align-items:center;gap:7px;font:700 11px Inter,sans-serif;background:#F0EAFA;color:#5222B8;border:1px solid #E3D8F6;padding:7px 10px;border-radius:999px}
+.skill-badge{display:inline-flex;align-items:center;gap:7px;font:700 11px Inter,sans-serif;background:#F0EAFA;color:#421CAD;border:1px solid #E3D8F6;padding:7px 10px;border-radius:999px}
 .skill-badge:nth-child(3n+2){background:#E9FAFF;color:#006B82;border-color:#CDEBF2}
 .skill-badge:nth-child(3n){background:#FFF0FD;color:#96238F;border-color:#F3D9F0}
 
@@ -83,7 +83,7 @@
 .public-migrated .MuiCard-root{overflow:hidden}
 .public-migrated .MuiChip-icon{margin-left:8px}
 .public-migrated .MuiButton-containedPrimary{background:var(--public-purple)}
-.public-migrated .MuiButton-containedPrimary:hover{background:#40168F}
+.public-migrated .MuiButton-containedPrimary:hover{background:#31018C}
 .public-migrated .MuiButton-outlinedPrimary{border-color:#CDBEEA}
 .public-migrated .MuiFormLabel-root{font-weight:700;color:#52617c}
 .public-migrated .MuiInputBase-root{min-height:44px}

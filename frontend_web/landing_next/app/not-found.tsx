@@ -4,7 +4,7 @@ import { ArrowRight, Home, Search } from 'lucide-react';
 export default function NotFound() {
   return (
     <main id="public-content" className="container" style={{ paddingTop: 88, paddingBottom: 112, maxWidth: 820 }}>
-      <p style={{ fontWeight: 800, color: '#5222B8', marginBottom: 16 }}>Page not found</p>
+      <p style={{ fontWeight: 800, color: '#421CAD', marginBottom: 16 }}>Page not found</p>
       <h1 style={{ fontFamily: 'Outfit, sans-serif', color: '#06123A', fontSize: 'clamp(38px, 6vw, 60px)', lineHeight: 1.12, letterSpacing: '-.025em' }}>
         This page isn&apos;t here.
       </h1>

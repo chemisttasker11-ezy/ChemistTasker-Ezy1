@@ -33,7 +33,7 @@ const featureGroups = [
     title: 'Team coordination',
     icon: <GroupsIcon />,
     tone: '#EFE7FF',
-    color: '#5222B8',
+    color: '#421CAD',
     items: [
       'Invite organization admins and staff to help manage operations',
       'Give local teams access while keeping central oversight',
@@ -44,7 +44,7 @@ const featureGroups = [
     title: 'Internal communication',
     icon: <HubIcon />,
     tone: '#FDE7F5',
-    color: '#D600C8',
+    color: '#CD06BA',
     items: [
       'Use chat, hub posts, and community groups for updates',
       'Share organization announcements and operational information',
@@ -75,7 +75,7 @@ export default function OrganizationPricingPage() {
               borderRadius: 4,
               color: '#fff',
               background:
-                'radial-gradient(circle at 82% 25%, rgba(0,189,210,.24), transparent 30%), linear-gradient(135deg,#061B54 0%,#5222B8 58%,#B30FA4 100%)',
+                'radial-gradient(circle at 82% 25%, rgba(1,194,217,.24), transparent 30%), linear-gradient(135deg,#061B54 0%,#421CAD 58%,#B30FA4 100%)',
               boxShadow: '0 22px 58px rgba(6,18,58,.12)',
             }}
           >
@@ -88,7 +88,7 @@ export default function OrganizationPricingPage() {
                 If your organisation manages multiple pharmacies, multiple admins or a larger staffing rollout, tell us how you operate. We will tailor the commercial setup around the product capabilities already available to your organisation.
               </Typography>
               <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.25}>
-                <Button variant="contained" color="inherit" onClick={() => document.getElementById('organisation-enquiry')?.scrollIntoView({ behavior: 'smooth' })} sx={{ color: '#5222B8' }}>
+                <Button variant="contained" color="inherit" onClick={() => document.getElementById('organisation-enquiry')?.scrollIntoView({ behavior: 'smooth' })} sx={{ color: '#421CAD' }}>
                   Ask about organisation pricing
                 </Button>
                 <Button variant="outlined" color="inherit" onClick={() => navigate('/pricing')} sx={{ color: '#fff', borderColor: 'rgba(255,255,255,.45)' }}>

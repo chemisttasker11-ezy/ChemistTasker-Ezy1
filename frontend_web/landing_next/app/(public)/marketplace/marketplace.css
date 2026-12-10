@@ -27,7 +27,7 @@
 .marketplace-page a:focus-visible,
 .marketplace-page button:focus-visible,
 .market-workspace a:focus-visible,
-.market-workspace button:focus-visible{outline:3px solid var(--public-cyan,#00bdd2);outline-offset:3px}
+.market-workspace button:focus-visible{outline:3px solid var(--public-cyan,#01c2d9);outline-offset:3px}
 .market-workspace .workspace-read-retry:focus-visible{outline-color:var(--ct-purple)}
 .marketplace-listing,.workspace-panel,.transfer-list>article{border-color:var(--public-line,#e5ecf7)}
 .marketplace-item-summary{border-color:var(--public-line,#e5ecf7);box-shadow:0 16px 42px rgba(6,18,58,.07)}

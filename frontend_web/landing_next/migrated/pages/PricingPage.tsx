@@ -125,10 +125,10 @@ export default function PricingPage() {
             </Grid>
 
             <Grid size={{ xs: 12, md: 4 }}>
-              <Card sx={{ height: '100%', border: '2px solid #5222B8', position: 'relative', overflow: 'visible' }}>
+              <Card sx={{ height: '100%', border: '2px solid #421CAD', position: 'relative', overflow: 'visible' }}>
                 <Chip
                   label="Best for active pharmacies"
-                  sx={{ position: 'absolute', top: -15, left: 24, bgcolor: '#5222B8', color: '#fff' }}
+                  sx={{ position: 'absolute', top: -15, left: 24, bgcolor: '#421CAD', color: '#fff' }}
                 />
                 <CardContent sx={{ p: { xs: 3, md: 4 }, pt: { xs: 4.25, md: 4.5 }, height: '100%', display: 'flex', flexDirection: 'column' }}>
                   <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}>
@@ -136,7 +136,7 @@ export default function PricingPage() {
                       <Typography variant="h4" color="primary.main">Owner subscription</Typography>
                       <Typography color="text.secondary" sx={{ mt: .75 }}>Lower public shift fulfillment fees.</Typography>
                     </Box>
-                    <Box sx={{ width: 46, height: 46, borderRadius: 2.5, bgcolor: '#EFE7FF', color: '#5222B8', display: 'grid', placeItems: 'center' }}>
+                    <Box sx={{ width: 46, height: 46, borderRadius: 2.5, bgcolor: '#EFE7FF', color: '#421CAD', display: 'grid', placeItems: 'center' }}>
                       <SavingsOutlinedIcon />
                     </Box>
                   </Stack>
@@ -171,7 +171,7 @@ export default function PricingPage() {
                       <Typography variant="h4">Organisation</Typography>
                       <Typography color="text.secondary" sx={{ mt: .75 }}>For multi-pharmacy operating models.</Typography>
                     </Box>
-                    <Box sx={{ width: 46, height: 46, borderRadius: 2.5, bgcolor: '#FDE7F5', color: '#D600C8', display: 'grid', placeItems: 'center' }}>
+                    <Box sx={{ width: 46, height: 46, borderRadius: 2.5, bgcolor: '#FDE7F5', color: '#CD06BA', display: 'grid', placeItems: 'center' }}>
                       <GroupsIcon />
                     </Box>
                   </Stack>

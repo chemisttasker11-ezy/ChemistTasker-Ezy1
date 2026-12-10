@@ -171,7 +171,7 @@ export default function OTPVerify() {
         )}
         <Typography variant="body2" mt={3} textAlign="center">
           Back to{' '}
-          <Link component={RouterLink} to={loginHref} fontWeight="bold" color="#5222B8">
+          <Link component={RouterLink} to={loginHref} fontWeight="bold" color="#421CAD">
             Login
           </Link>
         </Typography>

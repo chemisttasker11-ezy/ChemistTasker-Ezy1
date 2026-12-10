@@ -11,7 +11,7 @@
   display: grid;
   gap: 14px;
   background: #ffffff;
-  color: #06214a;
+  color: #021f4c;
   font-family: Inter, sans-serif;
   text-align: left;
   line-height: 1.45;
@@ -29,8 +29,8 @@
   font: 600 14px/22px Inter, sans-serif;
   cursor: pointer;
 }
-.ct-mobile-app-offer__install { background: #5222b8; color: #fff !important; border: 2px solid #5222b8; text-decoration: none; }
-.ct-mobile-app-offer__continue { background: #f5f8fc; color: #06214a; border: 2px solid #e2e7f1; }
+.ct-mobile-app-offer__install { background: #421cad; color: #fff !important; border: 2px solid #421cad; text-decoration: none; }
+.ct-mobile-app-offer__continue { background: #f5f8fc; color: #021f4c; border: 2px solid #e2e7f1; }
 .ct-mobile-app-offer__actions a:focus-visible, .ct-mobile-app-offer__actions button:focus-visible {
   outline: 3px solid #008ddb;
   outline-offset: 2px;
