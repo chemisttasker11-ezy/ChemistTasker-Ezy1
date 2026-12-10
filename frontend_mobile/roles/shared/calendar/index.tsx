@@ -4,10 +4,12 @@ import { Alert, Platform, ScrollView, StyleSheet, TouchableOpacity, View, useWin
 import {
   Button,
   Card,
+  Checkbox,
   Chip,
   Dialog,
   Divider,
   HelperText,
+  Icon,
   IconButton,
   Menu,
   Portal,
@@ -22,6 +24,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import CalendarScopeGate, { type CalendarScopeProps } from './CalendarScopeGate';
 import CalendarOperationsPanel from './CalendarOperationsPanel';
+import CalendarWeekDrafts from './CalendarWeekDrafts';
+import CalendarOccurrenceReassignment from './CalendarOccurrenceReassignment';
 import { getSessionGeneration } from '@/utils/authSession';
 import {
   addDays,
@@ -32,25 +36,31 @@ import {
   isValid,
   isSameDay,
   isSameMonth,
-  isToday,
   startOfMonth,
   startOfWeek,
   subMonths,
 } from 'date-fns';
 import {
+  ApiError,
   actOnWorkNote,
+  toggleWorkNoteChecklistItem,
   createCalendarEvent,
   createWorkNote,
   deleteCalendarEvent,
   deleteWorkNote,
   fetchMembershipsByPharmacy,
+  getCalendarDraftReadiness,
   getCalendarFeed,
+  pharmacyCalendarToday,
+  signOffCalendarWorkNote,
   updateCalendarEvent,
   updateWorkNote,
 } from '@chemisttasker/shared-core';
 import {
   type ItemType,
   type CalendarItem,
+  type ChecklistLine,
+  mapNoteChecklistItems,
   WEEKDAYS,
   normalizeList,
   toDate,
@@ -62,6 +72,7 @@ import {
   formatTime,
   withCalendarRequestBudget,
   pickAllowedCalendarPharmacyId,
+  calendarFeedRange,
 } from './calendarModel';
 
 
@@ -85,18 +96,27 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
   const { width } = useWindowDimensions();
   const params = useLocalSearchParams<{ date?: string; pharmacy_id?: string; note_id?: string }>();
 
-  const [currentMonth, setCurrentMonth] = useState(new Date());
-  const [selectedDay, setSelectedDay] = useState<Date>(new Date());
+  const [currentMonth, setCurrentMonth] = useState(() => pharmacyCalendarToday(scope.timezone));
+  const [selectedDay, setSelectedDay] = useState<Date>(() => pharmacyCalendarToday(scope.timezone));
   const [filterType, setFilterType] = useState<ItemType>('all');
+  const [planningWeek, setPlanningWeek] = useState(false);
+  const showWeek = planningWeek && scope.can_manage && scope.can_write_notes && scope.working_dates === null;
+  const canPlanWeek = scope.can_manage && scope.can_write_notes && scope.working_dates === null;
   const [pharmacyMembers, setPharmacyMembers] = useState<any[]>([]);
   const memberRequestGeneration = useRef(0);
   const feedRequestGeneration = useRef(0);
   const feedScopeRef = useRef('');
   const [membersLoading, setMembersLoading] = useState(false);
+  const [membersRefresh, setMembersRefresh] = useState(0);
   const [items, setItems] = useState<CalendarItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmedFeedScope, setConfirmedFeedScope] = useState<string | null>(null);
+  const [readiness, setReadiness] = useState<{ pharmacy: number; month: string; days: Record<string, { total: number; unassigned: number; roster_unconfirmed?: number }> } | null>(null);
+  const [feedVersion, setFeedVersion] = useState(0);
+  const [signOffBusy, setSignOffBusy] = useState(false);
+  const [reassignItem, setReassignItem] = useState<CalendarItem | null>(null);
+  useEffect(() => { setReassignItem(null); }, [selectedPharmacyId, session, checking]);
 
   const [eventModalOpen, setEventModalOpen] = useState(false);
   const [noteModalOpen, setNoteModalOpen] = useState(false);
@@ -125,7 +145,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
 
   const [eventForm, setEventForm] = useState({
     title: '',
-    date: format(new Date(), 'yyyy-MM-dd'),
+    date: format(pharmacyCalendarToday(scope.timezone), 'yyyy-MM-dd'),
     allDay: true,
     startTime: '',
     endTime: '',
@@ -140,7 +160,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
   const [noteForm, setNoteForm] = useState({
     title: '',
     body: '',
-    date: format(new Date(), 'yyyy-MM-dd'),
+    date: format(pharmacyCalendarToday(scope.timezone), 'yyyy-MM-dd'),
     notify: false,
     isGeneral: false,
     assigneeIds: [] as number[],
@@ -173,7 +193,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         if (request === memberRequestGeneration.current && isCurrent()) setMembersLoading(false);
       });
     return () => { memberRequestGeneration.current += 1; };
-  }, [selectedPharmacyId, canWriteNotes, session]);
+  }, [selectedPharmacyId, canWriteNotes, session, membersRefresh]);
 
   useEffect(() => {
     const newDate = format(selectedDay, 'yyyy-MM-dd');
@@ -186,14 +206,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     currentMonthRef.current = currentMonth;
   }, [selectedDay, currentMonth]);
 
-  const dateRange = useMemo(() => {
-    const start = startOfMonth(currentMonth);
-    const end = endOfMonth(start);
-    return {
-      from: format(start, 'yyyy-MM-dd'),
-      to: format(end, 'yyyy-MM-dd'),
-    };
-  }, [currentMonth]);
+  const dateRange = useMemo(() => calendarFeedRange(showWeek, selectedDay, currentMonth), [currentMonth, selectedDay, showWeek]);
 
   const scopeKey = `${selectedPharmacyId ?? ''}:${dateRange.from}:${dateRange.to}`;
   const loadFeed = useCallback(async () => {
@@ -263,10 +276,12 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
           type: 'note',
           title: note.title,
           date: dateObj,
-          allDay: true,
+          allDay: !note.due_time,
+          time: typeof note.due_time === 'string' ? note.due_time.slice(0, 5) : undefined,
           source: 'work_note',
           assignees: assigneeNames,
           completedBy: Array.isArray(note.completed_by) ? note.completed_by : [],
+          checklistItems: mapNoteChecklistItems(note),
           assigneeMembershipIds: (note.assignees ?? []).map((a: any) => a.membershipId ?? a.membership_id),
           status: (note.status ?? '').toString().toUpperCase(),
           noteData: note,
@@ -277,6 +292,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
       if (request === feedRequestGeneration.current && isCurrent()) {
         setItems(combined);
         setConfirmedFeedScope(scopeKey);
+        setFeedVersion((value) => value + 1);
       }
     } catch (failure: any) {
       if (request === feedRequestGeneration.current && isCurrent()) {
@@ -353,8 +369,57 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     return days;
   }, [currentMonth]);
 
+  const handleSignOff = async (item: CalendarItem) => {
+    const noteId = typeof item.id === 'number' ? item.id : item.seriesId;
+    if (!noteId || signOffBusy || !isCurrent() || !selectedPharmacyId) return;
+    setSignOffBusy(true);
+    setError(null);
+    try {
+      await withCalendarRequestBudget(() => signOffCalendarWorkNote(selectedPharmacyId, noteId));
+      if (isCurrent()) await loadFeed();
+    } catch (cause: any) {
+      if (!isCurrent()) return;
+      if (cause?.status === 403) void refreshScope();
+      setError(cause?.status === 400
+        ? 'Sign-off needs all assigned staff to finish the note and its checklist. Check the work before trying again.'
+        : 'The sign-off was not confirmed. Reload to check the note before retrying.');
+    } finally {
+      if (isCurrent()) setSignOffBusy(false);
+    }
+  };
+
   const hasCurrentFeed = !checking && confirmedFeedScope === scopeKey;
   const getEventsForDay = (day: Date) => (hasCurrentFeed ? items : []).filter((item) => isSameDay(item.date, day));
+
+  const canPlan = canManage && canWriteNotes && scope.working_dates === null;
+  const readinessMonth = format(startOfMonth(currentMonth), 'yyyy-MM-dd');
+  useEffect(() => {
+    if (!canPlan || !selectedPharmacyId || checking) { setReadiness(null); return; }
+    const controller = new AbortController();
+    getCalendarDraftReadiness(selectedPharmacyId, readinessMonth, controller.signal).then((result) => {
+      if (controller.signal.aborted || !isCurrent()) return;
+      setReadiness({
+        pharmacy: selectedPharmacyId, month: readinessMonth,
+        days: Object.fromEntries(result.days.map((row) => [row.date, { total: row.total, unassigned: row.unassigned, roster_unconfirmed: row.roster_unconfirmed }])),
+      });
+    }).catch((cause: unknown) => {
+      if (controller.signal.aborted || !isCurrent()) return;
+      setReadiness(null);
+      if (cause instanceof ApiError && cause.status === 403) void refreshScope();
+    });
+    return () => controller.abort();
+  }, [canPlan, selectedPharmacyId, readinessMonth, checking, refreshScope, feedVersion]);
+
+  const readinessForDay = (day: Date): 'ready' | 'needs' | 'check' | null => {
+    if (!canPlan || readiness?.month !== readinessMonth || readiness.pharmacy !== selectedPharmacyId) return null;
+    const key = format(day, 'yyyy-MM-dd');
+    const drafts = readiness.days[key] ?? { total: 0, unassigned: 0 };
+    const dayNotes = getEventsForDay(day).filter((item) => item.type === 'note' && !item.noteData?.is_general);
+    const planned = drafts.total + dayNotes.length;
+    if (!planned) return null;
+    const unassigned = drafts.unassigned + dayNotes.filter((item) => (item.assigneeMembershipIds?.length ?? 0) === 0).length;
+    return unassigned > 0 ? 'needs' : drafts.total > 0 && drafts.roster_unconfirmed === 0 ? 'ready' : 'check';
+  };
 
   const filteredItems = useMemo(() => {
     if (!hasCurrentFeed || !selectedDay || !isValid(selectedDay)) return [];
@@ -366,8 +431,10 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         if (filterType === 'notes') return item.type === 'note';
         if (filterType === 'birthdays') return item.type === 'birthday';
         return true;
-      });
-  }, [selectedDay, items, filterType, hasCurrentFeed]);
+      })
+      .sort((a, b) => !showWeek ? 0 :
+        (a.allDay ? '' : a.time ?? '').localeCompare(b.allDay ? '' : b.time ?? '') || a.title.localeCompare(b.title));
+  }, [selectedDay, items, filterType, hasCurrentFeed, showWeek]);
   const handlePrevMonth = () => {
     setCurrentMonth((prev) => subMonths(prev, 1));
     setSelectedDay((prev) => subMonths(prev, 1));
@@ -379,7 +446,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
   };
 
   const handleToday = () => {
-    const today = new Date();
+    const today = pharmacyCalendarToday(scope.timezone);
     setCurrentMonth(today);
     setSelectedDay(today);
   };
@@ -492,8 +559,37 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     }
   };
 
-  const handleEditNote = (item: CalendarItem) => {
+  const checklistPending = useRef(new Set<string>());
+  const [checklistMessage, setChecklistMessage] = useState<string | null>(null);
+  const handleToggleChecklist = async (item: CalendarItem, line: ChecklistLine) => {
     if (!canWriteNotes || !isCurrent() || !item.noteData) return;
+    const baseId = getBaseItemId(item);
+    if (!baseId) return;
+    const occurrenceDate = format(item.date, 'yyyy-MM-dd');
+    const key = `${baseId}:${line.id}:${occurrenceDate}`;
+    if (checklistPending.current.has(key)) return;
+    checklistPending.current.add(key);
+    setChecklistMessage(null);
+    try {
+      await withCalendarRequestBudget((signal) => toggleWorkNoteChecklistItem(
+        baseId,
+        line.id,
+        { occurrence_date: occurrenceDate, checked: !line.done },
+        { signal }
+      ));
+      if (isCurrent()) await loadFeed();
+    } catch {
+      if (isCurrent()) {
+        setChecklistMessage('The checklist change wasn’t confirmed. Check the refreshed calendar before trying again.');
+        void loadFeed();
+      }
+    } finally {
+      checklistPending.current.delete(key);
+    }
+  };
+
+  const handleEditNote = (item: CalendarItem) => {
+    if (!canWriteNotes || !isCurrent() || !item.noteData || (item.noteData.planner_managed && !canManage)) return;
     const note = item.noteData;
     const baseId = getBaseItemId(item);
     if (!baseId) return;
@@ -638,6 +734,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
   const noPharmacies = memberships.length === 0;
 
   const safeSelectedDay = isValid(selectedDay) ? selectedDay : new Date();
+  const draftWeek = format(startOfWeek(safeSelectedDay, { weekStartsOn: 1 }), 'yyyy-MM-dd');
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
@@ -659,21 +756,58 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         </View>
 
         {checking && <Text accessibilityRole="alert">Checking calendar access…</Text>}
+        {checklistMessage && <HelperText accessibilityRole="alert" type="error" visible>{checklistMessage}</HelperText>}
         {!checking && scope.working_dates !== null && <Text>Read-only calendar for your confirmed working days: {scope.working_dates.join(', ') || 'None'}. Other days, birthdays and staff details are not available.</Text>}
         {!checking && scope.working_dates === null && !scope.can_manage && <Text>Events are read-only. {scope.can_write_notes ? 'You can manage work notes.' : 'Work notes are read-only.'}</Text>}
+        {showWeek && !checking && selectedPharmacyId && (
+          <CalendarWeekDrafts
+            key={`${selectedPharmacyId}:${draftWeek}`}
+            pharmacy={selectedPharmacyId}
+            pharmacyName={scope.name}
+            week={draftWeek}
+            date={format(safeSelectedDay, 'yyyy-MM-dd')}
+            members={pharmacyMembers
+              .filter((member) => member.status === 'ACCEPTED' && member.role !== 'CONTACT')
+              .map((member) => ({ id: member.id, label: getMemberLabel(member) }))}
+            directoryReady={!membersLoading}
+            retryDirectory={() => setMembersRefresh((value) => value + 1)}
+            isCurrent={isCurrent}
+            onPublish={() => void loadFeed()}
+            onDenied={() => void refreshScope()}
+            activity={feedVersion}
+          />
+        )}
         {!checking && <CalendarOperationsPanel scope={scope} date={format(safeSelectedDay, 'yyyy-MM-dd')} onDenied={refreshScope} />}
         <View style={[styles.mainGrid, isWide ? styles.mainGridWide : null]}>
           <Card style={[styles.card, isWide ? styles.calendarCardWide : null]}>
             <Card.Content>
             <View style={[styles.toolbarRow, compact && styles.compactToolbar]}>
-              <View style={styles.monthNav}>
-                <IconButton icon="chevron-left" accessibilityLabel="Previous month" onPress={handlePrevMonth} />
-                <Text style={styles.monthLabel}>{format(currentMonth, 'MMMM yyyy')}</Text>
-                <IconButton icon="chevron-right" accessibilityLabel="Next month" onPress={handleNextMonth} />
-              </View>
+              {showWeek ? (
+                <View style={styles.monthNav}>
+                  <IconButton icon="chevron-left" accessibilityLabel="Previous week" onPress={() => setSelectedDay((prev) => addDays(prev, -7))} />
+                  <View>
+                    <Text style={styles.monthLabel}>Weekly planner</Text>
+                    <Text style={styles.weekRangeLabel}>
+                      {format(startOfWeek(selectedDay, { weekStartsOn: 1 }), 'd MMM yyyy')} to {format(endOfWeek(selectedDay, { weekStartsOn: 1 }), 'd MMM yyyy')}
+                    </Text>
+                  </View>
+                  <IconButton icon="chevron-right" accessibilityLabel="Next week" onPress={() => setSelectedDay((prev) => addDays(prev, 7))} />
+                </View>
+              ) : (
+                <View style={styles.monthNav}>
+                  <IconButton icon="chevron-left" accessibilityLabel="Previous month" onPress={handlePrevMonth} />
+                  <Text style={styles.monthLabel}>{format(currentMonth, 'MMMM yyyy')}</Text>
+                  <IconButton icon="chevron-right" accessibilityLabel="Next month" onPress={handleNextMonth} />
+                </View>
+              )}
               <Button mode="outlined" onPress={handleToday}>
                 Today
               </Button>
+              {canPlanWeek && (
+                <Button mode={planningWeek ? 'contained' : 'outlined'} onPress={() => setPlanningWeek((value) => !value)}>
+                  {planningWeek ? 'Month' : 'Plan week'}
+                </Button>
+              )}
             </View>
 
             <View style={styles.selectorRow}>
@@ -708,6 +842,34 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
               </HelperText>
             )}
 
+            {showWeek && (
+              <View style={styles.weekStrip} accessibilityLabel="Days of the week">
+                {Array.from({ length: 7 }, (_, offset) => addDays(startOfWeek(selectedDay, { weekStartsOn: 1 }), offset)).map((entry) => {
+                  const count = hasCurrentFeed ? getEventsForDay(entry).length : 0;
+                  const isSelected = isSameDay(entry, selectedDay);
+                  return (
+                    <TouchableOpacity
+                      key={format(entry, 'yyyy-MM-dd')}
+                      accessibilityRole="button"
+                      accessibilityLabel={format(entry, 'EEEE d MMMM yyyy')}
+                      accessibilityState={{ selected: isSelected }}
+                      onPress={() => setSelectedDay(entry)}
+                      style={[styles.weekDayButton, isSelected && styles.weekDayButtonSelected]}
+                    >
+                      <Text style={[styles.weekDayLabel, isSelected && styles.weekDayTextSelected]}>{format(entry, 'EEE d')}</Text>
+                      {hasCurrentFeed && (
+                        <Text style={[styles.weekDayCount, isSelected && styles.weekDayTextSelected]}>
+                          {count} {count === 1 ? 'item' : 'items'}
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+
+            {!showWeek && (
+            <>
             <View style={styles.weekdayRow}>
               {WEEKDAYS.map((day) => (
                 <Text key={day} accessibilityLabel={day} style={styles.weekdayLabel}>
@@ -721,8 +883,9 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                 const dayItems = getEventsForDay(day);
                 const isCurrentMonth = isSameMonth(day, currentMonth);
                 const isSelected = isSameDay(day, selectedDay);
-                const isDayToday = isToday(day);
+                const isDayToday = isSameDay(day, pharmacyCalendarToday(scope.timezone));
                 const types = Array.from(new Set(dayItems.map((item) => item.type)));
+                const readinessMark = readinessForDay(day);
 
                 return (
                   <TouchableOpacity
@@ -746,6 +909,12 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                     >
               {format(day, 'd')}
                     </Text>
+                    {readinessMark && (
+                      <View
+                        accessibilityLabel={readinessMark === 'ready' ? `${format(day, 'MMMM d')}: ready for review` : readinessMark === 'check' ? `${format(day, 'MMMM d')}: check roster` : `${format(day, 'MMMM d')}: needs assignment`}
+                        style={[styles.readinessMarker, readinessMark === 'ready' ? styles.readinessReady : readinessMark === 'check' ? { backgroundColor: theme.colors.secondary } : styles.readinessNeeds]}
+                      />
+                    )}
                     <View style={styles.dayDots}>
                       {types.map((type) => (
                         <View
@@ -759,6 +928,27 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
               })}
             </View>
 
+            {canPlan && (
+              <View style={styles.readinessLegend}>
+                <View style={styles.readinessLegendItem}>
+                  <View style={[styles.readinessLegendDot, styles.readinessReady]} />
+                  <Text style={styles.readinessLegendText}>Ready for review</Text>
+                </View>
+                <View style={styles.readinessLegendItem}>
+                  <View style={[styles.readinessLegendDot, styles.readinessNeeds]} />
+                  <Text style={styles.readinessLegendText}>Needs assignment</Text>
+                </View>
+                <View style={styles.readinessLegendItem}>
+                  <View style={[styles.readinessLegendDot, { backgroundColor: theme.colors.secondary }]} />
+                  <Text style={styles.readinessLegendText}>Check roster</Text>
+                </View>
+              </View>
+            )}
+
+            </>
+            )}
+
+
             <Divider style={styles.sectionDivider} />
 
             <View style={styles.actionsRow}>
@@ -766,7 +956,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                 Add Event
               </Button>
               <Button mode="contained" onPress={handleOpenNoteModal} disabled={!canWriteNotes}>
-                Add Work Note
+                {showWeek ? 'Share note now' : 'Add Work Note'}
               </Button>
             </View>
             </Card.Content>
@@ -860,6 +1050,30 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                               Completed by: {item.completedBy.join(', ')}
                             </Text>
                           )}
+                          {item.type === 'note' && item.checklistItems && item.checklistItems.length > 0 && (
+                            <View style={styles.checklistBlock} accessibilityLabel={`Checklist for ${item.title}`}>
+                              {item.checklistItems.map((line) => (
+                                <TouchableOpacity
+                                  key={line.id}
+                                  style={styles.checklistRow}
+                                  disabled={!canWriteNotes}
+                                  accessibilityRole="checkbox"
+                                  accessibilityState={{ checked: line.done, disabled: !canWriteNotes }}
+                                  accessibilityLabel={`${line.done ? 'Untick' : 'Tick'} ${line.label}`}
+                                  onPress={() => void handleToggleChecklist(item, line)}
+                                >
+                                  <View accessible={false} importantForAccessibility="no-hide-descendants">
+                                    <Icon source={line.done ? 'checkbox-marked' : 'checkbox-blank-outline'}
+                                      size={22} color={canWriteNotes ? theme.colors.primary : theme.colors.onSurfaceDisabled} />
+                                  </View>
+                                  <Text style={[styles.checklistLabel, line.done && styles.checklistLabelDone]}>
+                                    {line.label}
+                                    {line.completedBy && line.completedBy.length > 0 ? ` (${line.completedBy.join(', ')})` : ''}
+                                  </Text>
+                                </TouchableOpacity>
+                              ))}
+                            </View>
+                          )}
 
                           <View style={styles.itemActions}>
                             {item.type === 'event' && !item.readOnly && canManage && (
@@ -897,18 +1111,21 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                               </Button>
                             )}
 
-                            {item.type === 'note' && canWriteNotes && (
+                            {item.type === 'note' && item.isOccurrence && canManage && canWriteNotes && (
+                              <Button mode="outlined" onPress={() => setReassignItem(item)}>Change just this occurrence</Button>
+                            )}
+                            {item.type === 'note' && canWriteNotes && (!item.noteData?.planner_managed || canManage) && (
                               <Button mode="text" onPress={() => handleEditNote(item)}>
-                                Edit
+                                {item.isOccurrence ? 'Edit series' : 'Edit'}
                               </Button>
                             )}
 
-                            {item.type === 'note' && canWriteNotes && (
+                            {item.type === 'note' && canWriteNotes && (!item.noteData?.planner_managed || canManage) && (
                               <Button
                                 mode="text"
                                 textColor={theme.colors.error}
                                 onPress={() => {
-                                  Alert.alert('Delete work note', 'Delete this work note?', [
+                                  Alert.alert('Delete work note', item.isOccurrence ? 'Delete the entire repeating series?' : 'Delete this work note?', [
                                     { text: 'Cancel', style: 'cancel' },
                                     {
                                       text: 'Delete',
@@ -957,6 +1174,22 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                 {item.status === 'DONE' ? 'Mark Open' : 'Mark Done'}
                               </Button>
                             )}
+
+                            {item.type === 'note' && item.noteData?.signed_off_at ? (
+                              <Chip compact mode="outlined" textStyle={{ color: '#6366F1' }}>
+                                Signed off{item.noteData?.signed_off_by_name ? ` by ${item.noteData.signed_off_by_name}` : ''}
+                              </Chip>
+                            ) : item.type === 'note' && (item.noteData?.can_sign_off ?? item.status === 'DONE') && !item.isOccurrence && !item.noteData?.recurrence?.freq && canManage && canWriteNotes && (
+                              <Button
+                                mode="outlined"
+                                compact
+                                accessibilityLabel={`Sign off ${item.title}`}
+                                disabled={signOffBusy}
+                                onPress={() => void handleSignOff(item)}
+                              >
+                                Sign off
+                              </Button>
+                            )}
                           </View>
                         </View>
                       )}
@@ -970,6 +1203,15 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         </View>
       </ScrollView>
       <Portal>
+        {reassignItem && canManage && canWriteNotes && selectedPharmacyId && getBaseItemId(reassignItem) != null && (
+          <CalendarOccurrenceReassignment noteId={getBaseItemId(reassignItem)!} pharmacy={selectedPharmacyId}
+            date={format(reassignItem.date, 'yyyy-MM-dd')} title={reassignItem.title}
+            dueTime={reassignItem.noteData?.due_time} strict={reassignItem.noteData?.requires_on_duty_pharmacist}
+            assigneeIds={reassignItem.assigneeMembershipIds ?? []}
+            members={pharmacyMembers.filter((member) => member.status === 'ACCEPTED' && member.role !== 'CONTACT')
+              .map((member) => ({ id: member.id, label: getMemberLabel(member) }))}
+            isCurrent={isCurrent} onClose={() => setReassignItem(null)} onSaved={() => { setReassignItem(null); void loadFeed(); }} />
+        )}
         <Dialog visible={eventModalOpen && canManage} onDismiss={() => setEventModalOpen(false)} style={styles.dialog}>
           <Dialog.Title>{editingEventId ? 'Update Event' : 'Create Event'}</Dialog.Title>
           <Dialog.ScrollArea style={styles.dialogScroll}>
@@ -1440,6 +1682,42 @@ const styles = StyleSheet.create({
     color: themed('#374151', colors.textSecondary),
     fontWeight: '600',
   },
+  weekRangeLabel: {
+    fontSize: 12,
+    opacity: 0.7,
+  },
+  weekStrip: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 12,
+  },
+  weekDayButton: {
+    flexGrow: 1,
+    minWidth: 72,
+    minHeight: 50,
+    borderWidth: 1,
+    borderColor: '#D0D5DD',
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 6,
+  },
+  weekDayButtonSelected: {
+    backgroundColor: '#6366F1',
+    borderColor: '#6366F1',
+  },
+  weekDayLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  weekDayCount: {
+    fontSize: 11,
+    opacity: 0.8,
+  },
+  weekDayTextSelected: {
+    color: '#FFFFFF',
+  },
   weekdayRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1495,6 +1773,39 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
+  },
+  readinessMarker: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    width: 8,
+    height: 8,
+  },
+  readinessReady: {
+    borderRadius: 4,
+    backgroundColor: '#10B981',
+  },
+  readinessNeeds: {
+    borderRadius: 1,
+    backgroundColor: '#F59E0B',
+  },
+  readinessLegend: {
+    flexDirection: 'row',
+    gap: 16,
+    marginTop: 10,
+  },
+  readinessLegendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  readinessLegendDot: {
+    width: 8,
+    height: 8,
+  },
+  readinessLegendText: {
+    fontSize: 12,
+    color: colors.textFaint,
   },
   sectionDivider: {
     marginVertical: 16,
@@ -1577,6 +1888,22 @@ const styles = StyleSheet.create({
   itemDetails: {
     marginTop: 12,
     gap: 6,
+  },
+  checklistBlock: {
+    marginTop: 4,
+  },
+  checklistRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 44,
+  },
+  checklistLabel: {
+    flex: 1,
+    fontSize: 14,
+  },
+  checklistLabelDone: {
+    textDecorationLine: 'line-through',
+    opacity: 0.6,
   },
   itemDetailText: {
     color: themed('#374151', colors.textSecondary),

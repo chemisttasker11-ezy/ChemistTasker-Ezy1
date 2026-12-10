@@ -25,6 +25,7 @@ from notifications.models import Notification
 from team_calendar.models import CalendarEvent, WorkNote, WorkNoteAssignee
 from team_calendar.audit import record_change, snapshot
 from team_calendar.scope import CalendarScope
+from team_calendar.recurrence import expand_recurrence_dates
 
 logger = logging.getLogger(__name__)
 
@@ -146,12 +147,32 @@ def _users_already_notified(note_id, user_ids, day_str):
         return set()
     return set(
         Notification.objects.filter(
+            Q(payload__work_note_id=note_id) | Q(payload__work_note_id=str(note_id)),
             type=Notification.Type.WORK_NOTE,
             user_id__in=user_ids,
-            payload__work_note_id=str(note_id),
             payload__date=day_str,
         ).values_list("user_id", flat=True)
     )
+
+
+def _notes_with_reminders(pharmacy_id, day):
+    plain = Q(recurrence__isnull=True) | Q(recurrence={})
+    in_series = (~plain & Q(date__lte=day) & (
+        Q(recurrence__until_date__isnull=True) | Q(recurrence__until_date='') |
+        Q(recurrence__until_date__gte=day.isoformat())
+    ))
+    notes = (WorkNote.objects.filter(pharmacy_id=pharmacy_id, notify_on_shift_start=True)
+             .filter((plain & Q(date=day)) | in_series).prefetch_related('assignees__membership'))
+    return (note for note in notes if not note.recurrence or
+            expand_recurrence_dates(note.date, note.recurrence, day, day))
+
+
+def _pending_named_reminders(note):
+    return {
+        assignee.membership.user_id for assignee in note.assignees.all()
+        if assignee.membership.is_active and assignee.membership.status == Membership.Status.ACCEPTED
+        and (note.recurrence or assignee.notified_at is None)
+    }
 
 
 def _build_work_note_calendar_url(user, *, pharmacy_id: int, target_date: date, note_id: int) -> str:
@@ -241,24 +262,8 @@ def send_shift_start_work_note_notifications():
         if not users_starting_now:
             continue
 
-        work_notes = (
-            WorkNote.objects.filter(
-                pharmacy_id=pharmacy_id,
-                date=local_today,
-                notify_on_shift_start=True,
-            ).prefetch_related("assignees__membership")
-        )
-
-        for note in work_notes:
-            recipient_user_ids = set()
-
-            if note.is_general:
-                recipient_user_ids = set(users_starting_now)
-            else:
-                for assignee in note.assignees.all():
-                    assignee_user_id = assignee.membership.user_id
-                    if assignee_user_id in users_starting_now and assignee.notified_at is None:
-                        recipient_user_ids.add(assignee_user_id)
+        for note in _notes_with_reminders(pharmacy_id, local_today):
+            recipient_user_ids = users_starting_now if note.is_general else users_starting_now & _pending_named_reminders(note)
 
             if not recipient_user_ids:
                 continue
@@ -311,24 +316,14 @@ def send_9am_work_note_fallback():
             continue
         local_today = local_now.date()
 
-        work_notes = (
-            WorkNote.objects.filter(
-                pharmacy_id=pharmacy_id,
-                date=local_today,
-                notify_on_shift_start=True,
-            ).prefetch_related("assignees__membership__user")
-        )
         calendar_scopes = {}
-
-        for note in work_notes:
-            recipient_user_ids = set()
-
+        for note in _notes_with_reminders(pharmacy_id, local_today):
             if note.is_general:
-                memberships = Membership.objects.filter(pharmacy_id=note.pharmacy_id, is_active=True)
-                recipient_user_ids = set(memberships.values_list("user_id", flat=True))
+                memberships = Membership.objects.filter(pharmacy_id=note.pharmacy_id, is_active=True,
+                                                        status=Membership.Status.ACCEPTED)
+                recipient_user_ids = set(memberships.values_list('user_id', flat=True))
             else:
-                for assignee in note.assignees.filter(notified_at__isnull=True):
-                    recipient_user_ids.add(assignee.membership.user_id)
+                recipient_user_ids = _pending_named_reminders(note)
 
             if not recipient_user_ids:
                 continue

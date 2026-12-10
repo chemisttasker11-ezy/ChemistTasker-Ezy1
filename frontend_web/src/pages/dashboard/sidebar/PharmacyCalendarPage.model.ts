@@ -1,5 +1,12 @@
 export type ItemType = "all" | "events" | "notes" | "birthdays";
 
+export type ChecklistLine = {
+    id: number;
+    label: string;
+    done: boolean;
+    completedBy?: string[];
+};
+
 export type CalendarItem = {
     id: number | string;
     seriesId?: number;
@@ -14,6 +21,7 @@ export type CalendarItem = {
     assigneeMembershipIds?: number[];
     status?: string;
     completedBy?: string[];
+    checklistItems?: ChecklistLine[];
     readOnly?: boolean;
     description?: string;
     eventData?: any;

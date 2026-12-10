@@ -158,6 +158,8 @@ describe('source-backed wire/domain contracts after extraction',()=>{
       reactToMessageOutcome: 'domains/chat/api.ts',
       applyOwnReactionOutcome: 'domains/chat/api.ts',
       actOnWorkNote: 'domains/calendar/api.ts',
+      toggleWorkNoteChecklistItem: 'domains/calendar/api.ts',
+      toggleWorkNoteChecklistItemService: 'domains/calendar/api.ts',
       getFulfillmentCheckoutStatus: 'domains/billing/api.ts',
       previewSubscriptionCancellation: 'domains/billing/api.ts',
       cancelSubscriptionRenewal: 'domains/billing/api.ts',
