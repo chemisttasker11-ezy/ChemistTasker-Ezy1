@@ -186,7 +186,7 @@ test('actual Expo worker leave preserves a confirmed balance with unread request
   tree = await empty.engine.settle(empty.Page);
   assert.equal(tree.find(row => row.type === 'EmptyState').props.title, 'No leave requests');
   assert.equal(tree.find(row => row.type === 'ParityPage').props.error, '');
-  assert.match(text(tree), /An authoritative leave balance is not available yet/);
+  assert.match(text(tree), /Your leave balance isn't available yet/);
   empty.engine.unmount();
 });
 

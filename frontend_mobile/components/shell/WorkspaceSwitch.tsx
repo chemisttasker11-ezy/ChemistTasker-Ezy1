@@ -40,6 +40,10 @@ type WorkspaceSwitch = { persona: SwitchGroup | null; scope: SwitchGroup | null 
 
 const SwitchContext = createContext<WorkspaceSwitch>({ persona: null, scope: null });
 
+export function usePharmacySwitchOptions() {
+  return useContext(SwitchContext).scope?.options.filter(option => option.key.startsWith('pharmacy-')) ?? [];
+}
+
 const personaTone = (role: string) => {
   const normalized = role.toUpperCase();
   if (normalized === 'OWNER') return persona.owner;

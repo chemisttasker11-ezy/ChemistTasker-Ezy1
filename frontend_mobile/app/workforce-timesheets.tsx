@@ -15,7 +15,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { RootPageHeader } from '@/components/RootPageHeader';
-import { colors, themed } from '@/constants/tokens';
+import { colors, themed, touch } from '@/constants/tokens';
 
 type PeriodReview = {
   account: string;
@@ -335,7 +335,6 @@ export default function WorkforceTimesheetsScreen() {
       <RootPageHeader title="Timesheets" disabled={isBusy} />
       <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
         <View style={styles.content}>
-          <Text variant="headlineSmall">Timesheets</Text>
           {!accountKey ? (
             <Text>Sign in to review timesheets.</Text>
           ) : error ? (
@@ -372,17 +371,17 @@ export default function WorkforceTimesheetsScreen() {
       <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
         <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh(true)} />} contentContainerStyle={styles.content}>
           <View>
-            <Text variant="headlineMedium" style={styles.title}>Timesheets</Text>
-            <Text variant="bodyMedium" style={styles.subtitle}>Check rostered and worked hours before payroll. If your kiosk was offline, sync it at the terminal before recalculating.</Text>
+            <Text variant="bodyMedium" style={styles.subtitle}>Check rostered and worked hours before payroll.</Text>
           </View>
 
           {!!error && <Card style={styles.error}><Card.Content><Text style={styles.errorText}>{error}</Text></Card.Content></Card>}
 
-          <Text variant="labelLarge">Pharmacy</Text>
-          {pharmacyId != null && <Text variant="bodyMedium">Current: {pharmacies.find(pharmacy => pharmacy.id === pharmacyId)?.name}</Text>}
-          <Button mode="outlined" icon={pharmacyPickerOpen ? "chevron-up" : "chevron-down"} disabled={isInteractingDisabled} accessibilityState={{ expanded: pharmacyPickerOpen, disabled: isInteractingDisabled }} onPress={() => setPharmacyPickerOpen(open => !open)}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', minHeight: touch.min, gap: 8 }}>
+          <View style={{ flex: 1, minWidth: 120 }}><Text variant="labelLarge">Pharmacy</Text>
+          {pharmacyId != null && <Text variant="bodyMedium">Current: {selectedPharmacyName}</Text>}</View>
+          <Button contentStyle={{ minHeight: touch.min }} mode="outlined" icon={pharmacyPickerOpen ? "chevron-up" : "chevron-down"} disabled={isInteractingDisabled} accessibilityState={{ expanded: pharmacyPickerOpen, disabled: isInteractingDisabled }} onPress={() => setPharmacyPickerOpen(open => !open)}>
             {pharmacyId == null ? 'Choose pharmacy' : 'Change pharmacy'}
-          </Button>
+          </Button></View>
           {pharmacyPickerOpen && <View>
             <TextInput mode="outlined" label="Search pharmacies" value={pharmacyQuery} onChangeText={setPharmacyQuery} disabled={isInteractingDisabled} />
             <ScrollView nestedScrollEnabled keyboardShouldPersistTaps="handled" style={{ maxHeight: 240 }}>
@@ -431,7 +430,7 @@ export default function WorkforceTimesheetsScreen() {
               </Button>
               <Button
                 mode="outlined"
-                style={[styles.actionButton, styles.halfRow, styles.lockButton]}
+                style={[styles.actionButton, styles.halfRow, !(!periodId || isBusy || selectedPeriod?.status === 'LOCKED') && styles.lockButton]}
                 contentStyle={styles.buttonContent}
                 textColor={!periodId || isBusy || selectedPeriod?.status === 'LOCKED' ? undefined : colors.status.red.fg}
                 disabled={!periodId || isBusy || selectedPeriod?.status === 'LOCKED'}
@@ -440,6 +439,7 @@ export default function WorkforceTimesheetsScreen() {
                 Lock
               </Button>
             </View>
+            <Text variant="bodySmall" style={styles.disabledReason}>If your kiosk was offline, sync it at the terminal before recalculating.</Text>
             {!periodId && !loading && !periodsLoading && !error && !!pharmacyId && (
               <Text variant="bodySmall" style={styles.disabledReason}>
                 Select or open a period to recalculate or lock.
@@ -584,8 +584,8 @@ const styles = StyleSheet.create({
   chips: { gap: 8, paddingVertical: 4 },
   actionContainer: { gap: 6 },
   actionRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
-  actionButton: { maxWidth: '100%', minHeight: 44, justifyContent: 'center', borderRadius: 8 },
-  buttonContent: { minHeight: 44, paddingHorizontal: 10 },
+  actionButton: { maxWidth: '100%', minHeight: touch.min, justifyContent: 'center', borderRadius: 8 },
+  buttonContent: { minHeight: touch.min, paddingHorizontal: 10 },
   // Open is the primary action on its own row; Recalculate and Lock share the next one.
   fullRow: { flexBasis: '100%' },
   halfRow: { flexGrow: 1, flexBasis: 0 },

@@ -968,8 +968,8 @@ function WorkerKioskPins({rows,loading,error,onRetry}:{rows:any[];loading:boolea
           status={row.has_pin?'Ready':'Set up PIN'} onPress={()=>router.push('/attendance-pin' as any)} />)}
       </Section>
       <InfoNote title="At the pharmacy kiosk">Your attendance PIN is separate from your account password.</InfoNote>
-    </> : <EmptyState title="No pharmacies for PIN setup"
-      body="You’ll need an accepted staff membership to set a kiosk PIN. Booked locums can clock in by scanning the pharmacy’s QR code."
+    </> : <EmptyState icon={<Icon source="key-variant" size={24} />} title="No pharmacies for PIN setup"
+      body="Kiosk PINs are for pharmacy team members. Once a pharmacy adds you to its team, you can set your PIN here. Booked locums clock in by scanning the kiosk QR."
       actionLabel="View pending invitations" onAction={()=>router.push('/admin-invitations' as any)} />}
   </ParityPage>;
 }

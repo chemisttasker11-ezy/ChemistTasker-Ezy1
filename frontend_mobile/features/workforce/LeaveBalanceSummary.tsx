@@ -76,7 +76,7 @@ export function LeaveBalanceAccounts({ accounts, loading, disabled, manager = fa
     <Button compact disabled={loading || disabled} onPress={onRefresh} accessibilityLabel="Refresh leave balances" style={{ alignSelf: 'flex-start' }} contentStyle={{ minHeight: touch.min }}>Refresh</Button>
     {loading ? <Text accessibilityRole="progressbar">Loading leave balances…</Text> : accounts.length
       ? accounts.map(account => <BalanceAccount key={`${account.pharmacy_id}:${account.membership_id}:${account.account_code}`} account={account} manager={manager} />)
-      : <InfoNote title="Balance unavailable">An authoritative leave balance is not available yet. An unavailable balance does not mean zero entitlement.</InfoNote>}
+      : <InfoNote title="Balance unavailable">Your leave balance isn't available yet. That doesn't mean you have no leave.</InfoNote>}
   </Section>;
 }
 

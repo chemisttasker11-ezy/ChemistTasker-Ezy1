@@ -218,7 +218,7 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
         </InfoNote> : rows.length ? rows.map((row) => (
           <WorkerLeaveReadback key={row.id} row={row} busy={isBusy} onCancel={() => void cancel(Number(row.id))} />
         )) : <EmptyState title="No leave requests"
-          body={memberships.length ? 'Your requests will appear here after you submit one.' : 'You need an active pharmacy membership to request leave.'} />}
+          body={memberships.length ? 'Requests you send show here with their status while your manager reviews them.' : 'You need an active pharmacy membership to request leave.'} />}
       </Section>
 
       {memberships.length ? <>
