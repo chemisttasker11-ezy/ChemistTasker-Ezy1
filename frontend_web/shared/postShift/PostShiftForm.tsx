@@ -48,6 +48,7 @@ import PostShiftFeePreview from './PostShiftFeePreview';
 
 import {
   type PharmacyOption,
+  type SlotEntry,
   toRateInputString,
   getSlotRateValue,
   firstPresent,
@@ -92,7 +93,7 @@ type InterruptedPosting = {
   step: number;
   escalationPlan: ShiftEscalationPlan;
   timetable: Pick<ReturnType<typeof useShiftTimetable>, 'slotDate' | 'slotStartTime' | 'slotEndTime' | 'isRecurring' |
-    'recurringDays' | 'recurringEndDate' | 'selectedDates' | 'selectedDateTimes' | 'calendarView'>;
+    'recurringDays' | 'recurringEndDate' | 'selectedDates' | 'selectedDateTimes' | 'calendarView'> & { dateEdit?: { original: SlotEntry; index: number } };
 };
 
 const expiryStringFields = new Set([
@@ -107,6 +108,9 @@ const expiryDay = (value: unknown) => typeof value === 'string' && /^(?:\d{4}-\d
 const expiryClock = (value: unknown) => typeof value === 'string' && /^(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?)?$/.test(value);
 const expiryDays = (value: unknown) => Array.isArray(value) && value.length <= 7
   && value.every(day => Number.isInteger(day) && day >= 0 && day <= 6);
+const expirySlot = (row: unknown) => expiryRecord(row) && expiryDay(row.date)
+  && expiryClock(row.startTime) && expiryClock(row.endTime) && typeof row.isRecurring === 'boolean'
+  && expiryDays(row.recurringDays) && expiryDay(row.recurringEndDate);
 const expiryNoticeKeys = new Set(['notifyPharmacyStaff', 'notifyFavoriteStaff', 'notifyChainMembers']);
 const expiryTiers = new Set(['LOCUM_CASUAL', 'OWNER_CHAIN', 'REGION', 'ORG_CHAIN', 'PLATFORM']);
 
@@ -138,9 +142,7 @@ function validInterruptedPosting(draft: InterruptedPosting): boolean {
       if (!Array.isArray(item) || !item.every(row => expiryRecord(row) && typeof row.rate === 'string'
         && typeof row.dirty === 'boolean')) return false;
     } else if (key === 'slots') {
-      if (!Array.isArray(item) || !item.every(row => expiryRecord(row) && expiryDay(row.date)
-        && expiryClock(row.startTime) && expiryClock(row.endTime) && typeof row.isRecurring === 'boolean'
-        && expiryDays(row.recurringDays) && expiryDay(row.recurringEndDate))) return false;
+      if (!Array.isArray(item) || !item.every(expirySlot)) return false;
     } else if (key === 'supportOnShift') {
       if (!Array.isArray(item) || !item.every(row => expiryRecord(row) && typeof row.role === 'string'
         && typeof row.count === 'number' && Number.isInteger(row.count) && row.count >= 0 && row.count <= 1000)) return false;
@@ -154,7 +156,9 @@ function validInterruptedPosting(draft: InterruptedPosting): boolean {
     && Array.isArray(time.selectedDates) && time.selectedDates.every(expiryDay)
     && expiryRecord(time.selectedDateTimes) && Object.entries(time.selectedDateTimes).every(([day, value]) =>
       expiryDay(day) && expiryRecord(value) && expiryClock(value.startTime) && expiryClock(value.endTime))
-    && ['month', 'week', 'day'].includes(time.calendarView);
+    && ['month', 'week', 'day'].includes(time.calendarView)
+    && (time.dateEdit === undefined || (expiryRecord(time.dateEdit) && expirySlot(time.dateEdit.original) && Boolean(time.dateEdit.original.date)
+      && Number.isSafeInteger(time.dateEdit.index) && time.dateEdit.index >= 0 && time.dateEdit.index <= (payload.slots?.length ?? 0)));
 }
 
 async function recoveryBaseline(value: unknown): Promise<string | null> {
@@ -273,7 +277,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     [pharmacyId, pharmacies]
   );
   const showSnackbar = (msg: string, severity: 'success' | 'error' = 'success') => setSnackbar({ open: true, message: msg, severity });
-  const { slots, setSlots, privateDateEdit, clearPrivateDateEdit, keepOriginalDate, slotDate, setSlotDate, slotStartTime, setSlotStartTime, slotEndTime, setSlotEndTime, isRecurring, setIsRecurring, recurringDays, setRecurringDays, recurringEndDate, setRecurringEndDate, selectedDates, setSelectedDates, selectedDateTimes, setSelectedDateTimes, calendarView, setCalendarView, timetableError, setTimetableError, todayStart, calendarNow, setCalendarDate, minCalendarDate, maxCalendarDate, safeCalendarDate, calendarTimeBounds, expandedSlots, calendarEvents, selectedDateSet, getDefaultTimesForDate, slotDateHours, closedSelectedDates, mergeSelectedDates, eventStyleGetter, dayPropGetter, handleAddManualSlot, handleAddSelectedDate, handleAddAllSelectedDates, handleEditSlot } = useShiftTimetable({ selectedPharmacy, editingShiftId, protectPrivateDateEdits: Boolean(postingSurface && !copy && !editingShiftId && !isEmbedded && !isPrivateBooking), showSnackbar });
+  const { slots, setSlots, privateDateEdit, setPrivateDateEdit, clearPrivateDateEdit, keepOriginalDate, slotDate, setSlotDate, slotStartTime, setSlotStartTime, slotEndTime, setSlotEndTime, isRecurring, setIsRecurring, recurringDays, setRecurringDays, recurringEndDate, setRecurringEndDate, selectedDates, setSelectedDates, selectedDateTimes, setSelectedDateTimes, calendarView, setCalendarView, timetableError, setTimetableError, todayStart, calendarNow, setCalendarDate, minCalendarDate, maxCalendarDate, safeCalendarDate, calendarTimeBounds, expandedSlots, calendarEvents, selectedDateSet, getDefaultTimesForDate, slotDateHours, closedSelectedDates, mergeSelectedDates, eventStyleGetter, dayPropGetter, handleAddManualSlot, handleAddSelectedDate, handleAddAllSelectedDates, handleEditSlot } = useShiftTimetable({ selectedPharmacy, editingShiftId, protectPrivateDateEdits: Boolean(postingSurface && !copy && !editingShiftId && !isEmbedded && !isPrivateBooking), showSnackbar });
 
   const { rateType, setRateType, paymentPreference, setPaymentPreference, rateWeekday, setRateWeekday, rateSaturday, setRateSaturday, rateSunday, setRateSunday, ratePublicHoliday, setRatePublicHoliday, rateEarlyMorning, setRateEarlyMorning, rateLateNight, setRateLateNight, savingPharmacyRates, slotRateRows, setSlotRateRows, ownerBonus, setOwnerBonus, ftptPayMode, setFtptPayMode, minHourly, setMinHourly, maxHourly, setMaxHourly, minAnnual, setMinAnnual, maxAnnual, setMaxAnnual, superPercent, setSuperPercent, locumSuperIncluded, setLocumSuperIncluded, handleSlotRateChange, handleSavePharmacyRateDefaults, restoreSavedPricing, pricingDefaultsReady } = useShiftPricing({ employmentType, pharmacyId, roleNeeded, expandedSlots, selectedPharmacy, editingShiftId, setPharmacies, showSnackbar });
 
@@ -631,6 +635,11 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
     () => employmentType === 'LOCUM' || employmentType === 'CASUAL',
     [employmentType]
   );
+  // Permanent work has no date editor, so an open edit falls back to its original date.
+  useEffect(() => {
+    if (!isLocumLike && privateDateEdit) keepOriginalDate();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLocumLike, privateDateEdit]);
 
   const steps = useMemo<PostShiftWizardStep[]>(() => [
     { key: 'details', label: 'Details', icon: ClipboardList, tone: 'violet' },
@@ -1214,6 +1223,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
       setSelectedDates(timetable.selectedDates);
       setSelectedDateTimes(timetable.selectedDateTimes);
       setCalendarView(timetable.calendarView);
+      setPrivateDateEdit(timetable.dateEdit ?? null);
       const calendarFocus = timetable.selectedDates[0] || timetable.slotDate;
       if (calendarFocus) setCalendarDate(dayjs(calendarFocus).toDate());
       takeSessionExpiryForm(expiryOwner, true, identity);
@@ -1247,7 +1257,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
         savedSeed: saved ? { id: saved.id, revision: saved.revision } : undefined,
         draftWrite: !copy ? privateDraftWriteRef.current ?? undefined : undefined,
         editNotices: inputs.wideningNoticeEdits, pharmacyId, payload, step: activeStep, escalationPlan,
-        timetable: { slotDate, slotStartTime, slotEndTime, isRecurring, recurringDays, recurringEndDate, selectedDates, selectedDateTimes, calendarView } };
+        timetable: { slotDate, slotStartTime, slotEndTime, isRecurring, recurringDays, recurringEndDate, selectedDates, selectedDateTimes, calendarView,
+          dateEdit: privateDateEdit ?? undefined } };
     });
   });
   const buildPayload = () => buildShiftPostingPayload(postingDraft());
@@ -1256,6 +1267,8 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   const previewShift = (): Shift => buildShiftPostingPreview(postingDraft(), selectedPharmacy) as Shift;
 
   const reviewPurchase = async () => {
+    // An open date edit has taken that date out of the list; never review or post without it.
+    if (privateDateEdit) { showSnackbar('Add the edited date or keep the original before reviewing this posting.', 'error'); return; }
     if (privateDraftWriteRef.current) { showSnackbar('Retry the earlier private draft save before reviewing this posting.', 'error'); return; }
     if (copy && (!copy.isCurrent() || freshWriteBlockedRef.current)) return;
     const validation=validateShiftPostingDraft(postingDraft());
@@ -1273,6 +1286,7 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
   };
 
   const handleSubmit = async () => {
+    if (privateDateEdit) { showSnackbar('Add the edited date or keep the original before posting.', 'error'); return; }
     if (privateDraftWriteRef.current) { showSnackbar('Retry the earlier private draft save before posting.', 'error'); return; }
     if(copyBlocked||(copy&&(!copy.isCurrent()||freshWriteBlockedRef.current))||submitting||purchaseRecovery.view.busy)return;
     if(!editingShiftId&&(purchaseRecovery.view.hasRecovery||purchaseRecovery.locator.kind!=='none')) {
@@ -1720,10 +1734,11 @@ const PostShiftForm: React.FC<PostShiftFormProps> = ({
             isEmbedded={isEmbedded}
             isEditing={Boolean(editingShiftId)}
             slotsLength={slots.length}
+            dateEditOpen={Boolean(privateDateEdit)}
             onEditDates={focusDateEditor}
             onSubmit={handleSubmit}
             submitting={submitting}
-            submitDisabled={Boolean(privateDraftWriteRef.current)||freshWriteBlocked||Boolean(manualEscalationProblem)||Boolean(patternReviewProblem)||(patternAuto&&!patternScheduleReviewed)||purchaseRecovery.view.busy||(!editingShiftId&&purchaseRecovery.view.hasRecovery)}
+            submitDisabled={Boolean(privateDraftWriteRef.current)||Boolean(privateDateEdit)||freshWriteBlocked||Boolean(manualEscalationProblem)||Boolean(patternReviewProblem)||(patternAuto&&!patternScheduleReviewed)||purchaseRecovery.view.busy||(!editingShiftId&&purchaseRecovery.view.hasRecovery)}
             submitLabel={isNewFtpt&&purchaseRecovery.view.capability!=='disabled'?'Review purchase':undefined}
           >
             {patternScheduleCurrent && patternSchedule && onPatternReview && (patternReviewTimesVisible ? <Alert severity="info" sx={{ mb: 2 }}>

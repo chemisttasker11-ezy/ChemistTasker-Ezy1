@@ -19,6 +19,7 @@ type Props = {
   isEmbedded: boolean;
   isEditing: boolean;
   slotsLength: number;
+  dateEditOpen?: boolean;
   onEditDates: () => void;
   onSubmit: () => void | Promise<void>;
   submitting: boolean;
@@ -121,7 +122,7 @@ export function StepProgress({ steps, activeStep, onSelect, canSelect, compact, 
 }
 
 export default function PostShiftWizardShell({
-  steps, activeStep, setActiveStep, isMobile, isEmbedded, isEditing, slotsLength, onEditDates, onSubmit, submitting, submitLabel, submitDisabled=false, children,
+  steps, activeStep, setActiveStep, isMobile, isEmbedded, isEditing, slotsLength, dateEditOpen = false, onEditDates, onSubmit, submitting, submitLabel, submitDisabled=false, children,
 }: Props) {
   const [blocked, setBlocked] = useState('');
   const stepStart = useRef<HTMLDivElement>(null);
@@ -137,7 +138,9 @@ export default function PostShiftWizardShell({
     stepStart.current?.focus({ preventScroll: true });
     stepStart.current?.scrollIntoView({ block: 'start' });
   }, [activeStep]);
-  const needsDates = activeStep < steps.length - 1 && steps[activeStep]?.key === 'timetable' && slotsLength === 0;
+  const onDates = activeStep < steps.length - 1 && steps[activeStep]?.key === 'timetable';
+  const needsDates = onDates && slotsLength === 0;
+  const editOpen = onDates && dateEditOpen;
 
   return (
     <>
@@ -158,7 +161,7 @@ export default function PostShiftWizardShell({
         </Box>
       </Box>
 
-      {blocked && needsDates && (
+      {blocked && (needsDates || editOpen) && (
         <Alert severity="error" sx={{ mt: 2, alignItems: 'center', flexWrap: 'wrap', '& .MuiAlert-action': { alignSelf: 'center', pt: 0 } }}
           action={<Button type="button" color="inherit" onClick={onEditDates} sx={{ minHeight: 44 }}>Go to date fields</Button>}>
           {blocked}
@@ -180,6 +183,11 @@ export default function PostShiftWizardShell({
             onClick={() => {
               if (needsDates) {
                 setBlocked('Add at least one date before you continue.');
+                return;
+              }
+              // The edited date is out of the list until it is added again or kept.
+              if (editOpen) {
+                setBlocked('Your date edit is still open. Add the edited date or keep the original before you continue.');
                 return;
               }
               go(activeStep + 1);

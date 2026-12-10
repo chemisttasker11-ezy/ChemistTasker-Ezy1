@@ -19,7 +19,7 @@ async function fixture(page, width, theme, { dropFirstSaveReceipt = false } = {}
   await page.setViewportSize({ width, height: 960 });
   await page.clock.setFixedTime(new Date('2026-12-04T01:00:00Z'));
   await page.addInitScript(t => localStorage.setItem('ct-theme-mode', t), theme);
-  const external = [], unexpected = [], writes = [], reads = [], rows = new Map(), errors = [];
+  const external = [], unexpected = [], writes = [], reads = [], rows = new Map(), errors = [], posts = [], eligibility = [], session = { expired: false };
   page.on('pageerror', e => errors.push(e.message));
   await page.routeWebSocket('**/*', socket => socket.close());
   await page.route('**/*', route => {
@@ -30,6 +30,8 @@ async function fixture(page, width, theme, { dropFirstSaveReceipt = false } = {}
   });
   await installApiFixture(page, roleUsers.owner, async (route, request) => {
     const { path, method, url } = request;
+    if (path.endsWith('/users/login/')) { session.expired = false; return json(route, { access: 'synthetic-access', user: roleUsers.owner }); }
+    if (session.expired && /\/users\/(me|token\/refresh)\/$/.test(path)) return json(route, { detail: 'Token is invalid or expired.' }, 401);
     if (method === 'GET' && path.endsWith('/pharmacies/')) {
       return json(route, [{ id: 101, name: 'Smoke Pharmacy', timezone: 'Australia/Brisbane', software: [] }]);
     }
@@ -59,12 +61,24 @@ async function fixture(page, width, theme, { dropFirstSaveReceipt = false } = {}
       const row = rows.get(path.slice(base.length, -1));
       return json(route, row ?? {}, row ? 200 : 404);
     }
+    if (method === 'POST' && path === '/api/v1/shifts/') {
+      posts.push(route.request().postDataJSON());
+      return json(route, { id: 901 }, 201);
+    }
+    if (method === 'POST' && path.includes('/billing/posting-fee-preview/')) {
+      return json(route, { currency: 'AUD', price_basis: 'per_worker_days', amount_cents: 0, estimate_only: true });
+    }
+    if (method === 'GET' && path.endsWith('/billing/posting-purchases/capability/')) return json(route, { enabled: true });
+    if (method === 'POST' && path === '/api/v1/billing/posting-purchases/eligibility/') {
+      eligibility.push(route.request().postDataJSON());
+      return json(route, { pharmacy_id: 101, enabled: true, purchase_required: true, reason: 'external_advertising' });
+    }
     if (method !== 'GET' && !/\/users\/(token\/refresh|ws-ticket)\/$/.test(path)) {
       unexpected.push([method, path]);
       return json(route, {}, 405);
     }
   });
-  return { writes, reads, external, unexpected, errors };
+  return { writes, reads, external, unexpected, errors, posts, eligibility, session };
 }
 
 async function describePost(page) {
@@ -244,5 +258,114 @@ test('a lost save receipt retries the exact earlier revision and directs the own
   expect(state.writes[2].expected_revision).toBe(1);
   expect(slots(state.writes[0].payload)).toEqual([['2026-12-12', '09:00', '17:00']]);
   expect(slots(state.writes[2].payload)).toEqual([['2026-12-12', '10:15', '16:30']]);
+  verifyNoSideEffects(state);
+});
+
+const openEditBlock = page => page.getByText('Your date edit is still open. Add the edited date or keep the original before you continue.', { exact: true });
+for (const audience of ['Your pharmacy team', 'Everyone on ChemistTasker']) {
+  test(`an open date edit blocks Next until it is resolved, then posts both dates (${audience})`, async ({ page }) => {
+    const state = await fixture(page, 390, 'light');
+    await describePost(page);
+    await next(page).press('Enter');
+    await next(page).press('Enter');
+    await expect(step(page, 'Who sees it')).toBeFocused();
+    await step(page, 'Who sees it').getByRole('radio', { name: new RegExp('^' + audience) }).click();
+    await next(page).press('Enter');
+    await expect(step(page, 'Dates')).toBeFocused();
+    await day(page, '12');
+    await add(page).press('Enter');
+    await day(page, '13');
+    await add(page).press('Enter');
+    const dates = step(page, 'Dates');
+    await dates.getByRole('button', { name: 'Edit date', exact: true }).first().press('Enter');
+    await dateInput(page, 'Start').fill('10:15');
+    await dateInput(page, 'End').fill('16:30');
+
+    await next(page).press('Enter');
+    await expect(openEditBlock(page)).toBeVisible();
+    await expect(step(page, 'Dates')).toBeVisible();
+    await expect(step(page, 'Pay')).toHaveCount(0);
+
+    await add(page).press('Enter');
+    await expect(openEditBlock(page)).toHaveCount(0);
+    await next(page).press('Enter');
+    await expect(step(page, 'Pay')).toBeFocused();
+    await step(page, 'Pay').getByRole('spinbutton', { name: 'Saturday', exact: true }).fill('89');
+    await step(page, 'Pay').getByRole('spinbutton', { name: 'Sunday', exact: true }).fill('89');
+    await next(page).press('Enter');
+    await expect(step(page, 'Review')).toBeFocused();
+    await page.getByRole('button', { name: 'Post Shift', exact: true }).click();
+    await expect.poll(() => state.posts.length).toBe(1);
+    expect(state.posts[0].slots.map(({ date, start_time, end_time }) => [date, start_time, end_time]).sort()).toEqual([
+      ['2026-12-12', '10:15', '16:30'], ['2026-12-13', '09:00', '17:00'],
+    ]);
+    verifyNoSideEffects(state);
+  });
+}
+
+test('switching to permanent work keeps the original of an open date edit in the purchase review', async ({ page }) => {
+  const state = await fixture(page, 1440, 'light');
+  await describePost(page);
+  await goDates(page);
+  await day(page, '12');
+  await add(page).press('Enter');
+  await day(page, '13');
+  await add(page).press('Enter');
+  await step(page, 'Dates').getByRole('button', { name: 'Edit date', exact: true }).first().press('Enter');
+  await dateInput(page, 'Start').fill('10:15');
+  for (let i = 0; i < 3; i++) await back(page).press('Enter');
+  await expect(step(page, 'Details')).toBeFocused();
+  await page.getByRole('button', { name: 'Full-time', exact: true }).click();
+  for (let i = 0; i < 3; i++) await next(page).press('Enter');
+  await expect(step(page, 'Pay')).toBeFocused();
+  await page.getByRole('spinbutton', { name: 'From', exact: true }).fill('50');
+  await page.getByRole('spinbutton', { name: 'Up to', exact: true }).fill('60');
+  await next(page).press('Enter');
+  await page.getByRole('button', { name: 'Review purchase', exact: true }).click();
+  await expect.poll(() => state.eligibility.length).toBeGreaterThan(0);
+  for (const body of state.eligibility) {
+    expect(body.posting_payload.slots.map(({ date, start_time, end_time }) => [date, start_time, end_time]).sort()).toEqual([
+      ['2026-12-12', '09:00', '17:00'], ['2026-12-13', '09:00', '17:00'],
+    ]);
+  }
+  expect(state.posts).toEqual([]);
+});
+
+test('an open date edit survives session expiry with its original, and still blocks Next', async ({ page }) => {
+  const state = await fixture(page, 1440, 'light');
+  await describePost(page);
+  await goDates(page);
+  await day(page, '12');
+  await add(page).press('Enter');
+  await day(page, '13');
+  await add(page).press('Enter');
+  const dates = step(page, 'Dates');
+  await dates.getByRole('button', { name: 'Edit date', exact: true }).first().press('Enter');
+  await dateInput(page, 'Start').fill('10:15');
+
+  state.session.expired = true;
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(page.getByText('Your session ended. Sign in to carry on where you left off.')).toBeVisible();
+  await page.getByLabel('Email', { exact: true }).fill(roleUsers.owner.email);
+  await page.getByLabel('Password', { exact: true }).fill('synthetic-only');
+  await page.getByRole('button', { name: 'Login', exact: true }).click();
+  await expect(page).toHaveURL(url => url.pathname + url.search === path);
+
+  await expect(dates.getByRole('heading', { name: 'Edit date', exact: true })).toBeVisible();
+  await expect(dates.getByText(/Originally.*12.*9:00 AM.*5:00 PM/i)).toBeVisible();
+  await expect(dateInput(page, 'Start')).toHaveValue('10:15');
+  await next(page).press('Enter');
+  await expect(openEditBlock(page)).toBeVisible();
+  await dates.getByRole('button', { name: 'Keep original date', exact: true }).press('Enter');
+  await next(page).press('Enter');
+  await expect(step(page, 'Pay')).toBeFocused();
+  await step(page, 'Pay').getByRole('spinbutton', { name: 'Saturday', exact: true }).fill('89');
+  await step(page, 'Pay').getByRole('spinbutton', { name: 'Sunday', exact: true }).fill('89');
+  await next(page).press('Enter');
+  await page.getByRole('button', { name: 'Post Shift', exact: true }).and(page.locator(':not([aria-current])')).click();
+  await expect.poll(() => state.posts.length).toBe(1);
+  expect(state.posts[0].slots.map(({ date, start_time, end_time }) => [date, start_time, end_time]).sort()).toEqual([
+    ['2026-12-12', '09:00', '17:00'], ['2026-12-13', '09:00', '17:00'],
+  ]);
   verifyNoSideEffects(state);
 });
