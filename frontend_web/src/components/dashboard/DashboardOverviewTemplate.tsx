@@ -144,6 +144,7 @@ export default function DashboardOverviewTemplate({
   invoicePanel,
   onOpenShifts,
   onOpenActivity,
+  mainExtra,
 }: {
   /** Page name; the top bar already shows it, so the banner greeting is the page heading. */
   title: string;
@@ -172,6 +173,8 @@ export default function DashboardOverviewTemplate({
   invoicePanel?: DashboardInvoicePanel;
   onOpenShifts?: () => void;
   onOpenActivity?: () => void;
+  /** Secondary panels (settings, policies) shown under the quick actions. */
+  mainExtra?: React.ReactNode;
 }) {
   const navigate = useNavigate();
   const [activityDialogOpen, setActivityDialogOpen] = useState(false);
@@ -349,6 +352,7 @@ export default function DashboardOverviewTemplate({
               </Paper>
             ))}
           </Box>
+          {mainExtra}
         </Stack>
 
         <Stack spacing={2.5} sx={{ minWidth: 0 }}>
