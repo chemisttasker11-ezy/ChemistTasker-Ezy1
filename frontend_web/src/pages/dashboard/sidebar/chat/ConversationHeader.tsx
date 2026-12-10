@@ -24,7 +24,7 @@ export function ConversationHeader({
   isMobile: boolean;
   onBack: () => void;
   isPinned: boolean;
-  onTogglePin: () => void;
+  onTogglePin?: () => void;
 }) {
   return (
     <Box className="conversation-header" sx={{ position: 'sticky', top: 0, zIndex: 2, gap: 1.25 }}>
@@ -46,7 +46,7 @@ export function ConversationHeader({
       </Box>
       {notificationControl}
       {safetyControl}
-      <Tooltip title={isPinned ? 'Unpin conversation' : 'Pin conversation'}>
+      {onTogglePin && <Tooltip title={isPinned ? 'Unpin conversation' : 'Pin conversation'}>
         <IconButton
           aria-label={isPinned ? 'Unpin conversation' : 'Pin conversation'}
           aria-pressed={isPinned}
@@ -55,7 +55,7 @@ export function ConversationHeader({
         >
           <Pin size={18} />
         </IconButton>
-      </Tooltip>
+      </Tooltip>}
     </Box>
   );
 }

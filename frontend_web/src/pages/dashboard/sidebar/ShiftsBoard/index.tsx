@@ -48,6 +48,8 @@ import { getUpcomingSlotsForDisplay, getShiftPharmacyId } from './utils/shift';
 
 const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
   title,
+  emptyBoardSettings,
+  boardLoadFailed,
   shifts,
   loading,
   onApplyAll,
@@ -217,6 +219,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
   }, [fallbackToAllShiftsWhenEmpty, loading, processedShifts, shifts]);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const filtersTitleId = useId();
+  const sortLabelId = useId();
   const [expandedCards, setExpandedCards] = useState<Record<number, boolean>>({});
   const [selectedSlotIds, setSelectedSlotIds] = useState<Record<number, Set<number>>>({});
   const [pharmacyRatings, setPharmacyRatings] = useState<Record<number, { average: number; count: number }>>({});
@@ -367,6 +370,9 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
     }
     onActiveTabChange?.(nextTab);
   };
+
+  const displayCount = useServerFiltering && typeof totalCount === 'number' && slotFilterMode === 'all'
+    ? totalCount : displayShifts.length;
 
   const toggleSaveShift = async (shiftId: number) => {
     if (!savedFeatureEnabled || hideSaveToggle) return;
@@ -570,7 +576,10 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
     ? Math.ceil(totalCount / pageSize)
     : null;
   const pageIsOutOfRange = pageCount !== null && currentPage > 1 && currentPage > pageCount;
-  const emptyState = activeTab === 'saved'
+  const emptyState = boardLoadFailed
+    ? { kind: 'error' as const, title: 'Shifts did not load', description: 'Check your connection, then try again.',
+        actionLabel: 'Try again', onAction: refreshShifts }
+    : activeTab === 'saved'
     ? savedShiftIds.size > 0 && pageCount !== null && (pageCount > 1 || currentPage > 1)
       ? { title: 'No saved shifts on this page', description: 'Look on another page for saved shifts.' }
       : { title: 'No saved shifts', description: 'Tap the heart on a shift to keep it here.' }
@@ -582,7 +591,15 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
           ? { title: 'No open shifts on this page', description: 'Look on another page for open shifts.' }
           : activeFilterCount > 0 && !hideFiltersAndSort
             ? { title: 'No shifts match your filters', description: 'Try fewer filters to see more shifts.', actionLabel: 'Reset filters', onAction: clearAllFilters }
-            : { title: 'No open shifts right now', description: 'Set your availability and turn on notifications to hear about new shifts.' };
+            : emptyBoardSettings && !readOnlyActions && totalCount === 0
+              ? {
+                title: 'No open shifts right now',
+                description: 'Set when you can work and choose which alerts you receive.',
+                actionLabel: 'Set availability',
+                onAction: emptyBoardSettings.availability,
+                secondaryAction: { label: 'Notification settings', onAction: emptyBoardSettings.notifications },
+              }
+              : { title: 'No open shifts right now' };
 
   return (
     <Box sx={{ px: { xs: 0, lg: 2 }, py: 2 }}>
@@ -622,10 +639,8 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
           <Typography component="h2" sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: { xs: 20, md: 22 }, color: 'var(--ct-text-primary)' }}>{title}</Typography>
           <Typography variant="body2" sx={{ color: 'var(--ct-text-secondary)' }}>
             {activeTab === 'saved'
-              ? `${displayShifts.length} saved items`
-              : useServerFiltering && typeof totalCount === 'number' && slotFilterMode === 'all'
-                ? `Showing ${totalCount} opportunities`
-                : `Showing ${displayShifts.length} opportunities`}
+              ? `${displayShifts.length} saved ${displayShifts.length === 1 ? 'item' : 'items'}`
+              : `Showing ${displayCount} ${displayCount === 1 ? 'opportunity' : 'opportunities'}`}
           </Typography>
         </Box>
         {!hideTabs && (
@@ -704,9 +719,10 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
             <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={1} sx={{ mb: 2 }}>
               <SwapVertIcon fontSize="small" color="action" />
               <FormControl size="small" sx={{ minWidth: 160 }}>
-                <InputLabel>Sort</InputLabel>
+                <InputLabel id={sortLabelId}>Sort shifts</InputLabel>
                 <Select
-                  label="Sort"
+                  labelId={sortLabelId}
+                  label="Sort shifts"
                   value={sortConfig.key}
                   onChange={(event) => handleSortChange(event.target.value as SortKey)}
                 >
@@ -717,7 +733,8 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
                 </Select>
               </FormControl>
               <IconButton
-                aria-label="Toggle sort direction"
+                aria-label={sortConfig.direction === 'ascending' ? 'Switch to descending order' : 'Switch to ascending order'}
+                sx={{ minWidth: 44, minHeight: 44 }}
                 onClick={() =>
                   setSortConfig((prev) => ({
                     ...prev,

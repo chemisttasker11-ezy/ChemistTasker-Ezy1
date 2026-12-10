@@ -140,7 +140,7 @@ export default function PostShiftPayStep({
           sx={{ minHeight: 52, px: 1.5, borderRadius: '12px', cursor: 'pointer', bgcolor: locumSuperIncluded ? 'action.selected' : 'transparent' }}>
           <Box sx={{ flex: 1 }}>
             <Typography sx={{ fontSize: 14.5, fontWeight: 600 }}>Super paid on top</Typography>
-            <Typography variant="body2" color="text.secondary">Superannuation is added to the hourly rate.</Typography>
+            <Typography variant="body2" color={locumSuperIncluded ? "text.primary" : "text.secondary"}>Superannuation is added to the hourly rate.</Typography>
           </Box>
           <Switch checked={locumSuperIncluded} onChange={(_, value) => setLocumSuperIncluded(value)} />
         </Stack>
@@ -171,7 +171,12 @@ export default function PostShiftPayStep({
               <TextField label="Rate" type="number" size="small" value={row.rate} onChange={event => handleSlotRateChange(idx, event.target.value)}
                 error={row.status === 'error' || Boolean(commercialError)} helperText={commercialError || (row.status === 'error' ? (row.error || 'Check this rate') : '')}
                 inputProps={{ min: isLocumPharmacistWork(rateContext) ? 50 : 0, step: '0.01', inputMode: 'decimal' }}
-                sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' }, gridRow: { xs: 2, sm: 'auto' } }}
+                sx={{
+                  gridColumn: { xs: '1 / -1', sm: 'auto' }, gridRow: { xs: 2, sm: 'auto' },
+                  '& .MuiFormLabel-root.Mui-error, & .MuiFormHelperText-root.Mui-error': {
+                    color: 'var(--ct-status-red-fg, #B42318)',
+                  },
+                }}
                 InputProps={{ startAdornment: <InputAdornment position="start">$</InputAdornment>, endAdornment: <InputAdornment position="end">/hr</InputAdornment> }} />
               <Typography aria-live="polite" sx={{ textAlign: 'right', fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
                 {row.status === 'loading' ? 'Working out…' : total != null ? `$${total.toFixed(2)}` : '—'}
@@ -220,7 +225,7 @@ export default function PostShiftPayStep({
                     '&:hover': { borderColor: 'primary.main' }, '&.Mui-focusVisible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 2 },
                   }}>
                   <Typography sx={{ fontSize: 15, fontWeight: 700 }}>{label}</Typography>
-                  <Typography variant="body2" color="text.secondary">{RATE_TYPE_DESCRIPTIONS[value]}</Typography>
+                  <Typography variant="body2" color={on ? "text.primary" : "text.secondary"}>{RATE_TYPE_DESCRIPTIONS[value]}</Typography>
                 </ButtonBase>
               );
             })}

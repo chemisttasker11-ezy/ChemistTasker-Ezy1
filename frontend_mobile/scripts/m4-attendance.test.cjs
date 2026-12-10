@@ -53,6 +53,7 @@ function hooks() {
       return slot[i].value;
     },
     useCallback(fn, deps) { return react.useMemo(() => fn, deps); },
+    useSyncExternalStore(_subscribe, snapshot) { return snapshot(); },
     useEffect(fn, deps) {
       const i = take(), fiber = active, prior = fiber.effects.get(i);
       if (!prior || depsChanged(prior.deps, deps)) {
@@ -112,10 +113,10 @@ function hooks() {
 function screenHarness() {
   const env = { screen: 'reviews', user: { id: 5, role: 'PHARMACIST', admin_assignments: [
     { pharmacy_id: 11, admin_level: 'ROSTER_MANAGER', capabilities: ['MANAGE_ROSTER'] },
-  ] }, pharmacy: 11, adminPharmacy: 11, params: {}, pathname: '/attendance/reviews' };
+  ] }, pharmacy: 11, adminPharmacy: 11, params: {}, identityGeneration: 0, pathname: '/attendance/reviews' };
   const io = { pending: [], pendingRows: [], pendingReplies: [], timeline: [],
     timelineReplies: [], correct: [], approve: [], reject: [],
-    approveReply: null, rejectReply: null, missing: [], comments: [], navigations: [] };
+    approveReply: null, rejectReply: null, missing: [], comments: [], navigations: [], workerReads: [], workerReplies: [], workerActions: [], cameraRequests: [] };
   const engine = hooks();
   const focusListeners = new Set();
   let focused = true, sessionGeneration = 0;
@@ -126,7 +127,7 @@ function screenHarness() {
   }).hasAdminCapability;
   const capability = (name, pharmacy) =>
     capabilityPolicy(env.user, name, { pharmacyId: pharmacy });
-  const auth = { useAuth: () => ({ user: env.user, hasCapability: capability }) };
+  const auth = { useAuth: () => ({ user: env.user, identityGeneration: env.identityGeneration, hasCapability: capability }) };
   const router = { push: url => io.navigations.push(url), replace: url => io.navigations.push(url) };
   const expo = { useRouter: () => router, useLocalSearchParams: () => env.params,
     usePathname: () => env.pathname,
@@ -163,13 +164,22 @@ function screenHarness() {
       correct: async (...args) => { io.correct.push(args); return { status: 'CORRECTED' }; },
       approve: async (...args) => {
         io.approve.push(args);
-        return io.approveReply ? await io.approveReply.promise : {};
+        return io.approveReply ? await io.approveReply.promise : { status: 'APPROVED', assignment_id: 100, shift_id: 101, slot_id: 102 };
       },
       reject: async (...args) => {
         io.reject.push(args);
-        return io.rejectReply ? await io.rejectReply.promise : {};
+        return io.rejectReply ? await io.rejectReply.promise : { status: 'REJECTED', provisional_id: args[0] };
       },
-      getWorkerStatus: async () => ({ has_active_session: false }),
+      getWorkerStatus: async () => {
+        io.workerReads.push({account:env.user?.id,generation:sessionGeneration});
+        const reply=io.workerReplies.shift();
+        if(reply instanceof Error)throw reply;
+        return reply?.promise ?? reply ?? { has_active_session:false, session_id:null, is_on_break:false };
+      },
+      clockIn: async () => { io.workerActions.push('clock in'); },
+      clockOut: async () => { io.workerActions.push('clock out'); },
+      breakStart: async () => { io.workerActions.push('start break'); },
+      breakEnd: async () => { io.workerActions.push('end break'); },
       getWorkerCoverTerms: async () => [], getPinPharmacies: async () => ({ pharmacies: [] }),
     },
     workforce: {
@@ -195,13 +205,13 @@ function screenHarness() {
     'react-native': { Alert: { alert() {} }, Linking: {}, View: 'View',
       StyleSheet: { create: x => x } },
     'react-native-paper': { Button: 'Button', Chip: 'Chip', Icon: 'Icon', Text: 'Text' },
-    'expo-camera': { CameraView: 'CameraView', useCameraPermissions: () => [null, async () => ({})] },
+    'expo-camera': { CameraView: 'CameraView', useCameraPermissions: () => [null, async () => { io.cameraRequests.push('camera permission'); return {}; }] },
     'expo-router': expo,
     '@chemisttasker/shared-core': api,
     '../../roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog': { default: 'TermsDialog' },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: env.pharmacy }) },
     '@/context/AuthContext': auth,
-    '@/utils/authSession': { getSessionGeneration: () => sessionGeneration },
+    '@/utils/authSession': { getSessionGeneration: () => sessionGeneration, watchSessionGeneration: () => () => {} },
     '@/context/AdminWorkspaceContext': { useOptionalAdminWorkspace: () =>
       env.adminPharmacy == null ? null : { activePharmacyId: env.adminPharmacy, isLoading: false } },
     './ParityUI': widgets,
@@ -210,10 +220,19 @@ function screenHarness() {
       replaceUnderscore: value => String(value || ''), toNumber: value => Number(value) },
   };
   const module = load('features/parity/attendance.tsx', external);
+  const mountedRoutes = {};
   const find = (nodes, type, label) => nodes.find(node =>
     node.type === type && (!label || node.props.label === label));
   async function render() {
-    const nodes = engine.walk(jsx(module.AttendanceParityScreen, { screen: env.screen }));
+    const file = env.useRouteWrappers && {
+      reviews: 'app/attendance/reviews/index.tsx',
+      'review-detail': 'app/attendance/reviews/[id]/index.tsx',
+      'review-decision': 'app/attendance/reviews/[id]/decision.tsx',
+    }[env.screen];
+    const rootNode = file
+      ? jsx(mountedRoutes[file] ??= load(file, { ...external, '@/features/parity/attendance': module }).default, {})
+      : jsx(module.AttendanceParityScreen, { screen: env.screen });
+    const nodes = engine.walk(rootNode);
     await engine.settle();
     return nodes;
   }
@@ -235,6 +254,58 @@ test('R assignment at A cannot call attendance manager endpoints while B is sele
   assert.deepEqual(h.io.pending, []);
   assert.ok(rows.some(n => n.type === 'InfoNote' || n.type === 'ContentState' ||
     (n.type === 'ParityPage' && /not authorised|not allowed/i.test(String(n.props.subtitle)))));
+});
+
+test('attendance review queue does not present stale rows, a false empty state or a raw error during a failed refresh', async () => {
+  const h = screenHarness();
+  const row = { provisional_id: 83, session_id: 48, worker_name: 'Synthetic worker',
+    cover_type: 'CROSS_SITE_COVER', started_at: '2026-07-10T00:00:00Z', status: 'PENDING' };
+  h.io.pendingRows = [row];
+  await h.render();
+  let view = await h.render();
+  const original = h.find(view, 'DataRow');
+  assert.match(original.props.subtitle, /^Cross-site cover · /);
+  assert.equal(original.props.status, 'Pending');
+  assert.equal(original.props.wrapText, true);
+  assert.equal(original.props.statusBelow, true);
+  original.props.onPress();
+  assert.deepEqual(h.io.navigations, ['/attendance/reviews/83']);
+
+  const refresh = deferred();
+  h.io.pendingReplies.push(refresh);
+  h.find(view, 'ParityPage').props.onRefresh();
+  view = await h.render();
+  assert.equal(h.find(view, 'ParityPage').props.loading, true);
+  assert.ok(!view.some(n => n.type === 'EmptyState' || n.type === 'DataRow' || n.type === 'MetricGrid'));
+  refresh.reject(new Error('Private response details'));
+  await h.engine.settle();
+  view = await h.render();
+  assert.equal(h.find(view, 'ParityPage').props.error, 'Try again to check the attendance reviews for this pharmacy.');
+  assert.ok(!view.some(n => n.type === 'EmptyState' || n.type === 'DataRow' || n.type === 'MetricGrid'));
+
+  h.io.pendingRows = [];
+  h.find(view, 'ParityPage').props.onRetry();
+  await h.render(); view = await h.render();
+  const empty = h.find(view, 'EmptyState');
+  assert.equal(empty.props.title, 'No attendance to review');
+  assert.equal(h.find(view, 'ParityPage').props.error, '');
+  empty.props.onAction();
+  assert.deepEqual(h.io.navigations, ['/attendance/reviews/83', '/attendance']);
+  assert.deepEqual(h.io.pending, [11, 11, 11]);
+  assert.deepEqual([...h.io.timeline, ...h.io.approve, ...h.io.reject, ...h.io.correct], []);
+});
+
+test('attendance review queue names denied access plainly and keeps a working exit without any manager read', async () => {
+  const h = screenHarness();
+  h.env.pharmacy = 12;
+  await h.render();
+  const view = await h.render();
+  assert.match(h.find(view, 'ParityPage').props.subtitle, /Only people who manage the roster/);
+  const button = h.find(view, 'Button');
+  assert.equal(button.props.children, 'Back to attendance');
+  button.props.onPress();
+  assert.deepEqual(h.io.navigations, ['/attendance']);
+  assert.deepEqual([...h.io.pending, ...h.io.timeline, ...h.io.approve, ...h.io.reject], []);
 });
 
 test('R Grace region coverage is scoped to A, and account changes cannot retain A reads', async () => {
@@ -281,7 +352,109 @@ test('C Zoe cannot request correction for a timesheet she does not own', async (
   assert.equal(tree.some(n => n.type === 'DataRow' && n.props.onPress), false);
   assert.deepEqual(h.io.comments, []);
   assert.deepEqual(h.io.navigations, []);
-  assert.ok(tree.some(n => n.type === 'InfoNote' && n.props.title === 'No timesheets available'));
+  assert.ok(tree.some(n => n.type === 'EmptyState' && n.props.title === 'No timesheets available'));
+  assert.equal(tree.some(n => n.type === 'Section' && n.props.title === 'Your timesheets'), false);
+});
+
+test('worker correction shows a failed read instead of an empty list and retries the same read only', async () => {
+  const h = screenHarness();
+  h.env.screen = 'correction';
+  h.env.user = { id: 61, role: 'OTHER_STAFF' };
+  const originalRead = h.api.workforce.getMyHours;
+  const retry = deferred();
+  let reads = 0;
+  h.api.workforce.getMyHours = async () => {
+    if (++reads === 1) throw new Error('Internal transport details');
+    await retry.promise;
+    return originalRead();
+  };
+  let tree = await h.render(); tree = await h.render();
+  const page = h.find(tree, 'ParityPage');
+  assert.equal(page.props.error, 'Try again to load your timesheets.');
+  assert.equal(tree.some(n => n.type === 'EmptyState' || n.type === 'Section'), false);
+  assert.equal(typeof page.props.onRetry, 'function');
+  page.props.onRetry();
+  tree = await h.render();
+  assert.equal(h.find(tree, 'ParityPage').props.loading, true);
+  assert.equal(tree.some(n => n.type === 'EmptyState' || n.type === 'Section'), false);
+  retry.resolve();
+  await h.engine.settle();
+  tree = await h.render();
+  assert.equal(h.find(tree, 'ParityPage').props.error, '');
+  const rows = tree.filter(n => n.type === 'DataRow');
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].props.title, 'A');
+  assert.equal(rows[0].props.wrapText, true);
+  assert.equal(rows[0].props.subtitle.includes('2026-07-10'), true);
+  rows[0].props.onPress();
+  assert.equal(reads, 2);
+  assert.deepEqual(h.io.navigations, ['/my-hours/31']);
+  assert.deepEqual([...h.io.timeline, ...h.io.correct, ...h.io.missing, ...h.io.comments], []);
+});
+
+test('worker correction does not treat a malformed timesheet response as a successful empty list', async () => {
+  const h = screenHarness();
+  h.env.screen = 'correction';
+  h.env.user = { id: 61, role: 'PHARMACIST' };
+  h.api.workforce.getMyHours = async () => ({ data: null });
+  await h.render();
+  const tree = await h.render();
+  assert.equal(h.find(tree, 'ParityPage').props.error, 'Try again to load your timesheets.');
+  assert.equal(tree.some(n => n.type === 'EmptyState' || n.type === 'Section'), false);
+});
+
+test('worker kiosk status keeps PIN care separate from manager device controls', async () => {
+  const h = screenHarness();
+  h.env.screen = 'kiosk-status';
+  h.env.user = { id: 61, role: 'OTHER_STAFF' };
+  let devices = 0;
+  h.api.attendance.getManagerKioskDevices = async () => { devices++; return []; };
+  h.api.attendance.getPinPharmacies = async () => ({ pharmacies: [
+    { id: 13, name: 'Community Pharmacy on the Hill', has_pin: true },
+    { id: 14, name: 'Early Shift Pharmacy', has_pin: false },
+  ] });
+  await h.render(); const tree = await h.render();
+  assert.equal(h.find(tree, 'ParityPage').props.title, 'Your attendance PINs');
+  assert.equal(tree.some(n => n.props?.title === 'Registered kiosk devices' || n.props?.title === 'Device lifecycle'), false);
+  const rows = tree.filter(n => n.type === 'DataRow');
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows.map(n => n.props.status), ['Ready','Set up PIN']);
+  for (const row of rows) {
+    assert.equal(row.props.wrapText, true);
+    assert.equal(row.props.statusBelow, true);
+    row.props.onPress();
+  }
+  assert.equal(devices, 0);
+  assert.deepEqual(h.io.navigations, ['/attendance-pin','/attendance-pin']);
+});
+
+test('worker kiosk status failure is not an empty membership claim, and retry is read only', async () => {
+  const h = screenHarness();
+  h.env.screen = 'kiosk-status';
+  h.env.user = { id: 61, role: 'PHARMACIST' };
+  const retry = deferred();
+  let reads = 0;
+  h.api.attendance.getPinPharmacies = async () => {
+    if (++reads === 1) return { pharmacies: null };
+    return retry.promise;
+  };
+  await h.render(); let tree = await h.render();
+  const failed = h.find(tree, 'ParityPage');
+  assert.equal(failed.props.error, 'Try again to check your pharmacy PINs.');
+  assert.equal(tree.some(n => n.type === 'EmptyState' || n.type === 'DataRow'), false);
+  failed.props.onRetry();
+  tree = await h.render();
+  assert.equal(h.find(tree, 'ParityPage').props.loading, true);
+  assert.equal(tree.some(n => n.type === 'EmptyState'), false);
+  retry.resolve({ pharmacies: [] });
+  await h.engine.settle(); tree = await h.render();
+  const empty = tree.find(n => n.type === 'EmptyState');
+  assert.equal(empty.props.title, 'No pharmacies for PIN setup');
+  assert.equal(empty.props.actionLabel, 'View pending invitations');
+  empty.props.onAction();
+  assert.deepEqual(h.io.navigations, ['/admin-invitations']);
+  assert.equal(reads, 2);
+  assert.deepEqual([...h.io.correct,...h.io.workerActions], []);
 });
 
 test('R manager correction refuses a freehand unknown event rather than using device timezone', async () => {
@@ -446,9 +619,9 @@ test('R: live pharmacy switch while A timeline is pending cannot load or reveal 
   const h = screenHarness();
   approvedReview(h);
   h.env.screen = 'review-detail';
-  // Use sessionId alone: selecting pending id during the first fetch would
-  // legitimately issue a second effect request on the next render.
-  h.env.params = { sessionId: '78' };
+  // The current scoped pending record, not supplied URL session metadata,
+  // identifies which timeline to request.
+  h.env.params = { id: '7', sessionId: '9000' };
   const old = deferred();
   h.io.timelineReplies.push(old);
   await reviewTree(h);
@@ -574,6 +747,67 @@ test('R: same-render double tap makes exactly one approve call and one navigatio
   await new Promise(setImmediate);
   await h.render();
   assert.deepEqual(h.io.navigations, ['/attendance/reviews']);
+  h.engine.unmount();
+});
+
+for (const kind of ['approve', 'reject']) {
+  test(`J07: confirmed ${kind} returns to the selected review queue without waiting on a redundant detail read`, async () => {
+    const h = screenHarness();
+    approvedReview(h);
+    h.env.useRouteWrappers = true;
+    // Submit through the actual decision wrapper, then mount the actual destination.
+    const view = await reviewWithReason(h);
+    const button = action(view, kind === 'approve' ? 'Approve & backfill' : 'Reject');
+    const decision = deferred();
+    h.io[`${kind}Reply`] = decision;
+    button.props.onPress();
+    assert.deepEqual(h.io[kind], [[7, 'Reviewed the recorded hours.']]);
+    assert.deepEqual(h.io.navigations, [], 'a held result is not success');
+
+    const queueRead = deferred();
+    h.io.pendingReplies.push(queueRead);
+    decision.resolve(kind === 'approve'
+      ? { status: 'APPROVED', assignment_id: 100, shift_id: 101, slot_id: 102 }
+      : { status: 'REJECTED', provisional_id: 7 });
+    await new Promise(setImmediate);
+    assert.deepEqual(h.io.navigations, ['/attendance/reviews']);
+    assert.deepEqual(h.io.pending, [11], 'the mounted queue, not the old detail, owns its fresh read');
+    button.props.onPress();
+    assert.equal(h.io[kind].length, 1, 'a retained decision callback cannot resubmit');
+
+    h.env.screen = 'reviews';
+    h.env.params = {};
+    await h.render();
+    const loading = await h.render();
+    assert.equal(loading.some(node => node.type === 'ParityPage' && node.props.loading), true);
+    assert.equal(loading.some(node => node.type === 'DataRow'), false, 'a held queue has no stale rows');
+    assert.deepEqual(h.io.pending, [11, 11]);
+    queueRead.resolve([{ ...h.io.pendingRows[0], provisional_id: 8, session_id: 79, worker_name: 'Next pending worker' }]);
+    await new Promise(setImmediate);
+    const queue = await h.render();
+    const next = queue.find(node => node.type === 'DataRow' && node.props.title === 'Next pending worker');
+    assert.ok(next);
+    next.props.onPress();
+    assert.deepEqual(h.io.navigations, ['/attendance/reviews', '/attendance/reviews/8']);
+    assert.deepEqual(h.io.timeline, [78]);
+    assert.equal(h.io[kind].length, 1);
+    h.engine.unmount();
+  });
+}
+
+test('J07: an unexpected decision result keeps the current route and forces a readback', async () => {
+  const h = screenHarness();
+  approvedReview(h);
+  const decision = deferred();
+  h.io.approveReply = decision;
+  const view = await reviewTree(h);
+  action(view, 'Approve & backfill').props.onPress();
+  decision.resolve({ status: 'UNKNOWN' });
+  await new Promise(setImmediate);
+  assert.deepEqual(h.io.pending, [11, 11]);
+  assert.deepEqual(h.io.navigations, []);
+  assert.match(JSON.stringify(await h.render()), /decision was not confirmed/i);
+  assert.equal(h.io.approve.length, 1);
   h.engine.unmount();
 });
 
@@ -827,31 +1061,133 @@ test('C: unmount invalidates an unresolved attendance timeline before a new scop
   const h = screenHarness();
   approvedReview(h);
   h.env.screen = 'review-detail';
-  h.env.params = { sessionId: '78' };
   const old = deferred();
-  const oldPending = deferred();
-  h.io.pendingReplies.push(oldPending);
   h.io.timelineReplies.push(old);
   await reviewTree(h);
   assert.deepEqual(h.io.timeline, [78], 'original timeline must really be in flight');
   const disposed = h.engine.unmount();
   const content = disposed.find(fiber => fiber.slots[6]?.value === null && Array.isArray(fiber.slots[7]?.value));
   assert.ok(content, 'retain the disposed attendance content fiber');
-  oldPending.resolve([{ provisional_id: 9002 }]);
   old.resolve({ session_id: 78, pharmacy_id: 11, pharmacy_timezone: 'Australia/Perth',
     timeline: [{ event_id: 9001, event_type: 'CLOCK_IN',
       effective_timestamp: '2026-07-10T00:00:00Z' }] });
   await h.engine.settle();
   assert.equal(content.slots[6].value, null, 'late response must not write to the disposed timeline');
-  assert.equal(content.slots[3].value.length, 0, 'late pending response must not write to disposed state');
-  // Remount as a distinct session of the same account: no callback from the
-  // disposed fiber can paint its private rows onto the fresh mount.
-  h.env.params = { sessionId: '79' };
+  // Remount a distinct provisional record using its own, current queue row.
+  h.env.params = { id: '8', sessionId: '78' };
+  h.io.pendingRows = [{ ...h.io.pendingRows[0], provisional_id: 8, session_id: 79 }];
   const nodes = await reviewTree(h);
   assert.equal(nodes.some(node => node.type === 'DataRow' &&
     Number(node.props.key) === 9001), false,
     'no stale original event row may appear in the new session');
   assert.deepEqual(h.io.timeline, [78, 79],
     'the new session starts its own timeline and cannot inherit the former request');
+  h.engine.unmount();
+});
+
+test('C: unresolved pending review proves no timeline read from untrusted URL metadata', async () => {
+  const h = screenHarness();
+  approvedReview(h);
+  h.env.params = { id: '7', sessionId: '78' };
+  const old = deferred();
+  h.io.pendingReplies.push(old);
+  let nodes = await reviewTree(h);
+  assert.deepEqual(h.io.pending, [11], 'pending read must really be in flight');
+  assert.deepEqual(h.io.timeline, [], 'a URL never identifies the timeline before the current queue');
+  assert.ok(!nodes.some(node => node.type === 'Button' && node.props.children === 'Approve & backfill'));
+  const disposed = h.engine.unmount();
+  const content = disposed.find(fiber => fiber.slots[6]?.value === null && Array.isArray(fiber.slots[7]?.value));
+  assert.ok(content, 'retain the disposed attendance content fiber');
+  old.resolve(h.io.pendingRows);
+  await h.engine.settle();
+  assert.equal(content.slots[3].value.length, 0, 'late pending response must not write to disposed state');
+  assert.deepEqual(h.io.timeline, [], 'late pending response must not start a timeline after unmount');
+});
+
+const activeWorkerClock={has_active_session:true,session_id:41,pharmacy_name:'Fixture pharmacy',started_at:'2030-10-12T23:00:00Z',is_on_break:false};
+function workerClockHarness() {
+  const h=screenHarness();h.env.screen='clock';h.env.pathname='/attendance/clock';
+  return h;
+}
+async function settledClock(h) {
+  await h.render();return h.render();
+}
+const workerButton=(nodes,label)=>nodes.find(node=>node.type==='Button'&&node.props.children===label);
+const gpsLink=nodes=>nodes.find(node=>node.type==='ScreenLink'&&node.props.title==='Clock in or out with location');
+function assertNoClockDirection(nodes) {
+  assert.equal(nodes.some(node=>node.type==='MetricGrid'),false);
+  assert.equal(nodes.some(node=>node.type==='Section'&&/^Scan to clock|Manual fallback|Breaks$/.test(node.props.title)),false);
+  assert.equal(workerButton(nodes,'Open camera'),undefined);
+  assert.equal(workerButton(nodes,'Clock in with token'),undefined);
+  assert.equal(workerButton(nodes,'Clock out with token'),undefined);
+  assert.equal(workerButton(nodes,'Paid break (10 min)'),undefined);
+  assert.equal(nodes.some(node=>node.type==='Field'&&node.props.label==='Kiosk QR token'),false);
+}
+
+test('Expo clock distinguishes unreadable from idle, retries exactly one status GET and keeps the independently scoped GPS link', async()=>{
+  const h=workerClockHarness(), request=deferred(), retry=deferred();
+  h.io.workerReplies.push(request,retry);
+  let nodes=await settledClock(h);
+  assert.equal(h.find(nodes,'ParityPage').props.loading,true);assertNoClockDirection(nodes);
+  request.reject(Object.assign(Error('Private API transport error'),{status:503}));
+  nodes=await settledClock(h);
+  assertNoClockDirection(nodes);
+  assert.match(h.find(nodes,'ParityPage').props.error,/Could not check your current attendance status/);
+  assert.doesNotMatch(h.find(nodes,'ParityPage').props.error,/Private API transport error/);
+  gpsLink(nodes).props.onPress();assert.deepEqual(h.io.navigations,['/attendance/location']);
+  const tryAgain=h.find(nodes,'ParityPage').props.onRetry;
+  tryAgain();tryAgain();assert.equal(h.io.workerReads.length,2);
+  nodes=await settledClock(h);assertNoClockDirection(nodes);
+  retry.resolve(activeWorkerClock);
+  nodes=await settledClock(h);
+  assert.equal(h.find(nodes,'MetricGrid').props.items[0].value,'Clocked in');
+  assert.ok(workerButton(nodes,'Open camera'));assert.ok(workerButton(nodes,'Clock out with token'));
+  assert.ok(workerButton(nodes,'Paid break (10 min)'));
+  assert.equal(h.find(nodes,'ParityPage').props.onRetry,undefined);
+  assert.deepEqual(h.io.workerActions,[]);assert.deepEqual(h.io.cameraRequests,[]);
+  h.engine.unmount();
+});
+
+test('Expo clock discards last verified direction on refocus, and old scanner and break callbacks cannot act',async()=>{
+  const h=workerClockHarness(), pending=deferred();
+  h.io.workerReplies.push(activeWorkerClock,pending);
+  let nodes=await settledClock(h);
+  const oldCamera=workerButton(nodes,'Open camera').props.onPress;
+  const oldBreak=workerButton(nodes,'Paid break (10 min)').props.onPress;
+  h.setFocused(false);h.setFocused(true);
+  oldCamera();oldBreak();
+  nodes=await settledClock(h);
+  assertNoClockDirection(nodes);
+  pending.reject(Error('Synthetic outage after focus'));
+  nodes=await settledClock(h);
+  assertNoClockDirection(nodes);
+  oldCamera();oldBreak();
+  assert.deepEqual(h.io.workerActions,[]);assert.deepEqual(h.io.cameraRequests,[]);
+  h.find(nodes,'ParityPage').props.onRetry();
+  nodes=await settledClock(h);
+  assert.equal(h.find(nodes,'MetricGrid').props.items[0].value,'Not clocked in');
+  assert.ok(workerButton(nodes,'Clock in with token'));
+  oldCamera();oldBreak();
+  assert.deepEqual(h.io.workerActions,[]);assert.deepEqual(h.io.cameraRequests,[]);
+  assert.equal(h.io.workerReads.length,3);
+  h.engine.unmount();
+});
+
+test('Expo clock malformed worker status and late signed-in responses cannot enable a direction',async()=>{
+  const h=workerClockHarness(), previous=deferred();
+  h.io.workerReplies.push(previous);
+  await settledClock(h);
+  h.replaceSession();
+  let nodes=await settledClock(h);assertNoClockDirection(nodes);
+  previous.resolve(activeWorkerClock);
+  nodes=await settledClock(h);assertNoClockDirection(nodes);assert.equal(h.io.workerReads.length,1);
+  h.io.workerReplies.push({has_active_session:true,session_id:null,is_on_break:false});
+  h.env.identityGeneration=1;
+  nodes=await settledClock(h);assertNoClockDirection(nodes);
+  assert.match(h.find(nodes,'ParityPage').props.error,/Could not check your current attendance status/);
+  h.find(nodes,'ParityPage').props.onRetry();
+  nodes=await settledClock(h);
+  assert.equal(h.find(nodes,'MetricGrid').props.items[0].value,'Not clocked in');
+  assert.deepEqual(h.io.workerReads.map(row=>row.generation),[0,1,1]);
   h.engine.unmount();
 });

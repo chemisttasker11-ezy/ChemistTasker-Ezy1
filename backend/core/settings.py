@@ -491,6 +491,7 @@ REST_FRAMEWORK = {
         'otp_verify': '10/minute',
         'otp_resend': '5/minute',
         'password_reset': '5/hour',
+        'password_reset_link_check': '10/minute',
         'mobile_otp_request': '10/minute',
         'mobile_otp_verify': '10/minute',
         'mobile_otp_resend': '5/minute',

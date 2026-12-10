@@ -4,10 +4,11 @@ import { useRouter } from 'expo-router';
 import { Button, Card, Text, TextInput } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { ApiError } from '@chemisttasker/shared-core';
 import type { PublicArticleComment, PublicArticleDetail as Article } from '@chemisttasker/shared-core';
 import { chemistTaskerApi } from '@/config/api';
 import { useAuth } from '@/context/AuthContext';
-import { colors, radius, space } from '@/constants/tokens';
+import { colors, radius, space, touch } from '@/constants/tokens';
 import { RichContent } from './RichContent';
 import { publicWebUrl, safePublicUrl } from './webLinks';
 import {
@@ -41,6 +42,7 @@ function ArticleDetailView({ slug, accountKey }: { slug: string; accountKey: str
   const router = useRouter();
   const { user } = useAuth();
   const generation = useRef(0);
+  const readInFlight = useRef<number | null>(null);
   const writeLock = useRef(createTokenLock());
   const latestScopeRef = useRef<ActionScope>({ accountKey, routeKey: slug, generation: 0 });
 
@@ -52,7 +54,7 @@ function ArticleDetailView({ slug, accountKey }: { slug: string; accountKey: str
   const [internalBusy, setBusy] = useState(false);
   const [paging, setPaging] = useState(false);
   const busy = internalBusy || paging || Object.values(replyThreads).some(t => Boolean(t?.loading || t?.paging));
-  const [error, setError] = useState('');
+  const [error, setError] = useState<'retry' | 'unavailable' | null>(null);
   const [actionError, setActionError] = useState('');
   const [message, setMessage] = useState('');
   const [replyTo, setReplyTo] = useState<number | null>(null);
@@ -61,14 +63,17 @@ function ArticleDetailView({ slug, accountKey }: { slug: string; accountKey: str
   const [reason, setReason] = useState('');
 
   const load = useCallback(async () => {
+    if (readInFlight.current === generation.current) return;
     const ticket = ++generation.current;
+    readInFlight.current = ticket;
     latestScopeRef.current.generation = ticket;
-    setLoading(true); setError(''); setActionError(''); setBusy(false);
+    setLoading(true); setError(null); setActionError(''); setBusy(false);
     writeLock.current.forceRelease();
     setArticle(null); setComments([]); setReplyThreads({}); setPage(null); setPaging(false); setReplyTo(null); setReportId(null); setReason('');
     try {
       const result = await chemistTaskerApi.publicContent.getArticle(slug);
       if (ticket !== generation.current) return;
+      if (!result) { setError('retry'); return; }
       setArticle(result);
       // Closed discussions remain readable; only new comments are blocked.
       setCommentsLoading(true);
@@ -76,10 +81,12 @@ function ArticleDetailView({ slug, accountKey }: { slug: string; accountKey: str
         const discussion = await chemistTaskerApi.publicContent.listArticleComments(slug);
         if (ticket === generation.current) { setComments(discussion.results || []); setPage(discussion.next ? 2 : null); }
       } catch { if (ticket === generation.current) setActionError('Comments are unavailable. You can still read the article.'); }
-    } catch (failure: any) {
-      if (ticket === generation.current) setError(failure?.message || 'Article could not load.');
+    } catch (failure) {
+      if (ticket === generation.current) {
+        setError(failure instanceof ApiError && (failure.status === 404 || failure.status === 410) ? 'unavailable' : 'retry');
+      }
     } finally {
-      if (ticket === generation.current) { setLoading(false); setCommentsLoading(false); }
+      if (ticket === generation.current) { readInFlight.current = null; setLoading(false); setCommentsLoading(false); }
     }
   }, [slug]);
 
@@ -368,9 +375,13 @@ function ArticleDetailView({ slug, accountKey }: { slug: string; accountKey: str
   return <SafeAreaView style={styles.page} edges={['top','left','right','bottom']}>
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Button mode="text" icon="arrow-left" onPress={() => router.canGoBack() ? router.back() : router.replace('/explore' as any)}>Back</Button>
-      {loading ? <View style={styles.status}><ActivityIndicator /><Text>Loading article…</Text></View> : error ?
-        <View style={styles.status}><Text style={styles.error} accessibilityRole="alert">{error}</Text><Button onPress={() => void load()}>Retry</Button></View> :
-        !article ? <Text>Article not found.</Text> : <>
+      {loading ? <View style={styles.status}><ActivityIndicator /><Text>Loading article…</Text></View> : !article ?
+        <View style={styles.status}>
+          <Text style={styles.error} accessibilityRole="alert">{error === 'unavailable' ? 'This article is no longer available.' : 'This article couldn’t load.'}</Text>
+          {error === 'unavailable'
+            ? <Button mode="outlined" contentStyle={styles.recoveryAction} onPress={() => router.replace('/explore')}>Back to Explore</Button>
+            : <Button mode="outlined" contentStyle={styles.recoveryAction} onPress={() => void load()}>Try again</Button>}
+        </View> : <>
           <Text variant="headlineMedium" style={styles.title}>{article.title}</Text>
           <Text style={styles.subtitle}>{article.excerpt}</Text>
           <Text style={styles.meta}>{article.author_name || 'ChemistTasker Editorial'} · {displayDate(article.published_at)} · {article.read_minutes} min read</Text>
@@ -455,6 +466,7 @@ const styles = StyleSheet.create({
   replyStatus: { marginVertical: space.xs },
   replyError: { gap: space.xs, paddingVertical: space.xs },
   status: { paddingVertical: space['2xl'], alignItems: 'center', gap: space.md },
+  recoveryAction: { minHeight: touch.min },
   warning: { gap: space.sm },
   error: { color: colors.status.red.fg },
 });

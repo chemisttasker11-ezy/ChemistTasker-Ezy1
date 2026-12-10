@@ -1,0 +1,14 @@
+import { createRoot } from 'react-dom/client';
+import { PaperProvider } from 'react-native-paper';
+import { theme } from '../../../constants/theme';
+import Pharmacist from '../../../app/pharmacist/availability';
+import Explorer from '../../../app/explorer/availability';
+import './session';
+const routes = {'/pharmacist/availability':Pharmacist,'/explorer/availability':Explorer};
+const Screen = routes[location.pathname];
+if (!Screen) throw new Error('Unexpected availability fixture route');
+const brandFonts = Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',{ eager:true,query:'?url',import:'default' }));
+const style=document.createElement('style');
+style.textContent=brandFonts.map(([path,url])=>`@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf','')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
+document.head.append(style);
+createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Screen/></PaperProvider>);

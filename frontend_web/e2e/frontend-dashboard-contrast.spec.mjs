@@ -26,7 +26,7 @@ function contrast(first, second) {
 
 function minimumHeaderContrast(foreground, background) {
   const [r, g, b, alpha] = rgba(background);
-  // The fixed pale header is translucent over scrolling content. Check both
+  // The light header is translucent over scrolling content. Check both
   // extremes of its possible backing rather than assuming a white page.
   return Math.min(...[0, 255].map(backing => contrast(rgba(foreground),
     [r, g, b].map(channel => channel * alpha + backing * (1 - alpha)))));
@@ -84,4 +84,33 @@ for (const mode of ['dark', 'light']) test(`desktop title and approved logo stay
     await expect(header.getByRole('link', { name: 'ChemistTasker home' })).toBeVisible();
     await expect(header.getByRole('button', { name: 'Open dashboard navigation' })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+for (const [area, role, expectedTitle] of [
+  ['owner', roleUsers.owner, 'Owner Dashboard'],
+  ['admin/101', roleUsers.admin, 'Smoke Pharmacy'],
+]) test(`desktop dark masthead has contrast for the ${area} role title and workspace label`, async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 920 });
+  await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.continue() : route.abort());
+  await page.addInitScript(() => localStorage.setItem('ct-theme-mode', 'dark'));
+  await installApiFixture(page, role, reviewApi());
+  const site = '?workspace=internal&pharmacy_id=101';
+  await page.goto(`/dashboard/${area}/shifts/51${site}`);
+  await expect(page.locator('html')).toHaveAttribute('data-ct-theme', 'dark');
+  const masthead = page.locator('[data-ct-dashboard-masthead]');
+  const title = masthead.getByText(expectedTitle, { exact: true });
+  const workspace = masthead.getByText('Internal Workspace', { exact: true });
+  const background = await masthead.evaluate(node => getComputedStyle(node).backgroundColor);
+  for (const [label, name] of [[title, 'title'], [workspace, 'workspace']]) {
+    await expect(label).toBeVisible();
+    const colour = await label.evaluate(node => getComputedStyle(node).color);
+    expect.soft(minimumHeaderContrast(colour, background), `${area} dark masthead ${name}`).toBeGreaterThanOrEqual(4.5);
+  }
+  const back = page.getByRole('link', { name: 'Back to Shift Centre' });
+  await expect(back).toHaveAttribute('href', `/dashboard/${area}/shift-center/active${site}`);
+
+  await page.setViewportSize({ width: 390, height: 920 });
+  await expect(title).toBeHidden();
+  await expect(workspace).toBeHidden();
+  await expect(masthead.getByRole('button', { name: 'Open dashboard navigation' })).toBeVisible();
 });

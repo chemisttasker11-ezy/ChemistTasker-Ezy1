@@ -7,15 +7,19 @@ import { type PharmacyOption, type SlotEntry, type SlotTime, type CalendarEvent,
 
 dayjs.extend(utc);
 
+const slotEntryKey = (slot: SlotEntry) => `${slot.date}-${slot.startTime}-${slot.endTime}-${slot.isRecurring}-${slot.recurringDays.join(',')}`;
+
 interface TimetableOptions {
   selectedPharmacy: PharmacyOption | undefined;
   editingShiftId: string | null;
+  protectPrivateDateEdits?: boolean;
   showSnackbar: (message: string, severity?: 'success' | 'error') => void;
 }
 /** Calendar presentation state and edit interactions; recurrence policy belongs to shared-core. */
-export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackbar }: TimetableOptions) {
+export function useShiftTimetable({ selectedPharmacy, editingShiftId, protectPrivateDateEdits, showSnackbar }: TimetableOptions) {
   // --- Timetable State ---
   const [slots, setSlots] = useState<SlotEntry[]>([]);
+  const [privateDateEdit, setPrivateDateEdit] = useState<{ original: SlotEntry; index: number } | null>(null);
   const [slotDate, setSlotDate] = useState<string>('');
   const [slotStartTime, setSlotStartTime] = useState<string>('09:00');
   const [slotEndTime, setSlotEndTime] = useState<string>('17:00');
@@ -105,11 +109,11 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
     [getDefaultTimesForDate, selectedDates]
   );
   useEffect(() => {
-    if (editingShiftId || !selectedPharmacy || !slotDate || selectedDates.length > 0 || slots.length > 0) return;
+    if (editingShiftId || privateDateEdit || !selectedPharmacy || !slotDate || selectedDates.length > 0 || slots.length > 0) return;
     const hours = getDefaultTimesForDate(slotDate);
     setSlotStartTime(hours.startTime);
     setSlotEndTime(hours.endTime);
-  }, [editingShiftId, getDefaultTimesForDate, selectedDates.length, selectedPharmacy, slotDate, slots.length]);
+  }, [editingShiftId, privateDateEdit, getDefaultTimesForDate, selectedDates.length, selectedPharmacy, slotDate, slots.length]);
   const mergeSelectedDates = useCallback(
     (incomingDates: string[], timeOverride?: { startTime: string; endTime: string }) => {
       if (!incomingDates.length) return;
@@ -137,14 +141,14 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
       });
 
       const latest = normalizedIncoming[normalizedIncoming.length - 1];
-      if (latest) {
+      if (latest && !privateDateEdit) {
         const latestHours = timeOverride ?? getDefaultTimesForDate(latest);
         setSlotDate(latest);
         setSlotStartTime(latestHours.startTime);
         setSlotEndTime(latestHours.endTime);
       }
     },
-    [getDefaultTimesForDate, todayIso]
+    [getDefaultTimesForDate, privateDateEdit, todayIso]
   );
 
   useEffect(() => {
@@ -156,13 +160,11 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
   }, [calendarEvents, slots.length]);
 
   const eventStyleGetter = useCallback((_event: CalendarEvent, _start: Date, _end: Date, _isSelected: boolean) => {
-    const backgroundColor = '#8B5CF6'; // A slightly lighter purple
     const style = {
-      backgroundColor,
+      backgroundColor: 'var(--ct-tone-violet-bg, #EFE9FD)',
       borderRadius: '6px',
-      color: 'white',
-      border: '1px solid #5222B8',
-      boxShadow: '0 2px 5px rgba(0,0,0,0.1)',
+      color: 'var(--ct-tone-violet-fg, #3C18A8)',
+      border: '1px solid var(--ct-tone-violet-fg, #3C18A8)',
       padding: '2px 5px',
     };
     return { style };
@@ -175,18 +177,18 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
       if (hours.closed) {
         return {
           style: {
-            backgroundColor: selectedDateSet.has(iso) ? 'rgba(239, 68, 68, 0.14)' : 'rgba(254, 242, 242, 0.95)',
+            backgroundColor: 'var(--ct-status-red-bg, #FDE8E7)',
             boxShadow: selectedDateSet.has(iso)
-              ? 'inset 0 0 0 2px rgba(220, 38, 38, 0.55)'
-              : 'inset 0 0 0 1px rgba(220, 38, 38, 0.35)',
+              ? 'inset 0 0 0 2px var(--ct-status-red-fg, #B42318)'
+              : 'inset 0 0 0 1px var(--ct-border-color, #E5ECF7)',
           },
         };
       }
       if (selectedDateSet.has(iso)) {
         return {
           style: {
-            backgroundColor: 'rgba(109, 40, 217, 0.12)',
-            boxShadow: 'inset 0 0 0 2px rgba(109, 40, 217, 0.35)',
+            backgroundColor: 'var(--ct-tone-violet-bg, #EFE9FD)',
+            boxShadow: 'inset 0 0 0 2px var(--ct-tone-violet-fg, #3C18A8)',
           },
         };
       }
@@ -199,10 +201,8 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
     entries: SlotEntry[],
     options?: { clearDates?: string[]; clearAllSelected?: boolean; resetRecurring?: boolean }
   ): boolean => {
-    const existingKeys = new Set(slots.map((s) => `${s.date}-${s.startTime}-${s.endTime}-${s.isRecurring}-${s.recurringDays.join(',')}`));
-    const filtered = entries.filter(
-      (entry) => !existingKeys.has(`${entry.date}-${entry.startTime}-${entry.endTime}-${entry.isRecurring}-${entry.recurringDays.join(',')}`)
-    );
+    const existingKeys = new Set(slots.map(slotEntryKey));
+    const filtered = entries.filter(entry => !existingKeys.has(slotEntryKey(entry)));
 
     if (!filtered.length) {
       setTimetableError('Those dates are already in your list.');
@@ -271,7 +271,9 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
       recurringEndDate: isRecurring ? recurringEndDate : '',
     }];
 
-    return addSlotEntries(newEntries, { resetRecurring: true });
+    const added = addSlotEntries(newEntries, { resetRecurring: true });
+    if (added && privateDateEdit) setPrivateDateEdit(null);
+    return added;
   };
 
   const handleAddSelectedDate = (date: string): boolean => {
@@ -338,9 +340,29 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
     return addSlotEntries(newEntries, { clearAllSelected: true });
   };
 
+  const clearPrivateDateEdit = () => {
+    if (!privateDateEdit) return;
+    setPrivateDateEdit(null);
+    setSlotDate('');
+    setSlotStartTime(privateDateEdit.original.startTime);
+    setSlotEndTime(privateDateEdit.original.endTime);
+    setIsRecurring(false);
+    setRecurringDays([]);
+    setRecurringEndDate('');
+    setTimetableError('');
+  };
+
+  const keepOriginalDate = () => {
+    if (!privateDateEdit) return;
+    const { original, index } = privateDateEdit;
+    setSlots(current => current.some(entry => slotEntryKey(entry) === slotEntryKey(original))
+      ? current : [...current.slice(0, index), original, ...current.slice(index)]);
+    clearPrivateDateEdit();
+  };
+
   const handleEditSlot = (index: number) => {
     const slot = slots[index];
-    if (!slot) return;
+    if (!slot || privateDateEdit) return;
 
     setSlotDate(slot.date);
     setSlotStartTime(slot.startTime);
@@ -348,16 +370,23 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackb
     setIsRecurring(slot.isRecurring);
     setRecurringDays(slot.recurringDays || []);
     setRecurringEndDate(slot.recurringEndDate || '');
-    setSelectedDates((current) =>
-      current.includes(slot.date) ? current : [...current, slot.date].sort()
-    );
-    setSelectedDateTimes((current) => ({
-      ...current,
-      [slot.date]: { startTime: slot.startTime, endTime: slot.endTime },
-    }));
+    // An explicit edit owns the manual editor until Add date or Keep original.
+    // Do not create a second copy in the independent calendar selection.
+    if (protectPrivateDateEdits) {
+      setPrivateDateEdit({ original: slot, index });
+      setTimetableError('');
+    } else {
+      setSelectedDates((current) =>
+        current.includes(slot.date) ? current : [...current, slot.date].sort()
+      );
+      setSelectedDateTimes((current) => ({
+        ...current,
+        [slot.date]: { startTime: slot.startTime, endTime: slot.endTime },
+      }));
+    }
     setCalendarDate(dayjs.utc(slot.date).toDate());
     setSlots((current) => current.filter((_, idx) => idx !== index));
   };
 
-  return { slots, setSlots, slotDate, setSlotDate, slotStartTime, setSlotStartTime, slotEndTime, setSlotEndTime, isRecurring, setIsRecurring, recurringDays, setRecurringDays, recurringEndDate, setRecurringEndDate, selectedDates, setSelectedDates, selectedDateTimes, setSelectedDateTimes, calendarView, setCalendarView, timetableError, setTimetableError, todayStart, calendarNow, calendarDate: safeCalendarDate, setCalendarDate, minCalendarDate, maxCalendarDate, safeCalendarDate, calendarTimeBounds, expandedSlots, calendarEvents, selectedDateSet, getDefaultTimesForDate, slotDateHours, closedSelectedDates, mergeSelectedDates, eventStyleGetter, dayPropGetter, addSlotEntries, handleAddManualSlot, handleAddSelectedDate, handleAddAllSelectedDates, handleEditSlot };
+  return { slots, setSlots, privateDateEdit, clearPrivateDateEdit, keepOriginalDate, slotDate, setSlotDate, slotStartTime, setSlotStartTime, slotEndTime, setSlotEndTime, isRecurring, setIsRecurring, recurringDays, setRecurringDays, recurringEndDate, setRecurringEndDate, selectedDates, setSelectedDates, selectedDateTimes, setSelectedDateTimes, calendarView, setCalendarView, timetableError, setTimetableError, todayStart, calendarNow, calendarDate: safeCalendarDate, setCalendarDate, minCalendarDate, maxCalendarDate, safeCalendarDate, calendarTimeBounds, expandedSlots, calendarEvents, selectedDateSet, getDefaultTimesForDate, slotDateHours, closedSelectedDates, mergeSelectedDates, eventStyleGetter, dayPropGetter, addSlotEntries, handleAddManualSlot, handleAddSelectedDate, handleAddAllSelectedDates, handleEditSlot };
 }

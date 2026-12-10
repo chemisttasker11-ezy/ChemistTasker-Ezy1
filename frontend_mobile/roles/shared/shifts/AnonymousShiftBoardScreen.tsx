@@ -3,7 +3,7 @@ import { FlatList, StyleSheet, Text, TextInput, useWindowDimensions, View } from
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArrowLeft, LogIn, Search, UserPlus, X } from 'lucide-react-native';
+import { ArrowLeft, Inbox, LogIn, Search, UserPlus, X } from 'lucide-react-native';
 import { getPublicJobBoard, type Shift } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
@@ -56,8 +56,10 @@ export function AnonymousShiftBoardScreen() {
 function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneration: number }) {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
   const compact = width < 400;
+  const largeText = fontScale >= 1.3;
+  const reflowDetails = width < 360 || largeText;
   const { user, hasCapability } = useAuth();
   const { isLoading: workspaceLoading, selectedPharmacyId } = useWorkspace();
   const viewerEligibility = user?.role === 'EXPLORER';
@@ -82,17 +84,27 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
   const [selectedShift, setSelectedShift] = useState<Shift | null>(null);
   const requestGenRef = useRef(0);
   const searchTerm = search.trim();
+  const hasFilters = Boolean(searchTerm) || selectedRole !== 'ALL';
   const queryKey = JSON.stringify([searchTerm, selectedRole, validOrganizationId]);
   const currentQuery = useRef(queryKey);
   currentQuery.current = queryKey;
   const [settledQuery, setSettledQuery] = useState<string | null>(null);
   const hasCurrentResults = settledQuery === queryKey;
-  const searching = !hasCurrentResults || (loading && !refreshing);
+  const searching = !hasCurrentResults || (loading && !refreshing) || (refreshing && shifts.length === 0);
   const accountScope = `${user?.id || ''}:${user?.role || ''}`;
   const accountScopeRef = useRef(accountScope);
   accountScopeRef.current = accountScope;
   const handoffGeneration = useRef(0);
   useEffect(() => { setSelectedShift(null); return () => { handoffGeneration.current++; }; }, [accountScope]);
+
+  const updateFilters = (nextSearch: string, nextRole: string) => {
+    if (nextSearch.trim() !== searchTerm || nextRole !== selectedRole) {
+      requestGenRef.current++;
+      setSettledQuery(null);
+    }
+    setSearch(nextSearch);
+    setSelectedRole(nextRole);
+  };
 
   const loadShifts = useCallback(async (isRefresh = false) => {
     if (currentQuery.current !== queryKey || getSessionGeneration() !== sessionGeneration) return;
@@ -113,7 +125,8 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
       const response: any = await getPublicJobBoard(payload, { viewerEligibility });
       if (!isCurrent()) return;
 
-      const list = Array.isArray(response?.results) ? response.results : Array.isArray(response) ? response : [];
+      const list = Array.isArray(response) ? response : response?.results;
+      if (!Array.isArray(list)) throw new TypeError('Invalid public shift list');
       const mapped = list.map(mapPublicShift);
       setShifts(mapped);
 
@@ -121,12 +134,12 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
       setTotalCount(count);
       const nextNum = parseNextPage(response?.next) ?? (response?.next ? 2 : null);
       setNextPage(nextNum);
-    } catch (err: any) {
+    } catch {
       if (!isCurrent()) return;
       setShifts([]);
       setNextPage(null);
       setTotalCount(null);
-      setError(err?.message || 'Failed to load public shifts.');
+      setError('Try again to check for available shifts.');
     } finally {
       if (isCurrent()) {
         setSettledQuery(queryKey);
@@ -209,6 +222,13 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
     referral_shift_id: selectedShift?.id ? String(selectedShift.id) : referralShiftId,
   });
 
+  const guestActions = !user ? (
+    <View style={[styles.sheetButtonStack, largeText && styles.sheetFooterActions]}>
+      <Button haptic="medium" icon={<UserPlus />} label="Create account" onPress={() => { setSelectedShift(null); router.push({ pathname: '/register', params: sheetAuthParams }); }} variant="primary" />
+      <Button icon={<LogIn />} label="Sign in" onPress={() => { setSelectedShift(null); router.push({ pathname: '/login', params: sheetAuthParams }); }} variant="outlined" />
+    </View>
+  ) : null;
+
   const renderShiftItem = ({ item }: { item: Shift }) => (
     <View style={styles.cardContainer}>
       <ShiftSummary
@@ -220,6 +240,7 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
         }
         onPress={() => handleCardPress(item)}
         shift={item}
+        reflowDetails={reflowDetails}
       />
     </View>
   );
@@ -228,36 +249,41 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
       <View style={styles.filterSection}>
         <View style={styles.searchRow}>
           <Search color={colors.textMuted} size={18} style={styles.searchIcon} />
-          <TextInput accessibilityLabel="Search shifts" autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" onChangeText={setSearch} placeholder="Search suburb, city, or pharmacy..." placeholderTextColor={colors.textMuted} style={styles.searchInput} value={search} />
+          <TextInput accessibilityLabel="Search shifts" autoCapitalize="none" autoCorrect={false} clearButtonMode="while-editing" onChangeText={(value) => updateFilters(value, selectedRole)} placeholder="Search suburb, city, or pharmacy..." placeholderTextColor={colors.textMuted} style={styles.searchInput} value={search} />
           {search ? (
-            <ScalePressable accessibilityLabel="Clear search" accessibilityRole="button" onPress={() => setSearch('')} style={styles.clearSearchButton}>
+            <ScalePressable accessibilityLabel="Clear search" accessibilityRole="button" onPress={() => updateFilters('', selectedRole)} style={styles.clearSearchButton}>
               <X color={colors.textMuted} size={16} />
             </ScalePressable>
           ) : null}
         </View>
         <ResponsiveSegmentedButtons
           value={selectedRole}
-          onValueChange={setSelectedRole}
+          onValueChange={(role) => updateFilters(search, role)}
           buttons={ROLE_OPTIONS.map((option) => ({ value: option.key, label: option.label }))}
         />
       </View>
   );
 
+  const boardTitle = (
+    <View style={largeText ? styles.titleColumnLargeText : styles.titleColumn}>
+      <Text accessibilityRole="header" numberOfLines={reflowDetails ? undefined : 1} style={styles.topBarTitle}>Public Shift Board</Text>
+      <Text numberOfLines={reflowDetails ? undefined : 1} style={styles.topBarSubtitle}>Open pharmacy shifts across Australia</Text>
+    </View>
+  );
+
   return (
     <SafeAreaView edges={['top', 'bottom']} style={styles.container}>
-      <View style={styles.topBar}>
+      <View style={[styles.topBar, reflowDetails ? styles.topBarReflow : styles.topBarSingleRow, largeText && styles.topBarLargeText]}>
         <ScalePressable accessibilityLabel="Back" accessibilityRole="button" onPress={() => router.back()} style={styles.backButton}>
           <ArrowLeft color={colors.accentStrong} size={20} />
         </ScalePressable>
-        <View style={styles.titleColumn}>
-          <Text numberOfLines={1} style={styles.topBarTitle}>Public Shift Board</Text>
-          <Text numberOfLines={1} style={styles.topBarSubtitle}>Open pharmacy shifts across Australia</Text>
-        </View>
+        {largeText ? null : boardTitle}
         {!user ? (
           <ScalePressable accessibilityLabel="Sign in" accessibilityRole="button" onPress={() => router.push({ pathname: '/login', params: sheetAuthParams })} style={styles.signInButton}>
             <Text style={styles.signInButtonText}>Sign in</Text>
           </ScalePressable>
         ) : <View style={styles.backButton} />}
+        {largeText ? boardTitle : null}
       </View>
 
         <FlatList
@@ -275,7 +301,13 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
           ) : error ? (
             <View style={styles.contentWrap}><ContentState actionLabel="Try again" description={error} kind="error" onAction={() => void loadShifts(false)} title="Could not load shifts" /></View>
           ) : (
-            <View style={styles.contentWrap}><ContentState actionLabel={search || selectedRole !== 'ALL' ? 'Clear filters' : undefined} description="No open shifts match your search criteria. Try removing filters or checking back soon." kind="empty" onAction={() => { setSearch(''); setSelectedRole('ALL'); }} title="No shifts found" /></View>
+            <View style={styles.contentWrap}>
+              {hasFilters ? (
+                <ContentState actionLabel="Clear filters" description="Clear your search and role filters to see more shifts." kind="empty" onAction={() => updateFilters('', 'ALL')} title="No shifts match your filters" />
+              ) : (
+                <ContentState actionLabel="Refresh" description="Refresh to check if any new shifts have been posted." icon={<Inbox />} kind="empty" onAction={() => void loadShifts(false)} title={validOrganizationId ? 'No open shifts here right now' : 'No open shifts right now'} />
+              )}
+            </View>
           )}
           ListFooterComponent={hasCurrentResults && !error && shifts.length > 0 ? (
             loadingMore ? (
@@ -295,6 +327,7 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
         />
 
       <BottomSheet
+        footer={largeText ? guestActions : null}
         onClose={() => setSelectedShift(null)}
         open={selectedShift !== null}
         subtitle={selectedShift ? [selectedShift.roleNeeded || selectedShift.roleLabel, selectedShift.uiLocationCity].filter(Boolean).join(' · ') : undefined}
@@ -305,10 +338,7 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
           {explorerSheetMessage === EXPLORER_ELIGIBILITY_UNKNOWN && (
             <Button label="Refresh shifts" onPress={() => { setSelectedShift(null); void loadShifts(true); }} variant="outlined" />
           )}
-          {!user && <View style={styles.sheetButtonStack}>
-            <Button haptic="medium" icon={<UserPlus />} label="Create account" onPress={() => { setSelectedShift(null); router.push({ pathname: '/register', params: sheetAuthParams }); }} variant="primary" />
-            <Button icon={<LogIn />} label="Sign in" onPress={() => { setSelectedShift(null); router.push({ pathname: '/login', params: sheetAuthParams }); }} variant="outlined" />
-          </View>}
+          {largeText ? null : guestActions}
         </View>
       </BottomSheet>
     </SafeAreaView>
@@ -317,7 +347,11 @@ function AccountScopedPublicShiftBoard({ sessionGeneration }: { sessionGeneratio
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.pageBg },
-  topBar: { height: 56, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.surfaceBg },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: space.md, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.surfaceBg },
+  topBarSingleRow: { height: 56 },
+  topBarReflow: { minHeight: 56, paddingVertical: space.sm },
+  topBarLargeText: { flexWrap: 'wrap', rowGap: space.xs },
+  titleColumnLargeText: { width: '100%' },
   titleColumn: { flex: 1, paddingHorizontal: space.sm },
   topBarTitle: { fontFamily: font.outfit.semiBold, fontSize: type.titleMedium.fontSize, lineHeight: type.titleMedium.lineHeight, color: colors.textPrimary },
   topBarSubtitle: { fontFamily: font.inter.regular, fontSize: 12, lineHeight: 16, color: colors.textSecondary },
@@ -339,6 +373,7 @@ const styles = StyleSheet.create({
   sheetContent: { padding: space.lg, gap: space.lg },
   sheetMessage: { fontFamily: font.inter.regular, fontSize: type.bodyMedium.fontSize, lineHeight: type.bodyMedium.lineHeight, color: colors.textSecondary },
   sheetButtonStack: { gap: space.md, marginTop: space.sm },
+  sheetFooterActions: { marginTop: 0 },
   footerLoading: { paddingVertical: space.md, alignItems: 'center', justifyContent: 'center', gap: space.xs },
   footerLoadingText: { fontFamily: font.inter.regular, fontSize: type.bodySmall.fontSize, color: colors.textSecondary },
   loadMoreWrap: { paddingVertical: space.md, alignItems: 'center' },

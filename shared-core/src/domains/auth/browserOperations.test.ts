@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
   browserLoginSession, browserCompleteTwoFactorLogin, browserSendTwoFactorLoginCode, browserVerifyEmailOtp, browserResendEmailOtp,
-  browserRegisterAccount, browserRequestPasswordReset, browserCorrectRegistrationEmail,
+  browserRegisterAccount, browserRequestPasswordReset, browserCheckPasswordResetLink, browserCorrectRegistrationEmail,
   rememberRegistrationCorrection, getRegistrationCorrection, clearRegistrationCorrection,
   browserSubmitReferee, browserRejectReferee, browserMagicMembershipInfo,
   browserSessionCurrentUser, browserWebSocketTicket, browserPublicTalentFeed,
@@ -82,6 +82,29 @@ describe('browser identity and public wire contract parity', () => {
     ]);
     expect(seen.map(s => s.credentials)).toEqual(['same-origin', 'same-origin', 'omit', 'omit', 'same-origin']);
     expect(seen.every(s => !s.headers.has('Authorization'))).toBe(true);
+  });
+  it('checks the password link without cookies, authentication, caching or referral', async () => {
+    const signal = new AbortController().signal;
+    const pair = { uid: 'fixture-uid', token: 'fixture-link' };
+    const fetchMock = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => json({ valid: false }));
+    const options = { baseUrl: 'https://example.test/api/v1', fetchImpl: fetchMock as typeof fetch };
+    expect(await browserCheckPasswordResetLink(options, pair, signal)).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe('https://example.test/api/v1/users/password-reset-link-check/');
+    expect(init).toMatchObject({ method: 'POST', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer', signal });
+    expect(new Headers(init?.headers).has('Authorization')).toBe(false);
+    expect(JSON.parse(init?.body as string)).toEqual(pair);
+  });
+  it.each([429, 503])('treats an unavailable password-link check (%i) as a failure, not an invalid link', async status => {
+    const fetchImpl = vi.fn(async () => json({ detail: 'Not available' }, status)) as unknown as typeof fetch;
+    const check = browserCheckPasswordResetLink({ baseUrl: 'https://example.test/api/v1', fetchImpl }, { uid: 'fixture', token: 'fixture' });
+    await expect(check).rejects.toMatchObject({ status });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+  it('fails closed for an unexpected password-link response', async () => {
+    const fetchImpl = vi.fn(async () => json({ valid: 'true' })) as unknown as typeof fetch;
+    await expect(browserCheckPasswordResetLink({ baseUrl: 'https://example.test/api/v1', fetchImpl }, { uid: 'fixture', token: 'fixture' })).rejects.toThrow();
   });
   it('propagates rejection of a forged decline token without falling back to an unsigned URL', async () => {
     const fetchImpl = vi.fn(async (_url: RequestInfo | URL) => json({ detail: 'This referee link is invalid or has expired.' }, 403));

@@ -1,5 +1,5 @@
 import React, { Fragment, type ReactNode } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { ChevronRight } from 'lucide-react-native';
 import { attendance, getOrganizationMembership, workforce } from '@chemisttasker/shared-core';
 import {
@@ -121,6 +121,7 @@ export function PersonRow({
   tone = 'violet',
   photoUrl,
   onPress,
+  wrapDetails = false,
 }: {
   name: string;
   detail: string;
@@ -128,29 +129,49 @@ export function PersonRow({
   tone?: StatusTone;
   photoUrl?: string | null;
   onPress?: () => void;
+  /** Owner staffing rows preserve names, covering times and pharmacy labels at large text sizes. */
+  wrapDetails?: boolean;
 }) {
-  const body = (
+  const { width, fontScale } = useWindowDimensions();
+  const compact = wrapDetails && (width < 360 || fontScale >= 1.2);
+  const maxLines = wrapDetails ? undefined : 1;
+  const avatar = <InitialsAvatar name={name} tone={tone} size={40} photoUrl={photoUrl} />;
+  const body = compact ? (
     <>
-      <InitialsAvatar name={name} tone={tone} size={40} photoUrl={photoUrl} />
-      <View style={styles.copy}>
-        <Text numberOfLines={1} style={styles.name}>{name}</Text>
-        <Text numberOfLines={1} style={styles.detail}>{detail}</Text>
+      <View style={styles.personIdentity}>
+        {avatar}
+        <Text style={[styles.copy, styles.name]}>{name}</Text>
+        {onPress ? <Chevron /> : null}
       </View>
-      {meta ? <Text numberOfLines={1} style={styles.meta}>{meta}</Text> : null}
+      <View>
+        <Text style={styles.detail}>{detail}</Text>
+        {meta ? <Text style={[styles.meta, styles.stackedMeta]}>{meta}</Text> : null}
+      </View>
+    </>
+  ) : (
+    <>
+      {avatar}
+      <View style={styles.copy}>
+        <Text numberOfLines={maxLines} style={styles.name}>{name}</Text>
+        <Text numberOfLines={maxLines} style={styles.detail}>{detail}</Text>
+        {wrapDetails && meta ? <Text style={[styles.meta, styles.stackedMeta]}>{meta}</Text> : null}
+      </View>
+      {!wrapDetails && meta ? <Text numberOfLines={1} style={styles.meta}>{meta}</Text> : null}
       {onPress ? <Chevron /> : null}
     </>
   );
   const spoken = [name, detail, meta].filter(Boolean).join(', ');
+  const rowStyle = compact ? [styles.row, styles.personCompact] : styles.row;
   // One spoken item per person, pressable or not.
-  if (!onPress) return <View accessible accessibilityLabel={spoken} style={styles.row}>{body}</View>;
+  if (!onPress) return <View accessible accessibilityLabel={spoken} style={rowStyle}>{body}</View>;
   return (
-    <ScalePressable static pressBg onPress={onPress} accessibilityLabel={spoken} style={styles.row}>
+    <ScalePressable static pressBg onPress={onPress} accessibilityLabel={spoken} style={rowStyle}>
       {body}
     </ScalePressable>
   );
 }
 
-/** A tinted icon row for a place or a queue: label, one detail line, a count or a status pill. */
+/** A tinted icon row for a place or queue. Let dates, places and statuses remain readable at large text sizes. */
 export function ItemRow({
   icon,
   tone,
@@ -170,16 +191,24 @@ export function ItemRow({
   pill?: { label: string; tone: StatusTone };
   onPress: () => void;
 }) {
-  const spoken = [label, detail, countLabel, pill?.label].filter(Boolean).join(', ');
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 390 || fontScale >= 1.2;
+  const spoken = [label, detail, countLabel ?? (count != null ? String(count) : null), pill?.label].filter(Boolean).join(', ');
+  const badges = (count != null || pill) ? (
+    <View style={[styles.badges, stacked ? styles.stackedBadges : styles.trailingBadges]}>
+      {count != null ? <CountBadge value={count} tone="magenta" label={countLabel} /> : null}
+      {pill ? <Pill label={pill.label} tone={pill.tone} /> : null}
+    </View>
+  ) : null;
   return (
     <ScalePressable static pressBg onPress={onPress} accessibilityLabel={spoken} style={styles.row}>
       <IconTile icon={icon} tone={tone} size={40} />
       <View style={styles.copy}>
-        <Text numberOfLines={1} style={styles.name}>{label}</Text>
-        {detail ? <Text numberOfLines={1} style={styles.detail}>{detail}</Text> : null}
+        <Text style={styles.name}>{label}</Text>
+        {detail ? <Text style={styles.detail}>{detail}</Text> : null}
+        {stacked ? badges : null}
       </View>
-      {count != null ? <CountBadge value={count} tone="magenta" label={countLabel} /> : null}
-      {pill ? <Pill label={pill.label} tone={pill.tone} /> : null}
+      {stacked ? null : badges}
       <Chevron />
     </ScalePressable>
   );
@@ -341,7 +370,12 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
   },
   denseRow: { paddingHorizontal: space.lg },
+  personCompact: { flexDirection: 'column', alignItems: 'stretch', gap: space.sm },
+  personIdentity: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   copy: { flex: 1, minWidth: 0 },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.xs },
+  stackedBadges: { marginTop: space.xs },
+  trailingBadges: { maxWidth: '34%' },
   name: {
     color: colors.textPrimary,
     fontFamily: font.inter.semiBold,
@@ -362,6 +396,7 @@ const styles = StyleSheet.create({
     fontSize: type.labelSmall.fontSize,
     lineHeight: type.labelSmall.lineHeight,
   },
+  stackedMeta: { maxWidth: '100%', marginTop: space.xs },
   // Inset to the text edge so 40pt faces and tiles stay one column.
   divider: { height: StyleSheet.hairlineWidth, marginLeft: space.xl + 40 + space.md, backgroundColor: colors.border },
   skeletonLine: { marginTop: 6 },

@@ -1,0 +1,14 @@
+import { createRoot } from 'react-dom/client';
+import { PaperProvider } from 'react-native-paper';
+import { theme } from '../../../constants/theme';
+import Invoice from '../../../app/pharmacist/invoice';
+import Invoices from '../../../app/pharmacist/invoices';
+import './session';
+const routes={'/pharmacist/invoice':Invoice,'/pharmacist/invoices':Invoices};
+const Screen=routes[location.pathname];
+if (!Screen) throw new Error('Unexpected pharmacist invoice fixture route');
+const fonts=Object.entries(import.meta.glob('../../../node_modules/@expo-google-fonts/{inter,outfit}/{400Regular,500Medium,600SemiBold}/*.ttf',{eager:true,query:'?url',import:'default'}));
+const style=document.createElement('style');
+style.textContent=fonts.map(([path,url])=>`@font-face{font-family:'${path.split('/').at(-1)?.replace('.ttf','')}';src:url('${url}') format('truetype');font-display:swap}`).join('');
+document.head.append(style);
+createRoot(document.getElementById('root')).render(<PaperProvider theme={theme}><Screen/></PaperProvider>);

@@ -41,7 +41,7 @@ test('actual fee preview and explicit confirmation use canonical selection and p
   await ui.resolve(1, terms);
   assert.match(ui.text, /Payable to the worker/);
   assert.equal(ui.button('Confirm reviewed cancellation').disabled, true);
-  ui.change('Reason shared with the other party and support', 'Unable to attend');
+  ui.change('Reason for this decision', 'Unable to attend');
   const retained = ui.button('Confirm reviewed cancellation');
   retained.onClick(); retained.onClick(); ui.render();
   assert.equal(ui.requests.length, 3);
@@ -65,9 +65,27 @@ test('worker cancellation preview displays zero payment without a pharmacy payme
   assert.doesNotMatch(ui.text, /Payable to the pharmacy/);
 });
 
+test('checking an interrupted cancellation reads the same scoped board without making another cancellation request', async () => {
+  const ui = boardUi({ props: { filters: { pharmacy_id: 8 }, generation: 1 } });
+  await ui.resolve(0, board());
+  ui.check(ui.nodes('FormControlLabel')[0].label);
+  ui.press('Review current fee preview');
+  await ui.resolve(1, preview());
+  ui.change('Reason for this decision', 'Synthetic reason');
+  ui.press('Confirm reviewed cancellation');
+  await ui.reject(2, new Error('synthetic interrupted response'));
+  ui.press('Check recorded result');
+  assert.equal(ui.requests[3].path, '/booking-cancellations/?pharmacy_id=8');
+  assert.equal(ui.requests[3].body, undefined);
+  await ui.resolve(3, board({ bookings: [], cases: [item()] }));
+  assert.equal(ui.requests.length, 4);
+  assert.equal(ui.nodes('CancellationCaseCard').length, 1);
+  assert.equal(ui.nodes('Button').some(node => node.children === 'Confirm reviewed cancellation'), false);
+});
+
 test('worker requests manager approval without claiming release or automatic expiry', async () => {
   const ui = boardUi(); await ui.resolve(0, board());
-  ui.check(ui.nodes('FormControlLabel')[0].label); ui.change('Reason shared with the other party and support', 'Please review my request');
+  ui.check(ui.nodes('FormControlLabel')[0].label); ui.change('Reason for this decision', 'Please review my request');
   ui.press('Review current fee preview');
   const terms = preview({ manager_approval_required: true, approval_mode: 'urgent' });
   await ui.resolve(1, terms);
@@ -96,7 +114,7 @@ test('mutual proposal and no-show UI use distinct canonical actions and response
     const ui = boardUi(); await ui.resolve(0, board({ bookings: [row({ parties: ['pharmacy'], party: 'pharmacy', can_report_no_show: true })] }));
     ui.check(ui.nodes('FormControlLabel')[0].label);
     ui.nodes('RadioGroup')[1].onChange({}, kind); ui.render();
-    ui.change('Reason shared with the other party and support', 'Please review'); ui.press('Review current fee preview');
+    ui.change('Reason for this decision', 'Please review'); ui.press('Review current fee preview');
     assert.equal(ui.requests[1].body.kind, kind); assert.equal(ui.requests[1].body.party, 'pharmacy');
     await ui.resolve(1, preview({ kind, party: 'pharmacy', fee_amount: '0.00' }));
     assert.match(ui.text, kind === 'mutual' ? /Work stays confirmed until both parties/ : /not an immediate fee or incident finding/);
@@ -287,6 +305,13 @@ test('replacement candidate uses ordinary own-worker application, explicit conse
   await ui.reject(1, new Error('interrupted'));
   ui.press('Confirm replacement consent'); assert.equal(ui.requests[2].body.request_key, ui.requests[1].body.request_key);
   await ui.resolve(2, referral({ already_suggested: true })); assert.match(ui.text, /consent is recorded/);
+  ui.press('Refresh invitation');
+  assert.equal(ui.requests[3].path, ui.requests[0].path);
+  assert.notEqual(ui.requests[3].options.method, 'POST');
+  await ui.reject(3, { status: 503 });
+  assert.match(ui.text, /consent is recorded/);
+  assert.match(ui.text, /Couldn’t check this invitation/);
+  assert.equal(ui.requests.filter(item => item.options.method === 'POST').length, 2);
 });
 
 test('replacement stale account, permission withdrawal and malformed link cannot retain protected content', async () => {
@@ -303,7 +328,7 @@ test('replacement stale account, permission withdrawal and malformed link cannot
 
 test('replacement offline and slow paths recover by explicit refresh without implying a booking', async () => {
   const ui = referralUi({ navigator: { onLine: false } }); assert.equal(ui.requests.length, 0); assert.match(ui.text, /offline/);
-  ui.env.navigator.onLine = true; ui.event('online'); ui.press('Refresh invitation'); ui.slow(); assert.match(ui.text, /taking longer/);
+  ui.env.navigator.onLine = true; ui.event('online'); ui.press('Retry invitation check'); ui.slow(); assert.match(ui.text, /taking longer/);
   await ui.resolve(0, referral({ applied: false, can_consent: false }));
   assert.match(ui.text, /After applying, return/); assert.match(ui.text, /Consent does not confirm/);
   assert.equal(ui.nodes('Checkbox').length, 0);
@@ -312,9 +337,9 @@ test('replacement offline and slow paths recover by explicit refresh without imp
 test('cancellation invoice reuses the authorized issued or received workspace and remounts on session or mode change', () => {
   const ui = page('./CancellationInvoicePage.tsx', { auth: { user: { id: 11, role: 'PHARMACIST' } }, params: new URLSearchParams('invoice=44&workspace=issued') });
   assert.equal(ui.nodes('FinanceWorkspace')[0].receivedMode, false);
-  const before = ui.tree.props.children[1].key; ui.env.generation++; ui.render(); assert.notEqual(ui.tree.props.children[1].key, before);
-  const issued = ui.tree.props.children[1].key; ui.env.params.set('workspace', 'received'); ui.render();
-  assert.notEqual(ui.tree.props.children[1].key, issued); assert.equal(ui.nodes('FinanceWorkspace')[0].receivedMode, true);
+  const before = ui.tree.props.children.key; ui.env.generation++; ui.render(); assert.notEqual(ui.tree.props.children.key, before);
+  const issued = ui.tree.props.children.key; ui.env.params.set('workspace', 'received'); ui.render();
+  assert.notEqual(ui.tree.props.children.key, issued); assert.equal(ui.nodes('FinanceWorkspace')[0].receivedMode, true);
   const pharmacy = page('./CancellationInvoicePage.tsx', { auth: { user: { id: 30, role: 'OWNER' } }, params: new URLSearchParams('invoice=44&workspace=received') });
   assert.equal(pharmacy.nodes('FinanceWorkspace')[0].receivedMode, true);
   const legacy = page('./CancellationInvoicePage.tsx', { params: new URLSearchParams('invoice=44') });
@@ -384,7 +409,7 @@ test('actual ratings inbox presents server reliability separately from stars and
   assert.match(ui.text, /4.5 out of 5/); assert.match(ui.text, /3\s+reviewed qualifying incidents/);
   assert.match(ui.text, /Reliability is separate from star ratings/);
   assert.equal(ui.button('Review my cases and reliability').to, '/dashboard/booking-cancellations');
-  ui.press('Refresh'); calls[1].reject({ status: 403 }); await tick(); ui.render();
+  ui.press('Refresh'); calls[1].reject(new ui.shared.ApiError('Ratings unavailable', 403, null)); await tick(); ui.render();
   assert.equal(ui.nodes('RouteAccessDenied').length, 1); assert.doesNotMatch(ui.text, /reliability warning/);
 });
 
@@ -508,9 +533,48 @@ test('a posting-specific no-show board requires explicit booked work and never p
   const terms = preview({ party: 'pharmacy', kind: 'no_show', occurrences: [eligible] });
   await ui.resolve(1, terms);
   assert.equal(ui.button('Confirm reviewed report').disabled, true);
-  ui.change('Reason shared with the other party and support', 'Confirmed the actual non-attendance.');
+  ui.change('Reason for this decision', 'Confirmed the actual non-attendance.');
   ui.press('Confirm reviewed report');
   assert.equal(ui.requests[2].body.kind, 'no_show');
   await ui.resolve(2, item({ initiator: 'pharmacy', kind: 'no_show', state: 'response_due', snapshot: terms }));
   assert.match(ui.text, /worker has 48 hours to respond/);
+});
+
+test('replacement refusal offers only a local cases link and leaves no passive recheck or private actions', async () => {
+  for (const status of [401, 403, 404, 410]) {
+    const ui = referralUi();
+    if (status === 403) {
+      await ui.resolve(0, referral());
+      ui.event('focus');
+    }
+    const deniedAt = ui.requests.length - 1;
+    await ui.reject(deniedAt, { status, payload: { detail: 'Synthetic private refusal' } });
+    assert.match(ui.text, /expired or isn’t available/);
+    assert.doesNotMatch(ui.text, /Synthetic private refusal|Open this invitation in the app|Confirm replacement consent|Refresh invitation|Retry invitation check|Review shift and apply/);
+    assert.equal(ui.button('My bookings and cases').to, '/dashboard/booking-cancellations');
+    ui.event('focus');
+    assert.equal(ui.requests.length, deniedAt + 1);
+    assert.ok(ui.requests.every(read => !read.options.method || read.options.method === 'GET'));
+  }
+  const malformed = page('./ReplacementReferralPage.tsx', { params: new URLSearchParams('token=invalid') });
+  assert.equal(malformed.button('My bookings and cases').to, '/dashboard/booking-cancellations');
+  assert.equal(malformed.requests.length, 0);
+});
+
+test('temporary invitation read offers one explicit same-token retry without consent or app handoff', async () => {
+  const ui = referralUi();
+  await ui.reject(0, { status: 503, payload: { detail: 'Synthetic private outage' } });
+  assert.match(ui.text, /Couldn’t check this invitation/);
+  assert.doesNotMatch(ui.text, /expired|Synthetic private outage|Open this invitation in the app|Confirm replacement consent/);
+  ui.event('focus');
+  assert.equal(ui.requests.length, 1);
+  const retry = ui.button('Retry invitation check').onClick;
+  retry(); retry(); ui.render();
+  assert.equal(ui.requests.length, 2);
+  assert.equal(ui.requests[0].path, ui.requests[1].path);
+  assert.ok(ui.requests.every(read => !read.options.method || read.options.method === 'GET'));
+  await ui.resolve(1, referral({ already_suggested: true }));
+  assert.match(ui.text, /already has your replacement suggestion/);
+  assert.equal(ui.button('Review shift and apply').to, '/dashboard/pharmacist/shifts/20');
+  assert.ok(ui.button('Open this invitation in the app').href);
 });

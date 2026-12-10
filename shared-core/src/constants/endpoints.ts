@@ -49,6 +49,7 @@ export const API_ENDPOINTS = {
     organizationMemberships: '/users/organization-memberships/',
     organizationRoleDefinitions: '/users/organization-role-definitions/',
     passwordReset: '/users/password-reset/',
+    passwordResetLinkCheck: '/users/password-reset-link-check/',
     passwordResetConfirm: '/users/password-reset-confirm/',
     claimOnboarding: '/owner-onboarding/claim/',
     pharmacyClaims: '/pharmacy-claims/',

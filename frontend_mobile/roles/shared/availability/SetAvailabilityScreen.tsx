@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
+  findNodeHandle,
   LayoutAnimation,
   LogBox,
   Platform,
@@ -7,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   UIManager,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -250,6 +253,8 @@ function AvailabilityWebLocationField({
 
 export function SetAvailabilityInner() {
   const { user } = useAuth();
+  const { width, fontScale } = useWindowDimensions();
+  const compactComposer = width < 360 || fontScale >= 1.3;
   const offlineQueue = useOfflineActions();
   const isOffline = Boolean(offlineQueue.scope && offlineQueue.offline);
   const offlineSaving = useRef(false);
@@ -493,9 +498,41 @@ export function SetAvailabilityInner() {
   }, [offlineQueue.drafts.length, offlineQueue.online]);
   const [availabilityLoading, setAvailabilityLoading] = useState(true);
   const availabilityAccountRef = useRef(user?.id);
+  type RetryOrigin = 'composer' | 'slots';
+  type AvailabilityRetry = { accountKey: string; origin: RetryOrigin; keyboardFocus: Element | null };
+  const availabilityRetryRef = useRef<AvailabilityRetry | null>(null);
+  const restoreAvailabilityFocusRef = useRef<AvailabilityRetry | null>(null);
+  const saveSlotRef = useRef<View>(null!);
+  const savedSlotsHeadingRef = useRef<React.ComponentRef<typeof View>>(null);
+
+  const retrySavedAvailability = (origin: RetryOrigin) => {
+    if (!user?.id || availabilityLoading || isBusy || availabilityRetryRef.current) return;
+    const active = Platform.OS === 'web' && typeof document !== 'undefined' ? document.activeElement : null;
+    availabilityRetryRef.current = {
+      accountKey,
+      origin,
+      keyboardFocus: active?.matches(':focus-visible') ? active : null,
+    };
+    setAvailabilityReloadKey(value => value + 1);
+  };
+
+  useEffect(() => {
+    if (availabilityLoading) return;
+    const retry = restoreAvailabilityFocusRef.current;
+    restoreAvailabilityFocusRef.current = null;
+    if (!retry?.keyboardFocus || retry.accountKey !== accountKey || Platform.OS !== 'web') return;
+    // A person may have moved on while the request was pending. Only restore focus
+    // when their retry held it and its removal left the browser's body focused.
+    if (document.activeElement !== document.body) return;
+    if (retry.origin === 'composer') {
+      if (saveSlotRef.current instanceof HTMLElement) saveSlotRef.current.focus();
+    } else savedSlotsHeadingRef.current?.focus();
+  }, [accountKey, availabilityLoading]);
 
   useEffect(() => {
     let current = true;
+    const retry = availabilityRetryRef.current?.accountKey === accountKey ? availabilityRetryRef.current : null;
+    if (!retry) availabilityRetryRef.current = null;
     // A different signed-in worker must never see the previous worker's availability.
     setPendingDeleteTarget(null);
     setAvailabilityEntries([]);
@@ -504,11 +541,15 @@ export function SetAvailabilityInner() {
       setNotifyNewShifts(false);
     }
     setAvailabilityLoading(true);
-    setAvailabilityLoadError(false);
+    if (!retry) setAvailabilityLoadError(false);
     const fetchAvailability = async () => {
       try {
         const entries = await fetchUserAvailabilityService();
         if (!current) return;
+        if (retry?.keyboardFocus && Platform.OS === 'web' && document.activeElement === retry.keyboardFocus) {
+          restoreAvailabilityFocusRef.current = retry;
+        }
+        setAvailabilityLoadError(false);
         setAvailabilityEntries(entries as AvailabilityEntry[]);
         const serverNotify = (entries as any[]).some((entry) => Boolean(entry?.notifyNewShifts ?? entry?.notify_new_shifts));
         if (!notificationEditedRef.current) setNotifyNewShifts(serverNotify);
@@ -526,7 +567,10 @@ export function SetAvailabilityInner() {
       } catch {
         if (current) setAvailabilityLoadError(true);
       } finally {
-        if (current) setAvailabilityLoading(false);
+        if (current) {
+          if (availabilityRetryRef.current === retry) availabilityRetryRef.current = null;
+          setAvailabilityLoading(false);
+        }
       }
     };
     if (user?.id) void fetchAvailability();
@@ -843,31 +887,72 @@ export function SetAvailabilityInner() {
     return cell?.inMonth ? cell.iso : null;
   };
 
+  const availabilityScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const addDatesHeadingRef = useRef<React.ComponentRef<typeof View>>(null);
+  const addDatesOffset = useRef(0);
+  const jumpToAddDates = () => {
+    const heading = addDatesHeadingRef.current;
+    if (!heading) return;
+    if (Platform.OS === 'web') {
+      if (heading instanceof HTMLElement) {
+        heading.focus({ preventScroll: true });
+        heading.scrollIntoView({ block: 'start', behavior: 'instant' });
+      }
+      return;
+    }
+    availabilityScrollRef.current?.scrollTo({ y: Math.max(0, addDatesOffset.current), animated: false });
+    requestAnimationFrame(() => {
+      if (addDatesHeadingRef.current !== heading) return;
+      const handle = findNodeHandle(heading);
+      if (handle != null) AccessibilityInfo.setAccessibilityFocus(handle);
+    });
+  };
+  const saveBlockedBySavedSlots = !isOffline && !editingEntry && (availabilityLoading || availabilityLoadError);
+  const renderSavedSlotsRecovery = (origin: RetryOrigin) => (
+    <View style={styles.readRecovery}>
+      <Text accessibilityLiveRegion="polite" style={styles.hint}>
+        {availabilityLoading
+          ? 'Checking your saved time slots…'
+          : origin === 'composer'
+            ? 'Reload your saved time slots before adding this one.'
+            : 'Your saved time slots couldn’t load.'}
+      </Text>
+      <Button
+        mode="outlined"
+        testID={origin === 'composer' ? 'availability-retry-before-save' : 'availability-retry-saved-slots'}
+        onPress={() => retrySavedAvailability(origin)}
+        accessibilityState={{ busy: availabilityLoading }}
+        loading={availabilityLoading}
+        disabled={isBusy}
+        style={styles.readRecoveryButton}
+        contentStyle={styles.readRecoveryButtonContent}
+      >
+        Reload saved time slots
+      </Button>
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={availabilityScrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text variant="headlineMedium" style={styles.title}>Set Your Availability</Text>
         <Text style={styles.scopeDescription}>Availability dates are managed here; public Talent posts are published separately.</Text>
-        <AvailabilityReviewPanel revision={JSON.stringify(availabilityEntries)} />
+        <AvailabilityReviewPanel revision={JSON.stringify(availabilityEntries)} onAddDates={jumpToAddDates} />
         <PersonalCalendarLink />
         <AvailabilityDatesOffPanel onChanged={() => setAvailabilityReloadKey(value => value + 1)} />
-        {availabilityLoading ? <BrandLoader size={24} accessibilityLabel="Loading your saved availability…" /> : null}
-        {availabilityLoadError ? (
-          <Surface style={styles.card} elevation={0}>
-            <Text style={styles.hint}>Saved availability could not be loaded. Please retry before making changes.</Text>
-            <Button mode="outlined" onPress={() => setAvailabilityReloadKey((v) => v + 1)}>Retry availability</Button>
-          </Surface>
-        ) : null}
+        <Surface style={styles.card} elevation={2} onLayout={({ nativeEvent }) => { addDatesOffset.current = nativeEvent.layout.y; }}>
+          <View ref={addDatesHeadingRef} accessible accessibilityRole="header" accessibilityLabel="Add dates"
+            {...(Platform.OS === 'web' ? { tabIndex: -1 } : {})}>
+            <Text style={styles.sectionTitle}>Add dates</Text>
+          </View>
 
-        <Surface style={styles.card} elevation={2}>
-          <Text style={styles.sectionTitle}>Add dates</Text>
-
-          <View style={styles.modeRow}>
+          <View style={[styles.modeRow, compactComposer && styles.modeRowStacked]}>
             <Button
               mode={!currentEntry.isRecurring ? 'contained' : 'outlined'}
               disabled={loading}
               onPress={() => setCurrentEntry((p) => ({ ...p, isRecurring: false, recurringDays: [], recurringEndDate: '' }))}
-              style={styles.modeButton}
+              style={[styles.modeButton, compactComposer && styles.modeButtonStacked]}
+              contentStyle={compactComposer ? styles.modeButtonContent : undefined}
             >
               Specific dates
             </Button>
@@ -875,7 +960,8 @@ export function SetAvailabilityInner() {
               mode={currentEntry.isRecurring ? 'contained' : 'outlined'}
               disabled={loading}
               onPress={() => setCurrentEntry((p) => ({ ...p, isRecurring: true, recurringDays: [], recurringEndDate: p.recurringEndDate || selectedDates[selectedDates.length - 1] || '' }))}
-              style={styles.modeButton}
+              style={[styles.modeButton, compactComposer && styles.modeButtonStacked]}
+              contentStyle={compactComposer ? styles.modeButtonContent : undefined}
             >
               Repeating
             </Button>
@@ -892,7 +978,7 @@ export function SetAvailabilityInner() {
               <Text style={styles.calendarTitle}>{monthLabel}</Text>
               <IconButton icon="chevron-right" size={22} style={styles.iconButton44} disabled={loading} accessibilityLabel="Next month" onPress={() => setCalendarMonthAnchor((p) => new Date(p.getFullYear(), p.getMonth() + 1, 1))} />
             </View>
-            <View style={styles.calendarLegend}>
+            <View style={[styles.calendarLegend, compactComposer && styles.calendarLegendWrapped]}>
               <View style={styles.legendItem}><View style={[styles.legendBox, styles.calendarCellSelected]} /><Text style={styles.legendText}>Selected</Text></View>
               <View style={styles.legendItem}><View style={[styles.legendBox, styles.calendarCellSaved]} /><Text style={styles.legendText}>Saved</Text></View>
               <View style={styles.legendItem}><View style={[styles.legendBox, styles.calendarCellRecurring]} /><Text style={styles.legendText}>Repeats</Text></View>
@@ -1053,7 +1139,11 @@ export function SetAvailabilityInner() {
 
           <TextInput mode="outlined" label="Notes" multiline numberOfLines={3} value={currentEntry.notes || ''} editable={!loading} onChangeText={(v) => setCurrentEntry((p) => ({ ...p, notes: v }))} style={styles.input} outlineStyle={styles.inputOutline} />
 
-          <Button mode="contained" onPress={handleAddEntry} disabled={isBusy || (!isOffline && !editingEntry && (availabilityLoading || availabilityLoadError))} loading={loading} style={styles.primaryButton} labelStyle={styles.primaryButtonLabel}>
+          {saveBlockedBySavedSlots ? availabilityLoadError
+            ? renderSavedSlotsRecovery('composer')
+            : <Text accessibilityLiveRegion="polite" style={styles.hint}>Checking your saved time slots before you can add a slot…</Text>
+            : null}
+          <Button touchableRef={saveSlotRef} mode="contained" onPress={handleAddEntry} disabled={isBusy || saveBlockedBySavedSlots} loading={loading} style={saveBlockedBySavedSlots ? styles.readBlockedButton : styles.primaryButton} labelStyle={styles.primaryButtonLabel}>
             {editingEntry ? 'Save slot changes' : isOffline ? 'Save time slot for sync' : 'Add Time Slot'}
           </Button>
           {editingEntry ? <Button disabled={loading} onPress={() => unsaved.confirmDiscard(() => {
@@ -1085,11 +1175,13 @@ export function SetAvailabilityInner() {
           </Text>
         </Surface>
 
-        <Text style={styles.sectionTitle}>Your Time Slots</Text>
-        {availabilityLoading ? (
+        <View ref={savedSlotsHeadingRef} {...(Platform.OS === 'web' ? { tabIndex: -1 } : {})}>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>Your Time Slots</Text>
+        </View>
+        {availabilityLoadError ? (
+          renderSavedSlotsRecovery('slots')
+        ) : availabilityLoading ? (
           <BrandLoader size={24} accessibilityLabel="Loading saved time slots…" />
-        ) : availabilityLoadError ? (
-          <Text style={styles.empty}>Unable to show saved time slots until the request succeeds.</Text>
         ) : regularEntries.length === 0 ? (
           <Text style={styles.empty}>No time slots added yet.</Text>
         ) : (
@@ -1388,7 +1480,10 @@ const styles = StyleSheet.create({
   notifyDescription: { color: DNA.muted, fontSize: 14, fontWeight: '400', paddingLeft: 42 },
   row2: { flexDirection: 'row', gap: 8 },
   modeRow: { flexDirection: 'row', gap: 8, justifyContent: 'center', alignSelf: 'center', maxWidth: 560 },
+  modeRowStacked: { flexDirection: 'column', alignSelf: 'stretch', width: '100%' },
   modeButton: { flex: 1, borderRadius: 14 },
+  modeButtonStacked: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minHeight: 48 },
+  modeButtonContent: { minHeight: 48 },
   modeDescription: { color: DNA.muted, fontSize: 14, fontWeight: '400', textAlign: 'center', alignSelf: 'center', maxWidth: 560 },
   flex: { flex: 1 },
   input: { backgroundColor: '#FFFFFF' },
@@ -1474,6 +1569,7 @@ const styles = StyleSheet.create({
   calendarHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
   calendarTitle: { fontWeight: '800', color: DNA.ink },
   calendarLegend: { flexDirection: 'row', justifyContent: 'center', gap: 16, paddingVertical: 4 },
+  calendarLegendWrapped: { flexWrap: 'wrap', columnGap: 12, rowGap: 6, paddingHorizontal: 4 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendBox: { width: 14, height: 14, borderRadius: 4 },
   legendText: { fontSize: 14, color: DNA.muted, fontWeight: '400' },
@@ -1499,6 +1595,10 @@ const styles = StyleSheet.create({
   helperText: { fontSize: 14, fontWeight: '400' },
   selectionSummaryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
   iconButton44: { minWidth: 44, minHeight: 44, margin: 0, justifyContent: 'center', alignItems: 'center' },
+  readRecovery: { alignItems: 'flex-start', gap: 6 },
+  readRecoveryButton: { maxWidth: '100%', borderRadius: 14 },
+  readRecoveryButtonContent: { minHeight: 44 },
+  readBlockedButton: { borderRadius: 14 },
   primaryButton: {
     borderRadius: 14,
     backgroundColor: DNA.blue,

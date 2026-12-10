@@ -39,6 +39,9 @@ const defaults = names => Object.fromEntries(names.split(' ').map(name =>
 function nodes(tree, result = []) {
   if (Array.isArray(tree)) tree.forEach(item => nodes(item, result));
   else if (tree && typeof tree === 'object') {
+    if (typeof tree.type === 'function' && tree.type.name === 'IssuedInvoicePanel') {
+      return nodes(tree.type(tree.props), result);
+    }
     if ('type' in tree) result.push(tree);
     nodes(tree.props?.children, result);
     nodes(tree.props?.actions, result);
@@ -100,6 +103,7 @@ async function worksheetUi(raceField, exportTool) {
       financeStatus: row => row.status,
       invoiceCsvRows: csv.invoiceCsvRows, expenseCsvRows: csv.expenseCsvRows, worksheetCsvRows: csv.worksheetCsvRows,
     },
+    '../../../landing_next/shared/browser-session': { getSessionGeneration: () => 0 },
     'react-router-dom': { useSearchParams: () => [
       new URLSearchParams('tool=' + (exportTool || 'bas')), () => {},
     ] },
@@ -116,7 +120,8 @@ async function worksheetUi(raceField, exportTool) {
     },
     './Editors': { CustomerEditor: 'CustomerEditor', ExpenseEditor: 'ExpenseEditor',
       ItemEditor: 'ItemEditor', PaymentEditor: 'PaymentEditor' },
-    './helpers': helpers,
+    './helpers': { ...helpers, today: () => worksheet.end },
+    './GstWorksheet': { default: 'GstWorksheet' },
     './InvoiceComposer': { default: placeholders.InvoiceComposer },
     './invoiceFilters': {
       receivedKey: () => 'all', receivedOrder: {}, receivedTabs: [],
@@ -131,7 +136,11 @@ async function worksheetUi(raceField, exportTool) {
       loading: false, loadFailed: null, reload: async () => {}, retry: () => {},
     }) },
   };
-  const actual = load('./FinanceWorkspace.tsx', modules);
+  if (exportTool) {
+    modules['./InvoiceListPanels'] = load('./InvoiceListPanels.tsx', modules);
+    modules['./InvoiceReadFeedback'] = { InvoiceReadFeedback: 'InvoiceReadFeedback' };
+  }
+  const actual = load(exportTool ? './FinanceWorkspace.tsx' : './GstWorksheet.tsx', modules);
   const render = () => { cursor = 0; return nodes(actual.default({})); };
   const control = (label) => render().find(node => node.type === 'Button'
     && nodes(node.props.children).length === 0
@@ -153,18 +162,21 @@ async function worksheetUi(raceField, exportTool) {
     assert.deepEqual(revoked, ['blob:worksheet']);
     return;
   }
+  const submit = () => render().find(node => node.props.component === 'form')
+    .props.onSubmit({ preventDefault() {} });
   if (raceField) {
-    control('Calculate').props.onClick();
+    void submit();
     const labels = { start: 'Period start', end: 'Period end', basis: 'GST basis' };
-    render().find(n => n.type === 'TextField' && n.props.label === labels[raceField])
-      .props.onChange({ target: { value: raceField === 'basis' ? 'accrual' : '2026-10-01' } });
+    const field = () => render().find(n => n.type === 'TextField' && n.props.label === labels[raceField]);
+    field().props.onChange({ target: { value: raceField === 'basis' ? 'accrual' : '2026-08-01' } });
     resolvePending(worksheet);
     for (let i = 0; i < 10; i++) await Promise.resolve();
     assert.equal(!!control('Download worksheet (CSV)'), false, raceField);
+    field().props.onChange({ target: { value: worksheet[raceField] } });
   }
   const calculate = control('Calculate');
   assert.ok(calculate, 'real Calculate button must be rendered');
-  calculate.props.onClick();
+  await submit();
   for (let i = 0; i < 10; i++) await Promise.resolve();
   const download = control('Download worksheet (CSV)');
   assert.ok(download, 'real draft worksheet download button must be rendered');

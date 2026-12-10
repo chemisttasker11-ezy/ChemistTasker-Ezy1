@@ -1,14 +1,10 @@
 import {
   Box,
-  Divider,
   Drawer,
   FormControl,
   IconButton,
   InputLabel,
-  List,
   ListItemButton,
-  ListItemIcon,
-  ListItemText,
   MenuItem,
   Select,
   Tooltip,
@@ -22,6 +18,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import GroupIcon from '@mui/icons-material/Group';
 import HomeIcon from '@mui/icons-material/Home';
 import TagIcon from '@mui/icons-material/Tag';
+import type { ReactNode } from 'react';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
 
@@ -31,6 +28,8 @@ import type {
   HubOrganization,
   HubPharmacy,
 } from '../../../../types/hub';
+
+type HubViewType = 'home' | 'orgHome' | 'group' | 'orgGroup' | 'platformHome';
 
 interface InternalSidebarProps {
   isOpen: boolean;
@@ -43,23 +42,71 @@ interface InternalSidebarProps {
   onPharmacyChange: (id: number) => void;
   communityGroups: HubGroup[];
   organizationGroups: HubGroup[];
-  organizations: HubOrganization[];
+  activeOrganization?: HubOrganization | null;
   selectedViewId: number | string;
+  selectedViewType: HubViewType;
   onSelectView: (view: {
-    type: 'home' | 'orgHome' | 'group' | 'orgGroup' | 'platformHome';
+    type: HubViewType;
     id: number | string;
   }) => void;
   canCreateCommunityGroup: boolean;
   canCreateOrganizationGroup: boolean;
   onRequestCreateCommunityGroup: () => void;
   onRequestCreateOrganizationGroup: () => void;
-  activeOrganizationId: number | null;
   /** Member counts reported by loaded spaces, keyed "pharmacy:<id>" / "org:<id>". */
   memberCounts?: Record<string, number>;
 }
 
 const membersText = (count?: number | null) => (count == null ? undefined : `${count} ${count === 1 ? 'member' : 'members'}`);
 const AUDIENCE_TEXT: Record<string, string> = { ALL: 'Everyone', PUBLIC: 'Everyone', OWNER: 'Owners', PHARMACIST: 'Pharmacists', INTERN: 'Interns', STAFF: 'Pharmacy team', OTHER_STAFF: 'Pharmacy team', EXPLORER: 'New to pharmacy' };
+
+const toolSx = {
+  width: 44, height: 44, flexShrink: 0, color: 'text.secondary',
+  '&.Mui-focusVisible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: -3 },
+};
+
+const rowSx = (expanded: boolean) => ({
+  width: '100%',
+  m: 0,
+  minHeight: 44,
+  borderRadius: 1.5,
+  textAlign: 'left',
+  px: 1.25,
+  gap: 1.25,
+  justifyContent: expanded ? 'flex-start' : 'center',
+  '&.Mui-selected, &.Mui-selected:hover': {
+    bgcolor: 'var(--ct-tone-violet-bg)',
+    color: 'var(--ct-accent-strong)',
+  },
+  '&.Mui-focusVisible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: -2 },
+});
+
+function NavigationSection({
+  label, expanded, action, children,
+}: {
+  label: string;
+  expanded: boolean;
+  action?: { label: string; open: () => void };
+  children: ReactNode;
+}) {
+  return (
+    <Box component="section" aria-label={label}>
+      {(expanded || action) && (
+        <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: expanded ? 'space-between' : 'center', pl: expanded ? 1.25 : 0, minHeight: 28 }}>
+          {expanded && <Typography variant="caption" color="text.secondary" fontWeight={600}>{label}</Typography>}
+          {action && (
+            <Tooltip title={action.label}>
+              <IconButton onClick={action.open} aria-label={action.label} sx={toolSx}>
+                <AddIcon fontSize="small" />
+              </IconButton>
+            </Tooltip>
+          )}
+        </Box>
+      )}
+      {children}
+    </Box>
+  );
+}
 
 export function InternalSidebar({
   isOpen,
@@ -72,64 +119,108 @@ export function InternalSidebar({
   onPharmacyChange,
   communityGroups,
   organizationGroups,
-  organizations,
+  activeOrganization,
   selectedViewId,
+  selectedViewType,
   onSelectView,
   canCreateCommunityGroup,
   canCreateOrganizationGroup,
   onRequestCreateCommunityGroup,
   onRequestCreateOrganizationGroup,
-  activeOrganizationId,
   memberCounts = {},
 }: InternalSidebarProps) {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down('md'));
   const showExpandedContent = isMobile || isOpen;
-  const drawerWidth = isMobile ? 328 : isOpen ? 380 : 80;
-  const mobileDrawerTopOffset = 96;
-  const primaryOrganizationId = activeOrganizationId ?? (organizations[0]?.id ?? null);
+  const activePharmacy = pharmacies.find((pharmacy) => pharmacy.id === selectedPharmacyId);
+  const primaryOrganizationId = activeOrganization?.id;
+  const showCommunityGroups = communityGroups.length > 0 || Boolean(activePharmacy && canCreateCommunityGroup);
+  const showOrganisationGroups = organizationGroups.length > 0 || Boolean(activeOrganization && canCreateOrganizationGroup);
+  const hasInternalSpaces = Boolean(pharmacies.length || primaryOrganizationId || showCommunityGroups || showOrganisationGroups);
+  const desktopWidth = isOpen ? (hasInternalSpaces ? 256 : 216) : 68;
+  const drawerWidth = isMobile ? 'min(20rem, calc(100% - 12px))' : desktopWidth;
+  const collapseLabel = isOpen ? 'Collapse hub navigation' : 'Expand hub navigation';
+
+  if (!hasInternalSpaces && !chemisttaskerHubs.length) return null;
+
+  const row = (type: HubViewType, id: number | string, name: string, icon: ReactNode, description?: string) => {
+    const current = selectedViewType === type && selectedViewId === id;
+    return (
+      <ListItemButton
+        key={type + ':' + id}
+        component="button"
+        onClick={() => onSelectView({ type, id })}
+        aria-label={showExpandedContent ? undefined : name}
+        aria-current={current ? 'location' : undefined}
+        title={showExpandedContent ? undefined : name}
+        selected={current}
+        sx={rowSx(showExpandedContent)}
+      >
+        <Box component="span" aria-hidden="true" sx={{ display: 'flex', flexShrink: 0, color: current ? 'inherit' : 'text.secondary' }}>
+          {icon}
+        </Box>
+        {showExpandedContent && (
+          <Box component="span" sx={{ display: 'block', minWidth: 0, overflowWrap: 'anywhere' }}>
+            <Typography component="span" variant="body2" display="block" fontWeight={current ? 700 : 500}>{name}</Typography>
+            {description && (
+              <Typography
+                component="span"
+                variant="caption"
+                display="block"
+                sx={{ color: current ? 'var(--ct-tone-violet-fg)' : 'text.secondary' }}
+              >
+                {description}
+              </Typography>
+            )}
+          </Box>
+        )}
+      </ListItemButton>
+    );
+  };
 
   return (
     <Drawer
       variant={isMobile ? 'temporary' : 'permanent'}
       open={isMobile ? mobileOpen : isOpen}
       onClose={isMobile ? onMobileClose : undefined}
-      ModalProps={isMobile ? { keepMounted: true } : undefined}
       sx={{
-        width: drawerWidth,
+        width: isMobile ? undefined : desktopWidth,
         flexShrink: 0,
-        alignSelf: 'stretch',
+        alignSelf: 'flex-start',
         display: isMobile ? undefined : 'block',
         [`& .MuiDrawer-paper`]: {
           width: drawerWidth,
           boxSizing: 'border-box',
-          position: 'relative',
+          position: isMobile ? 'fixed' : 'relative',
           transition: isMobile
             ? undefined
             : theme.transitions.create('width', {
                 duration: theme.transitions.duration.shorter,
               }),
           overflowX: 'hidden',
-          overflowY: 'hidden',
-          boxShadow: isMobile ? 16 : 3,
+          overflowY: 'auto',
+          boxShadow: isMobile ? 16 : 'none',
           borderRadius: isMobile ? 0 : 3,
-          top: isMobile ? `${mobileDrawerTopOffset}px` : 0,
-          height: isMobile ? `calc(100% - ${mobileDrawerTopOffset}px)` : '100%',
-          maxHeight: isMobile ? `calc(100% - ${mobileDrawerTopOffset}px)` : '100%',
+          height: isMobile ? '100dvh' : 'auto',
+          maxHeight: isMobile ? '100dvh' : 'min(70dvh, 640px)',
           margin: 0,
           border: isMobile ? 'none' : '1px solid',
-          borderColor: 'grey.200',
+          borderColor: 'divider',
+          bgcolor: 'background.paper',
           display: 'flex',
           flexDirection: 'column',
         },
       }}
     >
       <Box
+        component="nav"
+        aria-label="Hubs and groups"
         sx={{
           display: 'flex',
           flexDirection: 'column',
-          height: '100%',
           width: '100%',
+          boxSizing: 'border-box',
+          p: isMobile ? 1.5 : 1,
         }}
       >
         <Box
@@ -137,34 +228,28 @@ export function InternalSidebar({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            p: isMobile ? 2 : 1.5,
-            pl: showExpandedContent ? 1.5 : 0.75,
+            minHeight: 44,
+            pl: showExpandedContent ? 1 : 0,
             gap: 1,
             width: '100%',
             flexShrink: 0,
           }}
         >
-          {showExpandedContent ? (
-            <PharmacySwitcher
-              pharmacies={pharmacies}
-              selectedId={selectedPharmacyId}
-              onChange={onPharmacyChange}
-            />
-          ) : null}
+          {showExpandedContent && <Typography variant="subtitle2">Hubs and groups</Typography>}
 
           {isMobile ? (
             <Tooltip title="Close hub navigation">
-              <IconButton onClick={onMobileClose} aria-label="Close hub navigation" size="small">
+              <IconButton onClick={onMobileClose} aria-label="Close hub navigation" sx={toolSx}>
                 <CloseIcon />
               </IconButton>
             </Tooltip>
           ) : (
-            <Tooltip title={isOpen ? 'Collapse sidebar' : 'Expand sidebar'}>
+            <Tooltip title={collapseLabel}>
               <IconButton
                 onClick={toggleSidebar}
-                aria-label={isOpen ? 'Collapse sidebar' : 'Expand sidebar'}
-                size="small"
-                sx={{ ml: isOpen ? 'auto' : 0, mr: isOpen ? 0 : 'auto' }}
+                aria-label={collapseLabel}
+                aria-expanded={isOpen}
+                sx={{ ...toolSx, mx: isOpen ? 0 : 'auto' }}
               >
                 {isOpen ? <ChevronLeftIcon /> : <ChevronRightIcon />}
               </IconButton>
@@ -176,225 +261,50 @@ export function InternalSidebar({
           sx={{
             flexGrow: 1,
             width: '100%',
-            overflowY: 'auto',
-            overflowX: 'hidden',
-            px: isMobile ? 1.5 : 0,
-            pb: isMobile ? 2 : 0,
+            display: 'grid',
+            gap: 1,
           }}
         >
-          <ListItemButton
-            onClick={() => onSelectView({ type: 'home', id: selectedPharmacyId || 'home' })}
-            selected={selectedViewId === (selectedPharmacyId || 'home')}
-            sx={{
-              borderRadius: 1,
-              mb: 1,
-              justifyContent: showExpandedContent ? 'flex-start' : 'center',
-              '&.Mui-selected': { bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-accent-strong)', fontWeight: 600, '&:hover': { bgcolor: 'var(--ct-tone-violet-bg)' }, '& .MuiListItemText-secondary': { color: 'var(--ct-tone-violet-fg)' } },
-            }}
-          >
-            <ListItemIcon sx={{ minWidth: showExpandedContent ? 36 : 'auto', color: 'inherit' }}>
-              <HomeIcon sx={{ fontSize: 20 }} />
-            </ListItemIcon>
-            {showExpandedContent ? (
-              <ListItemText
-                primary="Pharmacy home"
-                secondary={membersText(selectedPharmacyId != null ? memberCounts[`pharmacy:${selectedPharmacyId}`] : null)}
-                primaryTypographyProps={{ fontWeight: 600 }}
-                secondaryTypographyProps={{ variant: 'caption' }}
+          {showExpandedContent && pharmacies.length > 0 && (
+            <Box sx={{ px: 1, py: 0.5 }}>
+              <PharmacySwitcher
+                pharmacies={pharmacies}
+                selectedId={activePharmacy?.id ?? null}
+                onChange={onPharmacyChange}
               />
-            ) : null}
-          </ListItemButton>
+            </Box>
+          )}
+          {activePharmacy && row('home', activePharmacy.id, 'Pharmacy home', <HomeIcon fontSize="small" />,
+            membersText(memberCounts['pharmacy:' + activePharmacy.id]))}
 
-          <Divider sx={{ my: 2, width: '100%' }} />
-
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-            {showExpandedContent ? (
-              <Typography variant="overline" color="text.secondary" sx={{ pl: 1 }}>
-                Community groups
-              </Typography>
-            ) : null}
-            <Tooltip
-              title={
-                canCreateCommunityGroup
-                  ? 'Create community group'
-                  : 'Only pharmacy admins can create groups'
-              }
+          {showCommunityGroups && (
+            <NavigationSection
+              label="Community groups"
+              expanded={showExpandedContent}
+              action={activePharmacy && canCreateCommunityGroup ? { label: 'Create community group', open: onRequestCreateCommunityGroup } : undefined}
             >
-              <span>
-                <IconButton
-                  onClick={onRequestCreateCommunityGroup}
-                  size="small"
-                  disabled={!canCreateCommunityGroup}
-                  sx={{
-                    color: 'grey.500',
-                    '&:hover': { bgcolor: 'grey.100', color: 'grey.900' },
-                    width: showExpandedContent ? 'auto' : '100%',
-                    justifyContent: showExpandedContent ? 'flex-start' : 'center',
-                  }}
-                >
-                  <AddIcon sx={{ fontSize: 20 }} />
-                </IconButton>
-              </span>
-            </Tooltip>
-          </Box>
+              {communityGroups.map((group) => row('group', group.id, group.name, <TagIcon fontSize="small" />, membersText(group.memberCount)))}
+            </NavigationSection>
+          )}
 
-          <List dense disablePadding>
-            {communityGroups.map((group) => (
-              <ListItemButton
-                key={group.id}
-                onClick={() => onSelectView({ type: 'group', id: group.id })}
-                selected={selectedViewId === group.id}
-                title={group.name}
-                sx={{
-                  borderRadius: 1,
-                  mb: 0.5,
-                  justifyContent: showExpandedContent ? 'flex-start' : 'center',
-                  '&.Mui-selected': { bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-accent-strong)', fontWeight: 600, '&:hover': { bgcolor: 'var(--ct-tone-violet-bg)' }, '& .MuiListItemText-secondary': { color: 'var(--ct-tone-violet-fg)' } },
-                }}
-              >
-                <ListItemIcon sx={{ minWidth: showExpandedContent ? 36 : 'auto', color: 'grey.400' }}>
-                  <TagIcon sx={{ fontSize: 20 }} />
-                </ListItemIcon>
-                {showExpandedContent ? (
-                  <ListItemText
-                    primary={group.name}
-                    secondary={membersText(group.memberCount)}
-                    primaryTypographyProps={{ variant: 'body2', noWrap: true }}
-                    secondaryTypographyProps={{ variant: 'caption' }}
-                  />
-                ) : null}
-              </ListItemButton>
-            ))}
-          </List>
+          {activeOrganization && row('orgHome', activeOrganization.id, 'Organisation home', <BusinessCenterIcon fontSize="small" />, activeOrganization.name)}
 
-          <Divider sx={{ my: 2, width: '100%' }} />
-
-          {organizations.length > 0 && primaryOrganizationId ? (
-            <ListItemButton
-              onClick={() => onSelectView({ type: 'orgHome', id: primaryOrganizationId })}
-              selected={selectedViewId === primaryOrganizationId}
-              sx={{
-                borderRadius: 1,
-                mb: 1,
-                justifyContent: showExpandedContent ? 'flex-start' : 'center',
-                '&.Mui-selected': { bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-accent-strong)', fontWeight: 600, '&:hover': { bgcolor: 'var(--ct-tone-violet-bg)' }, '& .MuiListItemText-secondary': { color: 'var(--ct-tone-violet-fg)' } },
-              }}
+          {showOrganisationGroups && (
+            <NavigationSection
+              label="Organisation groups"
+              expanded={showExpandedContent}
+              action={activeOrganization && canCreateOrganizationGroup ? { label: 'Create organisation group', open: onRequestCreateOrganizationGroup } : undefined}
             >
-              <ListItemIcon sx={{ minWidth: showExpandedContent ? 36 : 'auto', color: 'inherit' }}>
-                <BusinessCenterIcon sx={{ fontSize: 20 }} />
-              </ListItemIcon>
-              {showExpandedContent ? (
-                <ListItemText
-                  primary="Organisation home"
-                  secondary={membersText(memberCounts[`org:${primaryOrganizationId}`] ?? (organizations.find((o) => o.id === primaryOrganizationId) as any)?.memberCount)}
-                  primaryTypographyProps={{ fontWeight: 600 }}
-                  secondaryTypographyProps={{ variant: 'caption' }}
-                />
-              ) : null}
-            </ListItemButton>
-          ) : null}
+              {organizationGroups.map((group) => row('orgGroup', group.id, group.name, <TagIcon fontSize="small" />, membersText(group.memberCount)))}
+            </NavigationSection>
+          )}
 
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1, mt: 2 }}>
-            {showExpandedContent ? (
-              <Typography variant="overline" color="text.secondary" sx={{ pl: 1 }}>
-                Organisation groups
-              </Typography>
-            ) : null}
-            <Tooltip
-              title={
-                canCreateOrganizationGroup
-                  ? 'Create organization group'
-                  : 'Only organization admins can create groups'
-              }
-            >
-              <span>
-                <IconButton
-                  onClick={onRequestCreateOrganizationGroup}
-                  size="small"
-                  disabled={!canCreateOrganizationGroup}
-                  sx={{
-                    color: 'grey.500',
-                    '&:hover': { bgcolor: 'grey.100', color: 'grey.900' },
-                    width: showExpandedContent ? 'auto' : '100%',
-                    justifyContent: showExpandedContent ? 'flex-start' : 'center',
-                  }}
-                >
-                  <AddIcon sx={{ fontSize: 20 }} />
-                </IconButton>
-              </span>
-            </Tooltip>
-          </Box>
-
-          <List dense disablePadding>
-            {organizationGroups.map((group) => (
-              <ListItemButton
-                key={group.id}
-                onClick={() => onSelectView({ type: 'orgGroup', id: group.id })}
-                selected={selectedViewId === group.id}
-                title={group.name}
-                sx={{
-                  borderRadius: 1,
-                  mb: 0.5,
-                  justifyContent: showExpandedContent ? 'flex-start' : 'center',
-                  '&.Mui-selected': { bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-accent-strong)', fontWeight: 600, '&:hover': { bgcolor: 'var(--ct-tone-violet-bg)' }, '& .MuiListItemText-secondary': { color: 'var(--ct-tone-violet-fg)' } },
-                }}
-              >
-                <ListItemIcon sx={{ minWidth: showExpandedContent ? 36 : 'auto', color: 'grey.400' }}>
-                  <TagIcon sx={{ fontSize: 20 }} />
-                </ListItemIcon>
-                {showExpandedContent ? (
-                  <ListItemText
-                    primary={group.name}
-                    secondary={membersText(group.memberCount)}
-                    primaryTypographyProps={{ variant: 'body2', noWrap: true }}
-                    secondaryTypographyProps={{ variant: 'caption' }}
-                  />
-                ) : null}
-              </ListItemButton>
-            ))}
-          </List>
-
-          {!!chemisttaskerHubs.length ? (
-            <>
-              <Divider sx={{ my: 2, width: '100%' }} />
-              <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-                {showExpandedContent ? (
-                  <Typography variant="overline" color="text.secondary" sx={{ pl: 1 }}>
-                    ChemistTasker hubs
-                  </Typography>
-                ) : null}
-              </Box>
-
-              <List dense disablePadding>
-                {chemisttaskerHubs.map((hub) => (
-                  <ListItemButton
-                    key={hub.key}
-                    onClick={() => onSelectView({ type: 'platformHome', id: hub.key })}
-                    selected={selectedViewId === hub.key}
-                    title={hub.label}
-                    sx={{
-                      borderRadius: 1,
-                      mb: 0.5,
-                      justifyContent: showExpandedContent ? 'flex-start' : 'center',
-                      '&.Mui-selected': { bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-accent-strong)', fontWeight: 600, '&:hover': { bgcolor: 'var(--ct-tone-violet-bg)' }, '& .MuiListItemText-secondary': { color: 'var(--ct-tone-violet-fg)' } },
-                    }}
-                  >
-                    <ListItemIcon sx={{ minWidth: showExpandedContent ? 36 : 'auto', color: 'inherit' }}>
-                      <GroupIcon sx={{ fontSize: 20 }} />
-                    </ListItemIcon>
-                    {showExpandedContent ? (
-                      <ListItemText
-                        primary={hub.label}
-                        secondary={AUDIENCE_TEXT[hub.audienceType] ?? hub.audienceType.replace(/_/g, ' ').toLowerCase()}
-                        primaryTypographyProps={{ variant: 'body2', noWrap: true }}
-                        secondaryTypographyProps={{ variant: 'caption', noWrap: true }}
-                      />
-                    ) : null}
-                  </ListItemButton>
-                ))}
-              </List>
-            </>
-          ) : null}
+          {chemisttaskerHubs.length > 0 && (
+            <NavigationSection label="ChemistTasker hubs" expanded={showExpandedContent}>
+              {chemisttaskerHubs.map((hub) => row('platformHome', hub.key, hub.label, <GroupIcon fontSize="small" />,
+                AUDIENCE_TEXT[hub.audienceType] ?? hub.audienceType.replace(/_/g, ' ').toLowerCase()))}
+            </NavigationSection>
+          )}
         </Box>
       </Box>
     </Drawer>
@@ -415,7 +325,7 @@ function PharmacySwitcher({ pharmacies, selectedId, onChange }: PharmacySwitcher
       <InputLabel id="pharmacy-select-label">Pharmacy</InputLabel>
       <Select
         labelId="pharmacy-select-label"
-        value={selectedId || ''}
+        value={selectedId ?? ''}
         label="Pharmacy"
         onChange={(e) => onChange(e.target.value as number)}
         renderValue={() => (
@@ -469,7 +379,7 @@ function PharmacySwitcher({ pharmacies, selectedId, onChange }: PharmacySwitcher
               >
                 {pharmacy.name.charAt(0)}
               </Box>
-              <Typography variant="body2">{pharmacy.name}</Typography>
+              <Typography variant="body2" sx={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>{pharmacy.name}</Typography>
             </Box>
           </MenuItem>
         ))}

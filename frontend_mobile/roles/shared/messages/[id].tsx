@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState, useCallback, useMemo } from 'react';
 import { View, StyleSheet, FlatList, KeyboardAvoidingView, Platform, TouchableOpacity } from 'react-native';
 import { Text, TextInput, IconButton, Surface, Menu, Divider, Snackbar, Avatar, Icon, Button, Dialog, Portal } from 'react-native-paper';
-import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+import { ContentState } from '@/components/ui/ContentState';
+import { colors, space } from '@/constants/tokens';
+import { shiftPersonaFromPath } from '@/roles/shared/shifts/shiftSurface';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { useFocusEffect, useLocalSearchParams, useRouter, Stack } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, usePathname, useRouter, Stack } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as DocumentPicker from 'expo-document-picker';
 import {
@@ -36,6 +38,7 @@ import { nativeFileBytes } from '@/features/parity/nativeFileBytes';
 import { isNextPageForRoom, mergeOlderMessages, shouldAutoFollowMessage } from './messageHistory';
 
 type MessageDisplay = ChatMessage & { is_me: boolean };
+type VerifiedRoomPermission = { scope: string; allowed: boolean; moderate: boolean; direct: boolean };
 type ChatIdentity = {
     id?: number;
     first_name?: string | null;
@@ -126,7 +129,9 @@ const updateMessageById = (list: MessageDisplay[], messageId: number, updater: (
 export default function SharedMessageDetailScreen() {
     const { id, name } = useLocalSearchParams();
     const router = useRouter();
-    const { user, access } = useAuth();
+    const pathname = usePathname();
+    const { user, access, isLoading: authLoading } = useAuth();
+    const sessionGeneration = getSessionGeneration();
     const insets = useSafeAreaInsets();
 
     const [messages, setMessages] = useState<MessageDisplay[]>([]);
@@ -151,14 +156,14 @@ export default function SharedMessageDetailScreen() {
     const pendingReactions = useRef(new Set<string>());
     const [snackbar, setSnackbar] = useState<string | null>(null);
     const [roomPinned, setRoomPinned] = useState<boolean>(false);
-    const [writePermission, setWritePermission] = useState<{scope:string;allowed:boolean;moderate:boolean;direct:boolean}|null>(null);
+    const [writePermission, setWritePermission] = useState<VerifiedRoomPermission | null>(null);
     const [typingUsernames, setTypingUsernames] = useState<string[]>([]);
     const typingSentRef = useRef(0);
     const [lastReadAt, setLastReadAt] = useState<string | null>(null);
     const [nextHistoryUrl, setNextHistoryUrl] = useState<string | null>(null);
     const [loadingHistory, setLoadingHistory] = useState(false);
     const [historyError, setHistoryError] = useState<string | null>(null);
-    const [messageLoadError, setMessageLoadError] = useState<string | null>(null);
+    const [messageLoadError, setMessageLoadError] = useState<'unavailable' | 'connection' | null>(null);
     const [unseenMessages, setUnseenMessages] = useState(0);
     const readerNearBottomRef = useRef(true);
     const historyBusyRef = useRef(false);
@@ -166,18 +171,26 @@ export default function SharedMessageDetailScreen() {
     const shouldScrollRef = useRef<boolean>(false);
 
     const parseRoomId = useCallback(() => {
-        if (Array.isArray(id)) return parseInt(id[0], 10);
-        if (typeof id === 'string') return parseInt(id, 10);
+        if (typeof id === 'string' && /^[1-9]\d*$/.test(id)) return Number(id);
         return typeof id === 'number' ? id : NaN;
     }, [id]);
 
     const flatListRef = useRef<FlatList<MessageDisplay>>(null);
     const currentRoomId = parseRoomId();
     const validRoomId = Number.isSafeInteger(currentRoomId) && currentRoomId > 0;
-    const currentComposerScope = `${user?.id ?? 'signed-out'}:${validRoomId ? currentRoomId : 'invalid'}`;
+    const currentComposerScope = `${user?.id ?? 'signed-out'}:${sessionGeneration}:${validRoomId ? currentRoomId : 'invalid'}`;
+    const activeScope = useRef(currentComposerScope);
+    activeScope.current = authLoading ? 'checking-session' : currentComposerScope;
+    const verifiedRoom = useRef<VerifiedRoomPermission | null>(null);
+    const isRoomVerified = useCallback(() => writePermission !== null && verifiedRoom.current === writePermission
+        && sessionGeneration === getSessionGeneration() && activeScope.current === currentComposerScope,
+        [currentComposerScope, sessionGeneration, writePermission]);
+    const roomReady = writePermission?.scope === currentComposerScope && isRoomVerified();
     const visibleNewMessage = composerScope === currentComposerScope ? newMessage : '';
-    const canWrite = writePermission?.scope === currentComposerScope && writePermission.allowed;
-    const canModerate = writePermission?.scope === currentComposerScope && writePermission.moderate;
+    const canWrite = roomReady && writePermission.allowed;
+    const canModerate = roomReady && writePermission.moderate;
+    const canWriteNow = () => canWrite && isRoomVerified();
+    const openMessages = () => router.replace(`/${shiftPersonaFromPath(pathname) ?? 'shared'}/chat`);
     useEffect(() => {
         setNewMessage('');
         setComposerScope(currentComposerScope);
@@ -217,14 +230,14 @@ export default function SharedMessageDetailScreen() {
         setParticipantCache({});
         setShiftContactByUserId({});
         const identityAccountId = user?.id ?? null;
-        if (identityAccountId == null) return () => { mounted = false; };
+        if (!roomReady || identityAccountId == null) return () => { mounted = false; };
         const loadIdentityCaches = async () => {
             try {
                 const [participantsData, shiftData] = await Promise.all([
                     fetchChatParticipants(),
                     fetchShiftContacts(),
                 ]);
-                if (!mounted || accountRef.current !== identityAccountId) return;
+                if (!mounted || sessionGeneration !== getSessionGeneration() || activeScope.current !== currentComposerScope || accountRef.current !== identityAccountId) return;
 
                 const participants = Array.isArray((participantsData as any)?.results)
                     ? (participantsData as any).results
@@ -275,7 +288,7 @@ export default function SharedMessageDetailScreen() {
         return () => {
             mounted = false;
         };
-    }, [user?.id]);
+    }, [currentComposerScope, roomReady, sessionGeneration, user?.id]);
 
     const resolveMessageIdentity = useCallback(
         (item: MessageDisplay): ChatIdentity => {
@@ -314,12 +327,17 @@ export default function SharedMessageDetailScreen() {
     );
 
     const fetchMessages = useCallback(async () => {
+        if (authLoading || sessionGeneration !== getSessionGeneration() || activeScope.current !== currentComposerScope) return;
         const roomId = parseRoomId();
         const generation = ++roomGenerationRef.current;
+        verifiedRoom.current = null;
+        setWritePermission(null);
         sendScopeRef.current += 1;
         sendBusyRef.current = false;
         setSending(false);
         const requestedAccountId = user?.id ?? null;
+        const current = () => generation === roomGenerationRef.current && sessionGeneration === getSessionGeneration()
+            && activeScope.current === currentComposerScope && accountRef.current === requestedAccountId;
         setMessagesRoomId(null);
         setMessagesAccountId(null);
         setMessages([]);
@@ -334,19 +352,24 @@ export default function SharedMessageDetailScreen() {
         shouldScrollRef.current = false;
         setLoading(true);
         if (!Number.isSafeInteger(roomId) || roomId <= 0 || requestedAccountId == null) {
-            setMessageLoadError('This conversation link is invalid.');
             setLoading(false);
             return;
         }
         try {
             const [data, detail] = await Promise.all([getRoomMessages(roomId), getRoomDetail(roomId)]);
-            if (generation !== roomGenerationRef.current || accountRef.current !== requestedAccountId) return;
+            if (!current()) return;
+            if (detail.id !== roomId) {
+                setMessageLoadError('unavailable');
+                return;
+            }
             const rows = Array.isArray((data as any)?.results) ? (data as any).results
                 : Array.isArray(data) ? data : [];
             setMessages(current => mergeOlderMessages(current, rows.map((msg: any, idx: number) => mapMessage(msg, roomId, idx))));
             setMessagesRoomId(roomId);
             setMessagesAccountId(requestedAccountId);
-            setWritePermission({scope: `${requestedAccountId}:${roomId}`, allowed: detail.can_write === true, moderate: detail.can_moderate === true, direct: detail.type === 'DM'});
+            const permission = { scope: currentComposerScope, allowed: detail.can_write === true, moderate: detail.can_moderate === true, direct: detail.type === 'DM' };
+            verifiedRoom.current = permission;
+            setWritePermission(permission);
             const next = (data as any)?.next ?? null;
             setNextHistoryUrl(isNextPageForRoom(next, roomId) ? next : null);
             if ((data as any)?.my_last_read_at) setLastReadAt((data as any).my_last_read_at);
@@ -354,38 +377,39 @@ export default function SharedMessageDetailScreen() {
             // Read acknowledgement is best effort and must not overwrite a newer room's state.
             try {
                 const receipt = await markRoomAsRead(roomId);
-                if (generation === roomGenerationRef.current && accountRef.current === requestedAccountId && (receipt as any)?.last_read_at) {
+                if (current() && (receipt as any)?.last_read_at) {
                     setLastReadAt((receipt as any).last_read_at);
                 }
             } catch {
                 // Reading remains available even when receipt submission fails.
             }
         } catch (error) {
-            if (generation === roomGenerationRef.current && accountRef.current === requestedAccountId) {
-                console.error('Error fetching messages:', error);
-                setMessageLoadError('Unable to load this conversation. Check your connection and try again.');
+            if (current()) {
+                const response = error as { status?: number; response?: { status?: number } } | null;
+                const status = response?.status ?? response?.response?.status;
+                setMessageLoadError(status === 401 || status === 403 || status === 404 ? 'unavailable' : 'connection');
             }
         } finally {
-            if (generation === roomGenerationRef.current && accountRef.current === requestedAccountId) setLoading(false);
+            if (current()) setLoading(false);
         }
-    }, [mapMessage, parseRoomId, user?.id]);
+    }, [authLoading, currentComposerScope, mapMessage, parseRoomId, sessionGeneration, user?.id]);
 
     useEffect(() => {
         void fetchMessages();
-        return () => { roomGenerationRef.current += 1; historyBusyRef.current = false; };
+        return () => { verifiedRoom.current = null; roomGenerationRef.current += 1; historyBusyRef.current = false; };
     }, [fetchMessages]);
 
     const loadOlderMessages = async () => {
         const roomId = parseRoomId();
         const generation = roomGenerationRef.current;
         const requestedAccountId = user?.id ?? null;
-        if (!validRoomId || loading || !isNextPageForRoom(nextHistoryUrl, roomId) || historyBusyRef.current) return;
+        if (!isRoomVerified() || loading || !isNextPageForRoom(nextHistoryUrl, roomId) || historyBusyRef.current) return;
         historyBusyRef.current = true;
         setLoadingHistory(true);
         setHistoryError(null);
         try {
             const page = await fetchRoomMessagesByUrl(nextHistoryUrl!);
-            if (generation !== roomGenerationRef.current || accountRef.current !== requestedAccountId) return;
+            if (!isRoomVerified() || generation !== roomGenerationRef.current || accountRef.current !== requestedAccountId) return;
             setMessages(current => mergeOlderMessages(current, page.messages.map((msg: any, idx: number) => mapMessage(msg, roomId, idx))));
             setNextHistoryUrl(isNextPageForRoom(page.next, roomId) ? page.next : null);
         } catch (error: any) {
@@ -401,19 +425,20 @@ export default function SharedMessageDetailScreen() {
     useFocusEffect(
         useCallback(() => {
             const roomId = parseRoomId();
-            if (Number.isSafeInteger(roomId) && roomId > 0) setActiveRoomId(roomId);
+            if (roomReady) setActiveRoomId(roomId);
+            else if (validRoomId && getActiveRoomId() === roomId) setActiveRoomId(null);
             return () => {
                 // Background notification filtering must resume as soon as this conversation loses focus.
                 if (getActiveRoomId() === roomId) setActiveRoomId(null);
             };
-        }, [parseRoomId])
+        }, [parseRoomId, roomReady, validRoomId])
     );
 
     const wsRef = useLiveMessages(
-      user ? (parseRoomId() || null) : null,
+      roomReady ? currentRoomId : null,
       access || null,
       (payload) => {
-        if (!payload?.type) return;
+        if (!isRoomVerified() || !payload?.type) return;
         const roomId = parseRoomId();
         if (payload.type === 'chat.message' || payload.type === 'message.created') {
             const msg = payload.message || payload;
@@ -483,12 +508,12 @@ export default function SharedMessageDetailScreen() {
 
     const sendMessage = async () => {
         const body = visibleNewMessage.trim();
-        if (!canWrite || !body || sendBusyRef.current) return;
+        if (!canWriteNow() || !body || sendBusyRef.current) return;
         const roomId = parseRoomId();
         const sendingAccountId = user?.id ?? null;
         if (!roomId || sendingAccountId == null) return;
         const sendScope = sendScopeRef.current;
-        const stillCurrent = () => sendScopeRef.current === sendScope && accountRef.current === sendingAccountId && parseRoomId() === roomId;
+        const stillCurrent = () => canWriteNow() && sendScopeRef.current === sendScope && accountRef.current === sendingAccountId && parseRoomId() === roomId;
         sendBusyRef.current = true;
         setSending(true);
         try {
@@ -530,12 +555,12 @@ export default function SharedMessageDetailScreen() {
     };
 
     const pickAttachment = async () => {
-        if (!canWrite || sendBusyRef.current) return;
+        if (!canWriteNow() || sendBusyRef.current) return;
         const pickingAccountId = user?.id ?? null;
         const pickScope = sendScopeRef.current;
         const pickRoomId = parseRoomId();
         if (pickingAccountId == null || !Number.isSafeInteger(pickRoomId) || pickRoomId <= 0) return;
-        const stillCurrent = () => sendScopeRef.current === pickScope && accountRef.current === pickingAccountId && parseRoomId() === pickRoomId;
+        const stillCurrent = () => canWriteNow() && sendScopeRef.current === pickScope && accountRef.current === pickingAccountId && parseRoomId() === pickRoomId;
         const res = await DocumentPicker.getDocumentAsync({
             multiple: false,
             copyToCacheDirectory: true,
@@ -593,7 +618,7 @@ export default function SharedMessageDetailScreen() {
 
     const sendTyping = useCallback(async () => {
         const roomId = parseRoomId();
-        if (!canWrite || !roomId || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
+        if (!isRoomVerified() || !canWrite || !roomId || !wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) return;
         const now = Date.now();
         if (now - typingSentRef.current < 2000) return; // throttle
         typingSentRef.current = now;
@@ -602,7 +627,7 @@ export default function SharedMessageDetailScreen() {
         } catch {
             // ignore
         }
-    }, [parseRoomId, canWrite]);
+    }, [parseRoomId, canWrite, isRoomVerified]);
 
     const debouncedTyping = useMemo(() => debounce(sendTyping, 300), [sendTyping]);
 
@@ -622,7 +647,7 @@ export default function SharedMessageDetailScreen() {
     };
 
     const onReact = async (messageId: number, reaction: string) => {
-        if (!canWrite) return;
+        if (!canWriteNow()) return;
         const requestedRoomId = parseRoomId();
         const requestedAccountId = user?.id ?? null;
         const generation = roomGenerationRef.current;
@@ -650,11 +675,11 @@ export default function SharedMessageDetailScreen() {
     };
 
     const onDelete = async (messageId: number) => {
-        if (!canWrite) return;
+        if (!canWriteNow()) return;
         const roomId = parseRoomId();
         const accountId = user?.id ?? null;
         const generation = roomGenerationRef.current;
-        if (!validRoomId || accountId == null || messagesAccountId !== accountId || messagesRoomId !== roomId) return;
+        if (!isRoomVerified() || accountId == null || messagesAccountId !== accountId || messagesRoomId !== roomId) return;
         try {
             await deleteMessageService(messageId);
             if (generation !== roomGenerationRef.current || accountRef.current !== accountId || parseRoomId() !== roomId) return;
@@ -667,7 +692,7 @@ export default function SharedMessageDetailScreen() {
     };
 
     const onEditStart = (message: MessageDisplay) => {
-        if (!canWrite) return;
+        if (!canWriteNow()) return;
         if (messagesAccountId !== (user?.id ?? null) || messagesRoomId !== currentRoomId) return;
         setEditingId(message.id as number);
         setComposerScope(currentComposerScope);
@@ -678,7 +703,7 @@ export default function SharedMessageDetailScreen() {
         const roomId = parseRoomId();
         const accountId = user?.id ?? null;
         const generation = roomGenerationRef.current;
-        if (!validRoomId || accountId == null || messagesAccountId !== accountId || messagesRoomId !== roomId) return;
+        if (!isRoomVerified() || accountId == null || messagesAccountId !== accountId || messagesRoomId !== roomId) return;
         try {
             await toggleRoomPinService(roomId, { target: 'message', messageId });
             if (generation !== roomGenerationRef.current || accountRef.current !== accountId || parseRoomId() !== roomId) return;
@@ -696,7 +721,7 @@ export default function SharedMessageDetailScreen() {
         const roomId = parseRoomId();
         const accountId = user?.id ?? null;
         const generation = roomGenerationRef.current;
-        if (!validRoomId || accountId == null || messagesAccountId !== accountId || messagesRoomId !== roomId) return;
+        if (!isRoomVerified() || accountId == null || messagesAccountId !== accountId || messagesRoomId !== roomId) return;
         try {
             const updated = await toggleRoomPinService(roomId, { target: 'conversation' });
             if (generation === roomGenerationRef.current && accountRef.current === accountId && parseRoomId() === roomId) {
@@ -764,7 +789,7 @@ const pinnedMessage = useMemo(() => {
         const attachmentAvailable = Number.isSafeInteger(item.id) && Number(item.id) > 0 &&
             item.attachment_url === `/api/v1/messages/${item.id}/attachment/`;
         const openAttachment = async () => {
-            if (!attachmentAvailable) return;
+            if (!isRoomVerified() || !attachmentAvailable) return;
             const accountId = user?.id ?? null;
             const roomId = parseRoomId();
             const generation = roomGenerationRef.current;
@@ -911,6 +936,32 @@ const pinnedMessage = useMemo(() => {
         );
     };
 
+    if (!roomReady) {
+        const waiting = authLoading || loading;
+        const signedOut = !waiting && user?.id == null;
+        const unavailable = messageLoadError === 'unavailable';
+        const canRetry = !waiting && validRoomId && !signedOut && !unavailable;
+        const title = waiting ? 'Opening conversation…' : signedOut ? 'Sign in to view messages'
+            : !validRoomId ? 'This conversation link is invalid'
+            : unavailable ? 'Conversation unavailable' : 'Couldn’t load this conversation';
+        const description = waiting ? undefined : signedOut ? 'Sign in, then pick a conversation from Messages.'
+            : !validRoomId ? 'Open Messages to choose a conversation.'
+            : unavailable ? 'Your account can’t open this conversation. Go back to Messages to see your other chats.'
+            : visibleNewMessage.trim() ? 'Check your connection and try again. Your draft stays here while you retry.'
+            : 'Check your connection and try again.';
+        return <SafeAreaView style={styles.container} edges={['left', 'right']}>
+            <Stack.Screen options={{ headerShown: true, title: 'Chat', headerBackTitle: 'Messages', headerTitleAlign: 'left' }} />
+            <View style={styles.recovery}>
+                <ContentState kind={waiting ? 'loading' : unavailable || signedOut ? 'forbidden' : 'error'}
+                    title={title} description={description}
+                    actionLabel={waiting ? undefined : signedOut ? 'Sign in' : canRetry ? 'Try again' : 'Back to messages'}
+                    onAction={waiting ? undefined : signedOut ? () => router.replace('/login')
+                        : canRetry ? () => void fetchMessages() : openMessages}
+                    secondaryAction={canRetry ? { label: 'Back to messages', onAction: openMessages } : undefined} />
+            </View>
+        </SafeAreaView>;
+    }
+
     return (
         <SafeAreaView style={styles.container} edges={['left', 'right']}>
             <View style={styles.container}>
@@ -988,17 +1039,6 @@ const pinnedMessage = useMemo(() => {
                     onContentSizeChange={scrollIfNeeded}
                     onLayout={scrollIfNeeded}
                 />
-                {messageLoadError && !loading ? (
-                    <View style={styles.messageLoadError}>
-                        <Text accessibilityRole="alert" style={styles.historyError}>{messageLoadError}</Text>
-                        <IconButton icon="refresh" accessibilityLabel="Retry loading conversation" onPress={() => void fetchMessages()} />
-                    </View>
-                ) : null}
-                {loading ? (
-                    <View style={[StyleSheet.absoluteFill, styles.centerContainer]}>
-                        <ActivityIndicator size="large" color="#6366F1" />
-                    </View>
-                ) : null}
                 {unseenMessages > 0 ? (
                     <View style={styles.jumpRow}>
                         <IconButton icon="arrow-down" accessibilityLabel={`Jump to ${unseenMessages} new messages`} onPress={jumpToLatest} />
@@ -1021,7 +1061,7 @@ const pinnedMessage = useMemo(() => {
                 behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
                 keyboardVerticalOffset={Platform.OS === 'ios' ? insets.top + 44 : 0}
             >
-                {!canWrite ? <Text accessibilityRole="text" style={{padding:16}}>{loading ? 'Checking chat access…' : 'This conversation is read-only. You can still view its history.'}</Text> : <Surface style={styles.inputContainer} elevation={4}>
+                {!canWrite ? <Text accessibilityRole="text" style={{padding:16}}>This conversation is read-only. You can still view its history.</Text> : <Surface style={styles.inputContainer} elevation={4}>
                     {scanningScope === currentComposerScope && <Text accessibilityLiveRegion="polite">Checking attachment for malware…</Text>}
                     <TextInput
                         mode="outlined"
@@ -1058,7 +1098,7 @@ const pinnedMessage = useMemo(() => {
             {block?.scope === currentComposerScope && messagesAccountId === (user?.id ?? null) && messagesRoomId === currentRoomId && <BlockContactDialog key={currentComposerScope} roomId={currentRoomId} userId={block.userId} onClose={() => setBlock(null)} onBlocked={() => {
                 setBlock(null);
                 if (writePermission?.scope === currentComposerScope && writePermission.direct) {
-                    setMessages([]); setWritePermission(null); router.back();
+                    verifiedRoom.current = null; setMessages([]); setWritePermission(null); router.back();
                 } else setSnackbar('Direct messages blocked. Shared chats are unchanged.');
             }} />}
             {report?.scope === currentComposerScope && messagesAccountId === (user?.id ?? null) && messagesRoomId === currentRoomId && <ChatReportDialog key={currentComposerScope + ':' + report.target.kind} target={report.target} onClose={() => setReport(null)} />}
@@ -1094,7 +1134,7 @@ const pinnedMessage = useMemo(() => {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#F9FAFB',
+        backgroundColor: colors.pageBg,
     },
     centerContainer: {
         flex: 1,
@@ -1106,7 +1146,7 @@ const styles = StyleSheet.create({
         paddingBottom: 24,
     },
     historyHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, flexWrap: 'wrap', paddingVertical: 8 },
-    messageLoadError: { padding: 12, alignItems: 'center', gap: 6 },
+    recovery: { width: '100%', maxWidth: 560, padding: space.lg, alignSelf: 'center' },
     historyHint: { fontSize: 12, color: '#52617A' },
     historyError: { color: '#B42318', width: '100%', textAlign: 'center' },
     jumpRow: { position: 'absolute', right: 16, bottom: 18, borderRadius: 22, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', backgroundColor: '#E8F0FF', borderColor: '#BBCDF9', borderWidth: 1 },

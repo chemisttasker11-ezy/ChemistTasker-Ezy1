@@ -1,12 +1,12 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ContentState } from '@/components/ui/ContentState';
 import { colors, space } from '@/constants/tokens';
 import ActiveShiftsPage from '@/roles/shared/shifts/ActiveShiftsPage';
 import { useShiftSurface } from '@/roles/shared/shifts/useShiftSurface';
-import { buildActiveShiftsScopeKey } from '@/roles/shared/shifts/ActiveShiftsPage/utils/activeShiftRuntime';
+import { buildActiveShiftsScopeKey, positiveShiftLinkId } from '@/roles/shared/shifts/ActiveShiftsPage/utils/activeShiftRuntime';
 
 /**
  * Backward-compatible owner route.
@@ -17,18 +17,21 @@ import { buildActiveShiftsScopeKey } from '@/roles/shared/shifts/ActiveShiftsPag
  * ShiftInterest/member-status/offer workflows.
  */
 export default function ShiftApplicationsRoute() {
-    const { id } = useLocalSearchParams<{ id?: string }>();
-    const shiftId = id ? Number(id) : null;
+    const router = useRouter();
+    const { id } = useLocalSearchParams<{ id?: string | string[] }>();
+    const shiftId = typeof id === 'string' ? positiveShiftLinkId(id) : null;
     const surface = useShiftSurface();
 
-    if (!shiftId || Number.isNaN(shiftId)) {
+    if (shiftId === null) {
         return (
             <SafeAreaView style={styles.container} edges={['left', 'right']}>
                 <View style={styles.messageContainer}>
                     <ContentState
                         kind="empty"
-                        title="Shift not found"
-                        description="The requested shift ID is invalid or missing."
+                        title="This shift link can’t be opened"
+                        description="Open Active shifts to find the shift and its applicants."
+                        actionLabel="Open active shifts"
+                        onAction={() => router.replace('/owner/shifts?section=active')}
                     />
                 </View>
             </SafeAreaView>

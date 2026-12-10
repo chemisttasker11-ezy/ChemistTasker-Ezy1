@@ -8,6 +8,7 @@ import { parseChemistTaskerShareCode } from './shareCode';
 import { publicContactKey as key, secureKey, serializeContactStorage } from './privateInviteStorage';
 
 export type SavedContact = ShareCode & { savedAt: string; synced?: boolean; expiresAt?: string };
+type PrivateInviteContact = Extract<SavedContact, { kind: 'pharmacy-invitation' }>;
 const isLiveInvite=(row:SavedContact)=>row.kind==='pharmacy-invitation'&&typeof row.expiresAt==='string'&&Date.parse(row.expiresAt)>Date.now();
 const guard=(generation:number)=>{if(generation!==getSessionGeneration())throw new Error('Session changed during contact storage');};
 
@@ -17,16 +18,17 @@ async function inviteExpiry(token:string):Promise<string>{
  return result.expires_at;
 }
 
-function parseRows(raw:string|null):SavedContact[]{
- if(!raw)return [];
+function parseStorage(raw:string|null):{rows:SavedContact[];readable:boolean}{
+ if(raw===null)return {rows:[],readable:true};
  try{
   const values=JSON.parse(raw);
-  if(!Array.isArray(values))return [];
-  return values.flatMap((row:any)=>{
+  if(!Array.isArray(values))return {rows:[],readable:false};
+  const rows=values.flatMap((row:any)=>{
    const parsed=typeof row?.url==='string'?parseChemistTaskerShareCode(row.url):null;
    return parsed?[{...parsed,savedAt:typeof row.savedAt==='string'?row.savedAt:'',synced:row.synced===true,expiresAt:typeof row.expiresAt==='string'?row.expiresAt:undefined}]:[];
   }).slice(0,100);
- }catch{return [];}
+  return {rows,readable:true};
+ }catch{return {rows:[],readable:false};}
 }
 function fromRemote(contact:SavedProfessionalContact):SavedContact|null{
  const url=contact.kind==='WORKER_LISTING'
@@ -42,23 +44,14 @@ function cloudIdentity(code:ShareCode):Pick<SavedProfessionalContact,'kind'|'ref
  return null;
 }
 
-/** Public cards sync through an authenticated user-only API; bearer invite tokens never leave OS SecureStore. */
-export async function listSavedContacts(accountId:number|string):Promise<SavedContact[]>{
- const generation=getSessionGeneration();
- const [plain,protectedData,cloud]=await Promise.all([
-  AsyncStorage.getItem(key(accountId)),
-  SecureStore.getItemAsync(secureKey(accountId)),
-  listSavedProfessionalContacts().catch(()=>null),
- ]);
- guard(generation);
- const saved=parseRows(plain);
- const invitations=saved.filter(row=>row.kind==='pharmacy-invitation');
- const publicLocal=saved.filter(row=>row.kind!=='pharmacy-invitation');
- const stored=parseRows(protectedData).filter(row=>row.kind==='pharmacy-invitation');
- const verified:SavedContact[]=[];
+async function migratePrivateInvites(
+ accountId:number|string, generation:number, invitations:SavedContact[], stored:SavedContact[], publicLocal:SavedContact[],
+):Promise<PrivateInviteContact[]>{
+ const verified:PrivateInviteContact[]=[];
  // Revalidate legacy links without an expiry. Do not invent an expiry or keep
  // unverified bearer links available offline.
  for(const row of [...invitations,...stored]){
+  guard(generation);
   if(row.kind!=='pharmacy-invitation')continue;
   if(row.expiresAt){if(isLiveInvite(row))verified.push(row);continue;}
   try{const expiresAt=await inviteExpiry(row.token);verified.push({...row,expiresAt});}catch{/* fail closed */}
@@ -74,6 +67,10 @@ export async function listSavedContacts(accountId:number|string):Promise<SavedCo
   });
  }
  guard(generation);
+ return protectedContacts;
+}
+
+function mergeContacts(protectedContacts:SavedContact[],publicLocal:SavedContact[],cloud:SavedProfessionalContact[]|null):SavedContact[]{
  const merged=new Map<string,SavedContact>();
  // When online, the account API is authoritative for previously synced bookmarks,
  // so deleting one on another device does not resurrect its stale local copy.
@@ -85,6 +82,67 @@ export async function listSavedContacts(accountId:number|string):Promise<SavedCo
   }
  }
  return [...protectedContacts,...merged.values()].slice(0,100);
+}
+
+/** Existing mutation callers receive an array and keep strict protected legacy cleanup. */
+export async function listSavedContacts(accountId:number|string):Promise<SavedContact[]>{
+ const generation=getSessionGeneration();
+ const [plain,protectedData,cloud]=await Promise.all([
+  AsyncStorage.getItem(key(accountId)),
+  SecureStore.getItemAsync(secureKey(accountId)),
+  listSavedProfessionalContacts().catch(()=>null),
+ ]);
+ guard(generation);
+ const saved=parseStorage(plain).rows;
+ const invitations=saved.filter(row=>row.kind==='pharmacy-invitation');
+ const publicLocal=saved.filter(row=>row.kind!=='pharmacy-invitation');
+ const stored=parseStorage(protectedData).rows.filter(row=>row.kind==='pharmacy-invitation');
+ const protectedContacts=await migratePrivateInvites(accountId,generation,invitations,stored,publicLocal);
+ guard(generation);
+ return mergeContacts(protectedContacts,publicLocal,cloud);
+}
+
+export type SavedContactsRead={
+ contacts:SavedContact[];
+ accountAvailable:boolean;
+ deviceAvailable:boolean;
+ legacyInvitePending:boolean;
+};
+
+/**
+ * Report completeness independently from available records. Only the initial
+ * scoped load may perform the established protected legacy initialization.
+ * A retry is observational: no invitation lookup, migration or storage write.
+ */
+export async function readSavedContacts(accountId:number|string,{initialize=false}:{initialize?:boolean}={}):Promise<SavedContactsRead>{
+ const generation=getSessionGeneration();
+ const [plainResult,secureResult,cloudResult]=await Promise.allSettled([
+  AsyncStorage.getItem(key(accountId)),
+  SecureStore.getItemAsync(secureKey(accountId)),
+  listSavedProfessionalContacts(),
+ ]);
+ guard(generation);
+ const plain=plainResult.status==='fulfilled' ? parseStorage(plainResult.value) : {rows:[],readable:false};
+ const secure=secureResult.status==='fulfilled' ? parseStorage(secureResult.value) : {rows:[],readable:false};
+ const cloud=cloudResult.status==='fulfilled'&&Array.isArray(cloudResult.value) ? cloudResult.value : null;
+ const publicLocal=plain.rows.filter(row=>row.kind!=='pharmacy-invitation');
+ const legacy=plain.rows.filter(row=>row.kind==='pharmacy-invitation');
+ const stored=secure.rows.filter(row=>row.kind==='pharmacy-invitation');
+ let deviceAvailable=plain.readable&&secure.readable;
+ let protectedContacts=[...new Map(stored.filter(isLiveInvite).map(row=>[row.url,row])).values()].slice(-5);
+ let legacyInvitePending=legacy.some(row=>!row.expiresAt||isLiveInvite(row))||stored.some(row=>!row.expiresAt);
+ if(initialize&&deviceAvailable){
+  try{
+   protectedContacts=await migratePrivateInvites(accountId,generation,legacy,stored,publicLocal);
+   legacyInvitePending=false;
+  }catch{
+   // Never expose a private code that did not finish protected migration.
+   guard(generation);
+   deviceAvailable=false;
+  }
+ }
+ guard(generation);
+ return {contacts:mergeContacts(protectedContacts,publicLocal,cloud),accountAvailable:cloud!==null,deviceAvailable,legacyInvitePending};
 }
 
 export async function saveContact(accountId:number|string,contact:ShareCode):Promise<SavedContact[]>{

@@ -25,19 +25,23 @@ test('C malformed list results preserve rows and show retryable errors', async (
   badFirst.resolve({ results: null, next: null }); await h.flush();
   let nodes = await h.settle();
   assert.deepEqual(Array.from(h.rows(nodes), r => r.id), twenty().map(r => r.id));
-  assert.match(h.readError(nodes), /Unexpected notifications response/);
+  assert.match(h.readError(nodes), /Could not load notifications/);
   assert.equal(h.list().props.refreshControl.props.refreshing, false);
   h.waitFor(1, page(twenty(), 2)); nodes = await h.refresh();
-  assert.doesNotMatch(h.readError(nodes), /Unexpected notifications response/);
+  assert.doesNotMatch(h.readError(nodes), /Could not load notifications/);
   const badOlder = deferred(); h.waitFor(2, badOlder);
   await h.loadOlder(); badOlder.resolve({ results: {}, next: null }); await h.flush();
   nodes = await h.settle();
   assert.equal(h.rows(nodes).length, 20);
-  assert.match(h.readError(nodes), /Unexpected notifications response/);
+  assert.match(h.readError(nodes), /Could not load older notifications/);
   assert.match(h.readError(nodes), /Retry older notifications/);
-  h.waitFor(2, page([notice(21)])); nodes = await h.loadOlder();
+  h.waitFor(2, page([notice(21)]));
+  const retry = nodes.find(node => node.type === 'Button' && h.text(node) === 'Retry older notifications');
+  assert.ok(retry);
+  retry.props.onPress();
+  nodes = await h.settle();
   assert.equal(h.rows(nodes).length, 21);
-  assert.doesNotMatch(h.readError(nodes), /Unexpected notifications response/);
+  assert.doesNotMatch(h.readError(nodes), /Could not load older notifications/);
   h.unmount();
 });
 
@@ -173,9 +177,13 @@ test('C full page2 de-duplication, failed page2 retry and retained read receipt'
   h.waitFor(2, Error('Page 2 interrupted'));
   nodes = await h.loadOlder();
   assert.equal(h.rows(nodes).length, 20);
-  assert.match(h.readError(nodes), /Page 2 interrupted/i);
+  assert.match(h.readError(nodes), /Could not load older notifications/);
+  assert.equal(h.list().props.onEndReached, undefined);
   h.waitFor(2, page([notice(20, { unread: true }), notice(21)]));
-  nodes = await h.loadOlder();
+  const retry = nodes.find(node => node.type === 'Button' && h.text(node) === 'Retry older notifications');
+  assert.ok(retry);
+  retry.props.onPress();
+  nodes = await h.settle();
   assert.equal(h.rows(nodes).length, 21);
   assert.ok(h.rows(nodes).find(row => row.id === 20).readAt);
   assert.equal(new Set(Array.from(h.rows(nodes), row => row.id)).size, 21);
@@ -303,7 +311,7 @@ for (const [name, url, route] of [
     await h.focus();
     h.waitForMark(Error('Still offline')); const nodes = await h.press(1);
     assert.equal(h.rows(nodes)[0].readAt, null);
-    assert.match(h.readError(nodes), /Still offline/);
+    assert.match(h.readError(nodes), /We couldn’t mark this alert as read/);
     assert.ok(h.routes.at(-1).startsWith(route));
     assert.equal(h.events.length, 0);
     h.unmount();
@@ -544,4 +552,189 @@ test('Expo individual alert errors and session changes prevent stale preference 
   nodes = await chooseAvailabilityPreference(h, await h.settle());
   assert.equal(preferenceControl(nodes, 'Email delivery: Off').props.accessibilityState.checked, true);
   assert.deepEqual(h.preferenceCalls.map(([method]) => method), ['GET', 'PATCH_EVENT', 'GET', 'PATCH_EVENT', 'GET']);
+});
+
+test('Expo inbox exposes full notification text and status without relying on colour', async t => {
+  const h = createInbox();
+  t.after(h.unmount);
+  const body = 'Here is a long alert with details that might need more than two lines on a narrow phone. '.repeat(4);
+  h.waitFor(1, page([notice(1, { unread: true, body, payload: { important: true } }), notice(2)]));
+  const nodes = await h.focus();
+  assert.ok(nodes.some(node => node.props.accessibilityRole === 'header' && node.props.children === 'Alerts'));
+  const row = h.list().props.renderItem({ item: h.rows(nodes)[0] });
+  const [open, check] = row.props.children;
+  assert.equal(open.props.accessibilityRole, 'button');
+  assert.match(open.props.accessibilityLabel, /^Unread\. Important\. Notification 1\./);
+  assert.ok(open.props.accessibilityLabel.includes(body));
+  const [, content] = open.props.children.props.children;
+  const [status, , message] = content.props.children;
+  assert.equal(status.props.children, 'Unread · Important');
+  assert.equal(message.props.children, body);
+  assert.equal(message.props.numberOfLines, undefined);
+  assert.equal(check.props.accessibilityHint, 'Notification 1');
+  assert.ok(check.props.style.width >= 44 && check.props.style.height >= 44);
+  assert.equal(h.readError(nodes).includes('Mark all as read'), true);
+  assert.equal(h.readError(nodes).includes('Alert settings'), true);
+});
+
+test('Expo inbox can mark all as read if older rows may contain unread alerts', async t => {
+  const h = createInbox();
+  t.after(h.unmount);
+  h.waitFor(1, page([notice(1)]));
+  let nodes = await h.focus();
+  assert.equal(h.readError(nodes).includes('Mark all as read'), false);
+  h.waitFor(1, page([notice(1)], 2));
+  nodes = await h.refresh();
+  assert.equal(h.readError(nodes).includes('Mark all as read'), true);
+});
+
+test('Expo settings separate defaults and overrides and show confirmation only while a write is pending', async t => {
+  const h = createInbox();
+  t.after(h.unmount);
+  let nodes = await focusPreferences(h, eventPreferences(null));
+  const heading = label => nodes.some(node => node.props.accessibilityRole === 'header' && node.props.children === label);
+  for (const label of ['Alert settings', 'Category defaults', 'Individual alerts']) assert.ok(heading(label), label);
+  assert.ok(nodes.some(node => node.type === 'Button' && node.props.children === 'Go back'));
+  assert.equal(h.list().props.refreshControl, undefined, 'settings do not expose the inbox-only refresh');
+  const pending = deferred();
+  h.preferencePatches.push(pending);
+  const email = () => nodes.find(node => node.type === 'Switch' && node.props.accessibilityLabel === 'offers email');
+  email().props.onValueChange(true);
+  nodes = await h.settle();
+  const confirming = () => nodes.some(node => node.props.accessibilityLiveRegion === 'polite' && node.props.children === 'Confirming your change…');
+  assert.ok(confirming());
+  assert.equal(email().props.value, false);
+  assert.equal(email().props.disabled, true);
+  const receipt = eventPreferences(null);
+  receipt.categories.offers.email_enabled = true;
+  pending.resolve(receipt);
+  nodes = await h.settle();
+  assert.equal(confirming(), false);
+  assert.equal(email().props.value, true);
+  assert.equal(email().props.disabled, false);
+});
+
+
+test('Expo alert settings can return to the real previous screen or reach alerts from a direct link', async t => {
+  const h = createInbox();
+  t.after(h.unmount);
+  let nodes = await focusPreferences(h, preferences(false));
+  nodes.find(node => node.type === 'Button' && node.props.children === 'Go back').props.onPress();
+  assert.deepEqual(h.routes, ['BACK']);
+  h.scope.hasNavigationHistory = false;
+  nodes = await h.settle();
+  nodes.find(node => node.type === 'Button' && node.props.children === 'Go to alerts').props.onPress();
+  assert.deepEqual(h.routes, ['BACK', '/notifications']);
+});
+
+
+test('already-read informational alerts are ordinary content; not a button or read mutation', async t => {
+  const h = createInbox();
+  t.after(h.unmount);
+  h.waitFor(1, page([notice(101, {
+    title: 'Scheduled maintenance complete', body: 'No action is needed.', type: 'system', payload: { important: true },
+  })]));
+  const nodes = await h.focus();
+  const row = h.list().props.renderItem({ item: h.rows(nodes)[0] });
+  const [content, mark] = row.props.children;
+  assert.equal(content.type, 'View');
+  assert.equal(content.props.onPress, undefined);
+  assert.equal(content.props.accessibilityRole, undefined);
+  const [, body] = content.props.children.props.children;
+  const [status, title, message, date] = body.props.children;
+  assert.equal(status.props.children, 'Important');
+  assert.equal(title.props.children, 'Scheduled maintenance complete');
+  assert.equal(message.props.children, 'No action is needed.');
+  assert.ok(date.props.children);
+  assert.equal(mark, null);
+  assert.deepEqual(h.calls.map(([method]) => method), ['GET']);
+  assert.deepEqual(h.routes, []);
+});
+
+test('shared row action preserves payload-only destinations and sensitive denials', async t => {
+  const h = createInbox();
+  t.after(h.unmount);
+  const records = [
+    notice(201, { type: 'system', payload: { kind: 'roster_published' } }),
+    notice(202, { payload: { conversation_id: 77 } }),
+    notice(203, { payload: { kind: 'subscription_payment_failed', pharmacy_id: 6, conversation_id: 88 } }),
+    notice(204, { payload: { kind: 'marketplace_update', conversation_id: 89 }, actionUrl: '/wrong-place' }),
+    notice(205, { payload: { kind: 'marketplace_update' }, actionUrl: '/marketplace/exchanges' }),
+    notice(206, { unread: true, payload: { kind: 'marketplace_update', conversation_id: 90 }, actionUrl: '/wrong-place' }),
+  ];
+  h.waitFor(1, page(records));
+  const nodes = await h.focus(), byId = id => h.list().props.renderItem({ item: h.rows(nodes).find(row => row.id === id) });
+  for (const id of [201, 202, 205]) assert.equal(byId(id).props.children[0].type, 'Pressable');
+  for (const id of [203, 204, 206]) assert.equal(byId(id).props.children[0].type, 'View');
+  assert.equal(byId(206).props.children[1].props.accessibilityLabel, 'Mark notification as read');
+  assert.deepEqual(h.calls.map(([method]) => method), ['GET']);
+  await h.press(201); await h.press(202);
+  assert.deepEqual(h.routes, ['/my-roster', '/pharmacist/messages/77']);
+  const request = deferred();
+  h.waitForAlert(205, request);
+  await h.press(205);
+  assert.deepEqual(h.routes, ['/my-roster', '/pharmacist/messages/77']);
+  request.resolve(records[4]);
+  await h.settle();
+  assert.deepEqual(h.routes, ['/my-roster', '/pharmacist/messages/77', '/marketplace/exchanges']);
+  assert.deepEqual(h.calls.map(([method]) => method), ['GET', 'GET_ALERT']);
+});
+
+test('an unread informational alert marks read once and then drops the non-action affordance', async t => {
+  const h = createInbox();
+  t.after(h.unmount);
+  h.waitFor(1, page([notice(301, { unread: true, type: 'system', payload: {} })]));
+  let nodes = await h.focus();
+  assert.equal(h.list().props.renderItem({ item: h.rows(nodes)[0] }).props.children[0].type, 'Pressable');
+  nodes = await h.press(301);
+  const row = h.list().props.renderItem({ item: h.rows(nodes)[0] });
+  assert.ok(h.rows(nodes)[0].readAt);
+  assert.equal(row.props.children[0].type, 'View');
+  assert.equal(row.props.children[1], null);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.calls)).filter(([method]) => method === 'POST'), [['POST', [301], 1001]]);
+  assert.deepEqual(h.routes, []);
+});
+
+test('owner temporary alert check offers exactly one specific retry and never implies expiry', async () => {
+  const h = createInbox({ entry: 'app/owner/notifications.tsx' });
+  h.scope.pathname = '/owner/notifications';
+  h.scope.user = { id: 77, role: 'OWNER' };
+  const alert = notice(42, { actionUrl: '/dashboard/rewards/pills', payload: { kind: 'pill_balance_changed' } });
+  h.waitFor(1, page([alert])); await h.focus();
+  h.waitForAlert(42, Object.assign(new Error('Unavailable upstream'), { status: 503 }));
+  let nodes = await h.press(42);
+  assert.match(h.readError(nodes), /Could not check this alert/);
+  assert.doesNotMatch(h.readError(nodes), /Alert unavailable/);
+  const retry = nodes.find(node => node.type === 'Button' && h.text(node) === 'Check again');
+  assert.ok(retry);
+  const held = deferred(); h.waitForAlert(42, held);
+  retry.props.onPress(); retry.props.onPress();
+  assert.equal(h.calls.filter(([method, id]) => method === 'GET_ALERT' && id === 42).length, 2);
+  assert.deepEqual(h.routes, []);
+  held.resolve(alert); await h.flush(); nodes = await h.settle();
+  assert.deepEqual(h.routes, ['/rewards/pills']);
+  assert.doesNotMatch(h.readError(nodes), /Could not check this alert/);
+  assert.deepEqual(h.calls.filter(([method]) => method === 'POST'), []);
+  h.unmount();
+});
+
+test('organisation confirmed unavailable alert only offers inbox refresh, with no stale action', async () => {
+  const h = createInbox({ entry: 'app/organization/notifications.tsx' });
+  h.scope.pathname = '/organization/notifications';
+  h.scope.user = { id: 88, role: 'ORG_ADMIN' };
+  const alert = notice(42, { actionUrl: '/dashboard/rewards/pills', payload: { kind: 'pill_balance_changed' } });
+  h.waitFor(1, page([alert])); await h.focus();
+  h.waitForAlert(42, Object.assign(new Error('Not found'), { status: 404 }));
+  let nodes = await h.press(42);
+  assert.match(h.readError(nodes), /Alert unavailable/);
+  assert.ok(!nodes.some(node => node.type === 'Button' && h.text(node) === 'Check again'));
+  const refresh = nodes.find(node => node.type === 'Button' && h.text(node) === 'Refresh alerts');
+  assert.ok(refresh);
+  h.waitFor(1, page([]));
+  refresh.props.onPress(); await h.flush(); nodes = await h.settle();
+  assert.deepEqual(Array.from(h.rows(nodes)), []);
+  assert.deepEqual(h.routes, []);
+  assert.equal(h.calls.filter(([method]) => method === 'GET_ALERT').length, 1);
+  assert.deepEqual(h.calls.filter(([method]) => method === 'POST'), []);
+  h.unmount();
 });

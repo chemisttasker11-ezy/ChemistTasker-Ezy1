@@ -34,6 +34,8 @@ test('one phone-sized review books both original dates during a pending reductio
   await page.setViewportSize({ width: 390, height: 844 });
   await page.clock.setFixedTime(new Date('2026-12-04T05:00:00Z'));
   const previews = [], checkoutAttempts = [], checkoutNavigations = [];
+  let releaseCheckout;
+  const heldCheckout = new Promise(resolve => { releaseCheckout = resolve; });
   await installApiFixture(page, roleUsers.owner, async (route, { path, method }) => {
     if (method === 'GET' && path.endsWith('/pharmacies/')) return json(route, [shift.pharmacy_detail]);
     if (method === 'GET' && path.endsWith('/shifts/active/')) return json(route, [shift]);
@@ -56,9 +58,11 @@ test('one phone-sized review books both original dates during a pending reductio
     }
     if (path === chargePath) {
       checkoutAttempts.push({ method, body: route.request().postDataJSON() });
+      await heldCheckout;
       return json(route, { url: syntheticCheckout, checkout_id: 'fixture-checkout-attempt' });
     }
   });
+  await page.route(url => !['127.0.0.1', 'localhost', 'booking-checkout.example.test'].includes(url.hostname), route => route.abort());
   await page.route(syntheticCheckout, async route => {
     checkoutNavigations.push(route.request().method());
     await route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>Fixture checkout only</h1>' });
@@ -74,7 +78,10 @@ test('one phone-sized review books both original dates during a pending reductio
   await expect(review.getByText('Fixture Worker · Original accepted dates', { exact: true })).toBeVisible();
   await expect(review.getByText(/09 Dec 2026.*08:00 - 12:00.*72\.50 AUD/)).toBeVisible();
   await expect(review.getByText(/10 Dec 2026.*08:00 - 12:00.*84\.00 AUD/)).toBeVisible();
-  await expect(review.getByText('Proposed dates, not booked by this confirmation:')).toBeVisible();
+  const details = review.getByRole('region', { name: 'Review details' });
+  await expect(details).toHaveAttribute('tabindex', '0');
+  await expect(details.getByRole('heading', { name: 'ChemistTasker platform fee: AUD $50.00' })).toBeVisible();
+  await expect(review.getByText('Proposed schedule (not applied)', { exact: true })).toBeVisible();
   await expect(review.getByText(/10 Dec 2026.*09:00 - 12:00/)).toBeVisible();
   await expect(review.getByText('Fixture platform fee terms.')).toBeVisible();
   await expect(review.getByText('Fixture cancellation terms.')).toBeVisible();
@@ -87,7 +94,13 @@ test('one phone-sized review books both original dates during a pending reductio
   expect(checkoutAttempts).toEqual([]);
   await acknowledgement.check();
   await expect(continueToPayment).toBeEnabled();
-  await continueToPayment.click();
+  try {
+    await continueToPayment.click();
+    await expect(review.getByRole('button', { name: 'Confirming…', exact: true })).toBeDisabled();
+    await page.keyboard.press('Enter');
+    await expect.poll(() => checkoutAttempts.length).toBe(1);
+    expect(checkoutNavigations).toEqual([]);
+  } finally { releaseCheckout(); }
   await expect(page.getByRole('heading', { name: 'Fixture checkout only' })).toBeVisible();
   expect(checkoutNavigations).toEqual(['GET']);
   expect(checkoutAttempts).toEqual([{ method: 'POST', body: {

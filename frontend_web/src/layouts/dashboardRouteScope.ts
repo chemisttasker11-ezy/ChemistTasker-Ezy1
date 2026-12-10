@@ -1,3 +1,8 @@
+// Existing cancellation links use "workspace" to distinguish issued from received invoices.
+export function isCancellationInvoiceRoute(pathname: string) {
+  return /^\/dashboard\/booking-cancellation-invoice\/?$/i.test(pathname);
+}
+
 export function addDashboardScopeParams(path: string, selectedPharmacyId: number | null) {
   if (!selectedPharmacyId) return path;
   const [pathname, query = ""] = path.split("?");
@@ -7,7 +12,7 @@ export function addDashboardScopeParams(path: string, selectedPharmacyId: number
   const isPostShift = pathname.endsWith("/post-shift");
   const isMyPharmacies = pathname.includes("/manage-pharmacies/my-pharmacies");
 
-  params.set("workspace", "internal");
+  if (!isCancellationInvoiceRoute(pathname)) params.set("workspace", "internal");
   params.set("pharmacy_id", String(selectedPharmacyId));
 
   if (isCalendar || isPostShift || isRoster) {

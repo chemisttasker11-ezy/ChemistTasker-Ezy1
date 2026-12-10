@@ -14,8 +14,9 @@ const button = (nodes, label) => nodes.find(n => n.type === 'Button' && n.props.
 
 const { cancellationReviewDependencies } = require('./cancellation-review-harness.cjs');
 
-function mountBoard(tab = 'browse', { detail = false, worker = false, projectedTerms = {}, personalOffer = false, allowPartial = true, slotCount = 2 } = {}) {
-  const engine = createHookScheduler(), writes = [], opened = [], offerReads = [];
+function mountBoard(tab = 'browse', { detail = false, worker = false, projectedTerms = {}, personalOffer = false, routeOfferId, sourcedOffers, allowPartial = true, slotCount = 2, shiftId = '71', detailReadStatuses = [], ancillaryReadStatus } = {}) {
+  const engine = createHookScheduler(), writes = [], opened = [], offerReads = [], routes = [], detailReads = [];
+  const user = { id: 9, role: worker ? 'PHARMACIST' : 'EXPLORER' };
   const slots = [81, 82].slice(0, slotCount).map(id => ({ id, date: '2031-01-10', startTime: '09:00', endTime: '16:00' }));
   const serialization = load('../shared-core/src/utils/serialization.ts', {
     '../transport/application': {},
@@ -64,16 +65,18 @@ function mountBoard(tab = 'browse', { detail = false, worker = false, projectedT
     acceptanceRequired: true, blocked: false, termsVersion: 'synthetic-offer', paymentPreference: 'ABN',
     engagementKind: 'INDEPENDENT_CONTRACTOR',
   } };
+  let pendingOffers = sourcedOffers ?? [offer], exactReadError;
   const offerDialog = personalOffer ? load(path + 'ShiftsBoard/components/ShiftEngagementTermsDialog.tsx', {
     ...common, '../../cancellation-policy-review': policy, '@/features/offers/requirementPresentation': { requirementModeLabel: {} },
     '@/components/ui': { BottomSheet: ({ open, title, children, footer }) => open
       ? jsx('BottomSheet', { title, children: [children, footer] }) : null, Button: 'Button', Pill: 'Pill', ScalePressable: 'ScalePressable' },
   }).default : 'TermsDialog';
   const Screen = load(detail ? 'roles/pharmacist/shifts/[id].tsx' : path + 'PublicShiftsView.tsx', {
-    ...common, 'expo-router': { useRouter: () => ({}), useLocalSearchParams: () => ({ id: '71' }) }, 'react-native-paper': kit,
+    ...common, 'expo-router': { useRouter: () => ({ replace: route => routes.push(JSON.parse(JSON.stringify(route))) }), useLocalSearchParams: () => ({ id: shiftId, ...(routeOfferId !== undefined ? { offer_id: String(routeOfferId) } : {}) }) }, 'react-native-paper': kit,
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '@/components/ui/ScalePressable': { triggerHaptic() {} },
-    '@/context/AuthContext': { useAuth: () => ({ user: { id: 9, role: worker ? 'PHARMACIST' : 'EXPLORER' } }) },
+    '@/context/AuthContext': { useAuth: () => ({ user }) },
+    './shiftSurface': load(path + 'shiftSurface.ts', {}),
     './useShiftSurface': { useShiftSurface: () => surface }, '@/roles/shared/shifts/useShiftSurface': { useShiftSurface: () => surface },
     './cancellation-policy-review': policy, '@/roles/shared/shifts/cancellation-policy-review': policy,
     './useOfferReviewScope': scope, '@/roles/shared/shifts/useOfferReviewScope': scope,
@@ -87,24 +90,36 @@ function mountBoard(tab = 'browse', { detail = false, worker = false, projectedT
     '@/roles/shared/shifts/ShiftsBoard/utils/shift': { getShiftPharmacyName: () => 'Fictional pharmacy' },
     '@chemisttasker/shared-core': {
       fetchPublicShifts: async () => ({ results: [{ ...shift }], count: 1 }),
-      fetchShiftInterests: async () => [], fetchSavedShifts: async () => [], fetchShiftRejections: async () => [],
-      fetchWorkerShiftDetailService: async () => ({ ...shift }),
+      fetchShiftInterests: async () => {
+        if (ancillaryReadStatus) throw { status: ancillaryReadStatus, message: 'Unrelated diagnostic' };
+        return [];
+      }, fetchSavedShifts: async () => [], fetchShiftRejections: async () => [],
+      fetchWorkerShiftDetailService: async id => {
+        detailReads.push(id);
+        const status = detailReadStatuses[detailReads.length - 1];
+        if (status) throw { status, message: 'Private diagnostic' };
+        return { ...shift };
+      },
       fetchShiftOffersService: async ({ status, offerIds }) => {
-        if (status !== 'PENDING') return [];
         if (personalOffer) {
-          if (offerIds) offerReads.push(Array.from(offerIds));
-          return [offer];
+          if (offerIds) {
+            offerReads.push(Array.from(offerIds));
+            if (exactReadError) throw exactReadError;
+          }
+          return pendingOffers.filter(row => (!status || row.status === status) && (!offerIds || offerIds.includes(row.id)));
         }
+        if (status !== 'PENDING') return [];
         return worker ? [] : [{ id: 41, shiftDetail: { ...shift }, status, slot: 81 }];
       },
       acceptShiftOfferService: async (...args) => writes.push(['accept', ...args]),
+      declineShiftOfferService: async id => { writes.push(['decline', id]); pendingOffers = pendingOffers.filter(row => row.id !== id); },
       getOnboardingDetail: async () => ({ verified: true }),
       expressInterestInPublicShiftService: expressInterest, expressInterestInShiftService: expressInterest,
       submitShiftCounterOfferService: async (payload, key) => { writes.push(['counter', payload.shiftId, key]); return { id: 99 }; },
       saveShift: async id => { writes.push(['save', id]); return { id: 13 }; },
     },
   }, { setTimeout: () => 1, clearTimeout() {}, AbortController }).default;
-  return { engine, shift, slots, writes, opened, offerReads, board: () => board, settle: () => engine.settle(() => jsx(Screen, { activeTabOverride: tab })) };
+  return { engine, replaceOffers: offers => { pendingOffers = offers; }, failOfferRead: error => { exactReadError = error; }, shift, slots, writes, routes, opened, offerReads, detailReads, board: () => board, settle: () => engine.settle(() => jsx(Screen, { activeTabOverride: tab })) };
 }
 
 for (const details of [false, true]) {
@@ -292,4 +307,140 @@ test('signed share still hands off eligible worker and the server-authorized own
     assert.equal(app.routes.at(-1) ?? null, path);
     app.engine.unmount();
   }
+});
+
+test('a missing explicit Expo detail offer cannot silently replace it with another occurrence', async t => {
+  const app = mountBoard('browse', { detail: true, worker: true, personalOffer: true, routeOfferId: 99, sourcedOffers: [
+    { id: 42, shift: 71, slot: 81, offeredSlotDate: '2031-01-10', status: 'PENDING' },
+  ] });
+  t.after(app.engine.unmount);
+  let nodes = await app.settle();
+  assert.equal(button(nodes, 'Accept offer'), undefined);
+  assert.equal(button(nodes, 'Decline offer'), undefined);
+  const recovery = nodes.find(node => node.type === 'ContentState' && node.props.actionLabel === 'Refresh offer');
+  assert.ok(recovery, 'stale exact offer has a visible read-only recovery');
+  await recovery.props.onAction(); nodes = await app.settle();
+  assert.equal(button(nodes, 'Decline offer'), undefined);
+  assert.deepEqual(app.offerReads, [[99], [99]]);
+  assert.deepEqual(app.writes, []);
+});
+
+test('Expo dated decline confirmation posts only the addressed offer and leaves the other date untouched', async t => {
+  const app = mountBoard('browse', { detail: true, worker: true, personalOffer: true, routeOfferId: 43, sourcedOffers: [
+    { id: 42, shift: 71, slot: 81, offeredSlotDate: '2031-01-10', status: 'PENDING' },
+    { id: 43, shift: 71, slot: 82, offeredSlotDate: '2031-01-11', status: 'PENDING' },
+  ] });
+  t.after(app.engine.unmount);
+  let nodes = await app.settle();
+  button(nodes, 'Decline offer').props.onPress(); nodes = await app.settle();
+  const dialog = nodes.find(node => node.type === 'ConfirmDialog' && node.props.open);
+  assert.ok(dialog);
+  assert.match(dialog.props.body, /11 Jan 2031/);
+  assert.doesNotMatch(dialog.props.body, /10 Jan 2031|released back to the pharmacy/);
+  assert.deepEqual(app.writes, [], 'opening review has no side effect');
+  await dialog.props.onConfirm();
+  assert.deepEqual(app.writes, [['decline', 43]]);
+  nodes = await app.settle();
+  assert.equal(button(nodes, 'Decline offer'), undefined, 'another pending date is not exposed on the closed exact route');
+  const receipt = nodes.find(node => node.type === 'ContentState' && node.props.title === 'You declined this offer');
+  assert.ok(receipt, 'the server-confirmed decline is shown after the selected offer leaves Pending');
+  receipt.props.onAction();
+  assert.deepEqual(app.routes, [{ pathname: '/pharmacist/shifts', params: { tab: 'accepted' } }]);
+});
+
+test('Expo rechecks the exact dated offer before decline and returns a changed offer for review without a write', async t => {
+  const addressed = { id: 43, shift: 71, slot: 82, offeredSlotDate: '2031-01-11', status: 'PENDING',
+    engagementTermsPreview: { termsVersion: 'first-version' } };
+  const app = mountBoard('browse', { detail: true, worker: true, personalOffer: true, routeOfferId: 43, sourcedOffers: [addressed] });
+  t.after(app.engine.unmount);
+  let nodes = await app.settle();
+  button(nodes, 'Decline offer').props.onPress(); nodes = await app.settle();
+  const dialog = nodes.find(node => node.type === 'ConfirmDialog' && node.props.open);
+  assert.match(dialog.props.body, /11 Jan 2031/);
+  app.replaceOffers([{ ...addressed, offeredSlotDate: '2031-01-12', engagementTermsPreview: { termsVersion: 'second-version' } }]);
+  await dialog.props.onConfirm(); nodes = await app.settle();
+  assert.deepEqual(app.writes, []);
+  assert.deepEqual(app.offerReads, [[43], [43], [43]], 'only the exact ID is loaded, rechecked, and refreshed');
+  assert.ok(nodes.some(node => node.props.accessibilityRole === 'alert' && /offer changed/.test(node.props.children)));
+  button(nodes, 'Decline offer').props.onPress(); nodes = await app.settle();
+  assert.match(nodes.find(node => node.type === 'ConfirmDialog' && node.props.open).props.body, /12 Jan 2031/);
+});
+
+test('Expo whole-offer copy covers every date and opening the decline confirmation is read-only', async t => {
+  const app = mountBoard('browse', { detail: true, worker: true, personalOffer: true, routeOfferId: 43, sourcedOffers: [
+    { id: 43, shift: 71, status: 'PENDING' },
+  ] });
+  t.after(app.engine.unmount);
+  let nodes = await app.settle();
+  button(nodes, 'Decline offer').props.onPress(); nodes = await app.settle();
+  const dialog = nodes.find(node => node.type === 'ConfirmDialog' && node.props.open);
+  assert.match(dialog.props.body, /whole offer, including every date it covers/);
+  assert.match(dialog.props.body, /does not cancel a confirmed booking/);
+  assert.deepEqual(app.writes, []);
+});
+
+test('Expo exact read failure is recoverable and distinct from a removed offer', async t => {
+  const app = mountBoard('browse', { detail: true, worker: true, personalOffer: true, routeOfferId: 43, sourcedOffers: [] });
+  t.after(app.engine.unmount);
+  const refresh = nodes => nodes.find(node => node.type === 'ContentState' && node.props.actionLabel === 'Refresh offer');
+  app.failOfferRead(new Error('synthetic connection loss'));
+  let nodes = await app.settle();
+  assert.equal(refresh(nodes).props.title, 'Couldn’t check this offer');
+  assert.equal(button(nodes, 'Accept offer'), undefined);
+  app.failOfferRead(Object.assign(new Error('Synthetic missing offer'), { status: 404 }));
+  await refresh(nodes).props.onAction(); nodes = await app.settle();
+  assert.equal(refresh(nodes).props.title, 'This offer is no longer available');
+  assert.equal(button(nodes, 'Decline offer'), undefined);
+  assert.deepEqual(app.writes, []);
+});
+
+test('Expo exact decline does not post when a pending record is already past its offer deadline', async t => {
+  const addressed = { id: 43, shift: 71, slot: 82, offeredSlotDate: '2031-01-11', status: 'PENDING' };
+  const app = mountBoard('browse', { detail: true, worker: true, personalOffer: true, routeOfferId: 43, sourcedOffers: [addressed] });
+  t.after(app.engine.unmount);
+  let nodes = await app.settle();
+  button(nodes, 'Decline offer').props.onPress(); nodes = await app.settle();
+  const dialog = nodes.find(node => node.type === 'ConfirmDialog' && node.props.open);
+  app.replaceOffers([{ ...addressed, expiresAt: '2020-01-03T00:00:00Z' }]);
+  await dialog.props.onConfirm(); nodes = await app.settle();
+  assert.deepEqual(app.writes, []);
+  assert.equal(button(nodes, 'Decline offer'), undefined);
+  assert.ok(nodes.some(node => node.props.title === 'This offer is no longer available'));
+});
+
+test('direct shift recovery sends terminal read outcomes and malformed IDs back to the same worker board', async () => {
+  for (const config of [{ detailReadStatuses: [403] }, { detailReadStatuses: [404] },
+    { detailReadStatuses: [410] }, { shiftId: 'unsafe' }]) {
+    const app = mountBoard('browse', { detail: true, worker: true, ...config });
+    const nodes = await app.settle();
+    const state = nodes.find(n => n.type === 'ContentState' && n.props.title === 'This shift is unavailable');
+    assert.ok(state);
+    assert.equal(state.props.actionLabel, 'Back to shifts');
+    assert.doesNotMatch(state.props.description, /Private diagnostic/);
+    state.props.onAction();
+    assert.deepEqual(app.routes, ['/pharmacist/shifts']);
+    assert.deepEqual(app.detailReads, config.shiftId ? [] : [71]);
+    assert.deepEqual(app.writes, []);
+    app.engine.unmount();
+  }
+});
+
+test('direct shift outage gets one same-ID retry without duplicate dispatch or unrelated error classification', async () => {
+  const app = mountBoard('browse', { detail: true, worker: true, detailReadStatuses: [503] });
+  const initial = await app.settle();
+  const state = initial.find(n => n.type === 'ContentState' && n.props.title === 'Couldn’t load this shift');
+  assert.ok(state);
+  assert.equal(state.props.actionLabel, 'Reload shift');
+  state.props.onAction(); state.props.onAction();
+  await app.settle();
+  assert.deepEqual(app.detailReads, [71, 71]);
+  assert.equal(app.board().shifts[0].id, 71);
+  assert.deepEqual(app.writes, []);
+  app.engine.unmount();
+
+  const aux = mountBoard('browse', { detail: true, worker: true, ancillaryReadStatus: 404 });
+  const nodes = await aux.settle();
+  assert.ok(nodes.some(n => n.type === 'ContentState' && n.props.actionLabel === 'Reload shift'));
+  assert.equal(nodes.some(n => n.props.title === 'This shift is unavailable'), false);
+  aux.engine.unmount();
 });

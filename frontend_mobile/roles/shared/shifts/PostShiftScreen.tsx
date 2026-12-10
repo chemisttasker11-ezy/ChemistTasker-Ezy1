@@ -170,6 +170,9 @@ export default function PostShiftScreen() {
     const editRecoveryBase = React.useRef<{ scope: string; site: number; signature: string } | null>(null);
     const routePharmacyId = historyRequest?.kind === 'history' ? historyRequest.pharmacyId : parsedParams.routePharmacyId;
     const hasAccess = canAccessPostShift(surface, routePharmacyId, hasCapability);
+    const postingWorkspaceReady = surface.ready && hasAccess;
+    const postingWorkspaceReadyRef = React.useRef(postingWorkspaceReady);
+    postingWorkspaceReadyRef.current = postingWorkspaceReady;
     const historySite = historyRequest?.kind === 'history' ? historyRequest.pharmacyId : null;
     // A History link already selects its exact site while the workspace preference loads.
     const workspace = historySite !== null && (surface.scopedPharmacyId == null || surface.scopedPharmacyId === historySite)
@@ -881,8 +884,10 @@ export default function PostShiftScreen() {
     }, [applyBookingPrefillFromParams]);
 
     const runInitLoad = useCallback(async (preserveDraft = false) => {
+        if (!postingWorkspaceReadyRef.current) return;
         const gen = ++loadGenRef.current;
-        const isCurrent = () => gen === loadGenRef.current && roleEditScopeRef.current === roleEditScope;
+        const isCurrent = () => postingWorkspaceReadyRef.current
+            && gen === loadGenRef.current && roleEditScopeRef.current === roleEditScope;
         const noticeScope = wideningNoticeAuthorizationScope(roleEditScope);
         setLoadError(null);
         setLoading(true);
@@ -1001,12 +1006,18 @@ export default function PostShiftScreen() {
 
     useEffect(() => {
         if (historyKey !== null) return;
+        if (!postingWorkspaceReady) {
+            if (prevInitScopeRef.current) loadGenRef.current += 1;
+            prevRoleEditScopeRef.current = null;
+            prevInitScopeRef.current = null;
+            return;
+        }
         if (prevRoleEditScopeRef.current !== roleEditScope || shouldTriggerPostShiftInit(prevInitScopeRef.current, currentInitScope)) {
             prevRoleEditScopeRef.current = roleEditScope;
             prevInitScopeRef.current = currentInitScope;
             void runInitLoad();
         }
-    }, [currentInitScope, roleEditScope, runInitLoad, historyKey]);
+    }, [currentInitScope, roleEditScope, runInitLoad, historyKey, postingWorkspaceReady]);
 
     const retryInitialLoad = useCallback(() => {
         // Retrying the same scope must not erase the user's unsaved form edits or replay URL prefills.
@@ -1665,7 +1676,7 @@ export default function PostShiftScreen() {
             : postingPurchaseDraftSignature(purchasePayload);
     const isNewFtpt=!editingId&&['FULL_TIME','PART_TIME'].includes(employmentType);
     const postingSurface=surface.persona&&['owner','organization','admin'].includes(surface.persona)?surface.persona as PostingPurchaseSurface:null;
-    const purchaseRecovery=usePostingPurchase({userId:user?.id,pharmacyId,surface:postingSurface,enabled:!editingId&&hasAccess&&!hydrating&&(historyKey===null||historyCurrent),
+    const purchaseRecovery=usePostingPurchase({userId:user?.id,pharmacyId,surface:postingSurface,enabled:!editingId&&postingWorkspaceReady&&!hydrating&&(historyKey===null||historyCurrent),
       applicable:isNewFtpt,params,scopeKey:historyCurrent?historySignature:surface.scopeKey,formSignature,freshCopyDraftId:freshDraft?.draftId,
       onDraftSaved:row=>{if(historyActionIsCurrent())purchaseDraftRef.current=row;}});
     const patternOwnerScope = JSON.stringify([roleEditScope, pharmacyId, getSessionGeneration()]);
@@ -2667,7 +2678,15 @@ export default function PostShiftScreen() {
         );
     }
 
-    if ((surface.ready && !hasAccess) || loadError?.kind === 'access') {
+    if (!surface.ready) {
+        return (
+            <SafeAreaView style={styles.container} edges={['left', 'right']}>
+                <ContentState kind="loading" title="Opening your pharmacy workspace…" />
+            </SafeAreaView>
+        );
+    }
+
+    if (!hasAccess || loadError?.kind === 'access') {
         return (
             <SafeAreaView style={styles.container} edges={['left', 'right']}>
                 <ContentState
@@ -2675,7 +2694,11 @@ export default function PostShiftScreen() {
                     title="No access"
                     description={loadError?.kind === 'access' ? loadError.message : "You don't have permission to post shifts in this workspace."}
                     actionLabel="Go back"
-                    onAction={() => router.back()}
+                    onAction={() => {
+                        if (router.canGoBack?.()) router.back();
+                        else router.replace(surface.persona === 'admin' ? '/admin' : surface.persona === 'organization'
+                            ? '/organization/dashboard' : surface.persona === 'owner' ? '/owner/dashboard' : '/');
+                    }}
                 />
             </SafeAreaView>
         );
@@ -2785,10 +2808,16 @@ export default function PostShiftScreen() {
                 )}
                 {renderStep(activeStep)}
 
-                {error ? <HelperText type="error" accessibilityLiveRegion="polite" style={{ fontSize: 14, fontWeight: '600' }}>{error}</HelperText> : null}
+                {error && activeStep !== 'timetable' ? <HelperText type="error" accessibilityLiveRegion="polite" style={{ fontSize: 14, fontWeight: '600' }}>{error}</HelperText> : null}
 
             </ScrollView>
 
+                {error && activeStep === 'timetable' ? (
+                    <HelperText type="error" accessibilityRole="alert" accessibilityLiveRegion="polite"
+                        style={{ paddingHorizontal: space.lg, fontSize: 14, fontWeight: '600' }}>
+                        {error}
+                    </HelperText>
+                ) : null}
                 <View style={[styles.navRow, styles.stickyFooter]}>
                     <Button
                         mode="outlined"

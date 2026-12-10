@@ -83,13 +83,13 @@ function mountBell() {
     '../constants/api': { API_BASE_URL: 'https://test.example' },
     '../utils/tokenService': { fetchWsTicket: async () => 'ticket' },
     '../utils/displayName': { dashboardGreetingName: () => 'Current user' },
-    '../utils/roleLabels': { otherStaffRoleLabel: () => 'Staff', userRoleLabel: () => 'Pharmacist' },
+    '../utils/roleLabels': { adminAssignmentLabel: () => 'Admin', otherStaffRoleLabel: () => 'Staff', userRoleLabel: () => 'Pharmacist' },
     dayjs: component(Object.assign(() => ({ local() { return this; }, toDate: () => new Date() }), {
       extend() {}, utc: () => ({ local: () => ({ toDate: () => new Date() }) }),
     })),
     'dayjs/plugin/utc': component(() => {}),
     './TopBarActions.model': {
-      ADMIN_LEVEL_LABELS: {}, ADMIN_STAFF_ROLE_LABELS: {}, PROFILE_ROUTES: {},
+      ADMIN_STAFF_ROLE_LABELS: {}, PROFILE_ROUTES: {},
       onboardingRoleForUserRole: () => null, profilePhotoFromSource: () => '',
       isMessageNotification: n => n.type === 'message',
       normalizeNotification: x => x,

@@ -37,6 +37,10 @@ function sourceModule(file, imports = {}) {
   } });
   return module.exports;
 }
+const transportErrors = sourceModule(new URL('shared-core/src/transport/errors.ts', root));
+const readRecovery = sourceModule(new URL('shared-core/src/domains/shifts/sharedShiftReadRecovery.ts', root), {
+  '../../transport/errors': transportErrors,
+});
 const handoffPolicy = sourceModule(new URL('shared-core/src/domains/shifts/sharedHandoff.ts', root));
 const nativeEligibility = sourceModule(new URL('frontend_mobile/roles/shared/shifts/publicApplicationEligibility.ts', root));
 const nativeRoutes = sourceModule(new URL('frontend_mobile/roles/shared/shifts/publicShiftRoute.ts', root), {
@@ -61,7 +65,7 @@ function panel(platform, initialUser = null) {
     '@/public/navigation': { Link: 'Link', useSearchParams: () => [params], useNavigate: () => navigate },
     '../contexts/AuthContext': auth, '@/context/AuthContext': auth,
     '@/context/WorkspaceContext': { useWorkspace: () => ({ isLoading: false, selectedPharmacyId: null }) },
-    '@chemisttasker/shared-core': { ...handoffPolicy, getViewSharedShift: () => { const pending = deferred(); loads.push(pending); return pending.promise; } },
+    '@chemisttasker/shared-core': { ...handoffPolicy, ...transportErrors, ...readRecovery, getViewSharedShift: () => { const pending = deferred(); loads.push(pending); return pending.promise; } },
     dayjs: { __esModule: true, default: value => ({ format: () => String(value), toISOString: () => String(value) }) },
     '../layouts/AuthLayout': { __esModule: true, default: 'AuthLayout' },
     '../utils/seo': Object.fromEntries(['setCanonical', 'setJsonLd', 'setPageMeta', 'setSocialMeta', 'setRobotsMeta'].map(name => [name, (...args) => meta.push([name, ...args])])),
@@ -97,20 +101,29 @@ function panel(platform, initialUser = null) {
 for (const platform of ['Vite', 'Next', 'Expo']) {
   test(`${platform} limited share prompts sign-in and preserves the exact link`, async () => {
     const p = panel(platform); p.render();
-    p.loads[0].reject({ status: 403, payload: { code: 'shared_shift_login_required', detail: 'Sign in to check this shift.' } });
+    p.loads[0].reject(new transportErrors.ApiError('Sign in to check this shift.', 403, { code: 'shared_shift_login_required', detail: 'Sign in to check this shift.' }));
     await tick(); const tree = p.render();
-    assert.match(JSON.stringify(tree), /Sign in to check this shift/);
-    const signIn = p.button(tree, 'Sign in to view'); assert.ok(signIn);
+    assert.match(JSON.stringify(tree), /Sign in to check access/);
+    const signIn = p.button(tree, 'Sign in'); assert.ok(signIn);
     if (platform === 'Expo') {
       signIn.onPress(); assert.equal(p.navigations[0].params.returnTo, '/shifts/link?token=share-token');
     } else assert.equal(signIn.to, '/login?next=%2Fshifts%2Flink%3Ftoken%3Dshare-token');
     p.unmount();
   });
-  test(`${platform} signed-in denied share exits loading and allows a fresh retry`, async () => {
+  test(`${platform} signed-in missing share exits loading without opening details`, async () => {
     const p = panel(platform, { id: 1, role: 'PHARMACIST' }); p.render();
-    p.loads[0].reject({ status: 404, payload: { detail: 'Unavailable to this account.' } }); await tick();
-    const tree = p.render(); assert.match(JSON.stringify(tree), /Unavailable to this account/);
+    p.loads[0].reject(new transportErrors.ApiError('Unavailable to this account.', 404, { detail: 'Unavailable to this account.' })); await tick();
+    const tree = p.render(); assert.match(JSON.stringify(tree), /This shared shift is unavailable/);
     assert.equal(p.navigations.length, 0);
+    assert.equal(p.button(tree, 'Sign in'), undefined);
+    if (platform === 'Expo') assert.equal(nodes(tree, 'ContentState')[0].onAction, undefined);
+    else assert.equal(p.button(tree, 'Try again'), undefined);
+    assert.equal(p.loads.length, 1); p.unmount();
+  });
+  test(`${platform} signed-in temporary failure retries the read and follows the authorized result`, async () => {
+    const p = panel(platform, { id: 1, role: 'PHARMACIST' }); p.render();
+    p.loads[0].reject(new transportErrors.ApiError('Synthetic temporary failure.', 503, null)); await tick();
+    const tree = p.render();
     const retry = platform === 'Expo' ? nodes(tree, 'ContentState')[0].onAction : p.button(tree, 'Try again').onClick;
     retry(); assert.equal(p.loads.length, 2);
     p.loads[1].resolve({ id: 42, role_needed: 'PHARMACIST', slots: [] }); await tick(); p.render(); await tick();
@@ -120,7 +133,7 @@ for (const platform of ['Vite', 'Next', 'Expo']) {
   test(`${platform} account switch discards a delayed private share and never redirects for it`, async () => {
     const p = panel(platform, { id: 1, role: 'PHARMACIST' }); p.render(); p.switchAccount();
     p.loads[0].resolve({ id: 999, description: 'Previous account only', slots: [] }); await tick();
-    p.loads[1].reject({ payload: { detail: 'Unavailable to this account.' } }); await tick();
+    p.loads[1].reject(new transportErrors.ApiError('Unavailable to this account.', 404, { detail: 'Unavailable to this account.' })); await tick();
     const tree = p.render(); await tick();
     assert.doesNotMatch(JSON.stringify(tree), /Previous account only/);
     assert.equal(p.navigations.length, 0); p.unmount();

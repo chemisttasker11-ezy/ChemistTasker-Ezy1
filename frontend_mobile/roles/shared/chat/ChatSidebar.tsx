@@ -175,7 +175,9 @@ export default function ChatSidebar({
       ) : null}
       {listForFilter.length === 0 && !(pharmacyTeams.length > 0 && (filter === 'all' || filter === 'group')) ? (
         <View style={styles.empty}>
-          <Text>No conversations found</Text>
+          <Text accessibilityLiveRegion="polite">{search.trim() ? 'No conversations match' : 'No conversations found'}</Text>
+          {search.trim() ? <Button onPress={() => onSearchChange('')}>Clear search</Button>
+            : filter !== 'all' && rooms.length > 0 ? <Button onPress={() => setFilter('all')}>Show all conversations</Button> : null}
         </View>
       ) : (
         <ScrollView>

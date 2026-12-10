@@ -48,17 +48,125 @@ async function openChat(page, { messages = [message(20, 'Original message')], fa
   return { sends, edits, reports, moreCalls: () => moreCalls };
 }
 
+test('an empty conversation filter offers a direct return to the same list', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const roomCalls = [];
+  await installApiFixture(page, roleUsers.pharmacist, (route, { path, method }) => {
+    if (path.endsWith('/rooms/')) {
+      roomCalls.push(method);
+      return json(route, collection([room(11, 'Team One')]));
+    }
+  });
+  await page.goto('/dashboard/pharmacist/chat');
+  await expect(page.getByText('Team One', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'DM', exact: true }).click();
+  await expect(page.getByText('No direct messages', { exact: true })).toBeVisible();
+  const before = [...roomCalls];
+  await page.getByRole('button', { name: 'Show all conversations' }).press('Enter');
+  await expect(page.getByText('Team One', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  expect(roomCalls).toEqual(before);
+  expect(roomCalls.every(method => method === 'GET')).toBe(true);
+});
+
 test('reopening a cached room fetches missed messages before marking it read', async ({ page }) => {
   const messages = [message(20, 'Already seen')];
   await openChat(page, { messages });
   await expect(page.getByRole('log').getByText('Already seen', { exact: true })).toBeVisible();
+  const back = page.getByRole('button', { name: 'Back to conversations', exact: true });
+  if (await back.isVisible()) await back.click();
   await page.getByText('Team Two', { exact: true }).click();
   await expect(page.getByRole('log').getByText('Already seen', { exact: true })).toHaveCount(0);
   messages.unshift(message(21, 'Arrived while closed'));
+  if (await back.isVisible()) await back.click();
   await page.getByText('Team One', { exact: true }).click();
   await expect(page.getByRole('log').getByText('Arrived while closed', { exact: true })).toBeVisible();
   await expect(page.getByRole('log').getByText('Already seen', { exact: true })).toBeVisible();
 });
+
+test('a room read outage offers a keyboard retry and never looks empty or enables sending', async ({ page }) => {
+  const operations = [];
+  let attempts = 0;
+  await installApiFixture(page, roleUsers.pharmacist, (route, { path, method }) => {
+    if (path.endsWith('/rooms/')) return json(route, collection([{ ...room(11, 'Team One'), can_write: true, unread_count: 1 }]));
+    if (path.endsWith('/rooms/11/')) {
+      operations.push(['room', method]);
+      return json(route, { ...room(11, 'Team One'), can_write: true, unread_count: 1 });
+    }
+    if (path.endsWith('/rooms/11/messages/') && method === 'GET') {
+      operations.push(['history', method]);
+      return ++attempts === 1 ? json(route, { detail: 'Synthetic upstream message read failed' }, 503)
+        : json(route, collection([message(20, 'Recovered message')]));
+    }
+    if (path.includes('/rooms/11/') && method !== 'GET') operations.push([path.split('/').at(-2), method]);
+  });
+  await page.goto('/dashboard/pharmacist/chat?conversationId=11');
+  const conversation = page.locator('.chatpage-main');
+  await expect(conversation.getByRole('alert')).toContainText('Messages couldn’t load');
+  await expect(conversation.getByText(/No messages yet|Synthetic upstream/)).toHaveCount(0);
+  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Wave' })).toHaveCount(0);
+  await expect(conversation.getByRole('button', { name: 'Pin conversation', exact: true })).toHaveCount(0);
+  expect(operations.filter(([, method]) => method !== 'GET')).toEqual([]);
+  await page.getByRole('button', { name: 'Retry loading messages', exact: true }).press('Enter');
+  await expect(page.getByRole('log').getByText('Recovered message', { exact: true })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toBeEnabled();
+  expect(attempts).toBe(2);
+  expect(operations.filter(([part, method]) => part === 'room' && method === 'GET')).toHaveLength(2);
+  expect(operations.filter(([, method]) => method !== 'GET')).toEqual([['read', 'POST']]);
+});
+
+for (const deniedCode of [403, 404]) {
+  test(`lost conversation access (${deniedCode}) purges cached messages and hides actions even if history also fails`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const privateMessage = message(20, 'Private cached history');
+    const privilegedRoom = { ...room(11, 'Private Team'), can_write: true, pinned_message: privateMessage,
+      last_message: { ...privateMessage, sender: privateMessage.sender.id } };
+    const writes = [];
+    let denied = false;
+    let marks = 0;
+    let releaseHistory;
+    const delayedHistory = new Promise(resolve => { releaseHistory = resolve; });
+    await installApiFixture(page, roleUsers.pharmacist, async (route, { path, method }) => {
+      if (path.endsWith('/rooms/')) return json(route, collection([privilegedRoom, room(12, 'Other Team')]));
+      if (path.endsWith('/rooms/11/')) {
+        if (denied) {
+          await new Promise(resolve => setTimeout(resolve, 60));
+          return json(route, { detail: 'Synthetic private access message' }, deniedCode);
+        }
+        return json(route, privilegedRoom);
+      }
+      if (path.endsWith('/rooms/12/')) return json(route, room(12, 'Other Team'));
+      if (path.endsWith('/rooms/11/messages/') && method === 'GET') {
+        if (denied && deniedCode === 404) await delayedHistory;
+        return denied ? json(route, { detail: 'Synthetic mixed read failure' }, 503) : json(route, collection([privateMessage]));
+      }
+      if (path.endsWith('/rooms/12/messages/') && method === 'GET') return json(route, collection([]));
+      if (path.endsWith('/rooms/11/read/') && method === 'POST') marks++;
+      else if (path.includes('/rooms/11/') && method !== 'GET') writes.push(path);
+    });
+    await page.goto('/dashboard/pharmacist/chat?conversationId=11');
+    await expect(page.getByRole('log').getByText('Private cached history', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Back to conversations', exact: true }).click();
+    await page.getByText('Other Team', { exact: true }).click();
+    await expect(page.getByText(/No messages yet/)).toBeVisible();
+    await page.getByRole('button', { name: 'Back to conversations', exact: true }).click();
+    denied = true;
+    await page.getByText('Private Team', { exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'This conversation is unavailable', exact: true })).toBeVisible();
+    releaseHistory();
+    for (const text of ['Private cached history', 'Private Team', 'Synthetic private access message']) {
+      await expect(page.getByText(text, { exact: true })).toHaveCount(0);
+    }
+    await expect(page.getByRole('button', { name: 'Retry loading messages' })).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Back to conversations', exact: true }).press('Enter');
+    await expect(page.getByText('Other Team', { exact: true })).toBeVisible();
+    await expect(page.getByText('Private Team', { exact: true })).toHaveCount(0);
+    expect(marks).toBe(1);
+    expect(writes).toEqual([]);
+  });
+}
 
 test('deletion events clear the message, sidebar preview, search and personal pin', async ({ page }) => {
   await page.addInitScript(() => {
@@ -233,3 +341,29 @@ for (const width of [320, 390, 768, 1024, 1440]) {
     expect(bounds.scrollWidth).toBeLessThanOrEqual(bounds.width + 1);
   });
 }
+
+test('conversation and its options are separate keyboard actions', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const writes = [];
+  await installApiFixture(page, roleUsers.pharmacist, async (route, { path, method }) => {
+    if (path.endsWith('/rooms/')) return json(route, collection([{ ...room(11, 'Team One'), unread_count: 1 }, room(12, 'Team Two')]));
+    if (path.endsWith('/rooms/11/')) return json(route, room(11, 'Team One'));
+    if (path.endsWith('/rooms/11/messages/') && method === 'GET') return json(route, collection([message(20, 'Authorized history')]));
+    if (path.includes('/rooms/') && method !== 'GET') writes.push(path);
+    return undefined;
+  });
+  await page.goto('/dashboard/pharmacist/chat');
+  const conversation = page.getByRole('button', { name: 'Team One, 1 unread', exact: true });
+  const options = page.getByRole('button', { name: 'Options for Team One', exact: true });
+  await expect(conversation.getByRole('button')).toHaveCount(0);
+  await expect(conversation.getByText('Unread messages', { exact: true })).toBeVisible();
+  await expect(options).toBeVisible();
+  await options.press('Enter');
+  await expect(page.getByRole('menuitem', { name: 'Pin conversation' })).toBeVisible();
+  expect(writes).toEqual([]);
+  await expect(page.getByRole('log').getByText('Authorized history')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(options).toBeFocused();
+  await conversation.press('Enter');
+  await expect(page.getByRole('log').getByText('Authorized history', { exact: true })).toBeVisible();
+});

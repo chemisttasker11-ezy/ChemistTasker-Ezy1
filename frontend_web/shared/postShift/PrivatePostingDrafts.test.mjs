@@ -227,3 +227,38 @@ test('an interrupted ordinary save retries the exact command after the component
   assert.equal(reopened.props.selectedDraftRef.current.revision, 3);
   assert.equal(reopened.props.pendingWriteRef.current, null);
 });
+
+test('an exact ordinary retry acknowledges only the earlier snapshot and gives the open edit a direct action', async () => {
+  const app = harness();
+  app.props.freshDraftId = undefined;
+  app.props.selectedDraftRef = { current: { id: draftId, pharmacy_id: 7, revision: 2, payload: {} } };
+  app.props.pendingWriteRef = { current: null };
+  app.button().onClick(); await flush(); app.fail(); await flush();
+  const held = app.button().onClick;
+  let reviews = 0;
+  app.props.dateEditRecovery = { actionLabel: 'Go to date editor', onReview: () => { reviews++; } };
+  app.render();
+  held(); await flush();
+  assert.deepEqual(app.writes[1], app.writes[0]);
+  app.succeed(); await flush();
+  assert.equal(app.props.selectedDraftRef.current.revision, 3);
+  let tree = app.render();
+  const notices = nodes(tree, 'Alert');
+  assert.ok(notices.some(row => row.severity === 'warning' && row.children === 'The earlier draft was saved. Your open date edit is still unsaved.'));
+  const recovery = notices.find(row => row.action?.props.children === 'Go to date editor');
+  assert.ok(recovery);
+  recovery.action.props.onClick();
+  assert.equal(reviews, 1);
+
+  held(); await flush(); // A held callback still cannot start a new revision while the date editor is open.
+  assert.equal(app.writes.length, 2);
+  app.props.dateEditRecovery = undefined;
+  app.edit({ description: 'Date edit added', escalationDates: {} });
+  tree = app.render();
+  assert.equal(nodes(tree, 'Alert').some(row => row.action?.props.children === 'Go to date editor'), false);
+  app.button().onClick(); await flush();
+  assert.equal(app.writes[2].id, draftId);
+  assert.equal(app.writes[2].expected_revision, 3);
+  assert.equal(app.writes[2].payload.description, 'Date edit added');
+  app.succeed(); await flush();
+});

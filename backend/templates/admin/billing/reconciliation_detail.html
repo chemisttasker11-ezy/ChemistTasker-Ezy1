@@ -1,33 +1,41 @@
 {% extends "admin/base_site.html" %}
 {% load tz %}
+{% block extrastyle %}{{ block.super }}{% include "admin/billing/reconciliation_styles.html" %}{% endblock %}
 {% block breadcrumbs %}
 <div class="breadcrumbs"><a href="{% url 'admin:index' %}">Home</a> &rsaquo; <a href="{{ queue_url }}">Flagged payments</a> &rsaquo; Payment #{{ payment.pk }}</div>
 {% endblock %}
 {% block content %}
-<dl>
-  <dt>Payment status</dt><dd>{{ payment.get_status_display }}</dd>
-  <dt>Amount</dt><dd>A$ {{ payment.amount_aud }}</dd>
-  <dt>Payment type</dt><dd>{{ payment.get_payment_type_display }}</dd>
-  <dt>Flag</dt><dd>{{ review.reason|default:"Reason unavailable" }}</dd>
-  <dt>Review status</dt><dd>{{ review_status }}</dd>
-  {% if refund_status %}<dt>Refund status</dt><dd>{{ refund_status }}</dd>{% endif %}
-  <dt>Review deadline</dt><dd>{{ review.deadline|timezone:"Australia/Brisbane"|date:"j M Y H:i T"|default:"Unavailable" }}</dd>
-</dl>
-<p><a href="{{ payment_url }}">Open the payment record</a></p>
-{% if history %}
-<h2>Recorded decisions</h2>
-<ul>{% for record, label in history %}<li>{{ label }} on {{ record.occurred_at|timezone:"Australia/Brisbane"|date:"j M Y H:i T" }} (admin #{{ record.actor_reference }})</li>{% endfor %}</ul>
-{% endif %}
-{% if conflict %}
-<div role="alert">{% for error in conflict %}<p>{{ error }}</p>{% endfor %}<p><a href="{{ detail_url }}">Reload current payment details</a></p></div>
-{% endif %}
-{% if form %}
-<h2>Record a decision</h2>
-<p>This records what Support decided. It does not issue a refund, rerun a payment or change a booking.</p>
-<form method="post">
-  {% csrf_token %}
-  {{ form.as_p }}
-  <button type="submit">Record decision</button>
-</form>
-{% endif %}
+<div class="ct-payment-review">
+  <dl class="ct-facts">
+    <dt>Review status</dt><dd>{{ review_status }}</dd>
+    <dt>Review deadline</dt><dd>{% if review.deadline %}<time datetime="{{ review.deadline|date:'c' }}">{{ review.deadline|timezone:"Australia/Brisbane"|date:"j M Y H:i T" }}</time>{% else %}Unavailable{% endif %}</dd>
+    <dt>Payment status</dt><dd>{{ payment.get_status_display }}</dd>
+    <dt>Amount</dt><dd class="ct-amount">A$ {{ payment.amount_aud }}</dd>
+    <dt>Payment type</dt><dd>{{ payment.get_payment_type_display }}</dd>
+    <dt>Flag</dt><dd>{{ review.reason|default:"Reason unavailable" }}</dd>
+    {% if refund_status %}<dt>Refund status</dt><dd>{{ refund_status }}</dd>{% endif %}
+  </dl>
+  {% if conflict %}
+  <div role="alert" class="ct-notice">{% for error in conflict %}<p>{{ error }}</p>{% endfor %}<p><a class="ct-target" href="{{ detail_url }}">Reload current payment details</a></p></div>
+  {% endif %}
+  {% if form %}
+  <h2>Record a decision</h2>
+  <p class="ct-intro">This records what Support decided. It does not issue a refund, rerun a payment or change a booking.</p>
+  <form method="post">
+    {% csrf_token %}
+    {{ form.as_p }}
+    <button type="submit" class="ct-decision">Record decision</button>
+  </form>
+  {% elif review.can_record and not conflict %}
+  <p class="ct-notice"><strong>View only.</strong> You can review these details but do not have permission to record a decision.</p>
+  {% endif %}
+  <nav class="ct-actions" aria-label="Payment review navigation">
+    <a class="ct-target" href="{{ queue_url }}">Back to flagged payments</a>
+    <a class="ct-target" href="{{ payment_url }}">Open the payment record</a>
+  </nav>
+  {% if history %}
+  <h2>Recorded decisions</h2>
+  <ul>{% for record, label in history %}<li>{{ label }} on {{ record.occurred_at|timezone:"Australia/Brisbane"|date:"j M Y H:i T" }} (admin #{{ record.actor_reference }})</li>{% endfor %}</ul>
+  {% endif %}
+</div>
 {% endblock %}

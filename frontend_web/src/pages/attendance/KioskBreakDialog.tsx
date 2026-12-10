@@ -24,6 +24,7 @@ import PlayCircleOutlineIcon from "@mui/icons-material/PlayCircleOutline";
 import RestaurantIcon from "@mui/icons-material/Restaurant";
 
 export type KioskBreakActionType = "LUNCH_30" | "TEA_10" | "END";
+export type KioskStaffLookup = "loading" | "ready" | "denied" | "unavailable";
 
 export type KioskActiveStaff = {
   worker_id: number;
@@ -47,12 +48,13 @@ export type KioskBreakStaff = {
 
 type Props = {
   breakDialogOpen: boolean;
-  setBreakDialogOpen: Dispatch<SetStateAction<boolean>>;
+  closeBreakDialog: () => void;
   breakActionType: KioskBreakActionType;
   setBreakActionType: Dispatch<SetStateAction<KioskBreakActionType>>;
   setBreakError: Dispatch<SetStateAction<string | null>>;
   breakError: string | null;
-  loadingActiveStaff: boolean;
+  staffLookup: KioskStaffLookup;
+  retryActiveStaff: () => void | Promise<void>;
   activeStaffList: KioskActiveStaff[];
   pharmacyTimeZone: string | null;
   selectedStaffForBreak: KioskBreakStaff | null;
@@ -66,12 +68,13 @@ type Props = {
 
 export default function KioskBreakDialog({
   breakDialogOpen,
-  setBreakDialogOpen,
+  closeBreakDialog,
   breakActionType,
   setBreakActionType,
   setBreakError,
   breakError,
-  loadingActiveStaff,
+  staffLookup,
+  retryActiveStaff,
   activeStaffList,
   pharmacyTimeZone,
   selectedStaffForBreak,
@@ -82,15 +85,13 @@ export default function KioskBreakDialog({
   breakSubmitting,
   handleConfirmBreakAction,
 }: Props) {
+  const hasStaff = staffLookup === "ready" && activeStaffList.length > 0;
   return (
     <>
 {/* Break Station Dialog */}
       <Dialog
         open={breakDialogOpen}
-        onClose={() => {
-          setBreakDialogOpen(false);
-          setSelectedStaffForBreak(null);
-        }}
+        onClose={closeBreakDialog}
         maxWidth="sm"
         fullWidth
         PaperProps={{
@@ -113,21 +114,25 @@ export default function KioskBreakDialog({
             )}
             <Box>
               <Typography variant="h6" fontWeight={700} sx={{ color: "white" }}>
-                {breakActionType === "LUNCH_30"
-                  ? "Start Unpaid Lunch Break (30 Mins)"
-                  : breakActionType === "TEA_10"
-                  ? "Start Paid Tea Break (10 Mins)"
-                  : "End Break & Resume Shift"}
+                {staffLookup !== "ready"
+                  ? "Staff breaks"
+                  : breakActionType === "LUNCH_30"
+                    ? "Start Unpaid Lunch Break (30 Mins)"
+                    : breakActionType === "TEA_10"
+                    ? "Start Paid Tea Break (10 Mins)"
+                    : "End Break & Resume Shift"}
               </Typography>
-              <Typography variant="caption" sx={{ color: "#94a3b8" }}>
-                Select your name from the clocked-in staff below
-              </Typography>
+              {hasStaff && (
+                <Typography variant="caption" sx={{ color: "#94a3b8" }}>
+                  Select your name from the clocked-in staff below
+                </Typography>
+              )}
             </Box>
           </Stack>
         </DialogTitle>
 
-        {/* Break Type Tabs */}
-        <Box sx={{ px: 3, pt: 1, pb: 2 }}>
+        {/* Break actions need a current list. Leave recovery visible on compact screens. */}
+        {hasStaff && <Box sx={{ px: 3, pt: 1, pb: 2 }}>
           <Grid container spacing={1}>
             <Grid size={{ xs: 4 }}>
               <Button
@@ -202,7 +207,7 @@ export default function KioskBreakDialog({
               </Button>
             </Grid>
           </Grid>
-        </Box>
+        </Box>}
 
         <Divider sx={{ borderColor: "rgba(255,255,255,0.1)" }} />
 
@@ -213,17 +218,39 @@ export default function KioskBreakDialog({
             </Alert>
           )}
 
-          {loadingActiveStaff ? (
-            <Box sx={{ display: "flex", justifyContent: "center", py: 4 }}>
-              <CircularProgress />
-            </Box>
+          {staffLookup === "loading" ? (
+            <Stack role="status" alignItems="center" spacing={1.5} sx={{ py: 4 }}>
+              <CircularProgress size={24} sx={{ color: "#8bdaf2" }} aria-hidden="true" />
+              <Typography sx={{ color: "#cbd5e1" }}>Checking who is clocked in…</Typography>
+            </Stack>
+          ) : staffLookup === "unavailable" || staffLookup === "denied" ? (
+            <Stack alignItems="flex-start" spacing={1.5} sx={{ py: 1.5 }}>
+              <Box role="alert">
+                <Typography component="h2" variant="subtitle1" sx={{ color: "#fff", fontWeight: 700 }}>
+                  {staffLookup === "denied" ? "Breaks aren’t available here" : "Couldn’t load clocked-in staff"}
+                </Typography>
+                <Typography variant="body2" sx={{ color: "#cbd5e1", mt: 0.5 }}>
+                  {staffLookup === "denied"
+                    ? "Ask your manager to check this kiosk. No break was recorded."
+                    : "Try loading the list again. No break was recorded."}
+                </Typography>
+              </Box>
+              {staffLookup === "unavailable" && (
+                <Button variant="outlined" onClick={retryActiveStaff} sx={{
+                  minHeight: 44, textTransform: "none", color: "#bae6fd", borderColor: "#7dd3fc",
+                  "&.Mui-focusVisible": { outline: "2px solid #bae6fd", outlineOffset: 2 },
+                }}>
+                  Reload staff list
+                </Button>
+              )}
+            </Stack>
           ) : activeStaffList.length === 0 ? (
-            <Box sx={{ textAlign: "center", py: 4 }}>
-              <Typography variant="body1" sx={{ color: "#94a3b8" }}>
+            <Box role="status" sx={{ textAlign: "center", py: 4 }}>
+              <Typography variant="body1" sx={{ color: "#cbd5e1" }}>
                 No staff members are currently clocked in at this pharmacy.
               </Typography>
-              <Typography variant="caption" sx={{ color: "#64748b", mt: 1, display: "block" }}>
-                Clock in with your Staff ID or QR code first.
+              <Typography variant="body2" sx={{ color: "#94a3b8", mt: 1 }}>
+                Return to the kiosk to clock in before taking a break.
               </Typography>
             </Box>
           ) : (
@@ -478,15 +505,13 @@ export default function KioskBreakDialog({
 
         <DialogActions sx={{ p: 2.5, pt: 1 }}>
           <Button
-            onClick={() => {
-              setBreakDialogOpen(false);
-              setSelectedStaffForBreak(null);
-            }}
+            onClick={closeBreakDialog}
             sx={{ color: "#cbd5e1", fontWeight: 600, "&:hover": { color: "#ffffff" } }}
           >
-            Cancel
+            {staffLookup === "denied" || (staffLookup === "ready" && activeStaffList.length === 0)
+              ? "Back to kiosk" : "Cancel"}
           </Button>
-          <Button
+          {hasStaff && <Button
             variant="contained"
             onClick={handleConfirmBreakAction}
             disabled={
@@ -519,7 +544,7 @@ export default function KioskBreakDialog({
             ) : (
               "Confirm Paid Tea Break (10m)"
             )}
-          </Button>
+          </Button>}
         </DialogActions>
       </Dialog>
     </>

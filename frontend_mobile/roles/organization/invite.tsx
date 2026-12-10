@@ -15,6 +15,7 @@ import {
   TextInput,
 } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+import { ContentState } from '@/components/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   deleteOrganizationMembership,
@@ -101,6 +102,8 @@ const memberName = (member: OrganizationMember) => {
 export default function OrganizationInviteScreen() {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
+  const [metadataAttempt, setMetadataAttempt] = useState(0);
+  const [metadataReadyFor, setMetadataReadyFor] = useState<string | null>(null);
   const [membersLoading, setMembersLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [savingMember, setSavingMember] = useState(false);
@@ -143,6 +146,8 @@ export default function OrganizationInviteScreen() {
     [orgMembership]
   );
   const canInvite = orgCapabilities(user).invite;
+  const metadataScope = JSON.stringify([orgId, user?.id, orgMembership?.role, orgMembership?.region]);
+  const metadataReady = !loading && metadataReadyFor === metadataScope;
 
   const eligibleRoles = useMemo(
     () =>
@@ -200,18 +205,19 @@ export default function OrganizationInviteScreen() {
     }
   }, [orgId]);
 
-  const loadMetadata = useCallback(async () => {
+  const loadMetadata = useCallback(async (isCurrent: () => boolean) => {
     if (!orgId) {
       setLoading(false);
       return;
     }
     setLoading(true);
-    setError('');
+    setMetadataReadyFor(null);
     try {
       const [roleResponse, pharmaciesResponse] = await Promise.all([
         getOrganizationRoleDefinitions(),
         fetchAccessibleOrganizationPharmacies(orgId),
       ]);
+      if (!isCurrent()) return;
       const adminLevels: AdminLevelDefinition[] = (roleResponse as any)?.admin_levels ?? [];
       const roles: RoleDefinition[] = (roleResponse as any)?.roles ?? [];
       const levelMap = adminLevels.reduce<Record<string, AdminLevelDefinition>>((acc, level) => {
@@ -226,17 +232,19 @@ export default function OrganizationInviteScreen() {
       setRoleDefinitions(roles);
       setAdminLevelMap(levelMap);
       setPharmacies(pharmacyList);
-      if (!selectedRole && roles.length) {
-        setSelectedRole(isScopedAdmin ? orgMembership?.role ?? roles[0].key : roles[0].key);
+      if (roles.length) {
+        setSelectedRole((value) => value || (isScopedAdmin ? orgMembership?.role ?? roles[0].key : roles[0].key));
       }
       if (isRegionAdmin) setRegion(orgMembership?.region ?? '');
+      setMetadataReadyFor(metadataScope);
       await loadMembers();
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || 'Unable to load organization invite data.');
+    } catch {
+      // Invitation options have their own read-only recovery below.
+      if (isCurrent()) setMetadataReadyFor(null);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [loadMembers, orgId, selectedRole, isRegionAdmin, isScopedAdmin, orgMembership?.role, orgMembership?.region]);
+  }, [loadMembers, orgId, isRegionAdmin, isScopedAdmin, orgMembership?.role, orgMembership?.region, metadataScope]);
 
   useEffect(() => {
     if (eligibleRoles.length && !eligibleRoles.some((role) => role.key === selectedRole)) {
@@ -245,8 +253,10 @@ export default function OrganizationInviteScreen() {
   }, [eligibleRoles, selectedRole]);
 
   useEffect(() => {
-    void loadMetadata();
-  }, [loadMetadata]);
+    let active = true;
+    void loadMetadata(() => active);
+    return () => { active = false; };
+  }, [loadMetadata, metadataAttempt]);
 
   useEffect(() => {
     if (!selectedRoleDefinition) return;
@@ -296,7 +306,7 @@ export default function OrganizationInviteScreen() {
   };
 
   const handleInvite = async () => {
-    if (!canInvite) return;
+    if (!canInvite || !metadataReady) return;
     const validation = validateInvite();
     if (validation) {
       setError(validation);
@@ -510,6 +520,17 @@ export default function OrganizationInviteScreen() {
                 <Card.Content style={styles.formContent}>
                   {loading ? (
                     <ActivityIndicator />
+                  ) : !metadataReady ? (
+                    <ContentState
+                      kind="error"
+                      title="Couldn't load invitation options"
+                      description="No invitation was sent by this check. Retry to load the current roles and pharmacies."
+                      actionLabel="Retry invitation options"
+                      onAction={() => {
+                        setLoading(true);
+                        setMetadataAttempt((value) => value + 1);
+                      }}
+                    />
                   ) : (
                     <>
                       <TextInput

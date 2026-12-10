@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const { load, jsx, createHookScheduler, deferred } = require('./m4-notification-harness.cjs');
 
 const asyncScope = load('../shared-core/src/utils/asyncScope.ts', {});
+const coverRecovery = load('../shared-core/src/domains/roster/coverRecovery.ts', {});
 const cancellationLinks = load('../frontend_web/src/features/cancellations/links.ts', {});
 const text = node => typeof node === 'string' ? node : Array.isArray(node) ? node.map(text).join(' ') : text(node?.props?.children || '');
 const impact = (pharmacy = 42, member = 9) => ({ membership_id: member, pharmacy_id: pharmacy, worker_id: 17,
@@ -14,11 +15,11 @@ const impact = (pharmacy = 42, member = 9) => ({ membership_id: member, pharmacy
 function harness(native) {
   const scheduler = createHookScheduler(), calls = [], pushes = [];
   let props = { membershipId: 9, pharmacyId: 42, name: 'Retained worker' }, user = { id: 1 };
-  let read = () => Promise.resolve(impact()), write = () => Promise.resolve(), removed = 0;
+  let read = () => Promise.resolve(impact()), write = () => Promise.resolve(), cover = () => Promise.resolve({ requires_republish: true }), removed = 0;
   const transport = { getSessionGeneration: () => 1, fetchApi(path, options = {}) {
     calls.push({ path, ...options });
     if (options.method === 'DELETE') return write();
-    if (options.method === 'POST') return Promise.resolve({ requires_republish: true });
+    if (options.method === 'POST') return cover();
     return read();
   } };
   const serialization = load('../shared-core/src/utils/serialization.ts', { '../transport/application': transport });
@@ -35,7 +36,7 @@ function harness(native) {
     '../organizations/mappers': {}, '../shiftRequests/api': {}, '../shifts/api': {}, './mappers': {},
   });
   const common = { react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
-    '@chemisttasker/shared-core': { ...api, ...asyncScope, rosterV2: roster.rosterV2 } };
+    '@chemisttasker/shared-core': { ...api, ...asyncScope, ...coverRecovery, rosterV2: roster.rosterV2 } };
   const mui = Object.fromEntries(['Alert', 'Button', 'Checkbox', 'Dialog', 'DialogActions', 'DialogContent', 'DialogTitle',
     'FormControlLabel', 'Stack', 'Typography', 'FormControl', 'InputLabel', 'MenuItem', 'Select', 'TextField'].map(name => [name, name]));
   const paper = { Button: 'Button', Checkbox: { Item: 'CheckboxItem' }, Modal: 'Modal', Text: 'Text', Portal: 'Portal',
@@ -56,7 +57,7 @@ function harness(native) {
   const check = nodes => native ? nodes.find(node => node.type === 'CheckboxItem').props.onPress()
     : nodes.find(node => node.type === 'FormControlLabel').props.control.props.onChange({}, true);
   return { scheduler, Page, calls, pushes, click, check, removed: () => removed,
-    setRead: fn => { read = fn; }, setWrite: fn => { write = fn; },
+    setRead: fn => { read = fn; }, setWrite: fn => { write = fn; }, setCover: fn => { cover = fn; },
     changeScope: value => { props = { ...props, ...value }; }, logout: () => { user = null; } };
 }
 
@@ -126,6 +127,78 @@ for (const native of [false, true]) {
     assert.equal(h.removed(), 0);
   });
 
+  test(`${label}: a stale cover choice offers a read-only assignment refresh without sending another command`, async () => {
+    const h = harness(native);
+    h.setCover(() => Promise.reject(Object.assign(new Error('The roster assignment changed since review. Refresh before opening cover.'), { status: 400 })));
+    const button = (nodes, label) => nodes.find(node => node.type === 'Button' && text(node) === label);
+    let nodes = await h.scheduler.settle(h.Page);
+    h.check(nodes);
+    h.click(button(nodes, 'Review open cover'));
+    nodes = await h.scheduler.settle(h.Page);
+    if (native) nodes.find(node => node.type === 'RadioGroup').props.onValueChange('FULL_PART_TIME');
+    else nodes.find(node => node.type === 'Select').props.onChange({ target: { value: 'FULL_PART_TIME' } });
+    nodes = await h.scheduler.settle(h.Page);
+    const oldSubmit = button(nodes, 'Open cover');
+    h.click(oldSubmit);
+    nodes = await h.scheduler.settle(h.Page);
+    assert.ok(nodes.some(node => text(node).includes('The roster assignment changed since review.')));
+    assert.equal(button(nodes, 'Open cover').props.disabled, true);
+    h.click(oldSubmit);
+    const cancelName = 'Cancel';
+    const close = nodes.filter(node => node.type === 'Button' && text(node) === cancelName)[0];
+    h.click(close);
+    nodes = await h.scheduler.settle(h.Page);
+    h.click(button(nodes, 'Review open cover'));
+    nodes = await h.scheduler.settle(h.Page);
+    if (native) nodes.find(node => node.type === 'RadioGroup').props.onValueChange('FULL_PART_TIME');
+    else nodes.find(node => node.type === 'Select').props.onChange({ target: { value: 'FULL_PART_TIME' } });
+    nodes = await h.scheduler.settle(h.Page);
+    assert.equal(button(nodes, 'Open cover').props.disabled, true);
+    assert.equal(h.calls.filter(row => row.method === 'POST').length, 1);
+
+    const refreshed = impact();
+    refreshed.review_token = 'new-review-42';
+    refreshed.assignments[0].needs_unpublish = true;
+    const currentReview = deferred();
+    h.setRead(() => currentReview.promise);
+    const previousCallCount = h.calls.length;
+    const refresh = button(nodes, 'Refresh assignments');
+    assert.ok(refresh);
+    h.click(refresh); h.click(refresh); await h.scheduler.flush();
+    assert.equal(h.calls.length, previousCallCount + 1);
+    assert.equal(h.calls.at(-1).path, h.calls[0].path);
+    assert.ok(!['POST', 'DELETE', 'PATCH'].includes(h.calls.at(-1).method));
+    currentReview.resolve(refreshed);
+    nodes = await h.scheduler.settle(h.Page);
+    assert.equal(button(nodes, 'Review open cover').props.disabled, true);
+    assert.equal(button(nodes, 'Remove and keep reviewed work').props.disabled, true);
+    assert.equal(h.calls.filter(row => row.method === 'POST').length, 1);
+    assert.equal(h.calls.filter(row => row.method === 'DELETE').length, 0);
+    assert.equal(h.removed(), 0);
+  });
+
+  test(`${label}: ordinary rejected rate can be corrected without a refresh`, async () => {
+    const h = harness(native);
+    h.setCover(() => Promise.reject(Object.assign(new Error('Review and enter the hourly rate for outside cover.'), { status: 400 })));
+    const button = (nodes, label) => nodes.find(node => node.type === 'Button' && text(node) === label);
+    let nodes = await h.scheduler.settle(h.Page);
+    h.click(button(nodes, 'Review open cover'));
+    nodes = await h.scheduler.settle(h.Page);
+    if (native) nodes.find(node => node.type === 'RadioGroup').props.onValueChange('PLATFORM');
+    else nodes.find(node => node.type === 'Select').props.onChange({ target: { value: 'PLATFORM' } });
+    nodes = await h.scheduler.settle(h.Page);
+    const typeRate = (nodes, rate) => native ? nodes.find(node => node.type === 'TextInput').props.onChangeText(rate)
+      : nodes.find(node => node.type === 'TextField').props.onChange({ target: { value: rate } });
+    typeRate(nodes, '20'); nodes = await h.scheduler.settle(h.Page);
+    h.click(button(nodes, 'Open cover')); nodes = await h.scheduler.settle(h.Page);
+    typeRate(nodes, '75'); nodes = await h.scheduler.settle(h.Page);
+    assert.equal(button(nodes, 'Open cover').props.disabled, false);
+    h.setCover(() => Promise.resolve({ requires_republish: true }));
+    h.click(button(nodes, 'Open cover')); await h.scheduler.settle(h.Page);
+    assert.deepEqual(h.calls.filter(row => row.method === 'POST').map(row => JSON.parse(row.body).fixed_rate), ['20', '75']);
+    assert.equal(h.calls.filter(row => row.method === 'DELETE').length, 0);
+  });
+
   test(`${label}: open-cover choice uses the existing canonical command and clears the removal decision`, async () => {
     const h = harness(native);
     let nodes = await h.scheduler.settle(h.Page); h.check(nodes);
@@ -144,3 +217,12 @@ for (const native of [false, true]) {
     assert.equal(nodes.find(node => node.type === 'Button' && text(node) === 'Remove and keep reviewed work').props.disabled, true);
   });
 }
+
+test('uncertain and conflict failures need fresh review; definite input rejection can be corrected', () => {
+  const check = coverRecovery.rosterCoverRequiresFreshReview;
+  for (const failure of [
+    new TypeError('Network request failed'), { status: 503 }, { status: 409 },
+    { status: 400, payload: { error: 'The shift changed since review. Refresh before opening cover.' } },
+  ]) assert.equal(check(failure), true);
+  assert.equal(check({ status: 400, payload: { error: 'Enter a valid hourly rate.' } }), false);
+});

@@ -11,6 +11,6 @@ export default function RefereeQuestionnairePage() {
   const navigate = useNavigate();
   return <AuthLayout title="Reference questionnaire">
     <RefereeRequest token={decodeRefereeRouteToken(token)} mode="questionnaire" baseUrl={API_BASE_URL} accountId={user?.id} accountEmail={user?.email}
-      authLoading={isLoading} navigate={navigate} signOut={logout} />
+      authLoading={isLoading} publicUnavailableRecovery navigate={navigate} signOut={logout} />
   </AuthLayout>;
 }

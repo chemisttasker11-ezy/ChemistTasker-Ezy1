@@ -41,3 +41,4 @@ test('marketplace browse append preserves previous results, replaces overlapping
 
 // Execute mounted Marketplace regressions through the repository's existing mobile CI test entry.
 import '../../scripts/m4-marketplace-review.test.cjs';
+import '../../scripts/marketplace-browse-recovery.test.cjs';

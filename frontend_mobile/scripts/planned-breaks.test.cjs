@@ -82,6 +82,14 @@ function nativeRoster(editing = false) {
     'expo-router': { useLocalSearchParams:()=>params,useRouter:()=>({push: value=>h.routes.push(value),replace:value=>h.routes.push(value)}) },
     '@/context/WorkspaceContext': { useWorkspace:()=>({selectedPharmacyId:42,selectedPharmacyName:'Pharmacy'}) },
     '@/context/AuthContext': { useAuth:()=>({user:{id:17,role:'OWNER'}}) },
+    '@/utils/mobilePersona': load('utils/mobilePersona.ts', {
+      '@react-native-async-storage/async-storage': {},
+      '@chemisttasker/shared-core': {},
+    }),
+    './rosterEntryRecovery': load('features/parity/rosterEntryRecovery.tsx', {
+      'react/jsx-runtime': { jsx, jsxs: jsx }, '@/components/ui': { ContentState: 'ContentState' },
+      './ParityUI': { ParityPage: 'ParityPage' },
+    }),
     './rosterOutsideCoverCommand': load('features/parity/rosterOutsideCoverCommand.ts', {}),
     './RosterOutsideCover': { RosterOutsideCover:'RosterOutsideCover' },
     './ParityUI': { ...ui,palette:{} }, './utils': load('features/parity/utils.ts',{}), '@/components/ui':{BrandLoader:'BrandLoader'},
@@ -155,13 +163,15 @@ test('Expo edit preserves an untouched legacy or current plan and sends only the
 function worker(native) {
   const h=base();
   const routing=native ? {useLocalSearchParams:()=>({}),useRouter:()=>({}),useFocusEffect:h.scheduler.useFocusEffect} : {useNavigate:()=>()=>{}};
-  const auth={useAuth:()=>({user:{id:17},hasCapability:()=>false})};
+  const auth={useAuth:()=>({user:{id:17},identityGeneration:0,hasCapability:()=>false})};
   let Component;
   if(native) {
+    h.scheduler.react.useSyncExternalStore = (_subscribe,snapshot) => snapshot();
+    h.scheduler.focus();
     const mod=load('features/parity/attendance.tsx',{...h.common,...h.native,
       'expo-router':routing,'expo-camera':{CameraView:'CameraView',useCameraPermissions:()=>[{granted:true},async()=>({granted:true})]},
       '@/context/WorkspaceContext':{useWorkspace:()=>({selectedPharmacyId:42})},'@/context/AuthContext':auth,
-      '@/utils/authSession':{getSessionGeneration:()=>0},
+      '@/utils/authSession':{getSessionGeneration:()=>0,watchSessionGeneration:()=>()=>{}},
       './ParityUI':{...ui,palette:{}},'./utils':load('features/parity/utils.ts',{}),
       '../../roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog':es('Terms')});
     Component=()=>jsx(mod.AttendanceParityScreen,{screen:'clock'});

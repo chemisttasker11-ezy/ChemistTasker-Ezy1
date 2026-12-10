@@ -16,6 +16,15 @@ import { useAuth } from '@/context/AuthContext';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { RootPageHeader } from '@/components/RootPageHeader';
 
+type PeriodReview = {
+  account: string;
+  pharmacy: number | null;
+  period: number;
+} & (
+  | { status: 'loading' | 'unavailable' }
+  | { status: 'ready'; summary: WorkforceTimesheetSummary; rows: WorkforceTimesheetRow[] }
+);
+
 function currentFortnight() {
   const now = new Date();
   const day = now.getDay();
@@ -68,8 +77,10 @@ export default function WorkforceTimesheetsScreen() {
 
   const periodsRequestRef = useRef(0);
   const detailRequestRef = useRef(0);
-  const [summary, setSummary] = useState<WorkforceTimesheetSummary | null>(null);
-  const [rows, setRows] = useState<WorkforceTimesheetRow[]>([]);
+  const [review, setReview] = useState<PeriodReview | null>(null);
+  const activeReview = review?.account === accountKey && review.pharmacy === pharmacyId && review.period === periodId ? review : null;
+  const summary = activeReview?.status === 'ready' ? activeReview.summary : null;
+  const rows = activeReview?.status === 'ready' ? activeReview.rows : [];
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -96,8 +107,7 @@ export default function WorkforceTimesheetsScreen() {
       setPeriods([]);
       setPeriodsLoadedPharmacyId(null);
       setPeriodsLoading(false);
-      setSummary(null);
-      setRows([]);
+      setReview(null);
       setBusy(false);
       setError('');
       setCorrectionReason('');
@@ -194,18 +204,20 @@ export default function WorkforceTimesheetsScreen() {
     const requestedPharmacy = pharmacyId;
     const current = () => request === detailRequestRef.current && accountRef.current === scope && periodRef.current === requestedPeriod && pharmacyRef.current === requestedPharmacy;
     if (!periodId || loadedAccount !== scope) {
-      setSummary(null); setRows([]); return;
+      setReview(null); return;
     }
+    const context = { account: scope, pharmacy: requestedPharmacy, period: periodId };
+    setReview({ ...context, status: 'loading' });
     try {
       const [nextSummary, nextRows] = await Promise.all([
         workforce.getTimesheetPeriodSummary(periodId),
         workforce.listTimesheets(periodId),
       ]) as [WorkforceTimesheetSummary, WorkforceTimesheetRow[]];
       if (!current()) return;
-      setSummary(nextSummary);
-      setRows(nextRows);
-    } catch (failure) {
-      if (current()) throw failure;
+      if (!nextSummary || !Array.isArray(nextRows)) throw new Error('Invalid period response');
+      setReview({ ...context, status: 'ready', summary: nextSummary, rows: nextRows });
+    } catch {
+      if (current()) setReview({ ...context, status: 'unavailable' });
     }
   }, [periodId, pharmacyId, accountKey, loadedAccount]);
 
@@ -242,13 +254,9 @@ export default function WorkforceTimesheetsScreen() {
   }, [loadPeriods, accountKey, pharmacyId]);
 
   useFocusEffect(useCallback(() => {
-    const account = accountKey;
-    const pharmacy = pharmacyId;
-    void loadPeriod().catch((failure: any) => {
-      if (accountRef.current === account && pharmacyRef.current === pharmacy) setError(failure?.message || 'Unable to load timesheets.');
-    });
+    void loadPeriod();
     return () => { detailRequestRef.current += 1; };
-  }, [loadPeriod, accountKey, pharmacyId]));
+  }, [loadPeriod]));
 
   const selectedPharmacy = useMemo(() => pharmacies.find(p => p.id === pharmacyId) ?? null, [pharmacies, pharmacyId]);
   const selectedPharmacyName = selectedPharmacy?.name || (pharmacyId ? `Pharmacy #${pharmacyId}` : 'this pharmacy');
@@ -364,7 +372,7 @@ export default function WorkforceTimesheetsScreen() {
         <ScrollView refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void refresh(true)} />} contentContainerStyle={styles.content}>
           <View>
             <Text variant="headlineMedium" style={styles.title}>Timesheets</Text>
-            <Text variant="bodyMedium" style={styles.subtitle}>Review rostered, worked and reviewed time before payroll or external payroll hand-off. Recalculate uses attendance already received; sync offline kiosks at the terminal first.</Text>
+            <Text variant="bodyMedium" style={styles.subtitle}>Check rostered and worked hours before payroll. If your kiosk was offline, sync it at the terminal before recalculating.</Text>
           </View>
 
           {!!error && <Card style={styles.error}><Card.Content><Text style={styles.errorText}>{error}</Text></Card.Content></Card>}
@@ -393,8 +401,7 @@ export default function WorkforceTimesheetsScreen() {
                   setPeriods([]);
                   setPeriodsLoadedPharmacyId(null);
                   setPeriodsLoading(true);
-                  setSummary(null);
-                  setRows([]);
+                  setReview(null);
                   setPharmacyPickerOpen(false);
                 }} />
               ))}
@@ -410,7 +417,7 @@ export default function WorkforceTimesheetsScreen() {
                 disabled={!pharmacyId || isBusy || loading || periodsLoading || periodsLoadedPharmacyId !== pharmacyId}
                 onPress={openCurrent}
               >
-                Open current fortnight
+                Open this fortnight
               </Button>
               <Button
                 mode="outlined"
@@ -482,8 +489,7 @@ export default function WorkforceTimesheetsScreen() {
                       if (writeRef.current || isInteractingDisabled) return;
                       detailRequestRef.current += 1;
                       setPeriodId(period.id);
-                      setSummary(null);
-                      setRows([]);
+                      setReview(null);
                       setPeriodPickerOpen(false);
                     }} />
                   ))}
@@ -497,17 +503,31 @@ export default function WorkforceTimesheetsScreen() {
               <Card.Content>
                 <Text variant="titleMedium" style={styles.emptyTitle}>No open periods</Text>
                 <Text variant="bodyMedium" style={styles.emptyBody}>
-                  No timesheet period is currently open for {selectedPharmacyName}. Tap &ldquo;Open current fortnight&rdquo; above to start reviewing timesheets.
+                  No timesheet period is currently open for {selectedPharmacyName}. Tap &ldquo;Open this fortnight&rdquo; above to start reviewing timesheets.
                 </Text>
               </Card.Content>
             </Card>
           )}
 
           {(loading || periodsLoading) && <ActivityIndicator style={{ marginVertical: 24 }} accessibilityLabel="Loading timesheets" />}
+          {periodId != null && !loading && !periodsLoading && (!activeReview || activeReview.status === 'loading') && (
+            <ActivityIndicator accessibilityLabel="Loading hours for this period" />
+          )}
+          {activeReview?.status === 'unavailable' && (
+            <Card mode="outlined" style={styles.reviewNotice}>
+              <Card.Content style={styles.reviewNoticeContent} accessibilityLiveRegion="polite">
+                <Text variant="titleMedium" accessibilityRole="header" style={styles.emptyTitle}>Couldn’t load hours</Text>
+                <Text variant="bodyMedium" style={styles.emptyBody}>Reload to see the timesheets for the selected period.</Text>
+                <Button mode="outlined" contentStyle={styles.buttonContent} disabled={isInteractingDisabled} onPress={() => void loadPeriod()}>
+                  Reload hours
+                </Button>
+              </Card.Content>
+            </Card>
+          )}
           {summary && (
             <Card>
               <Card.Content>
-                <Text variant="titleMedium" style={styles.strong}>Period health</Text>
+                <Text variant="titleMedium" style={styles.strong}>Period overview</Text>
                 <View style={styles.metrics}>
                   <View><Text variant="labelSmall">Timesheets</Text><Text variant="titleMedium">{summary.total_timesheets}</Text></View>
                   <View><Text variant="labelSmall">Ready</Text><Text variant="titleMedium">{summary.ready_timesheets}</Text></View>
@@ -518,7 +538,7 @@ export default function WorkforceTimesheetsScreen() {
             </Card>
           )}
 
-          {!loading && !periodsLoading && periodId && rows.length === 0 && (
+          {!loading && !periodsLoading && activeReview?.status === 'ready' && rows.length === 0 && (
             <Card>
               <Card.Content>
                 <Text>No timesheets exist for this period yet.</Text>
@@ -563,7 +583,7 @@ const styles = StyleSheet.create({
   chips: { gap: 8, paddingVertical: 4 },
   actionContainer: { gap: 6 },
   actionRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
-  actionButton: { minHeight: 44, justifyContent: 'center', borderRadius: 8 },
+  actionButton: { maxWidth: '100%', minHeight: 44, justifyContent: 'center', borderRadius: 8 },
   buttonContent: { minHeight: 44, paddingHorizontal: 10 },
   lockButton: { borderColor: '#FECDCA' },
   disabledReason: { color: '#52617A', marginTop: 2, paddingHorizontal: 2 },
@@ -571,6 +591,8 @@ const styles = StyleSheet.create({
   emptyCard: { backgroundColor: '#FFFFFF', borderColor: '#DCE5F4', borderWidth: 1, borderRadius: 12 },
   emptyTitle: { fontWeight: '700', color: '#06214A', marginBottom: 4 },
   emptyBody: { color: '#52617A', lineHeight: 20 },
+  reviewNotice: { borderColor: '#CFDBEF', backgroundColor: '#F0F5FD' },
+  reviewNoticeContent: { gap: 10 },
   retryContainer: { gap: 12 },
   metrics: { flexDirection: 'row', flexWrap: 'wrap', gap: 18, marginTop: 14 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },

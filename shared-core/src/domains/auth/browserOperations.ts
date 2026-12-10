@@ -125,6 +125,18 @@ export async function browserCorrectRegistrationEmail(
 export async function browserRequestPasswordReset(options: BrowserIdentityTransport, email: string) {
   return client(options).post(API_ENDPOINTS.passwordReset, { email }, publicRequest);
 }
+export async function browserCheckPasswordResetLink(
+  options: BrowserIdentityTransport, pair: { uid: string; token: string }, signal?: AbortSignal,
+): Promise<boolean> {
+  const result = await client(options, 'omit').post<unknown>(
+    API_ENDPOINTS.passwordResetLinkCheck, { uid: pair.uid, token: pair.token },
+    { ...publicRequest, cache: 'no-store', referrerPolicy: 'no-referrer', signal },
+  );
+  if (result && typeof result === 'object' && 'valid' in result && typeof result.valid === 'boolean') {
+    return result.valid;
+  }
+  throw new Error('The password link could not be checked.');
+}
 export async function browserSubmitReferee(
   options: BrowserIdentityTransport, invitationToken: string, payload: unknown,
 ) {

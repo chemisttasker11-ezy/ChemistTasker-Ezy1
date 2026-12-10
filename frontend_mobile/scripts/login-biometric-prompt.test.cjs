@@ -24,17 +24,32 @@ function personaStore(seed = []) {
   return { persona, values, reads, writes };
 }
 
-function harness({ available = true, saved = null, verified = true, returnTo, expiredSession, user, store = personaStore(), ownerNextPath = null } = {}) {
+function harness({ available = true, saved = null, verified = true, returnTo, expiredSession, user, store = personaStore(), ownerNextPath = null, captchaSiteKey } = {}) {
   const hooks = createHookScheduler();
   const state = { user: user ?? { id: 1, email: 'first@example.test', role: 'PHARMACIST', is_mobile_verified: verified }, generation: 0,
     alerts: [], routes: [], logins: [], credentials: [], enables: [], authentications: 0, storedLogins: 0,
     authenticate: async () => true,
     availability: async () => ({ available, label: 'device PIN or passcode' }) };
   const router = { canGoBack: () => false, replace: route => state.routes.push(route), push: route => state.routes.push(route) };
+  const common = { react: hooks.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' } };
+  const native = { Alert: { alert: (title, body, buttons, options) => state.alerts.push({ title, body, buttons, options }) },
+    Modal: 'Modal', Platform: { OS: 'ios' }, Text: 'Text', View: 'View', StyleSheet: { create: value => value } };
+  const tokens = load('constants/tokens.ts', { 'react-native': native });
+  const guardedModal = load('components/security/GuardedModal.tsx', {
+    ...common, 'react-native': native,
+    'react-native-paper': { Button: 'PaperButton', Text: 'PaperText' },
+    'react-native-paper-dates': { DatePickerInput: 'DatePickerInput', DatePickerModal: 'DatePickerModal', TimePickerModal: 'TimePickerModal' },
+    '@/context/AuthContext': { useAuth: () => ({ user: null }) },
+    '@/utils/appLock': {
+      useAppLockState: () => ({ isLocked: Boolean(state.appLocked), activeUserId: null, status: 'ready' }),
+      getAppLockActions: () => null,
+    },
+    '@/constants/tokens': tokens,
+    '@/components/ui/BrandLoader': { BrandLoader: 'BrandLoader' },
+  });
   const Component = load('app/login.tsx', {
-    react: hooks.react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
-    'react-native': { Alert: { alert: (title, body, buttons, options) => state.alerts.push({ title, body, buttons, options }) },
-      Modal: 'Modal', Text: 'Text', View: 'View', StyleSheet: { create: value => value } },
+    ...common, 'react-native': native,
+    '@/components/security/GuardedModal': guardedModal,
     'expo-router': { useRouter: () => router, useLocalSearchParams: () => ({ returnTo }) },
     'react-native-webview': { WebView: 'WebView' }, 'lucide-react-native': { Fingerprint: 'Fingerprint' },
     '../context/AuthContext': { useAuth: () => ({
@@ -45,8 +60,7 @@ function harness({ available = true, saved = null, verified = true, returnTo, ex
     }) },
     '../components/AuthLayout': { __esModule: true, default: 'AuthLayout', AuthLink: 'AuthLink', AuthNotice: 'AuthNotice', AuthPrompt: 'AuthPrompt' },
     '@/components/ui': { Button: 'Button', TextField: 'TextField' },
-    '@/constants/tokens': { colors: { textSecondary: 'grey' }, font: { inter: { regular: 'regular' } },
-      space: { xxs: 4, lg: 16 }, type: { bodySmall: { fontSize: 12, lineHeight: 16 } } },
+    '@/constants/tokens': tokens,
     '@/features/explore/webLinks': { openWebPage: async () => {} },
     '@/utils/authReturnRoute': load('utils/authReturnRoute.ts', {}),
     '@chemisttasker/shared-core': { SESSION_ENDED_MESSAGE: 'Session ended', rememberRegistrationCorrection: () => {} },
@@ -59,11 +73,11 @@ function harness({ available = true, saved = null, verified = true, returnTo, ex
       enableBiometricLogin: async user => state.enables.push(user), disableBiometricLogin: async () => {},
       authenticateWithBiometrics: async () => { state.authentications++; return state.authenticate(); },
     },
-  }, { process: { env: {} } }).default;
+  }, { process: { env: { EXPO_PUBLIC_RECAPTCHA_SITE_KEY: captchaSiteKey } } }).default;
   let nodes = [];
   const settle = async () => (nodes = await hooks.settle(Component));
-  const press = async label => {
-    const node = nodes.find(row => row.type === 'Button' && row.props.label === label);
+  const press = async (label, type = 'Button') => {
+    const node = nodes.find(row => row.type === type && row.props.label === label);
     assert.ok(node, label); assert.notEqual(node.props.disabled, true); node.props.onPress(); await settle();
   };
   const login = async () => {
@@ -179,6 +193,35 @@ test('a missed password input stays a validation failure before authentication o
   assert.ok(nodes.some(row => row.type === 'AuthNotice' && row.props.message === 'Please enter both email and password'));
   assert.equal(h.state.logins.length, 0); assert.equal(h.state.alerts.length, 0); assert.equal(h.state.routes.length, 0);
   h.unmount();
+});
+
+test('actual Login CAPTCHA sheet stays open under app lock and supports dismissal after unlock', async t => {
+  const h = harness({ captchaSiteKey: 'synthetic-site-key' });
+  t.after(h.unmount);
+  h.state.loginResult = () => Promise.reject({ payload: { captcha_required: true, detail: 'Complete verification.' } });
+  await h.login();
+  let nodes = await h.settle();
+  const modal = () => nodes.find(row => row.type === 'Modal');
+  assert.equal(modal().props.visible, false);
+  await h.press('Complete verification check', 'AuthLink');
+  nodes = await h.settle();
+  assert.equal(modal().props.visible, true);
+  h.state.appLocked = true;
+  nodes = await h.settle();
+  assert.ok(nodes.some(row => row.type === 'View' && row.props.accessibilityLabel === 'ChemistTasker app lock'));
+  assert.ok(nodes.some(row => row.type === 'View' && row.props.accessibilityElementsHidden === true
+    && row.props.pointerEvents === 'none'));
+  modal().props.onRequestClose({});
+  nodes = await h.settle();
+  assert.equal(modal().props.visible, true);
+  h.state.appLocked = false;
+  nodes = await h.settle();
+  modal().props.onRequestClose({});
+  nodes = await h.settle();
+  assert.equal(modal().props.visible, false);
+  assert.deepEqual(h.state.logins, ['first@example.test']);
+  assert.deepEqual(h.state.routes, []);
+  assert.deepEqual(h.state.alerts, []);
 });
 
 test('Not now is not remembered: new and returning accounts are offered enrollment on fresh password login', async () => {

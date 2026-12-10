@@ -19,8 +19,8 @@ import { alpha, useTheme } from '@mui/material/styles';
 import InsertDriveFileIcon from '@mui/icons-material/InsertDriveFile';
 import SendIcon from '@mui/icons-material/Send';
 
-import { Avatar, ButtonBase, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Popover, Skeleton, Tooltip } from '@mui/material';
-import { BarChart3, ImagePlus, MessagesSquare, Smile, Tag, X } from 'lucide-react';
+import { Avatar, Dialog, DialogActions, DialogContent, DialogTitle, IconButton, Popover, Skeleton, Tooltip } from '@mui/material';
+import { BarChart3, ImagePlus, MessagesSquare, Pencil, Smile, Tag, X } from 'lucide-react';
 import DashboardContentState from '../../../../components/dashboard/DashboardContentState';
 import { COMPOSER_EMOJI, EMOJI_FONT, initialsOf } from '../../../../components/social/socialFormat';
 import {
@@ -173,10 +173,11 @@ export function ScopeFeed({
     }
     const element = document.getElementById(`hub-post-${targetPostId}`);
     if (element) {
-      window.setTimeout(() => {
+      const timer = window.setTimeout(() => {
         element.scrollIntoView({ behavior: 'smooth', block: 'start' });
         onTargetPostHandled?.();
       }, 120);
+      return () => window.clearTimeout(timer);
     }
   }, [feedItems.length, loadingPosts, onTargetPostHandled, posts, targetPostId]);
 
@@ -412,7 +413,7 @@ export function ScopeFeed({
 
   return (
     <>
-      <Stack spacing={3}>
+      <Stack spacing={2}>
       {canCreatePost && (
         <Card
           variant="outlined"
@@ -429,23 +430,26 @@ export function ScopeFeed({
             p: { xs: 1.75, md: 2 },
           }}
         >
-          <Stack direction="row" spacing={1.5} alignItems={composerOpen ? 'flex-start' : 'center'}>
-            <Avatar sx={{ width: 44, height: 44, fontSize: 15, fontWeight: 600, bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)' }}>
+          <Stack direction="row" spacing={1.25} alignItems={composerOpen ? 'flex-start' : 'center'}>
+            {composerOpen && <Avatar aria-hidden sx={{ width: 40, height: 40, fontSize: 14, fontWeight: 600, bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)' }}>
               {initialsOf((user as any)?.first_name, (user as any)?.last_name, meName || 'Me')}
-            </Avatar>
+            </Avatar>}
             {!composerOpen ? (
-              <ButtonBase
-                onClick={() => openComposer()}
-                aria-label={`Write a post to ${audienceName || 'this hub'}`}
-                sx={{
-                  flex: 1, justifyContent: 'flex-start', minHeight: 48, px: 2, borderRadius: '999px', textAlign: 'left',
-                  bgcolor: 'var(--ct-subtle-bg)', border: '1px solid var(--ct-border-color)', color: 'var(--ct-text-secondary)', fontSize: 15,
-                  '&:hover': { borderColor: 'var(--ct-accent-strong)' },
-                  '&.Mui-focusVisible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2 },
-                }}
-              >
-                Write something to {audienceName || 'the team'}…
-              </ButtonBase>
+              <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" useFlexGap spacing={1} sx={{ flex: 1, minWidth: 0 }}>
+                <Typography variant="body2" sx={{ color: 'var(--ct-text-secondary)', overflowWrap: 'anywhere' }}>
+                  Share an update
+                </Typography>
+                <Button
+                  type="button"
+                  onClick={() => openComposer()}
+                  variant="contained"
+                  startIcon={<Pencil size={16} />}
+                  aria-label={`Write a post to ${audienceName || 'this hub'}`}
+                  sx={{ minHeight: 44 }}
+                >
+                  Write a post
+                </Button>
+              </Stack>
             ) : (
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--ct-text-primary)', mb: 0.75 }}>
@@ -524,7 +528,7 @@ export function ScopeFeed({
             sx={{ mt: 1.5, pt: 1.25, borderTop: '1px solid var(--ct-border-color)' }}
           >
             <Stack direction="row" spacing={0.5} flexWrap="wrap" useFlexGap>
-              <Button onClick={() => fileInputRef.current?.click()} startIcon={<ImagePlus size={18} />} disabled={composerGuard.submitting} sx={{ minHeight: 40, color: 'var(--ct-text-secondary)' }}>
+              <Button onClick={() => fileInputRef.current?.click()} startIcon={<ImagePlus size={18} />} disabled={composerGuard.submitting} sx={{ minHeight: 44, color: 'var(--ct-text-secondary)' }}>
                 Photo or file
               </Button>
               {membersLoader && (
@@ -533,17 +537,17 @@ export function ScopeFeed({
                   startIcon={<Tag size={17} />}
                   disabled={composerGuard.submitting}
                   aria-pressed={showTags}
-                  sx={{ minHeight: 40, color: showTags ? 'var(--ct-accent-strong)' : 'var(--ct-text-secondary)' }}
+                  sx={{ minHeight: 44, color: showTags ? 'var(--ct-accent-strong)' : 'var(--ct-text-secondary)' }}
                 >
                   Tag people{taggedMembers.length ? ` (${taggedMembers.length})` : ''}
                 </Button>
               )}
-              <Button onClick={() => openPollModal()} startIcon={<BarChart3 size={17} />} disabled={composerGuard.submitting} sx={{ minHeight: 40, color: 'var(--ct-text-secondary)' }}>
+              <Button onClick={() => openPollModal()} startIcon={<BarChart3 size={17} />} disabled={composerGuard.submitting} sx={{ minHeight: 44, color: 'var(--ct-text-secondary)' }}>
                 Poll
               </Button>
               {composerOpen && (
                 <Tooltip title="Emoji">
-                  <IconButton aria-label="Insert emoji" onClick={(e) => setEmojiAnchor(e.currentTarget)} sx={{ width: 40, height: 40, color: 'var(--ct-text-secondary)' }}>
+                  <IconButton aria-label="Insert emoji" onClick={(e) => setEmojiAnchor(e.currentTarget)} sx={{ width: 44, height: 44, color: 'var(--ct-text-secondary)' }}>
                     <Smile size={18} />
                   </IconButton>
                 </Tooltip>
@@ -551,13 +555,13 @@ export function ScopeFeed({
             </Stack>
             {composerOpen && (
               <Stack direction="row" spacing={1}>
-                <Button onClick={cancelComposer} disabled={composerGuard.submitting} sx={{ minHeight: 40 }}>Cancel</Button>
+                <Button onClick={cancelComposer} disabled={composerGuard.submitting} sx={{ minHeight: 44 }}>Cancel</Button>
                 <Button
                   onClick={handleCreatePost}
                   disabled={composerGuard.submitting || (!postContent.trim() && attachments.length === 0)}
                   variant="contained"
                   startIcon={composerGuard.submitting ? <CircularProgress size={16} color="inherit" /> : <SendIcon sx={{ fontSize: 16 }} />}
-                  sx={{ minHeight: 40 }}
+                  sx={{ minHeight: 44 }}
                 >
                   Post
                 </Button>
@@ -625,14 +629,15 @@ export function ScopeFeed({
           )}
         </Stack>
       ) : (
-        <DashboardContentState
-          kind="empty"
-          icon={<MessagesSquare size={26} />}
-          title={emptyTitle}
-          description={emptyDescription}
-          actionLabel={canCreatePost ? 'Write a post' : undefined}
-          onAction={canCreatePost ? () => openComposer() : undefined}
-        />
+        <Stack role="status" direction="row" spacing={1.25} alignItems="flex-start" sx={{ px: { xs: 1.75, md: 2 }, py: 1.5, color: 'var(--ct-text-secondary)' }}>
+          <MessagesSquare size={20} aria-hidden style={{ flexShrink: 0, marginTop: 2 }} />
+          <Box sx={{ minWidth: 0 }}>
+            <Typography component="h2" variant="body1" sx={{ color: 'var(--ct-text-primary)', fontWeight: 600 }}>
+              {emptyTitle}
+            </Typography>
+            <Typography variant="body2">{emptyDescription}</Typography>
+          </Box>
+        </Stack>
       )}
       </Stack>
       {isPollModalOpen && (

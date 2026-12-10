@@ -1,5 +1,5 @@
 import PlannedBreakEditor from '../../../features/workforce/PlannedBreakEditor';
-import RosterRepublishReview, { type RepublishNotify } from '../../../components/roster/RosterRepublishReview';
+import RosterRepublishReview, { type RepublishNotify, type RepublishRecovery } from '../../../components/roster/RosterRepublishReview';
 import type { PlannedRosterBreak } from '@chemisttasker/shared-core';
 import type { Dispatch, SetStateAction } from 'react';
 import {
@@ -100,6 +100,9 @@ type AssignmentOptionsDialogProps = {
   setIsEscalateDialogOpen: Setter<boolean>;
   handleDeleteAssignment: () => void | Promise<void>;
   handleUnpublishRosterShift: () => void | Promise<void>;
+  republishRecovery?: RepublishRecovery;
+  previousRepublishNotify?: RepublishNotify;
+  handleCheckShiftPublication: () => Promise<void>;
   handleRepublishRosterShift: (notify: RepublishNotify, keys?: readonly string[]) => Promise<RosterRepublishWarning[] | undefined>;
   onOpenTimesheets: () => void;
   onOpenWorkforce: () => void;
@@ -237,6 +240,9 @@ export default function RosterOwnerDialogs({
     setIsEscalateDialogOpen,
     handleDeleteAssignment,
     handleUnpublishRosterShift,
+    republishRecovery,
+    previousRepublishNotify,
+    handleCheckShiftPublication,
     handleRepublishRosterShift,
     onOpenTimesheets,
     onOpenWorkforce,
@@ -383,10 +389,10 @@ export default function RosterOwnerDialogs({
       </Dialog>
 
       {/* Existing Options Dialog (Unchanged) */}
-      <Dialog open={isOptionsDialogOpen} onClose={() => setIsOptionsDialogOpen(false)}>
+      <Dialog open={isOptionsDialogOpen} onClose={() => !isActionLoading && setIsOptionsDialogOpen(false)}>
         <DialogTitle>Manage Assignment</DialogTitle>
         <DialogContent>
-            {selectedAssignment && <List>
+            {selectedAssignment && republishRecovery !== 'unavailable' && <List>
                 <ListItem><ListItemText primary="Staff" secondary={
                   selectedAssignment.isOpenShift ? 'Open Shift' : `${selectedAssignment.userDetail.firstName} ${selectedAssignment.userDetail.lastName}`
                 } /></ListItem>
@@ -397,7 +403,7 @@ export default function RosterOwnerDialogs({
                 {selectedAssignment.leaveRequest?.status === 'APPROVED' &&
                   <ListItem><Chip label="LEAVE APPROVED" color="error" size="small" /></ListItem>
                 }
-                {isUnpublished && (
+                {isUnpublished && !republishRecovery && (
                   <ListItem><Chip label="UNPUBLISHED · HIDDEN FROM WORKERS" color="warning" size="small" /></ListItem>
                 )}
                 {publishedMutationLocked && (
@@ -409,7 +415,7 @@ export default function RosterOwnerDialogs({
                   </ListItem>
                 )}
             </List>}
-            {selectedAssignment && !selectedAssignment.isOpenShift && (
+            {selectedAssignment && republishRecovery !== 'unavailable' && !selectedAssignment.isOpenShift && (
               <RosterWorkforceSummary
                 assignment={selectedAssignment}
                 onOpenTimesheets={() => {
@@ -424,6 +430,11 @@ export default function RosterOwnerDialogs({
             )}
         </DialogContent>
         <DialogActions sx={{ flexDirection: 'column', alignItems: 'stretch', p: 2, gap: 1}}>
+          {republishRecovery ? <>
+            <RosterRepublishReview busy={isActionLoading} recovery={republishRecovery}
+              onCheckPublication={handleCheckShiftPublication} onRepublish={handleRepublishRosterShift} />
+            <Button onClick={() => setIsOptionsDialogOpen(false)} disabled={isActionLoading}>Close</Button>
+          </> : <>
             {publishedMutationLocked ? (
               <Button
                 variant="contained"
@@ -460,6 +471,8 @@ export default function RosterOwnerDialogs({
             {selectedAssignment && isOptionsDialogOpen && isUnpublished && isPublishedRoster && <RosterRepublishReview
               key={String(selectedAssignment.slotDetail?.id ?? selectedAssignment.slot)}
               busy={isActionLoading}
+              initialNotify={previousRepublishNotify}
+              onCheckPublication={handleCheckShiftPublication}
               onRepublish={handleRepublishRosterShift}
             />}
             <Button
@@ -506,6 +519,7 @@ export default function RosterOwnerDialogs({
                 {isActionLoading ? <CircularProgress size={24} color="inherit" /> : 'Delete Assignment'}
             </Button>
             <Button onClick={() => setIsOptionsDialogOpen(false)} sx={{mt: 1}} disabled={isActionLoading}>Cancel</Button>
+          </>}
         </DialogActions>
       </Dialog>
 

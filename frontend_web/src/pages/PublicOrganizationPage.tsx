@@ -126,7 +126,7 @@ export default function PublicOrganizationPage() {
             <Skeleton variant="rectangular" height={180} sx={{ borderRadius: 3 }} />
           </Stack>
         ) : error ? (
-          <NotFoundPage />
+          <NotFoundPage embedded />
         ) : org ? (
           <Stack spacing={3}>
             <Box

@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
+import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, HelperText, Menu, Text, TextInput } from 'react-native-paper';
 import { NEWCOMER_TYPES, getOnboarding, updateOnboarding } from '@chemisttasker/shared-core';
@@ -7,13 +8,14 @@ import GooglePlacesInput from '../../shared/pharmacies/GooglePlacesInput';
 import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
 import { useAuth } from '../../../context/AuthContext';
 import { WorkRightsMenu } from '../../shared/forms/WorkRightsMenu';
-import { BrandLoader } from '@/components/ui';
+import { BrandLoader, ContentState } from '@/components/ui';
+import { getSessionGeneration } from '@/utils/authSession';
 
 type ExplorerRole = typeof NEWCOMER_TYPES[number]['value'] | '';
 type ApiData = {
   username?: string;
-  first_name?: string;
-  last_name?: string;
+  first_name?: string | null;
+  last_name?: string | null;
   phone_number?: string;
   date_of_birth?: string | null;
   work_rights?: string | null;
@@ -38,42 +40,78 @@ const GENDER_OPTIONS = [
 
 const roleKey = 'explorer';
 
+type LoadState = 'loading' | 'ready' | 'unavailable' | 'failed';
+
 export default function ExplorerBasicInfoScreen() {
-  const [loading, setLoading] = useState(true);
+  const { user, identityGeneration } = useAuth();
+  if (user?.role !== 'EXPLORER' || identityGeneration == null) return null;
+  // An account change must replace the form, including its unsaved draft and name locks.
+  return <ExplorerBasicInfoForm key={`${identityGeneration}:${user.id}`} generation={identityGeneration} />;
+}
+
+function ExplorerBasicInfoForm({ generation }: { generation: number }) {
+  const router = useRouter();
+  const { refreshUser, user } = useAuth();
+  const [loadState, setLoadState] = useState<LoadState>('loading');
+  const [attempt, setAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [roleMenuVisible, setRoleMenuVisible] = useState(false);
   const [genderMenuVisible, setGenderMenuVisible] = useState(false);
   const [form, setForm] = useState<ApiData>({});
   const [lockedNames, setLockedNames] = useState({ first: false, last: false });
+  const retrying = useRef(false);
+  const submitting = useRef(false);
+  const mounted = useRef(false);
   const saveRef = useRef<(() => Promise<boolean | void>) | null>(null);
-  const unsaved = useUnsavedChangesGuard(form, { enabled: !loading, onSave: () => saveRef.current?.(), saving });
-  const { refreshUser, user } = useAuth();
+  const unsaved = useUnsavedChangesGuard(form, { enabled: loadState === 'ready', onSave: () => saveRef.current?.(), saving });
+  const markClean = useRef(unsaved.markClean);
+
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  useLayoutEffect(() => {
+    markClean.current = unsaved.markClean;
+  }, [unsaved.markClean]);
 
   useEffect(() => {
-    let mounted = true;
+    let active = true;
+    const current = () => active && getSessionGeneration() === generation;
     const load = async () => {
+      if (!current()) return;
       try {
-        const data: any = await getOnboarding(roleKey as any);
-        if (!mounted) return;
-        setForm(data || {});
+        const data = await getOnboarding(roleKey);
+        if (!current()) return;
+        if (!data || typeof data !== 'object' || Array.isArray(data)) {
+          setLoadState('failed');
+          return;
+        }
+        setForm(data);
         setLockedNames({
-          first: Boolean(data?.first_name),
-          last: Boolean(data?.last_name),
+          first: Boolean(data.first_name),
+          last: Boolean(data.last_name),
         });
-        unsaved.markClean(data || {});
-      } catch (err: any) {
-        if (!mounted) return;
-        setError(err?.response?.data?.detail || err?.message || 'Unable to load basic info.');
+        markClean.current(data);
+        setLoadState('ready');
+      } catch (err) {
+        if (!current()) return;
+        const status = err && typeof err === 'object' && 'status' in err ? err.status : null;
+        setLoadState(status === 401 || status === 403 || status === 404 ? 'unavailable' : 'failed');
       } finally {
-        if (mounted) setLoading(false);
+        if (current()) retrying.current = false;
       }
     };
     void load();
-    return () => {
-      mounted = false;
-    };
-  }, []);
+    return () => { active = false; };
+  }, [attempt, generation]);
+
+  const retry = () => {
+    if (loadState !== 'failed' || retrying.current || getSessionGeneration() !== generation) return;
+    retrying.current = true;
+    setLoadState('loading');
+    setAttempt((value) => value + 1);
+  };
 
   const setField = (k: keyof ApiData, v: any) => setForm((p) => ({ ...p, [k]: v }));
   const roleLabel = NEWCOMER_TYPES.find((r) => r.value === form.role_type)?.label || 'Which describes you?';
@@ -101,6 +139,9 @@ export default function ExplorerBasicInfoScreen() {
   };
 
   const save = async (submitForVerification: boolean) => {
+    const current = () => mounted.current && getSessionGeneration() === generation;
+    if (loadState !== 'ready' || submitting.current || !current()) return false;
+    submitting.current = true;
     setSaving(true);
     setError('');
     try {
@@ -122,16 +163,19 @@ export default function ExplorerBasicInfoScreen() {
         const v = form[k];
         if (v != null && v !== '') fd.append(k, String(v));
       });
-      const res: any = await updateOnboarding(roleKey as any, fd as any);
+      const res: any = await updateOnboarding(roleKey, fd);
+      if (!current()) return false;
       setForm(res || {});
       setLockedNames({
         first: Boolean(res?.first_name),
         last: Boolean(res?.last_name),
       });
       await refreshUser();
+      if (!current()) return false;
       unsaved.markClean(res || {});
       Alert.alert('Saved', submitForVerification ? 'Submitted for verification.' : 'Basic info saved.');
     } catch (err: any) {
+      if (!current()) return false;
       const resp = err?.response?.data;
       if (resp && typeof resp === 'object') {
         setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
@@ -140,7 +184,8 @@ export default function ExplorerBasicInfoScreen() {
       }
       return false;
     } finally {
-      setSaving(false);
+      submitting.current = false;
+      if (current()) setSaving(false);
     }
   };
 
@@ -148,10 +193,31 @@ export default function ExplorerBasicInfoScreen() {
     saveRef.current = () => save(false);
   });
 
-  if (loading) {
+  if (loadState === 'loading') {
     return (
       <SafeAreaView style={styles.container} edges={['left', 'right']}>
         <View style={styles.loader}><BrandLoader size={44} accessibilityLabel="Loading basic info…" /></View>
+      </SafeAreaView>
+    );
+  }
+
+  if (loadState !== 'ready') {
+    const unavailable = loadState === 'unavailable';
+    const goToProfile = () => router.replace('/explorer/profile');
+    return (
+      <SafeAreaView style={styles.container} edges={['left', 'right']}>
+        <ScrollView contentContainerStyle={styles.content}>
+          <ContentState
+            kind={unavailable ? 'forbidden' : 'error'}
+            title={unavailable ? 'Basic info unavailable' : 'Could not load basic info'}
+            description={unavailable
+              ? 'You can go back to your profile.'
+              : 'Try again to open your saved details.'}
+            actionLabel={unavailable ? 'Back to profile' : 'Try again'}
+            onAction={unavailable ? goToProfile : retry}
+            secondaryAction={unavailable ? undefined : { label: 'Back to profile', onAction: goToProfile }}
+          />
+        </ScrollView>
       </SafeAreaView>
     );
   }

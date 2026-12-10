@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Button, Text } from 'react-native-paper';
+import { Text } from 'react-native-paper';
+import { Button } from '@/components/ui/Button';
 import { fetchBookingHistoryOutcomes } from '@chemisttasker/shared-core';
 import { BrandActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { ResponsiveSegmentedButtons } from '@/components/ui/ResponsiveSegmentedButtons';
-import { colors, space, touch } from '@/constants/tokens';
+import { colors, font, radius, space } from '@/constants/tokens';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
 
@@ -15,8 +16,8 @@ type Row = Page['results'][number];
 
 const labels: Record<Row['outcome'], string> = {
   cancelled: 'Cancelled',
-  offer_expired: 'Offer expired · No booking confirmed',
-  no_show_reported: 'No-show reported · Awaiting review',
+  offer_expired: 'Offer expired',
+  no_show_reported: 'No-show reported',
   no_show_confirmed: 'No-show confirmed',
   no_show_dismissed: 'No-show report dismissed',
   no_show_reviewed: 'No-show report reviewed',
@@ -54,16 +55,18 @@ export function BookingHistorySections({ side, pharmacyId, enabled, scopeKey, ch
     {available ? <ResponsiveSegmentedButtons accessibilityLabel="History sections" style={styles.sections}
       value={showOutcomes ? 'outcomes' : 'history'} buttons={sections}
       onValueChange={value => setSelectedScope(value === 'outcomes' && isCurrent() ? scope : null)} /> : null}
-    {showOutcomes ? <BookingOutcomeList key={scope} side={side} pharmacyId={pharmacyId ?? undefined} isCurrent={isCurrent} /> : children}
+    {showOutcomes ? <BookingOutcomeList key={scope} side={side} pharmacyId={pharmacyId ?? undefined}
+      isCurrent={isCurrent} onBackToHistory={() => { if (isCurrent()) setSelectedScope(null); }} /> : children}
   </View>;
 }
 
-function BookingOutcomeList({ side, pharmacyId, isCurrent }: { side: Side; pharmacyId?: number; isCurrent: () => boolean }) {
+function BookingOutcomeList({ side, pharmacyId, isCurrent, onBackToHistory }:
+  { side: Side; pharmacyId?: number; isCurrent: () => boolean; onBackToHistory: () => void }) {
   const router = useRouter();
   const [page, setPage] = useState<Page | null>(null);
   const latestPage = useRef<Page | null>(null);
   const [busy, setBusy] = useState(false);
-  const [failure, setFailure] = useState<{ text: string; cursor?: string } | null>(null);
+  const [failure, setFailure] = useState<{ kind: 'access' | 'connection'; text: string; cursor?: string } | null>(null);
   const focused = useRef(false);
   const activeRequest = useRef<number | null>(null);
   const sequence = useRef(0);
@@ -93,9 +96,9 @@ function BookingOutcomeList({ side, pharmacyId, isCurrent }: { side: Side; pharm
       if (status === 401 || status === 403 || status === 404) {
         latestPage.current = null;
         setPage(null);
-        setFailure({ text: 'Booking outcomes are unavailable for this account or pharmacy.' });
+        setFailure({ kind: 'access', text: 'Booking outcomes are unavailable for this account or pharmacy.' });
       } else {
-        setFailure({ text: 'Could not load booking outcomes. Check your connection and try again.', cursor });
+        setFailure({ kind: 'connection', text: 'Could not load booking outcomes. Check your connection and try again.', cursor });
       }
     } finally {
       if (owns()) {
@@ -128,38 +131,70 @@ function BookingOutcomeList({ side, pharmacyId, isCurrent }: { side: Side; pharm
 
   return <FlatList data={page?.results ?? []} keyExtractor={item => item.key} style={styles.page}
     contentContainerStyle={styles.list}
-    ListHeaderComponent={<>
-      <Text variant="titleMedium" accessibilityRole="header">Booking outcomes</Text>
-      <Text style={styles.secondary}>{side === 'worker' ? 'Past outcomes for your account.' : 'Past outcomes for your pharmacy selection.'} These records are separate from worked shifts.</Text>
-    </>}
-    ListEmptyComponent={page && !busy && !failure ? <Text>No booking outcomes yet.</Text> : undefined}
+    ListHeaderComponent={<View style={styles.header}>
+      <Text variant="titleLarge" accessibilityRole="header" style={styles.heading}>Booking outcomes</Text>
+      <Text variant="bodyMedium" style={styles.secondary}>
+        {side === 'worker' ? 'Past outcomes for your account.' : 'Past outcomes for your pharmacy selection.'} These records are separate from worked shifts.
+      </Text>
+    </View>}
+    ListEmptyComponent={page && !busy && !failure ? <View style={styles.state}>
+      <Text variant="titleMedium" accessibilityRole="header" style={styles.heading}>No booking outcomes yet</Text>
+      <Text variant="bodyMedium" style={styles.secondary}>Cancelled bookings, expired offers and no-show case outcomes will appear here. Look in Shift history for completed work.</Text>
+      <Button label="Back to shift history" variant="outlined" onPress={onBackToHistory} />
+    </View> : undefined}
     ListFooterComponent={<>
-      {busy ? <BrandActivityIndicator accessibilityLabel="Loading booking outcomes" /> : null}
-      {failure ? <View style={styles.group}>
-        <Text accessibilityRole="alert">{failure.text}</Text>
-        <Button contentStyle={styles.action} onPress={() => void load(failure.cursor)}>Try again</Button>
+      {busy ? <View style={styles.progress}>
+        <BrandActivityIndicator accessibilityElementsHidden importantForAccessibility="no-hide-descendants" />
+        <Text accessibilityLiveRegion="polite" variant="bodyMedium" style={styles.progressText}>
+          {page ? 'Loading more booking outcomes…' : 'Loading booking outcomes…'}
+        </Text>
       </View> : null}
-      {!busy && !failure && page?.next ? <Button contentStyle={styles.action} onPress={() => void load(page.next ?? undefined)}>Load more booking outcomes</Button> : null}
+      {failure ? <View style={styles.state}>
+        <Text accessibilityRole="alert" variant="titleMedium" style={styles.heading}>
+          {failure.kind === 'access' ? 'Booking outcomes unavailable' : failure.cursor ? 'More outcomes couldn’t load' : 'Booking outcomes couldn’t load'}
+        </Text>
+        <Text variant="bodyMedium" style={styles.secondary}>{failure.text}</Text>
+        {failure.kind === 'access' ? <Button label="Back to shift history" onPress={onBackToHistory} /> : null}
+        <Button label="Try again" variant="outlined" onPress={() => void load(failure.cursor)} />
+      </View> : null}
+      {!busy && !failure && page?.next ? <Button label="Load more booking outcomes" variant="outlined" onPress={() => void load(page.next ?? undefined)} /> : null}
     </>}
-    renderItem={({ item }) => <View style={styles.row}>
-      <Text variant="titleMedium">{labels[item.outcome]}</Text>
-      {item.pharmacyName && (side === 'pharmacy' || item.outcome !== 'offer_expired') ? <Text>{item.pharmacyName}</Text> : null}
-      {side === 'pharmacy' && item.workerName ? <Text>{item.workerName}</Text> : null}
-      {Array.from(new Set(item.workDates)).map(day => {
-        const display = displayDate(day);
-        return display ? <Text key={day} style={styles.secondary}>{display}</Text> : null;
-      })}
-      {item.outcome !== 'offer_expired' && item.caseId && caseIdPattern.test(item.caseId)
-        ? <Button contentStyle={styles.action} onPress={() => openCase(item)}>View booking case</Button> : null}
-    </View>} />;
+    renderItem={({ item }) => {
+      const expired = item.outcome === 'offer_expired';
+      const dates = Array.from(new Set(item.workDates)).map(displayDate).filter((date): date is string => Boolean(date));
+      return <View style={styles.row}>
+        <View style={styles.identity}>
+          <Text variant="titleMedium" accessibilityRole="header" style={styles.heading}>{labels[item.outcome]}</Text>
+          {item.outcome === 'no_show_reported' ? <Text variant="labelMedium" style={styles.pending}>Awaiting review</Text> : null}
+          {expired ? <Text variant="bodyMedium" style={styles.secondary}>No booking confirmed</Text> : null}
+          {item.pharmacyName && (side === 'pharmacy' || !expired) ? <Text variant="bodyMedium" style={styles.name}>{item.pharmacyName}</Text> : null}
+          {side === 'pharmacy' && item.workerName ? <Text variant="bodyMedium" style={styles.secondary}>{item.workerName}</Text> : null}
+        </View>
+        {dates.length ? <View style={styles.dates}>
+          <Text variant="labelMedium" style={styles.name}>{expired ? 'Offer dates' : 'Booking dates'}</Text>
+          <View style={styles.dateList}>{dates.map(date => <Text key={date} variant="bodySmall" style={styles.date}>{date}</Text>)}</View>
+        </View> : null}
+        {!expired && item.caseId && caseIdPattern.test(item.caseId)
+          ? <Button label="View booking case" variant="outlined" onPress={() => openCase(item)} /> : null}
+      </View>;
+    }} />;
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
   sections: { paddingHorizontal: space.md, marginVertical: space.sm },
-  list: { padding: space.lg, gap: space.md },
-  row: { borderBottomWidth: 1, borderBottomColor: colors.border, paddingVertical: space.sm, gap: space.xs },
+  list: { width: '100%', maxWidth: 704, alignSelf: 'center', padding: space.lg, paddingBottom: space['2xl'], gap: space.md },
+  header: { gap: space.xs, marginBottom: space.xs },
+  heading: { color: colors.textPrimary, fontFamily: font.outfit.medium },
   secondary: { color: colors.textSecondary },
-  group: { gap: space.sm },
-  action: { minHeight: touch.min },
+  name: { color: colors.textPrimary, fontFamily: font.inter.semiBold },
+  row: { backgroundColor: colors.surfaceBg, borderWidth: 1, borderColor: colors.border, borderRadius: radius.card, padding: space.lg, gap: space.md },
+  identity: { gap: space.xs },
+  pending: { color: colors.status.amber.fg, backgroundColor: colors.status.amber.bg, borderRadius: radius.control, alignSelf: 'flex-start', maxWidth: '100%', paddingHorizontal: space.sm, paddingVertical: space.xs, marginBottom: space.xs },
+  dates: { gap: space.xs },
+  dateList: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
+  date: { color: colors.textSecondary, backgroundColor: colors.subtleBg, borderRadius: radius.control, paddingHorizontal: space.sm, paddingVertical: space.xs, maxWidth: '100%' },
+  state: { backgroundColor: colors.surfaceBg, borderWidth: 1, borderColor: colors.border, borderRadius: radius.card, padding: space.lg, gap: space.sm },
+  progress: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: space.sm },
+  progressText: { color: colors.textSecondary, flex: 1, minWidth: 0 },
 });

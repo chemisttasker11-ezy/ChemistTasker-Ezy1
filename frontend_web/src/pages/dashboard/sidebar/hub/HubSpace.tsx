@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Avatar, Box, Button, Dialog, DialogContent, DialogTitle, IconButton, InputAdornment, Paper, Stack, Tab, Tabs, TextField, Typography, useMediaQuery, useTheme } from '@mui/material';
 import { Building2, Globe, Hash, Lock, Search, Settings, ShieldCheck, Store, Users, X } from 'lucide-react';
 import type { HubGroupMemberOption } from '../../../../types/hub';
-import { brandPanelBackground } from '../../../../components/ui/BrandBanner';
 import DashboardContentState from '../../../../components/dashboard/DashboardContentState';
 import { EMPLOYMENT_LABELS, initialsOf, roleLabel } from '../../../../components/social/socialFormat';
 import { getMemberDisplayName } from './hubUtils';
@@ -15,10 +14,10 @@ export type HubSpaceKind = 'pharmacy' | 'organization' | 'group' | 'platform';
 type TabKey = 'discussion' | 'about';
 
 const KIND_ICON: Record<HubSpaceKind, ReactNode> = {
-  pharmacy: <Store size={30} />,
-  organization: <Building2 size={30} />,
-  group: <Hash size={30} />,
-  platform: <Globe size={30} />,
+  pharmacy: <Store size={23} />,
+  organization: <Building2 size={23} />,
+  group: <Hash size={23} />,
+  platform: <Globe size={23} />,
 };
 
 const cardSx = { borderRadius: 'var(--ct-card-radius)', borderColor: 'var(--ct-border-color)', bgcolor: 'var(--ct-surface-bg)' } as const;
@@ -68,11 +67,28 @@ const memberSubtitle = (member: HubPerson) =>
     .filter(Boolean)
     .join(' · ');
 
-/**
- * One layout for every hub space (pharmacy, organisation, group, ChemistTasker hub), modelled on
- * Facebook / LinkedIn groups: cover header with tabs, discussion first, About and Members in their own tabs
- * with a compact summary rail beside the feed on wide screens.
- */
+// A compact edition of the ChemistTasker orbit. The threads and small conversation
+// marks live inside the cover, not between the visitor and the discussion.
+function CommunityCoverArt() {
+  return (
+    <Box component="svg" aria-hidden="true" focusable="false" viewBox="0 0 296 148" preserveAspectRatio="xMidYMid slice"
+      sx={{ position: 'absolute', inset: '0 0 0 auto', width: { xs: '47%', sm: '45%' }, maxWidth: 320, height: '100%',
+        color: '#BFB0FF', pointerEvents: 'none', opacity: { xs: 0.77, sm: 0.94 },
+        maskImage: 'linear-gradient(to right, transparent, #000 30%)' }}>
+      <path fill="#6965E4" fillOpacity=".48" d="M148-35c90-28 169 29 168 98-1 65-45 109-110 104-50-4-54-43-87-64-33-21-59-29-62-58-3-33 35-63 91-80Z"/>
+      <path fill="#187FC8" fillOpacity=".68" d="M306 65c-32-6-64-15-94-3-30 13-36 48-66 58-34 11-65-12-98 3L33 154h278Z"/>
+      <g fill="none" stroke="currentColor" strokeWidth="1.2" strokeOpacity=".74">
+        <path d="M19 132C95 147 125 92 158 65c47-40 82-43 138-32M51 151c72-13 83-37 120-63 39-28 78-27 125-20M121 6c27-14 58-14 86-5s52 29 89 22"/>
+        <path d="M191 41h24a7 7 0 0 1 7 7v10a7 7 0 0 1-7 7h-13l-9 7v-7h-2a7 7 0 0 1-7-7V48a7 7 0 0 1 7-7Zm51 42h19a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6h-2v6l-8-6h-9a6 6 0 0 1-6-6v-8a6 6 0 0 1 6-6Z"/>
+        <path d="M191 50h18m-18 6h12m45 35h11m-11 5h7"/>
+      </g>
+      <g fill="#AFE9FF"><circle cx="159" cy="65" r="2.8"/><circle cx="171" cy="88" r="2"/><circle cx="82" cy="132" r="2.6"/><circle cx="260" cy="31" r="2.6"/></g>
+      <g fill="none" stroke="#D7C7FF" strokeWidth="1.1" strokeOpacity=".9"><path d="M270 11v9m-4.5-4.5h9M227 114v8m-4-4h8"/></g>
+    </Box>
+  );
+}
+
+/** One discussion-first layout for platform, pharmacy, organisation and group covers. */
 export default function HubSpace({
   kind,
   name,
@@ -93,6 +109,7 @@ export default function HubSpace({
   children,
 }: HubSpaceProps) {
   const [tab, setTab] = useState<TabKey>('discussion');
+  const tabId = useId();
   const [coverFailed, setCoverFailed] = useState(false);
   const [members, setMembers] = useState<HubPerson[]>([]);
   const [membersOpen, setMembersOpen] = useState(false);
@@ -136,13 +153,13 @@ export default function HubSpace({
   const admins = visibleMembers.filter((m) => m.isAdmin);
   const others = visibleMembers.filter((m) => !m.isAdmin);
   const seeMembers = hasMembers ? (
-    <Button size="small" startIcon={<Users size={16} />} onClick={() => setMembersOpen(true)} sx={{ minHeight: 36, px: 1 }}>
+    <Button size="small" startIcon={<Users size={16} />} onClick={() => setMembersOpen(true)} sx={{ minHeight: 44, px: 1 }}>
       {memberCountText ? `See ${memberCountText}` : 'See members'}
     </Button>
   ) : null;
 
   const settingsButton = onOpenSettings ? (
-    <Button variant="outlined" onClick={onOpenSettings} startIcon={<Settings size={16} />} sx={{ minHeight: 40 }}>
+    <Button variant="outlined" onClick={onOpenSettings} startIcon={<Settings size={16} />} sx={{ minHeight: 44 }}>
       {settingsLabel}
     </Button>
   ) : null;
@@ -150,79 +167,89 @@ export default function HubSpace({
 
 
   return (
-    <Box sx={{ width: '100%' }}>
-      <Paper variant="outlined" sx={{ ...cardSx, overflow: 'hidden', mb: { xs: 2, md: 3 } }}>
-        <Box
-          aria-hidden
-          sx={{
-            height: { xs: 96, md: 168 },
-            background: showCover ? undefined : brandPanelBackground,
-            position: 'relative',
-          }}
-        >
-          {showCover && (
-            <Box component="img" src={coverImage!} alt="" onError={() => setCoverFailed(true)} sx={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-          )}
-        </Box>
-        <Box sx={{ px: { xs: 2, md: 3 }, pb: 0 }}>
-          <Stack direction={{ xs: 'column', md: 'row' }} spacing={{ xs: 1.5, md: 2.5 }} alignItems={{ md: 'flex-end' }} justifyContent="space-between">
-            <Stack direction="row" spacing={2} alignItems="flex-start" sx={{ minWidth: 0 }}>
+    <Box sx={{ width: '100%', maxWidth: 820, mx: 'auto' }}>
+      <Paper variant="outlined" sx={{ ...cardSx, overflow: 'hidden', mb: { xs: 1.5, md: 2 } }}>
+        {showCover && (
+          <Box component="img" src={coverImage!} alt="" onError={() => setCoverFailed(true)}
+            sx={{ width: '100%', height: { xs: 72, md: 112 }, objectFit: 'cover', display: 'block' }} />
+        )}
+        <Box sx={{
+          position: 'relative', isolation: 'isolate', px: { xs: 1.75, md: 2.5 },
+          pt: { xs: 1.75, md: 2.25 }, pb: 1.5, color: showCover ? 'var(--ct-text-primary)' : '#F4F0FF',
+          background: showCover ? 'var(--ct-surface-bg)' : kind === 'platform'
+            ? 'linear-gradient(108deg, #09163E 0%, #221654 61%, #433097 100%)'
+            : 'linear-gradient(108deg, #0C244A 0%, #172753 62%, #343480 100%)',
+        }}>
+          {!showCover && <CommunityCoverArt />}
+          <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.25} alignItems={{ md: 'center' }} justifyContent="space-between" sx={{ position: 'relative' }}>
+            <Stack direction="row" spacing={{ xs: 1.25, md: 1.75 }} alignItems="flex-start" sx={{ minWidth: 0 }}>
               <Box
                 aria-hidden
                 sx={{
-                  width: { xs: 64, md: 84 }, height: { xs: 64, md: 84 }, mt: { xs: '-32px', md: '-42px' }, flexShrink: 0,
-                  borderRadius: '20px', border: '4px solid var(--ct-surface-bg)', bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  width: { xs: 40, md: 48 }, height: { xs: 40, md: 48 }, flexShrink: 0,
+                  borderRadius: 2, bgcolor: showCover ? 'var(--ct-tone-violet-bg)' : '#E7DEFF',
+                  color: showCover ? 'var(--ct-tone-violet-fg)' : '#3C18A8',
+                  display: 'grid', placeItems: 'center',
                 }}
               >
                 {KIND_ICON[kind]}
               </Box>
-              <Box sx={{ minWidth: 0, pt: 1.5 }}>
-                <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--ct-accent-strong)', fontSize: 13 }}>{eyebrow}</Typography>
-                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-                  <Typography component="h1" sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: { xs: 24, md: 30 }, lineHeight: 1.15, color: 'var(--ct-text-primary)', overflowWrap: 'anywhere' }}>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="body2" sx={{ fontWeight: 600, color: showCover ? 'var(--ct-text-secondary)' : '#E0D5FF', fontSize: 13, overflowWrap: 'anywhere' }}>
+                  {eyebrow}
+                </Typography>
+                <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
+                  <Typography component="h1" tabIndex={-1} sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: { xs: 24, md: 28 }, lineHeight: 1.2, color: 'inherit', overflowWrap: 'anywhere', '&:focus-visible': { outline: showCover ? '2px solid var(--ct-accent-strong)' : '2px solid #BBE7FF', outlineOffset: 3, borderRadius: 1 } }}>
                     {name}
                   </Typography>
                   {badges}
                 </Stack>
-                <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 0.5, color: 'var(--ct-text-secondary)' }}>
-                  {isPublic ? <Globe size={15} aria-hidden /> : <Lock size={15} aria-hidden />}
-                  <Typography variant="body2" sx={{ color: 'inherit' }}>{privacy}</Typography>
+                <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 0.5, color: showCover ? 'var(--ct-text-secondary)' : '#F2ECFF' }}>
+                  <Stack direction="row" spacing={0.75} alignItems="center" sx={{ minWidth: 0 }}>
+                    {isPublic ? <Globe size={15} aria-hidden style={{ flexShrink: 0 }} /> : <Lock size={15} aria-hidden style={{ flexShrink: 0 }} />}
+                    <Typography variant="body2" sx={{ color: 'inherit', overflowWrap: 'anywhere' }}>{privacy}</Typography>
+                  </Stack>
                   {hasMembers && memberCountText && (
-                    <>
-                      <Box
-                        component="button"
-                        type="button"
-                        onClick={() => setMembersOpen(true)}
-                        sx={{ p: 0, border: 0, background: 'none', cursor: 'pointer', font: 'inherit', fontSize: 14, fontWeight: 600, color: 'var(--ct-accent-strong)', '&:hover': { textDecoration: 'underline' }, '&:focus-visible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2, borderRadius: '4px' } }}
-                      >
-                        {memberCountText}
-                      </Box>
-                    </>
+                    <Button size="small" onClick={() => setMembersOpen(true)} sx={{ minHeight: 44, px: 0.75,
+                      ...(!showCover && { color: '#F7F2FF', textDecoration: 'underline', textUnderlineOffset: '0.17em' }) }}>
+                      {memberCountText}
+                    </Button>
                   )}
                 </Stack>
               </Box>
             </Stack>
-            <Stack direction="row" spacing={1.5} alignItems="center" sx={{ pb: { md: 0.5 }, flexShrink: 0 }}>
-              {settingsButton}
-              {actions}
-            </Stack>
+            {(settingsButton || actions) && (
+              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap
+                sx={showCover ? undefined : {
+                  '& .MuiButton-root:not(:disabled), & .MuiIconButton-root:not(:disabled)': {
+                    color: '#fff', borderColor: '#ADA6DC', backgroundColor: '#18214D',
+                    '&:hover': { backgroundColor: '#29366A' },
+                  },
+                }}>
+                {settingsButton}
+                {actions}
+              </Stack>
+            )}
           </Stack>
+        </Box>
+        <Box sx={{ px: { xs: 1.75, md: 2.5 } }}>
           <Tabs
             value={tab}
             onChange={(_, value: TabKey) => setTab(value)}
             aria-label={`${name} sections`}
             variant="scrollable"
             allowScrollButtonsMobile
-            sx={{ mt: 2, minHeight: 48, borderTop: '1px solid var(--ct-border-color)', '& .MuiTab-root': { minHeight: 48, fontWeight: 600 } }}
+            sx={{ minHeight: 48, '& .MuiTab-root': { minHeight: 48, fontWeight: 600 } }}
           >
-            <Tab value="discussion" label="Discussion" />
-            <Tab value="about" label="About" />
+            <Tab id={`${tabId}-discussion-tab`} aria-controls={`${tabId}-discussion`} value="discussion" label="Discussion" />
+            <Tab id={`${tabId}-about-tab`} aria-controls={`${tabId}-about`} value="about" label="About" />
           </Tabs>
         </Box>
       </Paper>
 
-      {tab === 'discussion' && <Box sx={{ minWidth: 0, maxWidth: 760, width: '100%', mx: 'auto' }}>{children}</Box>}
+      <Box role="tabpanel" hidden={tab !== 'discussion'} id={`${tabId}-discussion`} aria-labelledby={`${tabId}-discussion-tab`} sx={{ minWidth: 0 }}>
+        {tab === 'discussion' && children}
+      </Box>
 
       <Dialog open={membersOpen} onClose={() => setMembersOpen(false)} fullScreen={phone} fullWidth maxWidth="sm" aria-labelledby="hub-members-title">
         <DialogTitle id="hub-members-title" sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
@@ -280,34 +307,36 @@ export default function HubSpace({
         </DialogContent>
       </Dialog>
 
-      {tab === 'about' && (
-        <Paper variant="outlined" sx={{ ...cardSx, p: { xs: 2.25, md: 3 }, maxWidth: 820 }}>
-          <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}>
-            <Typography component="h2" sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 22, color: 'var(--ct-text-primary)' }}>About</Typography>
-          </Stack>
-          <Typography sx={{ mt: 1.5, color: aboutText ? 'var(--ct-text-primary)' : 'var(--ct-text-secondary)', whiteSpace: 'pre-line', lineHeight: 1.65 }}>
-            {aboutText || aboutFallback}
-          </Typography>
-          <Box component="dl" sx={{ mt: 2.5, mb: 0, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '160px 1fr' }, rowGap: 1.25, columnGap: 2 }}>
-            <Typography component="dt" variant="body2" sx={{ color: 'var(--ct-text-secondary)' }}>Who can see it</Typography>
-            <Typography component="dd" variant="body2" sx={{ m: 0, color: 'var(--ct-text-primary)', display: 'flex', alignItems: 'center', gap: 0.75 }}>
-              {isPublic ? <Globe size={15} aria-hidden /> : <Lock size={15} aria-hidden />} {privacy}
+      <Box role="tabpanel" tabIndex={0} hidden={tab !== 'about'} id={`${tabId}-about`} aria-labelledby={`${tabId}-about-tab`}>
+        {tab === 'about' && (
+          <Paper variant="outlined" sx={{ ...cardSx, p: { xs: 2.25, md: 3 } }}>
+            <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={2}>
+              <Typography component="h2" sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 22, color: 'var(--ct-text-primary)' }}>About</Typography>
+            </Stack>
+            <Typography sx={{ mt: 1.5, color: aboutText ? 'var(--ct-text-primary)' : 'var(--ct-text-secondary)', whiteSpace: 'pre-line', lineHeight: 1.65 }}>
+              {aboutText || aboutFallback}
             </Typography>
-            {hasMembers && (
-              <>
-                <Typography component="dt" variant="body2" sx={{ color: 'var(--ct-text-secondary)', alignSelf: 'center' }}>Members</Typography>
-                <Box component="dd" sx={{ m: 0, ml: -1 }}>{seeMembers}</Box>
-              </>
-            )}
-            {aboutFacts.map((fact) => (
-              <Box key={fact.label} sx={{ display: 'contents' }}>
-                <Typography component="dt" variant="body2" sx={{ color: 'var(--ct-text-secondary)' }}>{fact.label}</Typography>
-                <Typography component="dd" variant="body2" sx={{ m: 0, color: 'var(--ct-text-primary)' }}>{fact.value}</Typography>
-              </Box>
-            ))}
-          </Box>
-        </Paper>
-      )}
+            <Box component="dl" sx={{ mt: 2.5, mb: 0, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '160px 1fr' }, rowGap: 1.25, columnGap: 2 }}>
+              <Typography component="dt" variant="body2" sx={{ color: 'var(--ct-text-secondary)' }}>Who can see it</Typography>
+              <Typography component="dd" variant="body2" sx={{ m: 0, color: 'var(--ct-text-primary)', display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                {isPublic ? <Globe size={15} aria-hidden /> : <Lock size={15} aria-hidden />} {privacy}
+              </Typography>
+              {hasMembers && (
+                <>
+                  <Typography component="dt" variant="body2" sx={{ color: 'var(--ct-text-secondary)', alignSelf: 'center' }}>Members</Typography>
+                  <Box component="dd" sx={{ m: 0, ml: -1 }}>{seeMembers}</Box>
+                </>
+              )}
+              {aboutFacts.map((fact) => (
+                <Box key={fact.label} sx={{ display: 'contents' }}>
+                  <Typography component="dt" variant="body2" sx={{ color: 'var(--ct-text-secondary)' }}>{fact.label}</Typography>
+                  <Typography component="dd" variant="body2" sx={{ m: 0, color: 'var(--ct-text-primary)' }}>{fact.value}</Typography>
+                </Box>
+              ))}
+            </Box>
+          </Paper>
+        )}
+      </Box>
     </Box>
   );
 }

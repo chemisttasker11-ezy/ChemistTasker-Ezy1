@@ -20,12 +20,16 @@ test('a worker sees applications and recommendations as distinct work and opens 
     });
   });
   await page.goto('/dashboard/pharmacist/overview?workspace=internal&pharmacy_id=101');
-  await expect(page.getByText('My next shifts', { exact: true })).toBeVisible();
-  await expect(page.getByText('Interested', { exact: true })).toBeVisible();
-  await expect(page.getByText('Recommended for you', { exact: true })).toBeVisible();
-  await expect(page.getByText('Matches your availability and travel area', { exact: true })).toBeVisible();
-  await page.getByText('Application Pharmacy', { exact: true }).click();
-  await expect(page).toHaveURL(/\/dashboard\/pharmacist\/shifts\/81/);
+  const activity = page.getByRole('region', { name: 'My shifts', exact: true });
+  const recommendations = page.getByRole('region', { name: 'Find work', exact: true });
+  const application = activity.getByRole('button', { name: /Application Pharmacy Interested/ });
+  await expect(activity.getByRole('heading', { name: 'Other shift activity' })).toBeVisible();
+  await expect(application).toBeVisible();
+  await expect(recommendations.getByRole('button', { name: /Suggested Pharmacy.*Matches your availability and travel area/ })).toBeVisible();
+  await expect(recommendations.getByText('Application Pharmacy', { exact: true })).toHaveCount(0);
+  await expect(activity.getByText('Suggested Pharmacy', { exact: true })).toHaveCount(0);
+  await application.press('Enter');
+  await expect(page).toHaveURL(/\/dashboard\/pharmacist\/shifts\/81(?:\?|$)/);
 });
 
 
