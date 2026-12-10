@@ -1,3 +1,4 @@
+import { BRAND_COLORS } from '../../constants/brandTheme';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Box, Button, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, InputLabel, MenuItem, Paper, Select, Stack, TextField, Typography } from '@mui/material';
@@ -64,7 +65,7 @@ function MyLeaveAccount({ accountKey, user }: { accountKey: string; user: any })
     <Stack spacing={2}>
       <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ xs: 'flex-start', sm: 'center' }} gap={1.5}>
         <Box>
-          <Typography variant="h4" fontWeight={900} color="#06214A">My leave</Typography>
+          <Typography variant="h4" fontWeight={900} color={BRAND_COLORS.navy}>My leave</Typography>
           <Typography color="text.secondary">Request full-day or partial-day leave before or after a roster is created.</Typography>
         </Box>
         {(readFailure === null || (readFailure === 'unavailable' && memberships.length > 0)) && (

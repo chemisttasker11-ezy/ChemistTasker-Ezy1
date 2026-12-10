@@ -1,3 +1,4 @@
+import { BRAND_COLORS } from '../../../constants/brandTheme';
 import { visuallyHidden } from '@mui/utils';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -38,7 +39,7 @@ import BookingOutcomes, { historySiteMatches } from '../shiftCenter/BookingOutco
 
 const gradientButtonSx = {
   borderRadius: 999,
-  background: '#5222B8',
+  background: BRAND_COLORS.purple,
   color: '#fff',
   fontWeight: 800,
   textTransform: 'none',

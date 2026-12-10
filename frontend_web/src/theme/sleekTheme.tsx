@@ -7,8 +7,8 @@ type Mode = "light" | "dark";
 
 // Brand violet is shared with the Next.js public theme, not generic indigo.
 const primary = {
-  50: '#F8F5FE', 100: '#EFE7FF', 200: '#E0D3FC', 300: '#CCB6F5', 400: '#AA81E9',
-  500: '#7D45CB', 600: '#5222B8', 700: '#40168F', 800: '#32116F', 900: '#210B4E',
+  50: '#F4F4FE', 100: '#E4E5FF', 200: '#CACCFE', 300: '#AAAAFE', 400: '#8A81FE',
+  500: '#563DCB', 600: '#421CAD', 700: '#31018C', 800: '#1D0A56', 900: '#0B002E',
 };
 
 // Greys
@@ -41,8 +41,8 @@ export function createSleekTheme(mode: Mode): Theme {
     palette: {
       mode,
       primary: { main: primary[600], dark: primary[700], light: primary[100], contrastText: "#FFFFFF" },
-      // Brand magenta #D600C8 is 4.47:1 on white; #C000B4 keeps the hue and passes AA as text and under white labels.
-      secondary: { main: "#C000B4", dark: "#A60B9C", light: "#FDE7F5" },
+      // Brand magenta has 4.85:1 contrast against white.
+      secondary: { main: "#CD06BA", dark: "#A60B9C", light: "#FDE7F5" },
       info: { main: "#0369A1", light: "#E7F0FF" },
       success: { main: "#117A50" },
       warning: { main: "#A15C07" },
@@ -94,10 +94,10 @@ export function createSleekTheme(mode: Mode): Theme {
             // Dashboard Figma system (ChemistTasker-Dashboard): text tiers, the deep
             // violet used for active items/figures, and the four tinted icon-tile tones.
             "--ct-text-muted": isLight ? "#63708C" : "#8E9BB5",
-            "--ct-accent-strong": isLight ? "#3C18A8" : "#B9A5F5",
+            "--ct-accent-strong": isLight ? primary[600] : "#B9A5F5",
             "--ct-card-radius": "20px",
             "--ct-tone-violet-bg": isLight ? "#EFE9FD" : alpha("#8B6CF0", 0.18),
-            "--ct-tone-violet-fg": isLight ? "#3C18A8" : "#C6B6F7",
+            "--ct-tone-violet-fg": isLight ? primary[600] : "#C6B6F7",
             "--ct-tone-blue-bg": isLight ? "#E6F1FC" : alpha("#3F9BE8", 0.18),
             "--ct-tone-blue-fg": isLight ? "#0063A8" : "#8CC6F5",
             "--ct-tone-cyan-bg": isLight ? "#DFF7F9" : alpha("#22B8C9", 0.18),
@@ -105,7 +105,7 @@ export function createSleekTheme(mode: Mode): Theme {
             "--ct-tone-magenta-bg": isLight ? "#FCE6F8" : alpha("#D63BC4", 0.18),
             "--ct-tone-magenta-fg": isLight ? "#A3008F" : "#F09BE4",
             // Skill symbols: navy linework over two brand tints (shared/SkillGlyph.tsx).
-            "--ct-skill-ink": isLight ? "#06214A" : "#E9EEF8",
+            "--ct-skill-ink": isLight ? "#021F4C" : "#E9EEF8",
             "--ct-skill-violet-fill": isLight ? "#CBBBF6" : alpha("#8B6CF0", 0.45),
             "--ct-skill-cyan-fill": isLight ? "#A3E9F0" : alpha("#22B8C9", 0.45),
             "--ct-skill-magenta-fill": isLight ? "#F5BDEF" : alpha("#D63BC4", 0.45),
@@ -273,8 +273,8 @@ export function createSleekTheme(mode: Mode): Theme {
         // A variant rule (not a nested selector) so a button's own sx colour always wins:
         // the nested selector out-ranked sx and painted labels the colour of their background.
         variants: [
-          { props: { variant: "text", color: "primary" }, style: { color: isLight ? "#3C18A8" : primary[300] } },
-          { props: { variant: "outlined", color: "primary" }, style: { color: isLight ? "#3C18A8" : primary[300] } },
+          { props: { variant: "text", color: "primary" }, style: { color: isLight ? primary[600] : primary[300] } },
+          { props: { variant: "outlined", color: "primary" }, style: { color: isLight ? primary[600] : primary[300] } },
           // Error red (#C9364A) is 3.4:1 on the dark surface; a lighter red keeps destructive labels readable.
           { props: { variant: "text", color: "error" }, style: isLight ? {} : { color: "#FF8A97" } },
           { props: { variant: "outlined", color: "error" }, style: isLight ? {} : { color: "#FF8A97", borderColor: "rgba(255,138,151,0.5)" } },
@@ -356,12 +356,12 @@ export function createSleekTheme(mode: Mode): Theme {
               },
               "& .MuiTabs-scrollableX .MuiTab-root.Mui-selected": {
                 backgroundColor: "var(--ct-tone-violet-bg)",
-                borderColor: isLight ? "#3C18A8" : primary[300],
+                borderColor: isLight ? primary[600] : primary[300],
                 color: "var(--ct-tone-violet-fg)",
               },
             },
           },
-          indicator: { height: 3, borderRadius: "3px 3px 0 0", backgroundColor: isLight ? "#3C18A8" : primary[300] },
+          indicator: { height: 3, borderRadius: "3px 3px 0 0", backgroundColor: isLight ? primary[600] : primary[300] },
         },
       },
       MuiTab: {
@@ -372,13 +372,13 @@ export function createSleekTheme(mode: Mode): Theme {
             fontWeight: 500,
             fontSize: 14,
             color: textSecondary,
-            "&.Mui-selected": { color: isLight ? "#3C18A8" : primary[300], fontWeight: 600 },
+            "&.Mui-selected": { color: isLight ? primary[600] : primary[300], fontWeight: 600 },
           },
         },
       },
       MuiToggleButton: {
         styleOverrides: {
-          root: { textTransform: "none", fontWeight: 600, borderColor, "&.Mui-selected": { color: isLight ? "#3C18A8" : primary[300], backgroundColor: selectedBg } },
+          root: { textTransform: "none", fontWeight: 600, borderColor, "&.Mui-selected": { color: isLight ? primary[600] : primary[300], backgroundColor: selectedBg } },
         },
       },
       MuiAlert: {
@@ -386,8 +386,8 @@ export function createSleekTheme(mode: Mode): Theme {
       },
       MuiTooltip: {
         styleOverrides: {
-          tooltip: { backgroundColor: isLight ? "#06214A" : "#26324A", fontSize: 12, fontWeight: 500, borderRadius: 8, padding: "6px 10px" },
-          arrow: { color: isLight ? "#06214A" : "#26324A" },
+          tooltip: { backgroundColor: isLight ? "#021F4C" : "#26324A", fontSize: 12, fontWeight: 500, borderRadius: 8, padding: "6px 10px" },
+          arrow: { color: isLight ? "#021F4C" : "#26324A" },
         },
       },
       MuiTableContainer: {
