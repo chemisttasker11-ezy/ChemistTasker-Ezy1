@@ -15,7 +15,7 @@ def prepare_cancellation_invoice(case, *, actor):
         raise ValidationError({'invoice': 'Cancellation pay is on hold while this booking is under support review.'})
     if (not case.cancelled_at or case.fee_amount <= 0 or case.fee_state != 'assessed'
             or case.state == 'disputed' or case.kind == 'mutual'):
-        raise ValidationError({'invoice': 'Only an undisputed assessed cancellation fee can be invoiced.'})
+        raise ValidationError({'invoice': 'This cancellation pay cannot be invoiced.'})
     recipient = case.snapshot['fee_recipient']
     worker_receives = recipient == 'worker'
     if not worker_receives or case.initiator != 'pharmacy' or case.kind != 'cancel':
