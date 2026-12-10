@@ -752,7 +752,18 @@ export default function KioskPage() {
       setSettingsPin("");
       setPendingDisconnectCount(0);
     } catch (error) {
-      setSettingsError(String(error));
+      if (String(error).includes("KIOSK_REVOKED")) {
+        setQrToken(null);
+        setExpiresAt(null);
+        setCountdownSeconds(0);
+        setQrRevoked(true);
+        setQrError("This kiosk is disconnected. Ask your manager to finish uploading its attendance records.");
+        setPendingDisconnectCount(await readWaitingAttendance());
+        setSettingsError("This kiosk has been revoked. Its waiting attendance records are safe. Use Sync Now, then finish disconnecting.");
+      } else {
+        setPendingDisconnectCount(await readWaitingAttendance());
+        setSettingsError("We couldn’t confirm disconnection. Check the waiting records and try again.");
+      }
     } finally {
       setSettingsBusy(false);
     }

@@ -840,6 +840,7 @@ fn refresh_device_authorization(
     server_time: &str,
     max_offline_hours: i64,
 ) -> Result<(), String> {
+    require_not_revoked(connection)?;
     if max_offline_hours <= 0 {
         return Err("Kiosk offline authorization policy is invalid".to_string());
     }
@@ -855,6 +856,7 @@ fn refresh_device_authorization_until(
     connection: &Connection,
     valid_until: &str,
 ) -> Result<(), String> {
+    require_not_revoked(connection)?;
     let parsed = DateTime::parse_from_rfc3339(valid_until)
         .map_err(|_| "Device authorization expiry is invalid".to_string())?
         .with_timezone(&Utc);
@@ -862,10 +864,15 @@ fn refresh_device_authorization_until(
     set_config_value(connection, "device_revoked", "0")
 }
 
-fn ensure_device_offline_authorized(connection: &Connection) -> Result<(), String> {
+fn require_not_revoked(connection: &Connection) -> Result<(), String> {
     if config_value(connection, "device_revoked")?.as_deref() == Some("1") {
-        return Err("KIOSK_REVOKED: This kiosk registration has been revoked.".to_string());
+        return Err(DEVICE_REVOKED.to_string());
     }
+    Ok(())
+}
+
+fn ensure_device_offline_authorized(connection: &Connection) -> Result<(), String> {
+    require_not_revoked(connection)?;
     let valid_until = config_value(connection, "device_authorized_until")?
         .ok_or_else(|| "Kiosk authorization expired; reconnect before recording offline attendance.".to_string())?;
     let parsed = DateTime::parse_from_rfc3339(&valid_until)
@@ -1234,6 +1241,7 @@ async fn fetch_online_qr(app: AppHandle) -> Result<KioskQrResponse, String> {
     let mut connection = open_database(&app)?;
     let pairing = current_pairing(&connection)?
         .ok_or_else(|| "This kiosk has not been paired".to_string())?;
+    require_not_revoked(&connection)?;
     let token = pairing_request_token(&connection, &pairing)?;
     let response = restricted_http_client()?
         .post(kiosk_api_url(&pairing.api_base_url, "attendance/kiosk/qr/")?)
@@ -1253,6 +1261,7 @@ async fn fetch_online_qr(app: AppHandle) -> Result<KioskQrResponse, String> {
     }
     let qr: KioskQrResponse = response.json().await.map_err(|error| error.to_string())?;
     require_current_pairing(&connection, &pairing)?;
+    require_not_revoked(&connection)?;
     if qr.pharmacy_id != pairing.pharmacy_id {
         return Err("QR response belongs to a different pharmacy".to_string());
     }
@@ -1517,8 +1526,10 @@ fn record_attendance_internal(
     let transaction = if let Some(pairing) = extension {
         current_pairing_transaction(&mut connection, pairing)?
     } else {
-        connection.transaction().map_err(|error| error.to_string())?
+        connection.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|error| error.to_string())?
     };
+    // Recheck revocation at the durable queue write, not only before checking a PIN.
+    require_not_revoked(&transaction)?;
     let extension_capture_time = if let Some(pairing) = extension {
         // Recheck opt-out, revocation and grant at the actual queue write,
         // under the same write reservation as the recorded file event.
@@ -2413,6 +2424,7 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
         .ok_or_else(|| "This kiosk has not been paired".to_string())?;
     let events = pending_events(&connection)?;
     if events.is_empty() {
+        require_not_revoked(&connection)?;
         if anchor_is_fresh(&connection, runtime)? {
             return Ok(SyncResponse {
                 device_id: pairing.installation_id,
@@ -2518,6 +2530,9 @@ async fn perform_sync(app: &AppHandle, runtime: &RuntimeState) -> Result<SyncRes
     if receipt.acknowledged_through > highest_local_sequence {
         return Err("Sync receipt acknowledges unknown local evidence".to_string());
     }
+    // An earlier successful sync response cannot undo a locally confirmed revocation.
+    // Still persist its evidence receipts so already-uploaded records can drain.
+    receipt.device_revoked |= config_value(&transaction, "device_revoked")?.as_deref() == Some("1");
     // A genuine revocation still takes effect even if persisting an unrelated
     // delivery result fails. Both write stages are bound to the same pairing.
     let transaction = if receipt.device_revoked {
@@ -2702,6 +2717,8 @@ async fn disconnect_device(
             .unwrap_or_else(|_| "Kiosk revocation failed; local data was preserved.".to_string()));
     }
 
+    // Wait for an in-flight capture to finish, then persist revocation and preserve its evidence.
+    let _capture_guard = runtime.capture_lock.lock().await;
     let _guard = pairing_state_guard()?;
     clear_disconnected_pairing(&mut connection, &pairing)?;
     finish_pairing_cleanup(&mut connection)?;
@@ -2710,12 +2727,14 @@ async fn disconnect_device(
 
 fn clear_disconnected_pairing(connection: &mut Connection, pairing: &KioskPairing) -> Result<(), String> {
     let transaction = current_pairing_transaction(connection, pairing)?;
-    // The first check ran before the network wait; a capture may have committed since. Re-check
-    // under the reserved writer so a late event is kept instead of deleted.
+    // The server has confirmed revocation. Persist it even if new pending evidence
+    // prevents local cleanup; the revoked credential remains available only to drain signed evidence.
+    mark_device_revoked(&transaction)?;
     let late = pending_event_count(&transaction)?;
     if late > 0 {
+        transaction.commit().map_err(|error| error.to_string())?;
         return Err(format!(
-            "Cannot finish disconnecting: {late} attendance event(s) were recorded meanwhile and are kept on this kiosk."
+            "KIOSK_REVOKED: Cannot finish disconnecting: {late} attendance event(s) were recorded meanwhile and are kept on this kiosk."
         ));
     }
     transaction
@@ -3251,6 +3270,14 @@ mod tests {
         assert!(current_pairing(&disconnect).unwrap().as_ref() == Some(&pairing));
         assert_eq!(config_value(&disconnect, PAIRING_CLEANUP_PENDING).unwrap(), None);
         drop(disconnect);
+        // Restart: a late capture is retained, but confirmed revocation is durable.
+        let reopened = Connection::open(&path).unwrap();
+        assert_eq!(pending_event_count(&reopened).unwrap(), 1);
+        assert_eq!(ensure_device_offline_authorized(&reopened).unwrap_err(), DEVICE_REVOKED);
+        assert_eq!(refresh_device_authorization(&reopened, &Utc::now().to_rfc3339(), 24).unwrap_err(), DEVICE_REVOKED);
+        assert_eq!(refresh_device_authorization_until(&reopened, &Utc::now().to_rfc3339()).unwrap_err(), DEVICE_REVOKED);
+        assert_eq!(pending_event_count(&reopened).unwrap(), 1);
+        drop(reopened);
         fs::remove_file(path).unwrap();
     }
 
