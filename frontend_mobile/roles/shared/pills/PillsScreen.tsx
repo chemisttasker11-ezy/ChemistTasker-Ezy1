@@ -210,7 +210,7 @@ function ScopedPillsScreen({ generation, pharmacyId, signIn }: {
         showsVerticalScrollIndicator={false}
       >
         <Surface style={styles.heroSurface}>
-          <LinearGradient colors={['#4F46E5', '#0EA5E9']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroGradient}>
+          <LinearGradient colors={[colors.accent, colors.persona.pharmacist.accentFill]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.heroGradient}>
             <View style={styles.heroText}>
               <Text variant="labelMedium" style={styles.eyebrow}>
                 Pill rewards

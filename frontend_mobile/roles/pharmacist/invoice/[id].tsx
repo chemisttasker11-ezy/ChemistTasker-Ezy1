@@ -113,7 +113,7 @@ export default function PharmacistInvoiceDetailScreen() {
             <IconButton icon="alert-circle" size={32} iconColor={themed('#EF4444', colors.status.red.fg)} />
             <Text variant="titleMedium" style={{ color: themed('#EF4444', colors.status.red.fg) }}>Unable to load invoice</Text>
             <Text variant="bodySmall" style={styles.muted}>{error}</Text>
-            <Button mode="contained" buttonColor="#6366F1" style={{ marginTop: 12 }} onPress={load}>
+            <Button mode="contained" buttonColor={colors.accent} style={{ marginTop: 12 }} onPress={load}>
               Retry
             </Button>
           </Card.Content>
@@ -180,7 +180,7 @@ export default function PharmacistInvoiceDetailScreen() {
           <Button
             mode="contained"
             icon="file-pdf-box"
-            buttonColor="#6366F1"
+            buttonColor={colors.accent}
             style={styles.actionButton}
             contentStyle={styles.actionButtonContent}
             onPress={handleOpenPdf}
@@ -233,7 +233,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     backgroundColor: colors.surfaceBg,
     elevation: 4,
-    shadowColor: '#6366F1',
+    shadowColor: colors.accent,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.1,
     shadowRadius: 12,
@@ -296,7 +296,7 @@ const styles = StyleSheet.create({
   },
   actionButton: {
     borderRadius: 12,
-    borderColor: '#6366F1',
+    borderColor: colors.accent,
   },
   actionButtonContent: {
     height: 48,

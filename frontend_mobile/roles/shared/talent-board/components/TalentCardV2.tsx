@@ -69,7 +69,7 @@ export default function TalentCardV2({
   const roleLower = (candidate.role || '').toLowerCase();
   const isStudentLike = roleLower.includes('student') || roleLower.includes('intern');
   const isPharmacist = roleLower.includes('pharmacist');
-  const iconColor = isStudentLike ? themed('#16A34A', colors.status.green.fg) : isPharmacist ? themed('#4F46E5', colors.accent) : themed('#D97706', colors.status.amber.fg);
+  const iconColor = isStudentLike ? themed('#16A34A', colors.status.green.fg) : isPharmacist ? colors.accent : themed('#D97706', colors.status.amber.fg);
   const avatarBg = isStudentLike ? themed('#ECFDF3', colors.status.green.bg) : isPharmacist ? colors.accentSoftBg : themed('#FFFBEB', colors.status.amber.bg);
   const avatarBorder = isStudentLike ? '#86EFAC' : isPharmacist ? '#C7D2FE' : '#FDE68A';
   const roleIconName = isStudentLike ? 'school-outline' : isPharmacist ? 'pill' : 'briefcase-outline';
@@ -121,7 +121,7 @@ export default function TalentCardV2({
             <View style={styles.availabilityHeader}>
               <Text variant="bodyMedium">{isFullTimeApplication ? 'Open to Opportunities' : 'Availability'}</Text>
               {!isFullTimeApplication && showCalendarButton && canViewAvailability !== false ? (
-                <Button compact onPress={() => onViewCalendar(candidate)} textColor={themed('#4F46E5', colors.accent)}>View Calendar</Button>
+                <Button compact onPress={() => onViewCalendar(candidate)} textColor={colors.accent}>View Calendar</Button>
               ) : null}
             </View>
 
@@ -134,11 +134,11 @@ export default function TalentCardV2({
                     {availabilitySlots.length} available slot{availabilitySlots.length === 1 ? '' : 's'}
                     {remainingSlots > 0 ? ` (${remainingSlots} more)` : ''}
                   </Text>
-                  <MaterialCommunityIcons name={availabilityExpanded ? 'chevron-up' : 'chevron-down'} size={20} color={themed('#4F46E5', colors.accent)} />
+                  <MaterialCommunityIcons name={availabilityExpanded ? 'chevron-up' : 'chevron-down'} size={20} color={colors.accent} />
                 </TouchableOpacity>
                 {(availabilityExpanded ? availabilitySlots : availabilityPreview).map((slot, index) => (
                   <View key={`${slot.date}-${slot.startTime}-${index}`} style={styles.slotRow}>
-                    <MaterialCommunityIcons name="map-marker-outline" size={16} color={themed('#4F46E5', colors.accent)} style={{ marginTop: 1 }} />
+                    <MaterialCommunityIcons name="map-marker-outline" size={16} color={colors.accent} style={{ marginTop: 1 }} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.slotDate}>{formatAuSlotDate(slot.date)}</Text>
                       <View style={styles.slotTimeRow}>
@@ -165,14 +165,14 @@ export default function TalentCardV2({
 
         {isFullTimeApplication && canRequestBooking ? (
           <View style={styles.bookingRow}>
-            <Button mode="contained" onPress={() => onRequestBooking(candidate)} buttonColor="#4F46E5" textColor="#FFFFFF">
+            <Button mode="contained" onPress={() => onRequestBooking(candidate)} buttonColor={colors.accent} textColor="#FFFFFF">
               Propose Shift
             </Button>
           </View>
         ) : null}
         {!isFullTimeApplication && showCalendarButton && canRequestBooking ? (
           <View style={styles.bookingRow}>
-            <Button mode="contained" onPress={() => onViewCalendar(candidate)} buttonColor="#4F46E5" textColor="#FFFFFF">
+            <Button mode="contained" onPress={() => onViewCalendar(candidate)} buttonColor={colors.accent} textColor="#FFFFFF">
               Request Booking
             </Button>
           </View>

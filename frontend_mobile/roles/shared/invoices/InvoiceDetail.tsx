@@ -331,7 +331,7 @@ export default function InvoiceDetail({ basePath }: Props) {
   if (loading || (!invoice && !loadIssue)) {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator size="large" color={themed('#4F46E5', colors.accent)} />
+        <ActivityIndicator size="large" color={colors.accent} />
       </View>
     );
   }

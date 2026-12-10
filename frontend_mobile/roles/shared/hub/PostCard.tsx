@@ -192,7 +192,7 @@ export function PostCard({ post, onEdit, onComment, onRefresh, highlighted = fal
                 width: 8,
                 height: 8,
                 borderRadius: 4,
-                backgroundColor: idx === activeAttachment ? themed('#4F46E5', colors.accent) : colors.divider,
+                backgroundColor: idx === activeAttachment ? colors.accent : colors.divider,
               }}
             />
           ))}
@@ -235,7 +235,7 @@ export function PostCard({ post, onEdit, onComment, onRefresh, highlighted = fal
       style={[
         styles.card,
         highlighted
-          ? { borderWidth: 2, borderColor: themed('#4F46E5', colors.accent), backgroundColor: colors.accentSoftBg }
+          ? { borderWidth: 2, borderColor: colors.accent, backgroundColor: colors.accentSoftBg }
           : null,
       ]}
       mode="elevated"

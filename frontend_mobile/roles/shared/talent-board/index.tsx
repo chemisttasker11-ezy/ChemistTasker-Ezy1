@@ -1275,7 +1275,7 @@ const styles = StyleSheet.create({
   emptyBox: { borderWidth: 1, borderColor: colors.divider, borderRadius: 12, backgroundColor: colors.surfaceBg, padding: 20, alignItems: 'center', gap: 8 },
   readAction: { minHeight: 44 },
   paginationRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
-  fab: { position: 'absolute', right: 20, bottom: 24, width: 56, height: 56, borderRadius: 28, backgroundColor: '#6366F1', justifyContent: 'center', alignItems: 'center', elevation: 6 },
+  fab: { position: 'absolute', right: 20, bottom: 24, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, justifyContent: 'center', alignItems: 'center', elevation: 6 },
 });
 
 export default function TalentBoard(props: TalentBoardProps) {

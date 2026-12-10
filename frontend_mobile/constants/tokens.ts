@@ -63,7 +63,7 @@ export const radius = {
 
 export const elevation = {
   floating: {
-    shadowColor: '#06123A',
+    shadowColor: '#021F4C',
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.14,
     shadowRadius: 24,
@@ -75,9 +75,9 @@ export const touch = {
   min: Platform.OS === 'android' ? 48 : 44,
 } as const;
 
-// Web signed-out brand panel (landing_next AuthLayout): 145deg navy -> deep violet (67%) -> deep magenta. White text >= 11.5:1 on every stop.
+// Web signed-out brand panel (landing_next AuthLayout): 145deg navy -> deep violet (67%) -> deep magenta. White text >= 7.41:1 on every stop.
 export const gradient = {
-  brand: { colors: ['#061B54', '#361E82', '#60146D'], locations: [0, 0.67, 1] },
+  brand: { colors: ['#021F4C', '#421CAD', '#9D028E'], locations: [0, 0.67, 1] },
 } as const;
 
 export const type = {
@@ -235,11 +235,11 @@ export const type = {
 
 export const tokens = {
   light: {
-    brandNavy: '#06214A',
-    primary: '#5222B8',
-    primaryPressed: '#40168F',
-    primarySoft: '#EFE7FF',
-    accentStrong: '#3C18A8',
+    brandNavy: '#021F4C',
+    primary: '#421CAD',
+    primaryPressed: '#1D0A56',
+    primarySoft: '#E4E5FF',
+    accentStrong: '#421CAD',
     secondary: '#C000B4',
     pageBg: '#F7F9FC',
     surfaceBg: '#FFFFFF',
@@ -261,12 +261,12 @@ export const tokens = {
     textBody: '#4B5563',
     textSubtle: '#6B7280',
     textFaint: '#9CA3AF',
-    textNavy: '#06214A',
+    textNavy: '#021F4C',
     divider: '#E5E7EB',
     surfaceMuted: '#F9FAFB',
-    accent: '#6366F1',
-    accentText: '#4338CA',
-    accentSoftBg: '#EEF2FF',
+    accent: '#421CAD',
+    accentText: '#421CAD',
+    accentSoftBg: '#F4F4FE',
     danger: '#DC2626',
     dangerText: '#B91C1C',
     dangerSoftBg: '#FEF2F2',
@@ -285,19 +285,20 @@ export const tokens = {
       amber: { solid: '#A15C07', bg: '#FDF0D9', fg: '#8A4B00' },
       red: { solid: '#C9364A', bg: '#FDE8E7', fg: '#B42318' },
     },
+    // Owner's palette mapping: owner/admin violet, pharmacist blue, other staff cyan, explorer magenta, organization navy.
     persona: {
-      owner: { softBg: '#EEF2FF', accentFill: '#4F46E5', textAA: '#4F46E5' },
-      pharmacist: { softBg: '#E0F2FE', accentFill: '#0EA5E9', textAA: '#0369A1' },
-      otherStaff: { softBg: '#DCFCE7', accentFill: '#22C55E', textAA: '#17663A' },
-      explorer: { softBg: '#FFEDD5', accentFill: '#F97316', textAA: '#C2410C' },
-      organization: { softBg: '#E0F2FE', accentFill: '#0369A1', textAA: '#0369A1' },
-      admin: { softBg: '#EEF2FF', accentFill: '#6366F1', textAA: '#4338CA' },
+      owner: { softBg: '#F4F4FE', accentFill: '#421CAD', textAA: '#421CAD' },
+      pharmacist: { softBg: '#EEF6FE', accentFill: '#028DE0', textAA: '#0369A1' },
+      otherStaff: { softBg: '#E2FAFF', accentFill: '#068291', textAA: '#007486' },
+      explorer: { softBg: '#FEF0FB', accentFill: '#CD06BA', textAA: '#9D028E' },
+      organization: { softBg: '#F0F6FE', accentFill: '#021F4C', textAA: '#021F4C' },
+      admin: { softBg: '#F4F4FE', accentFill: '#421CAD', textAA: '#421CAD' },
     },
   },
   dark: {
-    brandNavy: '#06214A',
+    brandNavy: '#021F4C',
     primary: '#AA81E9',
-    primaryPressed: '#7D45CB',
+    primaryPressed: '#9A6EE2',
     primarySoft: 'rgba(170,129,233,0.18)',
     accentStrong: '#B9A5F5',
     secondary: '#F09BE4',
@@ -323,9 +324,9 @@ export const tokens = {
     textNavy: '#EAF1FF',
     divider: 'rgba(148,163,184,0.24)',
     surfaceMuted: '#0C1628',
-    accent: '#A5B4FC',
-    accentText: '#A5B4FC',
-    accentSoftBg: 'rgba(99,102,241,0.18)',
+    accent: '#AA81E9',
+    accentText: '#AA81E9',
+    accentSoftBg: 'rgba(66,28,173,0.18)',
     danger: '#F7A39B',
     dangerText: '#F7A39B',
     dangerSoftBg: 'rgba(240,106,94,0.18)',
@@ -344,12 +345,12 @@ export const tokens = {
       red: { solid: '#FF8A97', bg: 'rgba(240,106,94,0.18)', fg: '#F7A39B' },
     },
     persona: {
-      owner: { softBg: 'rgba(99,102,241,0.18)', accentFill: '#4F46E5', textAA: '#C6B6F7' },
-      pharmacist: { softBg: 'rgba(14,165,233,0.16)', accentFill: '#0EA5E9', textAA: '#7DD3FC' },
-      otherStaff: { softBg: 'rgba(34,197,94,0.16)', accentFill: '#22C55E', textAA: '#8EE0B3' },
-      explorer: { softBg: 'rgba(249,115,22,0.16)', accentFill: '#F97316', textAA: '#FDBA74' },
-      organization: { softBg: 'rgba(56,189,248,0.14)', accentFill: '#0369A1', textAA: '#8CC6F5' },
-      admin: { softBg: 'rgba(99,102,241,0.18)', accentFill: '#6366F1', textAA: '#A5B4FC' },
+      owner: { softBg: 'rgba(66,28,173,0.18)', accentFill: '#421CAD', textAA: '#AAAAFE' },
+      pharmacist: { softBg: 'rgba(2,141,224,0.18)', accentFill: '#028DE0', textAA: '#6CBCFF' },
+      otherStaff: { softBg: 'rgba(1,194,217,0.18)', accentFill: '#068291', textAA: '#53E7FE' },
+      explorer: { softBg: 'rgba(205,6,186,0.18)', accentFill: '#CD06BA', textAA: '#FF7AEA' },
+      organization: { softBg: 'rgba(115,150,205,0.18)', accentFill: '#7396CD', textAA: '#B6D3FF' },
+      admin: { softBg: 'rgba(66,28,173,0.18)', accentFill: '#421CAD', textAA: '#AAAAFE' },
     },
   },
   space,
