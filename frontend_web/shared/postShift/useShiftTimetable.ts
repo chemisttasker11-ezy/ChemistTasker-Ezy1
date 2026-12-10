@@ -12,11 +12,10 @@ const slotEntryKey = (slot: SlotEntry) => `${slot.date}-${slot.startTime}-${slot
 interface TimetableOptions {
   selectedPharmacy: PharmacyOption | undefined;
   editingShiftId: string | null;
-  protectPrivateDateEdits?: boolean;
   showSnackbar: (message: string, severity?: 'success' | 'error') => void;
 }
 /** Calendar presentation state and edit interactions; recurrence policy belongs to shared-core. */
-export function useShiftTimetable({ selectedPharmacy, editingShiftId, protectPrivateDateEdits, showSnackbar }: TimetableOptions) {
+export function useShiftTimetable({ selectedPharmacy, editingShiftId, showSnackbar }: TimetableOptions) {
   // --- Timetable State ---
   const [slots, setSlots] = useState<SlotEntry[]>([]);
   const [privateDateEdit, setPrivateDateEdit] = useState<{ original: SlotEntry; index: number } | null>(null);
@@ -372,18 +371,8 @@ export function useShiftTimetable({ selectedPharmacy, editingShiftId, protectPri
     setRecurringEndDate(slot.recurringEndDate || '');
     // An explicit edit owns the manual editor until Add date or Keep original.
     // Do not create a second copy in the independent calendar selection.
-    if (protectPrivateDateEdits) {
-      setPrivateDateEdit({ original: slot, index });
-      setTimetableError('');
-    } else {
-      setSelectedDates((current) =>
-        current.includes(slot.date) ? current : [...current, slot.date].sort()
-      );
-      setSelectedDateTimes((current) => ({
-        ...current,
-        [slot.date]: { startTime: slot.startTime, endTime: slot.endTime },
-      }));
-    }
+    setPrivateDateEdit({ original: slot, index });
+    setTimetableError('');
     setCalendarDate(dayjs.utc(slot.date).toDate());
     setSlots((current) => current.filter((_, idx) => idx !== index));
   };
