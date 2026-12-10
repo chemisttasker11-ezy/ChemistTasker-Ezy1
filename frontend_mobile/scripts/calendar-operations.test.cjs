@@ -5,7 +5,12 @@ const dates = require('../node_modules/date-fns');
 const rawText = node => typeof node === 'string' || typeof node === 'number' ? String(node)
   : Array.isArray(node) ? node.map(rawText).join(' ') : node && typeof node === 'object' ? rawText(node.props?.children) : '';
 const text = node => rawText(node).replace(/\s+/g, ' ').trim();
-const day = dates.format(new Date(), 'yyyy-MM-dd');
+const { pharmacyCalendarToday } = load('../shared-core/src/domains/calendar/drafts.ts', {
+  '../../transport/application': {},
+});
+// Brisbane is already on 11 December while a UTC runner is still on the 10th.
+const now = new Date('2026-12-10T15:15:00Z');
+const day = '2026-12-11';
 const scope = (id, extra = {}) => ({ id, pharmacy_id: id, name: `Calendar pharmacy ${id}`, timezone: 'Australia/Brisbane', can_manage: true, can_write_notes: true, can_daily_overview: false, working_dates: null, ...extra });
 const event = (id, title, date = day) => ({ id, title, date, all_day: true, source: 'manual', description: 'Calendar detail' });
 const daily = (id, date = day, extra = {}) => ({ pharmacy_id: id, date, timezone: 'Australia/Brisbane', available_worker_count: 0, roster: [], approved_leave: [], cover: [], events: [], work_notes: [], ...extra });
@@ -14,11 +19,13 @@ const audit = (id, title) => ({ id, entity_type: 'event', entity_id: id + 10, ac
 function harness({ operationsOnly = false } = {}) {
   const engine = createHookScheduler();
   const state = { user: { id: 1, role: 'PHARMACIST', memberships: [] }, session: 0, params: { pharmacy_id: '701', date: day },
-    scopes: [], feed: [], members: [], daily: [], history: [], writes: [], alerts: [], denied: 0, operationScope: scope(701), date: day };
+    scopes: [], feed: [], members: [], readiness: [], daily: [], history: [], writes: [], alerts: [], denied: 0, operationScope: scope(701), date: day };
   const request = list => (...args) => { const pending = deferred(); state[list].push({ args, ...pending }); return pending.promise; };
   const core = {
     ...load('../shared-core/src/domains/calendar/presentation.ts', {}),
     getCalendarScopes: request('scopes'), getCalendarFeed: request('feed'), fetchMembershipsByPharmacy: request('members'),
+    pharmacyCalendarToday: timezone => pharmacyCalendarToday(timezone, now),
+    getCalendarDraftReadiness: (...args) => { state.readiness.push(args); return Promise.resolve({ days: [] }); },
     getCalendarDailyOverview: request('daily'), getCalendarHistory: request('history'),
     createCalendarEvent: request('writes'), updateCalendarEvent: request('writes'), deleteCalendarEvent: request('writes'),
     createWorkNote: request('writes'), updateWorkNote: request('writes'), deleteWorkNote: request('writes'), actOnWorkNote: request('writes'),
@@ -38,9 +45,12 @@ function harness({ operationsOnly = false } = {}) {
   const operations = load('roles/shared/calendar/CalendarOperationsPanel.tsx', modules).default;
   const model = load('roles/shared/calendar/calendarModel.ts', { 'date-fns': dates }, { AbortController, AbortSignal });
   const screen = load('roles/shared/calendar/index.tsx', { ...modules, './CalendarScopeGate': { default: gate, __esModule: true }, './CalendarOperationsPanel': { default: operations, __esModule: true },
+    // This harness covers Calendar scope and operations, not Planner child internals.
+    './CalendarWeekDrafts': { default: 'PlannerWeekDrafts', __esModule: true },
+    './CalendarOccurrenceReassignment': { default: 'PlannerOccurrenceReassignment', __esModule: true },
     './calendarModel': model, 'date-fns': dates, 'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '@/components/security/GuardedModal': { GuardedDatePickerModal: 'DatePicker', GuardedTimePickerModal: 'TimePicker' },
-  }).default;
+  }, { AbortController, AbortSignal }).default;
   const onDenied = async () => { state.denied++; };
   const component = operationsOnly ? () => jsx(operations, { scope: state.operationScope, date: state.date, onDenied }, `${state.session}:${JSON.stringify(state.operationScope)}`) : screen;
   const settle = () => engine.settle(component);
@@ -66,6 +76,8 @@ test('actual native booked calendar uses server scope, filters working days and 
   // A captured/disabled control still has a handler; invoking it cannot open an editor.
   (await h.button('Add Event')).props.onPress();
   assert.equal((await h.settle()).filter(node => String(node.type) === 'Dialog' && node.props.visible).length, 0);
+  assert.equal(h.state.readiness.length, 0, 'read-only bookings must not request manager draft readiness');
+  assert.equal(tree.some(node => node.type === 'PlannerWeekDrafts'), false);
   assert.equal(h.state.members.length, 0); assert.equal(h.state.daily.length, 0); assert.equal(h.state.history.length, 0); assert.equal(h.state.writes.length, 0);
   h.unmount();
 });
@@ -118,7 +130,7 @@ test('native daily and audit panels show deletion details, retry older pages and
 
 test('native daily data rechecks exact target/date and ignores the previous day after query change', async () => {
   const h = harness({ operationsOnly: true }); h.state.operationScope = scope(701, { can_daily_overview: true }); await h.settle();
-  // Always change the query: the previous fixed date eventually became today.
+  // Change the query relative to the fixture’s pharmacy day.
   h.state.date = dates.format(dates.addDays(dates.parseISO(day), 1), 'yyyy-MM-dd');
   assert.notEqual(h.state.date, day); await h.settle();
   assert.equal(h.state.daily.length, 2, 'the changed civil day issues a separate request');
