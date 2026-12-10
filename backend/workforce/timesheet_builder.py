@@ -99,7 +99,8 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
         period,
         invoice_assignment_ids={row["assignment_id"] for row in roster_rows if row["settlement_channel"] == "INVOICE"},
     )
-    # Approved TFN cover a manager chose to include in payroll (no agreement needed: owner decision).
+    # Approved TFN cover a manager chose to include in payroll. Its days took the worker's dated agreement
+    # above like every payroll row (owner, 2026-12-10: "as normal"); a missing one is the usual warning.
     cover_routing = {}
     if period.pharmacy.use_chemisttasker_payroll:
         cover_days = payroll_cover_days(day_rows)

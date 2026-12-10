@@ -124,3 +124,21 @@ class PayrollCoverTests(TestCase):
                 build_timesheet(self.timesheet.pk, actor=self.owner, force=True)
                 self.assertNotIn(other.session_id, [flag["session_id"] for flag in self.flags(self.owner)])
                 self.assertEqual(self.include(self.owner, other).status_code, 400)
+
+    def test_included_cover_carries_the_workers_agreement_like_any_payroll_row(self):
+        # Owner 2026-12-10: included cover goes into the CSV "as normal", with the worker's dated agreement.
+        cover = self.approve_cover()
+        ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(settlement_channel="PAYROLL")
+        build_timesheet(self.timesheet.pk, actor=self.owner)
+        self.complete_payroll_details()
+        response = self.include(self.owner, cover)
+        self.assertEqual(response.status_code, 200, response.data)
+        revision = build_timesheet(self.timesheet.pk, actor=self.owner)
+        approve_timesheet(self.timesheet, self.owner, revision.revision_number)
+        lock_period(self.period, self.owner)
+        response = client_for(self.owner).get(f"/api/v1/workforce/timesheet-periods/{self.period.pk}/payroll-export/")
+        rows = list(csv.DictReader(io.StringIO(response.content.decode("utf-8-sig"))))
+        cover_row, = [row for row in rows if row["assignment_id"] == str(cover.backfill_assignment_id)]
+        roster_row, = [row for row in rows if row["assignment_id"] == str(self.assignment.pk)]
+        self.assertTrue(cover_row["employment_engagement_id"])
+        self.assertEqual(cover_row["employment_engagement_id"], roster_row["employment_engagement_id"])
