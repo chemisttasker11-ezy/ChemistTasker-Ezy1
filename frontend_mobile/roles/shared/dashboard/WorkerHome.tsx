@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { Button } from 'react-native-paper';
 import { useRouter } from 'expo-router';
-import { colors, font, radius, space, type } from '@/constants/tokens';
+import { colors, font, space, type } from '@/constants/tokens';
 import {
   CalendarCheck,
   CalendarDays,
@@ -340,29 +339,13 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       {step?.key === 'retry' ? (
         <HomeRecovery title={step.title} body={step.body} refreshing={refreshing} onRefresh={refresh} />
       ) : step ? (
-        <WorkerNextAction step={step} />
+        <WorkerNextAction step={step} onNextShifts={isNextShiftRelevant(role, step.key) ? () => go('/next-shifts') : undefined} />
       ) : (
         <NextStepCard step={null} loading={loading} />
       )}
       {data?.bookedTimingUnavailable ? (
         <BlockNote text="You're still booked. We can't verify the pharmacy time for some confirmed dates here."
           action="View confirmed shifts" onAction={() => go(`/${persona}/shifts?section=confirmed`)} />
-      ) : null}
-      {isNextShiftRelevant(role, step?.key) ? (
-        <View style={styles.nextShiftsLinkWrap}>
-          <Button
-            mode="text"
-            icon="calendar-check"
-            accessibilityRole="link"
-            accessibilityLabel="View my confirmed shifts"
-            textColor={colors.primary}
-            onPress={() => go('/next-shifts')}
-            style={[styles.nextShiftsButton, { minHeight: 48, alignSelf: 'stretch' }]}
-            labelStyle={styles.nextShiftsButtonLabel}
-          >
-            My next shifts
-          </Button>
-        </View>
       ) : null}
       {platform ? (
         <>
@@ -563,17 +546,5 @@ const styles = StyleSheet.create({
   recoveryAction: {
     alignSelf: 'flex-start',
     marginTop: space.md,
-  },
-  nextShiftsLinkWrap: {
-    alignItems: 'flex-start',
-    marginTop: -space.xs,
-    marginBottom: space.xs,
-  },
-  nextShiftsButton: {
-    borderRadius: radius.pill,
-  },
-  nextShiftsButtonLabel: {
-    fontSize: 13,
-    fontWeight: '600',
   },
 });

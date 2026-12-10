@@ -40,6 +40,7 @@ import { PublishedRosterNotice } from '@/features/parity/PublishedRosterNotice';
 import { PharmacyUnavailability } from '@/features/workforce/PharmacyUnavailability';
 import { TeamCover } from '@/features/workforce/TeamCover';
 import { ownRosterAssignments } from '@/roles/shared/dashboard/workerHomeLogic';
+import { roleWord, timeRange } from '@/roles/shared/dashboard/managerHomeLogic';
 import { colors, themed } from '@/constants/tokens';
 
 const addDays = (value: string, days: number) => {
@@ -639,8 +640,8 @@ function MyRosterScreenInner({
           return (
             <View key={row.id ?? index} style={{ gap: 8 }}>
               <DataRow
-                title={replaceUnderscore(assignmentRole(row))}
-                subtitle={`${assignmentDate(row)} · ${assignmentStart(row)}–${assignmentEnd(row)}${(row.slotDetail?.plannedBreaks ?? []).map((plan: {kind:string;minutes:number;startTime:string})=>` · ${plan.kind==='PAID'?'Paid':'Unpaid'} ${plan.minutes} min at ${plan.startTime}`).join('')}`}
+                title={roleWord(assignmentRole(row))}
+                subtitle={`${dateFromIso(assignmentDate(row))?.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) ?? assignmentDate(row)} · ${timeRange(assignmentStart(row), assignmentEnd(row)).replace('-', '–')}${(row.slotDetail?.plannedBreaks ?? []).map((plan: {kind:string;minutes:number;startTime:string})=>` · ${plan.kind==='PAID'?'Paid':'Unpaid'} ${plan.minutes} min at ${plan.startTime}`).join('')}`}
 
                 status={retained ? (leave ? `Leave: ${replaceUnderscore(leaveStatus)} · cover opened` : 'Released for cover · retained history') : leave ? `Leave: ${replaceUnderscore(leaveStatus)}` : 'Assigned'}
               />

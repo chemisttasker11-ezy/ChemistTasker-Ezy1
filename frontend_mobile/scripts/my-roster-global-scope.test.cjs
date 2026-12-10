@@ -200,6 +200,7 @@ function createRosterHarness({
       if (id === '@/features/workforce/TeamCover') return { TeamCover: (p) => ({ type: 'TeamCover', props: p }) };
       if (id === '@/components/ui') return { ContentState: (p) => ({ type: 'ContentState', props: p }) };
       if (id === '@/roles/shared/dashboard/workerHomeLogic') return { ownRosterAssignments: (arr) => arr };
+      if (id === '@/roles/shared/dashboard/managerHomeLogic') return { roleWord: (role) => role, timeRange: (start, end) => `${start}-${end}` };
       if (id === '@/features/parity/utils') {
         return {
           asArray: (a) => (Array.isArray(a) ? a : a ? [a] : []),
