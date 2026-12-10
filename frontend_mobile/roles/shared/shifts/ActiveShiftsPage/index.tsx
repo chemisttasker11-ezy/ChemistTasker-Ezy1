@@ -1271,7 +1271,6 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
                     title="No active shifts"
                     description="Shifts you post appear here while they are being filled."
                     actionLabel={postShiftPath ? 'Post a shift' : undefined}
-                    actionVariant="outlined"
                     onAction={postShiftPath ? handlePostShift : undefined}
                     style={styles.stateCard}
                 />

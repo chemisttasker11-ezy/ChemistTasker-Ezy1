@@ -264,13 +264,13 @@ export default function PharmaciesListView({
                             <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                 {pharmacy.can_edit !== false && (onEditPharmacy || onDeletePharmacy) ? (
                                     <Menu visible={menuId === pharmacy.id} onDismiss={() => setMenuId(null)} anchor={
-                                        <IconButton icon="dots-vertical" accessibilityLabel={`More actions for ${pharmacy.name}`} style={{ width: 44, height: 44, margin: 0 }} onPress={() => setMenuId(pharmacy.id)} />
+                                        <View style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}><IconButton icon="dots-vertical" accessibilityLabel={`More actions for ${pharmacy.name}`} style={{ margin: 0 }} onPress={() => setMenuId(pharmacy.id)} /></View>
                                     }>
                                         {onEditPharmacy ? <Menu.Item title="Edit" onPress={() => { setMenuId(null); onEditPharmacy(pharmacy); }} /> : null}
                                         {onDeletePharmacy ? <Menu.Item title="Delete" onPress={() => { setMenuId(null); onDeletePharmacy(pharmacy.id); }} /> : null}
                                     </Menu>
                                 ) : null}
-                                <Icon source="chevron-right" size={20} color={surfaceTokens.textMuted} />
+                                <View style={{ marginLeft: 4 }}><Icon source="chevron-right" size={20} color={surfaceTokens.textMuted} /></View>
                             </View>
                         </Card.Content>
                     </Card>

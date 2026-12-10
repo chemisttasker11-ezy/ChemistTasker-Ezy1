@@ -275,7 +275,7 @@ function CancellationBoard({ accountId, generation, filters, caseId }: { account
     {state.slow ? <Text accessibilityRole="alert">This request is taking longer than usual. Keep this screen open while its result is checked.</Text> : null}
     {state.error ? <Text accessibilityRole="alert" style={styles.error}>{state.error}</Text> : null}
     {state.success ? <Text accessibilityRole="alert">{state.success}</Text> : null}
-    <Button mode="outlined" accessibilityLabel="Refresh bookings and cases" contentStyle={{ minHeight: touch.min }} disabled={state.busy || !online} onPress={() => void api?.load()}>Refresh</Button>
+    <Button mode="text" icon="refresh" style={{ alignSelf: 'flex-start' }} accessibilityLabel="Refresh bookings and cases" contentStyle={{ minHeight: touch.min }} disabled={state.busy || !online} onPress={() => void api?.load()}>Refresh</Button>
     {state.data?.reliability ? <Card mode="outlined"><Card.Content style={styles.group}>
       <Text variant="titleMedium">Your public booking reliability</Text>
       <Text variant="headlineMedium">{state.data.reliability.qualifying_incidents}</Text><Text>Qualifying incidents in six months. {state.data.reliability.warning_active ? 'A warning is active.' : 'No active warning.'}</Text>
@@ -287,7 +287,7 @@ function CancellationBoard({ accountId, generation, filters, caseId }: { account
       {!bookings.length ? <Text>{reporting ? 'No confirmed work on this posting is currently eligible for a no-show report. Refresh when the booked shift starts.'
         : 'No confirmed public bookings can be cancelled or reviewed right now.'}</Text>
         : <Text>{reporting ? 'Select the work you want to report.' : 'Choose the shifts for one worker on the same posting. You can review the fee before sending.'}</Text>}
-      {!bookings.length && !reporting && shiftsRoute ? <Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={() => router.push(shiftsRoute as any)}>View my shifts</Button> : null}
+      {!bookings.length && !reporting && shiftsRoute ? <Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={() => router.push(shiftsRoute as any)}>{shiftsRoute === '/next-shifts' ? 'View my shifts' : 'View shifts'}</Button> : null}
       {bookings.map(row => {
         const named = row as typeof row & { pharmacy_name?: string; worker_name?: string };
         const title = named.pharmacy_name || 'Confirmed booking';

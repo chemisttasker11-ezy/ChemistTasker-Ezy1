@@ -192,7 +192,7 @@ export default function OwnerDashboard() {
     const steps: Partial<Record<StepKey, () => NextStep | null>> = {
       setup: () => ({
         key: 'setup',
-        title: `Complete your owner profile (${data.progress}%)`,
+        title: `Owner profile ${data.progress}% complete`,
         body: `Your profile is ${data.progress}% complete. A few more details and you are ready to post shifts.`,
         action: 'Finish profile',
         icon: <UserRound />,

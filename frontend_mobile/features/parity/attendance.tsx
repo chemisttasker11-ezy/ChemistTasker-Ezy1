@@ -969,7 +969,7 @@ function WorkerKioskPins({rows,loading,error,onRetry}:{rows:any[];loading:boolea
       </Section>
       <InfoNote title="At the pharmacy kiosk">Your attendance PIN is separate from your account password.</InfoNote>
     </> : <EmptyState icon={<Icon source="key-variant" size={24} />} title="No pharmacies for PIN setup"
-      body="Kiosk PINs are for pharmacy team members. Once a pharmacy adds you to its team, you can set your PIN here. Booked locums clock in by scanning the kiosk QR."
+      body="Kiosk PINs are for pharmacy team members. Once a pharmacy adds you to its team, you can set your PIN here. Booked locums clock in by scanning the kiosk QR code."
       actionLabel="View pending invitations" onAction={()=>router.push('/admin-invitations' as any)} />}
   </ParityPage>;
 }
