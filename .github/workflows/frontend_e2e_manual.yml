@@ -161,6 +161,8 @@ jobs:
         run: node scripts/apply-reviewed-shift-empty-appearance.mjs
       - name: Apply the independently reviewed Phase 4 Windows references
         run: node scripts/apply-reviewed-phase4-windows-appearance.mjs
+      - name: Apply the reviewed Phase 4 dark-mode logo and avatar references
+        run: node scripts/apply-reviewed-phase4-darklogo-appearance.mjs
       - name: Compare the existing mobile and desktop appearance
         id: appearance_compare
         working-directory: frontend_web/e2e
