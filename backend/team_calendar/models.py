@@ -140,6 +140,14 @@ class WorkNote(models.Model):
         help_text="If true, this note applies to all pharmacy staff"
     )
     
+    signed_off_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='signed_off_work_notes',
+    )
+    signed_off_at = models.DateTimeField(null=True, blank=True)
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,

@@ -52,6 +52,7 @@ import {
     deleteWorkNote,
     fetchMembershipsByPharmacy,
     getCalendarDraftReadiness,
+    signOffCalendarWorkNote,
     getCalendarFeed,
     updateCalendarEvent,
     updateWorkNote,
@@ -136,12 +137,14 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     const [assignees, setAssignees] = useState<AssigneeDirectory>({ status: "loading" });
     const memberGeneration = useRef(0);
     const [feed, setFeed] = useState<CalendarFeedState | null>(null);
+    const [feedVersion, setFeedVersion] = useState(0);
     const [readiness, setReadiness] = useState<{ month: string; days: Record<string, { total: number; unassigned: number }> } | null>(null);
     const [changeError, setChangeError] = useState<string | null>(null);
     const [eventModalOpen, setEventModalOpen] = useState(false);
     const [noteModalOpen, setNoteModalOpen] = useState(false);
     const [eventSaving, setEventSaving] = useState(false);
     const [noteSaving, setNoteSaving] = useState(false);
+    const [signOffBusy, setSignOffBusy] = useState(false);
     const [eventError, setEventError] = useState<string | null>(null);
     const [noteError, setNoteError] = useState<string | null>(null);
     const [editingEventId, setEditingEventId] = useState<number | null>(null);
@@ -317,7 +320,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
             });
 
             const combined = [...mappedEvents, ...mappedNotes].filter(item => scope.working_dates === null || (item.type !== "birthday" && scope.working_dates.includes(format(item.date, "yyyy-MM-dd"))));
-            if (current()) setFeed({ range, status: "ready", items: combined });
+            if (current()) { setFeed({ range, status: "ready", items: combined }); setFeedVersion(value => value + 1); }
         } catch (e: any) {
             if (!current()) return;
             setFeed({ range, status: "failed" });
@@ -420,6 +423,25 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         }
         return days;
     }, [currentMonth]);
+
+    const handleSignOff = async (item: CalendarItem) => {
+        const noteId = typeof item.id === "number" ? item.id : item.seriesId;
+        if (!noteId || signOffBusy || !isCurrent()) return;
+        setSignOffBusy(true);
+        setChangeError(null);
+        try {
+            await signOffCalendarWorkNote(selectedPharmacyId, noteId);
+            if (isCurrent()) await loadFeed();
+        } catch (e: any) {
+            if (!isCurrent()) return;
+            if (e?.status === 403) void refreshScope();
+            setChangeError(e?.status === 400
+                ? "Only completed work can be signed off. Reload the calendar and check the note."
+                : "The sign-off was not confirmed. Reload to check the note before retrying.");
+        } finally {
+            if (isCurrent()) setSignOffBusy(false);
+        }
+    };
 
     const getEventsForDay = (day: Date) => (checking ? [] : items).filter(item => isSameDay(item.date, day));
 
@@ -818,12 +840,13 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
             </Stack>}
             {showWeek && !checking && <PharmacyCalendarWeek date={selectedDay} items={items} status={currentFeed?.status}
                 select={date => { selectDay(date); if (!dateFromUrl) setCurrentMonth(date); }} addEvent={handleOpenEventModal}
-                addNote={handleOpenNoteModal} editEvent={handleEditEvent} editNote={handleEditNote} />}
+                addNote={handleOpenNoteModal} editEvent={handleEditEvent} editNote={handleEditNote}
+                signOffNote={item => void handleSignOff(item)} signOffBusy={signOffBusy} />}
             {showWeek && !checking && <CalendarWeekDrafts key={dateRange.from} pharmacy={selectedPharmacyId} pharmacyName={scope.name}
                 week={dateRange.from} date={format(selectedDay, "yyyy-MM-dd")} members={pharmacyMembers.filter(member => member.status === "ACCEPTED" && member.role !== "CONTACT")
                     .map(member => ({ id: member.id, label: getMemberLabel(member) }))}
                 directoryReady={assignees.status === "ready"} retryDirectory={() => void loadAssignees()}
-                isCurrent={isCurrent} onPublish={() => void loadFeed()} onDenied={() => void refreshScope()} />}
+                isCurrent={isCurrent} onPublish={() => void loadFeed()} onDenied={() => void refreshScope()} activity={feedVersion} />}
             {!checking && <CalendarOperationsPanel scope={scope} date={format(selectedDay, "yyyy-MM-dd")} onDenied={refreshScope} />}
             {(currentFeed?.status === "failed" || (!checking && changeError)) && (
                 <Alert severity="error" action={<Button onClick={() => void loadFeed()}>Retry calendar</Button>} sx={{ mb: 3, borderRadius: 2 }}>
