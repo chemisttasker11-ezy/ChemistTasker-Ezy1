@@ -255,6 +255,11 @@ def lock_period(period, user):
             ).exists():
                 raise ValidationError("Resolve payroll attendance linkage before locking this period.")
             roster_rows = revision.snapshot.get("roster", []) or []
+            # The approval blocker is not enough: a revision approved while payroll was off never got it.
+            if payroll_enabled and any(row.get("settlement_channel") == "PAYROLL" and row.get("payment_preference") == "ABN"
+                                       for row in roster_rows):
+                raise ValidationError("An ABN (invoiced) booking is routed to payroll. Contact support to correct its "
+                                      "routing before locking this period.")
             payroll_assignment_ids = [
                 row.get("assignment_id")
                 for row in roster_rows
@@ -348,6 +353,8 @@ def lock_period(period, user):
             return existing
         if existing and "adjustment" in (existing.snapshot or {}):
             manifest_snapshot["adjustment"] = existing.snapshot["adjustment"]
+        if existing and "payroll_csv_format" not in (existing.snapshot or {}):
+            manifest_snapshot.pop("payroll_csv_format")  # a repeat lock of an older manifest keeps its hash and CSV
         # The hash covers the payroll content only, so an unchanged re-lock stays idempotent.
         manifest_hash = _hash(manifest_snapshot)
         if corrections:

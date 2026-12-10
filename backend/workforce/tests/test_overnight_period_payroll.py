@@ -389,9 +389,12 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         self.pharmacy.refresh_from_db()
         self.assertFalse(self.pharmacy.use_chemisttasker_payroll)
         from organizations.serializers import PharmacySerializer
+        from rest_framework.exceptions import ValidationError as DRFValidationError
         profile = PharmacySerializer(instance=self.pharmacy, data={"use_chemisttasker_payroll": True}, partial=True)
-        self.assertFalse(profile.is_valid())
-        self.assertIn(str(monthly.start_date), str(profile.errors["use_chemisttasker_payroll"]))
+        self.assertTrue(profile.is_valid(), profile.errors)
+        with self.assertRaises(DRFValidationError) as refused:
+            profile.save()
+        self.assertIn(str(monthly.start_date), str(refused.exception.detail["use_chemisttasker_payroll"]))
         # Way out: the audited timesheet-only lock of the overlapping report, while payroll is still off.
         self.lock_report(monthly)
         self.assertEqual(set_payroll(self.owner, self.pharmacy, True).status_code, 200)
@@ -404,6 +407,38 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
                                                 timezone="Australia/Brisbane", created_by=self.owner)
         with self.assertRaisesMessage(ValidationError, "cannot overlap when locking payroll"):
             lock_period(legacy, self.owner)
+
+    def test_profile_payroll_switch_rechecks_overlaps_when_it_saves(self):
+        # Claude A P3-1: a period created between validation and save (a concurrent request) must still refuse it.
+        from rest_framework.exceptions import ValidationError as DRFValidationError
+        from organizations.serializers import PharmacySerializer
+        self.pharmacy.use_chemisttasker_payroll = False
+        self.pharmacy.save(update_fields=["use_chemisttasker_payroll"])
+        profile = PharmacySerializer(instance=self.pharmacy, data={"use_chemisttasker_payroll": True}, partial=True)
+        self.assertTrue(profile.is_valid(), profile.errors)
+        post_period(self.owner, self.pharmacy, self.week_a, self.week_b + timedelta(days=6))
+        with self.assertRaises(DRFValidationError):
+            profile.save()
+        self.pharmacy.refresh_from_db()
+        self.assertFalse(self.pharmacy.use_chemisttasker_payroll)
+
+    def test_a_payroll_lock_corrected_into_timesheet_only_still_blocks_overlaps(self):
+        # Claude A P2-1: payroll lock, switch off, correct and re-lock timesheet-only, switch on: that week was paid once.
+        week_a = TimesheetPeriod.objects.get(pk=self.periods[self.week_a][1].pk)
+        self.lock_report(week_a)
+        self.assertEqual(set_payroll(self.owner, self.pharmacy, False).status_code, 200)
+        correct_locked_period(week_a, self.owner, "Fix a typo")
+        self.lock_report(TimesheetPeriod.objects.get(pk=week_a.pk))
+        self.assertFalse(week_a.manifest.__class__.objects.get(period=week_a).snapshot["payroll_enabled"])
+        self.assertEqual(set_payroll(self.owner, self.pharmacy, True).status_code, 200)
+        # Only the corrected week overlaps these new reports.
+        response = post_period(self.owner, self.pharmacy, self.week_a, self.week_a + timedelta(days=2))
+        self.assertEqual(response.status_code, 400, response.data)
+        legacy = TimesheetPeriod.objects.create(pharmacy=self.pharmacy, start_date=self.week_a,
+                                                end_date=self.week_a + timedelta(days=2),
+                                                timezone="Australia/Brisbane", created_by=self.owner)
+        with self.assertRaisesMessage(ValidationError, "cannot overlap when locking payroll"):
+            self.lock_report(legacy)
 
     # Owner rule 2026-12-09 (Q5): a missing dated engagement is a waivable warning, never a payroll blocker.
     # This test asserted the old unwaivable blocker; it now asserts the owner's new rule.
@@ -793,6 +828,11 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         # No period covers the roster date at all: nothing to open, and the clients explain why.
         Timesheet.objects.filter(period__in=[roster_period, monthly]).delete()
         TimesheetPeriod.objects.filter(pk__in=[roster_period.pk, monthly.pk]).delete()
+        self.assertIsNone(carried_day()["recovery_timesheet_id"])
+        # Claude A P3-2: a locked covering period gets no new sheet either; the clients' wording covers both cases.
+        TimesheetPeriod.objects.create(pharmacy=self.pharmacy, start_date=self.week_a, end_date=self.week_a + timedelta(days=6),
+                                       timezone="Australia/Brisbane", created_by=self.owner,
+                                       status=TimesheetPeriod.Status.LOCKED)
         self.assertIsNone(carried_day()["recovery_timesheet_id"])
 
     def test_roster_date_sheet_compares_full_duration_and_break_once(self):

@@ -24,7 +24,7 @@ for (const file of [
   test(`${file}: a carried row with no roster-date timesheet explains the recovery instead of a dead end`, () => {
     const source = readFileSync(new URL(file, import.meta.url), 'utf8');
     assert.match(source, /day\.recovery_timesheet_id === null \?/);
-    assert.ok(source.includes('No timesheet period covers this shift’s roster date. Create one, then recover these hours there.'));
+    assert.ok(source.includes('No open timesheet covers this shift’s roster date. Create a period for that date, or correct the locked period that covers it, then recover these hours there.'));
   });
 }
 

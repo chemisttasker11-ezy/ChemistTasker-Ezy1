@@ -120,8 +120,12 @@ class MarketplacePayrollWithoutRoster(PayrollFreezeFixture, TestCase):
         self.assertTrue(header.endswith(",worked_start,worked_end"))
         # A manifest locked before the format marker existed re-downloads byte-for-byte as main produced it.
         legacy = {key: value for key, value in manifest.snapshot.items() if key != "payroll_csv_format"}
-        TimesheetManifest.objects.filter(pk=manifest.pk).update(snapshot=legacy)
+        from workforce.timesheet_core import _hash
+        TimesheetManifest.objects.filter(pk=manifest.pk).update(snapshot=legacy, manifest_hash=_hash(legacy))
         self.assertEqual(payroll_csv(self.period.pk, self.manager), main_payroll_csv(self.period.pk, self.manager))
+        # Claude A P3-3: repeating the lock of such a period stays idempotent and keeps its bytes.
+        lock_period(TimesheetPeriod.objects.get(pk=self.period.pk), self.manager)
+        self.assertNotIn("payroll_csv_format", TimesheetManifest.objects.get(pk=manifest.pk).snapshot)
 
 
     def drop_staff_membership(self):
@@ -245,6 +249,18 @@ class PayrollOnlyChecksSkipAbnAndTimesheetOnlyWork(PayrollFreezeFixture, TestCas
                     decide_check(check, self.manager, "WAIVED", "Pay it anyway")
                 with self.assertRaises(ValidationError):
                     lock_period(TimesheetPeriod.objects.get(pk=self.period.pk), self.manager)
+
+    def test_lock_itself_refuses_an_abn_row_routed_to_payroll_approved_while_payroll_was_off(self):
+        # Claude A P2-2: approval with payroll off adds no blocker; the payroll lock must still fail closed.
+        week = self.slot.date - timedelta(days=self.slot.date.weekday())
+        RosterPeriod.objects.create(pharmacy=self.pharmacy, week_start=week,
+                                    status=RosterPeriod.Status.PUBLISHED, created_by=self.manager)
+        revision = self.route("ABN", "PAYROLL", payroll=False)
+        approve_timesheet(self.timesheet, self.manager, revision.revision_number)
+        Pharmacy.objects.filter(pk=self.pharmacy.pk).update(use_chemisttasker_payroll=True)
+        with self.assertRaisesMessage(ValidationError, "ABN (invoiced) booking"):
+            lock_period(TimesheetPeriod.objects.get(pk=self.period.pk), self.manager)
+        self.assertFalse(TimesheetManifest.objects.filter(period=self.period).exists())
 
     def test_blank_preference_payroll_booking_is_paid_without_an_unclearable_blocker(self):
         # A legacy PAYROLL booking with no saved preference is still payroll work (only ABN is invoiced).

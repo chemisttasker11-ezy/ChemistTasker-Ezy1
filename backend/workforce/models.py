@@ -361,12 +361,15 @@ class TimesheetPeriod(models.Model):
         ).exclude(pk=self.pk)
 
     def payroll_overlapping_periods(self):
-        """Overlaps that could settle the same work twice. A locked timesheet-only report never pays."""
+        """Overlaps that could settle the same work twice. A locked report that was never locked with payroll never pays."""
         overlaps = self.overlapping_periods()
         never_pays = [
             manifest.period_id
             for manifest in TimesheetManifest.objects.filter(period__in=overlaps, period__status=self.Status.LOCKED)
-            if not (manifest.snapshot or {}).get("payroll_enabled")
+            if not any(snapshot.get("payroll_enabled") for snapshot in [
+                manifest.snapshot or {},
+                *((c.get("superseded_manifest") or {}) for c in (manifest.snapshot or {}).get("corrections", [])),
+            ])
         ]
         return overlaps.exclude(pk__in=never_pays)
 

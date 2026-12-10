@@ -250,7 +250,7 @@ function ScopedTimesheetDetail({ accountKey, managerMode, timesheetId }: { accou
                 <Button mode="outlined" disabled={busy !== ''} onPress={() => setAdjustingDay(day)}>Adjust times</Button> : null}
               {managerAllowed && day.recovery_timesheet_id != null ?
                 <Button mode="outlined" onPress={() => router.push(`/workforce-timesheets/${day.recovery_timesheet_id}` as any)}>Open roster-date timesheet</Button> :
-                managerAllowed && day.recovery_timesheet_id === null ? <Text style={styles.subtitle}>No timesheet period covers this shift’s roster date. Create one, then recover these hours there.</Text> :
+                managerAllowed && day.recovery_timesheet_id === null ? <Text style={styles.subtitle}>No open timesheet covers this shift’s roster date. Create a period for that date, or correct the locked period that covers it, then recover these hours there.</Text> :
                 managerCanChange && data.status !== 'APPROVED' && day.recovery_timesheet_id === undefined && day.assignment_id && day.rostered_start && day.rostered_end ?
                 <Button mode="outlined" disabled={busy !== '' || data.needs_rebuild || !data.revision_number} onPress={() => setRecovery({ day })}>Use rostered times</Button> : null}
               {managerCanChange && data.status !== 'APPROVED' && day.attendance_link_options?.length ?
