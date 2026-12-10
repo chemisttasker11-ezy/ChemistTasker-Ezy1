@@ -84,7 +84,7 @@ export default function ProtectedRoute({
           <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
             Your account is temporarily paused pending AHPRA registration review. Please review and update your registration details to restore access.
           </Typography>
-          <AhpraStatus submitLabel={roleKey === 'pharmacist' ? 'Submit & Verify Basic' : 'Save role & qualifications'} />
+          <AhpraStatus submitLabel={roleKey === 'pharmacist' ? 'Submit for verification' : 'Save role & qualifications'} />
           <Box sx={{ mt: 3, display: 'flex', justifyContent: 'center', gap: 2 }}>
             <Button variant="contained" component={Link} to={recoveryPath}>
               Go to Account Details

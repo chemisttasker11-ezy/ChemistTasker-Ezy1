@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Box, Button, Checkbox, FormControlLabel, Link, Typography } from '@mui/material';
+import { Alert, Button, Checkbox, FormControlLabel, Link, Stack, Typography } from '@mui/material';
 import { acceptLegalAgreements, getApiConfig, getLegalAgreements, legalDocumentPath, type LegalAgreementStatus } from '@chemisttasker/shared-core';
 
 const currentSession = () => getApiConfig().getSessionGeneration?.();
@@ -89,25 +89,27 @@ export default function LegalAgreementsPanel({ accountId }: { accountId: number 
       }
     } finally { if (owns(request)) { busy.current = false; setSaving(false); } }
   };
-  return <Box sx={{ mb: 3 }}>
+  return <Stack spacing={2} sx={{ p: { xs: 2, sm: 3 }, border: 1, borderColor: 'divider', borderRadius: 2 }}>
     <Typography variant="h6">Your legal agreements</Typography>
     {error ? <Alert severity="error" action={<Button disabled={saving} onClick={() => retry(value => value + 1)}>Reload</Button>}>{error}</Alert> : null}
-    {!online ? <Typography>Connect to view your legal agreements.</Typography> : null}
-    {focused && online && !status && !error ? <Typography role="status">Loading agreement history…</Typography> : null}
+    {!online ? <Typography variant="body2" color="text.secondary">Connect to view your legal agreements.</Typography> : null}
+    {focused && online && !status && !error ? <Typography variant="body2" color="text.secondary" role="status">Loading agreement history…</Typography> : null}
     {status ? <>
-      <Typography variant="body2">
+      <Typography variant="body2" color="text.secondary">
         <Link href={legalDocumentPath('terms-of-service', status.current_versions['terms-of-service'])} target="_blank" rel="noopener">Terms of Service</Link>
         {' and '}<Link href={legalDocumentPath('privacy-policy', status.current_versions['privacy-policy'])} target="_blank" rel="noopener">Privacy Policy</Link>
       </Typography>
       {status.requires_acceptance ? <>
-        <Typography>Please review your Terms of Service and Privacy Policy.</Typography>
-        <FormControlLabel control={<Checkbox disabled={saving} checked={accepted} onChange={event => setAccepted(event.target.checked)} />}
+        <Typography variant="body2" color="text.secondary">Please review your Terms of Service and Privacy Policy.</Typography>
+        <FormControlLabel sx={{ m: 0, minHeight: 44 }}
+          slotProps={{ typography: { variant: 'body2', color: 'text.secondary' } }}
+          control={<Checkbox sx={{ width: 44, height: 44, flexShrink: 0 }} disabled={saving} checked={accepted} onChange={event => setAccepted(event.target.checked)} />}
           label="I have read and agree to these versions of the Terms of Service and Privacy Policy." />
-        <Button disabled={!accepted || saving} onClick={() => void agree()}>{saving ? 'Recording agreement…' : 'Record my agreement'}</Button>
+        <Button sx={{ alignSelf: 'flex-start' }} disabled={!accepted || saving} onClick={() => void agree()}>{saving ? 'Recording agreement…' : 'Record my agreement'}</Button>
       </> : <Alert severity="success">Your agreement to the current documents is recorded.</Alert>}
-      {status.agreements.length ? <ul>{status.agreements.map(row => <li key={`${row.document}:${row.version}`}>
+      {status.agreements.length ? <Typography component="ul" variant="body2" color="text.secondary" sx={{ pl: 3 }}>{status.agreements.map(row => <li key={`${row.document}:${row.version}`}>
         {row.document === 'terms-of-service' ? 'Terms of Service' : 'Privacy Policy'} · {row.version} · {new Date(row.accepted_at).toLocaleDateString('en-AU')}
-      </li>)}</ul> : <Typography variant="body2">No versioned agreements are recorded yet. Any earlier signup confirmation is retained separately.</Typography>}
+      </li>)}</Typography> : <Typography variant="body2" color="text.secondary">No versioned agreements are recorded yet. Any earlier signup confirmation is retained separately.</Typography>}
     </> : null}
-  </Box>;
+  </Stack>;
 }
