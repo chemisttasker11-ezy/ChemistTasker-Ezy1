@@ -56,6 +56,11 @@ const boardShift = { id: 825, role_needed: 'PHARMACIST', visibility: 'PLATFORM',
   fixed_rate: '65.00', rate_type: 'FIXED', pharmacy_detail: { id: 99, name: 'Northbank Pharmacy', suburb: 'Redcliffe', state: 'QLD', timezone: 'Australia/Brisbane' },
   slots: [boardSlot(826, '15', '09:00', '15:00'), boardSlot(827, '22', '11:00', '17:00')] };
 const boardList = results => ({ results, count: results.length, next: null, previous: null });
+const alertPrefs = { categories: { offers: { app_enabled: true, email_enabled: false }, hub_tags: { app_enabled: true, email_enabled: true } },
+  mandatory: ['money', 'security'], events: { offer_changed: { category: 'offers', label: 'Offer changed', channels: { app_enabled: null, email_enabled: false } } } };
+const alertRows = [{ id: 91, title: 'A change to your confirmed Friday evening booking', body: 'Review the revised dates in your workspace. Please check before confirming.',
+  read_at: null, created_at: '2026-10-10T01:00:00Z', action_url: '/dashboard/pharmacist/shifts', payload: { important: true } },
+  { id: 92, title: 'Your availability was updated', body: 'Your current availability is saved.', read_at: '2026-10-09T00:00:00Z', created_at: '2026-10-08T23:00:00Z', action_url: null, payload: {} }];
 const allViews = [
   ['org-dashboard', orgUser, '/dashboard/organization?workspace=internal&pharmacy_id=101', 'Cover confirmed'],
   ['my-leave', roleUsers.pharmacist, '/dashboard/my-leave', 'Leave balances'],
@@ -63,6 +68,7 @@ const allViews = [
   ['my-attendance', roleUsers.pharmacist, '/dashboard/pharmacist/attendance', 'My attendance'],
   ['public-board', { ...roleUsers.pharmacist, memberships: [], verified: true }, '/dashboard/pharmacist/shifts/public?workspace=platform', 'Northbank Pharmacy'],
   ['shift-detail', { ...roleUsers.pharmacist, memberships: [], verified: true }, '/dashboard/pharmacist/shifts/825', 'Northbank Pharmacy'],
+  ['alerts', roleUsers.pharmacist, '/dashboard/alerts', 'Your availability was updated'],
   ['owner-dashboard', owner, '/dashboard/owner/overview?workspace=internal&pharmacy_id=101', 'Booked cover'],
   ['worker-dashboard', worker, '/dashboard/pharmacist/overview', workerSite],
   ['pharmacy-hub', { ...roleUsers.pharmacist, public_community_enabled: true }, '/dashboard/pharmacy-hub?scope=platform&platform_hub=pharmacist', hubText],
@@ -98,6 +104,8 @@ for (const { view: [name, user, url, ready], width, mode } of captures) {
       const review = reviewApi();
       await installApiFixture(page, user, (route, ctx) => {
         const { path } = ctx;
+        if (name === 'alerts' && path.endsWith('/alert-preferences/')) return json(route, alertPrefs);
+        if (name === 'alerts' && path.endsWith('/alerts/')) return json(route, { next: null, results: alertRows });
         if (path === '/api/v1/shifts/825/') return json(route, boardShift);
         if (path === '/api/v1/public-shifts/') return json(route, boardList([boardShift, { ...boardShift, id: 830, pharmacy_detail: { ...boardShift.pharmacy_detail, id: 98, name: 'Bayside Family Pharmacy', suburb: 'Manly' } }]));
         if (path === '/api/v1/shift-interests/') return json(route, boardList([]));
