@@ -21,6 +21,8 @@ import {
 } from '@mui/material';
 import { CheckCircle2, RefreshCw, X } from 'lucide-react';
 import dayjs from 'dayjs';
+import { useNavigate } from 'react-router-dom';
+import { resolveDashboardPath } from '../../utils/dashboardPath';
 import {
   addMissingPunch,
   addTimesheetComment,
@@ -31,6 +33,8 @@ import {
   reopenTimesheet,
   includeCoverInPayroll,
   removeCoverFromPayroll,
+  openTimesheetPeriod,
+  correctTimesheetPeriod,
 } from './api';
 import DashboardContentState from '../../components/dashboard/DashboardContentState';
 import { Pill } from '../../components/ui/Pill';
@@ -157,6 +161,7 @@ function TimesheetDetailContent({
   managerMode = true,
 }: TimesheetDrawerProps) {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [data, setData] = useState<TimesheetDetail | null>(null);
   const [loading, setLoading] = useState(false);
   const [actionError, setActionError] = useState('');
@@ -169,6 +174,14 @@ function TimesheetDetailContent({
   const [missingPunchReason, setMissingPunchReason] = useState('');
   const [adjustingDay, setAdjustingDay] = useState<any | null>(null);
   const [recovery, setRecovery] = useState<{ day: TimesheetDay; linkOnly?: boolean } | null>(null);
+  const [periodRecovery, setPeriodRecovery] = useState<{ mode: 'open'; date: string } | { mode: 'correct'; id: number; start: string; end: string } | null>(null);
+  const [recoveryStart, setRecoveryStart] = useState('');
+  const [recoveryEnd, setRecoveryEnd] = useState('');
+  const [periodReason, setPeriodReason] = useState('');
+  const recoveryRangeValid = periodRecovery?.mode === 'open' && /^\d{4}-\d{2}-\d{2}$/.test(recoveryStart)
+    && /^\d{4}-\d{2}-\d{2}$/.test(recoveryEnd)
+    && recoveryStart <= periodRecovery.date && recoveryEnd >= periodRecovery.date;
+
 
   const readDetail = async (id: number) => {
     const result = await fetchTimesheetDetail(id, managerMode ? undefined : { ownOnly: true });
@@ -215,6 +228,24 @@ function TimesheetDetailContent({
       setLoading(false);
       setPending('');
     }
+  };
+  const savePeriodRecovery = () => {
+    if (!managerMode || !data || !timesheetId || !periodRecovery || loading) return;
+    if (periodRecovery.mode === 'correct' && !periodReason.trim()) return;
+    if (periodRecovery.mode === 'open' && !recoveryRangeValid) return;
+    void run('period-recovery', async () => {
+      if (periodRecovery.mode === 'correct') await correctTimesheetPeriod(periodRecovery.id, periodReason.trim());
+      else await openTimesheetPeriod(data.pharmacy.id, recoveryStart, recoveryEnd);
+      setPeriodRecovery(null);
+      return readDetail(timesheetId);
+    });
+  };
+  const messageWorker = () => {
+    if (!managerMode || !data || loading) return;
+    const route = user?.role === 'PHARMACY_MANAGER'
+      ? `/dashboard/admin/${data.pharmacy.id}/chat`
+      : resolveDashboardPath(user?.role, 'chat');
+    navigate(`${route}?startDmWithUser=${data.worker.id}`);
   };
   const spin = (kind: string, icon?: ReactElement) => (pending === kind ? <CircularProgress size={16} color="inherit" /> : icon);
   const status = data ? timesheetStatus(data.status) : null;
@@ -336,7 +367,23 @@ function TimesheetDetailContent({
                         <Button size="small" variant="outlined" sx={{ mt: 1.5, minHeight: 36 }}
                           onClick={() => onOpenTimesheet(day.recovery_timesheet_id!)}>Open roster-date timesheet</Button>
                       ) : managerMode && day.recovery_timesheet_id === null ? (
-                        <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>No open timesheet covers this shift’s roster date. Create a period for that date, or correct the locked period that covers it, then recover these hours there.</Typography>
+                        <Stack spacing={1} sx={{ mt: 1.5 }}>
+                          {day.recovery_blocking_periods?.length ? <>
+                            <Typography variant="body2" color="text.secondary">Attendance for this shift is in a locked period. Correct the affected periods before changing the hours.</Typography>
+                            {day.recovery_blocking_periods.map(period => (
+                              <Button key={period.id} variant="outlined" disabled={loading} sx={{ minHeight: 44 }}
+                                onClick={() => { setPeriodReason(''); setPeriodRecovery({ mode: 'correct', id: period.id, start: period.start_date, end: period.end_date }); }}>
+                                Correct period {shortDate(period.start_date)} – {shortDate(period.end_date)}
+                              </Button>
+                            ))}
+                          </> : day.recovery_roster_date ? <>
+                            <Typography variant="body2" color="text.secondary">Open a period covering {shortDate(day.recovery_roster_date)} to recover these hours.</Typography>
+                            <Button variant="outlined" disabled={loading} sx={{ minHeight: 44 }} onClick={() => {
+                              const date = day.recovery_roster_date!;
+                              setRecoveryStart(date); setRecoveryEnd(date); setPeriodRecovery({ mode: 'open', date });
+                            }}>Open roster-date period</Button>
+                          </> : <Button variant="outlined" disabled={loading} onClick={() => void load()}>Refresh recovery options</Button>}
+                        </Stack>
                       ) : managerMode && day.recovery_timesheet_id === undefined && day.assignment_id && day.rostered_start && day.rostered_end ? (
                         <Button size="small" variant="outlined" sx={{ mt: 1.5, minHeight: 36 }}
                           disabled={loading || data.status === 'APPROVED' || data.period_status === 'LOCKED' || data.needs_rebuild || !data.revision_number}
@@ -425,7 +472,11 @@ function TimesheetDetailContent({
                       onClick={() => timesheetId && data.revision_number && run('cover', async () => { const next = await includeCoverInPayroll(timesheetId, flag.session_id, coverReasons[flag.session_id], data.revision_number!); setCoverReasons(prev => ({ ...prev, [flag.session_id]: '' })); return next; })}>
                       Include in payroll
                     </Button>
-                  </> : <Typography variant="body2">Add the worker’s TFN and super details before including these hours.</Typography>}
+                  </> : <>
+                    <Typography variant="body2">Ask the worker to complete their payroll details in their own profile. Don’t request TFN or super details in chat.</Typography>
+                    <Button variant="outlined" disabled={loading} sx={{ minHeight: 44, alignSelf: 'flex-start' }} onClick={messageWorker}>Message worker</Button>
+                    <Button variant="text" disabled={loading} sx={{ minHeight: 44, alignSelf: 'flex-start' }} onClick={() => void load()}>Check payroll details again</Button>
+                  </>}
                 </Stack>
               </Alert>
             ))}
@@ -455,6 +506,28 @@ function TimesheetDetailContent({
           </Stack>}
         </Box>
       </Stack>
+      <Dialog open={periodRecovery != null} onClose={pending === 'period-recovery' ? undefined : () => setPeriodRecovery(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>{periodRecovery?.mode === 'correct' ? 'Correct locked period' : 'Open roster-date period'}</DialogTitle>
+        <DialogContent>
+          <Stack spacing={2} pt={0.5}>
+            {periodRecovery?.mode === 'correct' ? <>
+              <Typography variant="body2">{shortDate(periodRecovery.start)} – {shortDate(periodRecovery.end)}. The existing locked record stays in the audit history. Review and lock it again after correcting attendance.</Typography>
+              <TextField label="Reason for correction" required multiline value={periodReason} onChange={e => setPeriodReason(e.target.value)} disabled={loading} />
+            </> : <>
+              <Typography variant="body2">Choose the reporting dates covering {periodRecovery?.mode === 'open' ? shortDate(periodRecovery.date) : ''}. Use the pharmacy’s local dates.</Typography>
+              <TextField label="Period start" type="date" value={recoveryStart} onChange={e => setRecoveryStart(e.target.value)} InputLabelProps={{ shrink: true }} disabled={loading} />
+              <TextField label="Period end" type="date" value={recoveryEnd} onChange={e => setRecoveryEnd(e.target.value)} InputLabelProps={{ shrink: true }} disabled={loading} />
+            </>}
+            {actionError && <Alert severity="error">{actionError}</Alert>}
+          </Stack>
+        </DialogContent>
+        <DialogActions sx={{ p: 2, flexWrap: 'wrap' }}>
+          <Button disabled={loading} onClick={() => setPeriodRecovery(null)}>Cancel</Button>
+          <Button variant="contained" disabled={loading || (periodRecovery?.mode === 'correct' ? !periodReason.trim() : !recoveryRangeValid)} onClick={savePeriodRecovery}>
+            {periodRecovery?.mode === 'correct' ? 'Reopen for correction' : 'Open period'}
+          </Button>
+        </DialogActions>
+      </Dialog>
       <Dialog open={missingPunchCheck != null} onClose={pending === 'punch' ? undefined : () => setMissingPunchCheck(null)} maxWidth="sm" fullWidth>
         <DialogTitle>Add missing {missingPunchCheck?.code === 'MISSING_CLOCK_IN' ? 'clock-in' : 'clock-out'} time</DialogTitle>
         <DialogContent>

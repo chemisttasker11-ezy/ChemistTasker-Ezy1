@@ -253,12 +253,14 @@ def lock_period(period, user):
         period = TimesheetPeriod.objects.select_for_update().get(pk=period.pk)
         period.pharmacy = pharmacy
         existing = TimesheetManifest.objects.select_for_update().filter(period=period).first()
-        # A locked manifest describes the reviewed period, not today's pharmacy setting.
-        payroll_enabled = (
-            bool(existing.snapshot.get("payroll_enabled"))
-            if period.status == TimesheetPeriod.Status.LOCKED and existing
-            else period.payroll_preparation_enabled()
-        )
+        # A repeat lock returns the existing immutable receipt, even if the
+        # pharmacy has subsequently changed its payroll preference.
+        require_manage_pharmacy(user, pharmacy)
+        if period.status == TimesheetPeriod.Status.LOCKED:
+            if existing is None:
+                raise ValidationError("The locked period needs review before it can be exported.")
+            return existing
+        payroll_enabled = period.payroll_preparation_enabled()
         if (payroll_enabled and period.status != TimesheetPeriod.Status.LOCKED
                 and period.payroll_overlapping_periods().exists()):
             raise ValidationError("Timesheet periods for this pharmacy cannot overlap when locking payroll.")
