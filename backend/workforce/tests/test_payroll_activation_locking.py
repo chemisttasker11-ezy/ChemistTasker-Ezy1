@@ -205,6 +205,14 @@ class PayrollOnlyChecksSkipAbnAndTimesheetOnlyWork(PayrollFreezeFixture, TestCas
     def test_unlinked_payroll_attendance_blocks_only_tfn_payroll(self):
         # A staff roster row in an unpublished week: its attendance has no published payroll assignment.
         self.assert_only_tfn_payroll_raises("UNLINKED_PAYROLL_CARRYOVER", offer=False)
+        check = self.route("TFN", "PAYROLL", offer=False).checks.get(code="UNLINKED_PAYROLL_CARRYOVER")
+        self.assertIn("Publish that roster week", check.message)  # linking cannot clear it; publishing does
+
+    def test_blank_preference_payroll_booking_is_paid_without_an_unclearable_blocker(self):
+        # A legacy PAYROLL booking with no saved preference is still payroll work (only ABN is invoiced).
+        revision = self.route("", "PAYROLL")
+        self.assertFalse(revision.checks.filter(code="UNLINKED_PAYROLL_CARRYOVER").exists())
+        self.assertEqual([row["assignment_id"] for row in revision.snapshot["roster"]], [self.assignment.pk])
 
     def test_missing_engagement_warns_only_for_employee_payroll_days(self):
         RosterPeriod.objects.create(

@@ -160,7 +160,9 @@ def _roster_rows(user_id, period: TimesheetPeriod, tz, *, attended_assignment_id
         tfn_payroll_booking = (
             period.pharmacy.use_chemisttasker_payroll
             and assignment.source_offer_id is not None and assignment.settlement_channel == "PAYROLL"
-            and assignment.payment_preference_snapshot == "TFN"
+            # Same test as the session's payroll_assignment flag: only ABN is invoiced. A blank legacy snapshot
+            # must not be dropped here while its attendance is held as payroll work (unclearable blocker).
+            and assignment.payment_preference_snapshot != "ABN"
         )
         if not published_week_cache[monday] and not tfn_payroll_booking:
             continue
