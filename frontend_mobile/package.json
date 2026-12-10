@@ -74,7 +74,7 @@
     "react-dom": "19.3.1",
     "react-native": "0.88.1",
     "react-native-gesture-handler": "~3.5.1",
-    "react-native-google-places-autocomplete": "^2.6.5",
+    "react-native-google-places-autocomplete": "2.6.4",
     "react-native-maps": "1.29.11",
     "react-native-paper": "^5.15.5",
     "react-native-paper-dates": "^0.24.2",
