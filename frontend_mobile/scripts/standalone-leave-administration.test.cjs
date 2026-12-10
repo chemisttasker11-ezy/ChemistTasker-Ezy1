@@ -227,7 +227,7 @@ for (const platform of ['web', 'native']) test(`actual ${platform} history pages
   } };
   const common = { react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@chemisttasker/shared-core': shared };
   const Component = (platform === 'web'
-    ? load('../frontend_web/src/features/workforce/LeaveBalanceSummary.tsx', { ...common, '@mui/material': names('Alert Box Button Paper Stack Typography') })
+    ? load('../frontend_web/src/features/workforce/LeaveBalanceSummary.tsx', {  './leaveLabels': load('../frontend_web/src/features/workforce/leaveLabels.ts', {}), ...common, '@mui/material': names('Alert Box Button Paper Stack Typography') })
     : load('features/workforce/LeaveBalanceSummary.tsx', { ...common, 'react-native': { View: 'View' },
       'react-native-paper': names('Button Text'), '@/features/parity/ParityUI': names('InfoNote Section'), '@/constants/tokens': { touch: { min: 48 } } })).LeaveBalanceAccounts;
   const Page = () => jsx(Component, { accounts: [account], loading: false, onRefresh() {} });

@@ -246,7 +246,7 @@ export default function MyHoursScreen() {
       <RootPageHeader title="My hours" disabled={submitting != null} />
       <ScrollView contentContainerStyle={styles.content} refreshControl={accountKey && !loading && !scopedIssue
         ? <RefreshControl refreshing={refreshing} onRefresh={() => { if (!submitRef.current && !openedDetail.current) void load(refresh); }} /> : undefined}>
-        <Text variant="bodyMedium" style={styles.subtitle}>See the hours you've worked and any changes your pharmacy has approved.</Text>
+        <Text variant="bodyMedium" style={styles.subtitle}>See the hours you’ve worked and any changes your pharmacy has approved.</Text>
         {firstIssue ? notice(firstIssue) : null}
         {submitError && canShowSnapshot ? <Text accessibilityRole="alert" style={styles.errorText}>{submitError}</Text> : null}
         {loading ? <ActivityIndicator accessibilityLabel="Loading your hours" style={styles.loading} /> : null}

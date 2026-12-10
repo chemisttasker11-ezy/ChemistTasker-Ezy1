@@ -183,7 +183,7 @@ test('actual Vite reminder target opens dated terms even with payroll disabled',
   const mui = Object.fromEntries(['Alert', 'Box', 'Button', 'Container', 'Dialog', 'DialogActions', 'DialogContent',
     'DialogTitle', 'FormControl', 'InputLabel', 'MenuItem', 'Paper', 'Select', 'Stack', 'Switch', 'FormControlLabel',
     'Tab', 'Tabs', 'TextField', 'Typography'].map(name => [name, name]));
-  const Page = load('../frontend_web/src/features/workforce/WorkforceSettingsPage.tsx', {
+  const Page = load('../frontend_web/src/features/workforce/WorkforceSettingsPage.tsx', { '../../constants/brandTheme': { BRAND_COLORS: new Proxy({}, { get: () => '#421CAD' }) }, 
     react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@mui/material': mui,
     '@chemisttasker/shared-core': { ApiError, STAFF_ROLE_OPTIONS: [], attendance: {}, canManageKioskDevices: () => false,
       fetchPharmaciesService: async () => [{ id: 9, name: 'Other' }, { id: 42, name: 'Linked pharmacy' }] },

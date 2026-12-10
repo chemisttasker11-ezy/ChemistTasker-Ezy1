@@ -2,15 +2,17 @@ import { BRAND_COLORS } from '../../constants/brandTheme';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Alert, Box, Button, Chip, Container, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, InputLabel, MenuItem, Paper, Select, Stack, TextField, Typography } from '@mui/material';
-import { ApiError, leaveRequestMemberships, WORKFORCE_LEAVE_TYPE_OPTIONS, type WorkforceLeaveBalanceAccount } from '@chemisttasker/shared-core';
+import { ApiError, formatPharmacyShiftInstant, leaveRequestMemberships, WORKFORCE_LEAVE_TYPE_OPTIONS, type WorkforceLeaveBalanceAccount } from '@chemisttasker/shared-core';
 import { useAuth } from '../../contexts/AuthContext';
 import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 import { resolveDashboardPath } from '../../utils/dashboardPath';
 import { createWorkforceLeave, decideWorkforceLeave, listWorkforceLeave, listWorkforceLeaveBalances } from './api';
 import LeavePayTreatment from './LeavePayTreatment';
 import { LeaveBalanceAccounts, LeaveBalanceEstimate } from './LeaveBalanceSummary';
-import { formatLeaveWindow } from './LeaveCoverActions';
 import { leaveStatusName, leaveTypeName } from './leaveLabels';
+// Pharmacy-local times with a per-end fallback; never fall back to UTC.
+const leaveWindow = (row: { start_at: string; end_at: string; timezone?: string | null }) =>
+  `${formatPharmacyShiftInstant(row.start_at, row.timezone) || 'Start time unavailable'} – ${formatPharmacyShiftInstant(row.end_at, row.timezone) || 'End time unavailable'}`;
 const recoveryAction = {
   mt: 1,
   minHeight: 44,
@@ -96,12 +98,12 @@ function MyLeaveAccount({ accountKey, user }: { accountKey: string; user: any })
           <Stack flex={1} spacing={0.5} alignItems="flex-start">
             <Typography fontWeight={900}>{row.pharmacy_name}</Typography>
             <Chip size="small" label={leaveStatusName(row.status)} />
-            <Typography variant="body2">{leaveTypeName(row.leave_type)} · {formatLeaveWindow(row.start_at, row.end_at, row.timezone)}</Typography>
+            <Typography variant="body2">{leaveTypeName(row.leave_type)} · {leaveWindow(row)}</Typography>
             {row.manager_note && <Typography variant="body2" color="text.secondary">{row.manager_note}</Typography>}
           </Stack>
           {row.status === 'PENDING' && <Button color="error" sx={{ alignSelf: { xs: 'flex-start', sm: 'center' }, minHeight: 44 }} disabled={busy} onClick={() => setWithdrawal({
             id: row.id,
-            body: `${row.pharmacy_name} · ${formatLeaveWindow(row.start_at, row.end_at, row.timezone)}`,
+            body: `${row.pharmacy_name} · ${leaveWindow(row)}`,
           })}>Cancel request</Button>}
         </Stack>
         <LeaveBalanceEstimate value={row.leave_balance} />
