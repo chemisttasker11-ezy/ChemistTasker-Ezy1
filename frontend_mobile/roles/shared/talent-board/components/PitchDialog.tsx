@@ -839,7 +839,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceBg,
   },
   calendarCellMuted: { opacity: 0.35 },
-  calendarCellSaved: { borderColor: themed('#A5B4FC', colors.border), borderWidth: 2 },
+  calendarCellSaved: { borderColor: themed('#A5B4FC', colors.accent), borderWidth: 2 },
   calendarCellRecurring: { backgroundColor: themed('#DCFCE7', colors.status.green.bg), borderColor: themed('#86EFAC', colors.border) },
   calendarCellSelected: { backgroundColor: '#4F46E5', borderColor: '#4F46E5' },
   calendarCellWithEntry: { borderColor: themed('#7C3AED', colors.tone.violet.fg), borderWidth: 2 },

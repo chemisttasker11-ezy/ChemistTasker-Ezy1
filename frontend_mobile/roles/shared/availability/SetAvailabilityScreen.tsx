@@ -1596,7 +1596,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   calendarCellPad: { opacity: 0 },
-  calendarCellSaved: { borderColor: themed('#A5B4FC', colors.border), borderWidth: 2 },
+  calendarCellSaved: { borderColor: themed('#A5B4FC', colors.accent), borderWidth: 2 },
   calendarCellRecurring: { backgroundColor: themed('#DCFCE7', colors.status.green.bg) },
   calendarCellSelected: { backgroundColor: DNA.blue },
   calendarCellText: { color: DNA.ink, fontWeight: '700' },

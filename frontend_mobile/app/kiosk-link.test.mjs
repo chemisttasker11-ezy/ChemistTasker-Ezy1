@@ -124,6 +124,24 @@ test('late protected notice is quarantined on account or route change', async ()
   assert.match(p.text, /Sign in/); assert.doesNotMatch(p.text, /678901/); p.unmount();
 });
 
+test('P4-294 #11 a receipt from the earlier authorization never replaces or relabels the code created now', async () => {
+  const receipt = p => nodes(p.render(), 'CardContent').map(row => text(row.children)).join(' ');
+  for (const noticeFirst of [false, true]) {
+    const p = prompt({ authorizationId: '41' }); p.render();
+    p.loads.at(-1).resolve({ pharmacies: [{ id: 17, name: 'Synthetic Pharmacy', timezone: 'Australia/Brisbane' },
+      { id: 18, name: 'Second Pharmacy', timezone: 'Australia/Brisbane' }] }); await p.flush();
+    nodes(p.render(), 'RadioGroup').find(row => !['NATIVE_OFFLINE', 'WEB_ONLINE'].includes(row.value)).onValueChange('17');
+    const pending = p.button().onPress();
+    const oldNotice = () => p.notices[0].resolve({ pharmacy_id: 18, code: '111111', device_name: 'Back office', expires_at: '2099-01-01T00:00:00Z' });
+    if (noticeFirst) { oldNotice(); await p.flush(); }
+    p.saves[0].resolve({ pairing_code: '222222', expires_in_seconds: 900 }); await pending; await p.flush();
+    if (!noticeFirst) { oldNotice(); await p.flush(); }
+    assert.match(receipt(p), /Synthetic Pharmacy.*Front counter.*222222/, `noticeFirst=${noticeFirst}`);
+    assert.doesNotMatch(receipt(p), /111111|Second Pharmacy|Back office/, `noticeFirst=${noticeFirst}`);
+    p.unmount();
+  }
+});
+
 test('invalid or expired protected notice never shows a usable pairing secret', async () => {
   for (const expires_at of ['invalid-date', '2000-01-01T00:00:00Z']) {
     const p = prompt({ authorizationId: 'expired-receipt' }); await p.ready();

@@ -24,7 +24,7 @@ import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { ChevronLeft, CircleAlert, CircleCheck, Info } from 'lucide-react-native';
 import { ScalePressable } from '@/components/ui';
 import { alpha } from '@/components/ui/tone';
-import { colors, font, gradient, radius, space, tokens, touch, type } from '@/constants/tokens';
+import { colors, font, gradient, radius, space, themed, tokens, touch, type } from '@/constants/tokens';
 import { durations, easings } from '@/constants/motion';
 
 export const officialLogo = require('../assets/images/official-logo.png');
@@ -478,7 +478,8 @@ const styles = StyleSheet.create({
     minHeight: 56,
     borderRadius: radius.control,
     borderWidth: 1,
-    borderColor: colors.inputBorder,
+    // Dark: the translucent input border renders 1.5:1 on the card; the boxes need 3:1 to read as fields.
+    borderColor: themed(colors.inputBorder, colors.textMuted),
     backgroundColor: colors.inputBg,
     alignItems: 'center',
     justifyContent: 'center',

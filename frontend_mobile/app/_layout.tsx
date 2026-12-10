@@ -368,6 +368,10 @@ function AuthGate() {
   const onInvitePage = ['/pharmacist/memberships', '/otherstaff/memberships', '/admin-invitations'].includes(`/${segments.join('/')}`)
     || (routeSegments[0] === 'profile' && routeSegments[1] === 'network')
     || (routeSegments[0] === 'membership' && routeSegments[1] === 'apply' && Boolean(routeSegments[2]));
+  // The paused notice and support form carry no work data; explain the pause there instead of redirecting silently.
+  const onPauseNotice = routeSegments[0] === 'access-denied' || routeSegments[0] === 'contact';
+  // One list for both the redirect and the status overlay: the only pages a paused account may see.
+  const pausedAccountMayStay = onPauseNotice || onAhpraStep || onInvitePage || onAlertInbox || onExistingWorkTools || Boolean(reference);
 
   useEffect(() => {
     if (!user && expiredSession && routedExpiry.current !== expiredSession && (!reference || reference.requiresAccount)) {
@@ -383,9 +387,8 @@ function AuthGate() {
     }
     if (isLoading || (ahpraLoading && !reference)) return;
     if (user && user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal)) {
-      // The paused notice and support form carry no work data; explain the pause there instead of redirecting silently.
-      if (routeSegments[0] === 'access-denied' || routeSegments[0] === 'contact') return;
-      if (!onAhpraStep && !onInvitePage && !onAlertInbox && !onExistingWorkTools && !reference) router.replace(accessDeniedRoute(pathname, 'account') as any);
+      if (onPauseNotice) return;
+      if (!pausedAccountMayStay) router.replace(accessDeniedRoute(pathname, 'account') as any);
       else if (ahpraRefusal) clearRefusal();
       return;
     }
@@ -629,9 +632,9 @@ function AuthGate() {
     return () => {
       active = false;
     };
-  }, [hasCapability, isLoading, router, segments, selectedPharmacyId, user, ahpraLoading, ahpraSummary?.frozen, ahpraSummary?.state, ahpraRefusal, clearRefusal, ahpraPath, onAhpraStep, onInvitePage, onAlertInbox, onExistingWorkTools, pathname, localParams, expiredSession, awaitingExpiryReturn, reference?.path, reference?.requiresAccount]);
+  }, [hasCapability, isLoading, router, segments, selectedPharmacyId, user, ahpraLoading, ahpraSummary?.frozen, ahpraSummary?.state, ahpraRefusal, clearRefusal, ahpraPath, onPauseNotice, pausedAccountMayStay, pathname, localParams, expiredSession, awaitingExpiryReturn, reference?.path, reference?.requiresAccount]);
 
-  if (user && !reference && (ahpraLoading || (user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal) && !onAhpraStep && !onInvitePage && !onAlertInbox && !onExistingWorkTools))) {
+  if (user && !reference && (ahpraLoading || (user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal) && !pausedAccountMayStay))) {
     return <View style={{ position: 'absolute', inset: 0, zIndex: 10000, backgroundColor: colors.surfaceBg, padding: 24, justifyContent: 'center' }}>
       {ahpraLoading ? <BrandLoader size={56} accessibilityLabel="Checking registration status" /> : <AhpraStatus />}
     </View>;

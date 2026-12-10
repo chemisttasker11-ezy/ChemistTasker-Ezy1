@@ -338,6 +338,26 @@ test('F21 a paused worker stays on the pause notice and support form, and the pa
   }
 });
 
+test('P4-294 #2 a paused worker sees the pause notice, support form and details page without the status overlay, but not work', async () => {
+  const code = extractAuthGateBundle();
+  for (const [role, details] of [['PHARMACIST', '/pharmacist/profile-basic-info'], ['OTHER_STAFF', '/otherstaff/profile-regulatory']]) {
+    for (const refusal of [null, { detail: 'paused' }]) {
+      const ahpra = { summary: { state: 'suspended', frozen: true }, loading: false, refusal, clearRefusal() {} };
+      for (const pathname of ['/access-denied', '/contact', details]) {
+        const runner = runAuthGateInVM(code, { route: { pathname, segments: pathname.slice(1).split('/') }, user: { role, is_mobile_verified: true }, ahpra });
+        assert.deepEqual((await runner.flush()).routerCalls, [], `${role} ${pathname}`);
+        assert.equal(runner.tree, null, `${role} ${pathname}: no full-screen overlay over a safe page`);
+      }
+      // Negative control: protected work stays behind the overlay and the redirect.
+      for (const pathname of [`/${role === 'PHARMACIST' ? 'pharmacist' : 'otherstaff'}/shifts`, '/my-roster', '/invoices', '/manager/roster']) {
+        const runner = runAuthGateInVM(code, { route: { pathname, segments: pathname.slice(1).split('/') }, user: { role, is_mobile_verified: true }, ahpra });
+        assert.deepEqual((await runner.flush()).routerCalls, [{ action: 'replace', target: { pathname: '/access-denied', params: { page: pathname, reason: 'account' } } }], `${role} ${pathname}`);
+        assert.equal(runner.tree?.props?.children?.type, 'AhpraStatus', `${role} ${pathname}: overlay covers work`);
+      }
+    }
+  }
+});
+
 test('frozen workers can read their own alert inbox but cannot reopen work or another persona inbox', async () => {
   const code = extractAuthGateBundle();
   for (const path of ['/notifications', '/pharmacist/notifications', '/pharmacist/shifts', '/owner/notifications']) {
