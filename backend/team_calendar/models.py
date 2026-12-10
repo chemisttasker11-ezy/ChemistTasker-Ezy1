@@ -244,6 +244,10 @@ class CalendarWorkDraft(models.Model):
     revision = models.PositiveIntegerField(default=1)
     # Keep the receipt even if the published note is subsequently deleted.
     published_note_id = models.PositiveBigIntegerField(null=True, editable=False)
+    copied_from_note_id = models.PositiveBigIntegerField(null=True, editable=False)
+    copied_to_date = models.DateField(null=True, editable=False)
 
     class Meta:
         indexes = [models.Index(fields=['pharmacy', 'date', 'published_note_id'], name='calendar_draft_scope_idx')]
+        constraints = [models.UniqueConstraint(fields=['pharmacy', 'copied_from_note_id', 'copied_to_date'],
+                                               name='calendar_draft_unique_copy')]

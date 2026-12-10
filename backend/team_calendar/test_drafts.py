@@ -80,3 +80,23 @@ class CalendarDraftTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(self.manager.get(self.base, {'week': self.day}).status_code, 400)
         self.assertFalse(CalendarWorkDraft.objects.exists())
+
+    def test_copy_uses_previous_week_and_skips_repeats_assignees_and_duplicates(self):
+        from datetime import date
+        from team_calendar.models import CalendarEvent, WorkNoteAssignee
+        source = WorkNote.objects.create(pharmacy=self.pharmacy, date=date(2026, 12, 9), title='Carry forward', body='My note', status=WorkNote.Status.DONE)
+        WorkNoteAssignee.objects.create(work_note=source, membership=self.member)
+        WorkNote.objects.create(pharmacy=self.pharmacy, date=date(2026, 12, 9), title='Repeats', recurrence={'freq': 'WEEKLY'})
+        WorkNote.objects.create(pharmacy=self.other_pharmacy, date=date(2026, 12, 9), title='Other store')
+        CalendarEvent.objects.create(pharmacy=self.pharmacy, date=date(2026, 12, 9), title='Team event')
+        url = self.base + 'copy-last-week/'
+        preview = self.manager.get(url, {'week': self.week})
+        self.assertEqual(preview.data['source_count'], 1)
+        self.assertTrue(preview.data['skips_repeats'])
+        self.assertFalse(CalendarWorkDraft.objects.exists())
+        self.assertEqual(client_for(self.worker).post(url, {'week': self.week}, format='json').status_code, 403)
+        self.assertEqual(self.manager.post(url, {'week': self.week}, format='json').data['created_count'], 1)
+        self.assertEqual(self.manager.post(url, {'week': self.week}, format='json').data['already_copied_count'], 1)
+        row = CalendarWorkDraft.objects.get()
+        self.assertEqual((row.date.isoformat(), row.title, row.body, row.assignee_ids), (self.day, source.title, source.body, []))
+        self.assertEqual([row['title'] for row in self.feed(client_for(self.worker))], ['Repeats'])

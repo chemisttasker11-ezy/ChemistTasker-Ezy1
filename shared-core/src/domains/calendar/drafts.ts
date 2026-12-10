@@ -38,3 +38,13 @@ export function publishCalendarDrafts(pharmacy: number, week: string, items: Pic
         method: 'POST', body: JSON.stringify({ week, items }),
     });
 }
+
+export function previewCalendarDraftCopy(pharmacy: number, week: string, signal?: AbortSignal) {
+    return fetchApi<{ source_count: number; skips_repeats: boolean; limit: number }>(
+        `${path(pharmacy)}copy-last-week/?${new URLSearchParams({ week })}`, { signal });
+}
+
+export function copyLastCalendarWeek(pharmacy: number, week: string) {
+    return fetchApi<{ created_count: number; already_copied_count: number; skips_repeats: boolean }>(
+        `${path(pharmacy)}copy-last-week/`, { method: 'POST', body: JSON.stringify({ week }) });
+}
