@@ -97,7 +97,7 @@ test('genuine empty keeps zero and real availability route', async ({ page }) =>
   await expect(scope.getByText('No shifts currently match your availability and travel preferences.')).toBeVisible();
   await expect(scope.getByRole('region', { name: 'Invoices', exact: true })).toContainText('$0.00');
   await expect(scope.getByText('Not available', { exact: true })).toHaveCount(0);
-  await scope.getByRole('button', { name: 'Update availability', exact: true }).click();
+  await scope.getByRole('button', { name: 'Edit availability', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/pharmacist\/availability(?:[?#]|$)/);
   expect(writes).toEqual([]);
 });

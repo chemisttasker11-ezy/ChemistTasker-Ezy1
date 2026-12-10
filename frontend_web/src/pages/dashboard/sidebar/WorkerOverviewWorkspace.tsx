@@ -88,6 +88,19 @@ function WorkRows({ shifts, open, recommendations = false, featured = false }: {
 }
 
 const muted = { color: "var(--ct-text-secondary)" } as const;
+const workSummaryGrid = {
+  m: 0,
+  display: "grid",
+  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+  gap: 1,
+  "& dd": { overflowWrap: "anywhere" },
+  "@media (width < 360px)": {
+    gridTemplateColumns: "minmax(0, 1fr)",
+    gap: 0.5,
+    "& > div": { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 1 },
+    "& dd": { mt: 0, fontSize: 14, textAlign: "right" },
+  },
+} as const;
 
 export default function WorkerOverviewWorkspace({
   context, firstName, internal, canChooseWorkspace, state, data, retry, browse, updateAvailability, publishAvailability, openShift, openConfirmed, openRoster, openInvoices, openActivity,
@@ -208,19 +221,19 @@ export default function WorkerOverviewWorkspace({
                   : <WorkRows shifts={recommendations.slice(0, 4)} open={openShift} recommendations />}
               <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" useFlexGap sx={{ mt: 1.25 }}>
                 <Button variant="contained" onClick={browse} sx={{ minHeight: 44 }}>{browseLabel}</Button>
-                <Button onClick={updateAvailability} sx={{ minHeight: 44 }}>Update availability</Button>
+                <Button onClick={updateAvailability} sx={{ minHeight: 44 }}>Edit availability</Button>
                 <Button onClick={publishAvailability} sx={{ minHeight: 44 }}>Publish availability</Button>
               </Stack>
             </SectionCard>
           </Stack>
           <Stack spacing={2} sx={{ minWidth: 0 }}>
             <SectionCard title="Work summary" icon={<Clock />} dense>
-              <Box component="dl" sx={{ m: 0, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 115px), 1fr))", gap: 1.5 }}>
+              <Box component="dl" sx={workSummaryGrid}>
                 <KnownCount label="Active shifts" value={data?.activeCount} />
                 <KnownCount label="Confirmed shifts" value={data?.confirmedCount} />
                 <KnownCount label="Matching shifts" value={data?.matchedCount} />
               </Box>
-              {hasPeriodCounts && <Box component="dl" sx={{ m: 0, mt: 1.5, pt: 1.5, borderTop: "1px solid var(--ct-border-color)", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 105px), 1fr))", gap: 1.5 }}>
+              {hasPeriodCounts && <Box component="dl" sx={{ ...workSummaryGrid, mt: 1.5, pt: 1.5, borderTop: "1px solid var(--ct-border-color)" }}>
                 <KnownCount label="Today" value={data?.upcoming?.today} />
                 <KnownCount label="This week" value={data?.upcoming?.week} />
                 <KnownCount label="This month" value={data?.upcoming?.month} />

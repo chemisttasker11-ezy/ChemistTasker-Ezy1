@@ -84,6 +84,7 @@ export function createSleekTheme(mode: Mode): Theme {
             "--ct-surface-bg": surfaceBg,
             "--ct-elevated-bg": elevatedBg,
             "--ct-text-primary": textPrimary,
+            "--ct-text-heading": isLight ? "#021F4C" : "#EAF1FF",
             "--ct-text-secondary": textSecondary,
             "--ct-border-color": borderColor,
             "--ct-hover-bg": hoverBg,
@@ -165,7 +166,7 @@ export function createSleekTheme(mode: Mode): Theme {
             backgroundColor: `${hoverBg} !important`,
           },
           "[data-ct-theme='dark'] a": {
-            color: primary[300],
+            color: primary[200],
           },
         },
       },
@@ -245,10 +246,10 @@ export function createSleekTheme(mode: Mode): Theme {
             },
             "&.Mui-selected": {
               backgroundColor: selectedBg,
-              border: `1px solid ${isLight ? alpha(primary[600], 0.25) : alpha(primary[300], 0.35)}`,
-              color: isLight ? primary[700] : primary[300],
+              border: `1px solid ${isLight ? alpha(primary[600], 0.25) : alpha(primary[200], 0.35)}`,
+              color: isLight ? primary[700] : primary[200],
               "& .MuiListItemIcon-root": {
-                color: isLight ? primary[700] : primary[300],
+                color: isLight ? primary[700] : primary[200],
               },
               "&:hover": {
                 backgroundColor: isLight
@@ -273,8 +274,8 @@ export function createSleekTheme(mode: Mode): Theme {
         // A variant rule (not a nested selector) so a button's own sx colour always wins:
         // the nested selector out-ranked sx and painted labels the colour of their background.
         variants: [
-          { props: { variant: "text", color: "primary" }, style: { color: isLight ? primary[600] : primary[300] } },
-          { props: { variant: "outlined", color: "primary" }, style: { color: isLight ? primary[600] : primary[300] } },
+          { props: { variant: "text", color: "primary" }, style: { color: isLight ? primary[600] : primary[200] } },
+          { props: { variant: "outlined", color: "primary" }, style: { color: isLight ? primary[600] : primary[200] } },
           // Error red (#C9364A) is 3.4:1 on the dark surface; a lighter red keeps destructive labels readable.
           { props: { variant: "text", color: "error" }, style: isLight ? {} : { color: "#FF8A97" } },
           { props: { variant: "outlined", color: "error" }, style: isLight ? {} : { color: "#FF8A97", borderColor: "rgba(255,138,151,0.5)" } },
@@ -356,12 +357,12 @@ export function createSleekTheme(mode: Mode): Theme {
               },
               "& .MuiTabs-scrollableX .MuiTab-root.Mui-selected": {
                 backgroundColor: "var(--ct-tone-violet-bg)",
-                borderColor: isLight ? primary[600] : primary[300],
+                borderColor: isLight ? primary[600] : primary[200],
                 color: "var(--ct-tone-violet-fg)",
               },
             },
           },
-          indicator: { height: 3, borderRadius: "3px 3px 0 0", backgroundColor: isLight ? primary[600] : primary[300] },
+          indicator: { height: 3, borderRadius: "3px 3px 0 0", backgroundColor: isLight ? primary[600] : primary[200] },
         },
       },
       MuiTab: {
@@ -372,13 +373,13 @@ export function createSleekTheme(mode: Mode): Theme {
             fontWeight: 500,
             fontSize: 14,
             color: textSecondary,
-            "&.Mui-selected": { color: isLight ? primary[600] : primary[300], fontWeight: 600 },
+            "&.Mui-selected": { color: isLight ? primary[600] : primary[200], fontWeight: 600 },
           },
         },
       },
       MuiToggleButton: {
         styleOverrides: {
-          root: { textTransform: "none", fontWeight: 600, borderColor, "&.Mui-selected": { color: isLight ? primary[600] : primary[300], backgroundColor: selectedBg } },
+          root: { textTransform: "none", fontWeight: 600, borderColor, "&.Mui-selected": { color: isLight ? primary[600] : primary[200], backgroundColor: selectedBg } },
         },
       },
       MuiAlert: {
