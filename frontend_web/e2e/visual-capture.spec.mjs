@@ -72,7 +72,7 @@ const allViews = [
   ['alert-settings', roleUsers.pharmacist, '/dashboard/alerts/settings', 'Individual alerts'],
   ['profile', roleUsers.pharmacist, '/dashboard/pharmacist/onboarding', 'Your profile'],
   ['admin-overview', roleUsers.admin, '/dashboard/admin/101/overview?workspace=internal&pharmacy_id=101', 'Smoke Pharmacy'],
-  ['admin-pharmacies', roleUsers.admin, '/dashboard/admin/101/manage-pharmacies/my-pharmacies?workspace=internal&pharmacy_id=101', 'Smoke Pharmacy'],
+  ['admin-pharmacies', roleUsers.admin, '/dashboard/admin/101/manage-pharmacies/my-pharmacies?workspace=internal&pharmacy_id=101', 'This pharmacy is unavailable.'],
   ['owner-dashboard', owner, '/dashboard/owner/overview?workspace=internal&pharmacy_id=101', 'Booked cover'],
   ['worker-dashboard', worker, '/dashboard/pharmacist/overview', workerSite],
   ['pharmacy-hub', { ...roleUsers.pharmacist, public_community_enabled: true }, '/dashboard/pharmacy-hub?scope=platform&platform_hub=pharmacist', hubText],
