@@ -103,7 +103,8 @@
 .public-footer-groups a:hover{color:white}
 .public-footer-bottom{grid-column:1/-1;display:flex;justify-content:space-between;gap:20px;align-items:center;padding-top:24px;border-top:1px solid #1D2D49;color:#91A4C1}
 .public-footer-bottom small{font-size:12px}
-.public-footer-bottom div{display:flex;gap:8px;align-items:center;font-size:11px}
+.public-footer-bottom div{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px}
+.public-footer-bottom a{display:inline-flex;align-items:center;min-height:44px}
 .public-footer-bottom a:hover{color:white}
 
 @media(max-width:1100px){
@@ -132,6 +133,8 @@
   .board-art-label{bottom:28px;max-width:90%;padding:12px}
   .skill-legend{bottom:-8px}
   .public-footer-groups{grid-template-columns:1fr 1fr}
+  .public-footer-groups nav{gap:0}
+  .public-footer-groups a{display:flex;align-items:center;min-height:44px}
   .public-footer-bottom{align-items:flex-start;flex-direction:column}
 }
 @media(prefers-reduced-motion:reduce){
