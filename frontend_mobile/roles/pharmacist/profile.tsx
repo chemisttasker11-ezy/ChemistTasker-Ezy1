@@ -261,7 +261,7 @@ function ScopedProfile({ generation }: { generation: number }) {
         <Button mode="outlined" icon="qrcode" accessibilityLabel="Show my public worker QR" onPress={() => router.push('/share/worker' as any)} style={{ marginHorizontal: 16, marginVertical: 8 }}>
           Public worker QR
         </Button>
-        <Text style={{ marginHorizontal: 16, color: colors.textSecondary }}>Share a public worker code for a pharmacy to scan.</Text>
+        <Text style={{ marginHorizontal: 16, marginBottom: 16, color: colors.textSecondary }}>Share a public worker code for a pharmacy to scan.</Text>
         <ProfileVerificationCard roleKey="pharmacist" role="PHARMACIST" routes={{ mobile: '/mobile-verify?source=profile', ahpra: '/pharmacist/profile-basic-info', gov_id: '/pharmacist/profile-identity', referees: '/pharmacist/profile-referees' }} />
 
         <View style={styles.menuContainer}>

@@ -10,7 +10,8 @@ import { useRouter } from 'expo-router';
 import LocumManager from '@/roles/shared/pharmacies/LocumManager';
 import { surfaceTokens } from '@/roles/shared/pharmacies/types';
 import { getMessageDetailRoute } from '@/utils/chatRoutes';
-import { colors } from '@/constants/tokens';
+import { colors, touch } from '@/constants/tokens';
+import { PharmacyRequired } from '@/features/parity/ParityUI';
 
 const LOCUM_TYPES = new Set(['LOCUM', 'SHIFT_HERO']);
 const getEmploymentType = (membership: MembershipDTO) =>
@@ -118,10 +119,10 @@ export default function ManageLocumsScreen() {
             ) : null}
 
             {!selectedPharmacyId ? (
-                <Surface style={styles.errorBox} elevation={1}>
-                    <Text style={styles.errorText}>Choose a pharmacy to view locums.</Text>
-                    <Button onPress={() => router.push('/owner/pharmacies')}>My pharmacies</Button>
-                </Surface>
+                <View style={{ gap: 8 }}>
+                    <PharmacyRequired />
+                    <Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={() => router.push('/owner/pharmacies')}>My pharmacies</Button>
+                </View>
             ) : error || loadedScope !== String(selectedPharmacyId) ? null : (
                 <>
                     <View style={styles.managerSection}>

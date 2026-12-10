@@ -67,7 +67,7 @@ function environment(overrides = {}) {
     './webLinks': links, '@/features/explore/webLinks': links,
     '@/context/AuthContext': { useAuth: () => ({ user }) },
     '@/utils/authSession': { getSessionGeneration: () => generation },
-    '@/constants/tokens': { colors: { status: { red: { fg: 'red' } } }, space: {}, radius: {}, touch: {} },
+    '@/constants/tokens': { colors: { status: { red: { fg: 'red' }, amber: { fg: 'amber', bg: 'amberbg' } } }, space: {}, radius: {}, touch: {} },
   };
   const component = load('features/explore/PublicHubBrowserHandoff.tsx', imports).default;
   const h = {

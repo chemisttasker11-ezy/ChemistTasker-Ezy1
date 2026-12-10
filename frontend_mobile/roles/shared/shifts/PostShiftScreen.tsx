@@ -29,7 +29,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
 import { ContentState } from '@/components/ui';
-import { space } from '@/constants/tokens';
+import { colors, radius, space } from '@/constants/tokens';
 import { useShiftSurface } from './useShiftSurface';
 import { shiftRoute } from './shiftSurface';
 import { readHistoryShiftCopyParams } from './historyShiftCopyRoute';
@@ -2744,7 +2744,7 @@ export default function PostShiftScreen() {
             <ScrollView contentContainerStyle={[styles.content, isEmbedded && styles.contentEmbedded]} style={{ flex: 1 }} pointerEvents={hydrating ? 'none' : 'auto'}>
                 {!isEmbedded ? (
                     <>
-                        <Text variant="headlineMedium" style={styles.title}>
+                        <Text variant="headlineMedium" style={[styles.title, { marginTop: space.md }]}>
                             {editingId ? 'Edit shift' : 'Post a shift'}
                         </Text>
                         <Text variant="bodyMedium" style={styles.subtitle}>
@@ -2759,6 +2759,8 @@ export default function PostShiftScreen() {
                     <Button disabled={resumingPosting} onPress={discardExpiredPosting}>Discard saved inputs</Button>
                 </View>}
 
+                {((!editingId && pharmacyId && (!freshDraft || namedPattern)) || (canUsePatterns && selectedPharmacy)) ? <View style={{ borderWidth: 1, borderColor: colors.border, borderRadius: radius.control, padding: space.sm }}>
+                <Text variant="titleSmall">Drafts & patterns</Text>
                 {!editingId && pharmacyId && (!freshDraft || namedPattern) && <PrivatePostingDrafts key={JSON.stringify([user?.id, surface.scopeKey, pharmacyId, namedPattern?.draftId, getSessionGeneration(), getApiConfig().baseURL])}
                     pharmacyId={Number(pharmacyId)} draft={postingDraft} onRestore={restoreSavedDraft} selectedDraftRef={!namedPattern ? purchaseDraftRef : undefined}
                     pendingWriteRef={!namedPattern ? privateDraftWriteRef : undefined} onPendingWriteChange={notifyPrivateDraftWrite}
@@ -2773,6 +2775,7 @@ export default function PostShiftScreen() {
                         || purchaseRecovery.locator.kind !== 'none'}
                     draft={postingDraft} automatic={escalationPlan.mode === 'auto' ? { everyHours: escalationPlan.everyHours } : null}
                     onApply={applyPostingPattern} />}
+                </View> : null}
                 {historyCurrent && historyDraft && <View style={{ gap: space.xs }}>
                     <Text accessibilityRole="header">New draft from shift history</Text>
                     <Text>Review new dates, pay, and who can see the shift. The original shift and any saved drafts stay unchanged.</Text>

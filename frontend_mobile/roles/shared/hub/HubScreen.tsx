@@ -1354,7 +1354,7 @@ const styles = StyleSheet.create({
   sidebarItem: { paddingVertical: 10 },
   sidebarItemText: { fontWeight: '700', color: colors.textStrong },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
-  sectionLabel: { color: colors.textSubtle, fontWeight: '700', letterSpacing: 0.5 },
+  sectionLabel: { color: colors.textSubtle, fontWeight: '700', letterSpacing: 0.2, marginBottom: 8 },
   groupItem: {
     paddingVertical: 10,
     paddingHorizontal: 10,

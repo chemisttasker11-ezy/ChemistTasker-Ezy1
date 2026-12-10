@@ -20,7 +20,7 @@ export default function DiscoveryPreferences({ filters, onChange, allowSaved = t
     <TextInput label="Within kilometres" mode="outlined" keyboardType="decimal-pad"
       disabled={filters.originLatitude == null} value={filters.maxDistanceKm ?? ''}
       onChangeText={maxDistanceKm => onChange({ ...filters, maxDistanceKm: maxDistanceKm || null })} />
-    <Text variant="bodySmall">Uses saved candidate locations. Cards without a location are excluded when active.</Text>
+    <Text variant="bodySmall">Uses saved candidate locations. Profiles without a location are left out while this is on.</Text>
     {filters.originLatitude != null && <Button onPress={() => onChange({ ...filters,
       originLatitude: null, originLongitude: null, originLabel: '', maxDistanceKm: null })}>Clear distance</Button>}
     <Text variant="titleSmall">Weekday hourly preference</Text>

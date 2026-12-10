@@ -256,6 +256,7 @@ function WebPlacesInput({
                         placeholder={label}
                         style={{
                             width: '100%',
+                            boxSizing: 'border-box',
                             height: 56,
                             borderRadius: 4,
                             border: `1px solid ${surfaceTokens.border}`,

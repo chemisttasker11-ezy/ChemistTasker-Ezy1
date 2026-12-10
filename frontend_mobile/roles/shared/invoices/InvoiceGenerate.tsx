@@ -556,14 +556,10 @@ function InvoiceGeneratorPanel({ resolvedBase, linked, session, historyRoute }: 
               mode="outlined"
               style={styles.input}
             />
-            <TextInput
-              label="Email"
-              value={issuerEmail}
-              multiline
-              disabled
-              mode="outlined"
-              style={styles.input}
-            />
+            <View style={styles.input}>
+              <Text variant="labelMedium">Email</Text>
+              <Text selectable>{issuerEmail}</Text>
+            </View>
             <TextInput
               label="ABN"
               value={issuerAbn}
