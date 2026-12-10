@@ -109,6 +109,20 @@ class MarketplacePayrollWithoutRoster(PayrollFreezeFixture, TestCase):
             [(str(self.assignment.pk), "480")],
         )
 
+    def test_payroll_csv_locked_before_worked_bounds_keeps_its_exact_bytes(self):
+        from workforce.tests.payroll_csv_main_20261210 import payroll_csv as main_payroll_csv
+        with patch("workforce.signals.rebuild_timesheet_task.delay"):
+            self.assertEqual(self.activate().status_code, 200)
+        self.review()
+        manifest = self.freeze()
+        self.assertEqual(manifest.snapshot.get("payroll_csv_format"), 2)
+        header = payroll_csv(self.period.pk, self.manager)[0].splitlines()[0]
+        self.assertTrue(header.endswith(",worked_start,worked_end"))
+        # A manifest locked before the format marker existed re-downloads byte-for-byte as main produced it.
+        legacy = {key: value for key, value in manifest.snapshot.items() if key != "payroll_csv_format"}
+        TimesheetManifest.objects.filter(pk=manifest.pk).update(snapshot=legacy)
+        self.assertEqual(payroll_csv(self.period.pk, self.manager), main_payroll_csv(self.period.pk, self.manager))
+
 
     def drop_staff_membership(self):
         EmploymentEngagement.objects.filter(membership__user=self.worker).delete()

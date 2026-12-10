@@ -311,6 +311,8 @@ def lock_period(period, user):
             "start_date": str(period.start_date),
             "end_date": str(period.end_date),
             "payroll_enabled": payroll_enabled,
+            # Format 2 adds worked_start/worked_end; earlier manifests keep their original CSV bytes.
+            "payroll_csv_format": 2,
             "timesheets": snapshots,
             "payroll_export": payroll_export,
             "payroll_exclusion_rule": (

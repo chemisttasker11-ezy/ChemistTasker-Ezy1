@@ -50,6 +50,8 @@ def payroll_csv(period_id, user):
         if not snapshot.get("payroll_enabled"):
             raise ValidationError("Payroll preparation was not enabled for this locked period.")
         frozen = {row["timesheet_id"]: row for row in snapshot.get("timesheets", [])}
+        # A manifest's CSV bytes never change: manifests locked before format 2 omit the worked bounds.
+        worked_columns = snapshot.get("payroll_csv_format", 1) >= 2
         output = io.StringIO(newline="")
         writer = csv.writer(output)
         writer.writerow([
@@ -59,7 +61,7 @@ def payroll_csv(period_id, user):
             "rostered_end", "planned_break_minutes", "employment_engagement_id",
             "actual_work_minutes", "recorded_paid_break_minutes", "recorded_unpaid_break_minutes",
             "planned_paid_break_minutes", "planned_unpaid_break_minutes", "planned_breaks",
-            "worked_start", "worked_end",
+            *(["worked_start", "worked_end"] if worked_columns else []),
         ])
         for row in snapshot.get("payroll_export", []):
             authority = frozen.get(row.get("timesheet_id"), {})
@@ -76,7 +78,7 @@ def payroll_csv(period_id, user):
                 # substitute total reviewed minutes that may contain invoices.
                 if day.get("assignment_id") not in payroll_ids:
                     raise ValidationError("The payroll manifest needs review before export.")
-                worked_start, worked_end = _worked_bounds(day, zone)
+                worked = list(_worked_bounds(day, zone)) if worked_columns else []
                 writer.writerow(map(spreadsheet_cell, [
                     manifest.manifest_hash, (snapshot.get("adjustment") or {}).get("supersedes_manifest_hash", ""),
                     snapshot["pharmacy_id"], snapshot["start_date"], snapshot["end_date"],
@@ -91,7 +93,7 @@ def payroll_csv(period_id, user):
                     day.get("planned_paid_break_minutes", 0),
                     day.get("planned_unpaid_break_minutes", day.get("planned_break_minutes", 0)),
                     json.dumps(day.get("planned_breaks", []), sort_keys=True, separators=(",", ":")),
-                    worked_start, worked_end,
+                    *worked,
                 ]))
         filename = f"chemisttasker-payroll-{period.pk}-{manifest.manifest_hash[:12]}.csv"
         return output.getvalue(), filename, manifest.manifest_hash
