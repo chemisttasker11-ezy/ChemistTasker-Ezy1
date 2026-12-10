@@ -307,6 +307,11 @@ fn open_database(app: &AppHandle) -> Result<Connection, String> {
             row.get::<_, i64>(0)
         })
         .map_err(|error| format!("Encrypted kiosk database could not be opened: {error}"))?;
+    initialize_local_schema(&mut connection)?;
+    Ok(connection)
+}
+
+fn initialize_local_schema(connection: &mut Connection) -> Result<(), String> {
     connection
         .execute_batch(
             "
@@ -383,7 +388,7 @@ fn open_database(app: &AppHandle) -> Result<Connection, String> {
             ",
         )
         .map_err(|error| error.to_string())?;
-    ensure_pharmacy_timezone_column(&mut connection)?;
+    ensure_pharmacy_timezone_column(connection)?;
     ensure_column(&connection, "sync_receipt", "event_id", "TEXT")?;
     ensure_column(&connection, "sync_receipt", "result_json", "TEXT")?;
     ensure_column(&connection, "attendance_event", "local_request_id", "TEXT")?;
@@ -430,8 +435,7 @@ fn open_database(app: &AppHandle) -> Result<Connection, String> {
             [],
         )
         .map_err(|error| error.to_string())?;
-    migrate_local_schema(&mut connection)?;
-    Ok(connection)
+    migrate_local_schema(connection)
 }
 
 fn migrate_local_schema(connection: &mut Connection) -> Result<(), String> {
@@ -2699,7 +2703,21 @@ async fn disconnect_device(
     }
 
     let _guard = pairing_state_guard()?;
-    let transaction = current_pairing_transaction(&mut connection, &pairing)?;
+    clear_disconnected_pairing(&mut connection, &pairing)?;
+    finish_pairing_cleanup(&mut connection)?;
+    device_identity_from(&connection)
+}
+
+fn clear_disconnected_pairing(connection: &mut Connection, pairing: &KioskPairing) -> Result<(), String> {
+    let transaction = current_pairing_transaction(connection, pairing)?;
+    // The first check ran before the network wait; a capture may have committed since. Re-check
+    // under the reserved writer so a late event is kept instead of deleted.
+    let late = pending_event_count(&transaction)?;
+    if late > 0 {
+        return Err(format!(
+            "Cannot finish disconnecting: {late} attendance event(s) were recorded meanwhile and are kept on this kiosk."
+        ));
+    }
     transaction
         .execute_batch(
             "DELETE FROM attendance_event;
@@ -2714,9 +2732,7 @@ async fn disconnect_device(
         )
         .map_err(|error| error.to_string())?;
     set_config_value(&transaction, PAIRING_CLEANUP_PENDING, "1")?;
-    transaction.commit().map_err(|error| error.to_string())?;
-    finish_pairing_cleanup(&mut connection)?;
-    device_identity_from(&connection)
+    transaction.commit().map_err(|error| error.to_string())
 }
 
 pub fn run() {
@@ -3196,6 +3212,60 @@ mod tests {
         let result = complete_pairing_cleanup(&connection, |_| panic!("paired credentials must not be cleared"));
         assert!(result.unwrap_err().starts_with("RECOVERY_REQUIRED:"));
         assert!(current_pairing(&connection).unwrap().is_some());
+    }
+
+    fn disconnect_fixture(path: &std::path::Path) -> (Connection, KioskPairing) {
+        let mut connection = Connection::open(path).unwrap();
+        initialize_local_schema(&mut connection).unwrap();
+        store_pairing_configuration(
+            &connection, &pairing_for("synthetic-a", 11), "https://example.invalid/api/v1", "1",
+        ).unwrap();
+        let pairing = current_pairing(&connection).unwrap().unwrap();
+        (connection, pairing)
+    }
+
+    fn insert_synthetic_event(connection: &Connection, sequence: i64, status: &str) {
+        connection.execute(
+            "INSERT INTO attendance_event
+             (event_id, device_seq, payload_json, event_hash, signature, sync_status, created_at)
+             VALUES (?1, ?2, '{}', 'synthetic-hash', 'synthetic-signature', ?3, ?4)",
+            params![format!("synthetic-event-{sequence}"), sequence, status, Utc::now().to_rfc3339()],
+        ).unwrap();
+    }
+
+    #[test]
+    fn an_event_captured_while_disconnect_waits_on_the_network_is_never_cleared() {
+        let path = std::env::temp_dir().join(format!("ct-kiosk-disconnect-{}.db", Uuid::new_v4()));
+        let (mut disconnect, pairing) = disconnect_fixture(&path);
+        insert_synthetic_event(&disconnect, 1, "RECEIVED");
+        // disconnect_device's check before the revoke-self request passes.
+        assert_eq!(pending_event_count(&disconnect).unwrap(), 0);
+        // A staff capture on its own connection commits while that request is in flight.
+        let capture = Connection::open(&path).unwrap();
+        insert_synthetic_event(&capture, 2, "PENDING");
+        drop(capture);
+
+        let error = clear_disconnected_pairing(&mut disconnect, &pairing).unwrap_err();
+        assert!(error.contains("1 attendance event"), "{error}");
+        assert_eq!(pending_event_count(&disconnect).unwrap(), 1);
+        assert!(current_pairing(&disconnect).unwrap().as_ref() == Some(&pairing));
+        assert_eq!(config_value(&disconnect, PAIRING_CLEANUP_PENDING).unwrap(), None);
+        drop(disconnect);
+        fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn disconnect_clears_a_kiosk_whose_events_were_all_uploaded() {
+        let path = std::env::temp_dir().join(format!("ct-kiosk-disconnect-{}.db", Uuid::new_v4()));
+        let (mut disconnect, pairing) = disconnect_fixture(&path);
+        insert_synthetic_event(&disconnect, 1, "RECEIVED");
+        insert_synthetic_event(&disconnect, 2, "PERMANENT_REJECTION");
+        clear_disconnected_pairing(&mut disconnect, &pairing).unwrap();
+        assert!(!table_has_rows(&disconnect, "attendance_event").unwrap());
+        assert!(current_pairing(&disconnect).unwrap().is_none());
+        assert_eq!(config_value(&disconnect, PAIRING_CLEANUP_PENDING).unwrap().as_deref(), Some("1"));
+        drop(disconnect);
+        fs::remove_file(path).unwrap();
     }
 
     #[test]

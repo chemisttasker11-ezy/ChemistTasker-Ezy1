@@ -100,3 +100,48 @@ for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
     expect(runtimeErrors).toEqual([]);
   });
 }
+
+test('a locked dashboard PIN says so instead of suggesting an immediate retry', async ({ page }) => {
+  const base = new URL(origin);
+  const blocked = [], runtimeErrors = [];
+  page.on('pageerror', error => runtimeErrors.push(error.message));
+  await page.routeWebSocket('**/*', socket => socket.close());
+  await page.route('**/*', route => {
+    const req = route.request(), url = new URL(req.url());
+    const file = resolve(dist, `.${url.pathname}`);
+    if (url.origin === base.origin && req.method() === 'GET' && !url.pathname.startsWith('/api/') &&
+      file.startsWith(resolve(dist) + sep)) return route.fulfill({ path: file });
+    blocked.push([req.method(), url.pathname]);
+    return route.abort();
+  });
+  await page.addInitScript(() => {
+    const status = { paired: true, public_signing_key: 'synthetic-pair', installation_id: 'synthetic-terminal',
+      pharmacy_id: 101, pharmacy_name: 'Banksia Commons Community Pharmacy', pharmacy_timezone: 'Australia/Brisbane' };
+    window.managerSetupCalls = [];
+    window.__TAURI_INTERNALS__ = { invoke: async (command) => {
+      switch (command) {
+        case 'kiosk_status': return status;
+        case 'fetch_online_qr': return { ...status, qr_token: 'synthetic-qr', expires_at: new Date(Date.now() + 45000).toISOString(), refresh_interval_seconds: 45 };
+        // Tauri rejects with the command's Err(String) as-is: lib.rs verify_dashboard_pin_from after 5 failures.
+        case 'verify_dashboard_pin': window.managerSetupCalls.push('verify'); throw 'Dashboard access is temporarily locked';
+        default: window.managerSetupCalls.push(command); throw Error('Unexpected fixture command');
+      }
+    } };
+  });
+
+  await page.goto(new URL('/kiosk.html', origin).href);
+  await page.getByRole('button', { name: 'Kiosk settings' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Manager Access' });
+  const pin = dialog.getByLabel('Dashboard PIN', { exact: true });
+  await pin.fill('123456');
+  await pin.press('Enter');
+  const error = dialog.getByRole('alert');
+  await expect(error).toHaveText('Too many incorrect PINs. Manager access is locked for up to 15 minutes.');
+  await expect(error).not.toContainText(/try unlocking again/i);
+  await expect(pin).toHaveValue('');
+  await expect(dialog.getByRole('button', { name: 'Unlock Settings', exact: true })).toBeDisabled();
+  await expect(page.getByRole('dialog', { name: 'Kiosk Terminal Settings' })).toHaveCount(0);
+  expect(await page.evaluate(() => window.managerSetupCalls)).toEqual(['verify']);
+  expect(blocked).toEqual([]);
+  expect(runtimeErrors).toEqual([]);
+});

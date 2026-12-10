@@ -78,7 +78,8 @@ for (const mode of ['light', 'dark']) test(`owner can read and operate roster pl
   const channel = await masthead.evaluate(node => Number(getComputedStyle(node).backgroundColor.match(/\d+/)?.[0]));
   if (mode === 'dark') {
     expect(channel).toBeLessThan(80);
-    await expect(masthead.getByRole('link', { name: 'ChemistTasker home' })).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    // Owner 2026-12-10: the dark masthead shows the light-on-dark logo, not the navy logo on a white plate.
+    await expect(masthead.getByRole('link', { name: 'ChemistTasker home' }).getByRole('img', { name: 'ChemistTasker' })).toHaveAttribute('src', /chemisttasker-logo-on-dark/);
   } else {
     expect(channel).toBeGreaterThan(220);
   }

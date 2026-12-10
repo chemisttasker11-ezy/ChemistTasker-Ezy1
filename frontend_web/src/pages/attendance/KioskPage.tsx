@@ -687,7 +687,13 @@ export default function KioskPage() {
       setPendingDisconnectCount(await readWaitingAttendance());
       setShowSettingsUnlock(false);
       setShowDeactivateDialog(true);
-    } catch {
+    } catch (error) {
+      // Native lockout after five wrong PINs (lib.rs verify_dashboard_pin_from); retrying now cannot work.
+      if (String(error) === "Dashboard access is temporarily locked") {
+        setSettingsPin("");
+        setSettingsError("Too many incorrect PINs. Manager access is locked for up to 15 minutes.");
+        return;
+      }
       setSettingsError("Kiosk settings couldn’t be checked. Try unlocking again.");
     } finally {
       settingsUnlockInFlight.current = false;
