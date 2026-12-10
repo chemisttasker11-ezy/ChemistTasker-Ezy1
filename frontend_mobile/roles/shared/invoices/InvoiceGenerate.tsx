@@ -1,3 +1,5 @@
+import { GuardedDatePickerInput } from '@/components/security/GuardedModal';
+import { dateFromIso, isoDate } from '@/features/parity/utils';
 import { ResponsiveSegmentedButtons as SegmentedButtons } from '@/components/ui/ResponsiveSegmentedButtons';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
@@ -438,9 +440,7 @@ function InvoiceGeneratorPanel({ resolvedBase, linked, session, historyRoute }: 
               </Chip>
             ))}
             {!shifts.length && (
-              <Text variant="bodyMedium" style={styles.subdued}>
-                No completed shifts found.
-              </Text>
+              <View><Text variant="bodyMedium" style={styles.subdued}>No completed shifts to invoice yet. Shifts appear here once they are finished.</Text><Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={() => router.push('/next-shifts' as any)}>View my shifts</Button></View>
             )}
           </View>
         )}
@@ -464,32 +464,25 @@ function InvoiceGeneratorPanel({ resolvedBase, linked, session, historyRoute }: 
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
-      <View style={styles.header}>
-        <IconButton icon="arrow-left" accessibilityLabel={linked ? "Back to shift history" : "Go back"}
-          onPress={() => linked ? returnToHistory() : router.back()} />
-        <Text variant="titleLarge" style={styles.headerTitle}>
-          Generate Invoice
-        </Text>
-        <View style={{ width: 48 }} />
-      </View>
-
+      {linked ? <Button mode="text" icon="arrow-left" contentStyle={{ minHeight: touch.min }} style={{ alignSelf: 'flex-start' }} onPress={returnToHistory}>Back to shift history</Button> : null}
       <ScrollView contentContainerStyle={styles.content} pointerEvents={submitting ? 'none' : 'auto'}>
         {linked ? shiftPanel : null}
         {readyForForm ? <>
         <Card style={styles.card}>
           <Card.Content>
             <Text variant="titleMedium" style={styles.sectionTitle}>
-              Invoice Type
+              Invoice for
             </Text>
-            {linked ? <Text variant="bodyMedium" style={styles.subdued}>Internal invoice for a completed shift.</Text> : <SegmentedButtons
+            {linked ? <Text variant="bodyMedium" style={styles.subdued}>Invoice for a completed ChemistTasker shift.</Text> : <SegmentedButtons
               value={mode}
               onValueChange={value => setMode(value as 'internal' | 'external')}
               buttons={[
-                { value: 'internal', label: 'Internal' },
-                { value: 'external', label: 'External' },
+                { value: 'internal', label: 'ChemistTasker shift' },
+                { value: 'external', label: 'Other work' },
               ]}
               style={{ marginTop: 8 }}
             />}
+            {!linked ? <Text variant="bodyMedium" style={styles.subdued}>{mode === 'internal' ? 'Invoice for a completed ChemistTasker shift.' : 'Invoice for work outside ChemistTasker.'}</Text> : null}
           </Card.Content>
         </Card>
 
@@ -498,20 +491,8 @@ function InvoiceGeneratorPanel({ resolvedBase, linked, session, historyRoute }: 
             <Text variant="titleMedium" style={styles.sectionTitle}>
               Dates
             </Text>
-            <TextInput
-              label="Invoice date (YYYY-MM-DD)"
-              value={invoiceDate}
-              onChangeText={setInvoiceDate}
-              mode="outlined"
-              style={styles.input}
-            />
-            <TextInput
-              label="Due date (YYYY-MM-DD)"
-              value={dueDate}
-              onChangeText={setDueDate}
-              mode="outlined"
-              style={styles.input}
-            />
+            <GuardedDatePickerInput locale="en-AU" label="Invoice date" value={dateFromIso(invoiceDate)} onChange={date => date && setInvoiceDate(isoDate(date))} inputMode="start" />
+            <GuardedDatePickerInput locale="en-AU" label="Due date" value={dateFromIso(dueDate)} onChange={date => date && setDueDate(isoDate(date))} inputMode="start" />
           </Card.Content>
         </Card>
 
@@ -578,6 +559,7 @@ function InvoiceGeneratorPanel({ resolvedBase, linked, session, historyRoute }: 
             <TextInput
               label="Email"
               value={issuerEmail}
+              multiline
               disabled
               mode="outlined"
               style={styles.input}

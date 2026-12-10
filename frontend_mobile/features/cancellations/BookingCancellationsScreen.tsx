@@ -245,6 +245,8 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
 
 function CancellationBoard({ accountId, generation, filters, caseId }: { accountId: number; generation: number; filters: CancellationFilters; caseId?: string }) {
   const router = useRouter();
+  const { user } = useAuth();
+  const shiftsRoute = ({ PHARMACIST: '/next-shifts', OTHER_STAFF: '/next-shifts', OWNER: '/owner/shifts', ORGANIZATION: '/organization/shifts' } as Record<string, string>)[String(user?.role).toUpperCase()];
   const [state, setState] = useState<CancellationControllerState>(initialCancellationState);
   const [online, setOnline] = useState(true);
   const reasonInput = useRef<TextInputInstance>(null);
@@ -264,7 +266,7 @@ function CancellationBoard({ accountId, generation, filters, caseId }: { account
   const chosen = (state.data?.bookings || []).filter(row => state.selected.includes(row.assignment_id));
   const cases = caseId ? state.data?.cases.filter(row => row.id === caseId) || [] : state.data?.cases || [];
   return <SafeAreaView style={styles.page}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-    <Button icon="arrow-left" onPress={() => router.back()}>Back</Button>
+    <Button icon="arrow-left" style={{ alignSelf: 'flex-start' }} contentStyle={{ minHeight: touch.min }} onPress={() => router.back()}>Back</Button>
     <Text accessibilityRole="header" variant="headlineMedium" style={styles.pageTitle}>{reporting ? `Report a no-show · Posting #${filters.shift_id}` : 'Cancellations and booking cases'}</Text>
     <Text variant="bodyMedium" style={styles.body}>{reporting ? 'You can report a no-show from the booked start time. A missing clock-in does not establish that the worker was absent. Report only after checking what happened.'
       : 'Review confirmed posted work, cancellation fees, no-show reports and case decisions. Ordinary internal roster changes stay in the roster.'}</Text>
@@ -273,18 +275,19 @@ function CancellationBoard({ accountId, generation, filters, caseId }: { account
     {state.slow ? <Text accessibilityRole="alert">This request is taking longer than usual. Keep this screen open while its result is checked.</Text> : null}
     {state.error ? <Text accessibilityRole="alert" style={styles.error}>{state.error}</Text> : null}
     {state.success ? <Text accessibilityRole="alert">{state.success}</Text> : null}
-    <Button disabled={state.busy || !online} onPress={() => void api?.load()}>Refresh bookings and cases</Button>
+    <Button mode="outlined" accessibilityLabel="Refresh bookings and cases" contentStyle={{ minHeight: touch.min }} disabled={state.busy || !online} onPress={() => void api?.load()}>Refresh</Button>
     {state.data?.reliability ? <Card mode="outlined"><Card.Content style={styles.group}>
       <Text variant="titleMedium">Your public booking reliability</Text>
-      <Text>{state.data.reliability.qualifying_incidents} qualifying incidents in the current six-month period. {state.data.reliability.warning_active ? 'A warning is active.' : 'No active warning.'}</Text>
+      <Text variant="headlineMedium">{state.data.reliability.qualifying_incidents}</Text><Text>Qualifying incidents in six months. {state.data.reliability.warning_active ? 'A warning is active.' : 'No active warning.'}</Text>
       {state.data.reliability.clears_at ? <Text>Current warning clears after {instant(state.data.reliability.clears_at)} if there is no further qualifying incident.</Text> : null}
       {state.data.reliability.pending_reviews ? <Text>{state.data.reliability.pending_reviews} incident reports await review.</Text> : null}
     </Card.Content></Card> : null}
     {!caseId && state.data ? <View style={styles.bookingPanel}>
       <Text accessibilityRole="header" variant="titleLarge" style={styles.pageTitle}>Review a confirmed booking</Text>
       {!bookings.length ? <Text>{reporting ? 'No confirmed work on this posting is currently eligible for a no-show report. Refresh when the booked shift starts.'
-        : 'No eligible confirmed posted work was found for this account and selection.'}</Text>
+        : 'No confirmed public bookings can be cancelled or reviewed right now.'}</Text>
         : <Text>{reporting ? 'Select the work you want to report.' : 'Choose the shifts for one worker on the same posting. You can review the fee before sending.'}</Text>}
+      {!bookings.length && !reporting && shiftsRoute ? <Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={() => router.push(shiftsRoute as any)}>View my shifts</Button> : null}
       {bookings.map(row => {
         const named = row as typeof row & { pharmacy_name?: string; worker_name?: string };
         const title = named.pharmacy_name || 'Confirmed booking';

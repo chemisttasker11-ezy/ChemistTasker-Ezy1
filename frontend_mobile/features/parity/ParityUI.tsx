@@ -164,9 +164,10 @@ export function Section({
   );
 }
 
-type MetricTone = 'primary' | 'success' | 'warning' | 'danger';
+type MetricTone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
 
 const metricTones: Record<MetricTone, { bg: string; fg: string }> = {
+  neutral: { bg: colors.surfaceBg, fg: colors.textPrimary },
   primary: colors.tone.violet,
   success: colors.status.green,
   warning: colors.status.amber,
