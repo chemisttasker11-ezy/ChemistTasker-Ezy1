@@ -18,6 +18,7 @@ import AppsRoundedIcon from "@mui/icons-material/AppsRounded";
 import ExpandMoreRoundedIcon from "@mui/icons-material/ExpandMoreRounded";
 import { ChevronsLeft, ChevronsRight } from "lucide-react";
 import menuLogo from "../assets/clipsnap-edit-6-1-2026.png";
+import menuLogoOnDark from "../assets/chemisttasker-logo-on-dark.png";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useDashboardNavigation } from "../contexts/DashboardNavigationContext";
 import { addDashboardScopeParams, normalizeDashboardSegment } from "./dashboardRouteScope";
@@ -473,12 +474,11 @@ export default function DashboardSideNav({
               aria-label="ChemistTasker home"
               sx={{
                 borderRadius: "10px",
-                bgcolor: isDark ? "#fff" : "transparent",
                 "&:hover": { opacity: 0.88 },
                 "&:focus-visible": { outline: "2px solid var(--ct-sidebar-accent)", outlineOffset: 3 },
               }}
             >
-              <Box component="img" src={menuLogo} alt="ChemistTasker" sx={{ display: "block", width: 124, height: "auto" }} />
+              <Box component="img" src={isDark ? menuLogoOnDark : menuLogo} alt="ChemistTasker" sx={{ display: "block", width: 124, height: "auto" }} />
             </ButtonBase>
           )}
           <Tooltip title={collapsed ? "Expand sidebar" : "Collapse sidebar"} placement="right" arrow>

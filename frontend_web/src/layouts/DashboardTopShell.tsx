@@ -6,6 +6,7 @@ import MenuRoundedIcon from "@mui/icons-material/MenuRounded";
 import TopBarActions from "./TopBarActions";
 import DashboardSideNav, { useActiveDashboardPageLabel } from "./DashboardSideNav";
 import menuLogo from "../assets/clipsnap-edit-6-1-2026.png";
+import menuLogoOnDark from "../assets/chemisttasker-logo-on-dark.png";
 import { dashboardTitleForRole } from "../utils/roleLabels";
 import { publicSiteHomeUrl } from "../components/PublicRouteBridge";
 import { accentForScope, DNA } from "./dashboardShell/shellModel";
@@ -230,8 +231,7 @@ export default function DashboardTopShell({
               p: 0,
               justifyContent: "flex-start",
               borderRadius: 1.5,
-              bgcolor: isDark ? "#fff" : "transparent",
-              "&:hover": { bgcolor: isDark ? "#fff" : "transparent", opacity: 0.88 },
+              "&:hover": { bgcolor: "transparent", opacity: 0.88 },
               "&:focus-visible": {
                 outline: "2px solid var(--ct-accent-strong)",
                 outlineOffset: 3,
@@ -240,7 +240,7 @@ export default function DashboardTopShell({
           >
             <Box
               component="img"
-              src={menuLogo}
+              src={isDark ? menuLogoOnDark : menuLogo}
               alt="ChemistTasker"
               sx={{
                 display: "block",
