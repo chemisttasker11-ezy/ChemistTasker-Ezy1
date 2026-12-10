@@ -218,7 +218,7 @@ function ScopedNextShifts({userId,session}:{userId?:number;session:number}) {
       <Text style={styles.muted}>{row.address||'Pharmacy address not supplied'}</Text>
       <View style={styles.actions}>
        {row.timeZone!==null && row.assignmentId && row.arrivalStampAvailable ? <Link asChild href={{ pathname: '/attendance/location', params: { assignment_id: String(row.assignmentId) } } as any}>
-         <Button style={styles.action} contentStyle={styles.actionContent} mode={index===0?"contained":"outlined"} icon="map-marker-check-outline" disabled={opening || loading || offline}>Location clock-in / out</Button>
+         <Button style={index===0?styles.primaryAction:styles.action} contentStyle={styles.actionContent} mode={index===0?"contained":"outlined"} icon="map-marker-check-outline" disabled={opening || loading || offline}>Location clock-in / out</Button>
        </Link> : null}
        {row.timeZone!==null?<Button style={styles.action} contentStyle={styles.actionContent} mode={index===0 && !(row.assignmentId && row.arrivalStampAvailable)?"contained":"outlined"} icon="calendar-plus" disabled={opening || loading} onPress={()=>void open(row,'calendar')}>Add to calendar</Button>:null}
        {directionsUrl(row)?<Button style={styles.action} contentStyle={styles.actionContent} mode={index===0 && row.timeZone===null?"contained":"outlined"} icon="map-marker" disabled={opening || loading} onPress={()=>void open(row,'directions')}>Directions</Button>:null}
@@ -238,7 +238,7 @@ const styles=StyleSheet.create({
  page:{flex:1,backgroundColor:colors.pageBg},
  content:{padding:space.lg,gap:space.lg,paddingBottom:space['3xl']},
  card:{borderColor:colors.border,borderRadius:radius.card,backgroundColor:colors.surfaceBg},
- group:{gap:space.md},actions:{flexDirection:'row',flexWrap:'wrap',gap:space.sm}, action:{flexGrow:1,flexBasis:160}, actionContent:{minHeight:touch.min},
+ group:{gap:space.md},actions:{flexDirection:'row',flexWrap:'wrap',gap:space.sm}, action:{flexGrow:1,flexBasis:140}, primaryAction:{flexBasis:"100%"}, actionContent:{minHeight:touch.min},
  title:{color:colors.textPrimary,fontWeight:'700'},
  muted:{color:colors.textSecondary,lineHeight:22},
  marker:{color:colors.primary,fontWeight:'700',letterSpacing:1,fontSize:12},
