@@ -78,7 +78,7 @@ const openMapWindow = (address: string) => {
 type ShiftListProps = {
   loading?: boolean;
   processedShifts: Shift[];
-  emptyState: { title: string; description: string; actionLabel?: string; onAction?: () => void };
+  emptyState: { kind?: "error"; title: string; description?: string; actionLabel?: string; onAction?: () => void; secondaryAction?: { label: string; onAction: () => void } };
   hideCounterOffer?: boolean;
   onSubmitCounterOffer?: (payload: ShiftCounterOfferPayload) => Promise<void> | void;
   onRejectShift?: (shift: Shift) => Promise<void> | void;
@@ -285,6 +285,7 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
       const ratingSummary = pharmacyId != null ? pharmacyRatings[pharmacyId] : undefined;
       const isAnonymous = Boolean((shift as any).post_anonymously ?? shift.postAnonymously);
       const mapAddress = isAnonymous ? '' : buildMapAddress(shift);
+      const location = [getShiftCity(shift), getShiftState(shift)].filter(Boolean).join(', ');
 
       return (
         <Paper
@@ -352,9 +353,16 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
                     )}
                   </Box>
                   {savedFeatureEnabled && !hideSaveToggle && (
-                    <IconButton onClick={() => toggleSaveShift(shift.id)}>
-                      <FavoriteIcon color={isSaved ? 'error' : 'disabled'} />
-                    </IconButton>
+                    <Button
+                      variant="text"
+                      aria-label={`Save shift at ${getShiftPharmacyName(shift)}`}
+                      aria-pressed={isSaved}
+                      startIcon={<FavoriteIcon color={isSaved ? 'error' : 'action'} />}
+                      onClick={() => toggleSaveShift(shift.id)}
+                      sx={{ minHeight: 44, flexShrink: 0, px: 1, whiteSpace: 'nowrap' }}
+                    >
+                      Save
+                    </Button>
                   )}
                 </Stack>
 
@@ -379,20 +387,21 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
                       )}
                     </Stack>
                   )}
-                  <Stack direction="row" spacing={1} alignItems="center">
+                  {(mapAddress || location) && <Stack direction="row" spacing={1} alignItems="center">
                     {mapAddress ? (
                       <IconButton
                         size="small"
+                        aria-label="View pharmacy location on a map"
                         onClick={() => openMapWindow(mapAddress)}
-                        sx={{ ml: -0.5 }}
+                        sx={{ ml: -0.5, minWidth: 44, minHeight: 44 }}
                       >
                         <PlaceIcon fontSize="small" color="action" />
                       </IconButton>
                     ) : (
                       <PlaceIcon fontSize="small" color="action" />
                     )}
-                    <Typography variant="body2">{getShiftCity(shift)} ({getShiftState(shift)})</Typography>
-                  </Stack>
+                    <Typography variant="body2">{location || 'Pharmacy location'}</Typography>
+                  </Stack>}
                 </Stack>
                 <ShiftRequirementSummary mustHave={shift.mustHave} niceToHave={shift.niceToHave} />
               </Box>
@@ -485,7 +494,7 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
                 <Grid container spacing={2}>
                   <Grid size={{ xs: 12, lg: 6 }}>
                     <Stack spacing={1.5}>
-                      <Stack direction="row" spacing={1} alignItems="center">
+                      <Stack direction="row" spacing={1} useFlexGap alignItems="center" flexWrap="wrap">
                         <CalendarTodayIcon fontSize="small" />
                         <Typography variant="subtitle2">Shift Breakdown</Typography>
                         {isMulti && allowPartial && !disableSlotActions && (
@@ -549,6 +558,7 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
                                   <Stack direction="row" spacing={1} alignItems="center" sx={{ minWidth: 0 }}>
                                     {canSelectSlots && (!isOffersMode || isPendingOfferSlot) && (
                                       <Checkbox
+                                        slotProps={{ input: { 'aria-label': `Select shift at ${getShiftPharmacyName(shift)}, ${formatDateLong(slot.date)}, ${formatTime(slot.startTime)} to ${formatTime(slot.endTime)}` } }}
                                         checked={isSelected || (!isOffersMode && (isSlotApplied || isCountered))}
                                         onChange={() => toggleSlotSelection(shift.id, slotId)}
                                         disabled={

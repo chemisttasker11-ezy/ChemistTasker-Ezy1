@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Box, Button, ButtonBase, LinearProgress, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
+import { visuallyHidden } from "@mui/utils";
 import { ArrowRight, BadgeCheck, CircleDashed } from "lucide-react";
 import {
   REQUIREMENT_TEXT,
@@ -199,7 +200,7 @@ export default function OnboardingShell({ roleKey, title, subtitle, steps, targe
                     {step.title ?? step.label}
                   </Typography>
                 )}
-                {compact && <Box component="span" id="onboarding-step-title" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{step.title ?? step.label}</Box>}
+                {compact && <Box component="span" id="onboarding-step-title" sx={visuallyHidden}>{step.title ?? step.label}</Box>}
                 <Typography sx={{ fontSize: 14, color: "var(--ct-text-secondary)", mt: 0.5, mb: 2.5, maxWidth: "70ch" }}>{step.purpose}</Typography>
                 {step.render()}
                 <Stack direction={{ xs: "column-reverse", sm: "row" }} spacing={{ xs: 1.5, sm: 3 }} justifyContent="space-between"

@@ -53,6 +53,7 @@ const ScopedShiftsBoard: React.FC<BoardPresentationProps & { scopeKey: string }>
     header,
     footer,
     title,
+    emptyBoardSettings,
     shifts,
     loading,
     onApplyAll,
@@ -615,12 +616,19 @@ const ScopedShiftsBoard: React.FC<BoardPresentationProps & { scopeKey: string }>
                     ? { title: 'No open shifts on this page', description: 'Look on another page for open shifts.' }
                     : activeFilterCount > 0
                         ? { title: 'No shifts match your filters', description: 'Try fewer filters to see more shifts.', actionLabel: 'Clear filters', onAction: clearAllFilters }
-                        : {
-                            title: 'No open shifts right now',
-                            description: 'Set your availability and turn on notifications to hear about new shifts.',
-                            actionLabel: onRefresh ? 'Refresh' : undefined,
-                            onAction: onRefresh ? () => void refreshShifts() : undefined,
-                        };
+                        : emptyBoardSettings && !readOnlyActions && totalCount === 0
+                            ? {
+                                title: 'No open shifts right now',
+                                description: 'Set when you can work and choose which alerts you receive.',
+                                actionLabel: 'Set availability',
+                                onAction: emptyBoardSettings.availability,
+                                secondaryAction: { label: 'Notification settings', onAction: emptyBoardSettings.notifications },
+                            }
+                            : {
+                                title: 'No open shifts right now',
+                                actionLabel: onRefresh ? 'Refresh' : undefined,
+                                onAction: onRefresh ? () => void refreshShifts() : undefined,
+                            };
 
     return (
         <View style={styles.container}>

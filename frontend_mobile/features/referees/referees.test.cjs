@@ -52,7 +52,7 @@ test('account request needs sign-in and preserves only its exact validated desti
   await h.click('Sign in to continue'); assert.deepEqual(JSON.parse(JSON.stringify(h.navigations)), [{ pathname: '/login', params: { returnTo: `/referee/questionnaire/${uuid}` } }]);
   h.scope.user = { id: 12, role: 'EXPLORER', email: 'invited@example.test' }; h.scope.generation++; await h.settle();
   assert.equal(h.calls.length, 1); assert.equal(h.calls[0].request.skipAuth, false); assert.equal(h.calls[0].request.credentials, undefined);
-  await h.reject(0, error(403)); assert.match(h.text, /unavailable for the current account/); assert.equal(h.nodes.some(node => node.type === 'TextInput'), false); h.engine.unmount();
+  await h.reject(0, error(403)); assert.match(h.text, /not available to the current account/); assert.equal(h.nodes.some(node => node.type === 'TextInput'), false); h.engine.unmount();
 });
 
 test('wrong-account recovery uses canonical logout instead of routing an authenticated user back to a guarded login page', async () => {
@@ -66,7 +66,7 @@ test('wrong-account recovery uses canonical logout instead of routing an authent
 
 test('missing, repeated or escaped token cannot trigger a request', async () => {
   for (const token of [undefined, ['one', 'two'], '', '../../private', 'x%2fy', 'space token', 'a'.repeat(257)]) {
-    const h = harness({ token }); await h.settle(); assert.equal(h.calls.length, 0); assert.match(h.text, /No reference request selected|link is invalid/); h.engine.unmount();
+    const h = harness({ token }); await h.settle(); assert.equal(h.calls.length, 0); assert.match(h.text, /Open the complete link from your email|link is invalid/); h.engine.unmount();
   }
 });
 
@@ -202,7 +202,7 @@ test('session expiry, permission denial and unavailable requests remove previous
   for (const status of [401, 403, 404]) {
     const h = await open({ token: uuid }); await h.input('Additional comments', 'Private draft'); await h.choose(recommendation, 'yes'); await h.click('Review response'); await h.click('Send reference');
     await h.reject(1, error(status)); assert.equal(h.nodes.some(node => node.type === 'TextInput'), false); assert.doesNotMatch(h.text, /Synthetic Candidate|Private draft|private diagnostic/);
-    assert.match(h.text, status === 401 ? /Sign in again/ : status === 404 ? /No available reference request/ : /unavailable for the current account/);
+    assert.match(h.text, status === 401 ? /Sign in again/ : status === 404 ? /no longer available/ : /not available to the current account/);
     h.engine.unmount();
   }
 });

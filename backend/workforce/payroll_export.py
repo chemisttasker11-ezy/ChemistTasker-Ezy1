@@ -2,6 +2,8 @@
 import json
 import csv
 import io
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
@@ -22,6 +24,19 @@ def spreadsheet_cell(value):
     return text
 
 
+def _worked_bounds(day, zone):
+    if "worked_start" in day:
+        return day["worked_start"], day["worked_end"]
+    start, end = day.get("actual_start"), day.get("actual_end")
+    if start and end and day.get("date"):
+        work_date = date.fromisoformat(day["date"])
+        midnight = datetime.combine(work_date, time.min, tzinfo=zone)
+        next_midnight = datetime.combine(work_date + timedelta(days=1), time.min, tzinfo=zone)
+        if midnight <= datetime.fromisoformat(start) <= datetime.fromisoformat(end) <= next_midnight:
+            return start, end
+    return None, None
+
+
 def payroll_csv(period_id, user):
     # Correction/re-lock uses this same first lock. The bytes therefore belong to
     # one current locked manifest, including any explicit adjustment identity.
@@ -35,6 +50,8 @@ def payroll_csv(period_id, user):
         if not snapshot.get("payroll_enabled"):
             raise ValidationError("Payroll preparation was not enabled for this locked period.")
         frozen = {row["timesheet_id"]: row for row in snapshot.get("timesheets", [])}
+        # A manifest's CSV bytes never change: manifests locked before format 2 omit the worked bounds.
+        worked_columns = snapshot.get("payroll_csv_format", 1) >= 2
         output = io.StringIO(newline="")
         writer = csv.writer(output)
         writer.writerow([
@@ -44,6 +61,7 @@ def payroll_csv(period_id, user):
             "rostered_end", "planned_break_minutes", "employment_engagement_id",
             "actual_work_minutes", "recorded_paid_break_minutes", "recorded_unpaid_break_minutes",
             "planned_paid_break_minutes", "planned_unpaid_break_minutes", "planned_breaks",
+            *(["worked_start", "worked_end"] if worked_columns else []),
         ])
         for row in snapshot.get("payroll_export", []):
             authority = frozen.get(row.get("timesheet_id"), {})
@@ -54,11 +72,13 @@ def payroll_csv(period_id, user):
                 timesheet__period=period, timesheet__user_id=row["worker_id"],
             )
             worker_name = (revision.snapshot.get("worker") or {}).get("name", "")
+            zone = ZoneInfo(revision.snapshot.get("period", {}).get("timezone") or period.timezone)
             for day in row.get("days", []):
                 # Fail closed for corrupt or legacy mixed settlement rows; never
                 # substitute total reviewed minutes that may contain invoices.
                 if day.get("assignment_id") not in payroll_ids:
                     raise ValidationError("The payroll manifest needs review before export.")
+                worked = list(_worked_bounds(day, zone)) if worked_columns else []
                 writer.writerow(map(spreadsheet_cell, [
                     manifest.manifest_hash, (snapshot.get("adjustment") or {}).get("supersedes_manifest_hash", ""),
                     snapshot["pharmacy_id"], snapshot["start_date"], snapshot["end_date"],
@@ -73,6 +93,7 @@ def payroll_csv(period_id, user):
                     day.get("planned_paid_break_minutes", 0),
                     day.get("planned_unpaid_break_minutes", day.get("planned_break_minutes", 0)),
                     json.dumps(day.get("planned_breaks", []), sort_keys=True, separators=(",", ":")),
+                    *worked,
                 ]))
         filename = f"chemisttasker-payroll-{period.pk}-{manifest.manifest_hash[:12]}.csv"
         return output.getvalue(), filename, manifest.manifest_hash

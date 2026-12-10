@@ -141,7 +141,8 @@ for (const client of ['web', 'native']) {
 const paper = { Button: 'Button', Checkbox: 'Checkbox', Chip: 'Chip', Surface: 'Surface',
   Text: 'Text', TextInput: { Icon: 'Icon' }, Switch: 'Switch', Menu: 'Menu', Snackbar: 'Snackbar' };
 const native = { TouchableOpacity: 'TouchableOpacity', View: 'View', ScrollView: 'ScrollView',
-  KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: {}, Alert: {},
+  KeyboardAvoidingView: 'KeyboardAvoidingView', Platform: { OS: 'ios' }, Alert: {},
+  useWindowDimensions: () => ({ width: 390, height: 844, fontScale: 1, scale: 2 }),
   StyleSheet: { create: styles => styles } };
 const purchaseApi = load('shared-core/src/domains/billing/postingPurchases.ts', {
   '../../transport/application': { fetchApi() { throw Error('No network in posting wizard fixture'); } },
@@ -201,20 +202,23 @@ const common = { '../talent-board/pendingPitch': { mobilePendingIntentStore: () 
   './PostShiftScreen.helpers': { ...displayHelpers, formatAuDate: x => x, formatLongSlotDate: x => x } };
 
 test('R window_range: timetable disables boundary arrows and out-of-window cells', () => {
-  const screen = load('frontend_mobile/roles/shared/shifts/PostShiftTimetableStep.tsx', common).default;
+  const screen = load('frontend_mobile/roles/shared/shifts/PostShiftTimetableStep.tsx', {
+    ...common, './PostShiftScreen.helpers': displayHelpers,
+  }).default;
   const props = { postingWindow: { minIso: '2026-11-07', maxIso: '2027-03-31' },
     calendarMonthAnchor: new Date(2026, 10, 1), monthCalendarCells: [
       { iso: '2026-11-06', day: 6, inMonth: true },
       { iso: '2026-11-07', day: 7, inMonth: true } ],
-    selectedDates: [], selectedDateSet: new Set(), slotDateSet: new Set(),
+    selectedDates: ['2026-11-07'], selectedDateSet: new Set(['2026-11-07']), slotDateSet: new Set(),
     selectedDateTimes: {}, slotRecurringDays: [], closedSelectedDates: [], slots: [],
     getDefaultTimesForDate: () => ({ startTime: '09:00', endTime: '17:00', closed: false }) };
   let all = nodes(screen(props));
   assert.equal(all.find(n => n.props.accessibilityLabel === 'Previous month').props.disabled, true);
   assert.equal(all.find(n => n.props.accessibilityLabel === 'Next month').props.disabled, false);
-  const cells = all.filter(n => n.type === 'TouchableOpacity' && !n.props.accessibilityLabel);
-  assert.equal(cells[0].props.disabled, true);
-  assert.equal(cells[1].props.disabled, false);
+  const cells = all.filter(n => n.type === 'TouchableOpacity' && n.props.accessibilityRole === 'checkbox');
+  assert.deepEqual(cells.map(n => n.props.accessibilityLabel), ['Fri, 6th of November 2026', 'Sat, 7th of November 2026']);
+  assert.deepEqual(cells.map(n => n.props.disabled), [true, false]);
+  assert.deepEqual(cells.map(n => n.props.accessibilityState.checked), [false, true]);
   props.calendarMonthAnchor = new Date(2027, 2, 1);
   all = nodes(screen(props));
   assert.equal(all.find(n => n.props.accessibilityLabel === 'Next month').props.disabled, true);
@@ -695,7 +699,7 @@ const detailsStep = tree => tree.find(n => n.type?.default === 'PostShiftDetails
 const shown = (tree, text) => tree.some(n => Object.values(n.props || {}).some(v => [].concat(v).includes(text)));
 
 test('R admin_edit_scope: Dee scoped to A opening a B shift edit is refused without hydrating or patching', async () => {
-  const refusal = 'You do not have access to this shift.';
+  const refusal = 'You do not have access to this shift. If you think this is a mistake, contact the pharmacy’s owner or admin.';
   const b = { id: 8, name: 'Pharmacy B', allowed_escalation_levels: ['FULL_PART_TIME'] };
   const dee = mountPostShift(Date, { effects: true, params: { edit: '55' }, pharmacies: [pharmacyA],
     surface: { persona: 'admin', scopeKey: 'admin:7', scopedPharmacyId: 7 },

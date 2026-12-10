@@ -11,7 +11,7 @@ import {
     Calendar,
 } from 'lucide-react-native';
 import { Pill } from '@/components/ui/Pill';
-import { colors as tokenColors, font, radius, space, touch } from '@/constants/tokens';
+import { colors as tokenColors, font, radius, space, touch, themed } from '@/constants/tokens';
 import { RatingComment, RatingSummary } from '../../types';
 import type { ShiftReviewCandidate } from '@chemisttasker/shared-core';
 import { CandidateWorkProfile } from '../../../../skills/CandidateWorkProfile';
@@ -187,7 +187,7 @@ export default function CounterOfferDialog({
                                         <Pill
                                             label="Requested travel support"
                                             tone="violet"
-                                            icon={<Plane size={11} color="#6D28D9" />}
+                                            icon={<Plane size={11} color={themed('#6D28D9', tokenColors.tone.violet.fg)} />}
                                         />
                                         <View style={styles.locationRow}>
                                             <MapPin size={14} color={tokenColors.textSecondary} />
@@ -206,7 +206,7 @@ export default function CounterOfferDialog({
                             <Text style={styles.sectionTitle}>Ratings & Reviews</Text>
                             {workerRatingSummary ? (
                                 <View style={styles.ratingSummaryRow}>
-                                    <Star size={16} color="#B45309" fill="#B45309" />
+                                    <Star size={16} color={themed('#B45309', tokenColors.status.amber.fg)} fill={themed('#B45309', tokenColors.status.amber.fg)} />
                                     <Text style={styles.ratingSummaryText}>
                                         {workerRatingSummary.average.toFixed(1)} ({workerRatingSummary.count} reviews)
                                     </Text>
@@ -219,7 +219,7 @@ export default function CounterOfferDialog({
                                     <View key={comment.id} style={styles.commentRow}>
                                         <View style={styles.commentStarsRow}>
                                             {Array.from({ length: comment.stars || 0 }).map((_, i) => (
-                                                <Star key={i} size={12} color="#B45309" fill="#B45309" />
+                                                <Star key={i} size={12} color={themed('#B45309', tokenColors.status.amber.fg)} fill={themed('#B45309', tokenColors.status.amber.fg)} />
                                             ))}
                                         </View>
                                         <Text style={styles.commentText}>{comment.comment}</Text>
@@ -292,7 +292,7 @@ export default function CounterOfferDialog({
                                 accessibilityLabel="Accept counter offer"
                             >
                                 {isLoading ? (
-                                    <ActivityIndicator size={14} color="#FFFFFF" />
+                                    <ActivityIndicator size={14} color={tokenColors.onPrimary} />
                                 ) : (
                                     <Text style={styles.actionBtnLabelPrimary}>Accept</Text>
                                 )}
@@ -312,7 +312,7 @@ export default function CounterOfferDialog({
                             accessibilityLabel={assignLabel || 'Assign Candidate'}
                         >
                             {assignLoading ? (
-                                <ActivityIndicator size={14} color="#FFFFFF" />
+                                <ActivityIndicator size={14} color={tokenColors.onPrimary} />
                             ) : (
                                 <Text style={styles.actionBtnLabelPrimary}>
                                     {assignLabel || 'Assign Candidate'}
@@ -330,7 +330,7 @@ const styles = StyleSheet.create({
     dialog: {
         maxHeight: '84%',
         borderRadius: radius.card,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: tokenColors.surfaceBg,
     },
     dialogTitle: {
         fontSize: 16,
@@ -352,7 +352,7 @@ const styles = StyleSheet.create({
     section: {
         padding: space.md,
         borderRadius: radius.nested,
-        backgroundColor: '#F8FAFC',
+        backgroundColor: themed('#F8FAFC', tokenColors.surfaceMuted),
         borderWidth: 1,
         borderColor: tokenColors.border,
         gap: space.xs,
@@ -448,7 +448,7 @@ const styles = StyleSheet.create({
         borderColor: tokenColors.border,
         alignItems: 'center',
         justifyContent: 'center',
-        backgroundColor: '#FFFFFF',
+        backgroundColor: tokenColors.surfaceBg,
     },
     pageBtnDisabled: {
         opacity: 0.4,
@@ -490,7 +490,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     actionBtnLabelDestructive: {
-        color: '#DC2626',
+        color: tokenColors.danger,
         fontSize: 12,
         fontWeight: '700',
         fontFamily: font.inter.semiBold,
@@ -505,7 +505,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     actionBtnLabelPrimary: {
-        color: '#FFFFFF',
+        color: tokenColors.onPrimary,
         fontSize: 12,
         fontWeight: '700',
         fontFamily: font.inter.semiBold,

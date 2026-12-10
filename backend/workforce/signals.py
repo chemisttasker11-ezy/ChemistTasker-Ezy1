@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.db.models import Q
 from django.db.models.signals import post_delete, post_save, pre_delete, pre_save
 from django.dispatch import receiver
 
@@ -53,7 +54,7 @@ def _enqueue(pharmacy_id, user_id, work_date, last_date=None):
 def _session_dates(session):
     from organizations.timezone import get_pharmacy_timezone
     # Timesheets clip a session into every period it touches, so invalidate its whole raw and corrected span.
-    moments = [session.started_at, session.ended_at, *AttendanceCorrection.objects.filter(
+    moments = [session.started_at, session.ended_at, *AttendanceCorrection.objects.using(session._state.db).filter(
         original_event__session=session,
     ).values_list("corrected_timestamp", flat=True)]
     moments = [moment for moment in moments if moment]
@@ -65,17 +66,39 @@ def _session_dates(session):
     return min(dates), max(dates)
 
 
+def _linked_attendance_spans(assignments, using="default", *, scheduled=(), lock=False):
+    scheduled = set(scheduled)
+    sessions = AttendanceSession.objects.using(using).filter(
+        assignment__in=assignments,
+    ).select_related("pharmacy")
+    if lock:
+        # Corrections take the session lock before changing its effective span.
+        sessions = sessions.select_for_update(of=("self",), no_key=True).order_by("pk")
+    for session in sessions:
+        first, last = _session_dates(session)
+        if not all((session.pharmacy_id, session.user_id, first + timedelta(days=offset)) in scheduled
+                   for offset in range((last - first).days + 1)):
+            yield session.pharmacy_id, session.user_id, first, last
+
+
 @receiver(payroll_activated)
-def payroll_settlement_changed(sender, pharmacy_id, user_id, work_dates, **kwargs):
+def payroll_settlement_changed(sender, pharmacy_id, user_id, work_dates, assignment_ids=(), **kwargs):
+    facts = [(pharmacy_id, user_id, day) for day in work_dates]
     protect_assignment_change(
-        [(pharmacy_id, user_id, day) for day in work_dates], _enqueue,
+        facts, _enqueue,
+        attendance_spans=_linked_attendance_spans(assignment_ids, scheduled=facts, lock=True),
         message="Correct the locked timesheet period with an audit reason before activating payroll, then recalculate and review it.",
     )
 
 
 @receiver(assignment_changing)
 def assignment_settlement_changing(sender, instance, facts, using='default', **kwargs):
-    protect_assignment_change(facts, _enqueue, using=using)
+    if isinstance(instance, ShiftSlotAssignment):
+        assignments = [instance.pk] if instance.pk else []
+    else:
+        assignments = instance.assignments.using(using).filter(settlement_channel="PAYROLL")
+    protect_assignment_change(facts, _enqueue, using=using,
+                              attendance_spans=_linked_attendance_spans(assignments, using, scheduled=facts, lock=True))
     instance._workforce_preinvalidated = True
 
 
@@ -109,6 +132,8 @@ def _assignment_changed(instance, *, invalidate=True):
         work_date = instance.slot_date or instance.slot.date
         if invalidate:
             _enqueue(instance.shift.pharmacy_id, instance.user_id, work_date)
+            for span in _linked_attendance_spans([instance.pk], scheduled=[(instance.shift.pharmacy_id, instance.user_id, work_date)]):
+                _enqueue(*span)
     except Exception:
         log.exception("Failed to invalidate workforce projections for assignment %s", getattr(instance, "pk", None))
 
@@ -116,8 +141,12 @@ def _assignment_changed(instance, *, invalidate=True):
 @receiver(pre_delete, sender=ShiftSlotAssignment)
 def assignment_before_delete(sender, instance, using='default', **kwargs):
     if payroll_booking(instance):
-        protect_assignment_change(assignment_facts(instance), _enqueue, using=using)
+        facts = assignment_facts(instance)
+        protect_assignment_change(facts, _enqueue, using=using,
+                                  attendance_spans=_linked_attendance_spans([instance.pk], using, scheduled=facts, lock=True))
         instance._workforce_preinvalidated = True
+    else:
+        instance._workforce_deleted_attendance = list(_linked_attendance_spans([instance.pk], using))
     from workforce.roster.cover_vacancies import assignment_cover_removed
     assignment_cover_removed(instance)
     try:
@@ -153,6 +182,8 @@ def assignment_deleted(sender, instance, **kwargs):
         try:
             work_date = instance.slot_date or instance.slot.date
             _enqueue(instance.shift.pharmacy_id, instance.user_id, work_date)
+            for span in getattr(instance, "_workforce_deleted_attendance", ()):
+                _enqueue(*span)
         except Exception:
             log.exception("Failed to invalidate deleted assignment %s", getattr(instance, "pk", None))
 
@@ -268,14 +299,37 @@ def employment_engagement_changed(sender, instance, **kwargs):
 @receiver(post_save, sender=RosterPeriod)
 def roster_period_changed(sender, instance, **kwargs):
     # Publication/unpublication changes which roster is authoritative for comparison.
-    for period in TimesheetPeriod.objects.filter(
-        pharmacy_id=instance.pharmacy_id,
-        start_date__lte=instance.week_end,
-        end_date__gte=instance.week_start,
-    ).exclude(status=TimesheetPeriod.Status.LOCKED):
-        Timesheet.objects.filter(period=period).update(needs_rebuild=True)
-        for user_id in period.timesheets.values_list("user_id", flat=True):
-            transaction.on_commit(
-                lambda pid=period.pk, uid=user_id: rebuild_timesheet_task.delay(pid, uid),
-                robust=True,
-            )
+    dates = (instance.week_start, instance.week_end)
+    assignments = ShiftSlotAssignment.objects.filter(
+        shift__pharmacy_id=instance.pharmacy_id, is_rostered=True,
+    ).filter(Q(slot_date__range=dates) | Q(slot_date__isnull=True, slot__date__range=dates))
+    local_periods = Q(pharmacy_id=instance.pharmacy_id, start_date__lte=instance.week_end,
+                      end_date__gte=instance.week_start)
+    with transaction.atomic():
+        spans = {
+            span for span in _linked_attendance_spans(assignments, lock=True)
+            if span[0] != instance.pharmacy_id or span[2] < instance.week_start or span[3] > instance.week_end
+        }
+        affected = local_periods
+        for pharmacy_id, _, first, last in spans:
+            affected |= Q(pharmacy_id=pharmacy_id, start_date__lte=last, end_date__gte=first)
+        periods = TimesheetPeriod.objects.select_for_update(of=("self",), no_key=True).filter(
+            affected,
+        ).order_by("pk")
+        for period in periods:
+            if period.status == TimesheetPeriod.Status.LOCKED:
+                continue
+            sheets = period.timesheets.all()
+            if period.pharmacy_id != instance.pharmacy_id or not (
+                period.start_date <= instance.week_end and period.end_date >= instance.week_start
+            ):
+                sheets = sheets.filter(user_id__in={
+                    user_id for pharmacy_id, user_id, first, last in spans
+                    if pharmacy_id == period.pharmacy_id and first <= period.end_date and last >= period.start_date
+                })
+            sheets.update(needs_rebuild=True)
+            for user_id in sheets.values_list("user_id", flat=True):
+                transaction.on_commit(
+                    lambda pid=period.pk, uid=user_id: rebuild_timesheet_task.delay(pid, uid),
+                    robust=True,
+                )

@@ -7,6 +7,7 @@ import { findSkill, skillLabel, softwareSubgroups } from '@chemisttasker/shared-
 import { SkillIcon } from '../../../../components/SkillIcon';
 import type { TalentFilters } from '@chemisttasker/shared-core';
 import DiscoveryPreferences from './DiscoveryPreferences';
+import { colors } from '@/constants/tokens';
 
 export type TalentFilterState = TalentFilters;
 
@@ -122,7 +123,7 @@ export default function FiltersSidebar({
               if (!inCategory.length) return null;
               return (
                 <View key={category}>
-                  <Text style={{ fontSize: 11, fontWeight: '600', letterSpacing: 0.6, color: '#4B5563', marginTop: 6, marginLeft: 8 }}>{category.toUpperCase()}</Text>
+                  <Text style={{ fontSize: 11, fontWeight: '600', letterSpacing: 0.6, color: colors.textBody, marginTop: 6, marginLeft: 8 }}>{category.toUpperCase()}</Text>
                   {inCategory.map((skill) => (
                     <View key={skill} style={{ flexDirection: 'row', alignItems: 'center' }}>
                       <View style={{ marginLeft: 8 }}><SkillIcon skill={skill} size={20} /></View>
@@ -226,7 +227,7 @@ const styles = StyleSheet.create({
     margin: 12,
     padding: 16,
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     maxHeight: '92%',
   },
   title: { marginBottom: 12, fontWeight: '700' },
@@ -234,12 +235,12 @@ const styles = StyleSheet.create({
     marginTop: 12,
     marginBottom: 6,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: colors.divider,
     paddingBottom: 8,
   },
   sectionTitle: {
     textTransform: 'uppercase',
-    color: '#6B7280',
+    color: colors.textSubtle,
     fontWeight: '700',
     fontSize: 12,
     letterSpacing: 1,

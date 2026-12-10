@@ -1,5 +1,5 @@
 import type { Dispatch, SetStateAction } from 'react';
-import { TouchableOpacity, View } from 'react-native';
+import { Platform, TouchableOpacity, useWindowDimensions, View } from 'react-native';
 import {
   Button,
   Checkbox,
@@ -120,6 +120,9 @@ export default function PostShiftTimetableStep({
   const previousDisabled = currentMonth <= minMonth;
   const nextDisabled = currentMonth >= maxMonth;
 
+  const { width, fontScale } = useWindowDimensions();
+  const dateOnOwnLine = width <= 360 || fontScale >= 1.3;
+
   return (
     <>
       <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',minHeight:touch.min,paddingVertical:space.xs}}>
@@ -141,7 +144,7 @@ export default function PostShiftTimetableStep({
         </Button>
       </View>
 
-      <View style={styles.slotRow}>
+      <View style={[styles.slotRow, dateOnOwnLine && { flexWrap: 'wrap' }]}>
         <TextInput
           mode="outlined"
           label="Date"
@@ -150,11 +153,12 @@ export default function PostShiftTimetableStep({
               ? `${selectedDates.length} dates selected`
               : formatAuDate(slotDate)
           }
-          style={styles.slotInput}
+          style={[styles.slotInput, dateOnOwnLine && { flexBasis: '100%' }]}
           placeholder="Select date(s)"
           right={
             <TextInput.Icon
               icon="calendar"
+              accessibilityLabel="Open shift date picker"
               onPress={() => setSlotDatePickerOpen(true)}
             />
           }
@@ -247,7 +251,10 @@ export default function PostShiftTimetableStep({
               <TouchableOpacity
                 key={`${cell.iso}-${index}`}
                 disabled={disabled}
-                accessibilityState={{ disabled, selected: isSelected }}
+                accessibilityRole={Platform.OS === 'web' ? 'button' : 'checkbox'}
+                {...(Platform.OS === 'web' ? { 'aria-pressed': isSelected } : {})}
+                accessibilityLabel={formatLongSlotDate(cell.iso) + (hasSlot ? ', already added' : '')}
+                accessibilityState={Platform.OS === 'web' ? { disabled } : { disabled, checked: isSelected }}
                 style={[
                   styles.calendarCell,
                   disabled && { opacity: 0.35 },
@@ -435,7 +442,7 @@ export default function PostShiftTimetableStep({
                       onPress={() => addSelectedDateSlot(date)}
                       accessibilityLabel="Add slot for date"
                     >
-                      <Plus size={18} color="#FFFFFF" />
+                      <Plus size={18} color={colors.onPrimary} />
                     </TouchableOpacity>
                   </View>
 

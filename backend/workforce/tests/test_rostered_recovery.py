@@ -21,6 +21,7 @@ from workforce.models import ManagerAttendanceEventAudit, RosterPeriod, Timeshee
 from workforce.payroll_export import payroll_csv
 from workforce.rostered_recovery import TimesheetRosteredRecoveryView, recover_rostered_times
 from workforce.tests.test_rostered_corrections import WorkforceRosteredCorrectionFixture
+from workforce.tests.test_timesheets import create_dated_payroll_engagement
 from workforce.timesheet_builder import build_timesheet
 from workforce.timesheet_transitions import approve_timesheet, lock_period
 
@@ -68,12 +69,30 @@ class RecoveryFixture(WorkforceRosteredCorrectionFixture):
     def target_moment(self, hour, minute=0):
         return datetime.combine(self.target.slot_date, time(hour, minute), tzinfo=self.tz)
 
+    def kiosk_session(self, start, end, assignment=None):
+        session = AttendanceSession.objects.create(
+            pharmacy=self.pharmacy, user=self.worker, assignment=assignment,
+            source_membership=self.membership, started_at=start, ended_at=end,
+        )
+        for kind, moment in (("CLOCK_IN", start), ("CLOCK_OUT", end)):
+            AttendanceEvent.objects.create(session=session, event_type=kind, occurred_at=moment, source="QR_KIOSK")
+        return session
+
+    def link_payload(self, session, assignment=None):
+        return self.payload(assignment, session.pk, mode="link_only", confirmed_worked=False)
+
+    def assert_not_linked(self, session, assignment_id=None):
+        session.refresh_from_db()
+        self.assertEqual(session.assignment_id, assignment_id)
+        self.assertFalse(AttendanceCorrection.objects.filter(original_event__session=session).exists())
+
 
 class RosteredRecoveryContracts(RecoveryFixture, TestCase):
     def enable_target_payroll(self):
         self.pharmacy.use_chemisttasker_payroll = True
         self.pharmacy.save(update_fields=["use_chemisttasker_payroll"])
         ShiftSlotAssignment.objects.filter(pk=self.target.pk).update(settlement_channel="PAYROLL")
+        create_dated_payroll_engagement(self.membership, self.period.start_date, self.owner)
 
     def locked_payroll_minutes(self, revision_number):
         self.timesheet.refresh_from_db()
@@ -371,14 +390,112 @@ class RosteredRecoveryContracts(RecoveryFixture, TestCase):
         overnight = self.make_assignment(self.period.end_date, start=time(22), end=time(6))
         TimesheetPeriod.objects.create(pharmacy=self.pharmacy, start_date=self.period.end_date+timedelta(days=1), end_date=self.period.end_date+timedelta(days=7), status=TimesheetPeriod.Status.LOCKED, created_by=self.owner)
         self.revision = build_timesheet(self.timesheet.pk, actor=self.owner)
-        response = self.post(self.payload(overnight))
+        # Ensure this case exercises the locked-adjacent-period guard, not
+        # the separate future-hours guard when CI runs before 06:00 on Monday.
+        completed_at = datetime.combine(self.period.end_date + timedelta(days=1), time(7), tzinfo=self.tz)
+        with mock.patch("workforce.rostered_recovery.timezone.now", return_value=completed_at):
+            response = self.post(self.payload(overnight))
         self.assertEqual(response.status_code, 409, response.data)
         self.assertIn("locked period", response.data["error"])
         self.assertFalse(AttendanceSession.objects.filter(assignment=overnight).exists())
 
+    def test_link_only_refuses_an_assignment_already_linked_to_another_session(self):
+        session = self.kiosk_session(self.target_moment(8, 10), self.target_moment(15, 50))
+        # Outside both spans, so only the assignment match can refuse the link.
+        self.kiosk_session(self.target_moment(0, 30), self.target_moment(1), assignment=self.target)
+        self.revision = build_timesheet(self.timesheet.pk, actor=self.owner)
+        response = self.post(self.link_payload(session))
+        self.assertEqual(response.status_code, 409, response.data)
+        self.assertIn("overlaps", response.data["error"])
+        self.assert_not_linked(session)
+
+    def test_link_only_refuses_another_session_overlapping_only_the_real_span(self):
+        session = self.kiosk_session(self.target_moment(7), self.target_moment(15))
+        self.kiosk_session(self.target_moment(6, 30), self.target_moment(7, 30))
+        self.revision = build_timesheet(self.timesheet.pk, actor=self.owner)
+        response = self.post(self.link_payload(session))
+        self.assertEqual(response.status_code, 409, response.data)
+        self.assertIn("overlaps", response.data["error"])
+        self.assert_not_linked(session)
+
+    def test_link_only_cannot_move_a_session_from_its_assignment(self):
+        session = self.kiosk_session(self.target_moment(8, 5), self.target_moment(15, 55), assignment=self.assignment)
+        self.revision = build_timesheet(self.timesheet.pk, actor=self.owner)
+        day = next(day for day in self.revision.snapshot["days"] if day["session_id"] == session.pk)
+        self.assertIn(self.target.pk, [row["assignment_id"] for row in self.revision.snapshot["roster"]])
+        self.assertEqual(day["assignment_id"], self.assignment.pk)
+        response = self.post(self.link_payload(session))
+        self.assertEqual(response.status_code, 403, response.data)
+        self.assert_not_linked(session, self.assignment.pk)
+
+    def test_link_only_refuses_an_assignment_outside_the_reviewed_link_options(self):
+        session = self.kiosk_session(self.target_moment(8, 10), self.target_moment(15, 50))
+        others = self.make_assignment(self.target.slot_date)
+        ShiftSlotAssignment.objects.filter(pk=others.pk).update(user=make_user("PHARMACIST"))
+        evening = self.make_assignment(self.target.slot_date, start=time(18), end=time(20))
+        self.revision = build_timesheet(self.timesheet.pk, actor=self.owner)
+        for label, assignment in [("another worker's", others), ("own, not overlapping", evening)]:
+            with self.subTest(assignment=label):
+                response = self.post(self.link_payload(session, assignment))
+                self.assertEqual(response.status_code, 409, response.data)
+                self.assert_not_linked(session)
+        ShiftSlotAssignment.objects.filter(pk=self.target.pk).update(cover_released_at=self.target_moment(7))
+        self.revision = build_timesheet(self.timesheet.pk, actor=self.owner)
+        with self.subTest(assignment="released"):
+            response = self.post(self.link_payload(session))
+            self.assertEqual(response.status_code, 409, response.data)
+            self.assert_not_linked(session)
+
+    def test_link_only_is_denied_to_a_worker_and_another_pharmacys_manager(self):
+        session = self.kiosk_session(self.target_moment(8, 10), self.target_moment(15, 50))
+        self.revision = build_timesheet(self.timesheet.pk, actor=self.owner)
+        other_owner, _ = make_owner_with_pharmacy("Unrelated link pharmacy")
+        for actor in [self.worker, other_owner]:
+            with self.subTest(actor=actor.username):
+                response = self.post(self.link_payload(session), actor=actor)
+                self.assertEqual(response.status_code, 403, response.data)
+                self.assert_not_linked(session)
+        response = self.post(self.link_payload(session))
+        self.assertEqual(response.status_code, 200, response.data)
+        session.refresh_from_db()
+        self.assertEqual(session.assignment_id, self.target.pk)
+
 
 @skipUnless(connection.vendor == "postgresql", "Real PostgreSQL row-lock acceptance")
 class RosteredRecoveryPostgresContracts(RecoveryFixture, TransactionTestCase):
+    def test_link_only_refuses_locked_punch_or_roster_span(self):
+        boundary = self.period.end_date
+        assignment = self.make_assignment(boundary, start=time(22), end=time(6))
+        next_date = boundary + timedelta(days=1)
+        locked = TimesheetPeriod.objects.create(pharmacy=self.pharmacy, start_date=next_date,
+                                                end_date=next_date, created_by=self.owner)
+        start = datetime.combine(boundary, time(22, 15), tzinfo=self.tz)
+        finish = datetime.combine(boundary, time(23, 45), tzinfo=self.tz)
+        session = AttendanceSession.objects.create(pharmacy=self.pharmacy, user=self.worker,
+                                                    started_at=start, ended_at=finish)
+        AttendanceEvent.objects.create(session=session, event_type="CLOCK_IN", occurred_at=start, source="QR_KIOSK")
+        clock_out = AttendanceEvent.objects.create(session=session, event_type="CLOCK_OUT", occurred_at=finish, source="QR_KIOSK")
+        for span in ("roster", "punches"):
+            if span == "punches":
+                TimesheetPeriod.objects.filter(pk=locked.pk).update(status=TimesheetPeriod.Status.OPEN)
+                self.roster_period.status = RosterPeriod.Status.DRAFT
+                self.roster_period.save(update_fields=["status"])
+                assignment.slot.end_time = time(23, 55)
+                assignment.slot.save(update_fields=["end_time"])
+                self.roster_period.status = RosterPeriod.Status.PUBLISHED
+                self.roster_period.save(update_fields=["status"])
+                create_attendance_correction(self.owner, clock_out.pk, corrected_timestamp=finish + timedelta(hours=1),
+                                             reason="Verified overnight finish")
+            self.revision = build_timesheet(self.timesheet.pk, actor=self.owner)
+            TimesheetPeriod.objects.filter(pk=locked.pk).update(status=TimesheetPeriod.Status.LOCKED)
+            with self.subTest(span=span):
+                response = self.post(self.payload(assignment, session.pk, mode="link_only", confirmed_worked=False))
+                self.assertEqual(response.status_code, 409, response.data)
+                self.assertIn("locked period", response.data["error"])
+                session.refresh_from_db()
+                self.assertIsNone(session.assignment_id)
+                self.assertFalse(session.events.get(event_type="CLOCK_IN").corrections.exists())
+
     def test_concurrent_missing_session_recoveries_commit_only_one_session_and_one_revision(self):
         barrier, results = Barrier(2), Queue()
         before_revisions = self.timesheet.revisions.count()
@@ -401,6 +518,33 @@ class RosteredRecoveryPostgresContracts(RecoveryFixture, TransactionTestCase):
         self.assertEqual(sorted(outcome[0] for outcome in outcomes), [200, 409], outcomes)
         self.assertEqual(AttendanceSession.objects.filter(assignment=self.target).count(), 1)
         self.assertEqual(ManagerAttendanceEventAudit.objects.filter(event__session__assignment=self.target).count(), 2)
+        self.assertEqual(self.timesheet.revisions.count(), before_revisions + 1)
+
+    def test_concurrent_link_only_requests_link_the_assignment_once(self):
+        session = self.kiosk_session(self.target_moment(8, 10), self.target_moment(15, 50))
+        self.revision = build_timesheet(self.timesheet.pk, actor=self.owner)
+        barrier, results = Barrier(2), Queue()
+        before_revisions = self.timesheet.revisions.count()
+        def link():
+            close_old_connections()
+            try:
+                barrier.wait(timeout=10)
+                response = self.post(self.link_payload(session))
+                results.put((response.status_code, response.data))
+            except BaseException as exc:
+                results.put(exc)
+            finally:
+                close_old_connections()
+        threads = [Thread(target=link) for _ in range(2)]
+        for thread in threads: thread.start()
+        for thread in threads: thread.join(timeout=15)
+        self.assertFalse(any(thread.is_alive() for thread in threads), "Linking must not deadlock")
+        outcomes = [results.get_nowait() for _ in threads]
+        self.assertFalse(any(isinstance(outcome, BaseException) for outcome in outcomes), outcomes)
+        self.assertEqual(sorted(outcome[0] for outcome in outcomes), [200, 409], outcomes)
+        session.refresh_from_db()
+        self.assertEqual(session.assignment_id, self.target.pk)
+        self.assertEqual(AttendanceCorrection.objects.filter(original_event__session=session).count(), 1)
         self.assertEqual(self.timesheet.revisions.count(), before_revisions + 1)
 
     def test_busy_attendance_source_returns_retryable_conflict_instead_of_waiting_on_reversed_lock(self):

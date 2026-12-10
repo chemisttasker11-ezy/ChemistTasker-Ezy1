@@ -9,6 +9,7 @@ import { getOnboarding, updateOnboarding } from '@chemisttasker/shared-core';
 import { useAuth } from '../../context/AuthContext';
 import { StepSection, StepField, StepActions } from '../../components/pharmacistOnboardingSteps';
 import { AHPRA_CONSENT_TEXT } from '../../constants/ahpraConsent';
+import { colors } from '@/constants/tokens';
 
 export default function PharmacistOnboardingScreen() {
   const router = useRouter();
@@ -136,8 +137,8 @@ export default function PharmacistOnboardingScreen() {
     return (
       <SafeAreaView style={styles.container} edges={['left', 'right']}>
         <View style={styles.loader}>
-          <ActivityIndicator size="large" color="#6366F1" />
-          <Text style={{ marginTop: 16, color: '#6B7280' }}>Loading profile...</Text>
+          <ActivityIndicator size="large" color={colors.accent} />
+          <Text style={{ marginTop: 16, color: colors.textSubtle }}>Loading profile...</Text>
         </View>
       </SafeAreaView>
     );
@@ -159,11 +160,11 @@ export default function PharmacistOnboardingScreen() {
       <View style={styles.progressContainer}>
         <View style={styles.progressHeader}>
           <Text variant="labelMedium" style={styles.progressLabel}>Profile Completion</Text>
-          <Chip mode="flat" compact textStyle={{ color: '#6366F1', fontSize: 11, fontWeight: '600' }}>
+          <Chip mode="flat" compact textStyle={{ color: colors.accent, fontSize: 11, fontWeight: '600' }}>
             {progress}%
           </Chip>
         </View>
-        <ProgressBar progress={progress / 100} color="#6366F1" style={styles.progressBar} />
+        <ProgressBar progress={progress / 100} color={colors.accent} style={styles.progressBar} />
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
@@ -251,7 +252,7 @@ export default function PharmacistOnboardingScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.surfaceMuted,
   },
   header: {
     flexDirection: 'row',
@@ -259,24 +260,24 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: colors.divider,
   },
   headerTitle: {
     fontWeight: 'bold',
-    color: '#111827',
+    color: colors.textStrong,
   },
   headerSubtitle: {
-    color: '#6B7280',
+    color: colors.textSubtle,
     marginTop: 4,
   },
   progressContainer: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     paddingHorizontal: 20,
     paddingVertical: 16,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: colors.divider,
   },
   progressHeader: {
     flexDirection: 'row',
@@ -285,13 +286,13 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   progressLabel: {
-    color: '#4B5563',
+    color: colors.textBody,
     fontWeight: '600',
   },
   progressBar: {
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#E5E7EB',
+    backgroundColor: colors.divider,
   },
   loader: {
     flex: 1,
@@ -305,7 +306,7 @@ const styles = StyleSheet.create({
   card: {
     marginBottom: 16,
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     elevation: 2,
   },
   sectionHeader: {
@@ -316,11 +317,11 @@ const styles = StyleSheet.create({
   },
   sectionTitle: {
     fontWeight: 'bold',
-    color: '#111827',
+    color: colors.textStrong,
   },
   input: {
     marginBottom: 4,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
   },
   saveButton: {
     marginTop: 8,
@@ -332,7 +333,7 @@ const styles = StyleSheet.create({
   },
   footerNote: {
     textAlign: 'center',
-    color: '#6B7280',
+    color: colors.textSubtle,
     fontStyle: 'italic',
   },
 });

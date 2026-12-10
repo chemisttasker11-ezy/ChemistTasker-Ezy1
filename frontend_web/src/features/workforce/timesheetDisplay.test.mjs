@@ -1,6 +1,32 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { approveButtonLabel, formatHours, timesheetStatus, plural } from './timesheetDisplay.ts';
+
+for (const file of [
+  './TimesheetDetailDrawer.tsx',
+  '../../../../frontend_mobile/roles/shared/timesheets/TimesheetDetailScreen.tsx',
+]) {
+  test(`${file}: daily comparison displays clipped work bounds`, () => {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.ok(source.includes('day.worked_start'));
+    assert.ok(source.includes('day.worked_end'));
+    assert.ok(source.includes("day.worked_start === undefined ? 'Punches' : 'Counted time'"));
+  });
+
+  test(`${file}: each TFN cover flag keeps its own reason and sends the reviewed revision`, () => {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /\bcoverReason\b/);
+    assert.match(source, /coverReasons\[flag\.session_id\]/);
+    assert.match(source, /includeCoverInPayroll\(timesheetId, flag\.session_id, [^;]*data\.revision_number/);
+  });
+
+  test(`${file}: a carried row with no roster-date timesheet explains the recovery instead of a dead end`, () => {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.match(source, /day\.recovery_timesheet_id === null \?/);
+    assert.ok(source.includes('No open timesheet covers this shift’s roster date. Create a period for that date, or correct the locked period that covers it, then recover these hours there.'));
+  });
+}
 
 test('formatHours formats attendance minutes into hours and minutes display', () => {
   assert.equal(formatHours(505), '8 h 25 min');

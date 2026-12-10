@@ -1,15 +1,15 @@
-import React,{useCallback,useEffect,useMemo,useRef,useState}from'react';
-import{View}from'react-native';
+import React,{useCallback,useEffect,useMemo,useRef,useState,useSyncExternalStore}from'react';
+import{useWindowDimensions,View}from'react-native';
 import{Button,Chip,IconButton}from'react-native-paper';
 import{GuardedDatePickerInput as DatePickerInput}from'@/components/security/GuardedModal';
 import{useLocalSearchParams,useRouter}from'expo-router';
 import*as DocumentPicker from'expo-document-picker';
 import{File}from'expo-file-system';
-import{getSessionGeneration}from'@/utils/authSession';
+import{getSessionGeneration,watchSessionGeneration}from'@/utils/authSession';
 import{chemistTaskerApi}from'@/config/api';
 import{useWorkspace}from'@/context/WorkspaceContext';
 import{useAuth}from'@/context/AuthContext';
-import{ActionButtons,ChoiceChips,DataRow,EmptyState,Field,InfoNote,MetricGrid,ParityPage,PharmacyRequired,ScreenLink,Section,palette}from'./ParityUI';
+import{ActionButtons,ChoiceChips,DataRow,EmptyState,Field,InfoNote,MetricGrid,ParityPage,ScreenLink,Section,palette}from'./ParityUI';
 import{asArray,dateFromIso,errorMessage,idempotencyKey,isoDate,money,replaceUnderscore,toNumber}from'./utils';
 
 type EthicalScreen='access'|'grants'|'pharmacy'|'inventory'|'scan'|'import'|'import-review'|'lot'|'listings'|'listing-new'|'listing-s8'|'requests'|'transfers'|'transfer'|'documents'|'complete';
@@ -19,54 +19,98 @@ const api=chemistTaskerApi.ethicalMarketplace;
  * Destroy the previous React subtree immediately on a scope switch.
  */
 export function EthicalMarketplaceScreen({screen}:{screen:EthicalScreen}){
- const {user}=useAuth();const {selectedPharmacyId}=useWorkspace();
- return <EthicalMarketplaceContent key={`${user?.id??'signed-out'}:${selectedPharmacyId??'none'}:${screen}`} screen={screen}/>;
+ const {user,isLoading,identityGeneration}=useAuth();const {selectedPharmacyId}=useWorkspace();
+ const router=useRouter();
+ const {id}=useLocalSearchParams<{id?:string}>();
+ const generation=useSyncExternalStore(watchSessionGeneration,getSessionGeneration,getSessionGeneration);
+ if(isLoading||(user&&identityGeneration!==generation))return <ParityPage title="Ethical Marketplace" subtitle="Checking your pharmacy access." loading>{null}</ParityPage>;
+ if(!user?.id)return <ParityPage title="Ethical Marketplace" subtitle="Sign in to check your pharmacy access."><Button mode="contained" onPress={()=>router.replace('/login')}>Sign in</Button><Button mode="outlined" onPress={()=>router.replace('/marketplace')}>Back to Marketplace</Button></ParityPage>;
+ return <EthicalMarketplaceContent key={`${user?.id??'signed-out'}:${generation}:${selectedPharmacyId??'none'}:${screen}:${id??''}`} screen={screen} generation={generation}/>;
 }
-function EthicalMarketplaceContent({screen}:{screen:EthicalScreen}){
+function EthicalMarketplaceContent({screen,generation}:{screen:EthicalScreen;generation:number}){
  const router=useRouter();const params=useLocalSearchParams<{id?:string}>();const id=String(params.id||'');
  const workspace=useWorkspace();const pharmacyId=workspace.selectedPharmacyId;
  const[access,setAccess]=useState<any>(null),[approval,setApproval]=useState<any>(null),[grants,setGrants]=useState<any>(null),[lots,setLots]=useState<any[]>([]),[listings,setListings]=useState<any[]>([]),[transfers,setTransfers]=useState<any[]>([]),[transfer,setTransfer]=useState<any>(null),[loading,setLoading]=useState(true),[refreshing,setRefreshing]=useState(false),[error,setError]=useState('');
+ const [denied,setDenied]=useState(false);
  const requestRef=useRef(0);
  const context=useMemo(()=>pharmacyId?asArray<any>(access?.contexts).find(x=>Number(x.pharmacy_id)===Number(pharmacyId)):undefined,[access,pharmacyId]);
  const load=useCallback(async()=>{
    const request=++requestRef.current;
-   setLoading(true);setError('');setAccess(null);setApproval(null);setGrants(null);setLots([]);setListings([]);setTransfers([]);setTransfer(null);
+   const current=()=>request===requestRef.current&&getSessionGeneration()===generation;
+   if(!current())return;
+   setLoading(true);setError('');setDenied(false);setAccess(null);setApproval(null);setGrants(null);setLots([]);setListings([]);setTransfers([]);setTransfer(null);
    try{
      const a=await api.getAccess();
-     if(request!==requestRef.current)return;
+     if(request!==requestRef.current||!current())return;
+     if(typeof a?.application_enabled!=='boolean'||typeof a?.private_read_enabled!=='boolean'||!Array.isArray(a?.contexts)
+       ||a.contexts.some(c=>!c||!Number.isSafeInteger(c.pharmacy_id)||c.pharmacy_id<1||typeof c.admitted!=='boolean'))throw new Error('Unverified access response');
      setAccess(a);
-     if(!(a as any)?.application_enabled && !(a as any)?.private_read_enabled)return;
      if(screen==='access'||!pharmacyId)return;
-     const admitted=asArray<any>((a as any)?.contexts).find(x=>Number(x.pharmacy_id)===Number(pharmacyId));
+     if(!a.application_enabled&&!a.private_read_enabled)return;
+     if(screen==='pharmacy'&&!a.application_enabled)return;
+     const admitted=a.contexts.find(x=>Number(x.pharmacy_id)===Number(pharmacyId));
      // Do not request or display protected ethical data before server-admitted pharmacy scope is known.
      if(!admitted||(screen!=='pharmacy'&&!admitted.admitted))return;
-     if(screen==='pharmacy'){const response=await api.getPharmacyApproval(pharmacyId);if(request===requestRef.current)setApproval(response);}
-     if(screen==='grants'){const response=await api.getPharmacyGrants(pharmacyId);if(request===requestRef.current)setGrants(response);}
-     if(['inventory','scan','lot','listing-new','listing-s8'].includes(screen)){const response=await api.getLots({pharmacy:pharmacyId});if(request===requestRef.current)setLots(asArray(response));}
-     if(screen==='listings'){const response=await api.getMyListings({pharmacy:pharmacyId});if(request===requestRef.current)setListings(asArray((response as any)?.results));}
-     else if(screen==='requests'){const response=await api.listListings({pharmacy:pharmacyId});if(request===requestRef.current)setListings(asArray((response as any)?.results));}
+     if(screen==='pharmacy'){
+       const response=await api.getPharmacyApproval(pharmacyId);
+       if(!current())return;
+       if(Number(response?.pharmacy)!==Number(pharmacyId)||typeof response?.status!=='string'||!response.status)throw new Error('Unverified approval response');
+       setApproval(response);
+     }
+     if(screen==='grants'){const response=await api.getPharmacyGrants(pharmacyId);if(current())setGrants(response);}
+     if(['inventory','scan','lot','listing-new','listing-s8'].includes(screen)){const response=await api.getLots({pharmacy:pharmacyId});if(current())setLots(asArray(response));}
+     if(screen==='listings'){const response=await api.getMyListings({pharmacy:pharmacyId});if(current())setListings(asArray((response as any)?.results));}
      if(['requests','transfers','transfer','documents','complete'].includes(screen)){
        const response=await api.listTransfers({pharmacy:pharmacyId});
-       if(request===requestRef.current)setTransfers(asArray(response));
-       if(['transfer','documents','complete'].includes(screen)&&id){
-         const detail=await api.getTransfer(id);
-         if(request===requestRef.current)setTransfer(detail);
-       }
+       if(!current())return;
+       setTransfers(asArray(response));
+       if(['transfer','documents','complete'].includes(screen)&&id){const detail=await api.getTransfer(id);if(current())setTransfer(detail);}
      }
-   }catch(e){if(request===requestRef.current)setError(errorMessage(e,'Unable to load Ethical Marketplace.'));}
-   finally{if(request===requestRef.current){setLoading(false);setRefreshing(false);}}
- },[screen,pharmacyId,id]);
+   }catch(e){if(current()){
+     const status=(e as {status?:number}|null)?.status;
+     if(status===401||status===403||status===404)setDenied(true);
+     else setError(screen==='pharmacy'?'The pharmacy approval could not be checked. Try again before continuing.':'The pharmacy access and records could not be checked. Try again before continuing.');
+   }}
+   finally{if(current()){setLoading(false);setRefreshing(false);}}
+ },[screen,pharmacyId,id,generation]);
  useEffect(()=>{void load();return()=>{requestRef.current+=1;};},[load]);
 
- if(access && !access.application_enabled && !access.private_read_enabled)return <ParityPage title="Ethical Marketplace" subtitle="This service is not open yet."><InfoNote title="Not currently available">Pharmacy access applications and private medicine exchange are closed.</InfoNote></ParityPage>;
- if(screen==='pharmacy' && access && !access.application_enabled)return <ParityPage title="Ethical pharmacy approval" subtitle="Access applications are closed."><InfoNote title="Applications unavailable">New and updated pharmacy access applications are not currently being accepted.</InfoNote></ParityPage>;
- if(screen==='access')return <Access access={access} loading={loading} error={error}/>;
- if(!pharmacyId)return <ParityPage title="Ethical Marketplace" subtitle="Verified pharmacy context required."><PharmacyRequired onOpen={()=>router.push('/owner/dashboard' as any)}/></ParityPage>;
- if(screen!=='pharmacy'&&loading&&(!access||!context))return <ParityPage title="Ethical Marketplace" subtitle="Verifying your current pharmacy access." loading>{null}</ParityPage>;
- if(screen!=='pharmacy'&&error&&(!access||!context))return <ParityPage title="Ethical Marketplace" subtitle="Unable to verify pharmacy permissions." error={error} onRetry={load}><InfoNote title="Protected area">No private stock or transfers are shown until access can be verified.</InfoNote></ParityPage>;
- if(screen!=='pharmacy'&&!loading&&!error&&(!access||!context))return <ParityPage title="Ethical Marketplace access" subtitle="This pharmacy is not currently available for private medicine exchange."><InfoNote title="Verified pharmacy required" tone="warning">Choose a current authorized pharmacy context from Ethical Marketplace access.</InfoNote><Button mode="outlined" onPress={()=>router.replace('/marketplace/ethical/access' as any)}>Review pharmacy access</Button></ParityPage>;
- if(screen!=='pharmacy'&&context&&!context.admitted)return <ParityPage title="Ethical Marketplace access" subtitle="Private medicine exchange is gated by verified pharmacy approval." loading={loading} error={error}><InfoNote title="Access required" tone="warning">{context.blockers?.map((b:any)=>b.message||b.code).join(' · ')||'Complete pharmacy approval before using Ethical Marketplace.'}</InfoNote><Button mode="contained" onPress={()=>router.push('/marketplace/ethical/pharmacy' as any)}>Open pharmacy approval</Button></ParityPage>;
- if(screen==='pharmacy')return <Approval approval={approval} context={context} loading={loading} error={error} onReload={load}/>;
+ const openAccess=()=>router.replace('/marketplace/ethical/access');
+ const openMarketplace=()=>router.replace('/marketplace');
+ const confirmationTitle=screen==='pharmacy'?'Ethical pharmacy approval':screen==='access'?'Ethical Marketplace access':'Ethical Marketplace';
+ if(loading&&(!access||!context))return <ParityPage title={confirmationTitle} subtitle="Checking your pharmacy access." loading>{null}</ParityPage>;
+ if(loading)return <ParityPage title={confirmationTitle} subtitle="Checking your pharmacy records." loading>{null}</ParityPage>;
+ if(error&&(!access||!context))return <ParityPage title={confirmationTitle} subtitle="Your pharmacy could not be verified." error={error} onRetry={load}>
+   <Button mode="outlined" accessibilityLabel={screen==='access'?'Back to Marketplace':'Review pharmacy access'} onPress={screen==='access'?openMarketplace:openAccess}>{screen==='access'?'Back to Marketplace':'Review access'}</Button>
+ </ParityPage>;
+ if(error)return <ParityPage title={confirmationTitle} subtitle="Your pharmacy records could not be verified." error={error} onRetry={load}>
+   <Button mode="outlined" accessibilityLabel={screen==='access'?'Back to Marketplace':'Review pharmacy access'} onPress={screen==='access'?openMarketplace:openAccess}>{screen==='access'?'Back to Marketplace':'Review access'}</Button>
+ </ParityPage>;
+ if(denied)return <ParityPage title={confirmationTitle} subtitle="Access not confirmed for this pharmacy.">
+   <InfoNote title="Not available to this account" tone="warning">Review your pharmacy context before continuing.</InfoNote>
+   <Button mode="contained" accessibilityLabel={screen==='access'?'Back to Marketplace':'Review pharmacy access'} onPress={screen==='access'?openMarketplace:openAccess}>{screen==='access'?'Back to Marketplace':'Review access'}</Button>
+ </ParityPage>;
+ if(access && !access.application_enabled && !access.private_read_enabled)return <ParityPage title={confirmationTitle} subtitle="This service is not open yet.">
+   <InfoNote title="Not currently available">Pharmacy applications and private medicine exchange are closed.</InfoNote>
+   <Button mode="outlined" onPress={openMarketplace}>Back to Marketplace</Button>
+ </ParityPage>;
+ if(access && screen==='pharmacy' && !access.application_enabled)return <ParityPage title={confirmationTitle} subtitle="This part of Ethical Marketplace is closed.">
+   <InfoNote title="Applications unavailable">You can still check the services available to your pharmacy.</InfoNote>
+   <Button mode="outlined" accessibilityLabel="Review pharmacy access" onPress={openAccess}>Review access</Button>
+ </ParityPage>;
+ if(screen==='access')return <Access access={access} onBack={openMarketplace}/>;
+ if(!loading&&!error&&(!access||!context))return <ParityPage title="Ethical Marketplace access" subtitle="This pharmacy is not currently available for private medicine exchange.">
+   <InfoNote title="Verified pharmacy required" tone="warning">Choose a current authorised pharmacy context from Ethical Marketplace access.</InfoNote>
+   <Button mode="outlined" accessibilityLabel="Review pharmacy access" onPress={openAccess}>Review access</Button>
+ </ParityPage>;
+ if(!pharmacyId||!context)return null;
+ if(screen!=='pharmacy'&&!context.admitted)return <ParityPage title="Ethical Marketplace access" subtitle="Private medicine exchange requires verified pharmacy approval.">
+   <InfoNote title="Access required" tone="warning">This pharmacy is not approved for private access.</InfoNote>
+   {access.application_enabled===true?<Button mode="contained" onPress={()=>router.push('/marketplace/ethical/pharmacy')}>Open pharmacy approval</Button>:null}
+   <Button mode="outlined" accessibilityLabel="Review pharmacy access" onPress={openAccess}>Review access</Button>
+ </ParityPage>;
+ if(screen==='pharmacy'&&approval)return <Approval approval={approval} context={context} loading={loading} error={error} onReload={load}/>;
+ if(screen==='pharmacy')return null;
  if(screen==='grants')return <Grants data={grants} context={context} loading={loading} error={error} onReload={load}/>;
  if(screen==='scan')return <CatalogueScan pharmacyId={pharmacyId}/>;
  if(screen==='import')return <ImportStock pharmacyId={pharmacyId}/>;
@@ -84,8 +128,22 @@ function EthicalMarketplaceContent({screen}:{screen:EthicalScreen}){
  return <ParityPage title="Ethical transfers" subtitle="Legal-basis, document and custody state for medicine transfers." {...common}><Section title="Transfers">{transfers.length?transfers.map(t=><DataRow key={t.id} title={'Transfer '+t.id} subtitle={'Source #'+t.source_pharmacy+' → destination #'+t.destination_pharmacy} status={replaceUnderscore(t.state)} onPress={()=>router.push(('/marketplace/ethical/transfers/'+t.id) as any)}/>):<EmptyState title="No transfers" body="Requests and agreed medicine transfers will appear here."/>}</Section></ParityPage>;
 }
 
-function Access({access,loading,error}:{access:any;loading:boolean;error:string}){const router=useRouter(),w=useWorkspace();const contexts=asArray<any>(access?.contexts);return <ParityPage title="Ethical Marketplace access" subtitle="Choose a verified pharmacy context for private medicine exchange." loading={loading} error={error}><InfoNote title="Private professional area">Ethical Marketplace is separate from the public Marketplace. Pharmacy verification and role grants determine access.</InfoNote><Section title="Pharmacy contexts">{contexts.length?contexts.map(c=><DataRow key={c.pharmacy_id} title={c.pharmacy?.label||c.pharmacy?.name||'Pharmacy #'+c.pharmacy_id} subtitle={c.admitted?'Verified for private Ethical Marketplace':asArray(c.blockers).map((b:any)=>b.message||b.code).join(' · ')} status={c.admitted?'Admitted':'Action required'} onPress={async()=>{await w.setSelectedPharmacyId(Number(c.pharmacy_id));await w.setSelectedPharmacyName(c.pharmacy?.label||c.pharmacy?.name||null);router.replace(c.admitted?'/marketplace/ethical/inventory':'/marketplace/ethical/pharmacy' as any);}}/>):<EmptyState title="No pharmacy contexts" body="No owned/admin pharmacy is currently eligible for Ethical Marketplace."/>}</Section></ParityPage>;}
-function Approval({approval,context,loading,error,onReload}:{approval:any;context:any;loading:boolean;error:string;onReload:()=>Promise<void>}){const w=useWorkspace();const[pbs,setPbs]=useState(approval?.pbs_approval_number||''),[phone,setPhone]=useState(approval?.business_phone||''),[email,setEmail]=useState(approval?.business_email||''),[busy,setBusy]=useState(false),[localError,setLocalError]=useState('');useEffect(()=>{setPbs(approval?.pbs_approval_number||'');setPhone(approval?.business_phone||'');setEmail(approval?.business_email||'');},[approval]);const save=async()=>{if(!w.selectedPharmacyId)return;setBusy(true);try{await api.submitPharmacyApproval(w.selectedPharmacyId,{pbs_approval_number:pbs,business_phone:phone,business_email:email});await onReload();}catch(e){setLocalError(errorMessage(e));}finally{setBusy(false);}};return <ParityPage title="Ethical pharmacy approval" subtitle="Verify the business context used for medicine exchange." loading={loading} error={error||localError}><MetricGrid items={[{label:'Status',value:replaceUnderscore(approval?.status||'NOT SUBMITTED'),tone:context?.admitted?'success':'warning'},{label:'Owner context',value:context?.is_owner?'Yes':'No'}]}/><Field label="PBS approval number" value={pbs} onChangeText={setPbs}/><Field label="Business phone" value={phone} keyboardType="phone-pad" onChangeText={setPhone}/><Field label="Business email" value={email} keyboardType="email-address" onChangeText={setEmail}/><Button mode="contained" loading={busy} disabled={!phone||!email||busy} onPress={()=>void save()}>Submit / update approval</Button>{approval?.review_reason?<InfoNote title="Review note" tone="warning">{approval.review_reason}</InfoNote>:null}</ParityPage>;}
+function Access({access,onBack}:{access:any;onBack:()=>void}){
+ const router=useRouter(),w=useWorkspace();const contexts=asArray<any>(access?.contexts);
+ return <ParityPage title="Ethical Marketplace access" subtitle="Choose a verified pharmacy context for private medicine exchange.">
+  <InfoNote title="Private professional area">Ethical Marketplace is separate from the public Marketplace. Pharmacy verification and role grants determine access.</InfoNote>
+  <Section title="Pharmacy contexts">{contexts.length?contexts.map(c=>{
+    const canRead=c.admitted===true;
+    const canApply=access?.application_enabled===true;
+    const select=async()=>{await w.setSelectedPharmacyId(Number(c.pharmacy_id));await w.setSelectedPharmacyName(c.pharmacy?.label||c.pharmacy?.name||null);router.replace(canRead?'/marketplace/ethical/inventory':'/marketplace/ethical/pharmacy');};
+    return <DataRow key={c.pharmacy_id} title={c.pharmacy?.label||c.pharmacy?.name||'Pharmacy #'+c.pharmacy_id}
+      subtitle={canRead?'Verified for private Ethical Marketplace':canApply?'Review pharmacy approval':'Private access is not available.'}
+      status={canRead?'Admitted':canApply?'Action required':'Unavailable'} onPress={canRead||canApply?select:undefined} wrapText statusBelow/>;
+  }):<EmptyState title="No pharmacy contexts" body="No owned or delegated pharmacy is currently eligible for Ethical Marketplace."/>}</Section>
+  <Button mode="outlined" onPress={onBack}>Back to Marketplace</Button>
+ </ParityPage>;
+}
+function Approval({approval,context,loading,error,onReload}:{approval:any;context:any;loading:boolean;error:string;onReload:()=>Promise<void>}){const w=useWorkspace();const {width,fontScale}=useWindowDimensions();const[pbs,setPbs]=useState(approval?.pbs_approval_number||''),[phone,setPhone]=useState(approval?.business_phone||''),[email,setEmail]=useState(approval?.business_email||''),[busy,setBusy]=useState(false),[localError,setLocalError]=useState('');useEffect(()=>{setPbs(approval?.pbs_approval_number||'');setPhone(approval?.business_phone||'');setEmail(approval?.business_email||'');},[approval]);const save=async()=>{if(!w.selectedPharmacyId)return;setBusy(true);try{await api.submitPharmacyApproval(w.selectedPharmacyId,{pbs_approval_number:pbs,business_phone:phone,business_email:email});await onReload();}catch(e){setLocalError(errorMessage(e));}finally{setBusy(false);}};return <ParityPage title="Ethical pharmacy approval" subtitle="Verify the business context used for medicine exchange." loading={loading} error={error||localError}><MetricGrid reflowText={width<=340||fontScale>=1.4} minItemWidth={width<=340||fontScale>=1.4?152:undefined} items={[{label:'Status',value:approval.status==='NOT_SUBMITTED'?'Not submitted':replaceUnderscore(approval.status),tone:context?.admitted?'success':'warning'},{label:'Owner context',value:context?.is_owner?'Yes':'No'}]}/><Field label="PBS approval number" value={pbs} onChangeText={setPbs}/><Field label="Business phone" value={phone} keyboardType="phone-pad" onChangeText={setPhone}/><Field label="Business email" value={email} keyboardType="email-address" onChangeText={setEmail}/><Button mode="contained" loading={busy} disabled={!phone||!email||busy} accessibilityLabel="Submit / update approval" onPress={()=>void save()}>{approval.status==='NOT_SUBMITTED'?'Submit approval':'Update approval'}</Button>{approval?.review_reason?<InfoNote title="Review note" tone="warning">{approval.review_reason}</InfoNote>:null}</ParityPage>;}
 function Grants({data,context,loading,error,onReload}:{data:any;context:any;loading:boolean;error:string;onReload:()=>Promise<void>}){
  const w=useWorkspace();const[admin,setAdmin]=useState<any>(null),[actions,setActions]=useState<string[]>([]),[untilDate,setUntilDate]=useState<Date|undefined>(undefined),[busy,setBusy]=useState(false),[localError,setLocalError]=useState('');
  const capabilities=[{value:'VIEW_CHAIN_ETHICAL',label:'View ethical marketplace'},{value:'MANAGE_OWN_STOCK',label:'Manage stock'},{value:'PREPARE_LISTING',label:'Prepare listings'},{value:'REQUEST_TRANSFER',label:'Request transfers'},{value:'APPROVE_TRANSFER',label:'Approve transfers'},{value:'DISPATCH',label:'Dispatch'},{value:'RECEIVE',label:'Receive'}];

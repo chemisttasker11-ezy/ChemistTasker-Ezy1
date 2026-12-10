@@ -84,6 +84,8 @@ export const styles = StyleSheet.create({
         color: customTheme.colors.textMuted,
     },
     stateCard: {
+        width: 'auto',
+        alignSelf: 'stretch',
         margin: customTheme.spacing.lg,
     },
     shiftCard: {

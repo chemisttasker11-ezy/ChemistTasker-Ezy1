@@ -11,7 +11,7 @@ export default function OwnerAddPharmacyScreen() {
     <PharmacyForm
       mode="create"
       onSuccess={() => router.push('/owner/pharmacies')} // Go back to list
-      onCancel={() => guardedNavigation(() => router.back())}
+      onCancel={() => guardedNavigation(() => router.canGoBack() ? router.back() : router.replace('/owner/pharmacies'))}
     />
   );
 }

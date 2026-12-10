@@ -50,6 +50,7 @@ class TimesheetStateMachineTests(TestCase):
         self.pharmacy.use_chemisttasker_payroll = True
         self.pharmacy.save(update_fields=["use_chemisttasker_payroll"])
         ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(settlement_channel="PAYROLL")
+        projection.create_dated_payroll_engagement(self.membership, self.period.start_date, self.owner)
         self.built()
         manifest = self.lock_all()
         self.assertEqual(manifest.snapshot["payroll_export"][0]["assignment_ids"], [self.assignment.pk])
@@ -68,6 +69,7 @@ class TimesheetStateMachineTests(TestCase):
         ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(
             cover_released_at=self.session.ended_at, settlement_channel="PAYROLL",
         )
+        projection.create_dated_payroll_engagement(self.membership, self.period.start_date, self.owner)
         ShiftSlotAssignment.objects.bulk_create([ShiftSlotAssignment(
             shift_id=self.assignment.shift_id, slot_id=self.assignment.slot_id,
             slot_date=self.work_date, user=self.worker, is_rostered=True,

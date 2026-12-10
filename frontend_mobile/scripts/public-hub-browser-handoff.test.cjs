@@ -214,3 +214,36 @@ test('dashboard routes public hubs to the handoff while preserving pharmacy, org
       assert.equal(find(tree, node => node.type === 'BrowserHandoff').length, 0); }
   }
 });
+
+test('all actual public hub routes fence the previous account after browser launch and retry under the next session', async () => {
+  for (const [file, params, destination] of [
+    ['app/explore/hubs/index.tsx', {}, '/hubs'],
+    ['app/explore/hubs/[hub].tsx', { hub: 'owner' }, '/hubs/owner'],
+    ['app/explore/hubs/post/[id].tsx', { id: '42' }, '/hubs/posts/42'],
+  ]) {
+    const pending = deferred();
+    const h = environment({ params, open: (_, count) => count === 1 ? pending.promise : Promise.resolve() });
+    const wrapper = load(file, {
+      ...h.imports,
+      '@/features/explore/PublicHubBrowserHandoff': { __esModule: true, default: 'BrowserHandoff' },
+    }).default;
+    const route = wrapper();
+    assert.equal(route.type, 'BrowserHandoff');
+    h.render(route.props); h.render();
+    const previousOpen = h.open().props.onPress;
+    assert.deepEqual(h.calls, [`https://qa.example.test${destination}`]);
+    h.switchAccount();
+    const writes = h.writes();
+    pending.reject(new Error('previous account'));
+    await flush();
+    await previousOpen();
+    assert.equal(h.writes(), writes, file);
+    assert.equal(h.calls.length, 1, file);
+    h.render(); await flush(); h.render();
+    assert.doesNotMatch(h.texts(), /could not be opened|previous account/i, file);
+    const beforeRetry = h.calls.length;
+    await h.open().props.onPress(); await flush();
+    assert.equal(h.calls.length, beforeRetry + 1, file);
+    assert.ok(h.calls.every(url => url === `https://qa.example.test${destination}`), file);
+  }
+});

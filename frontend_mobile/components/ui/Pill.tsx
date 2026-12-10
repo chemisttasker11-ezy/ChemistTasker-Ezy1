@@ -124,7 +124,8 @@ const styles = StyleSheet.create({
   },
   // A 36pt chip inside a real touch.min box: hitSlop cannot reach past a tight parent, a layout box can.
   chipTarget: { alignSelf: 'flex-start', maxWidth: '100%', minWidth: touch.min, minHeight: touch.min, justifyContent: 'center' },
-  chip: { alignSelf: 'auto', minHeight: 36, paddingHorizontal: space.md },
+  // Centred: a short label ("All") inside the 48pt minimum width must not sit to one side.
+  chip: { alignSelf: 'auto', minHeight: 36, paddingHorizontal: space.md, justifyContent: 'center' },
   text: { flexShrink: 1, fontFamily: font.inter.semiBold, fontSize: 12, lineHeight: 16 },
   badge: {
     minWidth: 24,

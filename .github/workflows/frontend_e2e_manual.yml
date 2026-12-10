@@ -44,6 +44,8 @@ jobs:
         run: npx playwright install --with-deps chromium
       - name: Run Vite Playwright suite
         working-directory: frontend_web/e2e
+        env:
+          PLAYWRIGHT_KIOSK_PORT: "4174"
         run: npm test -- --grep-invert "real Next login hands off"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
@@ -157,6 +159,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Apply the four reviewed Shift Centre empty-state references
         run: node scripts/apply-reviewed-shift-empty-appearance.mjs
+      - name: Apply the independently reviewed Phase 4 Windows references
+        run: node scripts/apply-reviewed-phase4-windows-appearance.mjs
+      - name: Apply the reviewed Phase 4 dark-mode logo and avatar references
+        run: node scripts/apply-reviewed-phase4-darklogo-appearance.mjs
       - name: Compare the existing mobile and desktop appearance
         id: appearance_compare
         working-directory: frontend_web/e2e
@@ -225,6 +231,16 @@ jobs:
           Push-Location frontend_web/e2e
           npx playwright install chromium
           Pop-Location
+      - name: Capture the normal Windows fixtures as candidate-only evidence
+        env:
+          CT_APPEARANCE_SOURCE: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/capture-candidate-appearance.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-appearance-candidate-evidence
+          path: ci-artifacts/windows-appearance-candidate-evidence
+          if-no-files-found: error
+          retention-days: 7
       - name: Capture proposed updated Shift Centre screenshots only
         working-directory: frontend_web/e2e
         env:

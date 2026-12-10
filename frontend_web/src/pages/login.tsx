@@ -32,6 +32,8 @@ export default function Login() {
   const navigate = useNavigate();
   const location = useLocation();
   const { login } = useAuth();
+  const returnPath = returnDestination();
+  const passwordHelp = returnPath ? `/password-reset?next=${encodeURIComponent(returnPath)}` : '/password-reset';
 
   useEffect(() => {
     rememberDestination(returnDestination());
@@ -222,10 +224,6 @@ export default function Login() {
             <Checkbox
               checked={rememberMe}
               onChange={(e) => setRememberMe(e.target.checked)}
-              sx={{
-                color: '#007f77',
-                '&.Mui-checked': { color: '#007f77' },
-              }}
             />
           }
           label="Keep me signed in"
@@ -249,13 +247,7 @@ export default function Login() {
             type="submit"
             variant="contained"
             disabled={loading || Boolean(challenge && !code.trim()) || (!challenge && captchaRequired && !captchaToken)}
-            sx={{ 
-              py: 1.5,
-              backgroundColor: '#007f77', // Themed button color
-              '&:hover': {
-                  backgroundColor: '#006b64'
-              }
-            }}
+            sx={{ py: 1.5, textTransform: 'none' }}
           >
             {loading ? <CircularProgress size={24} color="inherit" /> : challenge ? 'Verify and sign in' : 'Login'}
           </Button>
@@ -263,14 +255,14 @@ export default function Login() {
         </form>
 
         {!challenge && <><Box mt={2} textAlign="center">
-          <Link component={RouterLink} to="/password-reset" color="#007f77">
+          <Link component={RouterLink} to={passwordHelp}>
             Forgot Password?
           </Link>
         </Box>
 
         <Typography variant="body2" mt={3} textAlign="center">
           Don&apos;t have an account?{' '}
-          <Link component={RouterLink} to="/register" fontWeight="bold" color="#007f77">
+          <Link component={RouterLink} to="/register" fontWeight="bold">
             Register
           </Link>
         </Typography>
@@ -279,11 +271,11 @@ export default function Login() {
 
         <Typography variant="caption" mt={2} display="block" textAlign="center" color="text.secondary">
           By using ChemistTasker, you agree to the{" "}
-          <Link component={RouterLink} to="/terms-of-service" color="#007f77">
+          <Link component={RouterLink} to="/terms-of-service">
             Terms of Service
           </Link>{" "}
           and{" "}
-          <Link component={RouterLink} to="/privacy-policy" color="#007f77">
+          <Link component={RouterLink} to="/privacy-policy">
             Privacy Policy
           </Link>
           .

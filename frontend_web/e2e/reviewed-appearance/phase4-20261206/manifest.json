@@ -1,0 +1,247 @@
+{
+  "source": "a10b58013ef224c768ff0dc34cf7603821d797cf",
+  "tree": "6d735ca5d89c6e48d50bc8cbd6bd3ca1287c06f6",
+  "run": "47652370657",
+  "job": 146091118139,
+  "artifact": 15988433622,
+  "archive_sha256": "fef1c4eb7da22fcf491abeaae899faabb799f173f98d91c9913ff8f3ed80ca6b",
+  "candidate_manifest_sha256": "864b1c60fc6c9c2ce790fe3d8edff1d36b199f36bc947490f7806bc67156139e",
+  "test_report_sha256": "00a8f152dc54531224e412207942bafbbd650bff18b8fbff77abb91915358cb2",
+  "environment": {
+    "platform": "win32",
+    "locale": "en-AU",
+    "timezone": "Australia/Brisbane",
+    "pixelRatio": 1
+  },
+  "review": "docs/frontend/PHASE4_WINDOWS_APPEARANCE_REVIEW_20261206.md",
+  "retain": {
+    "name": "chat-light-390-chromium-win32.png",
+    "approved_sha256": "98d0b96d09fd2c6c78bf9dc64a551309e1f8221c4c1dd6c5faf2e0f0512c8389",
+    "candidate_sha256": "637b90eaf142cecd9626d31e652ff54eba7fd72e9038ca12ec4bc36391ab11bf"
+  },
+  "geometry": {
+    "invoices:dark:1440": [
+      {
+        "x": 1033,
+        "y": 597.140625,
+        "width": 170,
+        "height": 40.125
+      },
+      {
+        "x": 1215,
+        "y": 597.140625,
+        "width": 170,
+        "height": 40.125
+      }
+    ],
+    "invoices:light:1440": [
+      {
+        "x": 1033,
+        "y": 597.140625,
+        "width": 170,
+        "height": 40.125
+      },
+      {
+        "x": 1215,
+        "y": 597.140625,
+        "width": 170,
+        "height": 40.125
+      }
+    ],
+    "shift-filters:dark:1440": [
+      {
+        "x": 386,
+        "y": 968.078125,
+        "width": 278,
+        "height": 40
+      },
+      {
+        "x": 386,
+        "y": 1018.078125,
+        "width": 278,
+        "height": 40
+      }
+    ],
+    "shift-filters:light:1440": [
+      {
+        "x": 386,
+        "y": 968.078125,
+        "width": 278,
+        "height": 40
+      },
+      {
+        "x": 386,
+        "y": 1018.078125,
+        "width": 278,
+        "height": 40
+      }
+    ]
+  },
+  "scrolled_date_fields": {
+    "shift-filters:dark:1440": [
+      {
+        "index": 0,
+        "box": {
+          "x": 386,
+          "y": 460.078125,
+          "width": 278,
+          "height": 40
+        },
+        "file": "date-1.png",
+        "sha256": "d8e12d92404cc543456fdb1b037f2d5c4842df8f61806a6a758bebcbaa9f7733"
+      },
+      {
+        "index": 1,
+        "box": {
+          "x": 386,
+          "y": 510.078125,
+          "width": 278,
+          "height": 40
+        },
+        "file": "date-2.png",
+        "sha256": "d8e12d92404cc543456fdb1b037f2d5c4842df8f61806a6a758bebcbaa9f7733"
+      }
+    ],
+    "shift-filters:light:1440": [
+      {
+        "index": 0,
+        "box": {
+          "x": 386,
+          "y": 460.078125,
+          "width": 278,
+          "height": 40
+        },
+        "file": "date-1.png",
+        "sha256": "1de799553bd20ab3304e1eb7de09360ecdf2f79f39d9cfffb46feff08cce4708"
+      },
+      {
+        "index": 1,
+        "box": {
+          "x": 386,
+          "y": 510.078125,
+          "width": 278,
+          "height": 40
+        },
+        "file": "date-2.png",
+        "sha256": "1de799553bd20ab3304e1eb7de09360ecdf2f79f39d9cfffb46feff08cce4708"
+      }
+    ]
+  },
+  "promoted": {
+    "chat-dark-1440-chromium-win32.png": {
+      "sha256": "8246b8201532904e8daefb4862700abedf2c2fa8fdb37f28c934008e230dfe67",
+      "width": 1440,
+      "height": 960
+    },
+    "chat-dark-390-chromium-win32.png": {
+      "sha256": "28161ace1e096a69463cbe6b3209f0df7c8de4066a1dc1be19fd8a5e4877d080",
+      "width": 390,
+      "height": 960
+    },
+    "chat-light-1440-chromium-win32.png": {
+      "sha256": "434656a25fa8c6c6cd15875454273444b7eed0c0a347b2f8186df3587b0fd89d",
+      "width": 1440,
+      "height": 960
+    },
+    "invoice-review-dark-1440-chromium-win32.png": {
+      "sha256": "c2d5258c1b795738b0bbe18d372aeec330356e4cf9547772c46ed28be5896116",
+      "width": 1440,
+      "height": 960
+    },
+    "invoice-review-dark-390-chromium-win32.png": {
+      "sha256": "a1bf778bfdf2092209634267f5abb5a4cf23702d1f7ab12035a1f1b08df392d9",
+      "width": 390,
+      "height": 960
+    },
+    "invoice-review-light-1440-chromium-win32.png": {
+      "sha256": "a2cd38782f2919dd8f0679dca0abd8cdb118888011785d1762ce6a78fb68d01d",
+      "width": 1440,
+      "height": 960
+    },
+    "invoice-review-light-390-chromium-win32.png": {
+      "sha256": "5c56b9425a7537c417b1d1a432dc1fdaba4e2fb107b1eeb0ab20c02d41badb27",
+      "width": 390,
+      "height": 960
+    },
+    "invoices-dark-1440-chromium-win32.png": {
+      "sha256": "98d3c88a8e1760cab9b86d86d876f9828b7229877c6d1ba5315d4606d46288d1",
+      "width": 1440,
+      "height": 960
+    },
+    "invoices-dark-390-chromium-win32.png": {
+      "sha256": "899d7173b780f768bfa1b6c55686d9699045a02d6e2083c7f4da765ff3d21839",
+      "width": 390,
+      "height": 960
+    },
+    "invoices-light-1440-chromium-win32.png": {
+      "sha256": "1a828b591686d7387106add5becaa9a3742738d810638ae2d9837b1cc6783413",
+      "width": 1440,
+      "height": 960
+    },
+    "invoices-light-390-chromium-win32.png": {
+      "sha256": "f33104a8a8799275db74a87d0b19974af1fd1269c5eb815b29df4608dfc0a389",
+      "width": 390,
+      "height": 960
+    },
+    "pharmacy-overview-dark-1440-chromium-win32.png": {
+      "sha256": "e89db779b7bccd98f6c57230b2d14dcc726846463c66029953d74f8685714ea7",
+      "width": 1440,
+      "height": 960
+    },
+    "pharmacy-overview-dark-390-chromium-win32.png": {
+      "sha256": "559b96ece9167aaa63f66682b2cd805e824eb76de75e8a212cbe5e218763c125",
+      "width": 390,
+      "height": 960
+    },
+    "pharmacy-overview-light-1440-chromium-win32.png": {
+      "sha256": "b78dea633d74028f10f775810452262a0240a1f5d7a8c7f742e3d0109e907b47",
+      "width": 1440,
+      "height": 960
+    },
+    "pharmacy-overview-light-390-chromium-win32.png": {
+      "sha256": "d32409f6f9d8ee84daa93c891df09fce2f8ad85e5613817cefe0c056b917dc08",
+      "width": 390,
+      "height": 960
+    },
+    "pharmacy-settings-dark-1440-chromium-win32.png": {
+      "sha256": "fa34a9f3a72922da0a4e5ce9c3f2a8d5ea67d0ce011a410288826b5ced9a565d",
+      "width": 1440,
+      "height": 960
+    },
+    "pharmacy-settings-dark-390-chromium-win32.png": {
+      "sha256": "6cf959c7ba400a6e4ff1a8f7d013060963e46b6aa85ba804c8ec1c6826ee89b2",
+      "width": 390,
+      "height": 960
+    },
+    "pharmacy-settings-light-1440-chromium-win32.png": {
+      "sha256": "d495a50a1a49910e7d5f738b8f9f1707a585be0719b8564bdac5830ed989a63e",
+      "width": 1440,
+      "height": 960
+    },
+    "pharmacy-settings-light-390-chromium-win32.png": {
+      "sha256": "539037d38eac226cf63b10da723076866c954d745b5f4d7a4c64d2da8a4d7c8a",
+      "width": 390,
+      "height": 960
+    },
+    "shift-filters-dark-1440-chromium-win32.png": {
+      "sha256": "4f9699fb80d1b91d4201705fd404036a1f84eb2b4bdab0fd054f96eebf957cac",
+      "width": 1440,
+      "height": 960
+    },
+    "shift-filters-dark-390-chromium-win32.png": {
+      "sha256": "20e96d7ea54e649a8458fa42764fcaf35c5e0ea2f0328000a8a3c847f4e2e004",
+      "width": 390,
+      "height": 960
+    },
+    "shift-filters-light-1440-chromium-win32.png": {
+      "sha256": "bcebaea982d1391612b9131547b87b4173189e3da648de650efc3cd433793d36",
+      "width": 1440,
+      "height": 960
+    },
+    "shift-filters-light-390-chromium-win32.png": {
+      "sha256": "d424363664bde09f9dfb7fa59d3db79049a14754452735b64f06a88184ed88d2",
+      "width": 390,
+      "height": 960
+    }
+  }
+}

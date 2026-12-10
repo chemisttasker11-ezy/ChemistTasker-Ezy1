@@ -1,6 +1,6 @@
 import { Briefcase, CalendarDays, CircleUserRound, Clock, Heart, ReceiptText, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Box, Grid, Skeleton } from "@mui/material";
+import { Box, Grid, Skeleton } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../../../contexts/AuthContext";
@@ -10,9 +10,12 @@ import { dashboardGreetingName } from "../../../utils/displayName";
 import { dashboardTitleForRole } from "../../../utils/roleLabels";
 import DashboardOverviewTemplate, {
   type DashboardAction,
+  type DashboardActivity,
   type DashboardMetric,
   type DashboardShiftPreview,
 } from "../../../components/dashboard/DashboardOverviewTemplate";
+import DashboardContentState from "../../../components/dashboard/DashboardContentState";
+import WorkerOverviewWorkspace from "./WorkerOverviewWorkspace";
 
 type User = {
   id: number;
@@ -40,12 +43,19 @@ type DashboardData = {
   invoice_summary?: { unpaid_count?: number; unpaid_total?: string; total_billed?: string };
   shifts?: DashboardShiftPreview[];
   recommended_shifts?: DashboardShiftPreview[];
-  activity?: any[];
+  activity?: DashboardActivity[];
 };
+
+function hasExplorerOverview(result: unknown): result is DashboardData {
+  if (typeof result !== "object" || result === null) return false;
+  const data = result as DashboardData;
+  // The Explorer read always supplies both lists, including when they are genuinely empty.
+  return Array.isArray(data.shifts) && Array.isArray(data.recommended_shifts);
+}
 
 export default function OverviewPageStaff() {
   const { user, activePersona } = useAuth() as { user: User; activePersona?: string };
-  const { selectedPharmacyId, workspace } = useWorkspace();
+  const { canUseInternal, selectedPharmacyId, workspace } = useWorkspace();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const urlPharmacyId = Number(searchParams.get("pharmacy_id") ?? searchParams.get("pharmacy") ?? searchParams.get("pharmacyId"));
@@ -62,9 +72,17 @@ export default function OverviewPageStaff() {
   const isExplorer = role === "explorer";
   const roleSegment = isExplorer ? "explorer" : isPharmacist ? "pharmacist" : "otherstaff";
 
+  // Explorer always reads the public dashboard; workspace hydration must not replay it.
+  const dashboardWorkspace = isExplorer ? "platform" : workspace;
+  const dashboardPharmacyId = isExplorer ? null : effectivePharmacyId;
+
   const [data, setData] = useState<DashboardData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadState, setLoadState] = useState<{ scope: string; state: "ready" | "error" | "denied" } | null>(null);
+  const [retryToken, setRetryToken] = useState(0);
+  const scope = isPharmacist || isOtherStaff
+    ? JSON.stringify([user?.id, user?.role, workspace, effectivePharmacyId, activePersona, retryToken])
+    : JSON.stringify([user?.id, user?.role, retryToken]);
+  const state = loadState?.scope === scope ? loadState.state : "loading";
   const [otherStaffRoleType, setOtherStaffRoleType] = useState<string | null>(
     () => (user as any)?.other_staff_profile?.role_type ?? (user as any)?.otherStaffProfile?.roleType ?? null
   );
@@ -93,7 +111,6 @@ export default function OverviewPageStaff() {
 
   useEffect(() => {
     let cancelled = false;
-    setLoading(true);
 
     const load = async () => {
       try {
@@ -109,15 +126,20 @@ export default function OverviewPageStaff() {
             ? await getOtherStaffDashboard(dashboardParams)
             : await getExplorerDashboard();
         if (cancelled) return;
-        setData(result as any);
-        setError(null);
+        if (isExplorer && !hasExplorerOverview(result)) {
+          setData(null);
+          setLoadState({ scope, state: "error" });
+          return;
+        }
+        setData(result as DashboardData);
+        setLoadState({ scope, state: "ready" });
       } catch (err: any) {
         if (!isExplorer && (err?.response?.status === 403 || err?.status === 403)) {
           try {
             const fallback = await getExplorerDashboard();
             if (!cancelled) {
               setData(fallback as any);
-              setError(null);
+              setLoadState({ scope, state: "denied" });
             }
             return;
           } catch {
@@ -125,11 +147,9 @@ export default function OverviewPageStaff() {
           }
         }
         if (!cancelled) {
-          setError("Error loading dashboard.");
           setData(null);
+          setLoadState({ scope, state: (err?.response?.status ?? err?.status) === 403 ? "denied" : "error" });
         }
-      } finally {
-        if (!cancelled) setLoading(false);
       }
     };
 
@@ -137,7 +157,7 @@ export default function OverviewPageStaff() {
     return () => {
       cancelled = true;
     };
-  }, [isPharmacist, isOtherStaff, isExplorer, selectedPharmacyId, effectivePharmacyId, workspace]);
+  }, [isPharmacist, isOtherStaff, isExplorer, dashboardWorkspace, dashboardPharmacyId, scope]);
 
   const selectedPharmacyName = useMemo(() => {
     const memberships = Array.isArray((user as any)?.memberships) ? (user as any).memberships : [];
@@ -145,7 +165,53 @@ export default function OverviewPageStaff() {
     return match?.pharmacy_name ?? match?.pharmacyName ?? match?.pharmacy?.name ?? (effectivePharmacyId ? `Pharmacy #${effectivePharmacyId}` : "All pharmacies");
   }, [effectivePharmacyId, user]);
 
-  if (loading) {
+  const isInternalWorkspace = !isExplorer && workspace === "internal" && Boolean(effectivePharmacyId);
+  const openShiftPath = `/dashboard/${roleSegment}/shifts/${isInternalWorkspace ? "community" : "public"}`;
+  const publishAvailabilityPath = (() => {
+    const params = new URLSearchParams(searchParams);
+    params.set("publish_availability", "1");
+    return `/dashboard/${roleSegment}/interests?${params.toString()}`;
+  })();
+
+  if (isPharmacist || isOtherStaff) {
+    const workerData = state === "ready" ? data : null;
+    return (
+      <WorkerOverviewWorkspace
+        context={isInternalWorkspace ? selectedPharmacyName : "Public platform"}
+        firstName={user?.first_name?.trim()}
+        internal={isInternalWorkspace}
+        canChooseWorkspace={canUseInternal}
+        state={state}
+        data={workerData ? {
+          shifts: Array.isArray(workerData.shifts) ? workerData.shifts : undefined,
+          recommendedShifts: Array.isArray(workerData.recommended_shifts) ? workerData.recommended_shifts : undefined,
+          activeCount: workerData.shift_summary?.all_count ?? workerData.shift_summary?.upcoming_count ?? workerData.upcoming_shifts_count,
+          confirmedCount: workerData.shift_summary?.confirmed_count ?? workerData.confirmed_shifts_count,
+          matchedCount: workerData.shift_summary?.open_count,
+          upcoming: workerData.upcoming_stats,
+          invoices: {
+            count: workerData.invoice_summary?.unpaid_count,
+            totalUnpaid: workerData.invoice_summary?.unpaid_total,
+            totalBilled: workerData.invoice_summary?.total_billed ?? workerData.bills_summary?.total_billed,
+          },
+          activity: Array.isArray(workerData.activity) ? workerData.activity : undefined,
+        } : null}
+        retry={() => setRetryToken(token => token + 1)}
+        browse={() => navigate(openShiftPath)}
+        updateAvailability={() => navigate(`/dashboard/${roleSegment}/availability`)}
+        publishAvailability={() => navigate(publishAvailabilityPath)}
+        openShift={shift => navigate(`/dashboard/${roleSegment}/shifts/${shift.id}`)}
+        openConfirmed={() => navigate(`/dashboard/${roleSegment}/shifts/confirmed`)}
+        openRoster={canUseInternal || isInternalWorkspace ? () => navigate(
+          `/dashboard/${roleSegment}/shifts/roster${isInternalWorkspace ? `?pharmacy=${effectivePharmacyId}` : ""}`
+        ) : undefined}
+        openInvoices={activePersona === "admin" ? undefined : () => navigate(`/dashboard/${roleSegment}/invoice`)}
+        openActivity={path => navigate(path)}
+      />
+    );
+  }
+
+  if (state === "loading") {
     return (
       <Box sx={{ width: "100%", maxWidth: 1660, mx: "auto", py: { xs: 3, md: 4 }, display: "flex", flexDirection: "column", gap: { xs: 3, md: 4 } }}>
         <Skeleton variant="rounded" height={290} sx={{ borderRadius: "22px" }} />
@@ -160,10 +226,21 @@ export default function OverviewPageStaff() {
     );
   }
 
-  if (error) {
+  if (state === "error" || state === "denied") {
+    const denied = state === "denied";
+    const browse = () => navigate(openShiftPath);
     return (
       <Box sx={{ maxWidth: 900, mx: "auto", px: { xs: 2, md: 4 }, py: { xs: 3, md: 6 } }}>
-        <Alert severity="error">{error}</Alert>
+        <DashboardContentState
+          kind="error"
+          cardTitleLevel="h2"
+          title={denied ? "This overview isn’t available to your account." : "We couldn’t load your overview."}
+          description={denied ? "If you think this is a mistake, contact the pharmacy’s owner or admin. You can still see what’s open on the public shift board." : "Try loading it again, or go straight to the public shift board."}
+          actionLabel={denied ? "Browse opportunities" : "Reload overview"}
+          onAction={denied ? browse : () => setRetryToken(token => token + 1)}
+          secondaryAction={denied ? undefined : { label: "Browse opportunities", onAction: browse }}
+          stableActionFocus
+        />
       </Box>
     );
   }
@@ -180,15 +257,8 @@ export default function OverviewPageStaff() {
     : effectivePharmacyId
       ? `Working inside ${selectedPharmacyName}`
       : "Review shifts, availability and pharmacy opportunities";
-  const isInternalWorkspace = !isExplorer && workspace === "internal" && Boolean(effectivePharmacyId);
   const openShiftActionTitle = isInternalWorkspace ? "Community Shifts" : "Public Shifts";
   const openShiftActionDescription = isInternalWorkspace ? "View this pharmacy's open shifts" : "View open platform shifts";
-  const openShiftPath = `/dashboard/${roleSegment}/shifts/${isInternalWorkspace ? "community" : "public"}`;
-  const publishAvailabilityPath = (() => {
-    const params = new URLSearchParams(searchParams);
-    params.set("publish_availability", "1");
-    return `/dashboard/${roleSegment}/interests?${params.toString()}`;
-  })();
 
   const actions: DashboardAction[] = isExplorer
     ? [
@@ -249,6 +319,7 @@ export default function OverviewPageStaff() {
       upcomingTitle="My Shift Commitments"
       activity={activityItems}
       metrics={metrics}
+      stackNarrowMetrics={isExplorer}
       invoicePanel={isExplorer || activePersona === "admin" ? undefined : {
         title: "Invoices",
         total: data?.invoice_summary?.total_billed ?? data?.bills_summary?.total_billed ?? "$0.00",

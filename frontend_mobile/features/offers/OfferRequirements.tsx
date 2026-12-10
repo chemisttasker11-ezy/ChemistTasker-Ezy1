@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { Button, Card, Checkbox, Chip, Dialog, Portal, RadioButton, Text } from 'react-native-paper';
 import { useRouter } from 'expo-router';
+import { ContentState } from '@/components/ui/ContentState';
 import type { OfferRequirementMode } from '@chemisttasker/shared-core';
 import { useUnsavedChangesGuard } from '@/roles/shared/forms/useUnsavedChangesGuard';
 import { InfoNote } from '@/features/parity/ParityUI';
@@ -118,8 +119,22 @@ export const ManagerOfferRequirements = ({ shiftId, onChanged }: { shiftId: numb
 
 export const WorkerOfferRequirementsInbox = () => <RequirementsDialog manager={false} />;
 
-export function OfferRequirementsDetail({ offerId }: { offerId: number }) {
+export function OfferRequirementsDetail({ offerId, onUnavailable }: { offerId: number; onUnavailable: () => void }) {
   const data = useOfferRequirements({ active: true, offerId });
   useRequirementsGuard(data, true);
+  if (!data.record) {
+    if (data.readFailure === 'unavailable') return (
+      <ContentState kind="forbidden" title="Offer unavailable"
+        description="This link may be out of date, or the offer may not be available in your current account."
+        actionLabel="Leave this offer" onAction={onUnavailable} />
+    );
+    if (data.readFailure === 'retryable') return (
+      <ContentState kind="error" title="Couldn’t check booking requirements"
+        description={data.pending ? 'The result of your earlier action is not confirmed. Check the current offer before trying that action again.'
+          : 'Try again to check the latest requirements for this offer.'}
+        onAction={data.refresh} />
+    );
+    if (data.busy || (!data.error && !data.notice)) return <ContentState kind="loading" title="Checking the current offer…" />;
+  }
   return <RequirementContents data={data} />;
 }

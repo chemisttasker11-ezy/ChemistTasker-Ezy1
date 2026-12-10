@@ -80,6 +80,22 @@ test('public catalogue settles errors and distinguishes an empty catalogue from 
     app.unmount();
 });
 
+test('a confirmed refusal offers a token-free support path instead of retry or empty results', async () => {
+    const app = mount();
+    await app.render();
+    app.calls[0].reject(Object.assign(new Error('private fixture refusal'), { status: 403 }));
+    const tree = await app.render();
+    const alert = alerts(tree)[0];
+    assert.match(text(alert), /Marketplace listings are unavailable/);
+    assert.doesNotMatch(text(alert), /private fixture refusal|Try again|No listings/);
+    assert.equal(text(status(tree)), '');
+    const support = tree.find(node => node.props?.href === '/contact');
+    assert.equal(support?.props.referrerPolicy, 'no-referrer');
+    assert.equal(text(support), 'Contact support');
+    assert.equal(app.calls.length, 1);
+    app.unmount();
+});
+
 const rows = (count, start = 1, prefix = 'Listing') => Array.from({ length: count }, (_, index) =>
     ({ id: start + index, title: prefix + ' ' + (start + index) }));
 const titles = tree => tree.filter(node => node.type === 'article').map(text);

@@ -44,7 +44,7 @@ class MockFormData {
   }
 }
 
-function createHarness({ componentRelativePath, roleKey, initialOnboardingData, onUpdate }) {
+function createHarness({ componentRelativePath, roleKey, initialOnboardingData, onRead, onUpdate }) {
   const componentPath = path.resolve(__dirname, componentRelativePath);
   const source = fs.readFileSync(componentPath, 'utf8');
 
@@ -57,10 +57,37 @@ function createHarness({ componentRelativePath, roleKey, initialOnboardingData, 
     },
   }).outputText;
 
-  let stateStore = [];
-  let stateCursor = 0;
-  let effectQueue = [];
-  let effectCleanups = [];
+  let stateStore;
+  let stateCursor;
+  let effectCleanups;
+  const effectQueue = [];
+  const layoutQueue = [];
+  const components = new Map();
+  let rendered;
+  const auth = { generation: 0, committed: 0, id: 1 };
+  function renderFunction(type, props) {
+    let keyed = components.get(type);
+    if (!keyed) components.set(type, keyed = new Map());
+    const key = props?.key ?? 'default';
+    let state = keyed.get(key);
+    if (!state) keyed.set(key, state = { slots: [], cleanups: [] });
+    rendered.add(state);
+    const previous = [stateStore, stateCursor, effectCleanups];
+    [stateStore, stateCursor, effectCleanups] = [state.slots, 0, state.cleanups];
+    try {
+      return type(props);
+    } finally {
+      [stateStore, stateCursor, effectCleanups] = previous;
+    }
+  }
+  function scheduleEffect(queue, effect, deps) {
+    const idx = stateCursor++;
+    const prev = stateStore[idx];
+    if (!prev || !deps || deps.some((d, i) => !Object.is(d, prev.deps[i]))) {
+      stateStore[idx] = { deps };
+      queue.push({ idx, effect, cleanups: effectCleanups });
+    }
+  }
 
   const reactMock = {
     useState(initial) {
@@ -68,8 +95,9 @@ function createHarness({ componentRelativePath, roleKey, initialOnboardingData, 
       if (!(idx in stateStore)) {
         stateStore[idx] = typeof initial === 'function' ? initial() : initial;
       }
+      const slots = stateStore;
       const setState = (next) => {
-        stateStore[idx] = typeof next === 'function' ? next(stateStore[idx]) : next;
+        slots[idx] = typeof next === 'function' ? next(slots[idx]) : next;
       };
       return [stateStore[idx], setState];
     },
@@ -85,18 +113,21 @@ function createHarness({ componentRelativePath, roleKey, initialOnboardingData, 
     useCallback(fn, deps) {
       return reactMock.useMemo(() => fn, deps);
     },
+    useRef(value) {
+      return reactMock.useMemo(() => ({ current: value }), []);
+    },
     useEffect(effect, deps) {
-      const idx = stateCursor++;
-      const prev = stateStore[idx];
-      const changed = !prev || !deps || deps.some((d, i) => !Object.is(d, prev.deps[i]));
-      stateStore[idx] = { deps };
-      if (changed) {
-        effectQueue.push({ idx, effect });
-      }
+      scheduleEffect(effectQueue, effect, deps);
+    },
+    useLayoutEffect(effect, deps) {
+      scheduleEffect(layoutQueue, effect, deps);
+    },
+    useSyncExternalStore(_subscribe, getSnapshot) {
+      return getSnapshot();
     },
     createElement(type, props, ...children) {
       const flat = children.flat(Infinity).filter((c) => c !== undefined && c !== null);
-      if (typeof type === 'function') return type({ ...props, children: flat.length === 1 ? flat[0] : flat });
+      if (typeof type === 'function') return renderFunction(type, { ...props, children: flat.length === 1 ? flat[0] : flat });
       return {
         type,
         props: {
@@ -123,6 +154,7 @@ function createHarness({ componentRelativePath, roleKey, initialOnboardingData, 
     react: reactMock,
     'react-native': {
       Alert: { alert: () => {} },
+      Platform: { OS: 'ios' },
       ScrollView: (props) => ({ type: 'ScrollView', props: props || {} }),
       StyleSheet: { create: (s) => s },
       View: (props) => ({ type: 'View', props: props || {} }),
@@ -141,7 +173,8 @@ function createHarness({ componentRelativePath, roleKey, initialOnboardingData, 
     '@chemisttasker/shared-core': {
       getOnboardingDetail: async (key) => {
         apiCalls.getDetailCalls.push(key);
-        return JSON.parse(JSON.stringify(initialOnboardingData));
+        if (onRead) return onRead(apiCalls.getDetailCalls.length);
+        return { username: 'synthetic-worker', ...JSON.parse(JSON.stringify(initialOnboardingData)) };
       },
       updateOnboardingForm: async (key, fd) => {
         apiCalls.updateFormCalls.push({ key, fd });
@@ -165,7 +198,21 @@ function createHarness({ componentRelativePath, roleKey, initialOnboardingData, 
         };
       },
     },
+    '@/constants/tokens': require('./tokens-fixture.cjs'),
+    '@/context/AuthContext': {
+      useAuth: () => ({
+        user: { id: auth.id, role: roleKey === 'otherstaff' ? 'OTHER_STAFF' : 'PHARMACIST' },
+        isLoading: false,
+        identityGeneration: auth.committed,
+      }),
+    },
+    '@/utils/authSession': {
+      getSessionGeneration: () => auth.generation,
+      watchSessionGeneration: () => () => {},
+    },
+    'expo-router': { useRouter: () => ({ replace() {} }) },
     '@/components/ui': {
+      ContentState: 'ContentState',
       BrandLoader: (props) => ({ type: 'BrandLoader', props: props || {} }),
     },
   };
@@ -177,6 +224,17 @@ function createHarness({ componentRelativePath, roleKey, initialOnboardingData, 
     if (modules[specifier]) return modules[specifier];
     throw new Error(`Unexpected import in PaymentScreen test harness: ${specifier}`);
   };
+
+  if (roleKey === 'otherstaff') {
+    const boundaryPath = path.resolve(__dirname, '../roles/shared/profile/ProfileReadBoundary.tsx');
+    const boundary = ts.transpileModule(fs.readFileSync(boundaryPath, 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020,
+        jsx: ts.JsxEmit.React, esModuleInterop: true },
+    }).outputText;
+    const exports = {};
+    vm.runInNewContext(boundary, { exports, module: { exports }, require: customRequire }, { filename: boundaryPath });
+    modules['../../shared/profile/ProfileReadBoundary'] = exports;
+  }
 
   const context = vm.createContext({
     module: moduleObj,
@@ -191,16 +249,20 @@ function createHarness({ componentRelativePath, roleKey, initialOnboardingData, 
   const PaymentScreen = moduleObj.exports.default || moduleObj.exports;
 
   const renderComponent = () => {
-    stateCursor = 0;
-    const tree = PaymentScreen();
-    while (effectQueue.length > 0) {
-      const { idx, effect } = effectQueue.shift();
-      if (effectCleanups[idx]) {
-        effectCleanups[idx]();
+    rendered = new Set();
+    const tree = renderFunction(PaymentScreen, {});
+    for (const keyed of components.values()) {
+      for (const [key, state] of keyed) {
+        if (rendered.has(state)) continue;
+        for (const cleanup of state.cleanups) cleanup?.();
+        keyed.delete(key);
       }
-      const cleanup = effect();
-      if (typeof cleanup === 'function') {
-        effectCleanups[idx] = cleanup;
+    }
+    for (const queue of [layoutQueue, effectQueue]) {
+      while (queue.length > 0) {
+        const { idx, effect, cleanups } = queue.shift();
+        cleanups[idx]?.();
+        cleanups[idx] = effect();
       }
     }
     return tree;
@@ -210,6 +272,7 @@ function createHarness({ componentRelativePath, roleKey, initialOnboardingData, 
     render: renderComponent,
     apiCalls,
     guardSpy,
+    auth,
     flushAsync: async () => {
       await new Promise((resolve) => setImmediate(resolve));
     },
@@ -408,4 +471,61 @@ test('PaymentScreen ABN mode: user with null super values does not append super 
   assert.equal(fd.has('super_fund_name'), false, 'Null super_fund_name must not be appended');
   assert.equal(fd.has('super_usi'), false, 'Null super_usi must not be appended');
   assert.equal(fd.has('super_member_number'), false, 'Null super_member_number must not be appended');
+});
+
+
+test('Pharmacist profile hides the editor after 503 and retries one GET without writing or verification', async () => {
+  let resolveRead;
+  const harness = createHarness({
+    componentRelativePath: '../roles/pharmacist/profile-tabs/PaymentScreen.tsx',
+    roleKey: 'pharmacist',
+    onRead: async attempt => {
+      if (attempt === 1) throw Object.assign(new Error('Internal detail'), { status: 503 });
+      return new Promise(resolve => { resolveRead = resolve; });
+    },
+  });
+
+  harness.render();
+  await harness.flushAsync();
+  const failed = harness.render();
+  assert.equal(findNode(failed, n => n.type === 'TextInput'), null);
+  assert.equal(harness.guardSpy.guardedValues.length, 0);
+  const retry = findNode(failed, n => n.type === 'Button' && n.props.children === 'Retry payment details');
+  assert.ok(retry && !retry.props.disabled);
+  retry.props.onPress();
+  retry.props.onPress();
+  assert.equal(harness.apiCalls.getDetailCalls.length, 2);
+  resolveRead({ payment_preference: null, abn: null, tfn_masked: '' });
+  await harness.flushAsync();
+  const ready = harness.render();
+  const selectABN = findNode(ready, n => n.type === 'Button' && n.props.children === 'ABN');
+  selectABN.props.onPress();
+  const edited = harness.render();
+  assert.equal(findNode(edited, n => n.type === 'Chip'), null);
+  assert.equal(harness.apiCalls.updateFormCalls.length, 0);
+});
+
+test('Changed authentication suppresses old form callbacks and completion receipts', async () => {
+  let resolveSave;
+  const harness = createHarness({
+    componentRelativePath: '../roles/pharmacist/profile-tabs/PaymentScreen.tsx',
+    roleKey: 'pharmacist',
+    initialOnboardingData: { payment_preference: 'ABN', abn: '00000000000' },
+    onUpdate: async () => new Promise(resolve => { resolveSave = resolve; }),
+  });
+  harness.render();
+  await harness.flushAsync();
+  const editor = harness.render();
+  const save = findNode(editor, n => n.type === 'Button' && n.props.children === 'Save');
+  const markCount = harness.guardSpy.markCleanSnapshots.length;
+  const accepted = save.props.onPress();
+  assert.equal(harness.apiCalls.updateFormCalls.length, 1);
+  harness.auth.generation++;
+  assert.equal(await save.props.onPress(), false);
+  assert.ok(findNode(harness.render(), n => n.type === 'BrandLoader'));
+  assert.equal(harness.apiCalls.getDetailCalls.length, 1);
+  resolveSave({ payment_preference: 'ABN', abn: '00000000000' });
+  assert.equal(await accepted, false);
+  assert.equal(harness.guardSpy.markCleanSnapshots.length, markCount);
+  assert.equal(harness.apiCalls.updateFormCalls.length, 1);
 });

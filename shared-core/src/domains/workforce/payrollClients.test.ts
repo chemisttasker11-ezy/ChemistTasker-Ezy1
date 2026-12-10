@@ -3,37 +3,80 @@ import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 const source = readFileSync(new URL('../../../../frontend_mobile/features/parity/workforce.tsx', import.meta.url), 'utf8');
-const start = source.indexOf('    const exportRows = async () => {');
-const end = source.indexOf('    return (', start);
-const code = ts.transpileModule(source.slice(start, end), { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
+const sourceFile = ts.createSourceFile('workforce.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+function findNativeExportDeclarations(node: ts.Node): string | undefined {
+  if (ts.isBlock(node)) {
+    const declarations = node.statements.filter((statement): statement is ts.VariableStatement => ts.isVariableStatement(statement));
+    const eligibility = declarations.find(statement => statement.declarationList.declarations.some(declaration => declaration.name.getText(sourceFile) === 'canExport'));
+    const handler = declarations.find(statement => statement.declarationList.declarations.some(declaration => declaration.name.getText(sourceFile) === 'exportRows'));
+    if (eligibility && handler) return [eligibility, handler].map(statement => statement.getText(sourceFile)).join('\n');
+  }
+  return ts.forEachChild(node, findNativeExportDeclarations);
+}
+
+const declarations = findNativeExportDeclarations(sourceFile);
+if (!declarations) throw new Error('Expected to find the native payroll export eligibility and handler together');
+const code = ts.transpileModule(declarations, { compilerOptions: { target: ts.ScriptTarget.ES2020 } }).outputText;
+
+function nativeExporter({ periods = [{ id: 7, status: 'LOCKED' }], busy = false }: {
+  periods?: Array<{ id: number; status: string }>;
+  busy?: boolean;
+} = {}) {
+  let generation = 1, complete: (value: unknown) => void = () => {}, reject: (error: Error) => void = () => {};
+  const response = new Promise((resolve, fail) => { complete = resolve; reject = fail; });
+  const requests: number[] = [], shares: string[] = [], writes: string[] = [], errors: string[] = [];
+  let deletes = 0;
+  const scope = {
+    selectedPeriodId: 7, periods, busy, setBusy() {}, setError: (value: string) => errors.push(value),
+    user: { id: 1 }, shareScope: '1:5', shareScopeRef: { current: '1:5' }, shareGeneration: { current: 1 },
+    exportPeriodRef: { current: 7 }, getSessionGeneration: () => generation,
+    workforce: {
+      downloadPayrollCsv: (periodId: number) => { requests.push(periodId); return response; },
+      listTimesheets: () => { throw new Error('Live aggregate must not be exported'); },
+    },
+    File: class { uri = 'file://private-csv'; create() {} write(value: string) { writes.push(value); } delete() { deletes++; } },
+    Paths: { cache: 'cache' }, Sharing: { isAvailableAsync: async () => true, shareAsync: async (uri: string) => { shares.push(uri); } },
+    errorMessage: (cause: Error) => cause.message,
+  };
+  const exportRows: () => Promise<void> = new Function(...Object.keys(scope), code + '\nreturn exportRows;')(...Object.values(scope));
+  return {
+    exportRows, scope, requests, shares, writes, errors, complete, reject,
+    changeAccount: () => { generation++; },
+    deletedCount: () => deletes,
+  };
+}
 
 describe('native payroll CSV receipt and scope', () => {
   it.each(['current', 'account', 'pharmacy', 'period', 'rejected'])('%s response cannot export another scope or bypass server refusal', async change => {
-    let generation = 1, complete: (value: any) => void = () => {}, reject: (error: Error) => void = () => {};
-    const response = new Promise((resolve, fail) => { complete = resolve; reject = fail; });
-    const shares: string[] = [], writes: string[] = [], errors: string[] = [];
-    let deletes = 0;
-    const scope = {
-      selectedPeriodId: 7, busy: false, setBusy() {}, setError: (value: string) => errors.push(value),
-      user: { id: 1 }, shareScope: '1:5', shareScopeRef: { current: '1:5' }, shareGeneration: { current: 1 },
-      exportPeriodRef: { current: 7 }, getSessionGeneration: () => generation,
-      workforce: { downloadPayrollCsv: () => response, listTimesheets: () => { throw new Error('Live aggregate must not be exported'); } },
-      File: class { uri = 'file://private-csv'; create() {} write(value: string) { writes.push(value); } delete() { deletes++; } },
-      Paths: { cache: 'cache' }, Sharing: { isAvailableAsync: async () => true, shareAsync: async (uri: string) => { shares.push(uri); } },
-      errorMessage: (cause: Error) => cause.message,
-    };
-    const exportRows = new Function(...Object.keys(scope), code + '\nreturn exportRows;')(...Object.values(scope));
-    const pending = exportRows();
-    if (change === 'account') generation++;
-    if (change === 'pharmacy') scope.shareScopeRef.current = '1:6';
-    if (change === 'period') scope.exportPeriodRef.current = 8;
-    if (change === 'rejected') reject(new Error('Lock the current period first.'));
-    else complete({ filename: 'chemisttasker-payroll-7-abc.csv', csv: 'frozen,server,bytes\r\n' });
+    const fixture = nativeExporter();
+    const pending = fixture.exportRows();
+    expect(fixture.requests).toEqual([7]);
+    if (change === 'account') fixture.changeAccount();
+    if (change === 'pharmacy') fixture.scope.shareScopeRef.current = '1:6';
+    if (change === 'period') fixture.scope.exportPeriodRef.current = 8;
+    if (change === 'rejected') fixture.reject(new Error('Lock the current period first.'));
+    else fixture.complete({ filename: 'chemisttasker-payroll-7-abc.csv', csv: 'frozen,server,bytes\r\n' });
     await pending;
-    expect(shares).toHaveLength(change === 'current' ? 1 : 0);
-    expect(writes).toEqual(change === 'current' ? ['frozen,server,bytes\r\n'] : []);
-    expect(deletes).toBe(change === 'current' ? 1 : 0);
-    if (change === 'rejected') expect(errors).toContain('Lock the current period first.');
+    expect(fixture.shares).toHaveLength(change === 'current' ? 1 : 0);
+    expect(fixture.writes).toEqual(change === 'current' ? ['frozen,server,bytes\r\n'] : []);
+    expect(fixture.deletedCount()).toBe(change === 'current' ? 1 : 0);
+    if (change === 'rejected') expect(fixture.errors).toContain('Lock the current period first.');
+  });
+
+  it.each([
+    { periods: [{ id: 7, status: 'OPEN' }] },
+    { periods: [{ id: 8, status: 'LOCKED' }] },
+    { busy: true },
+  ])('does not request or share when the selected period is ineligible or busy (%j)', async options => {
+    const fixture = nativeExporter(options);
+    const pending = fixture.exportRows();
+    // Settle the stub even on a guard regression, so a test failure is immediate.
+    fixture.complete({ filename: 'unexpected.csv', csv: 'unexpected' });
+    await pending;
+    expect(fixture.requests).toEqual([]);
+    expect(fixture.writes).toEqual([]);
+    expect(fixture.shares).toEqual([]);
+    expect(fixture.deletedCount()).toBe(0);
   });
 });
 

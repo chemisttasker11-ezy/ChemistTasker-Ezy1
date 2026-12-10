@@ -89,12 +89,38 @@ export const resolveMarketplaceNotificationRoute = ({ actionUrl, payload }: Reso
   return actionUrl === '/terms-of-service' ? '/marketplace' : actionUrl;
 };
 
+const workerFinanceInvoiceKinds = new Set(['invoice_revision_requested', 'invoice_approved_for_payment']);
+const workerFinanceInvoicePath = '/dashboard/invoices';
+const workerFinanceInvoiceBase = (role: ResolveRouteInput['userRole']): string | null =>
+  role === 'PHARMACIST' ? '/pharmacist/invoice' : role === 'OTHER_STAFF' ? '/otherstaff/invoice' : null;
+
+/** A redacted device response may request verification, but can never choose the invoice. */
+export const canVerifyWorkerFinanceInvoicePush = ({ actionUrl, payload, userRole }: ResolveRouteInput): boolean =>
+  workerFinanceInvoiceKinds.has(String(payload?.kind))
+    && actionUrl === workerFinanceInvoicePath && workerFinanceInvoiceBase(userRole) !== null;
+
+const positiveInvoiceReference = (value: unknown): string | null => {
+  if (typeof value !== 'number' && typeof value !== 'string') return null;
+  const id = String(value);
+  return /^[1-9]\d*$/.test(id) && Number.isSafeInteger(Number(id)) ? id : null;
+};
+
 export const verifiedAccountNotificationFamily = (payload?: NotificationPayload | null): string =>
-  ['referee_request', 'booking_cancellation_update', 'booking_reliability_warning', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'timesheet_correction_requested', 'timesheet_correction_responded', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
+  workerFinanceInvoiceKinds.has(String(payload?.kind)) || ['referee_request', 'booking_cancellation_update', 'booking_reliability_warning', 'booking_note_added', 'shift_post_withdrawn', 'shift_post_reopened', 'shift_interest_withdrawn', 'offer_requirements_changed', 'timesheet_correction_requested', 'timesheet_correction_responded', 'pill_balance_changed', 'credential_problem', 'platform_payment_recorded', 'platform_refund_recorded', 'subscription_payment_recorded', 'invoice_payment_recorded', 'invoice_payment_status_changed'].includes(String(payload?.kind)) ? String(payload?.kind) : 'marketplace';
 
 /** Finite account destinations also use the authenticated receipt lookup before opening. */
 export const resolveVerifiedAccountNotificationRoute = (input: ResolveRouteInput): string | null | undefined => {
   const { actionUrl, payload, userRole } = input;
+  if (workerFinanceInvoiceKinds.has(String(payload?.kind))) {
+    const base = workerFinanceInvoiceBase(userRole);
+    if (!base || actionUrl !== workerFinanceInvoicePath) return null;
+    // Only receipt data may select an invoice; 'invoice_issue' uses a different invoice model.
+    const primary = payload?.finance_invoice_id;
+    const alias = payload?.invoice_id;
+    const id = positiveInvoiceReference(primary ?? alias);
+    if (!id || (primary != null && alias != null && positiveInvoiceReference(alias) !== id)) return null;
+    return `${base}?invoice=${id}`;
+  }
   if (String(payload?.kind).startsWith('booking_cancellation') || payload?.kind === 'booking_reliability_warning') {
     if (payload?.kind === 'booking_reliability_warning') return actionUrl === '/dashboard/booking-cancellations/' ? '/booking-cancellations' : null;
     if (payload?.kind !== 'booking_cancellation_update' || typeof actionUrl !== 'string') return null;

@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native';
-import { colors, radius, space, touch, type } from '@/constants/tokens';
+import { colors, radius, space, touch, type, themed } from '@/constants/tokens';
 import {
   PRIMARY,
   PRIMARY_LIGHT,
@@ -44,7 +44,7 @@ export const styles = StyleSheet.create({
         fontSize: 12,
     },
     stepPillTextActive: {
-        color: '#FFFFFF',
+        color: colors.onPrimary,
     },
     label: { fontWeight: '600', color: colors.textPrimary, marginTop: 12, marginBottom: 6 },
     subHeader: { fontWeight: '700', color: colors.textPrimary, marginTop: 8, marginBottom: 6 },
@@ -69,11 +69,11 @@ export const styles = StyleSheet.create({
     pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     chip: {
         minHeight: touch.min,
-        justifyContent: 'center', borderColor: PRIMARY, borderWidth: 1 },
+        justifyContent: 'center', borderColor: themed(PRIMARY, colors.accent), borderWidth: 1 },
     chipSelected: { backgroundColor: colors.primary },
     chipUnselected: { backgroundColor: colors.persona.owner.softBg },
     chipText: { color: colors.persona.owner.textAA, fontWeight: '600' },
-    chipTextSelected: { color: '#FFFFFF', fontWeight: '700' },
+    chipTextSelected: { color: colors.onPrimary, fontWeight: '700' },
     slotHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
     slotRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
     slotInput: { flex: 1, backgroundColor: colors.surfaceBg },
@@ -192,7 +192,7 @@ export const styles = StyleSheet.create({
         paddingHorizontal: 10,
         paddingVertical: 6,
         backgroundColor: colors.status.green.solid,
-        color: '#FFFFFF',
+        color: colors.onPrimary,
         fontWeight: '800',
         fontSize: 13,
     },
@@ -286,7 +286,7 @@ export const styles = StyleSheet.create({
         gap: 10,
     },
     visibilityAudienceCardActive: {
-        borderColor: PRIMARY,
+        borderColor: themed(PRIMARY, colors.accent),
         backgroundColor: colors.tone.violet.bg,
         shadowColor: PRIMARY,
         shadowOpacity: 0.14,
@@ -335,7 +335,7 @@ export const styles = StyleSheet.create({
         fontWeight: '700',
     },
     visibilityStageChipTextActive: {
-        color: '#FFFFFF',
+        color: colors.onPrimary,
         fontSize: 11,
         fontWeight: '700',
     },
@@ -483,11 +483,11 @@ export const styles = StyleSheet.create({
     },
     checkboxRowActive: {
         backgroundColor: colors.persona.owner.softBg,
-        borderColor: PRIMARY,
+        borderColor: themed(PRIMARY, colors.accent),
         borderWidth: 1,
     },
     primaryBtn: { backgroundColor: colors.primary },
-    primaryBtnText: { color: '#FFFFFF', fontWeight: '700' },
+    primaryBtnText: { color: colors.onPrimary, fontWeight: '700' },
     infoAlert: {
         backgroundColor: colors.tone.blue.bg,
         padding: 12,
@@ -502,7 +502,7 @@ export const styles = StyleSheet.create({
     accordionHeader: {
         backgroundColor: colors.pageBg,
         borderBottomWidth: 1,
-        borderBottomColor: '#E5E7EB',
+        borderBottomColor: colors.divider,
         paddingVertical: 4,
     },
     skillRow: {
@@ -512,7 +512,7 @@ export const styles = StyleSheet.create({
     },
     skillRowBorder: {
         borderBottomWidth: 1,
-        borderBottomColor: '#F3F4F6',
+        borderBottomColor: themed('#F3F4F6', colors.border),
     },
     skillGrid: {
         flexDirection: 'row',
@@ -559,7 +559,7 @@ export const styles = StyleSheet.create({
     },
     toggleBtnLeft: {
         borderRightWidth: 1,
-        borderRightColor: '#D1D5DB',
+        borderRightColor: themed('#D1D5DB', colors.border),
     },
     toggleBtnRight: {
     },
@@ -575,6 +575,6 @@ export const styles = StyleSheet.create({
         color: colors.textSecondary,
     },
     toggleBtnTextActive: {
-        color: '#FFFFFF',
+        color: colors.onPrimary,
     },
 });

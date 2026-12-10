@@ -18,7 +18,7 @@ function home(options = {}) {
   const homeUi = Object.fromEntries(['BlockLoading', 'BlockNote', 'HomeScroll', 'ItemRow', 'NextStepCard', 'Rows'].map(name => [name, name]));
   const api = Object.fromEntries(['fetchCommunityShifts', 'fetchPublicShifts', 'getExplorerDashboard', 'getExplorerPosts', 'getOnboardingDetail'].map(name => [name, read(name)]));
   const Component = load('roles/explorer/dashboard.tsx', {
-    react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
+    react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { useWindowDimensions: () => ({ width: 390, fontScale: 1 }) },
     'expo-router': { useFocusEffect: engine.useFocusEffect, useRouter: () => ({ push: route => navigations.push(route) }) },
     'lucide-react-native': Object.fromEntries(['Briefcase', 'CalendarCheck', 'Heart', 'Megaphone', 'Search', 'ShieldCheck', 'Sparkles', 'Store', 'UserRound'].map(name => [name, name])),
     '@chemisttasker/shared-core': api, '@/components/ui': ui,

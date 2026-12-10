@@ -24,7 +24,7 @@ import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { ChevronLeft, CircleAlert, CircleCheck, Info } from 'lucide-react-native';
 import { ScalePressable } from '@/components/ui';
 import { alpha } from '@/components/ui/tone';
-import { colors, font, gradient, radius, space, touch, type } from '@/constants/tokens';
+import { colors, font, gradient, radius, space, themed, tokens, touch, type } from '@/constants/tokens';
 import { durations, easings } from '@/constants/motion';
 
 export const officialLogo = require('../assets/images/official-logo.png');
@@ -165,7 +165,7 @@ export default function AuthLayout({ title, subtitle, children, showTitle = true
                       pressBg={onBandPress}
                       style={[styles.back, backDisabled ? styles.backDisabled : null]}
                     >
-                      <ChevronLeft size={24} color={colors.surfaceBg} strokeWidth={2} />
+                      <ChevronLeft size={24} color={tokens.light.surfaceBg} strokeWidth={2} />
                     </ScalePressable>
                   ) : null}
                   <Text style={styles.eyebrow} maxFontSizeMultiplier={1.6}>
@@ -258,8 +258,18 @@ export function AuthLink({
   accessibilityLabel?: string;
   style?: StyleProp<ViewStyle>;
 }) {
+  const webKeys: Pick<React.ComponentProps<typeof ScalePressable>, 'onKeyDown'> = Platform.OS === 'web' ? {
+    onKeyDown: event => {
+      // This callback link has no browser href to activate. React Native Web
+      // leaves Enter activation to native links, so handle it exactly once here.
+      if (event.nativeEvent.key !== 'Enter') return;
+      event.preventDefault();
+      if (!disabled && !event.nativeEvent.repeat) onPress();
+    },
+  } : {};
   return (
     <ScalePressable
+      {...webKeys}
       static
       onPress={onPress}
       disabled={disabled}
@@ -364,7 +374,7 @@ export function OtpCodeInput({
 }
 
 // Pressed tint for white-on-gradient controls.
-const onBandPress = alpha(colors.surfaceBg, 0.18);
+const onBandPress = alpha(tokens.light.surfaceBg, 0.18);
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.pageBg },
@@ -390,7 +400,7 @@ const styles = StyleSheet.create({
   },
   backDisabled: { opacity: 0.4 },
   eyebrow: {
-    color: colors.surfaceBg,
+    color: tokens.light.surfaceBg,
     fontFamily: font.inter.semiBold,
     fontSize: 12,
     lineHeight: 16,
@@ -399,14 +409,14 @@ const styles = StyleSheet.create({
   },
   titleBlock: { gap: space.sm },
   title: {
-    color: colors.surfaceBg,
+    color: tokens.light.surfaceBg,
     fontFamily: type.displayMedium.fontFamily,
     fontSize: type.displayMedium.fontSize,
     lineHeight: type.displayMedium.lineHeight,
     letterSpacing: type.displayMedium.letterSpacing,
   },
   subtitle: {
-    color: colors.tone.violet.bg,
+    color: tokens.light.tone.violet.bg,
     fontFamily: font.inter.regular,
     fontSize: type.bodyLarge.fontSize,
     lineHeight: type.bodyLarge.lineHeight,
@@ -468,7 +478,8 @@ const styles = StyleSheet.create({
     minHeight: 56,
     borderRadius: radius.control,
     borderWidth: 1,
-    borderColor: colors.inputBorder,
+    // Dark: the translucent input border renders 1.5:1 on the card; the boxes need 3:1 to read as fields.
+    borderColor: themed(colors.inputBorder, colors.textMuted),
     backgroundColor: colors.inputBg,
     alignItems: 'center',
     justifyContent: 'center',

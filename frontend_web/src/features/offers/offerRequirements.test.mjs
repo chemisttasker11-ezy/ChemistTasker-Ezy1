@@ -76,8 +76,20 @@ function app(platform, { manager = true, detail = false, terms = false } = {}) {
       'react-native': { ...ui, View: 'View', Text: 'Text', ScrollView: 'ScrollView', AppState: events, StyleSheet: { create: value => value } },
       'react-router-dom': { useNavigate: () => value => state.routes.push(value), useParams: () => ({ id: '18' }) },
       'expo-router': { useRouter: () => ({ push: value => state.routes.push(value) }), useFocusEffect: engine.useFocusEffect },
+      '@/components/ui/ContentState': {
+        ContentState: ({ kind, title, description, actionLabel = kind === 'error' || kind === 'offline' ? 'Try again' : undefined, onAction }) =>
+          jsx('ContentState', { kind, children: [
+            title, description, actionLabel && onAction ? jsx('Button', { label: actionLabel, onPress: onAction }) : null,
+          ] }),
+      },
       '@/features/parity/ParityUI': { InfoNote: 'InfoNote' },
       '@/features/parity/utils': { idempotencyKey: randomUUID },
+      '@/components/ui/ContentState': {
+        ContentState: ({ kind, title, description, actionLabel, onAction }) => jsx('ContentState', {
+          kind, children: [title, description,
+            onAction ? jsx('Button', { children: actionLabel ?? 'Try again', onPress: onAction }) : null],
+        }),
+      },
       '@/components/ui': { Button: 'Button', Pill: 'Pill', ScalePressable: 'ScalePressable', BottomSheet: props => jsx('BottomSheet', { children: [props.children, props.footer] }) },
       'lucide-react-native': { Square: 'Square', SquareCheck: 'SquareCheck' },
       '@/constants/tokens': { colors: { status: { amber: {}, red: {} } }, font: { inter: {}, outfit: {} },

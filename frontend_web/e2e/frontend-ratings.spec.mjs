@@ -57,8 +57,8 @@ test('current pharmacy authority is rechecked and withdrawn access clears existi
   await expect(page.getByRole('heading', { name: 'Access unavailable' })).toBeVisible();
   await expect(page.getByText('Private pharmacy feedback', { exact: true })).toHaveCount(0);
   await expect(page.getByText('4.5 out of 5', { exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Request access', exact: true }).click();
-  await expect(page.getByRole('dialog', { name: 'Request access' })).toBeVisible();
+  await expect(page.getByText('Your account cannot view this pharmacy rating inbox. If you think this is a mistake, contact the pharmacy’s owner or admin.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Request access|Contact support/ })).toHaveCount(0);
 });
 
 test('invalid pharmacy scope never requests feedback', async ({ page }) => {

@@ -15,3 +15,7 @@
 .hub .container.hub-footer{max-width:1264px;padding-left:32px;padding-right:32px}
 @media(min-width:1450px){.hub .container.hub-footer{max-width:1320px}}
 @media(max-width:760px){.hub .container.hub-footer{padding-left:18px;padding-right:18px}.hub-footer .logo,.hub-footer .logo img{width:112px;height:auto}}
+
+.hub-editorial-recovery-actions{display:flex;justify-content:center;flex-wrap:wrap;gap:12px;margin-top:18px}
+.hub-editorial-recovery-actions .button{min-height:44px;white-space:normal}
+.hub-editorial-recovery-actions .button:focus-visible{outline:3px solid var(--navy);outline-offset:3px}

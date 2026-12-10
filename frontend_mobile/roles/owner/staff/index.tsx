@@ -10,6 +10,7 @@ import { useRouter } from 'expo-router';
 import StaffManager from '@/roles/shared/pharmacies/StaffManager';
 import { surfaceTokens } from '@/roles/shared/pharmacies/types';
 import { getMessageDetailRoute } from '@/utils/chatRoutes';
+import { colors } from '@/constants/tokens';
 
 const LOCUM_TYPES = new Set(['LOCUM', 'SHIFT_HERO']);
 const getEmploymentType = (membership: MembershipDTO) =>
@@ -30,7 +31,7 @@ export default function ManageStaffScreen() {
         if (!selectedPharmacyId) {
             setMemberships([]);
             setLoadedScope('');
-            setError('Select a pharmacy scope to view staff.');
+            setError('');
             setLoading(false);
             return;
         }
@@ -42,10 +43,9 @@ export default function ManageStaffScreen() {
             if (generation !== loadGeneration.current) return;
             setMemberships(Array.isArray(membershipData) ? (membershipData as MembershipDTO[]) : []);
             setLoadedScope(String(selectedPharmacyId));
-        } catch (e) {
+        } catch {
             if (generation !== loadGeneration.current) return;
-            console.error('Failed to load staff memberships', e);
-            setError('Failed to load staff.');
+            setError('We couldn’t load staff. Try again.');
             setMemberships([]);
             setLoadedScope(String(selectedPharmacyId));
         } finally {
@@ -107,18 +107,23 @@ export default function ManageStaffScreen() {
             <View style={styles.header}>
                 <Text variant="headlineSmall" style={styles.title}>Manage Staff</Text>
                 <Text variant="bodyMedium" style={styles.subtitle}>
-                    {selectedPharmacyName || 'Selected pharmacy'}
+                    {selectedPharmacyName || (selectedPharmacyId ? 'Selected pharmacy' : 'No pharmacy selected')}
                 </Text>
             </View>
 
             {error ? (
                 <Surface style={styles.errorBox} elevation={1}>
-                    <Text style={styles.errorText}>{error}</Text>
-                    <Button onPress={() => void loadData()}>Retry</Button>
+                    <Text accessibilityRole="alert" style={styles.errorText}>{error}</Text>
+                    <Button onPress={() => void loadData()}>Try again</Button>
                 </Surface>
             ) : null}
 
-            {!selectedPharmacyId ? null : (
+            {!selectedPharmacyId ? (
+                <Surface style={styles.errorBox} elevation={1}>
+                    <Text style={styles.errorText}>Choose a pharmacy to view staff.</Text>
+                    <Button onPress={() => router.push('/owner/pharmacies')}>My pharmacies</Button>
+                </Surface>
+            ) : error || loadedScope !== String(selectedPharmacyId) ? null : (
                 <>
                     <View style={styles.managerSection}>
                         <StaffManager
@@ -172,10 +177,10 @@ const styles = StyleSheet.create({
         marginTop: 12,
         padding: 12,
         borderRadius: 12,
-        backgroundColor: '#FEF2F2',
+        backgroundColor: colors.dangerSoftBg,
     },
     errorText: {
-        color: '#B91C1C',
+        color: colors.dangerText,
         marginBottom: 4,
     },
 });

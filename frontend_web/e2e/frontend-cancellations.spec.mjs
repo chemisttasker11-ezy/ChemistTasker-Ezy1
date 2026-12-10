@@ -47,12 +47,18 @@ test('pharmacy reviews server cancellation pay and retries an interrupted confir
   await expect(page.getByRole('heading', { name: 'Cancellations and incidents', exact: true })).toBeVisible();
   await page.getByRole('checkbox', { name: /Australia\/Sydney/ }).check();
   await page.getByRole('button', { name: 'Review current fee preview', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Cancellation pay: $24.00', exact: true })).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Review the selected work' }).getByRole('listitem').filter({ hasText: 'Australia/Sydney' }))
+    .toContainText(/10 Dec 2026.*10:00 pm.*11 Dec 2026.*6:00 am/i);
   await expect(page.getByText(/Payable to the worker/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Confirm reviewed cancellation', exact: true })).toBeDisabled();
   expect(creates).toHaveLength(0);
-  await page.getByRole('textbox', { name: 'Reason shared with the other party and support' }).fill('Synthetic cancellation reason');
+  const reason = page.getByRole('textbox', { name: 'Reason for this decision' });
+  await expect(reason).toHaveAccessibleDescription('The other party and support can see this reason.');
+  await reason.fill('Synthetic cancellation reason');
   await page.getByRole('button', { name: 'Confirm reviewed cancellation', exact: true }).click();
   await expect(page.getByText(/request could not be confirmed/)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Review the selected work' }).getByRole('button', { name: 'Check recorded result' })).toBeVisible();
   await page.getByRole('button', { name: 'Confirm reviewed cancellation', exact: true }).click();
   await expect(page.getByText(/The cancellation is recorded/)).toBeVisible();
   expect(previews).toEqual([{ assignment_ids: [901], party: 'pharmacy', kind: 'cancel' }]);
@@ -114,6 +120,31 @@ test('replacement referral uses ordinary worker application and explicit consent
   await page.getByRole('button', { name: 'Confirm replacement consent', exact: true }).click();
   await expect(page.getByText(/consent is recorded/)).toBeVisible();
   expect(requests).toHaveLength(1); expect(requests[0]).toMatchObject({ consent: true, token });
+});
+
+test('empty cancellation search can be cleared directly without losing the pharmacy filter', async ({ page }) => {
+  const calls = [];
+  await installApiFixture(page, roleUsers.owner, (route, { path, method, url }) => {
+    if (path.endsWith('/pharmacies/') && method === 'GET') return json(route, roleUsers.owner.pharmacies);
+    if (path.endsWith('/booking-cancellations/')) {
+      calls.push([method, url.searchParams.get('pharmacy_id')]);
+      return json(route, board({ cases: [record()] }));
+    }
+  });
+  await page.goto('/dashboard/booking-cancellations?pharmacy_id=101');
+  await expect(page.getByText('Reason: Synthetic cancellation reason')).toBeVisible();
+  const search = page.getByRole('textbox', { name: 'Search current bookings and cases' });
+  await search.fill('No matching case');
+  await expect(page.getByText('No results match this search.')).toBeVisible();
+  const before = [...calls];
+  await page.getByRole('button', { name: 'Clear search', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused();
+  await expect(page.getByText('Reason: Synthetic cancellation reason')).toBeVisible();
+  expect(new URL(page.url()).searchParams.get('pharmacy_id')).toBe('101');
+  expect(calls).toEqual(before);
+  expect(calls.every(([method, pharmacy]) => method === 'GET' && pharmacy === '101')).toBe(true);
 });
 
 test('current permission loss removes case contents and invalid pharmacy filters never fetch the board', async ({ page }) => {
@@ -194,7 +225,7 @@ test('worker cancellation records a manager request and permits reasoned withdra
   });
   await page.goto('/dashboard/booking-cancellations');
   await page.getByRole('checkbox', { name: /Australia\/Sydney/ }).check();
-  await page.getByRole('textbox', { name: 'Reason shared with the other party and support' }).fill('Please review this request');
+  await page.getByRole('textbox', { name: 'Reason for this decision' }).fill('Please review this request');
   await page.getByRole('button', { name: 'Review current fee preview', exact: true }).click();
   await expect(page.getByText(/Waiting does not automatically cancel/)).toBeVisible();
   await page.getByRole('button', { name: 'Send reviewed cancellation request', exact: true }).click();
@@ -248,7 +279,7 @@ test('owner opens an exact no-show report from a confirmed shift card and only s
   await expect(page.getByRole('button', { name: 'Confirm reviewed report' })).toBeDisabled();
   expect(previews).toEqual([{ assignment_ids: [901], kind: 'no_show', party: 'pharmacy' }]);
   expect(reports).toHaveLength(0);
-  await page.getByRole('textbox', { name: 'Reason shared with the other party and support' }).fill('Confirmed actual non-attendance.');
+  await page.getByRole('textbox', { name: 'Reason for this decision' }).fill('Confirmed actual non-attendance.');
   await page.getByRole('button', { name: 'Confirm reviewed report' }).click();
   await expect(page.getByText(/worker has 48 hours to respond/)).toBeVisible();
   expect(reports).toHaveLength(1);

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, Card, Chip, Switch, Text, TextInput } from 'react-native-paper';
@@ -13,15 +13,24 @@ import TimesheetRosteredRecoverySheet from './TimesheetRosteredRecoverySheet';
 import TimesheetCorrectionRequests from './TimesheetCorrectionRequests';
 import LeavePayTreatment from '@/features/workforce/LeavePayTreatment';
 
+type ReadIssue = 'sign-in' | 'invalid' | 'unavailable' | 'retry';
+
 export default function TimesheetDetailScreen({ managerMode }: { managerMode: boolean }) {
   const { id } = useLocalSearchParams<{ id?: string }>();
+  const { user } = useAuth();
+  const accountKey = user ? String(user.id ?? user.email ?? user.username ?? '') : '';
+  const timesheetId = typeof id === 'string' && /^[1-9]\d*$/.test(id) ? Number(id) : 0;
+  return <ScopedTimesheetDetail key={JSON.stringify([accountKey, managerMode, timesheetId])} {...{ accountKey, managerMode, timesheetId }} />;
+}
+
+function ScopedTimesheetDetail({ accountKey, managerMode, timesheetId }: { accountKey: string; managerMode: boolean; timesheetId: number }) {
   const router = useRouter();
   const { hasCapability, user } = useAuth();
-  const accountKey = user ? String(user.id ?? user.email ?? user.username ?? '') : '';
+  const listRoute = managerMode ? '/workforce-timesheets' : '/my-hours';
+  const goToList = () => router.canGoBack() ? router.back() : router.replace(listRoute);
   const currentAccountRef = useRef(accountKey);
   currentAccountRef.current = accountKey;
   const writeGeneration = useRef(0);
-  const timesheetId = Number(id);
   const valid = Number.isSafeInteger(timesheetId) && timesheetId > 0;
   const generation = useRef(0);
   const writeRef = useRef(false);
@@ -29,19 +38,30 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [readIssue, setReadIssue] = useState<ReadIssue | null>(null);
   const [success, setSuccess] = useState('');
   const [comment, setComment] = useState('');
   const [workerVisible, setWorkerVisible] = useState(true);
   const [reasonsByCheck, setReasonsByCheck] = useState<Record<number, string>>({});
   const [reopenReason, setReopenReason] = useState('');
+  const [coverReasons, setCoverReasons] = useState<Record<number, string>>({});
   const [missingPunchCheck, setMissingPunchCheck] = useState<WorkforceTimesheetCheck | null>(null);
   const [missingPunchAt, setMissingPunchAt] = useState('');
   const [missingPunchReason, setMissingPunchReason] = useState('');
   const [adjustingDay, setAdjustingDay] = useState<WorkforceTimesheetDay | null>(null);
-  const [recoveringDay, setRecoveringDay] = useState<WorkforceTimesheetDay | null>(null);
+  const [recovery, setRecovery] = useState<{ day: WorkforceTimesheetDay; linkOnly?: boolean } | null>(null);
   const managerAllowed = Boolean(managerMode && data?.pharmacy?.id && hasCapability('MANAGE_ROSTER', data.pharmacy.id));
   const periodLocked = data?.period_status === 'LOCKED';
   const managerCanChange = managerAllowed && !periodLocked;
+  useLayoutEffect(() => {
+    currentAccountRef.current = accountKey;
+    return () => {
+      generation.current += 1;
+      writeGeneration.current += 1;
+      currentAccountRef.current = '';
+    };
+  }, [accountKey]);
+
   useEffect(() => {
     // Do not display another account's timesheet or keep its draft corrections.
     generation.current += 1;
@@ -59,7 +79,7 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
     setMissingPunchAt('');
     setMissingPunchReason('');
     setAdjustingDay(null);
-    setRecoveringDay(null);
+    setRecovery(null);
   }, [accountKey, timesheetId]);
 
   const load = useCallback(async () => {
@@ -67,26 +87,28 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
     const requestedAccount = accountKey;
     const current = () => request === generation.current && currentAccountRef.current === requestedAccount;
     setLoading(Boolean(requestedAccount));
+    setReadIssue(null);
     setError('');
     setData(null);
     if (!valid || !requestedAccount) {
-      setError(!requestedAccount ? 'Sign in to review this timesheet.' : 'Invalid timesheet link.');
+      setReadIssue(!requestedAccount ? 'sign-in' : 'invalid');
       setLoading(false);
       return;
     }
     try {
       const result = await workforce.getTimesheet(timesheetId, managerMode ? undefined : { ownOnly: true });
       if (!managerMode && (!user?.id || result.worker?.id !== user.id)) {
-        throw new Error('That timesheet is not available in your own history.');
+        if (current()) setReadIssue('unavailable');
+        return;
       }
       if (current()) {
         const comments = managerMode ? result.comments : result.comments.filter(row => row.worker_visible);
         setData({ ...result, comments, comments_count: comments.length });
       }
     } catch (failure: any) {
-      if (current()) setError(!managerMode && (failure?.status === 404 || failure?.response?.status === 404)
-        ? 'That timesheet is not available in your own history.'
-        : failure?.response?.data?.detail || failure?.message || 'Unable to load the timesheet.');
+      const status = failure?.status ?? failure?.response?.status;
+      if (current()) setReadIssue(status === 401 ? 'sign-in'
+        : status === 403 || status === 404 || status === 410 ? 'unavailable' : 'retry');
     } finally {
       if (current()) setLoading(false);
     }
@@ -98,7 +120,7 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
   }, [load]));
 
   const run = async (label: string, action: () => Promise<unknown>, done: string) => {
-    if (writeRef.current || !valid || !accountKey) return false;
+    if (writeRef.current || !valid || !accountKey || currentAccountRef.current !== accountKey) return false;
     const requestedAccount = accountKey;
     const writeRequest = ++writeGeneration.current;
     const current = () => writeRequest === writeGeneration.current && currentAccountRef.current === requestedAccount;
@@ -162,15 +184,29 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
 
   const timeZone = data?.period_timezone || data?.snapshot?.period?.timezone || 'Australia/Brisbane';
   if (managerMode && data && !managerAllowed) {
-    return <ContentState kind="forbidden" title="Timesheet management unavailable" description="You do not have roster management permission for this pharmacy." />;
+    return <ScrollView style={styles.page} contentContainerStyle={styles.content}>
+      <ContentState kind="forbidden" title="Timesheet unavailable" description="You don’t have permission to review hours for this pharmacy. If you think this is a mistake, contact the pharmacy’s owner or admin." actionLabel="Open timesheets" onAction={() => router.replace(listRoute)} />
+    </ScrollView>;
   }
+  const listLabel = managerMode ? 'Open timesheets' : 'Open My Hours';
+  const issueCopy = readIssue === 'sign-in' ? 'Sign in to review this timesheet.'
+    : readIssue === 'invalid' ? 'This timesheet link isn’t valid.'
+    : readIssue === 'unavailable' ? 'This timesheet isn’t available in your workspace.'
+    : 'Reload to try opening the same timesheet.';
 
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-      <Button icon="arrow-left" mode="text" style={styles.back} onPress={() => router.back()}>Back to timesheets</Button>
+      <Button icon="arrow-left" mode="text" style={styles.back} contentStyle={styles.touch} onPress={goToList}>{managerMode ? 'Timesheets' : 'My Hours'}</Button>
       <Text variant="headlineSmall" style={styles.title}>{data?.worker?.name || 'Timesheet detail'}</Text>
       <Text style={styles.subtitle}>{data?.pharmacy?.name || 'Review worked and rostered hours'}{data?.snapshot?.period ? ` · ${data.snapshot.period.start_date} to ${data.snapshot.period.end_date}` : ''}</Text>
-      {error ? <ContentState kind="error" title="Action requires attention" description={error} actionLabel="Retry loading" onAction={() => void load()} /> : null}
+      {readIssue ? <ContentState
+        kind={readIssue === 'retry' ? 'error' : 'forbidden'}
+        title={readIssue === 'retry' ? 'Couldn’t load hours' : 'Timesheet unavailable'}
+        description={issueCopy}
+        actionLabel={readIssue === 'retry' ? 'Reload hours' : readIssue === 'sign-in' ? 'Sign in' : listLabel}
+        onAction={readIssue === 'retry' ? () => void load() : () => router.replace(readIssue === 'sign-in' ? '/login' : listRoute)}
+      /> : null}
+      {error ? <Text accessibilityRole="alert" style={styles.saveFeedback}>{error}</Text> : null}
       {success ? <Text style={styles.success} accessibilityRole="alert">{success}</Text> : null}
       {loading ? <ActivityIndicator style={styles.loading} color={colors.primary} /> : null}
       {!loading && data ? <>
@@ -200,9 +236,9 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
           {!data.snapshot ? <Text style={styles.subtitle}>No calculated revision yet. Ask the pharmacy manager to recalculate this timesheet before reviewing the hours.</Text> : data.snapshot.days.length === 0 ? <Text style={styles.subtitle}>No rostered or worked days in this period.</Text> : data.snapshot.days.map((day, index) =>
             <View key={`${day.date}-${day.session_id ?? 'roster'}-${index}`} style={styles.record}>
               <View style={styles.headingRow}><Text style={styles.day}>{day.date}</Text><Text style={styles.day}>{formatTimesheetMinutes(day.worked_minutes)} worked</Text></View>
-              <View style={styles.compare}><Text style={styles.small}> </Text><Text style={styles.columnTitle}>Actual</Text><Text style={styles.columnTitle}>Rostered</Text></View>
-              <View style={styles.compare}><Text style={styles.small}>Start</Text><Text style={styles.value}>{formatPharmacyClock(day.actual_start, timeZone)}</Text><Text style={styles.value}>{formatPharmacyClock(day.rostered_start, timeZone)}</Text></View>
-              <View style={styles.compare}><Text style={styles.small}>Finish</Text><Text style={styles.value}>{formatPharmacyClock(day.actual_end, timeZone)}</Text><Text style={styles.value}>{formatPharmacyClock(day.rostered_end, timeZone)}</Text></View>
+              <View style={styles.compare}><Text style={styles.small}> </Text><Text style={styles.columnTitle}>{day.worked_start === undefined ? 'Punches' : 'Counted time'}</Text><Text style={styles.columnTitle}>Rostered</Text></View>
+              <View style={styles.compare}><Text style={styles.small}>Start</Text><Text style={styles.value}>{formatPharmacyClock(day.worked_start === undefined ? day.actual_start : day.worked_start, timeZone)}</Text><Text style={styles.value}>{formatPharmacyClock(day.rostered_start, timeZone)}</Text></View>
+              <View style={styles.compare}><Text style={styles.small}>Finish</Text><Text style={styles.value}>{formatPharmacyClock(day.worked_end === undefined ? day.actual_end : day.worked_end, timeZone)}</Text><Text style={styles.value}>{formatPharmacyClock(day.rostered_end, timeZone)}</Text></View>
               <View style={styles.compare}><Text style={styles.small}>Break</Text><Text style={styles.value}>{day.recorded_break_minutes} min</Text><Text style={styles.value}>{day.planned_total_break_minutes ?? day.planned_break_minutes} min</Text></View>
               <Text style={styles.small}>Recorded: {day.recorded_paid_break_minutes ?? 0} min paid (included in worked time) · {day.recorded_unpaid_break_minutes ?? day.recorded_break_minutes} min unpaid.</Text>
               {day.recorded_legacy_break_minutes ? <Text style={styles.small}>{day.recorded_legacy_break_minutes} min has no recorded type; its existing unpaid calculation is retained.</Text> : null}
@@ -212,8 +248,13 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
                 typeof minutes === 'number' && Math.abs(minutes) > 15 ? <Text key={label} style={styles.warningText}>{label}: {Number(Math.abs(minutes).toFixed(1))} minutes {minutes < 0 ? 'earlier' : 'later'} than rostered. Review the attendance.</Text> : null)}
               {managerCanChange && data.status !== 'APPROVED' && day.session_id != null ?
                 <Button mode="outlined" disabled={busy !== ''} onPress={() => setAdjustingDay(day)}>Adjust times</Button> : null}
-              {managerCanChange && data.status !== 'APPROVED' && day.assignment_id && day.rostered_start && day.rostered_end ?
-                <Button mode="outlined" disabled={busy !== '' || data.needs_rebuild || !data.revision_number} onPress={() => setRecoveringDay(day)}>Use rostered times</Button> : null}
+              {managerAllowed && day.recovery_timesheet_id != null ?
+                <Button mode="outlined" onPress={() => router.push(`/workforce-timesheets/${day.recovery_timesheet_id}` as any)}>Open roster-date timesheet</Button> :
+                managerAllowed && day.recovery_timesheet_id === null ? <Text style={styles.subtitle}>No open timesheet covers this shift’s roster date. Create a period for that date, or correct the locked period that covers it, then recover these hours there.</Text> :
+                managerCanChange && data.status !== 'APPROVED' && day.recovery_timesheet_id === undefined && day.assignment_id && day.rostered_start && day.rostered_end ?
+                <Button mode="outlined" disabled={busy !== '' || data.needs_rebuild || !data.revision_number} onPress={() => setRecovery({ day })}>Use rostered times</Button> : null}
+              {managerCanChange && data.status !== 'APPROVED' && day.attendance_link_options?.length ?
+                <Button mode="outlined" disabled={busy !== '' || data.needs_rebuild || !data.revision_number} onPress={() => setRecovery({ day, linkOnly: true })}>Link and keep clock times</Button> : null}
             </View>)}
         </Card.Content></Card>
 
@@ -225,10 +266,15 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
           </View>)}
         </Card.Content></Card> : null}
 
-        {managerCanChange && recoveringDay ? <TimesheetRosteredRecoverySheet
-          key={`${accountKey}:${timesheetId}:${data.revision_number}:${recoveringDay.assignment_id}:${recoveringDay.session_id}`}
-          timesheet={data} day={recoveringDay} onClose={() => setRecoveringDay(null)}
-          onSaved={(next) => { if (currentAccountRef.current !== accountKey) return; setData(next); setRecoveringDay(null); setSuccess('Rostered clock times recorded with an attendance audit. Review any remaining checks.'); }}
+        {managerCanChange && recovery ? <TimesheetRosteredRecoverySheet
+          key={`${accountKey}:${timesheetId}:${data.revision_number}:${recovery.day.assignment_id}:${recovery.day.session_id}:${recovery.linkOnly}`}
+          timesheet={data} {...recovery} onClose={() => setRecovery(null)}
+          onRefresh={() => { setRecovery(null); void load(); }}
+          onSaved={(next) => {
+            if (currentAccountRef.current !== accountKey) return;
+            setData(next); setRecovery(null);
+            setSuccess(recovery.linkOnly ? 'Attendance linked. Clock times were kept.' : 'Rostered clock times recorded with an attendance audit. Review any remaining checks.');
+          }}
         /> : null}
         {managerCanChange && data.status !== 'APPROVED' && adjustingDay?.session_id != null ?
           <TimesheetAdjustTimesSheet
@@ -248,8 +294,11 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
                 <Text style={styles.value}>{check.message}</Text>
                 {check.work_date ? <Text style={styles.small}>{check.work_date}</Text> : null}
                 {managerCanChange && sourceRequired && !resolved ? <>
-                  <Text style={styles.warningText}>This exception requires correcting the source attendance. It cannot be waived.</Text>
-                  <Button mode="outlined" onPress={() => check.code === 'UNRESOLVED_PROVISIONAL_ATTENDANCE' ? router.push('/attendance/reviews' as any) : (setMissingPunchCheck(check), setMissingPunchAt(''), setMissingPunchReason(''))}>Fix attendance</Button>
+                  <Text style={styles.warningText}>Correct the source record before approving.</Text>
+                  {check.code === 'UNRESOLVED_PROVISIONAL_ATTENDANCE' ?
+                    <Button mode="outlined" onPress={() => router.push('/attendance/reviews' as any)}>Open attendance approvals</Button> :
+                    check.code === 'MISSING_CLOCK_IN' || check.code === 'MISSING_CLOCK_OUT' ?
+                      <Button mode="outlined" onPress={() => { setMissingPunchCheck(check); setMissingPunchAt(''); setMissingPunchReason(''); }}>Add missing clock time</Button> : null}
                 </> : null}
                 {managerCanChange && !sourceRequired ? <>
                   <TextInput mode="outlined" dense label={resolved ? 'Reason to reopen (optional)' : 'Reason to resolve or waive'} value={reasonsByCheck[check.id] ?? ''} onChangeText={value => setReasonsByCheck(previous => ({ ...previous, [check.id]: value }))} multiline disabled={busy !== ''} />
@@ -287,6 +336,14 @@ export default function TimesheetDetailScreen({ managerMode }: { managerMode: bo
           }, 'Comment added.')}>Add comment</Button>
         </Card.Content></Card>
 
+        {managerAllowed ? data.payroll_cover_flags?.map(flag => <Card key={flag.session_id} mode="outlined" style={styles.card}><Card.Content style={styles.section}>
+          <Text style={styles.warningText}>{flag.message}: {formatTimesheetMinutes(flag.worked_minutes)} on {flag.date}.</Text>
+          {periodLocked ? null : flag.payroll_details_complete ? <>
+            <TextInput mode="outlined" label="Reason to include in payroll" value={coverReasons[flag.session_id] ?? ''} onChangeText={text => setCoverReasons(prev => ({ ...prev, [flag.session_id]: text }))} disabled={busy !== ''} />
+            <Button mode="outlined" disabled={!(coverReasons[flag.session_id] ?? '').trim() || !data.revision_number || busy !== ''} contentStyle={styles.touch}
+              onPress={() => void run('cover', async () => { await workforce.includeCoverInPayroll(timesheetId, flag.session_id, coverReasons[flag.session_id].trim(), data.revision_number!); setCoverReasons(prev => ({ ...prev, [flag.session_id]: '' })); }, 'Cover hours included in payroll.')}>Include in payroll</Button>
+          </> : <Text style={styles.subtitle}>Add the worker’s TFN and super details before including these hours.</Text>}
+        </Card.Content></Card>) : null}
         {managerAllowed && periodLocked ? <Text style={styles.warningText}>This payroll period is locked. Corrections require the audited period-correction workflow.</Text> : null}
         {managerCanChange ? <Card mode="outlined" style={styles.card}><Card.Content style={styles.section}>
           <Text style={styles.sectionTitle}>Manager decisions</Text>
@@ -314,6 +371,7 @@ const styles = StyleSheet.create({
   title: { fontFamily: font.outfit.semiBold, color: colors.textPrimary },
   subtitle: { color: colors.textSecondary, lineHeight: 21 },
   success: { color: colors.status.green.fg },
+  saveFeedback: { color: colors.status.red.fg, backgroundColor: colors.status.red.bg, borderRadius: radius.nested, padding: space.md },
   loading: { paddingVertical: space['3xl'] },
   statuses: { flexDirection: 'row', gap: space.xs, flexWrap: 'wrap' },
   warning: { backgroundColor: colors.status.amber.bg },

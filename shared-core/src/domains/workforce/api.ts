@@ -45,12 +45,13 @@ export const workforce = {
         event_id: number;
     }>(API_ENDPOINTS.workforce.timesheetMissingPunch(id), { method: 'POST', body }),
     useRosteredTimes: (id: number | string, body: {
-        assignment_id: number; session_id: number | null; revision_number: number;
-        reason: string; confirmed_worked: true;
-    }) => operationalRequest<WorkforceTimesheetDetail>(API_ENDPOINTS.workforce.timesheetRosteredRecovery(id), { method: 'POST', body }),
+        assignment_id: number; revision_number: number; reason: string;
+    } & ({ mode?: 'use_rostered_times'; session_id: number | null; confirmed_worked: true }
+       | { mode: 'link_only'; session_id: number })) => operationalRequest<WorkforceTimesheetDetail>(API_ENDPOINTS.workforce.timesheetRosteredRecovery(id), { method: 'POST', body }),
     submitTimesheet: (id: number | string, revisionNumber: number) => operationalRequest(API_ENDPOINTS.workforce.timesheetSubmit(id), { method: 'POST', body: { revision_number: revisionNumber } }),
     approveTimesheet: (id: number | string, revisionNumber: number, reason = '') => operationalRequest(API_ENDPOINTS.workforce.timesheetApprove(id), { method: 'POST', body: { revision_number: revisionNumber, reason } }),
     reopenTimesheet: (id: number | string, reason: string) => operationalRequest(API_ENDPOINTS.workforce.timesheetReopen(id), { method: 'POST', body: { reason } }),
+    includeCoverInPayroll: (id: number | string, sessionId: number, reason: string, revisionNumber: number) => operationalRequest(API_ENDPOINTS.workforce.timesheetIncludeCover(id), { method: 'POST', body: { session_id: sessionId, reason, revision_number: revisionNumber } }),
     addTimesheetComment: (id: number | string, body: unknown, workerVisible = true) => operationalRequest(API_ENDPOINTS.workforce.timesheetComments(id), { method: 'POST', body: { body, worker_visible: workerVisible } }),
     getCorrectionRequests: (id: number | string) => operationalRequest<WorkforceCorrectionWorkspace>(API_ENDPOINTS.workforce.timesheetCorrectionRequests(id)),
     requestTimesheetCorrection: (id: number | string, body: WorkforceCorrectionWrite) => operationalRequest<WorkforceCorrectionRequest>(API_ENDPOINTS.workforce.timesheetCorrectionRequests(id), { method: 'POST', body }),

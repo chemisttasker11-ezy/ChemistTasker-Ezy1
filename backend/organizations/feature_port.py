@@ -21,6 +21,7 @@ class PharmacyFeatures:
     pharmacy_booking_impact: Callable
     preserve_pharmacy_bookings: Callable
     lock_pharmacy_booking_scope: Callable
+    payroll_activation_preflight: Callable
 
 
 _services: PharmacyFeatures | None = None

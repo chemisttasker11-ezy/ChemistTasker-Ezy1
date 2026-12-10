@@ -17,7 +17,7 @@ function verifyInstalled() {
     assert.equal(actual, expected, `Missing or modified security patch: ${relative}`);
   }
   assert.equal(mobileRequire('@grpc/grpc-js/package.json').version, '1.13.6');
-  // Metro 0.87 (root 0.87.2, Expo's bundler @expo/metro 0.87.1) reads image bytes with its own fingerprinted dimension parser.
+  // Metro 0.87 (root 0.87.2; Expo's bundler @expo/metro 58.1 ships metro 0.88.1, same Assets/imageSize code) reads image bytes with its own fingerprinted dimension parser.
   // SDK 56: @expo/xcpretty (Podfile.lock parser) is the js-yaml consumer; every locked copy stays on 4.3.2.
   const yamlRequire = createRequire(mobileRequire.resolve('@expo/xcpretty/package.json'));
   assert.equal(yamlRequire('js-yaml/package.json').version, '4.3.2');
@@ -55,28 +55,23 @@ function verifyInstalled() {
     ]);
     assert.deepEqual(installed.sort(), locked.sort(), `Stale or missing ${name} copy`);
   }
-  // GHSA-qxr8-q827-836c: the actual Expo consumers resolve patched glob and
-  // its required minimatch helper. npm keeps these scoped overrides nested.
+  // GHSA-qxr8-q827-836c: @expo/cli 58.1.23 and @expo/fingerprint 0.22 no longer use glob at all, so the
+  // only copy left is expo-mcp's dev-only 11.1.0. Fingerprint's own minimatch stays on the patched 11.0.10.
   for (const consumer of ['@expo/cli', '@expo/fingerprint']) {
-    const consumerRequire = createRequire(mobileRequire.resolve(`${consumer}/package.json`));
-    const globRequire = createRequire(consumerRequire.resolve('glob/package.json'));
-    assert.equal(consumerRequire('glob/package.json').version, '14.0.6');
-    assert.equal(globRequire('minimatch/package.json').version, '11.0.10');
-    assert.equal(lock.packages[`node_modules/${consumer}/node_modules/glob`].version, '14.0.6');
-    assert.equal(lock.packages[`node_modules/${consumer}/node_modules/minimatch`].version, '11.0.10');
+    assert.equal('glob' in (mobileRequire(`${consumer}/package.json`).dependencies ?? {}), false, consumer);
   }
+  const fingerprintRequire = createRequire(mobileRequire.resolve('@expo/fingerprint/package.json'));
+  assert.equal(fingerprintRequire('minimatch/package.json').version, '11.0.10');
+  assert.equal(lock.packages['node_modules/@expo/fingerprint/node_modules/minimatch'].version, '11.0.10');
   const globCopies = Object.entries(lock.packages).filter(([entry]) => entry.endsWith('node_modules/glob'));
   assert.deepEqual(globCopies.map(([entry, meta]) => [entry, meta.version]), [
-    ['node_modules/@expo/cli/node_modules/glob', '14.0.6'],
-    ['node_modules/@expo/fingerprint/node_modules/glob', '14.0.6'],
     ['node_modules/expo-mcp/node_modules/glob', '11.1.0'],
   ]);
   assert.deepEqual(findInstalledCopies(['glob'], root).map(entry => [
     path.relative(root, entry).split(path.sep).join('/'),
     JSON.parse(readFileSync(path.join(entry, 'package.json'), 'utf8')).version,
   ]).sort(), globCopies.map(([entry, meta]) => [entry, meta.version]).sort());
-  assert.equal(lock.packages['node_modules/path-scurry'].version, '3.0.0');
-  // @expo/cli itself still uses picomatch; only its glob transitive needs minimatch.
+  // @expo/cli itself uses picomatch, not minimatch.
   assert.equal('minimatch' in mobileRequire('@expo/cli/package.json').dependencies, false);
   assertNoStaleCopies();
   assert.equal(lock.packages['node_modules/minimatch'].version, '3.1.5');

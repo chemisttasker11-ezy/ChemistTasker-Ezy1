@@ -16,6 +16,7 @@ type ClockRequest = Parameters<typeof attendance.clockByLocation>[0];
 
 export default function LocationAttendanceScreen() {
   const { user } = useAuth();
+  const router = useRouter();
   const params = useLocalSearchParams<{ assignment_id?: string | string[] }>();
   const raw = params.assignment_id;
   const valid = raw === undefined || (typeof raw === 'string' && /^[1-9]\d*$/.test(raw) && Number.isSafeInteger(Number(raw)));
@@ -26,7 +27,7 @@ export default function LocationAttendanceScreen() {
   if (Platform.OS === 'web' || !valid) {
     return <ParityPage title="Location attendance"><InfoNote title={valid ? 'Use the mobile app' : 'Booking unavailable'}>
       {valid ? 'Location attendance is available in the installed Android or iPhone app.' : 'This booking link is invalid. Open it again from your confirmed shifts.'}
-    </InfoNote></ParityPage>;
+    </InfoNote>{!valid ? <ScreenLink title="Open my next shifts" onPress={() => router.push('/next-shifts')} /> : null}</ParityPage>;
   }
   return <LocationAttendanceContent key={`${user.id}:${getSessionGeneration()}:${assignmentId ?? 'all'}`} assignmentId={assignmentId} />;
 }
@@ -59,7 +60,14 @@ function LocationAttendanceContent({ assignmentId }: { assignmentId?: number }) 
       if (!current() || token !== sequence.current) return;
       setStatus(value);
       setSelected(previous => previous ?? value.active_session?.assignment_id ?? (value.assignments.length === 1 ? value.assignments[0].assignment_id : undefined));
-    } catch (cause) { if (current() && token === sequence.current) setError(locationErrorMessage(cause)); }
+    } catch (cause) {
+      if (current() && token === sequence.current) {
+        const statusCode = (cause as { status?: number } | null)?.status;
+        setError(statusCode === undefined || statusCode >= 500
+          ? 'We couldn’t check location attendance for this booking. Check your connection and try again.'
+          : locationErrorMessage(cause));
+      }
+    }
     finally { if (current() && token === sequence.current) setLoading(false); }
   }, [assignmentId, current]);
 
@@ -153,7 +161,10 @@ function LocationAttendanceContent({ assignmentId }: { assignmentId?: number }) 
         onPress={() => { setSelected(row.assignment_id); setError(''); setMessage(''); }}>
         {row.pharmacy_name} · {pharmacyTime(row.starts_at, row.timezone)}
       </Button>)}
-      {status && !status.assignments.length ? <EmptyState title="No eligible confirmed shift" body="Refresh your confirmed shifts. A cancelled or unrelated booking cannot be used for location attendance." /> : null}
+      {status && !status.assignments.length ? <>
+        <EmptyState title="No eligible confirmed shift" body="A cancelled or unrelated booking cannot be used for location attendance." />
+        <ScreenLink title="Open my next shifts" onPress={() => router.push('/next-shifts')} />
+      </> : null}
       {booking ? <DataRow title={booking.pharmacy_name} subtitle={`${pharmacyTime(booking.starts_at, booking.timezone)} – ${pharmacyTime(booking.ends_at, booking.timezone)}`} /> : null}
       {booking && !booking.available ? <InfoNote title="Booking cannot use location attendance" tone="warning">{locationErrorMessage({ payload: { code: booking.code ?? 'LOCATION_UNAVAILABLE' } })}</InfoNote> : null}
       {wrongSession ? <InfoNote title="Another session is active" tone="warning">Choose the booking for your active session or open Kiosk QR and breaks to review it.</InfoNote> : null}

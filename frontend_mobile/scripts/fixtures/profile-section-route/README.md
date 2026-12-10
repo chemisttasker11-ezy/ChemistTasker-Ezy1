@@ -1,0 +1,5 @@
+# Expo scoped profile section recovery
+
+Run from `frontend_mobile`: `CT_CHROMIUM_PATH=/tmp/chromium node scripts/fixtures/profile-section-route/check.mjs`. Optional `CT_PROFILE_SECTION_EVIDENCE` captures compact recovery and restored-form screenshots. The fixture mounts the exact nine `app/{explorer,otherstaff,pharmacist}/profile-*` aliases listed in the runner and renders them using React Native Web with the app theme. The 320px viewport and 140% scaling seam exercise compact text and keyboard actions; this is not native rendering evidence.
+
+The synthetic API rejects all writes and unexpected reads. All nine flows hide forms after a temporary failure, retry once by keyboard against the same role endpoint, and restore the saved starting state. Separate controls cover denied access, signed-out and wrong-role entry, expired session, empty response, and a late previous-account response. Navigation fallbacks are recorded in the router seam; destinations are not independently mounted here. Healthy identity upload and verification, actual skill/reference saves, sending emails, OS surfaces, and full device acceptance are outside scope.

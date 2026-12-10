@@ -27,9 +27,8 @@ export default function OrganizationOverviewPage() {
       : Number.isInteger(urlPharmacyId) && urlPharmacyId > 0
         ? urlPharmacyId
         : null;
-  const [data, setData] = useState<any>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [billingRetry, setBillingRetry] = useState(0);
+  const [dashboardRead, setDashboardRead] = useState<{ key: string; data?: any; failed?: true } | null>(null);
+  const [dashboardRetry, setDashboardRetry] = useState(0);
   const [pillSummary, setPillSummary] = useState<{ balance: number; shift_post_cost: number } | null>(null);
 
   const orgMembership = getOrganizationMembership(user);
@@ -44,31 +43,33 @@ export default function OrganizationOverviewPage() {
   const canManageCommunications = orgCapabilities.has("manage_communications");
   const canManageBilling = orgMembership?.role === "ORG_ADMIN";
 
+  const session = getSessionGeneration();
+  const readKey = JSON.stringify([user?.id, orgId, effectivePharmacyId, dashboardRetry, session]);
+  const currentRead = dashboardRead?.key === readKey ? dashboardRead : null;
+  const data = currentRead?.data ?? null;
+  const error = currentRead?.failed ? "We couldn’t load the dashboard summary." : null;
+  const retryDashboard = () => setDashboardRetry(value => value + 1);
+
   useEffect(() => {
     if (!orgId) return;
     let isActive = true;
-    const session = getSessionGeneration();
     const current = () => isActive && session === getSessionGeneration();
-    setError(null); setData(null);
-    const dashboardParams =
-      workspace === "internal" && selectedPharmacyId
-        ? { workspace: "internal", pharmacy_id: selectedPharmacyId }
-        : effectivePharmacyId
-          ? { workspace: "internal", pharmacy_id: effectivePharmacyId }
-        : { workspace: "internal" };
+    const dashboardParams = effectivePharmacyId
+      ? { workspace: "internal", pharmacy_id: effectivePharmacyId }
+      : { workspace: "internal" };
     getOrganizationDashboard(orgId, dashboardParams)
       .then((res) => {
         if (!current()) return;
-        setData(res as any);
+        setDashboardRead({ key: readKey, data: res });
       })
       .catch((err) => {
         console.error(err);
-        if (current()) setError("Failed to load organization dashboard.");
+        if (current()) setDashboardRead({ key: readKey, failed: true });
       });
     return () => {
       isActive = false;
     };
-  }, [orgId, selectedPharmacyId, effectivePharmacyId, workspace, billingRetry]);
+  }, [orgId, effectivePharmacyId, readKey, session]);
 
   useEffect(() => {
     let mounted = true;
@@ -161,7 +162,7 @@ export default function OrganizationOverviewPage() {
   if (searchParams.get('billing') === '1') {
     if (!canManageBilling) return <Alert severity="warning">Only an Organization Admin can manage the subscription.</Alert>;
     if (!data && !error) return <CircularProgress size={24} />;
-    if (error) return <Alert severity="error">{error}<Button onClick={() => setBillingRetry(value => value + 1)}>Try again</Button></Alert>;
+    if (error) return <Alert severity="error">{error}<Button onClick={retryDashboard}>Try again</Button></Alert>;
     if (Number(data?.organization?.id) !== Number(orgId)) return <CircularProgress size={24} />;
     const pharmacyId = selectedPharmacy?.id ?? data?.claimed_pharmacies?.[0]?.pharmacy_id;
     if (!pharmacyId) return <Alert severity="info">Connect an organization pharmacy before managing its subscription.</Alert>;
@@ -198,6 +199,13 @@ export default function OrganizationOverviewPage() {
         showUpcoming={canManageRoster}
         activity={activityItems}
         metrics={metrics}
+        summaryFeedback={error ? (
+          <Alert severity="error" action={<Button color="inherit" onClick={retryDashboard}>Try again</Button>}>
+            {error}
+          </Alert>
+        ) : !data ? (
+          <Alert severity="info" role="status">Loading dashboard summary…</Alert>
+        ) : undefined}
         invoicePanel={
           canManageBilling
             ? {
@@ -214,8 +222,6 @@ export default function OrganizationOverviewPage() {
         onOpenShifts={canManageRoster ? () => navigate("/dashboard/organization/shift-center") : undefined}
         onOpenActivity={canManageRoster ? () => navigate("/dashboard/organization/shift-center") : undefined}
       />
-      {!data && !error && <CircularProgress size={24} />}
-      {error && <Alert severity="error">{error}</Alert>}
     </Box>
   );
 }

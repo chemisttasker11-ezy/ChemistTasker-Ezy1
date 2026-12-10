@@ -1,163 +1,251 @@
-import { fetchPillBalanceService, getOwnerDashboard } from '@chemisttasker/shared-core';
-import { Briefcase, CalendarDays, Clock, MessageSquareText, Store, UserCog } from "lucide-react";
-import { useEffect, useState } from "react";
+import { fetchPillBalanceService, getOwnerDashboard } from "@chemisttasker/shared-core";
+import { Alert, Box, Button, Skeleton, Stack, Typography } from "@mui/material";
+import { CalendarCheck, CalendarDays, ClipboardList, MessageSquareText, Pill, SquarePlus, Store } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import DashboardOverviewTemplate, {
-  type DashboardAction,
-  type DashboardMetric,
-} from "../../../components/dashboard/DashboardOverviewTemplate";
+import ChooseAccountTypeCard from "../../../components/ChooseAccountTypeCard";
+import ActivityList, { type ActivityEntry } from "../../../components/ui/ActivityList";
+import MetricStrip, { type MetricItem } from "../../../components/ui/MetricStrip";
+import SectionCard, { ViewAllLink } from "../../../components/ui/SectionCard";
+import StatList from "../../../components/ui/StatList";
 import { useAdminScope } from "../../../contexts/AdminScopeContext";
 import { useAuth } from "../../../contexts/AuthContext";
-import ChooseAccountTypeCard from "../../../components/ChooseAccountTypeCard";
-import { dashboardGreetingName } from "../../../utils/displayName";
 import {
   ADMIN_CAPABILITY_MANAGE_COMMUNICATIONS,
   ADMIN_CAPABILITY_MANAGE_ROSTER,
   ADMIN_CAPABILITY_MANAGE_STAFF,
 } from "../../../constants/adminCapabilities";
 
+type Activity = Omit<ActivityEntry, "onOpen"> & { action_url?: string; actionUrl?: string; target_type?: string };
+type Overview = {
+  shift_summary?: { open_count?: number; upcoming_confirmed_count?: number; all_count?: number };
+  workspace_upcoming_stats?: { today?: number; week?: number; month?: number };
+  activity?: Activity[];
+};
+type ReadState<T> = { status: "loading" | "unavailable" | "denied" } | { status: "ready"; data: T };
+
+const ink = "var(--ct-text-primary)";
+const muted = "var(--ct-text-secondary)";
+const readableCount = (value?: number) => typeof value === "number" && Number.isFinite(value) ? value.toLocaleString("en-AU") : "—";
+
+function useOverviewRead<T>(request: () => Promise<T>, enabled = true) {
+  const [state, setState] = useState<ReadState<T>>({ status: "loading" });
+  const readRef = useRef<{ alive: boolean; pending: boolean }>({ alive: false, pending: false });
+  const reload = useCallback(() => {
+    const read = readRef.current;
+    if (!enabled || !read.alive || read.pending) return;
+    read.pending = true;
+    setState({ status: "loading" });
+    void request().then((data) => {
+      if (read.alive) setState({ status: "ready", data });
+    }).catch((error: unknown) => {
+      if (!read.alive) return;
+      const status = typeof error === "object" && error != null && "status" in error ? error.status : null;
+      setState({ status: status === 403 ? "denied" : "unavailable" });
+    }).finally(() => {
+      read.pending = false;
+    });
+  }, [enabled, request]);
+
+  useEffect(() => {
+    const read = { alive: true, pending: false };
+    readRef.current = read;
+    reload();
+    return () => { read.alive = false; };
+  }, [reload]);
+
+  return { state, reload };
+}
+
 export default function AdminOverview() {
   const { user, hasCapability, unreadCount } = useAuth();
   const { assignment, pharmacyId } = useAdminScope();
-  const navigate = useNavigate();
-  const adminBasePath = `/dashboard/admin/${pharmacyId}`;
-  const [pillSummary, setPillSummary] = useState<{ balance: number; shift_post_cost: number } | null>(null);
-  const [dashboardData, setDashboardData] = useState<any>(null);
-
-  useEffect(() => {
-    let mounted = true;
-    fetchPillBalanceService()
-      .then((data) => {
-        if (!mounted) return;
-        setPillSummary({
-          balance: Number(data?.balance ?? 0),
-          shift_post_cost: Number(data?.shift_post_cost ?? 0),
-        });
-      })
-      .catch(() => {
-        if (mounted) setPillSummary({ balance: 0, shift_post_cost: 0 });
-      });
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    let mounted = true;
-    getOwnerDashboard({ workspace: "internal", pharmacy_id: pharmacyId })
-      .then((data) => {
-        if (mounted) setDashboardData(data);
-      })
-      .catch((error: any) => {
-        console.error("Admin dashboard analytics fetch error:", error);
-        if (mounted) setDashboardData(null);
-      });
-    return () => {
-      mounted = false;
-    };
-  }, [pharmacyId]);
-
-  const pharmacyName = assignment.pharmacy_name || `Pharmacy #${pharmacyId}`;
   const canManageRoster = hasCapability(ADMIN_CAPABILITY_MANAGE_ROSTER, pharmacyId);
   const canManageStaff = hasCapability(ADMIN_CAPABILITY_MANAGE_STAFF, pharmacyId);
   const canManageCommunications =
-    hasCapability(ADMIN_CAPABILITY_MANAGE_COMMUNICATIONS, pharmacyId) ||
-    canManageStaff ||
-    canManageRoster;
+    hasCapability(ADMIN_CAPABILITY_MANAGE_COMMUNICATIONS, pharmacyId) || canManageStaff || canManageRoster;
+  return (
+    <ScopedAdminOverview
+      key={`${user?.id}:${assignment.id}:${pharmacyId}`}
+      pharmacyId={pharmacyId}
+      pharmacyName={assignment.pharmacy_name || `Pharmacy #${pharmacyId}`}
+      canManageRoster={canManageRoster}
+      canManageStaff={canManageStaff}
+      canManageCommunications={canManageCommunications}
+      unreadCount={unreadCount}
+    />
+  );
+}
 
-  const actions: DashboardAction[] = [];
-  if (canManageRoster) {
-    actions.push(
-      { title: "Post Shift", description: "Fill an immediate staffing gap", icon: <Store />, onClick: () => navigate(`${adminBasePath}/post-shift`), tone: "pink" },
-      { title: "Internal Roster", description: "Review upcoming pharmacy coverage", icon: <CalendarDays />, onClick: () => navigate(`${adminBasePath}/manage-pharmacies/roster`), tone: "purple" },
-      { title: "Shift Centre", description: "Resolve active and confirmed shift work", icon: <Clock />, onClick: () => navigate(`${adminBasePath}/shift-center`), tone: "cyan" },
-    );
-  }
-  if (canManageStaff) {
-    actions.push(
-      { title: "Manage Pharmacy", description: "Staff, access and pharmacy details", icon: <UserCog />, onClick: () => navigate(`${adminBasePath}/manage-pharmacies`), tone: "blue" },
-    );
-  }
-  if (canManageCommunications && actions.length < 4) {
-    actions.push(
-      { title: "Pharmacy Hub", description: "Open pharmacy communication and updates", icon: <MessageSquareText />, onClick: () => navigate("/dashboard/pharmacy-hub"), tone: "blue" },
-    );
-  }
+function ScopedAdminOverview({ pharmacyId, pharmacyName, canManageRoster, canManageStaff, canManageCommunications, unreadCount }: {
+  pharmacyId: number;
+  pharmacyName: string;
+  canManageRoster: boolean;
+  canManageStaff: boolean;
+  canManageCommunications: boolean;
+  unreadCount: number;
+}) {
+  const navigate = useNavigate();
+  const adminBasePath = `/dashboard/admin/${pharmacyId}`;
+  const to = (route: string) => () => navigate(`${adminBasePath}/${route}`);
+  const openRoster = to("manage-pharmacies/roster");
+  const openShifts = to("shift-center/active");
+  const openHub = () => navigate("/dashboard/pharmacy-hub");
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const pillTitleRef = useRef<HTMLDivElement>(null);
 
-  const primaryAction = canManageRoster
-    ? { label: "Post a shift", icon: <CalendarDays />, onClick: () => navigate(`${adminBasePath}/post-shift`) }
+  const readDashboard = useCallback(async () => {
+    const data = await getOwnerDashboard({ workspace: "internal", pharmacy_id: pharmacyId });
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error();
+    return data as Overview;
+  }, [pharmacyId]);
+  const readPills = useCallback(async () => {
+    const data = await fetchPillBalanceService();
+    if (!Number.isFinite(data?.balance)) throw new Error();
+    return data;
+  }, []);
+  const dashboard = useOverviewRead(readDashboard);
+  const pills = useOverviewRead(readPills, canManageRoster);
+  const overview = dashboard.state.status === "ready" ? dashboard.state.data : undefined;
+  const upcoming = overview?.workspace_upcoming_stats;
+  const shifts = overview?.shift_summary;
+  const rosterReady = overview != null && shifts != null && upcoming != null;
+  const loading = dashboard.state.status === "loading";
+
+  const primary = canManageRoster
+    ? { label: "Post a shift", icon: <SquarePlus size={18} />, action: to("post-shift") }
     : canManageStaff
-      ? { label: "Manage pharmacy", icon: <Store />, onClick: () => navigate(`${adminBasePath}/manage-pharmacies`) }
+      ? { label: "Manage pharmacy", icon: <Store size={18} />, action: to("manage-pharmacies") }
       : canManageCommunications
-        ? { label: "Open Pharmacy Hub", icon: <MessageSquareText />, onClick: () => navigate("/dashboard/pharmacy-hub") }
-        : { label: "Open chat", icon: <UserCog />, onClick: () => navigate(`${adminBasePath}/chat`) };
+        ? { label: "Open Pharmacy Hub", icon: <MessageSquareText size={18} />, action: openHub }
+        : { label: "Open chat", icon: <MessageSquareText size={18} />, action: to("chat") };
 
-  const secondaryAction = canManageRoster && canManageStaff
-    ? { label: "Manage pharmacy", icon: <Store />, onClick: () => navigate(`${adminBasePath}/manage-pharmacies`) }
-    : canManageRoster
-      ? { label: "Shift Centre", icon: <Clock />, onClick: () => navigate(`${adminBasePath}/shift-center`) }
-      : undefined;
+  const metrics: MetricItem[] = [
+    { label: "Open shifts", value: readableCount(shifts?.open_count), icon: <CalendarDays />, tone: "blue", onClick: openShifts },
+    { label: "Upcoming confirmed cover", value: readableCount(shifts?.upcoming_confirmed_count), icon: <CalendarCheck />, tone: "violet", onClick: to("shift-center/confirmed") },
+    { label: "Active shifts", value: readableCount(shifts?.all_count), icon: <ClipboardList />, tone: "cyan", onClick: openShifts },
+    { label: "Shifts today", value: readableCount(upcoming?.today), icon: <CalendarDays />, tone: "magenta", onClick: openRoster },
+  ];
+  const activity = Array.isArray(overview?.activity) ? overview.activity.flatMap((entry): ActivityEntry[] => {
+    if (typeof entry?.title !== "string") return [];
+    const path = entry.actionUrl || entry.action_url || "";
+    const kind = entry.kind?.toLowerCase();
+    if (kind === "invoice" || entry.target_type === "invoice" || path.startsWith("/dashboard/owner/invoice")) return [];
+    if (kind === "hub") {
+      return canManageCommunications ? [{
+        ...entry,
+        onOpen: path.startsWith("/dashboard/pharmacy-hub?") ? () => navigate(path) : openHub,
+      }] : [];
+    }
+    if (!canManageRoster) return [];
+    const shift = /^\/dashboard\/owner\/shifts\/(\d+)$/.exec(path);
+    return [{ ...entry, onOpen: shift ? to(`shifts/${shift[1]}`) : null }];
+  }).slice(0, 5) : undefined;
 
-  const metrics: DashboardMetric[] = canManageRoster
-    ? [
-        { label: "Open Shifts", value: dashboardData?.shift_summary?.open_count ?? 0, helper: pharmacyName, icon: <CalendarDays />, tone: "blue" },
-        { label: "Confirmed Shifts", value: dashboardData?.shift_summary?.confirmed_count ?? dashboardData?.confirmed_shifts_count ?? 0, helper: "Booked work", icon: <Briefcase />, tone: "purple" },
-        { label: "Active Shifts", value: dashboardData?.shift_summary?.all_count ?? dashboardData?.shift_summary?.upcoming_count ?? 0, helper: "Current staffing work", icon: <UserCog />, tone: "cyan" },
-        { label: "Today", value: dashboardData?.upcoming_stats?.today ?? 0, helper: "Shifts needing today's attention", icon: <Clock />, tone: "pink" },
-      ]
-    : [
-        { label: "Workspace", value: pharmacyName, helper: "Current pharmacy", icon: <Store />, tone: "blue" },
-        { label: "Admin access", value: assignment.admin_level?.replace(/_/g, " ") ?? "Admin", helper: "Current permission scope", icon: <UserCog />, tone: "purple" },
-        { label: "Unread messages", value: unreadCount, helper: "Conversations needing attention", icon: <MessageSquareText />, tone: "pink" },
-      ];
-  const activityItems = Array.isArray(dashboardData?.activity)
-    ? dashboardData.activity.map((item: any) => ({
-        ...item,
-        action_url:
-          typeof item?.action_url === "string" && item.action_url.startsWith("/dashboard/owner/shifts/")
-            ? item.action_url.replace("/dashboard/owner", adminBasePath)
-            : typeof item?.action_url === "string" && item.action_url.startsWith("/dashboard/owner/invoice/")
-              ? item.action_url.replace("/dashboard/owner", adminBasePath)
-            : item?.action_url,
-      }))
-    : [];
+  const retryDashboard = () => {
+    titleRef.current?.focus();
+    dashboard.reload();
+  };
 
   return (
-    <>
-    <ChooseAccountTypeCard pharmacyId={pharmacyId} />
-    <DashboardOverviewTemplate
-      title="Admin Dashboard"
-      badge="Internal workspace"
-      subtitle="Manage staffing, rosters and operations for this pharmacy"
-      heroTitle={`Welcome back, ${dashboardGreetingName(user)}!`}
-      heroSubtitle={
-        canManageRoster
-          ? `Focus on staffing coverage, confirmed work and exceptions at ${pharmacyName}.`
-          : canManageStaff
-            ? `Focus on staff access and pharmacy operations at ${pharmacyName}.`
-            : `Focus on the communication tools available to you at ${pharmacyName}.`
-      }
-      primaryAction={primaryAction}
-      secondaryAction={secondaryAction}
-      pillSummary={
-        canManageRoster
-          ? pillSummary
-            ? { balance: pillSummary.balance, shiftPostCost: pillSummary.shift_post_cost }
-            : { balance: 0, loading: true }
-          : undefined
-      }
-      actions={actions}
-      upcoming={{
-        today: Number(dashboardData?.upcoming_stats?.today ?? 0),
-        week: Number(dashboardData?.upcoming_stats?.week ?? dashboardData?.upcoming_shifts_count ?? 0),
-        month: Number(dashboardData?.upcoming_stats?.month ?? dashboardData?.upcoming_shifts_count ?? 0),
-      }}
-      showUpcoming={canManageRoster}
-      activity={activityItems}
-      metrics={metrics}
-      onOpenShifts={canManageRoster ? () => navigate(`${adminBasePath}/shift-center`) : undefined}
-      onOpenActivity={canManageRoster ? () => navigate(`${adminBasePath}/shift-center`) : undefined}
-    />
-    </>
+    <Stack data-ct-tokens="" spacing={{ xs: 2, md: 2.5 }} sx={{ maxWidth: 1600, mx: "auto", minWidth: 0 }}>
+      <Stack
+        component="header"
+        direction={{ xs: "column", sm: "row" }}
+        alignItems={{ xs: "flex-start", sm: "center" }}
+        justifyContent="space-between"
+        spacing={1.25}
+        sx={{ pt: 0.5 }}
+      >
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="h1" component="h1" ref={titleRef} tabIndex={-1} sx={{ color: ink, fontSize: { xs: 28, md: 34 }, lineHeight: 1.12 }}>
+            Pharmacy operations
+          </Typography>
+          <Typography sx={{ color: muted, fontSize: 14, mt: 0.5, overflowWrap: "anywhere" }}>{pharmacyName}</Typography>
+        </Box>
+        <Button variant="contained" onClick={primary.action} startIcon={primary.icon} sx={{ minHeight: 44, flexShrink: 0 }}>{primary.label}</Button>
+      </Stack>
+
+      {dashboard.state.status === "denied" && (
+        <Alert severity="warning">
+          <Typography sx={{ fontSize: "inherit" }}>
+            You don’t have access to this pharmacy’s overview. Ask the pharmacy owner to check your access.
+          </Typography>
+          <Button color="inherit" onClick={() => navigate("/dashboard/admin-invitations")} sx={{ minHeight: 44, px: 0 }}>
+            View invitations
+          </Button>
+        </Alert>
+      )}
+      {dashboard.state.status === "unavailable" && (
+        <Alert
+          severity="error"
+          sx={{ alignItems: "center", "& .MuiAlert-action": { alignItems: "center", pt: 0 } }}
+          action={<Button color="inherit" variant="outlined" onClick={retryDashboard} aria-label="Reload pharmacy overview" sx={{ minHeight: 44, whiteSpace: "nowrap" }}>Reload</Button>}
+        >
+          The pharmacy overview couldn’t load. Your other tools are still available.
+        </Alert>
+      )}
+      {loading && <Typography role="status" sx={{ color: muted, fontSize: 14 }}>Checking the pharmacy overview…</Typography>}
+
+      {canManageRoster && (loading || rosterReady) && <MetricStrip label="Staffing figures" compact loading={loading} items={metrics} />}
+      {canManageRoster && overview && !rosterReady && (
+        <Alert severity="info">Staffing figures weren’t available for this pharmacy. Open the roster to review coverage.</Alert>
+      )}
+      {!canManageRoster && canManageCommunications && (
+        <Typography sx={{ color: muted, fontSize: 14 }}>{unreadCount === 1 ? "1 unread message" : `${unreadCount} unread messages`}</Typography>
+      )}
+
+      {(canManageRoster || canManageStaff || (canManageCommunications && primary.action !== openHub)) && (
+        <Stack direction="row" gap={{ xs: 0.75, sm: 1.25 }} flexWrap="wrap">
+          {canManageRoster && <Button variant="outlined" onClick={openRoster} aria-label="Open roster" sx={{ minHeight: 44 }}>Roster</Button>}
+          {canManageRoster && <Button variant="text" onClick={openShifts} sx={{ minHeight: 44 }}>Shift Centre</Button>}
+          {canManageRoster && canManageStaff && <Button variant="text" onClick={to("manage-pharmacies")} sx={{ minHeight: 44 }}>Manage pharmacy</Button>}
+          {canManageCommunications && primary.action !== openHub && <Button variant="text" onClick={openHub} aria-label="Pharmacy Hub" sx={{ minHeight: 44 }}>Hub</Button>}
+        </Stack>
+      )}
+
+      {overview && (canManageRoster || canManageCommunications) && (
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 1fr) minmax(0, 1fr)" }, gap: { xs: 2, md: 2.5 }, alignItems: "start" }}>
+          {canManageRoster && upcoming && (
+            <SectionCard title="Upcoming shifts" icon={<CalendarDays />} dense>
+              <StatList rows={[
+                { label: "This week", value: readableCount(upcoming.week) },
+                { label: "This month", value: readableCount(upcoming.month) },
+              ]} />
+            </SectionCard>
+          )}
+          <SectionCard title="Recent activity" icon={<ClipboardList />} dense>
+            {activity?.length
+              ? <ActivityList entries={activity} />
+              : <Typography sx={{ color: muted, fontSize: 14 }}>{activity ? "No recent activity yet." : "Recent activity isn’t available."}</Typography>}
+          </SectionCard>
+        </Box>
+      )}
+
+      {canManageRoster && (
+        <SectionCard title={<span ref={pillTitleRef} tabIndex={-1}>Your pill balance</span>} icon={<Pill />} dense
+          action={pills.state.status === "ready" ? <ViewAllLink onClick={to("pills")}>View pills</ViewAllLink> : undefined}
+        >
+          {pills.state.status === "loading" && (
+            <Stack role="status" spacing={0.5}><Typography sx={{ color: muted, fontSize: 14 }}>Checking your pill balance…</Typography><Skeleton width={64} /></Stack>
+          )}
+          {pills.state.status === "ready" && (
+            <Typography sx={{ color: muted, fontSize: 14 }}>
+              {readableCount(pills.state.data?.balance)} pills
+              {Number.isFinite(pills.state.data?.shift_post_cost) && ` · ${readableCount(pills.state.data.shift_post_cost)} pills per shift post`}
+            </Typography>
+          )}
+          {pills.state.status === "unavailable" && (
+            <Stack spacing={0.75} alignItems="flex-start">
+              <Typography sx={{ color: muted, fontSize: 14 }}>Your pill balance couldn’t load.</Typography>
+              <Button variant="outlined" onClick={() => { pillTitleRef.current?.focus(); pills.reload(); }} sx={{ minHeight: 44 }}>Reload pill balance</Button>
+            </Stack>
+          )}
+          {pills.state.status === "denied" && <Typography sx={{ color: muted, fontSize: 14 }}>You don’t have access to this pill balance.</Typography>}
+        </SectionCard>
+      )}
+
+      <ChooseAccountTypeCard pharmacyId={pharmacyId} />
+    </Stack>
   );
 }

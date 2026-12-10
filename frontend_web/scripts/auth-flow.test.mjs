@@ -56,7 +56,7 @@ test('Next API fences a session change during CSRF lookup', async () => {
 test('organization Invoices menu resolves the existing received workspace through the actual route guard', async () => {
   const shared = await import('@chemisttasker/shared-core');
   const ts = createRequire(import.meta.url)('typescript');
-  const jsx = (type, props) => ({ type, props });
+  const jsx = (type, props, key) => ({ type, props, key });
   const componentModule = id => new Proxy({ __esModule: true, default: id }, { get: (value, key) => value[key] ?? String(key) });
   const react = { useEffect: () => {}, lazy: load => ({ load }) };
   let user = null, loading = true, routes;
@@ -102,7 +102,8 @@ test('organization Invoices menu resolves the existing received workspace throug
   });
   const issuerPolicy = execute('../src/utils/invoiceIssuer.ts', {});
   const invoicePage = execute('../src/pages/dashboard/sidebar/Invoices/InvoiceManagePage.tsx', {
-    'react-router-dom': { useLocation: () => location },
+    'react-router-dom': { useLocation: () => location, useSearchParams: () => [new URLSearchParams(location.search)] },
+    '../../../../../landing_next/shared/browser-session': { getSessionGeneration: () => 3 },
     '../../../../contexts/AuthContext': auth, '../../../../utils/invoiceIssuer': issuerPolicy,
     '../../../finance/FinanceWorkspace': componentModule('FinanceWorkspace'),
     '../../../finance/FinanceTheme': componentModule('FinanceTheme'),
@@ -136,6 +137,10 @@ test('organization Invoices menu resolves the existing received workspace throug
     const page = invoicePage.default();
     assert.equal(page.props.children.type, 'FinanceWorkspace');
     assert.equal(page.props.children.props.receivedMode, true, 'organization persona must never become an invoice issuer');
+    assert.equal(page.props.children.key, 'received:71:3:/dashboard/organization/invoice:internal:all');
+    location.search = '?workspace=internal&pharmacy_id=104';
+    assert.equal(invoicePage.default().props.children.key, 'received:71:3:/dashboard/organization/invoice:internal:104');
+    location.search = '';
   }
   for (const role of ['PHARMACIST', 'OWNER', 'EXPLORER']) {
     user = { id: 72, role, is_mobile_verified: true, memberships: [] };
@@ -673,21 +678,38 @@ test('legacy invoice recipients follow the active dashboard, including worker ad
 test('cached chat activation refreshes missed messages before marking them read', async () => {
   const source = fs.readFileSync(new URL('../src/pages/dashboard/sidebar/chat/ChatPage.tsx', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
   const start = source.indexOf('  useEffect(() => {\n    if (!activeRoomId) return;');
-  const end = source.indexOf('  }, [activeRoomId]);', start) + '  }, [activeRoomId]);'.length;
+  const boundary = '  }, [activeRoomId, roomReadKey, sessionGeneration]);';
+  const boundaryStart = source.indexOf(boundary, start);
+  assert.ok(start >= 0 && boundaryStart > start, 'the real room-activation effect must be evaluated');
+  const end = boundaryStart + boundary.length;
   const output = ts.transpileModule(source.slice(start, end), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText;
   const calls = [];
   let state = { 11: { messages: [{ id: 20, body: 'Seen', created_at: '2026-10-26T00:00:00Z' }], nextUrl: null, hasMore: false } };
-  const context = vm.createContext({ activeRoomId: 11, messagesMap: state, chatDomain,
-    useEffect: fn => fn(), setTypingState: () => {}, setIsLoadingMessages: () => {},
+  let releaseRoom;
+  const room = new Promise(resolve => { releaseRoom = resolve; });
+  const readAuthority = { current: { key: '4:7:11', status: 'pending' } };
+  const context = vm.createContext({ activeRoomId: 11, activeRoomInInbox: true, roomReadKey: '4:7:11', sessionGeneration: 7, readAuthority, chatDomain,
+    getSessionGeneration: () => 7, deniedRooms: { current: { ids: new Set() } },
+    lostRoomAccess: error => error?.status === 403 || error?.status === 404,
+    useEffect: fn => fn(), setTypingState: () => {}, setIsLoadingMore: () => {}, setRoomRead: () => {},
     setMessagesMap: update => { state = update(state); calls.push('render'); },
-    fetchRoomMessagesService: async () => { calls.push('fetch'); return { messages: [{ id: 21, body: 'Missed', created_at: '2026-10-26T00:01:00Z' }, ...state[11].messages], next: '/page2' }; },
-    fetchRoom: async () => ({ id: 11 }),
-    markRoomAsReadService: async () => { calls.push('read'); return null; },
+    fetchRoomMessagesService: async id => {
+      assert.equal(id, 11);
+      calls.push('fetch');
+      return { messages: [{ id: 21, body: 'Missed', created_at: '2026-10-26T00:01:00Z' }, ...state[11].messages], next: '/page2' };
+    },
+    fetchRoom: async id => { assert.equal(id, 11); calls.push('authority'); return room; },
+    markRoomAsReadService: async id => { assert.equal(id, 11); calls.push('read'); return null; },
     setRooms: () => {}, refreshUnreadCount: () => {}, console,
   });
   vm.runInContext(output, context);
   await new Promise(resolve => setTimeout(resolve, 0));
-  assert.deepEqual(calls, ['fetch', 'render', 'read']);
+  // Phase 4 (32eb462a) starts the room authority read first; the history read still runs in parallel for inbox rooms.
+  assert.deepEqual(calls, ['authority', 'fetch'], 'no read receipt before the room authority responds');
+  releaseRoom({ id: 11 });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(calls, ['authority', 'fetch', 'render', 'read']);
+  assert.equal(readAuthority.current.status, 'ready');
   assert.deepEqual(Array.from(state[11].messages, msg => msg.body), ['Seen', 'Missed']);
   assert.equal(state[11].nextUrl, '/page2');
   assert.equal(state[11].hasMore, true, 'missed messages beyond the latest page must remain reachable');
@@ -700,20 +722,26 @@ test('publishing workspace remounts private state on logout and account switch',
   const module = { exports: {} };
   const context = vm.createContext({ module, exports: module.exports, require: id => {
     if (id.includes('session-provider')) return { useSession: () => session };
-    if (id === 'react/jsx-runtime') return { jsx: (type, props, key) => ({ type, props, key }), jsxs: (type, props, key) => ({ type, props, key }) };
-    if (id === 'react') return { useState: value => [typeof value === 'function' ? value() : value, () => {}], useEffect: () => {}, useCallback: value => value };
+    if (id === 'react/jsx-runtime') return { jsx: (type, props, key) => ({ type, props, key }), jsxs: (type, props, key) => ({ type, props, key }), Fragment: 'Fragment' };
+    if (id === 'react') return { useState: value => [typeof value === 'function' ? value() : value, () => {}], useEffect: () => {}, useCallback: value => value, useRef: current => ({ current }) };
     if (id.includes('rich-content')) return { emptyDocument: {} };
     return {};
   }});
   vm.runInContext(output, context);
-  const signedIn = module.exports.default();
+  const workspaceFor = node => [node, ...[node?.props?.children].flat()].find(child =>
+    child?.type?.name === 'ContentWorkspace');
+  const signedIn = workspaceFor(module.exports.default());
+  assert.equal(signedIn?.key, 4);
+  assert.equal(signedIn.props.accountId, 4);
   session = { user: null, status: 'anonymous' };
   const signedOut = module.exports.default();
-  assert.notEqual(signedIn.key, signedOut.key, 'logout must unmount the private workspace and its pending requests');
+  assert.equal(signedOut.type.name, 'WorkspaceWelcome');
+  assert.equal(workspaceFor(signedOut), undefined, 'logout must unmount the private workspace and its pending requests');
   session = { user: { id: 5 }, status: 'authenticated' };
-  const switched = module.exports.default();
-  assert.notEqual(switched.key, signedIn.key, 'another user must receive a fresh workspace');
-  assert.equal(module.exports.default().key, switched.key, 'the same signed-in user keeps their draft');
+  const switched = workspaceFor(module.exports.default());
+  assert.equal(switched?.key, 5, 'another user must receive a fresh workspace');
+  assert.notEqual(switched.key, signedIn.key);
+  assert.equal(workspaceFor(module.exports.default()).key, switched.key, 'the same signed-in user keeps their draft');
 });
 
 function loadTokenService({ localStorage, sessionStorage, window, refreshBrowserSession, watchSession }) {
@@ -932,4 +960,73 @@ test('logout page waits for revocation and does not navigate from a disposed eff
   await pending;
   await Promise.resolve();
   assert.deepEqual(redirects, ['/login']);
+});
+
+test('F21 web access denials: wrong role vs missing permission reach the right reason, and only the account reason offers support', async () => {
+  const shared = await import('@chemisttasker/shared-core');
+  const ts = createRequire(import.meta.url)('typescript');
+  const jsx = (type, props) => ({ type, props });
+  const flat = (node, out = []) => {
+    if (Array.isArray(node)) node.forEach(child => flat(child, out));
+    else if (node && typeof node === 'object') { out.push(node); flat(node.props?.children, out); }
+    return out;
+  };
+  let user = { id: 5, role: 'PHARMACIST', is_mobile_verified: true, memberships: [] };
+  let capability = false;
+  const location = { pathname: '/dashboard/owner/manage-pharmacies', search: '', hash: '' };
+  const auth = { useAuth: () => ({ user, isLoading: false, isAdminUser: false, hasCapability: () => capability }) };
+  const execute = (file, mocks) => {
+    const module = { exports: {} };
+    const compiled = ts.transpileModule(fs.readFileSync(new URL(file, import.meta.url), 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+    }).outputText;
+    vm.runInNewContext(compiled, { module, exports: module.exports, window: { location: { replace() {} } }, require(id) {
+      if (id === 'react') return { useEffect() {}, useState: initial => [initial, () => {}], useRef: current => ({ current }) };
+      if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'Fragment' };
+      if (id in mocks) return mocks[id];
+      if (id.startsWith('@mui/')) return new Proxy({}, { get: (_, key) => String(key) });
+      throw new Error(`Unmocked ${id}`);
+    } });
+    return module.exports;
+  };
+  const denied = execute('../src/components/RouteAccessDenied.tsx', {
+    'react-router-dom': { Link: 'Link' }, '@chemisttasker/shared-core': shared, '../contexts/AuthContext': auth,
+    '../theme/sleekTheme': { EnsureColorMode: 'EnsureColorMode' },
+  });
+  const guard = execute('../src/components/ProtectedRoute.tsx', {
+    '../contexts/AuthContext': auth,
+    '../contexts/AhpraContext': { useAhpra: () => ({ loading: false, summary: null, refusal: null }) },
+    './AhpraStatus': { __esModule: true, default: 'AhpraStatus' }, '../../landing_next/shared/browser-session': { loginHref: x => x },
+    'react-router-dom': { Navigate: 'Navigate', Link: 'Link', useLocation: () => location },
+    '@chemisttasker/shared-core': shared, '../utils/dashboardPath': { resolveDashboardPath }, './routeAccess': { canAccessRoute },
+    './RouteAccessDenied': denied,
+  });
+  const render = element => flat(element.type(element.props));
+  const words = nodes => nodes.filter(n => n.type === 'Typography').map(n => n.props.children).join(' | ');
+  const supportOffered = nodes => nodes.some(n => n.type === denied.ContactSupportButton);
+
+  const role = guard.default({ children: 'owner content', requiredRole: 'OWNER' });
+  assert.equal(role.props.reason, 'role');
+  let nodes = render(role);
+  assert.match(words(nodes), /This page is for pharmacy owners\. You’re signed in as a pharmacist\./);
+  assert.equal(supportOffered(nodes), false);
+  assert.equal(nodes.find(n => n.type === 'Button' && n.props.to)?.props.children, 'Back to my dashboard');
+
+  location.pathname = '/dashboard/workforce/leave';
+  const permission = guard.default({ children: 'leave', requiredCapability: 'MANAGE_ROSTER' });
+  assert.equal(permission.props.reason, 'permission');
+  nodes = render(permission);
+  assert.match(words(nodes), /You don’t have access to this at the pharmacy\. If you think this is a mistake, contact the pharmacy’s owner or admin\./);
+  assert.equal(supportOffered(nodes), false);
+  assert.doesNotMatch(words(nodes), /support|ChemistTasker team/i);
+
+  nodes = render(jsx(denied.default, { requestedPath: '/dashboard/pharmacist/chat', dashboardPath: '/d', reason: 'account' }));
+  assert.match(words(nodes), /Account Access Paused/);
+  assert.equal(supportOffered(nodes), true);
+
+  // Positive controls: the owner and a capable manager still get the protected content.
+  user = { ...user, role: 'OWNER' };
+  assert.equal(guard.default({ children: 'owner content', requiredRole: 'OWNER' }), 'owner content');
+  capability = true; user = { ...user, role: 'PHARMACIST' };
+  assert.equal(guard.default({ children: 'leave', requiredCapability: 'MANAGE_ROSTER' }), 'leave');
 });

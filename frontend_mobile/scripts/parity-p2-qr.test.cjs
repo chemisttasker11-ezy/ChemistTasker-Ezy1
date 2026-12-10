@@ -20,7 +20,7 @@ test('invite QR handlers reject malformed links and show valid links', () => {
   const component = new Proxy(function(){}, {get:()=>component});
   const paper = new Proxy({}, {get:(_,key)=>key});
   const mod={exports:{}};
-  vm.runInNewContext(code,{module:mod,exports:mod.exports,process,URL,require:id=>id==='react'?react:id==='react-native'?{FlatList:'FlatList',View:'View',ScrollView:'ScrollView',StyleSheet:{create:x=>x}}:id==='react-native-paper'?paper:id==='./types'?{surfaceTokens:{}}:id==='./inviteUtils'?{formatExistingUserRole:()=>'',normalizeEmail:x=>x||''}:id.includes('AuthContext')?{useAuth:()=>({})}:id==='expo-router'?{useRouter:()=>({})}:{__esModule:true,default:component,ShareQr:'ShareQr'}});
+  vm.runInNewContext(code,{module:mod,exports:mod.exports,process,URL,require:id=>id==='react'?react:id==='react-native'?{FlatList:'FlatList',View:'View',ScrollView:'ScrollView',StyleSheet:{create:x=>x}}:id==='react-native-paper'?paper:id==='./types'?{surfaceTokens:{}}:id==='./inviteUtils'?{formatExistingUserRole:()=>'',normalizeEmail:x=>x||''}:id.includes('AuthContext')?{useAuth:()=>({})}:id==='@/constants/tokens'?require('./tokens-fixture.cjs'):id==='expo-router'?{useRouter:()=>({})}:{__esModule:true,default:component,ShareQr:'ShareQr'}});
   const render=()=>{index=0; return mod.exports.default({pharmacyId:1,memberships:[],onMembershipsChanged:()=>{}})};
   const find=(node,predicate)=>{if (!node || typeof node!=='object') return; if(predicate(node)) return node; for(const child of (node.props?.children||[]).flat(Infinity)){const result=find(child,predicate); if(result)return result;}};
   let tree=render();
@@ -39,7 +39,7 @@ test('generating a new invite link hides the QR of the previous link', async () 
   const component = new Proxy(function(){}, {get:()=>component});
   const paper = new Proxy({}, {get:(_,key)=>key});
   const mod={exports:{}};
-  vm.runInNewContext(code,{module:mod,exports:mod.exports,process,URL,require:id=>id==='react'?react:id==='react-native'?{FlatList:'FlatList',View:'View',ScrollView:'ScrollView',StyleSheet:{create:x=>x}}:id==='react-native-paper'?paper:id==='./types'?{surfaceTokens:{}}:id==='./inviteUtils'?{formatExistingUserRole:()=>'',normalizeEmail:x=>x||''}:id.includes('AuthContext')?{useAuth:()=>({})}:id==='expo-router'?{useRouter:()=>({})}:id==='@chemisttasker/shared-core'?{createMembershipInviteLinkService:async()=>({token:'tokenBBBB'})}:{__esModule:true,default:component,ShareQr:'ShareQr'}});
+  vm.runInNewContext(code,{module:mod,exports:mod.exports,process,URL,require:id=>id==='react'?react:id==='react-native'?{FlatList:'FlatList',View:'View',ScrollView:'ScrollView',StyleSheet:{create:x=>x}}:id==='react-native-paper'?paper:id==='./types'?{surfaceTokens:{}}:id==='./inviteUtils'?{formatExistingUserRole:()=>'',normalizeEmail:x=>x||''}:id.includes('AuthContext')?{useAuth:()=>({})}:id==='@/constants/tokens'?require('./tokens-fixture.cjs'):id==='expo-router'?{useRouter:()=>({})}:id==='@chemisttasker/shared-core'?{createMembershipInviteLinkService:async()=>({token:'tokenBBBB'})}:{__esModule:true,default:component,ShareQr:'ShareQr'}});
   const render=()=>{index=0; return mod.exports.default({pharmacyId:1,memberships:[],onMembershipsChanged:()=>{}})};
   const find=(node,predicate)=>{if (!node || typeof node!=='object') return; if(predicate(node)) return node; for(const child of (node.props?.children||[]).flat(Infinity)){const result=find(child,predicate); if(result)return result;}};
   let tree=render();
@@ -103,6 +103,7 @@ test('Vite and Expo refuse invalid explicit invite expiries without creating a l
         if (id === './inviteUtils') return { normalizeEmail: x => x || '', formatExistingUserRole: () => '' };
         if (id === './types') return { surfaceTokens: {}, requiredUserRoleForMembership: () => '', coerceRole: x => x, coerceWorkType: x => x };
         if (id === './teamUi') return stubUi;
+        if (id === '@/constants/tokens') return require('./tokens-fixture.cjs');
         if (id === '@chemisttasker/shared-core') return { createMembershipInviteLinkService: async body => {
           calls.push({ ...body }); return { token: 'exampleABC' };
         } };

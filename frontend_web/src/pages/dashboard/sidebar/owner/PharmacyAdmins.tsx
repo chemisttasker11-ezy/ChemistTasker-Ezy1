@@ -152,7 +152,7 @@ export default function PharmacyAdmins({
   const handleInvite = async () => {
     const trimmedEmail = normalizeEmail(form.email);
     if (!canManageAdmins) {
-      setToast({ message: "You do not have permission to invite admins.", severity: "error" });
+      setToast({ message: "You do not have permission to invite admins. If you think this is a mistake, contact the pharmacy’s owner or admin.", severity: "error" });
       return;
     }
     if (!trimmedEmail || !trimmedEmail.includes("@")) {

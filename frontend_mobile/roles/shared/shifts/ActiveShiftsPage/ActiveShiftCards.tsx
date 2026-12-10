@@ -23,7 +23,7 @@ import {
   CreditCard,
 } from 'lucide-react-native';
 import { Pill } from '@/components/ui/Pill';
-import { colors as tokenColors, font, radius, space, touch } from '@/constants/tokens';
+import { colors as tokenColors, font, radius, space, touch, themed } from '@/constants/tokens';
 import { ShiftTermsSummary } from '../ShiftTermsSummary';
 import type { Dispatch, SetStateAction } from 'react';
 import type {
@@ -411,7 +411,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                             {(shift as any).pharmacyDetail?.name ?? 'Unnamed Pharmacy'}
                                         </Text>
                                         {summaryText ? (
-                                            <Text style={styles.cardSubtitle} numberOfLines={1}>
+                                            <Text style={styles.cardSubtitle} numberOfLines={2}>
                                                 {summaryText}
                                             </Text>
                                         ) : null}
@@ -525,6 +525,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                         accessibilityState={{ expanded: isExpanded }}
                                         onPress={() => toggleShiftExpansion(shift.id)}
                                         style={localStyles.manageCandidates}
+                                        contentStyle={localStyles.manageCandidatesContent}
                                     >
                                         {isExpanded ? 'Hide candidates' : 'Manage candidates'}
                                     </Button>
@@ -579,7 +580,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                         {showPaymentRequired && (
                                             <View style={localStyles.paymentBox}>
                                                 <View style={localStyles.paymentHeader}>
-                                                    <CreditCard size={18} color="#B91C1C" />
+                                                    <CreditCard size={18} color={tokenColors.dangerText} />
                                                     <Text style={localStyles.paymentTitle}>Confirm booking</Text>
                                                     <Pill label={`${paymentUnitCount} selected`} tone="red" />
                                                 </View>
@@ -670,7 +671,7 @@ export default function ActiveShiftCards({ data, state, actions }: Props) {
                                                         accessibilityRole="button"
                                                     >
                                                         {pillPayingShiftId === shift.id ? (
-                                                            <ActivityIndicator size="small" color="#fff" />
+                                                            <ActivityIndicator size="small" color={tokenColors.onPrimary} />
                                                         ) : (
                                                             <Text style={localStyles.pillsButtonText}>
                                                                 {includesPendingReduction ? 'Book original dates with Pills'
@@ -801,6 +802,8 @@ const localStyles = StyleSheet.create({
   statusBar: { borderTopWidth: 1, borderColor: tokenColors.border, paddingVertical: space.sm, paddingHorizontal: space.md, gap: space.sm },
   statusPills: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.xs },
   manageCandidates: { minHeight: touch.min, alignSelf: 'flex-end', justifyContent: 'center' },
+  // Paper sizes the pressable from contentStyle, not style.
+  manageCandidatesContent: { minHeight: touch.min },
   iconTouchTarget: {
     minHeight: touch.min,
     minWidth: touch.min,
@@ -808,8 +811,8 @@ const localStyles = StyleSheet.create({
     justifyContent: 'center',
   },
   paymentBox: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
+    backgroundColor: tokenColors.dangerSoftBg,
+    borderColor: themed('#FECACA', tokenColors.border),
     borderWidth: 1,
     borderRadius: radius.card,
     padding: space.md,
@@ -824,12 +827,12 @@ const localStyles = StyleSheet.create({
   paymentTitle: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#991B1B',
+    color: themed('#991B1B', tokenColors.status.red.fg),
     flex: 1,
   },
   paymentSubtitle: {
     fontSize: 12,
-    color: '#7F1D1D',
+    color: themed('#7F1D1D', tokenColors.status.red.fg),
     marginBottom: space.sm,
   },
   paymentRowMinHeight: {
@@ -856,7 +859,7 @@ const localStyles = StyleSheet.create({
     backgroundColor: tokenColors.primary,
   },
   pillsButtonText: {
-    color: '#FFFFFF',
+    color: tokenColors.onPrimary,
     fontWeight: '600',
     fontSize: 14,
   },

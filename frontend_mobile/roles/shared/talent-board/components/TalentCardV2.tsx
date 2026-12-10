@@ -10,6 +10,7 @@ import { WorkerSkillRows } from '../../skills/WorkerSkillRows';
 import { Candidate } from '../types';
 
 import { ReportButton } from '../../skills/ReportButton';
+import { colors, themed } from '@/constants/tokens';
 const formatAuSlotDate = (date: string) => {
   const d = new Date(`${date}T00:00:00`);
   if (Number.isNaN(d.getTime())) return date;
@@ -68,8 +69,8 @@ export default function TalentCardV2({
   const roleLower = (candidate.role || '').toLowerCase();
   const isStudentLike = roleLower.includes('student') || roleLower.includes('intern');
   const isPharmacist = roleLower.includes('pharmacist');
-  const iconColor = isStudentLike ? '#16A34A' : isPharmacist ? '#4F46E5' : '#D97706';
-  const avatarBg = isStudentLike ? '#ECFDF3' : isPharmacist ? '#EEF2FF' : '#FFFBEB';
+  const iconColor = isStudentLike ? themed('#16A34A', colors.status.green.fg) : isPharmacist ? themed('#4F46E5', colors.accent) : themed('#D97706', colors.status.amber.fg);
+  const avatarBg = isStudentLike ? themed('#ECFDF3', colors.status.green.bg) : isPharmacist ? colors.accentSoftBg : themed('#FFFBEB', colors.status.amber.bg);
   const avatarBorder = isStudentLike ? '#86EFAC' : isPharmacist ? '#C7D2FE' : '#FDE68A';
   const roleIconName = isStudentLike ? 'school-outline' : isPharmacist ? 'pill' : 'briefcase-outline';
 
@@ -120,7 +121,7 @@ export default function TalentCardV2({
             <View style={styles.availabilityHeader}>
               <Text variant="bodyMedium">{isFullTimeApplication ? 'Open to Opportunities' : 'Availability'}</Text>
               {!isFullTimeApplication && showCalendarButton && canViewAvailability !== false ? (
-                <Button compact onPress={() => onViewCalendar(candidate)} textColor="#4F46E5">View Calendar</Button>
+                <Button compact onPress={() => onViewCalendar(candidate)} textColor={themed('#4F46E5', colors.accent)}>View Calendar</Button>
               ) : null}
             </View>
 
@@ -133,15 +134,15 @@ export default function TalentCardV2({
                     {availabilitySlots.length} available slot{availabilitySlots.length === 1 ? '' : 's'}
                     {remainingSlots > 0 ? ` (${remainingSlots} more)` : ''}
                   </Text>
-                  <MaterialCommunityIcons name={availabilityExpanded ? 'chevron-up' : 'chevron-down'} size={20} color="#4F46E5" />
+                  <MaterialCommunityIcons name={availabilityExpanded ? 'chevron-up' : 'chevron-down'} size={20} color={themed('#4F46E5', colors.accent)} />
                 </TouchableOpacity>
                 {(availabilityExpanded ? availabilitySlots : availabilityPreview).map((slot, index) => (
                   <View key={`${slot.date}-${slot.startTime}-${index}`} style={styles.slotRow}>
-                    <MaterialCommunityIcons name="map-marker-outline" size={16} color="#4F46E5" style={{ marginTop: 1 }} />
+                    <MaterialCommunityIcons name="map-marker-outline" size={16} color={themed('#4F46E5', colors.accent)} style={{ marginTop: 1 }} />
                     <View style={{ flex: 1 }}>
                       <Text style={styles.slotDate}>{formatAuSlotDate(slot.date)}</Text>
                       <View style={styles.slotTimeRow}>
-                        <MaterialCommunityIcons name="clock-outline" size={13} color="#6B7280" />
+                        <MaterialCommunityIcons name="clock-outline" size={13} color={colors.textSubtle} />
                         <Text style={styles.slotTime}>
                           {formatSlotTimeRange(slot)}
                         </Text>
@@ -185,7 +186,7 @@ export default function TalentCardV2({
             accessibilityLabel={candidate.isLikedByMe ? 'Remove saved card' : 'Save card privately'}
             accessibilityState={{ selected: candidate.isLikedByMe }}
             icon={candidate.isLikedByMe ? 'heart' : 'heart-outline'}
-            iconColor={candidate.isLikedByMe ? '#DC2626' : '#6B7280'}
+            iconColor={candidate.isLikedByMe ? colors.danger : colors.textSubtle}
             onPress={() => onToggleLike(candidate)}
             size={20}
           />
@@ -197,19 +198,19 @@ export default function TalentCardV2({
 }
 
 const styles = StyleSheet.create({
-  card: { borderRadius: 14, backgroundColor: '#FFFFFF' },
+  card: { borderRadius: 14, backgroundColor: colors.surfaceBg },
   topBar: {
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: colors.divider,
     gap: 6,
   },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   topMetaRow: { alignItems: 'flex-start' },
-  cityText: { fontWeight: '600', color: '#111827' },
-  ref: { color: '#9CA3AF', fontFamily: 'monospace', fontSize: 11, letterSpacing: 0.3 },
-  travelChip: { backgroundColor: '#F9FAFB' },
+  cityText: { fontWeight: '600', color: colors.textStrong },
+  ref: { color: colors.textFaint, fontFamily: 'monospace', fontSize: 11, letterSpacing: 0.3 },
+  travelChip: { backgroundColor: colors.surfaceMuted },
   content: { gap: 10 },
   identityRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 },
   identityLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 },
@@ -218,8 +219,8 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: 28,
     borderWidth: 1,
-    borderColor: '#C7D2FE',
-    backgroundColor: '#EEF2FF',
+    borderColor: themed('#C7D2FE', colors.border),
+    backgroundColor: colors.accentSoftBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -228,23 +229,23 @@ const styles = StyleSheet.create({
   headerMetaRow: { alignItems: 'flex-start' },
   roleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   role: { fontWeight: '700' },
-  subtle: { color: '#6B7280' },
-  pitch: { color: '#6B7280', fontStyle: 'italic' },
-  rating: { color: '#111827', fontWeight: '700' },
+  subtle: { color: colors.textSubtle },
+  pitch: { color: colors.textSubtle, fontStyle: 'italic' },
+  rating: { color: colors.textStrong, fontWeight: '700' },
   engagementRow: { alignItems: 'flex-start' },
-  engagementChip: { backgroundColor: '#EEF2FF' },
-  availabilityBox: { backgroundColor: '#F9FAFB', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 10, padding: 10, gap: 4 },
+  engagementChip: { backgroundColor: colors.accentSoftBg },
+  availabilityBox: { backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.divider, borderRadius: 10, padding: 10, gap: 4 },
   availabilityHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   availabilityList: { gap: 6 },
   accordionToggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  slotCount: { color: '#4B5563', fontSize: 12, fontWeight: '700' },
+  slotCount: { color: colors.textBody, fontSize: 12, fontWeight: '700' },
   slotRow: { flexDirection: 'row', gap: 6, alignItems: 'flex-start' },
-  slotDate: { color: '#111827', fontSize: 12, fontWeight: '700' },
+  slotDate: { color: colors.textStrong, fontSize: 12, fontWeight: '700' },
   slotTimeRow: { flexDirection: 'row', gap: 4, alignItems: 'center', marginTop: 2 },
-  slotTime: { color: '#6B7280', fontSize: 12 },
+  slotTime: { color: colors.textSubtle, fontSize: 12 },
   bookingRow: { marginTop: 4, alignItems: 'flex-end' },
   skillsBlock: { gap: 4 },
-  skillTitle: { color: '#4B5563', fontSize: 12 },
+  skillTitle: { color: colors.textBody, fontSize: 12 },
   actions: { paddingHorizontal: 8, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   likeWrap: { flexDirection: 'row', alignItems: 'center' },
 });

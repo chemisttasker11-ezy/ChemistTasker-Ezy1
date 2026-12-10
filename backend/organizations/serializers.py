@@ -260,6 +260,16 @@ class PharmacySerializer(RemoveOldFilesMixin, UploadValidationMixin, serializers
     def validate_public_holiday_region(self, value):
         return str(value or "").strip().upper()
 
+    @staticmethod
+    def _require_payroll_activation_preflight(instance, validated_data):
+        # Runs in update(), under the view's Pharmacy row lock, which period creation also takes.
+        if validated_data.get("use_chemisttasker_payroll") and not instance.use_chemisttasker_payroll:
+            from django.core.exceptions import ValidationError as DjangoValidationError
+            try:
+                pharmacy_features().payroll_activation_preflight(instance)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError({"use_chemisttasker_payroll": exc.message_dict["use_chemisttasker_payroll"]})
+
     def _apply_weekday_hours_compat(self, attrs):
         weekday_start = attrs.get("weekdays_start", serializers.empty)
         weekday_end = attrs.get("weekdays_end", serializers.empty)
@@ -484,6 +494,7 @@ class PharmacySerializer(RemoveOldFilesMixin, UploadValidationMixin, serializers
     def update(self, instance, validated_data):
         # The view refreshes this instance under its Pharmacy lock.
         self._validate_abn_edit(instance, validated_data)
+        self._require_payroll_activation_preflight(instance, validated_data)
         submitted_for_verification = bool(validated_data.pop("submitted_for_verification", False))
         confirmation_provided = "abn_entity_confirmed" in validated_data
         confirmation_value = bool(validated_data.pop("abn_entity_confirmed", False))

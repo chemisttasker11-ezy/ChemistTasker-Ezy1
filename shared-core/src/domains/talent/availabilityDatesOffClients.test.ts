@@ -18,6 +18,7 @@ function screen(platform: string, api: any) {
     useCallback(fn: any, deps: any[]) { const id = index++, old = state[id]; if (!old || deps.some((value, i) => value !== old.deps[i])) state[id] = { fn, deps }; return state[id].fn; },
     useEffect(fn: () => any, deps: any[]) { const id = index++, old = state[id]; if (!old || deps.some((value, i) => value !== old[i])) effects.push(() => { cleanups[id]?.(); cleanups[id] = fn(); }); state[id] = deps; },
   };
+  react.useLayoutEffect = react.useEffect;
   const file = platform === 'web' ? '../../../../frontend_web/src/features/talent/AvailabilityDatesOffPanel.tsx'
     : '../../../../frontend_mobile/roles/shared/availability/AvailabilityDatesOffPanel.tsx';
   const code = ts.transpileModule(readFileSync(new URL(file, import.meta.url), 'utf8'), { compilerOptions: {
@@ -37,13 +38,47 @@ function screen(platform: string, api: any) {
     if (name === '@chemisttasker/shared-core') return { availabilityDateOffValues, availabilityToday, isSavedDateOff, ...api };
     throw new Error(`Unmocked component import: ${name}`);
   }, { addEventListener(_event: any, fn: any) { focus = fn; }, removeEventListener() {} }, crypto);
-  const render = () => { index = 0; const parent = exports.default({ onChanged: () => { changes++; } }); const tree = parent.type(parent.props); while (effects.length) effects.shift()!(); return tree; };
+  let readStatus = 'reading', readRevision = 0, writing = false, active = true, entries: any[] | null = null;
+  const read = async () => {
+    readStatus = 'reading';
+    try {
+      entries = await api.fetchUserAvailabilityService();
+      readRevision++;
+      readStatus = 'ready';
+    } catch (failure: any) {
+      if ([401, 403].includes(failure?.status)) { entries = null; readStatus = 'denied'; }
+      else readStatus = 'failed';
+    }
+  };
+  let webStarted = false;
+  const render = () => {
+    index = 0;
+    let tree;
+    if (platform === 'web') {
+      if (!webStarted) { webStarted = true; focus = read; void read(); }
+      tree = exports.default({ entries, readStatus, readRevision, writing,
+        beginWrite() {
+          if (!active || readStatus !== 'ready' || writing) return null;
+          writing = true;
+          return () => { writing = false; };
+        },
+        onRefresh: async () => { changes++; await read(); },
+        onManualRefresh: read,
+        onAccessDenied: () => { entries = null; readStatus = 'denied'; },
+      });
+    } else {
+      const parent = exports.default({ onChanged: () => { changes++; } });
+      tree = parent.type(parent.props);
+    }
+    while (effects.length) effects.shift()!();
+    return tree;
+  };
   const button = (label: string) => { const node = nodes(render(), 'Button').find(row => row.children === label); if (!node) throw new Error(`Missing ${label}`); return node; };
   const press = (node: any) => (node.onClick || node.onPress)();
   return { render, button, press, get changes() { return changes; },
     date(value: string) { const input = nodes(render(), platform === 'web' ? 'TextField' : 'TextInput')[0]; input.onChange ? input.onChange({ target: { value } }) : input.onChangeText(value); },
     focus() { focus?.(); }, logout() { identity = 8; session++; },
-    unmount() { cleanups.forEach(fn => fn?.()); },
+    unmount() { active = false; cleanups.forEach(fn => fn?.()); },
   };
 }
 
@@ -91,7 +126,7 @@ describe('actual dates-off controls', () => {
     let writes = 0;
     const ui = screen(platform, { fetchUserAvailabilityService: async () => [off], submitOfflineAvailabilityChange: async () => { writes++; } });
     ui.render(); await tick(); ui.press(ui.button('Remove')); const old = ui.button('Confirm remove date off');
-    ui.focus(); await tick(); ui.press(old); expect(writes).toBe(0);
+    ui.focus(); await tick(); ui.render(); ui.press(old); expect(writes).toBe(0);
     ui.press(ui.button('Remove')); const current = ui.button('Confirm remove date off'); ui.unmount(); ui.press(current);
     expect(writes).toBe(0);
   });
@@ -103,6 +138,6 @@ describe('actual dates-off controls', () => {
     ui.date('2030-01-03'); ui.press(ui.button('Add date off')); await tick();
     expect(writes).toHaveLength(1); expect(ui.button('Add date off').disabled).toBe(true);
     expect(nodes(ui.render(), 'Button').some(row => row.children === 'Retry saved change')).toBe(false);
-    expect(JSON.stringify(ui.render())).toContain('Refresh your saved dates');
+    expect(JSON.stringify(ui.render())).toContain(platform === 'web' ? 'Refresh saved availability' : 'Refresh your saved dates');
   });
 });

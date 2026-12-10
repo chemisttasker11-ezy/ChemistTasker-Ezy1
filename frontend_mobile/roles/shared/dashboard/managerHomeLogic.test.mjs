@@ -157,10 +157,14 @@ test('legacy organization role never grants Invite; roster-only retains its own 
   assert.equal(allowed.pharmacies, true);
 });
 
+// dashboardScope also exports usePersonaSwitch, which imports the native session module.
+// These tests exercise dashboard scope, not persona switching: make accidental session reads fail.
+const scopedOnlySession = { getSessionGeneration: () => assert.fail('Unexpected persona-session read in dashboard-scope fixture') };
 const dashboardScope = loadTs('./dashboardScope.tsx', {
-  react: {}, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native,
+  react: {}, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, '@/constants/tokens': tokens,
   'react-native-paper': {}, 'expo-router': {}, '@chemisttasker/shared-core': { ORG_PORTAL_ROLES: [] },
   '@/context/AuthContext': {}, '@/context/WorkspaceContext': {}, '@/utils/mobilePersona': {},
+  '@/utils/authSession': scopedOnlySession,
   '@/roles/shared/forms/UnsavedChangesRegistryProvider': {},
   '@/roles/shared/shifts/shiftSurface': loadTs('../shifts/shiftSurface.ts', {}),
 });
@@ -206,6 +210,7 @@ function scopedDashboardHook({ role = 'OWNER', pharmacyId = 1, pharmacies = [{ i
       useEffect: (effect, deps) => { if (deps.length === 0 && !cleanup) cleanup = effect(); },
     },
     'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, 'react-native-paper': {}, 'expo-router': {},
+    '@/constants/tokens': tokens,
     '@chemisttasker/shared-core': {
       ORG_PORTAL_ROLES: ['ORGANIZATION'], getOrganizationMembership: () => ({ organization_id: 8 }),
       getOwnerDashboard: read, getPharmacistDashboard: read, getOtherStaffDashboard: read,
@@ -213,6 +218,7 @@ function scopedDashboardHook({ role = 'OWNER', pharmacyId = 1, pharmacies = [{ i
     },
     '@/context/AuthContext': { useAuth: () => ({ user }) }, '@/context/WorkspaceContext': { useWorkspace: () => workspace },
     '@/utils/mobilePersona': {}, '@/roles/shared/forms/UnsavedChangesRegistryProvider': {},
+    '@/utils/authSession': scopedOnlySession,
     '@/roles/shared/shifts/shiftSurface': {},
   });
   return {
@@ -480,13 +486,15 @@ test('inbox distinguishes failed requests from successfully empty queues', async
   }
 });
 
-test('admin render hides prior pharmacy data immediately, even before effects run, and gates loaded candidates', () => {
+const adminHomeMetrics = loadTs('./adminHomeMetrics.ts', {});
+test('admin render hides prior account and pharmacy data immediately, before effects, and gates loaded candidates', () => {
   const snapshot = {
-    scopeKey: '1:true:true', invitations: [], active: [], roster: [], pills: null, dashboard: {},
+    scopeKey: '7:1:true:true', invitations: [], active: [], roster: [], unavailable: false,
+    pills: { balance: null, cost: null }, counts: { open: null, upcoming: null },
     inbox: { attendance: { count: 2, names: ['Omar'] }, timesheets: { count: 3, names: ['Sara'] }, failed: false },
   };
-  function render(pharmacyId, capabilities, loaded = snapshot) {
-    const states = [loaded, false, false, now];
+  function render(pharmacyId, capabilities, loaded = snapshot, userId = 7) {
+    const states = [loaded, false, now, {}];
     const home = loadTs('../../../app/admin/index.tsx', {
       react: {
         useState: () => [states.shift(), () => {}], useMemo: (fn) => fn(), useCallback: (fn) => fn,
@@ -494,7 +502,8 @@ test('admin render hides prior pharmacy data immediately, even before effects ru
       },
       'react/jsx-runtime': { jsx, jsxs: jsx }, 'expo-router': { useRouter: () => ({ push: () => {} }) },
       'lucide-react-native': {}, '@chemisttasker/shared-core': {}, '@/components/ui': {},
-      '@/context/AuthContext': { useAuth: () => ({ hasCapability: (cap) => capabilities.includes(cap) }) },
+      'react-native': native, '@/constants/tokens': tokens, '@/roles/shared/dashboard/adminHomeMetrics': adminHomeMetrics,
+      '@/context/AuthContext': { useAuth: () => ({ user: { id: userId }, hasCapability: (cap) => capabilities.includes(cap) }) },
       '@/context/AdminWorkspaceContext': { useAdminWorkspace: () => ({ activePharmacyId: pharmacyId, activePharmacyName: 'Pharmacy' }) },
       '@/components/ChooseAccountTypeCard': {}, '@/roles/shared/dashboard/managerHomeLogic': exports,
       '@/roles/shared/dashboard/ManagerHome': {
@@ -509,7 +518,9 @@ test('admin render hides prior pharmacy data immediately, even before effects ru
   assert.equal(render(2, allowed).step, null);
   assert.equal(render(2, allowed).loading, true);
   assert.equal(render(1, []).step, null);
-  const restricted = { ...snapshot, scopeKey: '2:false:false' };
+  assert.equal(render(1, allowed, snapshot, 8).step, null);
+  assert.equal(render(1, allowed, snapshot, 8).loading, true);
+  const restricted = { ...snapshot, scopeKey: '7:2:false:false' };
   assert.equal(render(2, [], restricted).step.key, 'chat');
   assert.equal(render(2, ['MANAGE_COMMUNICATIONS'], restricted).step.key, 'hub');
 });
@@ -534,18 +545,22 @@ test('owner and organization render only the current pharmacy snapshot before ef
         workspace: 'internal', selectedPharmacyId: pharmacyId, pharmacies: [{ id: 1 }, { id: 2 }], isLoading,
       }) },
       '@/roles/shared/dashboard/managerHomeLogic': exports, '@/utils/ownerSetup': { ownerSetupPaths: {} },
+      './OwnerNextAction': { __esModule: true, default: 'OwnerNextAction' },
       '@/roles/shared/dashboard/ManagerHome': {
         NextStepCard: 'NextStepCard', attendanceStep: (queue) => ({ key: 'attendance', count: queue.count }),
         namesLine: (names) => names.join(', '), orgCapabilities: () => fullAccess,
       },
     });
-    return home.default().props.children[0].props;
+    return home.default().props.children[0];
   }
   for (const persona of ['owner', 'organization']) {
-    assert.equal(render(persona, 1).step.key, 'attendance');
-    for (const props of [render(persona, 2), render(persona, 1, true)]) {
-      assert.equal(props.step, null);
-      assert.equal(props.loading, true);
+    const current = render(persona, 1);
+    assert.equal(current.type, persona === 'owner' ? 'OwnerNextAction' : 'NextStepCard');
+    assert.equal(current.props.step.key, 'attendance');
+    for (const placeholder of [render(persona, 2), render(persona, 1, true)]) {
+      assert.equal(placeholder.type, 'NextStepCard');
+      assert.equal(placeholder.props.step, null);
+      assert.equal(placeholder.props.loading, true);
     }
   }
 });
@@ -583,6 +598,7 @@ test('manager Home initial load and refresh each fetch the dashboard once withou
       },
       'react/jsx-runtime': { jsx, jsxs: jsx },
       'expo-router': { useRouter: () => router }, 'lucide-react-native': {}, '@/components/ui': {},
+      'react-native': native, '@/constants/tokens': tokens, '@/roles/shared/dashboard/adminHomeMetrics': adminHomeMetrics,
       '@chemisttasker/shared-core': {
         getOnboardingDetail: read, getPendingPharmacyAdminInvitations: read, fetchShiftOffersService: read,
         fetchActiveShifts: read, fetchConfirmedShifts: read, fetchPharmaciesService: read,
@@ -594,6 +610,7 @@ test('manager Home initial load and refresh each fetch the dashboard once withou
       '@/components/ChooseAccountTypeCard': {},
       '@/roles/shared/dashboard/dashboardScope': { useScopedDashboard: () => ({ ...scope }) },
       '@/roles/shared/dashboard/managerHomeLogic': exports, '@/utils/ownerSetup': { ownerSetupPaths: {} },
+      './OwnerNextAction': { __esModule: true, default: 'OwnerNextAction' },
       '@/roles/shared/dashboard/ManagerHome': { loadManagerInbox: async () => ({}), orgCapabilities: () => ({}) },
     });
     const router = { push: () => {} };

@@ -12,7 +12,7 @@ import {
 } from "@mui/icons-material";
 import { useTalentFeed } from "./hooks/useTalentFeed";
 import { useTalentFilters } from "./hooks/useTalentFilters";
-import PitchDialog, { PitchFormState } from "./components/PitchDialog";
+import PitchDialog, { type PitchCalendarRead, type PitchFormState, type PitchReadState } from "./components/PitchDialog";
 import AvailabilitySidebar from "./components/AvailabilitySidebar";
 import { TalentOfferDialog } from './components/TalentOfferDialog';
 import TalentCardV2 from "./components/TalentCardV2";
@@ -63,6 +63,10 @@ const mapSavedPitchSlot = (entry: any) => {
               };
             };
 
+const isPitchReadDenied = (error: unknown) =>
+  typeof error === "object" && error !== null && "status" in error &&
+  (error.status === 401 || error.status === 403);
+
 const TalentBoard: React.FC<TalentBoardProps> = ({
   publicMode = false,
   externalPosts,
@@ -95,8 +99,9 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
   const pageSize = 10;
   const [saveError, setSaveError] = useState<string | null>(null);
   const serverFeed = externalPosts == null;
+  const referenceCode = new URLSearchParams(location.search).get('reference_code');
   const feed = useTalentFeed({ enabled: serverFeed, publicMode, scopeKey: String(user?.id ?? 'public'),
-    params: talentFeedParams(filters, page, pageSize, new URLSearchParams(location.search).get('reference_code')) });
+    params: talentFeedParams(filters, page, pageSize, referenceCode) });
   const posts = externalPosts ?? feed.posts;
   const loading = externalLoading ?? feed.loading;
   const error = externalError ?? saveError ?? feed.error;
@@ -149,11 +154,14 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
     filters.maxDistanceKm, filters.originLatitude, filters.originLongitude,
   ]);
 
+  const keepPageForRetry = serverFeed && (publicMode ? feed.retrySamePage : Boolean(feed.error));
   useEffect(() => {
-    if (!loading && page > pageCount) {
+    // A retryable unavailable page is not a successful empty result. Keep its
+    // exact page and filters available for the user's retry, without old cards.
+    if (!loading && !keepPageForRetry && page > pageCount) {
       setPage(pageCount);
     }
-  }, [page, pageCount, loading]);
+  }, [page, pageCount, loading, keepPageForRetry]);
 
   const pagedCandidates = useMemo(() => {
     const start = (page - 1) * pageSize;
@@ -355,6 +363,11 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
   const [pitchSkills, setPitchSkills] = useState<string[]>([]);
 
   const [pitchReady, setPitchReady] = useState(false);
+  const [pitchRead, setPitchRead] = useState<PitchReadState>("idle");
+  const [calendarState, setPitchCalendarRead] = useState<PitchCalendarRead>({ status: "idle" });
+  const pitchCalendarOwner = useRef<AbortSignal | null>(null);
+  const pitchReadGeneration = useRef(0);
+  const pitchCalendarRetrying = useRef(false);
   const [pendingPitch, setPendingPitch] = useState<PendingPitch | null>(null);
   const [pitchNeedsRecovery, setPitchNeedsRecovery] = useState(false);
   const pitchSavingRef = useRef(false);
@@ -368,6 +381,8 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
     pitchAbortRef.current = new AbortController();
   }
   pitchAccountRef.current = pitchAccount;
+  const pitchCalendarRead: PitchCalendarRead = pitchCalendarOwner.current === pitchAbortRef.current.signal &&
+    !pitchAbortRef.current.signal.aborted ? calendarState : { status: "idle" };
   useEffect(() => {
     if (pitchAbortRef.current.signal.aborted) pitchAbortRef.current = new AbortController();
     const controller = pitchAbortRef.current;
@@ -428,14 +443,19 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
 
   const loadPitchDefaults = useCallback(async () => {
     if (!user) return;
-    const isCurrent = () => pitchAccountRef.current === pitchAccount && !pitchAbortRef.current.signal.aborted;
+    const request = ++pitchReadGeneration.current;
+    const signal = pitchAbortRef.current.signal;
+    const isCurrent = () => pitchAccountRef.current === pitchAccount && !signal.aborted && pitchReadGeneration.current === request;
+    pitchCalendarOwner.current = signal;
+    pitchCalendarRetrying.current = false;
+    setPitchRead("loading");
+    setPitchCalendarRead({ status: "idle" });
     setPitchReady(false);
     setPitchNeedsRecovery(false);
     setPendingPitch(null);
     setPitchError(null);
     resetPitchForm();
     let onboardingSkills: string[] = [];
-    let inheritedAvailabilitySlots: PitchFormState["availabilitySlots"] = [];
     try {
       let storageFailed = false;
       const pending = await pendingStore?.read().catch(() => { storageFailed = true; return null; });
@@ -457,10 +477,9 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
           ? "This save needs review. Open your original pitch before starting another one."
           : "A pitch save is pending. Retry sends the original details shown here, including the original dates.");
         setPitchReady(true);
+        setPitchRead("idle");
         return;
       }
-      inheritedAvailabilitySlots = mapAvailabilityToPitchSlots(await fetchUserAvailabilityService().catch(() => []));
-      if (!isCurrent()) return;
       if (isExplorer) {
         const onboarding: any = await getOnboarding("explorer");
         if (!isCurrent()) return;
@@ -550,12 +569,16 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
             ? []
             : Array.isArray(mine.availabilityDays) && mine.availabilityDays.length > 0 ? mine.availabilityDays.map(mapSavedPitchSlot).filter((slot: any) => slot.date >= todayIso()) : [],
         }));
-      } else if (inheritedAvailabilitySlots.length > 0) {
-        setPitchForm((prev) => ({
-          ...prev,
-          postKind: "AVAILABILITY",
-          availabilitySlots: inheritedAvailabilitySlots,
-        }));
+      } else if (!storageFailed) {
+        // This private read is only a prefill for a new draft. It never repairs or replaces a saved pitch.
+        try {
+          const inheritedSlots = mapAvailabilityToPitchSlots(await fetchUserAvailabilityService());
+          if (!isCurrent()) return;
+          if (inheritedSlots.length) setPitchForm((prev) => ({ ...prev, availabilitySlots: inheritedSlots }));
+        } catch (err: unknown) {
+          if (!isCurrent()) return;
+          setPitchCalendarRead({ status: isPitchReadDenied(err) ? "denied" : "unavailable" });
+        }
       }
       if (mine && Array.isArray(mine.skills) && mine.skills.length > 0) {
         setPitchSkills(mine.skills);
@@ -567,12 +590,41 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
         setPitchError("Browser storage is unavailable. Review your pitches before creating a new one.");
       }
       setPitchReady(true);
-    } catch (err: any) {
+      setPitchRead("idle");
+    } catch (err: unknown) {
       if (!isCurrent()) return;
-      setPitchNeedsRecovery(true);
-      setPitchError(err?.message || "Failed to load your profile.");
+      setPitchRead(isPitchReadDenied(err) ? "denied" : "unavailable");
     }
   }, [user, isExplorer, isPharmacist, isOtherStaff, resetPitchForm, pendingStore, pitchAccount]);
+
+  const retryPitchCalendar = async () => {
+    if (!pitchReady || pitchNeedsRecovery || existingPostId || pitchCalendarRead.status !== "unavailable" ||
+        pitchCalendarRetrying.current || pitchSavingRef.current) return;
+    const request = pitchReadGeneration.current;
+    const signal = pitchAbortRef.current.signal;
+    const isCurrent = () => pitchAccountRef.current === pitchAccount && !signal.aborted && pitchReadGeneration.current === request;
+    pitchCalendarRetrying.current = true;
+    setPitchCalendarRead({ status: "loading" });
+    try {
+      const slots = mapAvailabilityToPitchSlots(await fetchUserAvailabilityService());
+      if (isCurrent()) setPitchCalendarRead(slots.length ? { status: "ready", slots } : { status: "empty" });
+    } catch (err: unknown) {
+      if (isCurrent()) setPitchCalendarRead({ status: isPitchReadDenied(err) ? "denied" : "unavailable" });
+    } finally {
+      if (isCurrent()) pitchCalendarRetrying.current = false;
+    }
+  };
+
+  const usePitchCalendarSlots = () => {
+    if (pitchAccountRef.current !== pitchAccount || pitchAbortRef.current.signal.aborted ||
+        !pitchReady || pitchNeedsRecovery || existingPostId || pitchSavingRef.current ||
+        pitchCalendarRead.status !== "ready" || pitchForm.postKind !== "AVAILABILITY" || pitchForm.availabilitySlots.length) return;
+    const { slots } = pitchCalendarRead;
+    setPitchForm((prev) => prev.availabilitySlots.length || prev.postKind !== "AVAILABILITY"
+      ? prev
+      : { ...prev, availabilitySlots: slots });
+    setPitchCalendarRead({ status: "idle" });
+  };
 
   useEffect(() => {
     reviewedPostId.current = undefined;
@@ -580,6 +632,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
     setPitchSaving(false);
     setPendingPitch(null);
     if (pitchOpen) void loadPitchDefaults();
+    return () => { pitchReadGeneration.current += 1; };
   }, [pitchOpen, loadPitchDefaults]);
 
   useEffect(() => {
@@ -869,6 +922,17 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
   };
 
   const renderCandidateList = () => {
+    if (serverFeed && !publicMode && feed.accessDenied && isOtherStaff &&
+      /^\/dashboard\/otherstaff\/interests\/?$/.test(location.pathname)) {
+      return <DashboardContentState
+        kind="error"
+        title="Talent profiles aren’t available for this sign-in"
+        description="You can still open your staff overview."
+        actionLabel="Open overview"
+        onAction={() => navigate('/dashboard/otherstaff/overview')}
+        stableActionFocus
+      />;
+    }
     if (pagedCandidates.length > 0) {
       return pagedCandidates.map((candidate) => (
         <TalentCardV2
@@ -891,12 +955,21 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
           kind="error"
           title="We couldn't load talent profiles"
           description="Check your connection and try again."
-          actionLabel={publicMode ? undefined : "Try again"}
-          onAction={publicMode ? undefined : () => { void reload(); }}
+          actionLabel={serverFeed ? "Try again" : undefined}
+          onAction={serverFeed ? () => { void reload(); } : undefined}
         />
       );
     }
     const filtered = activeFilterCount > 0;
+    if (publicMode && referenceCode && !filtered) {
+      return <DashboardContentState
+        kind="empty"
+        title="This talent profile is unavailable"
+        description="You can return to the talent board to see other published profiles."
+        actionLabel="Browse public talent"
+        onAction={() => navigate('/talent/public-board')}
+      />;
+    }
     return (
       <DashboardContentState
         kind="empty"
@@ -948,7 +1021,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
           </Alert>
         )}
         {error && pagedCandidates.length > 0 && (
-          <Alert severity="warning" sx={{ mb: 2 }} action={publicMode ? undefined : <Button color="inherit" size="small" onClick={() => { void reload(); }}>Try again</Button>}>
+          <Alert severity="warning" sx={{ mb: 2 }} action={serverFeed ? <Button color="inherit" size="small" onClick={() => { void reload(); }}>Try again</Button> : undefined}>
             We couldn't refresh talent profiles. Showing the last results.
           </Alert>
         )}
@@ -1124,6 +1197,11 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
           pitchForm={pitchForm}
           setPitchForm={setPitchForm}
           pitchError={pitchError}
+          pitchRead={pitchRead}
+          pitchCalendarRead={pitchCalendarRead}
+          onReloadPitch={() => void loadPitchDefaults()}
+          onReloadCalendar={() => void retryPitchCalendar()}
+          onUseCalendar={usePitchCalendarSlots}
           pitchSaving={pitchSaving}
           saveDisabled={!pitchReady || pitchNeedsRecovery}
           pendingSave={Boolean(pendingPitch && !pendingPitch.acknowledged)}

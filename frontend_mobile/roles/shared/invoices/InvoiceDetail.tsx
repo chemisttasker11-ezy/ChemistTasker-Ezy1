@@ -23,6 +23,8 @@ import {
 } from '@chemisttasker/shared-core';
 import { shareLegacyInvoicePdf } from './shareLegacyInvoicePdf';
 import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration } from '@/utils/authSession';
+import { colors, font, radius, space, themed } from '@/constants/tokens';
 
 type LineItem = {
   id?: number | string;
@@ -87,11 +89,14 @@ const defaultLine = (): LineItem => ({
 });
 
 type Props = { basePath?: string };
+type LoadIssue = 'invalid' | 'unavailable' | 'retry';
+const loadIssueFor = (status: unknown): LoadIssue =>
+  status === 401 || status === 403 || status === 404 ? 'unavailable' : 'retry';
 
 export default function InvoiceDetail({ basePath }: Props) {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const router = useRouter();
-  const { user } = useAuth();
+  const { user, identityGeneration } = useAuth();
   const shareAccount = React.useRef(user?.id);
   shareAccount.current = user?.id;
   const shareScope = React.useRef(0);
@@ -99,6 +104,8 @@ export default function InvoiceDetail({ basePath }: Props) {
   const segments = useSegments();
   const role = (segments[0] as string) || 'pharmacist';
   const resolvedBase = basePath || `/${role}/invoice`;
+  const accountScoped = resolvedBase === '/otherstaff/invoice';
+  const scopedGeneration = accountScoped ? identityGeneration : null;
   const isReceivedMode = ['owner', 'organization', 'admin'].includes(String(role).toLowerCase());
 
   const [invoice, setInvoice] = useState<Invoice | null>(null);
@@ -109,18 +116,23 @@ export default function InvoiceDetail({ basePath }: Props) {
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [snackbar, setSnackbar] = useState('');
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const retryPending = React.useRef(false);
+  const [loadIssue, setLoadIssue] = useState<LoadIssue | null>(null);
 
   useEffect(() => {
     let live = true;
+    const current = () => live && (!accountScoped || getSessionGeneration() === scopedGeneration);
+    if (!current()) return;
     setInvoice(null);
     setLineItems([]);
+    setLoadIssue(null);
     setSnackbar('');
     setLoading(true);
     // A managed finance invoice must open the same revision-aware workspace as web.
     // The legacy detail editor remains for genuinely legacy invoices only.
     const numericId = typeof id === 'string' && /^[1-9]\d*$/.test(id) ? Number(id) : NaN;
     if (!Number.isSafeInteger(numericId)) {
-      setSnackbar('Invalid invoice link.');
+      setLoadIssue('invalid');
       setLoading(false);
       return;
     }
@@ -128,20 +140,18 @@ export default function InvoiceDetail({ basePath }: Props) {
       try {
         if (isReceivedMode) await finance.receivedInvoice(numericId);
         else await finance.invoice(numericId);
-        if (live) router.replace(`${resolvedBase}?invoice=${numericId}` as any);
+        if (current()) router.replace(`${resolvedBase}?invoice=${numericId}` as any);
       } catch (managedError: any) {
-        if (!live) return;
+        if (!current()) return;
         // Only an explicit 404 permits the historical legacy route.
         const status = managedError?.response?.status ?? managedError?.status;
         if (status !== 404) {
-          const detail = managedError?.response?.data?.detail;
-          setSnackbar(typeof detail === 'string' && detail.trim() ? detail :
-            managedError?.message || 'The managed finance lookup failed. Try again.');
+          setLoadIssue(loadIssueFor(status));
           return;
         }
         try {
           const data = (await getInvoiceDetail(numericId)) as Invoice;
-          if (!live) return;
+          if (!current()) return;
           setInvoice(data);
           const items = Array.isArray(data.line_items) ? data.line_items : [];
           setLineItems(items.map(li => ({
@@ -152,15 +162,18 @@ export default function InvoiceDetail({ basePath }: Props) {
             total: Number(li.total ?? 0),
           })));
         } catch (err: any) {
-          if (live) setSnackbar(err?.message || 'Failed to load invoice');
+          if (current()) setLoadIssue(loadIssueFor(err?.response?.status ?? err?.status));
         }
       } finally {
-        if (live) setLoading(false);
+        if (current()) {
+          retryPending.current = false;
+          setLoading(false);
+        }
       }
     };
     void openInvoice();
     return () => { live = false; };
-  }, [id, isReceivedMode, resolvedBase, router, user?.id, loadAttempt]);
+  }, [id, isReceivedMode, resolvedBase, router, user?.id, loadAttempt, accountScoped, scopedGeneration]);
 
   const recalc = useCallback((li: LineItem) => {
     const total =
@@ -315,15 +328,28 @@ export default function InvoiceDetail({ basePath }: Props) {
     }
   };
 
-  if (loading) {
+  if (loading || (!invoice && !loadIssue)) {
     return (
       <View style={styles.loading}>
-        <ActivityIndicator size="large" color="#4F46E5" />
+        <ActivityIndicator size="large" color={themed('#4F46E5', colors.accent)} />
       </View>
     );
   }
 
   if (!invoice) {
+    const retry = (
+      <Button
+        mode={loadIssue === 'retry' ? 'contained' : 'outlined'}
+        contentStyle={styles.errorAction}
+        onPress={() => {
+          if (retryPending.current) return;
+          retryPending.current = true;
+          setLoadAttempt(previous => previous + 1);
+        }}
+      >
+        Try again
+      </Button>
+    );
     return (
       <SafeAreaView style={styles.container} edges={['left', 'right']}>
         <View style={styles.header}>
@@ -333,11 +359,29 @@ export default function InvoiceDetail({ basePath }: Props) {
           </Text>
           <View style={{ width: 48 }} />
         </View>
-        <View style={styles.errorBox}>
-          <Text variant="titleMedium">Unable to load invoice</Text>
-          <Text accessibilityRole="alert">{snackbar || 'The invoice may no longer be available to this account.'}</Text>
-          <Button mode="outlined" onPress={() => setLoadAttempt(previous => previous + 1)}>Try again</Button>
-        </View>
+        <ScrollView contentContainerStyle={styles.errorContent}>
+          <View style={styles.errorBox}>
+            <Text accessibilityRole="header" style={styles.errorHeading}>
+              {loadIssue === 'invalid' ? 'This invoice link isn’t valid' : 'Unable to load invoice'}
+            </Text>
+            <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorCopy}>
+              {loadIssue === 'invalid'
+                ? 'Open your invoice list to find the invoice you need.'
+                : loadIssue === 'unavailable'
+                  ? 'This invoice isn’t available in your current account or workspace.'
+                  : 'We couldn’t check this invoice right now. You can try again.'}
+            </Text>
+            {loadIssue === 'retry' ? retry : null}
+            <Button
+              mode={loadIssue === 'retry' ? 'outlined' : 'contained'}
+              contentStyle={styles.errorAction}
+              onPress={() => router.replace(resolvedBase as any)}
+            >
+              Open invoices
+            </Button>
+            {loadIssue === 'unavailable' && !accountScoped ? retry : null}
+          </View>
+        </ScrollView>
       </SafeAreaView>
     );
   }
@@ -726,18 +770,18 @@ export default function InvoiceDetail({ basePath }: Props) {
 }
 
 const statusStyle = (status?: string) => {
-  const base = { bg: '#EEF2FF', fg: '#4338CA' };
+  const base = { bg: colors.accentSoftBg, fg: colors.accentText };
   if (!status) return base;
   const key = status.toLowerCase();
-  if (key === 'paid') return { bg: '#DCFCE7', fg: '#166534' };
-  if (key === 'sent' || key === 'pending') return { bg: '#FEF3C7', fg: '#92400E' };
-  if (key === 'draft') return { bg: '#E0E7FF', fg: '#4338CA' };
-  if (key === 'overdue') return { bg: '#FEE2E2', fg: '#B91C1C' };
+  if (key === 'paid') return { bg: themed('#DCFCE7', colors.status.green.bg), fg: themed('#166534', colors.status.green.fg) };
+  if (key === 'sent' || key === 'pending') return { bg: themed('#FEF3C7', colors.status.amber.bg), fg: themed('#92400E', colors.status.amber.fg) };
+  if (key === 'draft') return { bg: themed('#E0E7FF', colors.tone.violet.bg), fg: colors.accentText };
+  if (key === 'overdue') return { bg: themed('#FEE2E2', colors.status.red.bg), fg: colors.dangerText };
   return base;
 };
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   loading: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   header: {
     flexDirection: 'row',
@@ -747,7 +791,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontWeight: '700' },
   content: { padding: 12, gap: 12 },
-  card: { borderRadius: 14, backgroundColor: '#FFFFFF' },
+  card: { borderRadius: 14, backgroundColor: colors.surfaceBg },
   sectionTitle: { fontWeight: '700' },
   detailRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
   statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -760,12 +804,19 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    backgroundColor: '#F9FAFB',
+    borderColor: colors.divider,
+    backgroundColor: colors.surfaceMuted,
   },
   rowInputs: { flexDirection: 'row', gap: 10, marginTop: 8 },
   halfInput: { flex: 1 },
   actions: { flexDirection: 'column', gap: 10, marginBottom: 24, marginTop: 12 },
   actionBtn: { marginHorizontal: 12 },
-  errorBox: { padding: 16 },
+  errorContent: { padding: space.lg },
+  errorBox: {
+    width: '100%', maxWidth: 480, alignSelf: 'center', padding: space.lg, gap: space.md,
+    backgroundColor: colors.status.amber.bg, borderRadius: radius.card,
+  },
+  errorHeading: { color: colors.textPrimary, fontFamily: font.outfit.semiBold, fontSize: 21 },
+  errorCopy: { color: colors.status.amber.fg, fontFamily: font.inter.regular },
+  errorAction: { minHeight: 44, justifyContent: 'center' },
 });

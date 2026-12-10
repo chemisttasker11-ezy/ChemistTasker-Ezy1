@@ -1,11 +1,14 @@
 import { ShiftMemberStatus } from '@chemisttasker/shared-core';
 
+export type MemberSlotIssue = 'retryable' | 'unavailable' | 'checking';
+
 export interface TabDataState {
     loading: boolean;
     error?: string | null;
     interestsAll?: any[];
     interestsBySlot?: Record<number, any[]>;
     membersBySlot?: Record<number, ShiftMemberStatus[]>;
+    memberSlotIssues?: Record<number, MemberSlotIssue>;
     members?: ShiftMemberStatus[];
 }
 

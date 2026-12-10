@@ -6,7 +6,7 @@ import { View, StyleSheet, ScrollView } from 'react-native';
 import { Divider, Surface, Text } from 'react-native-paper';
 import { Store } from 'lucide-react-native';
 import { Shift, ShiftMemberStatus, getShiftAudienceLevel } from '@chemisttasker/shared-core';
-import { radius, space } from '@/constants/tokens';
+import { radius, space, colors, themed } from '@/constants/tokens';
 import StatusCard from './StatusCard';
 import SlotSelector from './SlotSelector';
 import { dedupeMembers, findOfferForMemberInShift } from '../../utils/candidateHelpers';
@@ -78,7 +78,7 @@ export default function CommunityLevelView({
             <View style={styles.dividerContainer}>
                 <Divider style={styles.divider} />
                 <Surface style={styles.dividerChip} elevation={1}>
-                    <Store size={18} color="#059669" />
+                    <Store size={18} color={themed('#059669', colors.status.green.fg)} />
                     <Text style={styles.dividerChipText}>Your network</Text>
                 </Surface>
                 <Divider style={styles.divider} />
@@ -150,9 +150,9 @@ const styles = StyleSheet.create({
         flex: 1,
     },
     dividerChip: {
-        backgroundColor: '#ECFDF5',
+        backgroundColor: themed('#ECFDF5', colors.status.green.bg),
         borderWidth: 1,
-        borderColor: '#A7F3D0',
+        borderColor: themed('#A7F3D0', colors.border),
         borderRadius: radius.pill,
         paddingHorizontal: space.md,
         paddingVertical: 6,
@@ -161,7 +161,7 @@ const styles = StyleSheet.create({
         gap: space.xs + 2,
     },
     dividerChipText: {
-        color: '#065F46',
+        color: themed('#065F46', colors.status.green.fg),
         fontSize: 13,
         fontWeight: '800',
     },

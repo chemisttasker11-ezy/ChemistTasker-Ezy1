@@ -28,8 +28,8 @@ function text(node) {
   return text(node.props?.children);
 }
 
-async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', reject = true, offline = false, timers, pairingReply = { message: "Pairing notification sent" }, desktopSync, pendingAfterSync = 0,
-  clockStart = '2026-10-28T00:00:00Z', initialQrZone, initialDesktopZone, pinReceipt, localCapturedAt } = {}) {
+async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', reject = true, offline = false, timers, pairingReply = { message: "Pairing notification sent" }, desktopSync, pendingAfterSync = 0, readPendingCount,
+  clockStart = '2026-10-28T00:00:00Z', initialQrZone, initialDesktopZone, pinReceipt, localCapturedAt, desktopStatus } = {}) {
   let now = Date.parse(clockStart);
   let qrZone = initialQrZone;
   let desktopZone = initialDesktopZone;
@@ -40,14 +40,15 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
     constructor(...args) { super(...(args.length ? args : [now])); }
     static now() { return now; }
   }
-  const state = [], deps = [], memo = [];
-  let cursor = 0, dirty = true, effects = [], tree;
+  const state = [], deps = [], memo = [], cleanup = [];
+  let cursor = 0, dirty = true, effects = [], tree, unmounted = false, lateStateWrites = 0;
   const equal = (a, b) => a && b && a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
   const hooks = {
     useState(initial) {
       const index = cursor++;
       if (!(index in state)) state[index] = typeof initial === 'function' ? initial() : initial;
       return [state[index], (value) => {
+        if (unmounted) { lateStateWrites++; return; }
         const next = typeof value === 'function' ? value(state[index]) : value;
         if (!Object.is(next, state[index])) { state[index] = next; dirty = true; }
       }];
@@ -61,7 +62,10 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
     useMemo(fn, next) { return hooks.useCallback(fn, next)(); },
     useEffect(fn, next) {
       const index = cursor++;
-      if (!equal(deps[index], next)) { deps[index] = next; effects.push(fn); }
+      if (!equal(deps[index], next)) {
+        deps[index] = next;
+        effects.push(() => { cleanup[index]?.(); cleanup[index] = fn(); });
+      }
     },
   };
   const calls = [], setupCalls = [], captures = [], prepared = [], receipts = [], networkCalls = [], pairingCalls = [];
@@ -122,15 +126,15 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
   let syncCount = 0;
   const bridge = {
     isDesktopKiosk: () => desktop,
-    getDesktopKioskStatus: async () => ({ paired, pharmacy_id: 17, installation_id: desktopInstallation, pharmacy_name: 'CLOCK Pharmacy',
-      ...(desktopZone === undefined ? {} : { pharmacy_timezone: desktopZone }) }),
+    getDesktopKioskStatus: desktopStatus ?? (async () => ({ paired, pharmacy_id: 17, installation_id: desktopInstallation, pharmacy_name: 'CLOCK Pharmacy',
+      ...(desktopZone === undefined ? {} : { pharmacy_timezone: desktopZone }) })),
     getDesktopOnlineQr: async () => {
       networkCalls.push('native/qr');
       if (serverPending) return unresolvedRequest;
       if (!serverReachable) throw new Error('Network unavailable');
       return qr();
     },
-    getDesktopPendingCount: async () => syncCount > 0 ? pendingAfterSync : 0,
+    getDesktopPendingCount: async () => readPendingCount ? readPendingCount() : syncCount > 0 ? pendingAfterSync : 0,
     verifyDesktopDashboardPin: async (pin) => pin === '135790',
     syncDesktopNow: async () => { syncCount++; return desktopSync(); },
     prepareDesktopCaptureRequest: async (identifier, action) => {
@@ -209,6 +213,9 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
   }
   const ui = {
     calls, setupCalls, captures, prepared, receipts, networkCalls, pairingCalls, flush, dialog,
+    retryTerminalStatus() { return button(/^Check terminal status$/).onClick; },
+    unmount() { unmounted = true; cleanup.forEach(fn => fn?.()); },
+    get lateStateWrites() { return lateStateWrites; },
     get activation() { return nodes(tree, 'KioskActivationView')[0]; },
     get nativeSetup() { return nodes(tree, 'KioskSetup')[0]; },
     network, requestQr: bridge.getDesktopOnlineQr,
@@ -230,6 +237,7 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
     hangServer() { serverPending = true; },
     get cachedQrToken() { return nodes(tree, 'QRCodeSVG')[0]?.value; },
     get text() { return text(tree); },
+    get disconnectDisabled() { return button(/^Disconnect Device$/).disabled; },
     advance(seconds) { now += seconds * 1000; timers?.tick(seconds * 1000); },
     async enter(identifier = 'casey@example.test') {
       const field = nodes(tree, 'TextField').find((props) => /Staff Email or ID/i.test(props.placeholder || ''));
@@ -273,8 +281,13 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
       await click(/^Sync Now$/);
       const activeDialog = nodes(tree, 'Dialog').find((props) => /Kiosk Terminal Settings/.test(text(props.children)));
       assert.ok(activeDialog);
-      return nodes(activeDialog.children, 'Alert').map((props) => [props.severity, text(props.children)]);
+      const [feedback] = nodes(activeDialog.children, 'Alert');
+      const queue = nodes(activeDialog.children, 'Typography').find((props) => props.role === 'status');
+      assert.ok(feedback, 'sync receipt feedback remains an alert');
+      assert.ok(queue, 'attendance queue is distinct from the last sync result');
+      return { level: feedback.severity, summary: text(feedback.children), queue: text(queue.children) };
     },
+    async checkWaitingRecords() { await click(/^Check waiting records$/); },
   };
   await flush();
   return ui;
@@ -397,10 +410,10 @@ const syncReceipt = (results, deviceRevoked = false) => ({
 for (const [name, receipt, pending, severity, lines] of [
   ['clean', syncReceipt(['accepted', 'accepted']), 0, 'success', [/2 attendance events accepted by ChemistTasker/i]],
   ['review', syncReceipt(['needs_review']), 0, 'warning', [/1 attendance event needs manager review/i]],
-  ['rejected', syncReceipt(['rejected']), 0, 'warning', [/1 attendance event was rejected and was not applied/i, /ask a manager/i]],
+  ['rejected', syncReceipt(['rejected']), 0, 'warning', [/1 attendance event was rejected and was not applied/i, /check the attendance records in ChemistTasker/i]],
   ['mixed and pending', syncReceipt(['accepted', 'needs_review', 'rejected', 'already_received']), 2, 'warning', [
     /1 attendance event accepted/i, /1 attendance event needs manager review/i,
-    /1 attendance event was rejected and was not applied/i, /1 attendance event was already received/i,
+    /1 attendance event was rejected and was not applied/i, /check the attendance records in ChemistTasker/i, /1 attendance event was already received/i,
     /2 attendance events still waiting to upload/i,
   ]],
   ['previously received', syncReceipt(['already_received']), 0, 'info', [/1 attendance event was already received/i, /status was not confirmed/i]],
@@ -412,11 +425,32 @@ for (const [name, receipt, pending, severity, lines] of [
 ]) test(`kiosk reports ${name} sync receipts without treating an empty queue as applied attendance`, async () => {
   const ui = await kiosk({ desktop: true, desktopSync: () => receipt, pendingAfterSync: pending });
   await ui.openSettings();
-  const [[level, summary], ...other] = await ui.sync();
+  const { level, summary, queue } = await ui.sync();
   assert.equal(level, severity);
   for (const line of lines) assert.match(summary, line);
-  if (pending === 0) assert.ok(other.some(([, content]) => /no attendance events waiting to upload/i.test(content)));
+  if (pending === 0) assert.match(queue, /no attendance events waiting to upload/i);
+  else assert.match(queue, new RegExp(`^${pending} attendance events? waiting to sync\\.$`, 'i'));
   assert.doesNotMatch(ui.text, /Attendance on this kiosk is up to date|Attendance evidence is fully uploaded|INTERNAL SYNTHETIC RECEIPT DETAIL/);
+});
+
+test('protected kiosk settings keep an unreadable first queue count distinct from empty', async () => {
+  let reads = 0;
+  const ui = await kiosk({ desktop: true, readPendingCount: () => {
+    reads++;
+    if (reads === 1) throw new Error('SYNTHETIC STORAGE DETAIL');
+    return reads === 2 ? '0' : 0;
+  }, desktopSync: () => assert.fail('Checking local records must never upload') });
+  await ui.openSettings();
+  assert.match(ui.text, /Waiting attendance records couldn’t be checked/);
+  assert.doesNotMatch(ui.text, /SYNTHETIC STORAGE DETAIL|No attendance events waiting to upload/);
+  assert.equal(ui.disconnectDisabled, true);
+  await ui.checkWaitingRecords();
+  assert.match(ui.text, /Waiting attendance records couldn’t be checked/);
+  assert.equal(ui.disconnectDisabled, true, 'A malformed zero is not an empty queue');
+  await ui.checkWaitingRecords();
+  assert.match(ui.text, /No attendance events waiting to upload/);
+  assert.equal(ui.disconnectDisabled, false);
+  assert.equal(reads, 3);
 });
 
 test('unpaired browser kiosk requests a code bound to WEB_ONLINE from its real page handler', async () => {
@@ -611,7 +645,7 @@ test('kiosk setup 409 retains OTP and new PIN and confirms against setup, never 
   }
   assert.equal(ui.setupCalls[1].config.headers['X-Device-Token'], 'device-token');
   assert.equal(ui.calls.length, 0, 'Setup confirmation must not call /pin-clock/');
-  assert.match(ui.text, /Clocked In Successfully/i);
+  assert.match(ui.text, /Clock-in confirmed/i);
 });
 
 test('cancelling setup confirmation retains credentials for retry without another request', async () => {
@@ -620,7 +654,7 @@ test('cancelling setup confirmation retains credentials for retry without anothe
   assert.equal(ui.setupCalls.length, 1);
   assert.equal(ui.calls.length, 0);
   assert.deepEqual(ui.setupValues(), ['123456', '2468', '2468']);
-  assert.doesNotMatch(ui.text, /Clocked In Successfully/i);
+  assert.doesNotMatch(ui.text, /Clock-in confirmed/i);
 });
 
 
@@ -713,3 +747,55 @@ for (const first of ['Clock In', 'Clock Out']) {
     assert.doesNotMatch(ui.text, /You just clocked/);
   });
 }
+
+test('unknown desktop startup blocks browser tokens and retries the same bridge status without credentials or QR', async () => {
+  const attempts = [];
+  const ui = await kiosk({ desktop: true, desktopStatus: () => new Promise((resolve, reject) => attempts.push({ resolve, reject })) });
+  assert.equal(attempts.length, 1);
+  assert.match(ui.text, /Checking this terminal/);
+  assert.equal(ui.nativeSetup, undefined);
+  assert.deepEqual(ui.networkCalls, []); // Harness localStorage has a browser device token.
+
+  attempts[0].reject('Synthetic private terminal-store detail');
+  await ui.flush();
+  assert.match(ui.text, /Terminal status unavailable/);
+  assert.doesNotMatch(ui.text, /Synthetic private terminal-store detail|Pairing code/);
+  assert.equal(ui.nativeSetup, undefined);
+
+  const retry = ui.retryTerminalStatus();
+  retry(); retry();
+  await ui.flush();
+  assert.equal(attempts.length, 2);
+  assert.match(ui.text, /Checking this terminal/);
+  assert.deepEqual(ui.networkCalls, []);
+
+  attempts[1].resolve({ paired: 'false' }); // An unverified reply is not evidence of an unpaired installation.
+  await ui.flush();
+  assert.match(ui.text, /Terminal status unavailable/);
+  assert.equal(ui.nativeSetup, undefined);
+  ui.retryTerminalStatus()();
+  attempts[2].resolve({ paired: false });
+  await ui.flush();
+  assert.equal(attempts.length, 3);
+  assert.ok(ui.nativeSetup);
+  assert.deepEqual(ui.networkCalls, []);
+  assert.deepEqual(ui.pairingCalls, []);
+  assert.deepEqual(ui.captures, []);
+});
+
+test('late desktop startup replies cannot apply or start scanner traffic after kiosk unmount', async () => {
+  for (const settlement of ['resolve', 'reject']) {
+    let attempt;
+    const ui = await kiosk({ desktop: true, desktopStatus: () => new Promise((resolve, reject) => { attempt = { resolve, reject }; }) });
+    assert.match(ui.text, /Checking this terminal/);
+    ui.unmount();
+    if (settlement === 'resolve') {
+      attempt.resolve({ paired: true, pharmacy_name: 'Old terminal pharmacy', pharmacy_id: 17, installation_id: 'old' });
+    } else attempt.reject('Synthetic store I/O error');
+    await ui.flush();
+    assert.equal(ui.lateStateWrites, 0);
+    assert.deepEqual(ui.networkCalls, []);
+    assert.deepEqual(ui.pairingCalls, []);
+    assert.deepEqual(ui.captures, []);
+  }
+});

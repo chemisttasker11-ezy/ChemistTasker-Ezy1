@@ -65,6 +65,7 @@ import {
 } from './calendarModel';
 
 
+import { colors, themed } from '@/constants/tokens';
 export default function SharedCalendarScreen() {
   return <CalendarScopeGate>{props => <CalendarContent key={JSON.stringify(props.scope)} {...props} />}</CalendarScopeGate>;
 }
@@ -95,6 +96,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
   const [items, setItems] = useState<CalendarItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [confirmedFeedScope, setConfirmedFeedScope] = useState<string | null>(null);
 
   const [eventModalOpen, setEventModalOpen] = useState(false);
   const [noteModalOpen, setNoteModalOpen] = useState(false);
@@ -115,7 +117,8 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
   const [eventStartTimeOpen, setEventStartTimeOpen] = useState(false);
   const [eventEndTimeOpen, setEventEndTimeOpen] = useState(false);
   const [assigneeMenuVisible, setAssigneeMenuVisible] = useState(false);
-  const isWide = Platform.OS === 'web' ? true : width >= 900;
+  const isWide = width >= (Platform.OS === 'web' ? 720 : 900);
+  const compact = width < 420;
 
   const selectedDayRef = useRef(selectedDay);
   const currentMonthRef = useRef(currentMonth);
@@ -192,12 +195,13 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     };
   }, [currentMonth]);
 
+  const scopeKey = `${selectedPharmacyId ?? ''}:${dateRange.from}:${dateRange.to}`;
   const loadFeed = useCallback(async () => {
     const request = ++feedRequestGeneration.current;
-    const scopeKey = `${selectedPharmacyId ?? ''}:${dateRange.from}:${dateRange.to}`;
     if (feedScopeRef.current !== scopeKey) {
       // A previous pharmacy/month must never appear under the next selection.
       feedScopeRef.current = scopeKey;
+      setConfirmedFeedScope(null);
       setItems([]);
     }
     if (!selectedPharmacyId || checking || !isCurrent()) {
@@ -270,7 +274,10 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
       });
 
       const combined = [...mappedEvents, ...mappedNotes].filter(item => scope.working_dates === null || (item.type !== 'birthday' && scope.working_dates.includes(format(item.date, 'yyyy-MM-dd'))));
-      if (request === feedRequestGeneration.current && isCurrent()) setItems(combined);
+      if (request === feedRequestGeneration.current && isCurrent()) {
+        setItems(combined);
+        setConfirmedFeedScope(scopeKey);
+      }
     } catch (failure: any) {
       if (request === feedRequestGeneration.current && isCurrent()) {
         setError('Unable to load calendar data.');
@@ -280,7 +287,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     } finally {
       if (request === feedRequestGeneration.current && isCurrent()) setLoading(false);
     }
-  }, [selectedPharmacyId, dateRange.from, dateRange.to, checking, session, refreshScope]);
+  }, [selectedPharmacyId, dateRange.from, dateRange.to, scopeKey, checking, session, refreshScope]);
 
   useEffect(() => {
     void loadFeed();
@@ -346,10 +353,11 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     return days;
   }, [currentMonth]);
 
-  const getEventsForDay = (day: Date) => (checking ? [] : items).filter((item) => isSameDay(item.date, day));
+  const hasCurrentFeed = !checking && confirmedFeedScope === scopeKey;
+  const getEventsForDay = (day: Date) => (hasCurrentFeed ? items : []).filter((item) => isSameDay(item.date, day));
 
   const filteredItems = useMemo(() => {
-    if (checking || !selectedDay || !isValid(selectedDay)) return [];
+    if (!hasCurrentFeed || !selectedDay || !isValid(selectedDay)) return [];
     return items
       .filter((item) => isSameDay(item.date, selectedDay))
       .filter((item) => {
@@ -359,7 +367,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         if (filterType === 'birthdays') return item.type === 'birthday';
         return true;
       });
-  }, [selectedDay, items, filterType, checking]);
+  }, [selectedDay, items, filterType, hasCurrentFeed]);
   const handlePrevMonth = () => {
     setCurrentMonth((prev) => subMonths(prev, 1));
     setSelectedDay((prev) => subMonths(prev, 1));
@@ -639,7 +647,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
             <View style={styles.headerIcon}>
               <IconButton icon="calendar" size={24} iconColor="#FFFFFF" />
             </View>
-            <View>
+            <View style={styles.headerCopy}>
               <Text variant="titleLarge" style={styles.headerTitle}>
                 Pharmacy Calendar
               </Text>
@@ -657,11 +665,11 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         <View style={[styles.mainGrid, isWide ? styles.mainGridWide : null]}>
           <Card style={[styles.card, isWide ? styles.calendarCardWide : null]}>
             <Card.Content>
-            <View style={styles.toolbarRow}>
+            <View style={[styles.toolbarRow, compact && styles.compactToolbar]}>
               <View style={styles.monthNav}>
-                <IconButton icon="chevron-left" onPress={handlePrevMonth} />
+                <IconButton icon="chevron-left" accessibilityLabel="Previous month" onPress={handlePrevMonth} />
                 <Text style={styles.monthLabel}>{format(currentMonth, 'MMMM yyyy')}</Text>
-                <IconButton icon="chevron-right" onPress={handleNextMonth} />
+                <IconButton icon="chevron-right" accessibilityLabel="Next month" onPress={handleNextMonth} />
               </View>
               <Button mode="outlined" onPress={handleToday}>
                 Today
@@ -702,8 +710,8 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
 
             <View style={styles.weekdayRow}>
               {WEEKDAYS.map((day) => (
-                <Text key={day} style={styles.weekdayLabel}>
-                  {day}
+                <Text key={day} accessibilityLabel={day} style={styles.weekdayLabel}>
+                  {compact ? day.slice(0, 2) : day}
                 </Text>
               ))}
             </View>
@@ -721,6 +729,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                     key={day.toISOString()}
                     style={[
                       styles.dayCell,
+                      compact && styles.compactDayCell,
                       !isCurrentMonth && styles.dayCellMuted,
                       isSelected && styles.dayCellSelected,
                       isDayToday && styles.dayCellToday,
@@ -800,7 +809,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
 
             {error && <><HelperText type="error">{error}</HelperText><Button onPress={() => void loadFeed()}>Retry calendar</Button></>}
 
-            {!loading && filteredItems.length === 0 && (
+            {!loading && !error && hasCurrentFeed && filteredItems.length === 0 && (
               <View style={styles.emptyState}>
                 <Text style={styles.emptyStateText}>No items scheduled for this day</Text>
               </View>
@@ -1356,7 +1365,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
+    backgroundColor: themed('#F8FAFC', colors.surfaceMuted),
   },
   scrollContent: {
     padding: 16,
@@ -1376,7 +1385,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   headerCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderRadius: 16,
     padding: 16,
     marginBottom: 16,
@@ -1386,6 +1395,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
+  headerCopy: { flex: 1, minWidth: 0 },
   headerIcon: {
     width: 48,
     height: 48,
@@ -1396,14 +1406,14 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontWeight: '700',
-    color: '#111827',
+    color: colors.textStrong,
   },
   headerSubtitle: {
-    color: '#6B7280',
+    color: colors.textSubtle,
   },
   card: {
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     marginBottom: 16,
   },
   toolbarRow: {
@@ -1412,6 +1422,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 12,
   },
+  compactToolbar: { flexWrap: 'wrap', gap: 8 },
   monthNav: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1419,14 +1430,14 @@ const styles = StyleSheet.create({
   monthLabel: {
     fontSize: 16,
     fontWeight: '600',
-    color: '#111827',
+    color: colors.textStrong,
   },
   selectorRow: {
     marginBottom: 12,
   },
   selectorLabel: {
     marginBottom: 6,
-    color: '#374151',
+    color: themed('#374151', colors.textSecondary),
     fontWeight: '600',
   },
   weekdayRow: {
@@ -1439,7 +1450,7 @@ const styles = StyleSheet.create({
     width: '14.28%',
     textAlign: 'center',
     fontSize: 12,
-    color: '#6B7280',
+    color: colors.textSubtle,
   },
   calendarGrid: {
     flexDirection: 'row',
@@ -1453,11 +1464,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  compactDayCell: { minHeight: 36, paddingHorizontal: 2 },
   dayCellMuted: {
     opacity: 0.35,
   },
   dayCellSelected: {
-    backgroundColor: '#EEF2FF',
+    backgroundColor: colors.accentSoftBg,
   },
   dayCellToday: {
     borderWidth: 1,
@@ -1466,13 +1478,13 @@ const styles = StyleSheet.create({
   dayNumber: {
     fontSize: 14,
     fontWeight: '600',
-    color: '#111827',
+    color: colors.textStrong,
   },
   dayNumberMuted: {
-    color: '#9CA3AF',
+    color: colors.textFaint,
   },
   dayNumberSelected: {
-    color: '#4338CA',
+    color: colors.accentText,
   },
   dayDots: {
     flexDirection: 'row',
@@ -1489,6 +1501,7 @@ const styles = StyleSheet.create({
   },
   actionsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 12,
     justifyContent: 'space-between',
   },
@@ -1497,10 +1510,10 @@ const styles = StyleSheet.create({
   },
   dayHeaderTitle: {
     fontWeight: '700',
-    color: '#111827',
+    color: colors.textStrong,
   },
   dayHeaderSubtitle: {
-    color: '#6B7280',
+    color: colors.textSubtle,
   },
   filterRow: {
     flexDirection: 'row',
@@ -1528,11 +1541,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   emptyStateText: {
-    color: '#6B7280',
+    color: colors.textSubtle,
   },
   itemCard: {
     marginBottom: 12,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.surfaceMuted,
     borderRadius: 12,
   },
   itemHeader: {
@@ -1552,10 +1565,10 @@ const styles = StyleSheet.create({
   },
   itemTitle: {
     fontWeight: '600',
-    color: '#111827',
+    color: colors.textStrong,
   },
   itemMeta: {
-    color: '#6B7280',
+    color: colors.textSubtle,
     fontSize: 12,
   },
   statusChip: {
@@ -1566,7 +1579,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   itemDetailText: {
-    color: '#374151',
+    color: themed('#374151', colors.textSecondary),
   },
   itemActions: {
     flexDirection: 'row',
@@ -1575,7 +1588,7 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   dialog: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
   },
   dialogScroll: {
     maxHeight: 420,

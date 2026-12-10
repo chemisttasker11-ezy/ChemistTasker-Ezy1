@@ -16,12 +16,14 @@ from django.core.exceptions import ValidationError as ModelValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from organizations.access import user_can_manage_pharmacy, managed_pharmacies
 from organizations.models import Pharmacy
 from shifts.booking import lock_booking_offers, lock_booking_workers
-from shifts.cancellation_models import BookingCancellation, CancellationAction, CancellationOccurrence
+from shifts.cancellation_models import (BookingCancellation, CancellationAction, CancellationOccurrence,
+                                        is_payer_remedy_action)
 from shifts.cancellation_policy import (POLICY_VERSION, confirmed_outside_assignment, cancellable_posted_assignment,
                                         occurrence_financial_facts, occurrence_time_facts)
 from shifts.models import Shift, ShiftOffer, ShiftSlotAssignment
@@ -102,6 +104,7 @@ def cancellation_invoice_policy(invoice_id, *, actor=None):
     collectible = approved_pharmacy_cancellation_pay(case)
     return {'accessible': accessible, 'receivable': collectible and pharmacy_actor,
             'collectible': collectible, 'fee_state': case.fee_state,
+            # Owner 2026-12-10: any open dispute, a payer's review included, holds the worker's invoice.
             'state': case.state, 'fee_amount': case.fee_amount}
 
 
@@ -245,6 +248,9 @@ def _action(case, actor, kind, summary, *, key=None, evidence='', before=None, n
     users = {case.worker_id} if case.worker_id else set()
     if case.shift_id:
         users.update(user.pk for user in shift_manager_recipients(case.shift) if case_access(user, case))
+    if is_payer_remedy_action(kind):
+        # Also covers a booked worker who holds a pharmacy role on the same booking.
+        users.discard(case.worker_id)
     emit_alert(event_key=f'cancellation:{case.pk}:action:{action.pk}', kind='booking_cancellation_update',
                recipient_ids=users, action_url=f'/dashboard/booking-cancellations/{case.pk}')
     return action
@@ -387,8 +393,11 @@ def authorize_cancellation_alert(event):
         prefix, case_id, action_prefix, action_id = event.event_key.split(':')
         if prefix != 'cancellation' or action_prefix != 'action':
             return False
-        case = BookingCancellation.objects.select_related('pharmacy').get(pk=case_id, actions__pk=action_id)
-    except (ValueError, TypeError, ModelValidationError, BookingCancellation.DoesNotExist):
+        action = CancellationAction.objects.select_related('case__pharmacy').get(pk=action_id, case_id=case_id)
+    except (ValueError, TypeError, ModelValidationError, CancellationAction.DoesNotExist):
+        return False
+    case = action.case
+    if event.user.pk == case.worker_id and is_payer_remedy_action(action.kind):
         return False
     return case_access(event.user, case) and event.action_url == f'/dashboard/booking-cancellations/{case.pk}'
 
@@ -587,6 +596,31 @@ def respond_to_mutual(actor, *, case_id, agree, request_key, now=None):
     return case
 
 
+def worker_case_view(case, actor=None):
+    """The case as its booked worker sees and acts on it (owner, 2026-12-09); actor=None means the worker.
+
+    A payer refund or repost review that moved the case into 'disputed' is not the worker's
+    dispute: they keep the state and support deadline from just before it, and so the same
+    actions, until a party responds, disputes or appeals. Only the latest move counts. Their pay
+    invoice still waits while any dispute is open (owner, 2026-12-10).
+    """
+    if (actor is not None and actor.pk != case.worker_id) or case.state != 'disputed':
+        return case
+    prior = None
+    for action in case.actions.all():
+        if action.kind in ('response', 'dispute', 'appeal'):
+            prior = None
+        elif (is_payer_remedy_action(action.kind)
+                and action.before.get('state') != 'disputed' and action.after.get('state') == 'disputed'):
+            prior = action.before
+    if prior is None:
+        return case
+    view = copy(case)
+    view.state = prior['state']
+    view.support_due_at = parse_datetime(prior['support_due_at']) if prior.get('support_due_at') else None
+    return view
+
+
 def can_submit_no_show_response(case, actor, *, now):
     """A dispute does not remove the worker's one reply during the original window."""
     return (case.kind == 'no_show' and actor.pk == case.worker_id
@@ -608,13 +642,14 @@ def submit_case_response(actor, *, case_id, kind, message, request_key, evidence
         raise ValidationError({'message': 'Give a response of 1–4000 characters and a supported action.'})
     if _repeat_action(case, actor, request_key, kind, message, evidence):
         return case
+    view = worker_case_view(case, actor)
     if kind == 'response':
-        if not can_submit_no_show_response(case, actor, now=now):
+        if not can_submit_no_show_response(view, actor, now=now):
             raise ValidationError({'detail': 'The 48-hour response window is closed. Use the appeal or support route.'})
     elif kind == 'appeal':
-        if not case.appeal_until or now > case.appeal_until or case.state == 'awaiting_agreement':
+        if not case.appeal_until or now > case.appeal_until or view.state == 'awaiting_agreement':
             raise ValidationError({'detail': 'The 14-day appeal window is closed.'})
-    elif case.state not in ('cancelled', 'disputed', 'response_due'):
+    elif view.state not in ('cancelled', 'disputed', 'response_due'):
         raise ValidationError({'detail': 'This case cannot be disputed in its current state.'})
     if evidence and kind not in ('dispute', 'appeal'):
         raise ValidationError({'evidence': 'Proof is requested only for a dispute or appeal.'})

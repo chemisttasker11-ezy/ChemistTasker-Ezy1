@@ -22,7 +22,7 @@ const styles = StyleSheet.create({
         borderWidth: 1,
         borderColor: tokenColors.border,
         borderRadius: radius.card,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: tokenColors.surfaceBg,
         elevation: 1,
         minHeight: 140,
         alignItems: 'center',

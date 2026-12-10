@@ -98,8 +98,8 @@ export default function LearningScreen() {
       if (request !== generation.current) return;
       setArticles(page.results ?? []);
       setNextPage(getNextPage(page.next));
-    } catch (failure: any) {
-      if (request === generation.current) setError(failure?.message || 'Learning resources could not load.');
+    } catch {
+      if (request === generation.current) setError('Check your connection, then try again.');
     } finally {
       if (request === generation.current) setLoading(false);
     }

@@ -1,12 +1,14 @@
 import { fetchActiveShifts, fetchPillBalanceService, fetchRosterOwnerAssignments, getOwnerDashboard, getPendingPharmacyAdminInvitations } from '@chemisttasker/shared-core';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
+import { StyleSheet, Text, View } from 'react-native';
 import { CalendarClock, CalendarDays, ClipboardCheck, Inbox, MailOpen, MessageSquare, Pill, Plus, Users } from 'lucide-react-native';
-import { ContentState, SectionCard, StatList, ViewAllLink } from '@/components/ui';
+import { Button, ContentState, SectionCard, StatList, ViewAllLink } from '@/components/ui';
+import { colors, font, space, type } from '@/constants/tokens';
 import { useAuth } from '@/context/AuthContext';
 import { useAdminWorkspace } from '@/context/AdminWorkspaceContext';
 import ChooseAccountTypeCard from '@/components/ChooseAccountTypeCard';
-import { type DashboardPayload } from '@/roles/shared/dashboard/dashboardScope';
+import { adminPillBalance, adminShiftCounts } from '@/roles/shared/dashboard/adminHomeMetrics';
 import {
   BlockLoading,
   BlockNote,
@@ -40,9 +42,15 @@ type HomeData = {
   inbox: ManagerInbox;
   active: ShiftLike[] | null;
   roster: RosterRow[] | null;
-  dashboard: DashboardPayload | null;
-  pills: { balance: number; cost: number } | null;
+  counts: ReturnType<typeof adminShiftCounts>;
+  pills: ReturnType<typeof adminPillBalance>;
+  unavailable: boolean;
 };
+
+type SummarySection = 'counts' | 'pills';
+
+const readDashboard = (pharmacyId: number | null) =>
+  getOwnerDashboard(pharmacyId ? { workspace: 'internal', pharmacy_id: pharmacyId } : { workspace: 'internal' });
 
 const valueOf = <T,>(result: PromiseSettledResult<T>): T | null => (result.status === 'fulfilled' ? result.value : null);
 const asList = <T,>(value: unknown): T[] =>
@@ -52,21 +60,23 @@ const isoDay = (date: Date) =>
 
 export default function AdminHomeScreen() {
   const router = useRouter();
-  const { hasCapability } = useAuth();
+  const { hasCapability, user } = useAuth();
   const { activePharmacyId: pharmacyId, activePharmacyName: pharmacyName } = useAdminWorkspace();
   // Web getAdminNav: attendance approvals and the roster need both staff and roster rights.
   const canRoster = Boolean(pharmacyId && hasCapability('MANAGE_ROSTER', pharmacyId));
   const canStaff = Boolean(pharmacyId && hasCapability('MANAGE_STAFF', pharmacyId));
   const canAttendance = canStaff && canRoster;
   const canComms = canStaff || canRoster || Boolean(pharmacyId && hasCapability('MANAGE_COMMUNICATIONS', pharmacyId));
-  const scopeKey = `${pharmacyId}:${canRoster}:${canAttendance}`;
+  const scopeKey = `${user?.id ?? ''}:${pharmacyId}:${canRoster}:${canAttendance}`;
   const [snapshot, setData] = useState<HomeData | null>(null);
   // Scope the rendered data too: effects run after the first frame of a pharmacy switch.
   const data = snapshot?.scopeKey === scopeKey ? snapshot : null;
-  const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [now, setNow] = useState(() => new Date());
   const generation = useRef(0);
+  const pull = useRef<{generation: number} | null>(null);
+  const retryRef = useRef<Partial<Record<SummarySection, {scope: string; generation: number}>>>({});
+  const [retrying, setRetrying] = useState<Partial<Record<SummarySection, string>>>({});
   const go = useCallback((route: string) => router.push(route as any), [router]);
   const adminPath = useCallback((path: string) => (pharmacyId ? `/admin/${pharmacyId}/${path}` : `/admin/${path}`), [pharmacyId]);
 
@@ -79,37 +89,74 @@ export default function AdminHomeScreen() {
       pharmacyId ? loadManagerInbox([pharmacyId], { attendance: canAttendance, timesheets: canRoster }) : skip,
       canRoster ? fetchActiveShifts() : skip,
       canAttendance ? fetchRosterOwnerAssignments({ pharmacyId, startDate: isoDay(at), endDate: isoDay(at) }) : skip,
-      getOwnerDashboard(pharmacyId ? { workspace: 'internal', pharmacy_id: pharmacyId } : { workspace: 'internal' }),
+      readDashboard(pharmacyId),
       fetchPillBalanceService(),
     ]);
     if (id !== generation.current) return;
-    const pill = valueOf(pills) as any;
+    const loadedInbox = valueOf(inbox);
     setNow(at);
-    setFailed([dashboard, pills, invitations].every((result) => result.status === 'rejected'));
     setData({
       scopeKey,
       invitations: asList<Invitation>(valueOf(invitations)),
-      inbox: (valueOf(inbox) as ManagerInbox | null) ?? FAILED_INBOX,
+      inbox: loadedInbox ?? FAILED_INBOX,
       active: valueOf(active) as ShiftLike[] | null,
       roster: valueOf(roster) == null ? null : asList<RosterRow>(valueOf(roster)),
-      dashboard: valueOf(dashboard) as DashboardPayload | null,
-      pills: pill ? { balance: Number(pill.balance ?? 0), cost: Number(pill.shift_post_cost ?? 0) } : null,
+      counts: adminShiftCounts(valueOf(dashboard)),
+      pills: adminPillBalance(valueOf(pills)),
+      unavailable: [dashboard, pills, invitations].every((result) => result.status === 'rejected')
+        && valueOf(active) == null && valueOf(roster) == null
+        && !loadedInbox?.attendance && !loadedInbox?.timesheets,
     });
   }, [canAttendance, canRoster, pharmacyId, scopeKey]);
 
   useEffect(() => {
+    setRefreshing(false);
+    setRetrying({});
     void load();
     return () => { generation.current += 1; };
   }, [load]);
 
   const refresh = useCallback(async () => {
+    if (pull.current?.generation === generation.current) return;
+    const request = { generation: generation.current + 1 };
+    pull.current = request;
+    retryRef.current = {};
+    setRetrying({});
     setRefreshing(true);
     try {
       await load();
     } finally {
-      setRefreshing(false);
+      if (pull.current === request) {
+        pull.current = null;
+        if (request.generation === generation.current) setRefreshing(false);
+      }
     }
   }, [load]);
+
+  const retrySection = useCallback(async (section: SummarySection) => {
+    if (pull.current?.generation === generation.current) return;
+    if (retryRef.current[section]?.generation === generation.current) return;
+    const request = { scope: scopeKey, generation: generation.current };
+    retryRef.current[section] = request;
+    setRetrying((current) => ({ ...current, [section]: scopeKey }));
+    try {
+      // A tap in one card refetches only its own read; never re-run the other cards or any write.
+      const result = section === 'counts'
+        ? { counts: adminShiftCounts(await readDashboard(pharmacyId)) }
+        : { pills: adminPillBalance(await fetchPillBalanceService()) };
+      if (generation.current !== request.generation) return;
+      setData((current) => current?.scopeKey === request.scope ? { ...current, ...result } : current);
+    } catch {
+      // The existing failure state and retry remain visible.
+    } finally {
+      if (retryRef.current[section] === request) {
+        delete retryRef.current[section];
+        if (generation.current === request.generation) {
+          setRetrying((current) => ({ ...current, [section]: undefined }));
+        }
+      }
+    }
+  }, [pharmacyId, scopeKey]);
 
   const open = useMemo(() => (data?.active ? openSlots(data.active, now, pharmacyId) : []), [data, now, pharmacyId]);
   const today = useMemo(
@@ -173,16 +220,19 @@ export default function AdminHomeScreen() {
     return steps[key]?.() ?? null;
   }, [adminPath, canAttendance, canComms, canRoster, data, go, now, open, pharmacyName]);
 
-  if (failed && data) {
+  if (data?.unavailable) {
     return (
       <HomeScroll refreshing={refreshing} onRefresh={refresh}>
-        <ContentState kind="error" title="Home could not load" description="Check your connection, then try again." onAction={refresh} />
+        <ContentState kind="error" title="Home could not load" description="No updates could be loaded. Refresh to check again." actionLabel="Refresh Home" onAction={refresh} />
       </HomeScroll>
     );
   }
 
   const loading = !data;
-  const summary = data?.dashboard?.shift_summary as (DashboardPayload['shift_summary'] & { upcoming_confirmed_count?: number }) | undefined;
+  const counts = data?.counts;
+  const balance = data?.pills.balance ?? null;
+  const cost = data?.pills.cost ?? null;
+  const hasCounts = counts?.open != null || counts?.upcoming != null;
 
   return (
     <HomeScroll refreshing={refreshing} onRefresh={refresh}>
@@ -191,6 +241,7 @@ export default function AdminHomeScreen() {
       {canAttendance ? (
         <SectionCard
           title="Today's roster"
+          wrapHeaderAction
           icon={<CalendarDays />}
           flush
           action={<ViewAllLink onPress={() => go('/manager/roster')}>Roster</ViewAllLink>}
@@ -250,39 +301,59 @@ export default function AdminHomeScreen() {
       {canRoster ? (
         <SectionCard
           title="Shift fill"
+          wrapHeaderAction
           icon={<CalendarClock />}
           subtitle={open[0] ? `Next gap ${formatDay(open[0].start, now)}, ${timeRange(open[0].startTime, open[0].endTime)}` : undefined}
           action={<ViewAllLink onPress={() => go('/admin/shifts')}>Shift Centre</ViewAllLink>}
         >
-          {!loading && data?.dashboard == null ? (
-            <BlockNote text="Shift numbers could not load." action="Try again" onAction={refresh} />
-          ) : (
+          {(loading || hasCounts) ? (
             <StatList
               loading={loading}
               rows={[
-                { label: 'Open shifts', value: Number(summary?.open_count ?? 0) },
-                { label: 'Confirmed, coming up', value: Number(summary?.upcoming_confirmed_count ?? summary?.confirmed_count ?? 0) },
+                ...(loading || counts?.open != null ? [{ label: 'Open shifts', value: counts?.open ?? '' }] : []),
+                ...(loading || counts?.upcoming != null ? [{ label: 'Upcoming confirmed shifts', value: counts?.upcoming ?? '' }] : []),
               ]}
             />
-          )}
+          ) : null}
+          {!loading && (counts?.open == null || counts?.upcoming == null) ? (
+            <SectionRecovery
+              message={hasCounts ? 'Some shift counts are unavailable.' : 'Shift counts are unavailable.'}
+              label="Reload shift counts"
+              busy={retrying.counts === scopeKey}
+              disabled={refreshing}
+              onRetry={() => void retrySection('counts')}
+            />
+          ) : null}
         </SectionCard>
       ) : null}
 
       <SectionCard title="Pills" icon={<Pill />} flush>
         {loading ? (
           <BlockLoading rows={1} />
-        ) : data?.pills == null ? (
-          <BlockNote text="Your pill balance could not load." action="Try again" onAction={refresh} />
         ) : (
-          <Rows>
-            <ItemRow
-              icon={<Pill />}
-              tone="magenta"
-              label={plural(data.pills.balance, 'pill')}
-              detail={`${plural(data.pills.cost, 'pill')} per shift post`}
-              onPress={() => go(adminPath('pills'))}
-            />
-          </Rows>
+          <>
+            {balance != null ? (
+              <Rows>
+                <ItemRow
+                  icon={<Pill />}
+                  tone="magenta"
+                  label={plural(balance, 'pill')}
+                  detail={cost == null ? undefined : `${plural(cost, 'pill')} per shift post`}
+                  onPress={() => go(adminPath('pills'))}
+                />
+              </Rows>
+            ) : null}
+            {(balance == null || cost == null) ? (
+              <SectionRecovery
+                inset
+                message={balance == null ? 'Your pill balance is unavailable.' : 'The pill cost per shift post is unavailable.'}
+                label="Reload pill balance"
+                busy={retrying.pills === scopeKey}
+                disabled={refreshing}
+                onRetry={() => void retrySection('pills')}
+              />
+            ) : null}
+          </>
         )}
       </SectionCard>
 
@@ -290,3 +361,25 @@ export default function AdminHomeScreen() {
     </HomeScroll>
   );
 }
+
+function SectionRecovery({ message, label, busy, disabled, onRetry, inset }: {
+  message: string; label: string; busy: boolean; disabled: boolean; onRetry: () => void; inset?: boolean;
+}) {
+  return (
+    <View style={[styles.recovery, inset && styles.recoveryInset]} accessibilityLiveRegion="polite">
+      <Text style={styles.recoveryText}>{message}</Text>
+      <Button label={label} variant="outlined" busy={busy} busyLabel="Loading…" disabled={disabled} onPress={onRetry} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  recovery: { alignItems: 'flex-start', gap: space.md },
+  recoveryInset: { paddingHorizontal: space.xl, paddingBottom: space.xl },
+  recoveryText: {
+    color: colors.textSecondary,
+    fontFamily: font.inter.regular,
+    fontSize: type.bodyMedium.fontSize,
+    lineHeight: type.bodyMedium.lineHeight,
+  },
+});

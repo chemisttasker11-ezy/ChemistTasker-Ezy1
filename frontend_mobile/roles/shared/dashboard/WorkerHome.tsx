@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Button } from 'react-native-paper';
 import { useRouter } from 'expo-router';
-import { colors, radius, space } from '@/constants/tokens';
+import { colors, font, radius, space, type } from '@/constants/tokens';
 import {
   CalendarCheck,
   CalendarDays,
@@ -31,13 +31,14 @@ import {
   remainingWorkStartInstant,
   workforce,
 } from '@chemisttasker/shared-core';
-import { ContentState, SectionCard, ViewAllLink } from '@/components/ui';
+import { Button as HomeButton, SectionCard, ViewAllLink } from '@/components/ui';
 import { useAuth } from '@/context/AuthContext';
 import { statusToneFor } from '@/features/parity/statusTone';
 import { openMap } from '@/roles/shared/shifts/WorkerBookedShifts';
 import getShiftPharmacyName from '@/roles/shared/shifts/utils/getShiftPharmacyName';
 import { type DashboardPayload, useScopedDashboard } from './dashboardScope';
 import { BlockLoading, BlockNote, HomeScroll, ItemRow, type NextStep, NextStepCard, Rows } from './ManagerHome';
+import { WorkerNextAction } from './WorkerNextAction';
 import { formatDay, formatTime, plural, roleWord, slotStart, timeRange } from './managerHomeLogic';
 import {
   bookedDayLabel,
@@ -129,7 +130,6 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
   const [snapshot, setData] = useState<HomeData | null>(null);
   const data = !scopeLoading && snapshot?.scopeKey === scopeKey ? snapshot : null;
   const [failedScope, setFailedScope] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
   const [now, setNow] = useState(() => new Date());
   // Only the newest load may land, so a workspace switch mid-load never shows the old workspace.
   const generation = useRef(0);
@@ -187,19 +187,33 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
     });
   }, [fetchDashboard, platform, role, scopeKey, scopeLoading, selectedPharmacyId, userId]);
 
+  type RefreshRequest = { load: typeof load };
+  const refreshOwner = useRef<RefreshRequest | null>(null);
+  const [refreshRequest, setRefreshRequest] = useState<RefreshRequest | null>(null);
+  const refreshing = refreshRequest?.load === load;
   useEffect(() => {
     void load();
-    return () => { generation.current += 1; };
+    return () => {
+      generation.current += 1;
+      refreshOwner.current = null;
+    };
   }, [load]);
 
   const refresh = useCallback(async () => {
-    setRefreshing(true);
+    if (scopeLoading || refreshOwner.current?.load === load) return;
+    const request = { load };
+    refreshOwner.current = request;
+    setRefreshRequest(request);
     try {
       await load();
     } finally {
-      setRefreshing(false);
+      // A stale refresh must not clear a newer refresh in another workspace.
+      if (refreshOwner.current === request) {
+        refreshOwner.current = null;
+        setRefreshRequest(null);
+      }
     }
-  }, [load]);
+  }, [load, scopeLoading]);
 
   const shiftRoute = useCallback(
     (shift: WorkerShift) => (shift.source === 'booked' && shift.shiftId != null ? `/${persona}/shifts/${shift.shiftId}` : `/${persona}/roster`),
@@ -233,9 +247,9 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
     const steps: Record<WorkerStepKey, () => NextStep> = {
       retry: () => ({
         key: 'retry',
-        title: clock == null ? 'Clock status could not load' : 'Your next step could not load',
-        body: 'Check your connection, then try again.',
-        action: 'Try again',
+        title: clock == null ? 'Clock-in status unavailable' : 'Your next step is unavailable',
+        body: clock == null ? 'Check whether you’re clocked in.' : 'You can still use the sections that loaded.',
+        action: 'Refresh Home',
         icon: <Clock />,
         onPress: refresh,
       }),
@@ -313,7 +327,9 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
   if (failedScope === scopeKey && data) {
     return (
       <HomeScroll refreshing={refreshing} onRefresh={refresh}>
-        <ContentState kind="error" title="Home could not load" description="Check your connection, then try again." onAction={refresh} />
+        <HomeRecovery title="Home could not load"
+          body="Check your shifts and clock-in status."
+          refreshing={refreshing} onRefresh={refresh} />
       </HomeScroll>
     );
   }
@@ -322,7 +338,13 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
 
   return (
     <HomeScroll refreshing={refreshing} onRefresh={refresh}>
-      <NextStepCard step={step} loading={loading} />
+      {step?.key === 'retry' ? (
+        <HomeRecovery title={step.title} body={step.body} refreshing={refreshing} onRefresh={refresh} />
+      ) : step ? (
+        <WorkerNextAction step={step} />
+      ) : (
+        <NextStepCard step={null} loading={loading} />
+      )}
       {data?.bookedTimingUnavailable ? (
         <BlockNote text="You're still booked. We can't verify the pharmacy time for some confirmed dates here."
           action="View confirmed shifts" onAction={() => go(`/${persona}/shifts?section=confirmed`)} />
@@ -360,12 +382,28 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
   );
 }
 
+/** Home reloads its reads, never a clock or booking action. Keep usable sections below this note. */
+function HomeRecovery({ title, body, refreshing, onRefresh }: {
+  title: string;
+  body: string;
+  refreshing: boolean;
+  onRefresh: () => void;
+}) {
+  return (
+    <SectionCard title={title}>
+      <Text style={styles.recoveryCopy}>{body}</Text>
+      <HomeButton label="Refresh Home" variant="outlined" busy={refreshing}
+        busyLabel="Refreshing Home…" onPress={onRefresh} style={styles.recoveryAction} />
+    </SectionCard>
+  );
+}
+
 type BlockProps = { data: HomeData | null; loading: boolean; go: (route: string) => void; onRetry: () => void };
 
 function ThisWeek({ data, loading, now, persona, go, onRetry }: BlockProps & { now: Date; persona: string }) {
   const week = data?.week;
   return (
-    <SectionCard title="This week" icon={<CalendarDays />} flush action={<ViewAllLink onPress={() => go(`/${persona}/roster`)}>My roster</ViewAllLink>}>
+    <SectionCard title="This week" icon={<CalendarDays />} flush wrapHeaderAction action={<ViewAllLink onPress={() => go(`/${persona}/roster`)}>My roster</ViewAllLink>}>
       {loading ? (
         <BlockLoading rows={3} />
       ) : week == null ? (
@@ -397,7 +435,7 @@ function ThisWeek({ data, loading, now, persona, go, onRetry }: BlockProps & { n
 function Requests({ data, loading, now, persona, go, onRetry }: BlockProps & { now: Date; persona: string }) {
   const requests = data?.requests;
   return (
-    <SectionCard title="Requests" icon={<Inbox />} flush action={<ViewAllLink onPress={() => go('/my-leave')}>My leave</ViewAllLink>}>
+    <SectionCard title="Requests" icon={<Inbox />} flush wrapHeaderAction action={<ViewAllLink onPress={() => go('/my-leave')}>My leave</ViewAllLink>}>
       {loading ? (
         <BlockLoading />
       ) : requests == null ? (
@@ -429,7 +467,7 @@ function Requests({ data, loading, now, persona, go, onRetry }: BlockProps & { n
 function Hours({ data, loading, go, onRetry }: BlockProps) {
   const hours = data?.hours;
   return (
-    <SectionCard title="Hours this period" icon={<Timer />} flush action={<ViewAllLink onPress={() => go('/my-hours')}>My hours</ViewAllLink>}>
+    <SectionCard title="Hours this period" icon={<Timer />} flush wrapHeaderAction action={<ViewAllLink onPress={() => go('/my-hours')}>My hours</ViewAllLink>}>
       {loading ? (
         <BlockLoading rows={1} />
       ) : hours == null ? (
@@ -456,15 +494,18 @@ function Hours({ data, loading, go, onRetry }: BlockProps) {
 }
 
 function ShiftsForYou({ data, loading, now, persona, go, onRetry }: BlockProps & { now: Date; persona: string }) {
-  const shifts = data?.dashboard ? data.dashboard.recommended_shifts ?? [] : null;
+  const shifts = data?.dashboard?.recommended_shifts;
+  const browse = () => go(`/${persona}/shifts?section=public`);
+  const hasRecommendations = Array.isArray(shifts) && shifts.length > 0;
   return (
-    <SectionCard title="Shifts for you" icon={<Search />} flush action={<ViewAllLink onPress={() => go(`/${persona}/shifts`)}>All shifts</ViewAllLink>}>
+    <SectionCard title="Shifts for you" icon={<Search />} flush wrapHeaderAction
+      action={hasRecommendations ? <ViewAllLink onPress={browse}>Browse public shifts</ViewAllLink> : undefined}>
       {loading ? (
         <BlockLoading rows={3} />
-      ) : shifts == null ? (
-        <BlockNote text="Shifts could not load." action="Try again" onAction={onRetry} />
+      ) : !Array.isArray(shifts) ? (
+        <BlockNote text="Recommendations could not load." action="Try again" onAction={onRetry} />
       ) : shifts.length === 0 ? (
-        <BlockNote text="No matches right now. New shifts near you show up here first." action="Browse shifts" onAction={() => go(`/${persona}/shifts`)} />
+        <BlockNote text="No recommended shifts right now." action="Browse public shifts" onAction={browse} />
       ) : (
         <Rows>
           {shifts.slice(0, ROWS).map((shift) => {
@@ -491,7 +532,7 @@ function Money({ data, loading, persona, go, onRetry }: BlockProps & { persona: 
   const unpaid = Number(summary?.unpaid_count ?? 0) || 0;
   const billed = summary?.total_billed ?? data?.dashboard?.bills_summary?.total_billed;
   return (
-    <SectionCard title="Money" icon={<CreditCard />} flush action={<ViewAllLink onPress={() => go(`/${persona}/invoice`)}>Invoices</ViewAllLink>}>
+    <SectionCard title="Money" icon={<CreditCard />} flush wrapHeaderAction action={<ViewAllLink onPress={() => go(`/${persona}/invoice`)}>Invoices</ViewAllLink>}>
       {loading ? (
         <BlockLoading />
       ) : !data?.dashboard ? (
@@ -515,6 +556,16 @@ function Money({ data, loading, persona, go, onRetry }: BlockProps & { persona: 
 }
 
 const styles = StyleSheet.create({
+  recoveryCopy: {
+    color: colors.textSecondary,
+    fontFamily: font.inter.regular,
+    fontSize: type.bodyMedium.fontSize,
+    lineHeight: type.bodyMedium.lineHeight,
+  },
+  recoveryAction: {
+    alignSelf: 'flex-start',
+    marginTop: space.md,
+  },
   nextShiftsLinkWrap: {
     alignItems: 'flex-start',
     marginTop: -space.xs,

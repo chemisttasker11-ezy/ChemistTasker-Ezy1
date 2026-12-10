@@ -109,13 +109,14 @@ function runAuthGateInVM(transpiledCode, {
     useRef: value => ({ current: value }),
     useLayoutEffect: fn => fn(),
     updateSessionReturnRoute: () => {},
-    accessDeniedRoute: (page, reason = 'workspace') => ({ pathname: '/access-denied', params: { page, reason } }),
+    accessDeniedRoute: (page, reason = 'role') => ({ pathname: '/access-denied', params: { page, reason } }),
     useSegments: () => route.segments || [],
     useAuth: () => ({ user, isLoading: false, hasCapability, expiredSession }),
     useWorkspace: () => ({ selectedPharmacyId }),
     useAhpra: () => ahpra,
     useEffect: (fn) => { registeredEffect = fn; },
     View: 'View',
+    colors: { surfaceBg: '#FFFFFF' },
     BrandLoader: 'BrandLoader',
     AhpraStatus: 'AhpraStatus',
     ownerSetupPaths: { dashboard: '/owner/dashboard' },
@@ -211,7 +212,7 @@ test('Negative proof: removing invoices from allowAuthenticatedAccess causes Aut
   });
   const ownerResult = await ownerRunner.flush();
   assert.equal(ownerResult.routerCalls.length, 1, 'OWNER must be redirected when invoices alias is missing');
-  assert.deepEqual(ownerResult.routerCalls[0].target, { pathname: '/access-denied', params: { page: '/invoices', reason: 'workspace' } });
+  assert.deepEqual(ownerResult.routerCalls[0].target, { pathname: '/access-denied', params: { page: '/invoices', reason: 'role' } });
 
   // 2. PHARMACIST on /invoices without alias redirects to /pharmacist/home
   const pharmRunner = runAuthGateInVM(codeWithoutInvoices, {
@@ -220,7 +221,7 @@ test('Negative proof: removing invoices from allowAuthenticatedAccess causes Aut
   });
   const pharmResult = await pharmRunner.flush();
   assert.equal(pharmResult.routerCalls.length, 1, 'PHARMACIST must be redirected when invoices alias is missing');
-  assert.deepEqual(pharmResult.routerCalls[0].target, { pathname: '/access-denied', params: { page: '/invoices', reason: 'workspace' } });
+  assert.deepEqual(pharmResult.routerCalls[0].target, { pathname: '/access-denied', params: { page: '/invoices', reason: 'role' } });
 
   // 3. OTHER_STAFF on /invoices without alias redirects to /otherstaff/home
   const staffRunner = runAuthGateInVM(codeWithoutInvoices, {
@@ -229,7 +230,7 @@ test('Negative proof: removing invoices from allowAuthenticatedAccess causes Aut
   });
   const staffResult = await staffRunner.flush();
   assert.equal(staffResult.routerCalls.length, 1, 'OTHER_STAFF must be redirected when invoices alias is missing');
-  assert.deepEqual(staffResult.routerCalls[0].target, { pathname: '/access-denied', params: { page: '/invoices', reason: 'workspace' } });
+  assert.deepEqual(staffResult.routerCalls[0].target, { pathname: '/access-denied', params: { page: '/invoices', reason: 'role' } });
 });
 
 test('Guest navigating to /invoices redirects to login with returnTo=/invoices', async () => {
@@ -275,7 +276,7 @@ test('Mobile-unverified PHARMACIST navigating to /invoices redirects to /mobile-
   });
 });
 
-test('Frozen AHPRA registration redirects PHARMACIST to /pharmacist/profile-basic-info', async () => {
+test('Frozen AHPRA registration explains the pause (account reason) instead of redirecting silently', async () => {
   const code = extractAuthGateBundle();
   const runner = runAuthGateInVM(code, {
     route: { pathname: '/invoices', segments: ['invoices'] },
@@ -291,7 +292,7 @@ test('Frozen AHPRA registration redirects PHARMACIST to /pharmacist/profile-basi
   assert.equal(routerCalls.length, 1, 'Frozen AHPRA must trigger redirection');
   assert.deepEqual(routerCalls[0], {
     action: 'replace',
-    target: '/pharmacist/profile-basic-info',
+    target: { pathname: '/access-denied', params: { page: '/invoices', reason: 'account' } },
   });
 });
 
@@ -310,6 +311,53 @@ test('User without MANAGE_ROSTER capability navigating to manager route receives
   });
 });
 
+test('F21 role mismatches are labelled as the wrong role, never as a missing pharmacy permission', async () => {
+  const code = extractAuthGateBundle();
+  for (const [role, pathname] of [['OWNER', '/next-shifts'], ['EXPLORER', '/next-shifts'], ['PHARMACIST', '/setup/owner/pharmacy'], ['PHARMACIST', '/owner/dashboard']]) {
+    const runner = runAuthGateInVM(code, { route: { pathname, segments: pathname.slice(1).split('/') },
+      user: { role, is_mobile_verified: true }, hasCapability: () => true });
+    const { routerCalls } = await runner.flush();
+    assert.deepEqual(routerCalls, [{ action: 'replace', target: { pathname: '/access-denied', params: { page: pathname, reason: 'role' } } }], `${role} ${pathname}`);
+  }
+  // Positive control: the intended audience still opens next shifts.
+  for (const role of ['PHARMACIST', 'OTHER_STAFF']) {
+    const runner = runAuthGateInVM(code, { route: { pathname: '/next-shifts', segments: ['next-shifts'] }, user: { role, is_mobile_verified: true } });
+    assert.deepEqual((await runner.flush()).routerCalls, [], role);
+  }
+});
+
+test('F21 a paused worker stays on the pause notice and support form, and the pause is not cleared there', async () => {
+  const code = extractAuthGateBundle();
+  for (const pathname of ['/access-denied', '/contact']) {
+    let cleared = 0;
+    const runner = runAuthGateInVM(code, { route: { pathname, segments: [pathname.slice(1)] },
+      user: { role: 'OTHER_STAFF', is_mobile_verified: true },
+      ahpra: { summary: { state: 'suspended', frozen: true }, loading: false, refusal: { detail: 'paused' }, clearRefusal() { cleared++; } } });
+    assert.deepEqual((await runner.flush()).routerCalls, [], pathname);
+    assert.equal(cleared, 0, pathname);
+  }
+});
+
+test('P4-294 #2 a paused worker sees the pause notice, support form and details page without the status overlay, but not work', async () => {
+  const code = extractAuthGateBundle();
+  for (const [role, details] of [['PHARMACIST', '/pharmacist/profile-basic-info'], ['OTHER_STAFF', '/otherstaff/profile-regulatory']]) {
+    for (const refusal of [null, { detail: 'paused' }]) {
+      const ahpra = { summary: { state: 'suspended', frozen: true }, loading: false, refusal, clearRefusal() {} };
+      for (const pathname of ['/access-denied', '/contact', details]) {
+        const runner = runAuthGateInVM(code, { route: { pathname, segments: pathname.slice(1).split('/') }, user: { role, is_mobile_verified: true }, ahpra });
+        assert.deepEqual((await runner.flush()).routerCalls, [], `${role} ${pathname}`);
+        assert.equal(runner.tree, null, `${role} ${pathname}: no full-screen overlay over a safe page`);
+      }
+      // Negative control: protected work stays behind the overlay and the redirect.
+      for (const pathname of [`/${role === 'PHARMACIST' ? 'pharmacist' : 'otherstaff'}/shifts`, '/my-roster', '/invoices', '/manager/roster']) {
+        const runner = runAuthGateInVM(code, { route: { pathname, segments: pathname.slice(1).split('/') }, user: { role, is_mobile_verified: true }, ahpra });
+        assert.deepEqual((await runner.flush()).routerCalls, [{ action: 'replace', target: { pathname: '/access-denied', params: { page: pathname, reason: 'account' } } }], `${role} ${pathname}`);
+        assert.equal(runner.tree?.props?.children?.type, 'AhpraStatus', `${role} ${pathname}: overlay covers work`);
+      }
+    }
+  }
+});
+
 test('frozen workers can read their own alert inbox but cannot reopen work or another persona inbox', async () => {
   const code = extractAuthGateBundle();
   for (const path of ['/notifications', '/pharmacist/notifications', '/pharmacist/shifts', '/owner/notifications']) {
@@ -322,7 +370,7 @@ test('frozen workers can read their own alert inbox but cannot reopen work or an
     if (path === '/notifications' || path === '/pharmacist/notifications') {
       assert.deepEqual(result.routerCalls, [], path);
       assert.equal(runner.tree, null, 'own inbox remains mounted');
-    } else assert.deepEqual(result.routerCalls, [{ action: 'replace', target: '/pharmacist/profile-basic-info' }], path);
+    } else assert.deepEqual(result.routerCalls, [{ action: 'replace', target: { pathname: '/access-denied', params: { page: path, reason: 'account' } } }], path);
   }
 });
 
@@ -343,7 +391,7 @@ test('actual root gate allows calendar and cancellation maintenance without gran
     const result = await runner.flush();
     if (pathname === '/personal-calendar' || pathname === '/booking-cancellations') {
       assert.deepEqual(result.routerCalls, [], pathname); assert.equal(runner.tree, null);
-    } else assert.deepEqual(result.routerCalls, [{ action: 'replace', target: '/pharmacist/profile-basic-info' }], pathname);
+    } else assert.deepEqual(result.routerCalls, [{ action: 'replace', target: { pathname: '/access-denied', params: { page: pathname, reason: 'account' } } }], pathname);
   }
 });
 
@@ -373,6 +421,18 @@ test('real root gate permits signed email references anonymously, including an e
       assert.deepEqual((await runner.flush()).routerCalls, []); assert.equal(runner.tree, null);
     }
   }
+});
+
+test('root notifications preserve the exact inbox when the visitor signs in', async () => {
+  const route = { pathname: '/notifications', segments: ['notifications'], params: { source: 'ignored' } };
+  const sanitize = realReturnRoutes.sanitizeReturnTo;
+  assert.equal(sanitize('/notifications?source=ignored'), '/notifications');
+  assert.equal(sanitize('/notifications/history'), null);
+  assert.equal(sanitize('/explorer/notifications'), null);
+  const guest = runAuthGateInVM(extractAuthGateBundle(), { user: null, route, sanitize });
+  assert.deepEqual((await guest.flush()).routerCalls, [
+    { action: 'replace', target: { pathname: '/login', params: { returnTo: '/notifications' } } },
+  ]);
 });
 
 test('real root gate preserves account-request return and allows recipients without unrelated work permissions', async () => {
@@ -534,7 +594,7 @@ test('unmatched route does not override regulatory, owner setup or expired-sessi
   const scenarios = [
     { options: { user: { role: 'PHARMACIST', is_mobile_verified: true },
       ahpra: { summary: { state: 'active', frozen: true }, loading: false, refusal: null, clearRefusal() {} } },
-      expected: '/pharmacist/profile-basic-info' },
+      expected: { pathname: '/access-denied', params: { page: '/outdated-link', reason: 'account' } } },
     { options: { user: { role: 'PHARMACIST', is_mobile_verified: false } }, expected: '/mobile-verify' },
     { options: { user: { role: 'OWNER', is_mobile_verified: true }, ownerNextPath: '/setup/owner/pharmacy' }, expected: '/setup/owner/pharmacy' },
     { options: { user: null, expiredSession: { returnTo: '/outdated-link?source=notice' } },
@@ -546,5 +606,37 @@ test('unmatched route does not override regulatory, owner setup or expired-sessi
     const h = runAuthGateInVM(extractAuthGateBundle(), { route, ...options });
     const result = await h.flush();
     assert.deepEqual(result.routerCalls, [{ action: 'replace', target: expected }]);
+  }
+});
+
+test('real AuthGate admits guest Explore, preserves safe context across sign-in and honors verification and owner setup', async () => {
+  const gate = extractAuthGateBundle();
+  const explore = '/explore/hubs/owner';
+  const segments = ['explore', 'hubs', '[hub]'];
+  const worker = { id: 7, role: 'PHARMACIST', is_mobile_verified: true };
+  const owner = { id: 8, role: 'OWNER', is_mobile_verified: true };
+  const context = `${explore}?source=more`;
+  const login = { pathname: '/login', segments: ['login'], params: {
+    returnTo: `${context}&unrelated=ignore`,
+  } };
+  const verify = { pathname: '/mobile-verify', segments: ['mobile-verify'], params: { returnTo: context } };
+  const replace = target => [{ action: 'replace', target }];
+  const cases = [
+    ['guest root', null, { pathname: '/explore', segments: ['explore'] }, null, []],
+    ['guest nested', null, { pathname: explore, segments }, null, []],
+    ['verified nested', worker, { pathname: explore, segments }, null, []],
+    ['unverified direct', { ...worker, is_mobile_verified: false }, { pathname: explore, segments }, null, replace('/mobile-verify')],
+    ['unverified from login', { ...worker, is_mobile_verified: false }, login, null, replace({ pathname: '/mobile-verify', params: { returnTo: context } })],
+    ['verified return', worker, verify, null, replace(context)],
+    ['ordinary login', worker, login, null, replace(context)],
+    ['incomplete owner direct', owner, { pathname: explore, segments }, '/setup/owner/onboarding', replace('/setup/owner/onboarding')],
+    ['incomplete owner from login', owner, login, '/setup/owner/onboarding', replace('/setup/owner/onboarding')],
+    ['completed owner', owner, { pathname: explore, segments }, null, []],
+  ];
+  for (const [name, user, route, ownerNextPath, expected] of cases) {
+    const mounted = runAuthGateInVM(gate, { user, route, ownerNextPath, sanitize: realReturnRoutes.sanitizeReturnTo });
+    const result = await mounted.flush();
+    assert.deepEqual(result.routerCalls, expected, name);
+    result.cleanup();
   }
 });

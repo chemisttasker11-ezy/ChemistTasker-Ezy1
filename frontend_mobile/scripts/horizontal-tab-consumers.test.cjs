@@ -37,12 +37,12 @@ function harness(relative, initial = {}, extra = {}, exportName) {
     createElement: node,
     useState(value) { const i = si++; if (!(i in slots)) slots[i] = i in initial ? initial[i] : typeof value === 'function' ? value() : value; return [slots[i], action => { slots[i] = typeof action === 'function' ? action(slots[i]) : action; }]; },
     useRef(value) { const i = ri++; return refs[i] || (refs[i] = { current: value }); },
-    useMemo: fn => fn(), useCallback: fn => fn, useEffect: () => {},
+    useMemo: fn => fn(), useCallback: fn => fn, useEffect: () => {}, useSyncExternalStore: (_subscribe, read) => read(),
   };
   react.default = react;
   const shared = {
     ...proprietor,
-    workerSkillRole: () => 'PHARMACIST', searchRoleSkillGroups: () => groups,
+    workerSkillRole: () => 'PHARMACIST', searchRoleSkillGroups: () => groups, normalizeSavedSkillCodes: (_registry, values) => values, normalizeVerification: () => null,
     financeToday: () => '2026-11-06', financeStatus: () => 'Saved', finance: {},
   };
   const mocks = {
@@ -53,8 +53,9 @@ function harness(relative, initial = {}, extra = {}, exportName) {
     '@chemisttasker/shared-core/skills_registry.json': { skills: [] },
     '@/components/ui/SegmentTabs': { SegmentTabs: segment, tabPanelProps: (id, value) => ({ nativeID: `${id}-panel`, accessibilityLabelledBy: `${id}-tab-${value}` }) },
     '@/components/ui/ResponsiveSegmentedButtons': { ResponsiveSegmentedButtons: choices },
-    '@/constants/tokens': { colors: token, font: token, radius: token, space: token, touch: { min: 48 }, type: token },
+    '@/constants/tokens': { themed: light => light, colors: token, font: token, radius: token, space: token, touch: { min: 48 }, type: token },
     '@/context/AuthContext': { useAuth: () => ({ user: null, hasCapability: () => false }) },
+    '@/utils/authSession': { getSessionGeneration: () => 0, watchSessionGeneration: () => () => {} },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ isLoading: false }) },
     'expo-router': { useRouter: () => ({ push() {}, back() {} }), useLocalSearchParams: () => ({}), useSegments: () => ['pharmacist'], usePathname: () => '' },
     'react-native-safe-area-context': { SafeAreaView: widget, useSafeAreaInsets: () => ({ bottom: 0 }) },
@@ -75,19 +76,25 @@ function harness(relative, initial = {}, extra = {}, exportName) {
   vm.runInContext(js, context);
   return { render: props => { si = 0; ri = 0; return (exportName ? module.exports[exportName] : module.exports.default || module.exports.AnonymousShiftBoardScreen)(props || {}); }, slots };
 }
-for (const [role, loadingIndex] of [['pharmacist', 1], ['otherstaff', 2]]) {
+for (const role of ['pharmacist', 'otherstaff']) {
   test(`${role} skills categories show full labels and change selected category`, () => {
-    const h = harness(`roles/${role}/profile-tabs/SkillsScreen.tsx`, { [loadingIndex]: false });
-    let control = find(h.render(), n => n.type === segment);
+    // The browser fixture mounts the full route and account read boundary.
+    // This narrow VM test exercises category changes on the confirmed form.
+    const h = harness(`roles/${role}/profile-tabs/SkillsScreen.tsx`, {}, {}, 'SkillsForm');
+    const props = { initial: { skills: [], software: [] }, isCurrent: () => true };
+    let control = find(h.render(props), n => n.type === segment);
     assert.deepEqual(Array.from(control.props.tabs, t => t.label), groups.map(g => g.label));
     assert.equal(control.props.value, 'clinical');
     control.props.onChange('operations');
-    control = find(h.render(), n => n.type === segment);
+    control = find(h.render(props), n => n.type === segment);
     assert.equal(control.props.value, 'operations');
   });
 }
 test('finance changes section and status through production callbacks', () => {
-  const h = harness('roles/shared/invoices/FinanceWorkspace.tsx', { 8: false });
+  // Simulate a completed issued-invoice read for the signed-in fixture scope.
+  const h = harness('roles/shared/invoices/FinanceWorkspace.tsx', { 7: '77:issued:0:', 11: false }, {
+    '@/context/AuthContext': { useAuth: () => ({ user: { id: 77, role: 'PHARMACIST' }, identityGeneration: 0 }) },
+  });
   let tree = h.render({});
   let status = find(tree, n => n.type === choices);
   status.props.onValueChange('Approved for payment');
@@ -125,7 +132,7 @@ test('pharmacy section uses full labels and changes section', () => {
 test('finance existing tools receives its section header without an outer scroll', () => {
   let header;
   const existingTools = value => { header = value; return node('legacy-list', {}); };
-  const h = harness('roles/shared/invoices/FinanceWorkspace.tsx', { 8: false });
+  const h = harness('roles/shared/invoices/FinanceWorkspace.tsx', { 9: false });
   let tree = h.render({ existingTools });
   find(tree, n => n.type === segment).props.onChange('Existing tools');
   tree = h.render({ existingTools });

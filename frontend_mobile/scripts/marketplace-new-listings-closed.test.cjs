@@ -15,6 +15,7 @@ test('R with new listings switched off every editor step shows the closed notice
     const nodes = h.currentNodes();
     assert.ok(texts(nodes).includes("New listings aren't open yet"), screen);
     assert.equal(nodes.some(node => node.type === 'Field' || node.type === 'Button'), false, screen);
+    assert.equal(nodes.find(node => node.type === 'EmptyState' && node.props?.title === "New listings aren't open yet")?.props.actionLabel, 'Browse Marketplace', screen);
     h.unmount();
   }
   // Switched on (or an older server without the field): the editor shows.

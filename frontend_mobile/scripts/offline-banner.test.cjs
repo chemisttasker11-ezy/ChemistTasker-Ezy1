@@ -9,6 +9,7 @@ function harness({ top = 59, connected = false, drafts = [], error = null } = {}
     'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { View: 'View', StyleSheet: { create: value => value } },
     'react-native-paper': { Button: 'Button', Icon: 'Icon', Text: 'Text' },
+    '@/constants/tokens': require('./tokens-fixture.cjs'),
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: state.top, bottom: 34, left: 0, right: 0 }) },
     '@react-native-community/netinfo': { useNetInfo: () => ({ isConnected: state.connected, isInternetReachable: state.connected }) },
     'expo-router': { router: { push: route => state.routes.push(route) } },

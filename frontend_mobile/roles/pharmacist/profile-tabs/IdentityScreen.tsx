@@ -2,12 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Linking, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, HelperText, Menu, Text, TextInput } from 'react-native-paper';
-import { evidenceExplainer, getOnboardingDetail, updateOnboardingForm, type EvidenceState } from '@chemisttasker/shared-core';
+import { evidenceExplainer, updateOnboardingForm, type EvidenceState } from '@chemisttasker/shared-core';
 import { API_BASE_URL } from '@/constants/api';
 import { AUS_STATES, DOC_TYPES, pickSingleDocument, roleKey, toRNFile } from './shared';
 import { EvidenceStatus } from '../../shared/skills/VerificationBadges';
 import { useUnsavedChangesGuard } from '../../shared/forms/useUnsavedChangesGuard';
-import { BrandLoader } from '@/components/ui';
+import { ProfileReadBoundary } from '../../shared/profile/ProfileReadBoundary';
+import { colors } from '@/constants/tokens';
 
 type ApiData = {
   government_id?: string | null;
@@ -25,45 +26,31 @@ const fileUrl = (path?: string | null) => {
 };
 
 export default function PharmacistIdentityScreen() {
-  const [loading, setLoading] = useState(true);
+  return (
+    <ProfileReadBoundary<ApiData> role={roleKey} page="identity">
+      {(data, isCurrent) => <IdentityForm initial={data} isCurrent={isCurrent} />}
+    </ProfileReadBoundary>
+  );
+}
+
+function IdentityForm({ initial, isCurrent }: { initial: ApiData; isCurrent: () => boolean }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [data, setData] = useState<ApiData>({});
-  const [meta, setMeta] = useState<Record<string, string>>({});
+  const [data, setData] = useState<ApiData>(initial);
+  const [meta, setMeta] = useState<Record<string, string>>(initial.identity_meta || {});
   const [docMenuVisible, setDocMenuVisible] = useState(false);
   const [stateMenuVisible, setStateMenuVisible] = useState(false);
   const [primaryFile, setPrimaryFile] = useState<any>(null);
   const [secondaryFile, setSecondaryFile] = useState<any>(null);
   const unsaved = useUnsavedChangesGuard(
     { data, meta, primaryFile, secondaryFile },
-    { enabled: !loading, onSave: () => save(false), saving }
+    { onSave: () => save(false), saving }
   );
 
   useEffect(() => {
-    let mounted = true;
-    const load = async () => {
-      try {
-        const res: any = await getOnboardingDetail(roleKey);
-        if (!mounted) return;
-        setData(res || {});
-        setMeta((res?.identity_meta as Record<string, string>) || {});
-        unsaved.markClean({
-          data: res || {},
-          meta: (res?.identity_meta as Record<string, string>) || {},
-          primaryFile: null,
-          secondaryFile: null,
-        });
-      } catch (err: any) {
-        if (!mounted) return;
-        setError(err?.response?.data?.detail || err?.message || 'Failed to load identity.');
-      } finally {
-        if (mounted) setLoading(false);
-      }
-    };
-    void load();
-    return () => {
-      mounted = false;
-    };
+    unsaved.markClean({ data, meta, primaryFile: null, secondaryFile: null });
+    // The keyed read boundary mounts this form once per successful account-scoped read.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Same rule as web IdentityV2: an upload is "check pending" until the document check records a result.
@@ -78,6 +65,7 @@ export default function PharmacistIdentityScreen() {
   const updateMeta = (k: string, v: string) => setMeta((p) => ({ ...p, [k]: v }));
 
   const save = async (submitForVerification: boolean) => {
+    if (!isCurrent() || saving) return false;
     setSaving(true);
     setError('');
     try {
@@ -90,6 +78,7 @@ export default function PharmacistIdentityScreen() {
       fd.append('identity_meta', JSON.stringify(meta || {}));
 
       const res: any = await updateOnboardingForm(roleKey, fd as any);
+      if (!isCurrent()) return false;
       setData(res || {});
       setMeta((res?.identity_meta as Record<string, string>) || {});
       setPrimaryFile(null);
@@ -102,6 +91,7 @@ export default function PharmacistIdentityScreen() {
       });
       Alert.alert('Saved', submitForVerification ? 'Identity submitted for verification.' : 'Identity saved.');
     } catch (err: any) {
+      if (!isCurrent()) return false;
       const resp = err?.response?.data;
       if (resp && typeof resp === 'object') {
         setError(Object.entries(resp).map(([k, v]) => `${k}: ${(v as any[]).join(', ')}`).join('\n'));
@@ -110,29 +100,19 @@ export default function PharmacistIdentityScreen() {
       }
       return false;
     } finally {
-      setSaving(false);
+      if (isCurrent()) setSaving(false);
     }
   };
 
   const pickPrimary = async () => {
     const asset = await pickSingleDocument();
-    if (asset) setPrimaryFile(asset);
+    if (asset && isCurrent()) setPrimaryFile(asset);
   };
 
   const pickSecondary = async () => {
     const asset = await pickSingleDocument();
-    if (asset) setSecondaryFile(asset);
+    if (asset && isCurrent()) setSecondaryFile(asset);
   };
-
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
-        <View style={styles.loader}>
-          <BrandLoader size={44} accessibilityLabel="Loading identity…" />
-        </View>
-      </SafeAreaView>
-    );
-  }
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
@@ -231,10 +211,9 @@ export default function PharmacistIdentityScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
-  loader: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   content: { padding: 16, gap: 12, paddingBottom: 32 },
-  title: { fontWeight: '700', color: '#111827' },
-  muted: { color: '#6B7280' },
+  title: { fontWeight: '700', color: colors.textStrong },
+  muted: { color: colors.textSubtle },
   actions: { marginTop: 4, flexDirection: 'row', justifyContent: 'space-between' },
 });

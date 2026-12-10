@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone as utc
 from decimal import Decimal, InvalidOperation
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from django.db.models import Q
 from django.utils import timezone
 
 from billing.cancellation_payment_binding import complete_cancelled_payment
@@ -266,12 +267,19 @@ def credit_matches_replacement(credit, offers):
         return False
 
 
-def lock_cancelled_payment_cases(payment):
+def cancelled_payment_cases(payment):
     offers = {offer_id for attempt in FulfillmentCheckout.objects.filter(payment=payment)
               for offer_id in attempt.offer_ids}
     ids = BookingCancellation.objects.filter(cancelled_at__isnull=False,
         occurrences__snapshot__source_offer_id__in=offers).values_list('pk', flat=True).distinct()
-    return BookingCancellation.objects.select_for_update(of=('self',)).filter(pk__in=ids).order_by('pk')
+    return BookingCancellation.objects.filter(pk__in=ids).order_by('pk')
+
+
+def own_booking_payments(actor):
+    """ShiftPayment filter: shifts the actor is or was booked on. The payer's refund is not theirs (owner, 2026-12-09)."""
+    # isnull: one NULL in a NOT IN subquery would hide every payment.
+    return (Q(shift_id__in=ShiftSlotAssignment.objects.filter(user=actor).values('shift_id'))
+            | Q(shift_id__in=BookingCancellation.objects.filter(worker=actor, shift_id__isnull=False).values('shift_id')))
 
 
 def record_cancellation_reversal(payment, *, record_bundle_charge):
@@ -279,7 +287,7 @@ def record_cancellation_reversal(payment, *, record_bundle_charge):
     if not payment.refunded_amount_aud:
         return
 
-    for case in lock_cancelled_payment_cases(payment):
+    for case in cancelled_payment_cases(payment).select_for_update(of=('self',)):
         if record_bundle_charge(case, payment):
             continue
         from shifts.booking_cancellation import _action, audit_state

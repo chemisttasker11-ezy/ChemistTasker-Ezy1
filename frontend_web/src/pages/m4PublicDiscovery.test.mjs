@@ -354,6 +354,34 @@ for (const next of [false,true]) test(`R blank public title survives Pharmacist 
   assert.equal(card.candidate.role,'Pharmacist');
 });
 
+for (const next of [false,true]) test(`public feed retry keeps the selected Talent scope on ${next?'Next':'Vite'}`,async()=>{
+  let failed=false;
+  const requests=[];
+  const view=mountedTalentBoard(next,{},async params=>{
+    requests.push(JSON.parse(JSON.stringify(params)));
+    if(failed) throw new Error('Synthetic service failure');
+    return {count:0,results:[],facets:{roles:['Intern'],states:[],work_types:[],role_skills:{},software:[]}};
+  });
+  const props={publicMode:true,publicPresentation:next};
+  let tree=await view.renderWithProps(props);
+  const filters=nodes(tree,'FiltersSidebar')[0];
+  failed=true;
+  filters.onChange({...filters.filters,roles:['Intern']});
+  tree=await view.renderWithProps(props);
+  const recovery=next
+    ? nodes(tree,'Button').find(button=>button.children==='Try again')?.onClick
+    : nodes(tree,'DashboardContentState').find(state=>state.kind==='error'&&state.actionLabel==='Try again')?.onAction;
+  assert.equal(typeof recovery,'function');
+  assert.equal(nodes(tree,'Button').some(button=>button.children==='Reset filters'),false,'outage must not appear as an empty search');
+  assert.deepEqual(requests.at(-1),{page:1,page_size:10,roles:'["Intern"]',reference_code:'REF-22'});
+  failed=false;
+  recovery();
+  tree=await view.renderWithProps(props);
+  assert.deepEqual(requests.at(-1),requests.at(-2),'only the same scoped Talent read repeats');
+  assert.equal(nodes(tree,'FiltersSidebar')[0].filters.roles[0],'Intern');
+  assert.equal(!next||nodes(tree,'Button').some(button=>button.children==='Reset filters'),true,'a settled empty search still allows filter reset');
+});
+
 function realLogin(next, rawNext, verified=true) {
   const ui=hooks(), navigations=[], announcements=[], storage=new Map();
   const search='?next='+encodeURIComponent(rawNext);
@@ -383,6 +411,7 @@ function realLogin(next, rawNext, verified=true) {
   const mocks={
     react:ui.react,'react/jsx-runtime':{jsx,jsxs:jsx},
     'react-router-dom':route,'@/public/navigation':route,
+    '@/public/auth-continuation':load('landing_next/public/auth-continuation.ts',{'@/shared/browser-session':browser},window),
     'react-google-recaptcha':{default:'ReCAPTCHA'},
     '@mui/material':material,'@mui/icons-material':icons,
     '../constants/api':{API_BASE_URL:'/api/v1'},

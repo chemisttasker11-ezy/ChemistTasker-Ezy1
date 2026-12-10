@@ -1,12 +1,15 @@
 """Resolved OTP-protected admin routes, forms, privacy and response recovery."""
 import json
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Permission
 from django.test import Client, TestCase
 from django.urls import reverse
 from django_otp import DEVICE_ID_SESSION_KEY
 from django_otp.plugins.otp_totp.models import TOTPDevice
 
+from support.case_history import case_choices
 from support.models import AdminAction, DomainAction
 from onboarding.models import AhpraCheck, PharmacistOnboarding
 
@@ -18,11 +21,12 @@ class SensitiveAdministrationRouteTests(TestCase):
         self.url = reverse('otpadmin:users_user_change', args=[self.subject.pk])
         self.export_url = reverse('otpadmin:support_domainaction_export_case')
 
-    def client_for(self, verified=True):
+    def client_for(self, verified=True, *, staff=None):
+        staff = staff if staff is not None else self.staff
         client = Client(enforce_csrf_checks=True)
-        client.force_login(self.staff, backend='django.contrib.auth.backends.ModelBackend')
+        client.force_login(staff, backend='django.contrib.auth.backends.ModelBackend')
         if verified:
-            device = TOTPDevice.objects.create(user=self.staff, confirmed=True, name='Administration')
+            device = TOTPDevice.objects.create(user=staff, confirmed=True, name='Administration')
             session = client.session
             session[DEVICE_ID_SESSION_KEY] = device.persistent_id
             session.save()
@@ -42,6 +46,70 @@ class SensitiveAdministrationRouteTests(TestCase):
             response = client.get(url)
             self.assertEqual(response.status_code, 302)
             self.assertIn('login', response.url)
+        self.assertFalse(DomainAction.objects.exists())
+
+    def test_case_export_get_links_to_case_activity_only_for_existing_view_permission(self):
+        staff = get_user_model().objects.create_user(
+            email='route-case-export-only@example.test', password='synthetic', role='OWNER', is_staff=True,
+        )
+        permissions = Permission.objects.filter(content_type__app_label='support')
+        staff.user_permissions.add(permissions.get(codename='export_domainaction'))
+        client = self.client_for(staff=staff)
+        list_url = reverse('otpadmin:support_domainaction_changelist')
+
+        export_only = client.get(self.export_url, secure=True)
+        self.assertContains(export_only, 'You need permission to view case history before you can export it.')
+        self.assertContains(export_only, 'Back to administration')
+        self.assertNotContains(export_only, 'Export requested case history')
+        self.assertNotContains(export_only, 'name="target_type"')
+        self.assertNotContains(export_only, 'View the case activity list')
+        self.assertIsNone(export_only.context['case_activity_url'])
+        self.assertContains(export_only, reverse('otpadmin:index'))
+        self.assertTrue({'private', 'no-store'}.issubset(set(export_only['Cache-Control'].split(', '))))
+
+        denied = client.post(self.export_url, {
+            'target_type': 'users.User', 'target_reference': self.subject.pk,
+            'subject_reference': self.subject.pk, 'requested_by_account': 'on',
+            'csrfmiddlewaretoken': client.cookies['csrftoken'].value,
+        }, secure=True, HTTP_REFERER=f'https://testserver{self.export_url}')
+        self.assertEqual(denied.status_code, 403)
+        self.assertNotIn('Content-Disposition', denied)
+        self.assertEqual(AdminAction.objects.filter(
+            actor_reference=str(staff.pk), operation='support_domainaction_export_case', response_status=403,
+        ).count(), 1)
+
+        staff.user_permissions.add(permissions.get(codename='view_domainaction'))
+        with_view = client.get(self.export_url, {'q': 'fictional-case'}, secure=True)
+        self.assertContains(with_view, 'View the case activity list')
+        self.assertEqual(with_view.context['case_activity_url'], list_url)
+        self.assertContains(with_view, 'Export requested case history')
+        self.assertContains(with_view, 'name="csrfmiddlewaretoken"')
+        self.assertTrue({'private', 'no-store'}.issubset(set(with_view['Cache-Control'].split(', '))))
+        self.assertEqual(client.get(list_url, secure=True).status_code, 200)
+        self.assertFalse(DomainAction.objects.exists())
+
+    def test_case_export_get_labels_leave_registry_values_and_order_intact(self):
+        default_choices = case_choices()
+        client = self.client_for()
+        response = client.get(self.export_url, secure=True)
+        self.assertEqual(response.status_code, 200)
+        choices = list(response.context['form'].fields['target_type'].choices)
+        self.assertEqual([value for value, _ in choices], [value for value, _ in default_choices])
+        self.assertTrue(all(value != label for value, label in choices))
+        self.assertContains(response, '<option value="billing.FulfillmentCheckout">Shift booking checkout</option>', html=True)
+        self.assertContains(response, '<option value="shifts.BookingCancellation">Booking cancellation or no-show</option>', html=True)
+        self.assertContains(response, 'name="csrfmiddlewaretoken"')
+        self.assertEqual(case_choices(), default_choices)
+        self.assertFalse(DomainAction.objects.exists())
+
+    def test_case_export_get_retains_the_display_label_for_a_future_case_type(self):
+        client = self.client_for()
+        future_choice = ('example.FutureCase', 'Future case category')
+        choices = [*case_choices(), future_choice]
+        with patch('support.admin.case_choices', return_value=choices):
+            response = client.get(self.export_url, secure=True)
+        self.assertContains(response, '<option value="example.FutureCase">Future case category</option>', html=True)
+        self.assertEqual(list(response.context['form'].fields['target_type'].choices)[-1], future_choice)
         self.assertFalse(DomainAction.objects.exists())
 
     def test_real_user_form_has_required_reason_and_preserves_sensitive_states(self):

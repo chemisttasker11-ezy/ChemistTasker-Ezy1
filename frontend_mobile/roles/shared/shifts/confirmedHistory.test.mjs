@@ -260,10 +260,10 @@ test('buildWorkerInvoicePath creates valid invoice route only when route is prov
     buildWorkerInvoicePath('/pharmacist/invoice/new', 42, 10),
     '/pharmacist/invoice/new?shiftId=42&pharmacyId=10',
   );
-  assert.equal(
-    buildWorkerInvoicePath('/otherstaff/invoice/new', 55, null),
-    '/otherstaff/invoice/new?shiftId=55&pharmacyId=',
-  );
+  assert.equal(buildWorkerInvoicePath('/otherstaff/invoice/new', 55, 17), '/otherstaff/invoice/new?shiftId=55&pharmacyId=17');
+  assert.equal(buildWorkerInvoicePath('/otherstaff/invoice/new', 55, null), null);
+  assert.equal(buildWorkerInvoicePath('/otherstaff/invoice/new', Number.NaN, 17), null);
+  assert.equal(buildWorkerInvoicePath('/otherstaff/invoice/new', 55, -1), null);
   // Explorer has no invoiceRoute -> returns null, button is omitted
   assert.equal(buildWorkerInvoicePath(undefined, 42, 10), null);
   assert.equal(buildWorkerInvoicePath('', 42, 10), null);

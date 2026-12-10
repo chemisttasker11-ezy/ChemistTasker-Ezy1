@@ -1,8 +1,15 @@
 {% extends "admin/base_site.html" %}
 {% block content %}
-  <p>Choose one case and the account that requested its history. The export contains only that account's relevant action facts. Personal documents, staff identities and unrelated accounts are excluded.</p>
-  <form method="post">{% csrf_token %}
-    {{ form.as_p }}
-    <input type="submit" value="Export requested case history">
-  </form>
+  {% if form %}
+    <p><a href="{{ case_activity_url }}" style="display: inline-flex; align-items: center; min-height: 44px;">View the case activity list</a></p>
+    <p>Choose one case and the account that requested its history. The export contains only that account's relevant action facts. Personal documents, staff identities and unrelated accounts are excluded.</p>
+    <form method="post">{% csrf_token %}
+      {{ form.as_p }}
+      <input type="submit" value="Export requested case history">
+    </form>
+  {% else %}
+    <p>You need permission to view case history before you can export it.</p>
+    <p>If you need to complete this request, ask your administrator for case-history access.</p>
+    <p><a href="{{ admin_home_url }}" style="display: inline-flex; align-items: center; min-height: 44px;">Back to administration</a></p>
+  {% endif %}
 {% endblock %}

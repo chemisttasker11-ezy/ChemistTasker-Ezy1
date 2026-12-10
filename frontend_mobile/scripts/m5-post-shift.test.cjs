@@ -34,6 +34,7 @@ function loadHelpers() {
         isValidShiftPostingTimeRange: (start, end) => start !== end,
         ...policy.exports,
       };
+      if (name === '@/constants/tokens') return require('./tokens-fixture.cjs');
       throw new Error('Unmocked import: ' + name);
     },
   }, { filename });
@@ -98,4 +99,16 @@ test('posting screen supplies pharmacy date at every window decision', () => {
     assert.equal(helper.validateSlotEntries([slot], helper.pharmacyPostingDate('Australia/Sydney', instant)), null);
     assert.notEqual(helper.validateSlotEntries([slot], helper.pharmacyPostingDate('Australia/Perth', instant)), null);
   }
+});
+
+test('delegated posting checks the named pharmacy rather than the active workspace', () => {
+  const { canAccessPostShift } = loadHelpers();
+  const delegated = { persona: 'admin', canManageShifts: true, ready: true };
+  const manageOnlyNine = (capability, pharmacyId) => capability === 'MANAGE_ROSTER' && pharmacyId === 9;
+  assert.equal(canAccessPostShift(delegated, 9, manageOnlyNine), true);
+  assert.equal(canAccessPostShift(delegated, 17, manageOnlyNine), false);
+  assert.equal(canAccessPostShift(delegated, 17), false);
+  assert.equal(canAccessPostShift(delegated, null, manageOnlyNine), true);
+  assert.equal(canAccessPostShift({ ...delegated, canManageShifts:false }, 9, manageOnlyNine), true);
+  assert.equal(canAccessPostShift({ ...delegated, persona:'owner' }, 17, manageOnlyNine), true);
 });

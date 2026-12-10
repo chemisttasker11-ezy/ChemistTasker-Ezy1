@@ -1,6 +1,13 @@
 // Pure rules for the shared Shifts screen. Only imports shiftSurface, so the node test can load it.
 import { isWorkerPersona, type ShiftPersona, type ShiftSection, type ShiftSurface } from './shiftSurface';
 
+/** A rejected booking-list read cannot keep private bookings or their actions on screen. */
+export function workerBookingReadFailure(error: unknown): 'access' | 'connection' {
+  const failure = error as { status?: number; response?: { status?: number } } | null;
+  const status = failure?.status ?? failure?.response?.status;
+  return status === 401 || status === 403 || status === 404 ? 'access' : 'connection';
+}
+
 /** Where "Create invoice" goes from History; explorers have no invoices on web, so none. */
 export function workerInvoiceRoute(persona: ShiftPersona | null): string | undefined {
   return persona === 'pharmacist' || persona === 'otherstaff' ? `/${persona}/invoice/new` : undefined;

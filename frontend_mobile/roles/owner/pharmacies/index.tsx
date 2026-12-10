@@ -3,7 +3,7 @@ import { Alert, View, StyleSheet } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { fetchPharmaciesService, deletePharmacy, PharmacyDTO, getPharmacyClaims, updatePharmacyClaim } from '@chemisttasker/shared-core';
 import { fetchMembershipsForPharmacy } from '@/roles/shared/pharmacies/membershipApi';
-import PharmaciesListView from '@/roles/shared/pharmacies/PharmaciesListView';
+import PharmaciesListView, { type StaffCount } from '@/roles/shared/pharmacies/PharmaciesListView';
 import { Button, Dialog, Portal, Snackbar, Text, TextInput } from 'react-native-paper';
 import { ContentState } from '@/components/ui';
 
@@ -54,9 +54,10 @@ const initialOwnerClaimDialog: OwnerClaimDialogState = {
 export default function PharmaciesListScreen() {
   const router = useRouter();
   const pharmacyRequestRef = useRef(0);
+  const staffRetriesRef = useRef(new Set<string>());
   const claimRequestRef = useRef(0);
   const [pharmacies, setPharmacies] = useState<PharmacyDTO[]>([]);
-  const [staffCounts, setStaffCounts] = useState<Record<string, number>>({});
+  const [staffCounts, setStaffCounts] = useState<Record<string, StaffCount>>({});
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [deletingPharmacyId, setDeletingPharmacyId] = useState<string | null>(null);
@@ -70,6 +71,7 @@ export default function PharmaciesListScreen() {
 
   const loadPharmacies = useCallback(async () => {
     const request = ++pharmacyRequestRef.current;
+    staffRetriesRef.current.clear();
     setLoading(true);
     setLoadError(false);
     try {
@@ -82,7 +84,7 @@ export default function PharmaciesListScreen() {
       setPharmacies(normalized);
 
       // Load counts
-      const counts: Record<string, number> = {};
+      const counts: Record<string, StaffCount> = {};
       // Limit parallel member requests across large pharmacy chains.
       for (let start = 0; start < normalized.length; start += 5) {
         await Promise.all(normalized.slice(start, start + 5).map(async (pharmacy) => {
@@ -90,7 +92,7 @@ export default function PharmaciesListScreen() {
             const memberships = await fetchMembershipsForPharmacy(pharmacy.id);
             counts[pharmacy.id] = Array.isArray(memberships) ? memberships.length : 0;
           } catch {
-            counts[pharmacy.id] = 0;
+            counts[pharmacy.id] = 'unavailable';
           }
         }));
         if (request !== pharmacyRequestRef.current) return;
@@ -104,6 +106,25 @@ export default function PharmaciesListScreen() {
       }
     } finally {
       if (request === pharmacyRequestRef.current) setLoading(false);
+    }
+  }, []);
+
+  const retryStaffCount = useCallback(async (pharmacyId: string, beforeRecovery: () => void) => {
+    if (staffRetriesRef.current.has(pharmacyId)) return;
+    const request = pharmacyRequestRef.current;
+    staffRetriesRef.current.add(pharmacyId);
+    setStaffCounts(prev => ({ ...prev, [pharmacyId]: 'retrying' }));
+    try {
+      const memberships = await fetchMembershipsForPharmacy(pharmacyId);
+      if (request !== pharmacyRequestRef.current) return;
+      beforeRecovery();
+      setStaffCounts(prev => ({ ...prev, [pharmacyId]: memberships.length }));
+    } catch {
+      if (request === pharmacyRequestRef.current) {
+        setStaffCounts(prev => ({ ...prev, [pharmacyId]: 'unavailable' }));
+      }
+    } finally {
+      if (request === pharmacyRequestRef.current) staffRetriesRef.current.delete(pharmacyId);
     }
   }, []);
 
@@ -214,6 +235,7 @@ export default function PharmaciesListScreen() {
       ) : <PharmaciesListView
         pharmacies={pharmacies}
         staffCounts={staffCounts}
+        onRetryStaffCount={(id, beforeRecovery) => void retryStaffCount(id, beforeRecovery)}
         loading={loading}
         showOwnerClaimsSection={claimedPharmacyCount > 0}
         ownerClaims={ownerClaims}

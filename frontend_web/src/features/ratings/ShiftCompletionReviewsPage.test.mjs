@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import ts from 'typescript';
 
+class MockApiError extends Error {
+  constructor(status) { super('Fixture response'); this.status = status; }
+}
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const row = { assignment_id: 41, version: 'a'.repeat(64), worker_id: 9, worker_name: 'Private worker',
   date: '2026-11-29', ended_at: '2026-11-29T17:00:00+10:00', timezone: 'Australia/Brisbane', expect_invoice: true, review: null };
@@ -23,10 +26,11 @@ function mount(platform, target, api = {}, overrides = {}) {
     react: hooks,
     'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
     '@mui/material': ui, 'react-native': ui, 'react-native-paper': ui,
-    'react-router-dom': { useSearchParams: () => [new URLSearchParams('pharmacy_id=11')] },
-    'expo-router': { useLocalSearchParams: () => ({ pharmacy_id: '11' }), useFocusEffect: fn => { events.focus = fn; hooks.useEffect(fn, [fn]); } },
+    'react-router-dom': { Link: 'Link', useSearchParams: () => [new URLSearchParams('pharmacy_id=11')] },
+    'expo-router': { useRouter: () => ({ replace() {} }), useLocalSearchParams: () => ({ pharmacy_id: '11' }), useFocusEffect: fn => { events.focus = fn; hooks.useEffect(fn, [fn]); } },
     '@/features/parity/ParityUI': { ParityPage: 'ParityPage' },
     '@chemisttasker/shared-core': {
+      ApiError: MockApiError,
       getShiftCompletionReviews: api.get || (async () => page),
       recordShiftCompletionReview: payload => { writes.push(payload); return api.save ? api.save(payload) : Promise.resolve({ ...row, review: { confirmed_worked: payload.confirmed_worked, note: payload.note, recorded_at: '2026-11-30T00:00:00Z' } }); },
     },
@@ -37,6 +41,9 @@ function mount(platform, target, api = {}, overrides = {}) {
   } }).outputText;
   const exports = {};
   new Function('exports', 'require', 'window', code)(exports, name => {
+    if (name.includes('accessDeniedRoute')) return { accessDeniedRoute: () => ({ pathname: '/access-denied' }) };
+    if (name.includes('dashboardPath')) return { resolveDashboardPath: () => '/dashboard/owner/overview' };
+    if (name.includes('mobilePersona')) return { getRoleHome: () => '/owner' };
     if (name.includes('AuthContext')) return { useAuth: () => ({ user: { id: 7 } }) };
     if (name.includes('browser-session') || name.includes('authSession')) return { getSessionGeneration: () => session };
     if (name.includes('useUnsavedChangesGuard')) return { useUnsavedChangesGuard: () => ({ markClean(value) { assert.ok(value && Object.hasOwn(value, 'confirmed') && Object.hasOwn(value, 'note')); } }) };
@@ -96,7 +103,7 @@ for (const platform of ['web', 'native']) {
   });
   test(`${platform}: dirty focus rechecks current access and removes private rows on refusal`, async () => {
     let calls = 0;
-    const ui = mount(platform, 'list', { get: async () => { calls++; if (calls > 1) throw { status: 403 }; return page; } });
+    const ui = mount(platform, 'list', { get: async () => { calls++; if (calls > 1) throw new MockApiError(403); return page; } });
     await tick(); ui.dirty(); assert.ok(JSON.stringify(ui.render()).includes('Private worker'));
     ui.focus(); await tick(); assert.equal(calls, 2); assert.ok(!JSON.stringify(ui.render()).includes('Private worker'));
   });

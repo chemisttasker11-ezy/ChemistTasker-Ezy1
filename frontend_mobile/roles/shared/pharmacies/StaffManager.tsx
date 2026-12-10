@@ -43,6 +43,7 @@ import {
 import { surfaceTokens } from './types';
 import MembershipApplicationsPanel, { PendingDirectInvitationsPanel } from './MembershipApplicationsPanel';
 import { useAuth } from '../../../context/AuthContext';
+import { colors, themed } from '@/constants/tokens';
 
 const EMPLOYMENT_TYPES = ['FULL_TIME', 'PART_TIME', 'CASUAL'] as const;
 const employmentNeedsJobTitle = (value: string) =>
@@ -542,7 +543,7 @@ export default function StaffManager({
                         <View style={styles.chips}>
                             <Chip
                                 style={[styles.chip, { backgroundColor: getRoleChipColor(item.role) }]}
-                                textStyle={styles.chipText}
+                                textStyle={[styles.chipText, styles.roleChipText]}
                             >
                                 {item.role.replace('_', ' ')}
                             </Chip>
@@ -696,6 +697,9 @@ export default function StaffManager({
                         >
                             Open Workforce & Payroll
                         </Button>
+                        <Text style={styles.helperText}>
+                            People joining from a New to pharmacy account need to agree to switch to a staff account. Until they agree, they won’t join your team or share their CV and contact details.
+                        </Text>
                         {inviteError ? <Text style={styles.dialogErrorText}>{inviteError}</Text> : null}
                         {inviteRows.map((row, idx) => (
                             <View key={idx} style={styles.inviteRow}>
@@ -719,7 +723,6 @@ export default function StaffManager({
                                     error={!!row.error}
                                 />
 
-                                {row.existingUserRole === 'EXPLORER' ? <Text style={styles.staffDetails}>This person will be asked to agree to a staff account upgrade. Membership, CV and contact sharing begin after acceptance.</Text> : null}
                                 <View style={styles.rowInputs}>
                                     <View style={{ flex: 1 }}>
                                         <Menu
@@ -901,7 +904,7 @@ export default function StaffManager({
 const styles = StyleSheet.create({
     container: { flex: 1, padding: 16, backgroundColor: surfaceTokens.bgDark },
     filtersRow: { flexDirection: 'row', gap: 8, marginBottom: 12, flexWrap: 'wrap' },
-    actionsRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
+    actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 16 },
     list: { flex: 1 },
     listContent: { paddingBottom: 16 },
     skeletonContainer: { gap: 12 },
@@ -927,6 +930,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 6,
         justifyContent: 'center',
     },
+    roleChipText: { color: surfaceTokens.bg },
     chipText: {
         fontSize: 11,
         lineHeight: 14,
@@ -938,7 +942,7 @@ const styles = StyleSheet.create({
     staffName: {
         fontSize: 16,
         fontWeight: '600',
-        color: '#1F2937',
+        color: themed('#1F2937', colors.textPrimary),
     },
     staffDetails: {
         fontSize: 12,

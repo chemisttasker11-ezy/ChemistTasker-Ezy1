@@ -15,6 +15,7 @@ import {
   TextInput,
 } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+import { ContentState } from '@/components/ui';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   deleteOrganizationMembership,
@@ -30,6 +31,7 @@ import {
 import { useAuth } from '@/context/AuthContext';
 import { orgCapabilities } from '@/roles/shared/dashboard/ManagerHome';
 import { surfaceTokens } from '@/roles/shared/pharmacies/types';
+import { colors, themed } from '@/constants/tokens';
 
 type RoleDefinition = {
   key: string;
@@ -101,6 +103,8 @@ const memberName = (member: OrganizationMember) => {
 export default function OrganizationInviteScreen() {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
+  const [metadataAttempt, setMetadataAttempt] = useState(0);
+  const [metadataReadyFor, setMetadataReadyFor] = useState<string | null>(null);
   const [membersLoading, setMembersLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [savingMember, setSavingMember] = useState(false);
@@ -143,6 +147,8 @@ export default function OrganizationInviteScreen() {
     [orgMembership]
   );
   const canInvite = orgCapabilities(user).invite;
+  const metadataScope = JSON.stringify([orgId, user?.id, orgMembership?.role, orgMembership?.region]);
+  const metadataReady = !loading && metadataReadyFor === metadataScope;
 
   const eligibleRoles = useMemo(
     () =>
@@ -200,18 +206,19 @@ export default function OrganizationInviteScreen() {
     }
   }, [orgId]);
 
-  const loadMetadata = useCallback(async () => {
+  const loadMetadata = useCallback(async (isCurrent: () => boolean) => {
     if (!orgId) {
       setLoading(false);
       return;
     }
     setLoading(true);
-    setError('');
+    setMetadataReadyFor(null);
     try {
       const [roleResponse, pharmaciesResponse] = await Promise.all([
         getOrganizationRoleDefinitions(),
         fetchAccessibleOrganizationPharmacies(orgId),
       ]);
+      if (!isCurrent()) return;
       const adminLevels: AdminLevelDefinition[] = (roleResponse as any)?.admin_levels ?? [];
       const roles: RoleDefinition[] = (roleResponse as any)?.roles ?? [];
       const levelMap = adminLevels.reduce<Record<string, AdminLevelDefinition>>((acc, level) => {
@@ -226,17 +233,19 @@ export default function OrganizationInviteScreen() {
       setRoleDefinitions(roles);
       setAdminLevelMap(levelMap);
       setPharmacies(pharmacyList);
-      if (!selectedRole && roles.length) {
-        setSelectedRole(isScopedAdmin ? orgMembership?.role ?? roles[0].key : roles[0].key);
+      if (roles.length) {
+        setSelectedRole((value) => value || (isScopedAdmin ? orgMembership?.role ?? roles[0].key : roles[0].key));
       }
       if (isRegionAdmin) setRegion(orgMembership?.region ?? '');
+      setMetadataReadyFor(metadataScope);
       await loadMembers();
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || 'Unable to load organization invite data.');
+    } catch {
+      // Invitation options have their own read-only recovery below.
+      if (isCurrent()) setMetadataReadyFor(null);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
-  }, [loadMembers, orgId, selectedRole, isRegionAdmin, isScopedAdmin, orgMembership?.role, orgMembership?.region]);
+  }, [loadMembers, orgId, isRegionAdmin, isScopedAdmin, orgMembership?.role, orgMembership?.region, metadataScope]);
 
   useEffect(() => {
     if (eligibleRoles.length && !eligibleRoles.some((role) => role.key === selectedRole)) {
@@ -245,8 +254,10 @@ export default function OrganizationInviteScreen() {
   }, [eligibleRoles, selectedRole]);
 
   useEffect(() => {
-    void loadMetadata();
-  }, [loadMetadata]);
+    let active = true;
+    void loadMetadata(() => active);
+    return () => { active = false; };
+  }, [loadMetadata, metadataAttempt]);
 
   useEffect(() => {
     if (!selectedRoleDefinition) return;
@@ -296,7 +307,7 @@ export default function OrganizationInviteScreen() {
   };
 
   const handleInvite = async () => {
-    if (!canInvite) return;
+    if (!canInvite || !metadataReady) return;
     const validation = validateInvite();
     if (validation) {
       setError(validation);
@@ -510,6 +521,17 @@ export default function OrganizationInviteScreen() {
                 <Card.Content style={styles.formContent}>
                   {loading ? (
                     <ActivityIndicator />
+                  ) : !metadataReady ? (
+                    <ContentState
+                      kind="error"
+                      title="Couldn't load invitation options"
+                      description="No invitation was sent by this check. Retry to load the current roles and pharmacies."
+                      actionLabel="Retry invitation options"
+                      onAction={() => {
+                        setLoading(true);
+                        setMetadataAttempt((value) => value + 1);
+                      }}
+                    />
                   ) : (
                     <>
                       <TextInput
@@ -755,7 +777,7 @@ export default function OrganizationInviteScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   content: { padding: 16, paddingBottom: 40 },
   headerStack: { gap: 12 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 4 },
@@ -767,37 +789,37 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  title: { color: '#111827', fontWeight: '800' },
-  subtitle: { color: '#6B7280', marginTop: 3, lineHeight: 19 },
-  warningCard: { backgroundColor: '#FFFBEB', borderColor: '#FDE68A', borderWidth: 1 },
-  warningText: { color: '#92400E' },
-  card: { borderRadius: 16, backgroundColor: '#FFFFFF', overflow: 'hidden' },
+  title: { color: colors.textStrong, fontWeight: '800' },
+  subtitle: { color: colors.textSubtle, marginTop: 3, lineHeight: 19 },
+  warningCard: { backgroundColor: themed('#FFFBEB', colors.status.amber.bg), borderColor: themed('#FDE68A', colors.border), borderWidth: 1 },
+  warningText: { color: themed('#92400E', colors.status.amber.fg) },
+  card: { borderRadius: 16, backgroundColor: colors.surfaceBg, overflow: 'hidden' },
   cardTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 16 },
-  cardTitle: { color: '#111827', fontWeight: '700' },
+  cardTitle: { color: colors.textStrong, fontWeight: '700' },
   formContent: { gap: 10, paddingTop: 0 },
-  input: { backgroundColor: '#FFFFFF' },
-  selectorButton: { alignSelf: 'stretch', borderColor: '#D1D5DB' },
-  helpText: { color: '#6B7280', fontSize: 12, lineHeight: 18 },
-  sectionLabel: { color: '#374151', fontWeight: '700', marginBottom: 8, marginTop: 4 },
+  input: { backgroundColor: colors.surfaceBg },
+  selectorButton: { alignSelf: 'stretch', borderColor: themed('#D1D5DB', colors.border) },
+  helpText: { color: colors.textSubtle, fontSize: 12, lineHeight: 18 },
+  sectionLabel: { color: themed('#374151', colors.textSecondary), fontWeight: '700', marginBottom: 8, marginTop: 4 },
   pharmacyPicker: { gap: 4 },
-  checkboxItem: { paddingHorizontal: 0, backgroundColor: '#FFFFFF' },
+  checkboxItem: { paddingHorizontal: 0, backgroundColor: colors.surfaceBg },
   primaryButton: { marginTop: 6, backgroundColor: '#6366F1' },
   memberListHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
-  memberCard: { marginTop: 12, borderRadius: 14, backgroundColor: '#FFFFFF' },
+  memberCard: { marginTop: 12, borderRadius: 14, backgroundColor: colors.surfaceBg },
   memberHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  memberName: { color: '#111827', fontWeight: '700' },
-  memberEmail: { color: '#6B7280', marginTop: 2, fontSize: 12 },
+  memberName: { color: colors.textStrong, fontWeight: '700' },
+  memberEmail: { color: colors.textSubtle, marginTop: 2, fontSize: 12 },
   memberActions: { flexDirection: 'row', alignItems: 'center' },
   chipRow: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 10 },
-  roleChip: { backgroundColor: '#EEF2FF' },
-  memberMeta: { color: '#6B7280', marginTop: 8 },
+  roleChip: { backgroundColor: colors.accentSoftBg },
+  memberMeta: { color: colors.textSubtle, marginTop: 8 },
   pharmacyChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
-  pharmacyChip: { backgroundColor: '#F9FAFB' },
+  pharmacyChip: { backgroundColor: colors.surfaceMuted },
   emptyState: { padding: 24, alignItems: 'center' },
-  emptyText: { color: '#6B7280', textAlign: 'center' },
-  modal: { backgroundColor: '#FFFFFF', margin: 20, padding: 20, borderRadius: 14, maxHeight: '86%' },
-  modalTitle: { color: '#111827', fontWeight: '800', marginBottom: 16 },
+  emptyText: { color: colors.textSubtle, textAlign: 'center' },
+  modal: { backgroundColor: colors.surfaceBg, margin: 20, padding: 20, borderRadius: 14, maxHeight: '86%' },
+  modalTitle: { color: colors.textStrong, fontWeight: '800', marginBottom: 16 },
   optionGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
-  selectedChip: { backgroundColor: '#EEF2FF' },
+  selectedChip: { backgroundColor: colors.accentSoftBg },
   modalActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 18 },
 });

@@ -388,6 +388,7 @@ test(`Vite presents one unchecked choice for ${separateProof ? 'two distinct pro
     '../BookingPaymentCountdown': { BookingPaymentClock: 'Clock', SelectedBookingPaymentCountdown: 'Countdown' },
     '../../../../components/ui/ConfirmDialog': { ConfirmDialog },
     './ActiveShiftsList': { __esModule: true, default: 'ActiveShiftsList' },
+    './CheckoutReturnNotice': { __esModule: true, default: 'CheckoutReturnNotice' },
     './ActiveShiftsDialogs': { __esModule: true, default: 'ActiveShiftsDialogs' },
     './hooks/useShiftSlotAttention': { useShiftSlotAttention: () => stub },
     './hooks/useOfferDecisions': { useOfferDecisions: () => stub },
@@ -420,7 +421,7 @@ test(`Vite presents one unchecked choice for ${separateProof ? 'two distinct pro
   assert.ok(screenText().includes('Synthetic cancellation version 1'));
   const rendered = JSON.stringify(nodes);
   assert.match(rendered, /Original accepted dates/);
-  assert.match(rendered, /Proposed dates, not booked by this confirmation/);
+  assert.match(rendered, /Proposed schedule \(not applied\)/);
   assert.match(rendered, /Agreed hourly pay: .*72\.50 AUD/);
   assert.match(rendered, /Agreed hourly pay: .*84\.00 AUD/);
   if (separateProof) assert.match(rendered, /not the platform fee/);

@@ -1,6 +1,7 @@
 import AccountLifecyclePanel from '../shared/AccountLifecyclePanel';
-import React, { useEffect, useState } from 'react';
-import { View, StyleSheet, ScrollView, Alert } from 'react-native';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { View, StyleSheet, ScrollView, Alert, Pressable } from 'react-native';
+import { initialsOf } from '@/components/ui/InitialsAvatar';
 import { openWebPage } from '@/features/explore/webLinks';
 import { Card, Text, Button, Divider, Avatar, IconButton, List, Surface, Switch } from 'react-native-paper';
 import { useAuth } from '../../context/AuthContext';
@@ -11,31 +12,38 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as ImagePicker from 'expo-image-picker';
 import { updateOnboardingForm } from '@chemisttasker/shared-core';
 import { ProfileVerificationCard } from '../shared/skills/ProfileVerificationCard';
+import { ContentState } from '@/components/ui/ContentState';
+import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+import { colors, themed } from '@/constants/tokens';
 
 export default function PharmacistProfileScreen() {
-  const { user, logout, refreshUser, updateUserProfilePhoto } = useAuth();
+  const { user, identityGeneration, isLoading } = useAuth();
+  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+  if (isLoading || !user || user.role !== 'PHARMACIST' || identityGeneration !== generation) {
+    return <ContentState kind="loading" title="Loading your profile…" />;
+  }
+  return <ScopedProfile key={`${generation}:${user.id ?? user.username}`} generation={generation} />;
+}
+
+function ScopedProfile({ generation }: { generation: number }) {
+  const { user, refreshUser, updateUserProfilePhoto } = useAuth();
   const router = useRouter();
-  const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
+  const [previewPhoto, setPreviewPhoto] = useState<string | null>(null);
+  const profilePhoto = previewPhoto || user?.profile_photo || user?.profile_photo_url || (user as any)?.profilePhoto;
+  // Same name the header avatar uses; seeded and invited accounts often have no username.
+  const displayName = [user?.first_name, user?.last_name].filter(Boolean).join(' ') || user?.username;
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const ownsScope = () => mounted.current && getSessionGeneration() === generation;
   const [uploading, setUploading] = useState(false);
   const appVersion = typeof Constants?.expoConfig?.version === 'string' ? Constants.expoConfig.version : '';
   const imageMediaTypes = (ImagePicker as any).MediaType?.Images ?? ImagePicker.MediaTypeOptions.Images;
 
-  // Seed local photo from user profile (including onboarding photo) when available
-  useEffect(() => {
-    const photo =
-      (user as any)?.profile_photo ||
-      (user as any)?.profile_photo_url ||
-      (user as any)?.profilePhoto ||
-      null;
-    if (photo && !profilePhoto) {
-      setProfilePhoto(photo);
-    }
-  }, [user, profilePhoto]);
-
-  // Profile refresh is handled centrally in AuthContext to avoid repeated calls.
-
   const uploadProfilePhoto = async (asset: ImagePicker.ImagePickerAsset) => {
-    if (!asset?.uri) return;
+    if (!asset?.uri || !ownsScope()) return;
     const filename = asset.fileName || `profile-photo-${Date.now()}.jpg`;
     const type = asset.mimeType || 'image/jpeg';
     const formData = new FormData();
@@ -48,20 +56,22 @@ export default function PharmacistProfileScreen() {
     setUploading(true);
     try {
       const updated: any = await updateOnboardingForm('pharmacist', formData);
+      if (!ownsScope()) return;
       const newUrl = updated?.profile_photo_url || updated?.profile_photo || null;
-      if (newUrl) {
-        setProfilePhoto(newUrl);
-        await updateUserProfilePhoto(newUrl);
-      }
-      await refreshUser();
-    } catch (err: any) {
-      Alert.alert('Upload failed', err?.message || 'Failed to upload profile photo.');
+      if (newUrl) await updateUserProfilePhoto(newUrl);
+      if (ownsScope()) await refreshUser();
+    } catch {
+      if (ownsScope()) Alert.alert('Upload failed', 'We couldn’t update your photo. Try again.');
     } finally {
-      setUploading(false);
+      if (ownsScope()) {
+        setPreviewPhoto(null);
+        setUploading(false);
+      }
     }
   };
 
   const pickImage = async () => {
+    if (!ownsScope() || uploading) return;
     Alert.alert(
       'Update Profile Photo',
       'Choose an option',
@@ -69,7 +79,9 @@ export default function PharmacistProfileScreen() {
         {
           text: 'Take Photo',
           onPress: async () => {
+            if (!ownsScope()) return;
             const { status } = await ImagePicker.requestCameraPermissionsAsync();
+            if (!ownsScope()) return;
             if (status !== 'granted') {
               Alert.alert('Permission needed', 'Camera access is required');
               return;
@@ -80,8 +92,8 @@ export default function PharmacistProfileScreen() {
               aspect: [1, 1],
               quality: 0.8,
             });
-            if (!result.canceled && result.assets[0]) {
-              setProfilePhoto(result.assets[0].uri);
+            if (ownsScope() && !result.canceled && result.assets[0]) {
+              setPreviewPhoto(result.assets[0].uri);
               await uploadProfilePhoto(result.assets[0]);
             }
           },
@@ -89,7 +101,9 @@ export default function PharmacistProfileScreen() {
         {
           text: 'Choose from Library',
           onPress: async () => {
+            if (!ownsScope()) return;
             const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+            if (!ownsScope()) return;
             if (status !== 'granted') {
               Alert.alert('Permission needed', 'Photo library access is required');
               return;
@@ -100,8 +114,8 @@ export default function PharmacistProfileScreen() {
               aspect: [1, 1],
               quality: 0.8,
             });
-            if (!result.canceled && result.assets[0]) {
-              setProfilePhoto(result.assets[0].uri);
+            if (ownsScope() && !result.canceled && result.assets[0]) {
+              setPreviewPhoto(result.assets[0].uri);
               await uploadProfilePhoto(result.assets[0]);
             }
           },
@@ -207,33 +221,36 @@ export default function PharmacistProfileScreen() {
 
         <Card style={styles.profileCard}>
           <LinearGradient
-            colors={['#D7E8FF', '#E9D5FF', '#F9C2DE']}
+            colors={colors.profileHero}
             locations={[0, 0.58, 1]}
             start={{ x: 0, y: 0.1 }}
             end={{ x: 1, y: 1 }}
             style={styles.gradientHeader}
           >
-            <View style={styles.avatarContainer}>
+            {/* The whole avatar opens the picker: the camera badge alone is too small to hit. */}
+            <Pressable onPress={pickImage} disabled={uploading} accessible={false} style={styles.avatarContainer}>
               {profilePhoto ? (
                 <Avatar.Image size={72} source={{ uri: profilePhoto }} style={styles.avatar} />
               ) : (
                 <Avatar.Text
                   size={72}
-                  label={(user?.username || 'U').substring(0, 2).toUpperCase()}
+                  label={initialsOf(displayName || user?.email || '')}
                   style={styles.avatar}
-                  color="#4338CA"
+                  color={colors.accentText}
                 />
               )}
               <IconButton
                 icon="camera"
                 size={18}
-                iconColor="#4338CA"
-                containerColor="#FFFFFF"
+                iconColor={colors.accentText}
+                containerColor={colors.surfaceBg}
                 style={styles.cameraButton}
+                accessibilityLabel="Change profile photo"
                 onPress={pickImage}
+                disabled={uploading}
               />
-            </View>
-            <Text variant="headlineSmall" style={styles.userName}>{user?.username || 'Pharmacist'}</Text>
+            </Pressable>
+            <Text variant="headlineSmall" style={styles.userName}>{displayName || 'Pharmacist'}</Text>
             <Text variant="bodyMedium" style={styles.userEmail}>{user?.email || 'email@example.com'}</Text>
             <View style={styles.roleChip}>
               <Text variant="labelSmall" style={styles.roleText}>{user?.role || 'PHARMACIST'}</Text>
@@ -241,8 +258,8 @@ export default function PharmacistProfileScreen() {
           </LinearGradient>
         </Card>
 
-        <Button mode="outlined" icon="qrcode" onPress={() => router.push('/share/worker' as any)} style={{ marginHorizontal: 16, marginVertical: 8 }}>
-          Show my public worker QR
+        <Button mode="outlined" icon="qrcode" accessibilityLabel="Show my public worker QR" onPress={() => router.push('/share/worker' as any)} style={{ marginHorizontal: 16, marginVertical: 8 }}>
+          Public worker QR
         </Button>
         <ProfileVerificationCard roleKey="pharmacist" role="PHARMACIST" routes={{ mobile: '/mobile-verify?source=profile', ahpra: '/pharmacist/profile-basic-info', gov_id: '/pharmacist/profile-identity', referees: '/pharmacist/profile-referees' }} />
 
@@ -251,13 +268,13 @@ export default function PharmacistProfileScreen() {
             <Card key={index} style={styles.menuCard} onPress={() => router.push(item.route as any)}>
               <Card.Content style={styles.menuContent}>
                 <View style={styles.menuIcon}>
-                  <IconButton icon={item.icon} size={24} iconColor="#6366F1" />
+                  <IconButton icon={item.icon} size={24} iconColor={colors.accent} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text variant="titleMedium" style={styles.menuTitle}>{item.title}</Text>
                   <Text variant="bodySmall" style={styles.menuDesc}>{item.description}</Text>
                 </View>
-                <IconButton icon="chevron-right" size={24} iconColor="#9CA3AF" />
+                <IconButton icon="chevron-right" size={24} iconColor={colors.textFaint} />
               </Card.Content>
             </Card>
           ))}
@@ -306,7 +323,7 @@ export default function PharmacistProfileScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.surfaceMuted,
   },
   header: {
     paddingHorizontal: 20,
@@ -315,7 +332,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontWeight: 'bold',
-    color: '#111827',
+    color: colors.textStrong,
   },
   profileCard: {
     marginHorizontal: 20,
@@ -323,7 +340,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginBottom: 18,
     borderWidth: 1,
-    borderColor: '#D6DCEF',
+    borderColor: themed('#D6DCEF', colors.border),
     elevation: 0,
   },
   gradientHeader: {
@@ -335,9 +352,9 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   avatar: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderWidth: 3,
-    borderColor: 'rgba(255,255,255,0.96)',
+    borderColor: colors.heroRing,
   },
   cameraButton: {
     position: 'absolute',
@@ -345,19 +362,19 @@ const styles = StyleSheet.create({
     right: -4,
     margin: 0,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: themed('#CBD5E1', colors.border),
   },
   userName: {
-    color: '#0F172A',
+    color: themed('#0F172A', colors.textPrimary),
     fontWeight: 'bold',
     marginTop: 12,
   },
   userEmail: {
-    color: '#475569',
+    color: themed('#475569', colors.textSecondary),
     marginTop: 4,
   },
   roleChip: {
-    backgroundColor: 'rgba(255,255,255,0.86)',
+    backgroundColor: colors.heroGlass,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12,
@@ -366,7 +383,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(109, 40, 217, 0.22)',
   },
   roleText: {
-    color: '#5B21B6',
+    color: themed('#5B21B6', colors.tone.violet.fg),
     fontWeight: '600',
   },
   menuContainer: {
@@ -374,11 +391,11 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   menuCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderRadius: 16,
     elevation: 0,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
   },
   menuContent: {
     flexDirection: 'row',
@@ -391,16 +408,16 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 12,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: colors.accentSoftBg,
     justifyContent: 'center',
     alignItems: 'center',
   },
   menuTitle: {
     fontWeight: '600',
-    color: '#111827',
+    color: colors.textStrong,
   },
   menuDesc: {
-    color: '#6B7280',
+    color: colors.textSubtle,
     marginTop: 2,
   },
   sectionBlock: {
@@ -408,30 +425,30 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   sectionTitle: {
-    color: '#6B7280',
+    color: colors.textSubtle,
     marginBottom: 8,
     fontWeight: '600',
   },
   listSurface: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderRadius: 12,
     overflow: 'hidden',
   },
   logoutButton: {
     marginHorizontal: 20,
     marginTop: 32,
-    borderColor: '#FCA5A5',
+    borderColor: themed('#FCA5A5', colors.border),
     borderRadius: 12,
-    backgroundColor: '#FEF2F2',
+    backgroundColor: colors.dangerSoftBg,
   },
   deleteDescription: {
     marginHorizontal: 20,
     marginTop: 8,
-    color: '#9CA3AF',
+    color: colors.textFaint,
   },
   versionText: {
     textAlign: 'center',
-    color: '#9CA3AF',
+    color: colors.textFaint,
     marginTop: 8,
     marginBottom: 4,
   },

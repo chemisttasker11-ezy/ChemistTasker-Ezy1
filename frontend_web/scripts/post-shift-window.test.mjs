@@ -43,8 +43,8 @@ function harness() {
   }, Clock);
   return {
     clock(value) { clock = value; },
-    render(timezone = 'Australia/Perth') { cursor = 0; return useShiftTimetable({
-      selectedPharmacy: { id: 7, timezone }, editingShiftId: null, showSnackbar() {},
+    render(timezone = 'Australia/Perth', editingShiftId = null) { cursor = 0; return useShiftTimetable({
+      selectedPharmacy: { id: 7, timezone }, editingShiftId, showSnackbar() {},
     }); },
   };
 }
@@ -93,4 +93,16 @@ test('selected-date controls retain negative past and beyond-window checks', () 
   assert.match(app.render().timetableError, /six months/);
   assert.equal(app.render().handleAddSelectedDate('2026-07-31'), true);
   assert.equal(app.render().slots.length, 1);
+});
+
+test('editing a date on Update Shift holds it in the protected editor until added or kept', () => {
+  const app = harness();
+  const slot = date => ({ date, startTime: '09:00', endTime: '17:00', isRecurring: false, recurringDays: [], recurringEndDate: '' });
+  app.render('Australia/Perth', '77').setSlots([slot('2026-02-12'), slot('2026-02-13')]);
+  app.render('Australia/Perth', '77').handleEditSlot(0);
+  const open = app.render('Australia/Perth', '77');
+  assert.equal(open.privateDateEdit?.original.date, '2026-02-12'); // Next and Update Shift refuse while this is set.
+  assert.equal(open.selectedDates.length, 0); // Not parked in a calendar selection that submit ignores.
+  open.keepOriginalDate();
+  assert.equal(app.render('Australia/Perth', '77').slots.map(s => s.date).sort().join(), '2026-02-12,2026-02-13');
 });

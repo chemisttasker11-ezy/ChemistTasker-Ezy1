@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, Dialog, Portal, Text } from 'react-native-paper';
 import { workforce, leaveBalanceApprovalBlocked, type LeaveStaffingChoice, type LeaveAffectedAssignment, type WorkforceLeaveBalanceAccount } from '@chemisttasker/shared-core';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
 import {
   ActionButtons,
   ChoiceChips,
@@ -21,8 +22,10 @@ import { errorMessage, replaceUnderscore } from '@/features/parity/utils';
 import { LeaveCoverActions } from '@/features/workforce/LeaveCoverActions';
 import LeavePayTreatment from '@/features/workforce/LeavePayTreatment';
 import { LeaveBalanceAccounts, LeaveBalanceEstimate } from '@/features/workforce/LeaveBalanceSummary';
+import { colors, themed } from '@/constants/tokens';
 
 const localTime = (value: string, zone?: string) => `${new Date(value).toLocaleString(undefined, { timeZone: zone || 'UTC' })} (${zone || 'UTC'})`;
+const statusOf = (failure: any) => failure?.response?.status ?? failure?.status;
 
 const statusOptions = [
   { value: 'PENDING', label: 'Pending' },
@@ -33,7 +36,8 @@ const statusOptions = [
 ];
 
 export default function ManagerLeaveScreen() {
-  const { user, hasCapability } = useAuth();
+  const { user, hasCapability, identityGeneration, isLoading } = useAuth();
+  const session = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
   const workspace = useWorkspace();
   const router = useRouter();
   // A leave notice links its pharmacy; open it only for a manager of that roster.
@@ -47,7 +51,9 @@ export default function ManagerLeaveScreen() {
   const accountKey = user ? String(user.id ?? user.email ?? '') : '';
   const [status, setStatus] = useState('PENDING');
 
-  if (!explicit && workspace.isLoading) return <ParityPage title="Leave requests" loading>{null}</ParityPage>;
+  if (isLoading || (user && identityGeneration !== session) || (!explicit && workspace.isLoading)) {
+    return <ParityPage title="Leave requests" loading>{null}</ParityPage>;
+  }
   if (!accountKey || !pharmacyId) {
     const currentPharmacyId = workspace.selectedPharmacyId;
     const canSelectCurrent = !workspace.isLoading && currentPharmacyId && Number.isSafeInteger(currentPharmacyId) && currentPharmacyId > 0
@@ -65,7 +71,8 @@ export default function ManagerLeaveScreen() {
 
   return (
     <ManagerLeaveScoped
-      key={`${accountKey}:${pharmacyId}:${status}`}
+      key={`${accountKey}:${pharmacyId}:${status}:${session}`}
+      session={session}
       accountKey={accountKey}
       pharmacyId={pharmacyId}
       status={status}
@@ -75,11 +82,13 @@ export default function ManagerLeaveScreen() {
 }
 
 function ManagerLeaveScoped({
+  session,
   accountKey,
   pharmacyId,
   status,
   onStatusChange,
 }: {
+  session: number;
   accountKey: string;
   pharmacyId: number;
   status: string;
@@ -88,7 +97,10 @@ function ManagerLeaveScoped({
   const [rows, setRows] = useState<any[]>([]);
   const [balances, setBalances] = useState<WorkforceLeaveBalanceAccount[]>([]);
   const [balanceStale, setBalanceStale] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [readState, setReadState] = useState<'loading' | 'ready' | 'unavailable' | 'denied' | 'expired'>('loading');
+  const loading = readState === 'loading';
+  const ready = readState === 'ready';
+  const terminal = readState === 'denied' || readState === 'expired';
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -102,6 +114,7 @@ function ManagerLeaveScoped({
   const mutationSequence = useRef(0);
   const busyRef = useRef(false);
   const reviewReady = useRef(false);
+  const loadPending = useRef(false);
   const accountRef = useRef(accountKey);
   const pharmacyRef = useRef(pharmacyId);
   const statusRef = useRef(status);
@@ -111,6 +124,7 @@ function ManagerLeaveScoped({
     return () => {
       mounted.current = false;
       reviewReady.current = false;
+      loadPending.current = false;
       loadSequence.current += 1;
       mutationSequence.current += 1;
       busyRef.current = false;
@@ -118,7 +132,8 @@ function ManagerLeaveScoped({
   }, []);
 
   const load = useCallback(async () => {
-    if (!mounted.current || !accountKey) return;
+    if (!mounted.current || !accountKey || session !== getSessionGeneration()) return;
+    loadPending.current = true;
     const seq = ++loadSequence.current;
     reviewReady.current = false;
     setDecisionRow(null);
@@ -126,40 +141,62 @@ function ManagerLeaveScoped({
     const currentPharmacy = pharmacyId;
     const currentStatus = status;
     const isCurrent = () =>
-      mounted.current &&
+      mounted.current && session === getSessionGeneration() &&
       seq === loadSequence.current &&
       accountRef.current === currentAccount &&
       pharmacyRef.current === currentPharmacy &&
       statusRef.current === currentStatus;
 
-    setError(''); setLoading(true);
+    setError(''); setReadState('loading');
     try {
-      const [result, nextBalances] = await Promise.all([
+      const responses = await Promise.allSettled([
         workforce.listLeave({ pharmacy_id: currentPharmacy, ...(currentStatus ? { status: currentStatus } : {}) }),
         workforce.listLeaveBalances({ pharmacy_id: currentPharmacy }),
       ]);
-      if (!Array.isArray(result) || !Array.isArray(nextBalances)) throw new Error('Unable to read the current leave requests and balances. Refresh to try again.');
       if (!isCurrent()) return;
-      setRows(result); setBalances(nextBalances); setBalanceStale(false); reviewReady.current = true;
-    } catch (e) {
+      // A temporary failure from one half must not hide a denial from the other.
+      for (const terminalStatus of [401, 403]) {
+        const denied = responses.find(response => response.status === 'rejected' && statusOf(response.reason) === terminalStatus);
+        if (denied?.status === 'rejected') throw denied.reason;
+      }
+      const [requests, balanceAccounts] = responses;
+      if (requests.status === 'rejected') throw requests.reason;
+      if (balanceAccounts.status === 'rejected') throw balanceAccounts.reason;
+      const result = requests.value, nextBalances = balanceAccounts.value;
+      if (!Array.isArray(result) || !Array.isArray(nextBalances)) throw new Error('Unable to read the current leave requests and balances. Refresh to try again.');
+      setRows(result); setBalances(nextBalances); setBalanceStale(false);
+      reviewReady.current = true;
+      setReadState('ready');
+    } catch (e: any) {
       if (isCurrent()) {
-        setRows([]); setBalances([]); setError(errorMessage(e, 'Unable to load leave requests and balances.'));
+        const responseStatus = statusOf(e);
+        setRows([]); setBalances([]);
+        if (responseStatus === 401 || responseStatus === 403) {
+          setNotice('');
+          setReadState(responseStatus === 401 ? 'expired' : 'denied');
+          setError(responseStatus === 401 ? 'Your session expired. Sign in again to review leave requests.' :
+            'You do not have permission to review leave for this pharmacy. If you think this is a mistake, contact the pharmacy’s owner or admin.');
+        } else {
+          setReadState('unavailable');
+          setError('Could not check current leave requests and balances. Try again before reviewing leave.');
+        }
       }
     } finally {
       if (isCurrent()) {
-        setLoading(false);
+        loadPending.current = false;
         setRefreshing(false);
       }
     }
-  }, [accountKey, pharmacyId, status]);
+  }, [accountKey, pharmacyId, status, session]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const refresh = () => { if (!busyRef.current) void load(); };
+  const refresh = () => { if (!terminal && !busyRef.current && !loadPending.current) void load(); };
 
   const openDecision = (row: any, next: 'APPROVED' | 'REJECTED') => {
+    if (!mounted.current || loadPending.current || busyRef.current || session !== getSessionGeneration() || !reviewReady.current) return;
     setDecisionRow(row);
     setDecision(next);
     setNote('');
@@ -170,13 +207,13 @@ function ManagerLeaveScoped({
   const balanceBlocked = decision === 'APPROVED' && (balanceStale || leaveBalanceApprovalBlocked(decisionRow?.leave_balance));
 
   const submitDecision = async () => {
-    if (!mounted.current || !reviewReady.current || loading || busy || busyRef.current || staffingIncomplete || balanceBlocked || !decisionRow?.id || (decision === 'REJECTED' && !note.trim())) return;
+    if (!mounted.current || session !== getSessionGeneration() || !reviewReady.current || loading || busy || busyRef.current || staffingIncomplete || balanceBlocked || !decisionRow?.id || (decision === 'REJECTED' && !note.trim())) return;
     const seq = ++mutationSequence.current;
     const currentAccount = accountKey;
     const currentPharmacy = pharmacyId;
     const currentStatus = status;
     const isCurrent = () =>
-      mounted.current &&
+      mounted.current && session === getSessionGeneration() &&
       seq === mutationSequence.current &&
       accountRef.current === currentAccount &&
       pharmacyRef.current === currentPharmacy &&
@@ -195,15 +232,15 @@ function ManagerLeaveScoped({
       await load();
     } catch (e: any) {
       if (isCurrent()) {
-        const responseStatus = e?.response?.status ?? e?.status;
+        const responseStatus = statusOf(e);
         if (responseStatus === 401 || responseStatus === 403) {
           // A denied decision supersedes the scope used to open the review.
           loadSequence.current += 1;
           reviewReady.current = false;
           setDecisionRow(null); setRows([]); setBalances([]); setNotice('');
-          setLoading(false); setRefreshing(false);
+          setReadState(responseStatus === 401 ? 'expired' : 'denied'); setRefreshing(false);
           setError(responseStatus === 401 ? 'Your session expired. Sign in again and review the request.' :
-            'You do not have permission to manage leave for this pharmacy.');
+            'You do not have permission to manage leave for this pharmacy. If you think this is a mistake, contact the pharmacy’s owner or admin.');
         } else {
           if (responseStatus === 409) { reviewReady.current = false; setBalanceStale(true); }
           setError(e?.response?.data?.error || e?.payload?.error || errorMessage(e, 'Unable to update the leave request.'));
@@ -225,56 +262,58 @@ function ManagerLeaveScoped({
       subtitle="Review dated and partial-day leave independently of whether a roster assignment already exists."
       loading={loading}
       error={error}
-      onRetry={refresh}
-      onRefresh={() => {
-        if (busyRef.current) return;
+      onRetry={terminal ? undefined : refresh}
+      onRefresh={terminal ? undefined : () => {
+        if (busyRef.current || loadPending.current) return;
         setRefreshing(true);
         void load();
       }}
       refreshing={refreshing}
     >
-      <MetricGrid items={[
+      {ready ? <MetricGrid items={[
         { label: 'Matching', value: rows.length },
         { label: 'Pending', value: pending, tone: pending ? 'warning' : 'success' },
-      ]} />
+      ]} /> : null}
 
       {notice ? <InfoNote title="Saved">{notice}</InfoNote> : null}
 
-      <Section title="Status filter">
+      {!terminal ? <Section title="Status filter">
         <ChoiceChips value={status} options={statusOptions} onChange={onStatusChange} />
-      </Section>
+      </Section> : null}
 
-      <InfoNote title="One leave record">
-        Leave can be requested from My Leave or directly from an assigned roster shift. Both paths use the same workforce leave record and approval workflow.
-      </InfoNote>
+      {ready ? <>
+        <InfoNote title="One leave record">
+          Leave can be requested from My Leave or directly from an assigned roster shift. Both paths use the same workforce leave record and approval workflow.
+        </InfoNote>
 
-      <LeaveBalanceAccounts accounts={balances} loading={loading} disabled={busy} manager onRefresh={refresh} />
+        <LeaveBalanceAccounts accounts={balances} loading={loading} disabled={busy} manager onRefresh={refresh} />
 
-      <Section title="Requests">
-        {rows.length ? rows.map((row) => (
-          <View key={row.id} style={{ gap: 8 }}>
-            <DataRow
-              title={row.worker_name || row.workerName || 'Worker'}
-              subtitle={`${replaceUnderscore(row.leave_type || row.leaveType || '')} · ${localTime(row.start_at || row.startAt, row.timezone)} – ${localTime(row.end_at || row.endAt, row.timezone)}`}
-              status={replaceUnderscore(row.status || '')}
-            />
-            {row.note ? <Text variant="bodySmall">{row.note}</Text> : null}
-            <LeaveBalanceEstimate value={row.leave_balance} approval={row.status === 'PENDING'} stale={row.status === 'PENDING' && balanceStale} disabled={busy || loading} onRefresh={refresh} />
-            {row.status === 'APPROVED' ? <LeavePayTreatment value={row.pay_treatment} /> : null}
-            {row.staffing_decisions?.some((choice: LeaveStaffingChoice) => choice.action === 'NEEDS_COVER') ? <InfoNote title="Cover required">Review the affected shifts in the roster before arranging a replacement.</InfoNote> : null}
-            <LeaveCoverActions row={row} onSaved={load} />
-            {String(row.status || '').toUpperCase() === 'PENDING' ? (
-              <ActionButtons>
-                <Button testID={`leave-approve-${row.id}`} mode="contained" disabled={busy || loading} onPress={() => openDecision(row, 'APPROVED')}>Approve</Button>
-                <Button mode="outlined" textColor="#C53B47" disabled={busy || loading} onPress={() => openDecision(row, 'REJECTED')}>Reject</Button>
-              </ActionButtons>
-            ) : null}
-          </View>
-        )) : <EmptyState title="No leave requests" body="No requests match the selected pharmacy and status." />}
-      </Section>
+        <Section title="Requests">
+          {rows.length ? rows.map((row) => (
+            <View key={row.id} style={{ gap: 8 }}>
+              <DataRow
+                title={row.worker_name || row.workerName || 'Worker'}
+                subtitle={`${replaceUnderscore(row.leave_type || row.leaveType || '')} · ${localTime(row.start_at || row.startAt, row.timezone)} – ${localTime(row.end_at || row.endAt, row.timezone)}`}
+                status={replaceUnderscore(row.status || '')}
+              />
+              {row.note ? <Text variant="bodySmall">{row.note}</Text> : null}
+              <LeaveBalanceEstimate value={row.leave_balance} approval={row.status === 'PENDING'} stale={row.status === 'PENDING' && balanceStale} disabled={busy || loading} onRefresh={refresh} />
+              {row.status === 'APPROVED' ? <LeavePayTreatment value={row.pay_treatment} /> : null}
+              {row.staffing_decisions?.some((choice: LeaveStaffingChoice) => choice.action === 'NEEDS_COVER') ? <InfoNote title="Cover required">Review the affected shifts in the roster before arranging a replacement.</InfoNote> : null}
+              <LeaveCoverActions row={row} onSaved={load} />
+              {String(row.status || '').toUpperCase() === 'PENDING' ? (
+                <ActionButtons>
+                  <Button testID={`leave-approve-${row.id}`} mode="contained" disabled={busy || loading || balanceStale} onPress={() => openDecision(row, 'APPROVED')}>Approve</Button>
+                  <Button mode="outlined" textColor={themed('#C53B47', colors.status.red.fg)} disabled={busy || loading || balanceStale} onPress={() => openDecision(row, 'REJECTED')}>Reject</Button>
+                </ActionButtons>
+              ) : null}
+            </View>
+          )) : <EmptyState title="No leave requests" body="No requests match the selected pharmacy and status." />}
+        </Section>
+      </> : null}
 
       <Portal>
-        <Dialog visible={!!decisionRow} onDismiss={() => !busy && setDecisionRow(null)}>
+        <Dialog visible={ready && !!decisionRow} onDismiss={() => !busy && setDecisionRow(null)}>
           <Dialog.Title>{decision === 'APPROVED' ? 'Approve leave' : 'Reject leave'}</Dialog.Title>
           <Dialog.ScrollArea>
           <ScrollView contentContainerStyle={{ paddingVertical: 12 }}>

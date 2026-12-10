@@ -13,16 +13,20 @@ export default function AccessDeniedScreen() {
   const params = useLocalSearchParams<{ page?: string; reason?: string }>();
   const { user } = useAuth();
   const requested = authDomain.accessRequestContext(params.page);
+  const reason = authDomain.accessDeniedReason(params.reason);
+  const copy = authDomain.accessDeniedCopy(reason, { path: requested.path, role: user?.role });
+  const accountDetails = user?.role === 'PHARMACIST' ? '/pharmacist/profile-basic-info' : '/otherstaff/profile-regulatory';
   return <View style={styles.root}>
-    <RootPageHeader title="Access unavailable" signedOutFallback="/login" />
+    <RootPageHeader title={copy.title} signedOutFallback="/login" />
     <View style={styles.content}>
-      <Text variant="headlineSmall" accessibilityRole="header">Access unavailable</Text>
-      <Text>{params.reason === 'permission'
-        ? 'Your current workspace does not have the permission needed for this page. Ask the pharmacy owner or an authorised manager to review your access.'
-        : 'Your current workspace does not have access to this page. You can return to your workspace or ask the ChemistTasker team to review your access.'}</Text>
-      <Text>Requesting access sends a message for review. Your permissions stay the same until an authorised person changes them.</Text>
-      <Button mode="contained" onPress={() => router.push({ pathname: '/contact', params: { request: 'access', path: requested.path || '' } })}>Request access</Button>
-      <Button mode="outlined" onPress={() => router.replace(getRoleHome(user?.role) as any)}>Return to my workspace</Button>
+      <Text variant="headlineSmall" accessibilityRole="header">{copy.title}</Text>
+      <Text>{copy.message}</Text>
+      {reason === 'account'
+        ? <Button mode="contained" onPress={() => router.replace(accountDetails as any)}>Go to Account Details</Button>
+        : <Button mode="contained" onPress={() => router.replace(getRoleHome(user?.role) as any)}>Back to my dashboard</Button>}
+      {copy.contactSupport
+        ? <Button mode="outlined" onPress={() => router.push({ pathname: '/contact', params: { request: 'access', path: requested.path || '' } })}>Contact support</Button>
+        : null}
     </View>
   </View>;
 }

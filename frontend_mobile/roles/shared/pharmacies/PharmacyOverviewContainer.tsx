@@ -6,8 +6,9 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } fro
 import { View as RNView, StyleSheet } from 'react-native';
 import { Appbar, Button, Dialog, FAB, Portal, Snackbar, Text, TextInput } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useNavigation, usePathname } from 'expo-router';
+import { useNavigation, usePathname, useRouter } from 'expo-router';
 import {
+    ApiError,
     fetchPharmaciesService,
     fetchMembershipsByPharmacy,
     fetchPharmacyAdminsService,
@@ -21,9 +22,11 @@ import {
 import { useAuth } from '../../../context/AuthContext';
 import { useGuardedNavigation } from '../forms/UnsavedChangesRegistryProvider';
 import PharmaciesListView from './PharmaciesListView';
+import { ContentState } from '@/components/ui';
 import PharmacyForm from './PharmacyForm';
 import PharmacyDetailView from './PharmacyDetailView';
 import { surfaceTokens } from './types';
+import { getRoleHome } from '@/utils/mobilePersona';
 
 type ViewType = 'list' | 'form-create' | 'form-edit' | 'detail';
 type ClaimStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED';
@@ -72,6 +75,7 @@ const initialOwnerClaimDialog: OwnerClaimDialogState = {
 
 export default function PharmacyOverviewContainer() {
     const navigation = useNavigation();
+    const router = useRouter();
     const pathname = usePathname();
     const isOwner = pathname?.startsWith('/owner') ?? false;
     const { user } = useAuth();
@@ -84,6 +88,7 @@ export default function PharmacyOverviewContainer() {
     const [adminAssignmentsByPharmacy, setAdminAssignmentsByPharmacy] = useState<Record<string, PharmacyAdminDTO[]>>({});
     const [selectedPharmacy, setSelectedPharmacy] = useState<PharmacyDTO | null>(null);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState<'unavailable' | 'retryable' | 'failed' | null>(null);
     const [snackbar, setSnackbar] = useState<{ message: string; visible: boolean }>({ message: '', visible: false });
     const [ownerClaims, setOwnerClaims] = useState<OwnerClaimRequest[]>([]);
     const [ownerClaimsLoading, setOwnerClaimsLoading] = useState(false);
@@ -130,6 +135,7 @@ export default function PharmacyOverviewContainer() {
     // Load all pharmacies and their memberships
     const loadPharmacies = useCallback(async () => {
         setLoading(true);
+        setLoadError(null);
         try {
             const res = await fetchPharmaciesService({});
 
@@ -165,9 +171,10 @@ export default function PharmacyOverviewContainer() {
 
             setMembershipsByPharmacy(memberMap);
             setAdminAssignmentsByPharmacy(adminMap);
-        } catch (e) {
-            console.error('PharmacyOverviewContainer fetch error:', e);
-            setSnackbar({ message: 'Failed to load pharmacies', visible: true });
+        } catch (error) {
+            // Same split as web PharmacyPage: 403 = no longer a member or admin, 503 = access check unavailable.
+            const status = error instanceof ApiError ? error.status : undefined;
+            setLoadError(status === 403 ? 'unavailable' : status === 503 ? 'retryable' : 'failed');
         } finally {
             setLoading(false);
         }
@@ -382,6 +389,21 @@ export default function PharmacyOverviewContainer() {
 
             case 'list':
             default:
+                if (loadError === 'unavailable' && !loading) {
+                    return <ContentState kind="forbidden" title="You don’t have access to manage these pharmacies."
+                        description="If you think this is a mistake, contact the pharmacy’s owner or admin."
+                        actionLabel="Back to overview" onAction={() => router.replace(getRoleHome(user?.role) as any)} />;
+                }
+                if (loadError === 'retryable' && !loading) {
+                    return <ContentState kind="error" title="We couldn’t check your pharmacy access."
+                        description="Try again to continue." actionLabel="Retry"
+                        onAction={() => void loadPharmacies()} />;
+                }
+                if (loadError && !loading) {
+                    return <ContentState kind="error" title="We couldn’t load your pharmacies"
+                        description="Check your connection and try again."
+                        onAction={() => void loadPharmacies()} />;
+                }
                 return (
                     <PharmaciesListView
                         pharmacies={pharmacies}
@@ -426,7 +448,7 @@ export default function PharmacyOverviewContainer() {
             {renderContent()}
 
             {/* FAB for adding pharmacy (only on list view) */}
-            {view === 'list' && !scopedPharmacyId && (
+            {view === 'list' && !scopedPharmacyId && loadError !== 'unavailable' && loadError !== 'retryable' && (
                 <FAB
                     icon="plus"
                     style={styles.fab}

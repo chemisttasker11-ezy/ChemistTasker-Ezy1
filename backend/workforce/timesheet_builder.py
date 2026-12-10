@@ -8,10 +8,18 @@ from django.db.models import Q
 from django.utils import timezone
 from attendance.models import AttendanceSession
 from workforce.models import Timesheet, TimesheetCheck, TimesheetPeriod, TimesheetRevision, TimesheetSegment
-from workforce.timesheet_checks import _compare_roster_and_actual, _latest_revision
+from workforce.timesheet_checks import _compare_roster_and_actual, _latest_revision, approved_tfn_backfills, payroll_cover_days
 from workforce.timesheet_core import _check, _hash, _local_date, _minutes, _period_bounds, _serialize_dt
 from workforce.timesheet_data import _active_membership, _attach_employment_engagements, _contracted_minutes, _modern_leave, _pending_leave_count, _roster_rows, _session_rows, _worker_ids_for_period
 from users.presentation import user_display_name
+
+
+PAYROLL_PROJECTION_VERSION = 1
+
+
+def has_current_payroll_projection(revision):
+    return bool(revision and revision.snapshot.get("payroll_projection_version") == PAYROLL_PROJECTION_VERSION
+                and "roster" in revision.snapshot)
 
 
 def ensure_period_timesheets(period):
@@ -58,7 +66,13 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
     roster_rows = _roster_rows(
         timesheet.user_id, period, tz,
         attended_assignment_ids={session["assignment_id"] for session in session_rows if session["assignment_id"]},
+        overlapping_assignment_ids={
+            session["assignment_id"] for session in session_rows
+            if session["assignment_id"] and session["overlaps_period"]
+        },
     )
+    # Linked assignments from another period route attendance without adding scheduled time here.
+    period_roster_rows = [row for row in roster_rows if period.start_date <= row["date"] <= period.end_date]
     modern_leave = _modern_leave(timesheet.user_id, period, start_bound, end_bound)
     slot_linked_assignment_ids = {
         leave.slot_assignment_id
@@ -67,28 +81,55 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
     }
     fully_leave_covered_assignment_ids = {
         roster["assignment_id"]
-        for roster in roster_rows
+        for roster in period_roster_rows
         if any(leave.start_at <= roster["start"] and leave.end_at >= roster["end"] for leave in modern_leave)
     }
     approved_leave_assignment_ids = slot_linked_assignment_ids | fully_leave_covered_assignment_ids
-    day_rows, comparison_checks = _compare_roster_and_actual(session_rows, roster_rows, approved_leave_assignment_ids)
+    day_rows, comparison_checks = _compare_roster_and_actual(
+        session_rows, roster_rows, approved_leave_assignment_ids,
+        period=period,
+    )
     for roster in roster_rows:
         del roster["requires_attendance_link"]
     checks.extend(comparison_checks)
+    # Fail closed: an ABN (invoiced) booking routed to PAYROLL would be paid twice. Only a routing fix clears it.
+    for roster in roster_rows:
+        if (period.pharmacy.use_chemisttasker_payroll and roster["settlement_channel"] == "PAYROLL"
+                and roster["payment_preference"] == "ABN"):
+            checks.append(_check(
+                "CONTRADICTORY_PAYROLL_ROUTING", "BLOCKER",
+                "This booking is an ABN (invoiced) booking but is routed to payroll. "
+                "Contact support to correct its routing before approval.",
+                work_date=roster["date"], identity_parts=["assignment", roster["assignment_id"]],
+                details={"assignment_id": roster["assignment_id"]},
+            ))
 
     engagement_rows, missing_engagement_dates = _attach_employment_engagements(
         day_rows,
-        membership,
+        timesheet.user_id,
         period,
+        invoice_assignment_ids={row["assignment_id"] for row in roster_rows if row["settlement_channel"] == "INVOICE"},
     )
+    # Approved TFN cover a manager chose to include in payroll. Its days took the worker's dated agreement
+    # above like every payroll row (owner, 2026-12-10: "as normal"); a missing one is the usual warning.
+    cover_routing = {}
+    if period.pharmacy.use_chemisttasker_payroll:
+        cover_days = payroll_cover_days(day_rows)
+        covers = approved_tfn_backfills(timesheet, cover_days.keys()).filter(
+            pk__in=timesheet.payroll_cover_inclusions.values("cover_id"),
+        )
+        cover_routing = {
+            str(session_id): assignment_id
+            for session_id, assignment_id in covers.values_list("session_id", "backfill_assignment_id")
+        }
     for missing_date in missing_engagement_dates:
         checks.append(_check(
             "MISSING_EMPLOYMENT_ENGAGEMENT",
             "WARNING",
-            "No dated employment engagement covers this worked/rostered date; payroll terms are not yet resolved.",
+            "No dated employment engagement covers this worked/rostered date. Add one, or resolve or waive this warning; payroll can still be approved.",
             work_date=missing_date,
-            identity_parts=["employment-engagement", membership.pk, missing_date],
-            details={"membership_id": membership.pk},
+            identity_parts=["employment-engagement", timesheet.user_id, missing_date],
+            details={"membership_id": membership.pk if membership else None},
         ))
 
     pending_leave_count = _pending_leave_count(timesheet.user_id, period, start_bound, end_bound)
@@ -107,7 +148,7 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
         requested_start = max(leave.start_at, start_bound)
         requested_end = min(leave.end_at, end_bound)
         scheduled_minutes = 0
-        for roster in roster_rows:
+        for roster in period_roster_rows:
             s = max(requested_start, roster["start"])
             e = min(requested_end, roster["end"])
             if s >= e:
@@ -144,8 +185,10 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
     # Flag contradictory evidence instead of silently counting worked time and
     # approved leave for the same interval. A manager can investigate/waive the
     # warning, but the original attendance and leave records remain unchanged.
-    for work_segment in [segment for segment in segments if segment["segment_type"] == "WORK"]:
-        if any(work_segment["started_at"] < leave_end and leave_start < work_segment["ended_at"] for leave_start, leave_end in merged_leave):
+    for work_segment in segments:
+        if work_segment["segment_type"] != "WORK" and work_segment["metadata"].get("break_kind") != "PAID":
+            continue
+        if any(work_segment["started_at"] < leave.end_at and leave.start_at < work_segment["ended_at"] for leave in modern_leave):
             checks.append(_check(
                 "WORK_OVERLAPS_APPROVED_LEAVE", "WARNING",
                 "Recorded work overlaps approved leave.",
@@ -154,8 +197,8 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
                 details={"source_id": work_segment["source_id"]},
             ))
 
-    rostered_minutes = sum(r["minutes"] for r in roster_rows)
-    planned_break_minutes = sum(r["planned_break_minutes"] for r in roster_rows)
+    rostered_minutes = sum(r["minutes"] for r in period_roster_rows)
+    planned_break_minutes = sum(r["planned_break_minutes"] for r in period_roster_rows)
     actual_work_minutes = sum(s["minutes"] for s in segments if s["segment_type"] == "WORK")
     recorded_paid_break_minutes = sum(s["minutes"] for s in segments
         if s["segment_type"] == "BREAK" and s["metadata"].get("break_kind") == "PAID")
@@ -191,7 +234,12 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
         "leave": leave_rows,
         "checks": [{**c, "work_date": str(c["work_date"]) if c["work_date"] else None} for c in checks],
     }
+    # The optional flag does not invalidate approvals. The explicit routing decision does.
+    if cover_routing:
+        source_payload["payroll_cover_routing"] = cover_routing
     snapshot = {
+        "payroll_projection_version": PAYROLL_PROJECTION_VERSION,
+        **({"payroll_cover_routing": cover_routing} if cover_routing else {}),
         "worker": {"id": timesheet.user_id, "name": user_display_name(timesheet.user)},
         "pharmacy": {
             "id": period.pharmacy_id,
@@ -214,9 +262,9 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
         "totals": {
             "rostered_minutes": rostered_minutes,
             "planned_break_minutes": planned_break_minutes,
-            "planned_paid_break_minutes": sum(r["planned_paid_break_minutes"] for r in roster_rows),
+            "planned_paid_break_minutes": sum(r["planned_paid_break_minutes"] for r in period_roster_rows),
             "planned_unpaid_break_minutes": planned_break_minutes,
-            "planned_total_break_minutes": sum(r["planned_total_break_minutes"] for r in roster_rows),
+            "planned_total_break_minutes": sum(r["planned_total_break_minutes"] for r in period_roster_rows),
             "actual_work_minutes": actual_work_minutes,
             "recorded_paid_break_minutes": recorded_paid_break_minutes,
             "recorded_unpaid_break_minutes": recorded_unpaid_break_minutes,
@@ -242,11 +290,13 @@ def build_timesheet(timesheet_id: int, *, actor=None, force=False):
         previous = _latest_revision(timesheet)
         membership, source_payload, snapshot, segments, checks = _timesheet_projection(timesheet, period)
         fingerprint = _hash(source_payload)
-        unchanged = previous and "roster" in previous.snapshot and previous.source_fingerprint == fingerprint
+        reusable = previous and "roster" in previous.snapshot and (
+            not period.pharmacy.use_chemisttasker_payroll or has_current_payroll_projection(previous)
+        )
+        unchanged = reusable and previous.source_fingerprint == fingerprint
         previous_timezone = previous.snapshot.get("period", {}).get("timezone") if previous else None
         if (
-            previous and timesheet.status == Timesheet.Status.APPROVED
-            and "roster" in previous.snapshot
+            reusable and timesheet.status == Timesheet.Status.APPROVED
             and previous_timezone and previous_timezone != tz_name and not unchanged
         ):
             _, previous_zone_payload, _, _, _ = _timesheet_projection(

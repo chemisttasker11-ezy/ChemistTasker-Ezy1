@@ -5,6 +5,7 @@ import { useNetInfo } from '@react-native-community/netinfo';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { useOfflineActions } from '../features/nextShift/useOfflineActions';
+import { colors, themed } from '@/constants/tokens';
 
 export default function OfflineBanner() {
   const netInfo = useNetInfo();
@@ -16,7 +17,7 @@ export default function OfflineBanner() {
 
   return (
     <View style={[styles.banner, { paddingTop: top + 10 }]} accessibilityRole="alert">
-      <Icon source={isOffline ? 'wifi-off' : 'cloud-upload-outline'} size={20} color="#7C2D12" />
+      <Icon source={isOffline ? 'wifi-off' : 'cloud-upload-outline'} size={20} color={themed('#7C2D12', colors.status.amber.fg)} />
       <Text style={styles.text}>{isOffline ? 'You are offline. Saved drafts will sync when your connection returns.' : error || `${drafts.length} saved changes on this phone.`}</Text>
       {drafts.length || error ? <Button compact onPress={() => router.push('/offline-changes')}>Review</Button> : null}
     </View>
@@ -25,7 +26,7 @@ export default function OfflineBanner() {
 
 const styles = StyleSheet.create({
   banner: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: themed('#FEF3C7', colors.status.amber.bg),
     paddingVertical: 10,
     paddingHorizontal: 12,
     flexDirection: 'row',
@@ -35,7 +36,7 @@ const styles = StyleSheet.create({
   },
   text: {
     flex: 1,
-    color: '#92400E',
+    color: themed('#92400E', colors.status.amber.fg),
     fontSize: 13,
     fontWeight: '700',
   },

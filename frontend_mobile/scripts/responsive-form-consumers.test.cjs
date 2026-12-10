@@ -69,44 +69,64 @@ test('app-lock choices retain all values, disabled state and authenticated callb
   const ts = dependency('typescript');
   const source = fs.readFileSync(path.join(__dirname, '../app/settings/mobile.tsx'), 'utf8');
   const code = ts.transpileModule(source + '\nexports.content = MobileSettingsContent;', { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
-  async function run(platform) {
-    let index = 0; const calls = [];
-    const hooks = { useState(initial) { const i = index++; return [i === 5 ? false : i === 8 ? true : initial, () => {}]; }, useRef: initial => ({current: initial}), useEffect() {}, useCallback: fn => fn };
+  const { createHookScheduler, jsx } = require('./m4-notification-harness.cjs');
+  async function run(platform, authorized = true) {
+    const engine = createHookScheduler(), calls = [], prompts = [];
     const paper = new Proxy({ Card: Object.assign('Card', {Content: 'CardContent'}) }, {get: (o, key) => o[key] || String(key)});
     const modules = {
-      react: hooks,
+      react: engine.react,
       'react/jsx-runtime': { jsx: (type, props) => ({type, props}), jsxs: (type, props) => ({type, props}), Fragment: 'Fragment' },
-      'react-native': { DeviceEventEmitter: {emit() {}}, Linking: {}, Platform: {OS: platform}, ScrollView: 'ScrollView', View: 'View', StyleSheet: {create: x => x} },
+      'react-native': { DeviceEventEmitter: {emit() {}}, Linking: {}, Platform: {OS: platform}, ScrollView: 'ScrollView', View: 'View', useWindowDimensions: () => ({ width: 320, fontScale: 1.4 }), StyleSheet: {create: x => x} },
       'react-native-paper': paper,
       'react-native-safe-area-context': {SafeAreaView: 'SafeAreaView'},
       'expo-router': {useRouter: () => ({back() {}})},
-      'expo-notifications': {}, 'expo-camera': {Camera: {}},
+      'expo-notifications': { getPermissionsAsync: async () => ({ status: 'denied' }) },
+      'expo-camera': {Camera: { getCameraPermissionsAsync: async () => ({ status: 'denied' }) }},
       '@/context/AuthContext': {useAuth: () => ({})},
+      '@/components/LegalAgreementsPanel': {default: 'LegalAgreementsPanel', LegalAgreementsPanel: 'LegalAgreementsPanel'},
       '@/components/ui/BrandActivityIndicator': {BrandActivityIndicator: 'Loader'},
       '@/components/ui/ResponsiveSegmentedButtons': {ResponsiveSegmentedButtons: 'ResponsiveSegmentedButtons'},
-      '@chemisttasker/shared-core': {},
-      '@/constants/tokens': {colors: {status: {red: {fg: '#b42318'}}}, radius: {}, space: {}},
-      '@/utils/appLock': {APP_LOCK_CHANGED: 'changed', validDelay: n => [0,30,60,300].includes(n), setAppLockPreference: async (id, pref) => calls.push([id,pref])},
+      '@chemisttasker/shared-core': { getNotificationPushPreferences: async () => ({ quiet_hours_enabled: false }) },
+      '@/constants/tokens': { themed: light => light,colors: {status: {red: {fg: '#b42318'}}}, radius: {}, space: {}},
+      '@/utils/appLock': {APP_LOCK_CHANGED: 'changed', getAppLockPreference: async () => ({ status: 'ready', enabled: true, delaySeconds: 60 }), validDelay: n => [0,30,60,300].includes(n), setAppLockPreference: async (id, pref) => calls.push([id,pref])},
       '@/utils/appUpdates': {getInstalledAppVersion: () => '1.0.0', fetchMobileAppConfig: async () => null, decideAppUpdate: () => ({})},
-      '@/utils/biometricAuth': {authenticateWithDeviceLock: async () => true},
+      '@/utils/biometricAuth': {
+        getBiometricAvailability: async () => ({ label: 'device authentication', available: true }),
+        getSavedBiometricUser: async () => null,
+        authenticateWithDeviceLock: async () => { prompts.push('authenticate'); return authorized; },
+      },
     };
     const exports = {};
     vm.runInNewContext(code, {exports, require: id => { assert.ok(id in modules, id); return modules[id]; }, console});
-    const tree = exports.content({user: {id: 9}});
-    return {control: all(tree, n => n.type === 'ResponsiveSegmentedButtons')[0], calls};
+    const user = { id: 9 };
+    const wrapper = () => jsx(exports.content, { user });
+    const nodes = await engine.settle(wrapper);
+    const control = nodes.find(n => n.type === 'ResponsiveSegmentedButtons');
+    assert.ok(control, 'saved app-lock delay choices should render after profile load');
+    return { control, calls, prompts, settle: () => engine.settle(wrapper), unmount: engine.unmount };
   }
   const enabled = await run('android');
   assert.equal(enabled.control.props.value, '60');
   assert.deepEqual(Array.from(enabled.control.props.buttons, b => b.value), ['0','30','60','300']);
   assert.ok(enabled.control.props.buttons.every(b => !b.disabled));
   enabled.control.props.onValueChange('30');
-  for (let i = 0; i < 5; i++) await Promise.resolve();
-  assert.equal(enabled.calls.length, 1); assert.equal(enabled.calls[0][1].delaySeconds, 30);
+  await enabled.settle();
+  assert.deepEqual(enabled.prompts, ['authenticate']);
+  assert.deepEqual(JSON.parse(JSON.stringify(enabled.calls)), [[9, { enabled: true, delaySeconds: 30 }]]);
+  enabled.unmount();
+  const denied = await run('android', false);
+  denied.control.props.onValueChange('0');
+  await denied.settle();
+  assert.deepEqual(denied.prompts, ['authenticate']);
+  assert.deepEqual(denied.calls, []);
+  denied.unmount();
   const disabled = await run('web');
   assert.ok(disabled.control.props.buttons.every(b => b.disabled));
   disabled.control.props.onValueChange('300');
-  for (let i = 0; i < 5; i++) await Promise.resolve();
-  assert.equal(disabled.calls.length, 0);
+  await disabled.settle();
+  assert.deepEqual(disabled.prompts, []);
+  assert.deepEqual(disabled.calls, []);
+  disabled.unmount();
 });
 
 

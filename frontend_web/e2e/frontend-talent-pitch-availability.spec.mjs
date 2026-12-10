@@ -22,7 +22,7 @@ test('existing Talent pitch with no listed dates stays empty until its author ex
   await expect(dialog).toBeVisible();
   await dialog.getByRole('tab',{name:'Time Availability'}).click();
   await expect(dialog.getByText('Your Time Slots',{exact:true})).toBeVisible();
-  expect(traces).toContain('current-calendar');expect(traces).toContain('existing-pitch');
+  expect(traces).not.toContain('current-calendar');expect(traces).toContain('existing-pitch');
   await expect(dialog.getByText('No time slots added yet.',{exact:true})).toBeVisible();
   await expect(dialog.getByText(/2099-01-01|Synthetic calendar note/)).toHaveCount(0);
 });

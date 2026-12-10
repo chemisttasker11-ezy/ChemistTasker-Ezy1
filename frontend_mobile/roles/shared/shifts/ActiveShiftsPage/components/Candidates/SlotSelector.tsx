@@ -5,7 +5,7 @@ import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { Surface, Text } from 'react-native-paper';
 import { Users } from 'lucide-react-native';
-import { colors as tokenColors, font, radius, space } from '@/constants/tokens';
+import { colors as tokenColors, font, radius, space, themed } from '@/constants/tokens';
 
 interface SlotSelectorProps {
     slots: any[];
@@ -127,7 +127,7 @@ const styles = StyleSheet.create({
         paddingVertical: space.sm,
         paddingHorizontal: space.xs,
         marginBottom: space.md,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: tokenColors.surfaceBg,
         borderRadius: radius.card,
     },
     headerRow: {
@@ -162,14 +162,14 @@ const styles = StyleSheet.create({
         borderRadius: radius.nested,
         borderWidth: 1,
         borderColor: tokenColors.border,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: tokenColors.surfaceBg,
         padding: space.sm,
         position: 'relative',
     },
     slotButtonSelected: {
         borderColor: tokenColors.primary,
         borderWidth: 2,
-        backgroundColor: '#F5F3FF',
+        backgroundColor: themed('#F5F3FF', tokenColors.tone.violet.bg),
     },
     slotDay: {
         color: tokenColors.textSecondary,
@@ -191,8 +191,8 @@ const styles = StyleSheet.create({
         paddingVertical: 2,
         borderRadius: radius.pill,
         overflow: 'hidden',
-        backgroundColor: '#F3E8FF',
-        color: '#6D28D9',
+        backgroundColor: themed('#F3E8FF', tokenColors.tone.violet.bg),
+        color: themed('#6D28D9', tokenColors.tone.violet.fg),
         fontSize: 10,
         fontWeight: '700',
         fontFamily: font.inter.semiBold,
@@ -233,16 +233,16 @@ const styles = StyleSheet.create({
         position: 'absolute',
         top: 4,
         right: 4,
-        backgroundColor: '#FEE2E2',
+        backgroundColor: themed('#FEE2E2', tokenColors.status.red.bg),
         borderWidth: 1,
-        borderColor: '#FCA5A5',
+        borderColor: themed('#FCA5A5', tokenColors.border),
         borderRadius: radius.pill,
         paddingHorizontal: 5,
         paddingVertical: 1,
         zIndex: 2,
     },
     newActivityText: {
-        color: '#991B1B',
+        color: themed('#991B1B', tokenColors.status.red.fg),
         fontSize: 8,
         fontWeight: '800',
         fontFamily: font.inter.semiBold,
@@ -265,19 +265,19 @@ const styles = StyleSheet.create({
         paddingVertical: 1,
     },
     interestedPill: {
-        backgroundColor: '#DCFCE7',
-        color: '#15803D',
+        backgroundColor: themed('#DCFCE7', tokenColors.status.green.bg),
+        color: themed('#15803D', tokenColors.status.green.fg),
     },
     assignedPill: {
-        backgroundColor: '#DBEAFE',
-        color: '#1D4ED8',
+        backgroundColor: themed('#DBEAFE', tokenColors.tone.blue.bg),
+        color: themed('#1D4ED8', tokenColors.tone.blue.fg),
     },
     rejectedPill: {
-        backgroundColor: '#FEE2E2',
-        color: '#B91C1C',
+        backgroundColor: themed('#FEE2E2', tokenColors.status.red.bg),
+        color: tokenColors.dangerText,
     },
     noResponsePill: {
-        backgroundColor: '#FEF3C7',
-        color: '#B45309',
+        backgroundColor: themed('#FEF3C7', tokenColors.status.amber.bg),
+        color: themed('#B45309', tokenColors.status.amber.fg),
     },
 });

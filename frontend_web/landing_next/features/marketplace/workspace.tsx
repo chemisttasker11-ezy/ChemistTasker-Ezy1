@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import {ArrowRight,BookOpenCheck,Boxes,CheckCircle2,LockKeyhole,PackagePlus,Repeat2,ShieldCheck,TriangleAlert} from 'lucide-react';
-import {FormEvent,useEffect,useState} from 'react';
+import {FormEvent,useEffect,useRef,useState} from 'react';
 import {getSessionGeneration,loginHref} from '@/shared/browser-session';
 import GoodsExchangeManager from './goods-exchange-manager';
 import {useSession} from '@/shared/session-provider';
@@ -12,16 +12,65 @@ function ErrorNote({text}:{text:string}){return <p className="workspace-alert" r
 function Loading(){return <main className="market-workspace"><div className="container workspace-loading">Checking your secure marketplace access...</div></main>}
 
 export function GoodsWorkspace({view}:{view:'mine'|'exchanges'}){
- const {user}=useSession();
- return <GoodsWorkspaceForAccount key={`${user?.id??'anonymous'}:${getSessionGeneration()}:${view}`} view={view}/>;
-}
-function GoodsWorkspaceForAccount({view}:{view:'mine'|'exchanges'}){
- const session=useSession();const [access,setAccess]=useState<GoodsAccess|null>(null);const [data,setData]=useState<unknown[]>([]);const [error,setError]=useState('');
- useEffect(()=>{if(session.status!=='authenticated')return;Promise.all([marketplaceApi.getAccess() as Promise<GoodsAccess>,view==='mine'?marketplaceApi.getMyListings():marketplaceApi.listExchanges()]).then(([nextAccess,nextData])=>{setAccess(nextAccess);setData(nextData as unknown[]);}).catch(e=>setError(e.message));},[session.status,view]);
+ const session=useSession();
  if(session.status==='loading')return <Loading/>;
  if(session.status==='unavailable')return <ReconnectCard retry={session.reload}/>;
- if(session.status==='anonymous')return <AccessCard title="Sign in to open your marketplace workspace." body="Public browsing stays open. Sign in only when you want to list, save or trade." href={loginHref(`/marketplace/${view}`)} label="Sign in"/>;
- return <main className="market-workspace"><div className="container"><WorkspaceHeader eyebrow="MY MARKETPLACE" title={view==='mine'?'Your listings.':'Your exchanges.'}/>{error&&<ErrorNote text={error}/>} {access?.blockers.length?<Blockers rows={access.blockers}/>:data.length?(view==='mine'?<GoodsListingManager initial={data}/>:<GoodsExchangeManager initial={data}/>):<Empty title={view==='mine'?'No listings yet.':'No exchanges yet.'} body={view==='mine'?'Create a draft and review who can respond before submitting it.':'An eligible enquiry will appear here without creating a workplace membership.'} href={view==='mine'?'/marketplace/new':'/marketplace'} label={view==='mine'?'Create listing':'Browse marketplace'}/>}</div></main>;
+ if(session.status==='anonymous'||!session.user)return <AccessCard title="Sign in to open your marketplace workspace." body="Public browsing stays open. Sign in only when you want to list, save or trade." href={loginHref(`/marketplace/${view}`)} label="Sign in"/>;
+ const generation=getSessionGeneration();
+ return <GoodsWorkspaceForAccount key={`${session.user.id}:${generation}:${view}`} accountId={session.user.id} generation={generation} view={view}/>;
+}
+
+type GoodsRead =
+ | {state:'loading'|'failed'|'denied'|'signed-out'}
+ | {state:'ready'; access:GoodsAccess; rows:unknown[]};
+
+function GoodsWorkspaceForAccount({accountId,generation,view}:{accountId:number; generation:number; view:'mine'|'exchanges'}){
+ const [read,setRead]=useState<GoodsRead>({state:'loading'});
+ const [attempt,setAttempt]=useState(0);
+ const retryPending=useRef(false);
+ const contents=useRef<HTMLDivElement>(null);
+ const noun=view==='mine'?'listings':'exchanges';
+ useEffect(()=>{
+  let active=true;
+  const current=()=>active&&generation===getSessionGeneration();
+  async function readWorkspace(){
+   try{
+    const access=await marketplaceApi.getAccess();
+    if(!current())return;
+    if(!Array.isArray(access?.blockers)){setRead({state:'failed'});return;}
+    // Explicit access blockers are meaningful without fetching a private list.
+    const rows=access.blockers.length?[]:await(view==='mine'?marketplaceApi.getMyListings():marketplaceApi.listExchanges());
+    if(!current())return;
+    setRead(Array.isArray(rows)?{state:'ready',access,rows}:{state:'failed'});
+   }catch(error){
+    if(!current())return;
+    const status=(error as {status?:number}|null)?.status;
+    setRead({state:status===401?'signed-out':[403,404,410].includes(status??0)?'denied':'failed'});
+   }finally{if(current())retryPending.current=false;}
+  }
+  void readWorkspace();
+  return()=>{active=false;};
+ },[attempt,generation,view]);
+ function retry(){
+  if(retryPending.current||read.state!=='failed'||generation!==getSessionGeneration())return;
+  retryPending.current=true;
+  contents.current?.focus();
+  setRead({state:'loading'});
+  setAttempt(value=>value+1);
+ }
+ return <main className="market-workspace"><div className="container">
+  <WorkspaceHeader eyebrow="MY MARKETPLACE" title={`Your ${noun}.`}/>
+  <div ref={contents} role="group" aria-label={`Your ${noun}`} tabIndex={-1}>
+   {read.state==='loading'?<section className="workspace-panel" role="status"><p>Loading your {noun}…</p></section>
+    :read.state==='failed'?<section className="workspace-panel workspace-empty">
+      <h2>Couldn’t load your {noun}</h2><p role="alert">Try again to check your current {noun}.</p>
+      <button className="button secondary workspace-read-retry" type="button" onClick={retry}>Try again</button>
+     </section>
+    :read.state==='signed-out'?<Empty title="Sign in again to continue" body={`Sign in to check your ${noun}.`} href={loginHref(`/marketplace/${view}`)} label="Sign in"/>
+    :read.state==='denied'?<Empty title={`Your ${noun} are unavailable`} body={`We can’t show these ${noun} for your current account.`} href="/marketplace" label="Browse marketplace"/>
+    :read.state==='ready'?(read.access.blockers.length?<Blockers rows={read.access.blockers}/>:read.rows.length?(view==='mine'?<GoodsListingManager initial={read.rows}/>:<GoodsExchangeManager initial={read.rows} accountId={accountId}/>):<Empty title={`No ${noun} yet.`} body={view==='mine'?'Create a draft and review who can respond before submitting it.':'An eligible enquiry will appear here without creating a workplace membership.'} href={view==='mine'?'/marketplace/new':'/marketplace'} label={view==='mine'?'Create listing':'Browse marketplace'}/>):null}
+  </div>
+ </div></main>;
 }
 
 type GoodsListingRow={id:string;slug:string;title:string;publication_status:string;availability_status:string;version:number};
@@ -36,6 +85,90 @@ export function GoodsComposer(){
  if(session.status==='anonymous')return <AccessCard title="Sign in before creating a listing." body="We will return you to this composer after authentication. Nothing is submitted automatically." href={loginHref('/marketplace/new')} label="Sign in to continue"/>;
  async function submit(event:FormEvent<HTMLFormElement>){event.preventDefault();setError('');const form=new FormData(event.currentTarget);const context=String(form.get('seller_context')) as 'PERSONAL'|'PHARMACY';const mode=String(form.get('mode')) as 'SELL'|'SWAP'|'FREE';const delivery=String(form.get('delivery_method')) as 'PICKUP'|'POSTAGE'|'BOTH';const body={seller_context:context,pharmacy:context==='PHARMACY'?Number(form.get('pharmacy')):null,category:Number(form.get('category')),mode,title:String(form.get('title')),description:String(form.get('description')),condition:String(form.get('condition')),quantity:1,unit:'bundle',amount:mode==='SELL'?String(form.get('amount')):'0',desired_swap:mode==='SWAP'?String(form.get('desired_swap')):'',suburb:String(form.get('suburb')),state:String(form.get('state')),postcode:String(form.get('postcode')),private_pickup_details:String(form.get('pickup')),allowed_buyer_roles:form.getAll('buyer_roles').map(String),delivery:{method:delivery,postage_payer:delivery==='PICKUP'?'':String(form.get('postage_payer')),postage_organiser:delivery==='PICKUP'?'':String(form.get('postage_organiser')),quote_required:Boolean(form.get('quote_required'))}};try{const row=await marketplaceApi.createListing(body as Parameters<typeof marketplaceApi.createListing>[0]);setDone(row.id);}catch(e){setError((e as Error).message)}}
  return <main className="market-workspace"><div className="container"><WorkspaceHeader eyebrow="CREATE A LISTING" title="List ordinary goods with clear terms."/>{access?.blockers.length?<Blockers rows={access.blockers}/>:done?<Empty title="Draft created." body="Your draft is private until it passes the explicit submit and review step." href="/marketplace/mine" label="Open my listings"/>:<form className="workspace-form" onSubmit={submit}><fieldset><legend>Seller context</legend><label><span>Context</span><select name="seller_context"><option value="PERSONAL">Personal</option>{access?.can_trade_for_pharmacy&&<option value="PHARMACY">Pharmacy</option>}</select></label>{access?.eligible_pharmacies.length?<label><span>Owned pharmacy</span><select name="pharmacy">{access.eligible_pharmacies.map(p=><option value={p.id} key={p.id}>{p.label}</option>)}</select></label>:null}</fieldset><fieldset><legend>Item</legend><label><span>Approved category</span><select name="category" required><option value="">Choose a category</option>{categories.map(category=><option value={category.id} key={category.id}>{category.name}</option>)}</select></label><label><span>Title</span><input name="title" maxLength={140} required/></label><label className="full"><span>Description</span><textarea name="description" required/></label><label><span>Condition</span><input name="condition" required/></label><label><span>Mode</span><select name="mode"><option value="SELL">Sell</option><option value="SWAP">Swap</option><option value="FREE">Free</option></select></label><label><span>Sell amount AUD</span><input name="amount" type="number" min="0" step="0.01"/></label><label className="full"><span>Requested swap item</span><input name="desired_swap"/></label></fieldset><fieldset><legend>Location and delivery</legend><label><span>Suburb</span><input name="suburb" required/></label><label><span>State</span><input name="state" required/></label><label><span>Postcode</span><input name="postcode"/></label><label><span>Delivery</span><select name="delivery_method"><option value="PICKUP">Pickup</option><option value="POSTAGE">Postage</option><option value="BOTH">Pickup or postage</option></select></label><label><span>Postage payer</span><select name="postage_payer"><option value="BUYER">Buyer</option><option value="SELLER">Seller</option></select></label><label><span>Postage organiser</span><select name="postage_organiser"><option value="SELLER">Seller</option><option value="BUYER">Buyer</option></select></label><label className="full"><span>Private pickup details</span><textarea name="pickup"/></label><label className="check"><input type="checkbox" name="quote_required"/> Postage quote required</label></fieldset><fieldset><legend>Eligible buyers</legend>{['OWNER','PHARMACIST','INTERN','TECHNICIAN','ASSISTANT','STUDENT'].map(role=><label className="check" key={role}><input type="checkbox" name="buyer_roles" value={role}/>{role.replace('_',' ')}</label>)}</fieldset>{error&&<ErrorNote text={error}/>}<button className="button primary" type="submit"><PackagePlus size={17}/>Create private draft</button></form>}</div></main>;
+}
+
+const ethicalAccessPath='/marketplace/ethical/access';
+const ethicalGuidancePath='/marketplace/medicines';
+type EthicalAccessRead=
+ | {state:'loading'|'failed'|'denied'|'signed-out'}
+ | {state:'ready';contexts:EthicalContext[]};
+
+function EthicalReadStatus({title,children}:{title:string;children:React.ReactNode}){
+ return <div className="market-workspace"><div className="container"><section className="workspace-panel workspace-empty ethical-access-state">
+  <LockKeyhole size={28} aria-hidden="true"/><h1>{title}</h1>{children}
+ </section></div></div>;
+}
+
+export function EthicalAccessWorkspace(){
+ const session=useSession();
+ if(session.status==='loading')return <div className="market-workspace"><p className="container workspace-loading" role="status">Checking your secure marketplace access...</p></div>;
+ if(session.status==='unavailable')return <EthicalReadStatus title="Account connection unavailable"><p>Reconnect to your account before checking pharmacy access.</p><button className="button secondary" type="button" onClick={()=>void session.reload()}>Reconnect account</button></EthicalReadStatus>;
+ if(session.status==='anonymous'||!session.user)return <EthicalAccessSignIn/>;
+ const generation=getSessionGeneration();
+ return <EthicalAccessForAccount key={`${session.user.id}:${generation}`} generation={generation}/>;
+}
+
+function EthicalAccessSignIn(){
+ return <EthicalReadStatus title="Sign in for the private ethical marketplace.">
+  <p>No medicine names, stock or documents load before authenticated access is checked.</p>
+  <Link className="button secondary" href={loginHref(ethicalAccessPath)}>Sign in securely<ArrowRight size={16} aria-hidden="true"/></Link>
+ </EthicalReadStatus>;
+}
+
+function EthicalAccessForAccount({generation}:{generation:number}){
+ const [read,setRead]=useState<EthicalAccessRead>({state:'loading'});
+ const [selected,setSelected]=useState<number>();
+ const [attempt,setAttempt]=useState(0);
+ const retryPending=useRef(false);
+ const requestRef=useRef<{attempt:number;result:ReturnType<typeof ethicalMarketplaceApi.getAccess>}|null>(null);
+ useEffect(()=>{
+  let live=true;
+  const current=()=>live&&generation===getSessionGeneration();
+  void (async()=>{
+   try{
+    // Effect reattachment in development shares this exact read; an explicit retry starts a fresh one.
+    if(requestRef.current?.attempt!==attempt)requestRef.current={attempt,result:ethicalMarketplaceApi.getAccess()};
+    const result=await requestRef.current.result;
+    if(!current())return;
+    const contexts=result?.contexts;
+    if(!Array.isArray(contexts)||!contexts.every(row=>Number.isSafeInteger(row?.pharmacy?.id)&&row.pharmacy.id>0&&typeof row.pharmacy.label==='string'&&typeof row.admitted==='boolean'&&typeof row.is_owner==='boolean'&&Array.isArray(row.blockers)&&row.blockers.every(blocker=>typeof blocker?.code==='string'))){
+     setRead({state:'failed'});
+     return;
+    }
+    setSelected(contexts[0]?.pharmacy.id);
+    setRead({state:'ready',contexts});
+   }catch(reason){
+    if(!current())return;
+    const status=(reason as {status?:number}|null)?.status;
+    setRead({state:status===401?'signed-out':[403,404,410].includes(status??0)?'denied':'failed'});
+   }finally{if(current())retryPending.current=false;}
+  })();
+  return()=>{live=false;};
+ },[attempt,generation]);
+
+ if(read.state==='loading')return <div className="market-workspace"><p className="container workspace-loading" role="status">Checking your secure marketplace access...</p></div>;
+ if(read.state==='signed-out')return <EthicalAccessSignIn/>;
+ if(read.state==='denied')return <EthicalReadStatus title="Private access isn’t available for this account">
+  <p>You can return to the public guidance to see how pharmacy access works.</p>
+  <Link className="button secondary" href={ethicalGuidancePath}>Back to access guidance<ArrowRight size={16} aria-hidden="true"/></Link>
+ </EthicalReadStatus>;
+ if(read.state!=='ready')return <EthicalReadStatus title="Couldn’t check your pharmacy access">
+  <p>Your pharmacy access hasn’t been checked. Try again to load the current status.</p>
+  <button className="button secondary" type="button" onClick={()=>{
+   if(retryPending.current)return;
+   retryPending.current=true;
+   setRead({state:'loading'});
+   setAttempt(current=>current+1);
+  }}>Try again</button>
+ </EthicalReadStatus>;
+ const contexts=read.contexts;
+ const context=contexts.find(row=>row.pharmacy.id===selected);
+ return <div className="market-workspace ethical-workspace"><div className="container">
+  <WorkspaceHeader eyebrow="PRIVATE ETHICAL MARKETPLACE" title="Access and premises approval."/>
+  <nav className="workspace-tabs" aria-label="Ethical marketplace"><Link href="/marketplace/ethical">Overview</Link><Link href={ethicalAccessPath}>Access</Link><Link href="/marketplace/ethical/inventory">Inventory</Link><Link href="/marketplace/ethical/listings/new">New listing</Link><Link href="/marketplace/ethical/transfers">Transfers</Link></nav>
+  {contexts.length>1&&<label className="workspace-context"><span>Acting pharmacy</span><select value={selected} onChange={event=>setSelected(Number(event.target.value))}>{contexts.map(row=><option value={row.pharmacy.id} key={row.pharmacy.id}>{row.pharmacy.label}</option>)}</select></label>}
+  {context?<EthicalAccessManager context={context}/>:<Empty title="No eligible pharmacy context." body="Only a verified owner or assigned pharmacy administrator can prepare a premises application." href="/dashboard" label="Complete setup"/>}
+ </div></div>;
 }
 
 export function EthicalWorkspace({view}:{view:'home'|'access'|'inventory'|'new'|'transfers'}){

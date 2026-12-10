@@ -16,6 +16,7 @@ export const recalculateTimesheet = (timesheetId: number) => workforce.recalcula
 export const useRosteredTimes = workforce.useRosteredTimes;
 export const approveTimesheet = (timesheetId: number, revisionNumber: number, reason = '') => workforce.approveTimesheet(timesheetId, revisionNumber, reason);
 export const reopenTimesheet = (timesheetId: number, reason: string) => workforce.reopenTimesheet(timesheetId, reason);
+export const includeCoverInPayroll = (timesheetId: number, sessionId: number, reason: string, revisionNumber: number) => workforce.includeCoverInPayroll(timesheetId, sessionId, reason, revisionNumber);
 export const submitMyTimesheet = (timesheetId: number, revisionNumber: number) => workforce.submitTimesheet(timesheetId, revisionNumber);
 export const decideTimesheetCheck = (checkId: number, decision: 'RESOLVED' | 'WAIVED' | 'REOPENED', reason: string) => workforce.decideTimesheetCheck(checkId, decision, reason);
 export const addTimesheetComment = (timesheetId: number, body: string, workerVisible = true) => workforce.addTimesheetComment(timesheetId, body, workerVisible);
@@ -31,7 +32,7 @@ export const listWorkSettings = (pharmacyId: number) => workforce.listWorkSettin
 export const saveWorkSettings = (payload: { membership_id: number; contracted_weekly_minutes: number | null; effective_from?: string | null; work_pattern?: Record<string, unknown> }) => workforce.saveWorkSettings(payload);
 export const listWorkforceLeave = (params?: { pharmacy_id?: number; status?: string }) => workforce.listLeave(params);
 export const listWorkforceLeaveBalances = (params?: { pharmacy_id?: number }) => workforce.listLeaveBalances(params);
-export const createWorkforceLeave = (payload: { membership_id: number; leave_type: string; start_at: string; end_at: string; note?: string }) => workforce.createLeave(payload);
+export const createWorkforceLeave = (payload: { membership_id: number; leave_type: string; pharmacy_local_start: string; pharmacy_local_end: string; note?: string }) => workforce.createLeave(payload);
 export const decideWorkforceLeave = (id: number, decision: 'APPROVED' | 'REJECTED' | 'CANCELLED', managerNote = '', staffingDecisions?: LeaveStaffingChoice[], balanceToken?: string | null) => workforce.decideLeave(id, decision, managerNote, staffingDecisions, balanceToken);
 
 export const listEmploymentEngagements = (pharmacyId: number, membershipId?: number) => workforce.listEmploymentEngagements(pharmacyId, membershipId);

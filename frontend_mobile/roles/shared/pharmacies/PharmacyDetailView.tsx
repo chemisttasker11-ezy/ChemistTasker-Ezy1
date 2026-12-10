@@ -78,7 +78,11 @@ export default function PharmacyDetailView({
                     <Button variant="outlined" label="Edit details" icon={<Pencil />} onPress={editPharmacy} />
                 </View>
             ) : null}
-            {pharmacy.can_edit !== false && <ProprietorVerification pharmacyId={pharmacy.id} />}
+            {pharmacy.can_edit !== false && (
+                <View style={styles.proprietorSection}>
+                    <ProprietorVerification pharmacyId={pharmacy.id} onAddProprietor={editPharmacy} />
+                </View>
+            )}
             <View style={styles.automationSection}>
                 <View style={styles.automationHeader}>
                     <View style={styles.automationCopy}>
@@ -169,6 +173,7 @@ const styles = StyleSheet.create({
         paddingHorizontal: 16,
         paddingTop: 16,
     },
+    proprietorSection: { paddingHorizontal: 16 },
     quickActions: {
         padding: 16,
     },

@@ -1,21 +1,30 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {Button, Checkbox, Text} from 'react-native-paper';
 import NetInfo from '@react-native-community/netinfo';
 import {useFocusEffect, useRouter} from 'expo-router';
 import type {MarketplaceCatalogueProposal, MarketplaceCatalogueProposalInput, MarketplaceListingOptions} from '@chemisttasker/shared-core';
 import {useAuth} from '@/context/AuthContext';
 import {chemistTaskerApi} from '@/config/api';
-import {getSessionGeneration} from '@/utils/authSession';
+import {getSessionGeneration, watchSessionGeneration} from '@/utils/authSession';
+import {ContentState} from '@/components/ui/ContentState';
 import {ActionButtons, ChoiceChips, Field, InfoNote, ParityPage, Section} from '@/features/parity/ParityUI';
 import {idempotencyKey} from '@/features/parity/utils';
 
 const api = chemistTaskerApi.marketplace;
 
 export default function CatalogueProposalsScreen() {
-  const {user} = useAuth();
-  if (!user?.id) return <ParityPage title="Catalogue suggestions"><Text>Sign in to suggest a product.</Text></ParityPage>;
+  const {user, isLoading, identityGeneration} = useAuth();
+  const router = useRouter();
+  const session = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+  if (isLoading || (user && identityGeneration !== session)) return <ParityPage title="Catalogue suggestions" loading>{null}</ParityPage>;
+  if (!user?.id) return <ParityPage title="Catalogue suggestions">
+    <ContentState kind="forbidden" title="Sign in to suggest a product"
+      description="Your suggestions and their review results stay with your account."
+      actionLabel="Sign in" onAction={() => router.push('/login')}/>
+    <Button mode="outlined" contentStyle={{minHeight:44}} onPress={() => router.replace('/marketplace')}>Browse Marketplace</Button>
+  </ParityPage>;
   const authority = JSON.stringify([user.role, user.memberships, user.admin_assignments]);
-  return <CatalogueWorkspace key={`${user.id}:${getSessionGeneration()}:${authority}`} />;
+  return <CatalogueWorkspace key={`${user.id}:${session}:${authority}`} />;
 }
 
 function CatalogueWorkspace() {
@@ -23,6 +32,7 @@ function CatalogueWorkspace() {
   const [options, setOptions] = useState<MarketplaceListingOptions | null>(null);
   const [rows, setRows] = useState<MarketplaceCatalogueProposal[]>([]), [page, setPage] = useState(1), [next, setNext] = useState(false);
   const [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [uncertain, setUncertain] = useState(false);
+  const [availability, setAvailability] = useState<'check' | 'sign-in' | 'denied'>('check');
   const [error, setError] = useState(''), [notice, setNotice] = useState('');
   const [context, setContext] = useState<'PERSONAL' | 'PHARMACY'>('PERSONAL'), [pharmacy, setPharmacy] = useState(''), [category, setCategory] = useState('');
   const [name, setName] = useState(''), [brand, setBrand] = useState(''), [description, setDescription] = useState('');
@@ -35,15 +45,26 @@ function CatalogueWorkspace() {
     const request = ++generation.current;
     const current = () => alive.current && focused.current && request === generation.current && session === getSessionGeneration();
     if (!current()) return;
-    setLoading(true); setError(''); setRows([]);
+    setLoading(true); setError(''); setRows([]); setAvailability('check');
     try {
       const [access, proposals] = await Promise.all([api.getListingOptions(), api.listCatalogueProposals(page)]);
       if (!current()) return;
+      if (typeof access?.can_trade_personally !== 'boolean' || typeof access?.can_trade_for_pharmacy !== 'boolean'
+        || !Array.isArray(access.eligible_pharmacies) || !Array.isArray(access.personal_categories)
+        || !Array.isArray(access.pharmacy_categories) || !Array.isArray(proposals?.results)) {
+        throw new Error('Unconfirmed catalogue suggestions');
+      }
       setOptions(access); setRows(proposals.results); setNext(Boolean(proposals.next));
       if (!access.can_trade_personally && access.can_trade_for_pharmacy) setContext('PHARMACY');
+      else if (access.can_trade_personally && !access.can_trade_for_pharmacy) setContext('PERSONAL');
       setPharmacy(value => access.eligible_pharmacies.some(row => String(row.id) === value) ? value : String(access.eligible_pharmacies[0]?.id || ''));
-    } catch {
-      if (current()) {setOptions(null); setError('Your catalogue suggestions could not be loaded. Reconnect and refresh.');}
+    } catch (failure) {
+      if (current()) {
+        setOptions(null);
+        const status = (failure as {status?:number} | null)?.status;
+        if (status === 401 || status === 403) setAvailability(status === 401 ? 'sign-in' : 'denied');
+        else setError('We couldn’t load your catalogue suggestions.');
+      }
     } finally {if (current()) setLoading(false);}
   }, [page, session]);
   useFocusEffect(useCallback(() => {
@@ -88,10 +109,23 @@ function CatalogueWorkspace() {
   }
 
   const disabled = busy || uncertain;
+  const browse = () => router.replace('/marketplace');
+  if (availability !== 'check') return <ParityPage title="Catalogue suggestions">
+    <ContentState kind="forbidden" title={availability === 'sign-in' ? 'Sign in to see your suggestions' : 'Catalogue suggestions aren’t available'}
+      description="You can still browse approved Marketplace listings."
+      actionLabel={availability === 'sign-in' ? 'Sign in' : 'Browse Marketplace'}
+      onAction={availability === 'sign-in' ? () => router.push('/login') : browse}/>
+    {availability === 'sign-in' ? <Button mode="outlined" contentStyle={{minHeight:44}} onPress={browse}>Browse Marketplace</Button> : null}
+  </ParityPage>;
+  const hasSellerContext = Boolean(options?.can_trade_personally || (options?.can_trade_for_pharmacy && options.eligible_pharmacies.length));
   return <ParityPage title="Catalogue suggestions" subtitle="Suggest an ordinary, non-medicine product for platform review." loading={loading} error={error} onRetry={load}>
     {notice ? <InfoNote title="Suggestion received">{notice}</InfoNote> : null}
-    <Button disabled={loading || busy} onPress={() => void load()}>Refresh suggestions</Button>
-    {options ? <Section title="Suggest a product" description="The information becomes available in catalogue lookup only after platform approval.">
+    {options ? <Button disabled={loading || busy} onPress={() => void load()}>Refresh suggestions</Button> : null}
+    {options && !hasSellerContext ? <ContentState kind="forbidden" title="You can’t suggest products from this account"
+      description="You can still check your past suggestions or browse approved listings."
+      actionLabel="Browse Marketplace" onAction={browse}/> : null}
+    {error && !options ? <Button mode="outlined" contentStyle={{minHeight:44}} onPress={browse}>Browse Marketplace</Button> : null}
+    {options && hasSellerContext ? <Section title="Suggest a product" description="The information becomes available in catalogue lookup only after platform approval.">
       <Text>Seller context</Text><ChoiceChips disabled={disabled} value={context} onChange={value => {setContext(value as 'PERSONAL' | 'PHARMACY'); setCategory('');}} options={[
         ...(options.can_trade_personally ? [{value: 'PERSONAL', label: 'Personal'}] : []), ...(options.can_trade_for_pharmacy ? [{value: 'PHARMACY', label: 'Pharmacy'}] : []),
       ]}/>

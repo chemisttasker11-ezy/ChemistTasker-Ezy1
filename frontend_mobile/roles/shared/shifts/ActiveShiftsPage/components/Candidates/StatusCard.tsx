@@ -15,7 +15,7 @@ import {
     FileText,
 } from 'lucide-react-native';
 import { Pill } from '@/components/ui/Pill';
-import { colors as tokenColors, font, radius, space, touch } from '@/constants/tokens';
+import { colors as tokenColors, font, radius, space, touch, themed } from '@/constants/tokens';
 import { ShiftMemberStatus } from '@chemisttasker/shared-core';
 import { getCandidateDisplayName } from '../../utils/candidateHelpers';
 
@@ -33,10 +33,10 @@ interface StatusCardProps {
 }
 
 const colorMap = {
-    success: { bg: '#F0FDF4', fg: '#15803D', pillTone: 'green' as const },
-    error: { bg: '#FEF2F2', fg: '#B91C1C', pillTone: 'red' as const },
-    warning: { bg: '#FFFBEB', fg: '#B45309', pillTone: 'amber' as const },
-    info: { bg: '#EFF6FF', fg: '#1D4ED8', pillTone: 'blue' as const },
+    success: { bg: themed('#F0FDF4', tokenColors.status.green.bg), fg: themed('#15803D', tokenColors.status.green.fg), pillTone: 'green' as const },
+    error: { bg: tokenColors.dangerSoftBg, fg: tokenColors.dangerText, pillTone: 'red' as const },
+    warning: { bg: themed('#FFFBEB', tokenColors.status.amber.bg), fg: themed('#B45309', tokenColors.status.amber.fg), pillTone: 'amber' as const },
+    info: { bg: themed('#EFF6FF', tokenColors.tone.blue.bg), fg: themed('#1D4ED8', tokenColors.tone.blue.fg), pillTone: 'blue' as const },
 };
 
 function StatusIllustration({ title, fg }: { title: string; fg: string }) {
@@ -49,19 +49,19 @@ function StatusIllustration({ title, fg }: { title: string; fg: string }) {
             <View style={[styles.illustrationGlow, { backgroundColor: fg + '18' }]} />
             {isInterested ? (
                 <View style={styles.iconCircle}>
-                    <Heart size={28} color="#7C3AED" fill="#7C3AED" />
+                    <Heart size={28} color={themed('#7C3AED', tokenColors.tone.violet.fg)} fill={themed('#7C3AED', tokenColors.tone.violet.fg)} />
                 </View>
             ) : isAssigned ? (
                 <View style={styles.iconCircle}>
-                    <CheckCircle2 size={30} color="#15803D" />
+                    <CheckCircle2 size={30} color={themed('#15803D', tokenColors.status.green.fg)} />
                 </View>
             ) : isRejected ? (
                 <View style={styles.iconCircle}>
-                    <XCircle size={30} color="#B91C1C" />
+                    <XCircle size={30} color={tokenColors.dangerText} />
                 </View>
             ) : isHourglass ? (
                 <View style={styles.iconCircle}>
-                    <Clock size={28} color="#B45309" />
+                    <Clock size={28} color={themed('#B45309', tokenColors.status.amber.fg)} />
                 </View>
             ) : (
                 <View style={styles.iconCircle}>
@@ -171,7 +171,7 @@ export default function StatusCard({
                                                     <Pill
                                                         label={ratingValue.toFixed(1)}
                                                         tone="amber"
-                                                        icon={<Star size={11} color="#B45309" fill="#B45309" />}
+                                                        icon={<Star size={11} color={themed('#B45309', tokenColors.status.amber.fg)} fill={themed('#B45309', tokenColors.status.amber.fg)} />}
                                                     />
                                                 )}
                                                 {showOrganizationLabel && (
@@ -200,7 +200,7 @@ export default function StatusCard({
                                                         activeOpacity={0.8}
                                                     >
                                                         {reviewLoadingId === userId ? (
-                                                            <ActivityIndicator size={14} color="#fff" />
+                                                            <ActivityIndicator size={14} color={tokenColors.onPrimary} />
                                                         ) : (
                                                             <Text style={styles.actionBtnLabelPrimary}>
                                                                 {isPendingConfirmation || awaitingPayment ? 'View' : 'Review'}
@@ -216,7 +216,7 @@ export default function StatusCard({
                                                         activeOpacity={0.8}
                                                     >
                                                         {buzzLoadingOfferId === Number(pendingOfferId) ? (
-                                                            <ActivityIndicator size={14} color="#1E1B4B" />
+                                                            <ActivityIndicator size={14} color={themed('#1E1B4B', tokenColors.textPrimary)} />
                                                         ) : (
                                                             <Text style={styles.actionBtnLabelBuzz}>Buzz</Text>
                                                         )}
@@ -308,7 +308,7 @@ const styles = StyleSheet.create({
         width: 48,
         height: 48,
         borderRadius: radius.pill,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: tokenColors.surfaceBg,
         alignItems: 'center',
         justifyContent: 'center',
         shadowColor: '#0F172A',
@@ -322,7 +322,7 @@ const styles = StyleSheet.create({
         gap: space.xs + 2,
     },
     memberCard: {
-        backgroundColor: '#FFFFFF',
+        backgroundColor: tokenColors.surfaceBg,
         borderRadius: radius.nested,
         borderWidth: 1,
         borderColor: tokenColors.border,
@@ -370,7 +370,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     actionBtnLabelPrimary: {
-        color: '#FFFFFF',
+        color: tokenColors.onPrimary,
         fontSize: 11,
         fontWeight: '700',
         fontFamily: font.inter.semiBold,
@@ -380,12 +380,12 @@ const styles = StyleSheet.create({
         minWidth: 48,
         paddingHorizontal: space.xs + 4,
         borderRadius: radius.control,
-        backgroundColor: '#FEF08A',
+        backgroundColor: themed('#FEF08A', tokenColors.status.amber.bg),
         alignItems: 'center',
         justifyContent: 'center',
     },
     actionBtnLabelBuzz: {
-        color: '#713F12',
+        color: themed('#713F12', tokenColors.status.amber.fg),
         fontSize: 11,
         fontWeight: '800',
         fontFamily: font.inter.semiBold,

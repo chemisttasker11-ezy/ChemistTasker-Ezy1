@@ -193,13 +193,13 @@ export default function KioskPairingDialog({
 
           {!loadingOptions && manageablePharmacies.length === 0 && (
             <Alert severity="warning">
-              You are not authorized to pair kiosks. No manageable pharmacies found.
+              You are not authorized to pair kiosks. No manageable pharmacies found. If you think this is a mistake, contact the pharmacy’s owner or admin.
             </Alert>
           )}
 
           {!loadingOptions && manageablePharmacies.length > 0 && !isManageable && (
             <Alert severity="warning">
-              You are not authorized to pair a terminal for this pharmacy.
+              You are not authorized to pair a terminal for this pharmacy. If you think this is a mistake, contact the pharmacy’s owner or admin.
             </Alert>
           )}
 

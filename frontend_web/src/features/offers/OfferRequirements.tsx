@@ -23,17 +23,22 @@ function useRequirementsGuard(data: Controller, active: boolean) {
   return guard;
 }
 
-function RequirementContents({ data }: { data: Controller }) {
+function RequirementContents({ data, direct = false }: { data: Controller; direct?: boolean }) {
   const navigate = useNavigate();
   const [declining, setDeclining] = useState(false);
   useEffect(() => setDeclining(false), [data.record]);
   const row = data.record;
+  const denied = direct && data.errorKind === 'denied';
+  const error = denied ? 'This offer is no longer available to you.'
+    : direct && data.errorKind === 'unavailable' ? 'Booking requirements could not be loaded. Try again.' : data.error;
   return <Stack spacing={2}>
     {data.busy && <Typography role="status">Checking the current offer…</Typography>}
-    {data.error && <Alert severity="error">{data.error}</Alert>}
+    {error && <Alert severity="error">{error}</Alert>}
     {data.notice && <Alert severity="success">{data.notice}</Alert>}
     {data.pending && <Alert severity="warning">The previous result is not confirmed. Retrying uses the same offer, version and choices.</Alert>}
-    {!row && <Button disabled={data.busy} onClick={data.refresh}>Refresh requirements</Button>}
+    {!row && (denied
+      ? <Button onClick={() => navigate('/dashboard/alerts')}>Go to Alerts</Button>
+      : <Button disabled={data.busy} onClick={data.refresh}>Refresh requirements</Button>)}
     {row && <>
       <Typography variant="h6">Offer #{row.offer_id} · {row.worker_name}</Typography>
       <Typography variant="body2">{row.version ? `Requirements version ${row.version}` : 'No additional requirements requested.'}
@@ -134,14 +139,18 @@ export const WorkerOfferRequirementsInbox = () => <RequirementsDialog manager={f
 function RequirementsDetail({ offerId }: { offerId: number }) {
   const data = useOfferRequirements({ active: true, offerId });
   useRequirementsGuard(data, true);
-  return <RequirementContents data={data} />;
+  return <RequirementContents data={data} direct />;
 }
 
 export default function OfferRequirementsPage() {
   const params = useParams();
+  const navigate = useNavigate();
   const id = positiveOfferId(params.id);
   return <Box sx={{ maxWidth: 800, mx: 'auto', p: { xs: 2, md: 4 } }}>
     <Typography variant="h4" component="h1" gutterBottom>Booking requirements</Typography>
-    {id ? <RequirementsDetail key={id} offerId={id} /> : <Alert severity="error">Open a current offer or its booking requirements alert.</Alert>}
+    {id ? <RequirementsDetail key={id} offerId={id} /> : <Stack spacing={2}>
+      <Alert severity="error">Open a current offer or its booking requirements alert.</Alert>
+      <Button onClick={() => navigate('/dashboard/alerts')}>Go to Alerts</Button>
+    </Stack>}
   </Box>;
 }

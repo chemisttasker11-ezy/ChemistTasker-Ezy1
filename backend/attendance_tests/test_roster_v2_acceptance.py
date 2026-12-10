@@ -403,6 +403,71 @@ class RosterV2AcceptanceTests(unittest.TestCase):
         self.assertTrue(ack_entry["is_acknowledged"])
         self.assertEqual(ack_entry["notes"], "Confirmed and ready.")
 
+    def test_manager_roster_reports_expose_only_known_pharmacy_timezone(self):
+        period, _ = get_or_create_roster_period(self.pharmacy, self.monday, self.owner_user)
+        audit = RosterActionAudit.objects.create(
+            pharmacy=self.pharmacy,
+            action_type=RosterActionAudit.ActionType.SWAP_REQUESTED,
+            performed_by=self.pharmacist,
+        )
+        self.client.force_authenticate(user=self.owner_user)
+
+        for configured_zone, state, expected_zone in (
+            ("Australia/Sydney", "QLD", "Australia/Sydney"),
+            ("", "QLD", "Australia/Brisbane"),
+            ("Invalid/Zone", "", None),
+        ):
+            with self.subTest(configured_zone=configured_zone, state=state):
+                Pharmacy.objects.filter(pk=self.pharmacy.pk).update(
+                    timezone=configured_zone, postcode="", state=state,
+                )
+                acknowledgements = self.client.get(f"/attendance/roster/acknowledgements/{period.pk}/")
+                with self.subTest(report="acknowledgements"):
+                    self.assertEqual(acknowledgements.status_code, 200)
+                    self.assertIn("pharmacy_timezone", acknowledgements.json())
+                    self.assertEqual(acknowledgements.json()["pharmacy_timezone"], expected_zone)
+                    self.assertEqual(acknowledgements.json()["period_id"], period.pk)
+                audits = self.client.get(f"/attendance/roster/audits/?pharmacy_id={self.pharmacy.pk}")
+                with self.subTest(report="audit"):
+                    self.assertEqual(audits.status_code, 200)
+                    self.assertIn("pharmacy_timezone", audits.json())
+                    self.assertEqual(audits.json()["pharmacy_timezone"], expected_zone)
+                    self.assertEqual(audits.json()["audits"][0]["created_at"], audit.created_at.isoformat())
+
+    def test_manager_roster_reports_do_not_disclose_wrong_pharmacy_timezone(self):
+        PharmacyAdmin.objects.create(
+            user=self.stranger,
+            pharmacy=self.pharmacy,
+            is_active=True,
+            admin_level=PharmacyAdmin.AdminLevel.MANAGER,
+        )
+        other_pharmacy = Pharmacy.objects.create(
+            name="Other Roster Pharmacy", owner=self.owner_profile, timezone="Australia/Perth",
+        )
+        period, _ = get_or_create_roster_period(other_pharmacy, self.monday, self.owner_user)
+        own_period, _ = get_or_create_roster_period(self.pharmacy, self.monday, self.owner_user)
+        Pharmacy.objects.filter(pk=self.pharmacy.pk).update(timezone="Australia/Brisbane")
+        self.client.force_authenticate(user=self.stranger)
+
+        for url in (
+            f"/attendance/roster/acknowledgements/{own_period.pk}/",
+            f"/attendance/roster/audits/?pharmacy_id={self.pharmacy.pk}",
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["pharmacy_timezone"], "Australia/Brisbane")
+
+        for url in (
+            f"/attendance/roster/acknowledgements/{period.pk}/",
+            f"/attendance/roster/audits/?pharmacy_id={other_pharmacy.pk}",
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 403)
+                self.assertNotIn("pharmacy_timezone", response.json())
+                self.assertNotIn("Australia/Perth", response.content.decode())
+
     def test_copy_roster_week_and_marketplace_protection(self):
         """
         Scenario: Manager copies week N to week N+1.

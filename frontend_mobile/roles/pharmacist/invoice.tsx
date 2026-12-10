@@ -6,6 +6,7 @@ import { useRouter } from 'expo-router';
 import { getInvoices } from '@chemisttasker/shared-core';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import { colors, themed } from '@/constants/tokens';
 
 type Invoice = {
   id: number;
@@ -50,26 +51,26 @@ export default function PharmacistInvoiceScreen() {
   const getStatusColor = (status?: string) => {
     switch (status?.toLowerCase()) {
       case 'paid':
-        return '#10B981';
+        return themed('#10B981', colors.status.green.fg);
       case 'pending':
-        return '#F59E0B';
+        return themed('#F59E0B', colors.status.amber.fg);
       case 'overdue':
-        return '#EF4444';
+        return themed('#EF4444', colors.status.red.fg);
       default:
-        return '#6B7280';
+        return colors.textSubtle;
     }
   };
 
   const getStatusBg = (status?: string) => {
     switch (status?.toLowerCase()) {
       case 'paid':
-        return '#D1FAE5';
+        return themed('#D1FAE5', colors.status.green.bg);
       case 'pending':
-        return '#FEF3C7';
+        return themed('#FEF3C7', colors.status.amber.bg);
       case 'overdue':
-        return '#FEE2E2';
+        return themed('#FEE2E2', colors.status.red.bg);
       default:
-        return '#F3F4F6';
+        return themed('#F3F4F6', colors.surfaceMuted);
     }
   };
 
@@ -83,20 +84,20 @@ export default function PharmacistInvoiceScreen() {
         <IconButton
           icon="plus-circle"
           size={28}
-          iconColor="#6366F1"
+          iconColor={colors.accent}
           onPress={() => router.push('/pharmacist/invoice/new' as any)}
         />
       </View>
 
       {loading && !refreshing ? (
         <View style={styles.loader}>
-          <ActivityIndicator size="large" color="#6366F1" />
+          <ActivityIndicator size="large" color={colors.accent} />
         </View>
       ) : error ? (
         <Card mode="outlined" style={styles.errorCard}>
           <Card.Content style={styles.errorContent}>
-            <IconButton icon="alert-circle" size={32} iconColor="#EF4444" />
-            <Text variant="titleMedium" style={{ color: '#EF4444' }}>Error loading invoices</Text>
+            <IconButton icon="alert-circle" size={32} iconColor={themed('#EF4444', colors.status.red.fg)} />
+            <Text variant="titleMedium" style={{ color: themed('#EF4444', colors.status.red.fg) }}>Error loading invoices</Text>
             <Text variant="bodyMedium" style={styles.muted}>{error}</Text>
             <Button mode="contained" buttonColor="#6366F1" style={{ marginTop: 12 }} onPress={load}>
               Retry
@@ -107,7 +108,7 @@ export default function PharmacistInvoiceScreen() {
         <FlatList
           data={items}
           keyExtractor={(item) => String(item.id)}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#6366F1" />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
           contentContainerStyle={styles.listContent}
           renderItem={({ item }) => (
             <TouchableOpacity
@@ -118,7 +119,7 @@ export default function PharmacistInvoiceScreen() {
                 <Card.Content style={styles.cardContent}>
                   <View style={styles.row}>
                     <View style={styles.iconBox}>
-                      <IconButton icon="file-document-outline" size={24} iconColor="#6366F1" />
+                      <IconButton icon="file-document-outline" size={24} iconColor={colors.accent} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text variant="titleMedium" style={styles.invoiceTitle}>
@@ -147,7 +148,7 @@ export default function PharmacistInvoiceScreen() {
           )}
           ListEmptyComponent={
             <View style={styles.emptyState}>
-              <IconButton icon="file-document-remove-outline" size={64} iconColor="#E5E7EB" />
+              <IconButton icon="file-document-remove-outline" size={64} iconColor={colors.divider} />
               <Text variant="titleMedium" style={styles.emptyTitle}>No invoices found</Text>
               <Text variant="bodyMedium" style={styles.emptyDesc}>
                 Your invoices will appear here once generated.
@@ -163,7 +164,7 @@ export default function PharmacistInvoiceScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.surfaceMuted,
   },
   header: {
     paddingHorizontal: 20,
@@ -172,10 +173,10 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontWeight: 'bold',
-    color: '#111827',
+    color: colors.textStrong,
   },
   headerSubtitle: {
-    color: '#6B7280',
+    color: colors.textSubtle,
     marginTop: 4,
   },
   listContent: {
@@ -190,7 +191,7 @@ const styles = StyleSheet.create({
   invoiceCard: {
     marginBottom: 12,
     borderRadius: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     elevation: 2,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -209,20 +210,20 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 12,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: colors.accentSoftBg,
     justifyContent: 'center',
     alignItems: 'center',
   },
   invoiceTitle: {
     fontWeight: '600',
-    color: '#111827',
+    color: colors.textStrong,
   },
   date: {
-    color: '#6B7280',
+    color: colors.textSubtle,
   },
   amount: {
     fontWeight: 'bold',
-    color: '#111827',
+    color: colors.textStrong,
     marginBottom: 4,
   },
   statusChip: {
@@ -231,15 +232,15 @@ const styles = StyleSheet.create({
   },
   errorCard: {
     margin: 20,
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
+    backgroundColor: colors.dangerSoftBg,
+    borderColor: themed('#FECACA', colors.border),
   },
   errorContent: {
     alignItems: 'center',
     gap: 8,
   },
   muted: {
-    color: '#6B7280',
+    color: colors.textSubtle,
     textAlign: 'center',
   },
   emptyState: {
@@ -249,12 +250,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 32,
   },
   emptyTitle: {
-    color: '#374151',
+    color: themed('#374151', colors.textSecondary),
     fontWeight: '600',
     marginTop: 16,
   },
   emptyDesc: {
-    color: '#9CA3AF',
+    color: colors.textFaint,
     textAlign: 'center',
     marginTop: 8,
   },

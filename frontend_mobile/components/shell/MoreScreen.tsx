@@ -1,5 +1,7 @@
 import React, { Fragment, type ReactNode, useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Switch } from 'react-native-paper';
+import { reloadAppAsync } from 'expo';
 import { useRouter } from 'expo-router';
 import {
   BookOpen,
@@ -15,6 +17,7 @@ import {
   Gift,
   HardHat,
   LogOut,
+  Moon,
   type LucideIcon,
   ShieldCheck,
   ShoppingBag,
@@ -27,7 +30,7 @@ import { chemistTaskerApi } from '@/config/api';
 import { openWebPage } from '@/features/explore/webLinks';
 import { useLegalAgreementPrompt } from '@/components/LegalAgreementsPanel';
 import { useAuth } from '@/context/AuthContext';
-import { colors, font, radius, space, type } from '@/constants/tokens';
+import { colorScheme, colors, font, radius, saveColorScheme, space, type } from '@/constants/tokens';
 import { type MoreItem, useShell } from './ShellContext';
 
 const toolIcons: Record<string, LucideIcon> = {
@@ -44,7 +47,7 @@ const toolIcons: Record<string, LucideIcon> = {
 const TILE = 36;
 
 const exploreItems: MoreItem[] = [
-  { label: 'Learning', icon: BookOpen, route: '/explore/learning' },
+  { label: 'Public learning library', icon: BookOpen, route: '/explore/learning' },
   { label: 'Blog and news', icon: Newspaper, route: '/explore/blog' },
   { label: 'Public community', icon: Users, route: '/explore/hubs' },
 ];
@@ -70,7 +73,7 @@ function Row({
       ) : (
         <IconTile icon={<Icon />} tone={tone} size={TILE} />
       )}
-      <Text numberOfLines={1} style={[styles.label, danger ? styles.dangerLabel : null]}>
+      <Text style={[styles.label, danger ? styles.dangerLabel : null]}>
         {item.label}
       </Text>
       {danger ? null : <ChevronRight size={18} color={colors.textMuted} strokeWidth={1.75} />}
@@ -87,6 +90,45 @@ function Rows({ items, tone, onItem }: { items: MoreItem[]; tone: Tone; onItem: 
           <Row item={item} tone={tone} onPress={() => onItem(item)} />
         </Fragment>
       ))}
+    </>
+  );
+}
+
+function DarkModeRow() {
+  const [on, setOn] = useState(colorScheme === 'dark');
+  const [error, setError] = useState('');
+  const change = async (next: boolean) => {
+    setError('');
+    try {
+      saveColorScheme(next ? 'dark' : 'light');
+    } catch {
+      setError('Dark mode could not be saved. Try again.');
+      return;
+    }
+    setOn(next);
+    try {
+      // Styles read the palette once at load, so the app restarts to apply the saved choice.
+      // reloadAppAsync restarts the same bundle in release and dev builds; DevSettings.reload does nothing in release.
+      await reloadAppAsync('Dark mode changed');
+      // A working restart ends this screen first; if it is still here, the restart did nothing.
+      setTimeout(() => setError('Close and reopen the app to apply this.'), 3000);
+    } catch {
+      setError('Close and reopen the app to apply this.');
+    }
+  };
+  return (
+    <>
+      <ScalePressable static pressBg onPress={() => void change(!on)} accessibilityRole="switch" accessibilityState={{ checked: on }}
+        accessibilityLabel="Dark mode" accessibilityHint="The app restarts to apply this." style={styles.row}>
+        <IconTile icon={<Moon />} tone="blue" size={TILE} />
+        <Text style={styles.label}>Dark mode</Text>
+        <View pointerEvents="none" importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+          <Switch value={on} />
+        </View>
+      </ScalePressable>
+      <Text accessibilityLiveRegion="polite" style={error ? styles.publisherError : styles.helper}>
+        {error || 'The app restarts to apply this.'}
+      </Text>
     </>
   );
 }
@@ -165,6 +207,8 @@ export function MoreScreen({ children }: { children?: ReactNode }) {
           ...(['PHARMACIST', 'OTHER_STAFF'].includes(String(user?.role || '').toUpperCase()) ? [{ label: 'My next shifts and calendar', icon: CalendarCheck2, route: '/next-shifts' }] : []),
           { label: 'Security, notifications and permissions', icon: Settings2, route: '/settings/mobile' },
         ]} tone="blue" onItem={open} />
+        <View style={styles.divider} />
+        <DarkModeRow />
       </SectionCard>
       <SectionCard title="Account" flush dense>
         <Rows items={account} tone="violet" onItem={open} />
@@ -223,6 +267,7 @@ const styles = StyleSheet.create({
   dangerLabel: { color: colors.status.red.fg },
   publisherError: { padding: space.md, color: colors.status.red.fg },
   legalReview: { color: colors.textSecondary, paddingHorizontal: space.md, paddingBottom: space.sm },
+  helper: { color: colors.textSecondary, paddingHorizontal: space.lg, paddingBottom: space.md, marginLeft: TILE + space.md },
   // Inset to the label edge so each row's tile stays one column.
   divider: {
     height: StyleSheet.hairlineWidth,

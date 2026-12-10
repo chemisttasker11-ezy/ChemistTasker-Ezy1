@@ -1,6 +1,7 @@
 import { View, StyleSheet } from 'react-native';
 import { Text, TextInput, HelperText, Button, IconButton, Card } from 'react-native-paper';
 import React from 'react';
+import { colors } from '@/constants/tokens';
 
 type StepProps = {
   title: string;
@@ -100,10 +101,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   subtitle: {
-    color: '#6B7280',
+    color: colors.textSubtle,
   },
   input: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
   },
   actions: {
     flexDirection: 'row',

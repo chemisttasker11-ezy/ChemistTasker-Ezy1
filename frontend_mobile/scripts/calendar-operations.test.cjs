@@ -30,7 +30,7 @@ function harness({ operationsOnly = false } = {}) {
   const router = { setParams: params => { state.params = { ...state.params, ...params }; }, push() {}, replace() {} };
   const modules = { react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': native, 'react-native-paper': paper,
     'expo-router': { useFocusEffect: engine.useFocusEffect, useLocalSearchParams: () => state.params, useRouter: () => router },
-    '@chemisttasker/shared-core': core, '@/context/AuthContext': { useAuth: () => ({ user: state.user }) },
+    '@chemisttasker/shared-core': core, '@/constants/tokens': require('./tokens-fixture.cjs'), '@/context/AuthContext': { useAuth: () => ({ user: state.user }) },
     '@/utils/authSession': { getSessionGeneration: () => state.session },
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Loading' },
   };

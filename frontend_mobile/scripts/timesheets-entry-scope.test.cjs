@@ -204,6 +204,7 @@ function createTimesheetsVM(options = {}) {
           formatAttendanceMinutes: (m) => `${m}m`,
         };
       }
+      if (id === '@/constants/tokens') return require('./tokens-fixture.cjs');
       throw new Error(`Unmocked dependency in test: ${id}`);
     },
     console,
@@ -383,10 +384,10 @@ test('timesheets entry scope: no-period render body and disabled actions with cl
   const buttons = findNodes(tree, 'Button');
   const recalcBtn = buttons.find((b) => b.children === 'Recalculate');
   const lockBtn = buttons.find((b) => b.children === 'Lock');
-  const openBtn = buttons.find((b) => b.children === 'Open current fortnight');
+  const openBtn = buttons.find((b) => b.children === 'Open this fortnight');
 
-  assert.ok(openBtn, 'Open current fortnight button must be present');
-  assert.equal(openBtn.disabled, false, 'Open current fortnight must be enabled when pharmacy selected and no error');
+  assert.ok(openBtn, 'Open this fortnight button must be present');
+  assert.equal(openBtn.disabled, false, 'Open this fortnight must be enabled when pharmacy selected and no error');
 
   assert.ok(recalcBtn, 'Recalculate button must be present');
   assert.equal(recalcBtn.disabled, true, 'Recalculate button must be disabled when no period selected');
@@ -467,8 +468,8 @@ test('timesheets periods: failed period request renders error and no empty card'
   assert.ok(errorText, 'Must render error card message');
 
   const buttons = findNodes(tree, 'Button');
-  const openBtn = buttons.find((b) => b.children === 'Open current fortnight');
-  assert.ok(openBtn.disabled, 'Open current fortnight must be disabled when periods failed to load');
+  const openBtn = buttons.find((b) => b.children === 'Open this fortnight');
+  assert.ok(openBtn.disabled, 'Open this fortnight must be disabled when periods failed to load');
 });
 
 // 9. Claude B Fix 3: Initial pharmacy failure shows Error + Retry, recovers on Retry

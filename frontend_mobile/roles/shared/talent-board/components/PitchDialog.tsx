@@ -5,6 +5,7 @@ import { Button, Checkbox, Chip, IconButton, Menu, Modal, Portal, Text, TextInpu
 import { GuardedDatePickerModal as DatePickerModal } from '@/components/security/GuardedModal';
 import { BrandLoader } from '@/components/ui/BrandLoader';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { colors, themed } from '@/constants/tokens';
 
 type PitchAvailabilityEntry = {
   date: string;
@@ -713,7 +714,7 @@ export default function PitchDialog(props: {
                       </Text>
                       {entry.notes ? <Text style={styles.smallMuted}>{entry.notes}</Text> : null}
                     </View>
-                    <Button textColor="#DC2626" onPress={() => handleDeleteAvailability(index)}>Delete</Button>
+                    <Button textColor={colors.danger} onPress={() => handleDeleteAvailability(index)}>Delete</Button>
                   </View>
                 ))
               )}
@@ -728,7 +729,7 @@ export default function PitchDialog(props: {
             <Button
               testID={`pitch-delete-request-${existingPostId}`}
               accessibilityLabel={`Delete pitch ${existingPostId}`}
-              textColor="#DC2626"
+              textColor={colors.danger}
               onPress={onRequestDelete || onDelete}
               disabled={pitchSaving || deleteBusy || deleteConfirmOpen}
             >
@@ -775,30 +776,30 @@ export default function PitchDialog(props: {
 const styles = StyleSheet.create({
   modal: {
     margin: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderRadius: 16,
     padding: 14,
     maxHeight: '94%',
   },
   title: { fontWeight: '700', marginBottom: 8 },
   tabBody: { gap: 10, paddingVertical: 8 },
-  warningBox: { backgroundColor: '#FFF1F2', borderWidth: 1, borderColor: '#F87171', borderRadius: 12, padding: 12 },
-  warningText: { color: '#B91C1C', fontWeight: '700', fontSize: 12, textAlign: 'center' },
-  infoBox: { backgroundColor: '#F9FAFB', borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, padding: 12, gap: 4 },
-  infoTitle: { fontWeight: '700', color: '#111827' },
-  errorText: { color: '#B91C1C', fontSize: 13 },
+  warningBox: { backgroundColor: themed('#FFF1F2', colors.status.red.bg), borderWidth: 1, borderColor: themed('#F87171', colors.border), borderRadius: 12, padding: 12 },
+  warningText: { color: colors.dangerText, fontWeight: '700', fontSize: 12, textAlign: 'center' },
+  infoBox: { backgroundColor: colors.surfaceMuted, borderWidth: 1, borderColor: colors.divider, borderRadius: 12, padding: 12, gap: 4 },
+  infoTitle: { fontWeight: '700', color: colors.textStrong },
+  errorText: { color: colors.dangerText, fontSize: 13 },
   row: { flexDirection: 'row', gap: 8 },
   flex: { flex: 1 },
-  label: { fontWeight: '600', color: '#111827' },
+  label: { fontWeight: '600', color: colors.textStrong },
   modeTabs: { alignSelf: 'center', maxWidth: 520 },
-  modeDescription: { color: '#6B7280', fontSize: 12, fontWeight: '600', textAlign: 'center', alignSelf: 'center', maxWidth: 520 },
+  modeDescription: { color: colors.textSubtle, fontSize: 12, fontWeight: '600', textAlign: 'center', alignSelf: 'center', maxWidth: 520 },
   checkboxItem: { paddingVertical: 0 },
   chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  smallMuted: { color: '#6B7280', fontSize: 12 },
-  hint: { color: '#6B7280', fontSize: 11 },
+  smallMuted: { color: colors.textSubtle, fontSize: 12 },
+  hint: { color: colors.textSubtle, fontSize: 11 },
   calendarPanel: {
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
     borderRadius: 12,
     padding: 6,
     gap: 6,
@@ -811,14 +812,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  calendarTitle: { fontWeight: '700', color: '#111827' },
+  calendarTitle: { fontWeight: '700', color: colors.textStrong },
   calendarWeekHead: {
     flexDirection: 'row',
   },
   calendarWeekText: {
     flex: 1,
     textAlign: 'center',
-    color: '#6B7280',
+    color: colors.textSubtle,
     fontSize: 11,
     fontWeight: '700',
   },
@@ -831,23 +832,23 @@ const styles = StyleSheet.create({
     width: '13.65%',
     height: 30,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
   },
   calendarCellMuted: { opacity: 0.35 },
-  calendarCellSaved: { borderColor: '#A5B4FC', borderWidth: 2 },
-  calendarCellRecurring: { backgroundColor: '#DCFCE7', borderColor: '#86EFAC' },
+  calendarCellSaved: { borderColor: themed('#A5B4FC', colors.accent), borderWidth: 2 },
+  calendarCellRecurring: { backgroundColor: themed('#DCFCE7', colors.status.green.bg), borderColor: themed('#86EFAC', colors.border) },
   calendarCellSelected: { backgroundColor: '#4F46E5', borderColor: '#4F46E5' },
-  calendarCellWithEntry: { borderColor: '#7C3AED', borderWidth: 2 },
-  calendarCellText: { color: '#111827', fontWeight: '600', fontSize: 12 },
-  calendarCellTextRecurring: { color: '#166534', fontWeight: '800' },
+  calendarCellWithEntry: { borderColor: themed('#7C3AED', colors.tone.violet.fg), borderWidth: 2 },
+  calendarCellText: { color: colors.textStrong, fontWeight: '600', fontSize: 12 },
+  calendarCellTextRecurring: { color: themed('#166534', colors.status.green.fg), fontWeight: '800' },
   calendarCellTextSelected: { color: '#FFFFFF' },
   selectedDaysPanel: {
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
     borderRadius: 12,
     padding: 10,
     gap: 8,
@@ -859,14 +860,14 @@ const styles = StyleSheet.create({
   },
   selectedDayCard: {
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
     borderRadius: 10,
     padding: 8,
     gap: 8,
   },
   slotItem: {
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
     borderRadius: 10,
     paddingHorizontal: 10,
     paddingVertical: 8,

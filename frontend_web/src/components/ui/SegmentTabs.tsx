@@ -23,6 +23,7 @@ export default function SegmentTabs<T extends string>({
   label,
   idPrefix,
   mobileWrap = false,
+  mobileList = false,
 }: {
   tabs: SegmentTab<T>[];
   value: T;
@@ -30,8 +31,10 @@ export default function SegmentTabs<T extends string>({
   label: string;
   /** Prefix for tab and panel ids; pair with `tabPanelProps(idPrefix, value)` on the content. */
   idPrefix: string;
-  /** Wrap crowded five-option sub-navigation on phones rather than compressing tab labels. */
+  /** Keep each tab at its natural width on phones; wrap only when the labels don't fit. */
   mobileWrap?: boolean;
+  /** Use a lighter secondary list nav treatment on phones, under the primary section pills. */
+  mobileList?: boolean;
 }) {
   return (
     <Tabs
@@ -42,20 +45,21 @@ export default function SegmentTabs<T extends string>({
       slotProps={{ indicator: { sx: { display: "none" } } }}
       sx={{
         minHeight: 0,
-        p: { xs: 0.75, sm: 1 },
-        borderRadius: "var(--ct-card-radius)",
-        border: "1px solid var(--ct-border-color)",
-        bgcolor: "var(--ct-surface-bg)",
+        p: { xs: mobileList ? 0 : 0.75, sm: 1 },
+        borderRadius: { xs: mobileList ? 0 : "var(--ct-card-radius)", sm: "var(--ct-card-radius)" },
+        border: { xs: mobileList ? 0 : "1px solid var(--ct-border-color)", sm: "1px solid var(--ct-border-color)" },
+        borderBottom: "1px solid var(--ct-border-color)",
+        bgcolor: { xs: mobileList ? "transparent" : "var(--ct-surface-bg)", sm: "var(--ct-surface-bg)" },
         "& .MuiTabs-list, & .MuiTabs-flexContainer": {
-          gap: { xs: 0.75, sm: 1.25 },
+          gap: { xs: mobileList ? 0.25 : 0.5, sm: 1.25 },
           ...(mobileWrap ? { flexWrap: { xs: "wrap", sm: "nowrap" } } : {}),
         },
         ...(mobileWrap ? {
           "& .MuiTab-root": {
-            flex: { xs: "1 1 calc(33.333% - 8px)", sm: "1 1 0" },
-            minWidth: { xs: 100, sm: 0 },
+            flex: { xs: "1 0 auto", sm: "1 1 0" },
+            minWidth: { xs: 44, sm: 0 },
             maxWidth: "none",
-            px: { xs: 1, sm: 2 },
+            px: { xs: mobileList ? 0.875 : 0.625, sm: 2 },
           },
         } : {}),
       }}
@@ -85,7 +89,15 @@ export default function SegmentTabs<T extends string>({
             transition: "background-color 160ms ease, color 160ms ease",
             "&:hover": { bgcolor: "var(--ct-hover-bg)", color: "var(--ct-text-primary)" },
             "&.Mui-selected": { color: "var(--ct-accent-strong)", bgcolor: "var(--ct-tone-violet-bg)", borderColor: "transparent", fontWeight: 600 },
-            "&.Mui-focusVisible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: 2 },
+            ...(mobileList ? {
+              "@media (max-width: 599.95px)": {
+                border: "1px solid transparent",
+                borderBlockEndWidth: 2,
+                borderRadius: "8px 8px 0 0",
+                "&.Mui-selected": { bgcolor: "transparent", borderBlockEndColor: "var(--ct-accent-strong)" },
+              },
+            } : {}),
+            "&.Mui-focusVisible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: { xs: mobileWrap ? "-2px" : "2px", sm: "2px" } },
             "& .MuiTab-iconWrapper": { m: 0 },
             "& svg": { width: 16, height: 16, strokeWidth: 1.75, flexShrink: 0 },
             "@media (prefers-reduced-motion: reduce)": { transition: "none" },

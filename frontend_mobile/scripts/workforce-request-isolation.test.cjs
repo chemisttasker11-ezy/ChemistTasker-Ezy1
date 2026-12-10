@@ -84,10 +84,11 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
   });
 
   let createReject = null;
+  let submitted = null;
   const workforceMock = {
     listLeaveBalances: async () => [],
     listLeave: async () => [],
-    createLeave: async () => new Promise((_, rej) => { createReject = rej; }),
+    createLeave: async (params) => new Promise((_, rej) => { submitted = params; createReject = rej; }),
     decideLeave: async () => {},
   };
 
@@ -98,8 +99,13 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
     require(id) {
       if (id === 'react') return harness.reactMock;
       if (id === 'react/jsx-runtime') return { jsx: (t, p) => ({ type: t, props: p }), jsxs: (t, p) => ({ type: t, props: p }) };
-      if (id === 'react-native') return { View: 'View', ScrollView: 'ScrollView' };
+      if (id === 'react-native') return { View: 'View', Text: 'Text', ScrollView: 'ScrollView', StyleSheet: { create: value => value } };
+      if (id === 'lucide-react-native') return { CalendarDays: 'CalendarDays' };
+      if (id === '@/constants/tokens') return require('./m4-notification-harness.cjs').load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'android' } } });
       if (id === 'react-native-paper') return { Button: 'Button', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Actions: 'DialogActions' }), Menu: Object.assign('Menu', { Item: 'MenuItem' }), Portal: 'Portal' };
+      if (id === 'expo-router') return { useRouter: () => ({ push() {} }) };
+      if (id === '@/components/ui/Button') return { Button: 'WorkflowButton' };
+      if (id === '@/features/workforce/WorkerLeaveReadback') return { default: 'WorkerLeaveReadback', __esModule: true };
       if (id === '@/components/security/GuardedModal') return { GuardedDatePickerInput: 'DatePickerInput', GuardedTimePickerModal: 'TimePickerModal' };
       if (id === 'react-native-paper-dates') return { DatePickerInput: 'DatePickerInput', TimePickerModal: 'TimePickerModal' };
       if (id === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 1, email: 'worker@test.com' } }) };
@@ -114,6 +120,7 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
       if (id === '@/features/parity/ParityUI') return {
         ChoiceChips: 'ChoiceChips', DataRow: 'DataRow', EmptyState: 'EmptyState', Field: 'Field', InfoNote: 'InfoNote', MetricGrid: 'MetricGrid', ParityPage: 'ParityPage', Section: 'Section',
       };
+      if (id === '@/constants/tokens') return require('./tokens-fixture.cjs');
       throw new Error(`Unmocked dependency ${id}`);
     },
     console, Date, Promise, Set, Array, Object, Number, String, Boolean, Error,
@@ -134,9 +141,11 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
   harness.flush();
 
   // Open Request modal
-  const requestBtn = tree.props.right;
-  assert.ok(requestBtn, 'Must render Request button in header');
-  requestBtn.props.onPress();
+  assert.equal(tree.props.right, undefined, 'Standalone header must not repeat the primary action');
+  const [requestBtn, ...duplicated] = findNodes(tree.props.headerContent, 'WorkflowButton');
+  assert.equal(duplicated.length, 0, 'One primary action belongs to the in-scroll header');
+  assert.equal(requestBtn?.label, 'Request leave');
+  requestBtn.onPress();
 
   // Re-render: modal open
   harness.reset();
@@ -148,6 +157,13 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
   assert.ok(noteField, 'Must render Note field');
   noteField.onChangeText('Preserve this draft on failure');
 
+  const dates = findNodes(tree, 'DatePickerInput');
+  assert.equal(dates[0].value, undefined, 'Do not default a pharmacy day from the device clock');
+  dates[0].onChange(new Date(2030, 0, 7));
+  dates[1].onChange(new Date(2030, 0, 7));
+  harness.reset();
+  tree = MyLeaveAccountScreen({ accountKey: 'user-1', user: { id: 1, memberships: [{ id: 10 }] } });
+
   // Submit leave
   const buttons = findNodes(tree, 'Button');
   const submitBtn = buttons.find(b => b.children === 'Submit');
@@ -156,6 +172,9 @@ test('my-leave production: draft survives failure and unmount cleanup invalidate
 
   // Fail the network call on current scope
   assert.ok(createReject, 'createLeave must have been invoked');
+  assert.equal(submitted.pharmacy_local_start, '2030-01-07T09:00');
+  assert.equal(submitted.pharmacy_local_end, '2030-01-07T17:00');
+  assert.equal('start_at' in submitted, false);
   createReject({ payload: { error: 'Network failure' } });
   await new Promise(setImmediate);
 
@@ -207,8 +226,11 @@ test('my-roster production: scope transition does not deadlock, ignores stale co
     require(id) {
       if (id === 'react') return harness.reactMock;
       if (id === 'react/jsx-runtime') return { jsx: (t, p) => ({ type: t, props: p }), jsxs: (t, p) => ({ type: t, props: p }) };
-      if (id === 'react-native') return { View: 'View' };
+      if (id === 'react-native') return { View: 'View', Platform: { OS: 'android' } };
       if (id === 'react-native-paper') return { Button: 'Button', Chip: 'Chip', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Content: 'DialogContent', Actions: 'DialogActions' }), Portal: 'Portal', Text: 'Text' };
+      if (id === 'expo-router') return { useRouter: () => ({ push() {} }) };
+      if (id === '@/components/ui/Button') return { Button: 'WorkflowButton' };
+      if (id === '@/features/workforce/WorkerLeaveReadback') return { default: 'WorkerLeaveReadback', __esModule: true };
       if (id === '@/components/security/GuardedModal') return { GuardedDatePickerInput: 'DatePickerInput', GuardedTimePickerModal: 'TimePickerModal' };
       if (id === 'react-native-paper-dates') return { DatePickerInput: 'DatePickerInput' };
       if (id === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 42, email: 'worker@test.com' } }) };
@@ -231,6 +253,7 @@ test('my-roster production: scope transition does not deadlock, ignores stale co
       };
       if (id === '@chemisttasker/shared-core') return workforceMock;
       if (id === '@/roles/shared/forms/useUnsavedChangesGuard') return { useUnsavedChangesGuard: () => ({}) };
+      if (id === '@/constants/tokens') return require('./tokens-fixture.cjs');
       throw new Error(`Unmocked dependency ${id}`);
     },
     console, Date, Promise, Set, Array, Object, Number, String, Boolean, Error,
@@ -369,7 +392,7 @@ test('R: attendance manager capability change remounts scoped content without a 
 // 4. Leave Requests: Keyed scope and decision rules
 test('manager leave requests keys scoped state and enforces rejection note', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../app/workforce/leave-requests.tsx'), 'utf8');
-  assert.match(source, /key=\{`\$\{accountKey\}:\$\{pharmacyId\}:\$\{status\}`\}/, 'ManagerLeaveScreen must key child component by user/pharmacy/status');
+  assert.match(source, /key=\{`\$\{accountKey\}:\$\{pharmacyId\}:\$\{status\}:\$\{session\}`\}/, 'ManagerLeaveScreen must key child component by user/pharmacy/status/session');
   assert.match(source, /decision === 'REJECTED' && !note\.trim\(\)/, 'Must require note when rejecting');
   assert.match(source, /loadSequence\.current \+= 1;\s*mutationSequence\.current \+= 1/, 'unmount must invalidate load and mutation sequence');
 });
@@ -398,17 +421,19 @@ test('manager leave approval requires explicit choices, suppresses duplicate wri
       if (id === 'react-native-paper') return { Button: 'Button', Dialog: Object.assign('Dialog', { Title: 'DialogTitle', ScrollArea: 'DialogScrollArea', Actions: 'DialogActions' }), Portal: 'Portal', Text: 'Text' };
       if (id === 'expo-router') return { useLocalSearchParams: () => ({}), useRouter: () => ({}) };
       if (id === '@/context/WorkspaceContext') return { useWorkspace: () => ({ selectedPharmacyId: 1 }) };
-      if (id === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 2 } }) };
+      if (id === '@/context/AuthContext') return { useAuth: () => ({ user: { id: 2 }, identityGeneration: 0 }) };
+      if (id === '@/utils/authSession') return { getSessionGeneration: () => 0, watchSessionGeneration: () => () => {} };
       if (id === '@chemisttasker/shared-core') return { workforce: workforceMock, ...balanceHelpers };
       if (id === '@/features/parity/utils') return { errorMessage: e => e.message, replaceUnderscore: s => s };
       if (id === '@/features/workforce/LeaveCoverActions') return { LeaveCoverActions: 'LeaveCoverActions' };
       if (id === '@/features/workforce/LeavePayTreatment') return { default: 'LeavePayTreatment', __esModule: true };
       if (id === '@/features/workforce/LeaveBalanceSummary') return { LeaveBalanceAccounts: 'LeaveBalanceAccounts', LeaveBalanceEstimate: 'LeaveBalanceEstimate' };
       if (id === '@/features/parity/ParityUI') return Object.fromEntries(['ActionButtons', 'ChoiceChips', 'DataRow', 'EmptyState', 'Field', 'InfoNote', 'MetricGrid', 'ParityPage', 'PharmacyRequired', 'Section'].map(s => [s, s]));
+      if (id === '@/constants/tokens') return require('./tokens-fixture.cjs');
       throw new Error(`Unmocked dependency ${id}`);
     },
   });
-  const render = () => { harness.reset(); const tree = exports.__Scoped({ accountKey: '2', pharmacyId: 1, status: 'PENDING', onStatusChange() {} }); harness.flush(); return tree; };
+  const render = () => { harness.reset(); const tree = exports.__Scoped({ session: 0, accountKey: '2', pharmacyId: 1, status: 'PENDING', onStatusChange() {} }); harness.flush(); return tree; };
   render(); await new Promise(setImmediate);
   let tree = render();
   findNodes(tree, 'Button').find(b => b.children === 'Approve').onPress();
@@ -478,8 +503,8 @@ function createWorkforceHarness({ preferredPharmacyId = null, workspaceLoading =
       requestedPharmacies.push({ type: 'engagements', id });
       if (pendingLoadDeferred) return pendingLoadDeferred.promise;
       return [
-        { membership_id: 10, effective_from: '2026-01-01', award_classification: 'Level 1', pay_basis: 'AWARD', rate_weekday: 45, rate_saturday: 55, rate_sunday: 65, rate_public_holiday: 80 },
-        { membership_id: 20, effective_from: '2026-01-01', award_classification: 'Level 1', pay_basis: 'AWARD', rate_weekday: 35, rate_saturday: 45, rate_sunday: 55, rate_public_holiday: 70 },
+        { pharmacy_id: id, membership_id: 10, effective_from: '2026-01-01', award_classification: 'Level 1', pay_basis: 'AWARD', rate_weekday: 45, rate_saturday: 55, rate_sunday: 65, rate_public_holiday: 80 },
+        { pharmacy_id: id, membership_id: 20, effective_from: '2026-01-01', award_classification: 'Level 1', pay_basis: 'AWARD', rate_weekday: 35, rate_saturday: 45, rate_sunday: 55, rate_public_holiday: 70 },
       ];
     },
     saveWorkSettings: async (body) => {
@@ -558,6 +583,7 @@ function createWorkforceHarness({ preferredPharmacyId = null, workspaceLoading =
       };
       if (id === '@/components/RootPageHeader') return { RootPageHeader: (p) => ({ type: 'RootPageHeader', props: p }) };
       if (id === '@/roles/shared/forms/useUnsavedChangesGuard') return { useUnsavedChangesGuard: unsavedMock };
+      if (id === '@/constants/tokens') return require('./tokens-fixture.cjs');
       throw new Error(`Unmocked dependency ${id}`);
     },
     console, Date, Promise, Set, Map, Array, Object, Number, String, Boolean, Error, Math,

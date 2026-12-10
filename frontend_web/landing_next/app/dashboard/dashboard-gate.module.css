@@ -1,0 +1,87 @@
+.shell {
+  min-height: 100svh;
+  padding: clamp(2rem, 8vh, 6rem) clamp(.75rem, 5vw, 2rem);
+  background: radial-gradient(ellipse at top, #f6f0ff, var(--ct-surface-muted) 60%);
+}
+
+.panel {
+  display: grid;
+  justify-items: start;
+  gap: var(--ct-space-4);
+  max-width: 40rem;
+  margin: auto;
+  padding: clamp(1rem, 5vw, 2.5rem);
+  border: 1px solid var(--ct-border);
+  border-radius: var(--ct-radius-xl);
+  background: var(--ct-surface);
+  box-shadow: var(--ct-shadow-md);
+  overflow-wrap: anywhere;
+}
+
+.panel h1 {
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ct-space-2) var(--ct-space-5);
+}
+
+.actions :is(button, a) {
+  max-width: 100%;
+  border: 0;
+  font-size: .9375rem;
+  white-space: normal;
+}
+
+.actions button[aria-disabled="true"] {
+  cursor: wait;
+  transform: none;
+}
+
+.feedback {
+  font-size: .875rem;
+}
+
+.feedback:empty {
+  margin-top: calc(-1 * var(--ct-space-4));
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+}
+
+@media (max-width: 35rem) {
+  .shell {
+    padding-block: var(--ct-space-4);
+  }
+
+  .panel {
+    gap: var(--ct-space-3);
+  }
+
+  .panel h1 {
+    font-size: 1.5rem;
+  }
+
+  .panel p {
+    line-height: 1.5;
+  }
+
+  .icon {
+    width: var(--ct-space-8);
+    height: var(--ct-space-8);
+  }
+
+  .icon svg {
+    width: 1.2rem;
+    height: 1.2rem;
+  }
+
+  .feedback:empty {
+    margin-top: calc(-1 * var(--ct-space-3));
+  }
+}

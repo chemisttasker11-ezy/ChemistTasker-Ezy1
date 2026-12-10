@@ -124,6 +124,9 @@ docker run --rm   -v "$ROOT_DIR:/src:ro"   -e CI=1   -e SHARED_CORE_AUDIT_BASE  
       scripts/referee-notification-routing.test.cjs \
       app/kiosk-link.test.mjs \
       scripts/personal-calendar*.test.cjs \
+      scripts/color-scheme.test.cjs \
+      scripts/dark-control-contrast.test.cjs \
+      scripts/no-raw-hex-colours.test.cjs \
       scripts/location-attendance.test.cjs \
       scripts/profile-qr*.test.cjs \
       scripts/legacy-interests-routing.test.cjs \

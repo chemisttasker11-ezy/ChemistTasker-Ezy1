@@ -6,9 +6,9 @@ import { useAhpra } from '../context/AhpraContext';
 import AhpraStatus from '../components/AhpraStatus';
 import { BrandLoader } from '../components/ui/BrandLoader';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { AppState, Linking, Platform, Pressable, StatusBar, StyleSheet, View } from 'react-native';
+import { AppState, Linking, Platform, Pressable, ScrollView, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
-import { Stack, useGlobalSearchParams, useLocalSearchParams, usePathname, useRouter, useSegments } from 'expo-router';
+import { DarkTheme, Stack, ThemeProvider, useGlobalSearchParams, useLocalSearchParams, usePathname, useRouter, useSegments } from 'expo-router';
 import { Button, Dialog, PaperProvider, Portal, Text } from 'react-native-paper';
 import * as Updates from 'expo-updates';
 import * as Notifications from 'expo-notifications';
@@ -17,7 +17,7 @@ import { useAppLockState } from '@/utils/appLock';
 import { AuthProvider, useAuth } from '../context/AuthContext';
 import { WorkspaceProvider, useWorkspace } from '../context/WorkspaceContext';
 import { theme } from '../constants/theme';
-import { colors, font, radius, space, touch } from '../constants/tokens';
+import { colors, font, isDark, radius, space, touch } from '../constants/tokens';
 import OfflineBanner from '../components/OfflineBanner';
 import '../config/api'; // Configure shared-core on app load
 import { en, registerTranslation } from 'react-native-paper-dates';
@@ -53,14 +53,17 @@ function hasAdminAccess(user: any) {
   return Array.isArray(user?.admin_assignments) && user.admin_assignments.length > 0;
 }
 
-class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
+// Same public address as the contact page. No account, draft or exception data belongs in this hand-off.
+const crashSupportEmail = 'info@chemisttasker.com';
+
+class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean; supportUnavailable: boolean }> {
   constructor(props: { children: React.ReactNode }) {
     super(props);
-    this.state = { hasError: false };
+    this.state = { hasError: false, supportUnavailable: false };
   }
 
   static getDerivedStateFromError() {
-    return { hasError: true };
+    return { hasError: true, supportUnavailable: false };
   }
 
   componentDidCatch(error: unknown, info: unknown) {
@@ -80,26 +83,51 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
     }
   }
 
+  openSupport = async () => {
+    this.setState({ supportUnavailable: false });
+    try {
+      await Linking.openURL(`mailto:${crashSupportEmail}`);
+    } catch {
+      this.setState({ supportUnavailable: true });
+    }
+  };
+
   render() {
     if (this.state.hasError) {
       return (
         <SafeAreaProvider>
           <SafeAreaView style={crashRecoveryStyles.root} edges={['top', 'bottom', 'left', 'right']}>
-            <StatusBar barStyle="dark-content" />
-            <View style={crashRecoveryStyles.card} accessibilityRole="alert">
-              <Text style={crashRecoveryStyles.heading}>We could not open this screen</Text>
-              <Text style={crashRecoveryStyles.description}>
-                Your account information is safe. Try opening the app again. If the issue continues, contact ChemistTasker support.
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Try opening the app again"
-                onPress={() => this.setState({ hasError: false })}
-                style={crashRecoveryStyles.button}
-              >
-                <Text style={crashRecoveryStyles.buttonText}>Try again</Text>
-              </Pressable>
-            </View>
+            <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
+            <ScrollView contentContainerStyle={crashRecoveryStyles.content}>
+              <View style={crashRecoveryStyles.card}>
+                <Text accessibilityRole="header" style={crashRecoveryStyles.heading}>This screen didn’t open</Text>
+                <Text style={crashRecoveryStyles.description}>
+                  Try again. If it keeps happening, email us.
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Try opening the app again"
+                  onPress={() => this.setState({ hasError: false, supportUnavailable: false })}
+                  style={crashRecoveryStyles.button}
+                >
+                  <Text style={crashRecoveryStyles.buttonText}>Try again</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Email ChemistTasker support"
+                  onPress={this.openSupport}
+                  style={[crashRecoveryStyles.button, crashRecoveryStyles.secondaryButton]}
+                >
+                  <Text style={[crashRecoveryStyles.buttonText, crashRecoveryStyles.secondaryText]}>Email support</Text>
+                </Pressable>
+                <Text selectable style={crashRecoveryStyles.description}>{crashSupportEmail}</Text>
+                {this.state.supportUnavailable && (
+                  <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={crashRecoveryStyles.description}>
+                    Couldn’t open an email app. Use the address above to email us.
+                  </Text>
+                )}
+              </View>
+            </ScrollView>
           </SafeAreaView>
         </SafeAreaProvider>
       );
@@ -108,10 +136,18 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
   }
 }
 
+// Dark only: in light the navigators keep their stock theme so light mode renders exactly as before.
+const navigationTheme = { ...DarkTheme, colors: { ...DarkTheme.colors, primary: colors.primary, background: colors.pageBg, card: colors.surfaceBg, text: colors.textPrimary, border: colors.border } };
+
+const rootStack = <Stack screenOptions={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />;
+
 const crashRecoveryStyles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: colors.pageBg,
+  },
+  content: {
+    flexGrow: 1,
     justifyContent: 'center',
     padding: space.lg,
   },
@@ -148,6 +184,15 @@ const crashRecoveryStyles = StyleSheet.create({
     color: colors.surfaceBg,
     fontFamily: font.inter.semiBold,
     fontSize: 16,
+    textAlign: 'center',
+  },
+  secondaryButton: {
+    backgroundColor: colors.surfaceBg,
+    borderColor: colors.primary,
+    borderWidth: 1,
+  },
+  secondaryText: {
+    color: colors.primary,
   },
 });
 
@@ -323,6 +368,10 @@ function AuthGate() {
   const onInvitePage = ['/pharmacist/memberships', '/otherstaff/memberships', '/admin-invitations'].includes(`/${segments.join('/')}`)
     || (routeSegments[0] === 'profile' && routeSegments[1] === 'network')
     || (routeSegments[0] === 'membership' && routeSegments[1] === 'apply' && Boolean(routeSegments[2]));
+  // The paused notice and support form carry no work data; explain the pause there instead of redirecting silently.
+  const onPauseNotice = routeSegments[0] === 'access-denied' || routeSegments[0] === 'contact';
+  // One list for both the redirect and the status overlay: the only pages a paused account may see.
+  const pausedAccountMayStay = onPauseNotice || onAhpraStep || onInvitePage || onAlertInbox || onExistingWorkTools || Boolean(reference);
 
   useEffect(() => {
     if (!user && expiredSession && routedExpiry.current !== expiredSession && (!reference || reference.requiresAccount)) {
@@ -338,7 +387,8 @@ function AuthGate() {
     }
     if (isLoading || (ahpraLoading && !reference)) return;
     if (user && user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal)) {
-      if (!onAhpraStep && !onInvitePage && !onAlertInbox && !onExistingWorkTools && !reference) router.replace(ahpraPath as any);
+      if (onPauseNotice) return;
+      if (!pausedAccountMayStay) router.replace(accessDeniedRoute(pathname, 'account') as any);
       else if (ahpraRefusal) clearRefusal();
       return;
     }
@@ -444,7 +494,7 @@ function AuthGate() {
         if (isSharedAuthenticatedRoute) {
           const normalizedSharedRole = String(user.role || '').toUpperCase();
           if (top === 'next-shifts' && !['PHARMACIST', 'OTHER_STAFF'].includes(normalizedSharedRole)) {
-            router.replace(accessDeniedRoute(pathname, 'permission') as any);
+            router.replace(accessDeniedRoute(pathname, 'role') as any);
             return;
           }
           const ownerAccess = normalizedSharedRole === 'OWNER';
@@ -546,7 +596,7 @@ function AuthGate() {
         }
 
         if (top === 'setup') {
-          router.replace(accessDeniedRoute(pathname, 'permission') as any);
+          router.replace(accessDeniedRoute(pathname, 'role') as any);
           return;
         }
 
@@ -582,10 +632,10 @@ function AuthGate() {
     return () => {
       active = false;
     };
-  }, [hasCapability, isLoading, router, segments, selectedPharmacyId, user, ahpraLoading, ahpraSummary?.frozen, ahpraSummary?.state, ahpraRefusal, clearRefusal, ahpraPath, onAhpraStep, onInvitePage, onAlertInbox, onExistingWorkTools, pathname, localParams, expiredSession, awaitingExpiryReturn, reference?.path, reference?.requiresAccount]);
+  }, [hasCapability, isLoading, router, segments, selectedPharmacyId, user, ahpraLoading, ahpraSummary?.frozen, ahpraSummary?.state, ahpraRefusal, clearRefusal, ahpraPath, onPauseNotice, pausedAccountMayStay, pathname, localParams, expiredSession, awaitingExpiryReturn, reference?.path, reference?.requiresAccount]);
 
-  if (user && !reference && (ahpraLoading || (user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal) && !onAhpraStep && !onInvitePage && !onAlertInbox && !onExistingWorkTools))) {
-    return <View style={{ position: 'absolute', inset: 0, zIndex: 10000, backgroundColor: '#FFFFFF', padding: 24, justifyContent: 'center' }}>
+  if (user && !reference && (ahpraLoading || (user.role !== 'OWNER' && ahpraSummary?.state !== 'review' && (ahpraSummary?.frozen || ahpraRefusal) && !pausedAccountMayStay))) {
+    return <View style={{ position: 'absolute', inset: 0, zIndex: 10000, backgroundColor: colors.surfaceBg, padding: 24, justifyContent: 'center' }}>
       {ahpraLoading ? <BrandLoader size={56} accessibilityLabel="Checking registration status" /> : <AhpraStatus />}
     </View>;
   }
@@ -630,8 +680,8 @@ export default function RootLayout() {
   return (
     <ErrorBoundary>
       <SafeAreaProvider>
-        <SafeAreaView style={{ flex: 1, backgroundColor: '#FFFFFF' }} edges={['left', 'right']}>
-          <StatusBar barStyle="dark-content" />
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.surfaceBg }} edges={['left', 'right']}>
+          <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
           <PaperProvider theme={theme}>
             <AuthProvider>
               <UnsavedChangesDialogProvider>
@@ -643,7 +693,7 @@ export default function RootLayout() {
                       <PersonalCalendarSyncGate />
                       <UpdatePrompt />
                       <OfflineBanner />
-                      <Stack screenOptions={{ headerShown: false, gestureEnabled: true, animation: 'slide_from_right' }} />
+                      {isDark ? <ThemeProvider value={navigationTheme}>{rootStack}</ThemeProvider> : rootStack}
                       <AuthGate />
                     </GuardedRootContent>
                     <AppLockGate />

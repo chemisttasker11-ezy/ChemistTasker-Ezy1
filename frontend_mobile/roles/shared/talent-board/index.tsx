@@ -18,12 +18,13 @@ import {
   confirmExplorerAvailability,
   updateOnboardingForm,
 } from '@chemisttasker/shared-core';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, RefreshControl, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { Button, Chip, IconButton, Text } from 'react-native-paper';
+import { Button, Chip, Icon, IconButton, Text } from 'react-native-paper';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
 import { ENGAGEMENT_LABELS } from './constants';
 import { Candidate } from './types';
 import { useTalentFeed } from './useTalentFeed';
@@ -37,6 +38,7 @@ import { TalentOfferDialog } from './components/TalentOfferDialog';
 import TalentCardV2 from './components/TalentCardV2';
 import { usePublicAvailabilityEligibility } from './publicAvailabilityEligibility';
 import { mobilePendingPitchStore, submitPendingPitch } from './pendingPitch';
+import { colors } from '@/constants/tokens';
 
 const titleCase = (value: string) =>
   value
@@ -120,7 +122,10 @@ export function TalentBoardInner({
     params: talentFeedParams(filters, page, pageSize, null) });
   const posts = externalPosts ?? feed.posts;
   const loading = externalLoading ?? feed.loading;
-  const error = externalError ?? actionError ?? feed.error;
+  const privateFeedFailure = serverFeed && !publicMode && externalError == null && Boolean(feed.error);
+  const feedNeedsSignIn = privateFeedFailure && feed.errorStatus === 401;
+  const feedUnavailable = privateFeedFailure && (feed.errorStatus === 403 || feed.errorStatus === 404);
+  const error = externalError ?? actionError ?? (privateFeedFailure ? null : feed.error);
   const reload = feed.reload;
   const [ratingSummary, setRatingSummary] = useState<Record<number, { average: number; count: number }>>({});
   const ratingFetchRef = useRef<Set<number>>(new Set());
@@ -256,7 +261,7 @@ export function TalentBoardInner({
   const pageCount = Math.max(1, Math.ceil(resultCount / pageSize));
   const pagedCandidates = useMemo(() => serverFeed ? processedCandidates : processedCandidates.slice((page - 1) * pageSize, page * pageSize), [processedCandidates, page, serverFeed]);
   useEffect(() => setPage(1), [filters]);
-  useEffect(() => { if (!loading && page > pageCount) setPage(pageCount); }, [loading, page, pageCount]);
+  useEffect(() => { if (!loading && !privateFeedFailure && page > pageCount) setPage(pageCount); }, [loading, privateFeedFailure, page, pageCount]);
   const activeFilterCount =
     filters.roles.length +
     filters.workTypes.length +
@@ -1105,7 +1110,7 @@ export function TalentBoardInner({
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); try { await Promise.all([reload(), retryEligibility()]); } finally { setRefreshing(false); } }} tintColor="#6366F1" />}
+        refreshControl={feedNeedsSignIn || feedUnavailable ? undefined : <RefreshControl refreshing={refreshing} onRefresh={async () => { setRefreshing(true); try { await Promise.all([reload(), retryEligibility()]); } finally { setRefreshing(false); } }} tintColor={colors.accent} />}
       >
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
         {pendingPitch || pendingError ? (
@@ -1146,7 +1151,9 @@ export function TalentBoardInner({
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
             <Text variant="headlineSmall" style={styles.title}>Find Talent</Text>
-            <Text style={styles.subtitle}>{loading ? 'Loading...' : `Showing ${resultCount} active candidates matching your criteria`}</Text>
+            {privateFeedFailure ? null : (
+              <Text style={styles.subtitle}>{loading ? 'Loading...' : `Showing ${resultCount} active candidates matching your criteria`}</Text>
+            )}
             <View style={{ alignSelf: 'flex-start', marginLeft: -8 }}><BadgeGuideButton /></View>
           </View>
           <IconButton icon="tune" onPress={() => setIsSidebarOpen(true)} />
@@ -1159,7 +1166,24 @@ export function TalentBoardInner({
           </ScrollView>
         ) : null}
         <View style={{ gap: 10 }}>
-          {pagedCandidates.length > 0
+          {privateFeedFailure ? (
+            <View style={styles.emptyBox}>
+              <Text variant="titleMedium" style={{ fontWeight: '700' }} accessibilityRole="alert" accessibilityLiveRegion="polite">
+                {feedNeedsSignIn ? 'Sign in to view talent' : feedUnavailable ? 'Talent Board is unavailable' : 'Could not load talent'}
+              </Text>
+              <Text style={styles.subtitle}>
+                {feedNeedsSignIn ? 'Sign in again to open your workspaces.' : feedUnavailable
+                  ? 'These results are not available to your account.' : 'Your filters are unchanged.'}
+              </Text>
+              <Button mode="outlined" contentStyle={styles.readAction} onPress={() => {
+                if (feedNeedsSignIn) router.replace('/login');
+                else if (feedUnavailable) router.replace('/');
+                else void reload();
+              }}>
+                {feedNeedsSignIn ? 'Sign in' : feedUnavailable ? 'Go to dashboard' : 'Try again'}
+              </Button>
+            </View>
+          ) : pagedCandidates.length > 0
             ? pagedCandidates.map((candidate) => (
                 <TalentCardV2
                   key={candidate.id}
@@ -1181,13 +1205,25 @@ export function TalentBoardInner({
                 )
               : null}
         </View>
-        <View style={styles.paginationRow}>
-          <Button mode="outlined" disabled={page <= 1} onPress={() => setPage((p) => Math.max(1, p - 1))}>Prev</Button>
-          <Text style={styles.subtitle}>Page {page} / {pageCount}</Text>
-          <Button mode="outlined" disabled={page >= pageCount} onPress={() => setPage((p) => Math.min(pageCount, p + 1))}>Next</Button>
-        </View>
+        {privateFeedFailure ? null : (
+          <View style={styles.paginationRow}>
+            <Button mode="outlined" disabled={page <= 1} onPress={() => setPage((p) => Math.max(1, p - 1))}>Prev</Button>
+            <Text style={styles.subtitle}>Page {page} / {pageCount}</Text>
+            <Button mode="outlined" disabled={page >= pageCount} onPress={() => setPage((p) => Math.min(pageCount, p + 1))}>Next</Button>
+          </View>
+        )}
       </ScrollView>
-      {showPitchButton ? <TouchableOpacity style={styles.fab} onPress={() => { if (!pitchDeleting && !deleteConfirmState.open) setPitchOpen(true); }}><IconButton icon="plus" iconColor="#FFFFFF" style={{ margin: 0 }} /></TouchableOpacity> : null}
+      {showPitchButton ? (
+        <TouchableOpacity
+          style={styles.fab}
+          accessibilityRole="button"
+          accessibilityLabel="Pitch yourself"
+          disabled={pitchDeleting || deleteConfirmState.open}
+          onPress={() => setPitchOpen(true)}
+        >
+          <Icon source="plus" size={24} color="#FFFFFF" />
+        </TouchableOpacity>
+      ) : null}
       <PitchDialog
         open={pitchOpen}
         onClose={() => {
@@ -1228,22 +1264,38 @@ export function TalentBoardInner({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   scroll: { flex: 1 },
   content: { padding: 12, paddingBottom: 80, gap: 10 },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontWeight: '700', color: '#111827' },
-  subtitle: { color: '#6B7280' },
-  errorText: { color: '#DC2626', marginBottom: 4 },
+  title: { fontWeight: '700', color: colors.textStrong },
+  subtitle: { color: colors.textSubtle },
+  errorText: { color: colors.danger, marginBottom: 4 },
   chipsRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  emptyBox: { borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 12, backgroundColor: '#FFFFFF', padding: 20, alignItems: 'center', gap: 8 },
+  emptyBox: { borderWidth: 1, borderColor: colors.divider, borderRadius: 12, backgroundColor: colors.surfaceBg, padding: 20, alignItems: 'center', gap: 8 },
+  readAction: { minHeight: 44 },
   paginationRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
   fab: { position: 'absolute', right: 20, bottom: 24, width: 56, height: 56, borderRadius: 28, backgroundColor: '#6366F1', justifyContent: 'center', alignItems: 'center', elevation: 6 },
 });
 
 export default function TalentBoard(props: TalentBoardProps) {
-  const { user } = useAuth();
+  const { user, isLoading, identityGeneration } = useAuth();
+  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+  const router = useRouter();
   const normalizedRole = String(user?.role || '').trim().toUpperCase().replace(/\s+/g, '_');
-  const accountKey = `${user?.id ?? 'anon'}:${normalizedRole}`;
+  if (!props.publicMode && (isLoading || (user && identityGeneration !== generation))) {
+    return <SafeAreaView style={styles.container} edges={['left', 'right']}>
+      <View style={styles.emptyBox}><Text accessibilityLiveRegion="polite">Checking your account</Text></View>
+    </SafeAreaView>;
+  }
+  if (!props.publicMode && !user?.id) {
+    return <SafeAreaView style={styles.container} edges={['left', 'right']}>
+      <View style={styles.emptyBox}>
+        <Text>Sign in to view talent</Text>
+        <Button mode="outlined" contentStyle={styles.readAction} onPress={() => router.replace('/login')}>Sign in</Button>
+      </View>
+    </SafeAreaView>;
+  }
+  const accountKey = `${generation}:${user?.id ?? 'anon'}:${normalizedRole}`;
   return <TalentBoardInner key={accountKey} {...props} />;
 }

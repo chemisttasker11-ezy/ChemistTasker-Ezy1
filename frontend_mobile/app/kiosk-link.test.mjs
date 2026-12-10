@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import ts from 'typescript';
+import { createRequire } from 'node:module';
 
 const tick = () => new Promise(setImmediate);
 const deferred = () => { let resolve, reject; const promise = new Promise((yes, no) => { resolve = yes; reject = no; }); return { promise, resolve, reject }; };
@@ -37,13 +38,14 @@ function prompt({ authorizationId } = {}) {
   } };
   const mocks = {
     react: { useState: value => h.useState(value), useRef: value => h.useRef(value), useEffect: (fn, deps) => h.useEffect(fn, deps) },
-    'react/jsx-runtime': { jsx, jsxs: jsx }, 'expo-router': { useLocalSearchParams: () => params },
+    'react/jsx-runtime': { jsx, jsxs: jsx }, 'expo-router': { useLocalSearchParams: () => params, useRouter: () => ({ replace() {} }) },
     'react-native': { ScrollView: 'ScrollView', View: 'View', StyleSheet: { create: value => value } },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     'react-native-paper': { Button: 'Button', Text: 'Text', TextInput: 'TextInput',
       Card: Object.assign('Card', { Content: 'CardContent' }), RadioButton: { Group: 'RadioGroup', Item: 'RadioItem' } },
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Spinner' },
     '@/components/RootPageHeader': { RootPageHeader: 'RootPageHeader' },
+    '@/constants/tokens': createRequire(import.meta.url)('../scripts/tokens-fixture.cjs'),
     '@/context/AuthContext': { useAuth: () => ({ user }) },
     '@/utils/authSession': { getSessionGeneration: () => generation },
     '@chemisttasker/shared-core': core,
@@ -120,6 +122,24 @@ test('late protected notice is quarantined on account or route change', async ()
   assert.doesNotMatch(p.text, /567890/);
   p.switchAccount(null); p.notices[1].resolve({ pharmacy_id: 17, code: '678901', expires_at: '2099-01-01T00:00:00Z' }); await p.flush();
   assert.match(p.text, /Sign in/); assert.doesNotMatch(p.text, /678901/); p.unmount();
+});
+
+test('P4-294 #11 a receipt from the earlier authorization never replaces or relabels the code created now', async () => {
+  const receipt = p => nodes(p.render(), 'CardContent').map(row => text(row.children)).join(' ');
+  for (const noticeFirst of [false, true]) {
+    const p = prompt({ authorizationId: '41' }); p.render();
+    p.loads.at(-1).resolve({ pharmacies: [{ id: 17, name: 'Synthetic Pharmacy', timezone: 'Australia/Brisbane' },
+      { id: 18, name: 'Second Pharmacy', timezone: 'Australia/Brisbane' }] }); await p.flush();
+    nodes(p.render(), 'RadioGroup').find(row => !['NATIVE_OFFLINE', 'WEB_ONLINE'].includes(row.value)).onValueChange('17');
+    const pending = p.button().onPress();
+    const oldNotice = () => p.notices[0].resolve({ pharmacy_id: 18, code: '111111', device_name: 'Back office', expires_at: '2099-01-01T00:00:00Z' });
+    if (noticeFirst) { oldNotice(); await p.flush(); }
+    p.saves[0].resolve({ pairing_code: '222222', expires_in_seconds: 900 }); await pending; await p.flush();
+    if (!noticeFirst) { oldNotice(); await p.flush(); }
+    assert.match(receipt(p), /Synthetic Pharmacy.*Front counter.*222222/, `noticeFirst=${noticeFirst}`);
+    assert.doesNotMatch(receipt(p), /111111|Second Pharmacy|Back office/, `noticeFirst=${noticeFirst}`);
+    p.unmount();
+  }
 });
 
 test('invalid or expired protected notice never shows a usable pairing secret', async () => {

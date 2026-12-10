@@ -6,6 +6,7 @@ import type { UserLite } from './types';
 import { searchParticipants } from './hooks';
 import { createOrUpdateGroupRoom } from '@chemisttasker/shared-core';
 import { getSessionGeneration } from '@/utils/authSession';
+import { colors } from '@/constants/tokens';
 
 type Props = {
   visible: boolean;
@@ -158,13 +159,13 @@ const styles = StyleSheet.create({
     margin: 16,
     padding: 16,
     borderRadius: 12,
-    backgroundColor: '#fff',
+    backgroundColor: colors.surfaceBg,
     maxHeight: '85%',
   },
   title: { marginBottom: 8, fontWeight: '600' },
   input: { marginBottom: 8 },
   loading: { paddingVertical: 12 },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 8 },
-  sub: { color: '#6B7280', fontSize: 12 },
-  empty: { textAlign: 'center', color: '#6B7280', paddingVertical: 8 },
+  sub: { color: colors.textSubtle, fontSize: 12 },
+  empty: { textAlign: 'center', color: colors.textSubtle, paddingVertical: 8 },
 });

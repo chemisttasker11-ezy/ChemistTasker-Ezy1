@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { StyleSheet } from 'react-native';
 import { Button, Dialog, HelperText, Portal, RadioButton, Text, TextInput } from 'react-native-paper';
 import { BOARD_REPORT_REASONS, reportBoardItem } from '@chemisttasker/shared-core';
+import { colors, themed } from '@/constants/tokens';
 
 export function ReportButton({ kind, id }: { kind: 'talent' | 'jobs'; id: number }) {
   const thing = kind === 'talent' ? 'profile' : 'shift';
@@ -31,7 +32,7 @@ export function ReportButton({ kind, id }: { kind: 'talent' | 'jobs'; id: number
   if (sent) return <Text style={styles.sent} accessibilityLiveRegion="polite">Reported. Thank you.</Text>;
   return (
     <>
-      <Button mode="text" icon="flag-outline" compact onPress={() => setOpen(true)} accessibilityLabel={`Report this ${thing}`} textColor="#445474">
+      <Button mode="text" icon="flag-outline" compact onPress={() => setOpen(true)} accessibilityLabel={`Report this ${thing}`} textColor={themed('#445474', colors.textSecondary)}>
         Report
       </Button>
       <Portal>
@@ -56,7 +57,7 @@ export function ReportButton({ kind, id }: { kind: 'talent' | 'jobs'; id: number
 }
 
 const styles = StyleSheet.create({
-  help: { fontSize: 13.5, lineHeight: 20, color: '#445474', marginBottom: 8 },
+  help: { fontSize: 13.5, lineHeight: 20, color: themed('#445474', colors.textSecondary), marginBottom: 8 },
   option: { fontSize: 14, textAlign: 'left' },
-  sent: { fontSize: 12.5, color: '#445474', paddingHorizontal: 8, paddingVertical: 10 },
+  sent: { fontSize: 12.5, color: themed('#445474', colors.textSecondary), paddingHorizontal: 8, paddingVertical: 10 },
 });

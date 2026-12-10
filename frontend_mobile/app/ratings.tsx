@@ -1,5 +1,5 @@
-import React, { useCallback, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Card, Text } from 'react-native-paper';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { fetchReceivedRatingsService, type ReceivedRatingsPage } from '@chemisttasker/shared-core';
@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { RootPageHeader } from '@/components/RootPageHeader';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { getSessionGeneration } from '@/utils/authSession';
-import { accessDeniedRoute } from '@/features/support/accessDeniedRoute';
+import { getRoleHome } from '@/utils/mobilePersona';
 import { colors, space } from '@/constants/tokens';
 
 export default function ReceivedRatingsScreen() {
@@ -24,44 +24,86 @@ export default function ReceivedRatingsScreen() {
 
 function RatingsContent({ accountId, pharmacyId }: { accountId: number; pharmacyId?: number }) {
   const router = useRouter();
+  const { user } = useAuth();
   const [data, setData] = useState<ReceivedRatingsPage | null>(null);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [denied, setDenied] = useState(false);
+  const [pageUnavailable, setPageUnavailable] = useState(false);
+  const blockedPage = useRef<number | null>(null);
+  const pendingPage = useRef<number | null>(null);
+  const transferKeyboardFocus = useRef(false);
+  const recoveryRegion = useRef<React.ComponentRef<typeof View>>(null);
+  const focusHeading = useRef<React.ComponentRef<typeof View>>(null);
   const generation = useRef(0);
   const focused = useRef(false);
   const session = useRef(getSessionGeneration()).current;
   const load = useCallback(async () => {
+    if (!focused.current || session !== getSessionGeneration() || pendingPage.current === page || blockedPage.current === page) return;
     const request = ++generation.current;
     const current = () => focused.current && request === generation.current && session === getSessionGeneration();
-    if (!current()) return;
-    setLoading(true); setData(null); setError(''); setDenied(false);
+    pendingPage.current = page;
+    setLoading(true); setData(null); setError(''); setDenied(false); setPageUnavailable(false);
     try {
       const result = await fetchReceivedRatingsService({ pharmacyId, page });
       if (!current()) return;
       if (result.targetType !== (pharmacyId ? 'pharmacy' : 'worker') || result.targetId !== (pharmacyId ?? accountId)) {
         throw new Error('The rating inbox could not be verified.');
       }
+      if (page === 1) blockedPage.current = null;
       setData(result);
     } catch (failure: any) {
       if (!current()) return;
       if (failure?.status === 403) setDenied(true);
-      else setError('Ratings could not be loaded. Please try again.');
-    } finally { if (current()) setLoading(false); }
+      // Django reauthorizes before pagination. Only DRF’s exact invalid-page response
+      // means the requested page disappeared. An arbitrary 404 can still be retried.
+      else if (page > 1 && failure?.status === 404 && failure.payload?.detail === 'Invalid page.') {
+        blockedPage.current = page;
+        setPageUnavailable(true);
+      } else setError('Ratings could not be loaded. Please try again.');
+    } finally { if (current()) { pendingPage.current = null; setLoading(false); } }
   }, [accountId, pharmacyId, page, session]);
   useFocusEffect(useCallback(() => {
     focused.current = true; void load();
-    return () => { focused.current = false; generation.current++; setData(null); };
+    return () => { focused.current = false; generation.current++; pendingPage.current = null; setData(null); };
   }, [load]));
+  useEffect(() => {
+    if (loading || !transferKeyboardFocus.current) return;
+    transferKeyboardFocus.current = false;
+    // An async result must not pull focus away from a control the reader chose meanwhile.
+    if (Platform.OS !== 'web' || document.activeElement !== document.body) return;
+    if (pageUnavailable || error || denied) {
+      // On React Native Web this View is the DOM host for the Paper action.
+      const region = recoveryRegion.current as unknown as HTMLElement | null;
+      region?.querySelector<HTMLElement>('button, [role="button"]')?.focus();
+    } else focusHeading.current?.focus();
+  }, [loading, pageUnavailable, error, denied]);
+  const trackKeyboardFocus = () => {
+    transferKeyboardFocus.current = Platform.OS === 'web' && !!document.activeElement?.matches(':focus-visible');
+  };
+  const moveToPage = (target: number) => {
+    if (!focused.current || session !== getSessionGeneration() || loading || target === page) return;
+    trackKeyboardFocus();
+    setPage(target);
+  };
+  const refresh = () => { trackKeyboardFocus(); void load(); };
   return <View style={styles.root}><RootPageHeader title="Ratings received" />
     <ScrollView contentContainerStyle={styles.content}>
-      <Text variant="headlineSmall">{pharmacyId ? 'Pharmacy ratings received' : 'My ratings received'}</Text>
+      <View ref={focusHeading} {...(Platform.OS === 'web' ? { tabIndex: -1 as const } : {})}>
+        <Text variant="headlineSmall" accessibilityRole="header">{pharmacyId ? 'Pharmacy ratings received' : 'My ratings received'}</Text>
+      </View>
       <Text>{pharmacyId ? 'Feedback received for this pharmacy. Access is checked whenever you open or refresh this page.' : 'Feedback received for your work, including updates to earlier reviews.'}</Text>
-      <Button disabled={loading} onPress={() => void load()}>Refresh</Button>
+      {pageUnavailable || error || denied ? null : <Button disabled={loading} onPress={refresh}>Refresh</Button>}
       {loading && <ActivityIndicator accessibilityLabel="Loading ratings" />}
-      {denied ? <Card><Card.Content><Text accessibilityRole="alert">Your account cannot view this pharmacy rating inbox.</Text><Button onPress={() => router.replace(accessDeniedRoute('/ratings', 'permission') as any)}>Review access</Button></Card.Content></Card> : null}
-      {error ? <Card><Card.Content><Text accessibilityRole="alert">{error}</Text><Button onPress={() => void load()}>Retry</Button></Card.Content></Card> : null}
+      {denied || error || pageUnavailable ? <View ref={recoveryRegion}>
+      {denied ? <Card><Card.Content><Text accessibilityRole="alert">Your account cannot view this pharmacy rating inbox. If you think this is a mistake, contact the pharmacy’s owner or admin.</Text><Button onPress={() => router.replace(getRoleHome(user?.role) as any)}>Back to my dashboard</Button></Card.Content></Card> : null}
+      {error ? <Card><Card.Content><Text accessibilityRole="alert">{error}</Text><Button onPress={refresh}>Retry</Button></Card.Content></Card> : null}
+      {pageUnavailable ? <Card><Card.Content style={styles.recovery}>
+        <Text accessibilityRole="alert" variant="titleMedium">That ratings page is no longer available.</Text>
+        <Button mode="contained" contentStyle={styles.recoveryTarget} onPress={() => moveToPage(1)}>Back to first page</Button>
+      </Card.Content></Card> : null}
+      </View> : null}
       {data ? <>
         <Card><Card.Content><Text variant="titleLarge">{data.summary.count ? `${data.summary.average.toFixed(1)} out of 5` : 'No ratings yet'}</Text>
           <Text>{data.summary.count} {data.summary.count === 1 ? 'review' : 'reviews'}</Text>
@@ -79,11 +121,11 @@ function RatingsContent({ accountId, pharmacyId }: { accountId: number; pharmacy
           <Text>{row.comment || 'No written comment.'}</Text>
           <Text variant="bodySmall">Updated {new Date(row.updatedAt).toLocaleDateString('en-AU')}</Text>
         </Card.Content></Card>)}
-        <View style={styles.pages}><Button disabled={!data.previous || loading} onPress={() => setPage(value => Math.max(1, value - 1))}>Previous</Button>
-          <Text>Page {page}</Text><Button disabled={!data.next || loading} onPress={() => setPage(value => value + 1)}>Next</Button></View>
+        <View style={styles.pages}><Button disabled={!data.previous || loading} onPress={() => moveToPage(Math.max(1, page - 1))}>Previous</Button>
+          <Text>Page {page}</Text><Button disabled={!data.next || loading} onPress={() => moveToPage(page + 1)}>Next</Button></View>
       </> : null}
     </ScrollView>
   </View>;
 }
 
-const styles = StyleSheet.create({ root: { flex: 1, backgroundColor: colors.pageBg }, content: { padding: space.lg, gap: space.lg, paddingBottom: space['3xl'] }, pages: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' } });
+const styles = StyleSheet.create({ root: { flex: 1, backgroundColor: colors.pageBg }, content: { padding: space.lg, gap: space.lg, paddingBottom: space['3xl'] }, pages: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }, recovery: { gap: space.lg }, recoveryTarget: { minHeight: 48 } });

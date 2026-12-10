@@ -1,17 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ScrollView, Share, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, Share, StyleSheet, View, type TextInputInstance } from 'react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { randomUUID } from 'expo-crypto';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button, Card, Checkbox, RadioButton, Text, TextInput } from 'react-native-paper';
-import { createCancellationController, initialCancellationState, formatPharmacyWallMinute, remainingWorkPreview, type BookingCancellationCase,
+import { cancellationCaseStatusLabel, createCancellationController, initialCancellationState, formatPharmacyWallMinute, remainingWorkPreview, type BookingCancellationCase,
   type CancellationActionInput, type CancellationController, type CancellationControllerState,
   type CancellationFilters, type CancellationOccurrence } from '@chemisttasker/shared-core';
 import { BrandActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
-import { colors, space } from '@/constants/tokens';
+import { colors, font, radius, space, touch } from '@/constants/tokens';
+import { Button as WorkflowButton } from '@/components/ui/Button';
+import { TextField } from '@/components/ui/TextField';
 import { resolvePublicShiftHandoffRoute } from '@/roles/shared/shifts/publicShiftRoute';
 import { GuardedDatePickerModal, GuardedTimePickerModal } from '@/components/security/GuardedModal';
 
@@ -19,6 +21,23 @@ const money = (value: string) => new Intl.NumberFormat('en-AU', { style: 'curren
 const humanize = (value: string) => value.replace(/_/g, ' ');
 const instant = (value: string, zone?: string) => new Date(value).toLocaleString('en-AU', zone ? { timeZone: zone } : undefined);
 const occurrence = (row: CancellationOccurrence) => `${instant(row.start_at, row.timezone)} – ${instant(row.end_at, row.timezone)} (${row.timezone})`;
+// Cancellation selections use the pharmacy day and zone, including overnight work.
+function bookingWindow(row: CancellationOccurrence) {
+  const start = new Date(row.start_at), end = new Date(row.end_at);
+  const timeZone = row.timezone;
+  const day = new Intl.DateTimeFormat('en-AU', { timeZone, weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const time = new Intl.DateTimeFormat('en-AU', { timeZone, hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
+  const startDay = day.format(start), endDay = day.format(end);
+  if (startDay !== endDay) return `${startDay}, ${time.format(start)} to ${endDay}, ${time.format(end)}`;
+  const startParts = time.formatToParts(start), endParts = time.formatToParts(end);
+  const zoneOf = (parts: Intl.DateTimeFormatPart[]) => parts.find(part => part.type === 'timeZoneName')?.value;
+  const startZone = zoneOf(startParts), endZone = zoneOf(endParts);
+  // If the offset changes during a shift, both abbreviations remain visible.
+  const startTime = startZone === endZone
+    ? startParts.filter(part => part.type !== 'timeZoneName').map(part => part.value).join('').trim()
+    : time.format(start);
+  return `${startDay} · ${startTime} to ${time.format(end)}`;
+}
 const audienceLabels: Record<string, string> = { FULL_PART_TIME: 'Own staff', LOCUM_CASUAL: 'Favourite locums and casuals', OWNER_CHAIN: 'Owner chain', ORG_CHAIN: 'Organisation', PLATFORM: 'Public board' };
 const actionLabels: Partial<Record<CancellationActionInput['action'], string>> = {
   agree: 'Agree to mutual cancellation', decline: 'Decline mutual cancellation', response: 'Respond to no-show report',
@@ -48,6 +67,7 @@ export function cancellationFilters(params: Record<string, string | string[] | u
 function CancellationCase({ item, controller, busy }: { item: BookingCancellationCase; controller: CancellationController; busy: boolean }) {
   const router = useRouter();
   const { user, isLoading, hasCapability } = useAuth();
+  const bookedWorker = user?.id === item.worker_id;
   const generation = getSessionGeneration(), mounted = useRef(true), account = useRef(user?.id);
   account.current = user?.id;
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
@@ -140,12 +160,12 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
   return <Card mode="outlined"><Card.Content style={styles.group}>
     <Text variant="titleLarge">{named.pharmacy_name || 'Booking case'} · {humanize(item.kind)}</Text>
     {named.worker_name ? <Text>{named.worker_name}</Text> : null}
-    <Text testID={`cancellation-status-${item.id}`}>Status: {humanize(item.state)} · {item.snapshot.fee_recipient === 'worker' ? 'Worker cancellation pay' : 'Cancellation pay'}: {money(item.fee_amount)} ({humanize(item.fee_state)})</Text>
+    <Text testID={`cancellation-status-${item.id}`}>Status: {cancellationCaseStatusLabel(item.state)} · {item.snapshot.fee_recipient === 'worker' ? 'Worker cancellation pay' : 'Cancellation pay'}: {money(item.fee_amount)} ({humanize(item.fee_state)})</Text>
     {item.state === 'awaiting_approval' ? <Text accessibilityRole="alert">The cancellation request is awaiting the pharmacy manager’s decision. The booking remains confirmed until approval; waiting does not release the work.{item.snapshot.approval_mode === 'urgent' ? ' This is urgent. Contact the pharmacy promptly.' : ''}</Text> : null}
     {item.snapshot.requested_at ? <Text>Cancellation requested: {instant(item.snapshot.requested_at)}</Text> : null}
     {item.snapshot.manager_approved_at ? <Text>Manager approval recorded: {instant(item.snapshot.manager_approved_at)}</Text> : null}
-    {item.initiator === 'worker' || item.kind === 'no_show' ? <Text>Workers do not pay a monetary cancellation penalty. Incident review and the pharmacy’s platform refund or replacement are handled separately.</Text> : null}
-    <Text>Platform payment: {humanize(item.platform_remedy)}</Text>
+    {item.initiator === 'worker' || item.kind === 'no_show' ? <Text>Workers do not pay a monetary cancellation penalty.{!bookedWorker && ' Incident review and the pharmacy’s platform refund or replacement are handled separately.'}</Text> : null}
+    {item.platform_remedy ? <Text>Platform payment: {humanize(item.platform_remedy)}</Text> : null}
     {item.snapshot.occurrences.map(row => <Text key={row.assignment_id} testID={`cancellation-original-${item.id}-${row.assignment_id}`}>{occurrence(row)}</Text>)}
     {item.replacement_occurrences?.map(row => <Text key={row.id} testID={`cancellation-replacement-${item.id}-${row.id}`}>Replacement window: {instant(row.start_at, row.timezone)} – {instant(row.end_at, row.timezone)} ({row.timezone}). Unpaid break: {row.unpaid_break_minutes} minutes. The original accepted work remains in the case history.</Text>)}
     <Text>Reason: {item.reason}</Text>
@@ -154,7 +174,7 @@ function CancellationCase({ item, controller, busy }: { item: BookingCancellatio
     {item.support_due_at ? <Text>Support response due: {instant(item.support_due_at)}</Text> : null}
     {item.resolution_summary ? <Text>Decision: {item.resolution_summary}</Text> : null}
     {item.snapshot.pill_return ? <Text>Pills returned: {item.snapshot.pill_return.returned}{item.snapshot.pill_return.review_required ? '. The remaining allocation needs support review.' : '.'}</Text> : null}
-    {item.platform_remedy.includes('review') || item.fee_state === 'review' ? <Text>A financial review remains open. This status does not confirm a refund or an amended invoice.</Text> : null}
+    {item.platform_remedy.includes('review') || item.fee_state === 'review' ? <Text>A financial review remains open.{!bookedWorker && ' This status does not confirm a refund or an amended invoice.'}</Text> : null}
     {item.can_prepare_remaining ? <Button disabled={blocked} onPress={() => choose('prepare_remaining')}>{actionLabels.prepare_remaining}</Button> : null}
     {item.can_review_worker_request ? <><Button disabled={blocked} onPress={() => choose('approve_worker')}>{actionLabels.approve_worker}</Button><Button disabled={blocked} onPress={() => choose('decline_worker')}>{actionLabels.decline_worker}</Button></> : null}
     {item.can_withdraw_worker_request ? <Button disabled={blocked} onPress={() => choose('withdraw_worker')}>{actionLabels.withdraw_worker}</Button> : null}
@@ -227,6 +247,7 @@ function CancellationBoard({ accountId, generation, filters, caseId }: { account
   const router = useRouter();
   const [state, setState] = useState<CancellationControllerState>(initialCancellationState);
   const [online, setOnline] = useState(true);
+  const reasonInput = useRef<TextInputInstance>(null);
   const alive = useRef(false), connected = useRef(true), controller = useRef<CancellationController | null>(null);
   useEffect(() => {
     alive.current = true;
@@ -244,8 +265,8 @@ function CancellationBoard({ accountId, generation, filters, caseId }: { account
   const cases = caseId ? state.data?.cases.filter(row => row.id === caseId) || [] : state.data?.cases || [];
   return <SafeAreaView style={styles.page}><ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
     <Button icon="arrow-left" onPress={() => router.back()}>Back</Button>
-    <Text variant="headlineMedium">{reporting ? `Report a no-show · Posting #${filters.shift_id}` : 'Cancellations and booking cases'}</Text>
-    <Text>{reporting ? 'You can report a no-show from the booked start time. A missing clock-in does not establish that the worker was absent. Report only after checking what happened.'
+    <Text accessibilityRole="header" variant="headlineMedium" style={styles.pageTitle}>{reporting ? `Report a no-show · Posting #${filters.shift_id}` : 'Cancellations and booking cases'}</Text>
+    <Text variant="bodyMedium" style={styles.body}>{reporting ? 'You can report a no-show from the booked start time. A missing clock-in does not establish that the worker was absent. Report only after checking what happened.'
       : 'Review confirmed posted work, cancellation fees, no-show reports and case decisions. Ordinary internal roster changes stay in the roster.'}</Text>
     {!online ? <Text accessibilityRole="alert">You are offline. Previously loaded information may be out of date. Reconnect before taking action.</Text> : null}
     {state.loading ? <BrandActivityIndicator accessibilityLabel="Loading booking cases"/> : null}
@@ -259,15 +280,33 @@ function CancellationBoard({ accountId, generation, filters, caseId }: { account
       {state.data.reliability.clears_at ? <Text>Current warning clears after {instant(state.data.reliability.clears_at)} if there is no further qualifying incident.</Text> : null}
       {state.data.reliability.pending_reviews ? <Text>{state.data.reliability.pending_reviews} incident reports await review.</Text> : null}
     </Card.Content></Card> : null}
-    {!caseId && state.data ? <Card mode="outlined"><Card.Content style={styles.group}>
-      <Text variant="titleLarge">Review a confirmed booking</Text>
+    {!caseId && state.data ? <View style={styles.bookingPanel}>
+      <Text accessibilityRole="header" variant="titleLarge" style={styles.pageTitle}>Review a confirmed booking</Text>
       {!bookings.length ? <Text>{reporting ? 'No confirmed work on this posting is currently eligible for a no-show report. Refresh when the booked shift starts.'
         : 'No eligible confirmed posted work was found for this account and selection.'}</Text>
-        : <Text>{reporting ? 'Select the work you want to report.' : 'Select occurrences for one worker on one posting. Review the server-calculated fee before confirming.'}</Text>}
-      {bookings.map(row => { const named = row as typeof row & { pharmacy_name?: string; worker_name?: string };
-        return <Checkbox.Item key={row.assignment_id} label={`${named.pharmacy_name || 'Confirmed booking'}${named.worker_name ? ` · ${named.worker_name}` : ''} · ${occurrence(row)}`}
-          status={state.selected.includes(row.assignment_id) ? 'checked' : 'unchecked'} disabled={state.busy || !online}
-          onPress={() => api?.select(state.selected.includes(row.assignment_id) ? state.selected.filter(id => id !== row.assignment_id) : [...state.selected, row.assignment_id])}/>; })}
+        : <Text>{reporting ? 'Select the work you want to report.' : 'Choose the shifts for one worker on the same posting. You can review the fee before sending.'}</Text>}
+      {bookings.map(row => {
+        const named = row as typeof row & { pharmacy_name?: string; worker_name?: string };
+        const title = named.pharmacy_name || 'Confirmed booking';
+        const schedule = bookingWindow(row);
+        const checked = state.selected.includes(row.assignment_id);
+        const disabled = state.busy || !online;
+        return <Pressable key={row.assignment_id} accessibilityRole="checkbox"
+          accessibilityLabel={[title, named.worker_name, schedule, row.timezone].filter(Boolean).join('. ')}
+          accessibilityState={{ checked, disabled }} aria-checked={checked} disabled={disabled}
+          style={[styles.bookingOption, checked && styles.selectedOption]}
+          onPress={() => api?.select(checked ? state.selected.filter(id => id !== row.assignment_id) : [...state.selected, row.assignment_id])}>
+          <View style={styles.optionDetails}>
+            <Text variant="titleSmall" style={styles.optionTitle}>{title}</Text>
+            {named.worker_name ? <Text variant="bodyMedium" style={styles.body}>{named.worker_name}</Text> : null}
+            <Text variant="bodySmall" style={styles.body}>{schedule}</Text>
+          </View>
+          <View style={styles.optionIndicator} accessibilityElementsHidden importantForAccessibility="no-hide-descendants" pointerEvents="none">
+            <Checkbox status={checked ? 'checked' : 'unchecked'} disabled={disabled} color={colors.primary} />
+            <Text variant="labelSmall" style={styles.body}>{checked ? 'Selected' : 'Select'}</Text>
+          </View>
+        </Pressable>;
+      })}
       {chosen.length ? <>
         {!reporting && <><RadioButton.Group value={state.party} onValueChange={value => api?.setParty(value as 'worker' | 'pharmacy')}>
           {(['worker', 'pharmacy'] as const).filter(party => chosen.every(row => row.parties.includes(party))).map(party => <RadioButton.Item key={party} value={party} label={party === 'worker' ? 'Acting as the booked worker' : 'Acting for the pharmacy'} disabled={state.busy || !online}/>)}</RadioButton.Group>
@@ -276,22 +315,39 @@ function CancellationBoard({ accountId, generation, filters, caseId }: { account
           <RadioButton.Item value="mutual" label="Propose mutual cancellation" disabled={state.busy || !online || chosen.some(row => !row.can_cancel)}/>
           <RadioButton.Item value="no_show" label="Report a worker no-show" disabled={state.busy || !online || state.party !== 'pharmacy' || chosen.some(row => !row.can_report_no_show)}/>
         </RadioButton.Group></>}
-        <TextInput label="Reason for the other party and support" multiline maxLength={2000} value={state.reason} disabled={state.busy || !online} onChangeText={value => api?.setReason(value)}/>
-        <Button mode="outlined" disabled={state.busy || !online} onPress={() => void api?.previewSelection()}>{reporting ? 'Review no-show report' : 'Review fees and affected work'}</Button>
+        <TextField ref={reasonInput} label="Reason for the other party and support" multiline maxLength={2000}
+          hint="You can check the fee before adding a reason. A reason is required to send."
+          value={state.reason} disabled={state.busy || !online} onChangeText={value => api?.setReason(value)} />
+        <WorkflowButton variant="outlined" disabled={state.busy || !online} onPress={() => void api?.previewSelection()}
+          label={reporting ? 'Review no-show report' : 'Review fees and affected work'} />
       </> : null}
-      {state.preview ? <View style={styles.form}>
-        <Text variant="titleMedium">Review before confirming</Text>
-        {state.preview.occurrences.map(row => <Text key={row.assignment_id}>{occurrence(row)} · {row.fee_percent}% · {money(row.fee_amount)}</Text>)}
-        <Text>Total cancellation pay: {money(state.preview.fee_amount)}.{Number(state.preview.fee_amount) > 0 ? ` Recipient: ${state.preview.fee_recipient === 'worker' ? 'booked worker' : 'pharmacy'}.` : ''} Platform booking-fee refunds are separate.</Text>
+      {state.preview ? <View style={styles.preview}>
+        <Text accessibilityRole="header" variant="titleMedium" style={styles.pageTitle}>Review before confirming</Text>
+        {state.preview.occurrences.map(row => <View key={row.assignment_id} style={styles.previewDate}>
+          <Text variant="bodyMedium" style={styles.optionTitle}>{bookingWindow(row)}</Text>
+          <Text variant="bodySmall" style={styles.body}>Cancellation pay: {row.fee_percent}% · {money(row.fee_amount)}</Text>
+        </View>)}
+        <Text variant="bodyMedium" style={styles.optionTitle}>Total cancellation pay: {money(state.preview.fee_amount)}.</Text>
+        {Number(state.preview.fee_amount) > 0 ? <Text variant="bodyMedium" style={styles.body}>
+          {`Recipient: ${state.preview.fee_recipient === 'worker' ? 'booked worker' : 'pharmacy'}.`}
+        </Text> : null}
+        {accountId !== state.preview.worker_id ? <Text variant="bodyMedium" style={styles.body}>Platform booking-fee refunds are separate.</Text> : null}
         {state.party === 'worker' || state.kind === 'no_show' ? <Text>Workers do not pay a monetary cancellation penalty. The applicable incident, response and appeal rules remain separate.</Text> : null}
         {Number(state.preview.super_amount) > 0 ? <Text>Recorded superannuation component: {money(state.preview.super_amount)}</Text> : null}
         {state.kind === 'mutual' ? <Text>This sends a proposal. The booking stays confirmed until the other party explicitly agrees.</Text> : null}
         {state.kind === 'no_show' ? <Text>This reports an incident. The worker has 48 hours to respond. It does not automatically prove fault or release the work.</Text> : null}
-        {state.kind === 'cancel' && state.preview.manager_approval_required ? <Text>This sends a request. Your booking remains confirmed until the pharmacy manager approves it. Waiting does not automatically cancel the booking.{state.preview.approval_mode === 'urgent' ? ' This is urgent. Contact the pharmacy promptly.' : ''}</Text> : null}
-        <Button mode="contained" disabled={state.busy || !online || !state.reason.trim()} onPress={() => void api?.confirmCancellation()}>{state.kind === 'mutual' ? 'Send mutual cancellation proposal' : state.kind === 'no_show' ? 'Submit no-show report' : state.preview.manager_approval_required ? 'Send cancellation request' : 'Confirm cancellation'}</Button>
+        {state.kind === 'cancel' && state.preview.manager_approval_required ? <View style={styles.approvalNotice}>
+          <Text accessibilityRole="header" variant="titleSmall" style={styles.optionTitle}>Manager approval required</Text>
+          <Text variant="bodyMedium" style={styles.body}>This sends a request. Your booking remains confirmed until the pharmacy manager approves it. Waiting does not automatically cancel the booking.</Text>
+          {state.preview.approval_mode === 'urgent' ? <Text variant="bodyMedium" style={styles.optionTitle}>This is urgent. Contact the pharmacy promptly.</Text> : null}
+        </View> : null}
+        {!state.reason.trim() && online && !state.busy ? <WorkflowButton variant="outlined" label="Add a reason before sending"
+          onPress={() => reasonInput.current?.focus()} /> : null}
+        <WorkflowButton disabled={state.busy || !online || !state.reason.trim()} onPress={() => void api?.confirmCancellation()}
+          label={state.kind === 'mutual' ? 'Send mutual cancellation proposal' : state.kind === 'no_show' ? 'Submit no-show report' : state.preview.manager_approval_required ? 'Send cancellation request' : 'Confirm cancellation'} />
       </View> : null}
-    </Card.Content></Card> : null}
-    <Text variant="titleLarge">{caseId ? 'Selected case' : 'Your cases'}</Text>
+    </View> : null}
+    <Text accessibilityRole="header" variant="titleLarge" style={styles.pageTitle}>{caseId ? 'Selected case' : 'Your cases'}</Text>
     {state.data && !cases.length ? <Text>{caseId ? 'This case is unavailable to your current account or selection.' : 'No cancellation or incident cases were found.'}</Text> : null}
     {api ? cases.map(item => <CancellationCase key={`${item.id}:${item.actions.at(-1)?.id || ''}:${item.state}`} item={item} controller={api} busy={state.busy || !online}/>) : null}
     {caseId ? <Button onPress={() => router.replace('/booking-cancellations' as any)}>See all my booking cases</Button> : null}
@@ -299,14 +355,37 @@ function CancellationBoard({ accountId, generation, filters, caseId }: { account
 }
 
 export default function BookingCancellationsScreen() {
+  const router = useRouter();
   const { user } = useAuth();
   const params = useLocalSearchParams<{ pharmacy_id?: string; worker_id?: string; shift_id?: string; intent?: string; caseId?: string }>();
   const filters = cancellationFilters(params), generation = getSessionGeneration();
   const caseId = typeof params.caseId === 'string' ? params.caseId : undefined;
   if (!user?.id) return <SafeAreaView style={styles.content}><Text>Sign in to review your bookings and cancellation cases.</Text></SafeAreaView>;
-  if (!filters || (params.caseId !== undefined && (!caseId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(caseId)))) return <SafeAreaView style={styles.content}><Text accessibilityRole="alert">This booking link is invalid. Open cancellations from your confirmed bookings.</Text></SafeAreaView>;
+  if (!filters || (params.caseId !== undefined && (!caseId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(caseId)))) return <SafeAreaView style={styles.content}>
+    <Text accessibilityRole="alert">This booking link is invalid.</Text>
+    <Button mode="contained" onPress={() => router.replace('/booking-cancellations' as any)}>Review my own bookings</Button>
+  </SafeAreaView>;
   const authority = JSON.stringify([user.role, user.memberships, user.admin_assignments]);
   return <CancellationBoard key={`${user.id}:${generation}:${filters.pharmacy_id || ''}:${filters.worker_id || ''}:${filters.shift_id || ''}:${filters.intent || ''}:${caseId || ''}:${authority}`} accountId={user.id} generation={generation} filters={filters} caseId={caseId}/>;
 }
-const styles = StyleSheet.create({ page: { flex: 1, backgroundColor: colors.pageBg }, content: { padding: space.lg, gap: space.lg, paddingBottom: space['3xl'] },
-  group: { gap: space.md }, form: { gap: space.md, padding: space.md, borderWidth: 1, borderColor: colors.border, borderRadius: 12 }, error: { color: colors.status.red.fg } });
+const styles = StyleSheet.create({
+  page: { flex: 1, backgroundColor: colors.pageBg },
+  content: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: space.lg, gap: space.lg, paddingBottom: space['3xl'] },
+  pageTitle: { color: colors.textPrimary, fontFamily: font.outfit.medium },
+  body: { color: colors.textSecondary },
+  optionTitle: { color: colors.textPrimary, fontFamily: font.inter.semiBold },
+  bookingPanel: { backgroundColor: colors.surfaceBg, padding: space.lg, borderColor: colors.border, borderWidth: 1, borderRadius: radius.card, gap: space.md },
+  bookingOption: {
+    flexDirection: 'row', gap: space.sm, alignItems: 'center', minHeight: touch.min, padding: space.md,
+    borderColor: colors.border, borderWidth: 1, borderRadius: radius.nested,
+  },
+  selectedOption: { backgroundColor: colors.tone.violet.bg, borderColor: colors.tone.violet.border },
+  optionDetails: { flex: 1, minWidth: 0, gap: space.xs },
+  optionIndicator: { maxWidth: '32%', alignItems: 'center' },
+  preview: { gap: space.sm, padding: space.md, borderRadius: radius.nested, backgroundColor: colors.subtleBg },
+  previewDate: { gap: space.xs, paddingVertical: space.sm, borderBottomWidth: 1, borderColor: colors.border },
+  approvalNotice: { gap: space.xs, padding: space.md, borderRadius: radius.control, backgroundColor: colors.status.amber.bg },
+  group: { gap: space.md },
+  form: { gap: space.md, padding: space.md, borderWidth: 1, borderColor: colors.border, borderRadius: radius.control },
+  error: { color: colors.status.red.fg },
+});

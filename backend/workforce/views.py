@@ -64,6 +64,7 @@ from .timesheets import (
     decide_check,
     correct_locked_period,
     ensure_period_timesheets,
+    include_cover_in_payroll,
     lock_period,
     period_summary,
     rebuild_period,
@@ -226,8 +227,14 @@ class PharmacyPayrollConfigurationView(APIView):
                 raise DjangoValidationError({
                     "use_chemisttasker_payroll": "Provide true or false."
                 })
-            pharmacy.use_chemisttasker_payroll = raw
-            pharmacy.save(update_fields=["use_chemisttasker_payroll"])
+            from workforce.timesheet_transitions import require_payroll_activation_preflight
+            with transaction.atomic():
+                # Period creation locks the pharmacy too, so no overlap can slip in during the preflight.
+                pharmacy = Pharmacy.objects.select_for_update(no_key=True).get(pk=pharmacy.pk)
+                if raw and not pharmacy.use_chemisttasker_payroll:
+                    require_payroll_activation_preflight(pharmacy)
+                pharmacy.use_chemisttasker_payroll = raw
+                pharmacy.save(update_fields=["use_chemisttasker_payroll"])
             return Response(self._serialize(pharmacy))
         except DjangoPermissionDenied as exc:
             return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
@@ -699,17 +706,22 @@ class TimesheetPeriodListCreateView(APIView):
                 raise DjangoValidationError("end_date cannot be before start_date.")
             if (end_date - start_date).days > 30:
                 raise DjangoValidationError("A reviewed-time period cannot exceed 31 days.")
-            period, created = TimesheetPeriod.objects.get_or_create(
-                pharmacy=pharmacy,
-                start_date=start_date,
-                end_date=end_date,
-                defaults={
-                    "timezone": str(get_pharmacy_timezone(pharmacy)),
-                    "created_by": request.user,
-                },
-            )
-            ensure_period_timesheets(period)
-            transaction.on_commit(lambda: rebuild_timesheet_period_task.delay(period.pk), robust=True)
+            with transaction.atomic():
+                pharmacy = Pharmacy.objects.select_for_update(no_key=True).get(pk=pharmacy.pk)
+                period = TimesheetPeriod(pharmacy=pharmacy, start_date=start_date, end_date=end_date)
+                existing = period.overlapping_periods().filter(start_date=start_date, end_date=end_date).first()
+                if existing:
+                    period, created = existing, False
+                else:
+                    # Timesheet-only reports may overlap (weekly and monthly); payroll settlement may not.
+                    if pharmacy.use_chemisttasker_payroll and period.payroll_overlapping_periods().exists():
+                        raise DjangoValidationError("Timesheet periods for this pharmacy cannot overlap.")
+                    period.timezone = str(get_pharmacy_timezone(pharmacy))
+                    period.created_by = request.user
+                    period.save()
+                    created = True
+                ensure_period_timesheets(period)
+                transaction.on_commit(lambda: rebuild_timesheet_period_task.delay(period.pk), robust=True)
             return Response({"id": period.pk, "created": created, "status": period.status}, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
         except DjangoPermissionDenied as exc:
             return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
@@ -952,6 +964,27 @@ class TimesheetApproveView(APIView):
         except DjangoPermissionDenied as exc:
             return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
         except (DjangoValidationError, TypeError, ValueError) as exc:
+            return _validation_response(exc)
+
+
+class TimesheetCoverPayrollView(APIView):
+    """A roster manager routes flagged, approved TFN cover hours into the payroll file."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        try:
+            timesheet = Timesheet.objects.select_related("period__pharmacy", "user").get(pk=pk)
+            include_cover_in_payroll(
+                timesheet, request.user, request.data.get("session_id"), request.data.get("reason"),
+                request.data.get("revision_number"),
+            )
+            timesheet.refresh_from_db()
+            return Response(serialize_timesheet(timesheet, detail=True, user=request.user))
+        except Timesheet.DoesNotExist:
+            return Response({"error": "Timesheet not found."}, status=status.HTTP_404_NOT_FOUND)
+        except DjangoPermissionDenied as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+        except DjangoValidationError as exc:
             return _validation_response(exc)
 
 

@@ -1,19 +1,21 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { CalendarDays } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
 import { Button, Dialog, Menu, Portal } from 'react-native-paper';
 import { GuardedDatePickerInput as DatePickerInput, GuardedTimePickerModal as TimePickerModal } from '@/components/security/GuardedModal';
-import { leaveRequestMemberships, workforce, WORKFORCE_LEAVE_TYPE_OPTIONS, type WorkforceLeaveType, type WorkforceLeaveBalanceAccount } from '@chemisttasker/shared-core';
+import { leaveRequestMemberships, workforce, WORKFORCE_LEAVE_TYPE_OPTIONS, type WorkforceLeaveType, type WorkforceLeave, type WorkforceLeaveBalanceAccount } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { useUnsavedChangesGuard } from '@/roles/shared/forms/useUnsavedChangesGuard';
-import LeavePayTreatment from '@/features/workforce/LeavePayTreatment';
-import { LeaveBalanceAccounts, LeaveBalanceEstimate } from '@/features/workforce/LeaveBalanceSummary';
+import { Button as WorkflowButton } from '@/components/ui/Button';
+import { colors, radius, space, type as typography } from '@/constants/tokens';
+import WorkerLeaveReadback from '@/features/workforce/WorkerLeaveReadback';
+import { LeaveBalanceAccounts } from '@/features/workforce/LeaveBalanceSummary';
 import {
   ChoiceChips,
-  DataRow,
   EmptyState,
   Field,
   InfoNote,
-  MetricGrid,
   ParityPage,
   Section,
 } from '@/features/parity/ParityUI';
@@ -30,9 +32,10 @@ const combine = (day: Date | undefined, text: string) => {
   if (!day) return null;
   const time = parseTime(text);
   if (!time) return null;
-  const next = new Date(day);
-  next.setHours(time.h, time.m, 0, 0);
-  return next;
+  // The picker supplies calendar fields, not an instant in the pharmacy.
+  if (!Number.isFinite(day.getTime())) return null;
+  const two = (value: number) => String(value).padStart(2, '0');
+  return `${day.getFullYear()}-${two(day.getMonth() + 1)}-${two(day.getDate())}T${two(time.h)}:${two(time.m)}`;
 };
 
 const pharmacyName = (membership: any) =>
@@ -51,14 +54,17 @@ export default function MyLeaveScreen() {
 }
 
 function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: any }) {
+  const router = useRouter();
   const memberships = useMemo(() => leaveRequestMemberships((user as any)?.memberships), [user]);
-  const [rows, setRows] = useState<any[]>([]);
-  const [balances, setBalances] = useState<WorkforceLeaveBalanceAccount[]>([]);
+  const [readback, setReadback] = useState<{
+    requests: WorkforceLeave[] | null;
+    balances: WorkforceLeaveBalanceAccount[] | null;
+  }>({ requests: [], balances: [] });
   const [visible, setVisible] = useState(false);
   const [membershipId, setMembershipId] = useState<number | null>(() => validateMembershipSelection(memberships, null));
   const [type, setType] = useState<WorkforceLeaveType>('ANNUAL');
-  const [startDate, setStartDate] = useState<Date | undefined>(new Date());
-  const [endDate, setEndDate] = useState<Date | undefined>(new Date());
+  const [startDate, setStartDate] = useState<Date | undefined>(undefined);
+  const [endDate, setEndDate] = useState<Date | undefined>(undefined);
   const [startTime, setStartTime] = useState('09:00');
   const [endTime, setEndTime] = useState('17:00');
   const [timeTarget, setTimeTarget] = useState<'start' | 'end' | null>(null);
@@ -93,8 +99,7 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
   const load = useCallback(async () => {
     if (!mounted.current) return;
     if (!accountKey) {
-      setRows([]);
-      setBalances([]);
+      setReadback({ requests: [], balances: [] });
       setLoading(false);
       return;
     }
@@ -102,18 +107,17 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
     const currentAccount = accountKey;
     const isCurrent = () => mounted.current && seq === loadSequence.current && accountRef.current === currentAccount;
     setError(''); setLoading(true);
-    try {
-      const [result, nextBalances] = await Promise.all([workforce.listLeave(), workforce.listLeaveBalances()]);
-      if (!Array.isArray(result) || !Array.isArray(nextBalances)) throw new Error('Unable to read the current leave requests and balances. Refresh to try again.');
-      if (!isCurrent()) return;
-      setRows(result); setBalances(nextBalances);
-    } catch (e: any) {
-      if (isCurrent()) {
-        setRows([]); setBalances([]); setError(e?.response?.data?.error || e?.payload?.error || e?.message || 'Unable to load leave requests and balances.');
-      }
-    } finally {
-      if (isCurrent()) setLoading(false);
-    }
+    const [requests, balances] = await Promise.allSettled([
+      Promise.resolve().then(() => workforce.listLeave()),
+      Promise.resolve().then(() => workforce.listLeaveBalances()),
+    ]);
+    if (!isCurrent()) return;
+    // An unread section is unknown, not an empty result or the last snapshot.
+    setReadback({
+      requests: requests.status === 'fulfilled' && Array.isArray(requests.value) ? requests.value : null,
+      balances: balances.status === 'fulfilled' && Array.isArray(balances.value) ? balances.value : null,
+    });
+    setLoading(false);
   }, [accountKey]);
 
   useEffect(() => { void load(); }, [load]);
@@ -139,8 +143,8 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
       await workforce.createLeave({
         membership_id: membershipId,
         leave_type: type,
-        start_at: start.toISOString(),
-        end_at: end.toISOString(),
+        pharmacy_local_start: start,
+        pharmacy_local_end: end,
         note: note.trim(),
       });
       if (!isCurrent()) return;
@@ -179,50 +183,57 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
     }
   };
 
+  const { requests, balances } = readback;
+  const rows = requests ?? [];
+  const readError = !loading && (requests === null || balances === null) ? 'We couldn’t load all your leave details.' : '';
   const pending = rows.filter((row) => String(row.status || '').toUpperCase() === 'PENDING').length;
   const approved = rows.filter((row) => String(row.status || '').toUpperCase() === 'APPROVED').length;
 
   return (
     <ParityPage
       title="My leave"
-      subtitle="Request full-day or partial-day leave before or after a roster is created."
       loading={loading}
-      error={error}
+      error={(visible ? '' : error) || readError}
       onRetry={load}
-      right={<Button compact mode="contained" onPress={() => setVisible(true)}>Request</Button>}
+      headerContent={
+        <View style={introStyles.panel}>
+          <View style={introStyles.row}>
+            <View style={introStyles.titleGroup}>
+              <View accessible={false} importantForAccessibility="no-hide-descendants">
+                <CalendarDays size={16} color={colors.tone.violet.fg} />
+              </View>
+              <Text accessibilityRole="header" style={introStyles.title}>My leave</Text>
+            </View>
+            {memberships.length ? <WorkflowButton label="Request leave" style={introStyles.action}
+              onPress={() => setVisible(true)} /> : null}
+          </View>
+          <Text style={introStyles.subtitle}>Full or partial days, rostered or not.</Text>
+        </View>
+      }
       backDisabled={isBusy}
     >
-      <MetricGrid items={[
-        { label: 'Requests', value: rows.length },
-        { label: 'Pending', value: pending, tone: pending ? 'warning' : 'success' },
-        { label: 'Approved', value: approved, tone: 'success' },
-      ]} />
-
-      <InfoNote title="Roster relationship">
-        All leave uses the same workforce leave record. Use My Roster when the request is for an existing assigned shift so that record is also linked to the roster assignment.
-      </InfoNote>
-
-      <LeaveBalanceAccounts accounts={balances} loading={loading} disabled={busy} onRefresh={() => void load()} />
-
-      <Section title="Leave requests">
-        {rows.length ? rows.map((row) => (
-          <View key={row.id} style={{ gap: 6 }}>
-            <DataRow
-              title={`${row.pharmacy_name || 'Pharmacy'} · ${String(row.leave_type || '').replaceAll('_', ' ')}`}
-              subtitle={`${new Date(row.start_at).toLocaleString()} – ${new Date(row.end_at).toLocaleString()}${row.manager_note ? ` · ${row.manager_note}` : ''}`}
-              status={String(row.status || '').replaceAll('_', ' ')}
-            />
-            {row.note ? <InfoNote title="Note">{row.note}</InfoNote> : null}
-            <LeaveBalanceEstimate value={row.leave_balance} />
-            {row.status === 'APPROVED' ? <LeavePayTreatment value={row.pay_treatment} /> : null}
-            {String(row.status || '').toUpperCase() === 'PENDING' ? (
-              <Button compact textColor="#C53B47" disabled={busy} onPress={() => void cancel(Number(row.id))}>
-                Cancel request
-              </Button>
-            ) : null}
-          </View>
-        )) : <EmptyState title="No leave requests" body="Your leave requests will appear here after you submit the first one." actionLabel="Request leave" onAction={() => setVisible(true)} />}
+      <Section title="Leave requests" description={rows.length ? `${pending} waiting for approval · ${approved} approved` : undefined}>
+        {requests === null ? <InfoNote title="Leave requests unavailable" tone="warning">
+          We couldn’t check your requests. Try again to see their current status.
+        </InfoNote> : rows.length ? rows.map((row) => (
+          <WorkerLeaveReadback key={row.id} row={row} busy={isBusy} onCancel={() => void cancel(Number(row.id))} />
+        )) : <EmptyState title="No leave requests"
+          body={memberships.length ? 'Your requests will appear here after you submit one.' : 'You need an active pharmacy membership to request leave.'} />}
       </Section>
+
+      {memberships.length ? <>
+        <InfoNote title="Need time off a rostered shift?">
+          Open My roster and request leave from that shift so your pharmacy can see which work is affected.
+        </InfoNote>
+        <WorkflowButton variant="outlined" label="Open my roster" disabled={isBusy}
+          onPress={() => router.push('/my-roster')} />
+      </> : null}
+
+      {balances === null ? <Section title="Leave balances">
+        <InfoNote title="Couldn’t load leave balances" tone="warning">
+          We couldn’t check your current balance. Try again to refresh it.
+        </InfoNote>
+      </Section> : <LeaveBalanceAccounts accounts={balances} loading={loading} disabled={busy} onRefresh={() => void load()} />}
 
       <Portal>
         <Dialog visible={visible} onDismiss={() => !busy && setVisible(false)}>
@@ -250,6 +261,8 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
                 ))}
               </Menu>
 
+              <InfoNote title="Pharmacy time">Enter both times in the selected pharmacy’s local time.</InfoNote>
+              {error ? <InfoNote title="Couldn’t submit leave" tone="warning">{error}</InfoNote> : null}
               <ChoiceChips value={type} options={WORKFORCE_LEAVE_TYPE_OPTIONS} onChange={(value) => setType(value as WorkforceLeaveType)} disabled={busy} />
               <DatePickerInput locale="en-AU" label="Start date" value={startDate} onChange={setStartDate} inputMode="start" />
               <Button mode="outlined" icon="clock-outline" disabled={busy} onPress={() => setTimeTarget('start')}>
@@ -287,3 +300,21 @@ function MyLeaveAccountScreen({ accountKey, user }: { accountKey: string; user: 
     </ParityPage>
   );
 }
+
+
+const introStyles = StyleSheet.create({
+  panel: {
+    backgroundColor: colors.tone.violet.bg, borderColor: colors.tone.violet.border, borderWidth: 1,
+    borderRadius: radius.banner, paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.xs,
+  },
+  row: { flexDirection: 'row', flexWrap: 'wrap', columnGap: space.xs, rowGap: space.sm, alignItems: 'center', justifyContent: 'space-between' },
+  titleGroup: { flexDirection: 'row', alignItems: 'center', gap: space.sm, flexShrink: 1 },
+  title: {
+    fontFamily: typography.headlineLarge.fontFamily, fontSize: typography.headlineLarge.fontSize,
+    lineHeight: typography.headlineLarge.lineHeight, letterSpacing: typography.headlineLarge.letterSpacing,
+    color: colors.textPrimary, flexShrink: 1,
+  },
+  action: { maxWidth: '100%', paddingHorizontal: space.sm },
+  subtitle: { fontFamily: typography.bodySmall.fontFamily, fontSize: typography.bodySmall.fontSize,
+    lineHeight: typography.bodySmall.lineHeight, color: colors.textSecondary },
+});

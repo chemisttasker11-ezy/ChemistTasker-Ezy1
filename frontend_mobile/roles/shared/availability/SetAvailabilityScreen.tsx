@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
+  findNodeHandle,
   LayoutAnimation,
   LogBox,
   Platform,
@@ -7,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   UIManager,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -45,7 +48,7 @@ import {
   stateOptions,
   toLocalIsoDate,
   GOOGLE_LIBRARIES,
-  DNA,
+  DNA as MODEL_DNA,
   type LocationFormState,
   normalizeOnboardingRole,
   computeMonthAvailabilityDates,
@@ -58,6 +61,16 @@ import { BrandLoader, ConfirmDialog } from '@/components/ui';
 import { useOfflineActions } from '@/features/nextShift/useOfflineActions';
 import OfflineActionsPanel from '@/features/nextShift/OfflineActionsPanel';
 import { PartialOfflineAvailabilityError, saveAvailabilityDraftForSync, saveAvailabilityDeleteForSync } from './offlineAvailability';
+import { colors, themed, tokens } from '@/constants/tokens';
+
+// The model's palette, with its neutrals and violet text following the colour scheme.
+const DNA = {
+  ...MODEL_DNA,
+  ink: colors.textPrimary,
+  muted: themed(MODEL_DNA.muted, colors.textMuted),
+  line: colors.border,
+  violet: themed(MODEL_DNA.violet, colors.tone.violet.fg),
+};
 
 export function formatSlotEnAuDate(iso: string): string {
   if (!iso) return '';
@@ -200,7 +213,7 @@ function AvailabilityWebLocationField({
               padding: '0 12px',
               fontSize: 16,
               color: DNA.ink,
-              backgroundColor: '#FFFFFF',
+              backgroundColor: colors.surfaceBg,
               boxShadow: '0 10px 24px rgba(6, 18, 58, 0.05)',
             }}
           />
@@ -250,6 +263,8 @@ function AvailabilityWebLocationField({
 
 export function SetAvailabilityInner() {
   const { user } = useAuth();
+  const { width, fontScale } = useWindowDimensions();
+  const compactComposer = width < 360 || fontScale >= 1.3;
   const offlineQueue = useOfflineActions();
   const isOffline = Boolean(offlineQueue.scope && offlineQueue.offline);
   const offlineSaving = useRef(false);
@@ -493,9 +508,41 @@ export function SetAvailabilityInner() {
   }, [offlineQueue.drafts.length, offlineQueue.online]);
   const [availabilityLoading, setAvailabilityLoading] = useState(true);
   const availabilityAccountRef = useRef(user?.id);
+  type RetryOrigin = 'composer' | 'slots';
+  type AvailabilityRetry = { accountKey: string; origin: RetryOrigin; keyboardFocus: Element | null };
+  const availabilityRetryRef = useRef<AvailabilityRetry | null>(null);
+  const restoreAvailabilityFocusRef = useRef<AvailabilityRetry | null>(null);
+  const saveSlotRef = useRef<View>(null!);
+  const savedSlotsHeadingRef = useRef<React.ComponentRef<typeof View>>(null);
+
+  const retrySavedAvailability = (origin: RetryOrigin) => {
+    if (!user?.id || availabilityLoading || isBusy || availabilityRetryRef.current) return;
+    const active = Platform.OS === 'web' && typeof document !== 'undefined' ? document.activeElement : null;
+    availabilityRetryRef.current = {
+      accountKey,
+      origin,
+      keyboardFocus: active?.matches(':focus-visible') ? active : null,
+    };
+    setAvailabilityReloadKey(value => value + 1);
+  };
+
+  useEffect(() => {
+    if (availabilityLoading) return;
+    const retry = restoreAvailabilityFocusRef.current;
+    restoreAvailabilityFocusRef.current = null;
+    if (!retry?.keyboardFocus || retry.accountKey !== accountKey || Platform.OS !== 'web') return;
+    // A person may have moved on while the request was pending. Only restore focus
+    // when their retry held it and its removal left the browser's body focused.
+    if (document.activeElement !== document.body) return;
+    if (retry.origin === 'composer') {
+      if (saveSlotRef.current instanceof HTMLElement) saveSlotRef.current.focus();
+    } else savedSlotsHeadingRef.current?.focus();
+  }, [accountKey, availabilityLoading]);
 
   useEffect(() => {
     let current = true;
+    const retry = availabilityRetryRef.current?.accountKey === accountKey ? availabilityRetryRef.current : null;
+    if (!retry) availabilityRetryRef.current = null;
     // A different signed-in worker must never see the previous worker's availability.
     setPendingDeleteTarget(null);
     setAvailabilityEntries([]);
@@ -504,11 +551,15 @@ export function SetAvailabilityInner() {
       setNotifyNewShifts(false);
     }
     setAvailabilityLoading(true);
-    setAvailabilityLoadError(false);
+    if (!retry) setAvailabilityLoadError(false);
     const fetchAvailability = async () => {
       try {
         const entries = await fetchUserAvailabilityService();
         if (!current) return;
+        if (retry?.keyboardFocus && Platform.OS === 'web' && document.activeElement === retry.keyboardFocus) {
+          restoreAvailabilityFocusRef.current = retry;
+        }
+        setAvailabilityLoadError(false);
         setAvailabilityEntries(entries as AvailabilityEntry[]);
         const serverNotify = (entries as any[]).some((entry) => Boolean(entry?.notifyNewShifts ?? entry?.notify_new_shifts));
         if (!notificationEditedRef.current) setNotifyNewShifts(serverNotify);
@@ -526,7 +577,10 @@ export function SetAvailabilityInner() {
       } catch {
         if (current) setAvailabilityLoadError(true);
       } finally {
-        if (current) setAvailabilityLoading(false);
+        if (current) {
+          if (availabilityRetryRef.current === retry) availabilityRetryRef.current = null;
+          setAvailabilityLoading(false);
+        }
       }
     };
     if (user?.id) void fetchAvailability();
@@ -843,31 +897,72 @@ export function SetAvailabilityInner() {
     return cell?.inMonth ? cell.iso : null;
   };
 
+  const availabilityScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const addDatesHeadingRef = useRef<React.ComponentRef<typeof View>>(null);
+  const addDatesOffset = useRef(0);
+  const jumpToAddDates = () => {
+    const heading = addDatesHeadingRef.current;
+    if (!heading) return;
+    if (Platform.OS === 'web') {
+      if (heading instanceof HTMLElement) {
+        heading.focus({ preventScroll: true });
+        heading.scrollIntoView({ block: 'start', behavior: 'instant' });
+      }
+      return;
+    }
+    availabilityScrollRef.current?.scrollTo({ y: Math.max(0, addDatesOffset.current), animated: false });
+    requestAnimationFrame(() => {
+      if (addDatesHeadingRef.current !== heading) return;
+      const handle = findNodeHandle(heading);
+      if (handle != null) AccessibilityInfo.setAccessibilityFocus(handle);
+    });
+  };
+  const saveBlockedBySavedSlots = !isOffline && !editingEntry && (availabilityLoading || availabilityLoadError);
+  const renderSavedSlotsRecovery = (origin: RetryOrigin) => (
+    <View style={styles.readRecovery}>
+      <Text accessibilityLiveRegion="polite" style={styles.hint}>
+        {availabilityLoading
+          ? 'Checking your saved time slots…'
+          : origin === 'composer'
+            ? 'Reload your saved time slots before adding this one.'
+            : 'Your saved time slots couldn’t load.'}
+      </Text>
+      <Button
+        mode="outlined"
+        testID={origin === 'composer' ? 'availability-retry-before-save' : 'availability-retry-saved-slots'}
+        onPress={() => retrySavedAvailability(origin)}
+        accessibilityState={{ busy: availabilityLoading }}
+        loading={availabilityLoading}
+        disabled={isBusy}
+        style={styles.readRecoveryButton}
+        contentStyle={styles.readRecoveryButtonContent}
+      >
+        Reload saved time slots
+      </Button>
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+      <ScrollView ref={availabilityScrollRef} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Text variant="headlineMedium" style={styles.title}>Set Your Availability</Text>
         <Text style={styles.scopeDescription}>Availability dates are managed here; public Talent posts are published separately.</Text>
-        <AvailabilityReviewPanel revision={JSON.stringify(availabilityEntries)} />
+        <AvailabilityReviewPanel revision={JSON.stringify(availabilityEntries)} onAddDates={jumpToAddDates} />
         <PersonalCalendarLink />
         <AvailabilityDatesOffPanel onChanged={() => setAvailabilityReloadKey(value => value + 1)} />
-        {availabilityLoading ? <BrandLoader size={24} accessibilityLabel="Loading your saved availability…" /> : null}
-        {availabilityLoadError ? (
-          <Surface style={styles.card} elevation={0}>
-            <Text style={styles.hint}>Saved availability could not be loaded. Please retry before making changes.</Text>
-            <Button mode="outlined" onPress={() => setAvailabilityReloadKey((v) => v + 1)}>Retry availability</Button>
-          </Surface>
-        ) : null}
+        <Surface style={styles.card} elevation={2} onLayout={({ nativeEvent }) => { addDatesOffset.current = nativeEvent.layout.y; }}>
+          <View ref={addDatesHeadingRef} accessible accessibilityRole="header" accessibilityLabel="Add dates"
+            {...(Platform.OS === 'web' ? { tabIndex: -1 } : {})}>
+            <Text style={styles.sectionTitle}>Add dates</Text>
+          </View>
 
-        <Surface style={styles.card} elevation={2}>
-          <Text style={styles.sectionTitle}>Add dates</Text>
-
-          <View style={styles.modeRow}>
+          <View style={[styles.modeRow, compactComposer && styles.modeRowStacked]}>
             <Button
               mode={!currentEntry.isRecurring ? 'contained' : 'outlined'}
               disabled={loading}
               onPress={() => setCurrentEntry((p) => ({ ...p, isRecurring: false, recurringDays: [], recurringEndDate: '' }))}
-              style={styles.modeButton}
+              style={[styles.modeButton, compactComposer && styles.modeButtonStacked]}
+              contentStyle={compactComposer ? styles.modeButtonContent : undefined}
             >
               Specific dates
             </Button>
@@ -875,7 +970,8 @@ export function SetAvailabilityInner() {
               mode={currentEntry.isRecurring ? 'contained' : 'outlined'}
               disabled={loading}
               onPress={() => setCurrentEntry((p) => ({ ...p, isRecurring: true, recurringDays: [], recurringEndDate: p.recurringEndDate || selectedDates[selectedDates.length - 1] || '' }))}
-              style={styles.modeButton}
+              style={[styles.modeButton, compactComposer && styles.modeButtonStacked]}
+              contentStyle={compactComposer ? styles.modeButtonContent : undefined}
             >
               Repeating
             </Button>
@@ -892,7 +988,7 @@ export function SetAvailabilityInner() {
               <Text style={styles.calendarTitle}>{monthLabel}</Text>
               <IconButton icon="chevron-right" size={22} style={styles.iconButton44} disabled={loading} accessibilityLabel="Next month" onPress={() => setCalendarMonthAnchor((p) => new Date(p.getFullYear(), p.getMonth() + 1, 1))} />
             </View>
-            <View style={styles.calendarLegend}>
+            <View style={[styles.calendarLegend, compactComposer && styles.calendarLegendWrapped]}>
               <View style={styles.legendItem}><View style={[styles.legendBox, styles.calendarCellSelected]} /><Text style={styles.legendText}>Selected</Text></View>
               <View style={styles.legendItem}><View style={[styles.legendBox, styles.calendarCellSaved]} /><Text style={styles.legendText}>Saved</Text></View>
               <View style={styles.legendItem}><View style={[styles.legendBox, styles.calendarCellRecurring]} /><Text style={styles.legendText}>Repeats</Text></View>
@@ -1053,7 +1149,11 @@ export function SetAvailabilityInner() {
 
           <TextInput mode="outlined" label="Notes" multiline numberOfLines={3} value={currentEntry.notes || ''} editable={!loading} onChangeText={(v) => setCurrentEntry((p) => ({ ...p, notes: v }))} style={styles.input} outlineStyle={styles.inputOutline} />
 
-          <Button mode="contained" onPress={handleAddEntry} disabled={isBusy || (!isOffline && !editingEntry && (availabilityLoading || availabilityLoadError))} loading={loading} style={styles.primaryButton} labelStyle={styles.primaryButtonLabel}>
+          {saveBlockedBySavedSlots ? availabilityLoadError
+            ? renderSavedSlotsRecovery('composer')
+            : <Text accessibilityLiveRegion="polite" style={styles.hint}>Checking your saved time slots before you can add a slot…</Text>
+            : null}
+          <Button touchableRef={saveSlotRef} mode="contained" onPress={handleAddEntry} disabled={isBusy || saveBlockedBySavedSlots} loading={loading} style={saveBlockedBySavedSlots ? styles.readBlockedButton : styles.primaryButton} labelStyle={styles.primaryButtonLabel}>
             {editingEntry ? 'Save slot changes' : isOffline ? 'Save time slot for sync' : 'Add Time Slot'}
           </Button>
           {editingEntry ? <Button disabled={loading} onPress={() => unsaved.confirmDiscard(() => {
@@ -1085,11 +1185,13 @@ export function SetAvailabilityInner() {
           </Text>
         </Surface>
 
-        <Text style={styles.sectionTitle}>Your Time Slots</Text>
-        {availabilityLoading ? (
+        <View ref={savedSlotsHeadingRef} {...(Platform.OS === 'web' ? { tabIndex: -1 } : {})}>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>Your Time Slots</Text>
+        </View>
+        {availabilityLoadError ? (
+          renderSavedSlotsRecovery('slots')
+        ) : availabilityLoading ? (
           <BrandLoader size={24} accessibilityLabel="Loading saved time slots…" />
-        ) : availabilityLoadError ? (
-          <Text style={styles.empty}>Unable to show saved time slots until the request succeeds.</Text>
         ) : regularEntries.length === 0 ? (
           <Text style={styles.empty}>No time slots added yet.</Text>
         ) : (
@@ -1111,7 +1213,7 @@ export function SetAvailabilityInner() {
               })}>Edit</Button> : null}
               <Button
                 testID={`availability-slot-delete-${item.id}`}
-                textColor="#DC2626"
+                textColor={colors.danger}
                 disabled={isBusy || controller.isBusy || Boolean(pendingDeleteTarget)}
                 accessibilityLabel={`Delete ${item.isRecurring ? 'repeating ' : ''}slot ${item.date || ''} ${item.isAllDay ? 'All Day' : `${item.startTime}-${item.endTime}`}`}
                 onPress={() => handleRequestDelete(item)}
@@ -1141,7 +1243,7 @@ export function SetAvailabilityInner() {
             !locationLoaded ? (
               locationLoadError ? (
                 <View style={{ gap: 8 }}>
-                  <Text style={[styles.hint, { color: '#DC2626' }]}>Failed to load location.</Text>
+                  <Text style={[styles.hint, { color: colors.danger }]}>Failed to load location.</Text>
                   <Button mode="outlined" onPress={() => setLocationReloadKey((k) => k + 1)}>Retry location load</Button>
                 </View>
               ) : (
@@ -1346,7 +1448,8 @@ export function SetAvailabilityInner() {
       />
 
       <Snackbar visible={snackbarOpen} onDismiss={() => setSnackbarOpen(false)} duration={4000}>
-        <Text style={{ color: snackbarSeverity === 'error' ? '#FCA5A5' : '#86EFAC' }}>{snackbarMsg}</Text>
+        {/* Paper snackbars sit on the inverse (light) surface in dark mode. */}
+        <Text style={{ color: snackbarSeverity === 'error' ? themed('#FCA5A5', tokens.light.status.red.fg) : themed('#86EFAC', tokens.light.status.green.fg) }}>{snackbarMsg}</Text>
       </Snackbar>
     </SafeAreaView>
   );
@@ -1359,17 +1462,17 @@ export default function SetAvailabilityScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F7F9FF' },
+  container: { flex: 1, backgroundColor: themed('#F7F9FF', colors.surfaceMuted) },
   content: { paddingHorizontal: 16, paddingVertical: 14, gap: 14, paddingBottom: 32 },
   title: { fontWeight: '900', color: DNA.ink, letterSpacing: -0.4 },
   scopeDescription: { color: DNA.muted, fontSize: 14, fontWeight: '400', lineHeight: 20 },
   card: {
     borderRadius: 18,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     padding: 14,
     gap: 10,
     borderWidth: 1,
-    borderColor: '#E8EEF8',
+    borderColor: themed('#E8EEF8', colors.border),
     shadowColor: '#06123A',
     shadowOffset: { width: 0, height: 12 },
     shadowOpacity: 0.08,
@@ -1379,26 +1482,29 @@ const styles = StyleSheet.create({
   locationHeaderRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 },
   notifyCard: {
     borderRadius: 16,
-    backgroundColor: '#F0FDF4',
+    backgroundColor: themed('#F0FDF4', colors.status.green.bg),
     padding: 12,
     borderWidth: 1,
-    borderColor: '#BBF7D0',
+    borderColor: themed('#BBF7D0', colors.border),
     gap: 4,
   },
   notifyDescription: { color: DNA.muted, fontSize: 14, fontWeight: '400', paddingLeft: 42 },
   row2: { flexDirection: 'row', gap: 8 },
   modeRow: { flexDirection: 'row', gap: 8, justifyContent: 'center', alignSelf: 'center', maxWidth: 560 },
+  modeRowStacked: { flexDirection: 'column', alignSelf: 'stretch', width: '100%' },
   modeButton: { flex: 1, borderRadius: 14 },
+  modeButtonStacked: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', width: '100%', minHeight: 48 },
+  modeButtonContent: { minHeight: 48 },
   modeDescription: { color: DNA.muted, fontSize: 14, fontWeight: '400', textAlign: 'center', alignSelf: 'center', maxWidth: 560 },
   flex: { flex: 1 },
-  input: { backgroundColor: '#FFFFFF' },
-  inputOutline: { borderRadius: 14, borderColor: '#DCE5F4' },
+  input: { backgroundColor: colors.surfaceBg },
+  inputOutline: { borderRadius: 14, borderColor: themed('#DCE5F4', colors.border) },
   checkboxRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#F8FAFF',
+    backgroundColor: themed('#F8FAFF', colors.surfaceMuted),
     borderWidth: 1,
-    borderColor: '#E5ECF7',
+    borderColor: colors.border,
     borderRadius: 14,
     paddingRight: 10,
     minHeight: 44,
@@ -1411,17 +1517,17 @@ const styles = StyleSheet.create({
   rowText: { color: DNA.ink, flexShrink: 1, fontWeight: '700' },
   checkboxItem: { paddingVertical: 0 },
   chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { backgroundColor: '#F3F6FD', minHeight: 44, justifyContent: 'center' },
-  chipSelected: { backgroundColor: '#EDE9FE', minHeight: 44, justifyContent: 'center' },
+  chip: { backgroundColor: themed('#F3F6FD', colors.surfaceMuted), minHeight: 44, justifyContent: 'center' },
+  chipSelected: { backgroundColor: themed('#EDE9FE', colors.tone.violet.bg), minHeight: 44, justifyContent: 'center' },
   chipText: { color: DNA.ink, fontWeight: '700' },
   chipSelectedText: { color: DNA.violet, fontWeight: '900' },
   empty: { color: DNA.muted, fontWeight: '700', fontSize: 14 },
   slotItem: {
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
     borderRadius: 16,
     padding: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
@@ -1436,7 +1542,7 @@ const styles = StyleSheet.create({
   mapWrap: {
     height: 220,
     borderWidth: 1,
-    borderColor: '#DDF1F8',
+    borderColor: themed('#DDF1F8', colors.border),
     borderRadius: 16,
     overflow: 'hidden',
     shadowColor: '#08BEEA',
@@ -1452,17 +1558,17 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.surfaceMuted,
     padding: 12,
   },
   calendarPanel: {
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
     borderRadius: 14,
     paddingVertical: 8,
     paddingHorizontal: 0,
     minWidth: 310,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     width: '100%',
     maxWidth: 520,
     alignSelf: 'center',
@@ -1474,6 +1580,7 @@ const styles = StyleSheet.create({
   calendarHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
   calendarTitle: { fontWeight: '800', color: DNA.ink },
   calendarLegend: { flexDirection: 'row', justifyContent: 'center', gap: 16, paddingVertical: 4 },
+  calendarLegendWrapped: { flexWrap: 'wrap', columnGap: 12, rowGap: 6, paddingHorizontal: 4 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendBox: { width: 14, height: 14, borderRadius: 4 },
   legendText: { fontSize: 14, color: DNA.muted, fontWeight: '400' },
@@ -1489,16 +1596,20 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   calendarCellPad: { opacity: 0 },
-  calendarCellSaved: { borderColor: '#A5B4FC', borderWidth: 2 },
-  calendarCellRecurring: { backgroundColor: '#DCFCE7' },
+  calendarCellSaved: { borderColor: themed('#A5B4FC', colors.accent), borderWidth: 2 },
+  calendarCellRecurring: { backgroundColor: themed('#DCFCE7', colors.status.green.bg) },
   calendarCellSelected: { backgroundColor: DNA.blue },
   calendarCellText: { color: DNA.ink, fontWeight: '700' },
-  calendarCellTextRecurring: { color: '#166534', fontWeight: '900' },
+  calendarCellTextRecurring: { color: themed('#166534', colors.status.green.fg), fontWeight: '900' },
   calendarCellTextSelected: { color: '#FFFFFF', fontWeight: '900' },
   hint: { color: DNA.muted, fontSize: 14, fontWeight: '400' },
   helperText: { fontSize: 14, fontWeight: '400' },
   selectionSummaryRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 4 },
   iconButton44: { minWidth: 44, minHeight: 44, margin: 0, justifyContent: 'center', alignItems: 'center' },
+  readRecovery: { alignItems: 'flex-start', gap: 6 },
+  readRecoveryButton: { maxWidth: '100%', borderRadius: 14 },
+  readRecoveryButtonContent: { minHeight: 44 },
+  readBlockedButton: { borderRadius: 14 },
   primaryButton: {
     borderRadius: 14,
     backgroundColor: DNA.blue,
@@ -1513,7 +1624,7 @@ const styles = StyleSheet.create({
   },
   outlineButton: {
     borderRadius: 14,
-    borderColor: '#DCE5F4',
-    backgroundColor: '#FFFFFF',
+    borderColor: themed('#DCE5F4', colors.border),
+    backgroundColor: colors.surfaceBg,
   },
 });

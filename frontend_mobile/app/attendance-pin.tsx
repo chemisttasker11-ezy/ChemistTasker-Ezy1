@@ -6,24 +6,34 @@ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/Bra
 import { RootPageHeader } from '@/components/RootPageHeader';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { attendance } from '@chemisttasker/shared-core';
+import { colors, themed } from '@/constants/tokens';
 
 type Pharmacy = { id: number; name: string; has_pin: boolean };
 export default function AttendancePinScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ show_setup_code?: string }>();
   const [setupCode, setSetupCode] = useState('');
-  const [codeError, setCodeError] = useState('');
+  const [codeError, setCodeError] = useState<'expired' | 'missing' | 'temporary' | null>(null);
+  const [noticeRetry, setNoticeRetry] = useState(0);
   useEffect(() => {
     if (params.show_setup_code !== '1') return;
     let active = true;
+    setCodeError(null);
     let timer: ReturnType<typeof setTimeout> | undefined;
     attendance.getNoticeCode('pin').then(data => { if (active) {
+      const remainingMs = Date.parse(data.expires_at || '') - Date.now();
+      if (!Number.isFinite(remainingMs) || remainingMs <= 0) {
+        setCodeError('expired');
+        return;
+      }
       setSetupCode(data.code);
-      timer = setTimeout(() => { setSetupCode(''); setCodeError('This verification code has expired.'); }, Math.max(0, Date.parse(data.expires_at || '') - Date.now()));
+      timer = setTimeout(() => { setSetupCode(''); setCodeError('expired'); }, remainingMs);
     } })
-      .catch(() => { if (active) setCodeError('This verification code is unavailable or expired.'); });
+      .catch((failure: { status?: number } | null) => {
+        if (active) setCodeError([403, 404, 410].includes(failure?.status ?? 0) ? 'missing' : 'temporary');
+      });
     return () => { active = false; if (timer) clearTimeout(timer); setSetupCode(''); };
-  }, [params.show_setup_code]);
+  }, [params.show_setup_code, noticeRetry]);
   const [pharmacies, setPharmacies] = useState<Pharmacy[]>([]);
   const [selected, setSelected] = useState('');
   const [pin, setPin] = useState('');
@@ -59,7 +69,16 @@ export default function AttendancePinScreen() {
     <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
       <Text variant="headlineMedium">Attendance PIN</Text>
     {!!setupCode && <Text>Your kiosk verification code: {setupCode}</Text>}
-    {!!codeError && <HelperText type="error">{codeError}</HelperText>}
+    {params.show_setup_code === '1' && codeError && <>
+      <HelperText type="error" accessibilityLiveRegion="polite">{
+        codeError === 'expired' ? 'This verification code has expired.' : codeError === 'missing'
+          ? 'This verification code is unavailable or expired.' : 'We couldn’t load the verification code. Try again.'
+      }</HelperText>
+      <Button mode="outlined" contentStyle={styles.button} onPress={() => {
+        if (codeError === 'temporary') setNoticeRetry(value => value + 1);
+        else router.replace('/attendance-pin');
+      }}>{codeError === 'temporary' ? 'Retry code' : 'Open attendance PIN settings'}</Button>
+    </>}
     <Text>Choose your pharmacy, then set a 4 to 6 digit PIN for its attendance terminal. Do not use your birth year. This is separate from your account password.</Text>
     {loading && <ActivityIndicator accessibilityLabel="Loading pharmacy memberships" />}
     {!!loadError && <><HelperText type="error" accessibilityLiveRegion="polite">{loadError}</HelperText><Button onPress={load}>Reload pharmacies</Button></>}
@@ -102,4 +121,4 @@ export default function AttendancePinScreen() {
     {!!success && <Text accessibilityLiveRegion="polite" style={styles.success}>{success}</Text>}
   </ScrollView></SafeAreaView>;
 }
-const styles = StyleSheet.create({ page: { flex: 1, backgroundColor: '#F5F8FC' }, content: { padding: 24, gap: 18 }, button: { minHeight: 52 }, success: { color: '#116647', lineHeight: 23 }, guidanceText: { color: '#334155', lineHeight: 22, fontSize: 15 } });
+const styles = StyleSheet.create({ page: { flex: 1, backgroundColor: themed('#F5F8FC', colors.surfaceMuted) }, content: { padding: 24, gap: 18 }, button: { minHeight: 52 }, success: { color: themed('#116647', colors.status.green.fg), lineHeight: 23 }, guidanceText: { color: themed('#334155', colors.textSecondary), lineHeight: 22, fontSize: 15 } });

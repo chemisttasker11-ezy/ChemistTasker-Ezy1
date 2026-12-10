@@ -10,10 +10,11 @@ test('public organization reads the established source without exposing account-
   assert.match(src, /params: \{ organization: String\(organization\.id\) \}/);
   assert.doesNotMatch(src, /email|bank_details|phone_number/);
 });
-test('public organization 404 shows the message without a useless Retry', () => {
+test('public organization preserves its Explore exit on definitive unavailable results', () => {
   const src = read('app/explore/organization/[slug].tsx');
-  assert.match(src, /setNotFound\(failure\?\.status === 404\)/);
-  assert.match(src, /\{notFound \? null : <Button onPress=\{\(\) => void load\(\)\}>Retry<\/Button>\}/);
+  assert.match(src, /status === 404 \|\| status === 410 \? 'unavailable' : 'temporary'/);
+  assert.match(src, /router\.replace\('\/explore'/);
+  assert.match(src, /temporary \? <Button [^\n]*>Try again<\/Button>/);
 });
 const {talentHarness,datum,collect} = require('./m4-discovery-behaviour.cjs');
 
@@ -36,4 +37,49 @@ test('native public talent sends QR scope to server and reads only the requested
   assert.equal(app.routes[0].params.returnTo,'/explore/talent-board?reference_code=REF-22');
   assert.equal(app.calls.some(call=>call.method && call.method!=='GET'),false);
   app.ui.unmount();
+});
+
+test('public talent page-two outage keeps the current query and QR scope for an explicit retry', async () => {
+  const app=talentHarness('REF-22');
+  app.queue.push({count:22, results:[datum(1)]});
+  let tree=await app.render();
+  const search=collect(tree,'TextInput').find(x=>x.accessibilityLabel==='Search talent');
+  app.queue.push({count:22, results:[datum(1)]});
+  search.onChangeText(' weekend ');
+  tree=await app.render();
+  app.queue.push(Error('Upstream fixture diagnostic'));
+  app.press(tree,'Next results');
+  tree=await app.render();
+  assert.deepEqual(app.calls.map(x=>x.page),[1,1,2]);
+  assert.equal(collect(tree,'Text').some(x=>String(x.children).includes('Upstream fixture')),false);
+  assert.equal(collect(tree,'Text').some(x=>String(x.children).includes('No candidates match')),false);
+  assert.ok(collect(tree,'Text').some(x=>String(x.children).includes('Your filters are unchanged')));
+  app.queue.push({count:22,results:[datum(22,{role_title:'Pharmacist'})]});
+  app.press(tree,'Try again');
+  tree=await app.render();
+  assert.deepEqual(app.calls.slice(1).map(x=>[x.page,x.search,x.reference_code]), [
+    [1,'weekend','REF-22'],[2,'weekend','REF-22'],[2,'weekend','REF-22'],
+  ]);
+  assert.ok(collect(tree,'Text').some(x=>x.children==='Pharmacist'));
+  assert.ok(collect(tree,'Button').some(x=>x.children==='Previous results'));
+  assert.equal(collect(tree,'Button').some(x=>x.children==='Try again'),false);
+  app.ui.unmount();
+});
+
+test('verified zero filtered public talent results clear filters without dropping the QR scope', async () => {
+  const app=talentHarness('REF-22');
+  app.queue.push({count:1, results:[datum(22)]});
+  let tree=await app.render();
+  app.queue.push({count:0, results:[]});
+  collect(tree,'TextInput').find(x=>x.accessibilityLabel==='Search talent').onChangeText('no match');
+  tree=await app.render();
+  assert.ok(collect(tree,'Text').some(x=>x.children==='No candidates match these filters'));
+  app.queue.push({count:0, results:[]});
+  app.press(tree,'Clear search filters');
+  tree=await app.render();
+  assert.equal(app.calls.at(-1).reference_code,'REF-22');
+  assert.equal(app.calls.at(-1).search,undefined);
+  assert.equal(app.calls.at(-1).page,1);
+  assert.ok(collect(tree,'Text').some(x=>x.children==='No public candidates to show'));
+  assert.deepEqual(app.routes,[]);
 });

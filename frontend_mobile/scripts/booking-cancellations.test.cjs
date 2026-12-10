@@ -50,16 +50,16 @@ function harness({ referral = false, cases = [], initial = board(cases), params 
     { setTimeout: fn => { timers.push(fn); return timers.length; }, clearTimeout() {} });
   Object.assign(core, load('../shared-core/src/domains/shifts/remainingWork.ts', {}));
   const common = { react: scheduler.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
-    'react-native': { ScrollView: 'ScrollView', View: 'View', StyleSheet: { create: value => value }, Share: { share: value => { shares.push(value); return Promise.resolve(); } }, AppState: { addEventListener: (_name, fn) => { appListener = fn; return { remove() {} }; } } },
+    'react-native': { ScrollView: 'ScrollView', Pressable: 'Pressable', View: 'View', StyleSheet: { create: value => value }, Share: { share: value => { shares.push(value); return Promise.resolve(); } }, AppState: { addEventListener: (_name, fn) => { appListener = fn; return { remove() {} }; } } },
     '@react-native-community/netinfo': { addEventListener: fn => { networkListener = fn; fn({ isConnected: online, isInternetReachable: online }); return () => {}; } },
     'expo-crypto': { randomUUID: () => `uuid-${++uuid}` }, 'expo-router': { useLocalSearchParams: () => referral ? { token, ...params } : params,
       useRouter: () => ({ push: value => routes.push(value), replace: value => routes.push(value), back() {} }) },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
-    'react-native-paper': { Button: 'Button', Card: Object.assign('Card', { Content: 'CardContent' }), Checkbox: { Item: 'Checkbox' },
+    'react-native-paper': { Button: 'Button', Card: Object.assign('Card', { Content: 'CardContent' }), Checkbox: Object.assign(function check() { return jsx('CheckMark', {}); }, { Item: 'Checkbox' }),
       RadioButton: { Group: 'RadioGroup', Item: 'RadioItem' }, Text: 'Text', TextInput: 'TextInput' },
-    '@chemisttasker/shared-core': core, '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Spinner' },
+    '@chemisttasker/shared-core': core, '@/components/ui/Button': { Button: 'Button' }, '@/components/ui/TextField': { TextField: 'TextInput' }, '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Spinner' },
     '@/context/AuthContext': { useAuth: () => ({ user, isLoading: false, hasCapability: () => true }) }, '@/utils/authSession': { getSessionGeneration: () => generation },
-    '@/constants/tokens': { colors: { pageBg: '#fff', border: '#ddd', status: { red: { fg: '#b00' } } }, space: { lg: 24, md: 16, '3xl': 48 } },
+    '@/constants/tokens': { colors: { pageBg: '#fff', border: '#ddd', tone: { violet: {} }, status: { red: { fg: '#b00' }, amber: {} } }, font: { inter: {}, outfit: {} }, radius: {}, touch: { min: 44 }, space: { lg: 24, md: 16, '3xl': 48 } },
     '@/roles/shared/shifts/shiftSurface': load('roles/shared/shifts/shiftSurface.ts', {}),
     '@/roles/shared/shifts/publicShiftRoute': { resolvePublicShiftHandoffRoute: options => { handoffs.push(options); return handoff(options); } },
     '@/components/security/GuardedModal': { GuardedDatePickerModal: 'GuardedDatePicker', GuardedTimePickerModal: 'GuardedTimePicker' },
@@ -69,10 +69,22 @@ function harness({ referral = false, cases = [], initial = board(cases), params 
     read: fn => { read = fn; }, write: fn => { write = fn; }, change: value => { user = value; }, expire: () => { generation++; },
     network: value => networkListener({ isConnected: value, isInternetReachable: value }), resume: () => appListener?.('active'), params };
 }
-const button = (nodes, label) => { const row = nodes.find(node => node.type === 'Button' && text(node) === label); assert.ok(row, label); return row; };
+const button = (nodes, label) => { const row = nodes.find(node => node.type === 'Button' && (node.props.label || text(node)) === label); assert.ok(row, label); return row; };
 const click = (nodes, label) => button(nodes, label).props.onPress();
 const input = (nodes, label, value) => nodes.find(node => node.type === 'TextInput' && node.props.label === label).props.onChangeText(value);
-const select = nodes => nodes.find(node => node.type === 'Checkbox').props.onPress();
+const bookingChoices = nodes => nodes.filter(node => node.type === 'Pressable' && node.props.accessibilityRole === 'checkbox');
+const select = nodes => (bookingChoices(nodes)[0] ?? nodes.find(node => node.type === 'Checkbox')).props.onPress();
+
+test('case status shows the projected state without remedy wording', async () => {
+  for (const [state, label] of [['resolved', 'resolved'], ['response_due', 'response due'], ['disputed', 'disputed']]) {
+    const h = harness({ cases: [record({ state, platform_remedy: '' })] });
+    const nodes = await h.settle();
+    const status = text(nodes.find(node => node.props?.testID === `cancellation-status-${caseId}`));
+    assert.equal(status.split(' · ')[0].replace(/\s+/g, ' ').trim(), `Status: ${label}`);
+    assert.ok(nodes.every(node => !/refund|repost/i.test(text(node))));
+    h.scheduler.unmount();
+  }
+});
 
 test('actual native screen requests manager approval, retains confirmed work and suppresses duplicate requests', async () => {
   const h = harness(); let nodes = await h.settle(); select(nodes); nodes = await h.settle();
@@ -81,6 +93,7 @@ test('actual native screen requests manager approval, retains confirmed work and
   assert.deepEqual(h.calls.at(-1).body, { assignment_ids: [71], kind: 'cancel', party: 'worker' });
   assert.ok(nodes.some(node => text(node).includes('$0.00')));
   assert.ok(nodes.some(node => text(node).includes('Workers do not pay a monetary cancellation penalty')));
+  assert.ok(nodes.every(node => !/refund/i.test(text(node))));
   const pending = deferred(); h.write(() => pending.promise);
   assert.ok(nodes.some(node => text(node).includes('booking remains confirmed until the pharmacy manager approves')));
   const confirm = button(nodes, 'Send cancellation request'); confirm.props.onPress(); confirm.props.onPress();
@@ -163,6 +176,17 @@ test('late reads and retained old actions cannot cross account, filter or logout
   h.params.pharmacy_id = 'evil'; nodes = await h.settle(); assert.ok(nodes.some(node => text(node).includes('invalid'))); h.scheduler.unmount();
 });
 
+test('invalid case links offer a direct return without reading or changing the invalid selection', async () => {
+  const h = harness({ params: { caseId: 'malformed-case', pharmacy_id: '21' } });
+  const nodes = await h.settle();
+  assert.ok(nodes.some(node => text(node).includes('This booking link is invalid')));
+  assert.deepEqual(h.calls, []);
+  click(nodes, 'Review my own bookings');
+  assert.deepEqual(h.routes, ['/booking-cancellations']);
+  assert.deepEqual(h.calls, []);
+  h.scheduler.unmount();
+});
+
 test('empty and selected-case zero-results states remain explicit without inventing another account case', async () => {
   const h = harness({ initial: { ...board(), bookings: [] }, params: { caseId } }); const nodes = await h.settle();
   assert.ok(nodes.some(node => text(node).includes('unavailable to your current account')));
@@ -171,19 +195,19 @@ test('empty and selected-case zero-results states remain explicit without invent
 
 test('replacement consent uses canonical API, explicit consent and the same UUID on uncertain retry', async () => {
   const h = harness({ referral: true }); let nodes = await h.settle();
-  assert.equal(button(nodes, 'Confirm replacement consent').props.disabled, true);
+  assert.equal(button(nodes, 'Confirm consent').props.disabled, true);
   select(nodes); nodes = await h.settle(); h.write(() => Promise.reject(new Error('Lost response')));
-  click(nodes, 'Confirm replacement consent'); nodes = await h.settle(); const first = h.calls.at(-1).body;
+  click(nodes, 'Confirm consent'); nodes = await h.settle(); const first = h.calls.at(-1).body;
   h.write(() => Promise.resolve({ shift_id: 31, applied: true, already_suggested: true, can_consent: true, application_url: '/unused' }));
-  click(nodes, 'Confirm replacement consent'); nodes = await h.settle();
+  click(nodes, 'Confirm consent'); nodes = await h.settle();
   assert.equal(h.calls.at(-1).body.request_key, first.request_key); assert.equal(first.token, token); assert.equal(first.consent, true);
   assert.ok(nodes.some(node => text(node).includes('Your consent is recorded'))); h.scheduler.unmount();
 });
 
 test('replacement cannot consent before applying and old-account resolution cannot render its result', async () => {
   const h = harness({ referral: true }); h.read(() => Promise.resolve({ shift_id: 31, applied: false, already_suggested: false, can_consent: false, application_url: 'https://evil.test' }));
-  let nodes = await h.settle(); assert.equal(nodes.some(node => node.type === 'Button' && text(node) === 'Confirm replacement consent'), false);
-  click(nodes, 'Review shift and apply'); assert.equal(h.routes.length, 1); assert.match(h.routes[0], /^\/pharmacist\/shifts\/31/);
+  let nodes = await h.settle(); assert.equal(nodes.some(node => node.type === 'Button' && text(node) === 'Confirm consent'), false);
+  click(nodes, 'Review shift'); assert.equal(h.routes.length, 1); assert.match(h.routes[0], /^\/pharmacist\/shifts\/31/);
   const pending = deferred(); h.read(() => pending.promise); click(nodes, 'Refresh invitation'); h.change(null); await h.settle();
   pending.resolve({ shift_id: 31, applied: true, can_consent: true }); nodes = await h.settle();
   assert.ok(nodes.some(node => text(node).includes('Sign in'))); assert.equal(nodes.some(node => node.type === 'Checkbox'), false); h.scheduler.unmount();
@@ -290,7 +314,24 @@ test('pharmacy-initiated cancellation still displays approved positive worker pa
   click(nodes, 'Review fees and affected work'); nodes = await h.settle();
   assert.ok(nodes.some(node => text(node).includes('$32.00')));
   assert.ok(nodes.some(node => text(node).includes('Recipient: booked worker')));
+  assert.ok(nodes.some(node => text(node).includes('Platform booking-fee refunds are separate.')));
   assert.ok(button(nodes, 'Confirm cancellation')); h.scheduler.unmount();
+});
+
+test('native case copy keeps review status and hides refund wording from the booked worker', async () => {
+  for (const user of [{ id: 11, role: 'OWNER' }, { id: 22, role: 'OWNER' }, { id: 23, role: 'PHARMACY_MANAGER' }]) {
+    const h = harness({ cases: [record({ fee_state: 'review', platform_remedy: '' })] });
+    h.change(user);
+    const nodes = await h.settle();
+    assert.ok(nodes.some(node => text(node).includes('A financial review remains open')));
+    assert.ok(nodes.some(node => text(node).includes('Workers do not pay a monetary cancellation penalty')));
+    if (user.id === 11) assert.ok(nodes.every(node => !/refund/i.test(text(node))));
+    else {
+      assert.ok(nodes.some(node => text(node).includes('platform refund or replacement are handled separately')));
+      assert.ok(nodes.some(node => text(node).includes('This status does not confirm a refund or an amended invoice.')));
+    }
+    h.scheduler.unmount();
+  }
 });
 
 test('no-show reply collects the supported shared message without suggesting unsupported private evidence', async () => {
@@ -420,7 +461,7 @@ test('focused native no-show report stays on the selected posting and waits for 
     initial: { ...board(), bookings: [eligible, { ...eligible, assignment_id: 72, shift_id: 32 }] } });
   let nodes = await h.settle();
   assert.equal(h.calls[0].path, '/booking-cancellations/?pharmacy_id=21&shift_id=31&intent=report_no_show');
-  assert.equal(nodes.filter(node => node.type === 'Checkbox').length, 1);
+  assert.equal(bookingChoices(nodes).length, 1);
   assert.ok(nodes.some(node => text(node).includes('missing clock-in does not establish')));
   assert.equal(h.calls.length, 1);
   select(nodes); nodes = await h.settle();
@@ -432,5 +473,78 @@ test('focused native no-show report stays on the selected posting and waits for 
   click(nodes, 'Submit no-show report'); nodes = await h.settle();
   assert.equal(h.calls[2].body.kind, 'no_show');
   assert.ok(nodes.some(node => text(node).includes('worker has 48 hours to respond')));
+  h.scheduler.unmount();
+});
+
+test('native confirmed booking preview has a direct reason recovery path with no implicit write', async t => {
+  const fixture = board();
+  fixture.bookings[0].pharmacy_name = 'West River Community Pharmacy and Compounding Centre';
+  fixture.bookings[0].worker_name = 'Alexandra M. Stevenson';
+  const h = harness({ initial: fixture }); t.after(h.scheduler.unmount);
+  let nodes = await h.settle();
+  assert.match(bookingChoices(nodes)[0].props.accessibilityLabel, /West River.*Alexandra.*Australia\/Sydney/);
+  assert.equal(bookingChoices(nodes)[0].props.accessibilityState.checked, false);
+  assert.equal(bookingChoices(nodes)[0].props['aria-checked'], false);
+  assert.ok(nodes.some(node => node.type === 'Text' && text(node) === 'Select'));
+  assert.match(bookingChoices(nodes)[0].props.accessibilityLabel, /Thu, 3 Jan 2030 · 9:00\s+am to 5:00\s+pm AEDT/);
+  select(nodes); nodes = await h.settle();
+  assert.equal(bookingChoices(nodes)[0].props.accessibilityState.checked, true);
+  assert.equal(bookingChoices(nodes)[0].props['aria-checked'], true);
+  assert.ok(nodes.some(node => node.type === 'Text' && text(node) === 'Selected'));
+  click(nodes, 'Review fees and affected work'); nodes = await h.settle();
+  assert.ok(nodes.some(node => node.props.accessibilityRole === 'header' && text(node) === 'Review before confirming'));
+  assert.ok(nodes.some(node => node.props.accessibilityRole === 'header' && text(node) === 'Manager approval required'));
+  assert.equal(button(nodes, 'Send cancellation request').props.disabled, true);
+  let focus = 0;
+  nodes.find(node => node.type === 'TextInput' && node.props.label === 'Reason for the other party and support').props.ref.current = { focus: () => focus++ };
+  click(nodes, 'Add a reason before sending');
+  assert.equal(focus, 1);
+  assert.equal(h.calls.filter(row => row.path === '/shifts/31/cancellations/').length, 0);
+  input(nodes, 'Reason for the other party and support', 'Synthetic reason supplied');
+  nodes = await h.settle();
+  assert.equal(button(nodes, 'Send cancellation request').props.disabled, false);
+  assert.equal(nodes.some(node => node.props.label === 'Add a reason before sending'), false);
+});
+
+test('native booking selection preserves both pharmacy calendar dates and both offsets when they differ', async t => {
+  const fixture = board();
+  fixture.bookings[0] = { ...fixture.bookings[0], start_at: '2030-04-06T22:00:00+11:00', end_at: '2030-04-07T06:00:00+10:00' };
+  const h = harness({ initial: fixture }); t.after(h.scheduler.unmount);
+  const nodes = await h.settle();
+  assert.match(bookingChoices(nodes)[0].props.accessibilityLabel, /Sat, 6 Apr 2030, 10:00 pm AEDT to Sun, 7 Apr 2030, 6:00 am AEST/);
+});
+
+test('expired and malformed replacement links go to bookings without retrying or submitting consent', async () => {
+  const h = harness({ referral: true });
+  h.read(() => Promise.reject({ status: 404, message: 'Synthetic original diagnostic' }));
+  let nodes = await h.settle();
+  assert.ok(nodes.some(node => text(node).includes('Invitation unavailable')));
+  assert.ok(!nodes.some(node => text(node).includes('Synthetic original diagnostic')));
+  assert.ok(!nodes.some(node => node.type === 'Button' && ['Refresh invitation', 'Confirm consent'].includes(text(node))));
+  h.resume(); await h.settle();
+  click(nodes, 'Open my bookings');
+  assert.deepEqual(h.routes, ['/booking-cancellations']);
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0].method, 'GET');
+  h.scheduler.unmount();
+
+  const invalid = harness({ referral: true, params: { token: 'incomplete' } });
+  nodes = await invalid.settle(); click(nodes, 'Open my bookings');
+  assert.deepEqual(invalid.routes, ['/booking-cancellations']);
+  assert.deepEqual(invalid.calls, []);
+  invalid.scheduler.unmount();
+});
+
+test('replacement invitation reloads the same link after reconnecting, without granting consent', async () => {
+  const h = harness({ referral: true, online: false });
+  let nodes = await h.settle();
+  assert.equal(button(nodes, 'Refresh invitation').props.disabled, true);
+  assert.deepEqual(h.calls, []);
+  h.network(true);
+  nodes = await h.settle();
+  assert.equal(button(nodes, 'Refresh invitation').props.disabled, false);
+  click(nodes, 'Refresh invitation'); nodes = await h.settle();
+  assert.equal(button(nodes, 'Confirm consent').props.disabled, true);
+  assert.deepEqual(h.calls, [{ path: '/booking-cancellation-referral/?token=' + encodeURIComponent(token), method: 'GET', body: undefined }]);
   h.scheduler.unmount();
 });

@@ -22,7 +22,8 @@ const targets = [
 // may configure an API origin, but feature code must not construct backend
 // domain routes or use generic shared-core escape hatches.
 const routePattern = /(?:['"`])(?:https?:\/\/[^'"`]+)?\/(?:api\/(?:v1\/)?)?(?:users|public-hub|content|marketplace|ethical|client-profile|billing|account|pharmacies|organizations|attendance|roster|roster-owner|roster-worker|roster-shifts|shifts|workforce|work-notes|calendar-events|team-calendar|invoicing|notifications|talent|ratings|rewards)\//;
-const requestCallPattern = /(?:\.(?:get|post|put|patch|delete|request)\s*(?:<[^>]*>)?\s*\(|\b(?:fetch|fetchJson|postJson|axios)\s*\()/;
+// URL search parameter reads in fixture matchers are local lookups.
+const requestCallPattern = /(?:\.(?:(?<!\.searchParams\.)get|post|put|patch|delete|request)\s*(?:<[^>]*>)?\s*\(|\b(?:fetch|fetchJson|postJson|axios)\s*\()/;
 const escapeHatchPattern = /\b(?:marketApi|ethicalApi)\s*(?:<[^>]*>)?\s*\(|\b(?:chemistTaskerApi\.(?:publicContent|contentManagement|marketplace|ethicalMarketplace)|(?:marketplaceApi|ethicalMarketplaceApi))\.request\s*(?:<[^>]*>)?\s*\(/;
 // Authenticated operational domains are intentionally owned by legacy api.ts.
 // Do not reintroduce them through the request-scoped Next/platform facade.

@@ -3,9 +3,9 @@ import { createFriendPillReferralService } from '@chemisttasker/shared-core';
 import { getSessionGeneration } from '@/utils/authSession';
 import React, { useEffect, useRef, useState } from 'react';
 import { View, StyleSheet, ScrollView, Alert, Share } from 'react-native';
-import { BrandLoader } from '@/components/ui/BrandLoader';
 import { openWebPage } from '@/features/explore/webLinks';
-import { Text, Avatar, List, Button, Surface, Divider, Switch, IconButton, Card } from 'react-native-paper';
+import { ScalePressable } from '@/components/ui';
+import { Text, Avatar, List, Button, Surface, Divider, Icon, IconButton, Card } from 'react-native-paper';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
@@ -13,24 +13,20 @@ import { useAuth } from '../../context/AuthContext';
 import { getOnboarding, updateOnboardingForm, getCurrentSubscription } from '@chemisttasker/shared-core';
 import * as ImagePicker from 'expo-image-picker';
 import { LinearGradient } from 'expo-linear-gradient';
-import apiClient from '../../utils/apiClient';
-
-interface UserProfile {
-  id: number;
-  email: string;
-  first_name: string;
-  last_name: string;
-  phone_number?: string;
-  profile_photo?: string;
-  role: string;
-}
+import { OwnerProfileReadBoundary, confirmedOwnerProfile, type OwnerProfileRead } from './OwnerProfileReadBoundary';
+import { colors, themed } from '@/constants/tokens';
 
 export default function OwnerProfileScreen() {
+  return <OwnerProfileReadBoundary>
+    {(data, isCurrent) => <OwnerProfileContent initialProfile={data} isCurrent={isCurrent} />}
+  </OwnerProfileReadBoundary>;
+}
+
+function OwnerProfileContent({ initialProfile, isCurrent }: { initialProfile: OwnerProfileRead; isCurrent: () => boolean }) {
   const router = useRouter();
-  const { logout, refreshUser, updateUserProfilePhoto } = useAuth();
-  const [profile, setProfile] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
+  const { user, refreshUser, updateUserProfilePhoto } = useAuth();
+  const [profile, setProfile] = useState(initialProfile);
+  const [profilePhoto, setProfilePhoto] = useState(initialProfile.profile_photo_url || initialProfile.profile_photo || null);
   const [uploading, setUploading] = useState(false);
   const [referralLoading, setReferralLoading] = useState(false);
   const referralLifetime = useRef(0);
@@ -55,12 +51,10 @@ export default function OwnerProfileScreen() {
   ];
 
   useEffect(() => {
-    fetchProfile();
-  }, []);
-
-  useEffect(() => {
+    let active = true;
     getCurrentSubscription()
       .then((data) => {
+        if (!active || !isCurrent()) return;
         setSubscriptionSummary({
           active: !!data?.active,
           status: data?.status || 'inactive',
@@ -68,25 +62,14 @@ export default function OwnerProfileScreen() {
           extraSeatCount: data?.extraSeatCount ?? 0,
         });
       })
-      .catch(() => setSubscriptionSummary(null));
+      .catch(() => { if (active && isCurrent()) setSubscriptionSummary(null); });
+    return () => { active = false; };
+    // The read boundary remounts this content on every account/session change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const fetchProfile = async () => {
-    try {
-      const response = await getOnboarding('owner');
-      setProfile(response as UserProfile);
-      const photo = (response as any)?.profile_photo_url || (response as any)?.profile_photo || null;
-      if (photo) setProfilePhoto(photo);
-    } catch (error) {
-      console.error('Error fetching profile:', error);
-      Alert.alert('Error', 'Failed to load profile data');
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const uploadProfilePhoto = async (asset: ImagePicker.ImagePickerAsset) => {
-    if (!asset?.uri) return;
+    if (!asset?.uri || !isCurrent()) return;
     const filename = asset.fileName || `profile-photo-${Date.now()}.jpg`;
     const type = asset.mimeType || 'image/jpeg';
     const formData = new FormData();
@@ -99,26 +82,35 @@ export default function OwnerProfileScreen() {
     setUploading(true);
     try {
       const updated: any = await updateOnboardingForm('owner', formData);
+      if (!isCurrent()) return;
       const newUrl = updated?.profile_photo_url || updated?.profile_photo || null;
       if (newUrl) {
         setProfilePhoto(newUrl);
         await updateUserProfilePhoto(newUrl);
       }
+      if (!isCurrent()) return;
       await refreshUser();
-      await fetchProfile();
+      if (!isCurrent()) return;
+      const fresh = await getOnboarding('owner').catch(() => null);
+      if (isCurrent() && confirmedOwnerProfile(fresh)) {
+        setProfile(fresh);
+        setProfilePhoto(fresh.profile_photo_url || fresh.profile_photo || null);
+      }
     } catch (err: any) {
-      Alert.alert('Upload failed', err?.message || 'Failed to upload profile photo.');
+      if (isCurrent()) Alert.alert('Upload failed', err?.message || 'Failed to upload profile photo.');
     } finally {
-      setUploading(false);
+      if (isCurrent()) setUploading(false);
     }
   };
 
   const pickImage = async () => {
+    if (!isCurrent() || uploading) return;
     Alert.alert('Update Profile Photo', 'Choose an option', [
       {
         text: 'Take Photo',
         onPress: async () => {
           const { status } = await ImagePicker.requestCameraPermissionsAsync();
+          if (!isCurrent()) return;
           if (status !== 'granted') {
             Alert.alert('Permission needed', 'Camera access is required');
             return;
@@ -129,7 +121,7 @@ export default function OwnerProfileScreen() {
             aspect: [1, 1],
             quality: 0.8,
           });
-          if (!result.canceled && result.assets[0]) {
+          if (isCurrent() && !result.canceled && result.assets[0]) {
             setProfilePhoto(result.assets[0].uri);
             await uploadProfilePhoto(result.assets[0]);
           }
@@ -139,6 +131,7 @@ export default function OwnerProfileScreen() {
         text: 'Choose from Library',
         onPress: async () => {
           const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+          if (!isCurrent()) return;
           if (status !== 'granted') {
             Alert.alert('Permission needed', 'Photo library access is required');
             return;
@@ -149,7 +142,7 @@ export default function OwnerProfileScreen() {
             aspect: [1, 1],
             quality: 0.8,
           });
-          if (!result.canceled && result.assets[0]) {
+          if (isCurrent() && !result.canceled && result.assets[0]) {
             setProfilePhoto(result.assets[0].uri);
             await uploadProfilePhoto(result.assets[0]);
           }
@@ -179,23 +172,13 @@ export default function OwnerProfileScreen() {
     }
   };
 
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
-        <View style={styles.centerContent}>
-          <BrandLoader size={44} accessibilityLabel="Loading profile…" />
-        </View>
-      </SafeAreaView>
-    );
-  }
-
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
       <ScrollView style={styles.scrollView}>
         {/* Header Profile Section */}
         <Card style={styles.heroCard} mode="contained">
           <LinearGradient
-            colors={['#D7E8FF', '#E9D5FF', '#F9C2DE']}
+            colors={colors.profileHero}
             locations={[0, 0.58, 1]}
             start={{ x: 0, y: 0.1 }}
             end={{ x: 1, y: 1 }}
@@ -210,15 +193,15 @@ export default function OwnerProfileScreen() {
                     size={76}
                     label={`${profile?.first_name?.[0] || ''}${profile?.last_name?.[0] || ''}`}
                     style={styles.avatar}
-                    color="#4338CA"
+                    color={colors.accentText}
                   />
                 )}
                 <IconButton
                   icon="camera"
                   size={18}
                   style={styles.cameraButton}
-                  iconColor="#4338CA"
-                  containerColor="#FFFFFF"
+                  iconColor={colors.accentText}
+                  containerColor={colors.surfaceBg}
                   onPress={pickImage}
                 />
               </View>
@@ -226,7 +209,7 @@ export default function OwnerProfileScreen() {
                 {profile?.first_name} {profile?.last_name}
               </Text>
               <Text variant="bodyMedium" style={styles.email}>
-                {profile?.email}
+                {profile.email ?? user?.email}
               </Text>
               <View style={styles.roleBadge}>
                 <Text variant="labelSmall" style={styles.roleText}>
@@ -238,19 +221,29 @@ export default function OwnerProfileScreen() {
         </Card>
 
         <View style={styles.menuContainer}>
-          {menuItems.map((item, index) => (
-            <Card key={index} style={styles.menuCard} onPress={() => router.push(item.route as any)}>
-              <Card.Content style={styles.menuContent}>
-                <View style={styles.menuIcon}>
-                  <IconButton icon={item.icon} size={24} iconColor="#6366F1" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text variant="titleMedium" style={styles.menuTitle}>{item.title}</Text>
-                  <Text variant="bodySmall" style={styles.menuDesc}>{item.description}</Text>
-                </View>
-                <IconButton icon="chevron-right" size={24} iconColor="#9CA3AF" />
-              </Card.Content>
-            </Card>
+          {menuItems.map(item => (
+            <ScalePressable
+              key={item.route}
+              static
+              accessibilityLabel={item.title}
+              accessibilityHint={item.description}
+              onPress={() => router.push(item.route as any)}
+            >
+              <Card style={styles.menuCard}>
+                <Card.Content style={styles.menuContent}>
+                  <View style={styles.menuIcon} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                    <Icon source={item.icon} size={24} color={colors.accent} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text variant="titleMedium" style={styles.menuTitle}>{item.title}</Text>
+                    <Text variant="bodySmall" style={styles.menuDesc}>{item.description}</Text>
+                  </View>
+                  <View style={styles.menuChevron} pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                    <Icon source="chevron-right" size={24} color={colors.textFaint} />
+                  </View>
+                </Card.Content>
+              </Card>
+            </ScalePressable>
           ))}
         </View>
 
@@ -285,6 +278,7 @@ export default function OwnerProfileScreen() {
             <Divider />
             <List.Item
               title="Terms of Service"
+              titleNumberOfLines={2}
               left={props => <List.Icon {...props} icon="file-document" />}
               right={props => <List.Icon {...props} icon="chevron-right" />}
               onPress={() => {
@@ -294,6 +288,7 @@ export default function OwnerProfileScreen() {
             <Divider />
             <List.Item
               title="Privacy Policy"
+              titleNumberOfLines={2}
               left={props => <List.Icon {...props} icon="shield-check" />}
               right={props => <List.Icon {...props} icon="chevron-right" />}
               onPress={() => {
@@ -308,7 +303,7 @@ export default function OwnerProfileScreen() {
           <Card style={styles.menuCard} onPress={shareFriendReferral}>
             <Card.Content style={styles.menuContent}>
               <View style={styles.menuIcon}>
-                <IconButton icon="account-plus-outline" size={24} iconColor="#6366F1" />
+                <IconButton icon="account-plus-outline" size={24} iconColor={colors.accent} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text variant="titleMedium" style={styles.menuTitle}>Refer a colleague </Text>
@@ -316,7 +311,7 @@ export default function OwnerProfileScreen() {
                   Share a referral link and earn pills when they register.
                 </Text>
               </View>
-              <IconButton icon={referralLoading ? 'progress-clock' : 'share-variant'} size={24} iconColor="#9CA3AF" />
+              <IconButton icon={referralLoading ? 'progress-clock' : 'share-variant'} size={24} iconColor={colors.textFaint} />
             </Card.Content>
           </Card>
         </View>
@@ -326,17 +321,17 @@ export default function OwnerProfileScreen() {
           <Card style={styles.menuCard} onPress={() => router.push('/owner/subscription-seats' as any)}>
             <Card.Content style={styles.menuContent}>
               <View style={styles.menuIcon}>
-                <IconButton icon="credit-card-outline" size={24} iconColor="#6366F1" />
+                <IconButton icon="credit-card-outline" size={24} iconColor={colors.accent} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text variant="titleMedium" style={styles.menuTitle}>Subscription and seats</Text>
                 <Text variant="bodySmall" style={styles.menuDesc}>
                   {subscriptionSummary?.active
                     ? `Active with ${subscriptionSummary.staffCount} seats (${subscriptionSummary.extraSeatCount} extra).`
-                    : 'Open subscription first, then manage extra seats here.'}
+                    : subscriptionSummary ? 'Open subscription first, then manage extra seats here.' : 'View subscription and seats.'}
                 </Text>
               </View>
-              <IconButton icon="chevron-right" size={24} iconColor="#9CA3AF" />
+              <IconButton icon="chevron-right" size={24} iconColor={colors.textFaint} />
             </Card.Content>
           </Card>
         </View>
@@ -356,7 +351,7 @@ export default function OwnerProfileScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.surfaceMuted,
   },
   centerContent: {
     flex: 1,
@@ -373,7 +368,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#D6DCEF',
+    borderColor: themed('#D6DCEF', colors.border),
     elevation: 0,
   },
   gradientHeader: {
@@ -389,30 +384,30 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   avatar: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     marginBottom: 6,
     borderWidth: 3,
-    borderColor: 'rgba(255,255,255,0.96)',
+    borderColor: colors.heroRing,
   },
   cameraButton: {
     position: 'absolute',
     bottom: -4,
     right: -4,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: themed('#CBD5E1', colors.border),
   },
   name: {
     fontWeight: 'bold',
-    color: '#0F172A',
+    color: themed('#0F172A', colors.textPrimary),
     marginBottom: 2,
     marginTop: 0,
   },
   email: {
-    color: '#475569',
+    color: themed('#475569', colors.textSecondary),
     marginBottom: 6,
   },
   roleBadge: {
-    backgroundColor: 'rgba(255,255,255,0.86)',
+    backgroundColor: colors.heroGlass,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 16,
@@ -421,7 +416,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(109, 40, 217, 0.22)',
   },
   roleText: {
-    color: '#5B21B6',
+    color: themed('#5B21B6', colors.tone.violet.fg),
     fontWeight: '700',
     textTransform: 'uppercase',
   },
@@ -430,7 +425,7 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   sectionTitle: {
-    color: '#6B7280',
+    color: colors.textSubtle,
     marginBottom: 8,
     marginLeft: 4,
     fontWeight: '600',
@@ -441,11 +436,11 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   menuCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderRadius: 16,
     elevation: 0,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
   },
   menuContent: {
     flexDirection: 'row',
@@ -458,20 +453,21 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 12,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: colors.accentSoftBg,
     justifyContent: 'center',
     alignItems: 'center',
   },
+  menuChevron: { width: 52, alignItems: 'center' },
   menuTitle: {
     fontWeight: '600',
-    color: '#111827',
+    color: colors.textStrong,
   },
   menuDesc: {
-    color: '#6B7280',
+    color: colors.textSubtle,
     marginTop: 2,
   },
   listSurface: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderRadius: 12,
     overflow: 'hidden',
   },
@@ -481,17 +477,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   logoutButton: {
-    borderColor: '#FEE2E2',
-    backgroundColor: '#FEF2F2',
+    borderColor: themed('#FEE2E2', colors.border),
+    backgroundColor: colors.dangerSoftBg,
     width: '100%',
     marginBottom: 16,
   },
   deleteDescription: {
-    color: '#9CA3AF',
+    color: colors.textFaint,
     marginBottom: 12,
     textAlign: 'center',
   },
   versionText: {
-    color: '#9CA3AF',
+    color: colors.textFaint,
   },
 });

@@ -2,24 +2,40 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, Linking, Platform, StyleSheet, View } from 'react-native';
 import { Button, Text } from 'react-native-paper';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { resolveProfileQr, type ProfileQrResolution } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
 import { colors, radius, space } from '@/constants/tokens';
-import { InfoNote, ParityPage, Section } from '../parity/ParityUI';
+import { ParityPage, Section } from '../parity/ParityUI';
+import { ContentState } from '@/components/ui';
+import { getRoleHome } from '@/utils/mobilePersona';
 import { parseProfileQr, profileQrError } from './code';
 import OwnProfileQr from './OwnProfileQr';
 import ProfileQrConnection from './ProfileQrConnection';
 import { loadPendingProfileQr, ProfileQrStorageError, type PendingProfileQr } from './pending';
 
 export default function ProfileNetworkingScreen() {
-  const { user } = useAuth();
+  const { user, isLoading } = useAuth();
+  const router = useRouter();
   const { token } = useLocalSearchParams<{ token?: string | string[] }>();
+  if (isLoading) return <ParityPage title="Profile QR" loading>{null}</ParityPage>;
   if (!user?.id || user.role === 'EXPLORER' || Platform.OS === 'web') {
-    return <ParityPage title="Profile QR"><InfoNote title="Use your eligible mobile profile">
-      Profile QR networking is available to pharmacy workers and authorized pharmacy representatives in the Android and iPhone app.
-    </InfoNote></ParityPage>;
+    const role = user?.role;
+    const profile = role === 'PHARMACIST' ? '/pharmacist/profile'
+      : role === 'OTHER_STAFF' ? '/otherstaff/profile'
+      : role === 'EXPLORER' ? '/explorer/profile'
+      : role === 'OWNER' ? '/owner/profile'
+      : getRoleHome(role) === '/organization/dashboard' ? '/organization/profile' : null;
+    const actionLabel = !user?.id ? 'Sign in' : profile ? 'Back to my profile' : 'Go to my dashboard';
+    return <ParityPage title="Profile QR"><ContentState kind="empty" compact
+      title="Profile QR is available in the mobile app"
+      description={role === 'EXPLORER'
+        ? 'Your Explorer profile can’t send or receive profile QR requests.'
+        : 'Eligible pharmacy workers and pharmacy teams can use Profile QR in the Android or iPhone app.'}
+      actionLabel={actionLabel}
+      onAction={() => router.replace(!user?.id ? '/login' : (profile ?? getRoleHome(role)) as any)}
+    /></ParityPage>;
   }
   return <ProfileNetworkingContent key={`${user.id}:${getSessionGeneration()}:${String(token ?? '')}`} accountId={user.id} initialToken={token} />;
 }

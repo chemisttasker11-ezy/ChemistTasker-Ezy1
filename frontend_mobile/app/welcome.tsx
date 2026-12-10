@@ -30,8 +30,8 @@ const PERSONAS: {
     {
         label: 'Owner',
         role: 'OWNER',
-        dot: colors.brandNavy,
-        fg: colors.brandNavy,
+        dot: colors.textNavy,
+        fg: colors.textNavy,
         bg: colors.tone.blue.bg,
         heading: 'See the gap. Keep the pharmacy moving.',
         benefits: [
@@ -172,6 +172,7 @@ export default function WelcomeScreen() {
                                                 // Tapping the chosen chip again clears it, so Create account opens with no role.
                                                 onPress={() => setRole(selected ? null : item.role)}
                                                 accessibilityRole="radio"
+                                                aria-checked={selected}
                                                 accessibilityState={{ checked: selected }}
                                                 accessibilityLabel={item.label}
                                                 style={[
@@ -285,7 +286,7 @@ const styles = StyleSheet.create({
     column: { width: '100%', maxWidth: 520, alignSelf: 'center', gap: space['2xl'] },
     pitch: { gap: space.md },
     eyebrow: {
-        color: colors.surfaceBg,
+        color: tokens.light.surfaceBg,
         fontFamily: font.inter.semiBold,
         fontSize: 12,
         lineHeight: 16,
@@ -293,7 +294,7 @@ const styles = StyleSheet.create({
         textTransform: 'uppercase',
     },
     headline: {
-        color: colors.surfaceBg,
+        color: tokens.light.surfaceBg,
         fontFamily: type.displayLarge.fontFamily,
         fontSize: type.displayLarge.fontSize,
         lineHeight: type.displayLarge.lineHeight,
@@ -302,7 +303,7 @@ const styles = StyleSheet.create({
     // Web hero accent: light magenta, >= 5.7:1 on every gradient stop.
     headlineAccent: { color: tokens.dark.secondary },
     lede: {
-        color: colors.tone.violet.bg,
+        color: tokens.light.tone.violet.bg,
         fontFamily: font.inter.regular,
         fontSize: type.bodyLarge.fontSize,
         lineHeight: type.bodyLarge.lineHeight,
@@ -314,7 +315,7 @@ const styles = StyleSheet.create({
         overflow: 'hidden',
         borderRadius: radius.card,
         borderCurve: 'continuous',
-        backgroundColor: colors.accentStrong,
+        backgroundColor: tokens.light.accentStrong,
     },
     // A row so the pill hugs its text instead of stretching between the insets.
     captionRow: { position: 'absolute', left: space.md, right: space.md, bottom: space.md, flexDirection: 'row' },

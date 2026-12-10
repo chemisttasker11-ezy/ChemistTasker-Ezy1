@@ -2,6 +2,7 @@
 from workforce.roster.acknowledgements import RosterAcknowledgementStale
 from workforce.roster.permissions import is_authorized_attendance_manager
 from organizations.models import Pharmacy
+from organizations.timezone import get_known_pharmacy_timezone
 from shifts.models import ShiftSlotAssignment, WorkerShiftRequest
 from shifts.occurrences import assignment_occurrence
 from shifts.breaks import planned_break_summary
@@ -377,7 +378,8 @@ class RosterAcknowledgementStatusView(APIView):
 
         try:
             status_data = get_roster_acknowledgement_status(period, manager_user=request.user)
-            return Response(status_data)
+            zone = get_known_pharmacy_timezone(period.pharmacy)
+            return Response({**status_data, "pharmacy_timezone": zone.key if zone else None})
         except DjangoValidationError as e:
             return Response({"error": str(e)}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -853,4 +855,5 @@ class RosterActionAuditListView(APIView):
             }
             for a in audits
         ]
-        return Response({"audits": data})
+        zone = get_known_pharmacy_timezone(pharmacy)
+        return Response({"audits": data, "pharmacy_timezone": zone.key if zone else None})

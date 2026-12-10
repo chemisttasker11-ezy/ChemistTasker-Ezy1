@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Box, Button, ButtonBase, Stack, Typography } from '@mui/material';
+import React, { useEffect, useRef, useState } from 'react';
+import { Alert, Box, Button, ButtonBase, Stack, Typography } from '@mui/material';
 import { Check } from 'lucide-react';
 
 export type StepTone = 'violet' | 'blue' | 'cyan' | 'magenta';
@@ -19,6 +19,8 @@ type Props = {
   isEmbedded: boolean;
   isEditing: boolean;
   slotsLength: number;
+  dateEditOpen?: boolean;
+  onEditDates: () => void;
   onSubmit: () => void | Promise<void>;
   submitting: boolean;
   submitLabel?: string;
@@ -120,50 +122,78 @@ export function StepProgress({ steps, activeStep, onSelect, canSelect, compact, 
 }
 
 export default function PostShiftWizardShell({
-  steps, activeStep, setActiveStep, isMobile, isEmbedded, isEditing, slotsLength, onSubmit, submitting, submitLabel, submitDisabled=false, children,
+  steps, activeStep, setActiveStep, isMobile, isEmbedded, isEditing, slotsLength, dateEditOpen = false, onEditDates, onSubmit, submitting, submitLabel, submitDisabled=false, children,
 }: Props) {
   const [blocked, setBlocked] = useState('');
-  const go = (index: number) => { setBlocked(''); setActiveStep(index); };
+  const stepStart = useRef<HTMLDivElement>(null);
+  const moveFocus = useRef(false);
+  const go = (index: number) => {
+    setBlocked('');
+    if (index !== activeStep) moveFocus.current = true;
+    setActiveStep(index);
+  };
+  useEffect(() => {
+    if (!moveFocus.current) return;
+    moveFocus.current = false;
+    stepStart.current?.focus({ preventScroll: true });
+    stepStart.current?.scrollIntoView({ block: 'start' });
+  }, [activeStep]);
+  const onDates = activeStep < steps.length - 1 && steps[activeStep]?.key === 'timetable';
+  const needsDates = onDates && slotsLength === 0;
+  const editOpen = onDates && dateEditOpen;
 
   return (
     <>
-      <StepProgress steps={steps} activeStep={activeStep} compact={isMobile} onSelect={go}
-        canSelect={index => isEditing || index < activeStep} />
+      <Box ref={stepStart} role="region" aria-label={`${steps[activeStep]?.label ?? 'Current'} step`} tabIndex={-1} sx={{
+        scrollMarginTop: { xs: '126px', sm: '104px' },
+        '&:focus-visible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 4, borderRadius: '12px' },
+      }}>
+        <StepProgress steps={steps} activeStep={activeStep} compact={isMobile} onSelect={go}
+          canSelect={index => isEditing || index < activeStep} />
 
-      <Box sx={{ minHeight: isEmbedded ? 0 : 350, px: isEmbedded ? 0 : { xs: 0, md: 2.5 }, pt: isEmbedded ? 0 : 0.5 }}>
-        {!isEmbedded && !isMobile && (
-          <Typography variant="h5" fontWeight={600} gutterBottom>
-            {steps[activeStep].label}
-          </Typography>
-        )}
-        {children}
+        <Box sx={{ minHeight: isEmbedded ? 0 : 200, px: isEmbedded ? 0 : { xs: 0, md: 2.5 }, pt: isEmbedded ? 0 : 0.5 }}>
+          {!isEmbedded && !isMobile && (
+            <Typography component="h2" variant="h5" fontWeight={600} gutterBottom>
+              {steps[activeStep].label}
+            </Typography>
+          )}
+          {children}
+        </Box>
       </Box>
 
+      {blocked && (needsDates || editOpen) && (
+        <Alert severity="error" sx={{ mt: 2, alignItems: 'center', flexWrap: 'wrap', '& .MuiAlert-action': { alignSelf: 'center', pt: 0 } }}
+          action={<Button type="button" color="inherit" onClick={onEditDates} sx={{ minHeight: 44 }}>Go to date fields</Button>}>
+          {blocked}
+        </Alert>
+      )}
       <Stack
-        direction={{ xs: 'column-reverse', sm: 'row' }}
-        spacing={{ xs: 2, sm: 3 }}
+        direction="row"
+        spacing={1.5}
         justifyContent="space-between"
-        alignItems={{ xs: 'stretch', sm: 'center' }}
-        sx={{ mt: isEmbedded ? 1.5 : 5, pt: isEmbedded ? 1.5 : 3, borderTop: '1px solid', borderColor: 'divider' }}
+        alignItems="center"
+        sx={{ mt: isEmbedded ? 1.5 : 3, pt: isEmbedded ? 1.5 : 2, borderTop: '1px solid', borderColor: 'divider' }}
       >
-        <Button onClick={() => go(activeStep - 1)} disabled={activeStep === 0} variant="text" sx={{ minWidth: 120 }}>
+        <Button onClick={() => go(activeStep - 1)} disabled={activeStep === 0} variant="text"
+          sx={{ minHeight: 44, minWidth: { xs: 76, sm: 100 } }}>
           Back
         </Button>
-        {blocked && (
-          <Typography role="alert" color="error" sx={{ fontWeight: 600, fontSize: 14, flex: 1, textAlign: { sm: 'right' } }}>{blocked}</Typography>
-        )}
         {activeStep < steps.length - 1 ? (
           <Button
             onClick={() => {
-              if (steps[activeStep]?.key === 'timetable' && slotsLength === 0) {
+              if (needsDates) {
                 setBlocked('Add at least one date before you continue.');
+                return;
+              }
+              // The edited date is out of the list until it is added again or kept.
+              if (editOpen) {
+                setBlocked('Your date edit is still open. Add the edited date or keep the original before you continue.');
                 return;
               }
               go(activeStep + 1);
             }}
             variant="contained"
-            fullWidth={isMobile}
-            sx={{ minWidth: isMobile ? '100%' : 140, borderRadius: 2 }}
+            sx={{ minHeight: 44, flex: { xs: '1 1 0', sm: '0 1 auto' }, minWidth: { xs: 0, sm: 140 } }}
           >
             Next
           </Button>
@@ -173,8 +203,7 @@ export default function PostShiftWizardShell({
             color="success"
             onClick={onSubmit}
             disabled={submitting||submitDisabled}
-            fullWidth={isMobile}
-            sx={{ minWidth: isMobile ? '100%' : 160, borderRadius: 2 }}
+            sx={{ minHeight: 44, flex: { xs: '1 1 0', sm: '0 1 auto' }, minWidth: { xs: 0, sm: 160 } }}
           >
             {submitting ? 'Submitting...' : (submitLabel ?? (isEditing ? 'Update Shift' : 'Post Shift'))}
           </Button>

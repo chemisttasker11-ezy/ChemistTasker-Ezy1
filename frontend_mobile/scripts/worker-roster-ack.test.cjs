@@ -62,7 +62,7 @@ const mark = 'Mark this week as seen';
 function mountedScreen() {
   const hooks = createHookScheduler();
   let account = { id: 9 }, generation = 1;
-  const reads = [], writes = [];
+  const reads = [], writes = [], exits = [];
   const rosterV2 = {
     getWorkerRoster(query) { const next = { query, ...deferred() }; reads.push(next); return next.promise; },
     acknowledge(body) { const next = { body, ...deferred() }; writes.push(next); return next.promise; },
@@ -75,6 +75,7 @@ function mountedScreen() {
     '@chemisttasker/shared-core': { rosterV2 },
     '@/context/AuthContext': { useAuth: () => ({ user: account }) },
     '@/utils/authSession': { getSessionGeneration: () => generation },
+    '@/components/RootPageHeader': { useRootBackAction: options => ({ handleBack: () => exits.push(options) }) },
     '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
     '@/components/ui/ContentState': { ContentState: 'ContentState' },
     '@/constants/tokens': { colors: { status: { green: {}, amber: {} } }, radius: {}, space: {}, touch: {} },
@@ -82,7 +83,7 @@ function mountedScreen() {
   const note = load('features/parity/PublishedRosterNotice.tsx', { ...imports, './ParityUI': { InfoNote: 'InfoNote' } });
   const Screen = load('app/attendance/published-roster.tsx', { ...imports, '@/features/parity/PublishedRosterNotice': note }).default;
   hooks.focus();
-  return { reads, writes, render: () => hooks.settle(Screen),
+  return { reads, writes, exits, render: () => hooks.settle(Screen),
     blur: hooks.blur, focus: hooks.focus, unmount: hooks.unmount,
     renew: () => { ++generation; }, changeAccount: id => { account = { id }; ++generation; } };
 }
@@ -230,4 +231,101 @@ test('a previous-account GET never replaces the current signed-in roster', async
   assert.ok(screenHas(current, 'Current pharmacy'));
   assert.equal(screenHas(current, 'Earlier private pharmacy'), false);
   assert.equal(h.writes.length, 0);
+});
+
+
+test('denied roster reads offer only guarded exit and never expose the previous publication', async () => {
+  for (const [status, afterConfirmed] of [[401, false], [403, true], [404, false]]) {
+    const h = mountedScreen();
+    if (afterConfirmed) {
+      const rows = await withInitial(h, [shift()]);
+      assert.equal(controls(rows, mark).length, 1);
+      controls(rows, 'Refresh roster')[0].props.onPress();
+    } else await h.render();
+    h.reads.at(-1).reject({ response: { status, data: { detail: 'private pharmacy message' } } });
+    const failed = await h.render();
+    const notice = content(failed, 'error');
+    assert.equal(notice.props.title, 'Published roster unavailable');
+    assert.equal(notice.props.actionLabel, 'Leave published shifts');
+    assert.doesNotMatch(notice.props.description, /private pharmacy message/);
+    assert.equal(controls(failed, 'Refresh roster').length, 0);
+    assert.equal(controls(failed, mark).length, 0);
+    assert.equal(screenHas(failed, 'Synthetic Pharmacy'), false);
+    assert.equal(content(failed, 'empty'), undefined);
+    notice.props.onAction();
+    assert.equal(h.exits.length, 1);
+    assert.equal(h.exits[0].active, false);
+    assert.equal(h.reads.length, afterConfirmed ? 2 : 1);
+    assert.equal(h.writes.length, 0);
+  }
+});
+
+test('one recoverable read action fetches the same worker roster and shows current server weeks', async () => {
+  const h = mountedScreen();
+  await h.render();
+  h.reads[0].reject({ status: 503 });
+  const failed = await h.render();
+  const notice = content(failed, 'error');
+  assert.equal(notice.props.title, 'Couldn’t load published shifts');
+  assert.equal(notice.props.actionLabel, 'Try again');
+  assert.equal(controls(failed, 'Refresh roster').length, 0);
+  assert.equal(content(failed, 'empty'), undefined);
+  notice.props.onAction();
+  assert.equal(JSON.stringify(h.reads.map(attempt => attempt.query)), '[{},{}]');
+  h.reads[1].resolve(response([shift({ slot_date: '2026-12-11', period_id: 21,
+    published_at: republishedAt, pharmacy_name: 'Current pharmacy', pharmacy_id: 72 })]));
+  const recovered = await h.render();
+  assert.ok(screenHas(recovered, 'Current pharmacy'));
+  assert.ok(screenHas(recovered, '2026-12-11'));
+  assert.equal(screenHas(recovered, 'Synthetic Pharmacy'), false);
+  assert.equal(controls(recovered, mark).length, 1);
+  assert.equal(h.writes.length, 0);
+  assert.deepEqual(h.exits, []);
+});
+
+test('confirmed empty roster exposes one read-only refresh and no acknowledgement', async () => {
+  const h = mountedScreen();
+  const empty = await withInitial(h, []);
+  const notice = content(empty, 'empty');
+  assert.equal(notice.props.actionLabel, 'Refresh roster');
+  assert.equal(controls(empty, 'Refresh roster').length, 0);
+  assert.equal(controls(empty, mark).length, 0);
+  notice.props.onAction();
+  assert.equal(JSON.stringify(h.reads.map(read => read.query)), '[{},{}]');
+  assert.equal(h.writes.length, 0);
+});
+
+test('a successful receipt not yet confirmed by the roster keeps shifts visible and pauses acknowledgement', async () => {
+  for (const settlement of ['verified', 'republished']) {
+    const h = mountedScreen();
+    const initial = await withInitial(h, [shift()]);
+    const initialAcknowledgement = controls(initial, mark)[0].props.onPress;
+    initialAcknowledgement();
+    h.writes[0].resolve({ status: 'ACKNOWLEDGED', period_id: 14 });
+    await h.render();
+    h.reads[1].resolve(response([shift()]));
+    for (const attempt of [2, 3]) {
+      const paused = await h.render();
+      assert.ok(screenHas(paused, 'Synthetic Pharmacy'));
+      assert.equal(controls(paused, mark).length, 0);
+      assert.equal(controls(paused, 'Refresh roster').length, 0);
+      assert.equal(screenHas(paused, 'Your manager can now see'), false);
+      const check = content(paused, 'error');
+      assert.equal(check.props.actionLabel, 'Check roster status');
+      initialAcknowledgement();
+      check.props.onAction();
+      assert.equal(h.reads.length, attempt + 1);
+      assert.equal(JSON.stringify(h.reads[attempt].query), '{}');
+      assert.equal(h.writes.length, 1);
+      const observedRow = attempt === 2 ? shift() : settlement === 'verified'
+        ? shift({ is_acknowledged: true }) : shift({ published_at: republishedAt });
+      h.reads[attempt].resolve(response([observedRow]));
+    }
+    const settled = await h.render();
+    assert.equal(content(settled, 'error'), undefined);
+    assert.equal(screenHas(settled, 'Your manager can now see'), settlement === 'verified');
+    assert.equal(screenHas(settled, 'The roster changed'), settlement === 'republished');
+    assert.equal(controls(settled, mark).length, settlement === 'republished' ? 1 : 0);
+    assert.equal(h.writes.length, 1);
+  }
 });

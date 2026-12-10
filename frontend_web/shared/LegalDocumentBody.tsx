@@ -12,7 +12,14 @@ export default function LegalDocumentBody({ documentKey, baseUrl, requestedVersi
   if (version === null) return <Typography role="status">Loading document…</Typography>;
   if (!documents) return <Typography role="status">Loading document…</Typography>;
   const document = documents[documentKey].versions[version];
-  if (!document) return <Alert severity="error">This document version is unavailable. Return to the current document before agreeing.</Alert>;
+  if (!document) return <Alert severity="error">
+    This document version is unavailable. Review the current document before agreeing.
+    <Box sx={{ mt: 1 }}>
+      <Button href={`/${documentKey}`} color="inherit" variant="outlined" sx={{ minHeight: 44, textTransform: 'none' }}>
+        View current document
+      </Button>
+    </Box>
+  </Alert>;
   return <>
     <Typography color="text.secondary" variant="subtitle2">Effective date: {document.effective_date} · Version {version}</Typography>
     {document.sections.map(section => <Box key={section.heading} sx={{ mt: 4 }}>

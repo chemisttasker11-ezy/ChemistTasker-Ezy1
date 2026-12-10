@@ -1,6 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { getSessionGeneration } from '@/utils/authSession';
+import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+import { ContentState } from '@/components/ui';
+import { useWindowDimensions } from 'react-native';
 import { ReceiptShareSession } from './receiptShare';
 import { Button, Chip, IconButton } from 'react-native-paper';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -27,7 +29,7 @@ import { dateLabel, errorMessage, idempotencyKey, money, replaceUnderscore, toNu
 
 type FinanceScreen =
   | 'home' | 'customers' | 'customer-new' | 'items' | 'item-new' | 'expenses' | 'expense-new'
-  | 'expense-receipt' | 'receipt' | 'bas' | 'received' | 'received-detail' | 'invoice-history' | 'invoice-payment';
+  | 'expense-receipt' | 'receipt' | 'bas' | 'received-detail';
 
 const titles: Record<FinanceScreen,string> = {
   home:'Finance',
@@ -40,37 +42,38 @@ const titles: Record<FinanceScreen,string> = {
   'expense-receipt':'Expense receipt',
   receipt:'Receipt',
   bas:'GST / BAS worksheet',
-  received:'Received invoices',
   'received-detail':'Received invoice',
-  'invoice-history':'Invoice history',
-  'invoice-payment':'Record payment',
 };
 
+type FinanceListScreen = 'customers' | 'items' | 'expenses';
+
 export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
+  if(screen==='customers'||screen==='items'||screen==='expenses') return <FinanceListRoute screen={screen}/>;
+  return <FinanceOtherRoute screen={screen}/>;
+}
+
+function FinanceOtherRoute({screen}:{screen:Exclude<FinanceScreen,FinanceListScreen>}) {
   if(screen==='home') return <FinanceWorkspace/>;
+  if(screen==='expense-receipt') return <ExpenseReceiptRoute/>;
+  if(screen==='receipt') return <ReceiptScreen/>;
+  if(screen==='received-detail') return <ReceivedDetailRoute/>;
   const router=useRouter();
   const params=useLocalSearchParams<{id?:string}>();
   const id=toNumber(params.id);
   const [customers,setCustomers]=useState<FinanceCustomer[]>([]);
   const [items,setItems]=useState<FinanceItem[]>([]);
   const [expenses,setExpenses]=useState<FinanceExpense[]>([]);
-  const [invoices,setInvoices]=useState<FinanceInvoice[]>([]);
-  const [received,setReceived]=useState<FinanceInvoice[]>([]);
   const [loading,setLoading]=useState(true);
-  const [refreshing,setRefreshing]=useState(false);
-  const [actionBusy,setActionBusy]=useState(false);
   const [error,setError]=useState('');
 
   const load=useCallback(async()=>{
     setError('');
     try{
-      if(screen==='customers'||screen==='customer-new') setCustomers(await finance.customers());
-      if(screen==='items'||screen==='item-new') setItems(await finance.items());
-      if(screen==='expenses'||screen==='expense-new'||screen==='expense-receipt'||screen==='receipt') setExpenses(await finance.expenses());
-      if(screen==='received'||screen==='received-detail') setReceived(await finance.receivedInvoices());
-      if(screen==='invoice-history'||screen==='invoice-payment') setInvoices(await finance.invoices());
+      if(screen==='customer-new') setCustomers(await finance.customers());
+      if(screen==='item-new') setItems(await finance.items());
+      if(screen==='expense-new') setExpenses(await finance.expenses());
     }catch(e){setError(errorMessage(e,'Unable to load finance records.'));}
-    finally{setLoading(false);setRefreshing(false);}
+    finally{setLoading(false);}
   },[screen]);
 
   useEffect(()=>{void load();},[load]);
@@ -79,49 +82,131 @@ export function FinanceParityScreen({screen}:{screen:FinanceScreen}) {
   if(screen==='item-new') return <ItemEditor item={items.find(x=>Number(x.id)===id)} loading={loading} error={error} onSaved={load}/>;
   if(screen==='expense-new') return <ExpenseEditor expense={expenses.find(x=>Number(x.id)===id)} loading={loading} error={error} onSaved={load}/>;
   if(screen==='bas') return <BasScreen/>;
-  if(screen==='expense-receipt') return <ExpenseReceipt expense={expenses.find(x=>Number(x.id)===id)} loading={loading} error={error} onReload={load}/>;
-  if(screen==='receipt') return <ReceiptScreen receiptId={id} loading={loading} error={error}/>;
-  if(screen==='received-detail') return <ReceivedDetail invoice={received.find(x=>Number(x.id)===id)} loading={loading} error={error} onReload={load}/>;
-  if(screen==='invoice-history') return <InvoiceHistory invoice={invoices.find(x=>Number(x.id)===id)} loading={loading} error={error}/>;
-  if(screen==='invoice-payment') return <InvoicePayment invoice={invoices.find(x=>Number(x.id)===id)} loading={loading} error={error} onReload={load}/>;
 
-  const common={loading,error,onRetry:load,onRefresh:()=>{setRefreshing(true);void load();},refreshing};
-  const seedRecommendedItems=async()=>{
-    if(actionBusy)return;
-    setActionBusy(true);setError('');
-    try{await finance.seedItems();await load();}
-    catch(e){setError(errorMessage(e,'Unable to add recommended reusable items.'));}
-    finally{setActionBusy(false);}
-  };
+  return <ParityPage title={titles[screen]} subtitle="Finance workspace" loading={loading} error={error}><EmptyState title="No data" body="No records are available for this view."/></ParityPage>;
+}
 
-  if(screen==='customers') return <ParityPage title={titles[screen]} subtitle="Reusable billing contacts for invoices." {...common} right={<IconButton icon="plus" onPress={()=>router.push('/finance/customers/new' as any)}/>}>
-    <Button mode="outlined" onPress={()=>router.push('/finance' as any)}>Open Finance workspace for CSV exports</Button>
-    <Section title="Saved customers">{customers.length?customers.map(c=><DataRow key={c.id} title={c.name||c.legal_name}
+const financeListDetails = {
+  customers: { subtitle:'Reusable billing contacts for invoices.', title:'Customers',
+    failed:'Customers couldn’t load', denied:'Customers unavailable', retry:'Reload customers',
+    createLabel:'Create customer', createPath:'/finance/customers/new' },
+  items: { subtitle:'Reusable invoice line items and tax treatment.', title:'Reusable items',
+    failed:'Reusable items couldn’t load', denied:'Reusable items unavailable', retry:'Reload items',
+    createLabel:'Add item', createPath:'/finance/items/new' },
+  expenses: { subtitle:'Business expenses, evidence and GST treatment.', title:'Expenses',
+    failed:'Expenses couldn’t load', denied:'Expenses unavailable', retry:'Reload expenses',
+    createLabel:'Add expense', createPath:'/finance/expenses/new' },
+} as const;
+
+type FinanceListRows =
+  | { screen:'customers'; rows:FinanceCustomer[] }
+  | { screen:'items'; rows:FinanceItem[] }
+  | { screen:'expenses'; rows:FinanceExpense[] };
+
+type FinanceListState = { kind:'loading' | 'failed' | 'denied' } | ({ kind:'ready' } & FinanceListRows);
+
+async function readFinanceList(screen:FinanceListScreen):Promise<FinanceListRows> {
+  if(screen==='customers') return {screen,rows:await finance.customers()};
+  if(screen==='items') return {screen,rows:await finance.items()};
+  return {screen,rows:await finance.expenses()};
+}
+
+function FinanceListRoute({screen}:{screen:FinanceListScreen}) {
+  const { user, isLoading, identityGeneration } = useAuth();
+  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+  if (isLoading || (user && identityGeneration !== generation)) {
+    const { title, subtitle } = financeListDetails[screen];
+    return <ParityPage title={title} subtitle={subtitle} loading>{null}</ParityPage>;
+  }
+  if (!user || String(user.role).toUpperCase() === 'EXPLORER') return null;
+  return <ScopedFinanceList key={`${user.id}:${generation}:${screen}`} screen={screen} generation={generation}/>;
+}
+
+function ScopedFinanceList({screen,generation}:{screen:FinanceListScreen;generation:number}) {
+  const router = useRouter();
+  const details = financeListDetails[screen];
+  const [state,setState] = useState<FinanceListState>({kind:'loading'});
+  const [actionError,setActionError] = useState('');
+  const [actionBusy,setActionBusy] = useState(false);
+  const readInFlight = useRef(false);
+  const seedInFlight = useRef(false);
+  const attempt = useRef(0);
+
+  const load = useCallback(async () => {
+    if (readInFlight.current || generation !== getSessionGeneration()) return;
+    readInFlight.current = true;
+    const token = ++attempt.current;
+    const current = () => token === attempt.current && generation === getSessionGeneration();
+    setActionError('');
+    setState({kind:'loading'});
+    try {
+      const next = await readFinanceList(screen);
+      if (current()) setState({kind:'ready',...next});
+    } catch (error) {
+      if (!current()) return;
+      const failure = error as { status?:number; response?:{status?:number} } | null;
+      const status = failure?.status ?? failure?.response?.status;
+      setState({kind:status === 401 || status === 403 ? 'denied' : 'failed'});
+    } finally {
+      if (current()) readInFlight.current = false;
+    }
+  }, [screen,generation]);
+
+  useEffect(() => {
+    void load();
+    return () => { ++attempt.current; readInFlight.current = false; };
+  }, [load]);
+
+  const financeHome = () => router.push('/finance');
+  const openCreate = () => router.push(details.createPath);
+  if (state.kind !== 'ready') return <ParityPage title={details.title} subtitle={details.subtitle} loading={state.kind === 'loading'}>
+    {state.kind === 'failed' ? <ContentState kind="error" compact title={details.failed}
+      description="Try again to check the records in your account." actionLabel={details.retry} onAction={() => void load()}/> : null}
+    {state.kind === 'denied' ? <ContentState kind="forbidden" compact title={details.denied}
+      description="This account can’t open these records. If you think this is a mistake, contact the pharmacy’s owner or admin." actionLabel="Open Finance" onAction={financeHome}/> : null}
+  </ParityPage>;
+
+  const common = {title:details.title,subtitle:details.subtitle,onRefresh:()=>void load(),
+    right:<IconButton icon="plus" accessibilityLabel={`Open form: ${details.createLabel.toLowerCase()}`} onPress={openCreate}/>};
+
+  if (state.screen === 'customers') return <ParityPage {...common}>
+    <Button mode="outlined" onPress={financeHome}>Open Finance workspace for CSV exports</Button>
+    <Section title="Saved customers">{state.rows.length?state.rows.map(c=><DataRow key={c.id} title={c.name||c.legal_name}
       subtitle={`${c.email||'No invoice email'} · ${c.payment_terms_days}-day terms · ABN ${c.abn||'not supplied'}`+
       (c.abn_checked_at && c.abn_result
         ? ` · ABR: ${String(c.abn_result.entity_name||'Entity unknown')} · Status ${String(c.abn_result.abn_status||'Unknown')} · ${c.abn_result.abn_gst_registered===true?'GST registered':'GST not registered'} · Checked ${dateLabel(c.abn_checked_at)} · ABR does not prove ownership`
         : '')}
-      status={c.active?'Active':'Inactive'} onPress={()=>router.push(`/finance/customers/new?id=${c.id}` as any)}/>):<EmptyState title="No customers" body="Create a customer before issuing invoices." actionLabel="Create customer" onAction={()=>router.push('/finance/customers/new' as any)}/>}</Section>
+      status={c.active?'Active':'Inactive'} onPress={()=>router.push(`/finance/customers/new?id=${c.id}` as any)}/>):<EmptyState title="No customers" body="Create a customer before issuing invoices." actionLabel={details.createLabel} onAction={openCreate}/>}</Section>
   </ParityPage>;
 
-  if(screen==='items') return <ParityPage title={titles[screen]} subtitle="Reusable invoice line items and tax treatment." {...common} right={<IconButton icon="plus" onPress={()=>router.push('/finance/items/new' as any)}/>}>
-    <Section title="Saved items">
-      {items.length?items.map(i=><DataRow key={i.id} title={i.name} subtitle={`${i.code||'No code'} · ${money(i.unit_price)} / ${i.unit} · ${replaceUnderscore(i.tax_code)}`} status={i.active?'Active':'Inactive'} onPress={()=>router.push(`/finance/items/new?id=${i.id}` as any)}/>):<EmptyState title="No reusable items" body="Add common professional-service or expense items for faster invoicing."/>}
-      <ActionButtons><Button mode="outlined" loading={actionBusy} disabled={actionBusy} onPress={()=>void seedRecommendedItems()}>Add recommended defaults</Button></ActionButtons>
-    </Section>
-  </ParityPage>;
+  if (state.screen === 'items') {
+    const seedRecommendedItems = async () => {
+      if(seedInFlight.current || generation !== getSessionGeneration())return;
+      seedInFlight.current = true;
+      setActionBusy(true);setActionError('');
+      try{
+        await finance.seedItems();
+        if(generation === getSessionGeneration())await load();
+      } catch(e){
+        if(generation === getSessionGeneration())setActionError(errorMessage(e,'Unable to add recommended reusable items.'));
+      } finally {
+        seedInFlight.current = false;
+        if(generation === getSessionGeneration())setActionBusy(false);
+      }
+    };
+    return <ParityPage {...common} error={actionError}>
+      <Section title="Saved items">
+        {state.rows.length?state.rows.map(i=><DataRow key={i.id} title={i.name} subtitle={`${i.code||'No code'} · ${money(i.unit_price)} / ${i.unit} · ${replaceUnderscore(i.tax_code)}`} status={i.active?'Active':'Inactive'} onPress={()=>router.push(`/finance/items/new?id=${i.id}` as any)}/>):<EmptyState title="No reusable items" body="Add common professional-service or expense items for faster invoicing." actionLabel={details.createLabel} onAction={openCreate}/>}
+        <ActionButtons><Button mode="outlined" loading={actionBusy} disabled={actionBusy} onPress={()=>void seedRecommendedItems()}>Add recommended defaults</Button></ActionButtons>
+      </Section>
+    </ParityPage>;
+  }
 
-  if(screen==='expenses') return <ParityPage title={titles[screen]} subtitle="Business expenses, evidence and GST treatment." {...common} right={<IconButton icon="plus" onPress={()=>router.push('/finance/expenses/new' as any)}/>}>
-    <Button mode="outlined" onPress={()=>router.push('/finance' as any)}>Open Finance workspace for CSV exports</Button>
-    <MetricGrid items={[{label:'Expenses',value:expenses.length},{label:'Evidence missing',value:expenses.filter(e=>!e.evidence_confirmed).length,tone:expenses.some(e=>!e.evidence_confirmed)?'warning':'success'}]}/>
-    <Section title="Expenses">{expenses.length?expenses.map(e=><DataRow key={e.id} title={e.supplier||e.description} subtitle={`${e.description} · ${money(e.amount)} · ${e.incurred_on}`} status={e.receipts?.length?`${e.receipts.length} receipt(s)`:'No receipt'} onPress={()=>router.push(`/finance/expenses/new?id=${e.id}` as any)}/>):<EmptyState title="No expenses" body="Record business expenses and attach evidence for your GST worksheet."/>}</Section>
+  return <ParityPage {...common}>
+    <Button mode="outlined" onPress={financeHome}>Open Finance workspace for CSV exports</Button>
+    <MetricGrid items={[{label:'Expenses',value:state.rows.length},{label:'Evidence missing',value:state.rows.filter(e=>!e.evidence_confirmed).length,tone:state.rows.some(e=>!e.evidence_confirmed)?'warning':'success'}]}/>
+    <Section title="Expenses">{state.rows.length?state.rows.map(e=><DataRow key={e.id} title={e.supplier||e.description} subtitle={`${e.description} · ${money(e.amount)} · ${e.incurred_on}`} status={e.receipts?.length?`${e.receipts.length} receipt(s)`:'No receipt'} onPress={()=>router.push(`/finance/expenses/new?id=${e.id}` as any)}/>):<EmptyState title="No expenses" body="Record business expenses and attach evidence for your GST worksheet." actionLabel={details.createLabel} onAction={openCreate}/>}</Section>
   </ParityPage>;
-
-  if(screen==='received') return <ParityPage title={titles[screen]} subtitle="Review contractor invoices, request revision and record payment." {...common}>
-    <Section title="Received invoices">{received.length?received.map(i=><DataRow key={i.id} title={i.number} subtitle={`${i.payload.issuer_name} · revision ${i.version} · payable ${money(i.calculation.payable)}`} status={financeStatus(i)} onPress={()=>router.push(`/finance/received/${i.id}` as any)}/>):<EmptyState title="No received invoices" body="Internal invoices appear after contractors issue them."/>}</Section>
-  </ParityPage>;
-
-  return <ParityPage title={titles[screen]} subtitle="Finance workspace" loading={loading} error={error}><EmptyState title="No data" body="No records are available for this view."/></ParityPage>;
 }
 
 function CustomerEditor({customer,loading,error,onSaved}:{customer?:FinanceCustomer;loading:boolean;error:string;onSaved:()=>Promise<void>}) {
@@ -219,9 +304,82 @@ function ExpenseEditor({expense,loading,error,onSaved}:{expense?:FinanceExpense;
   </ParityPage>;
 }
 
-function ExpenseReceipt({expense,loading,error,onReload}:{expense?:FinanceExpense;loading:boolean;error:string;onReload:()=>Promise<void>}) {
+const expenseReceiptTitle = 'Expense receipt';
+const expenseReceiptSubtitle = 'Capture or attach evidence to this expense.';
+
+type ExpenseReceiptState =
+  | { kind: 'loading' | 'failed' | 'unavailable' | 'denied' }
+  | { kind: 'ready'; expense: FinanceExpense };
+
+function ExpenseReceiptRoute() {
+  const { user, isLoading, identityGeneration } = useAuth();
+  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+  const { id: rawId } = useLocalSearchParams<{ id?: string }>();
+  const id = Number(rawId);
+  if (isLoading || (user && identityGeneration !== generation)) {
+    return <ParityPage title={expenseReceiptTitle} subtitle={expenseReceiptSubtitle} loading>{null}</ParityPage>;
+  }
+  if (!user || String(user.role).toUpperCase() === 'EXPLORER') return null;
+  return <ScopedExpenseReceipt key={`${user.id}:${generation}:${id}`} id={id} generation={generation} />;
+}
+
+function ScopedExpenseReceipt({ id, generation }: { id: number; generation: number }) {
+  const router = useRouter();
+  const validId = Number.isSafeInteger(id) && id > 0;
+  const pending = useRef(false);
+  const attempt = useRef(0);
+  const [state, setState] = useState<ExpenseReceiptState>({ kind: validId ? 'loading' : 'unavailable' });
+
+  const load = useCallback(async () => {
+    if (!validId || pending.current || generation !== getSessionGeneration()) return;
+    pending.current = true;
+    const token = ++attempt.current;
+    const isCurrent = () => token === attempt.current && generation === getSessionGeneration();
+    setState(previous => previous.kind === 'ready' ? previous : { kind: 'loading' });
+    try {
+      const expenses = await finance.expenses();
+      if (!isCurrent()) return;
+      const expense = expenses.find(item => Number(item.id) === id);
+      setState(expense ? { kind: 'ready', expense } : { kind: 'unavailable' });
+    } catch (error) {
+      if (!isCurrent()) return;
+      const failure = error as { status?: number; response?: { status?: number } } | null;
+      const status = failure?.status ?? failure?.response?.status;
+      setState({ kind: status === 401 || status === 403 ? 'denied' : 'failed' });
+    } finally {
+      if (isCurrent()) pending.current = false;
+    }
+  }, [generation, id, validId]);
+
+  useEffect(() => {
+    void load();
+    return () => { ++attempt.current; pending.current = false; };
+  }, [load]);
+
+  if (state.kind === 'ready') return <ExpenseReceipt expense={state.expense} onReload={load} />;
+  return (
+    <ParityPage title={expenseReceiptTitle} subtitle={expenseReceiptSubtitle} loading={state.kind === 'loading'}>
+      {state.kind === 'failed' ? <ContentState kind="error" compact
+        title="This expense couldn’t load"
+        description="Try loading this expense again."
+        actionLabel="Reload expense" onAction={() => void load()} /> : null}
+      {state.kind === 'unavailable' ? <ContentState kind="empty" compact
+        title="Expense unavailable"
+        description="Open Expenses to find the records available to this account."
+        actionLabel="Open Expenses" onAction={() => router.replace('/finance/expenses' as any)} /> : null}
+      {state.kind === 'denied' ? <ContentState kind="forbidden" compact
+        title="Expense access unavailable"
+        description="This account cannot open this expense. If you think this is a mistake, contact the pharmacy’s owner or admin."
+        actionLabel="Open Finance" onAction={() => router.replace('/finance' as any)} /> : null}
+    </ParityPage>
+  );
+}
+
+function ExpenseReceipt({expense,onReload}:{expense:FinanceExpense;onReload:()=>Promise<void>}) {
   const router=useRouter();
   const [busy,setBusy]=useState(false),[localError,setLocalError]=useState('');
+  const { width, fontScale } = useWindowDimensions();
+  const reflow = width < 360 || fontScale > 1.2;
   const uploadInFlight=useRef(false);
   const upload=async()=>{
     if(!expense || uploadInFlight.current)return;uploadInFlight.current=true;setBusy(true);setLocalError('');
@@ -250,23 +408,94 @@ function ExpenseReceipt({expense,loading,error,onReload}:{expense?:FinanceExpens
       await onReload();
     }catch(e){if(generation===getSessionGeneration())setLocalError(errorMessage(e,'Unable to upload receipt.'));}finally{if(assetUri?.startsWith('file://')){try{new File(assetUri).delete();}catch{}}uploadInFlight.current=false;if(generation===getSessionGeneration())setBusy(false);}
   };
-  return <ParityPage title="Expense receipt" subtitle="Capture or attach evidence to this expense." loading={loading} error={error||localError}>
-    {!expense?<EmptyState title="Expense not found" body="The requested expense is unavailable."/>:<>
-      <DataRow title={expense.supplier} subtitle={`${expense.description} · ${money(expense.amount)}`} status={expense.evidence_confirmed?'Evidence confirmed':'Evidence pending'}/>
+  return <ParityPage title={expenseReceiptTitle} subtitle={expenseReceiptSubtitle} error={localError}>
+    <>
+      <DataRow title={expense.supplier} subtitle={`${expense.description} · ${money(expense.amount)}`} status={expense.evidence_confirmed?'Evidence confirmed':'Evidence pending'} wrapText={reflow} statusBelow={reflow}/>
       <Button mode="contained" icon="camera" loading={busy} disabled={busy} onPress={()=>void upload()}>Capture / add receipt</Button>
-      <Button mode="outlined" accessibilityLabel="Attach receipt file" contentStyle={{minHeight:44}} disabled={busy} onPress={()=>void attachFile()}>Attach PDF or image</Button>
-      <Section title="Receipts">{expense.receipts?.length?expense.receipts.map(r=><DataRow key={r.id} title={r.filename} subtitle={`${Math.ceil(r.size/1024)} KB · ${dateLabel(r.created_at)}`} onPress={()=>router.push(`/finance/receipts/${r.id}` as any)}/>):<EmptyState title="No receipts" body="Add at least one receipt when evidence is required."/>}</Section>
-    </>}
+      <Button mode="outlined" contentStyle={{minHeight:44}} disabled={busy} onPress={()=>void attachFile()}>Attach PDF or image</Button>
+      <Section title="Receipts">{expense.receipts?.length?expense.receipts.map(r=><DataRow key={r.id} title={r.filename} subtitle={`${Math.ceil(r.size/1024)} KB · ${dateLabel(r.created_at)}`} wrapText={reflow} onPress={()=>router.push(`/finance/receipts/${r.id}` as any)}/>):<EmptyState title="No receipts" body="Add at least one receipt when evidence is required."/>}</Section>
+    </>
   </ParityPage>;
 }
 
-function ReceiptScreen({receiptId,loading,error}:{receiptId:number;loading:boolean;error:string}) {
-  const { user } = useAuth();
-  const accountScope = String(user?.id ?? user?.email ?? user?.username ?? 'anonymous');
-  return <ReceiptScreenInner key={`${accountScope}:${receiptId}`} accountScope={accountScope} receiptId={receiptId} loading={loading} error={error} />;
+const receiptSubtitle = 'Download or share the stored finance evidence.';
+type ReceiptMetadata =
+  | { kind: 'loading' | 'failed' | 'unlisted' | 'denied' }
+  | { kind: 'ready'; receipt: FinanceExpense['receipts'][number] };
+
+function ReceiptScreen() {
+  const { user, isLoading, identityGeneration } = useAuth();
+  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+  const { id: rawId } = useLocalSearchParams<{ id?: string }>();
+  const receiptId = typeof rawId === 'string' && /^[1-9]\d*$/.test(rawId) ? Number(rawId) : NaN;
+  const router = useRouter();
+  if (isLoading || (user && identityGeneration !== generation)) {
+    return <ParityPage title="Receipt" subtitle={receiptSubtitle} loading>{null}</ParityPage>;
+  }
+  if (!user || String(user.role).toUpperCase() === 'EXPLORER') return null;
+  if (!Number.isSafeInteger(receiptId)) {
+    return <ParityPage title="Receipt" subtitle={receiptSubtitle}>
+      <ContentState kind="empty" compact title="This receipt link isn’t valid"
+        description="Open Expenses to find available receipt links."
+        actionLabel="Open Expenses" onAction={() => router.replace('/finance/expenses' as any)} />
+    </ParityPage>;
+  }
+  const scope = `${user.id}:${generation}:${receiptId}`;
+  const accountScope = String(user.id ?? user.email ?? user.username ?? 'anonymous');
+  return <ScopedReceiptMetadata key={scope} receiptId={receiptId} generation={generation} accountScope={accountScope} />;
 }
 
-export function ReceiptScreenInner({accountScope,receiptId,loading,error}:{accountScope:string;receiptId:number;loading:boolean;error:string}) {
+function ScopedReceiptMetadata({ receiptId, generation, accountScope }: { receiptId: number; generation: number; accountScope: string }) {
+  const router = useRouter();
+  const [state, setState] = useState<ReceiptMetadata>({ kind: 'loading' });
+  const pending = useRef(false);
+  const attempt = useRef(0);
+  const load = useCallback(async () => {
+    if (pending.current || getSessionGeneration() !== generation) return;
+    pending.current = true;
+    const token = ++attempt.current;
+    const current = () => attempt.current === token && getSessionGeneration() === generation;
+    setState({ kind: 'loading' });
+    try {
+      // Expense metadata does not include archived receipts. It is not the download authority.
+      const expenses = await finance.expenses();
+      if (!current()) return;
+      if (expenses.some(expense => !Array.isArray(expense?.receipts))) {
+        setState({ kind: 'failed' });
+        return;
+      }
+      const receipt = expenses.flatMap(expense => expense.receipts).find(row => row?.id === receiptId);
+      setState(!receipt ? { kind: 'unlisted' }
+        : typeof receipt.filename === 'string' && receipt.filename.trim() ? { kind: 'ready', receipt } : { kind: 'failed' });
+    } catch (error) {
+      if (!current()) return;
+      const failure = error as { status?: number; response?: { status?: number } } | null;
+      const status = failure?.status ?? failure?.response?.status;
+      setState({ kind: status === 401 || status === 403 ? 'denied' : 'failed' });
+    } finally {
+      if (current()) pending.current = false;
+    }
+  }, [generation, receiptId]);
+  useEffect(() => {
+    void load();
+    return () => { ++attempt.current; pending.current = false; };
+  }, [load]);
+  const openExpenses = () => router.replace('/finance/expenses' as any);
+  const metadata = state.kind === 'ready' ? <Section title="Attached file">
+    <DataRow title={state.receipt.filename} wrapText />
+  </Section> : state.kind === 'failed' ? <ContentState kind="error" compact
+    title="Couldn’t check this receipt" description="Reload the receipt details, or try opening the receipt directly."
+    actionLabel="Reload receipt details" onAction={() => void load()} />
+    : state.kind === 'unlisted' || state.kind === 'denied' ? <ContentState kind="empty" compact
+      title={state.kind === 'unlisted' ? 'Receipt details aren’t listed' : 'Receipt details unavailable'}
+      description="Open Expenses to see the records available to this account."
+      actionLabel="Open Expenses" onAction={openExpenses} /> : null;
+  return <ReceiptScreenInner accountScope={accountScope} receiptId={receiptId} loading={state.kind === 'loading'} error="" metadata={metadata} />;
+}
+
+export function ReceiptScreenInner({ accountScope, receiptId, loading, error, metadata }: {
+  accountScope: string; receiptId: number; loading: boolean; error: string; metadata?: React.ReactNode;
+}) {
   const [busy, setBusy] = useState(false);
   const [localError, setLocalError] = useState('');
   const sessionRef = useRef<ReceiptShareSession | null>(null);
@@ -294,10 +523,11 @@ export function ReceiptScreenInner({accountScope,receiptId,loading,error}:{accou
   return (
     <ParityPage
       title="Receipt"
-      subtitle="Download or share the stored finance evidence."
+      subtitle={receiptSubtitle}
       loading={loading}
       error={error || localError}
     >
+      {metadata}
       <InfoNote title="Receipt evidence">
         Receipt files remain protected by the authenticated finance API.
       </InfoNote>
@@ -331,35 +561,85 @@ function BasScreen() {
   </ParityPage>;
 }
 
-function ReceivedDetail({invoice,loading,error,onReload}:{invoice?:FinanceInvoice;loading:boolean;error:string;onReload:()=>Promise<void>}) {
+const receivedDetailSubtitle = 'Review the current immutable invoice revision.';
+type ReceivedDetailRead =
+  | { kind: 'loading' | 'failed' | 'unavailable' }
+  | { kind: 'ready'; invoice: FinanceInvoice };
+
+function ReceivedDetailRoute() {
+  const { user, isLoading, identityGeneration } = useAuth();
+  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+  const { id: rawId } = useLocalSearchParams<{ id?: string }>();
+  const id = typeof rawId === 'string' && /^[1-9]\d*$/.test(rawId) ? Number(rawId) : NaN;
+  if (isLoading || (user && identityGeneration !== generation)) {
+    return <ParityPage title="Received invoice" subtitle={receivedDetailSubtitle} loading>{null}</ParityPage>;
+  }
+  if (!user || String(user.role).toUpperCase() === 'EXPLORER') return null;
+  return <ScopedReceivedDetail key={`${user.id}:${generation}:${id}`} id={id} generation={generation} />;
+}
+
+function ScopedReceivedDetail({ id, generation }: { id: number; generation: number }) {
+  const router = useRouter();
+  const validId = Number.isSafeInteger(id);
+  const pending = useRef(false);
+  const attempt = useRef(0);
+  const [state, setState] = useState<ReceivedDetailRead>({ kind: validId ? 'loading' : 'unavailable' });
+
+  const load = useCallback(async () => {
+    if (!validId || pending.current || generation !== getSessionGeneration()) return;
+    pending.current = true;
+    const token = ++attempt.current;
+    const current = () => token === attempt.current && generation === getSessionGeneration();
+    setState(previous => previous.kind === 'ready' ? previous : { kind: 'loading' });
+    try {
+      // Use the existing received-record read and never fall back to issued or bulk records.
+      const invoice = await finance.receivedInvoice(id);
+      if (!current()) return;
+      const amountPresent = (value: unknown) => (typeof value === 'number'
+        || (typeof value === 'string' && value.trim().length > 0)) && Number.isFinite(Number(value));
+      if (invoice?.id !== id || typeof invoice.number !== 'string' || !invoice.number
+        || !Number.isSafeInteger(invoice.version) || invoice.version < 1 || !invoice.payload
+        || !amountPresent(invoice.calculation?.payable) || !amountPresent(invoice.balance)) {
+        setState({ kind: 'failed' });
+        return;
+      }
+      setState({ kind: 'ready', invoice });
+    } catch (error) {
+      if (!current()) return;
+      const failure = error as { status?: number; response?: { status?: number } } | null;
+      const status = failure?.status ?? failure?.response?.status;
+      setState({ kind: status === 401 || status === 403 || status === 404 || status === 410 ? 'unavailable' : 'failed' });
+    } finally {
+      if (current()) pending.current = false;
+    }
+  }, [generation, id, validId]);
+
+  useEffect(() => {
+    void load();
+    return () => { ++attempt.current; pending.current = false; };
+  }, [load]);
+
+  if (state.kind === 'ready') return <ReceivedDetail invoice={state.invoice} onReload={load} />;
+  return <ParityPage title="Received invoice" subtitle={receivedDetailSubtitle} loading={state.kind === 'loading'}>
+    {state.kind === 'failed' ? <ContentState kind="error" compact
+      title="Couldn’t load this invoice" description="Try loading this received invoice again."
+      actionLabel="Reload invoice" onAction={() => void load()} /> : null}
+    {state.kind === 'unavailable' ? <ContentState kind="empty" compact
+      title="Invoice unavailable" description="Open Received invoices to find the invoices available to this account."
+      actionLabel="Open received invoices" onAction={() => router.replace('/finance/received' as any)} /> : null}
+  </ParityPage>;
+}
+
+function ReceivedDetail({invoice,onReload}:{invoice:FinanceInvoice;onReload:()=>Promise<void>}) {
   const [note,setNote]=useState(''),[fundConfirmed,setFundConfirmed]=useState(false),[busy,setBusy]=useState(false),[localError,setLocalError]=useState('');
   useEffect(()=>setFundConfirmed(false),[invoice?.id,invoice?.version]);
   const act=async(kind:'approve'|'revise'|'paid')=>{if(!invoice)return;setBusy(true);setLocalError('');try{if(kind==='approve')await finance.approveForPayment(invoice.id,invoice.version,note);if(kind==='revise'){if(!note.trim())throw new Error('Add a revision note first.');await finance.requestRevision(invoice.id,invoice.version,note);}if(kind==='paid'){if(invoice.kind==='super_request'&&!fundConfirmed)throw new Error('Confirm the payment went to the super fund.');await finance.markReceivedPaid(invoice.id,invoice.version,note,invoice.kind==='super_request'?fundConfirmed:undefined);}await onReload();}catch(e){setLocalError(errorMessage(e));}finally{setBusy(false);}};
-  return <ParityPage title="Received invoice" subtitle="Review the current immutable invoice revision." loading={loading} error={error||localError}>
-    {!invoice?<EmptyState title="Invoice not found" body="The requested received invoice is unavailable."/>:<>
-      <MetricGrid items={[{label:'Invoice',value:invoice.number},{label:'Revision',value:invoice.version},{label:'Payable',value:money(invoice.calculation.payable)},{label:'Balance',value:money(invoice.balance)}]}/>
+  return <ParityPage title="Received invoice" subtitle={receivedDetailSubtitle} error={localError}>
+      <MetricGrid reflowText minItemWidth={145} items={[{label:'Invoice',value:invoice.number},{label:'Revision',value:invoice.version},{label:'Payable',value:money(invoice.calculation.payable)},{label:'Balance',value:money(invoice.balance)}]}/>
       <DataRow title={invoice.payload.issuer_name} subtitle={invoice.payload.reference||'No reference'} status={financeStatus(invoice)}/>
       {invoice.last_review_note?<InfoNote title="Latest review note">{invoice.last_review_note}</InfoNote>:null}
       <Field label="Review note" value={note} multiline onChangeText={setNote}/>
       {invoice.kind==='super_request'?<Chip selected={fundConfirmed} disabled={busy} onPress={()=>setFundConfirmed(!fundConfirmed)}>Payment went to super fund</Chip>:null}
       <ActionButtons><Button mode="contained" loading={busy} onPress={()=>void act('approve')}>Approve for payment</Button><Button mode="outlined" disabled={busy||!note.trim()} onPress={()=>void act('revise')}>Request revision</Button><Button disabled={busy||(invoice.kind==='super_request'&&!fundConfirmed)} onPress={()=>void act('paid')}>Mark paid</Button></ActionButtons>
-    </>}
-  </ParityPage>;
-}
-
-function InvoiceHistory({invoice,loading,error}:{invoice?:FinanceInvoice;loading:boolean;error:string}) {
-  const rows=invoice?.revisions||[];
-  return <ParityPage title="Invoice history" subtitle="Immutable invoice revisions and review status." loading={loading} error={error}>
-    {!invoice?<EmptyState title="Invoice not found" body="The requested invoice is unavailable."/>:<Section title={invoice.number}>{rows.length?rows.map(r=><DataRow key={r.version} title={`Revision ${r.version}`} subtitle={`${dateLabel(r.created_at)} · payable ${money(r.calculation?.payable)}`} status={replaceUnderscore(r.review_status||r.invoice_status)}/>):<DataRow title={`Revision ${invoice.version}`} subtitle={`Current · ${money(invoice.calculation.payable)}`} status={financeStatus(invoice)}/>}</Section>}
-  </ParityPage>;
-}
-
-function InvoicePayment({invoice,loading,error,onReload}:{invoice?:FinanceInvoice;loading:boolean;error:string;onReload:()=>Promise<void>}) {
-  const router=useRouter();
-  const [amount,setAmount]=useState(invoice?.balance||''),[date,setDate]=useState(financeToday()),[reference,setReference]=useState(''),[fundConfirmed,setFundConfirmed]=useState(false),[busy,setBusy]=useState(false),[localError,setLocalError]=useState('');
-  useEffect(()=>{if(invoice)setAmount(invoice.balance)},[invoice]);
-  const save=async()=>{if(!invoice)return;setBusy(true);setLocalError('');try{await finance.payment(invoice.id,{request_key:idempotencyKey('payment'),date,amount,reference,fund_payment_confirmed:invoice.kind==='super_request'?fundConfirmed:true});await onReload();router.back();}catch(e){setLocalError(errorMessage(e));}finally{setBusy(false);}};
-  return <ParityPage title="Record payment" subtitle="Append payment history to the current invoice." loading={loading} error={error||localError}>
-    {!invoice?<EmptyState title="Invoice not found" body="The requested invoice is unavailable."/>:<><DataRow title={invoice.number} subtitle={`Balance ${money(invoice.balance)}`} status={financeStatus(invoice)}/><Field label="Amount (AUD)" value={String(amount)} keyboardType="decimal-pad" onChangeText={setAmount}/><Field label="Payment date" value={date} onChangeText={setDate}/><Field label="Reference" value={reference} onChangeText={setReference}/>{invoice.kind==='super_request'?<Chip selected={fundConfirmed} onPress={()=>setFundConfirmed(!fundConfirmed)}>Payment went to super fund</Chip>:null}<Button mode="contained" loading={busy} disabled={!amount||busy||(invoice.kind==='super_request'&&!fundConfirmed)} onPress={()=>void save()}>Record payment</Button></>}
   </ParityPage>;
 }

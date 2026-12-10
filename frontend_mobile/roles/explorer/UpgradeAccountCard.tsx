@@ -6,6 +6,7 @@ import { Button, Card, Dialog, HelperText, Portal, RadioButton, Text } from 'rea
 import { useRouter } from 'expo-router';
 import { UPGRADE_COPY, chooseAccountType } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
+import { colors, themed } from '@/constants/tokens';
 
 const CHOICES = [
   { staffRole: 'PHARMACIST', label: 'Pharmacist', body: 'You hold general AHPRA registration.' },
@@ -77,9 +78,9 @@ export function UpgradeAccountCard() {
 }
 
 const styles = StyleSheet.create({
-  card: { marginBottom: 16, borderRadius: 20, backgroundColor: '#FFFFFF' },
-  title: { fontWeight: '600', color: '#06214A' },
-  body: { fontSize: 13.5, lineHeight: 20, color: '#445474' },
-  warning: { color: '#8A4B00', marginTop: 8 },
+  card: { marginBottom: 16, borderRadius: 20, backgroundColor: colors.surfaceBg },
+  title: { fontWeight: '600', color: colors.textNavy },
+  body: { fontSize: 13.5, lineHeight: 20, color: themed('#445474', colors.textSecondary) },
+  warning: { color: colors.status.amber.fg, marginTop: 8 },
   option: { fontSize: 14, textAlign: 'left' },
 });

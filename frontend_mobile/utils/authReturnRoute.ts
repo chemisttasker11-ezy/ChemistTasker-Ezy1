@@ -42,6 +42,7 @@ const SAFE_QUERY_PARAMS = new Set([
  * - /admin-invitations
  * - /explore and /explore/*
  * - /offer-requirements/[positive offer id] (current account is checked by its detail API)
+ * - /{admin,owner,organization}/pharmacies/[positive pharmacy id]/{staff,locums,edit}
  * Rejects external, protocol-relative, backslash, traversal, and encoded escape routes.
  */
 export function sanitizeReturnTo(raw: unknown, mode?: 'session'): string | null {
@@ -85,7 +86,8 @@ export function sanitizeReturnTo(raw: unknown, mode?: 'session'): string | null 
 
   const cancellationCase = /^\/booking-cancellations\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(pathPart);
   if (cancellationCase) return pathPart;
-  if (pathPart === '/booking-cancellations' || pathPart === '/personal-calendar') return pathPart;
+  if (pathPart === '/booking-cancellations' || pathPart === '/personal-calendar' || pathPart === '/notifications') return pathPart;
+  if (pathPart === '/share/worker' || pathPart === '/share/scan') return pathPart;
   if (pathPart === '/booking-cancellations/referral') {
     const params = new URLSearchParams(queryPart || '');
     const values = params.getAll('token');
@@ -96,6 +98,11 @@ export function sanitizeReturnTo(raw: unknown, mode?: 'session'): string | null 
   // Reconstruct the exact receipt path; never let query parameters select an offer.
   const offerRequirement = /^\/offer-requirements\/([1-9]\d*)$/.exec(pathPart);
   if (offerRequirement) return Number.isSafeInteger(Number(offerRequirement[1])) ? pathPart : null;
+
+  // These protected routes still require the workspace and membership API
+  // to authorize the current account. Never carry query context into them.
+  const team = /^\/(?:admin|owner|organization)\/pharmacies\/([1-9]\d*)\/(?:staff|locums|edit)$/.exec(pathPart);
+  if (team) return Number.isSafeInteger(Number(team[1])) ? pathPart : null;
 
   const isAllowedPath =
     ALLOWED_EXACT_PATHS.has(pathPart) ||

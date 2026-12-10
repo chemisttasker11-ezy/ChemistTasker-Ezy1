@@ -13,7 +13,9 @@ test('workforce settings preserves payroll and contracted-hours editing while li
     assert.ok(source.includes(route), route);
 });
 test('linked tools disclose active-workspace scope and inherit branded mobile tokens', () => {
-  assert.match(source,/These tools use your active pharmacy workspace/);
+  assert.match(source,/Employment terms open for the pharmacy selected here/);
+  assert.match(source,/Other tools use your active pharmacy workspace/);
+  assert.match(source,/pathname: '\/workforce\/employment-engagements', params: \{ pharmacy_id \}/);
   assert.match(source,/fontFamily: font\.outfit\.medium/);
   assert.match(source,/minHeight: touch\.min/);
 });
@@ -108,8 +110,8 @@ test('workforce settings component VM: renders without TDZ, wires RootPageHeader
     listWorkSettings: async () => [
       { membership_id: 10, worker_name: 'Alice', role: 'PHARMACIST', employment_type: 'PART_TIME', contracted_weekly_minutes: 1800 },
     ],
-    listEmploymentEngagements: async () => [
-      { membership_id: 10, effective_from: '2026-01-01', award_classification: 'Level 1', pay_basis: 'AWARD', rate_weekday: 45, rate_saturday: 55, rate_sunday: 65, rate_public_holiday: 80 },
+    listEmploymentEngagements: async (pharmacy_id) => [
+      { pharmacy_id, membership_id: 10, effective_from: '2026-01-01', award_classification: 'Level 1', pay_basis: 'AWARD', rate_weekday: 45, rate_saturday: 55, rate_sunday: 65, rate_public_holiday: 80 },
     ],
     saveWorkSettings: async (body) => ({
       membership_id: body?.membership_id ?? 10,

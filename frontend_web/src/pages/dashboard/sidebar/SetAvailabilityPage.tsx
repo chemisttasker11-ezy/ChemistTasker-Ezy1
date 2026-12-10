@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -34,11 +35,16 @@ import AvailabilityReviewPanel from '../../../features/talent/AvailabilityReview
 import AvailabilityDatesOffPanel from '../../../features/talent/AvailabilityDatesOffPanel';
 import PersonalCalendarBusyPanel from '../../../features/talent/PersonalCalendarBusyPanel';
 import { useAuth } from '../../../contexts/AuthContext';
+import DashboardContentState from '../../../components/dashboard/DashboardContentState';
+import { resolveDashboardPath } from '../../../utils/dashboardPath';
+import { getSessionGeneration, watchSession } from '../../../../landing_next/shared/browser-session';
 import { GoogleMap, Marker, Circle, Autocomplete, useJsApiLoader } from '@react-google-maps/api';
 
 type AvailabilityEntry = UserAvailability & { notifyNewShifts?: boolean };
 type AvailabilityDraft = Omit<AvailabilityEntry, 'id'>;
 type AvailabilityPayload = UserAvailabilityPayload & { notify_new_shifts?: boolean };
+const deniedAvailabilityAccess = (failure: unknown) =>
+  [401, 403].includes((failure as { status?: number } | null)?.status ?? 0);
 
 const GOOGLE_LIBRARIES: ('places')[] = ['places'];
 
@@ -55,8 +61,9 @@ const createEmptyEntry = (): AvailabilityDraft => ({
 });
 
 const DNA = {
-  ink: '#06123A',
-  muted: '#5E6B8D',
+  // Theme variables: same values in light mode, readable in dark mode.
+  ink: 'var(--ct-text-primary)',
+  muted: 'var(--ct-text-secondary)',
   line: '#E5ECF7',
   blue: '#3C18A8',
   violet: '#5222B8',
@@ -64,7 +71,7 @@ const DNA = {
   cyan: '#08BEEA',
   mint: '#00A878',
   mintText: '#007A57', // AA on white; the mint accent itself is 3:1
-  surface: '#FFFFFF',
+  surface: 'var(--ct-surface-bg)',
   soft: '#F7F9FF',
 };
 
@@ -94,7 +101,7 @@ const cardSx = {
 const inputSx = {
   '& .MuiOutlinedInput-root': {
     borderRadius: '16px',
-    backgroundColor: '#fff',
+    backgroundColor: 'var(--ct-input-bg)',
     boxShadow: '0 10px 24px rgba(6, 18, 58, 0.04)',
     transition: 'box-shadow 180ms ease, transform 180ms ease',
     '&:hover': {
@@ -105,6 +112,18 @@ const inputSx = {
     },
   },
 };
+
+const miniCalendarGridSx = {
+  display: 'grid',
+  gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+  gap: 0.75,
+  '@media (max-width: 359px)': { gap: 0.5 },
+};
+const calendarFocusSx = {
+  '&.Mui-focusVisible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 1, zIndex: 1 },
+};
+const calendarDateLabel = new Intl.DateTimeFormat('en-AU', { dateStyle: 'full' });
+const calendarWeekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 const toIsoDate = (date: Date) => {
   const year = date.getFullYear();
@@ -124,6 +143,7 @@ const buildMonthCells = (anchor: Date) => {
     return {
       iso: toIsoDate(date),
       day: date.getDate(),
+      label: calendarDateLabel.format(date),
       inMonth: date.getMonth() === anchor.getMonth(),
     };
   });
@@ -131,12 +151,32 @@ const buildMonthCells = (anchor: Date) => {
 
 export default function SetAvailabilityPage() {
   const { user } = useAuth();
-  const [availabilityEntries, setAvailabilityEntries] = useState<AvailabilityEntry[]>([]);
-  const [availabilityReloadKey, setAvailabilityReloadKey] = useState(0);
+  return user ? <AvailabilityPage key={`${user.id}:${user.role}`} role={user.role} /> : null;
+}
+
+function AvailabilityPage({ role }: { role: string }) {
+  const [savedEntries, setSavedEntries] = useState<AvailabilityEntry[] | null>(null);
+  const availabilityEntries = useMemo(() => savedEntries ?? [], [savedEntries]);
+  const [readStatus, setReadStatus] = useState<'reading' | 'ready' | 'failed' | 'denied'>('reading');
+  const [readRevision, setReadRevision] = useState(0);
+  const [unconfirmedWrite, setUnconfirmedWrite] = useState<'create' | 'delete' | null>(null);
+  const [sessionChanged, setSessionChanged] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const session = useRef(getSessionGeneration()).current;
+  const active = useRef(false);
+  const readRequest = useRef<object | null>(null);
+  const writeRequest = useRef<object | null>(null);
+  const mayWrite = useRef(false);
+  const recoveryRegion = useRef<HTMLElement | null>(null);
+  const current = useCallback(() => active.current && getSessionGeneration() === session, [session]);
   const regularEntries = availabilityEntries.filter(entry => !entry.isUnavailable);
   const [currentEntry, setCurrentEntry] = useState<AvailabilityDraft>(createEmptyEntry());
-  const [notifyNewShifts, setNotifyNewShifts] = useState(false);
+  // This is a draft choice for the next regular slot, not a separate saved preference.
+  const [notifyOverride, setNotifyOverride] = useState<boolean | null>(null);
+  const notifyNewShifts = notifyOverride ?? regularEntries.some(entry => Boolean(entry.notifyNewShifts));
   const [selectedDates, setSelectedDates] = useState<string[]>([]);
+  const latestDraft = useRef({ entry: currentEntry, dates: selectedDates });
+  latestDraft.current = { entry: currentEntry, dates: selectedDates };
   const [dragSelecting, setDragSelecting] = useState(false);
   const [calendarMonth, setCalendarMonth] = useState(() => new Date());
   const [loading, setLoading] = useState(false);
@@ -235,33 +275,93 @@ export default function SetAvailabilityPage() {
     libraries: GOOGLE_LIBRARIES,
   });
 
-  useEffect(() => {
-    let current = true;
-    setAvailabilityEntries([]);
-    const fetchAvailability = async () => {
-      try {
-        const entries = await fetchUserAvailabilityService();
-        if (!current) return;
-        setAvailabilityEntries(entries as AvailabilityEntry[]);
-        setNotifyNewShifts(
-          (entries as any[]).some((entry) => Boolean(entry?.notifyNewShifts ?? entry?.notify_new_shifts))
-        );
-      } catch {
-        if (current) showSnackbar('Failed to load availability', 'error');
+  const clearInaccessibleAvailability = useCallback(() => {
+    mayWrite.current = false;
+    setSavedEntries(null);
+    setNotifyOverride(null);
+    setCurrentEntry(createEmptyEntry());
+    setSelectedDates([]);
+    setUnconfirmedWrite(null);
+    setReadStatus('denied');
+  }, []);
+  const refreshAvailability = useCallback(async () => {
+    if (!current() || readRequest.current || writeRequest.current) return;
+    const request = {};
+    readRequest.current = request;
+    const isCurrent = () => current() && readRequest.current === request;
+    mayWrite.current = false;
+    setReadStatus('reading');
+    try {
+      const entries = await fetchUserAvailabilityService();
+      if (!isCurrent()) return;
+      setSavedEntries(entries);
+      setReadRevision(value => value + 1);
+      setUnconfirmedWrite(null);
+      mayWrite.current = true;
+      setReadStatus('ready');
+    } catch (failure) {
+      if (!isCurrent()) return;
+      if (deniedAvailabilityAccess(failure)) clearInaccessibleAvailability();
+      else setReadStatus('failed');
+    } finally {
+      if (isCurrent()) readRequest.current = null;
+    }
+  }, [clearInaccessibleAvailability, current]);
+
+  useLayoutEffect(() => {
+    active.current = true;
+    const invalidate = () => {
+      if (getSessionGeneration() !== session) {
+        mayWrite.current = false;
+        setSessionChanged(true);
       }
     };
+    const unsubscribe = watchSession(invalidate);
+    invalidate();
+    return () => {
+      active.current = false;
+      mayWrite.current = false;
+      readRequest.current = null;
+      writeRequest.current = null;
+      unsubscribe();
+    };
+  }, [session]);
 
-    if (user) void fetchAvailability();
-    return () => { current = false; };
-  }, [user?.id, availabilityReloadKey]);
+  useEffect(() => {
+    let subscribed = true;
+    // Do not issue a first read for React StrictMode's discarded setup pass.
+    const refresh = () => { if (subscribed) void refreshAvailability(); };
+    queueMicrotask(refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      subscribed = false;
+      window.removeEventListener('focus', refresh);
+    };
+  }, [refreshAvailability]);
 
-  const onboardingRole = useMemo(() => {
-    if (!user?.role) return null;
-    if (user.role === 'PHARMACIST') return 'pharmacist';
-    if (user.role === 'OTHER_STAFF') return 'other_staff';
-    if (user.role === 'EXPLORER') return 'explorer';
-    return null;
-  }, [user?.role]);
+  const beginAvailabilityWrite = () => {
+    if (!current() || !mayWrite.current || readRequest.current || writeRequest.current) return null;
+    const request = {};
+    writeRequest.current = request;
+    setWriting(true);
+    return () => {
+      if (!current() || writeRequest.current !== request) return;
+      writeRequest.current = null;
+      setWriting(false);
+    };
+  };
+  const requireReadBeforeAnotherWrite = (operation: 'create' | 'delete') => {
+    mayWrite.current = false;
+    setUnconfirmedWrite(operation);
+    setReadStatus('failed');
+  };
+  const retryAvailability = () => {
+    if (!current() || readRequest.current || writeRequest.current) return;
+    recoveryRegion.current?.focus({ preventScroll: true });
+    void refreshAvailability();
+  };
+  const onboardingRole = role === 'PHARMACIST' ? 'pharmacist' : role === 'OTHER_STAFF' ? 'other_staff'
+    : role === 'EXPLORER' ? 'explorer' : null;
 
   useEffect(() => {
     const fetchLocation = async () => {
@@ -368,7 +468,20 @@ export default function SetAvailabilityPage() {
         return showSnackbar('Repeat end must be after date', 'error');
     }
 
+    const release = beginAvailabilityWrite();
+    if (!release) return;
     setLoading(true);
+    const submittedSelection = new Set([...datesToAdd, ...(currentEntry.isRecurring ? selectedDates : [])]);
+    const disarmSubmittedDates = () => {
+      const retained = latestDraft.current.dates.filter(date => !submittedSelection.has(date));
+      setSelectedDates(retained);
+      setCurrentEntry(entry => submittedSelection.has(entry.date) ? {
+        ...entry,
+        date: retained[0] ?? '',
+        recurringEndDate: currentEntry.isRecurring && entry.isRecurring && entry.recurringEndDate === currentEntry.recurringEndDate
+          ? '' : entry.recurringEndDate,
+      } : entry);
+    };
     try {
       const payloads: AvailabilityPayload[] = datesToAdd.map((date) => ({
         date,
@@ -382,27 +495,60 @@ export default function SetAvailabilityPage() {
         notes: currentEntry.notes,
       }));
 
-      const createdEntries = await Promise.all(payloads.map(createUserAvailabilityService));
-      setAvailabilityEntries(prev => [...prev, ...(createdEntries as AvailabilityEntry[])]);
-      setCurrentEntry(createEmptyEntry());
-      setSelectedDates([]);
+      // Keep the write lease until every existing request settles. A first failure
+      // must not let an older read replace a later confirmed sibling result.
+      const results = await Promise.allSettled(payloads.map(createUserAvailabilityService));
+      if (!current()) return;
+      const confirmed = results.flatMap(result => result.status === 'fulfilled' ? [result.value] : []);
+      if (confirmed.length) setSavedEntries(prev => [...(prev ?? []), ...confirmed]);
+      const failures = results.filter(result => result.status === 'rejected');
+      if (failures.length) {
+        if (failures.some(result => deniedAvailabilityAccess(result.reason))) {
+          clearInaccessibleAvailability();
+          return;
+        }
+        const uncertain = confirmed.length > 0 || failures.some(result =>
+          ![400, 422].includes((result.reason as { status?: number } | null)?.status ?? 0));
+        if (uncertain) {
+          disarmSubmittedDates();
+          requireReadBeforeAnotherWrite('create');
+        } else showSnackbar('Failed to save slot', 'error');
+        return;
+      }
+      if (latestDraft.current.entry === currentEntry && latestDraft.current.dates === selectedDates) {
+        setCurrentEntry(createEmptyEntry());
+        setSelectedDates([]);
+      } else disarmSubmittedDates();
       showSnackbar('Time slot added', 'success');
     } catch {
-      showSnackbar('Failed to save slot', 'error');
+      if (current()) {
+        disarmSubmittedDates();
+        requireReadBeforeAnotherWrite('create');
+      }
     } finally {
-      setLoading(false);
+      release();
+      if (current()) setLoading(false);
     }
   };
 
   const handleDeleteEntry = async (id: number) => {
+    if (!regularEntries.some(entry => entry.id === id)) return;
+    const release = beginAvailabilityWrite();
+    if (!release) return;
     try {
       await deleteUserAvailabilityService(id);
-      setAvailabilityEntries(prev => prev.filter(e => e.id !== id));
+      if (!current()) return;
+      setSavedEntries(prev => prev?.filter(entry => entry.id !== id) ?? null);
       showSnackbar('Slot deleted', 'success');
-    } catch {
-      showSnackbar('Failed to delete slot', 'error');
-    }
+    } catch (failure) {
+      if (!current()) return;
+      if (deniedAvailabilityAccess(failure)) clearInaccessibleAvailability();
+      else requireReadBeforeAnotherWrite('delete');
+    } finally { release(); }
   };
+
+  if (sessionChanged) return <DashboardContentState compact kind="error" stableActionFocus title="Your sign-in changed"
+    description="Reload to see availability for your current account." actionLabel="Reload page" onAction={() => window.location.reload()} />;
 
   return (
     <Container
@@ -413,20 +559,44 @@ export default function SetAvailabilityPage() {
         fontFamily: DASHBOARD_FONT_FAMILY,
       }}
     >
-      <Typography
-        variant="h4"
-        gutterBottom
-        sx={{
-          color: DNA.ink,
-          letterSpacing: '-0.03em',
-          animation: `${fadeUp} 360ms ease`,
-        }}
-      >
-        Set Your Availability
-      </Typography>
+      <Box data-ct-tokens>
+        <Typography
+          variant="h4"
+          gutterBottom
+          sx={{
+            color: 'var(--ct-text-primary)',
+            letterSpacing: '-0.03em',
+            animation: `${fadeUp} 360ms ease`,
+          }}
+        >
+          Set Your Availability
+        </Typography>
+      </Box>
       <AvailabilityReviewPanel revision={JSON.stringify(availabilityEntries)} />
       <PersonalCalendarBusyPanel />
-      <AvailabilityDatesOffPanel onChanged={() => setAvailabilityReloadKey(value => value + 1)} />
+      <Box component="section" aria-label="Saved availability" tabIndex={-1} ref={recoveryRegion}>
+        {readStatus === 'failed' && <Box sx={{ mb: 2 }}>
+          <DashboardContentState compact kind="error" stableActionFocus
+            title={unconfirmedWrite ? 'Your change wasn’t fully confirmed' : 'Couldn’t load saved availability'}
+            description={unconfirmedWrite === 'create' ? 'Refresh to check what was saved, then select any dates you still need to add.'
+              : unconfirmedWrite === 'delete' ? 'Refresh to check whether the time slot was removed.'
+              : savedEntries === null ? 'Refresh to see your time slots, dates off and matching preference.'
+                : 'Previously loaded availability is shown below. Refresh before saving changes.'}
+            actionLabel="Refresh saved availability" onAction={retryAvailability} />
+        </Box>}
+        {readStatus === 'denied' && <Alert severity="error" sx={{ mb: 2 }}>
+          Saved availability isn’t accessible for this sign-in.
+          <Box sx={{ mt: 0.5 }}>
+            <Button component={RouterLink} to={resolveDashboardPath(role)} color="inherit" size="small"
+              sx={{ minHeight: 44, '&.Mui-focusVisible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2 } }}>
+              Open overview
+            </Button>
+          </Box>
+        </Alert>}
+        {readStatus === 'reading' && <Typography role="status" sx={{ mb: 1, color: 'text.secondary' }}>Checking saved availability…</Typography>}
+        <AvailabilityDatesOffPanel entries={savedEntries} readStatus={readStatus} readRevision={readRevision}
+          writing={writing} beginWrite={beginAvailabilityWrite} onRefresh={refreshAvailability} onManualRefresh={retryAvailability} onAccessDenied={clearInaccessibleAvailability} />
+      </Box>
 
       <Paper
         sx={{
@@ -436,23 +606,24 @@ export default function SetAvailabilityPage() {
           background: DNA.surface,
         }}
       >
-        <FormControlLabel
-          control={
-            <Checkbox
-              checked={notifyNewShifts}
-              onChange={(e) => setNotifyNewShifts(e.target.checked)}
-            />
-          }
-          label="Notify me when new public shifts match my availability"
-          sx={{
-            alignItems: 'flex-start',
-            m: 0,
-            '& .MuiFormControlLabel-label': { fontWeight: 900, color: DNA.ink },
-          }}
-        />
-        <Typography variant="body2" sx={{ mt: 0.75, ml: 4, color: DNA.muted, fontWeight: 700 }}>
-          Turn this on before you save a time slot to hear about matching public shifts.
-        </Typography>
+        {savedEntries !== null ? <>
+          <FormControlLabel
+            control={
+              <Checkbox checked={notifyNewShifts} onChange={(event) => setNotifyOverride(event.target.checked)} />
+            }
+            label="Notify me when new public shifts match my availability"
+            sx={{
+              alignItems: 'flex-start',
+              m: 0,
+              '& .MuiFormControlLabel-label': { fontWeight: 900, color: DNA.ink },
+            }}
+          />
+          <Typography variant="body2" sx={{ mt: 0.75, ml: 4, color: DNA.muted, fontWeight: 700 }}>
+            Turn this on before you save a time slot to hear about matching public shifts.
+          </Typography>
+        </> : <Typography variant="body2" sx={{ color: DNA.muted, fontWeight: 700 }}>
+          {readStatus === 'reading' ? 'Checking your matching-shifts preference…' : 'Your matching-shifts preference isn’t available yet.'}
+        </Typography>}
       </Paper>
 
       <Paper sx={cardSx}>
@@ -645,8 +816,8 @@ export default function SetAvailabilityPage() {
                 color: DNA.ink,
               },
               '& .Mui-selected': {
-                bgcolor: `${alpha(DNA.blue, 0.10)} !important`,
-                color: `${DNA.blue} !important`,
+                bgcolor: 'var(--ct-soft-primary) !important',
+                color: 'var(--ct-accent-strong) !important',
               },
             }}
           >
@@ -660,13 +831,17 @@ export default function SetAvailabilityPage() {
           </Typography>
 
           <Box
+            role="group"
+            aria-label="Availability calendar"
+            data-ct-tokens
             onMouseLeave={() => setDragSelecting(false)}
             onMouseUp={() => setDragSelecting(false)}
             sx={{
-              border: `1px solid ${alpha(DNA.blue, 0.10)}`,
+              border: '1px solid var(--ct-border-color)',
               borderRadius: 3,
               p: 1.5,
-              backgroundColor: '#fff',
+              '@media (max-width: 359px)': { px: 1 },
+              backgroundColor: 'var(--ct-input-bg)',
               userSelect: 'none',
               width: '100%',
               maxWidth: 560,
@@ -674,58 +849,72 @@ export default function SetAvailabilityPage() {
             }}
           >
             <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-              <IconButton size="small" onClick={() => setCalendarMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}>
+              <IconButton size="small" aria-label="Previous month" disableFocusRipple
+                sx={{ minWidth: 44, minHeight: 44, color: 'var(--ct-accent-strong)', ...calendarFocusSx }}
+                onClick={() => setCalendarMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))}>
                 <ChevronLeft fontSize="small" />
               </IconButton>
-              <Typography variant="subtitle2" sx={{ fontWeight: 900, color: DNA.ink }}>
+              <Typography variant="subtitle2" aria-live="polite" sx={{ fontWeight: 900, color: 'var(--ct-text-primary)', textAlign: 'center' }}>
                 {calendarMonth.toLocaleDateString('en-AU', { month: 'long', year: 'numeric' })}
               </Typography>
-              <IconButton size="small" onClick={() => setCalendarMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))}>
+              <IconButton size="small" aria-label="Next month" disableFocusRipple
+                sx={{ minWidth: 44, minHeight: 44, color: 'var(--ct-accent-strong)', ...calendarFocusSx }}
+                onClick={() => setCalendarMonth((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))}>
                 <ChevronRight fontSize="small" />
               </IconButton>
             </Box>
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 0.75, mb: 0.75 }}>
-              {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((day, index) => (
-                <Typography key={`${day}-${index}`} variant="caption" sx={{ textAlign: 'center', color: DNA.muted, fontWeight: 900 }}>
-                  {day}
+            <Box aria-hidden="true" sx={{ ...miniCalendarGridSx, mb: 0.75 }}>
+              {calendarWeekdays.map(day => (
+                <Typography key={day} variant="caption" sx={{ textAlign: 'center', color: 'var(--ct-text-secondary)', fontWeight: 900 }}>
+                  {day[0]}
                 </Typography>
               ))}
             </Box>
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 0.75 }}>
-              {monthCells.map((cell, index) => {
+            <Box sx={miniCalendarGridSx}>
+              {monthCells.map(cell => {
                 const selected = selectedDateSet.has(cell.iso);
                 const saved = savedAvailabilityDateSet.has(cell.iso);
                 const recurringPreview = recurringPreviewDateSet.has(cell.iso);
                 return (
                   <Button
-                    key={`${cell.iso}-${index}`}
+                    key={cell.iso}
+                    type="button"
                     variant={selected ? 'contained' : 'outlined'}
                     size="small"
+                    aria-label={`${cell.label}${saved ? ', saved availability' : ''}${recurringPreview ? ', recurring preview' : ''}`}
+                    aria-pressed={selected}
+                    disableFocusRipple
                     onMouseDown={(event) => {
+                      if (event.button !== 0) return;
                       event.preventDefault();
                       setDragSelecting(true);
                       toggleCalendarDate(cell.iso);
                     }}
+                    onClick={(event) => {
+                      // Native keyboard/assistive activation has no mouse-down. Pointer
+                      // clicks were already handled there to retain the existing drag.
+                      if (event.detail === 0) toggleCalendarDate(cell.iso);
+                    }}
                     onMouseEnter={() => {
                       if (dragSelecting) addCalendarDate(cell.iso);
                     }}
-                    sx={{
+                    sx={(theme) => ({
                       minWidth: 0,
-                      height: 38,
+                      height: { xs: 38, md: 44 },
                       p: 0,
-                      opacity: cell.inMonth ? 1 : 0.35,
-                      borderColor: selected ? DNA.blue : saved ? DNA.violet : alpha(DNA.blue, 0.14),
+                      fontVariantNumeric: 'tabular-nums',
+                      borderColor: selected || saved ? 'var(--ct-accent-strong)' : 'var(--ct-border-color)',
+                      borderStyle: 'solid',
                       borderWidth: saved && !selected ? 2 : 1,
-                      bgcolor: selected
-                        ? undefined
-                        : recurringPreview
-                          ? alpha(DNA.mint, 0.14)
-                          : saved
-                            ? alpha(DNA.violet, 0.10)
-                            : undefined,
-                      color: !selected && recurringPreview ? DNA.mintText : !selected && saved ? DNA.violet : undefined,
+                      bgcolor: selected ? undefined : recurringPreview ? 'var(--ct-status-green-bg)'
+                        : saved ? 'var(--ct-tone-violet-bg)' : undefined,
+                      color: selected ? undefined : recurringPreview ? 'var(--ct-status-green-fg)'
+                        : saved ? 'var(--ct-tone-violet-fg)'
+                          : !cell.inMonth ? 'var(--ct-text-secondary)'
+                            : theme.palette.mode === 'light' ? 'var(--ct-accent-strong)' : 'var(--ct-text-primary)',
                       fontWeight: recurringPreview || saved ? 900 : 700,
-                    }}
+                      ...calendarFocusSx,
+                    })}
                   >
                     {cell.day}
                   </Button>
@@ -770,11 +959,11 @@ export default function SetAvailabilityPage() {
                   px: 1.6,
                   fontWeight: 800,
                   color: DNA.ink,
-                  backgroundColor: '#fff',
+                  backgroundColor: 'var(--ct-input-bg)',
                 },
                 '& .Mui-selected': {
-                  bgcolor: `${alpha(DNA.blue, 0.10)} !important`,
-                  color: `${DNA.blue} !important`,
+                  bgcolor: 'var(--ct-soft-primary) !important',
+                  color: 'var(--ct-accent-strong) !important',
                 },
               }}
             >
@@ -844,7 +1033,7 @@ export default function SetAvailabilityPage() {
           <Button
             variant="contained"
             onClick={handleAddEntry}
-            disabled={loading}
+            disabled={writing || readStatus !== 'ready'}
             sx={{
               alignSelf: 'flex-start',
               px: 3,
@@ -863,13 +1052,17 @@ export default function SetAvailabilityPage() {
         </Box>
       </Paper>
 
-      <Typography variant="h6" gutterBottom sx={{ fontWeight: 900, color: DNA.ink }}>
-        Your Time Slots
-      </Typography>
-      {regularEntries.length === 0 ? (
-        <Typography sx={{ color: DNA.muted, fontWeight: 700 }}>No time slots added yet.</Typography>
-      ) : (
-        regularEntries.map((e, index) => (
+      <Box data-ct-tokens>
+        <Typography variant="h6" gutterBottom sx={{ fontWeight: 900, color: 'var(--ct-text-primary)' }}>
+          Your Time Slots
+        </Typography>
+        {regularEntries.length === 0 && (
+          <Typography sx={{ color: 'var(--ct-text-secondary)', fontWeight: 700 }}>
+            {readStatus === 'ready' ? 'No time slots added yet.' : readStatus === 'reading' ? 'Checking saved time slots…' : 'Saved time slots could not be confirmed.'}
+          </Typography>
+        )}
+      </Box>
+      {regularEntries.map((e, index) => (
           <Paper
             key={e.id}
             sx={{
@@ -910,13 +1103,13 @@ export default function SetAvailabilityPage() {
             <Button
               color="error"
               onClick={() => handleDeleteEntry(e.id)}
+              disabled={writing || readStatus !== 'ready'}
               sx={{ fontWeight: 900 }}
             >
               Delete
             </Button>
           </Paper>
-        ))
-      )}
+        ))}
 
       <Snackbar
         open={snackbarOpen}

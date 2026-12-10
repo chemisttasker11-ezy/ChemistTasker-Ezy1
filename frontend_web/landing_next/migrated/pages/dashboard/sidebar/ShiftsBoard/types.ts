@@ -36,9 +36,12 @@ export type CounterOfferTrack = {
 import type { FilterConfig } from '../../../../../shared-ui/shifts/model';
 export type { FilterConfig } from '../../../../../shared-ui/shifts/model';
 
+export type PublicResultsError = 'unavailable' | 'invalid-organization';
+
 export type ShiftsBoardProps = {
   title: string;
   publicPresentation?: boolean;
+  publicResultsError?: PublicResultsError;
   shifts: Shift[];
   loading?: boolean;
   onApplyAll: (shift: Shift) => Promise<void> | void;

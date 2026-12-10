@@ -355,6 +355,24 @@ class TimesheetPeriod(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
+    def overlapping_periods(self):
+        return type(self).objects.filter(
+            pharmacy_id=self.pharmacy_id, start_date__lte=self.end_date, end_date__gte=self.start_date,
+        ).exclude(pk=self.pk)
+
+    def payroll_overlapping_periods(self):
+        """Overlaps that could settle the same work twice. A locked report that was never locked with payroll never pays."""
+        overlaps = self.overlapping_periods()
+        never_pays = [
+            manifest.period_id
+            for manifest in TimesheetManifest.objects.filter(period__in=overlaps, period__status=self.Status.LOCKED)
+            if not any(snapshot.get("payroll_enabled") for snapshot in [
+                manifest.snapshot or {},
+                *((c.get("superseded_manifest") or {}) for c in (manifest.snapshot or {}).get("corrections", [])),
+            ])
+        ]
+        return overlaps.exclude(pk__in=never_pays)
+
     class Meta:
         ordering = ["-start_date", "-id"]
         constraints = [
@@ -488,6 +506,17 @@ class TimesheetCheckDecision(models.Model):
 
     class Meta:
         ordering = ["created_at", "id"]
+
+
+class TimesheetPayrollCoverInclusion(models.Model):
+    timesheet = models.ForeignKey(Timesheet, on_delete=models.CASCADE, related_name="payroll_cover_inclusions")
+    cover = models.ForeignKey("attendance.ProvisionalAttendance", on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    reason = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["timesheet", "cover"], name="wf_payroll_cover_once_per_sheet")]
 
 
 class TimesheetComment(models.Model):

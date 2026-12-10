@@ -78,7 +78,7 @@ test('settings renders and filters 20 real pharmacy options and guards scope cha
   cursor = 0; tree = Screen();
   options = findNodes(tree, 'ListItem'); assert.equal(options.length, 2, 'one filtered option in each picker');
   const retainedPeriod = options.find(p => p !== undefined && !p.accessibilityState.checked && Array.isArray(p.title().props.children) && p.title().props.children.join('').includes('2026-11-20')).onPress;
-  const openBtn = findNodes(tree, 'Button').find(b => b.children === 'Open current fortnight');
+  const openBtn = findNodes(tree, 'Button').find(b => b.children === 'Open this fortnight');
   assert.ok(openBtn && !openBtn.disabled); openBtn.onPress(); assert.ok(deferredAction);
   const before = requested.length;
   retainedPharmacy(); retainedPeriod();
@@ -88,6 +88,6 @@ test('settings renders and filters 20 real pharmacy options and guards scope cha
   assert.equal(findNodes(tree, 'ListItem').filter(p => p.accessibilityState.checked).length, 0, 'filtered non-selected options did not become selected');
   deferredAction.resolve({ id: 999 }); await new Promise(setImmediate);
 });\n`;
-  const context = {test, assert, fs, path, vm, ts: dependency('typescript'), text: fs.readFileSync(path.join(__dirname, '../app/workforce-timesheets.tsx'), 'utf8'), __dirname, setImmediate, console, Promise};
+  const context = {test, assert, fs, path, vm, require, ts: dependency('typescript'), text: fs.readFileSync(path.join(__dirname, '../app/workforce-timesheets.tsx'), 'utf8'), __dirname, setImmediate, console, Promise};
   vm.runInNewContext(caseSource, context);
 }

@@ -11,7 +11,7 @@ from billing.models import FulfillmentCheckout, ShiftPayment
 from client_profile.characterization_support import client_for
 from shifts.models import Shift, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from workforce.models import RosterPeriod, TimesheetManifest
-from workforce.roster.publication import unpublish_roster_period
+from workforce.roster.publication import publish_roster_period, unpublish_roster_period
 from workforce.tests.test_payroll_activation_locking import PayrollFreezeFixture
 
 
@@ -119,8 +119,10 @@ class AssignmentFreezeContracts(AssignmentFreezeFixture, TestCase):
     def test_queryset_delete_cannot_remove_a_locked_assignment(self):
         with patch('workforce.signals.rebuild_timesheet_task.delay'):
             self.assertEqual(self.activate().status_code, 200)
+            publish_roster_period(RosterPeriod.objects.get(pharmacy=self.pharmacy), self.manager, force_warnings=True)
         self.review()
         self.freeze()
+        unpublish_roster_period(RosterPeriod.objects.get(pharmacy=self.pharmacy), self.manager)
         with self.assertRaises(ValidationError), transaction.atomic():
             ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).delete()
         self.assertTrue(ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).exists())
@@ -132,7 +134,6 @@ class AssignmentFreezeContracts(AssignmentFreezeFixture, TestCase):
 
     def test_audited_correction_replays_the_same_paid_event_without_second_charge(self):
         from workforce.timesheets import correct_locked_period
-        from workforce.roster.publication import publish_roster_period
         from attendance.models import AttendanceSession, AttendanceEvent
         from datetime import datetime
         from zoneinfo import ZoneInfo
@@ -158,9 +159,6 @@ class AssignmentFreezeContracts(AssignmentFreezeFixture, TestCase):
                 assignment=assignment, started_at=start, ended_at=end)
             for kind, moment in (('CLOCK_IN', start), ('CLOCK_OUT', end)):
                 AttendanceEvent.objects.create(session=session, event_type=kind, occurred_at=moment, source='QR_KIOSK')
-            from memberships.models import Membership
-            Membership.objects.create(user=self.worker, pharmacy=self.pharmacy, role='ASSISTANT',
-                                      employment_type='LOCUM', status='ACCEPTED', is_active=True)
             publish_roster_period(RosterPeriod.objects.get(pharmacy=self.pharmacy), self.manager, force_warnings=True)
             self.review()
             adjustment = self.freeze()
@@ -203,8 +201,10 @@ class AssignmentFreezeContracts(AssignmentFreezeFixture, TestCase):
     def test_payroll_slot_time_edit_after_unpublish_requires_existing_correction(self):
         with patch('workforce.signals.rebuild_timesheet_task.delay'):
             self.assertEqual(self.activate().status_code, 200)
+            publish_roster_period(RosterPeriod.objects.get(pharmacy=self.pharmacy), self.manager, force_warnings=True)
         self.review()
         manifest = self.freeze()
+        unpublish_roster_period(RosterPeriod.objects.get(pharmacy=self.pharmacy), self.manager)
         original_end = self.slot.end_time
         self.slot.end_time = time(19)
         with self.assertRaises(ValidationError) as refused:
@@ -242,8 +242,10 @@ class AssignmentFreezeContracts(AssignmentFreezeFixture, TestCase):
             self.assignment.refresh_from_db()
             self.assignment.source_offer = None  # Model a plain staff roster assignment, not a marketplace booking.
             self.assignment.save(update_fields=['source_offer'])
+            publish_roster_period(RosterPeriod.objects.get(pharmacy=self.pharmacy), self.manager, force_warnings=True)
         self.review()
         manifest = self.freeze()
+        unpublish_roster_period(RosterPeriod.objects.get(pharmacy=self.pharmacy), self.manager)
         rate = self.assignment.unit_rate
         url = f'/api/v1/roster-owner/{self.assignment.pk}/'
         response = client_for(self.manager).patch(url, {'unit_rate': '99.00'}, format='json')

@@ -7,6 +7,7 @@ import AccessNotice from './access-notice';
 import {useSession} from '@/shared/session-provider';
 import {loginHref} from '@/shared/browser-session';
 import {chemistTaskerApi} from '@/lib/chemisttasker-api';
+import {authDomain} from '@chemisttasker/shared-core';
 import {type RichNode} from '@/components/rich-content';
 import type {Page} from '@/lib/hub';
 import {fullDate,initials,relativeTime,richText} from './social-format';
@@ -57,7 +58,7 @@ function Feed({hub,label,initial}:{hub:string;label:string;initial:Page<PublicPo
  const aboutPanel=<>
   <p>{about}</p>
   <p className="ct-about-fact"><Globe size={15} aria-hidden="true"/> Public · anyone can read these posts, including visitors who aren’t signed in.</p>
-  <div className="ct-about-access">{allowed?<p>You can post and join the conversation here.</p>:canInteract?<p>Complete profile verification to post or comment. You can still read, react and vote.</p>:<AccessNotice hub={hub} path={`/hubs/${hub}`}/>}</div>
+  <div className="ct-about-access">{allowed?<p>You can post and join the conversation here.</p>:canInteract?<p>Complete profile verification to post or comment. You can still read, react and vote. If verification is stuck, <Link href={authDomain.accessRequestHref(`/hubs/${hub}`)}>contact support</Link>.</p>:<AccessNotice hub={hub} path={`/hubs/${hub}`}/>}</div>
  </>;
  return <main className="ct-shell">
   <Link href="/hubs" className="ct-back"><ArrowLeft size={16}/> All communities</Link>

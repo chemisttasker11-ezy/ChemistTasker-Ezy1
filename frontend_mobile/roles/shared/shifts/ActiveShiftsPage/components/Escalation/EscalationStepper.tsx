@@ -11,7 +11,7 @@ import {
     Lock,
 } from 'lucide-react-native';
 import { EscalationLevelKey, Shift, getShiftAudienceLevel } from '@chemisttasker/shared-core';
-import { colors as tokenColors, font, radius, space, touch } from '@/constants/tokens';
+import { colors as tokenColors, font, radius, space, touch, themed } from '@/constants/tokens';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { customTheme, levelColors } from '../../theme';
 import { getLevelLabel } from '../../utils/displayHelpers';
@@ -52,15 +52,15 @@ function renderLevelIcon(level: EscalationLevelKey, isPlatform: boolean, isPlatf
     }
     switch (level) {
         case 'FULL_PART_TIME':
-            return <Users size={18} color="#FFFFFF" />;
+            return <Users size={18} color={tokenColors.onPrimary} />;
         case 'LOCUM_CASUAL':
-            return <Heart size={18} color="#FFFFFF" />;
+            return <Heart size={18} color={tokenColors.onPrimary} />;
         case 'OWNER_CHAIN':
-            return <Store size={18} color="#FFFFFF" />;
+            return <Store size={18} color={tokenColors.onPrimary} />;
         case 'ORG_CHAIN':
-            return <Building2 size={18} color="#FFFFFF" />;
+            return <Building2 size={18} color={tokenColors.onPrimary} />;
         default:
-            return <Users size={18} color="#FFFFFF" />;
+            return <Users size={18} color={tokenColors.onPrimary} />;
     }
 }
 
@@ -137,7 +137,7 @@ export default function EscalationStepper({
                     <Surface style={[styles.stepWrap, styles.stepItem]} elevation={0}>
                         <View style={[styles.stepConnector, styles.stepConnectorReached]} />
                         <View style={[styles.stepCircle, styles.stepCircleReached]}>
-                            <Lock size={16} color="#FFFFFF" />
+                            <Lock size={16} color={tokenColors.onPrimary} />
                         </View>
                         <View style={styles.stepDot} />
                         <Text style={[styles.stepText, styles.privateStepText]} numberOfLines={2}>
@@ -240,7 +240,7 @@ export default function EscalationStepper({
             {escalating ? (
                 <View style={styles.escalateBox}>
                     <View style={styles.escalateIcon}>
-                        <ActivityIndicator size="small" color="#FFFFFF" />
+                        <ActivityIndicator size="small" color={tokenColors.onPrimary} />
                     </View>
                     <View style={styles.escalateCopy}>
                         <Text style={styles.escalateTitle}>Escalating...</Text>
@@ -250,7 +250,7 @@ export default function EscalationStepper({
             ) : targetEscalateLevel ? (
                 <View style={styles.escalateBox}>
                     <View style={styles.escalateIcon}>
-                        <TrendingUp size={22} color="#FFFFFF" />
+                        <TrendingUp size={22} color={tokenColors.onPrimary} />
                     </View>
                     <View style={styles.escalateCopy}>
                         <Text style={styles.escalateTitle}>Need more candidates?</Text>
@@ -343,7 +343,7 @@ const styles = StyleSheet.create({
         height: 36,
         borderRadius: 18,
         borderWidth: 2,
-        borderColor: '#E9D5FF',
+        borderColor: themed('#E9D5FF', tokenColors.border),
         alignItems: 'center',
         justifyContent: 'center',
         shadowColor: tokenColors.primary,
@@ -372,7 +372,7 @@ const styles = StyleSheet.create({
         backgroundColor: tokenColors.primary,
     },
     stepCircleMuted: {
-        backgroundColor: '#CBD5E1',
+        backgroundColor: themed('#CBD5E1', tokenColors.textMuted),
         borderColor: tokenColors.border,
         shadowOpacity: 0.04,
     },
@@ -382,7 +382,7 @@ const styles = StyleSheet.create({
     },
     platformBadgeDisabled: {
         opacity: 0.42,
-        tintColor: '#94A3B8',
+        tintColor: tokenColors.disabledFg,
     },
     stepDot: {
         width: 8,
@@ -392,7 +392,7 @@ const styles = StyleSheet.create({
         marginBottom: 3,
         backgroundColor: tokenColors.primary,
         borderWidth: 1.5,
-        borderColor: '#FFFFFF',
+        borderColor: tokenColors.surfaceBg,
     },
     stepText: {
         fontSize: 9,
@@ -403,7 +403,7 @@ const styles = StyleSheet.create({
         maxWidth: 72,
     },
     privateStepText: {
-        color: '#0369A1',
+        color: themed('#0369A1', tokenColors.tone.blue.fg),
     },
     stepDisabled: {
         opacity: 0.6,
@@ -414,10 +414,10 @@ const styles = StyleSheet.create({
         flexWrap: 'wrap',
         padding: space.md,
         gap: space.md,
-        backgroundColor: '#FAF5FF',
+        backgroundColor: themed('#FAF5FF', tokenColors.tone.violet.bg),
         borderRadius: radius.card,
         borderWidth: 1,
-        borderColor: '#E9D5FF',
+        borderColor: themed('#E9D5FF', tokenColors.border),
     },
     escalateIcon: {
         width: 44,
@@ -456,7 +456,7 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
     },
     escalateBtnLabel: {
-        color: '#FFFFFF',
+        color: tokenColors.onPrimary,
         fontSize: 12,
         fontWeight: '700',
         fontFamily: font.inter.semiBold,

@@ -1,11 +1,15 @@
 import React, { useEffect, useState } from "react";
-import { TextField, Button, Alert, CircularProgress } from "@mui/material";
+import { TextField, Button, Alert, Box, CircularProgress, Typography } from "@mui/material";
+import { ArrowBack } from '@mui/icons-material';
+import { Link as RouterLink, useLocation } from '@/public/navigation';
+import { authStepHref } from '@/public/auth-continuation';
 import { API_BASE_URL } from '../constants/api';
 import { browserRequestPasswordReset } from '@chemisttasker/shared-core';
 import AuthLayout from "../layouts/AuthLayout"; // Import the new layout
 import { setRobotsMeta } from "../utils/seo";
 
 export default function PasswordResetRequestPage() {
+  const { search } = useLocation();
   useEffect(() => {
     setRobotsMeta("noindex,follow");
     return () => setRobotsMeta();
@@ -24,24 +28,33 @@ export default function PasswordResetRequestPage() {
     setMessage("");
     try {
       await browserRequestPasswordReset({ baseUrl: API_BASE_URL }, email);
-      setMessage("If this email is registered, a reset link has been sent.");
+      setMessage("If this email is registered, check your inbox or junk folder for a reset link.");
     } catch (err) {
-      setError("Something went wrong. Please try again.");
+      setError("We couldn’t request a reset link. Try again in a moment.");
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <AuthLayout title="Reset Your Password">
+    <AuthLayout title="Reset your password">
+      <Typography color="text.secondary" sx={{ mb: 2 }}>
+        Enter the email address you use to sign in.
+      </Typography>
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-      {message && <Alert severity="success" sx={{ mb: 2 }}>{message}</Alert>}
+      {message && <Alert severity="success" role="status" sx={{ mb: 2 }}>{message}</Alert>}
       <form onSubmit={handleSubmit}>
-        <TextField fullWidth margin="normal" label="Email" type="email" value={email} onChange={e => setEmail(e.target.value)} required />
+        <TextField fullWidth margin="normal" label="Email" type="email" value={email} autoComplete="email" onChange={e => setEmail(e.target.value)} required />
         <Button fullWidth type="submit" variant="contained" disabled={loading} sx={{ mt: 2, py: 1.5, backgroundColor: '#5222B8', '&:hover': {backgroundColor: '#00877d'} }}>
           {loading ? <CircularProgress size={24} color="inherit"/> : "Send Reset Link"}
         </Button>
       </form>
+      <Box sx={{ mt: 2.5, textAlign: "center" }}>
+        <Button component={RouterLink} to={authStepHref("/login", search)} startIcon={<ArrowBack />}
+          sx={{ minHeight: 44, px: 2, textTransform: "none", color: "#5222B8" }}>
+          Back to sign in
+        </Button>
+      </Box>
     </AuthLayout>
   );
 }

@@ -1214,6 +1214,7 @@ export interface ShiftBookingChangeApi extends ShiftBookingChangeStateApi {
     date: string;
     worker_name?: string | null;
     timing_changes_allowed: boolean;
+    display_timezone?: string | null;
 }
 export type ShiftBookingChange = CamelCasedPropertiesDeep<ShiftBookingChangeApi>;
 export type ShiftBookingChangeTerms = CamelCasedPropertiesDeep<ShiftBookingChangeTermsApi>;

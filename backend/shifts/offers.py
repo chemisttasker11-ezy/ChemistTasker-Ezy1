@@ -805,6 +805,7 @@ class ShiftOfferViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                         pharmacy_id=shift.pharmacy_id,
                         user_id=offer.user_id,
                         work_dates=activation_work_dates(offer, changed, include_pending=offer_changed),
+                        assignment_ids=[row.pk for row in changed],
                     )
                 except DjangoValidationError as exc:
                     if getattr(exc, "code", None) != "locked_payroll_period":

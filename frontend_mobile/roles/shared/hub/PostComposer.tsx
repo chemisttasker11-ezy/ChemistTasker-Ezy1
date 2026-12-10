@@ -15,6 +15,7 @@ import { SubmissionNotice, useSubmissionGuard } from './submissionGuard';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
 import { BrandActivityIndicator } from '@/components/ui/BrandActivityIndicator';
+import { colors, themed } from '@/constants/tokens';
 
 const getErrorMessage = (error: unknown, fallback: string) => {
   if (error instanceof Error && error.message.trim()) {
@@ -351,7 +352,7 @@ export function PostComposer({ visible, onDismiss, scope, onSaved, editing }: Pr
           ) : memberError ? (
             <HelperText type="error">{memberError}</HelperText>
           ) : visibleMembers.length ? (
-            <View style={{ borderWidth: 1, borderColor: '#E5E7EB', borderRadius: 8, padding: 8, maxHeight: 180 }}>
+            <View style={{ borderWidth: 1, borderColor: colors.divider, borderRadius: 8, padding: 8, maxHeight: 180 }}>
               {visibleMembers.map((m) => {
                 const id = m.membershipId || m.membership_id || m.id;
                 const name = getMemberDisplayName(m);
@@ -423,16 +424,16 @@ export default PostComposer;
 const styles = StyleSheet.create({
   modal: {
     marginHorizontal: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     padding: 16,
     borderRadius: 12,
   },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  muted: { color: '#6B7280' },
+  muted: { color: colors.textSubtle },
   attachmentRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 },
   errorBanner: {
-    backgroundColor: '#FEE2E2',
-    borderColor: '#FCA5A5',
+    backgroundColor: themed('#FEE2E2', colors.status.red.bg),
+    borderColor: themed('#FCA5A5', colors.border),
     borderWidth: 1,
     borderRadius: 10,
     paddingHorizontal: 12,
@@ -440,7 +441,7 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   errorBannerText: {
-    color: '#B91C1C',
+    color: colors.dangerText,
     fontWeight: '600',
   },
 });

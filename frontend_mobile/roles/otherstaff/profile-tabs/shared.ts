@@ -1,4 +1,5 @@
 import * as DocumentPicker from 'expo-document-picker';
+import { colors, themed } from '@/constants/tokens';
 
 export type RoleKey = 'otherstaff';
 
@@ -43,11 +44,11 @@ export function toRNFile(asset: DocumentPicker.DocumentPickerAsset | null) {
 
 export function boolChipProps(ok?: boolean | null) {
   if (ok === true) {
-    return { icon: 'check-circle-outline', text: 'Verified', color: '#16A34A' };
+    return { icon: 'check-circle-outline', text: 'Verified', color: themed('#16A34A', colors.status.green.fg) };
   }
   if (ok === false) {
-    return { icon: 'close-circle-outline', text: 'Not Verified', color: '#DC2626' };
+    return { icon: 'close-circle-outline', text: 'Not Verified', color: colors.danger };
   }
-  return { icon: 'clock-outline', text: 'Pending', color: '#6B7280' };
+  return { icon: 'clock-outline', text: 'Pending', color: colors.textSubtle };
 }
 

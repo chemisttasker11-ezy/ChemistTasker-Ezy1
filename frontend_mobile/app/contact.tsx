@@ -91,7 +91,7 @@ function ContactForm({ user, accessRequest }: { user: ReturnType<typeof useAuth>
         app_version: appVersion,
       });
       if (!mounted.current) return;
-      setFeedback({ type: 'success', text: accessRequest ? 'Your access request has been submitted for review. Your permissions have not changed.' : 'Your message has been submitted. Our team can reply using your email address.' });
+      setFeedback({ type: 'success', text: accessRequest ? 'Your message has been sent to ChemistTasker support. Your permissions have not changed.' : 'Your message has been submitted. Our team can reply using your email address.' });
       // Keep identity context available for subsequent questions; do not make the user retype it.
       const resetForm: ContactForm = {
         name: form.name,
@@ -116,29 +116,29 @@ function ContactForm({ user, accessRequest }: { user: ReturnType<typeof useAuth>
     <SafeAreaView style={styles.safe} edges={['bottom', 'left', 'right']}>
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <View style={styles.heading}>
-          <Text variant="headlineSmall" style={styles.title}>{accessRequest ? 'Request access' : 'Contact ChemistTasker'}</Text>
-          <Text style={styles.subtitle}>{accessRequest ? 'Explain what you need to do. The team will review your request; your permissions do not change when you submit it.' : 'We can help with your pharmacy work, account and app experience. Choose a topic, then describe what you need.'}</Text>
+          <Text variant="headlineSmall" style={styles.title}>{accessRequest ? 'Contact support' : 'Contact ChemistTasker'}</Text>
+          <Text style={styles.subtitle}>{accessRequest ? 'Tell the ChemistTasker team what you need help with. Sending this doesn’t change your access.' : 'We can help with your pharmacy work, account and app experience. Choose a topic, then describe what you need.'}</Text>
         </View>
         <Card mode="outlined" style={styles.card}><Card.Content style={styles.form}>
           <Text variant="titleMedium" style={styles.sectionTitle}>What can we help with?</Text>
           <View style={styles.topics}>
             {topics.map(topic => <Chip key={topic} compact selected={form.subject === topic} onPress={() => updateField('subject')(topic)} disabled={submitting}>{topic}</Chip>)}
           </View>
-          <TextInput mode="outlined" label="Subject" value={form.subject} onChangeText={updateField('subject')} maxLength={200} error={!!errors.subject} disabled={submitting} />
+          <TextInput mode="outlined" label="Subject" accessibilityLabel="Subject" value={form.subject} onChangeText={updateField('subject')} maxLength={200} error={!!errors.subject} disabled={submitting} />
           {errors.subject ? <HelperText type="error">{errors.subject}</HelperText> : null}
-          <TextInput mode="outlined" label="Your message" value={form.message} onChangeText={updateField('message')} multiline numberOfLines={6} maxLength={5000} style={styles.message} error={!!errors.message} disabled={submitting} />
+          <TextInput mode="outlined" label="Your message" accessibilityLabel="Your message" value={form.message} onChangeText={updateField('message')} multiline numberOfLines={6} maxLength={5000} style={styles.message} error={!!errors.message} disabled={submitting} />
           {errors.message ? <HelperText type="error">{errors.message}</HelperText> : null}
         </Card.Content></Card>
         <Card mode="outlined" style={styles.card}><Card.Content style={styles.form}>
           <Text variant="titleMedium" style={styles.sectionTitle}>Your contact details</Text>
-          <TextInput mode="outlined" label="Full name" value={form.name} onChangeText={updateField('name')} error={!!errors.name} disabled={submitting} autoComplete="name" />
+          <TextInput mode="outlined" label="Full name" accessibilityLabel="Full name" value={form.name} onChangeText={updateField('name')} error={!!errors.name} disabled={submitting} autoComplete="name" />
           {errors.name ? <HelperText type="error">{errors.name}</HelperText> : null}
-          <TextInput mode="outlined" label="Email address" value={form.email} onChangeText={updateField('email')} autoCapitalize="none" keyboardType="email-address" autoComplete="email" error={!!errors.email} disabled={submitting} />
+          <TextInput mode="outlined" label="Email address" accessibilityLabel="Email address" value={form.email} onChangeText={updateField('email')} autoCapitalize="none" keyboardType="email-address" autoComplete="email" error={!!errors.email} disabled={submitting} />
           {errors.email ? <HelperText type="error">{errors.email}</HelperText> : null}
-          <TextInput mode="outlined" label="Phone (optional)" value={form.phone} onChangeText={updateField('phone')} keyboardType="phone-pad" disabled={submitting} />
+          <TextInput mode="outlined" label="Phone (optional)" accessibilityLabel="Phone (optional)" value={form.phone} onChangeText={updateField('phone')} keyboardType="phone-pad" disabled={submitting} />
         </Card.Content></Card>
         {feedback ? <Text accessibilityRole="alert" style={feedback.type === 'success' ? styles.success : styles.error}>{feedback.text}</Text> : null}
-        <Button mode="contained" onPress={() => void handleSubmit()} loading={submitting} disabled={submitting} contentStyle={styles.action}>{accessRequest ? 'Submit access request' : 'Send message'}</Button>
+        <Button mode="contained" onPress={() => void handleSubmit()} loading={submitting} disabled={submitting} contentStyle={styles.action}>{accessRequest ? 'Send to support' : 'Send message'}</Button>
         <Text style={styles.note}>Please avoid including passwords or other sensitive authentication information.</Text>
       </ScrollView>
     </SafeAreaView>

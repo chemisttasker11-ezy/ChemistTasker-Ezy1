@@ -1,10 +1,14 @@
 """Timesheet representations for the API: checks, a timesheet (list or detail, per viewer) and the period summary."""
+from datetime import date
+
+from django.db.models import Q
 from django.core.exceptions import PermissionDenied
+from django.utils.dateparse import parse_datetime
 from attendance.models import AttendanceSession
-from workforce.models import Timesheet, TimesheetCheck, WorkforceLeaveRequest
+from workforce.models import Timesheet, TimesheetCheck, TimesheetPeriod, WorkforceLeaveRequest
 from workforce.permissions import can_manage_pharmacy, can_view_worker_timesheet, require_manage_pharmacy
 from workforce.timesheet_builder import ensure_period_timesheets
-from workforce.timesheet_checks import _latest_revision, effective_open_checks, latest_check_decision
+from workforce.timesheet_checks import _latest_revision, effective_open_checks, latest_check_decision, payroll_cover_flags
 from users.presentation import user_display_name
 
 
@@ -27,10 +31,69 @@ def serialize_check(check):
     }
 
 
+def _with_recovery_targets(snapshot, timesheet):
+    period = timesheet.period
+    roster_dates = {
+        row["assignment_id"]: date.fromisoformat(row["date"])
+        for row in snapshot.get("roster", [])
+    }
+    carried_dates = {day for day in roster_dates.values() if not period.start_date <= day <= period.end_date}
+    if not carried_dates:
+        return snapshot
+    covering = Q(pk__in=[])
+    for day in carried_dates:
+        covering |= Q(start_date__lte=day, end_date__gte=day)
+    # A roster-date period without this worker's sheet yet gets one, as listing that period would.
+    for other in TimesheetPeriod.objects.filter(covering, pharmacy_id=period.pharmacy_id).exclude(
+            timesheets__user_id=timesheet.user_id):
+        ensure_period_timesheets(other)
+    sheets = list(Timesheet.objects.filter(
+        user_id=timesheet.user_id, period__in=TimesheetPeriod.objects.filter(covering, pharmacy_id=period.pharmacy_id),
+    ).values_list("pk", "period__start_date", "period__end_date"))
+    targets = {}
+    for day in carried_dates:
+        # Overlapping timesheet-only reports all cover the date and any can recover it: open the most specific.
+        matching = sorted((end - start, pk) for pk, start, end in sheets if start <= day <= end)
+        targets[day] = matching[0][1] if matching else None
+    return {**snapshot, "days": [
+        {**row, "recovery_timesheet_id": targets[roster_dates[row["assignment_id"]]]}
+        if roster_dates.get(row.get("assignment_id")) in targets else row
+        for row in snapshot.get("days", [])
+    ]}
+
+
+def attendance_link_options(snapshot, day):
+    if not day.get("actual_start"):
+        return []
+    start = parse_datetime(day["actual_start"])
+    end = parse_datetime(day["actual_end"]) if day.get("actual_end") else None
+    return [
+        {key: roster[key] for key in ("assignment_id", "start", "end")}
+        for roster in snapshot.get("roster", [])
+        if roster["assignment_id"] == day.get("assignment_id") or (
+            start < parse_datetime(roster["end"]) and (end is None or end > parse_datetime(roster["start"]))
+        )
+    ]
+
+
+def _with_attendance_link_options(snapshot, timesheet):
+    days = {row["session_id"]: row for row in snapshot.get("days", []) if row.get("session_id")}
+    unlinked_ids = AttendanceSession.objects.filter(
+        pk__in=days, user_id=timesheet.user_id, pharmacy_id=timesheet.period.pharmacy_id,
+        assignment__isnull=True, is_provisional=False,
+    ).values_list("pk", flat=True)
+    options = {pk: attendance_link_options(snapshot, days[pk]) for pk in unlinked_ids}
+    return {**snapshot, "days": [
+        {**row, "attendance_link_options": options[row["session_id"]]}
+        if options.get(row.get("session_id")) else row for row in snapshot.get("days", [])
+    ]}
+
+
 def serialize_timesheet(timesheet, *, detail=False, user=None):
     if user is not None and not can_view_worker_timesheet(user, timesheet):
         raise PermissionDenied("You cannot view this timesheet.")
     revision = _latest_revision(timesheet)
+    manager_view = bool(user) and can_manage_pharmacy(user, timesheet.period.pharmacy)
     effective = effective_open_checks(revision) if revision else []
     effective_blockers = sum(1 for check in effective if check.severity == TimesheetCheck.Severity.BLOCKER)
     effective_warnings = sum(1 for check in effective if check.severity == TimesheetCheck.Severity.WARNING)
@@ -62,14 +125,22 @@ def serialize_timesheet(timesheet, *, detail=False, user=None):
         "comments_count": timesheet.comments.count(),
         "last_built_at": timesheet.last_built_at.isoformat() if timesheet.last_built_at else None,
     }
+    if detail and manager_view and revision:
+        data["payroll_cover_flags"] = payroll_cover_flags(timesheet, revision)
     if detail:
+        snapshot = revision.snapshot if revision else None
+        if snapshot:
+            snapshot = {key: value for key, value in snapshot.items() if key != "payroll_cover_routing"}
+            if manager_view:
+                snapshot = _with_recovery_targets(snapshot, timesheet)
+                snapshot = _with_attendance_link_options(snapshot, timesheet)
         # Newly opened periods can contain uncalculated timesheets without a revision.
         # Retain the pharmacy and locked-period authority even without snapshot data.
         data.update({
             "pharmacy": {"id": timesheet.period.pharmacy_id, "name": timesheet.period.pharmacy.name},
             "period_status": timesheet.period.status,
             "period_timezone": timesheet.period.timezone,
-            "snapshot": revision.snapshot if revision else None,
+            "snapshot": snapshot,
             "checks": [serialize_check(check) for check in revision.checks.all().order_by("work_date", "severity", "code", "id")] if revision else [],
             "effective_blocking_checks": effective_blockers,
             "effective_warning_checks": effective_warnings,
@@ -83,7 +154,7 @@ def serialize_timesheet(timesheet, *, detail=False, user=None):
                     "created_at": comment.created_at.isoformat(),
                 }
                 for comment in timesheet.comments.select_related("author").all()
-                if comment.worker_visible or (user and can_manage_pharmacy(user, timesheet.period.pharmacy))
+                if comment.worker_visible or manager_view
             ],
         })
     return data

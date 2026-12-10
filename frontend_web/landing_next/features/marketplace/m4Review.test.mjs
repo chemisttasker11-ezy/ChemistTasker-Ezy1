@@ -12,8 +12,11 @@ const text = node => typeof node === 'string' || typeof node === 'number' ? Stri
 
 function nextWizard(options = {}) {
   const state = { session: 'authenticated', role: 'PHARMACIST', id: 101 };
-  const calls = [], routes = [], slots = [], effects = [];
-  let cursor = 0, uuid = 0;
+  const calls = [], routes = [], slots = [], effects = [], revoked = [];
+  const BrowserURL = class extends URL {
+    static revokeObjectURL(url) { revoked.push(url); URL.revokeObjectURL(url); }
+  };
+  let cursor = 0, uuid = 0, rootKey;
   const equal = (a, b) => !!a && !!b && a.length === b.length && a.every((x, i) => x === b[i]);
   const react = {
     useState(initial) {
@@ -46,6 +49,10 @@ function nextWizard(options = {}) {
         effects.push(() => {
           previous?.cleanup?.();
           slots[i].cleanup = fn();
+          if (!previous && options.strictMounts) {
+            slots[i].cleanup?.();
+            slots[i].cleanup = fn();
+          }
         });
       }
     },
@@ -68,7 +75,7 @@ function nextWizard(options = {}) {
     ...options.access,
   };
   const api = {
-    getListingOptions: async () => access,
+    getListingOptions: async () => options.readOptions ? options.readOptions(state.id, access) : access,
     lookupCatalogue: async query => options.lookup ? options.lookup(query) : ({ results: [] }),
     createListing: async body => {
       calls.push({ method: 'create', body });
@@ -83,8 +90,8 @@ function nextWizard(options = {}) {
       calls.push({ method: 'audience', id, body });
       return { version: body.expected_version + 1 };
     },
-    uploadImage: async (id, body) => {
-      calls.push({ method: 'upload', id, body });
+    uploadImage: async (id, body, key) => {
+      calls.push({ method: 'upload', id, body, key });
       return options.upload ? options.upload(id, body) : { id: 88 };
     },
     deleteImage: async id => { calls.push({ method: 'delete', id }); },
@@ -100,14 +107,14 @@ function nextWizard(options = {}) {
     'lucide-react': new Proxy({}, { get: (_, name) => String(name) }),
     '@/shared/browser-session': { loginHref: next => '/login?next=' + encodeURIComponent(next) },
     '@/shared/session-provider': { useSession: () => ({ status: state.session,
-      user: state.session === 'authenticated' ? { id: state.id, role: state.role } : null }) },
+      user: ['authenticated', 'unavailable'].includes(state.session) ? { id: state.id, role: state.role } : null, reload: options.reload }) },
     './api': { marketplaceApi: api },
     './access-steps': { default: 'MarketplaceAccessSteps' },
     './add-item-wizard.module.css': { default: {}, __esModule: true },
   };
   const module = { exports: {} };
   vm.runInNewContext(compiled, {
-    module, exports: module.exports, URL, FormData, Blob, console,
+    module, exports: module.exports, URL: BrowserURL, FormData, Blob, console,
     crypto: { randomUUID: () => `5b3f8a60-bccb-4b66-988b-${String(++uuid).padStart(12, '0')}` },
     require(id) {
       if (!(id in modules)) throw Error('Unknown Next wizard import ' + id);
@@ -124,7 +131,18 @@ function nextWizard(options = {}) {
   }
   function render() {
     cursor = 0;
-    return flatten(module.exports.default());
+    const root = module.exports.default();
+    if (typeof root.type === 'function' && root.key !== undefined) {
+      if (rootKey !== undefined && root.key !== rootKey) {
+        // A keyed React child mounts with fresh hooks and cleans up the discarded instance.
+        unmount();
+        slots.length = 0;
+        effects.length = 0;
+        cursor = 0;
+      }
+      rootKey = root.key;
+    }
+    return flatten(root);
   }
   async function flush() {
     while (effects.length) effects.shift()();
@@ -151,12 +169,15 @@ function nextWizard(options = {}) {
     input.props.onChange({ target: { value } });
     await flush();
   }
-  async function toFinal(withPhoto = false, pharmacy = false, barcode = '') {
+  async function toDetails(pharmacy = false) {
     await click(pharmacy ? 'Pharmacy-owned item' : 'Personal item');
     await click('Free');
     await click('Continue to Category');
     await click('Professional books');
     await click('Continue to Details');
+  }
+  async function toFinal(withPhoto = false, pharmacy = false, barcode = '') {
+    await toDetails(pharmacy);
     await fill('e.g. AMH 2024 Reference Guide', 'Used pharmacology textbook');
     await fill('Describe condition, edition, markings, or included accessories...',
       'Clean pages, no patient information');
@@ -176,7 +197,7 @@ function nextWizard(options = {}) {
     assert.ok(nodes.some(n => n.type === 'h2' && text(n).includes('Ready to finalize')));
   }
   function unmount() { for (const slot of slots) slot?.cleanup?.(); }
-  return { state, calls, routes, access, api, stable, click, fill, toFinal, unmount };
+  return { state, calls, routes, access, api, stable, click, fill, toDetails, toFinal, unmount, revoked };
 }
 
 test('catalogue: approved lookup reference travels through the actual Next listing submission', async () => {
@@ -213,6 +234,20 @@ test('C: upload retry retains the same listing receipt and progress', async () =
   assert.deepEqual(app.calls.map(c => c.method), ['create', 'upload', 'update', 'upload']);
   assert.equal(app.calls[2].id, app.calls[1].id);
   assert.equal(app.calls[2].body.client_request_id, app.calls[0].body.client_request_id);
+});
+
+test('R: an unobserved photo upload is retried with the same file and the same request key', async () => {
+  let attempt = 0;
+  const app = nextWizard({ upload: async () => { if (++attempt === 1) throw Error('Response lost'); return { id: 88 }; } });
+  await app.toFinal(true);
+  await app.click('Save as private draft');
+  await app.click('Save as private draft');
+  const uploads = app.calls.filter(c => c.method === 'upload');
+  assert.equal(uploads.length, 2);
+  assert.match(String(uploads[0].key), /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i);
+  assert.equal(uploads[1].key, uploads[0].key);
+  assert.equal(uploads[1].id, uploads[0].id);
+  assert.equal(await uploads[1].body.get('image').text(), await uploads[0].body.get('image').text());
 });
 
 test('R: changed pharmacy audience is reapplied after an upload failure', async () => {
@@ -400,4 +435,110 @@ for (const remove of [true, false]) test(`${remove ? 'R' : 'C'}: Next failed sub
   assert.equal(app.calls.filter(c => c.method === 'upload').length, 1);
   assert.equal(app.calls.filter(c => c.method === 'upload').length - app.calls.filter(c => c.method === 'delete').length, visible);
   assert.equal(app.calls.filter(c => c.method === 'submit').length, 2);
+});
+
+test('initial listing options outage is actionable, not endless loading or a draft write', async () => {
+  let reads = 0;
+  const app = nextWizard({ strictMounts: true, readOptions: async (_id, access) => {
+    if (++reads === 1) throw Object.assign(Error('Synthetic private diagnostic'), { status: 503 });
+    return access;
+  }});
+  const unavailable = await app.stable();
+  assert.ok(unavailable.some(n => n.type === 'h1' && text(n).includes('Marketplace unavailable')));
+  assert.ok(!unavailable.some(n => text(n).includes('Synthetic private diagnostic')));
+  assert.ok(unavailable.some(n => n.props.href === '/marketplace'));
+  assert.ok(!unavailable.some(n => text(n).includes('What are you listing?')));
+  assert.equal(reads, 1);
+  await app.click('Try again');
+  assert.ok((await app.stable()).some(n => n.type === 'h1' && text(n).includes('What are you listing?')));
+  assert.equal(reads, 2);
+  assert.deepEqual(app.calls, []);
+});
+
+test('denied initial options have no listing or repeat action and offer a safe exit', async () => {
+  let reads = 0;
+  const app = nextWizard({readOptions: async () => {
+    reads++;
+    throw Object.assign(Error('Synthetic private permission diagnostic'), {status: 403});
+  }});
+  const unavailable = await app.stable();
+  assert.ok(unavailable.some(n => n.type === 'h1' && text(n) === 'Listing isn’t available for this account'));
+  assert.ok(!unavailable.some(n => n.type === 'button' && /try again|Personal item/i.test(text(n))));
+  assert.ok(!unavailable.some(n => text(n).includes('Synthetic private permission diagnostic')));
+  assert.ok(unavailable.some(n => n.props.href === '/marketplace'));
+  assert.equal(reads, 1);
+  assert.deepEqual(app.calls, []);
+});
+
+test('account change ignores old pending listing options and never opens the old wizard', async () => {
+  let acceptOld;
+  const initial = new Promise(resolve => { acceptOld = resolve; });
+  let firstAccess;
+  const reads = [];
+  const app = nextWizard({readOptions: (id, access) => {
+    reads.push(id);
+    if (id === 101) { firstAccess = access; return initial; }
+    return Promise.reject(Object.assign(Error('Synthetic denial'), {status: 403}));
+  }});
+  await app.stable();
+  app.state.id = 102;
+  const denied = await app.stable();
+  assert.ok(denied.some(n => n.type === 'h1' && text(n) === 'Listing isn’t available for this account'));
+  acceptOld(firstAccess);
+  assert.ok(!(await app.stable()).some(n => text(n).includes('What are you listing?')));
+  assert.deepEqual(reads, [101, 102]);
+  assert.deepEqual(app.calls, []);
+});
+
+test('verified identity change starts a blank listing and releases the previous seller photo', async () => {
+  const app = nextWizard();
+  await app.toFinal(true);
+  assert.equal(app.revoked.length, 0);
+  app.state.id = 102;
+  const next = await app.stable();
+  assert.ok(next.some(n => n.type === 'h1' && text(n) === 'What are you listing?'));
+  assert.ok(!next.some(n => /Ready to finalize|Used pharmacology textbook/.test(text(n))));
+  assert.equal(app.revoked.length, 1);
+  assert.deepEqual(app.calls, []);
+  await app.toDetails();
+  const details = await app.stable();
+  const title = details.find(n => n.type === 'input' && n.props.placeholder === 'e.g. AMH 2024 Reference Guide');
+  const description = details.find(n => n.type === 'textarea' && n.props.placeholder?.startsWith('Describe condition'));
+  assert.equal(title?.props.value, '');
+  assert.equal(description?.props.value, '');
+  assert.ok(!details.some(n => n.type === 'img' && n.props.src?.startsWith('blob:')));
+  assert.deepEqual(app.calls, []);
+});
+
+test('verified identity change hides prior saved receipt, but the same account keeps it', async () => {
+  const app = nextWizard();
+  await app.toFinal();
+  await app.click('Save as private draft');
+  assert.ok((await app.stable()).some(n => n.type === 'h1' && text(n) === 'Draft created'));
+  app.state.id = 102;
+  const next = await app.stable();
+  assert.ok(next.some(n => n.type === 'h1' && text(n) === 'What are you listing?'));
+  assert.ok(!next.some(n => text(n).includes('Draft created')));
+  assert.deepEqual(app.calls.map(call => call.method), ['create']);
+});
+
+test('same verified seller keeps an unsaved title across failed options re-check and retry', async () => {
+  let reads = 0;
+  const app = nextWizard({ readOptions: async (_id, access) => {
+    if (++reads === 2) throw Object.assign(Error('Synthetic connection failure'), { status: 503 });
+    return access;
+  }});
+  await app.toDetails();
+  await app.fill('e.g. AMH 2024 Reference Guide', 'Unsaved ordinary stationery');
+  app.state.session = 'unavailable';
+  assert.ok((await app.stable()).some(n => n.type === 'h1' && text(n) === 'Marketplace unavailable'));
+  app.state.session = 'authenticated';
+  assert.ok((await app.stable()).some(n => n.type === 'h1' && text(n) === 'Marketplace unavailable'));
+  await app.click('Try again');
+  const details = await app.stable();
+  const title = details.find(n => n.type === 'input' && n.props.placeholder === 'e.g. AMH 2024 Reference Guide');
+  assert.equal(title?.props.value, 'Unsaved ordinary stationery');
+  assert.equal(reads, 3);
+  assert.deepEqual(app.revoked, []);
+  assert.deepEqual(app.calls, []);
 });

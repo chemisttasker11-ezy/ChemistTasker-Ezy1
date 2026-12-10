@@ -2,6 +2,7 @@ import React from 'react';
 import { View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import { Card, IconButton, Text } from 'react-native-paper';
 import getShiftPharmacyName from '../shifts/utils/getShiftPharmacyName';
+import { colors } from '@/constants/tokens';
 
 export type DashboardWorkerShift = {
   id: number;
@@ -35,7 +36,7 @@ export default function WorkerShiftPreviews({ shifts, styles, formatDate, onOpen
       <Card.Content style={styles.shiftPreviewContent}>
         <View style={styles.shiftPreviewLeft}>
           <View style={styles.shiftIconContainer}>
-            <IconButton icon="calendar-clock" size={20} iconColor="#6366F1" />
+            <IconButton icon="calendar-clock" size={20} iconColor={colors.accent} />
           </View>
           <View style={{ flexShrink: 1 }}>
             <Text variant="labelMedium" style={styles.shiftPharmacyName}>{getShiftPharmacyName(shift)}</Text>
@@ -44,7 +45,7 @@ export default function WorkerShiftPreviews({ shifts, styles, formatDate, onOpen
             {shift.reason ? <Text variant="bodySmall" style={styles.shiftRole}>{shift.reason}</Text> : null}
           </View>
         </View>
-        <IconButton icon="chevron-right" size={20} iconColor="#9CA3AF" />
+        <IconButton icon="chevron-right" size={20} iconColor={colors.textFaint} />
       </Card.Content>
     </Card>
   ))}</>;

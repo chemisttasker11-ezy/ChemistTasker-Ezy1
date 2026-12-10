@@ -17,6 +17,7 @@ function compile(filename, modules = {}, globals = {}) {
   return exports;
 }
 const marketplace = compile('../features/notifications/marketplaceNotification.ts');
+const invoiceDestination = compile('../features/notifications/invoiceAlertDestination.ts');
 const payload = { kind: 'marketplace_update', category: 'marketplace' };
 const row = (action_url = '/marketplace/mine', extra = {}) => ({ id: 901, action_url, payload,
   title: 'Marketplace account update', body: 'Review your marketplace account.', read_at: null, created_at: '2026-11-30T00:00:00Z', ...extra });
@@ -59,11 +60,18 @@ function mount(record = row(), options = {}) {
   const document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
   const modules = {
     react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
-    '@mui/material': Object.fromEntries(['Alert', 'Box', 'Button', 'Checkbox', 'FormControl', 'FormControlLabel', 'InputLabel', 'NativeSelect', 'List', 'ListItem', 'ListItemText', 'Stack', 'Typography'].map(name => [name, name])),
+    '@mui/material': {
+      ...Object.fromEntries(['Box', 'Button', 'Checkbox', 'Chip', 'FormControl', 'FormControlLabel', 'InputLabel', 'NativeSelect', 'List', 'ListItem', 'ListItemText', 'Stack', 'Typography'].map(name => [name, name])),
+      Alert: ({ children, action, ...props }) => jsx('Alert', { ...props, children: [children, action] }),
+    },
+    'lucide-react': { Bell: 'Bell', ChevronRight: 'ChevronRight', Settings2: 'Settings2', SlidersHorizontal: 'SlidersHorizontal' },
+    '../components/ui/PageHeader': { default: ({ title, subtitle, actions }) => jsx('PageHeader', { children: [title, subtitle, actions] }) },
+    '../components/ui/SectionCard': { default: ({ title, subtitle, action, children }) => jsx('SectionCard', { children: [title, subtitle, action, children] }) },
     'react-router-dom': { useLocation: () => ({ pathname: scope.pathname }), useNavigate: () => path => routes.push(path) },
     '../contexts/AuthContext': { useAuth: () => ({ user: scope.user }) },
     '../../landing_next/shared/browser-session': { getSessionGeneration: () => scope.session },
     '../features/notifications/marketplaceNotification': marketplace,
+    '../features/notifications/invoiceAlertDestination': invoiceDestination,
     '@chemisttasker/shared-core': {
       getAlerts: options.getAlerts ?? (async () => ({ results: scope.rows, next: null })),
       getAlertById: id => { const request = deferred(); requests.push({ id, ...request }); return request.promise; },
@@ -362,12 +370,12 @@ test('paused worker Vite guard permits own alerts while preserving restricted wo
     '@chemisttasker/shared-core': { hasOrganizationAccess: () => false },
     '../utils/dashboardPath': { resolveDashboardPath: () => '/dashboard/pharmacist' },
     './routeAccess': compile('../components/routeAccess.ts'),
-    './RouteAccessDenied': { __esModule: true, default: 'RouteAccessDenied' },
+    './RouteAccessDenied': { __esModule: true, default: 'RouteAccessDenied', AccessPage: 'AccessPage' },
   }).default;
   assert.equal(guard({ children: 'private inbox' }), 'private inbox');
   assert.equal(guard({ children: 'privileged content', requiredCapability: 'MANAGE_STAFF' }).type, 'RouteAccessDenied');
   location.pathname = '/dashboard/pharmacist/shifts';
-  assert.equal(guard({ children: 'work' }).type, 'Container');
+  assert.equal(guard({ children: 'work' }).type, 'AccessPage');
 });
 
 test('money receipts accept only the private inbox destination with an exact event family', () => {

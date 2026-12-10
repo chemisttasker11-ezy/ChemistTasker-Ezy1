@@ -317,9 +317,16 @@ class RecordedBreakTimesheetTests(TestCase):
             AttendanceEvent.objects.create(session=session, event_type=kind, occurred_at=stamp, source='IN_APP',
                 break_kind='PAID' if kind=='BREAK_START' else '')
         revision = build_timesheet(self.timesheet.pk, actor=self.owner)
-        row = next(item for item in revision.snapshot['days'] if item['session_id']==session.pk)
-        self.assertEqual((row['actual_work_minutes'], row['worked_minutes'], row['recorded_paid_break_minutes']), (470,480,10))
-        self.assertEqual(row['planned_breaks'][0]['end_at'], (start + timedelta(minutes=125)).isoformat())
+        rows = [item for item in revision.snapshot['days'] if item['session_id'] == session.pk]
+        self.assertEqual(
+            [(row['date'], row['actual_work_minutes'], row['worked_minutes'], row['recorded_paid_break_minutes'])
+             for row in rows],
+            [(str(day), 115, 120, 5), (str(day + timedelta(days=1)), 355, 360, 5)],
+        )
+        for row in rows:
+            self.assertEqual(row['planned_breaks'][0]['end_at'], (start + timedelta(minutes=125)).isoformat())
+            self.assertEqual(datetime.fromisoformat(row['actual_start']), start)
+            self.assertEqual(datetime.fromisoformat(row['actual_end']), end)
         self.assertEqual(list(session.events.values_list('event_type','occurred_at')), stamps)
 
     def test_frozen_payroll_export_contains_recorded_type_and_planned_provenance(self):
@@ -328,6 +335,7 @@ class RecordedBreakTimesheetTests(TestCase):
         self.pharmacy.use_chemisttasker_payroll = True
         self.pharmacy.save(update_fields=['use_chemisttasker_payroll'])
         ShiftSlotAssignment.objects.filter(pk=self.assignment.pk).update(settlement_channel='PAYROLL')
+        timesheet_fixture.create_dated_payroll_engagement(self.membership, self.period.start_date, self.owner)
         manifest = self.lock_all()
         response = self.request(self.owner)
         self.assertEqual(response.status_code, 200)

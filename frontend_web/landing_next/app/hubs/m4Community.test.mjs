@@ -45,6 +45,7 @@ test('R: Next community uses public shared-core APIs for separate search and pol
     '@/shared/session-provider':{useSession:()=>({user:null,status:'anonymous'})},
     '@/shared/browser-session':{loginHref:x=>x},
     '@/lib/chemisttasker-api':{chemistTaskerApi:api},
+    '@chemisttasker/shared-core':{authDomain:{accessRequestHref:path=>'/contact?request=access&path='+encodeURIComponent(path)}},
     '@/components/rich-content':{},
     './social-format':{fullDate:()=>'',initials:()=>'',relativeTime:()=>'',richText:()=>''},
   };

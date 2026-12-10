@@ -59,7 +59,13 @@ async function mount(payload, mode = 'confirmed') {
     '../../../components/dashboard/DashboardContentState': 'ContentState', '../../../utils/labels': { humanizeEnum: String },
   });
   const Confirmed = load('../sidebar/MyConfirmedShiftsPage.tsx', {
-    ...mocks, 'react-router-dom': { useSearchParams: () => [new URLSearchParams(), () => {}] },
+    ...mocks, 'react-router-dom': {
+      Link: 'Link', useSearchParams: () => [new URLSearchParams(), () => {}],
+      useLocation: () => ({ pathname: '/dashboard/pharmacist/shifts/confirmed', key: 'confirmed' }),
+    },
+    '../../../components/dashboard/DashboardContentState': 'ContentState',
+    '../../../contexts/WorkspaceContext': { useWorkspace: () => ({ workspace: 'external', selectedPharmacyId: null }) },
+    '../../../../landing_next/shared/browser-session': { getSessionGeneration: () => 1, watchSession: () => () => {} },
     '../../../components/ui/PageHeader': 'PageHeader',
     '../shiftCenter/StaffShiftCentreTabs': { STAFF_SECTION_COPY: { confirmed: 'Confirmed' }, StaffShiftCentreTabs: 'Tabs' },
     '../shiftCenter/WorkerBookedShifts': booked, '../shiftCenter/ShiftCentreParts': { RowAction: 'RowAction' },
@@ -120,6 +126,20 @@ test('Confirmed supports an older server but never fills explicit empty occurren
   assert.ok(!hasText(empty.tree, '1 Dec 2026'));
   assert.ok(!hasText(empty.tree, 'Tue, 15 Dec 2026'));
   assert.ok(hasText(empty.tree, 'Pharmacy details'));
+});
+
+test('booked change displays its authoritative zone, including explicit unknown, without repeating the occurrence label', async () => {
+  for (const [zone, label] of [
+    ['Australia/Sydney', 'Pharmacy time zone: Australia/Sydney'],
+    [null, 'Pharmacy time zone unavailable'],
+  ]) {
+    const { tree } = await mount([shift({
+      assigned_occurrences: [occurrence(61, '2026-12-15', { assignment_id: 9, display_timezone: 'Australia/Perth' })],
+      booking_changes: [change('2026-12-15', { display_timezone: zone })],
+    })]);
+    assert.equal(tree.filter(row => row.type === 'Typography' && readText(row) === label).length, 1);
+    assert.ok(!hasText(tree, 'Pharmacy time zone: Australia/Perth'));
+  }
 });
 
 test('terminal History keeps its previous slots and actions, regardless of worker-only Confirmed metadata', async () => {

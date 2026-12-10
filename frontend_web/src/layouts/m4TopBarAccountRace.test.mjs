@@ -11,6 +11,10 @@ const marketplace = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../features/notifications/marketplaceNotification.ts', import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText, { exports: marketplace });
+const invoiceDestination = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../features/notifications/invoiceAlertDestination.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, { exports: invoiceDestination });
 
 function mountBell() {
   const engine = createHookScheduler();
@@ -80,16 +84,17 @@ function mountBell() {
     '../components/LegalAgreementsPanel': legal,
     '../../landing_next/shared/browser-session': { getSessionGeneration: () => scope.session },
     '../features/notifications/marketplaceNotification': marketplace,
+    '../features/notifications/invoiceAlertDestination': invoiceDestination,
     '../constants/api': { API_BASE_URL: 'https://test.example' },
     '../utils/tokenService': { fetchWsTicket: async () => 'ticket' },
     '../utils/displayName': { dashboardGreetingName: () => 'Current user' },
-    '../utils/roleLabels': { otherStaffRoleLabel: () => 'Staff', userRoleLabel: () => 'Pharmacist' },
+    '../utils/roleLabels': { adminAssignmentLabel: () => 'Admin', otherStaffRoleLabel: () => 'Staff', userRoleLabel: () => 'Pharmacist' },
     dayjs: component(Object.assign(() => ({ local() { return this; }, toDate: () => new Date() }), {
       extend() {}, utc: () => ({ local: () => ({ toDate: () => new Date() }) }),
     })),
     'dayjs/plugin/utc': component(() => {}),
     './TopBarActions.model': {
-      ADMIN_LEVEL_LABELS: {}, ADMIN_STAFF_ROLE_LABELS: {}, PROFILE_ROUTES: {},
+      ADMIN_STAFF_ROLE_LABELS: {}, PROFILE_ROUTES: {},
       onboardingRoleForUserRole: () => null, profilePhotoFromSource: () => '',
       isMessageNotification: n => n.type === 'message',
       normalizeNotification: x => x,

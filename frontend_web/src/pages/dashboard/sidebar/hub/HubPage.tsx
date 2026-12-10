@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Alert, AlertTitle, Box, Button, Typography } from '@mui/material';
 import TuneIcon from '@mui/icons-material/Tune';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTheme } from '@mui/material/styles';
 import { useSearchParams } from 'react-router-dom';
+import { ApiError } from '@chemisttasker/shared-core';
+import RouteLoadingState from '../../../../components/ui/RouteLoadingState';
 import { useAuth } from '../../../../contexts/AuthContext';
 
 import {
@@ -59,6 +61,12 @@ export default function HubPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const [hubContext, setHubContext] = useState<HubContext | null>(null);
   const [loading, setLoading] = useState(true);
+  const [contextReadFailure, setContextReadFailure] = useState<'unavailable' | 'denied' | null>(null);
+  const [contextReadAttempt, setContextReadAttempt] = useState(0);
+  const recoveryFocus = useRef<{ query: string; trigger: HTMLButtonElement } | null>(null);
+  const readyMain = useRef<HTMLElement | null>(null);
+  const retryControl = useRef<HTMLButtonElement | null>(null);
+  const accessHeading = useRef<HTMLHeadingElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selectedPharmacyId, setSelectedPharmacyId] = useState<number | null>(null);
   const [selectedView, setSelectedView] = useState<SelectedView>({ type: 'home', id: 'home' });
@@ -83,63 +91,77 @@ export default function HubPage() {
   const clearDeepLinkParams = useCallback(() => {
     if (!searchParams.get('post')) return;
     const nextParams = new URLSearchParams(searchParams);
-    ['post', 'scope', 'pharmacy_id', 'organization_id', 'group_id', 'platform_hub'].forEach((key) =>
-      nextParams.delete(key),
-    );
+    // Consuming the highlight does not leave the Hub that owns the post.
+    nextParams.delete('post');
     setSearchParams(nextParams, { replace: true });
     setResolvedTargetPostId(null);
   }, [searchParams, setSearchParams]);
 
-  useEffect(() => {
-    const getScopedViewFromSearch = (data: HubContext): SelectedView | null => {
-      // The dashboard pharmacy selector uses workspace/pharmacy_id. Explicit hub
-      // deep links still take precedence for posts, groups and organisations.
-      const scope = searchParams.get('scope') ?? (
-        searchParams.get('workspace') === 'internal' && searchParams.has('pharmacy_id')
-          ? 'pharmacy'
-          : null
+  const scope = searchParams.get('scope') ?? (
+    searchParams.get('workspace') === 'internal' && searchParams.has('pharmacy_id')
+      ? 'pharmacy'
+      : null
+  );
+  const pharmacyParam = searchParams.get('pharmacy_id');
+  const organizationParam = searchParams.get('organization_id');
+  const groupParam = searchParams.get('group_id');
+  const platformParam = searchParams.get('platform_hub');
+
+  const getScopedViewFromSearch = useCallback((data: HubContext): SelectedView | null => {
+    // The dashboard pharmacy selector uses workspace/pharmacy_id. Explicit hub
+    // deep links still take precedence for posts, groups and organisations.
+    if (!scope) return null;
+
+    if (scope === 'pharmacy') {
+      const pharmacyId = Number(pharmacyParam);
+      if (Number.isFinite(pharmacyId) && data.pharmacies.some((item) => item.id === pharmacyId)) {
+        setSelectedPharmacyId(pharmacyId);
+        return { type: 'home', id: pharmacyId };
+      }
+    }
+
+    if (scope === 'organization') {
+      const organizationId = Number(organizationParam);
+      if (Number.isFinite(organizationId) && data.organizations.some((item) => item.id === organizationId)) {
+        return { type: 'orgHome', id: organizationId };
+      }
+    }
+
+    if (scope === 'group') {
+      const groupId = Number(groupParam);
+      if (!Number.isFinite(groupId)) return null;
+      // The backend also includes organization groups in communityGroups.
+      if (data.organizationGroups.some((item) => item.id === groupId)) {
+        return { type: 'orgGroup', id: groupId };
+      }
+      const communityGroup = data.communityGroups.find(
+        (item) => item.id === groupId && !item.organizationId,
       );
-      if (!scope) return null;
-
-      if (scope === 'pharmacy') {
-        const pharmacyId = Number(searchParams.get('pharmacy_id'));
-        if (Number.isFinite(pharmacyId) && data.pharmacies.some((item) => item.id === pharmacyId)) {
-          setSelectedPharmacyId(pharmacyId);
-          return { type: 'home', id: pharmacyId };
-        }
+      if (communityGroup) {
+        setSelectedPharmacyId(communityGroup.pharmacyId);
+        return { type: 'group', id: groupId };
       }
+    }
 
-      if (scope === 'organization') {
-        const organizationId = Number(searchParams.get('organization_id'));
-        if (Number.isFinite(organizationId) && data.organizations.some((item) => item.id === organizationId)) {
-          return { type: 'orgHome', id: organizationId };
-        }
+    if (scope === 'platform') {
+      const platformHub = platformParam;
+      if (platformHub && data.chemisttaskerHubs?.some((item) => item.key === platformHub)) {
+        return { type: 'platformHome', id: platformHub };
       }
+    }
 
-      if (scope === 'group') {
-        const groupId = Number(searchParams.get('group_id'));
-        if (!Number.isFinite(groupId)) return null;
-        const communityGroup = data.communityGroups.find((item) => item.id === groupId);
-        if (communityGroup) {
-          setSelectedPharmacyId(communityGroup.pharmacyId);
-          return { type: 'group', id: groupId };
-        }
-        const organizationGroup = data.organizationGroups.find((item) => item.id === groupId);
-        if (organizationGroup) {
-          return { type: 'orgGroup', id: groupId };
-        }
-      }
+    return null;
+  }, [scope, pharmacyParam, organizationParam, groupParam, platformParam]);
 
-      if (scope === 'platform') {
-        const platformHub = searchParams.get('platform_hub');
-        if (platformHub && data.chemisttaskerHubs?.some((item) => item.key === platformHub)) {
-          return { type: 'platformHome', id: platformHub };
-        }
-      }
+  // A second notification can change only the post query after the user manually
+  // opened another hub. Re-select the linked view without refetching context.
+  useEffect(() => {
+    if (!targetPostId || !hubContext || loading || contextReadFailure) return;
+    const scopedView = getScopedViewFromSearch(hubContext);
+    if (scopedView) setSelectedView(scopedView);
+  }, [targetPostId, hubContext, loading, contextReadFailure, getScopedViewFromSearch]);
 
-      return null;
-    };
-
+  useEffect(() => {
     let active = true;
     const getHubContext = async () => {
       try {
@@ -147,6 +169,7 @@ export default function HubPage() {
         setError(null);
         const data = await fetchHubContext();
         if (!active) return;
+        setContextReadFailure(null);
         setHubContext(data);
         const scopedView = getScopedViewFromSearch(data);
         if (scopedView) {
@@ -166,15 +189,14 @@ export default function HubPage() {
         }
       } catch (err) {
         if (!active) return;
-        console.error('Failed to fetch hub context:', err);
-        setError('Failed to load hub data. Please try again.');
+        setContextReadFailure(err instanceof ApiError && err.status === 403 ? 'denied' : 'unavailable');
       } finally {
         if (active) setLoading(false);
       }
     };
     void getHubContext();
     return () => { active = false; };
-  }, [searchParams]);
+  }, [contextReadAttempt, getScopedViewFromSearch]);
 
   const pharmacies = useMemo(() => hubContext?.pharmacies || [], [hubContext]);
   const communityGroups = useMemo(() => hubContext?.communityGroups || [], [hubContext]);
@@ -191,15 +213,18 @@ export default function HubPage() {
     [selectedPharmacyId, pharmacies],
   );
 
+  const selectedOrganizationGroup = selectedView.type === 'orgGroup'
+    ? organizationGroups.find((group) => group.id === selectedView.id)
+    : undefined;
   const selectedOrganization = useMemo(() => {
-    if (!organizations.length) return null;
-    if (selectedView.type === 'orgHome' || selectedView.type === 'orgGroup') {
-      const targetId = typeof selectedView.id === 'number' ? selectedView.id : Number(selectedView.id);
-      const match = organizations.find((org) => org.id === targetId);
-      if (match) return match;
+    if (selectedView.type === 'orgGroup') {
+      return organizations.find((org) => org.id === selectedOrganizationGroup?.organizationId) ?? null;
+    }
+    if (selectedView.type === 'orgHome') {
+      return organizations.find((org) => org.id === selectedView.id) ?? null;
     }
     return organizations[0] ?? null;
-  }, [organizations, selectedView]);
+  }, [organizations, selectedView, selectedOrganizationGroup]);
 
   const selectedChemistTaskerHub = useMemo(() => {
     if (selectedView.type !== 'platformHome') return null;
@@ -234,15 +259,24 @@ export default function HubPage() {
 
   const isOrganizationContext = selectedView.type === 'orgHome' || selectedView.type === 'orgGroup';
   const filteredOrganizationGroups = useMemo(() => {
-    if (!selectedOrganization) return organizationGroups;
+    if (!selectedOrganization) {
+      return selectedView.type === 'orgGroup'
+        ? organizationGroups.filter((group) => group.id === selectedView.id)
+        : organizationGroups;
+    }
     return organizationGroups.filter((group) => group.organizationId === selectedOrganization.id);
-  }, [organizationGroups, selectedOrganization]);
+  }, [organizationGroups, selectedOrganization, selectedView]);
+
+  const hasHubNavigation = Boolean(
+    pharmacies.length || filteredCommunityGroups.length ||
+    selectedOrganization || filteredOrganizationGroups.length || chemisttaskerHubs.length,
+  );
 
   const currentPharmacyDetails = useMemo(() => {
     if (selectedView.type === 'home' && selectedPharmacy) {
       return {
         id: selectedPharmacy.id,
-        coverImage: selectedPharmacy.coverImageUrl || 'https://placehold.co/1200x300/6D28D9/FFFFFF?text=Pharmacy+Cover',
+        coverImage: selectedPharmacy.coverImageUrl || '',
         about: selectedPharmacy.about || 'No description available.',
         name: selectedPharmacy.name,
         canManageProfile: selectedPharmacy.canManageProfile,
@@ -254,11 +288,11 @@ export default function HubPage() {
   }, [selectedView, selectedPharmacy]);
 
   const currentOrganizationDetails = useMemo(() => {
-    if (selectedView.type === 'orgHome' && organizations.length > 0) {
-      const org = organizations.find((item) => item.id === selectedView.id) || organizations[0];
+    if (selectedView.type === 'orgHome' && selectedOrganization) {
+      const org = selectedOrganization;
       return {
         name: org.name,
-        coverImage: org.coverImageUrl || 'https://placehold.co/1200x300/16a34a/FFFFFF?text=Organization+Cover',
+        coverImage: org.coverImageUrl || '',
         about: org.about || 'No description available.',
         id: org.id,
         canManageProfile: org.canManageProfile,
@@ -267,7 +301,7 @@ export default function HubPage() {
       };
     }
     return null;
-  }, [selectedView, organizations]);
+  }, [selectedView, selectedOrganization]);
 
   const canCreateCommunityGroup = Boolean(selectedPharmacy?.canCreateGroup);
   const canCreateOrganizationGroup = Boolean(selectedOrganization?.canManageProfile);
@@ -466,16 +500,53 @@ export default function HubPage() {
     );
   }, []);
 
-  if (loading) {
+  useEffect(() => {
+    if (loading || !recoveryFocus.current) return;
+    const { query, trigger } = recoveryFocus.current;
+    recoveryFocus.current = null;
+    // The focused retry control may have unmounted or blurred when disabled.
+    // Do not take focus back once the user has moved it somewhere else.
+    if (query !== searchParams.toString() || (document.activeElement !== document.body && document.activeElement !== trigger)) return;
+    const target = contextReadFailure === 'denied'
+      ? accessHeading.current
+      : contextReadFailure === 'unavailable'
+        ? retryControl.current
+        : readyMain.current?.querySelector<HTMLElement>('h1') ?? readyMain.current;
+    target?.focus({ preventScroll: true });
+  }, [contextReadFailure, loading, searchParams]);
+
+  if (contextReadFailure) {
+    const denied = contextReadFailure === 'denied';
     return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh' }}>
-        <CircularProgress />
-        <Typography variant="h6" sx={{ ml: 2 }}>
-          Loading Hub...
-        </Typography>
+      <Box sx={{ width: '100%', maxWidth: 640, mx: 'auto', px: { xs: 1, sm: 2 }, pt: { xs: 2, md: 4 } }}>
+        <Alert severity={denied ? 'warning' : 'error'} variant="outlined" sx={{ alignItems: 'flex-start' }}>
+          <AlertTitle component="h1" tabIndex={-1} ref={accessHeading}>{denied ? 'Hub access unavailable' : 'Hubs couldn’t load'}</AlertTitle>
+          <Typography variant="body2">
+            {denied ? 'You no longer have access to this hub. If you think this is a mistake, contact the pharmacy’s owner or admin.' : 'Retry to open the same hub without losing your place.'}
+          </Typography>
+          {!denied && (
+            <Button
+              variant="contained"
+              color="primary"
+              size="small"
+              disabled={loading}
+              ref={retryControl}
+              onClick={(event) => {
+                recoveryFocus.current = { query: searchParams.toString(), trigger: event.currentTarget };
+                setLoading(true);
+                setContextReadAttempt((attempt) => attempt + 1);
+              }}
+              sx={{ mt: 1.5, minHeight: 44 }}
+            >
+              {loading ? 'Loading hubs…' : 'Retry loading hubs'}
+            </Button>
+          )}
+        </Alert>
       </Box>
     );
   }
+
+  if (loading) return <RouteLoadingState label="Loading hubs…" />;
 
   if (error) {
     return (
@@ -509,18 +580,21 @@ export default function HubPage() {
         communityGroups={filteredCommunityGroups}
         organizationGroups={filteredOrganizationGroups}
         selectedViewId={selectedView.id}
+        selectedViewType={selectedView.type}
         onSelectView={handleSelectView}
         canCreateCommunityGroup={canCreateCommunityGroup}
         canCreateOrganizationGroup={canCreateOrganizationGroup}
         onRequestCreateCommunityGroup={openCommunityGroupModal}
         onRequestCreateOrganizationGroup={openOrganizationGroupModal}
-        organizations={organizations}
-        activeOrganizationId={selectedOrganization?.id ?? null}
+        activeOrganization={selectedOrganization}
         memberCounts={memberCounts}
       />
 
       <Box
         component="main"
+        ref={readyMain}
+        tabIndex={-1}
+        aria-label={selectedViewLabel}
         sx={{
           flexGrow: 1,
           minWidth: 0,
@@ -534,12 +608,13 @@ export default function HubPage() {
           gap: { xs: 1.5, md: 3 },
         }}
       >
-        {isMobile && (
+        {isMobile && hasHubNavigation && (
           <Button
             variant="outlined"
             startIcon={<TuneIcon />}
             onClick={() => setIsMobileSidebarOpen(true)}
             aria-label={`Hubs and groups. Showing ${selectedViewLabel}`}
+            aria-expanded={isMobileSidebarOpen}
             sx={{ alignSelf: 'flex-start', minHeight: 44 }}
           >
             Hubs and groups
@@ -580,7 +655,7 @@ export default function HubPage() {
           />
         ) : selectedView.type === 'orgGroup' ? (
           <OrgGroupContent
-            group={organizationGroups.find((g) => g.id === selectedView.id)}
+            group={selectedOrganizationGroup}
             scope={{ type: 'group', id: selectedView.id as number }}
             onEditGroup={handleRequestEditGroup}
             onDeleteGroup={handleDeleteGroup}

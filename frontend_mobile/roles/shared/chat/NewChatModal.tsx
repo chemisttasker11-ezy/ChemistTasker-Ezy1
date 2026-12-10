@@ -5,6 +5,7 @@ import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/Bra
 import type { UserLite } from './types';
 import { searchParticipants, startDirectChat } from './hooks';
 import { getSessionGeneration } from '@/utils/authSession';
+import { colors } from '@/constants/tokens';
 
 type Props = {
   visible: boolean;
@@ -154,7 +155,7 @@ const styles = StyleSheet.create({
     margin: 16,
     padding: 16,
     borderRadius: 12,
-    backgroundColor: '#fff',
+    backgroundColor: colors.surfaceBg,
     maxHeight: '80%',
   },
   title: {
@@ -177,11 +178,11 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   sub: {
-    color: '#6B7280',
+    color: colors.textSubtle,
   },
   empty: {
     textAlign: 'center',
     paddingVertical: 12,
-    color: '#6B7280',
+    color: colors.textSubtle,
   },
 });

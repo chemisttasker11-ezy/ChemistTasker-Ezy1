@@ -44,7 +44,7 @@ function load(relative, imports) {
   return exports;
 }
 
-async function attendanceScreen({ screen = 'reviews', rows = [locum], status = provisional } = {}) {
+async function attendanceScreen({ screen = 'reviews', rows = [locum], status = provisional, statusError = '', expectedError = '', identityGeneration = 1 } = {}) {
   const instances = new Map(), calls = [], fallbacks = [], routes = [];
   const manager = ['reviews', 'review-detail', 'review-decision', 'exception'].includes(screen);
   const detail = manager && screen !== 'reviews';
@@ -58,6 +58,10 @@ async function attendanceScreen({ screen = 'reviews', rows = [locum], status = p
         const next = typeof value === 'function' ? value(host.slots[index]) : value;
         if (!Object.is(next, host.slots[index])) { host.slots[index] = next; dirty = true; }
       }];
+    },
+    useSyncExternalStore(subscribe, getSnapshot) {
+      hooks.useEffect(() => subscribe(() => { dirty = true; }), [subscribe]);
+      return getSnapshot();
     },
     useRef(initial) { const index = active.cursor++; return active.slots[index] ??= { current: initial }; },
     useMemo(fn, deps) {
@@ -87,16 +91,17 @@ async function attendanceScreen({ screen = 'reviews', rows = [locum], status = p
       // Each case visits one focused route; run the actual review focus effect.
       useFocusEffect: effect => hooks.useEffect(effect, [effect]),
     },
-    '@/utils/authSession': { getSessionGeneration: () => 1 },
+    '@/utils/authSession': { getSessionGeneration: () => 1, watchSessionGeneration: () => () => {} },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: 9 }) },
-    '@/context/AuthContext': { useAuth: () => ({ user: { id: 90, role: manager ? 'OWNER' : 'PHARMACIST' }, hasCapability: () => manager }) },
+    '@/context/AuthContext': { useAuth: () => ({ identityGeneration, isLoading: false, user: { id: 90, role: manager ? 'OWNER' : 'PHARMACIST' }, hasCapability: () => manager }) },
     '@chemisttasker/shared-core': {
       attendance: {
         async getWorkerCoverTerms() { return []; },
         async getManagerPending(id) { calls.push(['pending', id]); return structuredClone(rows); },
-        async getManagerTimeline(id) { calls.push(['timeline', id]); return { timeline: [] }; },
-        async getWorkerStatus() { calls.push(['status']); return structuredClone(status); },
+        async getManagerTimeline(id) { calls.push(['timeline', id]); return { session_id: id, pharmacy_id: 9, pharmacy_timezone: 'Australia/Brisbane', timeline: [] }; },
+        async getWorkerStatus() { calls.push(['status']); if (statusError) throw new Error(statusError); return structuredClone(status); },
       }, workforce: {}, canManageKioskDevices: () => false,
+      formatPharmacyShiftInstant: load('../../../shared-core/src/domains/shifts/postingWindow.ts', {}).formatPharmacyShiftInstant,
     },
     '../../roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog': { __esModule: true, default: 'ShiftEngagementTermsDialog' },
     './ParityUI': {
@@ -122,9 +127,14 @@ async function attendanceScreen({ screen = 'reviews', rows = [locum], status = p
     }
     await new Promise(setImmediate);
     if (!dirty && !effects.length) {
+      if (screen === 'clock' && identityGeneration !== 1) {
+        assert.deepEqual(calls, [], 'No attendance request while the authenticated identity is transitioning');
+        assert.equal(tree.props.loading, true);
+        return { tree, fallbacks, routes };
+      }
       assert.deepEqual(calls, manager ? [['pending', 9], ...(detail ? [['timeline', locum.session_id]] : [])] : [['status']], 'Render the public screen through its real data load');
       assert.equal(tree.props.loading, false);
-      assert.equal(tree.props.error, '');
+      assert.equal(tree.props.error, expectedError);
       return { tree, fallbacks, routes };
     }
   }
@@ -142,9 +152,14 @@ test('mobile pending list uses explicit Unbooked locum cover wording instead of 
 test('mobile null-source pending locum keeps the review link without null or undefined copy', async () => {
   const ui = await attendanceScreen();
   const row = nodes(ui.tree, 'DataRow').find(node => node.props.title === locum.worker_name);
-  assert.ok(row); assert.equal(row.props.status, 'PENDING');
+  assert.ok(row); assert.equal(row.props.status, 'Pending');
   assert.doesNotMatch(text(ui.tree), /\b(?:undefined|null)\b/i);
   row.props.onPress(); assert.deepEqual(ui.routes, ['/attendance/reviews/71']);
+});
+
+test('mobile clock hides old attendance while its account identity is transitioning', async () => {
+  const ui = await attendanceScreen({ screen: 'clock', identityGeneration: 0 });
+  assert.doesNotMatch(text(ui.tree), /Cover Pharmacy|payable/i);
 });
 
 for (const screen of ['home', 'clock']) {
@@ -169,21 +184,48 @@ test('mobile ordinary provisional cover keeps the existing manager-review note',
   assert.doesNotMatch(text(note), /unbooked|no booking/i);
 });
 
+test('mobile attendance home shows a confirmed inactive worker without implying they are working', async () => {
+  const ui = await attendanceScreen({ screen: 'home', status: {
+    ...provisional, has_active_session: false, pharmacy_name: null, is_provisional: false,
+  } });
+  const summary = nodes(ui.tree, 'MetricGrid')[0];
+  assert.equal(summary.props.reflowText, true);
+  assert.equal(summary.props.items.find(item => item.label === 'Status').value, 'Not clocked in');
+  assert.equal(summary.props.items.find(item => item.label === 'Break').value, 'None');
+});
+
+for (const failure of [
+  { statusError: 'Try again to check your clock status.' },
+  { status: { has_active_session: true } },
+]) {
+  test(`mobile attendance home does not infer clock or break state after a ${failure.statusError ? 'failed read' : 'malformed read'}`, async () => {
+    const ui = await attendanceScreen({ screen: 'home', expectedError: 'Try again to check your clock status.', ...failure });
+    const summary = nodes(ui.tree, 'MetricGrid')[0];
+    assert.equal(summary.props.items.find(item => item.label === 'Status').value, 'Not confirmed');
+    assert.equal(summary.props.items.find(item => item.label === 'Break').value, '—');
+    assert.equal(typeof ui.tree.props.onRetry, 'function');
+    assert.equal(nodes(ui.tree, 'InfoNote').length, 0);
+  });
+}
+
 for (const coverType of ['UNROSTERED_LOCAL', 'CROSS_SITE_CHAIN', 'CROSS_SITE_ORG']) {
   test(`mobile pending list keeps existing ${coverType} readable`, async () => {
     const ui = await attendanceScreen({ rows: [{ ...locum, cover_type: coverType, source_membership: 4, source_pharmacy: 3, source_pharmacy_name: 'Home Pharmacy' }] });
     const row = nodes(ui.tree, 'DataRow').find(node => node.props.title === locum.worker_name);
     assert.ok(row); assert.ok(row.props.subtitle.toLowerCase().includes(coverType.replaceAll('_', ' ').toLowerCase()));
-    assert.equal(row.props.status, 'PENDING');
+    assert.equal(row.props.status, 'Pending');
   });
 }
 
 
 test('mobile pending unbooked row visibly explains no booking and approval before payable', async () => {
   const ui = await attendanceScreen();
-  const section = nodes(ui.tree, 'Section').find(node => node.props.title === 'Pending provisional shifts');
-  assert.ok(section, 'Pending list must load before checking its warning');
-  const copy = text(section);
+  const section = nodes(ui.tree, 'Section').find(node => node.props.title === '1 shift to review');
+  assert.ok(section && nodes(section, 'DataRow').some(node => node.props.title === locum.worker_name),
+    'Pending locum row must load before checking its visible warning');
+  const note = nodes(ui.tree, 'InfoNote').find(node => node.props.title === 'Unbooked locum cover');
+  assert.ok(note, 'The pending list must explain unbooked cover');
+  const copy = text(note);
   assert.match(copy, /no booking/i);
   assert.match(copy, /approv(?:e|al)[\s\S]*before[\s\S]*payable/i);
 });

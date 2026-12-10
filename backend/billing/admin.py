@@ -6,6 +6,7 @@ from django.core.exceptions import PermissionDenied
 from support.admin_history import ReadOnlyDomainAdminMixin, ReasonActionForm, require_admin_permission
 from support.domain_history import record_domain_action
 
+from .cancellation_eligibility import own_booking_payments
 from .checkout_reservations import CheckoutConflict, expire_unreconciled_checkout
 from .models import FulfillmentCheckout, OwnerSubscription, ShiftPayment
 
@@ -76,6 +77,9 @@ class ShiftPaymentAdmin(ReadOnlyDomainAdminMixin, admin.ModelAdmin):
     )
     readonly_fields = ('created_at', 'paid_at')
     autocomplete_fields = ('owner', 'shift')
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).exclude(own_booking_payments(request.user))
 
 
 class ReconciliationActionForm(ReasonActionForm):

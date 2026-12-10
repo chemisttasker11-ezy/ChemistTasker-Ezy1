@@ -213,12 +213,21 @@ requireRepoContains('frontend_web/src/layouts/DashboardTopShell.tsx', [
   ['authenticated heading uses display face', /fontFamily: "var\(--ct-font-display\)"/],
   ['dark workspace accent stays legible', /--ct-dashboard-accent": isDark \? "#C8B5FF"/],
 ]);
-// The owner overview's page heading is the shared Figma welcome banner.
+// Keep the shared brand typography and the compact, pharmacy-specific operations masthead.
 requireRepoContains('frontend_web/src/components/ui/BrandBanner.tsx', [
   ['banner heading uses display face', /component="h1"[\s\S]{0,105}fontFamily: "var\(--ct-font-display\)"/],
 ]);
 requireRepoContains('frontend_web/src/pages/dashboard/sidebar/owner/OwnerOverviewHome.tsx', [
-  ['owner heading uses the shared banner', /<BrandBanner[\s\S]{0,40}title=\{`Welcome back/],
+  ['owner overview uses the shared dashboard tokens', /<Stack data-ct-tokens=/],
+  ['owner masthead is a semantic header using the shared card radius', /component="header"[\s\S]{0,550}borderRadius: "var\(--ct-card-radius\)"/],
+  ['owner masthead keeps differentiated workspace labels on a themed H1', /variant="h1" component="h1"[\s\S]{0,450}"Public shift operations" : "Pharmacy operations"/],
+  ['owner masthead retains pharmacy artwork and a direct posting action', /<OwnerOverviewArt \/>[\s\S]{0,1600}onClick=\{onPostShift\}[\s\S]{0,800}Post a shift/],
+]);
+requireRepoContains('frontend_web/src/theme/sleekTheme.tsx', [
+  ['shared dashboard display face for H1', /h1: \{ fontFamily: "Outfit, Inter, sans-serif"/],
+]);
+requireRepoContains('frontend_web/src/pages/dashboard/sidebar/owner/OwnerOverviewArt.tsx', [
+  ['owner decorative illustration is non-interactive and hidden from assistive technology', /component="svg"[\s\S]{0,150}aria-hidden="true"[\s\S]{0,60}focusable="false"/],
 ]);
 const vitePackage = JSON.parse(readRepoFile('frontend_web/package.json'));
 const viteLock = JSON.parse(readRepoFile('frontend_web/package-lock.json'));

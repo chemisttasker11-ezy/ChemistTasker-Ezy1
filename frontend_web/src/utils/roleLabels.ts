@@ -1,3 +1,5 @@
+import { ADMIN_LEVEL_LABELS, type AdminLevel } from "@chemisttasker/shared-core";
+
 const OTHER_STAFF_ROLE_LABELS: Record<string, string> = {
   INTERN: "Intern Pharmacist",
   TECHNICIAN: "Dispensary Technician",
@@ -31,4 +33,12 @@ export function userRoleLabel(role?: string | null, otherStaffRoleType?: string 
     .split("_")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
+}
+
+/** Display an assignment level without exposing raw API codes or inferring authority. */
+export function adminAssignmentLabel(level: unknown, fallback = "Admin") {
+  const normalized = typeof level === "string" ? level.trim().toUpperCase() : "";
+  return Object.prototype.hasOwnProperty.call(ADMIN_LEVEL_LABELS, normalized)
+    ? ADMIN_LEVEL_LABELS[normalized as AdminLevel]
+    : fallback;
 }

@@ -1,5 +1,6 @@
 import { StyleSheet } from 'react-native';
 import { surfaceTokens } from './types';
+import { colors, themed } from '@/constants/tokens';
 
 export const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: surfaceTokens.bgDark },
@@ -47,6 +48,7 @@ export const styles = StyleSheet.create({
         lineHeight: 44,
         fontWeight: '900',
     },
+    heroTitleCompact: { fontSize: 32, lineHeight: 36 },
     heroSubtitle: {
         maxWidth: 640,
         color: 'rgba(255,255,255,0.96)',
@@ -63,10 +65,10 @@ export const styles = StyleSheet.create({
         borderRadius: 999,
         paddingHorizontal: 14,
         paddingVertical: 9,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: colors.surfaceBg,
     },
     heroChipPrimaryText: {
-        color: '#063BDA',
+        color: themed('#063BDA', colors.tone.blue.fg),
         fontSize: 13,
         fontWeight: '900',
     },
@@ -177,8 +179,8 @@ export const styles = StyleSheet.create({
         padding: 12,
         borderRadius: 12,
         borderWidth: 1,
-        borderColor: '#d0d7de',
-        backgroundColor: '#f8faff',
+        borderColor: themed('#D0D7DE', colors.border),
+        backgroundColor: themed('#F8FAFF', colors.surfaceMuted),
     },
     hoursRowHeader: {
         flexDirection: 'row',
@@ -195,8 +197,8 @@ export const styles = StyleSheet.create({
         paddingHorizontal: 12,
         borderRadius: 999,
         borderWidth: 1,
-        borderColor: '#d0d7de',
-        backgroundColor: '#f8fafc',
+        borderColor: themed('#D0D7DE', colors.border),
+        backgroundColor: themed('#F8FAFC', colors.surfaceMuted),
     },
     closedToggleActive: {
         borderColor: 'rgba(220,38,38,0.5)',
@@ -204,10 +206,10 @@ export const styles = StyleSheet.create({
     },
     closedToggleText: {
         fontWeight: '700',
-        color: '#64748B',
+        color: themed('#64748B', colors.textMuted),
     },
     closedToggleTextActive: {
-        color: '#B91C1C',
+        color: colors.dangerText,
         fontWeight: '900',
     },
     tabsOuter: {
@@ -229,8 +231,8 @@ export const styles = StyleSheet.create({
     tabButton: {
         flex: 1,
         minWidth: 0,
-        backgroundColor: '#FFFFFF',
-        borderColor: '#D9E2F2',
+        backgroundColor: colors.surfaceBg,
+        borderColor: themed('#D9E2F2', colors.border),
         borderWidth: 1,
         minHeight: 56,
         borderRadius: 16,
@@ -246,7 +248,7 @@ export const styles = StyleSheet.create({
         elevation: 2,
     },
     tabButtonText: {
-        color: '#42526E',
+        color: themed('#42526E', colors.textSecondary),
         fontWeight: '800',
         fontSize: 10,
         textAlign: 'center',
@@ -262,7 +264,7 @@ export const styles = StyleSheet.create({
         elevation: 3,
     },
     activeTabButtonText: {
-        color: '#143EEA',
+        color: themed('#143EEA', colors.tone.blue.fg),
         fontWeight: '800',
         fontSize: 10,
         textAlign: 'center',
@@ -274,7 +276,7 @@ export const styles = StyleSheet.create({
         gap: 12,
         zIndex: 2000, // Critical for dropdown to float over other elements
         borderWidth: 1,
-        borderColor: '#D9E2F2',
+        borderColor: themed('#D9E2F2', colors.border),
         shadowColor: '#06123A',
         shadowOffset: { width: 0, height: 10 },
         shadowOpacity: 0.06,
@@ -290,8 +292,8 @@ export const styles = StyleSheet.create({
         padding: 16,
         borderRadius: 18,
         borderWidth: 1,
-        borderColor: '#D9E2F2',
-        backgroundColor: '#F8FAFF',
+        borderColor: themed('#D9E2F2', colors.border),
+        backgroundColor: themed('#F8FAFF', colors.surfaceMuted),
     },
     selectionGrid: {
         flexDirection: 'row',
@@ -306,8 +308,8 @@ export const styles = StyleSheet.create({
         paddingVertical: 12,
         borderRadius: 14,
         borderWidth: 1,
-        borderColor: '#D9E2F2',
-        backgroundColor: '#FBFCFE',
+        borderColor: themed('#D9E2F2', colors.border),
+        backgroundColor: themed('#FBFCFE', colors.surfaceMuted),
         shadowColor: '#0F172A',
         shadowOffset: { width: 0, height: 6 },
         shadowOpacity: 0.04,
@@ -351,7 +353,7 @@ export const styles = StyleSheet.create({
         marginBottom: 4,
     },
     abnChip: {
-        backgroundColor: '#FFFFFF',
+        backgroundColor: colors.surfaceBg,
     },
     abnCard: {
         marginTop: 6,
@@ -359,8 +361,8 @@ export const styles = StyleSheet.create({
         padding: 14,
         borderRadius: 16,
         borderWidth: 1,
-        borderColor: '#D9E2F2',
-        backgroundColor: '#FFFFFF',
+        borderColor: themed('#D9E2F2', colors.border),
+        backgroundColor: colors.surfaceBg,
         gap: 6,
     },
     abnCardTitle: {
@@ -377,26 +379,26 @@ export const styles = StyleSheet.create({
         height: 14,
         width: '82%',
         borderRadius: 999,
-        backgroundColor: '#E6ECF8',
+        backgroundColor: themed('#E6ECF8', colors.surfaceMuted),
     },
     abnSkeletonLineMd: {
         height: 14,
         width: '68%',
         borderRadius: 999,
-        backgroundColor: '#E6ECF8',
+        backgroundColor: themed('#E6ECF8', colors.surfaceMuted),
     },
     abnSkeletonLineSm: {
         height: 14,
         width: '74%',
         borderRadius: 999,
-        backgroundColor: '#E6ECF8',
+        backgroundColor: themed('#E6ECF8', colors.surfaceMuted),
     },
     abnSkeletonNote: {
         marginTop: 4,
         height: 38,
         width: '100%',
         borderRadius: 12,
-        backgroundColor: '#EEF3FC',
+        backgroundColor: themed('#EEF3FC', colors.surfaceMuted),
     },
     abnCardLine: {
         color: surfaceTokens.textMuted,
@@ -421,7 +423,7 @@ export const styles = StyleSheet.create({
         borderRadius: 18,
         borderWidth: 1,
         borderColor: 'rgba(20,62,234,0.12)',
-        backgroundColor: '#F7F9FF',
+        backgroundColor: themed('#F7F9FF', colors.surfaceMuted),
         shadowColor: '#143EEA',
         shadowOffset: { width: 0, height: 8 },
         shadowOpacity: 0.05,
@@ -430,7 +432,7 @@ export const styles = StyleSheet.create({
         gap: 4,
     },
     rateNoticeEyebrow: {
-        color: '#6D28D9',
+        color: themed('#6D28D9', colors.tone.violet.fg),
         fontSize: 12,
         fontWeight: '800',
         textTransform: 'uppercase',
@@ -449,12 +451,12 @@ export const styles = StyleSheet.create({
     },
     rateNoticeLink: {
         marginTop: 4,
-        color: '#143EEA',
+        color: themed('#143EEA', colors.tone.blue.fg),
         fontSize: 13,
         fontWeight: '800',
     },
     rateNoticeMeta: {
-        color: '#64748B',
+        color: themed('#64748B', colors.textMuted),
         fontSize: 12,
     },
 });

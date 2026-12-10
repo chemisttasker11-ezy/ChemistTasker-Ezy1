@@ -8,6 +8,7 @@ import registry from '@chemisttasker/shared-core/skills_registry.json';
 import { projectTalentSkills, skillEvidenceState, skillLabel, type VerificationSummary } from '@chemisttasker/shared-core';
 import { SkillIcon } from '../../../components/SkillIcon';
 import { SkillEvidenceIcon } from './VerificationBadges';
+import { colors } from '@/constants/tokens';
 
 const GROUPS = [
   { key: 'skills', title: 'Skills' },
@@ -39,6 +40,6 @@ export function WorkerSkillRows({ skills, verification = null }: { skills: reado
 const styles = StyleSheet.create({
   rows: { gap: 10 },
   row: { gap: 6 },
-  title: { fontSize: 13, fontWeight: '800', color: '#06214A' },
+  title: { fontSize: 13, fontWeight: '800', color: colors.textNavy },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
 });

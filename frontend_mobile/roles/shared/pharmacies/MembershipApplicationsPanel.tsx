@@ -20,6 +20,7 @@ import { surfaceTokens } from './types';
 import MembershipApplicationReviewDialog from './MembershipApplicationReviewDialog';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
+import { colors, themed } from '@/constants/tokens';
 
 type ApplicationCategory = 'FULL_PART_TIME' | 'LOCUM_CASUAL';
 const DEFAULT_EMPLOYMENT_TYPES = ['FULL_TIME', 'PART_TIME', 'CASUAL'];
@@ -388,7 +389,7 @@ const styles = StyleSheet.create({
     },
     warningText: {
         fontSize: 13,
-        color: '#92400E',
+        color: themed('#92400E', colors.status.amber.fg),
         marginTop: 4,
     },
     actions: {

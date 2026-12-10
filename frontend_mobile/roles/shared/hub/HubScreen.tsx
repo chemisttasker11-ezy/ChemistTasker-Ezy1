@@ -1,4 +1,4 @@
-﻿import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+﻿import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ScrollView, View, StyleSheet, TouchableOpacity, Image, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
@@ -43,7 +43,8 @@ import type {
 } from './types';
 import { HubFeed } from './HubFeed';
 import { useAuth } from '@/context/AuthContext';
-import { getSessionGeneration } from '@/utils/authSession';
+import { space, status, touch, colors, themed } from '@/constants/tokens';
+import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
 import {
   type Scope,
   type ViewSelection,
@@ -81,7 +82,25 @@ function PillButton({
   );
 }
 
+function HubLoading() {
+  return (
+    <SafeAreaView style={styles.container} edges={['left', 'right']}>
+      <View style={styles.center}>
+        <ActivityIndicator />
+        <Text accessibilityLiveRegion="polite" style={styles.muted}>Loading hub...</Text>
+      </View>
+    </SafeAreaView>
+  );
+}
+
 export default function HubScreen() {
+  const { user, identityGeneration, isLoading } = useAuth();
+  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+  if (isLoading || !user || identityGeneration !== generation) return <HubLoading />;
+  return <CurrentHub key={`${user.id}:${generation}`} generation={generation} />;
+}
+
+function CurrentHub({ generation }: { generation: number }) {
   const router = useRouter();
   const { user } = useAuth();
   const pathname = usePathname();
@@ -93,7 +112,18 @@ export default function HubScreen() {
     platform_hub?: string;
     post?: string;
   }>();
+  const contextBoundary = JSON.stringify([
+    pathname, searchParams.scope, searchParams.pharmacy_id, searchParams.organization_id,
+    searchParams.group_id, searchParams.platform_hub,
+  ]);
+  const committedContext = useRef<{ boundary: string; read: symbol | null } | null>(null);
+  useLayoutEffect(() => {
+    const scope = { boundary: contextBoundary, read: null };
+    committedContext.current = scope;
+    return () => { if (committedContext.current === scope) committedContext.current = null; };
+  }, [contextBoundary]);
   const [loading, setLoading] = useState(true);
+  const [resolvedContext, setResolvedContext] = useState<string | null>(null);
   const [hub, setHub] = useState<HubContext | null>(null);
   const [selection, setSelection] = useState<ViewSelection>(null);
   const [activePharmacyId, setActivePharmacyId] = useState<number | null>(null);
@@ -136,9 +166,6 @@ export default function HubScreen() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileMenuVisible, setProfileMenuVisible] = useState(false);
-  const defaultPharmacyCover = 'https://placehold.co/1200x400/4F46E5/FFFFFF?text=Pharmacy+Hub';
-  const defaultOrgCover = 'https://placehold.co/1200x400/0EA5E9/FFFFFF?text=Organization+Hub';
-  const defaultPlatformCover = 'https://placehold.co/1200x400/111827/FFFFFF?text=ChemistTasker+Hub';
   const imageMediaTypes = (ImagePicker as any).MediaType?.Images ?? ImagePicker.MediaTypeOptions.Images;
   const targetPostId = useMemo(() => {
     const raw = searchParams.post;
@@ -180,9 +207,16 @@ export default function HubScreen() {
   }, []);
 
   const loadContext = useCallback(async () => {
+    const scope = committedContext.current;
+    if (!scope || scope.boundary !== contextBoundary || scope.read || getSessionGeneration() !== generation) return;
+    const read = Symbol();
+    scope.read = read;
+    const isCurrent = () => getSessionGeneration() === generation &&
+      committedContext.current === scope && scope.read === read;
     setLoading(true);
     try {
       const data = await fetchHubContext();
+      if (!isCurrent()) return;
       setHub(data as HubContext);
       const requestedScope = searchParams.scope;
       const requestedPharmacyId = Number(searchParams.pharmacy_id);
@@ -243,11 +277,15 @@ export default function HubScreen() {
         setSelection(null);
       }
     } catch {
-      setHub(null);
+      if (isCurrent()) setHub(null);
     } finally {
-      setLoading(false);
+      if (isCurrent()) {
+        scope.read = null;
+        setResolvedContext(contextBoundary);
+        setLoading(false);
+      }
     }
-  }, [pickDefaultSelection, searchParams.group_id, searchParams.organization_id, searchParams.pharmacy_id, searchParams.platform_hub, searchParams.scope]);
+  }, [contextBoundary, generation, pickDefaultSelection, searchParams.group_id, searchParams.organization_id, searchParams.pharmacy_id, searchParams.platform_hub, searchParams.scope]);
 
   useEffect(() => {
     void loadContext();
@@ -276,7 +314,7 @@ export default function HubScreen() {
         committedEditor.current.hub === hub && editorSession === getSessionGeneration();
       if (!scope || !isCurrent()) return;
       if (!scopeAllowsGroupCreate(scope)) {
-        setSnackbar('You do not have permission to manage groups for this scope.');
+        setSnackbar('You do not have permission to manage groups for this scope. If you think this is a mistake, contact the pharmacy’s owner or admin.');
         return;
       }
       const intent = ++editorIntent.current;
@@ -426,7 +464,7 @@ export default function HubScreen() {
       return;
     }
     if (!scopeAllowsGroupCreate(groupModalScope)) {
-      setSnackbar('You do not have permission to manage groups here.');
+      setSnackbar('You do not have permission to manage groups here. If you think this is a mistake, contact the pharmacy’s owner or admin.');
       return;
     }
     const name = groupForm.name.trim();
@@ -696,23 +734,14 @@ export default function HubScreen() {
     }
   }, [effectiveOrg, profileAbout, profileCover, loadContext]);
 
-  if (loading) {
-    return (
-      <SafeAreaView style={styles.container} edges={['left', 'right']}>
-        <View style={styles.center}>
-          <ActivityIndicator />
-          <Text style={styles.muted}>Loading hub...</Text>
-        </View>
-      </SafeAreaView>
-    );
-  }
+  if (loading || resolvedContext !== contextBoundary) return <HubLoading />;
 
   if (!hub) {
     return (
       <SafeAreaView style={styles.container} edges={['left', 'right']}>
-        <View style={styles.center}>
+        <View style={[styles.center, styles.errorPanel]}>
           <Text accessibilityLiveRegion="polite" style={styles.errorText}>Could not load the Hub. Please try again.</Text>
-          <Button mode="contained" onPress={loadContext} style={{ marginTop: 12 }}>
+          <Button mode="contained" contentStyle={styles.retryTarget} onPress={loadContext} style={styles.retryButton}>
             Retry
           </Button>
         </View>
@@ -763,11 +792,9 @@ export default function HubScreen() {
 
     const cover =
       selection.type === 'pharmacy'
-        ? (selectedPharmacy as any)?.coverImageUrl || defaultPharmacyCover
+        ? selectedPharmacy?.coverImageUrl ?? null
         : selection.type === 'organization'
-          ? (selectedOrganization as any)?.coverImageUrl || defaultOrgCover
-          : selection.type === 'platform'
-            ? defaultPlatformCover
+          ? selectedOrganization?.coverImageUrl ?? null
           : null;
 
     const canEditProfile =
@@ -1300,60 +1327,63 @@ export default function HubScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   scroll: { padding: 16, gap: 12 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
-  muted: { color: '#6B7280' },
-  errorText: { color: '#DC2626', textAlign: 'center' },
+  muted: { color: colors.textSubtle },
+  errorPanel: { paddingHorizontal: space.xl },
+  errorText: { color: status.red.fg, textAlign: 'center' },
+  retryButton: { marginTop: space.md },
+  retryTarget: { minHeight: touch.min },
   header: { gap: 4, marginBottom: 8 },
   sectionHeader: { marginTop: 8, marginBottom: 6 },
-  sectionTitle: { fontWeight: '700', color: '#111827' },
+  sectionTitle: { fontWeight: '700', color: colors.textStrong },
   pillRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pill: {
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: 16,
   },
-  pillActive: { backgroundColor: '#EEF2FF', borderWidth: 1, borderColor: '#6366F1' },
-  pillInactive: { backgroundColor: '#E5E7EB' },
-  pillActiveText: { color: '#4338CA', fontWeight: '700' },
-  pillInactiveText: { color: '#374151', fontWeight: '600' },
+  pillActive: { backgroundColor: colors.accentSoftBg, borderWidth: 1, borderColor: '#6366F1' },
+  pillInactive: { backgroundColor: colors.divider },
+  pillActiveText: { color: colors.accentText, fontWeight: '700' },
+  pillInactiveText: { color: themed('#374151', colors.textSecondary), fontWeight: '600' },
   card: { marginTop: 8, borderRadius: 12 },
-  meta: { color: '#4B5563', marginTop: 4, fontSize: 12 },
+  meta: { color: colors.textBody, marginTop: 4, fontSize: 12 },
   row: { flexDirection: 'row', gap: 8, marginTop: 8 },
   rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  sidebarCard: { borderRadius: 16, marginBottom: 12, backgroundColor: '#FFFFFF', elevation: 2 },
-  sidebarLabel: { color: '#6B7280', marginBottom: 8, fontWeight: '600' },
+  sidebarCard: { borderRadius: 16, marginBottom: 12, backgroundColor: colors.surfaceBg, elevation: 2 },
+  sidebarLabel: { color: colors.textSubtle, marginBottom: 8, fontWeight: '600' },
   sidebarItem: { paddingVertical: 10 },
-  sidebarItemText: { fontWeight: '700', color: '#111827' },
+  sidebarItemText: { fontWeight: '700', color: colors.textStrong },
   sectionRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
-  sectionLabel: { color: '#6B7280', fontWeight: '700', letterSpacing: 0.5 },
+  sectionLabel: { color: colors.textSubtle, fontWeight: '700', letterSpacing: 0.5 },
   groupItem: {
     paddingVertical: 10,
     paddingHorizontal: 10,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
     marginBottom: 6,
   },
-  groupItemActive: { borderColor: '#6366F1', backgroundColor: '#EEF2FF' },
-  groupName: { fontWeight: '600', color: '#111827' },
+  groupItemActive: { borderColor: '#6366F1', backgroundColor: colors.accentSoftBg },
+  groupName: { fontWeight: '600', color: colors.textStrong },
   tile: {
     padding: 12,
     borderRadius: 12,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
     borderWidth: 1,
     marginBottom: 10,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     shadowColor: '#000',
     shadowOpacity: 0.04,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 4,
     elevation: 1,
   },
-  tileActive: { borderColor: '#6366F1', backgroundColor: '#EEF2FF' },
-  tileTitle: { fontWeight: '700', color: '#111827', fontSize: 15 },
-  orgTile: { backgroundColor: '#F8FAFF', borderColor: '#DDE3FF' },
+  tileActive: { borderColor: '#6366F1', backgroundColor: colors.accentSoftBg },
+  tileTitle: { fontWeight: '700', color: colors.textStrong, fontSize: 15 },
+  orgTile: { backgroundColor: themed('#F8FAFF', colors.surfaceMuted), borderColor: themed('#DDE3FF', colors.border) },
   spaceCard: { borderRadius: 12 },
   collapsingHeader: { width: '100%', backgroundColor: '#111827', overflow: 'hidden' },
   coverImage: { width: '100%', height: '100%', position: 'absolute', top: 0, left: 0 },
@@ -1383,7 +1413,7 @@ const styles = StyleSheet.create({
   barTitle: { color: 'white', fontWeight: '700', fontSize: 16 },
   modal: {
     marginHorizontal: 16,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     padding: 16,
     borderRadius: 12,
     maxHeight: '85%',
@@ -1401,7 +1431,7 @@ const styles = StyleSheet.create({
     height: 180,
     borderRadius: 12,
     marginBottom: 8,
-    backgroundColor: '#F3F4F6',
+    backgroundColor: themed('#F3F4F6', colors.surfaceMuted),
   },
   coverActions: {
     flexDirection: 'row',
@@ -1416,7 +1446,7 @@ const styles = StyleSheet.create({
   },
   memberList: {
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
     borderRadius: 8,
     maxHeight: 260,
     paddingHorizontal: 8,
@@ -1429,12 +1459,12 @@ const styles = StyleSheet.create({
     gap: 8,
     paddingVertical: 6,
   },
-  memberGroupHeaderRow: { paddingVertical: 6, backgroundColor: '#F3F4F6', paddingHorizontal: 4, borderRadius: 6 },
-  memberGroupHeader: { fontWeight: '700', color: '#374151' },
+  memberGroupHeaderRow: { paddingVertical: 6, backgroundColor: themed('#F3F4F6', colors.surfaceMuted), paddingHorizontal: 4, borderRadius: 6 },
+  memberGroupHeader: { fontWeight: '700', color: themed('#374151', colors.textSecondary) },
   memberDivider: { marginVertical: 6 },
   selectedChips: {
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
     borderRadius: 8,
     paddingHorizontal: 6,
     paddingVertical: 4,

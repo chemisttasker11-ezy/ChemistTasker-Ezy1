@@ -1,5 +1,5 @@
 import { ResponsiveSegmentedButtons as SegmentedButtons } from '@/components/ui/ResponsiveSegmentedButtons';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   Alert,
   ScrollView,
@@ -20,7 +20,7 @@ import {
 } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useSegments } from 'expo-router';
+import { useLocalSearchParams, useRouter, useSegments } from 'expo-router';
 import {
   generateInvoice,
   getMyHistoryShifts,
@@ -31,6 +31,9 @@ import {
   type InvoiceGenerationPreview,
 } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+import { colors, space, touch, themed } from '@/constants/tokens';
+import { bookingInvoiceLink, bookingLinkUnavailable, findLinkedInvoiceBooking, type LinkedBooking } from './bookingInvoiceHandoff';
 import {
   acceptedGenerationLines,
   customGenerationLine,
@@ -62,8 +65,56 @@ export default function InvoiceGenerate({ basePath }: Props) {
   const segments = useSegments();
   const role = (segments[0] as string) || 'pharmacist';
   const resolvedBase = basePath || `/${role}/invoice`;
-  const { user } = useAuth();
+  const { shiftId, pharmacyId } = useLocalSearchParams<{ shiftId?: string; pharmacyId?: string }>();
+  const { user, isLoading, identityGeneration } = useAuth();
+  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
+  const link = useMemo(() => bookingInvoiceLink(shiftId, pharmacyId), [pharmacyId, shiftId]);
+  const roleCode = String(user?.role ?? '').toUpperCase();
+  const historyRoute = roleCode === 'PHARMACIST' && resolvedBase === '/pharmacist/invoice'
+    ? '/pharmacist/shifts?section=history'
+    : roleCode === 'OTHER_STAFF' && resolvedBase === '/otherstaff/invoice' ? '/otherstaff/shifts?section=history' : null;
 
+  if (isLoading || !user || identityGeneration !== generation) return null;
+  const receivedPath = resolvedBase === '/owner/invoice' || resolvedBase === '/organization/invoice' || resolvedBase === '/admin/invoice'
+    ? resolvedBase : null;
+  if (receivedPath) {
+    return <SafeAreaView style={styles.container}><ScrollView contentContainerStyle={styles.content}>
+      <Card style={styles.card}><Card.Content style={styles.linkedBody}>
+        <Text accessibilityRole="header" variant="titleLarge">This workspace receives invoices</Text>
+        <Text>Pharmacists and other staff issue invoices from their own workspace. Invoices sent to your pharmacies appear in Received.</Text>
+        <Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={() => router.replace(receivedPath)}>
+          Received invoices
+        </Button>
+      </Card.Content></Card>
+    </ScrollView></SafeAreaView>;
+  }
+  if (link.kind !== 'manual' && (!historyRoute || link.kind === 'invalid')) {
+    return <SafeAreaView style={styles.container}><ScrollView contentContainerStyle={styles.content}>
+      <Card style={styles.card}><Card.Content style={styles.linkedBody}>
+        <Text accessibilityRole="header" variant="titleLarge">Invoice link unavailable</Text>
+        <Text>Open this booking from your worked shift history to start an invoice.</Text>
+        <Button mode="outlined" contentStyle={{ minHeight: touch.min }}
+          onPress={() => historyRoute ? router.replace(historyRoute as any) : router.back()}>
+          {historyRoute ? 'Shift history' : 'Go back'}
+        </Button>
+      </Card.Content></Card>
+    </ScrollView></SafeAreaView>;
+  }
+  return <InvoiceGeneratorPanel key={JSON.stringify([user.id, roleCode, generation, resolvedBase, link])}
+    resolvedBase={resolvedBase} linked={link.kind === 'linked' ? link : null}
+    session={generation} historyRoute={historyRoute} />;
+}
+
+function InvoiceGeneratorPanel({ resolvedBase, linked, session, historyRoute }: {
+  resolvedBase: string; linked: LinkedBooking | null; session: number; historyRoute: string | null;
+}) {
+  const router = useRouter();
+  const { user } = useAuth();
+  const mounted = useRef(false);
+  const listRequest = useRef(0);
+  const readingList = useRef(false);
+  const isCurrent = useCallback(() => mounted.current && getSessionGeneration() === session, [session]);
+  const returnToHistory = () => { if (isCurrent() && historyRoute) router.replace(historyRoute as any); };
   const today = new Date().toISOString().slice(0, 10);
   const [mode, setMode] = useState<'internal' | 'external'>('internal');
   const [loading, setLoading] = useState(false);
@@ -73,7 +124,10 @@ export default function InvoiceGenerate({ basePath }: Props) {
   // Shifts and preview
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [selectedShiftId, setSelectedShiftId] = useState<number | null>(null);
-  const [loadingShifts, setLoadingShifts] = useState(false);
+  const [loadingShifts, setLoadingShifts] = useState(true);
+  const [shiftRead, setShiftRead] = useState<'ready' | 'connection' | 'unavailable' | null>(null);
+  const [retryTerms, setRetryTerms] = useState(0);
+  const [termsUnavailable, setTermsUnavailable] = useState(false);
   const [sourceLoading, setSourceLoading] = useState(false);
   const [sourceError, setSourceError] = useState('');
   const [loadedShiftId, setLoadedShiftId] = useState<number | null>(null);
@@ -96,6 +150,8 @@ export default function InvoiceGenerate({ basePath }: Props) {
   const [issuerLastName, setIssuerLastName] = useState('');
   const [issuerAbn, setIssuerAbn] = useState('');
   const issuerEmail = user?.email ?? '';
+  const accountId = user?.id;
+  const onboardingRole = String(user?.role || 'pharmacist').toLowerCase();
   const [superRateSnapshot, setSuperRateSnapshot] = useState(String(SUPER_GUARANTEE_PERCENT));
   const [superFundName, setSuperFundName] = useState('');
   const [superUsi, setSuperUsi] = useState('');
@@ -120,11 +176,11 @@ export default function InvoiceGenerate({ basePath }: Props) {
   const [lineItems, setLineItems] = useState<GeneratorLine[]>([]);
 
   useEffect(() => {
-    if (!user) return;
+    if (accountId == null) return;
     let active = true;
     setLoading(true);
-    getOnboarding((user.role || 'pharmacist').toLowerCase()).then(onboarding => {
-      if (!active) return;
+    getOnboarding(onboardingRole).then(onboarding => {
+      if (!active || !isCurrent()) return;
       const apply = (key: string, value: unknown, setter: (value: string) => void) => {
         if (value != null && !editedDefaults.current.has(key)) setter(String(value));
       };
@@ -141,10 +197,10 @@ export default function InvoiceGenerate({ basePath }: Props) {
       if (onboarding?.gst_registered !== undefined && !editedDefaults.current.has('gst_registered'))
         setGstRegistered(!!onboarding.gst_registered);
     }).catch((err: any) => {
-      if (active) setSnackbar(err?.message || 'Failed to load onboarding');
-    }).finally(() => { if (active) setLoading(false); });
+      if (active && isCurrent()) setSnackbar(err?.message || 'Failed to load onboarding');
+    }).finally(() => { if (active && isCurrent()) setLoading(false); });
     return () => { active = false; };
-  }, [user]);
+  }, [accountId, isCurrent, onboardingRole]);
 
   const editDefault = (key: string, setter: (value: string) => void, value: string) => {
     editedDefaults.current.add(key);
@@ -152,21 +208,42 @@ export default function InvoiceGenerate({ basePath }: Props) {
   };
 
   const loadShifts = useCallback(async () => {
-    if (mode !== 'internal') return;
+    if (mode !== 'internal' || !isCurrent() || readingList.current) return;
+    readingList.current = true;
+    const attempt = ++listRequest.current;
+    const owns = () => isCurrent() && listRequest.current === attempt;
     setLoadingShifts(true);
+    setShiftRead(null);
     try {
-      const res = await getMyHistoryShifts({ payment_preference: 'ABN' });
-      const arr = Array.isArray(res?.results) ? res.results : Array.isArray(res) ? res : [];
-      setShifts(arr);
-    } catch (err: any) {
-      setSnackbar(err?.message || 'Failed to load shifts');
+      if (linked) {
+        const row = await findLinkedInvoiceBooking<Shift>(linked,
+          page => getMyHistoryShifts({ payment_preference: 'ABN', page }), owns);
+        if (!owns()) return;
+        setShifts(row ? [row] : []);
+        setSelectedShiftId(row?.id ?? null);
+        setShiftRead(row ? 'ready' : 'unavailable');
+      } else {
+        const res = await getMyHistoryShifts({ payment_preference: 'ABN' });
+        if (!owns()) return;
+        const rows = Array.isArray(res) ? res : res?.results;
+        if (!Array.isArray(rows)) throw new Error();
+        setShifts(rows);
+        setShiftRead('ready');
+      }
+    } catch (error) {
+      if (!owns()) return;
+      setShifts([]);
+      setSelectedShiftId(null);
+      setShiftRead(bookingLinkUnavailable(error) ? 'unavailable' : 'connection');
     } finally {
-      setLoadingShifts(false);
+      if (owns()) { readingList.current = false; setLoadingShifts(false); }
     }
-  }, [mode]);
+  }, [isCurrent, linked, mode]);
 
   useEffect(() => {
+    mounted.current = true;
     void loadShifts();
+    return () => { mounted.current = false; listRequest.current += 1; readingList.current = false; };
   }, [loadShifts]);
 
   const selectedShift = useMemo(
@@ -178,21 +255,29 @@ export default function InvoiceGenerate({ basePath }: Props) {
     let active = true;
     setLoadedShiftId(null);
     setSourceError('');
+    setTermsUnavailable(false);
     setLineItems(mode === 'external' ? [customGenerationLine(`custom-${++nextLineId.current}`, mode)] : []);
-    if (mode !== 'internal' || !selectedShiftId) {
+    if (mode !== 'internal' || !selectedShiftId || (linked && (shiftRead !== 'ready' ||
+      selectedShiftId !== linked.shiftId || selectedShift?.pharmacy_detail?.id !== linked.pharmacyId))) {
       setSourceLoading(false);
       return () => { active = false; };
     }
     setSourceLoading(true);
     previewInvoice(selectedShiftId).then(rows => {
-      if (!active) return;
+      if (!active || !isCurrent()) return;
+      if (linked && (!Array.isArray(rows) || rows.length === 0 || rows.some(row => row?.shiftId !== linked.shiftId))) {
+        throw new Error('The linked shift’s accepted terms could not be confirmed.');
+      }
       setLineItems(acceptedGenerationLines(rows));
       setLoadedShiftId(selectedShiftId);
     }).catch((err: any) => {
-      if (active) setSourceError(err?.message || 'Failed to load accepted shift terms');
-    }).finally(() => { if (active) setSourceLoading(false); });
+      if (!active || !isCurrent()) return;
+      const unavailable = bookingLinkUnavailable(err) || err?.status === 400;
+      setTermsUnavailable(unavailable);
+      setSourceError(unavailable ? 'This shift’s invoice terms are unavailable.' : 'Couldn’t load the invoice terms for this shift.');
+    }).finally(() => { if (active && isCurrent()) setSourceLoading(false); });
     return () => { active = false; };
-  }, [mode, selectedShiftId]);
+  }, [isCurrent, linked, mode, retryTerms, selectedShift?.pharmacy_detail?.id, selectedShiftId, shiftRead]);
 
   useEffect(() => {
     if (mode === 'internal' && selectedShift) {
@@ -218,7 +303,8 @@ export default function InvoiceGenerate({ basePath }: Props) {
   }), [mode, selectedShift, selectedShiftId, lineItems, gstRegistered, superRateSnapshot]);
   const previewKey = JSON.stringify(financialInput);
   const canPreview = mode === 'external' ? financialInput.line_items.length > 0
-    : Boolean(selectedShiftId && selectedShift?.pharmacy_detail?.id && loadedShiftId === selectedShiftId);
+    : Boolean(shiftRead === 'ready' && !loadingShifts && selectedShiftId && selectedShift?.pharmacy_detail?.id
+      && loadedShiftId === selectedShiftId);
   const currentPreview = canPreview && financialPreview?.key === previewKey ? financialPreview.result ?? null : null;
   const previewError = canPreview && financialPreview?.key === previewKey ? financialPreview.error : '';
 
@@ -228,13 +314,13 @@ export default function InvoiceGenerate({ basePath }: Props) {
     if (!canPreview) return () => { active = false; };
     const timer = setTimeout(() => {
       previewGeneratedInvoice(financialInput).then(result => {
-        if (active) setFinancialPreview({ key: previewKey, result });
+        if (active && isCurrent()) setFinancialPreview({ key: previewKey, result });
       }).catch((err: any) => {
-        if (active) setFinancialPreview({ key: previewKey, error: err?.message || 'Unable to calculate this invoice' });
+        if (active && isCurrent()) setFinancialPreview({ key: previewKey, error: err?.message || 'Unable to calculate this invoice' });
       });
     }, 300);
     return () => { active = false; clearTimeout(timer); };
-  }, [canPreview, financialInput, previewKey]);
+  }, [canPreview, financialInput, isCurrent, previewKey]);
 
   const displayLineItems = generationDisplayLines(lineItems, mode, currentPreview);
   const updateRow = (lineId: string, field: Parameters<typeof editGenerationLine>[1], value: string) =>
@@ -263,7 +349,7 @@ export default function InvoiceGenerate({ basePath }: Props) {
   };
 
   const handleSubmit = async () => {
-    if (!currentPreview || sourceLoading || loading || saving.current) return;
+    if (!isCurrent() || !currentPreview || sourceLoading || loading || saving.current) return;
     if (!validate()) return;
     saving.current = true;
     setSubmitting(true);
@@ -306,20 +392,81 @@ export default function InvoiceGenerate({ basePath }: Props) {
       fd.append('line_items', JSON.stringify(financialInput.line_items));
 
       await generateInvoice(fd as any);
+      if (!isCurrent()) return;
       setSnackbar('Invoice generated');
       router.replace(resolvedBase as any);
     } catch (err: any) {
-      setSnackbar(err?.message || 'Failed to generate invoice');
+      if (isCurrent()) setSnackbar(err?.message || 'Failed to generate invoice');
     } finally {
       saving.current = false;
-      setSubmitting(false);
+      if (isCurrent()) setSubmitting(false);
     }
   };
+
+  const shiftPanel = mode === 'internal' && (
+    <Card style={styles.card}>
+      <Card.Content>
+        <Text variant="titleMedium" style={styles.sectionTitle}>
+          {linked ? 'Linked shift' : 'Select shift'}
+        </Text>
+        {loadingShifts || shiftRead === null ? (
+          <ActivityIndicator accessibilityLabel="Checking completed shifts" style={{ marginTop: 12 }} />
+        ) : shiftRead !== 'ready' ? <View style={styles.linkedBody} accessibilityLiveRegion="polite">
+          <Text variant="titleSmall" accessibilityRole="alert">{shiftRead === 'connection'
+            ? (linked ? 'Couldn’t check this shift' : 'Couldn’t load completed shifts')
+            : (linked ? 'This shift can’t be used here' : 'Completed shifts are unavailable')}</Text>
+          <Text variant="bodyMedium">{shiftRead === 'connection' ? 'Try loading the same history again.'
+            : linked ? 'We couldn’t match this booking to an eligible shift at this pharmacy.' : 'Your account couldn’t open this history.'}</Text>
+          {shiftRead === 'connection' ? <Button mode="outlined" contentStyle={{ minHeight: touch.min }}
+            onPress={() => void loadShifts()}>Try again</Button> : null}
+          {linked ? <Button mode="text" contentStyle={{ minHeight: touch.min }} onPress={returnToHistory}>Shift history</Button> : null}
+        </View> : linked && selectedShift ? (
+          <View style={styles.linkedBooking}>
+            <Text variant="titleMedium" style={styles.linkedHeading}>{selectedShift.pharmacy_detail?.name || 'Pharmacy'}</Text>
+            <Text variant="bodyMedium" style={styles.subdued}>Shift #{selectedShift.id}</Text>
+          </View>
+        ) : (
+          <View style={{ gap: 8, marginTop: 8 }}>
+            {shifts.map(s => (
+              <Chip
+                key={s.id}
+                mode={selectedShiftId === s.id ? 'flat' : 'outlined'}
+                selected={selectedShiftId === s.id}
+                onPress={() => setSelectedShiftId(s.id)}
+              >
+                {s.pharmacy_detail?.name || 'Shift'} #{s.id}
+              </Chip>
+            ))}
+            {!shifts.length && (
+              <Text variant="bodyMedium" style={styles.subdued}>
+                No completed shifts found.
+              </Text>
+            )}
+          </View>
+        )}
+        {sourceLoading && (
+          <View style={{ marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <ActivityIndicator />
+            <Text>Loading invoice terms…</Text>
+          </View>
+        )}
+        {sourceError ? <View style={styles.linkedBody} accessibilityLiveRegion="polite">
+          <Text variant="bodyMedium" accessibilityRole="alert">{sourceError}</Text>
+          {!termsUnavailable ? <Button mode="outlined" contentStyle={{ minHeight: touch.min }}
+            onPress={() => setRetryTerms(value => value + 1)}>Retry terms</Button> : null}
+          {linked && termsUnavailable ? <Button mode="text" contentStyle={{ minHeight: touch.min }}
+            onPress={returnToHistory}>Shift history</Button> : null}
+        </View> : null}
+      </Card.Content>
+    </Card>
+  );
+  const readyForForm = !linked || (shiftRead === 'ready' && selectedShift != null && loadedShiftId === linked.shiftId);
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
       <View style={styles.header}>
-        <IconButton icon="arrow-left" onPress={() => router.back()} />
+        <IconButton icon="arrow-left" accessibilityLabel={linked ? "Back to shift history" : "Go back"}
+          onPress={() => linked ? returnToHistory() : router.back()} />
         <Text variant="titleLarge" style={styles.headerTitle}>
           Generate Invoice
         </Text>
@@ -327,12 +474,14 @@ export default function InvoiceGenerate({ basePath }: Props) {
       </View>
 
       <ScrollView contentContainerStyle={styles.content} pointerEvents={submitting ? 'none' : 'auto'}>
+        {linked ? shiftPanel : null}
+        {readyForForm ? <>
         <Card style={styles.card}>
           <Card.Content>
             <Text variant="titleMedium" style={styles.sectionTitle}>
               Invoice Type
             </Text>
-            <SegmentedButtons
+            {linked ? <Text variant="bodyMedium" style={styles.subdued}>Internal invoice for a completed shift.</Text> : <SegmentedButtons
               value={mode}
               onValueChange={value => setMode(value as 'internal' | 'external')}
               buttons={[
@@ -340,7 +489,7 @@ export default function InvoiceGenerate({ basePath }: Props) {
                 { value: 'external', label: 'External' },
               ]}
               style={{ marginTop: 8 }}
-            />
+            />}
           </Card.Content>
         </Card>
 
@@ -366,43 +515,7 @@ export default function InvoiceGenerate({ basePath }: Props) {
           </Card.Content>
         </Card>
 
-        {mode === 'internal' && (
-          <Card style={styles.card}>
-            <Card.Content>
-              <Text variant="titleMedium" style={styles.sectionTitle}>
-                Select shift
-              </Text>
-              {loadingShifts ? (
-                <ActivityIndicator style={{ marginTop: 12 }} />
-              ) : (
-                <View style={{ gap: 8, marginTop: 8 }}>
-                  {shifts.map(s => (
-                    <Chip
-                      key={s.id}
-                      mode={selectedShiftId === s.id ? 'flat' : 'outlined'}
-                      selected={selectedShiftId === s.id}
-                      onPress={() => setSelectedShiftId(s.id)}
-                    >
-                      {s.pharmacy_detail?.name || 'Shift'} #{s.id}
-                    </Chip>
-                  ))}
-                  {!shifts.length && (
-                    <Text variant="bodyMedium" style={styles.subdued}>
-                      No completed shifts found.
-                    </Text>
-                  )}
-                </View>
-              )}
-              {sourceLoading && (
-                <View style={{ marginTop: 12, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <ActivityIndicator />
-                  <Text>Loading preview...</Text>
-                </View>
-              )}
-              {!!sourceError && <HelperText type="error" visible>{sourceError}</HelperText>}
-            </Card.Content>
-          </Card>
-        )}
+        {!linked ? shiftPanel : null}
 
         {mode === 'external' && (
           <Card style={styles.card}>
@@ -760,6 +873,7 @@ export default function InvoiceGenerate({ basePath }: Props) {
         >
           Generate invoice
         </Button>
+        </> : null}
       </ScrollView>
 
       <Snackbar visible={!!snackbar} onDismiss={() => setSnackbar('')} duration={2500}>
@@ -770,7 +884,7 @@ export default function InvoiceGenerate({ basePath }: Props) {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -779,9 +893,12 @@ const styles = StyleSheet.create({
   },
   headerTitle: { fontWeight: '700' },
   content: { padding: 12, gap: 12 },
-  card: { borderRadius: 14, backgroundColor: '#FFFFFF' },
+  card: { borderRadius: 14, backgroundColor: colors.surfaceBg },
   sectionTitle: { fontWeight: '700' },
   input: { marginTop: 8 },
+  linkedBody: { gap: space.sm, marginTop: space.sm },
+  linkedBooking: { backgroundColor: colors.tone.violet.bg, padding: space.md, gap: space.xs, borderRadius: 12, marginTop: space.sm },
+  linkedHeading: { color: colors.tone.violet.fg },
   switchRow: {
     marginTop: 12,
     flexDirection: 'row',
@@ -795,8 +912,8 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    backgroundColor: '#F9FAFB',
+    borderColor: colors.divider,
+    backgroundColor: colors.surfaceMuted,
   },
   rowInputs: { flexDirection: 'row', gap: 10, marginTop: 8 },
   halfInput: { flex: 1 },
@@ -807,9 +924,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
+    borderBottomColor: colors.divider,
   },
-  tableHeader: { backgroundColor: '#F3F4F6' },
+  tableHeader: { backgroundColor: themed('#F3F4F6', colors.surfaceMuted) },
   cell: { paddingHorizontal: 6, paddingVertical: 4 },
   cellCategory: { width: 180 },
   cellDescription: { width: 200 },
@@ -823,5 +940,5 @@ const styles = StyleSheet.create({
   cellAction: { width: 44 },
   selectButton: { alignSelf: 'flex-start' },
   totalRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
-  subdued: { color: '#6B7280' },
+  subdued: { color: colors.textSubtle },
 });

@@ -4,7 +4,7 @@ import { normalizeVerification, projectPublicTalentCandidate, resolveTalentBooki
 import { BadgeGuideLink } from '@chemisttasker/shared-ui/VerificationBadges';
 import SkillIcon from '@/public/skill-icon';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useLocation } from "@/public/navigation";
+import { Link, useNavigate, useLocation } from "@/public/navigation";
 import { Box, Button, Chip, Divider, Drawer, IconButton, InputAdornment, Paper, Stack, Pagination, TextField, Typography } from "@mui/material";
 import {
   Add as AddIcon,
@@ -107,11 +107,14 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
   const [selectedCalendarCandidate, setSelectedCalendarCandidate] = useState<Candidate | null>(null);
   const [expandedRoleSkills, setExpandedRoleSkills] = useState<Record<string, boolean>>({});
   const [page, setPage] = useState(1);
+  const focusedPagination = useRef<{ control: HTMLElement; page: number } | null>(null);
+  const retryButton = useRef<HTMLButtonElement>(null);
   const pageSize = 10;
   const [saveError, setSaveError] = useState<string | null>(null);
   const serverFeed = externalPosts == null;
+  const referenceCode = new URLSearchParams(location.search).get('reference_code');
   const feed = useTalentFeed({ enabled: serverFeed, publicMode, scopeKey: String(user?.id ?? 'public'),
-    params: talentFeedParams(filters, page, pageSize, new URLSearchParams(location.search).get('reference_code')) });
+    params: talentFeedParams(filters, page, pageSize, referenceCode) });
   const posts = externalPosts ?? feed.posts;
   const loading = externalLoading ?? feed.loading;
   const error = externalError ?? saveError ?? feed.error;
@@ -188,10 +191,22 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
   ]);
 
   useEffect(() => {
-    if (!loading && page > pageCount) {
+    // An interrupted public read has no usable count. Keep the current page so
+    // Try again repeats this query rather than silently fetching page one.
+    if (!loading && !(serverFeed && feed.retrySamePage) && page > pageCount) {
       setPage(pageCount);
     }
-  }, [page, pageCount, loading]);
+  }, [page, pageCount, loading, serverFeed, feed.retrySamePage]);
+
+  useEffect(() => {
+    if (loading || !focusedPagination.current) return;
+    const origin = focusedPagination.current;
+    focusedPagination.current = null;
+    if (feed.retrySamePage && origin.page === page &&
+      !origin.control.isConnected && document.activeElement === document.body) {
+      retryButton.current?.focus();
+    }
+  }, [feed.retrySamePage, loading, page]);
 
   const pagedCandidates = useMemo(() => {
     const start = (page - 1) * pageSize;
@@ -889,7 +904,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
             <Button onClick={() => navigate(`/dashboard/${isPharmacist ? "pharmacist" : "otherstaff"}/onboarding`)}>Open public profile</Button>
           </Paper>
         )}
-        {error && (
+        {error && (!publicPresentation || pagedCandidates.length > 0) && (
           <Typography color="error" variant="body2" sx={{ mb: 2 }}>
             {error}
           </Typography>
@@ -924,7 +939,7 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
               <Box>
                 <Typography component="h2" sx={{ fontFamily: "Outfit, sans-serif", fontWeight: 700, fontSize: { xs: 26, md: 30 }, color: "#06123A", lineHeight: 1.2 }}>Browse pharmacy talent</Typography>
                 <Typography sx={{ mt: 0.5, fontSize: 14, color: "#445474" }}>
-                  <Box component="span" aria-live="polite">{loading ? "Finding published profiles…" : resultCount === 1 ? "1 profile matches your search" : resultCount + " profiles match your search"}</Box>
+                  <Box component="span" aria-live="polite">{loading ? "Finding published profiles…" : error ? "Results are unavailable" : resultCount === 1 ? "1 profile matches your search" : resultCount + " profiles match your search"}</Box>
                   <Box component="span" sx={{ display: "inline-block", ml: 1 }}><BadgeGuideLink /></Box>
                 </Typography>
               </Box>
@@ -1079,23 +1094,46 @@ const TalentBoard: React.FC<TalentBoardProps> = ({
               ))
               ) : (
                 !loading && (
-                  <Paper variant="outlined" sx={{ p: 4, textAlign: "center" }}>
-                    <Typography variant="h6" fontWeight={700} sx={{ mb: 1 }}>
-                      {publicPresentation && candidates.length === 0 && activeFilterCount === 0 ? "No profiles published yet" : "No candidates found"}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                      {publicPresentation && candidates.length === 0 && activeFilterCount === 0 ? "Check back for new profiles or explore other opportunities." : "Try a broader search or clear your filters to see more profiles."}
-                    </Typography>
-                    <Button variant="outlined" onClick={clearAllFilters}>
-                      Reset Filters
-                    </Button>
+                  <Paper variant="outlined" sx={{ p: { xs: 3, sm: 4 }, textAlign: "center" }}>
+                    {publicPresentation && error ? (
+                      <>
+                        <Typography component="h3" variant="h6" fontWeight={700} sx={{ mb: 1 }}>We couldn’t load talent profiles</Typography>
+                        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                          {serverFeed ? "Try loading the results again. Your search and filters will stay in place." : "Please check back shortly."}
+                        </Typography>
+                        {serverFeed && <Button ref={retryButton} variant="outlined" sx={{ minHeight: 44 }} onClick={() => void reload()}>Try again</Button>}
+                      </>
+                    ) : publicPresentation && activeFilterCount === 0 ? (
+                      <>
+                        <Typography component="h3" variant="h6" fontWeight={700} sx={{ mb: 1 }}>
+                          {referenceCode ? "This talent profile is unavailable" : "No profiles published yet"}
+                        </Typography>
+                        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                          {referenceCode ? "You can return to the talent board to see other published profiles." : "You can still browse public shifts."}
+                        </Typography>
+                        <Button component={Link} to={referenceCode ? "/talent/public-board" : "/shifts/public-board"} variant="outlined" sx={{ minHeight: 44 }}>
+                          {referenceCode ? "Browse public talent" : "Browse public shifts"}
+                        </Button>
+                      </>
+                    ) : (
+                      <>
+                        <Typography component="h3" variant="h6" fontWeight={700} sx={{ mb: 1 }}>No candidates found</Typography>
+                        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>Try a broader search or clear your filters to see more profiles.</Typography>
+                        <Button variant="outlined" sx={{ minHeight: 44 }} onClick={clearAllFilters}>Reset filters</Button>
+                      </>
+                    )}
                   </Paper>
                 )
               )}
             </Stack>
 
             {(!publicPresentation || pageCount > 1) && <Stack alignItems="center" sx={{ mt: 2 }}>
-              <Pagination count={pageCount} page={page} onChange={(_, value) => setPage(value)} aria-label="Talent results pages" />
+              <Pagination count={pageCount} page={page} onChange={(event, value) => {
+                const control = event.currentTarget;
+                focusedPagination.current = publicPresentation && publicMode &&
+                  control instanceof HTMLElement && document.activeElement === control ? { control, page: value } : null;
+                setPage(value);
+              }} aria-label="Talent results pages" />
             </Stack>}
           </Box>
         </Stack>

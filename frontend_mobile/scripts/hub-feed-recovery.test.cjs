@@ -94,7 +94,7 @@ test('refresh keeps content on transport failure but removes a feed after author
   await refresh(offline);
   const denied = await h.settle();
   assert.deepEqual(postIds(denied), []);
-  assert.match(rendered(denied), /You no longer have access to this Hub feed/);
+  assert.match(rendered(denied), /You no longer have access to this hub\. If you think this is a mistake, contact the pharmacy’s owner or admin\./);
   assert.doesNotMatch(rendered(denied), /No posts yet|synthetic private denial detail/);
 });
 

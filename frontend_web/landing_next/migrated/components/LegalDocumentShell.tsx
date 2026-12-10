@@ -98,7 +98,7 @@ export default function LegalDocumentShell({
             borderRadius: 4,
             boxShadow: '0 18px 48px rgba(6,18,58,.055)',
             '& p,& li': { fontSize: { xs: 14.5, md: 15.5 }, lineHeight: 1.8, color: 'text.secondary' },
-            '& h5': { mt: 4.25, mb: 1.3, fontSize: { xs: 20, md: 23 } },
+            '& h5, & h2.MuiTypography-h5': { mt: 4.25, mb: 1.3, fontSize: { xs: 20, md: 23 } },
             '& a': { color: 'primary.main', textDecoration: 'underline', textUnderlineOffset: '3px' },
           }}
         >

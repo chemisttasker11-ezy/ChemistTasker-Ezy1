@@ -1,8 +1,7 @@
 import AccountLifecyclePanel from '../shared/AccountLifecyclePanel';
-import { createFriendPillReferralService } from '@chemisttasker/shared-core';
-import { getSessionGeneration } from '@/utils/authSession';
-import { fetchPillBalanceService } from '@chemisttasker/shared-core';
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createFriendPillReferralService, fetchPillBalanceService, getOrganizationMembership } from '@chemisttasker/shared-core';
+import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Alert, ScrollView, Share, StyleSheet, View } from 'react-native';
 import { openWebPage } from '@/features/explore/webLinks';
 import {
@@ -13,21 +12,23 @@ import {
   IconButton,
   List,
   Surface,
-  Switch,
   Text,
 } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import Constants from 'expo-constants';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { getOrganizationMembership } from '@chemisttasker/shared-core';
 import { useAuth } from '@/context/AuthContext';
 import { orgCapabilities } from '@/roles/shared/dashboard/ManagerHome';
-import apiClient from '@/utils/apiClient';
 import OrganizationBillingScreen from './billing';
 import RegionalEscalationPolicy from '../shared/pharmacies/RegionalEscalationPolicy';
+import { colors, themed } from '@/constants/tokens';
 
 const webBaseUrl = 'https://www.chemisttasker.com.au';
+
+type PillSummary =
+  | { key: string; status: 'loading' | 'unavailable' }
+  | { key: string; status: 'ready'; balance: number; postingCost: number };
 
 const getOrganizationName = (user: any) => {
   const memberships = Array.isArray(user?.memberships) ? user.memberships : [];
@@ -45,13 +46,23 @@ const getOrganizationName = (user: any) => {
 export default function OrganizationProfileScreen() {
   const router = useRouter();
   const { billing } = useLocalSearchParams<{ billing?: string }>();
-  const { user, logout } = useAuth();
+  const { user, identityGeneration } = useAuth();
+  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
   const can = orgCapabilities(user);
-  const canManageBilling = getOrganizationMembership(user)?.role === 'ORG_ADMIN';
+  const membership = getOrganizationMembership(user);
+  const canManageBilling = membership?.role === 'ORG_ADMIN';
+  const pillKey = billing !== '1' && user?.id != null && membership && generation === identityGeneration
+    ? JSON.stringify([generation, user.id, membership.organization_id, membership.role])
+    : null;
+  const activePillKey = useRef(pillKey);
+  activePillKey.current = pillKey;
   const [referralLoading, setReferralLoading] = useState(false);
   const referralLifetime = useRef(0);
   useEffect(() => () => { referralLifetime.current += 1; }, []);
-  const [pillSummary, setPillSummary] = useState({ balance: 0, shift_post_cost: 0 });
+  const [pillRead, setPillRead] = useState<PillSummary | null>(null);
+  const [pillAttempt, setPillAttempt] = useState(0);
+  const pillSummary = pillKey && pillRead?.key === pillKey ? pillRead : null;
+  const pillStatus = pillSummary?.status ?? (pillKey ? 'loading' : 'unavailable');
 
   const appVersion = typeof Constants?.expoConfig?.version === 'string' ? Constants.expoConfig.version : '';
   const organizationName = useMemo(() => getOrganizationName(user), [user]);
@@ -70,22 +81,30 @@ export default function OrganizationProfileScreen() {
     .toUpperCase() || 'O';
 
   useEffect(() => {
+    if (!pillKey) return;
     let mounted = true;
+    const current = () => mounted && activePillKey.current === pillKey && getSessionGeneration() === generation;
+    setPillRead({ key: pillKey, status: 'loading' });
     fetchPillBalanceService()
       .then((data) => {
-        if (!mounted) return;
-        setPillSummary({
-          balance: Number(data?.balance ?? 0),
-          shift_post_cost: Number(data?.shift_post_cost ?? 0),
-        });
+        if (!current()) return;
+        if (Number.isFinite(data?.balance) && Number.isFinite(data?.shift_post_cost)) {
+          setPillRead({ key: pillKey, status: 'ready', balance: data.balance, postingCost: data.shift_post_cost });
+        } else {
+          setPillRead({ key: pillKey, status: 'unavailable' });
+        }
       })
       .catch(() => {
-        if (mounted) setPillSummary({ balance: 0, shift_post_cost: 0 });
+        if (current()) setPillRead({ key: pillKey, status: 'unavailable' });
       });
-    return () => {
-      mounted = false;
-    };
-  }, []);
+    return () => { mounted = false; };
+  }, [generation, pillAttempt, pillKey]);
+
+  const retryPills = () => {
+    if (!pillKey || activePillKey.current !== pillKey || getSessionGeneration() !== generation) return;
+    setPillRead({ key: pillKey, status: 'loading' });
+    setPillAttempt((attempt) => attempt + 1);
+  };
 
   const shareFriendReferral = async () => {
     const lifetime = referralLifetime.current;
@@ -125,7 +144,8 @@ export default function OrganizationProfileScreen() {
     },
     {
       title: 'Pill Rewards',
-      description: `${pillSummary.balance} pills available`,
+      description: pillSummary?.status === 'ready' ? `${pillSummary.balance} pills available`
+        : pillStatus === 'loading' ? 'Checking pill balance…' : 'Pill balance unavailable',
       icon: 'pill',
       route: '/organization/pills',
       visible: true,
@@ -141,7 +161,7 @@ export default function OrganizationProfileScreen() {
           <RegionalEscalationPolicy key={`${user?.id}:${getOrganizationMembership(user)?.organization_id}`} organizationId={Number(getOrganizationMembership(user)?.organization_id)} />}
         <Card style={styles.heroCard} mode="contained">
           <LinearGradient
-            colors={['#D7E8FF', '#E9D5FF', '#F9C2DE']}
+            colors={colors.profileHero}
             locations={[0, 0.58, 1]}
             start={{ x: 0, y: 0.1 }}
             end={{ x: 1, y: 1 }}
@@ -175,16 +195,19 @@ export default function OrganizationProfileScreen() {
             <Card key={item.route} style={styles.menuCard} onPress={() => router.push(item.route as any)}>
               <Card.Content style={styles.menuContent}>
                 <View style={styles.menuIcon}>
-                  <IconButton icon={item.icon} size={24} iconColor="#6366F1" />
+                  <IconButton icon={item.icon} size={24} iconColor={colors.accent} />
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text variant="titleMedium" style={styles.menuTitle}>{item.title}</Text>
                   <Text variant="bodySmall" style={styles.menuDesc}>{item.description}</Text>
                 </View>
-                <IconButton icon="chevron-right" size={24} iconColor="#9CA3AF" />
+                <IconButton icon="chevron-right" size={24} iconColor={colors.textFaint} />
               </Card.Content>
             </Card>
           ))}
+          {pillKey && pillStatus === 'unavailable' ? (
+            <Button mode="outlined" contentStyle={styles.pillRetryContent} onPress={retryPills}>Retry pill balance</Button>
+          ) : null}
         </View>
 
         <View style={styles.section}>
@@ -237,7 +260,7 @@ export default function OrganizationProfileScreen() {
           <Card style={styles.menuCard} onPress={shareFriendReferral}>
             <Card.Content style={styles.menuContent}>
               <View style={styles.menuIcon}>
-                <IconButton icon="account-plus-outline" size={24} iconColor="#6366F1" />
+                <IconButton icon="account-plus-outline" size={24} iconColor={colors.accent} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text variant="titleMedium" style={styles.menuTitle}>Refer a colleague </Text>
@@ -245,7 +268,7 @@ export default function OrganizationProfileScreen() {
                   Share a referral link and earn pills when they register.
                 </Text>
               </View>
-              <IconButton icon={referralLoading ? 'progress-clock' : 'share-variant'} size={24} iconColor="#9CA3AF" />
+              <IconButton icon={referralLoading ? 'progress-clock' : 'share-variant'} size={24} iconColor={colors.textFaint} />
             </Card.Content>
           </Card>
         </View>
@@ -258,15 +281,16 @@ export default function OrganizationProfileScreen() {
           <Card style={styles.menuCard} onPress={() => router.push('/organization/pills' as any)}>
             <Card.Content style={styles.menuContent}>
               <View style={styles.menuIcon}>
-                <IconButton icon="credit-card-outline" size={24} iconColor="#6366F1" />
+                <IconButton icon="credit-card-outline" size={24} iconColor={colors.accent} />
               </View>
               <View style={{ flex: 1 }}>
                 <Text variant="titleMedium" style={styles.menuTitle}>Organization pills</Text>
                 <Text variant="bodySmall" style={styles.menuDesc}>
-                  {pillSummary.shift_post_cost} pills per shift post.
+                  {pillSummary?.status === 'ready' ? `${pillSummary.postingCost} pills per shift post.`
+                    : pillStatus === 'loading' ? 'Checking shift posting cost…' : 'Shift posting cost unavailable'}
                 </Text>
               </View>
-              <IconButton icon="chevron-right" size={24} iconColor="#9CA3AF" />
+              <IconButton icon="chevron-right" size={24} iconColor={colors.textFaint} />
             </Card.Content>
           </Card>
         </View>
@@ -285,7 +309,7 @@ export default function OrganizationProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   scrollView: { flex: 1 },
   heroCard: {
     marginHorizontal: 16,
@@ -294,7 +318,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#D6DCEF',
+    borderColor: themed('#D6DCEF', colors.border),
     elevation: 0,
   },
   gradientHeader: {
@@ -304,29 +328,29 @@ const styles = StyleSheet.create({
   },
   heroContent: { alignItems: 'center', gap: 4 },
   avatar: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     marginBottom: 6,
     borderWidth: 3,
-    borderColor: 'rgba(255,255,255,0.96)',
+    borderColor: colors.heroRing,
   },
   avatarLabel: {
-    color: '#4338CA',
+    color: colors.accentText,
     fontWeight: '800',
   },
   name: {
     fontWeight: 'bold',
-    color: '#111827',
+    color: colors.textStrong,
     marginBottom: 4,
     marginTop: 2,
     textAlign: 'center',
   },
   email: {
-    color: '#475569',
+    color: themed('#475569', colors.textSecondary),
     marginBottom: 6,
     textAlign: 'center',
   },
   roleBadge: {
-    backgroundColor: 'rgba(255,255,255,0.86)',
+    backgroundColor: colors.heroGlass,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 16,
@@ -335,7 +359,7 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(109, 40, 217, 0.22)',
   },
   roleText: {
-    color: '#5B21B6',
+    color: themed('#5B21B6', colors.tone.violet.fg),
     fontWeight: '700',
     textTransform: 'uppercase',
   },
@@ -344,22 +368,23 @@ const styles = StyleSheet.create({
     gap: 12,
     marginBottom: 24,
   },
+  pillRetryContent: { minHeight: 44 },
   section: {
     paddingHorizontal: 16,
     marginBottom: 24,
   },
   sectionTitle: {
-    color: '#6B7280',
+    color: colors.textSubtle,
     marginBottom: 8,
     marginLeft: 4,
     fontWeight: '600',
   },
   menuCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderRadius: 16,
     elevation: 0,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
   },
   menuContent: {
     flexDirection: 'row',
@@ -372,20 +397,20 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 12,
-    backgroundColor: '#EEF2FF',
+    backgroundColor: colors.accentSoftBg,
     justifyContent: 'center',
     alignItems: 'center',
   },
   menuTitle: {
     fontWeight: '600',
-    color: '#111827',
+    color: colors.textStrong,
   },
   menuDesc: {
-    color: '#6B7280',
+    color: colors.textSubtle,
     marginTop: 2,
   },
   listSurface: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     borderRadius: 12,
     overflow: 'hidden',
   },
@@ -395,17 +420,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   logoutButton: {
-    borderColor: '#FEE2E2',
-    backgroundColor: '#FEF2F2',
+    borderColor: themed('#FEE2E2', colors.border),
+    backgroundColor: colors.dangerSoftBg,
     width: '100%',
     marginBottom: 16,
   },
   deleteDescription: {
-    color: '#9CA3AF',
+    color: colors.textFaint,
     marginBottom: 12,
     textAlign: 'center',
   },
   versionText: {
-    color: '#9CA3AF',
+    color: colors.textFaint,
   },
 });

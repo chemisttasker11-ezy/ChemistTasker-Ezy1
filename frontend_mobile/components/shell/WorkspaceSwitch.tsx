@@ -147,7 +147,8 @@ export function RoleWorkspaceProvider({
         : null,
     scope: scopeOptions.length
       ? {
-          label: scope.scopeLabel,
+          // The globe already says ChemistTasker; the full name truncated beside the persona pill.
+          label: scope.workspace === 'platform' ? 'Platform' : scope.scopeLabel,
           icon: scope.workspace === 'platform' ? Globe : Store,
           sheetTitle: 'Choose pharmacy',
           sheetSubtitle: 'Sets what your dashboard shows.',

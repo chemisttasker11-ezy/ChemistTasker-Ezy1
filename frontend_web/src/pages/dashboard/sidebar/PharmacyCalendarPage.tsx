@@ -45,6 +45,7 @@ import {
 } from "date-fns";
 import {
     actOnWorkNote,
+    ApiError,
     createCalendarEvent,
     createWorkNote,
     deleteCalendarEvent,
@@ -70,13 +71,36 @@ import {
 import PharmacyCalendarDialogs from "./PharmacyCalendarDialogs";
 import CalendarScopeGate, { type CalendarScopeProps } from "../../../features/calendar/CalendarScopeGate";
 import CalendarOperationsPanel from "../../../features/calendar/CalendarOperationsPanel";
+import { useAdminScope } from "../../../contexts/AdminScopeContext";
 import { getSessionGeneration } from "../../../../landing_next/shared/browser-session";
 
-export default function PharmacyCalendarPage() {
-    return <CalendarScopeGate>{props => <CalendarContent key={JSON.stringify(props.scope)} {...props} />}</CalendarScopeGate>;
+export default function PharmacyCalendarPage({ delegated = false, ownerCalendar = false }: { delegated?: boolean; ownerCalendar?: boolean }) {
+    return delegated ? <DelegatedPharmacyCalendar /> : (
+        <CalendarScopeGate>{props => <CalendarContent key={JSON.stringify(props.scope)} {...props} ownerCalendar={ownerCalendar} />}</CalendarScopeGate>
+    );
 }
 
-function CalendarContent({ scopes: memberships, scope, checking, select: setSelectedPharmacyId, refresh: refreshScope }: CalendarScopeProps) {
+function DelegatedPharmacyCalendar() {
+    const { pharmacyId } = useAdminScope();
+    return <CalendarScopeGate delegatedPharmacyId={pharmacyId}>{props =>
+        <CalendarContent key={JSON.stringify(props.scope)} {...props} delegated />
+    }</CalendarScopeGate>;
+}
+
+function calendarLinkDate(value: string | null): Date | null {
+    if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    const date = toDate(value);
+    return date && Number.isFinite(date.getTime()) && format(date, "yyyy-MM-dd") === value ? date : null;
+}
+
+type CalendarAssignee = Awaited<ReturnType<typeof fetchMembershipsByPharmacy>>[number];
+type AssigneeDirectory = { status: "loading" | "retryable" | "unavailable" } | { status: "ready"; members: CalendarAssignee[] };
+const NO_ASSIGNEES: CalendarAssignee[] = [];
+const NO_CALENDAR_ITEMS: CalendarItem[] = [];
+type CalendarFeedState = { month: string; status: "loading" | "failed" }
+    | { month: string; status: "ready"; items: CalendarItem[] };
+
+function CalendarContent({ scopes: memberships, scope, checking, select: setSelectedPharmacyId, refresh: refreshScope, delegated = false, ownerCalendar = false }: CalendarScopeProps & { delegated?: boolean; ownerCalendar?: boolean }) {
     const selectedPharmacyId = scope.pharmacy_id;
     const canManage = scope.can_manage && !checking;
     const canWriteNotes = scope.can_write_notes && !checking;
@@ -94,14 +118,20 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     const hoverBg = isDarkMode ? alpha(theme.palette.primary.light, 0.12) : alpha(theme.palette.primary.main, 0.08);
     const borderColor = isDarkMode ? alpha(theme.palette.common.white, 0.12) : "rgba(15, 23, 42, 0.10)";
     const [searchParams, setSearchParams] = useSearchParams();
-    const [currentMonth, setCurrentMonth] = useState(new Date());
-    const [selectedDay, setSelectedDay] = useState<Date>(new Date());
+    const [localMonth, setCurrentMonth] = useState(new Date());
+    const [localDay, setSelectedDay] = useState<Date>(new Date());
+    const dateParam = searchParams.get("date");
+    // The link owns the selected civil day on the owner and delegated Calendar routes.
+    // Other shared Calendar entry points keep their previous date navigation.
+    const dateFromUrl = delegated || ownerCalendar;
+    const linkedDate = useMemo(() => dateFromUrl ? calendarLinkDate(dateParam) : null, [dateParam, dateFromUrl]);
+    const selectedDay = linkedDate ?? localDay;
+    const currentMonth = dateFromUrl ? selectedDay : localMonth;
     const [filterType, setFilterType] = useState<ItemType>("all");
-    const [pharmacyMembers, setPharmacyMembers] = useState<any[]>([]);
-    const [membersLoading, setMembersLoading] = useState(false);
-    const [items, setItems] = useState<CalendarItem[]>([]);
-    const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [assignees, setAssignees] = useState<AssigneeDirectory>({ status: "loading" });
+    const memberGeneration = useRef(0);
+    const [feed, setFeed] = useState<CalendarFeedState | null>(null);
+    const [changeError, setChangeError] = useState<string | null>(null);
     const [eventModalOpen, setEventModalOpen] = useState(false);
     const [noteModalOpen, setNoteModalOpen] = useState(false);
     const [eventSaving, setEventSaving] = useState(false);
@@ -140,17 +170,35 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     },
   });
 
+    const loadAssignees = useCallback(async () => {
+        if (!canWriteNotes || !active.current || !checked.current || session !== getSessionGeneration()) return;
+        const request = ++memberGeneration.current;
+        const current = () => active.current && checked.current && session === getSessionGeneration() && request === memberGeneration.current;
+        setAssignees({ status: "loading" });
+        try {
+            const members = await fetchMembershipsByPharmacy(selectedPharmacyId);
+            if (!current()) return;
+            setAssignees({ status: "ready", members: members.filter(member =>
+                member.isActive && Number(member.pharmacyId) === selectedPharmacyId && Number.isSafeInteger(member.id) && member.id > 0
+            ) });
+        } catch (error) {
+            if (!current()) return;
+            const status = error instanceof ApiError ? error.status : undefined;
+            setAssignees({ status: status !== undefined && status >= 400 && status < 500 && status !== 408 && status !== 429
+                ? "unavailable" : "retryable" });
+        }
+    }, [canWriteNotes, selectedPharmacyId, session]);
+
     useEffect(() => {
-        let current = true;
-        setPharmacyMembers([]);
-        if (!canWriteNotes) { setMembersLoading(false); return; }
-        setMembersLoading(true);
-        void fetchMembershipsByPharmacy(selectedPharmacyId)
-            .then(data => { if (current && isCurrent()) setPharmacyMembers(data); })
-            .catch(() => { if (current && isCurrent()) setPharmacyMembers([]); })
-            .finally(() => { if (current && isCurrent()) setMembersLoading(false); });
-        return () => { current = false; };
-    }, [selectedPharmacyId, canWriteNotes, session]);
+        if (canWriteNotes) void loadAssignees();
+        else setAssignees({ status: "loading" });
+        return () => { memberGeneration.current++; };
+    }, [canWriteNotes, loadAssignees]);
+
+    const pharmacyMembers = assignees.status === "ready" && canWriteNotes ? assignees.members : NO_ASSIGNEES;
+    const validAssigneeIds = noteForm.assigneeIds.filter(id => pharmacyMembers.some(member => member.id === id));
+    const assigneeSelectionVerified = assignees.status === "ready"
+        && validAssigneeIds.length === noteForm.assigneeIds.length;
 
     useEffect(() => {
         const newDate = format(selectedDay, "yyyy-MM-dd");
@@ -159,7 +207,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         const currentPharma = searchParams.get("pharmacy_id");
 
         // keep search params in sync for deep link without causing loops
-        if (currentDate !== newDate || currentPharma !== newPharma) {
+        if (!delegated && (currentDate !== newDate || currentPharma !== newPharma)) {
             const params = new URLSearchParams(searchParams);
             params.set("date", newDate);
             if (newPharma) {
@@ -172,7 +220,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
 
         setEventForm(prev => ({ ...prev, date: newDate }));
         setNoteForm(prev => ({ ...prev, date: newDate }));
-    }, [selectedDay, selectedPharmacyId, setSearchParams]);
+    }, [delegated, selectedDay, selectedPharmacyId, setSearchParams]);
 
     useEffect(() => {
         selectedDayRef.current = selectedDay;
@@ -188,16 +236,18 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         };
     }, [currentMonth]);
 
+    // An empty day is known only after this pharmacy's current month has loaded.
+    const currentFeed = !checking && feed?.month === dateRange.from ? feed : null;
+    const items = currentFeed?.status === "ready" ? currentFeed.items : NO_CALENDAR_ITEMS;
+    const loading = !checking && (!currentFeed || currentFeed.status === "loading");
+
     const loadFeed = useCallback(async () => {
         const request = ++feedGeneration.current;
         const current = () => isCurrent() && request === feedGeneration.current;
-        setItems([]);
-        if (!selectedPharmacyId || checking || !isCurrent()) {
-            setItems([]);
-            return;
-        }
-        setLoading(true);
-        setError(null);
+        if (!selectedPharmacyId || checking || !isCurrent()) return;
+        const month = dateRange.from;
+        setFeed({ month, status: "loading" });
+        setChangeError(null);
         try {
             const feed = await getCalendarFeed({
                 pharmacy_id: selectedPharmacyId,
@@ -261,14 +311,11 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
             });
 
             const combined = [...mappedEvents, ...mappedNotes].filter(item => scope.working_dates === null || (item.type !== "birthday" && scope.working_dates.includes(format(item.date, "yyyy-MM-dd"))));
-            if (current()) setItems(combined);
+            if (current()) setFeed({ month, status: "ready", items: combined });
         } catch (e: any) {
             if (!current()) return;
-            setError("Unable to load calendar data.");
-            setItems([]);
+            setFeed({ month, status: "failed" });
             if (e?.status === 403) void refreshScope();
-        } finally {
-            if (current()) setLoading(false);
         }
     }, [selectedPharmacyId, dateRange.from, dateRange.to, checking, session, refreshScope]);
 
@@ -277,9 +324,23 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         return () => { feedGeneration.current++; };
     }, [loadFeed]);
 
+    const selectDay = (day: Date, openNote = false) => {
+        if (!dateFromUrl) {
+            setSelectedDay(day);
+            return;
+        }
+        const date = format(day, "yyyy-MM-dd");
+        if (date === dateParam && (openNote || !searchParams.has("note_id"))) return;
+        setSearchParams(previous => {
+            const next = new URLSearchParams(previous);
+            next.set("date", date);
+            if (!openNote) next.delete("note_id");
+            return next;
+        }, { replace: true });
+    };
+
     useEffect(() => {
-        const dateParam = searchParams.get("date");
-        if (dateParam) {
+        if (!dateFromUrl && dateParam) {
             const parsed = toDate(dateParam);
             if (parsed) {
                 if (!isSameDay(parsed, selectedDayRef.current)) {
@@ -299,15 +360,15 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                 if (target) {
                     setExpandedId(target.id);
                     if (!isSameDay(target.date, selectedDayRef.current)) {
-                        setSelectedDay(target.date);
+                        selectDay(target.date, true);
                     }
-                    if (!isSameMonth(target.date, currentMonthRef.current)) {
+                    if (!dateFromUrl && !isSameMonth(target.date, currentMonthRef.current)) {
                         setCurrentMonth(target.date);
                     }
                 }
             }
         }
-    }, [searchParams, items]);
+    }, [searchParams, items, dateFromUrl, dateParam]);
 
     const calendarDays = useMemo(() => {
         const monthStart = startOfMonth(currentMonth);
@@ -340,15 +401,18 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     }, [selectedDay, items, filterType, checking]);
 
     const handlePrevMonth = () => {
+        if (dateFromUrl) return selectDay(subMonths(selectedDay, 1));
         setCurrentMonth(prev => subMonths(prev, 1));
         setSelectedDay(prev => subMonths(prev, 1));
     };
     const handleNextMonth = () => {
+        if (dateFromUrl) return selectDay(addMonths(selectedDay, 1));
         setCurrentMonth(prev => addMonths(prev, 1));
         setSelectedDay(prev => addMonths(prev, 1));
     };
     const handleToday = () => {
         const today = new Date();
+        if (dateFromUrl) return selectDay(today);
         setCurrentMonth(today);
         setSelectedDay(today);
     };
@@ -486,7 +550,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
   };
 
     const handleCreateOrUpdateNote = async () => {
-        if (!selectedPharmacyId || !canWriteNotes || !isCurrent()) return;
+        if (!selectedPharmacyId || !canWriteNotes || !isCurrent() || noteSaving || (!noteForm.isGeneral && !assigneeSelectionVerified)) return;
         if (!noteForm.title.trim()) {
             setNoteError("Title is required.");
             return;
@@ -683,13 +747,14 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                             value={selectedPharmacyId ?? ""}
                             label="Pharmacy"
                             onChange={(e) => {
+                                const date = format(selectedDay, "yyyy-MM-dd");
                                 const raw = e.target.value;
                                 if (typeof raw === "string" && raw === "") {
-                                    setSelectedPharmacyId(null);
+                                    setSelectedPharmacyId(null, date);
                                     return;
                                 }
                                 const nextId = Number(raw);
-                                setSelectedPharmacyId(Number.isFinite(nextId) ? nextId : null);
+                                setSelectedPharmacyId(Number.isFinite(nextId) ? nextId : null, date);
                             }}
                             disabled={checking || memberships.length === 0}
                         >
@@ -712,9 +777,9 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
             </Alert>}
             {!checking && scope.working_dates === null && !scope.can_manage && <Alert severity="info" sx={{ mb: 2 }}>Events are read-only. {scope.can_write_notes ? "You can manage work notes." : "Work notes are read-only."}</Alert>}
             {!checking && <CalendarOperationsPanel scope={scope} date={format(selectedDay, "yyyy-MM-dd")} onDenied={refreshScope} />}
-            {error && (
+            {(currentFeed?.status === "failed" || (!checking && changeError)) && (
                 <Alert severity="error" action={<Button onClick={() => void loadFeed()}>Retry calendar</Button>} sx={{ mb: 3, borderRadius: 2 }}>
-                    {error}
+                    {currentFeed?.status === "failed" ? "Unable to load calendar data." : changeError}
                 </Alert>
             )}
 
@@ -846,7 +911,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                 return (
                                     <Box
                                         key={idx}
-                                        onClick={() => setSelectedDay(day)}
+                                        onClick={() => selectDay(day)}
                                         sx={{
                                             aspectRatio: "1",
                                             p: 0.75,
@@ -1158,7 +1223,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                                                         await deleteCalendarEvent(baseId);
                                                                         if (isCurrent()) void loadFeed();
                                                                     } catch (e) {
-                                                                        if (isCurrent()) setError("This calendar change could not be saved. Please retry.");
+                                                                        if (isCurrent()) setChangeError("This calendar change could not be saved. Please retry.");
                                                                     }
                                                                 }}
                                                             >
@@ -1191,7 +1256,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                                                         await deleteWorkNote(baseId);
                                                                         if (isCurrent()) void loadFeed();
                                                                     } catch (e) {
-                                                                        if (isCurrent()) setError("This calendar change could not be saved. Please retry.");
+                                                                        if (isCurrent()) setChangeError("This calendar change could not be saved. Please retry.");
                                                                     }
                                                                 }}
                                                             >
@@ -1216,7 +1281,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                                                             );
                                                                             if (isCurrent()) void loadFeed();
                                                                         } catch (e) {
-                                                                            if (isCurrent()) setError("This calendar change could not be saved. Please retry.");
+                                                                            if (isCurrent()) setChangeError("This calendar change could not be saved. Please retry.");
                                                                         }
                                                                     }}
                                                                 >
@@ -1232,7 +1297,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                 </Card>
                             ))}
 
-                            {filteredItems.length === 0 && (
+                            {currentFeed?.status === "ready" && filteredItems.length === 0 && (
                                 <Box
                                     sx={{
                                         textAlign: "center",
@@ -1291,7 +1356,10 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                 handleCreateOrUpdateNote={handleCreateOrUpdateNote}
                 selectedPharmacyId={selectedPharmacyId}
                 pharmacyMembers={pharmacyMembers}
-                membersLoading={membersLoading}
+                assigneeStatus={assignees.status}
+                validAssigneeIds={validAssigneeIds}
+                assigneeSelectionVerified={assigneeSelectionVerified}
+                retryAssignees={loadAssignees}
                 getMemberLabel={getMemberLabel}
             />
         </Box>

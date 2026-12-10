@@ -142,6 +142,8 @@ const isOrgMembership = (membership: OrgMembership | PharmacyMembership | null |
 export default function InviteStaffPage() {
   const { user } = useAuth();
   const [loading, setLoading] = useState(true);
+  const [metadataAttempt, setMetadataAttempt] = useState(0);
+  const [metadataReadyFor, setMetadataReadyFor] = useState<string | null>(null);
   const [error, setError] = useState<string>('');
   const [message, setMessage] = useState<string>('');
   const [warning, setWarning] = useState<string>('');
@@ -191,6 +193,8 @@ export default function InviteStaffPage() {
   const isScopedAdmin = isRegionAdmin || orgMembership?.role === 'CHIEF_ADMIN';
   const inviterCapabilities = new Set(orgMembership?.capabilities ?? []);
   const canInvite = inviterCapabilities.has('invite_staff');
+  const metadataScope = JSON.stringify([orgId, user?.id, orgMembership?.role, orgMembership?.region]);
+  const metadataReady = !loading && metadataReadyFor === metadataScope;
 
   const eligibleRoles = useMemo(
     () =>
@@ -272,7 +276,7 @@ export default function InviteStaffPage() {
 
     let isMounted = true;
     setLoading(true);
-    setError('');
+    setMetadataReadyFor(null);
 
     const fetchMetadata = async () => {
       try {
@@ -308,11 +312,10 @@ export default function InviteStaffPage() {
           setSelectedRole(isScopedAdmin ? orgMembership?.role ?? roleDefs[0].key : roleDefs[0].key);
         }
         if (isRegionAdmin) setRegion(orgMembership?.region ?? '');
-      } catch (err) {
-        console.error(err);
-        if (isMounted) {
-          setError('Unable to load organization role metadata.');
-        }
+        setMetadataReadyFor(metadataScope);
+      } catch {
+        // The form displays a scoped, read-only recovery when role or pharmacy options fail.
+        if (isMounted) setMetadataReadyFor(null);
       } finally {
         if (isMounted) {
           setLoading(false);
@@ -324,7 +327,7 @@ export default function InviteStaffPage() {
     return () => {
       isMounted = false;
     };
-  }, [orgId, isRegionAdmin, isScopedAdmin, orgMembership?.role, orgMembership?.region]);
+  }, [orgId, isRegionAdmin, isScopedAdmin, orgMembership?.role, orgMembership?.region, metadataAttempt, metadataScope]);
 
   useEffect(() => {
     if (!roleDefinition) return;
@@ -393,6 +396,7 @@ export default function InviteStaffPage() {
   }
 
   const handleInvite = async () => {
+    if (!canInvite || !metadataReady) return;
     if (!roleDefinition) {
       setError('Select an organization role.');
       return;
@@ -627,8 +631,20 @@ export default function InviteStaffPage() {
             <CardContent>
               {loading ? (
                 <Box display="flex" justifyContent="center" py={4}>
-                  <CircularProgress />
+                  <CircularProgress aria-label="Loading invitation options" />
                 </Box>
+              ) : !metadataReady ? (
+                <Alert severity="error">
+                  <Stack spacing={1} alignItems="flex-start">
+                    <span>Couldn't load invitation roles or pharmacies. No invitation was sent by this check.</span>
+                    <Button type="button" variant="outlined" sx={{ minHeight: 44 }} onClick={() => {
+                      setLoading(true);
+                      setMetadataAttempt((value) => value + 1);
+                    }}>
+                      Retry invitation options
+                    </Button>
+                  </Stack>
+                </Alert>
               ) : (
                 <Box component="form" noValidate autoComplete="off">
                   <TextField

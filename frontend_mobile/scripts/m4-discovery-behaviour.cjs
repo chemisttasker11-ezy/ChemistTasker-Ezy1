@@ -102,7 +102,7 @@ function talentHarness(reference='', role=null) {
     '@chemisttasker/shared-core/skills_registry.json':registry,
     '@/context/AuthContext':{useAuth:()=>({user:session.user})},
     '@/constants/tokens':{colors:{pageBg:'',textPrimary:'',textSecondary:'',border:'',surfaceBg:'',
-      status:{red:{fg:''}}},radius:{card:4},space:{lg:1,md:1,sm:1,'3xl':1},touch:{min:44}},
+      status:{red:{fg:''},amber:{fg:'',bg:''}}},radius:{card:4},space:{lg:1,md:1,sm:1,'3xl':1},touch:{min:44}},
   });
   const render=()=>ui.render(module.default);
   const press=(tree,label)=>{const btn=collect(tree,'Button').find(n=>String(n.children).includes(label));

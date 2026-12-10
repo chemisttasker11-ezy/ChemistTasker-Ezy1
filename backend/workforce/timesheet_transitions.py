@@ -2,6 +2,7 @@
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.utils import timezone
+from organizations.models import Pharmacy
 from workforce.models import (
     Timesheet,
     TimesheetApproval,
@@ -9,12 +10,13 @@ from workforce.models import (
     TimesheetCheckDecision,
     TimesheetComment,
     TimesheetManifest,
+    TimesheetPayrollCoverInclusion,
     TimesheetPeriod,
 )
 from workforce.permissions import can_manage_pharmacy, can_view_worker_timesheet, require_manage_pharmacy
 from users.presentation import user_display_name
-from workforce.timesheet_builder import ensure_period_timesheets
-from workforce.timesheet_checks import _latest_revision, effective_open_checks
+from workforce.timesheet_builder import build_timesheet, ensure_period_timesheets, has_current_payroll_projection
+from workforce.timesheet_checks import _latest_revision, approved_tfn_backfills, effective_open_checks, payroll_cover_days
 from workforce.timesheet_core import _hash
 
 
@@ -67,6 +69,8 @@ def approve_timesheet(timesheet, user, revision_number: int, *, reason=""):
             raise ValidationError("Timesheet changed. Refresh and review the current revision.")
         if timesheet.needs_rebuild:
             raise ValidationError("Timesheet needs recalculation before approval.")
+        if period.pharmacy.use_chemisttasker_payroll and not has_current_payroll_projection(revision):
+            raise ValidationError("Recalculate and review the current payroll projection before approval.")
         blockers = [check for check in effective_open_checks(revision) if check.severity == TimesheetCheck.Severity.BLOCKER]
         if blockers:
             raise ValidationError({"code": "TIMESHEET_BLOCKERS", "check_ids": [check.pk for check in blockers]})
@@ -99,6 +103,40 @@ def reopen_timesheet(timesheet, user, reason: str):
         return revision
 
 
+def include_cover_in_payroll(timesheet, user, session_id, reason, revision_number):
+    """Owner decision: approved TFN cover is flagged, and a roster manager may route it into payroll."""
+    from shifts.engagement import validate_tfn_payroll_profile
+    if type(session_id) is not int:
+        raise ValidationError("Choose the cover hours to include.")
+    if type(revision_number) is not int:
+        raise ValidationError("Timesheet changed. Refresh and review the current revision.")
+    if not isinstance(reason, str) or not reason.strip():
+        raise ValidationError("A reason is required to include cover hours in payroll.")
+    with transaction.atomic():
+        timesheet, period = _locked_timesheet_and_period(timesheet)
+        require_manage_pharmacy(user, period.pharmacy)
+        if period.status == TimesheetPeriod.Status.LOCKED:
+            raise ValidationError("Locked periods cannot change which hours are in the payroll file.")
+        if not period.pharmacy.use_chemisttasker_payroll:
+            raise ValidationError("This pharmacy does not use ChemistTasker payroll.")
+        revision = _latest_revision(timesheet)
+        # The same freshness approval demands: the manager decides on the hours they reviewed, as they stand now.
+        if not revision or revision.revision_number != revision_number or timesheet.needs_rebuild:
+            raise ValidationError("Timesheet changed. Refresh and review the current revision.")
+        if not has_current_payroll_projection(revision):
+            raise ValidationError("Recalculate and review the current payroll projection first.")
+        days = payroll_cover_days(revision.snapshot.get("days", []))
+        cover = approved_tfn_backfills(timesheet, days.keys()).filter(session_id=session_id).first()
+        if cover is None:
+            raise ValidationError("These hours are not approved TFN cover on this timesheet.")
+        validate_tfn_payroll_profile(timesheet.user)
+        _, created = TimesheetPayrollCoverInclusion.objects.get_or_create(
+            timesheet=timesheet, cover=cover, defaults={"actor": user, "reason": reason.strip()},
+        )
+        # The routing is part of the source fingerprint, so a new revision replaces any approval.
+        return build_timesheet(timesheet.pk, actor=user) if created else revision
+
+
 def decide_check(check, user, decision: str, reason: str):
     # Check decisions can change approval readiness. Lock the period before the
     # timesheet, as all approval and period-freeze writers do.
@@ -110,7 +148,10 @@ def decide_check(check, user, decision: str, reason: str):
         current = _latest_revision(timesheet)
         if not current or check.revision_id != current.pk:
             raise ValidationError("This check belongs to an earlier revision. Refresh and review the current timesheet.")
-        source_required = {"MISSING_CLOCK_IN", "MISSING_CLOCK_OUT", "UNRESOLVED_PROVISIONAL_ATTENDANCE"}
+        source_required = {
+            "MISSING_CLOCK_IN", "MISSING_CLOCK_OUT", "UNRESOLVED_PROVISIONAL_ATTENDANCE", "UNLINKED_PAYROLL_CARRYOVER",
+            "CONTRADICTORY_PAYROLL_ROUTING",
+        }
         if check.code in source_required and decision in {TimesheetCheckDecision.Decision.RESOLVED, TimesheetCheckDecision.Decision.WAIVED}:
             raise ValidationError("This blocker must be corrected at the attendance source; it cannot be waived from the timesheet.")
         if decision not in TimesheetCheckDecision.Decision.values:
@@ -169,10 +210,31 @@ def _notify_correction_request(timesheet, comment):
     )
 
 
+def require_payroll_activation_preflight(pharmacy):
+    """Refuse to switch payroll on while open reporting periods overlap: none of them could then be locked."""
+    conflicts = [
+        period for period in TimesheetPeriod.objects.filter(pharmacy=pharmacy)
+        .exclude(status=TimesheetPeriod.Status.LOCKED).order_by("start_date", "pk")
+        if period.payroll_overlapping_periods().exists()
+    ]
+    if conflicts:
+        names = ", ".join(f"{period.start_date} to {period.end_date}" for period in conflicts)
+        raise ValidationError({"use_chemisttasker_payroll": (
+            f"These open timesheet periods overlap: {names}. Lock the overlapping report as timesheet-only "
+            "first, then switch on ChemistTasker payroll."
+        )})
+
+
 def lock_period(period, user):
     require_manage_pharmacy(user, period.pharmacy)
     with transaction.atomic():
+        pharmacy = Pharmacy.objects.select_for_update(no_key=True).get(pk=period.pharmacy_id)
         period = TimesheetPeriod.objects.select_for_update().get(pk=period.pk)
+        period.pharmacy = pharmacy
+        payroll_enabled = pharmacy.use_chemisttasker_payroll
+        if (payroll_enabled and period.status != TimesheetPeriod.Status.LOCKED
+                and period.payroll_overlapping_periods().exists()):
+            raise ValidationError("Timesheet periods for this pharmacy cannot overlap when locking payroll.")
         ensure_period_timesheets(period)
         if period.timesheets.filter(needs_rebuild=True).exists():
             raise ValidationError("Recalculate all timesheets before locking this period.")
@@ -181,20 +243,30 @@ def lock_period(period, user):
             raise ValidationError({"code": "UNAPPROVED_TIMESHEETS", "timesheet_ids": unapproved})
         snapshots = []
         payroll_export = []
-        payroll_enabled = bool(getattr(period.pharmacy, "use_chemisttasker_payroll", False))
         for timesheet in period.timesheets.select_related("user").order_by("user_id"):
             revision = _latest_revision(timesheet)
             if (
                 payroll_enabled and period.status != TimesheetPeriod.Status.LOCKED
-                and "roster" not in revision.snapshot
+                and not has_current_payroll_projection(revision)
             ):
                 raise ValidationError("Recalculate and review timesheets before locking payroll settlement routing.")
+            if payroll_enabled and period.status != TimesheetPeriod.Status.LOCKED and revision.checks.filter(
+                code="UNLINKED_PAYROLL_CARRYOVER",
+            ).exists():
+                raise ValidationError("Resolve payroll attendance linkage before locking this period.")
             roster_rows = revision.snapshot.get("roster", []) or []
+            # The approval blocker is not enough: a revision approved while payroll was off never got it.
+            if payroll_enabled and any(row.get("settlement_channel") == "PAYROLL" and row.get("payment_preference") == "ABN"
+                                       for row in roster_rows):
+                raise ValidationError("An ABN (invoiced) booking is routed to payroll. Contact support to correct its "
+                                      "routing before locking this period.")
             payroll_assignment_ids = [
                 row.get("assignment_id")
                 for row in roster_rows
                 if row.get("assignment_id") and row.get("settlement_channel") == "PAYROLL"
             ]
+            cover_routing = revision.snapshot.get("payroll_cover_routing", {})
+            payroll_assignment_ids.extend(cover_routing.values())
             invoice_assignment_ids = [
                 row.get("assignment_id")
                 for row in roster_rows
@@ -226,9 +298,14 @@ def lock_period(period, user):
 
             if payroll_enabled and payroll_assignment_ids:
                 payroll_days = [
-                    day for day in (revision.snapshot.get("days", []) or [])
-                    if day.get("assignment_id") in payroll_assignment_ids
+                    day for day in (revision.snapshot.get("days", []) or []) if day.get("assignment_id") in payroll_assignment_ids
                 ]
+                payroll_days.extend(
+                    {**day, "assignment_id": cover_routing[str(day["session_id"])]}
+                    for day in revision.snapshot.get("days", [])
+                    if day.get("assignment_id") is None and str(day.get("session_id")) in cover_routing
+                    and day["worked_minutes"] > 0
+                )
                 payroll_export.append({
                     "timesheet_id": timesheet.pk,
                     "worker_id": timesheet.user_id,
@@ -244,6 +321,8 @@ def lock_period(period, user):
             "start_date": str(period.start_date),
             "end_date": str(period.end_date),
             "payroll_enabled": payroll_enabled,
+            # Format 2 adds worked_start/worked_end; earlier manifests keep their original CSV bytes.
+            "payroll_csv_format": 2,
             "timesheets": snapshots,
             "payroll_export": payroll_export,
             "payroll_exclusion_rule": (
@@ -274,6 +353,8 @@ def lock_period(period, user):
             return existing
         if existing and "adjustment" in (existing.snapshot or {}):
             manifest_snapshot["adjustment"] = existing.snapshot["adjustment"]
+        if existing and "payroll_csv_format" not in (existing.snapshot or {}):
+            manifest_snapshot.pop("payroll_csv_format")  # a repeat lock of an older manifest keeps its hash and CSV
         # The hash covers the payroll content only, so an unchanged re-lock stays idempotent.
         manifest_hash = _hash(manifest_snapshot)
         if corrections:

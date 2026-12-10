@@ -2,8 +2,9 @@ import { Image, View } from 'react-native';
 import registry from '@chemisttasker/shared-core/skills_registry.json';
 import { findSkill } from '@chemisttasker/shared-core';
 import { SKILL_SYMBOLS } from '../assets/skill-symbols';
+import { isDark, tokens } from '@/constants/tokens';
 
-// Vendors' own compact marks, unaltered (see shared-core/skills_registry.json software_logos).
+// Vendors' own compact marks, unaltered and on white in both modes (see shared-core/skills_registry.json software_logos).
 const SOFTWARE_MARKS: Record<string, number> = {
   fred: require('../assets/software-logos/fred.png'),
   rxone: require('../assets/software-logos/rxone.png'),
@@ -28,5 +29,7 @@ export function SkillIcon({ skill, size = 18 }: { skill: string; size?: number }
   }
   const symbol = definition ? SKILL_SYMBOLS[definition.code] : undefined;
   if (!symbol) return <View style={{ width: size, height: size }} />;
-  return <Image source={symbol} style={{ width: size, height: size }} resizeMode="contain" accessible={false} />;
+  const image = <Image source={symbol} style={{ width: size, height: size }} resizeMode="contain" accessible={false} />;
+  // The symbols' navy linework needs a light tile on dark surfaces; light mode draws them bare.
+  return isDark ? <View style={{ borderRadius: Math.round(size * 0.24), backgroundColor: tokens.light.subtleBg }}>{image}</View> : image;
 }

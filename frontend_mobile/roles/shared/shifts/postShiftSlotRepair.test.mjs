@@ -18,7 +18,8 @@ function load(file, extra = {}) {
   return exports;
 }
 
-const posting = load('../../../../shared-core/src/domains/shifts/postingDraft.ts');
+const commercialRates = load('../../../../shared-core/src/domains/shifts/commercialRates.ts');
+const posting = load('../../../../shared-core/src/domains/shifts/postingDraft.ts', { './commercialRates': commercialRates });
 const windowPolicy = load('../../../../shared-core/src/domains/shifts/postingWindow.ts');
 const helpers = load('./PostShiftScreen.helpers.ts', { '@chemisttasker/shared-core': { ...posting, ...windowPolicy } });
 const { validateSlotEntry, validateSlotEntries } = helpers;
@@ -87,7 +88,9 @@ for (const path of ['single', 'per-date', 'bulk', 'recurring']) {
         assert.equal(slot.endTime, times.endTime);
         assert.equal(slot.isRecurring, path === 'recurring');
       }
-      assert.equal(posting.validateShiftPostingDraft({ pharmacyId: 1, roleNeeded: 'PHARMACIST', employmentType: 'LOCUM', slots: state.slots }), null);
+      const draft = { pharmacyId: 1, roleNeeded: 'PHARMACIST', employmentType: 'LOCUM', slots: state.slots };
+      assert.equal(posting.validateShiftPostingDraft({ ...draft, rateWeekday: '80.00' }), null);
+      assert.match(posting.validateShiftPostingDraft({ ...draft, rateWeekday: '49.99' }), /minimum AUD/);
     }
   });
 

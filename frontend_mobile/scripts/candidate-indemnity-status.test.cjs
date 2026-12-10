@@ -24,6 +24,7 @@ const expo = load('roles/shared/skills/CandidateWorkProfile.tsx', {
   '@expo/vector-icons': names('MaterialCommunityIcons'),
   '@chemisttasker/shared-core': shared,
   '@/components/ui/Pill': names('Pill'),
+  '@/constants/tokens': require('./tokens-fixture.cjs'),
   './VerificationBadges': names('BadgeGuideButton VerificationBadges'),
   './WorkerSkillRows': names('WorkerSkillRows'),
 }).CandidateWorkProfile;

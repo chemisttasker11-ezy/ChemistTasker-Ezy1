@@ -1,11 +1,14 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Image, RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { Button, Chip, Divider, Surface, Text } from 'react-native-paper';
 import { BrandActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, usePathname, useRouter } from 'expo-router';
+import { useAuth } from '@/context/AuthContext';
+import { getSessionGeneration, watchSessionGeneration } from '@/utils/authSession';
 import { fetchPillBalanceService, fetchPillHistoryService, fetchPillReferralsService } from '@chemisttasker/shared-core';
+import { colors, themed } from '@/constants/tokens';
 
 type PillBalance = {
   balance: number;
@@ -58,54 +61,94 @@ const formatDate = (value?: string) => {
 
 const ACTIVITY_PAGE_SIZE = 10;
 
+type PillSnapshot = { balance: PillBalance; entries: PillLedgerEntry[]; referrals: PillReferralEvent[] };
+type PillRead = { kind: 'loading' } | { kind: 'ready'; data: PillSnapshot } |
+  { kind: 'retry' | 'sign-in' | 'unavailable' };
+const emptySnapshot: PillSnapshot = { balance: { balance: 0, shift_post_cost: 0 }, entries: [], referrals: [] };
+
+function PillReadState({ title, body, busy, action }: {
+  title: string; body?: string; busy?: boolean; action?: { label: string; press: () => void };
+}) {
+  return (
+    <SafeAreaView style={styles.container} edges={['left', 'right']}>
+      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
+        <Surface style={styles.readPanel}>
+          <View style={styles.readState} accessibilityLiveRegion="polite">
+            {busy ? <BrandActivityIndicator size="small" accessibilityLabel="Loading pill rewards" /> : null}
+            <Text accessibilityRole="header" variant="titleMedium">{title}</Text>
+            {body ? <Text variant="bodyMedium">{body}</Text> : null}
+            {action ? <Button style={styles.readAction} contentStyle={styles.readAction} mode="outlined" onPress={action.press}>{action.label}</Button> : null}
+          </View>
+        </Surface>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
 export default function PillsScreen() {
   const router = useRouter();
+  const pathname = usePathname();
+  const { isLoading, user, identityGeneration } = useAuth();
+  const generation = useSyncExternalStore(watchSessionGeneration, getSessionGeneration, getSessionGeneration);
   const params = useLocalSearchParams<{ pharmacyId?: string }>();
   const pharmacyId = typeof params.pharmacyId === 'string' ? params.pharmacyId : null;
-  const [balance, setBalance] = useState<PillBalance>({ balance: 0, shift_post_cost: 0 });
-  const [entries, setEntries] = useState<PillLedgerEntry[]>([]);
-  const [referrals, setReferrals] = useState<PillReferralEvent[]>([]);
-  const [loading, setLoading] = useState(true);
+  const signIn = () => router.replace({ pathname: '/login', params: { returnTo: pathname } });
+  if (isLoading || (user && identityGeneration !== generation)) {
+    return <PillReadState title="Checking your account" busy />;
+  }
+  if (!user?.id) {
+    return <PillReadState title="Sign in to view your pills" action={{ label: 'Sign in', press: signIn }} />;
+  }
+  return <ScopedPillsScreen key={JSON.stringify([generation, user.id, pathname, pharmacyId])}
+    generation={generation} pharmacyId={pharmacyId} signIn={signIn} />;
+}
+
+function ScopedPillsScreen({ generation, pharmacyId, signIn }: {
+  generation: number; pharmacyId: string | null; signIn: () => void;
+}) {
+  const router = useRouter();
+  const [read, setRead] = useState<PillRead>({ kind: 'loading' });
   const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState('');
   const [activityPage, setActivityPage] = useState(1);
+  const alive = useRef(false);
+  const inFlight = useRef(false);
 
   const loadPills = useCallback(async () => {
+    const current = () => alive.current && getSessionGeneration() === generation;
+    if (!current() || inFlight.current) return;
+    inFlight.current = true;
     setRefreshing(true);
-    setError('');
     try {
       const [balanceRes, historyRes, referralRes] = await Promise.all([
         fetchPillBalanceService(),
         fetchPillHistoryService(),
         fetchPillReferralsService(),
       ]);
-      setBalance({
-        balance: Number(balanceRes?.balance ?? 0),
-        shift_post_cost: Number(balanceRes?.shift_post_cost ?? 0),
-      });
-      const rawEntries = Array.isArray(historyRes?.results)
-        ? historyRes.results
-        : Array.isArray(historyRes)
-          ? historyRes
-          : [];
-      setEntries(rawEntries);
-      const rawReferrals = Array.isArray(referralRes?.results)
-        ? referralRes.results
-        : Array.isArray(referralRes)
-          ? referralRes
-          : [];
-      setReferrals(rawReferrals);
-    } catch (err: any) {
-      setError(err?.response?.data?.detail || err?.message || 'Failed to load pill activity.');
+      if (!current()) return;
+      const entries = Array.isArray(historyRes?.results) ? historyRes.results : Array.isArray(historyRes) ? historyRes : null;
+      const referrals = Array.isArray(referralRes?.results) ? referralRes.results : Array.isArray(referralRes) ? referralRes : null;
+      if (!Number.isFinite(balanceRes?.balance) || !Number.isFinite(balanceRes?.shift_post_cost) || !entries || !referrals) {
+        setRead({ kind: 'retry' });
+        return;
+      }
+      setRead({ kind: 'ready', data: { balance: balanceRes, entries, referrals } });
+    } catch (error) {
+      if (!current()) return;
+      const { status } = (error ?? {}) as { status?: number };
+      setRead({ kind: status === 401 ? 'sign-in' : status === 403 || status === 404 ? 'unavailable' : 'retry' });
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      inFlight.current = false;
+      if (current()) setRefreshing(false);
     }
-  }, []);
+  }, [generation]);
 
   useEffect(() => {
+    alive.current = true;
     void loadPills();
+    return () => { alive.current = false; };
   }, [loadPills]);
+
+  const { balance, entries, referrals } = read.kind === 'ready' ? read.data : emptySnapshot;
 
   const earned = useMemo(
     () => entries.filter((entry) => entry.delta > 0).reduce((sum, entry) => sum + entry.delta, 0),
@@ -148,12 +191,22 @@ export default function PillsScreen() {
     }
   }, [activityPage, activityPageCount]);
 
+  if (read.kind !== 'ready') {
+    if (read.kind === 'loading' || refreshing) return <PillReadState title="Loading pill rewards" busy />;
+    if (read.kind === 'sign-in') return <PillReadState title="Sign in to view your pills"
+      body="Your session ended. Sign in to see your balance and activity." action={{ label: 'Sign in', press: signIn }} />;
+    if (read.kind === 'unavailable') return <PillReadState title="Pill rewards are unavailable"
+      body="We couldn’t open this page for your account." action={{ label: 'Go to dashboard', press: () => router.replace('/') }} />;
+    return <PillReadState title="Could not load your pills" body="Try again to check your balance and activity."
+      action={{ label: 'Try again', press: () => void loadPills() }} />;
+  }
+
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadPills} tintColor="#6366F1" />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={loadPills} tintColor={colors.accent} />}
         showsVerticalScrollIndicator={false}
       >
         <Surface style={styles.heroSurface}>
@@ -164,7 +217,7 @@ export default function PillsScreen() {
               </Text>
               <View style={styles.balanceRow}>
                 <Text variant="displaySmall" style={styles.balanceValue}>
-                  {loading ? '...' : balance.balance}
+                  {balance.balance}
                 </Text>
                 <Text variant="titleMedium" style={styles.balanceLabel}>
                   pills
@@ -175,7 +228,7 @@ export default function PillsScreen() {
               </Text>
               {pharmacyId ? (
                 <Text variant="bodySmall" style={styles.heroContext}>
-                  Admin pharmacy context: Pharmacy #{pharmacyId}
+                  Viewing from Pharmacy #{pharmacyId} · Your personal balance
                 </Text>
               ) : null}
               <View style={styles.heroChips}>
@@ -216,15 +269,9 @@ export default function PillsScreen() {
           </Surface>
         </View>
 
-        <Button mode="outlined" style={styles.rewardsButton} onPress={() => router.push('/rewards/pills')}>
+        <Button mode="outlined" style={styles.rewardsButton} onPress={() => { if (getSessionGeneration() === generation) router.push('/rewards/pills'); }}>
           Referral code &amp; rewards
         </Button>
-
-        {error ? (
-          <Surface style={styles.errorBox}>
-            <Text style={styles.errorText}>{error}</Text>
-          </Surface>
-        ) : null}
 
         <Surface style={styles.activityCard}>
           <View style={styles.activityHeader}>
@@ -236,37 +283,30 @@ export default function PillsScreen() {
             </Text>
           </View>
           <Divider />
-          {loading ? (
-            <View style={styles.emptyState}>
-              <BrandActivityIndicator size="small" accessibilityLabel="Loading referral summary…" />
-              <Text style={styles.emptyTitle}>Loading referral summary...</Text>
+          <View style={styles.pipelineBody}>
+            <View style={styles.pipelineGrid}>
+              {[
+                ['Shift links', sharedShiftLinks.length],
+                ['Friend links', sharedFriendLinks.length],
+                ['Waiting', pendingReferrals.length],
+                ['Awarded', awardedReferrals.length],
+              ].map(([label, value]) => (
+                <View key={String(label)} style={styles.pipelineStat}>
+                  <Text style={styles.pipelineValue}>{value}</Text>
+                  <Text style={styles.pipelineLabel}>{label}</Text>
+                </View>
+              ))}
             </View>
-          ) : (
-            <View style={styles.pipelineBody}>
-              <View style={styles.pipelineGrid}>
-                {[
-                  ['Shift links', sharedShiftLinks.length],
-                  ['Friend links', sharedFriendLinks.length],
-                  ['Waiting', pendingReferrals.length],
-                  ['Awarded', awardedReferrals.length],
-                ].map(([label, value]) => (
-                  <View key={String(label)} style={styles.pipelineStat}>
-                    <Text style={styles.pipelineValue}>{value}</Text>
-                    <Text style={styles.pipelineLabel}>{label}</Text>
-                  </View>
-                ))}
-              </View>
-              <Text style={styles.pipelineLatest}>
-                {latestSharedLink
-                  ? `Latest shared link: ${
-                      latestSharedLink.referral_type === 'SHIFT' ? 'shift' : 'friend'
-                    } referral${
-                      latestSharedLink.shift_id ? ` for Shift #${latestSharedLink.shift_id}` : ''
-                    }, created ${formatDate(latestSharedLink.created_at)}.`
-                  : 'No referral links have been created yet.'}
-              </Text>
-            </View>
-          )}
+            <Text style={styles.pipelineLatest}>
+              {latestSharedLink
+                ? `Latest shared link: ${
+                    latestSharedLink.referral_type === 'SHIFT' ? 'shift' : 'friend'
+                  } referral${
+                    latestSharedLink.shift_id ? ` for Shift #${latestSharedLink.shift_id}` : ''
+                  }, created ${formatDate(latestSharedLink.created_at)}.`
+                : 'No referral links have been created yet.'}
+            </Text>
+          </View>
         </Surface>
 
         <Surface style={styles.activityCard}>
@@ -279,12 +319,7 @@ export default function PillsScreen() {
             </Text>
           </View>
           <Divider />
-          {loading ? (
-            <View style={styles.emptyState}>
-              <BrandActivityIndicator size="small" accessibilityLabel="Loading referrals…" />
-              <Text style={styles.emptyTitle}>Loading referrals...</Text>
-            </View>
-          ) : pendingReferrals.length === 0 ? (
+          {pendingReferrals.length === 0 ? (
             <View style={styles.emptyState}>
               <Text style={styles.emptyTitle}>No pending referrals.</Text>
               <Text style={styles.emptyText}>No registered referrals are waiting for verification.</Text>
@@ -323,12 +358,7 @@ export default function PillsScreen() {
             </Text>
           </View>
           <Divider />
-          {loading ? (
-            <View style={styles.emptyState}>
-              <BrandActivityIndicator size="small" accessibilityLabel="Loading pill activity…" />
-              <Text style={styles.emptyTitle}>Loading pill activity...</Text>
-            </View>
-          ) : entries.length === 0 ? (
+          {entries.length === 0 ? (
             <View style={styles.emptyState}>
               <Text style={styles.emptyTitle}>No pill activity yet.</Text>
               <Text style={styles.emptyText}>Referrals and future pill payments will appear here.</Text>
@@ -361,7 +391,7 @@ export default function PillsScreen() {
               </View>
             ))
           )}
-          {!loading && entries.length > ACTIVITY_PAGE_SIZE ? (
+          {entries.length > ACTIVITY_PAGE_SIZE ? (
             <View style={styles.paginationRow}>
               <Button
                 mode="outlined"
@@ -391,7 +421,9 @@ export default function PillsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  readState: { gap: 8 },
+  readAction: { minHeight: 44 },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   scrollView: { flex: 1 },
   scrollContent: { padding: 20, paddingBottom: 32 },
   heroSurface: {
@@ -431,7 +463,7 @@ const styles = StyleSheet.create({
   rateCard: {
     flex: 1,
     borderRadius: 18,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     padding: 16,
     elevation: 1,
     shadowColor: '#000',
@@ -439,15 +471,15 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.05,
     shadowRadius: 5,
   },
-  rateLabel: { color: '#6B7280', marginBottom: 8 },
-  rateValue: { color: '#111827', fontWeight: '900' },
-  rateHelp: { color: '#6B7280' },
-  errorBox: { backgroundColor: '#FEE2E2', borderRadius: 14, padding: 14, marginTop: 18 },
-  errorText: { color: '#B91C1C', fontWeight: '600' },
+  rateLabel: { color: colors.textSubtle, marginBottom: 8 },
+  rateValue: { color: colors.textStrong, fontWeight: '900' },
+  rateHelp: { color: colors.textSubtle },
+  readPanel: { borderRadius: 14, padding: 16, marginTop: 12 },
+  errorText: { color: colors.dangerText, fontWeight: '600' },
   activityCard: {
     marginTop: 18,
     borderRadius: 18,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     overflow: 'hidden',
     elevation: 1,
     shadowColor: '#000',
@@ -456,34 +488,34 @@ const styles = StyleSheet.create({
     shadowRadius: 5,
   },
   activityHeader: { padding: 18 },
-  activityTitle: { color: '#111827', fontWeight: '800' },
-  activitySubtitle: { color: '#6B7280', marginTop: 4 },
+  activityTitle: { color: colors.textStrong, fontWeight: '800' },
+  activitySubtitle: { color: colors.textSubtle, marginTop: 4 },
   emptyState: { padding: 24 },
-  emptyTitle: { color: '#111827', fontWeight: '700' },
-  emptyText: { color: '#6B7280', marginTop: 4 },
+  emptyTitle: { color: colors.textStrong, fontWeight: '700' },
+  emptyText: { color: colors.textSubtle, marginTop: 4 },
   entryRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12, padding: 16 },
   entryCopy: { flex: 1, minWidth: 0 },
-  entryTitle: { color: '#111827', fontWeight: '800' },
-  entryMeta: { color: '#6B7280', marginTop: 3 },
-  entryDate: { color: '#9CA3AF', marginTop: 4 },
+  entryTitle: { color: colors.textStrong, fontWeight: '800' },
+  entryMeta: { color: colors.textSubtle, marginTop: 3 },
+  entryDate: { color: colors.textFaint, marginTop: 4 },
   entryAmount: { alignItems: 'flex-end', justifyContent: 'center' },
   entryDelta: { fontWeight: '900', fontSize: 18 },
-  entryDeltaEarned: { color: '#059669' },
-  entryDeltaSpent: { color: '#DC2626' },
-  entryBalance: { color: '#6B7280', fontSize: 11, marginTop: 4 },
+  entryDeltaEarned: { color: themed('#059669', colors.status.green.fg) },
+  entryDeltaSpent: { color: colors.danger },
+  entryBalance: { color: colors.textSubtle, fontSize: 11, marginTop: 4 },
   pipelineBody: { padding: 16 },
   pipelineGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   pipelineStat: {
     width: '48%',
     borderWidth: StyleSheet.hairlineWidth,
-    borderColor: '#E5E7EB',
-    backgroundColor: '#F8FAFC',
+    borderColor: colors.divider,
+    backgroundColor: themed('#F8FAFC', colors.surfaceMuted),
     borderRadius: 14,
     padding: 14,
   },
-  pipelineValue: { color: '#111827', fontWeight: '900', fontSize: 22 },
-  pipelineLabel: { color: '#6B7280', marginTop: 3, fontSize: 12 },
-  pipelineLatest: { color: '#6B7280', marginTop: 12, lineHeight: 18 },
+  pipelineValue: { color: colors.textStrong, fontWeight: '900', fontSize: 22 },
+  pipelineLabel: { color: colors.textSubtle, marginTop: 3, fontSize: 12 },
+  pipelineLatest: { color: colors.textSubtle, marginTop: 12, lineHeight: 18 },
   paginationRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -491,7 +523,7 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 14,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: '#E5E7EB',
+    borderTopColor: colors.divider,
   },
-  paginationText: { color: '#374151', fontWeight: '700' },
+  paginationText: { color: themed('#374151', colors.textSecondary), fontWeight: '700' },
 });

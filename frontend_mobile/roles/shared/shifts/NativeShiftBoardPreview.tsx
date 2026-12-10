@@ -18,7 +18,7 @@ export default function NativeShiftBoardPreview({ shift }: { shift: Shift }) {
         <Text style={s.title} accessibilityRole="header">Candidate board preview</Text>
         <Text style={s.subtitle}>How workers see this shift on the board, including hourly rates, dates, and money terms.</Text>
       </View>
-      <ShiftList processedShifts={[shift]} clearAllFilters={noop} hideCounterOffer hideSaveToggle disableSlotActions
+      <ShiftList processedShifts={[shift]} clearAllFilters={noop} hideCounterOffer hideSaveToggle disableSlotActions showReadOnlyDates
         handleApplyAll={noop} handleApplySlot={noop} handleApplySlots={noop} handleRejectShift={noop}
         handleRejectSlot={noop} handleRejectSlots={noop} toggleExpandedCard={id => setExpanded(previous => ({...previous,[id]:!previous[id]}))}
         expandedCards={expandedCards} selectedSlotIds={{}} toggleSlotSelection={noop} clearSelection={noop}

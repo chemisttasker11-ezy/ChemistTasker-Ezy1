@@ -77,15 +77,19 @@ test('attendance approvals ignore a prior pharmacy response after the picker cha
   });
   await page.goto('/dashboard/owner/attendance-reviews');
   await expect.poll(() => reads).toEqual(['101']);
-  await page.getByRole('combobox', { name: 'Pharmacy', exact: true }).click();
-  await page.getByRole('option', { name: 'Second Test Pharmacy', exact: true }).click();
+  const workspace = page.getByRole('button', { name: /^Select pharmacy workspace\./ });
+  await workspace.press('Enter');
+  const workspaces = page.getByRole('menu', { name: 'Available pharmacy workspaces' });
+  await workspaces.getByRole('menuitem', { name: /Second Test Pharmacy/ }).press('Enter');
+  await expect(page).toHaveURL(url => url.pathname === '/dashboard/owner/attendance-reviews'
+    && url.searchParams.get('pharmacy_id') === '102');
   await expect(page.getByRole('heading', { name: 'Second Site Worker', exact: true })).toBeVisible();
   const oldResponse = page.waitForResponse(response => new URL(response.url()).pathname.endsWith(pendingPath)
     && new URL(response.url()).searchParams.get('pharmacy_id') === '101');
   releaseFirst();
   await (await oldResponse).finished();
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  await expect(page.getByRole('combobox', { name: 'Pharmacy', exact: true })).toContainText('Second Test Pharmacy');
+  await expect(workspace).toHaveAccessibleName(/^Select pharmacy workspace\. Second Test Pharmacy\./);
   await expect(page.getByRole('heading', { name: 'First Site Worker', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('Approve Second Site Worker');
@@ -320,7 +324,7 @@ test('manager leave approval requires every staffing choice and confirms the pha
   });
 });
 
-test('worker leave form validates required fields and submits the established leave payload once', async ({ page }) => {
+test('worker leave form validates required fields and submits pharmacy-local times once', async ({ page }) => {
   await installApiFixture(page, roleUsers.otherstaff);
 
   let createPosts = 0;
@@ -364,14 +368,13 @@ test('worker leave form validates required fields and submits the established le
   expect(observedCreate).not.toBeNull();
   expect(observedCreate.method).toBe('POST');
   expect(observedCreate.path).toBe('/api/v1/workforce/leave/');
-  expect(observedCreate.body).toMatchObject({
+  expect(observedCreate.body).toEqual({
     membership_id: 703,
     leave_type: 'ANNUAL',
     note: 'Smoke leave request',
+    pharmacy_local_start: '2026-09-28T09:00',
+    pharmacy_local_end: '2026-09-28T17:00',
   });
-  expect(Number.isNaN(Date.parse(observedCreate.body.start_at))).toBe(false);
-  expect(Number.isNaN(Date.parse(observedCreate.body.end_at))).toBe(false);
-  expect(Date.parse(observedCreate.body.end_at) - Date.parse(observedCreate.body.start_at)).toBe(8 * 60 * 60 * 1000);
 });
 
 test('worker QR clock-in uses the existing attendance contract once and renders success', async ({ page }) => {
@@ -637,6 +640,10 @@ for (const action of ['edit', 'delete']) {
       }));
     });
     revoked = true;
+    const contactPosts = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/users/contact/')) contactPosts.push(request.url());
+    });
     const requested = page.waitForRequest((request) => request.method() === 'GET' && new URL(request.url()).pathname.endsWith('/pharmacies/'));
     await page.goto(`/dashboard/owner/manage-pharmacies?workspace=internal&pharmacy_id=101&view=detail&pharmacyId=101&action=${action}`);
     await requested;
@@ -644,7 +651,12 @@ for (const action of ['edit', 'delete']) {
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(await page.evaluate(() => Object.keys(sessionStorage).filter((key) => key.startsWith('pharmacyPage.cache.')))).toEqual([]);
     releaseFresh();
-    await expect(page.getByText('Unable to verify current pharmacy access. Retry to continue.')).toBeVisible();
+    await expect(page.getByRole('alert')).toHaveText('You don’t have access to manage these pharmacies. If you think this is a mistake, contact the pharmacy’s owner or admin.');
+    // F20: only the pharmacy's owner or admin can restore access, so the refusal offers no request.
+    await expect(page.getByRole('main').getByRole('link')).toHaveText(['Back to overview']);
+    await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
+    await expect(page.getByText('Ask for access')).toHaveCount(0);
+    expect(contactPosts).toEqual([]);
     expect(writes).toEqual([]);
   });
 
@@ -969,7 +981,15 @@ for (const outcome of ['forbidden', 'unavailable']) {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')));
     await requested;
     releaseFresh();
-    await expect(page.getByText('Unable to verify current pharmacy access. Retry to continue.')).toBeVisible();
+    if (outcome === 'forbidden') {
+      await expect(page.getByRole('alert')).toHaveText('You don’t have access to manage these pharmacies. If you think this is a mistake, contact the pharmacy’s owner or admin.');
+      await expect(page.getByRole('main').getByRole('link')).toHaveText(['Back to overview']);
+      await expect(page.getByRole('main').getByRole('button')).toHaveCount(0);
+    } else {
+      await expect(page.getByText('Ask for access')).toHaveCount(0);
+      await expect(page.getByRole('alert')).toHaveText('We couldn’t check your pharmacy access. Try again to continue.');
+      await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
+    }
     // The page, not the shell's workspace selector (its own pharmacy list), owns the team data under test.
     await expect(page.getByRole('main')).not.toContainText(/Sensitive Former (Pharmacy|Staff|Admin)/);
   });
@@ -1176,7 +1196,7 @@ test('authenticated Owner pages render the public type families rather than syst
   await installApiFixture(page, roleUsers.owner);
   await page.goto('/dashboard/owner/overview?workspace=internal&pharmacy_id=101');
 
-  const heading = page.getByRole('heading', { level: 1, name: /Welcome back/ });
+  const heading = page.getByRole('heading', { level: 1, name: 'Pharmacy operations', exact: true });
   await expect(heading).toBeVisible();
   await expect(heading).toHaveCSS('font-family', /Outfit/);
   await expect(page.locator('body')).toHaveCSS('font-family', /Inter/);

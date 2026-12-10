@@ -199,11 +199,13 @@ function createTestHarness(initialUser = { id: 7001, role: 'PHARMACIST' }, usePr
   }).outputText;
 
   const mocks = {
+    '@/constants/tokens': require('./tokens-fixture.cjs'),
     react,
     'react-native': {
       LayoutAnimation: { configureNext: () => {}, Presets: { easeInEaseOut: {} } },
       LogBox: { ignoreLogs: () => {} },
       Platform: { OS: 'ios', select: (options) => options.ios ?? options.default },
+      useWindowDimensions: () => ({width: 390, fontScale: 1}),
       Pressable: (props) => props,
       ScrollView: (props) => props,
       StyleSheet: { create: (s) => s },
@@ -400,13 +402,49 @@ test('successful availability retry preserves notification edited after failure'
   harness.find(tree, (n) => n.props?.accessibilityLabel === 'Notify me when new public shifts match my availability').props.onPress();
   tree = harness.render();
   harness.setFetchAvailability(async () => entries);
-  harness.find(tree, (n) => n.props?.children === 'Retry availability').props.onPress();
+  harness.find(tree, (n) => n.props?.testID === 'availability-retry-before-save').props.onPress();
   harness.render();
   await harness.runEffects();
   harness.render();
   assert.equal(harness.getGuard().value.slotDraft.notifyNewShifts, false);
   assert.equal(harness.getGuard().baseline.slotDraft.notifyNewShifts, true);
   assert.equal(harness.getGuard().isDirty, true);
+});
+
+test('composer and saved slots retry share one read and do not replace the draft', async () => {
+  const harness = createTestHarness();
+  let reads = 0;
+  harness.setFetchAvailability(async () => { reads += 1; throw new Error('initial failure'); });
+  harness.render();
+  await harness.runEffects();
+  let tree = harness.render();
+  const byId = (id) => harness.find(tree, (n) => n.props?.testID === id);
+  const add = () => harness.find(tree, (n) => n.props?.children === 'Add Time Slot');
+  const composerRetry = 'availability-retry-before-save';
+  const listRetry = 'availability-retry-saved-slots';
+  assert.equal(add().props.disabled, true);
+  harness.find(tree, (n) => n.props?.label === 'Notes').props.onChangeText('Keep this draft');
+  tree = harness.render();
+  let resolve;
+  harness.setFetchAvailability(() => { reads += 1; return new Promise((done) => { resolve = done; }); });
+  byId(composerRetry).props.onPress();
+  byId(listRetry).props.onPress();
+  tree = harness.render();
+  await harness.runEffects();
+  tree = harness.render();
+  assert.equal(byId(listRetry).props.accessibilityState.busy, true);
+  byId(listRetry).props.onPress();
+  tree = harness.render();
+  await harness.runEffects();
+  assert.equal(reads, 2);
+  resolve([{ id: 7, date: '2027-02-11', startTime: '09:00', endTime: '17:00' }]);
+  await harness.runEffects();
+  tree = harness.render();
+  assert.equal(add().props.disabled, false);
+  assert.equal(byId(composerRetry), null);
+  assert.equal(byId(listRetry), null);
+  assert.equal(harness.getGuard().value.slotDraft.currentEntry.notes, 'Keep this draft');
+  assert.equal(harness.createCalls.length, 0);
 });
 
 test('availability location save retains dirty indication for later address selection', async () => {
@@ -591,6 +629,7 @@ test('actual Places component allows manual entry when no key is configured', ()
   const react = { useState: v => [v, () => {}], useRef: () => ({ current: null }), useEffect: () => {}, createElement: (type, props, ...children) => ({ type, props: { ...props, children } }) };
   const input = function Input() {};
   const mocks = {
+    '@/constants/tokens': require('./tokens-fixture.cjs'),
     react,
     'react-native': { View: 'View', StyleSheet: { create: s => s }, Platform: { OS: 'ios', select: x => x.ios }, LogBox: { ignoreLogs() {} } },
     'react-native-paper': { TextInput: input, HelperText: 'HelperText' },
@@ -655,6 +694,7 @@ test('Places input syncs an empty value only for manual-edit callers', () => {
   const writes = [];
   const react = { useState: v => [v, () => {}], useRef: () => ({ current: { getAddressText: () => 'typed text', setAddressText: v => writes.push(v) } }), useEffect: fn => fn(), createElement: (type, props, ...children) => ({ type, props: { ...props, children } }) };
   const mocks = {
+    '@/constants/tokens': require('./tokens-fixture.cjs'),
     react,
     'react-native': { View: 'View', StyleSheet: { create: s => s }, Platform: { OS: 'ios', select: x => x.ios }, LogBox: { ignoreLogs() {} } },
     'react-native-paper': { TextInput: 'TextInput', HelperText: 'HelperText' },

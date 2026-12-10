@@ -10,6 +10,7 @@ import {
     ScrollView,
     View,
     TouchableOpacity,
+    useWindowDimensions,
     Alert,
     Linking,
 } from 'react-native';
@@ -26,6 +27,8 @@ import {
   Menu,
   Portal,
 } from 'react-native-paper';
+import { ContentState } from '@/components/ui';
+import { getSessionGeneration } from '@/utils/authSession';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { GuardedTimePickerModal as TimePickerModal } from '@/components/security/GuardedModal';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -77,9 +80,13 @@ export default function PharmacyForm({
     pharmacyId,
     onSuccess,
     onCancel,
+    onBackToPharmacies,
+    onEditSignIn,
     onContinueLater,
     showSetupHero = false,
 }: PharmacyFormProps) {
+    const { width, fontScale } = useWindowDimensions();
+    const compactSetupHero = width <= 360 || fontScale >= 1.4;
     const router = useRouter();
     const initialPharmacyId = pharmacyId ? String(pharmacyId) : null;
     const initialStateRef = useRef({
@@ -147,6 +154,8 @@ export default function PharmacyForm({
     const [proprietor, setProprietor] = useState(emptyProprietorInput);
     const [proprietorStatus, setProprietorStatus] = useState<PharmacyProprietorStatus | null>(null);
     const [loading, setLoading] = useState(mode === 'edit');
+    const [editRead, setEditRead] = useState<'ready' | 'retry' | 'unavailable' | 'sign-in' | null>(null);
+    const [editAttempt, setEditAttempt] = useState(0);
     const [saving, setSaving] = useState(false);
     const [error, setError] = useState('');
     const [currentPharmacyId, setCurrentPharmacyId] = useState<string | null>(initialPharmacyId);
@@ -256,7 +265,7 @@ export default function PharmacyForm({
     };
     const unsaved = useUnsavedChangesGuard(
         { form, employmentTypes, rolesNeeded, software, pharmacyProfile, proprietor, files },
-        { enabled: !loading, onDiscard: resetToSavedState, saving }
+        { enabled: !loading && (mode === 'create' || editRead === 'ready'), onDiscard: resetToSavedState, saving }
     );
 
     const applyAbnMeta = (data?: any) => {
@@ -279,26 +288,40 @@ export default function PharmacyForm({
     const [bookingDates, setBookingDates] = useState<string[]>([]);
     useEffect(() => {
         let current = true;
+        const generation = getSessionGeneration();
         setBookingDates([]);
-        if (mode === 'edit' && pharmacyId) {
+        if (mode === 'edit' && pharmacyId && editRead === 'ready') {
             void getPharmacyBookingImpact(pharmacyId).then(({ bookings }) => {
-                if (current) setBookingDates([...new Set(bookings.map(booking => booking.date))]);
+                if (current && generation === getSessionGeneration()) setBookingDates([...new Set(bookings.map(booking => booking.date))]);
             }).catch(() => undefined);
         }
         return () => { current = false; };
-    }, [mode, pharmacyId]);
+    }, [mode, pharmacyId, editRead]);
 
-    // Initial Load
+    // Initial load: never render blank edit controls while authority is unconfirmed.
     useEffect(() => {
-        if (mode !== 'edit' || !pharmacyId) return;
-        let cancelled = false;
+        if (mode !== 'edit') return;
+        if (!pharmacyId) {
+            setEditRead('unavailable');
+            setLoading(false);
+            return;
+        }
+        const request = new AbortController();
+        const generation = getSessionGeneration();
+        const current = () => !request.signal.aborted && generation === getSessionGeneration();
+        setLoading(true);
+        setEditRead(null);
         (async () => {
             try {
-                const data = (await getPharmacyById(pharmacyId)) as any;
-                if (cancelled || !data) return;
-                // A direct link to the edit route must not open the form for users the API would refuse.
-                if (data.can_edit === false) {
-                    if (onCancel) onCancel(); else router.back();
+                const data = (await getPharmacyById(pharmacyId, request.signal)) as any;
+                if (!current()) return;
+                if (!data || String(data.id) !== pharmacyId || typeof data.name !== 'string' ||
+                    typeof data.can_edit !== 'boolean') {
+                    setEditRead('retry');
+                    return;
+                }
+                if (data.can_edit !== true) {
+                    setEditRead('unavailable');
                     return;
                 }
 
@@ -391,14 +414,17 @@ export default function PharmacyForm({
                     files: { approval: null, sops: null, induction: null, sump: null },
                 });
 
-            } catch (err: any) {
-                if (!cancelled) setError(err?.message || 'Failed to load pharmacy');
+                setEditRead('ready');
+            } catch (err: unknown) {
+                if (!current()) return;
+                const status = err && typeof err === 'object' && 'status' in err ? err.status : undefined;
+                setEditRead(status === 401 ? 'sign-in' : [403, 404, 410].some(code => code === status) ? 'unavailable' : 'retry');
             } finally {
-                if (!cancelled) setLoading(false);
+                if (current()) setLoading(false);
             }
         })();
-        return () => { cancelled = true; };
-    }, [mode, pharmacyId]);
+        return () => request.abort();
+    }, [mode, pharmacyId, editAttempt]);
 
     useEffect(() => {
         if (mode !== 'create') return;
@@ -629,7 +655,7 @@ export default function PharmacyForm({
     const pathname = usePathname();
 
     const persistPharmacy = async ({ afterSave }: { afterSave?: () => void } = {}) => {
-        if (saving) return false;
+        if (saving || (mode === 'edit' && editRead !== 'ready')) return false;
         if (!pendingReadbackRef.current && !validate()) return false;
         setSaving(true);
         setError('');
@@ -856,6 +882,12 @@ export default function PharmacyForm({
     };
 
     const title = useMemo(() => (mode === 'edit' ? 'Edit Pharmacy' : 'Add Pharmacy'), [mode]);
+    const backToPharmacies = onBackToPharmacies ?? onCancel;
+    const retryEdit = () => {
+        setLoading(true);
+        setEditRead(null);
+        setEditAttempt(attempt => attempt + 1);
+    };
 
     return (
         <SafeAreaView style={styles.container} edges={['left', 'right']}>
@@ -881,7 +913,7 @@ export default function PharmacyForm({
                                 <View style={styles.heroBadge}>
                                     <Text style={styles.heroBadgeText}>Pharmacy setup</Text>
                                 </View>
-                                <Text style={styles.heroTitle}>Add your pharmacy</Text>
+                                <Text style={[styles.heroTitle, compactSetupHero && styles.heroTitleCompact]}>Add your pharmacy</Text>
                                 <Text style={styles.heroSubtitle}>
                                     Create the first pharmacy in your workspace. Add location, documents, staffing and hours now, then finish the rest later.
                                 </Text>
@@ -913,8 +945,20 @@ export default function PharmacyForm({
                 {loading ? (
                     <View style={styles.centered}>
                         <ActivityIndicator size="large" color={surfaceTokens.primary} />
-                        <Text>Loading...</Text>
+                        <Text>{mode === 'edit' ? 'Loading pharmacy…' : 'Loading…'}</Text>
                     </View>
+                ) : mode === 'edit' && editRead !== 'ready' ? (
+                    <ScrollView contentContainerStyle={styles.content}>
+                        <ContentState
+                            kind={editRead === 'retry' ? 'error' : 'forbidden'}
+                            title={editRead === 'retry' ? 'Could not load this pharmacy' : editRead === 'sign-in' ? 'Sign in to edit this pharmacy' : 'Pharmacy cannot be edited'}
+                            description={editRead === 'retry' ? 'Try again to open the saved pharmacy details. Nothing has changed.' :
+                                editRead === 'sign-in' ? 'Sign in again to open the saved pharmacy details.' : 'Choose a pharmacy you can edit.'}
+                            actionLabel={editRead === 'retry' ? 'Try again' : editRead === 'sign-in' ? 'Sign in' : 'Back to pharmacies'}
+                            onAction={editRead === 'retry' ? retryEdit : editRead === 'sign-in' ? onEditSignIn : backToPharmacies}
+                            secondaryAction={editRead === 'retry' && backToPharmacies ? { label: 'Back to pharmacies', onAction: backToPharmacies } : undefined}
+                        />
+                    </ScrollView>
                 ) : (
                     <ScrollView
                         contentContainerStyle={[styles.content, { paddingBottom: 50 }]}

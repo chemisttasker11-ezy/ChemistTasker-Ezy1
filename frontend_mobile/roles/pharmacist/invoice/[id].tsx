@@ -6,6 +6,7 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { getInvoiceDetail, getInvoicePdfUrl, sendInvoiceEmail } from '@chemisttasker/shared-core';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
+import { colors, themed } from '@/constants/tokens';
 
 type InvoiceDetail = {
   id: number;
@@ -68,33 +69,33 @@ export default function PharmacistInvoiceDetailScreen() {
   const getStatusColor = (status?: string) => {
     switch (status?.toLowerCase()) {
       case 'paid':
-        return '#10B981';
+        return themed('#10B981', colors.status.green.fg);
       case 'pending':
-        return '#F59E0B';
+        return themed('#F59E0B', colors.status.amber.fg);
       case 'overdue':
-        return '#EF4444';
+        return themed('#EF4444', colors.status.red.fg);
       default:
-        return '#6B7280';
+        return colors.textSubtle;
     }
   };
 
   const getStatusBg = (status?: string) => {
     switch (status?.toLowerCase()) {
       case 'paid':
-        return '#D1FAE5';
+        return themed('#D1FAE5', colors.status.green.bg);
       case 'pending':
-        return '#FEF3C7';
+        return themed('#FEF3C7', colors.status.amber.bg);
       case 'overdue':
-        return '#FEE2E2';
+        return themed('#FEE2E2', colors.status.red.bg);
       default:
-        return '#F3F4F6';
+        return themed('#F3F4F6', colors.surfaceMuted);
     }
   };
 
   if (loading) {
     return (
       <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#6366F1" />
+        <ActivityIndicator size="large" color={colors.accent} />
       </View>
     );
   }
@@ -109,8 +110,8 @@ export default function PharmacistInvoiceDetailScreen() {
         </View>
         <Card mode="outlined" style={styles.errorCard}>
           <Card.Content style={styles.errorContent}>
-            <IconButton icon="alert-circle" size={32} iconColor="#EF4444" />
-            <Text variant="titleMedium" style={{ color: '#EF4444' }}>Unable to load invoice</Text>
+            <IconButton icon="alert-circle" size={32} iconColor={themed('#EF4444', colors.status.red.fg)} />
+            <Text variant="titleMedium" style={{ color: themed('#EF4444', colors.status.red.fg) }}>Unable to load invoice</Text>
             <Text variant="bodySmall" style={styles.muted}>{error}</Text>
             <Button mode="contained" buttonColor="#6366F1" style={{ marginTop: 12 }} onPress={load}>
               Retry
@@ -132,11 +133,11 @@ export default function PharmacistInvoiceDetailScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <Card style={styles.mainCard}>
           <LinearGradient
-            colors={['#EEF2FF', '#FFFFFF']}
+            colors={[colors.accentSoftBg, colors.surfaceBg]}
             style={styles.gradientHeader}
           >
             <View style={styles.invoiceIcon}>
-              <IconButton icon="file-document-outline" size={32} iconColor="#6366F1" />
+              <IconButton icon="file-document-outline" size={32} iconColor={colors.accent} />
             </View>
             <Text variant="headlineSmall" style={styles.invoiceId}>Invoice #{invoice.id}</Text>
             <Chip
@@ -189,7 +190,7 @@ export default function PharmacistInvoiceDetailScreen() {
           <Button
             mode="outlined"
             icon="email-outline"
-            textColor="#6366F1"
+            textColor={colors.accent}
             style={styles.actionButton}
             contentStyle={styles.actionButtonContent}
             onPress={handleSendEmail}
@@ -207,7 +208,7 @@ export default function PharmacistInvoiceDetailScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.surfaceMuted,
   },
   loadingContainer: {
     flex: 1,
@@ -230,7 +231,7 @@ const styles = StyleSheet.create({
   },
   mainCard: {
     borderRadius: 24,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     elevation: 4,
     shadowColor: '#6366F1',
     shadowOffset: { width: 0, height: 4 },
@@ -243,13 +244,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 32,
     borderBottomWidth: 1,
-    borderBottomColor: '#F3F4F6',
+    borderBottomColor: themed('#F3F4F6', colors.border),
   },
   invoiceIcon: {
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 16,
@@ -261,7 +262,7 @@ const styles = StyleSheet.create({
   },
   invoiceId: {
     fontWeight: '800',
-    color: '#111827',
+    color: colors.textStrong,
     marginBottom: 12,
   },
   statusChip: {
@@ -277,15 +278,15 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   label: {
-    color: '#6B7280',
+    color: colors.textSubtle,
   },
   value: {
     fontWeight: '600',
-    color: '#111827',
+    color: colors.textStrong,
   },
   amount: {
     fontWeight: 'bold',
-    color: '#111827',
+    color: colors.textStrong,
   },
   divider: {
     marginVertical: 12,
@@ -302,15 +303,15 @@ const styles = StyleSheet.create({
   },
   errorCard: {
     margin: 20,
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
+    backgroundColor: colors.dangerSoftBg,
+    borderColor: themed('#FECACA', colors.border),
   },
   errorContent: {
     alignItems: 'center',
     gap: 8,
   },
   muted: {
-    color: '#6B7280',
+    color: colors.textSubtle,
     textAlign: 'center',
   },
 });

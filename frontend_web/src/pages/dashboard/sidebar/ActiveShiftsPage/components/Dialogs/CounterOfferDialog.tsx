@@ -12,7 +12,6 @@ import {
     Divider,
     CircularProgress,
     Rating,
-    Skeleton,
     Pagination,
 } from '@mui/material';
 import { BellRing, CircleAlert, CreditCard, MapPin } from 'lucide-react';
@@ -23,7 +22,7 @@ import { CandidateProfile } from './CandidateProfile';
 const formatSlotDate = (value?: string | null) =>
     formatShiftDate(value, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) ?? 'Whole shift';
 
-const sectionTitleSx = { fontSize: 14.5, fontWeight: 600, color: 'var(--ct-text-primary)' } as const;
+const sectionTitleSx = { fontSize: 16, fontWeight: 600, color: 'var(--ct-text-primary)' } as const;
 
 const STATE_CODES = new Set(['NSW', 'VIC', 'QLD', 'WA', 'SA', 'TAS', 'ACT', 'NT']);
 
@@ -62,7 +61,7 @@ interface CounterOfferDialogProps {
     onAccept: (offer: any) => void;
     onReject: (offer: any) => void;
     onAssign?: (userId: number, slotId: number | null) => void;
-    onPageChange: (_: React.ChangeEvent<unknown>, value: number) => void;
+    onPageChange: (value: number) => void;
     /** Sends the confirm-this-shift reminder (same action as Buzz on the card). */
     onBuzz?: (offerId: number) => void;
     buzzLoadingOfferId?: number | null;
@@ -116,11 +115,16 @@ export const CounterOfferDialog: React.FC<CounterOfferDialogProps> = ({
     );
 
     return (
-        <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-            <DialogTitle>
+        <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" aria-labelledby="ct-candidate-review-title"
+            slotProps={{ paper: { sx: { m: { xs: 1.5, sm: 4 }, width: { xs: 'calc(100% - 24px)', sm: 'calc(100% - 64px)' },
+                maxHeight: { xs: 'calc(100% - 24px)', sm: 'calc(100% - 64px)' } } } }}>
+            <DialogTitle id="ct-candidate-review-title" sx={{ px: { xs: 2, sm: 3 } }}>
                 {awaitingPayment ? 'Awaiting payment' : pendingConfirmation ? 'Waiting for confirmation' : isActionableCounterOffer ? 'Counter offer' : 'Candidate review'}
             </DialogTitle>
-            <DialogContent dividers>
+            <DialogContent dividers tabIndex={0} role="region" aria-label="Candidate review details" sx={{
+                px: { xs: 2, sm: 3 }, overflowWrap: 'anywhere',
+                '&:focus-visible': { outline: '2px solid var(--ct-accent-strong)', outlineOffset: -2 },
+            }}>
                 {candidate || offer ? (
                     <Stack spacing={2}>
                         {/* Candidate Information */}
@@ -157,6 +161,9 @@ export const CounterOfferDialog: React.FC<CounterOfferDialogProps> = ({
                                 <Typography component="h3" sx={sectionTitleSx}>
                                     Proposed shift terms
                                 </Typography>
+                                {isActionableCounterOffer && <Typography variant="body2" color="text.secondary">
+                                    If you accept, the worker still needs to confirm. This does not book the shift yet.
+                                </Typography>}
                                 {(() => {
                                     const rawSlots = counterOfferDetails._mappedSlots || counterOfferDetails.slots || [];
                                     const filterId = slotId;
@@ -183,9 +190,12 @@ export const CounterOfferDialog: React.FC<CounterOfferDialogProps> = ({
                                         return (
                                             <Box
                                                 key={`${slot.slotId ?? slot.id ?? idx}-${slot.slotDate ?? slot.slot?.date ?? slot.date ?? idx}`}
-                                                sx={{ p: 1.5, borderRadius: '12px', border: '1px solid var(--ct-border-color)', display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1.3fr 1fr 1fr' }, gap: { xs: 0.75, sm: 2 }, alignItems: 'center' }}
+                                                sx={{ p: 1.5, borderRadius: '12px', border: '1px solid var(--ct-border-color)',
+                                                    bgcolor: 'var(--ct-subtle-bg)', display: 'grid',
+                                                    gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))', sm: '1.3fr 1fr 1fr' },
+                                                    gap: { xs: 1, sm: 2 }, alignItems: 'center', fontVariantNumeric: 'tabular-nums' }}
                                             >
-                                                <Typography sx={{ fontSize: 14, fontWeight: 600, color: 'var(--ct-text-primary)' }}>
+                                                <Typography sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' }, fontSize: 15, fontWeight: 600, color: 'var(--ct-text-primary)' }}>
                                                     {formatSlotDate(slot.date || slot.slotDate || slot.slot?.date)}
                                                 </Typography>
                                                 <Box>
@@ -245,9 +255,7 @@ export const CounterOfferDialog: React.FC<CounterOfferDialogProps> = ({
                                         {' '}· {workerRatingSummary.count} {workerRatingSummary.count === 1 ? 'review' : 'reviews'}
                                     </Typography>
                                 </>
-                            ) : (
-                                <Skeleton variant="rectangular" width={200} height={28} />
-                            )}
+                            ) : null}
                         </Box>
                         <Box sx={{ display: 'grid', gap: 1.25 }}>
                             {workerRatingComments.map((comment) => (
@@ -271,17 +279,23 @@ export const CounterOfferDialog: React.FC<CounterOfferDialogProps> = ({
                                     )}
                                 </Paper>
                             ))}
-                            {workerRatingComments.length === 0 && (
+                            {workerRatingSummary?.count === 0 && (
                                 <Typography variant="body2" color="text.secondary">
                                     No reviews yet.
                                 </Typography>
                             )}
+                            {!workerRatingSummary && <Box>
+                                <Typography variant="body2" color="text.secondary">Ratings could not be loaded.</Typography>
+                                {candidate?.userId != null && <Button sx={{ minHeight: 44 }} onClick={() => onPageChange(workerCommentsPage)}>
+                                    Retry ratings
+                                </Button>}
+                            </Box>}
                             {workerCommentsPageCount > 1 && (
                                 <Box display="flex" justifyContent="center" mt={1}>
                                     <Pagination
                                         count={workerCommentsPageCount}
                                         page={workerCommentsPage}
-                                        onChange={onPageChange}
+                                        onChange={(_, value) => onPageChange(value)}
                                         color="primary"
                                         size="small"
                                     />
@@ -293,8 +307,13 @@ export const CounterOfferDialog: React.FC<CounterOfferDialogProps> = ({
                     <Typography color="text.secondary">No candidate information available.</Typography>
                 )}
             </DialogContent>
-            <DialogActions>
-                <Button onClick={onClose}>Close</Button>
+            <DialogActions disableSpacing sx={{
+                p: { xs: 2, sm: 2.5 }, gap: 1, flexWrap: 'wrap',
+                ...(isActionableCounterOffer && { display: { xs: 'grid', sm: 'flex' },
+                    gridTemplateColumns: { xs: 'repeat(2, minmax(0, 1fr))' } }),
+                '& .MuiButton-root': { minHeight: 44 },
+            }}>
+                <Button sx={{ mr: { sm: 'auto' } }} onClick={onClose}>Close</Button>
                 {pendingConfirmation && pendingOfferId != null && onBuzz && (
                     <Button
                         variant="contained"
@@ -323,8 +342,17 @@ export const CounterOfferDialog: React.FC<CounterOfferDialogProps> = ({
                 {isActionableCounterOffer && (
                     <>
                         <Button
+                            variant="outlined"
+                            color="error"
+                            onClick={() => onReject(offer)}
+                            disabled={counterActionLoading === offer.id}
+                        >
+                            Reject offer
+                        </Button>
+                        <Button
                             variant="contained"
                             color="success"
+                            sx={{ gridColumn: { xs: '1 / -1', sm: 'auto' } }}
                             onClick={() => onAccept(offer)}
                             disabled={counterActionLoading === offer.id}
                             startIcon={
@@ -334,14 +362,6 @@ export const CounterOfferDialog: React.FC<CounterOfferDialogProps> = ({
                             }
                         >
                             Accept offer
-                        </Button>
-                        <Button
-                            variant="outlined"
-                            color="error"
-                            onClick={() => onReject(offer)}
-                            disabled={counterActionLoading === offer.id}
-                        >
-                            Reject offer
                         </Button>
                     </>
                 )}

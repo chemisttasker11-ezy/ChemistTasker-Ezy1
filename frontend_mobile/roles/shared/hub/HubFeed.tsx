@@ -1,5 +1,7 @@
 ﻿import React, { useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
-import { Animated, FlatList, Image, RefreshControl, View, StyleSheet, TouchableOpacity, Alert, ScrollView } from 'react-native';
+import { Animated, FlatList, Image, RefreshControl, View, StyleSheet, TouchableOpacity, Alert, ScrollView, useWindowDimensions } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { colors, font, gradient, radius, touch, themed } from '@/constants/tokens';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { useAuth } from '@/context/AuthContext';
 import { getSessionGeneration } from '@/utils/authSession';
@@ -39,6 +41,48 @@ type Props = {
     }>;
   };
 };
+
+// Covers say which team you're in; a visual fallback never needs a network request.
+function HubCover({ cover }: { cover?: string | null }) {
+  const [photoVisible, setPhotoVisible] = useState(false);
+  const [photoFailed, setPhotoFailed] = useState(false);
+  return (
+    <View
+      pointerEvents="none"
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+      style={StyleSheet.absoluteFill}
+    >
+      <LinearGradient
+        colors={gradient.brand.colors}
+        locations={gradient.brand.locations}
+        start={{ x: 0, y: 0.15 }}
+        end={{ x: 1, y: 0.95 }}
+        style={StyleSheet.absoluteFill}
+      />
+      <View style={feedStyles.coverOrbit} />
+      <View style={feedStyles.coverArc} />
+      <View style={feedStyles.coverDot} />
+      {cover && !photoFailed ? (
+        <Image
+          accessibilityIgnoresInvertColors
+          source={{ uri: cover }}
+          resizeMode="cover"
+          onLoad={() => setPhotoVisible(true)}
+          onError={() => { setPhotoVisible(false); setPhotoFailed(true); }}
+          style={[feedStyles.headerImage, { opacity: photoVisible ? 1 : 0 }]}
+        />
+      ) : null}
+      {photoVisible ? (
+        <LinearGradient
+          colors={['rgba(6,18,58,0.04)', 'rgba(6,18,58,0.76)', 'rgba(6,18,58,0.95)']}
+          locations={[0, 0.40, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+      ) : null}
+    </View>
+  );
+}
 
 type FeedItem =
   | { kind: 'post'; sortAt: number; item: HubPost }
@@ -97,8 +141,8 @@ function PollCardMobile({
         <View style={{ flexDirection: 'row', flex: 1, gap: 10 }}>
           {authorAvatar ? <Avatar.Image size={36} source={{ uri: authorAvatar }} /> : <Avatar.Text size={36} label={authorName.charAt(0) || 'U'} />}
           <View style={{ flex: 1 }}>
-            <Text style={{ fontWeight: '700', color: '#111827' }}>{authorLabel}</Text>
-            <Text style={{ color: '#6B7280', fontSize: 12 }}>{formatHubDate(poll.createdAt)}</Text>
+            <Text style={{ fontWeight: '700', color: colors.textStrong }}>{authorLabel}</Text>
+            <Text style={{ color: colors.textSubtle, fontSize: 12 }}>{formatHubDate(poll.createdAt)}</Text>
             <Text style={[pollStyles.question, { marginTop: 6 }]}>{poll.question}</Text>
           </View>
         </View>
@@ -175,7 +219,7 @@ function PollCardMobile({
           <Button compact onPress={async () => { if (!isCurrent()) return; const next = !commentsOpen; setCommentsOpen(next); if (next) await loadComments(); }}>
             Comment{(poll as any).commentCount ? ` (${(poll as any).commentCount})` : ''}
           </Button>
-          <Text style={{ color: '#6B7280', fontSize: 12 }}>{poll.totalVotes} votes</Text>
+          <Text style={{ color: colors.textSubtle, fontSize: 12 }}>{poll.totalVotes} votes</Text>
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           {reactionEntries.map(([reaction, count]) => (
@@ -194,17 +238,17 @@ function PollCardMobile({
               const commentUser = commentAuthor.user || commentAuthor.userDetails || commentAuthor.user_details || {};
               const commentName = getHubAuthorName(commentUser, 'Member');
               return (
-                <View key={comment.id} style={{ paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: '#E5E7EB' }}>
-                  <Text style={{ fontWeight: '600', color: '#111827' }}>
+                <View key={comment.id} style={{ paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.divider }}>
+                  <Text style={{ fontWeight: '600', color: colors.textStrong }}>
                     {formatMemberLabel(commentName, commentAuthor.role, null, 'Member')}
                   </Text>
-                  <Text style={{ color: '#6B7280', fontSize: 12 }}>{formatHubDate(comment.createdAt || comment.created_at)}</Text>
-                  <Text style={{ color: '#111827', marginTop: 4 }}>{comment.body}</Text>
+                  <Text style={{ color: colors.textSubtle, fontSize: 12 }}>{formatHubDate(comment.createdAt || comment.created_at)}</Text>
+                  <Text style={{ color: colors.textStrong, marginTop: 4 }}>{comment.body}</Text>
                 </View>
               );
             })
           ) : (
-            <Text style={{ color: '#6B7280' }}>No comments yet.</Text>
+            <Text style={{ color: colors.textSubtle }}>No comments yet.</Text>
           )}
           <TextInput mode="outlined" label="Add a comment" value={commentDraft} onChangeText={setCommentDraft} multiline />
           {commentError ? <HelperText type="error">{commentError}</HelperText> : null}
@@ -256,7 +300,7 @@ function BoundHubFeed({ session, ...props }: Props & { session: number }) {
     if (isCurrent()) {
       ++epochRef.current;
       setDenied(status === 401 ? 'Your session has ended. Sign in again to view this feed.' :
-        'You no longer have access to this Hub feed.');
+        'You no longer have access to this hub. If you think this is a mistake, contact the pharmacy’s owner or admin.');
     }
     return true;
   }, [isCurrent]);
@@ -291,8 +335,13 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
 
   const scopeValid = Boolean(stableScope);
 
-  const HEADER_EXPANDED = 220;
-  const HEADER_COLLAPSED = 72;
+  const { fontScale } = useWindowDimensions();
+  const [coverCopyHeight, setCoverCopyHeight] = useState(0);
+  // Keep large-type and longer real names below the back/settings controls.
+  // Normal team photos retain their space; the default cover is more compact.
+  const minimumCoverHeight = (header?.cover ? 220 : 196) + Math.max(0, Math.ceil((fontScale - 1) * 180));
+  const HEADER_EXPANDED = Math.max(minimumCoverHeight, coverCopyHeight + touch.min + 40);
+  const HEADER_COLLAPSED = fontScale > 1.2 ? 82 : 72;
   const scrollY = React.useRef(new Animated.Value(0)).current;
   const headerHeight = scrollY.interpolate({
     inputRange: [0, HEADER_EXPANDED - HEADER_COLLAPSED],
@@ -390,8 +439,8 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
           paddingHorizontal: 10,
           borderRadius: 10,
           borderWidth: 1,
-          borderColor: '#E5E7EB',
-          backgroundColor: '#FFFFFF',
+          borderColor: colors.divider,
+          backgroundColor: colors.surfaceBg,
           marginTop: depth ? 6 : 10,
           marginLeft: depth ? 12 : 0,
           gap: 6,
@@ -400,12 +449,12 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <Avatar.Text size={28} label={initials} style={{ backgroundColor: '#4B5563' }} />
           <View style={{ flex: 1 }}>
-            <Text style={{ fontWeight: '700', color: '#111827' }}>{displayName}</Text>
-            {created ? <Text style={{ color: '#6B7280', fontSize: 12 }}>{formatHubDate(created)}</Text> : null}
+            <Text style={{ fontWeight: '700', color: colors.textStrong }}>{displayName}</Text>
+            {created ? <Text style={{ color: colors.textSubtle, fontSize: 12 }}>{formatHubDate(created)}</Text> : null}
           </View>
         </View>
 
-        <Text style={{ color: '#111827', marginTop: 2 }}>{c.body}</Text>
+        <Text style={{ color: colors.textStrong, marginTop: 2 }}>{c.body}</Text>
 
         {Object.entries(summary).filter(([, v]) => Number(v) > 0).length ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginTop: 4 }}>
@@ -417,7 +466,7 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
                 return (
                   <View key={reaction} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                     <Text style={{ fontSize: 14 }}>{emoji}</Text>
-                    <Text style={{ color: '#111827', fontSize: 12 }}>{qty}</Text>
+                    <Text style={{ color: colors.textStrong, fontSize: 12 }}>{qty}</Text>
                   </View>
                 );
               })}
@@ -489,7 +538,7 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
           {c.can_edit || c.is_admin ? (
             <Button
               compact
-              textColor="#DC2626"
+              textColor={colors.danger}
               onPress={async () => {
                 if (!ownsComment()) return;
                 try {
@@ -708,18 +757,19 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
 
   return (
     <View style={{ flex: 1 }}>
-      {scope?.type === "platform" && <Text accessibilityRole="text" style={{ padding: 16, backgroundColor: "#F5F8FC", color: "#06214A", borderLeftWidth: 3, borderLeftColor: "#5222B8" }}>Posts and discussions in this hub are publicly readable. Share only information intended for a public audience.</Text>}
+      {scope?.type === "platform" && <Text accessibilityRole="text" style={{ padding: 16, backgroundColor: themed('#F5F8FC', colors.surfaceMuted), color: colors.textNavy, borderLeftWidth: 3, borderLeftColor: colors.primary }}>Posts and discussions in this hub are publicly readable. Share only information intended for a public audience.</Text>}
       {header ? (
         <Animated.View style={[feedStyles.headerContainer, { height: headerHeight }]}>
-          {header.cover ? <Image source={{ uri: header.cover }} style={feedStyles.headerImage} /> : null}
+          <HubCover key={header.cover ?? 'brand'} cover={header.cover} />
           <View style={feedStyles.headerTopRow}>
             {onBack ? (
               <IconButton
                 icon="arrow-left"
+                accessibilityLabel="Back to hubs"
                 mode="contained-tonal"
                 size={22}
                 onPress={onBack}
-                style={{ margin: 0 }}
+                style={feedStyles.headerControl}
               />
             ) : null}
             {(header.canEditProfile && header.onEditProfile) || header.actions?.length ? (
@@ -730,8 +780,10 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
                   anchor={
                     <IconButton
                       icon="dots-vertical"
+                      accessibilityLabel="Hub settings"
                       mode="contained-tonal"
                       size={20}
+                      style={feedStyles.headerControl}
                       onPress={() => setProfileMenuVisible(true)}
                     />
                   }
@@ -755,18 +807,19 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
                       }}
                       title={action.title}
                       leadingIcon={action.icon}
-                      titleStyle={action.destructive ? { color: '#DC2626' } : undefined}
+                      titleStyle={action.destructive ? { color: colors.danger } : undefined}
                     />
                   ))}
                 </Menu>
               </Animated.View>
             ) : null}
           </View>
-          <Animated.View style={[feedStyles.heroOverlay, { opacity: heroOpacity }]}>
-            <Text style={feedStyles.heroTitle}>{header.title}</Text>
+          <Animated.View pointerEvents="none" style={[feedStyles.heroOverlay, { opacity: heroOpacity }]}
+            onLayout={({ nativeEvent }) => setCoverCopyHeight(Math.ceil(nativeEvent.layout.height))}>
+            <Text accessibilityRole="header" style={feedStyles.heroTitle}>{header.title}</Text>
             {header.subtitle ? <Text style={feedStyles.heroSubtitle}>{header.subtitle}</Text> : null}
           </Animated.View>
-          <Animated.View style={[feedStyles.barTitleContainer, { opacity: barOpacity }]}>
+          <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[feedStyles.barTitleContainer, { opacity: barOpacity }]}>
             <Text numberOfLines={1} style={feedStyles.barTitle}>{header.title}</Text>
           </Animated.View>
         </Animated.View>
@@ -874,7 +927,7 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
             </View>
           ) : postsError || pollsError ? undefined : (
             <View style={{ padding: 16 }}>
-              <Text style={{ color: '#6B7280' }}>No posts yet.</Text>
+              <Text style={{ color: colors.textSubtle }}>No posts yet.</Text>
             </View>
           )
         }
@@ -934,7 +987,7 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
                 {buildCommentTree(comments).map((node) => renderCommentNode(node, 0))}
               </View>
             ) : commentError ? null : (
-              <Text style={{ color: '#6B7280', marginVertical: 8 }}>No comments yet.</Text>
+              <Text style={{ color: colors.textSubtle, marginVertical: 8 }}>No comments yet.</Text>
             )}
           </ScrollView>
         <Divider style={{ marginVertical: 8 }} />
@@ -988,7 +1041,7 @@ function HubFeedContent({ scope, onBack, targetPostId, onTargetPostHandled, head
 const feedStyles = StyleSheet.create({
   headerContainer: {
     width: '100%',
-    backgroundColor: '#111827',
+    backgroundColor: colors.brandNavy,
     overflow: 'hidden',
     position: 'absolute',
     top: 0,
@@ -997,6 +1050,19 @@ const feedStyles = StyleSheet.create({
     zIndex: 10,
   },
   headerImage: { width: '100%', height: '100%', position: 'absolute', top: 0, left: 0 },
+  coverOrbit: {
+    width: 270, height: 174, borderRadius: 150, position: 'absolute', top: -98, right: -62,
+    backgroundColor: 'rgba(181,154,247,0.25)', transform: [{ rotate: '-24deg' }],
+  },
+  coverArc: {
+    width: 306, height: 198, borderRadius: 160, position: 'absolute', top: -97, right: -54,
+    borderWidth: 1, borderColor: 'rgba(148,232,240,0.48)', transform: [{ rotate: '-28deg' }],
+  },
+  coverDot: {
+    width: 10, height: 10, borderRadius: radius.pill, position: 'absolute', top: 61, right: 69,
+    borderWidth: 2, borderColor: themed('#9DE8F0', colors.border), backgroundColor: '#007486',
+  },
+  headerControl: { margin: 0, minWidth: touch.min, minHeight: touch.min },
   headerTopRow: {
     position: 'absolute',
     top: 8,
@@ -1013,8 +1079,8 @@ const feedStyles = StyleSheet.create({
     right: 16,
     gap: 6,
   },
-  heroTitle: { color: 'white', fontSize: 22, fontWeight: '800' },
-  heroSubtitle: { color: 'rgba(255,255,255,0.9)', fontSize: 14 },
+  heroTitle: { color: '#FFFFFF', fontSize: 25, fontFamily: font.outfit.semiBold, letterSpacing: -0.25 },
+  heroSubtitle: { color: '#EBE7FC', fontSize: 14, lineHeight: 20 },
   barTitleContainer: {
     position: 'absolute',
     bottom: 10,
@@ -1028,8 +1094,8 @@ const pollStyles = StyleSheet.create({
   card: {
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#E5E7EB',
-    backgroundColor: '#FFFFFF',
+    borderColor: colors.divider,
+    backgroundColor: colors.surfaceBg,
     padding: 12,
     shadowColor: '#000',
     shadowOpacity: 0.04,
@@ -1037,23 +1103,23 @@ const pollStyles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 1,
   },
-  question: { fontWeight: '700', color: '#111827', marginBottom: 8 },
+  question: { fontWeight: '700', color: colors.textStrong, marginBottom: 8 },
   option: {
     borderWidth: 1,
-    borderColor: '#E5E7EB',
+    borderColor: colors.divider,
     borderRadius: 10,
     padding: 10,
     marginBottom: 6,
-    backgroundColor: '#F9FAFB',
+    backgroundColor: colors.surfaceMuted,
   },
-  optionSelected: { borderColor: '#6366F1', backgroundColor: '#EEF2FF' },
-  optionLabel: { fontWeight: '600', color: '#111827' },
-  optionMeta: { color: '#6B7280', marginTop: 2, fontSize: 12 },
+  optionSelected: { borderColor: '#6366F1', backgroundColor: colors.accentSoftBg },
+  optionLabel: { fontWeight: '600', color: colors.textStrong },
+  optionMeta: { color: colors.textSubtle, marginTop: 2, fontSize: 12 },
 });
 
 const commentModalStyles = StyleSheet.create({
   container: {
-    backgroundColor: 'white',
+    backgroundColor: colors.surfaceBg,
     margin: 16,
     padding: 16,
     borderRadius: 12,

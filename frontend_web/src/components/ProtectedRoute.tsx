@@ -4,13 +4,13 @@ import {loginHref} from '../../landing_next/shared/browser-session';
 // src/components/ProtectedRoute.tsx
 import React from "react";
 import { Navigate, useLocation, Link } from "react-router-dom";
-import { Box, Button, CircularProgress, Container, Paper, Typography } from "@mui/material";
+import { Box, Button, CircularProgress, Paper, Typography } from "@mui/material";
 import { useAuth } from "../contexts/AuthContext";
 import { hasOrganizationAccess } from "@chemisttasker/shared-core";
 import { resolveDashboardPath } from "../utils/dashboardPath";
 import { canAccessRoute } from "./routeAccess";
 import type { AdminCapability } from "../constants/adminCapabilities";
-import RouteAccessDenied from './RouteAccessDenied';
+import RouteAccessDenied, { AccessPage, ContactSupportButton } from './RouteAccessDenied';
 
 type ProtectedRouteProps = {
   children: React.ReactElement;
@@ -76,7 +76,7 @@ export default function ProtectedRoute({
     || location.pathname === '/dashboard/booking-cancellation-invoice';
   if (isFrozen && !onAhpraStep && !onInvitePage && !onAlertInbox && !onExistingCancellation) {
     return (
-      <Container maxWidth="sm" sx={{ py: 6 }}>
+      <AccessPage>
         <Paper elevation={0} sx={{ p: 4, borderRadius: 3, border: '1px solid', borderColor: 'divider', textAlign: 'center' }}>
           <Typography variant="h5" fontWeight={600} gutterBottom>
             Account Access Paused
@@ -89,9 +89,10 @@ export default function ProtectedRoute({
             <Button variant="contained" component={Link} to={recoveryPath}>
               Go to Account Details
             </Button>
+            <ContactSupportButton requestedPath={location.pathname} />
           </Box>
         </Paper>
-      </Container>
+      </AccessPage>
     );
   }
 
@@ -141,7 +142,7 @@ export default function ProtectedRoute({
     <RouteAccessDenied
       requestedPath={location.pathname}
       dashboardPath={resolveDashboardPath(user.role)}
-      permissionRequired={capabilityRequirementPresent || requireAdmin}
+      reason={capabilityRequirementPresent || requireAdmin ? 'permission' : 'role'}
     />
   );
 }

@@ -17,6 +17,7 @@ import {
   selectOrganizationPersona,
   selectRolePersona,
 } from '@/utils/mobilePersona';
+import { colors, themed } from '@/constants/tokens';
 
 export type PharmacyOption = {
   id: number;
@@ -279,7 +280,8 @@ export function useScopedDashboard(roleOverride?: string | null) {
       ? 'ChemistTasker Platform'
       : selectedPharmacyId == null && ORG_ROLES.has(String(role || '').toUpperCase())
         ? 'All organization pharmacies'
-        : selectedPharmacyName || pharmacies.find((item) => item.id === selectedPharmacyId)?.name || 'Selected pharmacy';
+        : selectedPharmacyName || pharmacies.find((item) => item.id === selectedPharmacyId)?.name
+          || (selectedPharmacyId == null ? 'Choose pharmacy' : 'Selected pharmacy');
 
   return {
     workspace: scopedWorkspace,
@@ -299,9 +301,9 @@ const toNumber = (value: unknown) => Number(value ?? 0) || 0;
 
 export function DashboardStatsOverview({ data }: { data: DashboardPayload | null }) {
   const cards = [
-    { label: 'This Week', value: toNumber(data?.upcoming_stats?.week), icon: 'calendar-week', color: '#4F46E5' },
-    { label: 'This Month', value: toNumber(data?.upcoming_stats?.month), icon: 'calendar-range', color: '#DB2777' },
-    { label: 'Confirmed Shifts', value: toNumber(data?.shift_summary?.confirmed_count), icon: 'calendar-check', color: '#059669' },
+    { label: 'This Week', value: toNumber(data?.upcoming_stats?.week), icon: 'calendar-week', color: themed('#4F46E5', colors.accent) },
+    { label: 'This Month', value: toNumber(data?.upcoming_stats?.month), icon: 'calendar-range', color: themed('#DB2777', colors.tone.magenta.fg) },
+    { label: 'Confirmed Shifts', value: toNumber(data?.shift_summary?.confirmed_count), icon: 'calendar-check', color: themed('#059669', colors.status.green.fg) },
   ];
 
   return (
@@ -405,7 +407,7 @@ export function DashboardPersonaSwitcher(_props: { role?: string | null }) {
   if (pendingAdminCount === 0) return null;
 
   return (
-    <Surface style={{ padding: 14, borderRadius: 14, marginBottom: 12, backgroundColor: '#EEF2FF' }}>
+    <Surface style={{ padding: 14, borderRadius: 14, marginBottom: 12, backgroundColor: colors.accentSoftBg }}>
       <Text variant="titleSmall">{pendingAdminCount} admin invitation{pendingAdminCount === 1 ? '' : 's'} awaiting your decision</Text>
       <Button mode="text" onPress={() => router.push('/admin-invitations' as any)}>Review invitations</Button>
     </Surface>
@@ -485,7 +487,7 @@ export function DashboardActivity({ data }: { data: DashboardPayload | null }) {
         disabled={!resolveActivityRoute(item)}
       >
         <View style={styles.activityIcon}>
-          <Icon source="pulse" size={18} color="#4338CA" />
+          <Icon source="pulse" size={18} color={colors.accentText} />
         </View>
         <View style={styles.activityCopy}>
           <Text style={styles.activityTitle} numberOfLines={1}>
@@ -556,7 +558,7 @@ export function DashboardActivity({ data }: { data: DashboardPayload | null }) {
 export function DashboardErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
   return (
     <Surface style={styles.errorCard}>
-      <IconButton icon="alert-circle-outline" size={28} iconColor="#DC2626" />
+      <IconButton icon="alert-circle-outline" size={28} iconColor={colors.danger} />
       <Text style={styles.errorTitle}>Dashboard unavailable</Text>
       <Text style={styles.errorText}>{message}</Text>
       <Button mode="contained" onPress={onRetry}>
@@ -569,50 +571,50 @@ export function DashboardErrorState({ message, onRetry }: { message: string; onR
 export function DashboardLoadingState({ label = 'Loading your dashboard...' }: { label?: string }) {
   return (
     <View style={styles.loadingContainer}>
-      <ActivityIndicator size="large" color="#6366F1" />
+      <ActivityIndicator size="large" color={colors.accent} />
       <Text style={styles.loadingText}>{label}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  modalTitle: { fontWeight: '800', color: '#111827', marginBottom: 12 },
+  modalTitle: { fontWeight: '800', color: colors.textStrong, marginBottom: 12 },
   statsSection: { paddingHorizontal: 20, marginBottom: 18 },
   statsGrid: { flexDirection: 'row', gap: 8 },
   statCard: {
     flex: 1,
     borderRadius: 14,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surfaceBg,
     padding: 10,
     minHeight: 104,
     borderWidth: 1,
-    borderColor: '#EEF2F7',
+    borderColor: themed('#EEF2F7', colors.border),
     elevation: 1,
   },
   statIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginBottom: 7 },
-  statValue: { color: '#111827', fontSize: 18, fontWeight: '900' },
-  statLabelText: { color: '#6B7280', fontSize: 11, marginTop: 2 },
+  statValue: { color: colors.textStrong, fontSize: 18, fontWeight: '900' },
+  statLabelText: { color: colors.textSubtle, fontSize: 11, marginTop: 2 },
   activitySection: { paddingHorizontal: 20, marginBottom: 20 },
   activityHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
-  sectionTitle: { color: '#111827', fontWeight: '800', marginBottom: 10 },
-  activityCard: { borderRadius: 16, backgroundColor: '#FFFFFF', overflow: 'hidden', elevation: 1 },
+  sectionTitle: { color: colors.textStrong, fontWeight: '800', marginBottom: 10 },
+  activityCard: { borderRadius: 16, backgroundColor: colors.surfaceBg, overflow: 'hidden', elevation: 1 },
   activityItem: { flexDirection: 'row', alignItems: 'center', padding: 12 },
-  activityIcon: { width: 38, height: 38, borderRadius: 11, backgroundColor: '#EEF2FF', alignItems: 'center', justifyContent: 'center' },
+  activityIcon: { width: 38, height: 38, borderRadius: 11, backgroundColor: colors.accentSoftBg, alignItems: 'center', justifyContent: 'center' },
   activityCopy: { flex: 1, minWidth: 0, marginLeft: 10 },
-  activityTitle: { color: '#111827', fontWeight: '700' },
-  activityText: { color: '#6B7280', fontSize: 12, marginTop: 2 },
-  activityModal: { marginHorizontal: 18, borderRadius: 18, backgroundColor: '#FFFFFF', padding: 0, maxHeight: '78%' },
+  activityTitle: { color: colors.textStrong, fontWeight: '700' },
+  activityText: { color: colors.textSubtle, fontSize: 12, marginTop: 2 },
+  activityModal: { marginHorizontal: 18, borderRadius: 18, backgroundColor: colors.surfaceBg, padding: 0, maxHeight: '78%' },
   activityModalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingLeft: 18, paddingRight: 6, paddingVertical: 8 },
   activityModalScroll: { paddingHorizontal: 14, paddingBottom: 14 },
   activityModalFooter: { marginTop: 12, marginBottom: 8 },
   activitySkeletonRow: { flexDirection: 'row', alignItems: 'center', padding: 12 },
-  activitySkeletonIcon: { width: 38, height: 38, borderRadius: 11, backgroundColor: '#E5E7EB' },
+  activitySkeletonIcon: { width: 38, height: 38, borderRadius: 11, backgroundColor: colors.divider },
   activitySkeletonCopy: { flex: 1, marginLeft: 10, gap: 8 },
-  activitySkeletonTitle: { width: '58%', height: 14, borderRadius: 8, backgroundColor: '#E5E7EB' },
-  activitySkeletonText: { width: '86%', height: 12, borderRadius: 8, backgroundColor: '#EEF2F7' },
-  errorCard: { margin: 20, borderRadius: 16, padding: 16, alignItems: 'center', backgroundColor: '#FFFFFF', gap: 8 },
-  errorTitle: { color: '#111827', fontWeight: '800', fontSize: 16 },
-  errorText: { color: '#6B7280', textAlign: 'center' },
+  activitySkeletonTitle: { width: '58%', height: 14, borderRadius: 8, backgroundColor: colors.divider },
+  activitySkeletonText: { width: '86%', height: 12, borderRadius: 8, backgroundColor: themed('#EEF2F7', colors.surfaceMuted) },
+  errorCard: { margin: 20, borderRadius: 16, padding: 16, alignItems: 'center', backgroundColor: colors.surfaceBg, gap: 8 },
+  errorTitle: { color: colors.textStrong, fontWeight: '800', fontSize: 16 },
+  errorText: { color: colors.textSubtle, textAlign: 'center' },
   loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16 },
-  loadingText: { color: '#6B7280', fontSize: 16 },
+  loadingText: { color: colors.textSubtle, fontSize: 16 },
 });

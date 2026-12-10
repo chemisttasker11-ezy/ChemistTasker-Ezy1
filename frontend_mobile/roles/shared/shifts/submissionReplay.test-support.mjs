@@ -187,7 +187,7 @@ function runtime(w, h) {
         if (name === './PostShiftVisibilityStep' && w.env.renderNoticeCopy) return load(resolve(here, 'PostShiftVisibilityStep.tsx'));
         if (name === '@/components/ui/ResponsiveSegmentedButtons') return { ResponsiveSegmentedButtons: 'ResponsiveSegmentedButtons' };
         if (name === 'lucide-react-native') return { Check: 'Check' };
-        if (name === '@/constants/tokens') return { space: { xs: 4, sm: 8 }, touch: { min: 44 }, radius: { control: 12 },
+        if (name === '@/constants/tokens') return { themed: light => light, space: { xs: 4, sm: 8 }, touch: { min: 44 }, radius: { control: 12 },
           colors: { tone: { violet: {} } }, type: { labelLarge: {}, labelSmall: {}, bodyMedium: {}, bodySmall: {} } };
         if (name === './NativeShiftBoardPreview' || name === './PostShiftFeePreview') return { __esModule: true, default: name };
         if (name === './useShiftSurface') return { useShiftSurface: () => ({ scopeKey: `owner:${w.env.userId}`, userId: w.env.userId,

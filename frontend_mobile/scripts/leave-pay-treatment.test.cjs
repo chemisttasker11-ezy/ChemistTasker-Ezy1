@@ -4,10 +4,10 @@ const { load, jsx, createHookScheduler, deferred } = require('./m4-notification-
 const names = value => Object.fromEntries(value.split(' ').map(name => [name, name]));
 const words = value => typeof value === 'string' ? value : Array.isArray(value) ? value.map(words).join(' ') : words(value?.props?.children || '');
 const allWords = tree => tree.map(words).join(' ');
-const core = { ...load('../shared-core/src/contracts/workforce.ts', {}), ...load('../shared-core/src/domains/workforce/leavePayTreatment.ts', {}), ...load('../shared-core/src/domains/workforce/leaveBalance.ts', {}) };
+const core = { ...load('../shared-core/src/contracts/workforce.ts', {}), ...load('../shared-core/src/domains/workforce/leavePayTreatment.ts', {}), ...load('../shared-core/src/domains/workforce/leaveBalance.ts', {}), ...load('../shared-core/src/domains/shifts/postingWindow.ts', {}) };
 const paid = { version: 1, policy: 'EMPLOYMENT_LEAVE_CLASSIFICATION_V1', classification: 'PAID', timezone: 'Australia/Perth', intervals: [] };
 const rows = [{ id: 4, pharmacy_name: 'Historical pharmacy', worker_name: 'Mia', leave_type: 'ANNUAL',
-  status: 'APPROVED', start_at: '2030-01-07T01:00:00Z', end_at: '2030-01-07T09:00:00Z',
+  status: 'APPROVED', timezone: 'Australia/Perth', start_at: '2030-01-07T01:00:00Z', end_at: '2030-01-07T09:00:00Z',
   affected_assignments: [], staffing_decisions: [], pay_treatment: paid },
   { id: 5, pharmacy_name: 'Historical pharmacy', worker_name: 'Mia', leave_type: 'SICK', status: 'APPROVED',
     start_at: '2025-01-07T01:00:00Z', end_at: '2025-01-07T09:00:00Z' }];
@@ -30,29 +30,49 @@ function components(engine) {
 }
 
 function leavePage(platform, manager, options = {}) {
-  const engine = createHookScheduler(), env = { user: { id: 9, memberships: [] }, pharmacy: 7 };
-  const calls = [], view = components(engine);
+  const engine = createHookScheduler(), env = { user: { id: 9, memberships: options.memberships || [] }, pharmacy: 7 };
+  engine.react.useSyncExternalStore = (_subscribe, snapshot) => snapshot();
+  const calls = [], routes = [], writes = [], view = components(engine);
   const hasCapability = () => true;
   const list = options.list || (async params => { calls.push(params); return !manager || params?.status === 'APPROVED' ? rows : []; });
   const common = { react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx } };
   let Component;
   if (platform === 'web') {
+    const pageHeader = load('../frontend_web/src/components/ui/PageHeader.tsx', { ...common, '@mui/material': mui });
+    const { formatLeaveWindow } = load('../frontend_web/src/features/workforce/LeaveCoverActions.tsx', {
+      ...common, '@mui/material': mui, 'react-router-dom': { Link: 'Link' }, '@chemisttasker/shared-core': core,
+    });
     Component = load(`../frontend_web/src/features/workforce/${manager ? 'ManagerLeavePage' : 'MyLeavePage'}.tsx`, {
       ...common, '@mui/material': mui,
       '@chemisttasker/shared-core': { ...core, fetchPharmaciesService: async () => [{ id: env.pharmacy, name: 'Pharmacy' }] },
       '../../contexts/AuthContext': { useAuth: () => ({ user: env.user, hasCapability }) },
-      'react-router-dom': { useSearchParams: () => [new URLSearchParams(), () => {}] },
+      '../../utils/dashboardPath': load('../frontend_web/src/utils/dashboardPath.ts', {}),
+      'react-router-dom': { Link: 'Link', useSearchParams: () => [new URLSearchParams(), () => {}] },
       './api': { listWorkforceLeave: list, listWorkforceLeaveBalances: async () => [], createWorkforceLeave: async () => {}, decideWorkforceLeave: async () => {} },
-      './LeaveCoverActions': { __esModule: true, default: 'LeaveCoverActions' }, './LeavePayTreatment': view.web,
+      '../../components/ui/PageHeader': pageHeader,
+      './LeaveCoverActions': { __esModule: true, default: 'LeaveCoverActions', formatLeaveWindow }, './LeavePayTreatment': view.web,
       './LeaveBalanceSummary': { LeaveBalanceAccounts: 'LeaveBalanceAccounts', LeaveBalanceEstimate: 'LeaveBalanceEstimate' },
     }, { window: { setTimeout, clearTimeout, location: { search: '' } }, navigator: { onLine: true } }).default;
   } else {
+    const tokens = load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'android' } } });
+    const componentsUi = { Button: 'WorkflowButton' };
+    const WorkerLeaveReadback = load('features/workforce/WorkerLeaveReadback.tsx', {
+      ...common, 'react-native': { View: 'View', Text: 'Text', StyleSheet: { create: value => value } },
+      '@/constants/tokens': tokens, '@/components/ui/Button': componentsUi,
+      '@/features/attendance/displayTime': load('features/attendance/displayTime.ts', {}),
+      './LeavePayTreatment': view.native, './LeaveBalanceSummary': { LeaveBalanceEstimate: 'LeaveBalanceEstimate' },
+    });
     Component = load(manager ? 'app/workforce/leave-requests.tsx' : 'app/my-leave.tsx', {
-      ...common, 'react-native': { View: 'View', ScrollView: 'ScrollView' }, 'react-native-paper': paper,
-      '@chemisttasker/shared-core': { ...core, workforce: { listLeave: list, listLeaveBalances: async () => [], createLeave: async () => {}, decideLeave: async () => {} } },
-      '@/context/AuthContext': { useAuth: () => ({ user: env.user, hasCapability: () => true }) },
+      ...common, 'react-native': { View: 'View', Text: 'Text', ScrollView: 'ScrollView', StyleSheet: { create: value => value } }, 'react-native-paper': paper,
+      'lucide-react-native': { CalendarDays: 'CalendarDays' },
+      '@/constants/tokens': tokens,
+      '@chemisttasker/shared-core': { ...core, workforce: { listLeave: list, listLeaveBalances: async () => [],
+        createLeave: async () => {}, decideLeave: async (...values) => { writes.push(values); } } },
+      '@/features/workforce/WorkerLeaveReadback': WorkerLeaveReadback, '@/components/ui/Button': componentsUi,
+      '@/context/AuthContext': { useAuth: () => ({ user: env.user, hasCapability: () => true, identityGeneration: 0 }) },
+      '@/utils/authSession': { getSessionGeneration: () => 0, watchSessionGeneration: () => () => {} },
       '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: env.pharmacy }) },
-      'expo-router': { useLocalSearchParams: () => ({}), useRouter: () => ({}) }, '@/features/parity/ParityUI': ui,
+      'expo-router': { useLocalSearchParams: () => ({}), useRouter: () => ({ push: route => routes.push(route) }) }, '@/features/parity/ParityUI': ui,
       '@/features/parity/utils': { errorMessage: (_error, fallback) => fallback, replaceUnderscore: value => value.replaceAll('_', ' ') },
       '@/features/workforce/LeaveCoverActions': { LeaveCoverActions: 'LeaveCoverActions' }, '@/features/workforce/LeavePayTreatment': view.native,
       '@/features/workforce/LeaveBalanceSummary': { LeaveBalanceAccounts: 'LeaveBalanceAccounts', LeaveBalanceEstimate: 'LeaveBalanceEstimate' },
@@ -61,7 +81,7 @@ function leavePage(platform, manager, options = {}) {
     }).default;
   }
   const Page = () => jsx(Component, {});
-  return { engine, env, calls, Page };
+  return { engine, env, calls, routes, writes, Page };
 }
 
 for (const platform of ['web', 'native']) {
@@ -78,6 +98,10 @@ for (const platform of ['web', 'native']) {
     assert.ok(text.includes('Leave pay classification: Paid.'));
     assert.ok(text.includes('Leave pay classification: Unknown.'));
     assert.ok(text.includes('This historical approval has no saved pay classification.'));
+    if (platform === 'web' && !manager) {
+      assert.ok(text.includes('9:00 am AWST'));
+      assert.ok(text.includes('Start time unavailable'));
+    }
     assert.ok(text.includes('does not add leave pay to reviewed hours or payroll exports'));
     if (!manager) {
       env.user = null;
@@ -115,7 +139,7 @@ for (const platform of ['web', 'native']) for (const caseName of ['worker', 'man
   const engine = createHookScheduler(), view = components(engine);
   const common = { react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx } };
   let Component, Page;
-  const managerMode = caseName === 'manager', calls = [];
+  const managerMode = caseName === 'manager', calls = [], replacements = [];
   const response = caseName === 'foreign-worker' ? { ...detail, worker: { id: 10, name: 'Other private worker' } } : detail;
   const getDetail = async (id, options) => { calls.push([id, options?.ownOnly]); return response; };
   if (platform === 'web') {
@@ -137,7 +161,7 @@ for (const platform of ['web', 'native']) for (const caseName of ['worker', 'man
   } else {
     Component = load('roles/shared/timesheets/TimesheetDetailScreen.tsx', {
       ...common, 'react-native': { View: 'View', ScrollView: 'ScrollView', Alert: {}, StyleSheet: { create: value => value } },
-      'react-native-paper': paper, 'expo-router': { useLocalSearchParams: () => ({ id: '31' }), useRouter: () => ({}), useFocusEffect: engine.useFocusEffect },
+      'react-native-paper': paper, 'expo-router': { useLocalSearchParams: () => ({ id: '31' }), useRouter: () => ({ replace: path => replacements.push(path) }), useFocusEffect: engine.useFocusEffect },
       '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'ActivityIndicator' },
       '@chemisttasker/shared-core': { workforce: { getTimesheet: getDetail } },
       '@/constants/tokens': load('constants/tokens.ts', { 'react-native': { Platform: { OS: 'android' } } }),
@@ -156,8 +180,17 @@ for (const platform of ['web', 'native']) for (const caseName of ['worker', 'man
   assert.deepEqual(calls, [[31, managerMode ? undefined : true]]);
   if (caseName === 'foreign-worker') {
     assert.doesNotMatch(text, /Other private worker|Leave pay classification/);
-    assert.ok(tree.some(node => (node.type === 'ContentState' || node.type === 'DashboardContentState') &&
-      /not available in your own history/.test(node.props.description ?? '')));
+    if (platform === 'native') {
+      const unavailable = tree.find(node => node.type === 'ContentState' && node.props.kind === 'forbidden' &&
+        node.props.title === 'Timesheet unavailable' && node.props.actionLabel === 'Open My Hours');
+      assert.ok(unavailable);
+      unavailable.props.onAction();
+      assert.deepEqual(replacements, ['/my-hours']);
+      assert.deepEqual(calls, [[31, true]]);
+    } else {
+      assert.ok(tree.some(node => node.type === 'DashboardContentState' &&
+        /not available in your own history/.test(node.props.description ?? '')));
+    }
     engine.unmount(); return;
   }
   assert.ok(text.includes('Leave pay classification: Paid.'));
@@ -178,4 +211,53 @@ test('mixed saved periods render exact timezone and unsupported snapshots never 
   assert.ok(mixed.includes('Paid.'));
   assert.ok(mixed.includes('Unpaid.'));
   assert.ok(core.leavePayTreatmentLines({ ...paid, version: 2 })[0].includes('Unknown'));
+});
+
+
+test('Expo worker leave reads back authority, pharmacy time and overlapping worker shifts; roster handoff is read-only', async t => {
+  const pending = { id: 15, leave_type: 'ANNUAL', status: 'PENDING',
+    pharmacy_name: 'West River Community Pharmacy and Compounding Centre',
+    timezone: 'Australia/Brisbane', start_at: '2030-01-08T14:00:00Z', end_at: '2030-01-09T01:00:00Z',
+    affected_assignments: [{ assignment_id: 72, timezone: 'Australia/Brisbane', start_at: '2030-01-08T17:00:00Z', end_at: '2030-01-09T01:00:00Z' }],
+    note: 'Family appointment', manager_note: 'Synthetic pharmacy note', pay_treatment: paid,
+  };
+  const history = [pending, { ...rows[0], status: 'APPROVED', timezone: 'Australia/Perth', affected_assignments: pending.affected_assignments }];
+  const h = leavePage('native', false, {
+    list: () => Promise.resolve(history), memberships: [{ id: 3, pharmacy_id: 7, status: 'ACCEPTED' }],
+  });
+  t.after(h.engine.unmount);
+  const tree = await h.engine.settle(h.Page), text = allWords(tree);
+  assert.match(text, /Waiting for approval/);
+  assert.match(text, /pharmacy hasn’t decided yet/);
+  assert.match(text, /pharmacy approved this leave/);
+  assert.match(text, /Rostered shifts affected/);
+  assert.match(text, /West River Community Pharmacy and Compounding Centre/);
+  assert.match(text, /From:.*0?9 Jan 2030, 12:00\s*am AEST/);
+  assert.match(text, /Overlapping shifts.*Starts:.*0?9 Jan 2030, 0?3:00\s*am AEST/);
+  assert.match(text, /Your note.*Family appointment/);
+  assert.match(text, /Pharmacy note.*Synthetic pharmacy note/);
+  assert.equal(tree.filter(node => node.type === 'WorkflowButton' && node.props.label === 'Cancel request').length, 1);
+  assert.equal(tree.filter(node => node.type === 'Text' && words(node).includes('Leave pay classification: Paid.')).length, 1);
+  tree.find(node => node.type === 'WorkflowButton' && node.props.label === 'Open my roster').props.onPress();
+  assert.deepEqual(h.routes, ['/my-roster']);
+  assert.deepEqual(h.writes, []);
+  await tree.find(node => node.type === 'WorkflowButton' && node.props.label === 'Cancel request').props.onPress();
+  assert.deepEqual(h.writes, [[15, 'CANCELLED', 'Cancelled by worker']]);
+});
+
+test('Expo historical leave without a current eligible membership does not offer a roster handoff', async t => {
+  const h = leavePage('native', false, { memberships: [{ id: 3, pharmacy_id: 7, is_active: false }] });
+  t.after(h.engine.unmount);
+  const tree = await h.engine.settle(h.Page);
+  assert.match(allWords(tree), /pharmacy approved this leave/);
+  assert.ok(!tree.some(node => node.type === 'WorkflowButton' && node.props.label === 'Open my roster'));
+  assert.deepEqual(h.writes, []);
+});
+
+test('Expo legacy leave without a valid pharmacy timezone is explicitly labelled UTC', async t => {
+  const h = leavePage('native', false, { list: () => Promise.resolve([{ ...rows[0], timezone: 'invalid/timezone' }, rows[1]]) });
+  t.after(h.engine.unmount);
+  const text = allWords(await h.engine.settle(h.Page));
+  assert.match(text, /From:.*07 Jan 2030, 01:00\s*am UTC/);
+  assert.match(text, /From:.*07 Jan 2025, 01:00\s*am UTC/);
 });

@@ -10,6 +10,7 @@ export default function PostingPurchasePanel({controller,view,formSignature,onRe
   vacancyCount?:string;onVacancyCountChange?:(value:string)=>void;freshDraft?:boolean;
 }) {
   const purchase=view.purchase,quote=view.quote,selection=purchase?postingPurchaseSelection(purchase):null;
+  const canRetryAvailability = view.capability === 'unavailable' && !view.hasRecovery && !view.hasPendingRequest && !purchase;
   const consentKey=quote?`quote:${quote.quote_token}`:view.pendingReview?`pending:${JSON.stringify(view.pendingReview)}`
     :selection?`attempt:${selection.id}:${selection.attemptId}:${selection.policyHash}`:'';
   const [consent,setConsent]=useState(''),[showDetails,setShowDetails]=useState(false);
@@ -39,7 +40,7 @@ export default function PostingPurchasePanel({controller,view,formSignature,onRe
     {!!view.error&&<HelperText type="error" accessibilityLiveRegion="polite">{view.error}</HelperText>}
     {!!view.notice&&<Text accessibilityLiveRegion="polite">{view.notice}</Text>}
     {!controller&&<HelperText type="error">Choose an authorized pharmacy workspace before continuing with this posting purchase.</HelperText>}
-    {view.capability==='unavailable'&&<Text>Posting purchase availability could not be verified. Your form is kept; try again before submitting this full-time or part-time post.</Text>}
+    {view.capability==='unavailable'&&<Text>We couldn’t check whether posting purchases are available. Your form is unchanged.</Text>}
     {view.capability==='disabled'&&!purchase&&!view.hasPendingRequest&&<Text>New posting purchases are not enabled.{!freshDraft&&' You can review any existing saved purchases here.'}</Text>}
     {purchase&&<Text accessibilityLiveRegion="polite">{postingPurchaseMessage(purchase)}</Text>}
     {purchase?.recruitment&&<Text>{purchase.recruitment.filled_vacancies} of {purchase.recruitment.vacancy_count} purchased vacancies filled.
@@ -78,7 +79,7 @@ export default function PostingPurchasePanel({controller,view,formSignature,onRe
         {text:'Cancel',style:'cancel'},{text:'Continue refund',onPress:()=>void controller?.submitRefund(selection,refund.id)},
       ])}>{refund.state==='submitted'?'Check provider refund':'Continue retained refund'}</Button>}
     {canFinish&&!view.hasPendingRequest&&<Button disabled={blocked} onPress={()=>void onAnother()}>Start a new posting</Button>}
-    <Button disabled={blocked} onPress={()=>void controller?.refresh()}>Check purchase status</Button>
+    <Button disabled={blocked} onPress={()=>void controller?.refresh()}>{canRetryAvailability ? 'Retry availability check' : 'Check purchase status'}</Button>
     {!freshDraft&&!view.hasPendingRequest&&<Button disabled={blocked} onPress={()=>void controller?.discover()}>My saved purchases</Button>}
     {view.purchases.map(row=><View key={row.id} style={{gap:4}}><Text>Draft revision {row.draft_revision} · {row.payment_state} · {row.publication_state}</Text>
       <Button disabled={blocked||view.hasPendingRequest} onPress={()=>void controller?.select(row.id)}>Review purchase</Button></View>)}

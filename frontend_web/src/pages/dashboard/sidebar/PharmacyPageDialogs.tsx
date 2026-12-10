@@ -12,67 +12,59 @@ import {
 } from "@mui/material";
 import type { OwnerClaimDialogState, Pharmacy } from "./PharmacyPage.model";
 
-const LIGHT_SURFACE = "#FFFFFF";
-const LIGHT_BORDER = "#D9E2F2";
-const HERO_GRADIENT_START = "#3C18A8";
+const narrowEditor = "@media (max-width: 359px)";
+const fieldBorder = "color-mix(in srgb, var(--ct-text-muted) 75%, var(--ct-input-bg))";
 
-const pharmacyFormLightSx = {
-  color: "#111827",
-  "& .MuiTabs-root": {
-    borderBottomColor: LIGHT_BORDER,
-  },
-  "& .MuiTab-root": {
-    color: "#475569",
-    fontWeight: 700,
-    textTransform: "none",
-  },
-  "& .MuiTab-root.Mui-selected": {
-    color: HERO_GRADIENT_START,
-  },
+const pharmacyFormSx = {
+  color: "var(--ct-text-primary)",
   "& .MuiOutlinedInput-root": {
-    bgcolor: LIGHT_SURFACE,
-    color: "#111827",
+    bgcolor: "var(--ct-input-bg)",
     borderRadius: 2,
-    "& .MuiInputBase-input": {
-      color: "#111827",
-      WebkitTextFillColor: "#111827",
+    "& .MuiOutlinedInput-notchedOutline": {
+      // The dashboard's legacy dark override otherwise suppresses all field border states.
+      borderColor: fieldBorder + " !important",
     },
-    "& .MuiSelect-select": {
-      color: "#111827",
+    "&:hover .MuiOutlinedInput-notchedOutline": { borderColor: "var(--ct-text-muted) !important" },
+    "&.Mui-focused .MuiOutlinedInput-notchedOutline": { borderColor: "var(--ct-accent-strong) !important" },
+    "&.Mui-error .MuiOutlinedInput-notchedOutline": { borderColor: "var(--ct-status-red-fg) !important" },
+  },
+  "& .MuiInputLabel-root": { color: "var(--ct-text-secondary)", fontSize: "0.875rem" },
+  "& .MuiInputLabel-root.Mui-focused": { color: "var(--ct-accent-strong)" },
+  "& .MuiInputLabel-root.Mui-error, & .MuiFormHelperText-root.Mui-error": {
+    color: "var(--ct-status-red-fg) !important",
+  },
+  "& .MuiCheckbox-root.Mui-checked:not(.Mui-disabled)": { color: "var(--ct-accent-strong)" },
+  [narrowEditor]: {
+    px: 1,
+    "& .MuiInputLabel-root:not(.MuiInputLabel-shrink)": {
+      whiteSpace: "normal",
+      overflowWrap: "anywhere",
+      lineHeight: 1.2,
     },
-    "& fieldset": {
-      borderColor: LIGHT_BORDER,
-    },
-    "&:hover fieldset": {
-      borderColor: "#B8C4DB",
-    },
-    "&.Mui-focused fieldset": {
-      borderColor: HERO_GRADIENT_START,
-      borderWidth: 1,
-    },
-  },
-  "& .MuiInputLabel-root": {
-    color: "#64748B",
-  },
-  "& .MuiInputLabel-root.Mui-focused": {
-    color: HERO_GRADIENT_START,
-  },
-  "& .MuiFormHelperText-root": {
-    color: "#64748B",
-  },
-  "& .MuiTypography-root": {
-    color: "#111827",
-  },
-  "& .MuiTypography-body2": {
-    color: "#64748B",
-  },
-  "& .MuiFormControlLabel-label": {
-    color: "#111827",
-  },
-  "& .MuiCheckbox-root.Mui-checked": {
-    color: HERO_GRADIENT_START,
   },
 } as const;
+
+const darkEditorTabsSx = {
+  "& .MuiTabs-root .MuiTab-root": {
+    color: "var(--ct-text-secondary)",
+    bgcolor: "var(--ct-surface-bg)",
+    borderColor: "var(--ct-border-color)",
+    boxShadow: "none",
+    "& .MuiTab-iconWrapper": { color: "var(--ct-accent-strong)" },
+    "&:hover": { bgcolor: "var(--ct-hover-bg)", borderColor: "var(--ct-text-muted)" },
+    "&.Mui-selected, &.Mui-selected:hover": {
+      color: "var(--ct-accent-strong)",
+      bgcolor: "var(--ct-tone-violet-bg)",
+      borderColor: "var(--ct-accent-strong)",
+      boxShadow: "none",
+      "& .MuiTab-iconWrapper": { color: "inherit" },
+    },
+    "&.Mui-focusVisible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: 2 },
+  },
+} as const;
+
+const editorActionSx = { minHeight: 44, maxWidth: "100%", overflowWrap: "anywhere" };
+const editorFooterSx = { width: "100%", [narrowEditor]: { flexWrap: "wrap", gap: 1 } };
 
 type Props = {
   ownerDialog: OwnerClaimDialogState;
@@ -255,64 +247,57 @@ export default function PharmacyPageDialogs({
               maxWidth: "1320px",
               minHeight: "min(860px, calc(100vh - 48px))",
               borderRadius: 4,
-              bgcolor: LIGHT_SURFACE,
-              border: `1px solid ${LIGHT_BORDER}`,
+              bgcolor: "var(--ct-elevated-bg)",
+              border: "1px solid var(--ct-border-color)",
               boxShadow: "0 18px 42px rgba(99, 102, 241, 0.08)",
               overflow: "hidden",
+              [narrowEditor]: { m: 1, width: "calc(100% - 16px)" },
             },
           }}
         >
           <DialogTitle>{editing ? "Edit Pharmacy" : "Add Pharmacy"}</DialogTitle>
           <DialogContent
-            sx={{
+            data-ct-tokens=""
+            sx={theme => ({
               minHeight: 640,
               px: { xs: 2, md: 3 },
               pb: 2,
-              ...pharmacyFormLightSx,
-            }}
+              ...pharmacyFormSx,
+              ...(theme.palette.mode === "dark" ? darkEditorTabsSx : {}),
+            })}
           >
             {formContent}
           </DialogContent>
-          <DialogActions sx={{ px: { xs: 2, md: 3 }, pb: { xs: 2, md: 2.5 } }}>
+          <DialogActions sx={{ px: { xs: 2, md: 3 }, pb: { xs: 2, md: 2.5 }, [narrowEditor]: { px: 1 } }}>
             {editing ? (
-              <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                <Button variant="outlined" onClick={handleSave} disabled={isSaving}>
+              <Stack direction="row" justifyContent="space-between" sx={editorFooterSx}>
+                <Button variant="outlined" onClick={handleSave} disabled={isSaving} sx={editorActionSx}>
                   {isSaving ? "Saving..." : "Save Changes"}
                 </Button>
-                <Stack direction="row" spacing={1.5}>
-                  <Button onClick={handlePreviousTab} disabled={isSaving || tabIndex === 0}>
+                <Stack direction="row" spacing={1.5} useFlexGap sx={{ [narrowEditor]: { ml: "auto", flexWrap: "wrap" } }}>
+                  <Button onClick={handlePreviousTab} disabled={isSaving || tabIndex === 0} sx={editorActionSx}>
                     Back
                   </Button>
                   <Button
                     variant="contained"
                     onClick={handleNextTab}
                     disabled={isSaving || tabIndex === lastTabIndex}
-                    sx={{
-                      bgcolor: "#7C8CF8",
-                      color: "#FFFFFF",
-                      boxShadow: "none",
-                      "&:hover": { bgcolor: "#6978F5", boxShadow: "none" },
-                    }}
+                    sx={editorActionSx}
                   >
                     Next
                   </Button>
                 </Stack>
               </Stack>
             ) : (
-              <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                <Button onClick={tabIndex > 0 ? handlePreviousTab : closeDialog} disabled={isSaving}>
+              <Stack direction="row" justifyContent="space-between" sx={editorFooterSx}>
+                <Button onClick={tabIndex > 0 ? handlePreviousTab : closeDialog} disabled={isSaving} sx={editorActionSx}>
                   {tabIndex > 0 ? "Back" : "Cancel"}
                 </Button>
                 <Button
                   variant="contained"
                   onClick={tabIndex === lastTabIndex ? handleSave : handleNextTab}
                   disabled={isSaving}
-                  sx={{
-                    bgcolor: "#7C8CF8",
-                    color: "#FFFFFF",
-                    boxShadow: "none",
-                    "&:hover": { bgcolor: "#6978F5", boxShadow: "none" },
-                  }}
+                  sx={editorActionSx}
                 >
                   {tabIndex === lastTabIndex
                     ? isSaving

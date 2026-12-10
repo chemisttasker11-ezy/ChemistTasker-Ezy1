@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text, Card, IconButton } from 'react-native-paper';
+import { colors } from '@/constants/tokens';
 
 export default function OwnerHubScreen() {
   return (
@@ -12,7 +13,7 @@ export default function OwnerHubScreen() {
       </View>
       <Card style={styles.card} mode="outlined">
         <Card.Content style={styles.cardContent}>
-          <IconButton icon="account-group" size={28} iconColor="#6366F1" />
+          <IconButton icon="account-group" size={28} iconColor={colors.accent} />
           <View style={{ flex: 1 }}>
             <Text variant="titleMedium" style={styles.cardTitle}>Hub coming soon</Text>
             <Text variant="bodySmall" style={styles.cardDesc}>
@@ -26,12 +27,12 @@ export default function OwnerHubScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F9FAFB' },
+  container: { flex: 1, backgroundColor: colors.surfaceMuted },
   header: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 12 },
-  title: { fontWeight: '700', color: '#111827' },
-  subtitle: { color: '#6B7280', marginTop: 4 },
+  title: { fontWeight: '700', color: colors.textStrong },
+  subtitle: { color: colors.textSubtle, marginTop: 4 },
   card: { marginHorizontal: 20, marginTop: 12, borderRadius: 12 },
   cardContent: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  cardTitle: { fontWeight: '600', color: '#111827' },
-  cardDesc: { color: '#6B7280', marginTop: 2 },
+  cardTitle: { fontWeight: '600', color: colors.textStrong },
+  cardDesc: { color: colors.textSubtle, marginTop: 2 },
 });

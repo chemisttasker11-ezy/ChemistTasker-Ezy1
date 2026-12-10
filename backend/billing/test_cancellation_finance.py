@@ -304,6 +304,39 @@ class BundleRefundCommandTests(StandardBundleFixture, TransactionTestCase):
         attempt.save(update_fields=['parameters'])
         self.assertNotIn(field, owner.get(path).data)
 
+    def test_organization_bundle_refund_receipts_exclude_the_booked_worker(self):
+        from billing.money_alerts import PATH, authorize_money_alert, money_alert, money_alert_content
+        from client_profile.characterization_support import make_user
+        from notifications.models import AlertEvent
+        from organizations.models import Organization
+        from users.models import OrganizationMembership
+
+        organization = Organization.objects.create(name='Bundle payer organization')
+        self.pharmacy.organization = organization
+        self.pharmacy.save(update_fields=['organization'])
+        admin = make_user('ORG_STAFF')
+        for user in (self.owner, admin, self.worker):
+            OrganizationMembership.objects.create(organization=organization, user=user, role='ORG_ADMIN')
+        _, command, payment = self.prepare()
+        checkout = command.checkout
+        checkout.parameters['metadata'].update(billing_scope='organization', organization_id=str(organization.pk))
+        checkout.save(update_fields=['parameters'])
+        with patch.object(money_alert, 'send', wraps=money_alert.send) as emit:
+            self.refund_event(command)
+        kind, key = 'platform_refund_recorded', f'billing-payment:{payment.pk}:refund:2000'
+        with self.subTest(stage='creation'):
+            self.assertEqual(set(emit.call_args.kwargs['recipient_ids']), {self.owner.pk, admin.pk})
+            self.assertEqual(set(AlertEvent.objects.filter(kind=kind).values_list('user_id', flat=True)),
+                             {self.owner.pk, admin.pk})
+        with self.subTest(stage='delivery'):
+            queued = SimpleNamespace(kind=kind, event_key=key, user_id=self.worker.pk, action_url=PATH)
+            self.assertFalse(authorize_money_alert(queued))
+            self.assertIsNone(money_alert_content(kind=kind, event_key=key, user_id=self.worker.pk))
+        for user in (self.owner, admin):
+            event = AlertEvent.objects.get(kind=kind, user=user)
+            self.assertTrue(authorize_money_alert(event))
+            self.assertIn('AUD 20.00 of AUD 50.00', event.notification.body)
+
     def test_amount_bound_retry_and_retrieve_run_outside_locks_then_callback_confirms(self):
         from notifications.models import AlertEvent
 

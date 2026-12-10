@@ -62,6 +62,8 @@ function ScopedWorkforceSettings({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [confirmedPharmacyId, setConfirmedPharmacyId] = useState<number | null>(null);
+  const [loadIssue, setLoadIssue] = useState<'retry' | 'denied' | null>(null);
 
   const loadedHoursRef = useRef<Record<number, string>>({});
   const requestGeneration = useRef(0);
@@ -135,6 +137,7 @@ function ScopedWorkforceSettings({
     inFlightLoadGeneration.current = generation;
     const current = () => isMountedRef.current && generation === requestGeneration.current && currentPharmacy.current === pharmacyId;
     if (!pharmacyId) {
+      setConfirmedPharmacyId(null); setLoadIssue(null);
       setPayroll(null); setStaff([]); setEngagements([]); setHoursDraft({});
       loadedHoursRef.current = {};
       markCleanRef.current({});
@@ -145,11 +148,13 @@ function ScopedWorkforceSettings({
     if (pull) setRefreshing(true);
     else {
       setLoading(true);
+      setConfirmedPharmacyId(null);
       setPayroll(null); setStaff([]); setEngagements([]); setHoursDraft({});
       loadedHoursRef.current = {};
       markCleanRef.current({});
     }
     setError('');
+    setLoadIssue(null);
     try {
       const [nextPayroll, nextStaff, nextEngagements] = await Promise.all([
         workforce.getPayrollConfiguration(pharmacyId),
@@ -157,6 +162,12 @@ function ScopedWorkforceSettings({
         workforce.listEmploymentEngagements(pharmacyId),
       ]) as [WorkforcePayrollConfiguration, WorkforceWorkSettings[], WorkforceEmploymentEngagement[]];
       if (!current()) return;
+      if (nextPayroll?.pharmacy_id !== pharmacyId || typeof nextPayroll.use_chemisttasker_payroll !== 'boolean'
+        || !Array.isArray(nextStaff) || nextStaff.some(row => !row || !Number.isSafeInteger(row.membership_id) || row.membership_id <= 0)
+        || !Array.isArray(nextEngagements) || nextEngagements.some(row => !row || row.pharmacy_id !== pharmacyId)) {
+        throw new Error('Unconfirmed workforce settings');
+      }
+      setConfirmedPharmacyId(pharmacyId);
       setPayroll(nextPayroll);
       setStaff(nextStaff);
       setEngagements(nextEngagements);
@@ -164,8 +175,12 @@ function ScopedWorkforceSettings({
       loadedHoursRef.current = nextHours;
       setHoursDraft(nextHours);
       markCleanRef.current(nextHours);
-    } catch (failure: any) {
-      if (current()) setError(failure?.message || 'Unable to load workforce settings.');
+    } catch (failure: unknown) {
+      if (current()) {
+        setConfirmedPharmacyId(null);
+        const status = (failure as { status?: number } | null)?.status;
+        setLoadIssue(status === 401 || status === 403 || status === 404 ? 'denied' : 'retry');
+      }
     } finally {
       if (inFlightLoadGeneration.current === generation) {
         inFlightLoadGeneration.current = null;
@@ -264,6 +279,7 @@ function ScopedWorkforceSettings({
     }
   };
 
+  const showConfirmedWorkforce = pharmacyId != null && pharmacyId === confirmedPharmacyId;
   return (
     <>
       <RootPageHeader title="Workforce Settings" disabled={busyKey != null} />
@@ -275,6 +291,14 @@ function ScopedWorkforceSettings({
           </View>
 
           {!!error && <Card style={styles.error}><Card.Content><Text style={styles.errorText}>{error}</Text></Card.Content></Card>}
+          {loadIssue && <Card style={styles.error}><Card.Content>
+            <Text accessibilityRole="alert" style={styles.errorText}>{loadIssue === 'denied'
+              ? 'Workforce settings are not available for this pharmacy. Choose a pharmacy you manage. If you think this is a mistake, contact the pharmacy’s owner or admin.'
+              : 'Could not confirm workforce settings for this pharmacy.'}</Text>
+            {loadIssue === 'retry' ? <Button contentStyle={styles.toolButton} onPress={() => unsaved.confirmDiscard(() => void load())}>
+              Retry workforce settings
+            </Button> : null}
+          </Card.Content></Card>}
 
           <Text variant="labelLarge">Pharmacy</Text>
           {pharmacyId != null && <Text variant="bodyMedium">Current: {pharmacies.find(pharmacy => pharmacy.id === pharmacyId)?.name}</Text>}
@@ -295,7 +319,7 @@ function ScopedWorkforceSettings({
 
           {loading ? <ActivityIndicator style={{ marginVertical: 24 }} /> : null}
 
-          {payroll && <Card><Card.Content>
+          {showConfirmedWorkforce && payroll && <Card><Card.Content>
             <View style={styles.headerRow}>
               <View style={{ flex: 1 }}>
                 <Text variant="titleMedium" style={styles.strong}>Use ChemistTasker Payroll</Text>
@@ -318,12 +342,16 @@ function ScopedWorkforceSettings({
             <Card.Content style={styles.toolContent}>
               <Text variant="titleMedium" style={styles.sectionTitle}>Related workforce tools</Text>
               <Text variant="bodySmall" style={styles.subtitle}>
-                These tools use your active pharmacy workspace. Check the pharmacy selector when opening them.
+                Employment terms open for the pharmacy selected here. Other tools use your active pharmacy workspace.
               </Text>
               {canManageRoster ? <Button mode="outlined" icon="calendar-check" contentStyle={styles.toolButton} disabled={busyKey != null || loading || refreshing} onPress={() => unsaved.confirmDiscard(() => router.push('/manager/roster/coverage' as any))}>
                 Coverage requirements
               </Button> : null}
-              <Button mode="outlined" icon="file-document-edit-outline" contentStyle={styles.toolButton} disabled={busyKey != null || loading || refreshing} onPress={() => unsaved.confirmDiscard(() => router.push('/workforce/employment-engagements' as any))}>
+              <Button mode="outlined" icon="file-document-edit-outline" contentStyle={styles.toolButton} disabled={!showConfirmedWorkforce || busyKey != null || loading || refreshing} onPress={() => {
+                if (!showConfirmedWorkforce) return;
+                const pharmacy_id = String(pharmacyId);
+                unsaved.confirmDiscard(() => router.push({ pathname: '/workforce/employment-engagements', params: { pharmacy_id } }));
+              }}>
                 Edit employment terms
               </Button>
               {canManageKiosk ? <Button mode="outlined" icon="cellphone-key" contentStyle={styles.toolButton} disabled={busyKey != null || loading || refreshing} onPress={() => unsaved.confirmDiscard(() => router.push('/attendance/kiosk-status' as any))}>
@@ -335,9 +363,9 @@ function ScopedWorkforceSettings({
             </Card.Content>
           </Card>
 
-          {!loading && !error && staff.length === 0 && <Card><Card.Content><Text>No eligible staff are available for this pharmacy.</Text></Card.Content></Card>}
+          {showConfirmedWorkforce && !loading && !error && staff.length === 0 && <Card><Card.Content><Text>No eligible staff are available for this pharmacy.</Text></Card.Content></Card>}
 
-          {staff.map(row => {
+          {showConfirmedWorkforce && staff.map(row => {
             const engagement = currentEngagementByMembership.get(row.membership_id);
             return <Card key={row.membership_id}><Card.Content>
               <View style={styles.headerRow}>
@@ -387,9 +415,9 @@ function ScopedWorkforceSettings({
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: colors.pageBg },
   content: { padding: 18, gap: 14, paddingBottom: 48 },
-  title: { fontFamily: font.outfit.medium, color: colors.brandNavy },
+  title: { fontFamily: font.outfit.medium, color: colors.textNavy },
   subtitle: { color: colors.textSecondary, marginTop: space.xs },
-  sectionTitle: { fontFamily: font.outfit.medium, color: colors.brandNavy },
+  sectionTitle: { fontFamily: font.outfit.medium, color: colors.textNavy },
   chips: { gap: 8, paddingVertical: 4 },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   strong: { fontWeight: '800' },

@@ -16,7 +16,7 @@ function harness(kind='panel'){
   const common={react:hooks.react,'react/jsx-runtime':{jsx,jsxs:jsx},
     'react-native':{View:'View',ScrollView:'ScrollView',StyleSheet:{create:value=>value}},'react-native-paper':paper,
     '@/components/ui/BrandActivityIndicator':{BrandActivityIndicator:'Loading'},
-    '@/context/AuthContext':{useAuth:()=>({user:state.user})},'@/utils/authSession':{getSessionGeneration:()=>state.session},
+    '@/constants/tokens': require('./tokens-fixture.cjs'),'@/context/AuthContext':{useAuth:()=>({user:state.user})},'@/utils/authSession':{getSessionGeneration:()=>state.session},
     './types':{surfaceTokens:{primary:'purple',error:'red',bgDark:'white',textMuted:'gray'}},
     '@chemisttasker/shared-core':{
       fetchMembershipApplicationsService:async params=>{calls.list.push(plain(params));return state.list(params);},

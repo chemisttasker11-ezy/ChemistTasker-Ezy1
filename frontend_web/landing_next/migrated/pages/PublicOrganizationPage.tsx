@@ -1,22 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams, Link as RouterLink } from "@/public/navigation";
-import {
-  Box,
-  Button,
-  Card,
-  CardContent,
-  Chip,
-  Container,
-  Skeleton,
-  Stack,
-  Typography,
-} from "@mui/material";
-import BusinessOutlinedIcon from "@mui/icons-material/BusinessOutlined";
-import WorkOutlineIcon from "@mui/icons-material/WorkOutline";
+import { useEffect, useRef, useState } from "react";
+import type { SxProps, Theme } from "@mui/material/styles";
+import { Box, Button, Container, Stack, Typography } from "@mui/material";
+import { ArrowRight, Building2, RefreshCw } from "lucide-react";
+import { Link as RouterLink, useParams } from "@/public/navigation";
+import { ApiError, getPublicOrganization } from "@chemisttasker/shared-core";
 import { useAuth } from "../contexts/AuthContext";
-import AuthLayout from "../layouts/AuthLayout";
-import { getPublicOrganization } from "@chemisttasker/shared-core";
-import NotFoundPage from "./NotFoundPage";
 import { setCanonical, setPageMeta, setSocialMeta } from "../utils/seo";
 
 type PublicOrganization = {
@@ -27,149 +15,158 @@ type PublicOrganization = {
   cover_image_url?: string | null;
 };
 
+type Outcome =
+  | { kind: "ready"; org: PublicOrganization }
+  | { kind: "missing" | "unavailable" | "error" };
+
+type Attempt = { slug: string | undefined; number: number };
+
+const headingStyles: SxProps<Theme> = {
+  fontSize: { xs: 32, sm: 40, md: 48 },
+  lineHeight: 1.1,
+  overflowWrap: "anywhere",
+};
+const actionStyles: SxProps<Theme> = { minHeight: 44, textAlign: "center" };
+const board = "/shifts/public-board";
+
+function isPublicOrganization(data: unknown): data is PublicOrganization {
+  if (typeof data !== "object" || data === null) return false;
+  const row = data as Record<string, unknown>;
+  return typeof row.id === "number" && Number.isSafeInteger(row.id) && row.id > 0
+    && typeof row.name === "string" && Boolean(row.name.trim())
+    && typeof row.slug === "string" && Boolean(row.slug)
+    && (row.about == null || typeof row.about === "string")
+    && (row.cover_image_url == null || typeof row.cover_image_url === "string");
+}
+
+function OrganisationCover({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    <Box component="img" src={src} alt="" decoding="async" onError={() => setFailed(true)}
+      sx={{ width: "100%", height: { xs: 120, sm: 175 }, display: "block", objectFit: "cover", bgcolor: "action.hover" }} />
+  );
+}
+
 export default function PublicOrganizationPage() {
   const { user } = useAuth();
   const { slug } = useParams<{ slug: string }>();
-  const navigate = useNavigate();
-  const [org, setOrg] = useState<PublicOrganization | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [number, setNumber] = useState(0);
+  const [result, setResult] = useState<(Attempt & Outcome) | null>(null);
+  const current = result?.slug === slug && result?.number === number ? result : null;
+  const loading = Boolean(slug) && !current;
+  const org = current?.kind === "ready" ? current.org : null;
+  const missing = !slug || current?.kind === "missing";
+  const unavailable = current?.kind === "unavailable";
+  const failed = current?.kind === "error";
+  const focusAfterReload = useRef<Attempt | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
-    if (!slug) {
-      setError("Organization not specified.");
-      setLoading(false);
+    if (!slug) return;
+    let active = true;
+    getPublicOrganization(slug).then((data: unknown) => {
+      if (!active) return;
+      setResult(isPublicOrganization(data) ? { slug, number, kind: "ready", org: data } : { slug, number, kind: "error" });
+    }, (error: unknown) => {
+      if (!active) return;
+      const status = error instanceof ApiError ? error.status : undefined;
+      setResult({
+        slug,
+        number,
+        kind: status === 404 ? "missing" : status === 401 || status === 403 ? "unavailable" : "error",
+      });
+    });
+    // Never display an older route's profile or error after a navigation.
+    return () => { active = false; };
+  }, [slug, number]);
+
+  useEffect(() => {
+    const requested = focusAfterReload.current;
+    if (!requested) return;
+    if (requested.slug !== slug) {
+      focusAfterReload.current = null;
       return;
     }
-    setLoading(true);
-    getPublicOrganization(slug)
-      .then((data: any) => {
-        setOrg(data as PublicOrganization);
-        setError(null);
-      })
-      .catch((err: any) => {
-        setError(err?.message || "Organization not found.");
-        setOrg(null);
-      })
-      .finally(() => setLoading(false));
-  }, [slug]);
+    if (current && requested.number === current.number) {
+      focusAfterReload.current = null;
+      // Do not take focus back if the visitor deliberately moved it during the read.
+      if (document.activeElement === document.body || document.activeElement === heading.current) {
+        heading.current?.focus();
+      }
+    }
+  }, [current, slug]);
+
+  const title = org?.name ?? (loading ? "Pharmacy organisation"
+    : missing ? "Organisation profile not found"
+    : unavailable ? "This profile isn’t available"
+    : "We couldn’t load this profile");
 
   useEffect(() => {
     const origin = window.location.origin;
-    const url = `${origin}/organization/${org?.slug ?? slug ?? ""}`.replace(/\/$/, "") || `${origin}/`;
-    if (loading) {
-      setPageMeta("Organization | ChemistTasker", "Explore public organization profiles and open pharmacy shifts on ChemistTasker.");
-      setCanonical(url);
-      return;
-    }
-    if (error) {
-      setPageMeta("Organization Not Found | ChemistTasker", "This organization profile is unavailable. Browse public shifts on ChemistTasker.");
-      setCanonical(url);
-      return;
-    }
-    if (org) {
-      const summary = org.about?.replace(/\s+/g, " ").trim() || "";
-      const description = summary
-        ? `${summary.slice(0, 260)}${summary.length > 260 ? "..." : ""}`
-        : `Explore open shifts posted by ${org.name} on ChemistTasker.`;
-      const image = org.cover_image_url || `${origin}/assets/pharmacist-rahul.jpg`;
-      setPageMeta(`${org.name} | ChemistTasker`, description);
-      setCanonical(url);
-      setSocialMeta({ title: `${org.name} | ChemistTasker`, description, url, image, type: "organization" });
-    }
-  }, [loading, error, org, slug]);
-
-  const heroImage = useMemo(() => org?.cover_image_url ?? null, [org]);
-
-  const handleViewJobs = () => {
-    if (org) navigate(`/shifts/public-board?organization=${org.id}`);
-  };
+    const canonicalSlug = org?.slug ?? slug;
+    const url = canonicalSlug ? `${origin}/organization/${encodeURIComponent(canonicalSlug)}` : `${origin}/organization`;
+    const summary = org?.about?.replace(/\s+/g, " ").trim();
+    const description = summary
+      ? `${summary.slice(0, 260)}${summary.length > 260 ? "..." : ""}`
+      : org ? `Explore open shifts posted by ${org.name} on ChemistTasker.`
+      : "Browse public pharmacy shifts on ChemistTasker.";
+    setPageMeta(`${title} | ChemistTasker`, description);
+    setCanonical(url);
+    setSocialMeta({
+      title: `${title} | ChemistTasker`, description, url,
+      image: org ? org.cover_image_url || `${origin}/assets/pharmacist-rahul.jpg` : undefined,
+      type: org ? "organization" : "website",
+    });
+  }, [title, org, slug]);
 
   return (
-    <AuthLayout title={org?.name || "Organization"} maxWidth={false} noCard showTitle={false}>
-      <Container maxWidth="lg" sx={{ py: { xs: 2, md: 4 } }}>
-        {loading ? (
-          <Stack spacing={2.5} aria-label="Loading organization">
-            <Skeleton variant="rounded" height={300} sx={{ borderRadius: 4 }} />
-            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "1fr 1fr" }, gap: 2.5 }}>
-              <Skeleton variant="rounded" height={190} sx={{ borderRadius: 4 }} />
-              <Skeleton variant="rounded" height={190} sx={{ borderRadius: 4 }} />
-            </Box>
-          </Stack>
-        ) : error ? (
-          <NotFoundPage />
-        ) : org ? (
-          <Stack spacing={2.5}>
-            <Box
-              sx={{
-                position: "relative",
-                minHeight: { xs: 280, md: 360 },
-                borderRadius: 4,
-                overflow: "hidden",
-                display: "flex",
-                alignItems: "flex-end",
-                p: { xs: 3, md: 5 },
-                color: "#fff",
-                boxShadow: "0 24px 64px rgba(6,18,58,.12)",
-                background: heroImage
-                  ? `linear-gradient(105deg,rgba(6,18,58,.86) 0%,rgba(82,34,184,.58) 58%,rgba(0,189,210,.24) 100%),url("${heroImage}") center/cover no-repeat`
-                  : "radial-gradient(circle at 82% 22%,rgba(0,189,210,.28),transparent 30%),linear-gradient(135deg,#061B54 0%,#5222B8 60%,#B20FA6 100%)",
-              }}
-            >
-              <Box sx={{ maxWidth: 760, position: "relative" }}>
-                <Chip
-                  icon={<BusinessOutlinedIcon />}
-                  label="Public organisation profile"
-                  sx={{ bgcolor: "rgba(255,255,255,.14)", color: "#fff", "& .MuiChip-icon": { color: "#fff" } }}
-                />
-                <Typography variant="h2" component="h1" sx={{ mt: 2.25, color: "#fff", fontSize: { xs: 38, md: 56 } }}>
-                  {org.name}
-                </Typography>
-                <Typography sx={{ mt: 1.5, color: "rgba(255,255,255,.82)", fontSize: { xs: 14.5, md: 16 }, lineHeight: 1.7 }}>
-                  Explore this organisation and move directly to the public pharmacy opportunities it has chosen to publish.
-                </Typography>
-                <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} sx={{ mt: 3 }}>
-                  <Button variant="contained" color="inherit" startIcon={<WorkOutlineIcon />} onClick={handleViewJobs} sx={{ color: "#5222B8" }}>
-                    View this organisation&apos;s shifts
-                  </Button>
-                  <Button
-                    variant="outlined"
-                    color="inherit"
-                    component={RouterLink}
-                    to={user ? "/dashboard" : "/register"}
-                    sx={{ color: "#fff", borderColor: "rgba(255,255,255,.45)" }}
-                  >
-                    {user ? "Open my dashboard" : "Join ChemistTasker"}
-                  </Button>
-                </Stack>
-              </Box>
-            </Box>
-
-            <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(0,1.15fr) minmax(280px,.85fr)" }, gap: 2.5 }}>
-              <Card>
-                <CardContent sx={{ p: { xs: 3, md: 4 } }}>
-                  <Typography variant="h4">About {org.name}</Typography>
-                  <Typography color="text.secondary" sx={{ whiteSpace: "pre-wrap", lineHeight: 1.8, mt: 1.5 }}>
-                    {org.about || "This organization will share more details soon."}
-                  </Typography>
-                </CardContent>
-              </Card>
-
-              <Card sx={{ bgcolor: "#F7F9FC" }}>
-                <CardContent sx={{ p: { xs: 3, md: 4 } }}>
-                  <Typography variant="h5">Looking for work?</Typography>
-                  <Typography color="text.secondary" sx={{ mt: 1, lineHeight: 1.7 }}>
-                    The shift board keeps the full filter, availability and application journey in one place. This profile only narrows the board to opportunities from {org.name}.
-                  </Typography>
-                  <Button onClick={handleViewJobs} endIcon={<WorkOutlineIcon />} sx={{ mt: 2, px: 0 }}>
-                    Browse matching public shifts
-                  </Button>
-                </CardContent>
-              </Card>
-            </Box>
-          </Stack>
-        ) : null}
-      </Container>
-    </AuthLayout>
+    <Container component="section" aria-labelledby="organisation-title" maxWidth="md" sx={{ py: { xs: 4, sm: 6, md: 8 } }}>
+      <Box sx={{ bgcolor: "background.paper", border: 1, borderColor: "divider", borderRadius: "var(--ct-radius-lg)", overflow: "hidden" }}>
+        {org?.cover_image_url && <OrganisationCover key={org.cover_image_url} src={org.cover_image_url} />}
+        <Stack spacing={2} sx={{ p: { xs: 2.5, sm: 4, md: 5 }, alignItems: "flex-start" }}>
+          <Box aria-hidden="true" sx={{ color: "primary.main", lineHeight: 0 }}>
+            <Building2 size={24} strokeWidth={1.75} />
+          </Box>
+          <Typography id="organisation-title" ref={heading} tabIndex={-1} component="h1" sx={headingStyles}>
+            {title}
+          </Typography>
+          <Typography role={loading ? "status" : undefined} color="text.secondary" sx={{ maxWidth: "56ch", lineHeight: 1.65 }}>
+            {org ? "Find public pharmacy shifts from this organisation."
+              : loading ? "Loading the organisation profile…"
+              : missing ? "This link doesn’t point to an available organisation profile. You can still browse public pharmacy shifts."
+              : unavailable ? "You can still browse public pharmacy shifts."
+              : "Try again, or browse public pharmacy shifts instead."}
+          </Typography>
+          {org ? (
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} sx={{ width: { xs: "100%", sm: "auto" }, alignItems: { xs: "stretch", sm: "center" } }}>
+              <Button variant="contained" component={RouterLink} to={`${board}?organization=${org.id}`}
+                endIcon={<ArrowRight size={18} aria-hidden="true" />} sx={actionStyles}>View this organisation’s shifts</Button>
+              <Button component={RouterLink} to={user ? "/dashboard" : "/register"} sx={actionStyles}>
+                {user ? "Open my dashboard" : "Join ChemistTasker"}
+              </Button>
+            </Stack>
+          ) : !loading && (
+            <Stack direction={{ xs: "column", sm: "row" }} spacing={1.25} sx={{ width: { xs: "100%", sm: "auto" }, alignItems: { xs: "stretch", sm: "center" } }}>
+              {failed && (
+                <Button variant="contained" startIcon={<RefreshCw size={18} aria-hidden="true" />} sx={actionStyles} onClick={() => {
+                  focusAfterReload.current = { slug, number: number + 1 };
+                  heading.current?.focus();
+                  setNumber(number + 1);
+                }}>Reload profile</Button>
+              )}
+              <Button variant={failed ? "outlined" : "contained"} component={RouterLink} to={board}
+                endIcon={<ArrowRight size={18} aria-hidden="true" />} sx={actionStyles}>Browse public shifts</Button>
+            </Stack>
+          )}
+        </Stack>
+      </Box>
+      {org?.about?.trim() && (
+        <Box component="section" aria-labelledby="organisation-about" sx={{ pt: { xs: 3.5, md: 5 }, maxWidth: "66ch" }}>
+          <Typography id="organisation-about" variant="h4" component="h2">About this organisation</Typography>
+          <Typography color="text.secondary" sx={{ mt: 1, lineHeight: 1.7, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{org.about}</Typography>
+        </Box>
+      )}
+    </Container>
   );
 }

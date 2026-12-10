@@ -67,7 +67,7 @@ import {
     isActiveCounterOffer,
     getCandidateUserId,
 } from './utils/activeShiftRuntime';
-import type { DeleteConfirmDialogState } from './types';
+import type { DeleteConfirmDialogState, MemberSlotIssue } from './types';
 
 type ActiveShiftCardData = {
     tabData: Record<string, any>;
@@ -102,6 +102,7 @@ type ActiveShiftCardActions = {
     handleLevelChange: (shift: Shift, levelKey: EscalationLevelKey) => void;
     handleEscalate: (shiftId: number, levelKey: any) => Promise<boolean>;
     loadTabDataForShift: (shift: Shift, levelKey: EscalationLevelKey) => Promise<any>;
+    retryMemberSlot?: (shiftId: number, slotId: number, level: EscalationLevelKey, viewLevel: EscalationLevelKey) => Promise<void>;
     loadShifts: () => Promise<any>;
     handleRevealInterest: (shift: Shift, interest: any) => Promise<void>;
     handleSlotSelection: (shiftId: number, slotId: number) => void;
@@ -162,6 +163,7 @@ export default function ActiveShiftCard({
         handleLevelChange,
         handleEscalate,
         loadTabDataForShift,
+        retryMemberSlot,
         loadShifts,
         handleRevealInterest,
         handleSlotSelection,
@@ -191,6 +193,19 @@ export default function ActiveShiftCard({
         const selectedSlotId = isSingleUserShift
             ? null
             : selectedSlotByShift[shift.id] ?? shift.slots?.[0]?.id ?? null;
+        const hasScopedRecovery = Boolean(retryMemberSlot && !isSingleUserShift && selectedLevel !== PUBLIC_LEVEL_KEY);
+        const slotResponseIssues: Record<number, 'checking' | 'incomplete'> = {};
+        if (hasScopedRecovery) communityTabData.forEach(tab => {
+            Object.entries((tab?.memberSlotIssues ?? {}) as Record<number, MemberSlotIssue>).forEach(([slot, issue]) => {
+                const id = Number(slot);
+                if (slotResponseIssues[id] !== 'incomplete') slotResponseIssues[id] = issue === 'checking' ? 'checking' : 'incomplete';
+            });
+        });
+        const incompleteCounts = Object.keys(slotResponseIssues).length > 0;
+        const selectedResponseIssues = hasScopedRecovery && selectedSlotId != null ? communityLevelKeys.flatMap((level, index) => {
+            const issue = communityTabData[index]?.memberSlotIssues?.[selectedSlotId] as MemberSlotIssue | undefined;
+            return issue ? [{ level, issue, label: getAudienceLevel(level)?.label ?? 'Internal audience' }] : [];
+        }) : [];
         const offers = counterOffersByShift[shift.id];
         const counterOffersLoaded = Object.prototype.hasOwnProperty.call(counterOffersByShift, shift.id);
         const counterOffersLoading = counterOffersLoadingByShift[shift.id] ?? false;
@@ -364,7 +379,8 @@ export default function ActiveShiftCard({
                 noResponse: countUniquePeople(selectedMembers.filter((member: any) => member?.status === 'no_response')),
             };
         }
-        const updatedSlotCount = Object.values(slotHasUpdatesByShift[shift.id] || {}).filter(Boolean).length;
+        const updatedSlotCount = Object.entries(slotHasUpdatesByShift[shift.id] || {})
+            .filter(([id, updated]) => updated && !slotResponseIssues[Number(id)]).length;
         const audience = getAudienceLevel(shiftLevel);
         const audienceLabel = audience ? (labelOverrides?.[audience.key] ?? audience.label) : null;
         const AudienceIcon = audience?.icon;
@@ -372,10 +388,10 @@ export default function ActiveShiftCard({
             .map((level) => getAudienceLevel(level)?.label)
             .filter((label): label is string => Boolean(label));
         const pharmacyName = (shift as any).pharmacyDetail?.name ?? 'Unnamed Pharmacy';
-        const metricItems: Array<{ label: string; value: number | string; icon: ReactNode; tone: Tone; hint: string; loading?: boolean }> = [
+        const metricItems: Array<{ label: string; value: number | string; icon: ReactNode; tone: Tone; hint: string; loading?: boolean; incomplete?: boolean }> = [
             { label: 'Slots', value: slotsCount || '-', icon: <CalendarDays />, tone: 'violet', hint: 'Dates in this shift. Each date is filled separately.' },
-            { label: 'Candidates', value: candidatesCount, icon: <Users />, tone: 'magenta', hint: 'Everyone who responded or was invited, across all dates and audiences.', loading: countsLoading },
-            { label: 'Interested', value: interestsCount, icon: <UserCheck />, tone: 'cyan', hint: 'Said yes or sent an offer, and are waiting for your review.', loading: countsLoading },
+            { label: 'Candidates', value: candidatesCount, icon: <Users />, tone: 'magenta', hint: 'Everyone who responded or was invited, across all dates and audiences.', loading: countsLoading, incomplete: incompleteCounts },
+            { label: 'Interested', value: interestsCount, icon: <UserCheck />, tone: 'cyan', hint: 'Said yes or sent an offer, and are waiting for your review.', loading: countsLoading, incomplete: incompleteCounts },
         ];
         const iconButtonSx = {
             width: 36,
@@ -401,6 +417,10 @@ export default function ActiveShiftCard({
                     slotHasUpdates={slotHasUpdatesByShift[shift.id] || {}}
                     slotCandidateCounts={slotCandidateCounts}
                     slotStatusCounts={slotStatusCounts}
+                    slotResponseIssues={hasScopedRecovery ? slotResponseIssues : undefined}
+                    responseIssues={selectedResponseIssues}
+                    onRetryResponses={hasScopedRecovery && selectedSlotId != null && retryMemberSlot
+                        ? (audience) => void retryMemberSlot(shift.id, selectedSlotId, audience, selectedLevel) : undefined}
                     offers={offers || []}
                     showSlotSelector={showSlotSelector}
                     audienceLabels={internalAudienceLabels}
@@ -483,7 +503,7 @@ export default function ActiveShiftCard({
                         </Box>
                         <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1, width: { xs: '100%', lg: 408 } }}>
                             {metricItems.map((item) => (
-                                <Hint key={item.label} title={item.loading ? `Counting ${item.label.toLowerCase()}` : `${item.value} ${item.label.toLowerCase()}`} body={item.hint}>
+                                <Hint key={item.label} title={item.loading ? `Counting ${item.label.toLowerCase()}` : item.incomplete ? 'Total unavailable' : `${item.value} ${item.label.toLowerCase()}`} body={item.hint}>
                                     <Stack
                                         direction="row"
                                         spacing={1.25}
@@ -495,7 +515,8 @@ export default function ActiveShiftCard({
                                         </Box>
                                         <Box sx={{ minWidth: 0 }}>
                                             <Typography sx={{ fontFamily: 'var(--ct-font-display)', fontWeight: 500, fontSize: 22, lineHeight: 1.05, color: 'var(--ct-text-primary)', fontVariantNumeric: 'tabular-nums' }}>
-                                                {item.loading ? <Skeleton variant="text" width={26} aria-label="Loading" /> : item.value}
+                                                {item.loading ? <Skeleton variant="text" width={26} aria-label="Loading" /> : item.incomplete
+                                                    ? <><Box component="span" aria-hidden="true">–</Box><Box component="span" className="sr-only">Total unavailable</Box></> : item.value}
                                             </Typography>
                                             <Typography sx={{ fontSize: 12, color: 'var(--ct-text-secondary)', lineHeight: 1.3 }}>{item.label}</Typography>
                                         </Box>
@@ -529,7 +550,7 @@ export default function ActiveShiftCard({
                                 </Box>
                             </Hint>
                         )}
-                        {interestsCount > 0 && (
+                        {!incompleteCounts && interestsCount > 0 && (
                             <Pill tone="cyan" icon={<UserCheck />} label={`${interestsCount} waiting for review`} />
                         )}
                         {showPaymentRequired && <Pill tone="red" icon={<CreditCard />} label="Awaiting confirmation" />}

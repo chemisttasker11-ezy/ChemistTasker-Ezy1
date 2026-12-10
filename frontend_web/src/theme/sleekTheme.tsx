@@ -503,3 +503,8 @@ export function ColorModeProvider({ children }: { children: React.ReactNode }) {
     </ColorModeContext.Provider>
   );
 }
+
+/** Themes screens that can render above every shell; a nested provider would keep its own, stale mode. */
+export function EnsureColorMode({ children }: { children: React.ReactNode }) {
+  return React.useContext(ColorModeContext) ? <>{children}</> : <ColorModeProvider>{children}</ColorModeProvider>;
+}

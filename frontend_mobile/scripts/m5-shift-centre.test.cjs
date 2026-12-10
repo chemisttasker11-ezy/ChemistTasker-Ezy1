@@ -7,8 +7,8 @@ const icons=new Proxy({}, {get:(_,name)=>String(name)});
 const colors={primary:'#5222B8',primarySoft:'#EFE7FF',border:'#D8DCE9',
  textPrimary:'#06214A',textMuted:'#63708C',surfaceBg:'#FFFFFF',subtleBg:'#F8F9FC',
  status:{green:{bg:'#DEF3E6',fg:'#11613A'},amber:{bg:'#FFF4DA',fg:'#8A4B00'},red:{bg:'#FCE3E5',fg:'#A52929'}},
- tone:{blue:{bg:'#EDF4FF',fg:'#0955A7'},cyan:{bg:'#E1F7FC',fg:'#065F71'}}};
-const tokens={colors,font:{inter:{regular:'Inter',medium:'Inter',semiBold:'Inter'},outfit:{semiBold:'Outfit'}},
+ tone:{blue:{bg:'#EDF4FF',fg:'#0955A7'},cyan:{bg:'#E1F7FC',fg:'#065F71'},violet:{bg:'#EFE9FD',fg:'#3C18A8'}}};
+const tokens={themed:light=>light,colors,font:{inter:{regular:'Inter',medium:'Inter',semiBold:'Inter'},outfit:{semiBold:'Outfit'}},
  radius:{nested:14,card:20,sheet:24,pill:99,control:12},space:{xs:4,sm:8,md:12,lg:16,xl:20},
  touch:{min:48},type:{bodyMedium:{fontSize:14},labelLarge:{fontSize:14,lineHeight:20}}};
 function load(relative,imports){

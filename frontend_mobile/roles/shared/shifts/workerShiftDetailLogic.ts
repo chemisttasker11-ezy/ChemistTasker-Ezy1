@@ -31,7 +31,7 @@ function isPendingOffer(offer: ShiftOffer): boolean {
 
 /**
  * Resolves the applicable pending offer for a worker viewing a shift.
- * A specific `offerId` from the route query takes precedence over a general shift match.
+ * An explicit offer link identifies one decision. Only a plain shift link may find a pending offer for the shift.
  */
 export function resolveWorkerShiftOffer({
   offers,
@@ -42,13 +42,10 @@ export function resolveWorkerShiftOffer({
   offerId?: number | null;
   shiftId: number;
 }): ShiftOffer | null {
-  if (offerId != null && Number.isFinite(offerId)) {
-    const direct = offers.find((o) => {
-      if (o.id !== offerId || !isPendingOffer(o)) return false;
-      const matchShiftId = getOfferShiftId(o);
-      return matchShiftId == null || matchShiftId === shiftId;
-    });
-    if (direct) return direct;
+  if (offerId != null) {
+    if (!Number.isSafeInteger(offerId) || offerId <= 0) return null;
+    return offers.find((offer) => offer.id === offerId && isPendingOffer(offer)
+      && getOfferShiftId(offer) === shiftId) ?? null;
   }
   return (
     offers.find((o) => isPendingOffer(o) && getOfferShiftId(o) === shiftId) ?? null

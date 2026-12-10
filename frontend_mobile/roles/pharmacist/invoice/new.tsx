@@ -12,6 +12,7 @@ import {
     generateInvoice,
 } from '@chemisttasker/shared-core';
 import { useAuth } from '../../../context/AuthContext';
+import { colors } from '@/constants/tokens';
 
 type Shift = {
     id: number;
@@ -218,7 +219,7 @@ export default function NewInvoiceScreen() {
                         <Card.Content>
                             <Text variant="titleMedium" style={styles.sectionTitle}>Select Completed Shift</Text>
                             {loadingShifts ? (
-                                <ActivityIndicator size="small" color="#6366F1" style={{ marginVertical: 16 }} />
+                                <ActivityIndicator size="small" color={colors.accent} style={{ marginVertical: 16 }} />
                             ) : shifts.length === 0 ? (
                                 <Text style={styles.muted}>No completed shifts found</Text>
                             ) : (
@@ -235,7 +236,7 @@ export default function NewInvoiceScreen() {
                                             <View style={styles.shiftCardHeader}>
                                                 <Text variant="titleSmall">{shift.pharmacy_name || shift.pharmacyName || 'Pharmacy'}</Text>
                                                 {selectedShiftId === shift.id && (
-                                                    <Chip mode="flat" compact textStyle={{ color: '#6366F1', fontSize: 11 }}>Selected</Chip>
+                                                    <Chip mode="flat" compact textStyle={{ color: colors.accent, fontSize: 11 }}>Selected</Chip>
                                                 )}
                                             </View>
                                             <Text variant="bodySmall" style={styles.muted}>
@@ -362,7 +363,7 @@ export default function NewInvoiceScreen() {
 const styles = StyleSheet.create({
     container: {
         flex: 1,
-        backgroundColor: '#F9FAFB',
+        backgroundColor: colors.surfaceMuted,
     },
     header: {
         flexDirection: 'row',
@@ -370,13 +371,13 @@ const styles = StyleSheet.create({
         justifyContent: 'space-between',
         paddingHorizontal: 8,
         paddingVertical: 8,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: colors.surfaceBg,
         borderBottomWidth: 1,
-        borderBottomColor: '#E5E7EB',
+        borderBottomColor: colors.divider,
     },
     headerTitle: {
         fontWeight: 'bold',
-        color: '#111827',
+        color: colors.textStrong,
     },
     content: {
         padding: 16,
@@ -384,17 +385,17 @@ const styles = StyleSheet.create({
     card: {
         marginBottom: 16,
         borderRadius: 12,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: colors.surfaceBg,
         elevation: 2,
     },
     sectionTitle: {
         fontWeight: 'bold',
         marginBottom: 12,
-        color: '#111827',
+        color: colors.textStrong,
     },
     input: {
         marginBottom: 12,
-        backgroundColor: '#FFFFFF',
+        backgroundColor: colors.surfaceBg,
     },
     segmentButtons: {
         marginTop: 8,
@@ -403,12 +404,12 @@ const styles = StyleSheet.create({
         marginBottom: 8,
         borderRadius: 8,
         borderWidth: 2,
-        borderColor: '#E5E7EB',
+        borderColor: colors.divider,
         elevation: 0,
     },
     shiftCardSelected: {
         borderColor: '#6366F1',
-        backgroundColor: '#EEF2FF',
+        backgroundColor: colors.accentSoftBg,
     },
     shiftCardContent: {
         paddingVertical: 12,
@@ -420,7 +421,7 @@ const styles = StyleSheet.create({
         marginBottom: 4,
     },
     muted: {
-        color: '#6B7280',
+        color: colors.textSubtle,
     },
     generateButton: {
         marginTop: 8,

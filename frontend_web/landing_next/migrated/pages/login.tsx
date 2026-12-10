@@ -3,6 +3,7 @@ import {useSession} from '../../shared/session-provider';
 import {returnDestination, rememberDestination, finishDestination, announceSession} from '../../shared/browser-session';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, Link as RouterLink, useLocation } from '@/public/navigation';
+import { authStepHref } from '@/public/auth-continuation';
 import {
   Typography,
   TextField,
@@ -28,6 +29,24 @@ import { getOwnerSetupStatus } from '../utils/ownerSetup';
 import { setRobotsMeta } from '../utils/seo';
 
 const PERSONA_KEY_PREFIX = 'ct-active-persona';
+const REDIRECT_KEY = 'ct:last-login-redirect';
+const REDIRECT_WINDOW_MS = 3000;
+
+// A successful credential submission announces a session change that remounts
+// this page. Keep its routing decision owned across that remount, not in a ref.
+let routingCredentialSignIn = false;
+let lastLoginRedirect = 0;
+
+function markLoginRedirect() {
+  lastLoginRedirect = Date.now();
+  try { sessionStorage.setItem(REDIRECT_KEY, String(lastLoginRedirect)); } catch { /* The local guard still applies. */ }
+}
+
+function loginRedirectIsRecent() {
+  let lastBounce = lastLoginRedirect;
+  try { lastBounce = Math.max(lastBounce, Number(sessionStorage.getItem(REDIRECT_KEY)) || 0); } catch { /* Storage may be unavailable. */ }
+  return lastBounce > 0 && Date.now() - lastBounce < REDIRECT_WINDOW_MS;
+}
 
 export default function Login() {
   const navigate = useNavigate();
@@ -35,24 +54,28 @@ export default function Login() {
   const { login } = useAuth();
   const session = useSession();
   useEffect(() => {
+    // A credential request still being routed owns its own verification and
+    // setup gates; this observer handles only an otherwise warm session.
+    if (routingCredentialSignIn) return;
     const target = returnDestination();
-    if (target) rememberDestination(target);
     if (session.status === 'authenticated') {
-      // A browser-session handoff must not bypass a pending mobile check.
+      // A browser-session handoff must not bypass a pending mobile check,
+      // even if another route redirected shortly before this page opened.
       const verifiedUser = session.user as {is_mobile_verified?: boolean; mobile_check_skipped?: boolean} | null;
       if (verifiedUser?.is_mobile_verified === false && !verifiedUser.mobile_check_skipped) {
+        if (target) rememberDestination(target);
         navigate('/mobile-verify');
         return;
       }
-      const lastBounce = sessionStorage.getItem('ct:last-login-redirect');
-      const now = Date.now();
-      if (lastBounce && now - Number(lastBounce) < 3000) {
-        // Prevent rapid redirect bounce (< 3s). Stay on login page and do not loop.
-        return;
-      }
-      sessionStorage.setItem('ct:last-login-redirect', String(now));
+      // A remount must not cancel the first document navigation.
+      if (loginRedirectIsRecent()) return;
+      markLoginRedirect();
       finishDestination(target || '/dashboard');
+      return;
     }
+    // The observer also remounts Login in its loading state. Do not re-create
+    // a destination that the credential path has already consumed.
+    if (target && !loginRedirectIsRecent()) rememberDestination(target);
   }, [session.status]);
 
   useEffect(() => {
@@ -100,8 +123,19 @@ export default function Login() {
       return;
     }
 
+    if (routingCredentialSignIn) return;
+    routingCredentialSignIn = true;
     setLoading(true);
     setError('');
+
+    const resume = (path: string) => {
+      markLoginRedirect();
+      navigate(path);
+    };
+    const finish = (path: string) => {
+      markLoginRedirect();
+      finishDestination(path);
+    };
 
     try {
       const data = challenge
@@ -127,13 +161,13 @@ export default function Login() {
       const destination = returnDestination();
       if (!userInfo?.is_mobile_verified && !userInfo?.mobile_check_skipped) {
         if (destination) rememberDestination(destination);
-        navigate('/mobile-verify');
+        resume('/mobile-verify');
         return;
       }
       // Preserve the existing owner setup gate before following its public QR.
       if (destination && userInfo.role !== 'OWNER') {
         rememberDestination(destination);
-        finishDestination(destination);
+        finish(destination);
         return;
       }
 
@@ -147,17 +181,17 @@ export default function Login() {
       if (userInfo?.role === 'OWNER') {
         const ownerSetup = await getOwnerSetupStatus(userInfo);
         if (ownerSetup.nextPath) {
-          navigate(ownerSetup.nextPath);
+          resume(ownerSetup.nextPath);
           return;
         }
       }
       if (destination) {
         rememberDestination(destination);
-        finishDestination(destination);
+        finish(destination);
         return;
       }
       if (isOrgMember || ORG_ROLES.includes(String(userInfo?.role || '').toUpperCase() as any)) {
-        navigate('/dashboard/organization/overview');
+        resume('/dashboard/organization/overview');
         return;
       }
 
@@ -205,7 +239,7 @@ export default function Login() {
         redirectPath = resolveUserHomePath(userInfo);
       }
 
-      navigate(redirectPath);
+      resume(redirectPath);
     } catch (err) {
       if (err && typeof err === 'object' && 'status' in err) {
         const status = Number((err as any).status);
@@ -239,13 +273,14 @@ export default function Login() {
           (msg && msg.toLowerCase().includes("verify your email"))
         ) {
           if (data?.correction_token) rememberRegistrationCorrection(email, data.correction_token);
-          navigate("/otp-verify", { state: { email: email.toLowerCase() } });
+          navigate(authStepHref("/otp-verify", location.search), { state: { email: email.toLowerCase() } });
         }
 
       } else {
         setError('Login failed. Please check your credentials.');
       }
     } finally {
+      routingCredentialSignIn = false;
       setLoading(false);
     }
   };
@@ -343,14 +378,14 @@ export default function Login() {
         </form>
 
         {!challenge && <><Box mt={2} textAlign="center">
-          <Link component={RouterLink} to="/password-reset" color="#5222B8">
+          <Link component={RouterLink} to={authStepHref("/password-reset", location.search)} color="#5222B8">
             Forgot Password?
           </Link>
         </Box>
 
         <Typography variant="body2" mt={3} textAlign="center">
           Don&apos;t have an account?{' '}
-          <Link component={RouterLink} to="/register" fontWeight="bold" color="#5222B8">
+          <Link component={RouterLink} to={authStepHref("/register", location.search)} fontWeight="bold" color="#5222B8">
             Register
           </Link>
         </Typography>

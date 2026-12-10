@@ -14,7 +14,7 @@ const cancellationView = (react) => ({
   'react-native': { View: 'View', Text: 'Text', StyleSheet: { create: x => x } },
   'lucide-react-native': { Square: 'Square', SquareCheck: 'SquareCheck' },
   '@/components/ui': { ScalePressable: 'ScalePressable' },
-  '@/constants/tokens': { colors: {}, font: { outfit: {}, inter: {} }, space: {}, radius: {}, touch: {}, type: { bodySmall: {}, bodyMedium: {}, titleSmall: {} } },
+  '@/constants/tokens': { themed: light => light, colors: {}, font: { outfit: {}, inter: {} }, space: {}, radius: {}, touch: {}, type: { bodySmall: {}, bodyMedium: {}, titleSmall: {} } },
 });
 const root = path.resolve(__dirname, '..');
 const jsx = (type, props, key) => ({ type, props: props || {}, key });
@@ -95,7 +95,7 @@ function mount() {
     '@/roles/shared/dashboard/ManagerHome': { orgCapabilities: () => ({ roster: false }) },
     './shiftSurface': core,
   });
-  const tokens = { colors: { pageBg: '', textMuted: '', textSecondary: '', textPrimary: '', border: '', surfaceBg: '' },
+  const tokens = { themed: light => light, colors: { pageBg: '', textMuted: '', textSecondary: '', textPrimary: '', border: '', surfaceBg: '' },
     font: { inter: { regular: '', semiBold: '' } }, radius: { nested: 1 },
     space: { sm: 1, md: 2, lg: 3 }, type: { bodySmall: { fontSize: 14, lineHeight: 20 },
       labelLarge: { fontSize: 15, lineHeight: 20 } } };
@@ -202,7 +202,7 @@ function paymentClockHarness(react) {
 
 function cardFixture() {
   const noop = () => {};
-  const tokens = { colors: {}, font: {}, radius: {}, space: {}, touch: {} };
+  const tokens = { themed: light => light, colors: { status: { red: {} } }, font: {}, radius: {}, space: {}, touch: {} };
   const card = 'Card';
   const PaperCard = Object.assign(function Card(props) { return jsx(card, props); }, { Content: 'Card.Content' });
   const helpers = load('roles/shared/shifts/ActiveShiftsPage/utils/shiftHelpers.ts', {});
@@ -411,7 +411,7 @@ function mountedActive(overrides = {}) {
     'lucide-react-native': { Plus: 'Plus' },
     'react-native-paper': { Text: 'Text', Snackbar: 'Snackbar' },
     '@/components/ui': { ScalePressable: 'ScalePressable' },
-    '@/constants/tokens': { colors: {}, space: {} },
+    '@/constants/tokens': { themed: light => light, colors: {}, space: {} },
     'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     'expo-router': {
       useLocalSearchParams: () => params,
@@ -1081,7 +1081,7 @@ test('mounted worker waiting card uses only the fixed deadline, rechecks visual 
       Button: 'Button', Text: 'Text', Card: Object.assign(props => jsx('Card', props), { Content: 'Card.Content' }),
     },
     './BookingAgreements': { BookingAgreements: 'BookingAgreements' },
-    '@/constants/tokens': { space: {} },
+    '@/constants/tokens': { themed: light => light, space: {} },
     '@chemisttasker/shared-core': { ...deadlinePresentation, decideReducedShiftDates: async (...args) => calls.push(args) },
     './ActiveShiftsPage/utils/activeShiftRuntime': load('roles/shared/shifts/ActiveShiftsPage/utils/activeShiftRuntime.ts', {}),
     './useBookingPaymentClock': clock.clock,
@@ -1235,7 +1235,7 @@ test('Expo worker reduced dates use their distinct exact revision and explicit c
     'react-native': { View: 'View' }, 'react-native-paper': { Button: 'Button', Text: 'Text',
       Card: Object.assign(props => jsx('Card', props), { Content: 'Card.Content' }) },
     './useOfferReviewScope': scope, './cancellation-policy-review': policy, '@/context/AuthContext': { useAuth: () => ({ user: { id: 17 } }) },
-    './BookingAgreements': { BookingAgreements: 'BookingAgreements' }, '@/constants/tokens': { space: {} },
+    './BookingAgreements': { BookingAgreements: 'BookingAgreements' }, '@/constants/tokens': { themed: light => light, space: {} },
     './useBookingPaymentClock': { useBookingPaymentClock: () => 1 },
     './ActiveShiftsPage/utils/activeShiftRuntime': load('roles/shared/shifts/ActiveShiftsPage/utils/activeShiftRuntime.ts', {}),
     '@chemisttasker/shared-core': { ...deadlinePresentation, decideReducedShiftDates: async (...args) => calls.push(args),

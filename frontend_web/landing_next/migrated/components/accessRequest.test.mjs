@@ -76,7 +76,7 @@ test('anonymous contact still requires configured CAPTCHA and a completed challe
   const unavailable = form({ props: { authenticated: false } });
   await unavailable.submit();
   assert.equal(unavailable.calls.length, 0);
-  assert.equal(unavailable.render().find(n => n.type === 'Button').props.disabled, true);
+  assert.equal(unavailable.render().find(n => n.props.type === 'submit').props.disabled, true);
   const app = form({ captchaKey: 'test-key', props: { authenticated: false } });
   await app.submit();
   assert.equal(app.calls.length, 0);
@@ -84,6 +84,31 @@ test('anonymous contact still requires configured CAPTCHA and a completed challe
   await app.submit();
   assert.equal(app.calls.length, 1);
   assert.equal(app.calls[0].captcha_token, 'synthetic-token');
+});
+
+test('unavailable bot check offers email with no draft data and cannot send the form', async () => {
+  for (const captchaKey of [undefined, 'test-key']) {
+    const app = form({ captchaKey, props: { authenticated: false } });
+    app.fill('Message', 'Private synthetic draft');
+    if (captchaKey) {
+      const widget = app.render().find(n => n.type === 'ReCAPTCHA');
+      widget.props.onChange('stale-token');
+      widget.props.onErrored();
+    }
+    const tree = app.render();
+    assert.equal(tree.find(n => n.props.href?.startsWith('mailto:'))?.props.href, 'mailto:info@chemisttasker.com');
+    assert.equal(tree.find(n => n.props.type === 'submit').props.disabled, true);
+    assert.equal(tree.find(n => n.props.label === 'Message').props.value, 'Private synthetic draft');
+    await app.submit();
+    assert.equal(app.calls.length, 0);
+    if (captchaKey) {
+      app.render().find(n => n.type === 'ReCAPTCHA').props.onChange('fresh-token');
+      assert.equal(app.render().some(n => n.props.href?.startsWith('mailto:')), false);
+      await app.submit();
+      assert.equal(app.calls[0].captcha_token, 'fresh-token');
+    }
+  }
+  assert.equal(form().render().some(n => n.props.href?.startsWith('mailto:')), false);
 });
 
 test('offline, a temporary session check failure and server refusal retain the edited request for retry', async () => {
@@ -135,20 +160,28 @@ test('Next contact context excludes query secrets and isolates account/path chan
   assert.equal(changed.props.defaultEmail, 'new@example.test');
 });
 
-test('Next ineligible hub explains its audience and offers safe review while anonymous visitors still sign in', () => {
+test('F21 Next wrong-audience hub explains the audience with no support request, and anonymous visitors still sign in', () => {
   const session = { status: 'authenticated', user: { id: 1 }, reload: async () => {} };
   const Notice = compile(new URL('../../app/hubs/access-notice.tsx', import.meta.url), {
     'react/jsx-runtime': { jsx, jsxs: jsx }, 'next/link': { __esModule: true, default: 'Link' },
     '@/shared/session-provider': { useSession: () => session },
     '@/shared/browser-session': { loginHref: path => '/login?next=' + encodeURIComponent(path) },
-    '@chemisttasker/shared-core': { authDomain },
   }).default;
   let tree = flatten(Notice({ hub: 'pharmacist', path: '/hubs/pharmacist?secret=hidden' }));
-  assert.ok(words(tree[0]).includes('pharmacists'));
-  const request = tree.find(n => n.type === 'Link' && words(n) === 'request access');
-  assert.equal(request.props.href, '/contact?request=access&path=%2Fhubs%2Fpharmacist');
+  assert.match(words(tree[0]).replace(/\s+/g, ' ').replace(/ \./g, '.'), /This hub is for pharmacists\. You can still read and share/);
+  assert.equal(tree.some(n => n.type === 'Link' && String(n.props.href).startsWith('/contact')), false);
+  assert.doesNotMatch(words(tree[0]), /request access|support/i);
   session.status = 'anonymous'; session.user = null;
   tree = flatten(Notice({ hub: 'pharmacist', path: '/hubs/pharmacist' }));
   assert.equal(tree.find(n => n.type === 'Link').props.href, '/login?next=%2Fhubs%2Fpharmacist');
-  assert.equal(tree.some(n => n.type === 'Link' && words(n) === 'request access'), false);
+});
+
+test('F21 Next support actions stay only on account-level pages: unverified hub poster, no workspace, publishing', () => {
+  const read = file => readFileSync(new URL(file, import.meta.url), 'utf8');
+  const community = read('../../app/hubs/community-client.tsx');
+  assert.match(community, /canInteract\?<p>Complete profile verification[^<]*<Link href=\{authDomain\.accessRequestHref\(`\/hubs\/\$\{hub\}`\)\}>contact support<\/Link>/);
+  const dashboard = read('../../app/dashboard/page.tsx');
+  assert.match(dashboard, /Your account has no workspace yet\. Contact support/);
+  assert.match(dashboard, /accessRequestHref\('\/dashboard'\)\}>Contact support<\/Link>/);
+  assert.match(read('../../app/content/workspace.tsx'), /accessRequestHref\('\/content'\)/);
 });

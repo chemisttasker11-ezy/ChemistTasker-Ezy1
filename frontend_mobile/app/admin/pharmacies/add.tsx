@@ -9,7 +9,7 @@ export default function AdminAddPharmacyScreen() {
     <PharmacyForm
       mode="create"
       onSuccess={() => router.push('/admin/pharmacies')}
-      onCancel={() => router.back()}
+      onCancel={() => router.canGoBack() ? router.back() : router.replace('/admin/pharmacies')}
     />
   );
 }

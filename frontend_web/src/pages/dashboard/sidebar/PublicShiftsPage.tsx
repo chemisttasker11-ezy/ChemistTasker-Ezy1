@@ -1,10 +1,11 @@
 import { AwaitingBookingReview } from './AwaitingBookingReview';
 import { WorkerOfferRequirementsInbox } from '../../../features/offers/OfferRequirements';
 import { useEffect, useState, useRef, useCallback, useMemo } from 'react';
-import { Typography, Snackbar, Alert, Box, Button, Chip, Paper, Stack, alpha, useTheme } from '@mui/material';
+import { Typography, Snackbar, Alert, Box, Button, Chip, Paper, Stack } from '@mui/material';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../../contexts/AuthContext';
 import ShiftsBoard from './ShiftsBoard';
+import { workerAvailabilityPath } from './ShiftsBoard/utils/workerBoardSettings';
 import DatedWorkerOffers from './ShiftsBoard/components/DatedWorkerOffers';
 import { isSameWorkerOfferOccurrence, splitWorkerPendingOffers, type WorkerOfferOccurrence } from './ShiftsBoard/utils/recurringWorkerOffers';
 import {
@@ -30,8 +31,8 @@ import { submitCounterOfferDirect } from './ShiftsBoard/utils/submitCounterOffer
 import ShiftEngagementTermsDialog from './ShiftsBoard/components/ShiftEngagementTermsDialog';
 import type { ShiftOfferAcceptancePayload } from '@chemisttasker/shared-core';
 import PageHeader from "../../../components/ui/PageHeader";
-import SegmentTabs from "../../../components/ui/SegmentTabs";
-import { STAFF_SECTION_COPY, StaffShiftCentreTabs } from "../shiftCenter/StaffShiftCentreTabs";
+import SegmentTabs, { tabPanelProps } from "../../../components/ui/SegmentTabs";
+import { STAFF_SECTION_COPY, StaffShiftCentreTabs, workerBrowseLayoutSx } from "../shiftCenter/StaffShiftCentreTabs";
 
 type FilterConfig = {
   city: string[];
@@ -49,6 +50,14 @@ type FilterConfig = {
   accommodationProvided: boolean;
   bulkShiftsOnly: boolean;
 };
+
+type DatedOfferIssue = { kind: 'unavailable' | 'changed' | 'retry' | 'setup'; message: string };
+
+function offerNoLongerAvailable(error: unknown) {
+  const issue = error as { status?: number; response?: { status?: number }; message?: string } | null;
+  const status = issue?.status ?? issue?.response?.status;
+  return status === 404 || status === 410 || issue?.message === 'The selected offer is no longer available.';
+}
 
 type PublicShiftsPageProps = {
   activeTabOverride?: 'browse' | 'saved' | 'interested' | 'rejected' | 'accepted';
@@ -83,7 +92,7 @@ export default function PublicShiftsPage({
   const { workspace, selectedPharmacyId } = useWorkspace();
   const location = useLocation();
   const navigate = useNavigate();
-  const theme = useTheme();
+  const availabilityPath = workerAvailabilityPath(user.role, auth?.activePersona, location.pathname);
   const workerOnboardingPath =
     user.role === 'PHARMACIST'
       ? '/dashboard/pharmacist/onboarding?step=payment'
@@ -106,6 +115,7 @@ export default function PublicShiftsPage({
   const latestResultsRequest = useRef(0);
   useEffect(() => () => { latestResultsRequest.current += 1; }, []);
   const [loading, setLoading] = useState(true);
+  const [boardLoadFailed, setBoardLoadFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [errorOpen, setErrorOpen] = useState(false);
   const [appliedShiftIds, setAppliedShiftIds] = useState<number[]>([]);
@@ -124,6 +134,10 @@ export default function PublicShiftsPage({
   const [awaitingBookings, setAwaitingBookings] = useState<ShiftOffer[]>([]);
   const [payrollActivationOffers, setPayrollActivationOffers] = useState<ShiftOffer[]>([]);
   const [offersLoading, setOffersLoading] = useState(false);
+  const [offersLoadFailed, setOffersLoadFailed] = useState(false);
+  const [datedOfferIssue, setDatedOfferIssue] = useState<DatedOfferIssue | null>(null);
+  const offerIssueHeading = useRef<HTMLDivElement>(null);
+  const offersRequest = useRef<AbortController | null>(null);
   const [termsOffers, setTermsOffers] = useState<ShiftOffer[]>([]);
   const [termsOccurrence, setTermsOccurrence] = useState<WorkerOfferOccurrence | null>(null);
   const clearTerms = () => {
@@ -144,16 +158,27 @@ export default function PublicShiftsPage({
     setTermsOffers([]);
     setTermsOccurrence(null);
     setTermsConfirming(false);
+    setDatedOfferIssue(null);
+    setOffersLoadFailed(false);
     const stop = watchSession(() => {
       if (!reviewIsCurrent()) {
         pendingOfferReview.current?.abort();
+        offersRequest.current?.abort();
+        setOffersLoading(false);
+        setDatedOfferIssue(null);
         setTermsOffers([]);
         setTermsOccurrence(null);
         setTermsConfirming(false);
       }
     });
-    return () => { reviewScope.live = false; pendingOfferReview.current?.abort(); stop(); };
+    return () => { reviewScope.live = false; pendingOfferReview.current?.abort(); offersRequest.current?.abort(); stop(); };
   }, [offerReviewKey]);
+
+  useEffect(() => {
+    if (!datedOfferIssue) return;
+    offerIssueHeading.current?.focus({ preventScroll: true });
+    offerIssueHeading.current?.scrollIntoView({ block: 'start' });
+  }, [datedOfferIssue]);
 
   useEffect(() => {
     if (activeTabOverride) {
@@ -215,6 +240,7 @@ export default function PublicShiftsPage({
     async (activeFilters: FilterConfig, activePage: number) => {
       const requestId = ++latestResultsRequest.current;
       setLoading(true);
+      setBoardLoadFailed(false);
       setError(null);
       try {
         const apiFilters = {
@@ -268,6 +294,7 @@ export default function PublicShiftsPage({
       } catch (err) {
         if (requestId !== latestResultsRequest.current) return;
         console.error('Failed to load public shifts', err);
+        setBoardLoadFailed(true);
         showError('Failed to load public shifts.');
       } finally {
         if (requestId === latestResultsRequest.current) setLoading(false);
@@ -409,13 +436,22 @@ export default function PublicShiftsPage({
   };
 
   const loadOffers = useCallback(async () => {
+    const scope = reviewScopeRef.current;
+    if (!scope.live || getSessionGeneration() !== scope.generation) return false;
+    offersRequest.current?.abort();
+    const request = new AbortController();
+    offersRequest.current = request;
+    const isCurrent = () => !request.signal.aborted && offersRequest.current === request &&
+      scope.live && reviewScopeRef.current === scope && getSessionGeneration() === scope.generation;
     setOffersLoading(true);
+    setOffersLoadFailed(false);
     try {
       const [pending, accepted, awaiting] = await Promise.all([
-        fetchShiftOffersService({ status: 'PENDING' }),
-        fetchShiftOffersService({ status: 'ACCEPTED' }),
-        fetchShiftOffersService({ status: 'ACCEPTED_AWAITING_PAYMENT' }),
+        fetchShiftOffersService({ status: 'PENDING', signal: request.signal }),
+        fetchShiftOffersService({ status: 'ACCEPTED', signal: request.signal }),
+        fetchShiftOffersService({ status: 'ACCEPTED_AWAITING_PAYMENT', signal: request.signal }),
       ]);
+      if (!isCurrent()) return false;
       setAwaitingBookings(awaiting.filter((offer) => offer.shiftDetail?.visibility === 'PLATFORM'));
       setOffers(pending as ShiftOffer[]);
       setPayrollActivationOffers(
@@ -430,13 +466,22 @@ export default function PublicShiftsPage({
           );
         }),
       );
+      return true;
     } catch (err) {
-      console.error('Failed to load offers', err);
-      showError('Failed to load offers.');
+      if (isCurrent()) {
+        console.error('Failed to load offers', err);
+        setOffersLoadFailed(true);
+      }
+      return false;
     } finally {
-      setOffersLoading(false);
+      if (isCurrent()) setOffersLoading(false);
+      if (offersRequest.current === request) offersRequest.current = null;
     }
   }, []);
+
+  const refreshOffers = async () => {
+    if (await loadOffers()) setDatedOfferIssue(null);
+  };
 
   useEffect(() => {
     if (boardTab === 'accepted') {
@@ -509,8 +554,15 @@ export default function PublicShiftsPage({
       try {
         list = await fetchShiftOffersService({ status: 'PENDING', offerIds: list.map(offer => offer.id), signal: request.signal });
         if (request.signal.aborted || !reviewIsCurrent()) return;
-      } catch {
-        if (!request.signal.aborted) showError('Could not refresh this offer. Please try again.');
+      } catch (failure) {
+        if (!request.signal.aborted && reviewIsCurrent()) {
+          if (expected) {
+            clearTerms();
+            setDatedOfferIssue(offerNoLongerAvailable(failure)
+              ? { kind: 'unavailable', message: 'This offer is no longer available. Nothing was accepted.' }
+              : { kind: 'retry', message: 'We couldn’t check this offer. Nothing was accepted.' });
+          } else showError('Could not refresh this offer. Please try again.');
+        }
         return;
       } finally {
         if (pendingOfferReview.current === request) {
@@ -521,13 +573,13 @@ export default function PublicShiftsPage({
       if (expected && (list.length !== 1 || list[0].user !== Number(user?.id) ||
           !isSameWorkerOfferOccurrence(expected, list[0]))) {
         clearTerms();
-        showError('The offered date, time or rate changed. Refresh Offers and check the new details before confirming.');
+        setDatedOfferIssue({ kind: 'changed', message: 'The offer’s date, time or rate changed. Nothing was accepted. Check the latest details before responding.' });
         await loadOffers();
         return;
       }
       if (expected && payload && (!reviewedVersion || list[0].engagementTermsPreview?.termsVersion !== reviewedVersion)) {
         clearTerms();
-        showError('The shift terms changed. Reopen this offer and review the updated details.');
+        setDatedOfferIssue({ kind: 'changed', message: 'The shift terms changed. Nothing was accepted. Review the updated offer before responding.' });
         await loadOffers();
         return;
       }
@@ -543,7 +595,10 @@ export default function PublicShiftsPage({
       }
       const blocked = list.some((offer) => Boolean(offer.engagementTermsPreview?.blocked));
       if (blocked) {
-        showError('This offer cannot be confirmed until the required onboarding/payment details are completed.');
+        if (expected) {
+          clearTerms();
+          setDatedOfferIssue({ kind: 'setup', message: 'Complete your private payment details before confirming this date. Nothing was accepted.' });
+        } else showError('This offer cannot be confirmed until the required onboarding/payment details are completed.');
         return;
       }
       const requiresReview = list.some((offer) =>
@@ -574,7 +629,8 @@ export default function PublicShiftsPage({
         // Never leave a stale consent sheet open. Re-open from freshly fetched previews.
         clearTerms();
         await loadOffers();
-        showError('Shift engagement terms changed. Please reopen the offer and review the updated terms.');
+        if (expected) setDatedOfferIssue({ kind: 'changed', message: 'The offer terms changed. Reopen the offer to review the latest terms.' });
+        else showError('Shift engagement terms changed. Please reopen the offer and review the updated terms.');
         return;
       }
       showError(errorMessage(err, 'Failed to confirm the shift offer.'));
@@ -585,10 +641,11 @@ export default function PublicShiftsPage({
   };
 
   const handleConfirmDated = async (expected: WorkerOfferOccurrence) => {
-    if (boardTab !== 'accepted' || termsConfirming) return;
+    if (boardTab !== 'accepted' || termsConfirming || offersLoading || offersLoadFailed || !reviewIsCurrent()) return;
+    setDatedOfferIssue(null);
     const selected = dated.find(row => isSameWorkerOfferOccurrence(expected, row.offer));
     if (!selected) {
-      showError('This offer is no longer available. Refresh Offers.');
+      setDatedOfferIssue({ kind: 'unavailable', message: 'This offer is no longer available. Nothing was accepted.' });
       return;
     }
     try {
@@ -599,10 +656,11 @@ export default function PublicShiftsPage({
   };
 
   const handleDeclineDated = async (expected: WorkerOfferOccurrence) => {
-    if (boardTab !== 'accepted' || termsConfirming ||
+    if (boardTab !== 'accepted' || termsConfirming || offersLoading || offersLoadFailed || !reviewIsCurrent() ||
         (pendingOfferReview.current && !pendingOfferReview.current.signal.aborted)) return;
+    setDatedOfferIssue(null);
     if (!dated.some(row => isSameWorkerOfferOccurrence(expected, row.offer))) {
-      showError('This offer is no longer available. Refresh Offers.');
+      setDatedOfferIssue({ kind: 'unavailable', message: 'This offer is no longer available. Nothing was declined.' });
       return;
     }
     const request = new AbortController();
@@ -610,16 +668,19 @@ export default function PublicShiftsPage({
     setTermsConfirming(true);
     try {
       const list = await fetchShiftOffersService({ status: 'PENDING', offerIds: [expected.offerId], signal: request.signal });
-      if (request.signal.aborted) return;
+      if (request.signal.aborted || !reviewIsCurrent()) return;
       if (list.length !== 1 || list[0].user !== Number(user?.id) || !isSameWorkerOfferOccurrence(expected, list[0])) {
-        showError('The offered date, time or rate changed. Refresh Offers and check the new details before declining.');
+        setDatedOfferIssue({ kind: 'changed', message: 'The offer’s date, time or rate changed. Nothing was declined. Check the latest details before responding.' });
         await loadOffers();
         return;
       }
       await declineShiftOfferService(expected.offerId);
-      if (!request.signal.aborted) await loadOffers();
+      if (!request.signal.aborted && reviewIsCurrent()) await loadOffers();
     } catch (err) {
-      if (!request.signal.aborted) showError(errorMessage(err, 'Could not decline this offer.'));
+      if (!request.signal.aborted && reviewIsCurrent()) {
+        if (offerNoLongerAvailable(err)) setDatedOfferIssue({ kind: 'unavailable', message: 'This offer is no longer available.' });
+        else showError(errorMessage(err, 'Could not decline this offer.'));
+      }
     } finally {
       if (pendingOfferReview.current === request) {
         pendingOfferReview.current = null;
@@ -677,29 +738,40 @@ export default function PublicShiftsPage({
   const renderContent = () => {
     if (boardTab === 'accepted') {
       return (
-        <Paper
-          elevation={0}
-          sx={{
-            p: { xs: 3, md: 4 },
-            borderRadius: 3,
-            border: `1px dashed ${alpha(theme.palette.divider, 0.8)}`,
-          }}
-        >
+        <Box sx={{ px: { xs: 0, md: 0.75 } }}>
           {getSessionGeneration() !== reviewScope.generation && <Alert severity="info"
             action={<Button onClick={() => window.location.reload()}>Reload page</Button>}>
             Your sign-in changed. Reload this page to continue reviewing offers.
           </Alert>}
           <WorkerOfferRequirementsInbox />
-          {offersLoading ? (
-            <Typography color="text.secondary">Loading offers...</Typography>
+          {datedOfferIssue && !offersLoadFailed && (
+            <Alert ref={offerIssueHeading} tabIndex={-1} severity={datedOfferIssue.kind === 'setup' ? 'warning' : 'info'}
+              sx={{ mb: 1.5, scrollMarginTop: { xs: '124px', sm: '100px' }, flexWrap: 'wrap', '& .MuiAlert-action': { pt: 0 } }}
+              action={datedOfferIssue.kind === 'setup'
+                ? <Button color="inherit" sx={{ minHeight: 44 }} onClick={() => navigate(workerOnboardingPath)}>Open private profile</Button>
+                : <Button color="inherit" sx={{ minHeight: 44 }} disabled={offersLoading || termsConfirming} onClick={() => void refreshOffers()}>Refresh offers</Button>}>
+              {datedOfferIssue.message}
+            </Alert>
+          )}
+          {!reviewIsCurrent() ? null : offersLoading ? (
+            <Typography role="status" color="text.secondary" sx={{ p: 1.5 }}>Loading offers…</Typography>
+          ) : offersLoadFailed ? (
+            <Alert severity="warning" sx={{ flexWrap: 'wrap', '& .MuiAlert-action': { pt: 0 } }}
+              action={<Button color="inherit" sx={{ minHeight: 44 }} onClick={() => void refreshOffers()}>Try again</Button>}>
+              Couldn’t load offers. Try again before responding.
+            </Alert>
           ) : (
-            <Stack spacing={3}>
-              <DatedWorkerOffers rows={dated} busy={termsConfirming}
+            <Stack spacing={2.5}>
+              <DatedWorkerOffers rows={dated} busy={termsConfirming || !reviewIsCurrent()}
+                onRefresh={() => void refreshOffers()} bookingHint="Look for booking confirmation before taking the shift."
                 onConfirm={selection => void handleConfirmDated(selection)} onDecline={selection => void handleDeclineDated(selection)} />
               {offerShifts.length === 0 ? dated.length === 0 && (
                 <Box>
                   <Typography variant="h6" gutterBottom>Offers</Typography>
-                  <Typography color="text.secondary">No pending offers.</Typography>
+                  <Typography color="text.secondary">You have no offers to respond to.</Typography>
+                  <Button variant="outlined" onClick={() => handleBoardTabChange('browse')} sx={{ mt: 1, minHeight: 44 }}>
+                    Browse shifts
+                  </Button>
                 </Box>
               ) : (
                 <ShiftsBoard
@@ -723,7 +795,7 @@ export default function PublicShiftsPage({
                       (offer) => String(offer.status ?? '').toUpperCase() === 'PENDING'
                     )
                   }
-                  onRefresh={loadOffers}
+                  onRefresh={refreshOffers}
                   fallbackToAllShiftsWhenEmpty
                   showAllSlots
                 />
@@ -789,22 +861,31 @@ export default function PublicShiftsPage({
               )}
             </Stack>
           )}
-        </Paper>
+        </Box>
       );
     }
 
     if (boardTab === 'browse' || boardTab === 'saved' || boardTab === 'interested' || boardTab === 'rejected') {
       const slotFilterMode =
         boardTab === 'interested' ? 'interested' : boardTab === 'rejected' ? 'rejected' : 'all';
+      // This entry's retry must show the current search, not results from its last successful search.
+      const hideUnverifiedExplorerResults = (loading || boardLoadFailed) && user.role === 'EXPLORER'
+        && location.pathname.replace(/\/$/, '').toLowerCase() === '/dashboard/explorer/shifts/public';
       return (
         <ShiftsBoard
           title="Public Shifts"
-          shifts={shifts}
+          boardLoadFailed={boardLoadFailed}
+          emptyBoardSettings={availabilityPath ? {
+            availability: () => navigate(availabilityPath),
+            notifications: () => navigate('/dashboard/alerts/settings'),
+          } : undefined}
+          hideResultCount={hideUnverifiedExplorerResults}
+          shifts={hideUnverifiedExplorerResults ? [] : shifts}
           loading={loading}
           useServerFiltering
           filters={filters}
           onFiltersChange={handleFiltersChange}
-          totalCount={totalCount}
+          totalCount={hideUnverifiedExplorerResults ? undefined : totalCount}
           page={page}
           pageSize={pageSize}
           onPageChange={setPage}
@@ -828,32 +909,22 @@ export default function PublicShiftsPage({
   };
 
   return (
-    <Box
-      sx={{
-        width: '100%',
-        maxWidth: 1440,
-        mx: 'auto',
-        px: { xs: 1.5, md: 3.5 },
-        py: { xs: 2, md: 4 },
-        display: 'flex',
-        flexDirection: 'column',
-        gap: { xs: 2.5, md: 3 },
-      }}
-    >
+    <Box sx={workerBrowseLayoutSx}>
       <PageHeader title="Shift Centre" subtitle={STAFF_SECTION_COPY.public}>
-        <StaffShiftCentreTabs value="public" />
+        <StaffShiftCentreTabs value="public" compact />
       </PageHeader>
 
-      <Paper
-        elevation={0}
+      <Box
+        {...tabPanelProps('staff-shift-centre', 'public')}
         sx={{
-          borderRadius: { xs: 3, md: 4 },
-          border: `1px solid ${alpha(theme.palette.divider, 0.7)}`,
+          bgcolor: { xs: 'transparent', md: 'var(--ct-surface-bg)' },
+          border: { xs: 0, md: '1px solid var(--ct-border-color)' },
+          borderRadius: { md: 'var(--ct-card-radius)' },
         }}
       >
         {!hideTabs && (
-          <Box sx={{ px: { xs: 1.5, md: 2.5 }, pt: { xs: 1.5, md: 2 } }}>
-            <SegmentTabs mobileWrap label="Shift lists" idPrefix="public-shift-lists" value={boardTab as any}
+          <Box sx={{ px: { xs: 0, md: 2.5 }, pt: { xs: 0, md: 2 } }}>
+            <SegmentTabs mobileWrap mobileList label="Shift lists" idPrefix="public-shift-lists" value={boardTab as any}
               onChange={value => handleBoardTabChange(value as any)}
               tabs={[
                 { value: 'browse', label: 'Browse' },
@@ -865,15 +936,16 @@ export default function PublicShiftsPage({
           </Box>
         )}
         <Box
+          {...(!hideTabs ? tabPanelProps('public-shift-lists', boardTab) : {})}
           sx={{
-            px: { xs: 1.5, md: 2.5 },
+            px: { xs: 0, md: 2.5 },
             pb: { xs: 2, md: 3 },
-            pt: { xs: 2, md: 3 },
+            pt: { xs: 1.5, md: 3 },
           }}
         >
           {renderContent()}
         </Box>
-      </Paper>
+      </Box>
 
       <ShiftEngagementTermsDialog
         open={termsOffers.length > 0}

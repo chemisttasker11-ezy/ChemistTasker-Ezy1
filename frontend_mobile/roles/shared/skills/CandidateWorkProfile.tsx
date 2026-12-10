@@ -9,6 +9,7 @@ import { candidateIndemnityLabel, dispensaryQualifications, normalizeVerificatio
 import { Pill } from '@/components/ui/Pill';
 import { BadgeGuideButton, VerificationBadges } from './VerificationBadges';
 import { WorkerSkillRows } from './WorkerSkillRows';
+import { colors, themed } from '@/constants/tokens';
 
 const RATES: [key: keyof NonNullable<ShiftWorkProfile['ratePreference']>, label: string][] = [['weekday', 'Weekday'], ['saturday', 'Saturday'], ['sunday', 'Sunday'], ['publicHoliday', 'Public holiday']];
 
@@ -21,7 +22,7 @@ const yearsSince = (iso?: string | null) => {
 function Fact({ icon, text }: { icon: keyof typeof MaterialCommunityIcons.glyphMap; text: string }) {
   return (
     <View style={styles.fact}>
-      <MaterialCommunityIcons name={icon} size={16} color="#6B7A93" style={{ marginTop: 2 }} />
+      <MaterialCommunityIcons name={icon} size={16} color={themed('#6B7A93', colors.textMuted)} style={{ marginTop: 2 }} />
       <Text style={styles.muted}>{text}</Text>
     </View>
   );
@@ -46,7 +47,7 @@ export function CandidateWorkProfile({ profile, name, bio }: { profile?: ShiftWo
       {name ? (
         <View style={styles.header}>
           {p.profilePhoto ? <Image source={{ uri: p.profilePhoto }} style={styles.photo} accessibilityIgnoresInvertColors />
-            : <Avatar.Text size={56} label={initials} style={{ backgroundColor: '#EEE8FC' }} color="#3C18A8" />}
+            : <Avatar.Text size={56} label={initials} style={{ backgroundColor: themed('#EEE8FC', colors.tone.violet.bg) }} color={colors.accentStrong} />}
           <View style={{ flex: 1 }}>
             <Text style={styles.name}>{name}</Text>
             {role ? <Text style={styles.muted}>{role}</Text> : null}
@@ -80,10 +81,10 @@ const styles = StyleSheet.create({
   profile: { gap: 12, marginTop: 4 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   photo: { width: 56, height: 56, borderRadius: 28 },
-  name: { fontSize: 19, fontWeight: '600', color: '#06214A' },
-  muted: { fontSize: 13.5, lineHeight: 20, color: '#445474', flexShrink: 1 },
-  bio: { fontSize: 14.5, lineHeight: 22, color: '#06214A' },
+  name: { fontSize: 19, fontWeight: '600', color: colors.textNavy },
+  muted: { fontSize: 13.5, lineHeight: 20, color: themed('#445474', colors.textSecondary), flexShrink: 1 },
+  bio: { fontSize: 14.5, lineHeight: 22, color: colors.textNavy },
   fact: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
-  title: { fontSize: 13, fontWeight: '800', color: '#06214A' },
+  title: { fontSize: 13, fontWeight: '800', color: colors.textNavy },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 });

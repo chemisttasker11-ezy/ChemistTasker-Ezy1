@@ -5,6 +5,7 @@ import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import registry from '@chemisttasker/shared-core/skills_registry.json';
 import { pharmacyServiceCodes, scriptVolumeBands, skillLabel, supportRoles, setSupportCount, workloadTagOptions, type SupportEntry } from '@chemisttasker/shared-core';
 import { SkillIcon } from '../../../components/SkillIcon';
+import { colors, themed } from '@/constants/tokens';
 
 const reg = registry as any;
 const wrap = { flexDirection: 'row' as const, flexWrap: 'wrap' as const, gap: 8 };
@@ -53,12 +54,12 @@ export function ShiftContextFields({ workload, support, onWorkloadChange, onSupp
       return <Pressable key={tag.code} accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={tag.label}
         onPress={() => onWorkloadChange(on ? workload.filter(code => code !== tag.code) : [...workload, tag.code])}
         style={[ctx.tile, on && ctx.tileOn]}>
-        <MaterialCommunityIcons name={(tag.icon_mobile || 'circle-outline') as any} size={22} color="#008DDB" accessible={false} />
+        <MaterialCommunityIcons name={(tag.icon_mobile || 'circle-outline') as any} size={22} color={themed('#008DDB', colors.tone.blue.fg)} accessible={false} />
         <View style={{ flex: 1 }}>
           <Text style={ctx.tileLabel}>{tag.label}</Text>
           <Text style={ctx.muted}>{tag.explainer}</Text>
         </View>
-        <MaterialCommunityIcons name={on ? 'check' : 'plus'} size={18} color="#3C18A8" accessible={false} />
+        <MaterialCommunityIcons name={on ? 'check' : 'plus'} size={18} color={colors.accentStrong} accessible={false} />
       </Pressable>;
     })}
     <Text variant="titleSmall" style={{ marginTop: 8 }}>Working alongside them</Text>
@@ -77,10 +78,10 @@ export function ShiftContextFields({ workload, support, onWorkloadChange, onSupp
 }
 
 const ctx = StyleSheet.create({
-  tile: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: '#E5E7EB', backgroundColor: '#FFFFFF' },
-  tileOn: { borderColor: '#3C18A8', backgroundColor: '#EFE9FD' },
-  tileLabel: { fontSize: 14.5, fontWeight: '600', color: '#111827' },
-  muted: { fontSize: 13, color: '#4B5563' },
-  stepRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: '#E5E7EB' },
+  tile: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.divider, backgroundColor: colors.surfaceBg },
+  tileOn: { borderColor: colors.accentStrong, backgroundColor: colors.tone.violet.bg },
+  tileLabel: { fontSize: 14.5, fontWeight: '600', color: colors.textStrong },
+  muted: { fontSize: 13, color: colors.textBody },
+  stepRow: { minHeight: 52, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: colors.divider },
   count: { width: 28, textAlign: 'center', fontWeight: '700', fontSize: 16 },
 });

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import {
   Alert,
   Box,
@@ -44,8 +44,7 @@ import ViewWeekIcon from '@mui/icons-material/ViewWeek';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded';
 import moment from 'moment';
-import { rosterV2 } from '@chemisttasker/shared-core';
-import { BRAND_COLORS, BRAND_FONTS } from '../../constants/brandTheme';
+import { formatPharmacyShiftInstant, rosterV2 } from '@chemisttasker/shared-core';
 import RosterGridViews from './RosterGridViews';
 import type { RosterPlanningToolbarProps, RosterPeriodData, ValidationResult, AcknowledgementData, RosterTemplateItem } from './RosterPlanningToolbar.model';
 export type { RosterPlanningToolbarProps } from './RosterPlanningToolbar.model';
@@ -69,15 +68,19 @@ export default function RosterPlanningToolbar({
   };
 
   const [isLoading, setIsLoading] = useState(false);
-  const [actionLoading, setActionLoading] = useState(false);
+  const [operationLoading, setActionLoading] = useState(false);
+  const [ackLoading, setAckLoading] = useState(false);
+  const actionLoading = operationLoading || ackLoading;
   const [feedbackMessage, setFeedbackMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Dialog States
   const [validationDialogOpen, setValidationDialogOpen] = useState(false);
   const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
 
-  const [ackDialogOpen, setAckDialogOpen] = useState(false);
-  const [ackData, setAckData] = useState<AcknowledgementData | null>(null);
+  const [ackReport, setAckReport] = useState<{ scope: string; data: AcknowledgementData } | null>(null);
+  const [ackPeriod, setAckPeriod] = useState<{ scope: string; id: number } | null>(null);
+  const periodReadGeneration = useRef(0);
+  const pendingAckRead = useRef<symbol | null>(null);
 
   const [copyDialogOpen, setCopyDialogOpen] = useState(false);
   const [targetWeekDate, setTargetWeekDate] = useState<string>('');
@@ -96,6 +99,24 @@ export default function RosterPlanningToolbar({
   const sunday = moment(calendarDate).endOf('isoWeek');
   const mondayStr = monday.format('YYYY-MM-DD');
 
+  const pharmacyWeek = `${pharmacyId ?? ''}:${mondayStr}`;
+  const reportPeriodId = ackPeriod?.scope === pharmacyWeek && ackPeriod.id === period?.period_id &&
+    period.status === 'PUBLISHED' ? ackPeriod.id : null;
+  const ackScope = reportPeriodId === null ? null : `${pharmacyWeek}:${reportPeriodId}`;
+  const ackData = ackReport?.scope === ackScope ? ackReport.data : null;
+  const acknowledgementZone = typeof ackData?.pharmacy_timezone === 'string' ? ackData.pharmacy_timezone : null;
+
+  useLayoutEffect(() => {
+    return () => { periodReadGeneration.current += 1; };
+  }, [pharmacyWeek]);
+
+  useLayoutEffect(() => {
+    setAckReport(null);
+    setAckLoading(false);
+    return () => { pendingAckRead.current = null; };
+  }, [ackScope]);
+
+
   // Next Monday default for copy
   const nextMondayStr = moment(calendarDate).add(1, 'week').startOf('isoWeek').format('YYYY-MM-DD');
 
@@ -105,16 +126,22 @@ export default function RosterPlanningToolbar({
       setPeriod(null);
       return;
     }
+    const generation = ++periodReadGeneration.current;
     setIsLoading(true);
     try {
       const result = await rosterV2.getPeriod(pharmacyId, mondayStr);
+      if (generation !== periodReadGeneration.current) return;
       setPeriod(result);
+      setAckPeriod(result.period_id != null && result.pharmacy_id === pharmacyId && result.week_start === mondayStr
+        ? { scope: pharmacyWeek, id: result.period_id } : null);
     } catch (err: any) {
+      if (generation !== periodReadGeneration.current) return;
+      setAckPeriod(null);
       console.error('Failed to fetch roster period details', err);
     } finally {
-      setIsLoading(false);
+      if (generation === periodReadGeneration.current) setIsLoading(false);
     }
-  }, [pharmacyId, mondayStr]);
+  }, [pharmacyId, mondayStr, pharmacyWeek]);
 
   useEffect(() => {
     fetchPeriodData();
@@ -172,19 +199,29 @@ export default function RosterPlanningToolbar({
 
   // 4. View Staff Acknowledgements
   const handleViewAcknowledgements = async () => {
-    if (period?.period_id == null) return;
-    setActionLoading(true);
+    if (ackScope === null || reportPeriodId === null || pendingAckRead.current) return;
+    const request = Symbol();
+    pendingAckRead.current = request;
+    setAckLoading(true);
     try {
-      const res = await rosterV2.getAcknowledgements(period.period_id) as AcknowledgementData;
-      setAckData(res);
-      setAckDialogOpen(true);
+      const res = await rosterV2.getAcknowledgements(reportPeriodId) as AcknowledgementData;
+      if (pendingAckRead.current !== request) return;
+      if (res?.period_id !== reportPeriodId || res.week_start !== mondayStr) {
+        setFeedbackMessage({ type: 'error', text: 'Couldn’t verify this roster report. Open Staff Status to try again.' });
+        return;
+      }
+      setAckReport({ scope: ackScope, data: res });
     } catch (err: any) {
+      if (pendingAckRead.current !== request) return;
       setFeedbackMessage({
         type: 'error',
         text: err.response?.data?.error || err?.message || 'Failed to load acknowledgements.',
       });
     } finally {
-      setActionLoading(false);
+      if (pendingAckRead.current === request) {
+        pendingAckRead.current = null;
+        setAckLoading(false);
+      }
     }
   };
 
@@ -287,57 +324,82 @@ export default function RosterPlanningToolbar({
   if (!pharmacyId) return null;
 
   const isPublished = period?.status === 'PUBLISHED';
+  const leadingControls = {
+    color: 'var(--ct-accent-strong)',
+    '&:hover': { bgcolor: 'var(--ct-tone-violet-bg)' },
+  };
+  const planningAction = {
+    borderColor: 'var(--ct-border-color)',
+    color: 'var(--ct-text-primary)',
+    fontWeight: 600,
+    borderRadius: '10px',
+    '&:hover': { borderColor: 'var(--ct-accent-strong)', bgcolor: 'var(--ct-hover-bg)' },
+  };
+  const viewButton = (selected: boolean) => ({
+    flex: { xs: '1 1 auto', sm: '0 1 auto' },
+    fontSize: 12,
+    fontWeight: 650,
+    borderRadius: '9px',
+    color: selected ? 'var(--ct-tone-violet-fg)' : 'var(--ct-text-primary)',
+    bgcolor: selected ? 'var(--ct-tone-violet-bg)' : 'transparent',
+    boxShadow: selected ? 'inset 0 0 0 1px var(--ct-border-color)' : 'none',
+    '&:hover': { bgcolor: selected ? 'var(--ct-tone-violet-bg)' : 'var(--ct-hover-bg)' },
+  });
 
   return (
     <Box sx={{ mb: 3 }}>
       <Card
+        component="section"
+        aria-label="Weekly roster planning"
         elevation={0}
         sx={{
-          borderRadius: '14px',
-          border: `1px solid ${BRAND_COLORS.border}`,
-          bgcolor: BRAND_COLORS.white,
+          borderRadius: 'var(--ct-card-radius)',
+          border: '1px solid var(--ct-border-color)',
+          bgcolor: 'var(--ct-surface-bg)',
           boxShadow: 'none',
           '& .MuiButton-root': { minHeight: 44 },
           '& .MuiButton-root:focus-visible, & .MuiIconButton-root:focus-visible': {
-            outline: '3px solid #008DDB', outlineOffset: 2,
+            outline: '2px solid var(--ct-accent-strong)', outlineOffset: 2,
           },
         }}
       >
-        <CardContent sx={{ p: { xs: 2, md: 2.5 } }}>
+        <CardContent sx={{ p: { xs: 2, md: 2.5 }, '&:last-child': { pb: { xs: 2, md: 2.5 } } }}>
           <Stack
-            direction={{ xs: 'column', lg: 'row' }}
-            spacing={2}
-            alignItems={{ xs: 'flex-start', lg: 'center' }}
-            justifyContent="space-between"
+            spacing={1.75}
           >
-            {/* Left: Week Info, Status & Shift Count */}
+            {/* Date navigation and the currently loaded week's publication state. */}
             <Box>
-              <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-                <Stack direction="row" spacing={0.3} sx={{ mr: 0.5, bgcolor: '#F5F7FC', p: 0.3, borderRadius: '9px', border: '1px solid #DFE6F1' }}>
+              <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
+                <Stack direction="row" spacing={0.3} sx={{ bgcolor: 'var(--ct-subtle-bg)', p: 0.25, borderRadius: '11px', border: '1px solid var(--ct-border-color)' }}>
                   <IconButton aria-label="Previous roster week" disabled={!onNavigateWeek}
                     onClick={() => onNavigateWeek?.(moment(calendarDate).subtract(7, 'days').toDate())}
-                    sx={{ width: 44, height: 44, color: '#5222B8' }}><ChevronLeftRoundedIcon /></IconButton>
+                    sx={{ ...leadingControls, width: 44, height: 44, borderRadius: '9px' }}><ChevronLeftRoundedIcon /></IconButton>
                   <IconButton aria-label="Next roster week" disabled={!onNavigateWeek}
                     onClick={() => onNavigateWeek?.(moment(calendarDate).add(7, 'days').toDate())}
-                    sx={{ width: 44, height: 44, color: '#5222B8' }}><ChevronRightRoundedIcon /></IconButton>
+                    sx={{ ...leadingControls, width: 44, height: 44, borderRadius: '9px' }}><ChevronRightRoundedIcon /></IconButton>
                 </Stack>
                 <Typography
+                  component="h2"
                   variant="h6"
                   sx={{
-                    fontFamily: BRAND_FONTS.heading,
-                    fontWeight: 700,
-                    color: BRAND_COLORS.navy,
-                    fontSize: { xs: 17, md: 20 },
+                    fontFamily: 'var(--ct-font-display)',
+                    fontWeight: 600,
+                    color: 'var(--ct-text-primary)',
+                    fontSize: { xs: 19, md: 23 },
+                    fontVariantNumeric: 'tabular-nums',
+                    lineHeight: 1.15,
+                    overflowWrap: 'anywhere',
                   }}
                 >
                   {monday.format('MMM D')} – {sunday.format('MMM D, YYYY')}
                 </Typography>
 
                 <Button size="small" disabled={!onNavigateWeek} onClick={() => onNavigateWeek?.(new Date())}
-                  sx={{ fontSize: 12.5, textTransform: 'none', fontWeight: 800, color: '#5222B8', minHeight: 44 }}>This week</Button>
-
+                  sx={{ ...leadingControls, fontSize: 12, fontWeight: 650, px: 1, minHeight: 44 }}>This week</Button>
+              </Stack>
+              <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{ minHeight: 24, mt: 0.75 }}>
                 {isLoading ? (
-                  <CircularProgress size={18} sx={{ color: BRAND_COLORS.purple }} />
+                  <CircularProgress aria-label="Loading roster week" size={18} sx={{ color: 'var(--ct-accent-strong)' }} />
                 ) : isPublished ? (
                   <Chip
                     icon={<CheckCircleIcon sx={{ fontSize: 16, color: 'inherit !important' }} />}
@@ -346,8 +408,8 @@ export default function RosterPlanningToolbar({
                     sx={{
                       fontWeight: 700,
                       letterSpacing: 0.5,
-                      bgcolor: BRAND_COLORS.successLight,
-                      color: BRAND_COLORS.successText,
+                      bgcolor: 'var(--ct-status-green-bg)',
+                      color: 'var(--ct-status-green-fg)',
                       borderRadius: '8px',
                       fontSize: 11,
                     }}
@@ -361,8 +423,8 @@ export default function RosterPlanningToolbar({
                       sx={{
                         fontWeight: 700,
                         letterSpacing: 0.5,
-                        bgcolor: BRAND_COLORS.warningLight,
-                        color: '#7B4800',
+                        bgcolor: 'var(--ct-status-amber-bg)',
+                        color: 'var(--ct-status-amber-fg)',
                         borderRadius: '8px',
                         fontSize: 11,
                       }}
@@ -370,196 +432,147 @@ export default function RosterPlanningToolbar({
                   </Tooltip>
                 )}
 
-                {period && (
-                  <Typography variant="body2" sx={{ color: BRAND_COLORS.body, fontWeight: 500 }}>
-                    ({period.total_assignments} {period.total_assignments === 1 ? 'shift' : 'shifts'} scheduled)
+                {typeof period?.total_assignments === 'number' && (
+                  <Typography variant="body2" sx={{ color: 'var(--ct-text-secondary)', fontWeight: 500 }}>
+                    {period.total_assignments} {period.total_assignments === 1 ? 'shift' : 'shifts'} scheduled
                   </Typography>
                 )}
               </Stack>
 
               {isPublished && period?.published_at && (
-                <Typography variant="caption" sx={{ color: BRAND_COLORS.body, display: 'block', mt: 0.5, fontSize: 12 }}>
+                <Typography variant="caption" sx={{ color: 'var(--ct-text-secondary)', display: 'block', mt: 0.5, fontSize: 12 }}>
                   Published {moment(period.published_at).format('MMM D, h:mm A')}
                   {period.published_by ? ` by ${period.published_by}` : ''}
                 </Typography>
               )}
             </Box>
 
-            {/* Middle: View Mode Switcher (Calendar, Staff, Stacked) */}
-            <Stack
-              direction="row"
-              flexWrap="wrap"
-              useFlexGap
-              gap={0.5}
-              sx={{
-                width: { xs: "100%", lg: "auto" },
-                bgcolor: BRAND_COLORS.mist,
-                p: 0.5,
-                borderRadius: '10px',
-                border: `1px solid ${BRAND_COLORS.border}`,
-              }}
-            >
-              <Button
-                size="small"
-                variant={viewMode === 'STAFF' ? 'contained' : 'text'}
-                startIcon={<PeopleAltIcon sx={{ fontSize: 16 }} />}
-                onClick={() => handleSetViewMode('STAFF')}
+            {/* Keep view choices before editing actions in both layouts and tab order. */}
+            <Stack direction={{ xs: 'column', lg: 'row' }} gap={1.25} alignItems={{ lg: 'center' }}
+              justifyContent="space-between" sx={{ pt: 1.5, borderTop: '1px solid var(--ct-border-color)' }}>
+              <Stack
+                role="group"
+                aria-label="Roster view"
+                direction="row"
+                flexWrap="wrap"
+                useFlexGap
+                gap={0.5}
                 sx={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  borderRadius: '8px',
-                  bgcolor: viewMode === 'STAFF' ? BRAND_COLORS.purple : 'transparent',
-                  color: viewMode === 'STAFF' ? 'white' : BRAND_COLORS.navy,
-                  boxShadow: 'none',
-                  '&:hover': {
-                    bgcolor: viewMode === 'STAFF' ? BRAND_COLORS.purpleHover : 'rgba(0,0,0,0.04)',
-                    boxShadow: 'none',
-                  },
+                  width: { xs: '100%', sm: 'fit-content' },
+                  flexShrink: 0,
+                  bgcolor: 'var(--ct-subtle-bg)',
+                  p: 0.5,
+                  borderRadius: '12px',
+                  border: '1px solid var(--ct-border-color)',
                 }}
               >
-                Week by staff
-              </Button>
-              <Button
-                size="small"
-                variant={viewMode === 'CALENDAR' ? 'contained' : 'text'}
-                startIcon={<CalendarMonthIcon sx={{ fontSize: 16 }} />}
-                onClick={() => handleSetViewMode('CALENDAR')}
-                sx={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  borderRadius: '8px',
-                  bgcolor: viewMode === 'CALENDAR' ? BRAND_COLORS.purple : 'transparent',
-                  color: viewMode === 'CALENDAR' ? 'white' : BRAND_COLORS.navy,
-                  boxShadow: 'none',
-                  '&:hover': {
-                    bgcolor: viewMode === 'CALENDAR' ? BRAND_COLORS.purpleHover : 'rgba(0,0,0,0.04)',
-                    boxShadow: 'none',
-                  },
-                }}
-              >
-                Calendar
-              </Button>
-              <Button
-                size="small"
-                variant={viewMode === 'STACKED' ? 'contained' : 'text'}
-                startIcon={<ViewWeekIcon sx={{ fontSize: 16 }} />}
-                onClick={() => handleSetViewMode('STACKED')}
-                sx={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  borderRadius: '8px',
-                  bgcolor: viewMode === 'STACKED' ? BRAND_COLORS.purple : 'transparent',
-                  color: viewMode === 'STACKED' ? 'white' : BRAND_COLORS.navy,
-                  boxShadow: 'none',
-                  '&:hover': {
-                    bgcolor: viewMode === 'STACKED' ? BRAND_COLORS.purpleHover : 'rgba(0,0,0,0.04)',
-                    boxShadow: 'none',
-                  },
-                }}
-              >
-                Day by day
-              </Button>
-            </Stack>
+                <Button
+                  size="small"
+                  variant="text"
+                  aria-pressed={viewMode === 'STAFF'}
+                  startIcon={<PeopleAltIcon sx={{ fontSize: 16 }} />}
+                  onClick={() => handleSetViewMode('STAFF')}
+                  sx={viewButton(viewMode === 'STAFF')}
+                >
+                  Week by staff
+                </Button>
+                <Button
+                  size="small"
+                  variant="text"
+                  aria-pressed={viewMode === 'CALENDAR'}
+                  startIcon={<CalendarMonthIcon sx={{ fontSize: 16 }} />}
+                  onClick={() => handleSetViewMode('CALENDAR')}
+                  sx={viewButton(viewMode === 'CALENDAR')}
+                >
+                  Calendar
+                </Button>
+                <Button
+                  size="small"
+                  variant="text"
+                  aria-pressed={viewMode === 'STACKED'}
+                  startIcon={<ViewWeekIcon sx={{ fontSize: 16 }} />}
+                  onClick={() => handleSetViewMode('STACKED')}
+                  sx={viewButton(viewMode === 'STACKED')}
+                >
+                  Day by day
+                </Button>
+              </Stack>
 
-            {/* Right: Action Buttons Toolbar */}
-            <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ gap: 1 }}>
-              {/* 1. Validation */}
-              <Button
-                variant="outlined"
-                size="small"
-                startIcon={<FactCheckIcon />}
-                onClick={handleValidate}
-                disabled={actionLoading || !period}
-                sx={{
-                  borderColor: BRAND_COLORS.border,
-                  color: BRAND_COLORS.navy,
-                  fontWeight: 600,
-                  borderRadius: '8px',
-                  '&:hover': { borderColor: BRAND_COLORS.blue, bgcolor: BRAND_COLORS.blueLight },
-                }}
-              >
-                Validate
-              </Button>
-
-              {/* 2. Publish / Unpublish */}
-              {!isPublished ? (
-                <RosterSafePublishButton
-                  pharmacyId={pharmacyId}
-                  calendarDate={calendarDate}
-                  onPublished={async () => {
-                    await fetchPeriodData();
-                    onRosterUpdated?.();
-                  }}
-                />
-              ) : (
+              <Stack role="group" aria-label="Roster actions" direction="row" gap={0.75} flexWrap="wrap" justifyContent={{ lg: 'flex-end' }}>
+                {/* 1. Validation */}
                 <Button
                   variant="outlined"
                   size="small"
-                  color="warning"
-                  startIcon={<UndoIcon />}
-                  onClick={handleUnpublish}
+                  startIcon={<FactCheckIcon />}
+                  onClick={handleValidate}
                   disabled={actionLoading || !period}
-                  sx={{ fontWeight: 600, borderRadius: '8px' }}
+                  sx={planningAction}
                 >
-                  Unpublish whole week
+                  Validate
                 </Button>
-              )}
 
-              {/* 3. Acknowledgements (if published) */}
-              {isPublished && (
+                {/* 2. Publish / Unpublish */}
+                {!isPublished ? (
+                  <RosterSafePublishButton
+                    pharmacyId={pharmacyId}
+                    calendarDate={calendarDate}
+                    onPublished={async () => {
+                      await fetchPeriodData();
+                      onRosterUpdated?.();
+                    }}
+                  />
+                ) : (
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    color="warning"
+                    startIcon={<UndoIcon />}
+                    onClick={handleUnpublish}
+                    disabled={actionLoading || !period}
+                    sx={{ ...planningAction, color: 'var(--ct-status-amber-fg)' }}
+                  >
+                    Unpublish whole week
+                  </Button>
+                )}
+
+                {/* 3. Acknowledgements (if published) */}
+                {isPublished && (
+                  <Button
+                    variant="outlined"
+                    size="small"
+                    startIcon={<HowToRegIcon />}
+                    onClick={handleViewAcknowledgements}
+                    disabled={actionLoading || ackScope === null}
+                    sx={planningAction}
+                  >
+                    Staff Status
+                  </Button>
+                )}
+
+                {/* 4. Copy Week */}
                 <Button
                   variant="outlined"
                   size="small"
-                  startIcon={<HowToRegIcon />}
-                  onClick={handleViewAcknowledgements}
-                  disabled={actionLoading}
-                  sx={{
-                    borderColor: '#B9DDE5',
-                    color: '#075B71',
-                    fontWeight: 600,
-                    borderRadius: '8px',
-                    '&:hover': { bgcolor: '#EAF7FA' },
-                  }}
+                  startIcon={<ContentCopyIcon />}
+                  onClick={() => setCopyDialogOpen(true)}
+                  disabled={actionLoading || !period}
+                  sx={planningAction}
                 >
-                  Staff Status
+                  Copy Week
                 </Button>
-              )}
 
-              {/* 4. Copy Week */}
-              <Button
-                variant="outlined"
-                size="small"
-                startIcon={<ContentCopyIcon />}
-                onClick={() => setCopyDialogOpen(true)}
-                disabled={actionLoading || !period}
-                sx={{
-                  borderColor: BRAND_COLORS.border,
-                  color: BRAND_COLORS.navy,
-                  fontWeight: 600,
-                  borderRadius: '8px',
-                  '&:hover': { borderColor: BRAND_COLORS.purple, bgcolor: BRAND_COLORS.purpleLight },
-                }}
-              >
-                Copy Week
-              </Button>
-
-              {/* 5. Templates */}
-              <Button
-                variant="outlined"
-                size="small"
-                startIcon={<BookmarkAddIcon />}
-                onClick={handleOpenTemplates}
-                disabled={actionLoading}
-                sx={{
-                  borderColor: BRAND_COLORS.border,
-                  color: BRAND_COLORS.navy,
-                  fontWeight: 600,
-                  borderRadius: '8px',
-                  '&:hover': { borderColor: BRAND_COLORS.purple, bgcolor: BRAND_COLORS.purpleLight },
-                }}
-              >
-                Templates
-              </Button>
+                {/* 5. Templates */}
+                <Button
+                  variant="outlined"
+                  size="small"
+                  startIcon={<BookmarkAddIcon />}
+                  onClick={handleOpenTemplates}
+                  disabled={actionLoading}
+                  sx={planningAction}
+                >
+                  Templates
+                </Button>
+              </Stack>
             </Stack>
           </Stack>
 
@@ -681,8 +694,8 @@ export default function RosterPlanningToolbar({
       {/* DIALOG 2: Staff Acknowledgements Breakdown */}
       {/* =================================================================== */}
       <Dialog
-        open={ackDialogOpen}
-        onClose={() => setAckDialogOpen(false)}
+        open={ackData !== null}
+        onClose={() => setAckReport(null)}
         maxWidth="md"
         fullWidth
       >
@@ -691,7 +704,7 @@ export default function RosterPlanningToolbar({
             <HowToRegIcon color="info" />
             <Typography variant="h6">Staff Shift Acknowledgements</Typography>
           </Stack>
-          <IconButton size="small" onClick={() => setAckDialogOpen(false)}>
+          <IconButton size="small" onClick={() => setAckReport(null)}>
             <CloseIcon />
           </IconButton>
         </DialogTitle>
@@ -775,11 +788,11 @@ export default function RosterPlanningToolbar({
                             color="success"
                             size="small"
                           />
-                          {w.acknowledged_at && (
-                            <Typography variant="caption" color="text.secondary">
-                              {moment(w.acknowledged_at).format('MMM D, h:mm A')}
-                            </Typography>
-                          )}
+                          <Typography variant="caption" color="text.secondary">
+                            {(typeof w.acknowledged_at === 'string'
+                              ? formatPharmacyShiftInstant(w.acknowledged_at, acknowledgementZone)
+                              : null) ?? 'Pharmacy-local time unavailable'}
+                          </Typography>
                         </Stack>
                       ) : (
                         <Chip label="Pending Confirmation" color="warning" size="small" variant="outlined" />
@@ -792,7 +805,7 @@ export default function RosterPlanningToolbar({
           )}
         </DialogContent>
         <DialogActions sx={{ px: 3, py: 2 }}>
-          <Button onClick={() => setAckDialogOpen(false)}>Close</Button>
+          <Button onClick={() => setAckReport(null)}>Close</Button>
         </DialogActions>
       </Dialog>
 
