@@ -22,6 +22,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import CalendarScopeGate, { type CalendarScopeProps } from './CalendarScopeGate';
 import CalendarOperationsPanel from './CalendarOperationsPanel';
+import CalendarWeekDrafts from './CalendarWeekDrafts';
 import { getSessionGeneration } from '@/utils/authSession';
 import {
   addDays,
@@ -45,6 +46,7 @@ import {
   deleteWorkNote,
   fetchMembershipsByPharmacy,
   getCalendarFeed,
+  signOffCalendarWorkNote,
   updateCalendarEvent,
   updateWorkNote,
 } from '@chemisttasker/shared-core';
@@ -93,10 +95,13 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
   const feedRequestGeneration = useRef(0);
   const feedScopeRef = useRef('');
   const [membersLoading, setMembersLoading] = useState(false);
+  const [membersRefresh, setMembersRefresh] = useState(0);
   const [items, setItems] = useState<CalendarItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmedFeedScope, setConfirmedFeedScope] = useState<string | null>(null);
+  const [feedVersion, setFeedVersion] = useState(0);
+  const [signOffBusy, setSignOffBusy] = useState(false);
 
   const [eventModalOpen, setEventModalOpen] = useState(false);
   const [noteModalOpen, setNoteModalOpen] = useState(false);
@@ -173,7 +178,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         if (request === memberRequestGeneration.current && isCurrent()) setMembersLoading(false);
       });
     return () => { memberRequestGeneration.current += 1; };
-  }, [selectedPharmacyId, canWriteNotes, session]);
+  }, [selectedPharmacyId, canWriteNotes, session, membersRefresh]);
 
   useEffect(() => {
     const newDate = format(selectedDay, 'yyyy-MM-dd');
@@ -277,6 +282,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
       if (request === feedRequestGeneration.current && isCurrent()) {
         setItems(combined);
         setConfirmedFeedScope(scopeKey);
+        setFeedVersion((value) => value + 1);
       }
     } catch (failure: any) {
       if (request === feedRequestGeneration.current && isCurrent()) {
@@ -352,6 +358,25 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     }
     return days;
   }, [currentMonth]);
+
+  const handleSignOff = async (item: CalendarItem) => {
+    const noteId = typeof item.id === 'number' ? item.id : item.seriesId;
+    if (!noteId || signOffBusy || !isCurrent() || !selectedPharmacyId) return;
+    setSignOffBusy(true);
+    setError(null);
+    try {
+      await withCalendarRequestBudget(() => signOffCalendarWorkNote(selectedPharmacyId, noteId));
+      if (isCurrent()) await loadFeed();
+    } catch (cause: any) {
+      if (!isCurrent()) return;
+      if (cause?.status === 403) void refreshScope();
+      setError(cause?.status === 400
+        ? 'Only completed work can be signed off. Reload the calendar and check the note.'
+        : 'The sign-off was not confirmed. Reload to check the note before retrying.');
+    } finally {
+      if (isCurrent()) setSignOffBusy(false);
+    }
+  };
 
   const hasCurrentFeed = !checking && confirmedFeedScope === scopeKey;
   const getEventsForDay = (day: Date) => (hasCurrentFeed ? items : []).filter((item) => isSameDay(item.date, day));
@@ -638,6 +663,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
   const noPharmacies = memberships.length === 0;
 
   const safeSelectedDay = isValid(selectedDay) ? selectedDay : new Date();
+  const draftWeek = format(startOfWeek(safeSelectedDay, { weekStartsOn: 1 }), 'yyyy-MM-dd');
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
@@ -661,6 +687,24 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         {checking && <Text accessibilityRole="alert">Checking calendar access…</Text>}
         {!checking && scope.working_dates !== null && <Text>Read-only calendar for your confirmed working days: {scope.working_dates.join(', ') || 'None'}. Other days, birthdays and staff details are not available.</Text>}
         {!checking && scope.working_dates === null && !scope.can_manage && <Text>Events are read-only. {scope.can_write_notes ? 'You can manage work notes.' : 'Work notes are read-only.'}</Text>}
+        {canManage && canWriteNotes && scope.working_dates === null && selectedPharmacyId && (
+          <CalendarWeekDrafts
+            key={draftWeek}
+            pharmacy={selectedPharmacyId}
+            pharmacyName={scope.name}
+            week={draftWeek}
+            date={format(safeSelectedDay, 'yyyy-MM-dd')}
+            members={pharmacyMembers
+              .filter((member) => member.status === 'ACCEPTED' && member.role !== 'CONTACT')
+              .map((member) => ({ id: member.id, label: getMemberLabel(member) }))}
+            directoryReady={!membersLoading}
+            retryDirectory={() => setMembersRefresh((value) => value + 1)}
+            isCurrent={isCurrent}
+            onPublish={() => void loadFeed()}
+            onDenied={() => void refreshScope()}
+            activity={feedVersion}
+          />
+        )}
         {!checking && <CalendarOperationsPanel scope={scope} date={format(safeSelectedDay, 'yyyy-MM-dd')} onDenied={refreshScope} />}
         <View style={[styles.mainGrid, isWide ? styles.mainGridWide : null]}>
           <Card style={[styles.card, isWide ? styles.calendarCardWide : null]}>
@@ -955,6 +999,22 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                 }}
                               >
                                 {item.status === 'DONE' ? 'Mark Open' : 'Mark Done'}
+                              </Button>
+                            )}
+
+                            {item.type === 'note' && item.noteData?.signed_off_at ? (
+                              <Chip compact mode="outlined" textStyle={{ color: '#6366F1' }}>
+                                Signed off{item.noteData?.signed_off_by_name ? ` by ${item.noteData.signed_off_by_name}` : ''}
+                              </Chip>
+                            ) : item.type === 'note' && item.status === 'DONE' && canManage && canWriteNotes && (
+                              <Button
+                                mode="outlined"
+                                compact
+                                accessibilityLabel={`Sign off ${item.title}`}
+                                disabled={signOffBusy}
+                                onPress={() => void handleSignOff(item)}
+                              >
+                                Sign off
                               </Button>
                             )}
                           </View>
