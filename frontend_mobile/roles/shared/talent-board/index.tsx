@@ -1150,7 +1150,7 @@ export function TalentBoardInner({
         ) : null}
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
-            <Text variant="headlineSmall" style={styles.title}>Find Talent</Text>
+            <Text variant="headlineSmall" style={styles.title}>Find talent</Text>
             {privateFeedFailure ? null : (
               <Text style={styles.subtitle}>{loading ? 'Loading...' : `Showing ${resultCount} active candidates matching your criteria`}</Text>
             )}
@@ -1199,7 +1199,7 @@ export function TalentBoardInner({
               ? (
                 <View style={styles.emptyBox}>
                   <Text variant="titleMedium" style={{ fontWeight: '700' }}>No candidates found</Text>
-                  <Text style={styles.subtitle}>We could not find any staff profiles matching your criteria.</Text>
+                  <Text style={styles.subtitle}>{activeFilterCount > 0 ? 'No staff profiles match these filters.' : 'There are no staff profiles to show yet.'}</Text>
                   {activeFilterCount > 0 ? <Button mode="outlined" contentStyle={styles.readAction} onPress={clearAllFilters}>Reset filters</Button>
                     : !publicMode && canRequestBooking ? <Button mode="outlined" contentStyle={styles.readAction} onPress={() => router.push(postShiftRoute as any)}>Post a shift</Button>
                     : <Text style={styles.subtitle}>New profiles appear here as people join.</Text>}

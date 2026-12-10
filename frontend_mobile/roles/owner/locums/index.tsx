@@ -105,7 +105,7 @@ export default function ManageLocumsScreen() {
     return (
         <SafeAreaView style={styles.container} edges={['left', 'right']}>
             <View style={styles.header}>
-                <Text variant="headlineSmall" style={styles.title}>Manage Locums</Text>
+                <Text variant="headlineSmall" style={styles.title}>Manage locums</Text>
                 <Text variant="bodyMedium" style={styles.subtitle}>
                     {selectedPharmacyName || (selectedPharmacyId ? 'Selected pharmacy' : 'No pharmacy selected')}
                 </Text>
