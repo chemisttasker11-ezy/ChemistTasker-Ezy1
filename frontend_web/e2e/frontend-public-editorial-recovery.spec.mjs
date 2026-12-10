@@ -161,8 +161,7 @@ for (const article of fixtures) {
     await expect(recovery).toBeVisible();
     await expect(page.getByText(/0 results|No stories found/)).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: /Search (news|articles)/ })).toHaveValue(query.q);
-    await expect(recovery.getByRole('link', { name: article.kind === 'news' ? 'Browse the blog' : 'Browse news' }))
-      .toHaveAttribute('href', article.kind === 'news' ? '/blog' : '/news');
+    await expect(recovery.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/');
     const matching = () => box.reads.filter(read => read.type === 'list' &&
       read.query.kind === article.kind && Object.entries(query).every(([key, value]) => read.query[key] === value)).length;
     expect(matching()).toBe(1);
@@ -178,14 +177,11 @@ for (const article of fixtures) {
     await page.goto(new URL(listPath + '?q=no+matching+story', origin).href);
     await expect(page.locator('#hub-main').getByText('0 results for “no matching story”')).toBeVisible();
     await expect(page.getByRole('link', { name: 'View all stories' })).toHaveAttribute('href', listPath);
-    const other = fixtures.find(value => value.kind !== article.kind);
     box.listUnavailable = true;
     await page.goto(url.href);
     await expect(recovery).toBeVisible();
-    box.listUnavailable = false;
-    await recovery.getByRole('link').press('Enter');
-    await expect(page).toHaveURL(new URL('/' + other.kind, origin).href);
-    await expect(page.getByRole('heading', { name: other.title })).toBeVisible();
+    await recovery.getByRole('link', { name: 'Back to home' }).press('Enter');
+    await expect(page).toHaveURL(new URL('/', origin).href);
   });
 
   test(`${article.kind} detail outage offers same story retry and section exit, true missing stays distinct`, async ({ page }) => {

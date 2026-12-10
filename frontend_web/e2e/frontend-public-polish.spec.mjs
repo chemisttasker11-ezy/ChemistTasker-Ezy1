@@ -17,6 +17,17 @@ async function anonymous(page, extra = () => undefined, accountStatus = () => 40
   });
 }
 
+test('a missing public route uses the shared navigation and recovery links', async ({ page }) => {
+  await anonymous(page);
+  await page.goto('/missing-public-page');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: "This page isn't here." })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#public-content');
+  await expect(page.getByRole('contentinfo').getByRole('navigation', { name: 'Explore' })).toBeVisible();
+  await expect(main.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/');
+  await expect(main.getByRole('link', { name: 'Find shifts' })).toHaveAttribute('href', '/shifts/public-board');
+});
+
 test('public prices and contact stay available during an account outage', async ({ page }) => {
   let status = 503;
   await anonymous(page, undefined, () => status);

@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 export default function ErrorPage() {
   const onDirectory = usePathname() === '/hubs';
   return (
-    <main className="ct-card ct-invite">
+    <main className="ct-card ct-invite ct-hub-error">
       <h1>The community is temporarily unavailable.</h1>
       <p>Try this page again, or {onDirectory ? 'return to ChemistTasker' : 'browse other communities'}.</p>
       <div className="ct-actions">
