@@ -231,3 +231,19 @@ class WorkNoteCompletion(models.Model):
             f"WorkNoteCompletion#{self.pk} note={self.work_note_id} "
             f"membership={self.membership_id} date={self.occurrence_date}"
         )
+
+
+class CalendarWorkDraft(models.Model):
+    """Private manager preparation. Staff execution starts at WorkNote creation."""
+
+    pharmacy = models.ForeignKey('client_profile.Pharmacy', on_delete=models.CASCADE)
+    date = models.DateField()
+    title = models.CharField(max_length=255)
+    body = models.TextField(blank=True)
+    assignee_ids = models.JSONField(default=list, blank=True)
+    revision = models.PositiveIntegerField(default=1)
+    # Keep the receipt even if the published note is subsequently deleted.
+    published_note_id = models.PositiveBigIntegerField(null=True, editable=False)
+
+    class Meta:
+        indexes = [models.Index(fields=['pharmacy', 'date', 'published_note_id'], name='calendar_draft_scope_idx')]

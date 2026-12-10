@@ -8,6 +8,7 @@ const scope = { id: 101, pharmacy_id: 101, name: 'Planner pharmacy', timezone: '
 function fixture(page, user, authority, feeds) {
     return installApiFixture(page, user, (route, { path, url }) => {
         if (path.endsWith('/calendar-scope/')) return json(route, [authority]);
+        if (path.endsWith('/calendar-drafts/101/')) return json(route, { items: [], has_more: false });
         if (path.endsWith('/calendar-feed/')) {
             const from = url.searchParams.get('date_from');
             const to = url.searchParams.get('date_to');

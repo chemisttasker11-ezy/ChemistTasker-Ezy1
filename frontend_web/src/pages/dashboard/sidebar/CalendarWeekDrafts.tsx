@@ -1,0 +1,167 @@
+import { useEffect, useRef, useState } from 'react';
+import { Alert, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, Paper, Stack, TextField, Typography } from '@mui/material';
+import { Add, LockOutlined } from '@mui/icons-material';
+import { format } from 'date-fns';
+import { ApiError, createCalendarDraft, deleteCalendarDraft, getCalendarDrafts, publishCalendarDrafts, updateCalendarDraft, type CalendarDraft, type CalendarDraftFields } from '@chemisttasker/shared-core';
+
+type Member = { id: number; label: string };
+type Props = {
+    pharmacy: number;
+    pharmacyName: string;
+    week: string;
+    date: string;
+    members: Member[];
+    directoryReady: boolean;
+    retryDirectory: () => void;
+    isCurrent: () => boolean;
+    onPublish: () => void;
+    onDenied: () => void;
+};
+type Editor = { source?: CalendarDraft; fields: CalendarDraftFields; removing?: boolean };
+
+const initialFields = (date: string): CalendarDraftFields => ({ date, title: '', body: '', assignee_ids: [] });
+
+export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date, members, directoryReady, retryDirectory, isCurrent, onPublish, onDenied }: Props) {
+    const [drafts, setDrafts] = useState<CalendarDraft[] | null>(null);
+    const [hasMore, setHasMore] = useState(false);
+    const [refresh, setRefresh] = useState(0);
+    const [failed, setFailed] = useState(false);
+    const [error, setError] = useState('');
+    const [notice, setNotice] = useState('');
+    const [editor, setEditor] = useState<Editor | null>(null);
+    const [review, setReview] = useState<CalendarDraft[] | null>(null);
+    const [busy, setBusy] = useState(false);
+    const alive = useRef(false);
+    const canAct = () => alive.current && isCurrent();
+    const latest = useRef({ isCurrent, onDenied });
+    latest.current = { isCurrent, onDenied };
+    useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+    useEffect(() => {
+        const controller = new AbortController();
+        setFailed(false);
+        setDrafts(null);
+        getCalendarDrafts(pharmacy, week, controller.signal).then(result => {
+            if (controller.signal.aborted || !latest.current.isCurrent()) return;
+            setDrafts(result.items);
+            setHasMore(result.has_more);
+        }).catch((cause: unknown) => {
+            if (controller.signal.aborted || !latest.current.isCurrent()) return;
+            setFailed(true);
+            if (cause instanceof ApiError && cause.status === 403) latest.current.onDenied();
+        });
+        return () => controller.abort();
+    }, [pharmacy, week, refresh]);
+
+    const ready = drafts?.filter(row => !row.blocker) ?? [];
+    const assigneeList = (ids: number[]) => ids.map(id => members.find(member => member.id === id)?.label ?? 'Unavailable staff member').join(', ');
+    const dayLabel = (day: string) => format(new Date(`${day}T12:00:00`), 'EEE d MMM');
+    const update = (value: Partial<CalendarDraftFields>) => setEditor(previous => previous ? { ...previous, fields: { ...previous.fields, ...value } } : null);
+    const openDraft = (source?: CalendarDraft) => {
+        setError('');
+        setEditor({ source, fields: source ? { date: source.date, title: source.title, body: source.body, assignee_ids: source.assignee_ids } : initialFields(date) });
+    };
+    const beginReview = () => { setError(''); setReview(drafts ?? []); };
+    async function run(operation: () => Promise<unknown>, done: string, after?: () => void) {
+        if (busy || !canAct()) return;
+        setBusy(true);
+        setError('');
+        setNotice('');
+        try {
+            await operation();
+            if (!canAct()) return;
+            setEditor(null);
+            setReview(null);
+            setNotice(done);
+            setRefresh(value => value + 1);
+            after?.();
+        } catch (cause) {
+            if (!canAct()) return;
+            if (cause instanceof ApiError && cause.status === 403) { onDenied(); return; }
+            setError(cause instanceof ApiError && cause.status === 400
+                ? 'A draft or assignment changed. Check the selection or reload the latest drafts before trying again.'
+                : 'The change was not confirmed. Reload to check the latest drafts before retrying.');
+        } finally {
+            if (canAct()) setBusy(false);
+        }
+    }
+    const chosen = review?.filter(row => !row.blocker) ?? [];
+    const namesVerified = directoryReady && chosen.every(row => row.assignee_ids.every(id => members.some(member => member.id === id)));
+    return <Paper component="section" variant="outlined" aria-labelledby="calendar-drafts-heading" sx={{ p: { xs: 1.5, sm: 2.5 }, mb: 2, borderRadius: 3 }}>
+        <Stack spacing={1.5}>
+            <Stack direction="row" gap={1} justifyContent="space-between" alignItems="center" flexWrap="wrap">
+                <div><Typography variant="h6" component="h3" id="calendar-drafts-heading">Private work drafts</Typography>
+                    <Typography variant="body2" color="text.secondary">Drafts are visible only to managers with access to this pharmacy.</Typography></div>
+                <Button variant="outlined" startIcon={<Add />} onClick={() => openDraft()} disabled={busy} sx={{ minHeight: 44 }}>Add draft</Button>
+            </Stack>
+            {notice && <Alert severity="success">{notice}</Alert>}
+            {failed ? <Alert severity="error" action={<Button onClick={() => setRefresh(value => value + 1)}>Retry drafts</Button>}>Drafts could not be loaded.</Alert>
+                : drafts === null ? <CircularProgress size={22} aria-label="Loading private drafts" />
+                    : drafts.length === 0 && <Typography variant="body2" color="text.secondary">No private drafts for this week.</Typography>}
+            {hasMore && <Alert severity="info">Showing the first 100 drafts. Refresh the list after publishing or removing some to see the rest.</Alert>}
+            {drafts?.map(row => <Paper key={row.id} variant="outlined" sx={{ p: 1.25, borderInlineStart: 3, borderInlineStartColor: row.blocker ? 'warning.main' : 'primary.main' }}>
+                <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={0.75}>
+                    <div><Typography fontWeight={650} sx={{ overflowWrap: 'anywhere' }}>{dayLabel(row.date)} · {row.title}</Typography>
+                        <Typography variant="body2" color="text.secondary">{row.blocker || (directoryReady ? assigneeList(row.assignee_ids) : 'Staff details unavailable')}</Typography></div>
+                    <Stack direction="row" alignItems="center" gap={0.75}><Chip size="small" label={row.blocker ? 'Needs assignment' : 'Draft'} color={row.blocker ? 'warning' : 'default'} />
+                        <Button size="small" aria-label={`Edit draft ${row.title}`} onClick={() => openDraft(row)} sx={{ minHeight: 44 }}>Edit</Button></Stack>
+                </Stack>
+            </Paper>)}
+            {Boolean(drafts?.length) && <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1}>
+                <Typography variant="body2">{ready.length} ready · {(drafts?.length ?? 0) - ready.length} held</Typography>
+                <Button variant="contained" startIcon={<LockOutlined />} onClick={beginReview} disabled={busy} sx={{ minHeight: 44 }}>Review &amp; publish</Button>
+            </Stack>}
+        </Stack>
+        <Dialog open={Boolean(editor)} fullWidth maxWidth="sm" onClose={() => !busy && setEditor(null)}>
+            <DialogTitle>{editor?.removing ? 'Remove draft?' : editor?.source ? 'Edit private draft' : 'Add private draft'}</DialogTitle>
+            {editor && <DialogContent dividers>
+                {error && <Alert severity="error" sx={{ mb: 1 }}>{error}</Alert>}
+                {editor.removing ? <Typography>{editor.fields.title} will not be added to Calendar.</Typography> : <Stack spacing={2}>
+                    <TextField label="Title" value={editor.fields.title} onChange={event => update({ title: event.target.value })} disabled={busy} inputProps={{ maxLength: 255 }} />
+                    <TextField label="Date" type="date" value={editor.fields.date} onChange={event => update({ date: event.target.value })} disabled={busy} slotProps={{ inputLabel: { shrink: true } }} />
+                    <TextField label="Instructions (optional)" multiline minRows={2} value={editor.fields.body} onChange={event => update({ body: event.target.value })} disabled={busy} inputProps={{ maxLength: 4000 }} />
+                    {!directoryReady && <Alert severity="info" action={<Button onClick={retryDirectory}>Retry staff list</Button>}>Staff list unavailable. You can still save an unassigned draft.</Alert>}
+                    {directoryReady && <TextField select label="Assignees (optional in draft)" value={editor.fields.assignee_ids}
+                        onChange={event => update({ assignee_ids: (event.target.value as unknown as number[]) })}
+                        disabled={busy} slotProps={{ select: { multiple: true } }}>
+                        {members.map(member => <MenuItem key={member.id} value={member.id}>{member.label}</MenuItem>)}
+                        {editor.fields.assignee_ids.filter(id => !members.some(member => member.id === id)).map(id => <MenuItem key={id} value={id}>Unavailable staff member</MenuItem>)}
+                    </TextField>}
+                </Stack>}
+            </DialogContent>}
+            <DialogActions sx={{ flexWrap: 'wrap' }}>
+                <Button onClick={() => setEditor(null)} disabled={busy}>Cancel</Button>
+                {error && <Button disabled={busy} onClick={() => { setEditor(null); setRefresh(value => value + 1); }}>Reload drafts</Button>}
+                {editor?.source && !editor.removing && <Button color="error" disabled={busy} onClick={() => setEditor({ ...editor, removing: true })}>Remove</Button>}
+                {editor?.source && editor.removing ? <Button color="error" variant="contained" disabled={busy} onClick={() => {
+                    const source = editor.source!;
+                    void run(() => deleteCalendarDraft(pharmacy, source.id, source.revision), 'Draft removed.');
+                }}>Remove draft</Button> : editor && <Button variant="contained" disabled={busy || !editor.fields.title.trim() || !editor.fields.date || (!directoryReady && editor.fields.assignee_ids.length > 0)} onClick={() => {
+                    const { fields, source } = editor;
+                    void run(() => source ? updateCalendarDraft(pharmacy, source.id, { ...fields, revision: source.revision }) : createCalendarDraft(pharmacy, fields), 'Draft saved privately.');
+                }}>Save draft</Button>}
+            </DialogActions>
+        </Dialog>
+        <Dialog open={review !== null} fullWidth maxWidth="sm" onClose={() => !busy && setReview(null)}>
+            <DialogTitle>Review &amp; publish</DialogTitle>
+            <DialogContent dividers>
+                <Stack spacing={1.25}>
+                    <Typography fontWeight={650}>{pharmacyName} · Week of {dayLabel(week)}</Typography>
+                    <Typography variant="body2">{chosen.length} ready to publish. {(review?.length ?? 0) - chosen.length} will stay in draft.</Typography>
+                    {!namesVerified && <Alert severity="warning" action={<Button onClick={retryDirectory}>Retry staff list</Button>}>Make sure every assignee is shown in the current staff list before publishing.</Alert>}
+                    {error && <Alert severity="error">{error}</Alert>}
+                    {review?.map(row => <Paper key={row.id} variant="outlined" sx={{ p: 1.25 }}>
+                        <Typography fontWeight={650} sx={{ overflowWrap: 'anywhere' }}>{dayLabel(row.date)} · {row.title}</Typography>
+                        <Typography variant="body2" color={row.blocker ? 'warning.main' : 'text.secondary'}>{row.blocker ? `Held: ${row.blocker}` : directoryReady ? assigneeList(row.assignee_ids) : 'Staff list unavailable'}</Typography>
+                    </Paper>)}
+                </Stack>
+            </DialogContent>
+            <DialogActions sx={{ flexWrap: 'wrap' }}><Button onClick={() => setReview(null)} disabled={busy}>Back</Button>
+                {error && <Button disabled={busy} onClick={() => { setReview(null); setRefresh(value => value + 1); }}>Reload drafts</Button>}
+                <Button variant="contained" disabled={busy || !namesVerified || !chosen.length || Boolean(error)} onClick={() => {
+                    void run(() => publishCalendarDrafts(pharmacy, week, chosen.map(({ id, revision }) => ({ id, revision }))),
+                        `${chosen.length} ${chosen.length === 1 ? 'work note published' : 'work notes published'} to Calendar.`, onPublish);
+                }}>Publish {chosen.length} {chosen.length === 1 ? 'work note' : 'work notes'}</Button>
+            </DialogActions>
+        </Dialog>
+    </Paper>;
+}

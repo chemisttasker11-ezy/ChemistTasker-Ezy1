@@ -1,0 +1,82 @@
+from django.test import TestCase
+from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_staff_member
+from team_calendar.models import CalendarChange, CalendarWorkDraft, WorkNote
+
+
+class CalendarDraftTests(TestCase):
+    day = '2026-12-16'
+    week = '2026-12-14'
+
+    def setUp(self):
+        self.owner, self.pharmacy = make_owner_with_pharmacy('Draft test')
+        self.worker, self.member = make_staff_member(self.pharmacy)
+        self.other, self.other_pharmacy = make_owner_with_pharmacy('Other location')
+        self.other_worker, self.other_member = make_staff_member(self.other_pharmacy)
+        self.manager = client_for(self.owner)
+        self.base = f'/api/v1/calendar-drafts/{self.pharmacy.pk}/'
+
+    def add(self, title='Check stock', assignees=None):
+        response = self.manager.post(self.base, {
+            'date': self.day, 'title': title, 'assignee_ids': [self.member.pk] if assignees is None else assignees,
+        }, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        return response.data
+
+    def publish(self, *rows, week=None):
+        return self.manager.post(self.base + 'publish/', {'week': week or self.week,
+            'items': [{key: row[key] for key in ('id', 'revision')} for row in rows]}, format='json')
+
+    def feed(self, client):
+        response = client.get('/api/v1/calendar-feed/', {'pharmacy_id': self.pharmacy.pk,
+            'date_from': self.day, 'date_to': self.day})
+        self.assertEqual(response.status_code, 200)
+        return response.data['work_notes']
+
+    def test_private_scope_and_publish_once_with_audit(self):
+        row = self.add()
+        for attacker in (client_for(self.worker), client_for(self.other)):
+            self.assertEqual(attacker.get(self.base, {'week': self.week}).status_code, 403)
+            self.assertEqual(attacker.post(self.base + 'publish/', {'week': self.week, 'items': [row]}, format='json').status_code, 403)
+            self.assertEqual(attacker.delete(f"{self.base}{row['id']}/?revision=1").status_code, 403)
+        self.assertEqual(self.feed(client_for(self.worker)), [])
+        first = self.publish(row)
+        self.assertEqual(first.status_code, 200, first.data)
+        self.assertEqual(self.publish(row).data, first.data)
+        self.assertEqual(WorkNote.objects.count(), 1)
+        note = WorkNote.objects.get()
+        self.assertEqual(note.assignees.get().membership_id, self.member.pk)
+        self.assertEqual(CalendarChange.objects.get(entity_id=note.pk, entity_type='note').after['title'], row['title'])
+        self.assertEqual(self.feed(client_for(self.worker))[0]['title'], row['title'])
+        self.assertEqual(self.manager.get(self.base, {'week': self.week}).data['items'], [])
+        self.assertEqual(self.manager.delete(f"{self.base}{row['id']}/?revision=1").status_code, 404)
+
+    def test_blocked_selection_never_partially_publishes(self):
+        ready = self.add()
+        held = self.add('Unassigned', [])
+        self.assertIn('Choose', held['blocker'])
+        self.assertEqual(self.publish(ready, held).status_code, 400)
+        self.assertFalse(WorkNote.objects.exists())
+        self.assertEqual(self.publish(ready).status_code, 200)
+        self.assertEqual(CalendarWorkDraft.objects.filter(published_note_id__isnull=True).get().pk, held['id'])
+
+    def test_stale_revisions_cannot_publish_or_remove_and_revoked_assignee_blocks(self):
+        row = self.add()
+        detail = f"{self.base}{row['id']}/"
+        changed = self.manager.put(detail, row | {'title': 'Updated stock check'}, format='json')
+        self.assertEqual(changed.status_code, 200, changed.data)
+        self.assertEqual(self.publish(row).status_code, 400)
+        self.assertEqual(self.manager.delete(detail + '?revision=1').status_code, 400)
+        self.assertEqual(self.publish(changed.data, week='2026-12-21').status_code, 400)
+        self.member.is_active = False
+        self.member.save(update_fields=['is_active'])
+        self.assertTrue(self.manager.get(self.base, {'week': self.week}).data['items'][0]['blocker'])
+        self.assertEqual(self.publish(changed.data).status_code, 400)
+        self.assertFalse(WorkNote.objects.exists())
+        self.assertEqual(self.manager.delete(detail + '?revision=2').status_code, 204)
+
+    def test_foreign_members_and_non_mondays_are_rejected(self):
+        response = self.manager.post(self.base, {'date': self.day, 'title': 'Foreign staff',
+             'assignee_ids': [self.other_member.pk]}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(self.manager.get(self.base, {'week': self.day}).status_code, 400)
+        self.assertFalse(CalendarWorkDraft.objects.exists())
