@@ -92,6 +92,17 @@ def _timesheet_projection(timesheet, period, *, timezone_name=None):
     for roster in roster_rows:
         del roster["requires_attendance_link"]
     checks.extend(comparison_checks)
+    # Fail closed: an ABN (invoiced) booking routed to PAYROLL would be paid twice. Only a routing fix clears it.
+    for roster in roster_rows:
+        if (period.pharmacy.use_chemisttasker_payroll and roster["settlement_channel"] == "PAYROLL"
+                and roster["payment_preference"] == "ABN"):
+            checks.append(_check(
+                "CONTRADICTORY_PAYROLL_ROUTING", "BLOCKER",
+                "This booking is an ABN (invoiced) booking but is routed to payroll. "
+                "Contact support to correct its routing before approval.",
+                work_date=roster["date"], identity_parts=["assignment", roster["assignment_id"]],
+                details={"assignment_id": roster["assignment_id"]},
+            ))
 
     engagement_rows, missing_engagement_dates = _attach_employment_engagements(
         day_rows,

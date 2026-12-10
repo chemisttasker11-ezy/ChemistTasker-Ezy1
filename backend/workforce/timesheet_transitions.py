@@ -145,6 +145,7 @@ def decide_check(check, user, decision: str, reason: str):
             raise ValidationError("This check belongs to an earlier revision. Refresh and review the current timesheet.")
         source_required = {
             "MISSING_CLOCK_IN", "MISSING_CLOCK_OUT", "UNRESOLVED_PROVISIONAL_ATTENDANCE", "UNLINKED_PAYROLL_CARRYOVER",
+            "CONTRADICTORY_PAYROLL_ROUTING",
         }
         if check.code in source_required and decision in {TimesheetCheckDecision.Decision.RESOLVED, TimesheetCheckDecision.Decision.WAIVED}:
             raise ValidationError("This blocker must be corrected at the attendance source; it cannot be waived from the timesheet.")

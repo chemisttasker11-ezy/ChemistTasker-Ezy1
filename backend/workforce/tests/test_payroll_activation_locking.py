@@ -24,7 +24,7 @@ from workforce import signals, timesheet_transitions
 from workforce.models import EmploymentEngagement, RosterPeriod, Timesheet, TimesheetManifest, TimesheetPeriod
 from workforce.payroll_export import payroll_csv
 from workforce.tests.test_timesheets import create_dated_payroll_engagement
-from workforce.timesheets import approve_timesheet, build_timesheet, correct_locked_period, lock_period
+from workforce.timesheets import approve_timesheet, build_timesheet, correct_locked_period, decide_check, lock_period
 
 
 class PayrollFreezeFixture:
@@ -207,6 +207,30 @@ class PayrollOnlyChecksSkipAbnAndTimesheetOnlyWork(PayrollFreezeFixture, TestCas
         self.assert_only_tfn_payroll_raises("UNLINKED_PAYROLL_CARRYOVER", offer=False)
         check = self.route("TFN", "PAYROLL", offer=False).checks.get(code="UNLINKED_PAYROLL_CARRYOVER")
         self.assertIn("Publish that roster week", check.message)  # linking cannot clear it; publishing does
+
+    def test_abn_row_marked_payroll_fails_closed_in_both_roster_states(self):
+        # Contradictory legacy routing (ABN preference, PAYROLL channel) must never be frozen into payroll.
+        week = self.slot.date - timedelta(days=self.slot.date.weekday())
+        for published in (False, True):
+            with self.subTest(published=published):
+                if published:
+                    RosterPeriod.objects.create(pharmacy=self.pharmacy, week_start=week,
+                                                status=RosterPeriod.Status.PUBLISHED, created_by=self.manager)
+                revision = self.route("ABN", "PAYROLL")
+                contradictions = revision.checks.filter(code="CONTRADICTORY_PAYROLL_ROUTING")
+                if not published:
+                    # Unpublished: the row never reaches the roster, so it cannot reach payroll.
+                    self.assertEqual(revision.snapshot["roster"], [])
+                    self.assertFalse(contradictions.exists())
+                    continue
+                check = contradictions.get()
+                self.assertEqual(check.severity, "BLOCKER")
+                with self.assertRaises(ValidationError):
+                    approve_timesheet(self.timesheet, self.manager, revision.revision_number)
+                with self.assertRaises(ValidationError):
+                    decide_check(check, self.manager, "WAIVED", "Pay it anyway")
+                with self.assertRaises(ValidationError):
+                    lock_period(TimesheetPeriod.objects.get(pk=self.period.pk), self.manager)
 
     def test_blank_preference_payroll_booking_is_paid_without_an_unclearable_blocker(self):
         # A legacy PAYROLL booking with no saved preference is still payroll work (only ABN is invoiced).

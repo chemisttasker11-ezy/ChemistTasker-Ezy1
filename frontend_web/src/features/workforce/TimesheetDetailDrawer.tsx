@@ -74,7 +74,7 @@ function CheckCard({ check, onChanged, onFixSource }: { check: TimesheetCheck; o
   const resolved = check.decision?.decision === 'RESOLVED' || check.decision?.decision === 'WAIVED';
   const severity = SEVERITY[check.severity] ?? SEVERITY.INFO;
   const missingPunch = check.code === 'MISSING_CLOCK_IN' || check.code === 'MISSING_CLOCK_OUT';
-  const sourceRequired = missingPunch || ['UNRESOLVED_PROVISIONAL_ATTENDANCE', 'UNLINKED_PAYROLL_CARRYOVER'].includes(check.code);
+  const sourceRequired = missingPunch || ['UNRESOLVED_PROVISIONAL_ATTENDANCE', 'UNLINKED_PAYROLL_CARRYOVER', 'CONTRADICTORY_PAYROLL_ROUTING'].includes(check.code);
   const decide = async (decision: 'RESOLVED' | 'WAIVED' | 'REOPENED') => {
     setBusy(decision);
     setFailed('');
