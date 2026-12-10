@@ -589,7 +589,7 @@ test('Expo inbox exposes full notification text and status without relying on co
   const body = 'Here is a long alert with details that might need more than two lines on a narrow phone. '.repeat(4);
   h.waitFor(1, page([notice(1, { unread: true, body, payload: { important: true } }), notice(2)]));
   const nodes = await h.focus();
-  assert.ok(nodes.some(node => node.props.accessibilityRole === 'header' && node.props.children === 'Alerts'));
+  assert.ok(nodes.some(node => node.props.accessibilityRole === 'header' && node.props.children === 'Notifications'));
   const row = h.list().props.renderItem({ item: h.rows(nodes)[0] });
   const [open, check] = row.props.children;
   assert.equal(open.props.accessibilityRole, 'button');
@@ -622,7 +622,7 @@ test('Expo settings separate defaults and overrides and show confirmation only w
   t.after(h.unmount);
   let nodes = await focusPreferences(h, eventPreferences(null));
   const heading = label => nodes.some(node => node.props.accessibilityRole === 'header' && node.props.children === label);
-  for (const label of ['Alert settings', 'Category defaults', 'Individual alerts']) assert.ok(heading(label), label);
+  for (const label of ['Notification settings', 'Category defaults', 'Individual alerts']) assert.ok(heading(label), label);
   assert.ok(nodes.some(node => node.type === 'Button' && node.props.children === 'Go back'));
   assert.equal(h.list().props.refreshControl, undefined, 'settings do not expose the inbox-only refresh');
   const pending = deferred();
@@ -652,7 +652,7 @@ test('Expo alert settings can return to the real previous screen or reach alerts
   assert.deepEqual(h.routes, ['BACK']);
   h.scope.hasNavigationHistory = false;
   nodes = await h.settle();
-  nodes.find(node => node.type === 'Button' && node.props.children === 'Go to alerts').props.onPress();
+  nodes.find(node => node.type === 'Button' && node.props.children === 'Back to notifications').props.onPress();
   assert.deepEqual(h.routes, ['BACK', '/notifications']);
 });
 
