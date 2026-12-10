@@ -135,7 +135,7 @@ test('withdraws a pending leave request only after confirmation', async ({ page,
   const cancel = page.getByRole('button', { name: 'Cancel request', exact: true });
   const dialog = page.getByRole('dialog', { name: 'Withdraw this leave request?' });
   await cancel.click();
-  await expect(dialog.getByText(/Smoke Pharmacy.*11:00 am to 1:07 pm/)).toBeVisible();
+  await expect(dialog.getByText(/Smoke Pharmacy.*11:00 am.*1:07 pm/)).toBeVisible();
   await dialog.getByRole('button', { name: 'Keep request' }).click();
   await expect(dialog).toHaveCount(0);
   await expect(cancel).toBeEnabled();

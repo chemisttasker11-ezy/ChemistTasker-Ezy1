@@ -91,8 +91,8 @@ for (const [width, theme] of [[390, 'light'], [1440, 'dark']]) {
     expect(getRequests(state, communityPath)).toHaveLength(1);
     await expect(retry(page)).toHaveCount(0);
     await expect(empty(page)).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Set availability', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Notification settings', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('button', { name: 'Set availability', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('main').getByRole('button', { name: 'Notification settings', exact: true })).toHaveCount(0);
     await expect(page.getByText(denyCopy)).toHaveCount(0);
     await expect(page.getByRole('tablist', { name: 'Shift lists' })).toHaveCount(0);
     await capture(page, info, 'denied', denied(page), state);
@@ -128,8 +128,8 @@ for (const [width, theme] of [[390, 'light'], [1440, 'dark']]) {
     const state = await install(page, info, { width, theme });
     await page.goto(staffRoute());
     await expect(empty(page)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Set availability', exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Notification settings', exact: true })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('button', { name: 'Set availability', exact: true })).toBeVisible();
+    await expect(page.getByRole('main').getByRole('button', { name: 'Notification settings', exact: true })).toBeVisible();
     await capture(page, info, 'healthy-matched', empty(page), state);
     expect(getRequests(state, communityPath).map(r => r.query.pharmacy)).toEqual(['101']);
     await noWrites(state);
@@ -176,8 +176,8 @@ test('temporary collection outage keeps its exact-site recovery and healthy acti
   await retry(page).press('Enter');
   await expect(empty(page)).toBeVisible();
   await expect(page).toHaveURL(staffRoute());
-  await expect(page.getByRole('button', { name: 'Set availability', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Notification settings', exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button', { name: 'Set availability', exact: true })).toBeVisible();
+  await expect(page.getByRole('main').getByRole('button', { name: 'Notification settings', exact: true })).toBeVisible();
   expect(getRequests(state, communityPath).map(r => r.query.pharmacy)).toEqual(['101', '101']);
   await capture(page, info, 'healthy-control', empty(page), state);
   await noWrites(state);

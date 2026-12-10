@@ -2165,7 +2165,7 @@ export default function KioskPage() {
                     </Grid>
                   )}
 
-                  <Stack direction="row" alignItems="center" spacing={1.5} aria-label={`Staff PIN, ${pin.length} digits entered`}>
+                  <Stack direction="row" alignItems="center" flexWrap="wrap" useFlexGap spacing={1.5} aria-label={`Staff PIN, ${pin.length} digits entered`}>
                     <Typography sx={{ fontWeight: 700, fontSize: 15, flexShrink: 0 }}>Staff PIN <Box component="span" sx={{ fontWeight: 400, color: counter.muted }}>· 4 to 6 digits</Box></Typography>
                     <Stack direction="row" spacing={1}>
                       {Array.from({ length: Math.max(4, pin.length) }, (_, i) => <Box key={i} aria-hidden="true" sx={{ width: 36, height: 32, border: `1px solid ${counter.line}`, borderRadius: 1, display: "grid", placeItems: "center", bgcolor: "#fff", fontSize: 24, color: counter.ink }}>{i < pin.length ? "•" : ""}</Box>)}
