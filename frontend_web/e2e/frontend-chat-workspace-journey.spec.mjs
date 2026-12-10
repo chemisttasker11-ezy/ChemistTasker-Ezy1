@@ -22,7 +22,7 @@ const message = id => ({
   created_at: '2026-10-10T09:11:00Z', attachment_url: null, is_deleted: false,
 });
 
-async function install(page, baseURL, user, { holdLater = false, mismatchFirst = false } = {}) {
+async function install(page, baseURL, user, { holdLater = false, mismatchFirst = false, access = null } = {}) {
   const origin = new URL(baseURL).origin;
   if (new URL(origin).hostname !== '127.0.0.1') throw new Error('Chat workspace evidence requires loopback.');
   const reads = [], prohibitedWrites = [], readReceipts = [];
@@ -58,6 +58,10 @@ async function install(page, baseURL, user, { holdLater = false, mismatchFirst =
     const action = match[2] || 'room';
     reads.push([action, id]);
     if (id === closedId) return json(route, { detail: 'Synthetic private denial diagnostic' }, 403);
+    if (access && id === known.id && access.state === 'denied') return json(route, { detail: 'Synthetic private denial diagnostic' }, 403);
+    if (access && id === known.id && access.state === 'restored' && action === 'messages') {
+      return json(route, collection([{ ...message(id), id: 999, body: 'Synthetic restored history' }]));
+    }
     const record = [known, later].find(row => row.id === id);
     if (!record) return json(route, {}, 404);
     if (action === 'messages') return json(route, collection([message(id)]));
@@ -200,3 +204,22 @@ for (const [name, user, path] of [
     expect(prohibitedWrites).toEqual([]);
   });
 }
+
+test('a denied conversation can be reopened fresh once access is restored, without its earlier messages', async ({ page, baseURL }) => {
+  const access = { state: 'open' };
+  const { reads, prohibitedWrites } = await install(page, baseURL, roleUsers.owner, { access });
+  await page.goto('/dashboard/owner/chat?roomId=11');
+  await expect(selected(page, 11)).toBeVisible();
+  access.state = 'denied';
+  await page.goto('/dashboard/owner/chat?roomId=11');
+  await expect(page.getByRole('heading', { name: 'This conversation is unavailable', exact: true })).toBeVisible();
+  // Still denied: Try again asks the server and stays unavailable.
+  await page.getByRole('button', { name: 'Try again', exact: true }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'This conversation is unavailable', exact: true })).toBeVisible();
+  access.state = 'restored';
+  await page.getByRole('button', { name: 'Try again', exact: true }).press('Enter');
+  await expect(history(page).getByText('Synthetic restored history', { exact: true })).toBeVisible();
+  await expect(selected(page, 11)).toHaveCount(0);
+  expect(attendedIds(reads).slice(-2).map(([, id]) => id)).toEqual([11, 11]);
+  expect(prohibitedWrites).toEqual([]);
+});

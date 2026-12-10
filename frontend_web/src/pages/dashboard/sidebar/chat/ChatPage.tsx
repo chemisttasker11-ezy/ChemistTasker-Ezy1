@@ -125,6 +125,13 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
     readAuthority.current = { key: roomReadKey, status: 'loading' };
     setRoomReadAttempt(n => n + 1);
   };
+  // A denied room's messages were already purged; once access may be back, read it again from the server.
+  const retryDeniedRoom = () => {
+    if (!activeRoomId || !currentRoomRead() || readAuthority.current.status !== 'unavailable') return;
+    deniedRooms.current.ids.delete(activeRoomId);
+    readAuthority.current = { key: roomReadKey, status: 'loading' };
+    setRoomReadAttempt(n => n + 1);
+  };
   const pendingReactions = useRef(new Set<string>());
   const isMobile = useIsMobile();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -1019,7 +1026,8 @@ const ChatPage: FC<ChatPageProps> = ({ initialFilter }) => {
           <Box className="chatpage-main" sx={{ p: 2 }}>
             <DashboardContentState kind="error" title="This conversation is unavailable"
               description="It may have been removed, or your access may have changed."
-              actionLabel="Back to conversations" onAction={() => setActiveRoomId(null)} />
+              actionLabel="Back to conversations" onAction={() => setActiveRoomId(null)}
+              secondaryAction={{ label: 'Try again', onAction: retryDeniedRoom }} />
           </Box>
         ) : activeRoom ? (
           <ConversationPanel
