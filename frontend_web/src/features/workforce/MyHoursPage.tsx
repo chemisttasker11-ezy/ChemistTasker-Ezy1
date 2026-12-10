@@ -1,3 +1,4 @@
+import { BRAND_COLORS } from '../../constants/brandTheme';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { createAsyncScope, getApiConfig } from '@chemisttasker/shared-core';
@@ -172,7 +173,7 @@ function MyHoursContent({ signedIn }: { signedIn: boolean }) {
     <Container maxWidth="lg" sx={{ py: 3 }}>
       <Stack spacing={2.5}>
         <Box>
-          <Typography variant="h4" fontWeight={900} color="#06214A">My Hours</Typography>
+          <Typography variant="h4" fontWeight={900} color={BRAND_COLORS.navy}>My Hours</Typography>
           <Typography color="text.secondary">Compare your roster with captured attendance, review checks, and ask your manager to correct source attendance if something is wrong.</Typography>
         </Box>
         {error && <Alert severity="error"

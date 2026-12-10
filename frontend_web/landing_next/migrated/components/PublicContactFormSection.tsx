@@ -127,6 +127,9 @@ export default function PublicContactFormSection({
               <Typography sx={{ mt: .7, color: 'text.secondary', fontSize: 13.5, lineHeight: 1.65 }}>
                 You’ll see a confirmation here once your message is sent. If it doesn’t go through, your draft stays on this page.
               </Typography>
+              <Button href="mailto:info@chemisttasker.com" sx={{ mt: .5, minHeight: 44 }}>
+                Email support
+              </Button>
             </Box>
           </Box>
 
@@ -150,13 +153,8 @@ export default function PublicContactFormSection({
               )}
 
               {verificationUnavailable && (
-                <Alert severity="warning" sx={{ '& .MuiAlert-message': { minWidth: 0 } }}>
+                <Alert severity="warning">
                   The form can’t complete its check right now. You can email us instead.
-                  <Box sx={{ mt: .5 }}>
-                    <Button href="mailto:info@chemisttasker.com" sx={{ minHeight: 44, maxWidth: '100%', textAlign: 'left' }}>
-                      Email support
-                    </Button>
-                  </Box>
                 </Alert>
               )}
 

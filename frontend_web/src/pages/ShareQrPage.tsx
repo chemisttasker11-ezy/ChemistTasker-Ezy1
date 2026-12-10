@@ -1,3 +1,4 @@
+import { BRAND_COLORS } from '../constants/brandTheme';
 import { useMemo } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 
@@ -31,8 +32,8 @@ function resolveTarget(search: string, origin: string): { label: string; url: st
 
 export default function ShareQrPage() {
   const target = useMemo(() => resolveTarget(window.location.search, window.location.origin), []);
-  return <main style={{ maxWidth: 560, margin: '2rem auto', padding: 24, fontFamily: 'Inter, sans-serif', color: '#06214a', display: 'grid', gap: 22 }}>
-    <a href="/" style={{ color: '#5222b8' }}>ChemistTasker home</a>
+  return <main style={{ maxWidth: 560, margin: '2rem auto', padding: 24, fontFamily: 'Inter, sans-serif', color: BRAND_COLORS.navy, display: 'grid', gap: 22 }}>
+    <a href="/" style={{ color: BRAND_COLORS.purple }}>ChemistTasker home</a>
     <h1 style={{ fontSize: 30, margin: 0 }}>Share a ChemistTasker code</h1>
     {!target ? <p role="alert">This code is invalid or is no longer supported. No membership action was taken.</p> : <>
       <p>Show this QR to someone in the ChemistTasker mobile app, or copy the link below.</p>
@@ -40,9 +41,9 @@ export default function ShareQrPage() {
         <QRCodeSVG value={target.url} size={256} marginSize={3} style={{ display: 'block', width: '100%', height: 'auto' }} />
       </div>
       <h2 style={{ fontSize: 18 }}>{target.label}</h2>
-      <a style={{ color: '#5222b8', overflowWrap: 'anywhere' }} href={target.url}>{target.url}</a>
+      <a style={{ color: BRAND_COLORS.purple, overflowWrap: 'anywhere' }} href={target.url}>{target.url}</a>
       <p style={{ fontSize: 14 }}>Sharing this code does not approve employment or add a favourite. Membership applications still require the existing review and approval steps. Share invitation tokens only with intended applicants.</p>
-      <button type="button" onClick={() => void navigator.clipboard?.writeText(target.url)} style={{ background: '#5222b8', border: 0, color: '#fff', borderRadius: 10, minHeight: 48, padding: '12px 18px', maxWidth: 240 }}>Copy link</button>
+      <button type="button" onClick={() => void navigator.clipboard?.writeText(target.url)} style={{ background: BRAND_COLORS.purple, border: 0, color: '#fff', borderRadius: 10, minHeight: 48, padding: '12px 18px', maxWidth: 240 }}>Copy link</button>
     </>}
   </main>;
 }

@@ -32,6 +32,12 @@ export function IssuedInvoicePanel({ invoices, customers, busy, search, setSearc
   setInvoiceStatus, statusCount, customerFilter, setCustomerFilter, fromDate, toDate, setFromDate, setToDate,
   filtersActive, resetFilters, invoiceCsv, snapshotTimeframe, setSnapshotTimeframe, stats, draftCount, overdueCount,
   viewInvoice, onNew, onMenu }: IssuedProps) {
+  // The filtered list sits below the totals; bring it into view so the tap visibly does something.
+  const showStatus = (key: StatusKey) => {
+    setInvoiceStatus(key);
+    const behavior = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    document.getElementById('invoice-status-tabs')?.scrollIntoView({ behavior, block: 'start' });
+  };
   return <>
     {invoices.length ? <Stack spacing={1.25}>
       <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
@@ -41,16 +47,16 @@ export function IssuedInvoicePanel({ invoices, customers, busy, search, setSearc
         </TextField>
       </Stack>
       <MetricStrip label="Invoice totals" items={[
-        { label: 'Drafts', value: dollars(stats.draftTotal), caption: `${draftCount} not sent yet`, icon: <FileText />, tone: 'violet', onClick: () => setInvoiceStatus('saved') },
-        { label: 'Awaiting payment', value: dollars(stats.awaitingPayment), caption: 'Sent and still owed', icon: <Send />, tone: 'blue', onClick: () => setInvoiceStatus('sent') },
-        { label: 'Overdue', value: dollars(stats.overdueTotal), caption: `${overdueCount} past the due date`, icon: <AlertTriangle />, tone: 'magenta', onClick: () => setInvoiceStatus('overdue') },
-        { label: 'Received', value: dollars(stats.paymentsReceived), caption: `${timeframeLabel(snapshotTimeframe)}`, icon: <Wallet />, tone: 'cyan', onClick: () => setInvoiceStatus('paid') },
+        { label: 'Drafts', value: dollars(stats.draftTotal), caption: `${draftCount} not sent yet`, icon: <FileText />, tone: 'violet', onClick: () => showStatus('saved') },
+        { label: 'Awaiting payment', value: dollars(stats.awaitingPayment), caption: 'Sent and still owed', icon: <Send />, tone: 'blue', onClick: () => showStatus('sent') },
+        { label: 'Overdue', value: dollars(stats.overdueTotal), caption: `${overdueCount} past the due date`, icon: <AlertTriangle />, tone: 'magenta', onClick: () => showStatus('overdue') },
+        { label: 'Received', value: dollars(stats.paymentsReceived), caption: `${timeframeLabel(snapshotTimeframe)}`, icon: <Wallet />, tone: 'cyan', onClick: () => showStatus('paid') },
       ]} />
     </Stack> : null}
     <SectionCard dense title="Your invoices" action={invoices.length ? <Button startIcon={<Download size={15} />} onClick={invoiceCsv} disabled={!visibleInvoices.length}>Export CSV</Button> : undefined}>
       {invoices.length ? <>
-        <Tabs value={invoiceStatus} onChange={(_, next: StatusKey) => setInvoiceStatus(next)} variant="scrollable" scrollButtons={false} aria-label="Invoice status" sx={{ mb: 2, minHeight: 40 }}>
-          {statusTabs.map(([key, label]) => <Tab key={key} value={key} label={`${label} ${statusCount(key)}`} sx={{ minHeight: 40 }} />)}
+        <Tabs value={invoiceStatus} onChange={(_, next: StatusKey) => setInvoiceStatus(next)} variant="scrollable" scrollButtons={false} aria-label="Invoice status" id="invoice-status-tabs" sx={{ mb: 2, minHeight: 44, scrollMarginTop: 96 }}>
+          {statusTabs.map(([key, label]) => <Tab key={key} value={key} label={`${label} ${statusCount(key)}`} sx={{ minHeight: 44 }} />)}
         </Tabs>
         <Box sx={{ display: 'grid', gap: 1.5, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: 'minmax(220px, 2fr) minmax(180px, 1.2fr) 170px 170px auto' }, alignItems: 'center', mb: 1 }}>
           <TextField size="small" label="Search" placeholder="Number, customer or reference" value={search} onChange={event => setSearch(event.target.value)} sx={{ gridColumn: { xs: 'auto', sm: '1 / -1', lg: 'auto' } }} />

@@ -1,4 +1,5 @@
 // src/pages/dashboard/sidebar/owner/OwnerPharmaciesPage.tsx
+import { BRAND_COLORS } from "../../../../constants/brandTheme";
 import { Box, Button, Card, CardContent, Stack, Typography } from "@mui/material";
 import DomainIcon from "@mui/icons-material/Domain";
 import { PharmacyDTO, surface } from "./types";
@@ -136,12 +137,12 @@ export default function OwnerPharmaciesPage({
                         minHeight: 38,
                         px: 1.75,
                         borderRadius: 999,
-                        borderColor: alpha("#5222B8", 0.2),
-                        color: "#5222B8",
+                        borderColor: alpha(BRAND_COLORS.purple, 0.2),
+                        color: BRAND_COLORS.purple,
                         fontWeight: 900,
                         "&:hover": {
-                          borderColor: "#5222B8",
-                          bgcolor: alpha("#5222B8", 0.04),
+                          borderColor: BRAND_COLORS.purple,
+                          bgcolor: alpha(BRAND_COLORS.purple, 0.04),
                         },
                       }}
                     >

@@ -36,6 +36,8 @@ type FiltersSidebarProps = {
   hideSearch?: boolean;
   setFilterConfig: React.Dispatch<React.SetStateAction<FilterConfig>>;
   roleOptions: string[];
+  /** Display text for a role option; the filter value stays the raw option. */
+  roleLabel?: (role: string) => string;
   locationGroups: Record<string, Set<string>>;
   expandedStates: Record<string, boolean>;
   toggleStateExpand: (state: string) => void;
@@ -88,6 +90,7 @@ const FiltersSidebar: React.FC<FiltersSidebarProps> = ({
   hideSearch = false,
   setFilterConfig,
   roleOptions,
+  roleLabel = (role) => role,
   locationGroups,
   expandedStates,
   toggleStateExpand,
@@ -125,13 +128,15 @@ const FiltersSidebar: React.FC<FiltersSidebarProps> = ({
         )}
       </FilterChips>
 
-      <FilterSection idPrefix="shift-filter" title={FILTER_SECTIONS.roles}>
-        <FilterChips>
-          {roleOptions.map((role) => (
-            <FilterChip key={role} selected={filterConfig.roles.includes(role)} onClick={() => toggleFilter('roles', role)}>{role}</FilterChip>
-          ))}
-        </FilterChips>
-      </FilterSection>
+      {roleOptions.length > 0 && (
+        <FilterSection idPrefix="shift-filter" title={FILTER_SECTIONS.roles}>
+          <FilterChips>
+            {roleOptions.map((role) => (
+              <FilterChip key={role} selected={filterConfig.roles.includes(role)} onClick={() => toggleFilter('roles', role)}>{roleLabel(role)}</FilterChip>
+            ))}
+          </FilterChips>
+        </FilterSection>
+      )}
 
       <FilterSection idPrefix="shift-filter" title={FILTER_SECTIONS.employment}>
         <FilterChips>
@@ -199,7 +204,7 @@ const FiltersSidebar: React.FC<FiltersSidebarProps> = ({
             aria-label="Minimum hourly rate"
             valueLabelDisplay="auto"
             valueLabelFormat={(value) => value === 0 ? 'Any' : '$' + value + '/hr'}
-            sx={{ color: c.accent, py: 1.5, '& .MuiSlider-thumb': { width: 16, height: 16 }, '& .MuiSlider-rail': { opacity: 1, bgcolor: c.border } }}
+            sx={{ color: c.accent, py: 1.5, '& .MuiSlider-thumb': { width: 16, height: 16 }, '& .MuiSlider-rail': { opacity: 1, bgcolor: 'var(--ct-text-muted)' } }}
           />
           <Stack direction="row" justifyContent="space-between">
             <Typography sx={{ fontSize: 12, color: c.muted }}>Any</Typography>

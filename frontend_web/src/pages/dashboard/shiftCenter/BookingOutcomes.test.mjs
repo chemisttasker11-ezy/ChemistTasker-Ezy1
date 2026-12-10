@@ -84,6 +84,7 @@ function mount(initial = {}) {
   });
   const manager = run('../sidebar/HistoryShiftsPage.tsx', {
     ...sharedHost, '@mui/icons-material/Close': 'CloseIcon',
+    '../../../constants/brandTheme': { BRAND_COLORS: new Proxy({}, { get: () => '#421CAD' }) },
     '../../../components/dashboard/DashboardContentState': 'Feedback',
     './OwnerAssignedShiftBoard': 'OwnerBoard',
     './ActiveShiftsPage/components/Dialogs/WorkerProfileDialog': { WorkerProfileDialog: 'WorkerProfileDialog' },

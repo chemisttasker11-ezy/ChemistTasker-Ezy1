@@ -11,7 +11,7 @@
   min-block-size: min(66vh, 40rem);
   padding: clamp(1rem, 5vw, 4rem);
   background: var(--ct-surface-muted, #f5f8fc);
-  color: var(--ct-navy, #06214a);
+  color: var(--ct-navy, #021f4c);
   font: 1rem/1.65 Inter, sans-serif;
 }
 
@@ -23,7 +23,7 @@
   min-inline-size: 0;
   padding: clamp(1rem, 5vw, 4rem);
   border: 1px solid var(--ct-border, #e6eaf2);
-  border-inline-start: .25rem solid var(--ct-purple, #5222b8);
+  border-inline-start: .25rem solid var(--ct-purple, #421cad);
   border-radius: var(--ct-radius-xl, 24px);
   background: var(--ct-surface, #fff);
   box-shadow: var(--ct-shadow-md, 0 16px 50px #06214a0a);
@@ -44,7 +44,7 @@
   margin-block-end: .75rem;
   border-radius: var(--ct-radius-md, 13px);
   background: #f0eaff;
-  color: var(--ct-purple, #5222b8);
+  color: var(--ct-purple, #421cad);
 }
 
 .title {
@@ -86,17 +86,17 @@
 }
 
 .primary {
-  background: var(--ct-purple, #5222b8);
+  background: var(--ct-purple, #421cad);
   color: #fff;
   cursor: pointer;
 }
 
-.primary:hover { background: #40168f; }
+.primary:hover { background: #31018c; }
 
 .secondary {
   border-color: #78849c;
   background: var(--ct-surface, #fff);
-  color: var(--ct-navy, #06214a);
+  color: var(--ct-navy, #021f4c);
 }
 
 .secondary:hover { background: var(--ct-surface-muted, #f5f8fc); }

@@ -31,7 +31,7 @@ export default function OrganizationDashboardWrapper() {
     return null;
   }, [user]);
 
-  const titleOverride = organizationName ?? "Organization Dashboard";
+  const titleOverride = organizationName ?? "Organisation Dashboard";
 
   return (
     <ColorModeProvider>

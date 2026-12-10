@@ -76,7 +76,7 @@ export default function SectionCard({
                     {icon}
                   </Box>
                 )}
-                <Typography component="h2" id={titleId} sx={{ color: "var(--ct-text-primary)", fontFamily: "var(--ct-font-display)", fontSize: 18, fontWeight: 500, letterSpacing: "-0.015em", lineHeight: 1.3 }}>
+                <Typography component="h2" id={titleId} sx={{ color: "var(--ct-text-heading)", fontFamily: "var(--ct-font-display)", fontSize: 18, fontWeight: 500, letterSpacing: "-0.015em", lineHeight: 1.3 }}>
                   {title}
                 </Typography>
               </Stack>

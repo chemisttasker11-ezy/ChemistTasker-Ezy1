@@ -94,14 +94,15 @@ for (const native of [false, true]) {
     p.unmount();
   });
   test(`${label} interrupted deletion requires a read-only status check before any deliberate retry`, async () => {
+    const statusError = /We couldn't check your account status\. Check it again before making a change\./;
     const p = panel(native); p.render(); p.loads[0].reject(new Error('Offline')); await tick();
-    assert.match(JSON.stringify(p.render()), /Offline/);
+    assert.match(JSON.stringify(p.render()), native ? /Offline/ : statusError);
     assert.equal(p.button('Try again'), undefined);
     p.click('Check account status'); p.loads[1].resolve(active); await tick();
     p.fillDeletion();
     const retainedDelete = p.button(deleteLabel)[native ? 'onPress' : 'onClick'];
     p.click(deleteLabel); p.saves[0].reject(new Error('Connection interrupted')); await tick();
-    assert.equal(p.logouts.length, 0); assert.match(JSON.stringify(p.render()), /Connection interrupted/);
+    assert.equal(p.logouts.length, 0); assert.match(JSON.stringify(p.render()), native ? /Connection interrupted/ : statusError);
     assert.equal(p.button(deleteLabel), undefined);
     retainedDelete(); assert.equal(p.saves.length, 1);
     p.click('Check account status'); p.loads[2].reject(new Error('Still offline')); await tick();

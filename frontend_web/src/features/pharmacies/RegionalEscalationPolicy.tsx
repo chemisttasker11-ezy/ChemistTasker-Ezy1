@@ -46,7 +46,7 @@ export default function RegionalEscalationPolicy({ organizationId }: { organizat
   const current = record?.organization_id === organizationId ? record : null;
   return <Paper variant="outlined" sx={{ p: 2 }}><Stack spacing={1.5}>
     <Typography variant="h6">Regional shift escalation</Typography>
-    <Typography variant="body2">When enabled, managers can share with a selected current region between their owner group and the whole organization. Region Admin pharmacy assignments define the regions. This does not send organization-wide worker broadcasts.</Typography>
+    <Typography variant="body2">When this is on, managers can share a shift with one region: a step between their owner group and the whole organisation. Regions come from the pharmacies assigned to each region admin. It never broadcasts to every worker in the organisation.</Typography>
     {current && <Typography>Status: {current.enabled ? 'Enabled' : 'Off'} · Regions: {current.regions.join(', ') || 'No current regions assigned'}</Typography>}
     {error && <Alert severity="error">{error}</Alert>}
     {busy && <Typography role="status">Checking regional policy…</Typography>}

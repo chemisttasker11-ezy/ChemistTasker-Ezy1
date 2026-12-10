@@ -103,12 +103,12 @@ test('unavailable bot check offers email with no draft data and cannot send the 
     assert.equal(app.calls.length, 0);
     if (captchaKey) {
       app.render().find(n => n.type === 'ReCAPTCHA').props.onChange('fresh-token');
-      assert.equal(app.render().some(n => n.props.href?.startsWith('mailto:')), false);
+      assert.ok(app.render().some(n => n.props.href === 'mailto:info@chemisttasker.com'));
       await app.submit();
       assert.equal(app.calls[0].captcha_token, 'fresh-token');
     }
   }
-  assert.equal(form().render().some(n => n.props.href?.startsWith('mailto:')), false);
+  assert.ok(form().render().some(n => n.props.href === 'mailto:info@chemisttasker.com'));
 });
 
 test('offline, a temporary session check failure and server refusal retain the edited request for retry', async () => {
@@ -119,7 +119,10 @@ test('offline, a temporary session check failure and server refusal retain the e
   assert.equal(app.calls.length, 0);
   app.online.onLine = true; app.props.submissionDisabled = true; await app.submit();
   assert.equal(app.calls.length, 0);
+  assert.ok(app.render().some(n => n.props.href === 'mailto:info@chemisttasker.com'));
   app.props.submissionDisabled = false; await app.submit();
+  assert.ok(app.render().some(n => n.type === 'Alert' && words(n).includes('Try again')));
+  assert.ok(app.render().some(n => n.props.href === 'mailto:info@chemisttasker.com'));
   assert.equal(app.render().find(n => n.props.label === 'Message').props.value, 'Please review my roster access for tomorrow.');
   refuse = false; await app.submit();
   assert.equal(app.calls.length, 2);
@@ -147,6 +150,9 @@ test('Next contact context excludes query secrets and isolates account/path chan
     '../components/PublicContactFormSection': { __esModule: true, default: 'ContactForm' },
   }, { window: { location: { origin: 'https://site.test' } } }).default;
   const render = () => { const child = Contact().props.children; return flatten(child.type(child.props)); };
+  session.status = 'loading';
+  assert.equal(render().find(n => n.type === 'ContactForm').props.submissionDisabled, true);
+  session.status = 'authenticated';
   const initial = render().find(n => n.type === 'ContactForm');
   assert.equal(initial.props.defaultMessage, 'Please review my access to /dashboard/owner.\n\nI need access because: ');
   assert.equal(initial.props.pageUrl, 'https://site.test/contact');

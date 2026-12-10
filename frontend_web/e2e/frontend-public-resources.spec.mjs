@@ -114,8 +114,8 @@ test('learning outage offers a visible alternate; keyboard retry retains focus a
   const card = page.getByRole('region', { name: /We couldn.t load learning resources./ });
   await expect(card).toBeVisible();
   const retry = card.getByRole('button', { name: 'Try again' });
-  const escape = card.getByRole('link', { name: 'Browse the journal' });
-  await expect(escape).toBeVisible();
+  const escape = card.getByRole('link', { name: 'Back to home' });
+  await expect(escape).toHaveAttribute('href', '/');
   await expect(page.getByText('No learning resources are published yet.')).toHaveCount(0);
   await retry.focus();
   await page.keyboard.press('Tab');
@@ -147,16 +147,21 @@ test('learning outage offers a visible alternate; keyboard retry retains focus a
   await expect(heading).toBeFocused();
 });
 
-for (const state of ['empty', 'outage']) test(`learning ${state} offers a working journal destination`, async ({ page }) => {
-  learning = state;
+test('empty learning offers a working journal destination', async ({ page }) => {
+  learning = 'empty';
   await page.goto(origin + 'learning');
-  if (state === 'empty') {
-    await expect(page.getByRole('heading', { name: 'No learning resources are published yet.' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
-  }
+  await expect(page.getByRole('heading', { name: 'No learning resources are published yet.' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Try again' })).toHaveCount(0);
   await page.getByRole('link', { name: 'Browse the journal' }).click();
   await expect(page).toHaveURL(/\/blog$/);
   await expect(page.getByRole('heading', { name: article.title })).toBeVisible();
+});
+
+test('learning outage offers a working home destination', async ({ page }) => {
+  learning = 'outage';
+  await page.goto(origin + 'learning');
+  await page.getByRole('link', { name: 'Back to home' }).click();
+  await expect(page).toHaveURL(origin.href);
 });
 
 test('contact-us issues the existing server redirect and opens the canonical contact entry', async ({ page, request }) => {

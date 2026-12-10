@@ -41,7 +41,7 @@ for (const mode of ['dark', 'light']) test(`desktop title and approved logo stay
     await expect(page.getByText('Invoices', { exact: true }).filter({ visible: true }).first()).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-ct-theme', mode);
     const header = page.getByRole('banner');
-    const title = header.getByText('Manage Invoices', { exact: true });
+    const title = header.getByText('Manage invoices', { exact: true });
     const workspace = header.getByText('Internal Workspace', { exact: true });
     await expect(title).toBeVisible();
     await expect(workspace).toBeVisible();

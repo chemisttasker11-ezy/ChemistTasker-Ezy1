@@ -13,6 +13,10 @@ const coverHelpers = {};
 vm.runInNewContext(ts.transpileModule(coverSource.slice(formatterStart, formatterEnd), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
 }).outputText, { exports: coverHelpers });
+const leaveLabels = {};
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../src/features/workforce/leaveLabels.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, { exports: leaveLabels });
 const balanceHelpers = {};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync(new URL('../../shared-core/src/domains/workforce/leaveBalance.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { exports: balanceHelpers });
 
@@ -60,6 +64,7 @@ test('real manager leave component enforces explicit staffing, online commit, re
       };
       if (name === './LeavePayTreatment') return { default: 'LeavePayTreatment' };
       if (name === './LeaveBalanceSummary') return { LeaveBalanceAccounts: 'LeaveBalanceAccounts', LeaveBalanceEstimate: 'LeaveBalanceEstimate' };
+      if (name === './leaveLabels') return leaveLabels;
       if (name === '../../contexts/AuthContext') return { useAuth: () => ({ user: { id: 2 }, hasCapability }) };
       if (name === './api') return {
         listWorkforceLeaveBalances: async () => [],
@@ -128,6 +133,7 @@ test('pharmacy selection exposes loading, failed retry and empty results before 
       };
       if (name === './LeavePayTreatment') return { default: 'LeavePayTreatment' };
       if (name === './LeaveBalanceSummary') return { LeaveBalanceAccounts: 'LeaveBalanceAccounts', LeaveBalanceEstimate: 'LeaveBalanceEstimate' };
+      if (name === './leaveLabels') return leaveLabels;
       if (name === '../../contexts/AuthContext') return { useAuth: () => ({ user: { id: 2 }, hasCapability }) };
       if (name === './api') return {};
       throw new Error(`Unmocked dependency ${name}`);

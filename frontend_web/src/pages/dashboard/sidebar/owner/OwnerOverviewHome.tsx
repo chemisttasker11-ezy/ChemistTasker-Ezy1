@@ -4,6 +4,7 @@ import {
   Alert,
   Box,
   Button,
+  ButtonBase,
   Skeleton,
   Stack,
   Typography,
@@ -13,13 +14,14 @@ import {
   Briefcase,
   CalendarCheck,
   CalendarDays,
+  ChevronRight,
   ClipboardList,
   Settings,
   ShieldCheck,
   SquarePlus,
   Store,
 } from "lucide-react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../../../contexts/AuthContext";
 import type { PharmacyDTO } from "./types";
 
@@ -252,7 +254,7 @@ export default function OwnerOverviewHome({
           minHeight: 44,
           flexShrink: 0,
           bgcolor: "#fff",
-          color: "#3c18a8",
+          color: "#421CAD",
           boxShadow: "0 3px 10px rgb(9 15 52 / 23%)",
           "&:hover": { bgcolor: "#f1edfd", boxShadow: "0 4px 12px rgb(9 15 52 / 28%)" },
           "&:focus-visible": { outline: "2px solid #b3f0e9", outlineOffset: 3 },
@@ -302,26 +304,35 @@ export default function OwnerOverviewHome({
             {ready && upcomingShifts.length > 0 && (
               <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0 }}>
                 {upcomingShifts.map((shift) => (
-                  <Box
-                    key={shift.id}
-                    component="li"
-                    sx={{
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 1.5,
-                      py: 1.15,
-                      borderTop: "1px solid " + line,
-                      backgroundImage: "linear-gradient(90deg, color-mix(in srgb, var(--ct-tone-violet-bg) 46%, transparent), transparent 78%)",
-                      borderBottomLeftRadius: 8,
-                      borderBottomRightRadius: 8,
-                      px: 0.75,
-                    }}
-                  >
-                    <IconTile icon={<CalendarDays />} tone="violet" size={32} />
-                    <Box sx={{ minWidth: 0, flex: 1 }}>
-                      <Typography sx={{ color: ink, fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" }}>{shift.pharmacy_name || "Pharmacy shift"}</Typography>
-                      <Typography sx={{ color: muted, fontSize: 13 }}>{readableDate(shift.date)}</Typography>
-                    </Box>
+                  <Box key={shift.id} component="li" sx={{ borderTop: "1px solid " + line }}>
+                    <ButtonBase
+                      component={Link}
+                      to={`/dashboard/owner/shifts/${shift.id}`}
+                      sx={{
+                        width: "100%",
+                        minHeight: 44,
+                        textAlign: "left",
+                        gap: 1.5,
+                        px: 0.75,
+                        py: 1.15,
+                        backgroundImage: "linear-gradient(90deg, color-mix(in srgb, var(--ct-tone-violet-bg) 46%, transparent), transparent 78%)",
+                        borderBottomLeftRadius: 8,
+                        borderBottomRightRadius: 8,
+                        "@media (width < 360px)": {
+                          gap: 0.5,
+                          "& > :first-child": { width: 28, height: 28 },
+                        },
+                        "&:hover": { bgcolor: "var(--ct-hover-bg)" },
+                        "&:focus-visible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: -2 },
+                      }}
+                    >
+                      <IconTile icon={<CalendarDays />} tone="violet" size={32} />
+                      <Box sx={{ minWidth: 0, flex: 1 }}>
+                        <Typography sx={{ color: ink, fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" }}>{shift.pharmacy_name || "Pharmacy shift"}</Typography>
+                        <Typography sx={{ color: muted, fontSize: 13 }}>{readableDate(shift.date)}</Typography>
+                      </Box>
+                      <ChevronRight size={16} aria-hidden="true" style={{ color: "var(--ct-accent-strong)", flexShrink: 0 }} />
+                    </ButtonBase>
                   </Box>
                 ))}
               </Box>
@@ -379,7 +390,7 @@ export default function OwnerOverviewHome({
                     {pillBalance === null ? "—" : `${readableCount(pillBalance)} pills`}
                   </Typography>
                 </Box>
-                <ViewAllLink onClick={onOpenPills}>View Pill activity</ViewAllLink>
+                <ViewAllLink onClick={onOpenPills}>View pill activity</ViewAllLink>
               </Stack>
             )}
           </SectionCard>

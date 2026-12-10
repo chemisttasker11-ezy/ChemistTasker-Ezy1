@@ -30,7 +30,7 @@ export default function PageHeader({
           <Typography
             component="h1"
             sx={{
-              color: "var(--ct-text-primary)",
+              color: "var(--ct-text-heading)",
               fontFamily: "var(--ct-font-display)",
               fontWeight: 500,
               fontSize: { xs: 27, md: 33 },

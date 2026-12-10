@@ -3,7 +3,7 @@ import { createTheme } from '@mui/material/styles';
 
 export const publicTheme = createTheme({
   palette: {
-    primary: { main: CHEMISTTASKER_BRAND.violet, dark: '#40168F', light: '#EFE7FF' },
+    primary: { main: CHEMISTTASKER_BRAND.violet, dark: '#31018C', light: '#EFE7FF' },
     secondary: { main: CHEMISTTASKER_BRAND.magenta, dark: '#A60B9C', light: '#FDE7F5' },
     info: { main: CHEMISTTASKER_BRAND.blue, light: '#E7F0FF' },
     success: { main: '#138A5B' },
@@ -33,7 +33,7 @@ export const publicTheme = createTheme({
           minHeight: 44,
           paddingInline: 20,
           boxShadow: 'none',
-          '&:focus-visible': { outline: '3px solid #00BDD2', outlineOffset: 3 },
+          '&:focus-visible': { outline: '3px solid #01C2D9', outlineOffset: 3 },
         },
       },
     },

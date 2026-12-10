@@ -197,7 +197,7 @@ function ScopedAdminOverview({ pharmacyId, pharmacyName, canManageRoster, canMan
 
       {(canManageRoster || canManageStaff || (canManageCommunications && primary.action !== openHub)) && (
         <Stack direction="row" gap={{ xs: 0.75, sm: 1.25 }} flexWrap="wrap">
-          {canManageRoster && <Button variant="outlined" onClick={openRoster} aria-label="Open roster" sx={{ minHeight: 44 }}>Roster</Button>}
+          {canManageRoster && <Button variant="text" onClick={openRoster} aria-label="Open roster" sx={{ minHeight: 44 }}>Roster</Button>}
           {canManageRoster && <Button variant="text" onClick={openShifts} sx={{ minHeight: 44 }}>Shift Centre</Button>}
           {canManageRoster && canManageStaff && <Button variant="text" onClick={to("manage-pharmacies")} sx={{ minHeight: 44 }}>Manage pharmacy</Button>}
           {canManageCommunications && primary.action !== openHub && <Button variant="text" onClick={openHub} aria-label="Pharmacy Hub" sx={{ minHeight: 44 }}>Hub</Button>}
@@ -214,11 +214,18 @@ function ScopedAdminOverview({ pharmacyId, pharmacyName, canManageRoster, canMan
               ]} />
             </SectionCard>
           )}
-          <SectionCard title="Recent activity" icon={<ClipboardList />} dense>
-            {activity?.length
-              ? <ActivityList entries={activity} />
-              : <Typography sx={{ color: muted, fontSize: 14 }}>{activity ? "No recent activity yet." : "Recent activity isn’t available."}</Typography>}
-          </SectionCard>
+          <Box sx={{ gridColumn: canManageRoster && upcoming ? undefined : "1 / -1", minWidth: 0 }}>
+            <SectionCard title="Recent activity" icon={<ClipboardList />} dense>
+              {activity?.length
+                ? <ActivityList entries={activity} />
+                : activity
+                  ? <Typography sx={{ color: muted, fontSize: 14 }}>No recent activity yet.</Typography>
+                  : <Stack spacing={0.75} alignItems="flex-start">
+                      <Typography sx={{ color: muted, fontSize: 14 }}>Recent activity couldn’t load.</Typography>
+                      <Button variant="outlined" onClick={retryDashboard} sx={{ minHeight: 44 }}>Reload activity</Button>
+                    </Stack>}
+            </SectionCard>
+          </Box>
         </Box>
       )}
 

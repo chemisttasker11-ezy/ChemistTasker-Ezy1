@@ -1,3 +1,4 @@
+import { BRAND_COLORS } from "../../constants/brandTheme";
 import {
   Box,
   Button,
@@ -36,9 +37,9 @@ function activityColor(event: DashboardActivity) {
   if (event.kind === "hub") return "#0063A8";
   if (event.kind === "reveal") return "#EA0A8E";
   if (event.kind === "confirmed") return "#00C853";
-  if (event.kind === "pharmacy") return "#5222B8";
+  if (event.kind === "pharmacy") return BRAND_COLORS.purple;
   if (event.kind === "invoice") return "#FF5A00";
-  return "#5222B8";
+  return BRAND_COLORS.purple;
 }
 
 export default function RecentActivityDialog({
@@ -95,7 +96,7 @@ export default function RecentActivityDialog({
                       textAlign: "left",
                       borderRadius: 1,
                       cursor: clickable ? "pointer" : "default",
-                      "&:hover": clickable ? { bgcolor: alpha("#5222B8", 0.05) } : undefined,
+                      "&:hover": clickable ? { bgcolor: alpha(BRAND_COLORS.purple, 0.05) } : undefined,
                     }}
                   >
                     <Stack direction="row" spacing={2} alignItems="flex-start" sx={{ py: 1.6, px: 0.75 }}>

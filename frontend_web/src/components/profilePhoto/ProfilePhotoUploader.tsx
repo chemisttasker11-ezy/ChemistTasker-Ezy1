@@ -62,7 +62,7 @@ export default function ProfilePhotoUploader({
   onChange,
   disabled,
   title = "Profile photo",
-  helperText = "Upload a clear photo so teammates can recognize you.",
+  helperText = "Upload a clear photo so teammates can recognise you.",
 }: ProfilePhotoUploaderProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -152,8 +152,8 @@ export default function ProfilePhotoUploader({
               border: "2px solid",
               borderColor: "background.paper",
               boxShadow: 3,
-              bgcolor: preview ? "transparent" : "primary.light",
-              color: preview ? "inherit" : "primary.contrastText",
+              bgcolor: preview ? "transparent" : "var(--ct-tone-violet-bg, #EDE7FB)",
+              color: preview ? "inherit" : "var(--ct-tone-violet-fg, #421CAD)",
               fontSize: "1.5rem",
               fontWeight: 700,
             }}

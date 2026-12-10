@@ -108,12 +108,12 @@ export function getOrganizationNav(hasUnreadMessages: boolean, capabilities: unk
     capabilitySet.has("assign_pharmacies");
 
   const navigation: Navigation = [
-    { kind: "header" as const, title: "Organization Management" },
+    { kind: "header" as const, title: "Organization management" },
     { segment: "dashboard/organization/overview", title: "Overview", icon: <LayoutGrid /> },
   ];
 
   if (canInviteStaff) {
-    navigation.push({ segment: "dashboard/organization/invite", title: "Invite Staff", icon: <UserPlus /> });
+    navigation.push({ segment: "dashboard/organization/invite", title: "Invite staff", icon: <UserPlus /> });
   }
   if (canManageComms) {
     navigation.push(
@@ -131,39 +131,39 @@ export function getOrganizationNav(hasUnreadMessages: boolean, capabilities: unk
   if (canManagePharmacies || canManageRoster) {
     navigation.push(
       { kind: "divider" as const },
-      { kind: "header" as const, title: "Manage Pharmacies and Shifts" },
+      { kind: "header" as const, title: "Manage pharmacies and shifts" },
     );
   }
 
   if (canManagePharmacies) {
     const children: Navigation = [
-      { segment: "my-pharmacies", title: "My Pharmacies", icon: <Store /> },
+      { segment: "my-pharmacies", title: "My pharmacies", icon: <Store /> },
     ];
     if (capabilitySet.has("view_all_pharmacies")) {
-      children.push({ segment: "my-chain", title: "My Chain", icon: <Building2 /> });
+      children.push({ segment: "my-chain", title: "My chain", icon: <Building2 /> });
     }
     if (canManageRoster) {
-      children.push({ segment: "roster", title: "Internal Roster", icon: <CalendarCheck /> });
+      children.push({ segment: "roster", title: "Internal roster", icon: <CalendarCheck /> });
     }
     if (canManageRoster) {
-      children.push({ segment: "attendance-reviews", title: "Attendance Approvals", icon: <ClipboardCheck /> });
+      children.push({ segment: "attendance-reviews", title: "Attendance approvals", icon: <ClipboardCheck /> });
     }
     navigation.push({
       segment: "dashboard/organization/manage-pharmacies",
-      title: "Manage Pharmacies",
+      title: "Manage pharmacies",
       icon: <Pill />,
       children,
     });
   } else if (canManageRoster) {
-    navigation.push({ segment: "dashboard/organization/attendance-reviews", title: "Attendance Approvals", icon: <ClipboardCheck /> });
+    navigation.push({ segment: "dashboard/organization/attendance-reviews", title: "Attendance approvals", icon: <ClipboardCheck /> });
   }
 
   if (canManageStaff) {
-    navigation.push({ segment: "dashboard/workforce/settings", title: "Workforce & Payroll", icon: <UserCog /> });
+    navigation.push({ segment: "dashboard/workforce/settings", title: "Workforce & payroll", icon: <UserCog /> });
   }
   if (canManageRoster) {
     navigation.push(
-      { segment: "dashboard/organization/post-shift", title: "Post Shift", icon: <SquarePlus /> },
+      { segment: "dashboard/organization/post-shift", title: "Post shift", icon: <SquarePlus /> },
       { segment: "dashboard/workforce/timesheets", title: "Timesheets", icon: <Clock3 /> },
       { segment: "dashboard/booking-cancellations", title: "Cancellations and incidents", icon: <History /> },
       {
@@ -171,9 +171,9 @@ export function getOrganizationNav(hasUnreadMessages: boolean, capabilities: unk
         title: "Shift Centre",
         icon: <Clock />,
         children: [
-          { segment: "active", title: "Active Shifts", icon: <Play /> },
-          { segment: "confirmed", title: "Confirmed Shifts", icon: <CircleCheck /> },
-          { segment: "history", title: "Shifts History", icon: <History /> },
+          { segment: "active", title: "Active shifts", icon: <Play /> },
+          { segment: "confirmed", title: "Confirmed shifts", icon: <CircleCheck /> },
+          { segment: "history", title: "Shifts history", icon: <History /> },
         ],
       },
     );
@@ -185,7 +185,7 @@ export function getOrganizationNav(hasUnreadMessages: boolean, capabilities: unk
     { kind: "divider" as const },
     { kind: "header" as const, title: "Learning & Explorer Hub" },
     { segment: "dashboard/organization/interests", title: "Talent Hub", icon: <UserSearch /> },
-    { segment: "dashboard/organization/learning", title: "Learning Materials", icon: <GraduationCap /> },
+    { segment: "dashboard/organization/learning", title: "Learning materials", icon: <GraduationCap /> },
     { kind: "divider" as const },
     { segment: "dashboard/organization/logout", title: "Logout", icon: <LogOut /> },
   );
@@ -195,7 +195,7 @@ export function getOrganizationNav(hasUnreadMessages: boolean, capabilities: unk
 
 export function getOwnerNav(progressPercent: number, hasUnreadMessages: boolean): Navigation {
   return [
-    { kind: "header" as const, title: "Profile Settings" },
+    { kind: "header" as const, title: "Profile settings" },
     { segment: "dashboard/owner/overview", title: "Overview", icon: <LayoutGrid /> },
     {
       segment: "dashboard/owner/onboarding",
@@ -219,30 +219,30 @@ export function getOwnerNav(progressPercent: number, hasUnreadMessages: boolean)
     { segment: "dashboard/pharmacy-hub", title: "Pharmacy Hub", icon: <MessageSquareText /> },
     { segment: "dashboard/owner/calendar", title: "Calendar", icon: <Calendar /> },
     { kind: "divider" as const },
-    { kind: "header" as const, title: "Manage Pharmacies and Shifts" },
+    { kind: "header" as const, title: "Manage pharmacies and shifts" },
     {
       segment: "dashboard/owner/manage-pharmacies",
-      title: "Manage Pharmacies",
+      title: "Manage pharmacies",
       icon: <Pill />,
       children: [
-        { segment: "my-pharmacies", title: "My Pharmacies", icon: <Store /> },
-        { segment: "my-chain", title: "My Chain", icon: <Building2 /> },
-        { segment: "roster", title: "Internal Roster", icon: <CalendarCheck /> },
-        { segment: "attendance-reviews", title: "Attendance Approvals", icon: <ClipboardCheck /> },
+        { segment: "my-pharmacies", title: "My pharmacies", icon: <Store /> },
+        { segment: "my-chain", title: "My chain", icon: <Building2 /> },
+        { segment: "roster", title: "Internal roster", icon: <CalendarCheck /> },
+        { segment: "attendance-reviews", title: "Attendance approvals", icon: <ClipboardCheck /> },
       ],
     },
-    { segment: "dashboard/owner/post-shift", title: "Post Shift", icon: <SquarePlus /> },
+    { segment: "dashboard/owner/post-shift", title: "Post shift", icon: <SquarePlus /> },
     { segment: "dashboard/workforce/timesheets", title: "Timesheets", icon: <Clock3 /> },
-    { segment: "dashboard/workforce/settings", title: "Workforce & Payroll", icon: <UserCog /> },
+    { segment: "dashboard/workforce/settings", title: "Workforce & payroll", icon: <UserCog /> },
     { segment: "dashboard/workforce/leave-balances", title: "Leave balances", icon: <CalendarCheck /> },
     {
       segment: "dashboard/owner/shift-center",
       title: "Shift Centre",
       icon: <Clock />,
       children: [
-        { segment: "active", title: "Active Shifts", icon: <Play /> },
-        { segment: "confirmed", title: "Confirmed Shifts", icon: <CircleCheck /> },
-        { segment: "history", title: "Shifts History", icon: <History /> },
+        { segment: "active", title: "Active shifts", icon: <Play /> },
+        { segment: "confirmed", title: "Confirmed shifts", icon: <CircleCheck /> },
+        { segment: "history", title: "Shifts history", icon: <History /> },
       ],
     },
     { segment: "dashboard/owner/invoice", title: "Invoices", icon: <ReceiptText /> },
@@ -250,7 +250,7 @@ export function getOwnerNav(progressPercent: number, hasUnreadMessages: boolean)
     { kind: "divider" as const },
     { kind: "header" as const, title: "Learning & Explorer Hub" },
     { segment: "dashboard/owner/interests", title: "Talent Hub", icon: <UserSearch /> },
-    { segment: "dashboard/owner/learning", title: "Learning Materials", icon: <GraduationCap /> },
+    { segment: "dashboard/owner/learning", title: "Learning materials", icon: <GraduationCap /> },
     { kind: "divider" as const },
     { segment: "dashboard/owner/logout", title: "Logout", icon: <LogOut /> },
   ];
@@ -313,7 +313,7 @@ export function getAdminNav({
     !hasAnyAssignments;
 
   const navigation: Navigation = [
-    { kind: "header" as const, title: "Profile Settings" },
+    { kind: "header" as const, title: "Profile settings" },
     { segment: buildPath("overview"), title: "Overview", icon: <LayoutGrid /> },
     {
       segment: buildPath("chat"),
@@ -334,42 +334,42 @@ export function getAdminNav({
   navigation.push({ kind: "divider" as const });
 
   if (canManageStaff || canManageRoster) {
-    navigation.push({ kind: "header" as const, title: "Manage Pharmacies and Shifts" });
+    navigation.push({ kind: "header" as const, title: "Manage pharmacies and shifts" });
     navigation.push({ segment: `dashboard/booking-cancellations${scopedPharmacyId ? `?pharmacy_id=${scopedPharmacyId}` : ''}`, title: "Cancellations and incidents", icon: <History /> });
     if (canReviewAttendance) {
-      navigation.push({ segment: buildPath("attendance-reviews"), title: "Attendance Approvals", icon: <ClipboardCheck /> });
+      navigation.push({ segment: buildPath("attendance-reviews"), title: "Attendance approvals", icon: <ClipboardCheck /> });
     }
     if (canManageStaff) {
       const manageChildren: Navigation = [
-        { segment: "my-pharmacies", title: "My Pharmacies", icon: <Store /> },
+        { segment: "my-pharmacies", title: "My pharmacies", icon: <Store /> },
       ];
       if (canManageRoster) {
         manageChildren.push(
-          { segment: "roster", title: "Internal Roster", icon: <CalendarCheck /> },
+          { segment: "roster", title: "Internal roster", icon: <CalendarCheck /> },
         );
       }
       navigation.push({
         segment: buildPath("manage-pharmacies"),
-        title: "Manage Pharmacies",
+        title: "Manage pharmacies",
         icon: <Pill />,
         children: manageChildren,
       });
       navigation.push(
-        { segment: "dashboard/workforce/settings", title: "Workforce & Payroll", icon: <UserCog /> },
+        { segment: "dashboard/workforce/settings", title: "Workforce & payroll", icon: <UserCog /> },
       );
     }
     if (canManageRoster) {
       navigation.push(
-        { segment: buildPath("post-shift"), title: "Post Shift", icon: <SquarePlus /> },
+        { segment: buildPath("post-shift"), title: "Post shift", icon: <SquarePlus /> },
         { segment: "dashboard/workforce/timesheets", title: "Timesheets", icon: <Clock3 /> },
         {
           segment: buildPath("shift-center"),
           title: "Shift Centre",
           icon: <Clock />,
           children: [
-            { segment: "active", title: "Active Shifts", icon: <Play /> },
-            { segment: "confirmed", title: "Confirmed Shifts", icon: <CircleCheck /> },
-            { segment: "history", title: "Shifts History", icon: <History /> },
+            { segment: "active", title: "Active shifts", icon: <Play /> },
+            { segment: "confirmed", title: "Confirmed shifts", icon: <CircleCheck /> },
+            { segment: "history", title: "Shifts history", icon: <History /> },
           ],
         }
       );
@@ -389,21 +389,21 @@ export function getOtherStaffNavDynamic(_progress_percent: number, workspace: 'i
   // 1. Define dynamic children for the "Shifts" section, changing based on workspace
   const shiftsChildren = workspace === 'internal'
     ? [
-      { segment: 'roster', title: 'My Roster', icon: <CalendarCheck /> },
-      { segment: 'community', title: 'Community Shifts', icon: <Users /> },
-      { segment: 'confirmed', title: 'Confirmed Shifts', icon: <CircleCheck /> },
-      { segment: 'history', title: 'Shifts History', icon: <History /> },
+      { segment: 'roster', title: 'My roster', icon: <CalendarCheck /> },
+      { segment: 'community', title: 'Community shifts', icon: <Users /> },
+      { segment: 'confirmed', title: 'Confirmed shifts', icon: <CircleCheck /> },
+      { segment: 'history', title: 'Shifts history', icon: <History /> },
     ]
     : [
-      { segment: 'public', title: 'Public Shifts', icon: <Globe /> },
-      { segment: 'confirmed', title: 'Confirmed Shifts', icon: <CircleCheck /> },
-      { segment: 'history', title: 'Shifts History', icon: <History /> },
+      { segment: 'public', title: 'Public shifts', icon: <Globe /> },
+      { segment: 'confirmed', title: 'Confirmed shifts', icon: <CircleCheck /> },
+      { segment: 'history', title: 'Shifts history', icon: <History /> },
     ];
 
   // 2. Build and return the navigation array, matching the structure of the pharmacist nav
   return [
     // -- Profile Section --
-    { kind: 'header' as const, title: 'Profile, Availability and Memberships' },
+    { kind: 'header' as const, title: 'Profile, availability and memberships' },
     { segment: 'dashboard/otherstaff/overview', title: 'Overview', icon: <LayoutGrid /> },
     // {
     //   segment: 'dashboard/otherstaff/onboarding',
@@ -432,30 +432,30 @@ export function getOtherStaffNavDynamic(_progress_percent: number, workspace: 'i
     },
     { segment: 'dashboard/pharmacy-hub', title: 'Pharmacy Hub', icon: <MessageSquareText /> },
     { segment: 'dashboard/otherstaff/calendar', title: 'Calendar', icon: <Calendar /> },
-    { segment: 'dashboard/otherstaff/interests?publish_availability=1', title: 'Publish Availability', icon: <CalendarPlus /> },
-    { segment: 'dashboard/otherstaff/availability', title: 'Set Availability', icon: <CalendarClock /> },
-    { segment: 'dashboard/otherstaff/attendance', title: 'My Attendance', icon: <Timer /> },
+    { segment: 'dashboard/otherstaff/interests?publish_availability=1', title: 'Publish availability', icon: <CalendarPlus /> },
+    { segment: 'dashboard/otherstaff/availability', title: 'Set availability', icon: <CalendarClock /> },
+    { segment: 'dashboard/otherstaff/attendance', title: 'My attendance', icon: <Timer /> },
     { segment: 'dashboard/workforce/leave-balances', title: 'Leave balances', icon: <CalendarCheck /> },
-    { segment: 'dashboard/my-hours', title: 'My Hours', icon: <Clock3 /> },
-    { segment: 'dashboard/otherstaff/memberships', title: 'Manage Memberships', icon: <IdCard /> },
+    { segment: 'dashboard/my-hours', title: 'My hours', icon: <Clock3 /> },
+    { segment: 'dashboard/otherstaff/memberships', title: 'Manage memberships', icon: <IdCard /> },
 
     // -- Divider & Shifts Section --
     { kind: 'divider' as const },
-    { kind: 'header' as const, title: 'Shifts & Invoices' },
+    { kind: 'header' as const, title: 'Shifts & invoices' },
     {
       segment: 'dashboard/otherstaff/shifts',
       title: 'Shift Centre',
       icon: <Clock />,
       children: shiftsChildren,  // <-- Use the dynamic children defined above
     },
-    { segment: 'dashboard/otherstaff/invoice', title: 'Manage Invoices', icon: <ReceiptText /> },
+    { segment: 'dashboard/otherstaff/invoice', title: 'Manage invoices', icon: <ReceiptText /> },
     { segment: 'dashboard/booking-cancellations', title: 'Cancellations and incidents', icon: <History /> },
 
     // -- Divider & Learning Section --
     { kind: 'divider' as const },
     { kind: 'header' as const, title: 'Learning & Explorer Hub' },
     { segment: 'dashboard/otherstaff/interests', title: 'Talent Hub', icon: <UserSearch /> },
-    { segment: 'dashboard/otherstaff/learning', title: 'Learning Materials', icon: <GraduationCap /> },
+    { segment: 'dashboard/otherstaff/learning', title: 'Learning materials', icon: <GraduationCap /> },
 
     // -- Divider & Logout --
     { kind: 'divider' as const },
@@ -467,20 +467,20 @@ export function getOtherStaffNavDynamic(_progress_percent: number, workspace: 'i
 export function getPharmacistNavDynamic(_progress_percent: number, workspace: 'internal' | 'platform', hasUnreadMessages: boolean) {
   const shiftsChildren = workspace === 'internal'
     ? [
-      { segment: 'roster', title: 'My Roster', icon: <CalendarCheck /> },
-      { segment: 'community', title: 'Community Shifts', icon: <Users /> },
-      { segment: 'confirmed', title: 'Confirmed Shifts', icon: <CircleCheck /> },
-      { segment: 'history', title: 'Shifts History', icon: <History /> },
+      { segment: 'roster', title: 'My roster', icon: <CalendarCheck /> },
+      { segment: 'community', title: 'Community shifts', icon: <Users /> },
+      { segment: 'confirmed', title: 'Confirmed shifts', icon: <CircleCheck /> },
+      { segment: 'history', title: 'Shifts history', icon: <History /> },
 
     ]
     : [
-      { segment: 'public', title: 'Public Shifts', icon: <Globe /> },
-      { segment: 'confirmed', title: 'Confirmed Shifts', icon: <CircleCheck /> },
-      { segment: 'history', title: 'Shifts History', icon: <History /> },
+      { segment: 'public', title: 'Public shifts', icon: <Globe /> },
+      { segment: 'confirmed', title: 'Confirmed shifts', icon: <CircleCheck /> },
+      { segment: 'history', title: 'Shifts history', icon: <History /> },
     ];
 
   return [
-    { kind: 'header' as const, title: 'Profile, Availability and Memberships' },
+    { kind: 'header' as const, title: 'Profile, availability and memberships' },
     { segment: 'dashboard/pharmacist/overview', title: 'Overview', icon: <LayoutGrid /> },
     // NEW: V2 onboarding � single sidebar item (tabs live inside the page)
     {
@@ -497,26 +497,26 @@ export function getPharmacistNavDynamic(_progress_percent: number, workspace: 'i
     },
     { segment: 'dashboard/pharmacy-hub', title: 'Pharmacy Hub', icon: <MessageSquareText /> },
     { segment: 'dashboard/pharmacist/calendar', title: 'Calendar', icon: <Calendar /> },
-    { segment: 'dashboard/pharmacist/interests?publish_availability=1', title: 'Publish Availability', icon: <CalendarPlus /> },
-    { segment: 'dashboard/pharmacist/availability', title: 'Set Availability', icon: <CalendarClock /> },
-    { segment: 'dashboard/pharmacist/attendance', title: 'My Attendance', icon: <Timer /> },
+    { segment: 'dashboard/pharmacist/interests?publish_availability=1', title: 'Publish availability', icon: <CalendarPlus /> },
+    { segment: 'dashboard/pharmacist/availability', title: 'Set availability', icon: <CalendarClock /> },
+    { segment: 'dashboard/pharmacist/attendance', title: 'My attendance', icon: <Timer /> },
     { segment: 'dashboard/workforce/leave-balances', title: 'Leave balances', icon: <CalendarCheck /> },
-    { segment: 'dashboard/my-hours', title: 'My Hours', icon: <Clock3 /> },
-    { segment: 'dashboard/pharmacist/memberships', title: 'Manage Memberships', icon: <IdCard /> },
+    { segment: 'dashboard/my-hours', title: 'My hours', icon: <Clock3 /> },
+    { segment: 'dashboard/pharmacist/memberships', title: 'Manage memberships', icon: <IdCard /> },
     { kind: 'divider' as const },
-    { kind: 'header' as const, title: 'Shifts & Invoices' },
+    { kind: 'header' as const, title: 'Shifts & invoices' },
     {
       segment: 'dashboard/pharmacist/shifts',
       title: 'Shift Centre',
       icon: <Clock />,
       children: shiftsChildren,
     },
-    { segment: 'dashboard/pharmacist/invoice', title: 'Manage Invoices', icon: <ReceiptText /> },
+    { segment: 'dashboard/pharmacist/invoice', title: 'Manage invoices', icon: <ReceiptText /> },
     { segment: 'dashboard/booking-cancellations', title: 'Cancellations and incidents', icon: <History /> },
     { kind: 'divider' as const },
     { kind: 'header' as const, title: 'Learning & Explorer Hub' },
     { segment: 'dashboard/pharmacist/interests', title: 'Talent Hub', icon: <UserSearch /> },
-    { segment: 'dashboard/pharmacist/learning', title: 'Learning Materials', icon: <GraduationCap /> },
+    { segment: 'dashboard/pharmacist/learning', title: 'Learning materials', icon: <GraduationCap /> },
     { kind: 'divider' as const },
     { segment: 'dashboard/pharmacist/logout', title: 'Logout', icon: <LogOut /> },
   ];
@@ -546,15 +546,15 @@ export function getExplorerNav(_progress_percent: number, hasUnreadMessages: boo
       title: 'Shifts',
       icon: <Briefcase />,
       children: [
-        { segment: 'public', title: 'Public Shifts', icon: <Globe /> },
+        { segment: 'public', title: 'Public shifts', icon: <Globe /> },
       ],
     },
     { segment: 'dashboard/explorer/memberships', title: 'Memberships', icon: <Users /> },
     { segment: 'dashboard/explorer/interests', title: 'Talent Hub', icon: <UserSearch /> },
     { kind: 'divider' as const },
-    { kind: 'header' as const, title: 'Learning & Community' },
+    { kind: 'header' as const, title: 'Learning & community' },
     { segment: 'dashboard/explorer/calendar', title: 'Calendar', icon: <Calendar /> },
-    { segment: 'dashboard/explorer/learning', title: 'Learning Materials', icon: <GraduationCap /> },
+    { segment: 'dashboard/explorer/learning', title: 'Learning materials', icon: <GraduationCap /> },
     { kind: 'divider' as const },
     { segment: 'dashboard/explorer/logout', title: 'Logout', icon: <LogOut /> },
   ]
