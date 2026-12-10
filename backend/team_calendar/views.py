@@ -18,7 +18,8 @@ from rest_framework.response import Response
 from memberships.models import Membership
 from organizations.access import org_wide_admin_organization_ids
 from organizations.models import Pharmacy
-from team_calendar.models import CalendarEvent, WorkNote, WorkNoteAssignee, WorkNoteCompletion
+from team_calendar.models import (CalendarEvent, WorkNote, WorkNoteAssignee, WorkNoteChecklistCompletion,
+                                 WorkNoteChecklistItem, WorkNoteCompletion)
 from team_calendar.serializers import CalendarEventSerializer, CalendarFeedSerializer, WorkNoteSerializer
 from team_calendar.recurrence import expand_recurrence_dates
 from team_calendar.scope import CalendarScopeMixin, request_calendar_scope, refresh_mutation_scope
@@ -371,6 +372,40 @@ class WorkNoteViewSet(
                           after={'membership_id': membership.pk, 'occurrence_date': occurrence_date.isoformat(), 'completed': False})
         return Response(self.get_serializer(note).data)
 
+    @action(detail=True, methods=['post'], url_path='checklist/(?P<item_id>[0-9]+)/toggle')
+    @transaction.atomic
+    def checklist_toggle(self, request, pk=None, item_id=None):
+        """Tick or untick one checklist line for an occurrence, mirroring mark_done/mark_open."""
+        note = WorkNote.objects.select_for_update().get(pk=self.get_object().pk)
+        refresh_mutation_scope(request)
+        if not self.can_create_work_notes(request.user, note.pharmacy_id):
+            raise PermissionDenied('Working-day calendar access is read-only.')
+        membership = self._get_user_membership(request.user, note.pharmacy_id)
+        if not membership:
+            raise PermissionDenied("You don't have an active membership for this pharmacy.")
+        item = WorkNoteChecklistItem.objects.select_for_update().filter(pk=item_id, work_note=note).first()
+        if item is None:
+            return Response({'detail': 'This checklist item is no longer available.'}, status=404)
+        if not note.is_general and not WorkNoteAssignee.objects.filter(
+            work_note=note, membership=membership,
+        ).exists() and not self.can_manage_calendar(request.user, note.pharmacy_id):
+            raise PermissionDenied("You can only tick items on notes assigned to you.")
+        occurrence_date = self._get_occurrence_date(request, note)
+        completion, created = WorkNoteChecklistCompletion.objects.get_or_create(
+            item=item, membership=membership, occurrence_date=occurrence_date,
+            defaults={'completed_by': request.user},
+        )
+        if created:
+            record_change(note, actor=request.user, action='complete', entity_type='checklist',
+                          before={'item_id': item.pk, 'membership_id': membership.pk, 'occurrence_date': occurrence_date.isoformat(), 'completed': False},
+                          after={'item_id': item.pk, 'membership_id': membership.pk, 'occurrence_date': occurrence_date.isoformat(), 'completed': True, 'completed_at': completion.completed_at.isoformat()})
+        else:
+            WorkNoteChecklistCompletion.objects.filter(pk=completion.pk).delete()
+            record_change(note, actor=request.user, action='reopen', entity_type='checklist',
+                          before={'item_id': item.pk, 'membership_id': membership.pk, 'occurrence_date': occurrence_date.isoformat(), 'completed': True},
+                          after={'item_id': item.pk, 'membership_id': membership.pk, 'occurrence_date': occurrence_date.isoformat(), 'completed': False})
+        return Response(self.get_serializer(note).data)
+
 
 class CalendarFeedView(CalendarScopeMixin, viewsets.ViewSet):
     """
@@ -544,6 +579,38 @@ class CalendarFeedView(CalendarScopeMixin, viewsets.ViewSet):
                     occurrence_data['date'] = occurrence.isoformat()
                     serialized_events.append(occurrence_data)
 
+        checklist_by_note = {}
+        note_items = list(WorkNoteChecklistItem.objects.filter(work_note__in=work_notes))
+        item_note = {}
+        for item in note_items:
+            checklist_by_note.setdefault(item.work_note_id, []).append(item)
+            item_note[item.pk] = item.work_note_id
+        checklist_done_set = set()
+        checklist_name_map = {}
+        if note_items:
+            checklist_rows = (WorkNoteChecklistCompletion.objects
+                .filter(item__in=[item.pk for item in note_items], occurrence_date__gte=date_from, occurrence_date__lte=date_to)
+                .select_related('membership__user'))
+            note_pharmacy = {note.id: note.pharmacy_id for note in work_notes}
+            for completion in checklist_rows:
+                key = (completion.item_id, completion.membership_id, completion.occurrence_date)
+                checklist_done_set.add(key)
+                pharmacy_id = note_pharmacy.get(item_note.get(completion.item_id))
+                if pharmacy_id in admin_pharmacy_ids:
+                    user_obj = completion.membership.user
+                    name = user_obj.get_full_name() or user_obj.email or f"User {user_obj.id}"
+                    checklist_name_map.setdefault((completion.item_id, completion.occurrence_date), []).append(name)
+
+        def checklist_payload(note, day, membership_id):
+            rows = []
+            for item in checklist_by_note.get(note.id, []):
+                entry = {'id': item.pk, 'label': item.label, 'ordering': item.ordering,
+                         'done': bool(membership_id) and (item.pk, membership_id, day) in checklist_done_set}
+                if note.pharmacy_id in admin_pharmacy_ids:
+                    entry['completed_by'] = checklist_name_map.get((item.pk, day), [])
+                rows.append(entry)
+            return rows
+
         serialized_notes = []
         for note in work_notes:
             base_data = WorkNoteSerializer(note, many=False, context={'request': request}).data
@@ -563,6 +630,7 @@ class CalendarFeedView(CalendarScopeMixin, viewsets.ViewSet):
                         (note.id, note.date),
                         [],
                     )
+                base_data['checklist_items'] = checklist_payload(note, note.date, membership_id)
                 base_data['is_occurrence'] = False
                 serialized_notes.append(base_data)
             else:
@@ -581,6 +649,7 @@ class CalendarFeedView(CalendarScopeMixin, viewsets.ViewSet):
                             (note.id, occurrence),
                             [],
                         )
+                    occurrence_data['checklist_items'] = checklist_payload(note, occurrence, membership_id)
                     occurrence_data['occurrence_date'] = occurrence.isoformat()
                     occurrence_data['series_id'] = base_data['id']
                     occurrence_data['is_occurrence'] = True

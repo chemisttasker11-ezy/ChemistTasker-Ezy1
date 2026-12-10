@@ -273,3 +273,34 @@ class CalendarTaskStarter(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=['pharmacy', 'title'], name='calendar_starter_unique_title')]
         ordering = ['title', 'pk']
+
+
+class WorkNoteChecklistItem(models.Model):
+    """One tickable line of a work note checklist, created by planner publication or managers."""
+
+    work_note = models.ForeignKey(WorkNote, on_delete=models.CASCADE, related_name='checklist_items')
+    label = models.CharField(max_length=200)
+    ordering = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ['ordering', 'pk']
+
+    def __str__(self):
+        return f"ChecklistItem#{self.pk} note={self.work_note_id} '{self.label}'"
+
+
+class WorkNoteChecklistCompletion(models.Model):
+    """Per-user completion of one checklist line for a specific occurrence date."""
+
+    item = models.ForeignKey(WorkNoteChecklistItem, on_delete=models.CASCADE, related_name='completions')
+    membership = models.ForeignKey('client_profile.Membership', on_delete=models.CASCADE,
+                                   related_name='work_note_checklist_completions')
+    occurrence_date = models.DateField(db_index=True)
+    completed_at = models.DateTimeField(auto_now_add=True)
+    completed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                                     null=True, blank=True, related_name='completed_checklist_items')
+
+    class Meta:
+        unique_together = ('item', 'membership', 'occurrence_date')
+        indexes = [models.Index(fields=['item', 'occurrence_date']),
+                   models.Index(fields=['membership', 'occurrence_date'])]

@@ -515,6 +515,8 @@
   "markWorkNoteOpen": "domains/calendar/api.ts",
   "markWorkNoteOpenService": "domains/calendar/api.ts",
   "actOnWorkNote": "domains/calendar/api.ts",
+  "toggleWorkNoteChecklistItem": "domains/calendar/api.ts",
+  "toggleWorkNoteChecklistItemService": "domains/calendar/api.ts",
   "getCalendarFeed": "domains/calendar/api.ts",
   "fetchCalendarFeed": "domains/calendar/api.ts",
   "createSubscriptionCheckout": "domains/billing/api.ts",

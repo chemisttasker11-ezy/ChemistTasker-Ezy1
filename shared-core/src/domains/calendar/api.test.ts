@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { configureApi } from '../../transport/application';
 import {
   actOnWorkNote,
+  toggleWorkNoteChecklistItem,
   createCalendarEvent,
   createWorkNote,
   deleteCalendarEvent,
@@ -309,6 +310,21 @@ describe('Dynamic action mapping and recurring work note completions', () => {
     expect(firstCall[1].body).toBeUndefined();
     expect(new URL(String(secondCall[0])).pathname).toBe('/api/v1/work-notes/456/mark_open/');
     expect(secondCall[1].body).toBeUndefined();
+  });
+
+  it('dispatches checklist toggle with occurrence_date payload on the item route', async () => {
+    await toggleWorkNoteChecklistItem(456, 78, { occurrence_date: '2026-10-25' });
+
+    const [callUrl, options] = fetchMock.mock.calls[0];
+    const url = new URL(String(callUrl));
+    expect(url.pathname).toBe('/api/v1/work-notes/456/checklist/78/toggle/');
+    expect(options.method).toBe('POST');
+    expect(JSON.parse(String(options.body))).toEqual({
+      occurrence_date: '2026-10-25',
+    });
+    fetchMock.mockClear();
+    await toggleWorkNoteChecklistItem(456, 78);
+    expect(fetchMock.mock.calls[0][1].body).toBeUndefined();
   });
 
   it('maps dynamic actions mark_done and mark_open via actOnWorkNote', async () => {

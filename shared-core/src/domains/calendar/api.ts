@@ -275,6 +275,29 @@ export function actOnWorkNote(
     }
     return markWorkNoteDone(id, options, request);
 }
+export function toggleWorkNoteChecklistItem(
+    noteId: number | string,
+    itemId: number | string,
+    options?: WorkNoteOccurrencePayload | string,
+    request?: Pick<ApplicationRequestOptions, 'signal'>
+) {
+    const occurrenceDate = typeof options === 'string'
+        ? options
+        : (options?.occurrence_date ?? options?.occurrenceDate);
+    return fetchApi<WorkNoteApi>(`/work-notes/${noteId}/checklist/${itemId}/toggle/`, {
+        ...request,
+        method: 'POST',
+        ...(occurrenceDate ? { body: JSON.stringify({ occurrence_date: occurrenceDate }) } : {}),
+    });
+}
+export async function toggleWorkNoteChecklistItemService(
+    noteId: number | string,
+    itemId: number | string,
+    options?: WorkNoteOccurrencePayload | string
+) {
+    const data = await toggleWorkNoteChecklistItem(noteId, itemId, options);
+    return mapWorkNote(data);
+}
 export function getCalendarFeed(params: CalendarEventFilters, request?: Pick<ApplicationRequestOptions, 'signal'>) {
     const query = buildQuery({
         pharmacy_id: params.pharmacy_id ?? params.pharmacyId,

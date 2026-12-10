@@ -1,7 +1,7 @@
-import { Alert, Box, Button, Chip, CircularProgress, IconButton, Paper, Stack, Typography } from '@mui/material';
+import { Alert, Box, Button, Checkbox, Chip, CircularProgress, IconButton, Paper, Stack, Typography } from '@mui/material';
 import { Add, ChevronLeft, ChevronRight, Event, ListAlt } from '@mui/icons-material';
 import { addDays, endOfWeek, format, startOfWeek } from 'date-fns';
-import type { CalendarItem } from './PharmacyCalendarPage.model';
+import type { CalendarItem, ChecklistLine } from './PharmacyCalendarPage.model';
 
 type Props = {
     date: Date;
@@ -14,11 +14,12 @@ type Props = {
     editNote: (item: CalendarItem) => void;
     signOffNote?: (item: CalendarItem) => void;
     signOffBusy?: boolean;
+    toggleChecklist?: (item: CalendarItem, line: ChecklistLine) => void;
 };
 
 const dateKey = (date: Date) => format(date, 'yyyy-MM-dd');
 
-export default function PharmacyCalendarWeek({ date, items, status, select, addEvent, addNote, editEvent, editNote, signOffNote, signOffBusy }: Props) {
+export default function PharmacyCalendarWeek({ date, items, status, select, addEvent, addNote, editEvent, editNote, signOffNote, signOffBusy, toggleChecklist }: Props) {
     const start = startOfWeek(date, { weekStartsOn: 1 });
     const end = endOfWeek(date, { weekStartsOn: 1 });
     const day = dateKey(date);
@@ -79,6 +80,27 @@ export default function PharmacyCalendarWeek({ date, items, status, select, addE
                                 <Typography component="p" fontWeight={650}>{item.title}</Typography>
                                 {note && Boolean(item.assignees?.length) && <Typography variant="body2" color="text.secondary">{item.assignees?.join(', ')}</Typography>}
                                 {!note && item.description && <Typography variant="body2" color="text.secondary">{item.description}</Typography>}
+                                {note && Boolean(item.checklistItems?.length) && (
+                                    <Stack component="ul" aria-label={`Checklist for ${item.title}`} sx={{ p: 0, m: 0, mt: 0.5, listStyle: 'none' }}>
+                                        {item.checklistItems!.map((line) => (
+                                            <Stack component="li" key={line.id} direction="row" spacing={0.5} alignItems="center">
+                                                <Checkbox size="small" checked={line.done} disabled={!toggleChecklist}
+                                                    onChange={() => toggleChecklist && toggleChecklist(item, line)}
+                                                    inputProps={{ 'aria-label': `${line.done ? 'Untick' : 'Tick'} ${line.label}` }}
+                                                    sx={{ p: 0.25 }} />
+                                                <Typography variant="body2" color={line.done ? 'text.secondary' : 'text.primary'}
+                                                    sx={{ textDecoration: line.done ? 'line-through' : 'none' }}>
+                                                    {line.label}
+                                                    {line.completedBy && line.completedBy.length > 0 && (
+                                                        <Box component="span" sx={{ color: 'text.secondary', fontSize: '0.75rem' }}>
+                                                            {` (${line.completedBy.join(', ')})`}
+                                                        </Box>
+                                                    )}
+                                                </Typography>
+                                            </Stack>
+                                        ))}
+                                    </Stack>
+                                )}
                             </Box>
                             <Chip label={label} icon={note ? <ListAlt /> : <Event />} size="small" variant="outlined" />
                             {note && item.status === 'DONE' && <Chip label="Done" size="small" color="success" />}
