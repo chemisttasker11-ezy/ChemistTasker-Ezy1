@@ -69,6 +69,7 @@ import {
 } from "./PharmacyCalendarPage.model";
 
 import PharmacyCalendarDialogs from "./PharmacyCalendarDialogs";
+import PharmacyCalendarWeek from "./PharmacyCalendarWeek";
 import CalendarScopeGate, { type CalendarScopeProps } from "../../../features/calendar/CalendarScopeGate";
 import CalendarOperationsPanel from "../../../features/calendar/CalendarOperationsPanel";
 import { useAdminScope } from "../../../contexts/AdminScopeContext";
@@ -97,8 +98,8 @@ type CalendarAssignee = Awaited<ReturnType<typeof fetchMembershipsByPharmacy>>[n
 type AssigneeDirectory = { status: "loading" | "retryable" | "unavailable" } | { status: "ready"; members: CalendarAssignee[] };
 const NO_ASSIGNEES: CalendarAssignee[] = [];
 const NO_CALENDAR_ITEMS: CalendarItem[] = [];
-type CalendarFeedState = { month: string; status: "loading" | "failed" }
-    | { month: string; status: "ready"; items: CalendarItem[] };
+type CalendarFeedState = { range: string; status: "loading" | "failed" }
+    | { range: string; status: "ready"; items: CalendarItem[] };
 
 function CalendarContent({ scopes: memberships, scope, checking, select: setSelectedPharmacyId, refresh: refreshScope, delegated = false, ownerCalendar = false }: CalendarScopeProps & { delegated?: boolean; ownerCalendar?: boolean }) {
     const selectedPharmacyId = scope.pharmacy_id;
@@ -128,6 +129,8 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     const selectedDay = linkedDate ?? localDay;
     const currentMonth = dateFromUrl ? selectedDay : localMonth;
     const [filterType, setFilterType] = useState<ItemType>("all");
+    const [planningWeek, setPlanningWeek] = useState(false);
+    const showWeek = planningWeek && scope.can_manage && scope.can_write_notes && scope.working_dates === null;
     const [assignees, setAssignees] = useState<AssigneeDirectory>({ status: "loading" });
     const memberGeneration = useRef(0);
     const [feed, setFeed] = useState<CalendarFeedState | null>(null);
@@ -228,16 +231,17 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     }, [selectedDay, currentMonth]);
 
     const dateRange = useMemo(() => {
-        const start = startOfMonth(currentMonth);
-        const end = endOfMonth(start);
+        const start = showWeek ? startOfWeek(selectedDay, { weekStartsOn: 1 }) : startOfMonth(currentMonth);
+        const end = showWeek ? endOfWeek(selectedDay, { weekStartsOn: 1 }) : endOfMonth(start);
         return {
             from: format(start, "yyyy-MM-dd"),
             to: format(end, "yyyy-MM-dd"),
         };
-    }, [currentMonth]);
+    }, [currentMonth, selectedDay, showWeek]);
 
-    // An empty day is known only after this pharmacy's current month has loaded.
-    const currentFeed = !checking && feed?.month === dateRange.from ? feed : null;
+    // An empty day is known only after this pharmacy's current range has loaded.
+    const range = `${dateRange.from}:${dateRange.to}`;
+    const currentFeed = !checking && feed?.range === range ? feed : null;
     const items = currentFeed?.status === "ready" ? currentFeed.items : NO_CALENDAR_ITEMS;
     const loading = !checking && (!currentFeed || currentFeed.status === "loading");
 
@@ -245,8 +249,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         const request = ++feedGeneration.current;
         const current = () => isCurrent() && request === feedGeneration.current;
         if (!selectedPharmacyId || checking || !isCurrent()) return;
-        const month = dateRange.from;
-        setFeed({ month, status: "loading" });
+        setFeed({ range, status: "loading" });
         setChangeError(null);
         try {
             const feed = await getCalendarFeed({
@@ -311,13 +314,13 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
             });
 
             const combined = [...mappedEvents, ...mappedNotes].filter(item => scope.working_dates === null || (item.type !== "birthday" && scope.working_dates.includes(format(item.date, "yyyy-MM-dd"))));
-            if (current()) setFeed({ month, status: "ready", items: combined });
+            if (current()) setFeed({ range, status: "ready", items: combined });
         } catch (e: any) {
             if (!current()) return;
-            setFeed({ month, status: "failed" });
+            setFeed({ range, status: "failed" });
             if (e?.status === 403) void refreshScope();
         }
-    }, [selectedPharmacyId, dateRange.from, dateRange.to, checking, session, refreshScope]);
+    }, [selectedPharmacyId, dateRange.from, dateRange.to, range, checking, session, refreshScope, scope.working_dates]);
 
     useEffect(() => {
         void loadFeed();
@@ -776,6 +779,13 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                 Read-only calendar for your confirmed working days: {scope.working_dates.join(", ") || "None"}. Other days, birthdays and staff details are not available.
             </Alert>}
             {!checking && scope.working_dates === null && !scope.can_manage && <Alert severity="info" sx={{ mb: 2 }}>Events are read-only. {scope.can_write_notes ? "You can manage work notes." : "Work notes are read-only."}</Alert>}
+            {canManage && canWriteNotes && scope.working_dates === null && <Stack direction="row" spacing={1} mb={2} role="group" aria-label="Calendar view">
+                <Button aria-pressed={!showWeek} variant={!showWeek ? "contained" : "outlined"} onClick={() => setPlanningWeek(false)} sx={{ minHeight: 44 }}>Month</Button>
+                <Button aria-pressed={showWeek} variant={showWeek ? "contained" : "outlined"} onClick={() => setPlanningWeek(true)} sx={{ minHeight: 44 }}>Plan week</Button>
+            </Stack>}
+            {showWeek && !checking && <PharmacyCalendarWeek date={selectedDay} items={items} status={currentFeed?.status}
+                select={date => { selectDay(date); if (!dateFromUrl) setCurrentMonth(date); }} addEvent={handleOpenEventModal}
+                addNote={handleOpenNoteModal} editEvent={handleEditEvent} editNote={handleEditNote} />}
             {!checking && <CalendarOperationsPanel scope={scope} date={format(selectedDay, "yyyy-MM-dd")} onDenied={refreshScope} />}
             {(currentFeed?.status === "failed" || (!checking && changeError)) && (
                 <Alert severity="error" action={<Button onClick={() => void loadFeed()}>Retry calendar</Button>} sx={{ mb: 3, borderRadius: 2 }}>
@@ -787,7 +797,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                 <Alert severity="info" sx={{ borderRadius: 2 }}>
                     You don't have any active pharmacy memberships, so the calendar is empty for now.
                 </Alert>
-            ) : (
+            ) : !showWeek ? (
                 <Stack direction={{ xs: "column", lg: "row" }} spacing={3}>
                     <Paper
                         elevation={0}
@@ -1335,7 +1345,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                         </Stack>
                     </Paper>
                 </Stack>
-            )}
+            ) : null}
 
             <PharmacyCalendarDialogs
                 eventModalOpen={eventModalOpen && canManage}
