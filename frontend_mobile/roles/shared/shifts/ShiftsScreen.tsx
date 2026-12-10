@@ -88,7 +88,7 @@ export default function ShiftsScreen() {
           </View>
         ) : null}
         <ShiftSectionTabs sections={sections} value={section} onChange={select} label="Shift Centre sections" idPrefix={ID_PREFIX} />
-        <Text style={styles.subtitle}>{shiftSectionSubtitle(section, surface.persona)}</Text>
+        {!(section === 'active' && !worker) ? <Text style={styles.subtitle}>{shiftSectionSubtitle(section, surface.persona)}</Text> : null}
         {surface.persona === 'explorer' ? (
           <Link href="/shifts/public-board" asChild>
             <ScalePressable

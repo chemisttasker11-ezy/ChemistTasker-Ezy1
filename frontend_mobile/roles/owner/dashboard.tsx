@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
-import { CalendarDays, ClipboardCheck, CreditCard, Inbox, MailOpen, Plus, Store, UserCheck, UserRound, Users } from 'lucide-react-native';
+import { Text, View } from 'react-native';
+import { colors, space } from '@/constants/tokens';
+import { CalendarDays, CircleCheck, ClipboardCheck, CreditCard, Inbox, MailOpen, Plus, Store, UserCheck, UserRound, Users } from 'lucide-react-native';
 import {
   fetchActiveShifts,
   fetchConfirmedShifts,
@@ -261,9 +263,10 @@ export default function OwnerDashboard() {
     <HomeScroll refreshing={refreshing} onRefresh={refresh}>
       {step ? <OwnerNextAction step={step} /> : <NextStepCard step={null} loading={loading} />}
 
+      <SectionCard title="Needs you" icon={<Inbox />} flush>
       {!loading && data && !applicantTotal && !data.awaiting.length && !inbox?.attendance?.count && !inbox?.timesheets?.count && !data?.queuesFailed && !inbox?.failed ? (
-        <BlockNote text="All caught up" />
-      ) : <SectionCard title="Needs you" icon={<Inbox />} flush>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md }}><CircleCheck size={20} color={colors.status.green.fg} /><Text>All caught up</Text></View>
+      ) : <>
         {loading ? (
           <BlockLoading />
         ) : (
@@ -319,7 +322,8 @@ export default function OwnerDashboard() {
             />
           </Rows>
         )}
-      </SectionCard>}
+      </>}
+      </SectionCard>
 
       <SectionCard
         title="This week"

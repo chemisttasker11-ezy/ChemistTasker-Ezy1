@@ -7,7 +7,7 @@ import { isTabRoute, type ShellTab } from './ShellContext';
 
 const BAR = 60;
 /** Only personas with a centre hero tab (Post shift, or Pharmacies for organization) get the taller bar (DD1). */
-const HERO_BAR = 68;
+export const HERO_BAR = 68;
 const HERO = 56;
 const LABEL_LINE = 14;
 const HERO_PAD = space.sm;

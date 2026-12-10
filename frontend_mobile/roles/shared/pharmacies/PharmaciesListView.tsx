@@ -1,9 +1,9 @@
 // Pharmacy List View - Mobile
 // Displays grid of pharmacy cards with Open, Edit, Delete actions
 
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Platform, View, StyleSheet, ScrollView, useWindowDimensions } from 'react-native';
-import { Card, Text, Button, Surface, Icon, IconButton, Chip, Divider } from 'react-native-paper';
+import { Card, Text, Button, Surface, Icon, IconButton, Chip, Divider, Menu } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { PharmacyDTO, surfaceTokens } from './types';
 import { colors, themed } from '@/constants/tokens';
@@ -68,9 +68,10 @@ export default function PharmaciesListView({
     onDeletePharmacy,
     onAddPharmacy,
 }: PharmaciesListViewProps) {
+    const [menuId, setMenuId] = useState<string | null>(null);
     const { width, fontScale } = useWindowDimensions();
     const reflow = width <= 340 || fontScale >= 1.4;
-    const openControls = useRef(new Map<string, React.ComponentRef<typeof Button>>());
+    const openControls = useRef(new Map<string, React.ComponentRef<typeof Card>>());
     const restoreFocusTo = useRef<string | null>(null);
     useEffect(() => {
         const id = restoreFocusTo.current;
@@ -211,7 +212,10 @@ export default function PharmaciesListView({
                 const staffCount = staffCounts[pharmacy.id];
 
                 return (
-                    <Card key={pharmacy.id} style={styles.card} mode="outlined" onPress={() => onOpenPharmacy(pharmacy.id)}>
+                    <Card key={pharmacy.id} ref={onRetryStaffCount ? control => {
+                        if (control) openControls.current.set(pharmacy.id, control);
+                        else openControls.current.delete(pharmacy.id);
+                    } : undefined} style={styles.card} mode="outlined" onPress={() => onOpenPharmacy(pharmacy.id)}>
                         <Card.Content style={[styles.cardContent, reflow && styles.compactCardContent]}>
                             {/* Icon */}
                             <Surface style={styles.iconContainer} elevation={0}>
@@ -257,41 +261,16 @@ export default function PharmaciesListView({
                                 ) : null}
                             </View>
 
-                            {/* Actions */}
-                            <View style={[styles.actionsContainer, reflow && styles.compactActions]}>
-                                <Button
-                                    mode="outlined"
-                                    compact
-                                    onPress={() => onOpenPharmacy(pharmacy.id)}
-                                    ref={onRetryStaffCount ? control => {
-                                        if (control) openControls.current.set(pharmacy.id, control);
-                                        else openControls.current.delete(pharmacy.id);
-                                    } : undefined}
-                                    style={styles.actionButton}
-                                >
-                                    Open
-                                </Button>
-                                {pharmacy.can_edit !== false && onEditPharmacy && (
-                                    <Button
-                                        mode="outlined"
-                                        compact
-                                        onPress={() => onEditPharmacy(pharmacy)}
-                                        style={styles.actionButton}
-                                    >
-                                        Edit
-                                    </Button>
-                                )}
-                                {pharmacy.can_edit !== false && onDeletePharmacy && (
-                                    <Button
-                                        mode="text"
-                                        compact
-                                        textColor={surfaceTokens.error}
-                                        onPress={() => onDeletePharmacy(pharmacy.id)}
-                                        style={styles.actionButton}
-                                    >
-                                        Delete
-                                    </Button>
-                                )}
+                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                {pharmacy.can_edit !== false && (onEditPharmacy || onDeletePharmacy) ? (
+                                    <Menu visible={menuId === pharmacy.id} onDismiss={() => setMenuId(null)} anchor={
+                                        <IconButton icon="dots-vertical" accessibilityLabel={`More actions for ${pharmacy.name}`} style={{ width: 44, height: 44, margin: 0 }} onPress={() => setMenuId(pharmacy.id)} />
+                                    }>
+                                        {onEditPharmacy ? <Menu.Item title="Edit" onPress={() => { setMenuId(null); onEditPharmacy(pharmacy); }} /> : null}
+                                        {onDeletePharmacy ? <Menu.Item title="Delete" onPress={() => { setMenuId(null); onDeletePharmacy(pharmacy.id); }} /> : null}
+                                    </Menu>
+                                ) : null}
+                                <Icon source="chevron-right" size={20} color={surfaceTokens.textMuted} />
                             </View>
                         </Card.Content>
                     </Card>

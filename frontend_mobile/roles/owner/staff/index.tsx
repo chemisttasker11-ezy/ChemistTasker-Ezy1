@@ -5,6 +5,7 @@ import { Button, Surface, Text } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { startDirectMessageByMembership, type MembershipDTO } from '@chemisttasker/shared-core';
 import { fetchMembershipsForPharmacy } from '@/roles/shared/pharmacies/membershipApi';
+import { useScopedDashboard } from '@/roles/shared/dashboard/dashboardScope';
 import { useWorkspace } from '@/context/WorkspaceContext';
 import { useRouter } from 'expo-router';
 import StaffManager from '@/roles/shared/pharmacies/StaffManager';
@@ -18,6 +19,7 @@ const getEmploymentType = (membership: MembershipDTO) =>
 
 export default function ManageStaffScreen() {
     const router = useRouter();
+    const scope = useScopedDashboard('OWNER');
     const { selectedPharmacyId, selectedPharmacyName } = useWorkspace();
     const [memberships, setMemberships] = useState<MembershipDTO[]>([]);
     const loadGeneration = useRef(0);
@@ -119,7 +121,9 @@ export default function ManageStaffScreen() {
 
             {!selectedPharmacyId ? (
                 <Surface style={styles.promptBox} elevation={0}>
-                    <Text>Choose a pharmacy to see its team</Text>
+                    <Text variant="titleMedium">Choose a pharmacy</Text>
+                    <Text>Pick a pharmacy to see and manage its team.</Text>
+                    {scope.pharmacies.map(pharmacy => <Button key={pharmacy.id} mode="outlined" contentStyle={{ minHeight: 48 }} onPress={() => scope.selectPharmacy(pharmacy)}>{pharmacy.name}</Button>)}
                     <Button mode="outlined" contentStyle={{ minHeight: 48 }} onPress={() => router.push('/owner/pharmacies')}>My pharmacies</Button>
                 </Surface>
             ) : error || loadedScope !== String(selectedPharmacyId) ? null : (

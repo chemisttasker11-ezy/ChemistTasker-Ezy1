@@ -110,7 +110,7 @@ export default function PostShiftDetailsStep({
             visible={pharmacyMenuVisible}
             onDismiss={() => setPharmacyMenuVisible(false)}
             anchor={
-              <TouchableOpacity style={styles.selector} onPress={() => setPharmacyMenuVisible(true)}>
+              <TouchableOpacity accessibilityRole="button" accessibilityLabel="Pharmacy" style={[styles.selector, { borderWidth: 1, borderColor: pharmacyMenuVisible ? colors.primary : colors.border }]} onPress={() => setPharmacyMenuVisible(true)}>
                 <Text style={styles.selectorText}>{pharmacyName || 'Select pharmacy'}</Text>
                 <ChevronDown size={18} color={colors.textSecondary} />
               </TouchableOpacity>

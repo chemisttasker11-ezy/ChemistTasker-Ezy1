@@ -1,10 +1,10 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { ScalePressable } from '@/components/ui';
 import { sizeIcon } from '@/components/ui/icon';
-import { font, radius, space, tokens, touch, type } from '@/constants/tokens';
+import { font, gradient, radius, space, tokens, touch, type } from '@/constants/tokens';
 import type { NextStep } from '@/roles/shared/dashboard/ManagerHome';
 
 // A fixed navy brand card: it keeps the light palette in both modes.
@@ -15,13 +15,14 @@ const colors = tokens.light;
  * destinations belong to the caller. Keep the engraving decorative.
  */
 export default function OwnerNextAction({ step }: { step: NextStep }) {
+  const { fontScale } = useWindowDimensions();
   if (step.key === 'setup') return (
-    <View testID="owner-home-next-action" style={styles.compact}>
+    <LinearGradient colors={gradient.brand.colors as [string, string, string]} locations={gradient.brand.locations as [number, number, number]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} testID="owner-home-next-action" style={[styles.compact, fontScale >= 1.2 && styles.compactStacked]}>
       <Text style={styles.compactTitle}>{step.title}</Text>
       <ScalePressable onPress={step.onPress} accessibilityRole="button" accessibilityLabel={step.action} style={[styles.action, styles.primary]}>
         <Text style={[styles.actionLabel, styles.primaryLabel]}>{step.action}</Text>
       </ScalePressable>
-    </View>
+    </LinearGradient>
   );
   return (
     <View testID="owner-home-next-action" style={styles.frame}>
@@ -81,8 +82,9 @@ export default function OwnerNextAction({ step }: { step: NextStep }) {
 }
 
 const styles = StyleSheet.create({
-  compact: { backgroundColor: colors.brandNavy, borderRadius: radius.banner, padding: space.md, gap: space.sm },
-  compactTitle: { color: colors.surfaceBg, fontFamily: font.inter.semiBold, fontSize: type.bodyMedium.fontSize },
+  compact: { borderRadius: radius.banner, padding: space.md, gap: space.sm, flexDirection: 'row', alignItems: 'center' },
+  compactStacked: { flexDirection: 'column', alignItems: 'flex-start' },
+  compactTitle: { color: colors.surfaceBg, fontFamily: font.inter.semiBold, fontSize: type.bodyMedium.fontSize, flexShrink: 1, flexGrow: 1 },
   frame: {
     borderRadius: radius.banner,
     overflow: 'hidden',
