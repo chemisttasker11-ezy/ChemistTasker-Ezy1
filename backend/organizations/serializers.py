@@ -260,6 +260,16 @@ class PharmacySerializer(RemoveOldFilesMixin, UploadValidationMixin, serializers
     def validate_public_holiday_region(self, value):
         return str(value or "").strip().upper()
 
+    def validate_use_chemisttasker_payroll(self, value):
+        # shortcut: no pharmacy row lock here (the workforce payroll endpoint has one); upgrade if both race in practice.
+        if value and self.instance is not None and not self.instance.use_chemisttasker_payroll:
+            from django.core.exceptions import ValidationError as DjangoValidationError
+            try:
+                pharmacy_features().payroll_activation_preflight(self.instance)
+            except DjangoValidationError as exc:
+                raise serializers.ValidationError(exc.message_dict["use_chemisttasker_payroll"])
+        return value
+
     def _apply_weekday_hours_compat(self, attrs):
         weekday_start = attrs.get("weekdays_start", serializers.empty)
         weekday_end = attrs.get("weekdays_end", serializers.empty)

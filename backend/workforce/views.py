@@ -227,8 +227,14 @@ class PharmacyPayrollConfigurationView(APIView):
                 raise DjangoValidationError({
                     "use_chemisttasker_payroll": "Provide true or false."
                 })
-            pharmacy.use_chemisttasker_payroll = raw
-            pharmacy.save(update_fields=["use_chemisttasker_payroll"])
+            from workforce.timesheet_transitions import require_payroll_activation_preflight
+            with transaction.atomic():
+                # Period creation locks the pharmacy too, so no overlap can slip in during the preflight.
+                pharmacy = Pharmacy.objects.select_for_update(no_key=True).get(pk=pharmacy.pk)
+                if raw and not pharmacy.use_chemisttasker_payroll:
+                    require_payroll_activation_preflight(pharmacy)
+                pharmacy.use_chemisttasker_payroll = raw
+                pharmacy.save(update_fields=["use_chemisttasker_payroll"])
             return Response(self._serialize(pharmacy))
         except DjangoPermissionDenied as exc:
             return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
@@ -708,7 +714,7 @@ class TimesheetPeriodListCreateView(APIView):
                     period, created = existing, False
                 else:
                     # Timesheet-only reports may overlap (weekly and monthly); payroll settlement may not.
-                    if pharmacy.use_chemisttasker_payroll and period.overlapping_periods().exists():
+                    if pharmacy.use_chemisttasker_payroll and period.payroll_overlapping_periods().exists():
                         raise DjangoValidationError("Timesheet periods for this pharmacy cannot overlap.")
                     period.timezone = str(get_pharmacy_timezone(pharmacy))
                     period.created_by = request.user

@@ -28,7 +28,7 @@ from workforce.timesheet_core import _period_bounds
 from workforce.timesheet_data import _session_rows, _worker_ids_for_period
 from workforce.timesheet_serialization import serialize_timesheet
 from workforce.timesheet_transitions import approve_timesheet, correct_locked_period, decide_check, lock_period
-from workforce.views import TimesheetPeriodListCreateView
+from workforce.views import PharmacyPayrollConfigurationView, TimesheetPeriodListCreateView
 
 
 def post_period(actor, pharmacy, start, end):
@@ -37,6 +37,14 @@ def post_period(actor, pharmacy, start, end):
     }, format="json")
     force_authenticate(request, user=actor)
     return TimesheetPeriodListCreateView.as_view()(request)
+
+
+def set_payroll(actor, pharmacy, enabled):
+    request = APIRequestFactory().patch("/payroll-configuration/", {
+        "pharmacy_id": pharmacy.pk, "use_chemisttasker_payroll": enabled,
+    }, format="json")
+    force_authenticate(request, user=actor)
+    return PharmacyPayrollConfigurationView.as_view()(request)
 
 
 @skipUnless(connection.vendor == "postgresql", "requires PostgreSQL row locks")
@@ -362,6 +370,40 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
             lock_period(report, self.owner)
             with self.assertRaisesMessage(ValidationError, "Payroll preparation was not enabled"):
                 payroll_csv(report.pk, self.owner)
+
+    def lock_report(self, report):
+        ensure_period_timesheets(report)
+        for sheet in report.timesheets.all():
+            approve_timesheet(sheet, self.owner, build_timesheet(sheet.pk, actor=self.owner).revision_number)
+        lock_period(report, self.owner)
+
+    def test_switching_payroll_on_preflights_overlaps_and_locked_reports_do_not_dead_end(self):
+        self.pharmacy.use_chemisttasker_payroll = False
+        self.pharmacy.save(update_fields=["use_chemisttasker_payroll"])
+        monthly = post_period(self.owner, self.pharmacy, self.week_a, self.week_b + timedelta(days=6))
+        monthly = TimesheetPeriod.objects.get(pk=monthly.data["id"])
+        # Preflight: open reports overlap, so payroll stays off and the conflict is named.
+        response = set_payroll(self.owner, self.pharmacy, True)
+        self.assertEqual(response.status_code, 400, response.data)
+        self.assertIn(str(monthly.start_date), str(response.data))
+        self.pharmacy.refresh_from_db()
+        self.assertFalse(self.pharmacy.use_chemisttasker_payroll)
+        from organizations.serializers import PharmacySerializer
+        profile = PharmacySerializer(instance=self.pharmacy, data={"use_chemisttasker_payroll": True}, partial=True)
+        self.assertFalse(profile.is_valid())
+        self.assertIn(str(monthly.start_date), str(profile.errors["use_chemisttasker_payroll"]))
+        # Way out: the audited timesheet-only lock of the overlapping report, while payroll is still off.
+        self.lock_report(monthly)
+        self.assertEqual(set_payroll(self.owner, self.pharmacy, True).status_code, 200)
+        # A locked timesheet-only report never pays, so it no longer blocks payroll locks of the weeks it covers.
+        for week in (self.week_a, self.week_b):
+            self.lock_report(TimesheetPeriod.objects.get(pk=self.periods[week][1].pk))
+        # Double-pay protection stays: a payroll-locked week still blocks an overlapping open report.
+        legacy = TimesheetPeriod.objects.create(pharmacy=self.pharmacy, start_date=self.week_a,
+                                                end_date=self.week_a + timedelta(days=2),
+                                                timezone="Australia/Brisbane", created_by=self.owner)
+        with self.assertRaisesMessage(ValidationError, "cannot overlap when locking payroll"):
+            lock_period(legacy, self.owner)
 
     # Owner rule 2026-12-09 (Q5): a missing dated engagement is a waivable warning, never a payroll blocker.
     # This test asserted the old unwaivable blocker; it now asserts the owner's new rule.

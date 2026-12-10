@@ -205,6 +205,21 @@ def _notify_correction_request(timesheet, comment):
     )
 
 
+def require_payroll_activation_preflight(pharmacy):
+    """Refuse to switch payroll on while open reporting periods overlap: none of them could then be locked."""
+    conflicts = [
+        period for period in TimesheetPeriod.objects.filter(pharmacy=pharmacy)
+        .exclude(status=TimesheetPeriod.Status.LOCKED).order_by("start_date", "pk")
+        if period.payroll_overlapping_periods().exists()
+    ]
+    if conflicts:
+        names = ", ".join(f"{period.start_date} to {period.end_date}" for period in conflicts)
+        raise ValidationError({"use_chemisttasker_payroll": (
+            f"These open timesheet periods overlap: {names}. Lock the overlapping report as timesheet-only "
+            "first, then switch on ChemistTasker payroll."
+        )})
+
+
 def lock_period(period, user):
     require_manage_pharmacy(user, period.pharmacy)
     with transaction.atomic():
@@ -212,7 +227,8 @@ def lock_period(period, user):
         period = TimesheetPeriod.objects.select_for_update().get(pk=period.pk)
         period.pharmacy = pharmacy
         payroll_enabled = pharmacy.use_chemisttasker_payroll
-        if payroll_enabled and period.status != TimesheetPeriod.Status.LOCKED and period.overlapping_periods().exists():
+        if (payroll_enabled and period.status != TimesheetPeriod.Status.LOCKED
+                and period.payroll_overlapping_periods().exists()):
             raise ValidationError("Timesheet periods for this pharmacy cannot overlap when locking payroll.")
         ensure_period_timesheets(period)
         if period.timesheets.filter(needs_rebuild=True).exists():

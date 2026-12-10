@@ -51,6 +51,7 @@ from talent import account_cleanup, availability_review
 from workforce import award_rates, award_updates, employment_lifecycle, member_removal, membership_services, permissions as workforce_permissions
 from workforce.roster import team_cover
 from workforce import correction_notices
+from workforce import timesheet_transitions
 from worker_finance import events as finance_events
 from worker_finance import cancellation_invoices, cancellation_access
 from worker_finance.cancellation_port import configure_cancellation_invoice_policy
@@ -232,6 +233,7 @@ def configure_foundation_services():
         pharmacy_booking_impact=_live(pharmacy_changes, 'pharmacy_booking_impact'),
         preserve_pharmacy_bookings=_live(pharmacy_changes, 'preserve_pharmacy_bookings'),
         lock_pharmacy_booking_scope=_live(deletion, 'lock_pharmacy_booking_scope'),
+        payroll_activation_preflight=_live(timesheet_transitions, 'require_payroll_activation_preflight'),
     ))
     configure_employment_services(EmploymentServices(
         worker_payment_profile_status=_live(engagement, 'worker_payment_profile_status'),

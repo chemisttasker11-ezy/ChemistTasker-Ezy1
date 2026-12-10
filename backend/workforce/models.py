@@ -360,6 +360,16 @@ class TimesheetPeriod(models.Model):
             pharmacy_id=self.pharmacy_id, start_date__lte=self.end_date, end_date__gte=self.start_date,
         ).exclude(pk=self.pk)
 
+    def payroll_overlapping_periods(self):
+        """Overlaps that could settle the same work twice. A locked timesheet-only report never pays."""
+        overlaps = self.overlapping_periods()
+        never_pays = [
+            manifest.period_id
+            for manifest in TimesheetManifest.objects.filter(period__in=overlaps, period__status=self.Status.LOCKED)
+            if not (manifest.snapshot or {}).get("payroll_enabled")
+        ]
+        return overlaps.exclude(pk__in=never_pays)
+
     class Meta:
         ordering = ["-start_date", "-id"]
         constraints = [
