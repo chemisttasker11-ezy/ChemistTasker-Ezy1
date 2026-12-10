@@ -4,6 +4,7 @@ import { Alert, Platform, ScrollView, StyleSheet, TouchableOpacity, View, useWin
 import {
   Button,
   Card,
+  Checkbox,
   Chip,
   Dialog,
   Divider,
@@ -39,6 +40,7 @@ import {
 } from 'date-fns';
 import {
   actOnWorkNote,
+  toggleWorkNoteChecklistItem,
   createCalendarEvent,
   createWorkNote,
   deleteCalendarEvent,
@@ -51,6 +53,8 @@ import {
 import {
   type ItemType,
   type CalendarItem,
+  type ChecklistLine,
+  mapNoteChecklistItems,
   WEEKDAYS,
   normalizeList,
   toDate,
@@ -267,6 +271,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
           source: 'work_note',
           assignees: assigneeNames,
           completedBy: Array.isArray(note.completed_by) ? note.completed_by : [],
+          checklistItems: mapNoteChecklistItems(note),
           assigneeMembershipIds: (note.assignees ?? []).map((a: any) => a.membershipId ?? a.membership_id),
           status: (note.status ?? '').toString().toUpperCase(),
           noteData: note,
@@ -489,6 +494,24 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
       if (isAlive()) setEventError(e?.message || 'Failed to save event.');
     } finally {
       if (isAlive()) setEventSaving(false);
+    }
+  };
+
+  const handleToggleChecklist = async (item: CalendarItem, line: ChecklistLine) => {
+    if (!canWriteNotes || !isCurrent() || !item.noteData) return;
+    const baseId = getBaseItemId(item);
+    if (!baseId) return;
+    try {
+      const occurrenceDate = format(item.date, 'yyyy-MM-dd');
+      await withCalendarRequestBudget((signal) => toggleWorkNoteChecklistItem(
+        baseId,
+        line.id,
+        { occurrence_date: occurrenceDate },
+        { signal }
+      ));
+      if (isCurrent()) void loadFeed();
+    } catch {
+      if (isCurrent()) setError('This calendar change could not be saved. Please retry.');
     }
   };
 
@@ -859,6 +882,31 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                             <Text style={styles.itemDetailText}>
                               Completed by: {item.completedBy.join(', ')}
                             </Text>
+                          )}
+                          {item.type === 'note' && item.checklistItems && item.checklistItems.length > 0 && (
+                            <View style={styles.checklistBlock} accessibilityLabel={`Checklist for ${item.title}`}>
+                              {item.checklistItems.map((line) => (
+                                <TouchableOpacity
+                                  key={line.id}
+                                  style={styles.checklistRow}
+                                  disabled={!canWriteNotes}
+                                  accessibilityRole="checkbox"
+                                  accessibilityState={{ checked: line.done, disabled: !canWriteNotes }}
+                                  accessibilityLabel={`${line.done ? 'Untick' : 'Tick'} ${line.label}`}
+                                  onPress={() => void handleToggleChecklist(item, line)}
+                                >
+                                  <Checkbox
+                                    status={line.done ? 'checked' : 'unchecked'}
+                                    disabled={!canWriteNotes}
+                                    onPress={() => void handleToggleChecklist(item, line)}
+                                  />
+                                  <Text style={[styles.checklistLabel, line.done && styles.checklistLabelDone]}>
+                                    {line.label}
+                                    {line.completedBy && line.completedBy.length > 0 ? ` (${line.completedBy.join(', ')})` : ''}
+                                  </Text>
+                                </TouchableOpacity>
+                              ))}
+                            </View>
                           )}
 
                           <View style={styles.itemActions}>
@@ -1577,6 +1625,22 @@ const styles = StyleSheet.create({
   itemDetails: {
     marginTop: 12,
     gap: 6,
+  },
+  checklistBlock: {
+    marginTop: 4,
+  },
+  checklistRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 44,
+  },
+  checklistLabel: {
+    flex: 1,
+    fontSize: 14,
+  },
+  checklistLabelDone: {
+    textDecorationLine: 'line-through',
+    opacity: 0.6,
   },
   itemDetailText: {
     color: themed('#374151', colors.textSecondary),
