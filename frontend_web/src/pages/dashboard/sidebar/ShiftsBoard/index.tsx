@@ -675,7 +675,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
 
       <Box sx={{ display: 'flex', gap: 3 }}>
         {!isMobile && !hideFiltersAndSort && (
-          <Paper variant="outlined" component="aside" aria-label="Shift filters" sx={{ width: 320, flexShrink: 0, alignSelf: 'flex-start', position: 'sticky', top: 96, maxHeight: 'calc(100vh - 112px)', overflowY: 'auto', borderRadius: 'var(--ct-card-radius)', borderColor: 'var(--ct-border-color)', bgcolor: 'var(--ct-surface-bg)', boxShadow: 'none' }}>
+          <Paper variant="outlined" component="aside" aria-label="Shift filters" sx={{ width: 320, flexShrink: 0, alignSelf: 'flex-start', borderRadius: 'var(--ct-card-radius)', borderColor: 'var(--ct-border-color)', bgcolor: 'var(--ct-surface-bg)', boxShadow: 'none' }}>
             {sidebarContent}
           </Paper>
         )}
@@ -718,7 +718,7 @@ const ShiftsBoard: React.FC<ShiftsBoardProps> = ({
             </Stack>
           )}
 
-          {!hideFiltersAndSort && (
+          {!hideFiltersAndSort && (loading || displayShifts.length > 0) && (
             <Stack direction="row" justifyContent="flex-end" alignItems="center" spacing={1} sx={{ mb: 2 }}>
               <SwapVertIcon fontSize="small" color="action" />
               <FormControl size="small" sx={{ minWidth: 160 }}>
