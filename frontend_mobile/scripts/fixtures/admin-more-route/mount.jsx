@@ -35,7 +35,7 @@ function Fixture(){
   const shell={
     tabs:[],titles:{},fallbackTitle:'Admin',account:[],photoUrl:null,profileRoute:'/pharmacist/profile',
     navigate:router.push,onBack:router.back,openNotifications:()=>{},unreadCount:0,
-    more:activePharmacyId==null?[]:[{title:'This week',tone:'violet',items:[{label:'Roster',icon:Clock,route:'/manager/roster'}]}],
+    more:activePharmacyId==null?[]:[{title:'Rosters & time',tone:'violet',items:[{label:'Roster',icon:Clock,route:'/manager/roster'}]}],
   };
   return <ShellContext.Provider value={shell}>
     {path==='/admin/more'?<More/>:path==='/admin/invoice'?<Invoice/>:null}

@@ -241,7 +241,7 @@ export default function OrganizationLayout() {
   const more = useMemo<MoreGroup[]>(
     () => [
       {
-        title: 'This week',
+        title: 'Rosters & time',
         tone: 'violet',
         items: [
           { label: 'Post shift', icon: Plus, route: '/organization/post-shift', hidden: !can.roster },

@@ -15,6 +15,14 @@ const colors = tokens.light;
  * destinations belong to the caller. Keep the engraving decorative.
  */
 export default function OwnerNextAction({ step }: { step: NextStep }) {
+  if (step.key === 'setup') return (
+    <View testID="owner-home-next-action" style={styles.compact}>
+      <Text style={styles.compactTitle}>{step.title}</Text>
+      <ScalePressable onPress={step.onPress} accessibilityRole="button" accessibilityLabel={step.action} style={[styles.action, styles.primary]}>
+        <Text style={[styles.actionLabel, styles.primaryLabel]}>{step.action}</Text>
+      </ScalePressable>
+    </View>
+  );
   return (
     <View testID="owner-home-next-action" style={styles.frame}>
       <LinearGradient
@@ -73,6 +81,8 @@ export default function OwnerNextAction({ step }: { step: NextStep }) {
 }
 
 const styles = StyleSheet.create({
+  compact: { backgroundColor: colors.brandNavy, borderRadius: radius.banner, padding: space.md, gap: space.sm },
+  compactTitle: { color: colors.surfaceBg, fontFamily: font.inter.semiBold, fontSize: type.bodyMedium.fontSize },
   frame: {
     borderRadius: radius.banner,
     overflow: 'hidden',

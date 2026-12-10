@@ -83,7 +83,7 @@ export default function ShiftsScreen() {
       <View style={styles.top}>
         {posterSubtitle ? (
           <View style={styles.pageHeading}>
-            <Text accessibilityRole="header" style={styles.pageTitle}>Shift Centre</Text>
+            <Text accessibilityRole="header" style={styles.pageTitle}>Shift centre</Text>
             <Text style={styles.subtitle}>{posterSubtitle}</Text>
           </View>
         ) : null}

@@ -2745,10 +2745,10 @@ export default function PostShiftScreen() {
                 {!isEmbedded ? (
                     <>
                         <Text variant="headlineMedium" style={styles.title}>
-                            {editingId ? 'Edit Shift' : 'Create a New Shift'}
+                            {editingId ? 'Edit shift' : 'Post a shift'}
                         </Text>
                         <Text variant="bodyMedium" style={styles.subtitle}>
-                            Follow the steps to post a new shift opportunity.
+                            Add the role, times and pay to post your shift.
                         </Text>
                     </>
                 ) : null}

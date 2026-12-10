@@ -184,6 +184,7 @@ export function MoreScreen({ children }: { children?: ReactNode }) {
 
   return (
     <ScrollView style={styles.page} contentContainerStyle={styles.content}>
+      <Text accessibilityRole="header" style={styles.pageTitle}>More</Text>
       {groups.map((group) => (
         <SectionCard key={group.title} title={group.title} flush dense>
           <Rows items={group.items} tone={group.tone} onItem={open} />
@@ -239,7 +240,8 @@ export default MoreScreen;
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: colors.pageBg },
-  content: { padding: space.lg, gap: space.lg, paddingBottom: space['3xl'] },
+  pageTitle: { color: colors.textNavy, fontFamily: font.outfit.medium, fontSize: type.headlineMedium.fontSize, lineHeight: type.headlineMedium.lineHeight, letterSpacing: type.headlineMedium.letterSpacing },
+  content: { padding: space.lg, gap: space.lg, paddingBottom: space['3xl'] * 3 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',

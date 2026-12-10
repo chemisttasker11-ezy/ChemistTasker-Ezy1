@@ -190,7 +190,7 @@ export default function OwnerDashboard() {
     const steps: Partial<Record<StepKey, () => NextStep | null>> = {
       setup: () => ({
         key: 'setup',
-        title: 'Finish your owner profile',
+        title: `Complete your owner profile (${data.progress}%)`,
         body: `Your profile is ${data.progress}% complete. A few more details and you are ready to post shifts.`,
         action: 'Finish profile',
         icon: <UserRound />,
@@ -261,40 +261,9 @@ export default function OwnerDashboard() {
     <HomeScroll refreshing={refreshing} onRefresh={refresh}>
       {step ? <OwnerNextAction step={step} /> : <NextStepCard step={null} loading={loading} />}
 
-      <SectionCard
-        title="This week"
-        icon={<CalendarDays />}
-        flush
-        action={<ViewAllLink onPress={() => go('/manager/roster')}>Roster</ViewAllLink>}
-      >
-        {loading ? (
-          <BlockLoading rows={3} />
-        ) : data?.confirmed == null ? (
-          <BlockNote text="Bookings could not load." action="Try again" onAction={refresh} />
-        ) : cover.length === 0 ? (
-          <BlockNote text="No one is booked in the next 7 days." action="Post a shift" onAction={() => go('/owner/post-shift')} />
-        ) : (
-          <Rows>
-            {cover.slice(0, WEEK_ROWS).map((row) => (
-              <PersonRow
-                key={`${row.shiftId}-${row.date}-${row.name}`}
-                name={row.name}
-                photoUrl={row.photoUrl}
-                tone="cyan"
-                wrapDetails
-                detail={`Covering ${formatDay(row.start, now)}, ${timeRange(row.startTime, row.endTime)}`}
-                meta={multiPharmacy ? row.pharmacyName : undefined}
-                onPress={() => go(`/owner/shifts/${row.shiftId}`)}
-              />
-            ))}
-            {cover.length > WEEK_ROWS ? (
-              <BlockNote text={`${plural(cover.length - WEEK_ROWS, 'more booking')} this week.`} action="See confirmed shifts" onAction={() => go('/owner/shifts')} />
-            ) : null}
-          </Rows>
-        )}
-      </SectionCard>
-
-      <SectionCard title="Needs you" icon={<Inbox />} flush>
+      {!loading && data && !applicantTotal && !data.awaiting.length && !inbox?.attendance?.count && !inbox?.timesheets?.count && !data?.queuesFailed && !inbox?.failed ? (
+        <BlockNote text="All caught up" />
+      ) : <SectionCard title="Needs you" icon={<Inbox />} flush>
         {loading ? (
           <BlockLoading />
         ) : (
@@ -348,6 +317,39 @@ export default function OwnerDashboard() {
               empty={!applicantTotal && !data!.awaiting.length && !inbox?.attendance?.count && !inbox?.timesheets?.count}
               onRetry={refresh}
             />
+          </Rows>
+        )}
+      </SectionCard>}
+
+      <SectionCard
+        title="This week"
+        icon={<CalendarDays />}
+        flush
+        action={<ViewAllLink onPress={() => go('/manager/roster')}>Roster</ViewAllLink>}
+      >
+        {loading ? (
+          <BlockLoading rows={3} />
+        ) : data?.confirmed == null ? (
+          <BlockNote text="Bookings could not load." action="Try again" onAction={refresh} />
+        ) : cover.length === 0 ? (
+          <BlockNote text="No one is booked in the next 7 days." action="Post a shift" onAction={() => go('/owner/post-shift')} />
+        ) : (
+          <Rows>
+            {cover.slice(0, WEEK_ROWS).map((row) => (
+              <PersonRow
+                key={`${row.shiftId}-${row.date}-${row.name}`}
+                name={row.name}
+                photoUrl={row.photoUrl}
+                tone="cyan"
+                wrapDetails
+                detail={`Covering ${formatDay(row.start, now)}, ${timeRange(row.startTime, row.endTime)}`}
+                meta={multiPharmacy ? row.pharmacyName : undefined}
+                onPress={() => go(`/owner/shifts/${row.shiftId}`)}
+              />
+            ))}
+            {cover.length > WEEK_ROWS ? (
+              <BlockNote text={`${plural(cover.length - WEEK_ROWS, 'more booking')} this week.`} action="See confirmed shifts" onAction={() => go('/owner/shifts')} />
+            ) : null}
           </Rows>
         )}
       </SectionCard>

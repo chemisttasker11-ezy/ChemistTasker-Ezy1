@@ -79,7 +79,7 @@ const titles: Record<string, string> = {
 // By how often an owner needs each (top-tasks map, owner); web's owner nav shows all of them without capability gates.
 const more: MoreGroup[] = [
   {
-    title: 'This week',
+    title: 'Rosters & time',
     tone: 'violet',
     items: [
       { label: 'Roster', icon: CalendarCheck, route: '/manager/roster' },

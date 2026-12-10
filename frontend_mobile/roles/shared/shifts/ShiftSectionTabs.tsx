@@ -1,14 +1,14 @@
 import React, { useCallback, type ReactNode } from 'react';
 import type { StyleProp, ViewStyle } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { CalendarCheck, CircleCheck, Globe, History, Play, Users } from 'lucide-react-native';
+import { CalendarCheck, CircleCheck, Globe, History, ListFilter, Users } from 'lucide-react-native';
 import { SegmentTabs, type SegmentTab } from '@/components/ui';
 import { pickShiftSection, SHIFT_SECTION_LABELS, type ShiftSection } from './shiftSurface';
 
 const ICONS: Record<ShiftSection, ReactNode> = {
   public: <Globe />,
   community: <Users />,
-  active: <Play />,
+  active: <ListFilter />,
   confirmed: <CircleCheck />,
   history: <History />,
   roster: <CalendarCheck />,

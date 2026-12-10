@@ -103,7 +103,7 @@ export default function PharmaciesListView({
                 <Text style={styles.emptyText}>Add your first pharmacy to get started</Text>
                 {onAddPharmacy && (
                     <Button mode="contained" onPress={onAddPharmacy} style={styles.addButton}>
-                        Add Pharmacy
+                        Add pharmacy
                     </Button>
                 )}
             </View>
@@ -211,7 +211,7 @@ export default function PharmaciesListView({
                 const staffCount = staffCounts[pharmacy.id];
 
                 return (
-                    <Card key={pharmacy.id} style={styles.card} mode="outlined">
+                    <Card key={pharmacy.id} style={styles.card} mode="outlined" onPress={() => onOpenPharmacy(pharmacy.id)}>
                         <Card.Content style={[styles.cardContent, reflow && styles.compactCardContent]}>
                             {/* Icon */}
                             <Surface style={styles.iconContainer} elevation={0}>
@@ -228,7 +228,7 @@ export default function PharmaciesListView({
                                 <Text style={styles.address}>
                                     {address}, {pharmacy.state} {pharmacy.postcode}
                                 </Text>
-                                {typeof staffCount === 'number' && staffCount > 0 ? (
+                                {typeof staffCount === 'number' ? (
                                     <Text style={styles.staffCount}>Staff: {staffCount}</Text>
                                 ) : staffCount === 'pending' || staffCount === 'retrying' || staffCount === 'unavailable' ? (
                                     <>
@@ -305,7 +305,7 @@ export default function PharmaciesListView({
                     style={styles.fabButton}
                     icon="plus"
                 >
-                    Add Pharmacy
+                    Add pharmacy
                 </Button>
             )}
         </ScrollView>
@@ -467,10 +467,8 @@ const styles = StyleSheet.create({
     },
     compactActions: {
         width: '100%',
-        flexDirection: 'row',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        justifyContent: 'flex-end',
+        flexDirection: 'column',
+        alignItems: 'flex-end',
     },
     iconContainer: {
         backgroundColor: surfaceTokens.hover,
@@ -510,6 +508,7 @@ const styles = StyleSheet.create({
     },
     actionButton: {
         minWidth: 70,
+        minHeight: 44,
     },
     fabButton: {
         marginTop: 16,
