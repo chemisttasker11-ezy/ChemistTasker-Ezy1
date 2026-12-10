@@ -5,6 +5,7 @@ export interface CalendarDraftFields {
     title: string;
     body: string;
     assignee_ids: number[];
+    checklist?: string[];
 }
 
 export interface CalendarDraft extends CalendarDraftFields {

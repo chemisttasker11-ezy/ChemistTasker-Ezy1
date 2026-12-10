@@ -20,7 +20,7 @@ type Props = {
 };
 type Editor = { source?: CalendarDraft; fields: CalendarDraftFields; removing?: boolean };
 
-const initialFields = (date: string): CalendarDraftFields => ({ date, title: '', body: '', assignee_ids: [] });
+const initialFields = (date: string): CalendarDraftFields => ({ date, title: '', body: '', assignee_ids: [], checklist: [] });
 
 export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date, members, directoryReady, retryDirectory, isCurrent, onPublish, onDenied, activity = 0 }: Props) {
     const [drafts, setDrafts] = useState<CalendarDraft[] | null>(null);
@@ -113,7 +113,7 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
     const update = (value: Partial<CalendarDraftFields>) => setEditor(previous => previous ? { ...previous, fields: { ...previous.fields, ...value } } : null);
     const openDraft = (source?: CalendarDraft) => {
         setError('');
-        setEditor({ source, fields: source ? { date: source.date, title: source.title, body: source.body, assignee_ids: source.assignee_ids } : initialFields(date) });
+        setEditor({ source, fields: source ? { date: source.date, title: source.title, body: source.body, assignee_ids: source.assignee_ids, checklist: source.checklist ?? [] } : initialFields(date) });
     };
     const beginReview = () => { setError(''); setReview(drafts ?? []); };
     async function run<T>(operation: () => Promise<T>, done: string | ((result: T) => string), after?: () => void) {
@@ -241,6 +241,9 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
                     <TextField label="Title" value={editor.fields.title} onChange={event => update({ title: event.target.value })} disabled={busy} inputProps={{ maxLength: 255 }} />
                     <TextField label="Date" type="date" value={editor.fields.date} onChange={event => update({ date: event.target.value })} disabled={busy} slotProps={{ inputLabel: { shrink: true } }} />
                     <TextField label="Instructions (optional)" multiline minRows={2} value={editor.fields.body} onChange={event => update({ body: event.target.value })} disabled={busy} inputProps={{ maxLength: 4000 }} />
+                    <TextField label="Checklist (optional, one per line)" multiline minRows={2} value={(editor.fields.checklist ?? []).join('\n')} disabled={busy}
+                        onChange={event => update({ checklist: event.target.value.split('\n').slice(0, 20) })}
+                        helperText="Up to 20 lines, 200 characters each. Lines are added to the published work note." />
                     {!directoryReady && <Alert severity="info" action={<Button onClick={retryDirectory}>Retry staff list</Button>}>Staff list unavailable. You can still save an unassigned draft.</Alert>}
                     {directoryReady && <TextField select label="Assignees (optional in draft)" value={editor.fields.assignee_ids}
                         onChange={event => update({ assignee_ids: (event.target.value as unknown as number[]) })}
@@ -274,6 +277,7 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
                     {review?.map(row => <Paper key={row.id} variant="outlined" sx={{ p: 1.25 }}>
                         <Typography fontWeight={650} sx={{ overflowWrap: 'anywhere' }}>{dayLabel(row.date)} · {row.title}</Typography>
                         <Typography variant="body2" color={row.blocker ? 'warning.main' : 'text.secondary'}>{row.blocker ? `Held: ${row.blocker}` : directoryReady ? assigneeList(row.assignee_ids) : 'Staff list unavailable'}</Typography>
+                        {Boolean(row.checklist?.length) && <Typography variant="body2" color="text.secondary">Checklist: {row.checklist!.length} {row.checklist!.length === 1 ? 'item' : 'items'}</Typography>}
                     </Paper>)}
                 </Stack>
             </DialogContent>

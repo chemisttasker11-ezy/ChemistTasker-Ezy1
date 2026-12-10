@@ -249,6 +249,7 @@ class CalendarWorkDraft(models.Model):
     title = models.CharField(max_length=255)
     body = models.TextField(blank=True)
     assignee_ids = models.JSONField(default=list, blank=True)
+    checklist = models.JSONField(default=list, blank=True)
     revision = models.PositiveIntegerField(default=1)
     # Keep the receipt even if the published note is subsequently deleted.
     published_note_id = models.PositiveBigIntegerField(null=True, editable=False)
