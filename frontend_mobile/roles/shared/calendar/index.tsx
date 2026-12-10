@@ -1400,7 +1400,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 12,
-    backgroundColor: colors.accent,
+    backgroundColor: '#6366F1',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1473,7 +1473,7 @@ const styles = StyleSheet.create({
   },
   dayCellToday: {
     borderWidth: 1,
-    borderColor: colors.accent,
+    borderColor: '#6366F1',
   },
   dayNumber: {
     fontSize: 14,
@@ -1525,7 +1525,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   filterChipActive: {
-    backgroundColor: colors.accent,
+    backgroundColor: '#6366F1',
   },
   filterChipTextActive: {
     color: '#FFFFFF',
