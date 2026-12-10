@@ -492,9 +492,10 @@ test('upgraded security dependencies preserve supported APIs and reject invalid 
   assert.equal(require('node-forge/package.json').version, '1.4.4');
   assert.throws(() => forge.asn1.oidToDer('0.42.840.113549.1.1.1'), /invalid oid|out of range/i);
   const { createRequire } = require('node:module');
-  const { globSync, globStream } = createRequire(require.resolve('@expo/cli/package.json'))('glob');
-  assert.equal(typeof globSync, 'function');
-  assert.equal(typeof globStream, 'function');
+  // Expo SDK 58.1 tooling (@expo/cli, @expo/fingerprint) dropped glob, so no glob copy is reachable from it.
+  for (const consumer of ['@expo/cli', '@expo/fingerprint']) {
+    assert.throws(() => createRequire(require.resolve(consumer + '/package.json'))('glob'), /Cannot find module/, consumer);
+  }
   // @expo/cli 55 no longer depends on minimatch (it uses picomatch).
   assert.equal('minimatch' in require('@expo/cli/package.json').dependencies, false);
   const fingerprintRequire = createRequire(path.join(root, 'node_modules/@expo/fingerprint/package.json'));
@@ -505,42 +506,6 @@ test('upgraded security dependencies preserve supported APIs and reject invalid 
     assert.equal(matcher.minimatch('app/screens/index.js', 'app/**/*.tsx'), false);
   }
   assert.equal(require('follow-redirects/package.json').version, '1.16.2');
-});
-
-test('Expo glob rejects amplified pattern and ignore inputs through the patched public API', () => {
-  isolated(`
-    const assert = require('node:assert/strict');
-    const { createRequire } = require('node:module');
-    const payload = Array.from({ length: 14 }, (_, i) => '**/../x' + i + '/y' + i).join('/');
-    for (const consumer of ['@expo/cli', '@expo/fingerprint']) {
-      const fromConsumer = createRequire(require.resolve(consumer + '/package.json'));
-      assert.equal(fromConsumer('glob/package.json').version, '14.0.6');
-      const { globSync } = fromConsumer('glob');
-      for (const ignore of [payload, [payload]]) {
-        assert.throws(() => globSync('*', { ignore, platform: 'posix' }), /too many patterns|brace expansion.*limit|pattern.*limit/i);
-      }
-      assert.throws(() => globSync(payload, { platform: 'posix' }), /too many patterns|brace expansion.*limit|pattern.*limit/i);
-    }
-  `);
-});
-
-test('Expo glob preserves ordinary matches and literal braces in an absolute ignore root', () => {
-  const { createRequire } = require('node:module');
-  const directory = mkdtempSync(path.join(tmpdir(), 'ct-glob-ignore-'));
-  try {
-    const cwd = path.join(directory, 'root{7,8}');
-    mkdirSync(cwd);
-    writeFileSync(path.join(cwd, 'keep.txt'), 'fixture');
-    writeFileSync(path.join(cwd, 'skip.log'), 'fixture');
-    for (const consumer of ['@expo/cli', '@expo/fingerprint']) {
-      const { globSync } = createRequire(require.resolve(consumer + '/package.json'))('glob');
-      assert.deepEqual(globSync('*.txt', { cwd, platform: 'posix' }), ['keep.txt']);
-      assert.deepEqual(globSync('*', { cwd, root: cwd, ignore: ['/skip.log'], platform: 'posix' }), ['keep.txt']);
-      assert.deepEqual(globSync('*', { cwd, ignore: ['*.log'], platform: 'posix' }), ['keep.txt']);
-    }
-  } finally {
-    rmSync(directory, { recursive: true, force: true });
-  }
 });
 
 test('shipped Windows spawn parser rejects line separators and protects batch arguments', () => {
