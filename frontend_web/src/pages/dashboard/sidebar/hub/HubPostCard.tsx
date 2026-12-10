@@ -564,9 +564,9 @@ function CommentField({
           }}
           inputRef={inputRef}
           inputProps={{ 'aria-label': placeholder.replace('…', '') }}
-          sx={{ flex: 1, px: 1.5, py: 0.9, fontSize: 14.5 }}
+          sx={{ flex: 1, px: 1.5, py: 0.9, fontSize: 14.5, '&&&': { bgcolor: 'transparent !important' } }}
         />
-        <IconButton type="submit" aria-label="Send comment" disabled={busy || !value.trim()} sx={{ width: 38, height: 38, m: 0.25, color: 'var(--ct-accent-strong)' }}>
+        <IconButton type="submit" aria-label="Send comment" disabled={busy || !value.trim()} sx={{ width: 44, height: 44, color: 'var(--ct-accent-strong)' }}>
           {busy ? <CircularProgress size={18} /> : <SendHorizontal size={18} />}
         </IconButton>
       </Box>

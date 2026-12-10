@@ -159,6 +159,8 @@ export function createSleekTheme(mode: Mode): Theme {
             backgroundColor: "var(--ct-input-bg) !important",
             color: `${textPrimary} !important`,
           },
+          // MUI's default placeholder (42% opacity) reads ~2.8:1; the muted token keeps it AA.
+          ".MuiInputBase-input.MuiInputBase-input::placeholder": { color: "var(--ct-text-muted)", opacity: 1 },
           "[data-ct-theme='dark'] .MuiOutlinedInput-notchedOutline": {
             borderColor: `${borderColor} !important`,
           },
