@@ -753,6 +753,48 @@ class OvernightPeriodBoundaryPayroll(WorkforceRosteredCorrectionFixture, TestCas
         carried_sheet.refresh_from_db()
         self.assertTrue(carried_sheet.needs_rebuild)
 
+    def test_carried_row_has_a_direct_recovery_target_unless_no_period_covers_the_roster_date(self):
+        # Owner review item 12: the affected row must never be a dead end.
+        sunday, monday = self.week_b - timedelta(days=1), self.week_b
+        self.engagement(self.week_a)
+        assignment = self.rostered_work(
+            self.week_a, sunday, time(22), time(6), self.at(sunday, 22), self.at(monday, 5),
+        )
+        roster, roster_period, roster_sheet = self.periods[self.week_a]
+        roster.status = RosterPeriod.Status.PUBLISHED
+        roster.save(update_fields=["status"])
+        _, _, carried_sheet = self.periods[self.week_b]
+
+        def carried_day():
+            build_timesheet(carried_sheet.pk, actor=self.owner)
+            carried_sheet.refresh_from_db()
+            return serialize_timesheet(carried_sheet, detail=True, user=self.owner)["snapshot"]["days"][0]
+
+        # The roster-date period exists but this worker's sheet there was never created.
+        Timesheet.objects.filter(pk=roster_sheet.pk).delete()
+        created = Timesheet.objects.get(pk=carried_day()["recovery_timesheet_id"])
+        self.assertEqual((created.period_id, created.user_id), (roster_period.pk, self.worker.pk))
+        # Overlapping weekly and monthly timesheet-only reports both cover the roster date.
+        self.pharmacy.use_chemisttasker_payroll = False
+        self.pharmacy.save(update_fields=["use_chemisttasker_payroll"])
+        monthly = TimesheetPeriod.objects.create(
+            pharmacy=self.pharmacy, start_date=self.week_a, end_date=self.week_b + timedelta(days=6),
+            timezone="Australia/Brisbane", created_by=self.owner,
+        )
+        ensure_period_timesheets(monthly)
+        day = carried_day()
+        self.assertEqual(day["recovery_timesheet_id"], created.pk)  # the most specific report
+        recovered = recover_rostered_times(timesheet_id=day["recovery_timesheet_id"], actor=self.owner, payload={
+            "assignment_id": assignment.pk, "session_id": day["session_id"],
+            "revision_number": build_timesheet(created.pk, actor=self.owner).revision_number,
+            "confirmed_worked": True, "reason": "Confirmed with worker",
+        })
+        self.assertEqual(recovered["id"], created.pk)
+        # No period covers the roster date at all: nothing to open, and the clients explain why.
+        Timesheet.objects.filter(period__in=[roster_period, monthly]).delete()
+        TimesheetPeriod.objects.filter(pk__in=[roster_period.pk, monthly.pk]).delete()
+        self.assertIsNone(carried_day()["recovery_timesheet_id"])
+
     def test_roster_date_sheet_compares_full_duration_and_break_once(self):
         sunday, monday = self.week_b - timedelta(days=1), self.week_b
         self.engagement(self.week_a)

@@ -334,6 +334,8 @@ function TimesheetDetailContent({
                       {managerMode && onOpenTimesheet && day.recovery_timesheet_id != null ? (
                         <Button size="small" variant="outlined" sx={{ mt: 1.5, minHeight: 36 }}
                           onClick={() => onOpenTimesheet(day.recovery_timesheet_id!)}>Open roster-date timesheet</Button>
+                      ) : managerMode && day.recovery_timesheet_id === null ? (
+                        <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>No timesheet period covers this shift’s roster date. Create one, then recover these hours there.</Typography>
                       ) : managerMode && day.recovery_timesheet_id === undefined && day.assignment_id && day.rostered_start && day.rostered_end ? (
                         <Button size="small" variant="outlined" sx={{ mt: 1.5, minHeight: 36 }}
                           disabled={loading || data.status === 'APPROVED' || data.period_status === 'LOCKED' || data.needs_rebuild || !data.revision_number}

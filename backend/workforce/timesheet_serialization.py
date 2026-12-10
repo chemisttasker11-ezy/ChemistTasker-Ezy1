@@ -5,7 +5,7 @@ from django.db.models import Q
 from django.core.exceptions import PermissionDenied
 from django.utils.dateparse import parse_datetime
 from attendance.models import AttendanceSession
-from workforce.models import Timesheet, TimesheetCheck, WorkforceLeaveRequest
+from workforce.models import Timesheet, TimesheetCheck, TimesheetPeriod, WorkforceLeaveRequest
 from workforce.permissions import can_manage_pharmacy, can_view_worker_timesheet, require_manage_pharmacy
 from workforce.timesheet_builder import ensure_period_timesheets
 from workforce.timesheet_checks import _latest_revision, effective_open_checks, latest_check_decision, payroll_cover_flags
@@ -40,16 +40,21 @@ def _with_recovery_targets(snapshot, timesheet):
     carried_dates = {day for day in roster_dates.values() if not period.start_date <= day <= period.end_date}
     if not carried_dates:
         return snapshot
-    matches = Q(pk__in=[])
+    covering = Q(pk__in=[])
     for day in carried_dates:
-        matches |= Q(period__start_date__lte=day, period__end_date__gte=day)
+        covering |= Q(start_date__lte=day, end_date__gte=day)
+    # A roster-date period without this worker's sheet yet gets one, as listing that period would.
+    for other in TimesheetPeriod.objects.filter(covering, pharmacy_id=period.pharmacy_id).exclude(
+            timesheets__user_id=timesheet.user_id):
+        ensure_period_timesheets(other)
     sheets = list(Timesheet.objects.filter(
-        matches, user_id=timesheet.user_id, period__pharmacy_id=period.pharmacy_id,
+        user_id=timesheet.user_id, period__in=TimesheetPeriod.objects.filter(covering, pharmacy_id=period.pharmacy_id),
     ).values_list("pk", "period__start_date", "period__end_date"))
     targets = {}
     for day in carried_dates:
-        matching_ids = [pk for pk, start, end in sheets if start <= day <= end]
-        targets[day] = matching_ids[0] if len(matching_ids) == 1 else None
+        # Overlapping timesheet-only reports all cover the date and any can recover it: open the most specific.
+        matching = sorted((end - start, pk) for pk, start, end in sheets if start <= day <= end)
+        targets[day] = matching[0][1] if matching else None
     return {**snapshot, "days": [
         {**row, "recovery_timesheet_id": targets[roster_dates[row["assignment_id"]]]}
         if roster_dates.get(row.get("assignment_id")) in targets else row

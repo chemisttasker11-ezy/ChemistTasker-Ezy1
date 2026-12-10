@@ -20,6 +20,12 @@ for (const file of [
     assert.match(source, /coverReasons\[flag\.session_id\]/);
     assert.match(source, /includeCoverInPayroll\(timesheetId, flag\.session_id, [^;]*data\.revision_number/);
   });
+
+  test(`${file}: a carried row with no roster-date timesheet explains the recovery instead of a dead end`, () => {
+    const source = readFileSync(new URL(file, import.meta.url), 'utf8');
+    assert.match(source, /day\.recovery_timesheet_id === null \?/);
+    assert.ok(source.includes('No timesheet period covers this shift’s roster date. Create one, then recover these hours there.'));
+  });
 }
 
 test('formatHours formats attendance minutes into hours and minutes display', () => {
