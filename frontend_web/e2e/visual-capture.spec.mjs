@@ -46,7 +46,7 @@ const leaveAt = '2027-01-12T23:00:00Z';
 const leaveBalance = { account_id: 13, membership_id: 702, pharmacy_id: 101, pharmacy_name: pharmacy.name, worker_id: 4,
   worker_name: 'Jordan Lee', account_code: 'ANNUAL', unit: 'hours', revision: 3, status: 'READY', as_of: leaveAt, opening_as_of: leaveAt,
   posted: '38.000000', approved_commitments: '8.000000', available: '30.000000',
-  history: [{ id: 21, entry_type: 'OPENING', quantity: '38.000000', source: 'CERTIFIED_OPENING', source_reference: 'payroll-import', effective_at: leaveAt, recorded_at: leaveAt }] };
+  history: [{ id: 21, kind: 'OPENING', quantity: '38.000000', source_type: 'CERTIFIED_OPENING', source_key: 'payroll-import', effective_at: leaveAt, recorded_at: leaveAt }] };
 const leaveRequest = { id: 31, worker_name: 'Jordan Lee', pharmacy_name: pharmacy.name, leave_type: 'ANNUAL',
   start_at: '2027-01-18T23:00:00Z', end_at: '2027-01-19T07:00:00Z', timezone: 'Australia/Brisbane', status: 'PENDING',
   affected_assignments: [{ assignment_id: 901, start_at: '2027-01-19T09:00:00+10:00', end_at: '2027-01-19T17:00:00+10:00', timezone: 'Australia/Brisbane', can_request_cover: true, role: 'PHARMACIST', cover_audiences: ['PLATFORM'] }],

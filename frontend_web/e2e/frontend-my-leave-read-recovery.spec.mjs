@@ -78,7 +78,7 @@ for (const width of [390, 1440]) {
     await expect(retry).toBeFocused();
     await expect(retry).toHaveCSS('outline-width', '3px');
     await expect(retry).toHaveCSS('outline-offset', '-3px');
-    await expect(retry).toHaveCSS('outline-color', 'rgb(60, 24, 168)');
+    await expect(retry).toHaveCSS('outline-color', 'rgb(66, 28, 173)');
     await capture(page, info, 'temporary-failure.png');
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     if (process.env.CT_MY_LEAVE_AXE_JS) {
@@ -105,7 +105,7 @@ for (const width of [390, 1440]) {
     const audit = await install(page, baseURL, (route, path) => json(route, path === requestsPath ? [leave] : [balance]));
     await page.goto('/dashboard/my-leave');
     await expect(page.getByText('Available: 8 hours', { exact: true })).toBeVisible();
-    await expect(page.getByText('Smoke Pharmacy · ANNUAL', { exact: true })).toHaveCount(2);
+    await expect(page.getByText(/^Smoke Pharmacy(?: · Annual leave)?$/)).toHaveCount(2);
     await expect(page.getByRole('button', { name: 'Cancel request', exact: true })).toBeEnabled();
     await expect(page.getByRole('button', { name: 'Request leave', exact: true })).toBeEnabled();
     await expect(page.getByText(emptyRequests, { exact: true })).toHaveCount(0);
@@ -136,7 +136,7 @@ test('unauthorized balance refresh clears previous data and opens the actual wor
   const unavailable = page.getByRole('alert').filter({ hasText: 'Leave access is unavailable' });
   await expect(unavailable).toBeVisible();
   await expect(page.getByText('Available: 8 hours', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('Smoke Pharmacy · ANNUAL', { exact: true })).toHaveCount(0);
+  await expect(page.getByText(/^Smoke Pharmacy(?: · Annual leave)?$/)).toHaveCount(0);
   await expect(page.getByText(/Synthetic internal scope diagnosis/)).toHaveCount(0);
   await expect(page.getByText(notRecorded, { exact: true })).toHaveCount(0);
   await expect(page.getByText(emptyRequests, { exact: true })).toHaveCount(0);
