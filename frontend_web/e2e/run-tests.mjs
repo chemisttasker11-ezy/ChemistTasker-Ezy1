@@ -53,6 +53,8 @@ if (kioskOrigin) {
     stdio: 'inherit',
   });
   if (kioskBuild.status !== 0) process.exit(kioskBuild.status ?? 1);
+  // The packaged-kiosk specs skip without this; point them at the build above.
+  env.CT_KIOSK_STATIC_DIRECTORY ||= resolve(projectRoot, 'dist-kiosk');
 }
 
 // Browser route mocks answer before the server sees a request, so this only catches
