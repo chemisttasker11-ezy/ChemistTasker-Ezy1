@@ -22,6 +22,7 @@ import menuLogoOnDark from "../assets/chemisttasker-logo-on-dark.png";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useDashboardNavigation } from "../contexts/DashboardNavigationContext";
 import { addDashboardScopeParams, normalizeDashboardSegment } from "./dashboardRouteScope";
+import { dashboardSidebarTone } from "./dashboardSidebarTone";
 import { publicSiteHomeUrl } from "../components/PublicRouteBridge";
 
 /**
@@ -156,7 +157,14 @@ export function useActiveDashboardPageLabel(): string | null {
   }, [navigation, location.pathname, location.search]);
 }
 
-function NavSymbol({ icon, active, small = false }: { icon?: ReactNode; active: boolean; small?: boolean }) {
+function NavSymbol({ icon, path, active, small = false }: {
+  icon?: ReactNode;
+  path: string;
+  active: boolean;
+  small?: boolean;
+}) {
+  const tone = dashboardSidebarTone(path);
+  const tinted = tone !== "neutral";
   return (
     <Box
       component="span"
@@ -169,9 +177,17 @@ function NavSymbol({ icon, active, small = false }: { icon?: ReactNode; active: 
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
-        bgcolor: "transparent",
-        color: active ? "var(--ct-sidebar-accent)" : "var(--ct-text-secondary)",
-        "& svg": { width: small ? 16 : 18, height: small ? 16 : 18, fontSize: small ? 16 : 18, strokeWidth: 1.75 },
+        // Inactive tiles help users scan by work area; the outline and heavier
+        // stroke signal the current page without depending on hue alone.
+        bgcolor: active ? "var(--ct-sidebar-icon)" : tinted ? `var(--ct-tone-${tone}-bg)` : "transparent",
+        color: active ? "var(--ct-sidebar-accent)" : tinted ? `var(--ct-tone-${tone}-fg)` : "var(--ct-text-secondary)",
+        border: active ? "1px solid currentColor" : "1px solid transparent",
+        boxSizing: "border-box",
+        "& svg": { width: small ? 16 : 18, height: small ? 16 : 18, fontSize: small ? 16 : 18, strokeWidth: active ? 2.25 : 1.85 },
+        "@media (forced-colors: active)": {
+          bgcolor: "transparent",
+          color: active ? "Highlight" : "ButtonText",
+        },
       }}
     >
       {icon ?? <AppsRoundedIcon />}
@@ -238,12 +254,6 @@ export default function DashboardSideNav({
         <Stack direction="row" alignItems="center" sx={{
           position: "relative", gap: 0.25, minWidth: 0, borderRadius: "11px",
           bgcolor: sectionActive ? "var(--ct-sidebar-selected)" : "transparent",
-          "&::before": {
-            content: '""', display: "none",
-            position: "absolute", top: 11, bottom: 11, left: 0, width: 3,
-            borderRadius: "0 4px 4px 0", bgcolor: "var(--ct-sidebar-accent)",
-            pointerEvents: "none", zIndex: 1,
-          },
         }}>
           <Tooltip title={collapsed ? item.label : ""} placement="right" arrow disableInteractive>
             <Button
@@ -286,7 +296,7 @@ export default function DashboardSideNav({
                 },
               }}
             >
-              <NavSymbol icon={item.icon} active={sectionActive} />
+              <NavSymbol icon={item.icon} path={item.path} active={sectionActive} />
               {!collapsed && (
                 <Box component="span" sx={{
                   display: "flex",
@@ -378,7 +388,7 @@ export default function DashboardSideNav({
                       "&:focus-visible": { outline: "2px solid var(--ct-sidebar-accent)", outlineOffset: 1 },
                     }}
                   >
-                    <NavSymbol icon={child.icon} active={selected} small />
+                    <NavSymbol icon={child.icon} path={child.path} active={selected} small />
                     <Box component="span" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>{child.label}</Box>
                   </Button>
                 );
@@ -415,7 +425,7 @@ export default function DashboardSideNav({
             "&:focus-visible": { outline: "2px solid var(--ct-sidebar-accent)", outlineOffset: 2 },
           }}
         >
-          <NavSymbol icon={item.icon} active={active} />
+          <NavSymbol icon={item.icon} path={item.path} active={active} />
           {!collapsed && <Box component="span" sx={{ minWidth: 0 }}>{item.label}</Box>}
         </Button>
       </Tooltip>
@@ -630,9 +640,10 @@ export default function DashboardSideNav({
               color: item.path === activePath ? "var(--ct-sidebar-accent)" : "var(--ct-text-primary)",
               "&.Mui-selected": { bgcolor: "var(--ct-sidebar-selected)" },
               "&:hover": { bgcolor: "var(--ct-hover-bg)" },
+              "&.Mui-focusVisible": { outline: "2px solid var(--ct-sidebar-accent)", outlineOffset: -2 },
             }}
           >
-            <NavSymbol icon={item.icon} active={item.path === activePath} small />
+            <NavSymbol icon={item.icon} path={item.path} active={item.path === activePath} small />
             <Typography sx={{ minWidth: 0, fontSize: 13.5, fontWeight: item.path === activePath ? 800 : 650, lineHeight: 1.45, overflowWrap: "anywhere" }}>
               {item.label}
             </Typography>
