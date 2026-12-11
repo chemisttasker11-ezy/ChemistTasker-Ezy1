@@ -16,7 +16,7 @@ for (const [width, height, textSize] of [[320, 800, '150%'], [1280, 800, '100%']
     const form = page.getByRole('region', { name: 'Staff PIN', exact: true });
     const identifier = form.getByRole('textbox', { name: 'Staff email or ID' });
     const maskedPin = form.getByLabel('Masked attendance PIN');
-    const ready = form.getByRole('button', { name: 'Confirm Clock In', exact: true });
+    const ready = form.getByRole('button', { name: 'Confirm clock in', exact: true });
     const clear = form.getByRole('button', { name: 'Clear my details', exact: true });
     const snapshot = async (label) => {
       await page.evaluate(() => document.fonts.ready);
@@ -27,7 +27,7 @@ for (const [width, height, textSize] of [[320, 800, '150%'], [1280, 800, '100%']
     await expect(clear).toHaveCount(0);
     await snapshot('counter-healthy');
     await form.getByRole('group', { name: 'Staff breaks' }).getByRole('button', { name: 'Paid break (10 min)', exact: true }).click();
-    await submitSyntheticKioskPin(page, 'Confirm Start Break');
+    await submitSyntheticKioskPin(page, 'Confirm start break');
     const warning = form.getByRole('alert').filter({ hasText: 'Attendance not confirmed' });
     await expect(warning).toContainText('Ask your manager to check attendance before entering it again.');
     await expect(form.getByText('Synthetic internal delivery interruption')).toHaveCount(0);
@@ -57,7 +57,7 @@ for (const [width, height, textSize] of [[320, 800, '150%'], [1280, 800, '100%']
     }
 
     // Tab from Confirm to the secondary exit; it must never trigger another capture.
-    const confirm = form.getByRole('button', { name: 'Confirm Start Break', exact: true });
+    const confirm = form.getByRole('button', { name: 'Confirm start break', exact: true });
     await confirm.focus();
     await page.keyboard.press('Tab');
     await expect(clear).toBeFocused();
@@ -75,7 +75,7 @@ for (const [width, height, textSize] of [[320, 800, '150%'], [1280, 800, '100%']
     ]);
 
     // A new, explicitly entered action still follows the same local queued receipt path.
-    await submitSyntheticKioskPin(page, 'Confirm Clock In');
+    await submitSyntheticKioskPin(page, 'Confirm clock in');
     const receipt = page.getByRole('region', { name: 'Clock-in saved on this kiosk' });
     await expect(receipt).toContainText('Waiting to send to ChemistTasker.');
     await expect(receipt).not.toContainText(/confirmed by|accepted by/i);

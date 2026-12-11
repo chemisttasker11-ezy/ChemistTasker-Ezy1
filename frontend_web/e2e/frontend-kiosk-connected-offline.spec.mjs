@@ -137,7 +137,7 @@ for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']
     await expect(qr).toBeVisible();
 
     const clock = page.getByRole('region', { name: 'Clock-in saved on this kiosk' });
-    await submitSyntheticKioskPin(page, 'Confirm Clock In');
+    await submitSyntheticKioskPin(page, 'Confirm clock in');
     await expect(clock).toContainText('This confirms the kiosk’s copy only.');
     await expect(clock).not.toContainText('accepted by ChemistTasker');
     await clock.getByRole('button', { name: 'Dismiss attendance receipt' }).click();
@@ -150,7 +150,7 @@ for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']
     await expect(page.getByLabel('Staff email or ID')).toBeFocused();
     const breaks = page.getByRole('group', { name: 'Staff breaks' });
     await breaks.getByRole('button', { name: 'Paid break (10 min)' }).click();
-    await submitSyntheticKioskPin(page, 'Confirm Start Break');
+    await submitSyntheticKioskPin(page, 'Confirm start break');
     const start = page.getByRole('region', { name: 'Break start saved on this kiosk' });
     await expect(start).toContainText('Waiting to send to ChemistTasker. Don’t enter it again.');
     await expect(start).toBeFocused();
@@ -164,8 +164,8 @@ for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']
 
     await page.clock.setSystemTime(new Date('2026-12-04T08:00:00Z'));
     await page.clock.runFor(1000); // Let the renderer retire the QR that expired during the outage.
-    await breaks.getByRole('button', { name: 'End Break', exact: true }).click();
-    await submitSyntheticKioskPin(page, 'Confirm End Break');
+    await breaks.getByRole('button', { name: 'End break', exact: true }).click();
+    await submitSyntheticKioskPin(page, 'Confirm end break');
     const pin = page.getByRole('region', { name: 'Staff PIN', exact: true });
     await expect(pin.getByRole('alert')).toContainText('Ask your manager to check attendance before entering it again.');
     await expect(pin).not.toContainText('Synthetic internal delivery interruption');
@@ -185,8 +185,8 @@ for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']
 
     // In this fixture the manager's local check established no break-end
     // record. Re-enter deliberately; the prepared bridge identity is reused.
-    await breaks.getByRole('button', { name: 'End Break', exact: true }).click();
-    await submitSyntheticKioskPin(page, 'Confirm End Break');
+    await breaks.getByRole('button', { name: 'End break', exact: true }).click();
+    await submitSyntheticKioskPin(page, 'Confirm end break');
     const end = page.getByRole('region', { name: 'Break end saved on this kiosk' });
     await expect(end).toContainText('Waiting to send to ChemistTasker. Don’t enter it again.');
     await expect(end).toContainText(worker);
@@ -200,18 +200,18 @@ for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']
     await expect(pin.getByRole('textbox', { name: 'Staff email or ID' })).toBeFocused();
     await expect(pin.getByRole('textbox', { name: 'Staff email or ID' })).toHaveValue('');
     await expect(pin.getByLabel('Masked attendance PIN')).toHaveValue('');
-    await expect(pin.getByRole('button', { name: 'Confirm End Break', exact: true })).toBeDisabled();
-    await pin.getByRole('button', { name: 'Clock In', exact: true }).press('Enter');
-    await expect(pin.getByRole('button', { name: 'Confirm Clock In', exact: true })).toBeDisabled();
+    await expect(pin.getByRole('button', { name: 'Confirm end break', exact: true })).toBeDisabled();
+    await pin.getByRole('button', { name: 'Clock in', exact: true }).press('Enter');
+    await expect(pin.getByRole('button', { name: 'Confirm clock in', exact: true })).toBeDisabled();
     expect(await page.evaluate(() => window.connectedKioskAudit.attempts)).toHaveLength(4);
     expect(await page.evaluate(() => window.connectedKioskAudit.batches)).toEqual([]);
     await page.evaluate(() => document.fonts.ready);
     await page.screenshot({ path: info.outputPath('ready-after-unattended-receipt.png'), animations: 'disabled' });
 
     await page.getByRole('button', { name: 'Kiosk settings', exact: true }).press('Enter');
-    const gate = page.getByRole('dialog', { name: 'Manager Access' });
-    await gate.getByLabel('Dashboard PIN').fill('901234');
-    await gate.getByRole('button', { name: 'Unlock Settings' }).press('Enter');
+    const gate = page.getByRole('dialog', { name: 'Manager access' });
+    await gate.getByLabel('Dashboard PIN', { exact: true }).fill('901234');
+    await gate.getByRole('button', { name: 'Unlock settings' }).press('Enter');
     const manager = page.getByRole('dialog', { name: 'Kiosk Terminal Settings' });
     const sync = manager.getByRole('button', { name: 'Sync Now' });
     const disconnect = manager.getByRole('button', { name: 'Disconnect Device' });

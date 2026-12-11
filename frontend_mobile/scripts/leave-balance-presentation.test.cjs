@@ -243,7 +243,7 @@ for (const platform of ['web', 'native']) {
     assert.deepEqual(h.calls.balances.map(value => value && { ...value }), [manager ? { pharmacy_id: 7 } : undefined]);
     h.click(h.button(tree, 'Show balance history'));
     tree = await h.engine.settle(h.Page);
-    assert.ok(text(tree).includes((platform === 'web' ? 'Opening · ' : 'OPENING · ') + '9007199254740993.123456 hours'));
+    assert.ok(text(tree).includes('Opening · 9007199254740993.123456 hours'));
     assert.ok(text(tree).includes('verified-opening'));
     assert.ok(text(tree).includes(`Effective: ${recordedTime} · Recorded: ${recordedTime}`));
     h.engine.unmount();

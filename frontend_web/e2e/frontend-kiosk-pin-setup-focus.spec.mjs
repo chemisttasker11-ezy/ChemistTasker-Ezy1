@@ -134,7 +134,7 @@ for (const width of [320, 1280]) {
       await staffPin.getByRole('button', { name: '2', exact: true }).click();
       await expect(confirm).toHaveValue('12');
       await expect(newPin).toHaveValue('2468');
-      await expect(staffPin.getByRole('button', { name: 'Save PIN & Clock In' })).toBeDisabled();
+      await expect(staffPin.getByRole('button', { name: 'Save PIN & clock in' })).toBeDisabled();
 
       if (axePath) {
         await page.addScriptTag({ path: axePath });

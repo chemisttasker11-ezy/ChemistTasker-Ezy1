@@ -87,7 +87,7 @@ test('kiosk browser QR failure offers retry and an offline kiosk hides its previ
   await expect(page.getByRole('heading', { name: 'Scan in the ChemistTasker app' })).toBeVisible();
   await expect(identifier).toHaveValue('alex.morgan@example.test');
   await expect(identifier).toBeInViewport({ ratio: 1 });
-  const confirmPin = page.getByRole('button', { name: 'Confirm Clock In / Out' });
+  const confirmPin = page.getByRole('button', { name: 'Confirm clock in / out' });
   const lunchBreak = page.getByRole('button', { name: 'Lunch (30 min)' });
   expect((await confirmPin.boundingBox()).y).toBeLessThan((await lunchBreak.boundingBox()).y);
   await lunchBreak.click();
@@ -126,7 +126,7 @@ test('kiosk desktop frontend distinguishes a revoked terminal and opens manager 
   await page.screenshot({ path: testInfo.outputPath('kiosk-revoked-desktop.png') });
   await expect(page.getByRole('textbox', { name: 'Staff email or ID' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Open manager settings' }).click();
-  await expect(page.getByRole('dialog', { name: 'Manager Access' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Manager access' })).toBeVisible();
 });
 
 test('kiosk desktop ready shows the full PIN keypad and keeps every break action selectable', async ({ page, baseURL }, testInfo) => {
@@ -146,19 +146,19 @@ test('kiosk desktop ready shows the full PIN keypad and keeps every break action
   await expect(page.locator('svg').filter({ has: page.locator('title', { hasText: 'Attendance QR code' }) })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Use your staff PIN' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Staff email or ID' })).toBeInViewport({ ratio: 1 });
-  await expect(page.getByRole('button', { name: 'Confirm Clock In', exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Confirm clock in', exact: true })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('button', { name: 'Delete last digit' })).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: testInfo.outputPath('kiosk-staff-ready-1280.png'), animations: 'disabled' });
   const breaks = page.getByRole('group', { name: 'Staff breaks' });
-  for (const name of ['Paid break (10 min)', 'Unpaid break (30 min)', 'End Break']) {
+  for (const name of ['Paid break (10 min)', 'Unpaid break (30 min)', 'End break']) {
     const action = breaks.getByRole('button', { name, exact: true });
     await expect(action).toBeInViewport({ ratio: 1 });
     await action.click();
     await expect(action).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('button', { name: name === 'End Break' ? 'Confirm End Break' : 'Confirm Start Break' })).toBeVisible();
+    await expect(page.getByRole('button', { name: name === 'End break' ? 'Confirm end break' : 'Confirm start break' })).toBeVisible();
   }
   await page.getByRole('button', { name: 'Clock Out', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Confirm Clock Out' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Confirm clock out' })).toBeVisible();
 });
 
 test('kiosk hides an expired QR while a replacement is pending and does not imply a staff PIN is guaranteed', async ({ page, baseURL }) => {
@@ -190,7 +190,7 @@ test('kiosk hides an expired QR while a replacement is pending and does not impl
   await expect(page.getByRole('heading', { name: 'Preparing your code' })).toBeVisible();
   await page.context().setOffline(true);
   await expect(page.getByRole('heading', { name: 'This kiosk is offline' })).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('If you normally use a staff PIN here, try it below.');
+  await expect(page.getByRole('status')).toContainText('If you have a staff PIN for this kiosk, use it here.');
   await expect(page.getByRole('textbox', { name: 'Staff email or ID' })).toBeVisible();
 });
 
@@ -218,7 +218,7 @@ test('kiosk staff receipt claims a new entry is waiting only when the saved rece
   }, qrCode);
   await page.goto(standaloneKioskUrl(baseURL).href);
   const id = page.getByRole('textbox', { name: 'Staff email or ID' });
-  const confirm = page.getByRole('button', { name: 'Confirm Clock In', exact: true });
+  const confirm = page.getByRole('button', { name: 'Confirm clock in', exact: true });
   const receipt = page.getByRole('status').filter({ hasText: 'Clock-in saved on this kiosk' });
   for (const queued of [true, false]) {
     await id.fill('alex.morgan@example.test');
@@ -277,10 +277,10 @@ for (const [width, height] of [[1280, 800], [390, 960], [320, 850]]) {
     await page.goto(href);
     const trigger = page.getByRole('button', { name: 'Open manager settings' });
     await trigger.press('Enter');
-    const gate = page.getByRole('dialog', { name: 'Manager Access' });
-    const pin = gate.getByLabel('Dashboard PIN');
+    const gate = page.getByRole('dialog', { name: 'Manager access' });
+    const pin = gate.getByLabel('Dashboard PIN', { exact: true });
     await pin.fill('111111');
-    await gate.getByRole('button', { name: 'Unlock Settings' }).click();
+    await gate.getByRole('button', { name: 'Unlock settings' }).click();
     await expect(gate.getByText('Dashboard PIN is incorrect.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Sync Now' })).toHaveCount(0);
     await pin.fill('123456');
@@ -430,10 +430,10 @@ for (const [width, height, rootText] of [[1280, 800, '100%'], [320, 520, '175%']
     const trigger = page.getByRole('button', { name: 'Kiosk settings', exact: true });
     await page.screenshot({ path: testInfo.outputPath(`counter-ready-${width}.png`), animations: 'disabled' });
     await trigger.press('Enter');
-    const gate = page.getByRole('dialog', { name: 'Manager Access' });
-    const pin = gate.getByLabel('Dashboard PIN');
+    const gate = page.getByRole('dialog', { name: 'Manager access' });
+    const pin = gate.getByLabel('Dashboard PIN', { exact: true });
     const cancel = gate.getByRole('button', { name: 'Cancel', exact: true });
-    const unlock = gate.getByRole('button', { name: 'Unlock Settings', exact: true });
+    const unlock = gate.getByRole('button', { name: 'Unlock settings', exact: true });
     await expect(pin).toBeFocused();
     await expect(pin).toHaveAttribute('type', 'password');
     await expect(unlock).toBeDisabled();
@@ -528,7 +528,7 @@ for (const { width, height, font } of [{ width: 320, height: 740, font: '175%' }
     await page.context().setOffline(true);
     await expect(status).toBeVisible();
     await expect(qr).toHaveCount(0);
-    await expect(page.getByRole('status')).toContainText('If you normally use a staff PIN here');
+    await expect(page.getByRole('status')).toContainText('If you have a staff PIN for this kiosk');
     await capture(`counter-offline-${width}`);
 
     await expect(scan).toHaveCount(0);
@@ -621,8 +621,8 @@ for (const [width, height, rootFontSize] of [[320, 850, '150%'], [1280, 800, '10
     await page.addStyleTag({ content: `html { font-size: ${rootFontSize}; }` });
     const trigger = page.getByRole('button', { name: 'Kiosk settings', exact: true });
     await trigger.press('Enter');
-    const gate = page.getByRole('dialog', { name: 'Manager Access' });
-    const pin = gate.getByLabel('Dashboard PIN');
+    const gate = page.getByRole('dialog', { name: 'Manager access' });
+    const pin = gate.getByLabel('Dashboard PIN', { exact: true });
     await pin.fill('123456');
     await pin.press('Enter');
     const manager = page.getByRole('dialog', { name: 'Kiosk Terminal Settings' });
