@@ -26,6 +26,10 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await openLanding(page);
     const hero = page.locator('main > .hero');
+    await expect(hero).toHaveCSS('background-image', /radial-gradient.*rgb\(231, 250, 255\).*radial-gradient.*rgb\(252, 239, 252\)/);
+    const header = page.locator('header.site-header');
+    await expect(header).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.93)');
+    await expect(header).toHaveCSS('position', 'sticky');
     const shifts = hero.getByRole('link', { name: 'Find a Shift', exact: true });
     const talent = hero.getByRole('link', { name: 'Find Talent', exact: true });
     await expect(shifts).toHaveAttribute('href', '/shifts/public-board');
@@ -61,6 +65,7 @@ for (const viewport of [
 
     const valueStrip = hero.locator('.value-strip');
     await expect(valueStrip).toContainText('Built around pharmacy work');
+    await expect(valueStrip).toContainText('A space for every role');
     const smallestDetail = await valueStrip.locator('strong').evaluateAll(items => Math.min(...items.map(item => parseFloat(getComputedStyle(item).fontSize))));
     expect(smallestDetail).toBeGreaterThanOrEqual(12);
 

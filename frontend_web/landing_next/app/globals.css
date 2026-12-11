@@ -237,6 +237,13 @@
   background:#f7f9fc;
   border-bottom:1px solid #e5eaf1;
 }
+/* The same soft cyan and rose washes as the public page hero, on the landing only. */
+.landing-main > .hero{
+  background:
+    radial-gradient(ellipse at 88% 35%,#E7FAFF 0,transparent 52%),
+    radial-gradient(ellipse at 32% 72%,#FCEFFC 0,transparent 48%),
+    linear-gradient(180deg,#fff 0%,#FBFCFF 100%);
+}
 .hero-shell{position:relative}
 .hero-grid{
   grid-template-columns:minmax(0,.9fr) minmax(500px,1.1fr);
