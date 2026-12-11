@@ -77,7 +77,22 @@ def invalidate_signoff(note, actor, reason):
                   after={'signed_off_at': None, 'reason': reason})
 
 
-def reset_edited_completion(note, actor):
+def apply_material_edit(note, before, after, actor):
+    fields = {'title', 'body', 'date', 'due_time', 'assignee_membership_ids', 'is_general'}
+    if note.signed_off_at:
+        fields |= {'recurrence', 'status'}
+    elif before['recurrence'] and after['recurrence']:
+        return False
+    if not any(before[key] != after[key] for key in fields):
+        return False
+
+    reason = 'signed_work_edited' if note.signed_off_at else 'work_edited'
+    invalidate_signoff(note, actor, reason)
+    reset_edited_completion(note, actor, reason)
+    return True
+
+
+def reset_edited_completion(note, actor, reason):
     previously_completed = list(note.completions.values_list('membership_id', 'occurrence_date'))
     previously_checked = list(WorkNoteChecklistCompletion.objects.filter(
         item__work_note=note,
@@ -88,7 +103,7 @@ def reset_edited_completion(note, actor):
         record_change(note, actor=actor, action='completion_reset',
                       before={'completed': [[member, day.isoformat()] for member, day in previously_completed],
                               'checked': [[item, member, day.isoformat()] for item, member, day in previously_checked]},
-                      after={'reason': 'signed_work_edited'})
+                      after={'reason': reason})
     if note.status == WorkNote.Status.DONE:
         note.status = WorkNote.Status.OPEN
         note.save(update_fields=['status'])

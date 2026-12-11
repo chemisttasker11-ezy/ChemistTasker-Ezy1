@@ -24,7 +24,8 @@ from team_calendar.serializers import CalendarEventSerializer, CalendarFeedSeria
 from team_calendar.recurrence import expand_recurrence_dates
 from team_calendar.scope import CalendarScopeMixin, request_calendar_scope, refresh_mutation_scope
 from team_calendar.audit import snapshot, record_change
-from team_calendar.completion import invalidate_signoff, reset_edited_completion
+from team_calendar.completion import apply_material_edit, invalidate_signoff
+from team_calendar.drafts import build_roster, planner_staff, preserve_individual_occurrences
 
 
 def _query_id(request, name):
@@ -288,17 +289,10 @@ class WorkNoteViewSet(
         target = serializer.validated_data.get('pharmacy', note.pharmacy)
         if getattr(target, 'pk', None) != note.pharmacy_id:
             raise PermissionDenied("Cannot reassign a work note to another pharmacy.")
-        if note.recurrence and note.recurrence.get('excluded_dates') and 'recurrence' in serializer.validated_data:
-            rule = serializer.validated_data['recurrence']
-            current = {key: value for key, value in note.recurrence.items() if key != 'excluded_dates'}
-            if rule != current:
-                raise ValidationError({'recurrence': 'This series has individual changes. Keep its repeat schedule or create a new series.'})
-            serializer.validated_data['recurrence'] = note.recurrence
-        row = serializer.save()
+        row = serializer.save(**preserve_individual_occurrences(note, serializer.validated_data))
         after = snapshot(row)
         strict_fields = {'date', 'due_time', 'recurrence', 'assignee_membership_ids', 'is_general'}
         if row.requires_on_duty_pharmacist and any(before.get(key) != after.get(key) for key in strict_fields):
-            from team_calendar.drafts import build_roster, planner_staff
             ids = after['assignee_membership_ids']
             roster = build_roster(row.pharmacy_id, {row.date}, lock=True)
             members = planner_staff(row.pharmacy_id, ids, lock=True)
@@ -306,10 +300,7 @@ class WorkNoteViewSet(
                 or not all(pk in members and roster.available(members[pk], row.date, row.due_time)
                            and roster.has_current_pharmacist_registration(members[pk], row.date) for pk in ids)):
                 raise ValidationError({'assignees': 'Keep this as one-off work with a due time and assign only on-duty pharmacists with current verified general registration.'})
-        certification_fields = {'title', 'body', 'date', 'due_time', 'recurrence', 'assignee_membership_ids', 'is_general', 'status'}
-        if row.signed_off_at and any(before.get(key) != after.get(key) for key in certification_fields):
-            invalidate_signoff(row, self.request.user, 'signed_work_edited')
-            reset_edited_completion(row, self.request.user)
+        if apply_material_edit(row, before, after, self.request.user):
             after = snapshot(row)
         record_change(row, actor=self.request.user, action='update', before=before, after=after)
     

@@ -1,7 +1,8 @@
 from datetime import date
 from django.test import TestCase
 from client_profile.characterization_support import client_for, make_owner_with_pharmacy, make_staff_member
-from team_calendar.models import CalendarChange, CalendarWorkDraft, WorkNote, WorkNoteCompletion
+from team_calendar.models import (CalendarChange, CalendarWorkDraft, WorkNote, WorkNoteAssignee,
+                                  WorkNoteChecklistCompletion, WorkNoteChecklistItem, WorkNoteCompletion)
 
 
 class WeekSummaryAndSignOffTests(TestCase):
@@ -62,7 +63,6 @@ class WeekSummaryAndSignOffTests(TestCase):
         self.assertEqual(self.manager.post(self.base + 'sign-off/', {'note_id': foreign.pk}, format='json').status_code, 404)
 
     def test_signed_work_is_reopened_and_material_edit_requires_fresh_evidence(self):
-        from team_calendar.models import WorkNoteAssignee, WorkNoteChecklistItem
         note = self.note('Stock review')
         second_user, second_member = make_staff_member(self.pharmacy)
         WorkNoteAssignee.objects.bulk_create([
@@ -97,6 +97,31 @@ class WeekSummaryAndSignOffTests(TestCase):
         self.assertFalse(note.completions.exists())
         self.assertEqual(self.manager.post(sign, {'note_id': note.id}).status_code, 400)
         self.assertEqual(CalendarChange.objects.filter(entity_id=note.id, action='sign_off_revoked').count(), 2)
+
+    def test_editing_unsigned_work_clears_completion_and_checklist_evidence(self):
+        note = self.note('Stock review')
+        WorkNoteAssignee.objects.create(work_note=note, membership=self.member)
+        line = WorkNoteChecklistItem.objects.create(work_note=note, label='Count stock')
+        worker = client_for(self.worker)
+        url = f'/api/v1/work-notes/{note.pk}/'
+        self.assertEqual(worker.post(url + 'mark_done/').status_code, 200)
+        self.assertEqual(worker.post(url + f'checklist/{line.pk}/toggle/', {'checked': True}, format='json').status_code, 200)
+        ticks = WorkNoteChecklistCompletion.objects.filter(item=line, membership=self.member)
+        resets = CalendarChange.objects.filter(entity_id=note.pk, action='completion_reset')
+
+        unchanged = self.manager.patch(url, {'body': note.body, 'notify_on_shift_start': True}, format='json')
+        self.assertEqual(unchanged.status_code, 200, unchanged.data)
+        self.assertTrue(note.completions.exists())
+        self.assertTrue(ticks.exists())
+        self.assertFalse(resets.exists())
+
+        changed = self.manager.patch(url, {'body': 'Count stock and check expiry.'}, format='json')
+        self.assertEqual(changed.status_code, 200, changed.data)
+        refused = self.manager.post(self.base + 'sign-off/', {'note_id': note.pk}, format='json')
+        self.assertEqual(refused.status_code, 400, refused.data)
+        self.assertFalse(note.completions.exists())
+        self.assertFalse(ticks.exists())
+        self.assertEqual(resets.count(), 1)
 
     def test_recurring_note_cannot_be_signed(self):
         recurring = self.note('Repeat', complete=True, recurring=True)

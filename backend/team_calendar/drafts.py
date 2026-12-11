@@ -1,4 +1,5 @@
 """Manager-only Calendar drafts and explicit atomic publication."""
+from collections import Counter
 from datetime import date, timedelta
 
 from django.db import transaction
@@ -12,7 +13,7 @@ from organizations.models import Pharmacy
 from team_calendar.completion import completed_note_ids, require_signoff_ready
 from team_calendar.planner_roster import PlannerRoster, eligible_staff
 from team_calendar.recurrence import expand_recurrence_dates
-from team_calendar.serializers import valid_recurrence
+from team_calendar.serializers import format_membership_display_name, valid_recurrence
 from team_calendar.audit import record_change, snapshot
 from team_calendar.models import (CalendarWorkDraft, WorkNote, WorkNoteAssignee,
                                      WorkNoteChecklistItem)
@@ -70,7 +71,7 @@ class DraftRevision(serializers.Serializer):
 class DraftSelection(DraftRevision):
     id = serializers.IntegerField(min_value=1)
     confirm_roster_warning = serializers.BooleanField(required=False, default=False)
-    reviewed_roster_warning = serializers.CharField(required=False, max_length=500, trim_whitespace=False)
+    reviewed_roster_warning = serializers.CharField(required=False, max_length=8000, trim_whitespace=False)
 
 
 class WeekQuery(serializers.Serializer):
@@ -112,6 +113,26 @@ def private(data, status=200):
     return Response(data, status=status, headers={'Cache-Control': 'private, no-store'})
 
 
+def _normalise_repeat_rule(rule):
+    if not rule:
+        return None
+    fields = {key: value for key, value in rule.items() if key != 'excluded_dates' and value not in (None, '')}
+    fields.setdefault('interval', 1)
+    if 'byweekday' in fields:
+        fields['byweekday'] = sorted(fields['byweekday'])
+    return fields
+
+
+def preserve_individual_occurrences(note, changes):
+    if not note.recurrence or not note.recurrence.get('excluded_dates'):
+        return {}
+    rule = changes.get('recurrence', note.recurrence)
+    if (changes.get('date', note.date) != note.date
+        or _normalise_repeat_rule(rule) != _normalise_repeat_rule(note.recurrence)):
+        raise ValidationError({'recurrence': 'This series has individual changes. Keep its repeat schedule or create a new series.'})
+    return {'recurrence': note.recurrence}
+
+
 def draft_data(row, members, roster):
     data = {'id': row.pk, 'date': row.date.isoformat(), 'title': row.title, 'body': row.body,
             'assignee_ids': row.assignee_ids, 'checklist': row.checklist, 'revision': row.revision,
@@ -123,15 +144,23 @@ def draft_data(row, members, roster):
         return data | {'blocker': 'Choose at least one assignee.'}
     if any(pk not in members for pk in row.assignee_ids):
         return data | {'blocker': 'An assignee is no longer eligible for this pharmacy.'}
-    on_duty = all(roster.available(members[pk], row.date, row.due_time) for pk in row.assignee_ids)
-    data['roster_status'] = 'on_duty' if on_duty else 'off_duty' if roster.is_published(row.date) else 'roster_missing'
+    unavailable = [pk for pk in sorted(row.assignee_ids) if not roster.available(members[pk], row.date, row.due_time)]
+    roster_published = roster.is_published(row.date)
+    data['roster_status'] = 'on_duty' if not unavailable else 'off_duty' if roster_published else 'roster_missing'
     if row.requires_on_duty_pharmacist:
-        if not on_duty or not all(roster.has_current_pharmacist_registration(members[pk], row.date) for pk in row.assignee_ids):
+        if unavailable or not all(roster.has_current_pharmacist_registration(members[pk], row.date) for pk in row.assignee_ids):
             data['blocker'] = 'Assign only on-duty pharmacists with current verified general registration at the due time.'
         return data
-    if not on_duty:
-        data['roster_warning'] = ('At least one assignee is not on the published roster at this time, or is on approved leave.'
-                                  if roster.is_published(row.date) else 'There is no published roster covering this date.')
+    if unavailable and roster_published:
+        labels = {pk: format_membership_display_name(members[pk]) for pk in row.assignee_ids}
+        label_counts = Counter(labels.values())
+        names = [f'{labels[pk]} (#{pk})' if label_counts[labels[pk]] > 1 else labels[pk]
+                 for pk in unavailable]
+        names_text = f"{', '.join(names[:-1])} and {names[-1]}" if len(names) > 1 else names[0]
+        verb = 'is' if len(names) == 1 else 'are'
+        data['roster_warning'] = f'{names_text} {verb} not on the published roster at this time, or {verb} on approved leave.'
+    elif unavailable:
+        data['roster_warning'] = 'There is no published roster covering this date.'
     if row.recurrence:
         repeat_warning = 'Future occurrences are not confirmed against the roster.'
         data['roster_warning'] = f"{data['roster_warning']} {repeat_warning}" if data['roster_warning'] else repeat_warning

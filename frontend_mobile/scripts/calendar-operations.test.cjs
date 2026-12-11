@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
 const { createHookScheduler, deferred, load, jsx } = require('./m4-notification-harness.cjs');
 const dates = require('../node_modules/date-fns');
 const rawText = node => typeof node === 'string' || typeof node === 'number' ? String(node)
@@ -8,6 +9,7 @@ const text = node => rawText(node).replace(/\s+/g, ' ').trim();
 const { pharmacyCalendarToday } = load('../shared-core/src/domains/calendar/drafts.ts', {
   '../../transport/application': {},
 });
+const { ApiError } = load('../shared-core/src/transport/errors.ts', { '../domains/onboarding/ahpra': { reportAhpraError() {} } });
 // Brisbane is already on 11 December while a UTC runner is still on the 10th.
 const now = new Date('2026-12-10T15:15:00Z');
 const day = '2026-12-11';
@@ -165,7 +167,7 @@ function kpiHarness({ manager = false, crossBorder = false } = {}) {
     target: { id: 12, title: 'App sign-ups', unit: 'count', period: 'monthly',
       period_start: '2026-12-01', period_end: '2026-12-31', goal: '20', total: '14', mine: '2',
       can_record: true, can_manage: manager, can_adjust_next: true, status: 'active' },
-    failRecording: false, recording: [], managed: [], bulk: [], single: [], history: [], portfolio: [], announcements: [],
+    recordError: null, recording: [], managed: [], bulk: [], single: [], history: [], portfolio: [], announcements: [],
   };
   const stores = [{ id: 4, name: 'North Pharmacy', today: day }, { id: 6, name: 'Tweed Pharmacy', today: crossBorder ? '2026-12-12' : day }];
   const authority = () => {
@@ -180,6 +182,7 @@ function kpiHarness({ manager = false, crossBorder = false } = {}) {
   };
   const api = {
     ...core,
+    ApiError,
     listTargets: async (_pharmacy, date) => ({ today: day, can_manage: manager,
       presets: [{ id: 'app', title: 'App sign-ups', unit: 'count', roles: ['ASSISTANT'] }],
       items: date === '2026-11-01' ? [{ ...state.target, period_start: '2026-11-01', period_end: '2026-11-30',
@@ -201,7 +204,11 @@ function kpiHarness({ manager = false, crossBorder = false } = {}) {
     },
     recordTargetContribution: async (...args) => {
       state.recording.push(args);
-      if (state.failRecording) { state.failRecording = false; throw Error('Offline'); }
+      if (state.recordError) {
+        const error = state.recordError;
+        state.recordError = null;
+        throw error;
+      }
       const amount = Number(args[2]);
       state.target = { ...state.target, total: String(Number(state.target.total) + amount), mine: String(Number(state.target.mine) + amount) };
       return { id: 1 };
@@ -220,7 +227,7 @@ function kpiHarness({ manager = false, crossBorder = false } = {}) {
     react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx },
     'react-native': { View: 'View', Platform: { OS: 'ios' },
       AccessibilityInfo: { announceForAccessibility: value => state.announcements.push(value) } },
-    'react-native-paper': paper, 'expo-crypto': { randomUUID: () => 'df233742-8f7c-4bfb-9e5b-d006cc7da5b2' },
+    'react-native-paper': paper, 'expo-crypto': { randomUUID },
     '@chemisttasker/shared-core': api,
   }, { AbortController }).default;
   const settle = () => engine.settle(() => jsx(screen, { pharmacy: 4, name: 'North Pharmacy' }));
@@ -257,19 +264,38 @@ test('Expo KPI staff contribution keeps the two-tap default and announces the co
   h.unmount();
 });
 
-test('Expo KPI retries an uncertain contribution with the same store, amount, key and period', async () => {
+test('Expo KPI restores an uncertain contribution after remount with the same store, amount, key and period', async () => {
   const h = kpiHarness();
-  h.state.failRecording = true;
+  h.state.recordError = new ApiError('Unavailable', 503, null);
   await h.press('Record contribution');
   await h.enter('Quantity', '2');
   await h.press('Record');
   assert.equal(await h.find('Text', 'Recorded +2'), undefined);
   assert.equal((await h.find('TextInput', 'Quantity')).props.disabled, true);
+  h.unmount();
+  await h.press('Resume pending contribution');
+  assert.equal((await h.find('TextInput', 'Quantity')).props.value, '2');
+  assert.ok(await h.find('HelperText', 'Couldn’t confirm the contribution. Retrying won’t count it twice.'));
   await h.press('Retry contribution');
   assert.deepEqual(h.state.recording[0], h.state.recording[1]);
   assert.equal(h.state.recording[0][0], 4);
   assert.equal(h.state.recording[0][4], '2026-12-01');
   assert.ok(await h.find('Text', '16 / 20'));
+  assert.ok(await h.find('Text', 'Recorded +2'));
+  h.unmount();
+});
+
+test('Expo KPI shows a rejected contribution and sends a corrected amount with a new key', async () => {
+  const h = kpiHarness();
+  h.state.recordError = new ApiError('Choose a smaller quantity.', 400, null);
+  await h.press('Record contribution');
+  await h.enter('Quantity', '3');
+  await h.press('Record');
+  assert.ok(await h.find('HelperText', 'Choose a smaller quantity.'));
+  await h.enter('Quantity', '2');
+  await h.press('Record');
+  assert.deepEqual(h.state.recording.map(args => args[2]), ['3', '2']);
+  assert.notEqual(h.state.recording[0][3], h.state.recording[1][3]);
   assert.ok(await h.find('Text', 'Recorded +2'));
   h.unmount();
 });
@@ -342,5 +368,82 @@ test('Expo multi-store setup explains the later pharmacy-local start date before
   await h.press('Save target');
   assert.deepEqual(Array.from(h.state.bulk[0][0]), [4, 6]);
   assert.equal(h.state.bulk[0][1].starts_on, '2026-12-12');
+  h.unmount();
+});
+
+function plannerHarness() {
+  const engine = createHookScheduler();
+  let draft = { id: 13, revision: 1, date: day, title: 'Count stock', body: '', assignee_ids: [41],
+    recurrence: { freq: 'WEEKLY', interval: 2, byweekday: [4], until_date: '2026-12-31' } };
+  const writes = [];
+  const paper = Object.fromEntries(['Button', 'Chip', 'HelperText', 'Portal', 'Text', 'TextInput'].map(name => [name, name]));
+  paper.Card = { Content: 'Card.Content' };
+  paper.Checkbox = { Item: 'Checkbox.Item' };
+  paper.Dialog = { Title: 'Dialog.Title', Actions: 'Dialog.Actions', ScrollArea: 'Dialog.ScrollArea' };
+  paper.useTheme = () => ({ colors: {} });
+  const screen = load('roles/shared/calendar/CalendarWeekDrafts.tsx', {
+    react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'react-native': { ScrollView: 'ScrollView', View: 'View' },
+    'react-native-paper': paper, 'date-fns': dates,
+    '@chemisttasker/shared-core': {
+      ApiError, getCalendarDrafts: async () => ({ items: [draft] }), getCalendarTaskStarters: async () => ({ items: [] }),
+      getCalendarWeekSummary: async () => null,
+      updateCalendarDraft: async (_pharmacy, _id, fields) => {
+        writes.push(fields);
+        draft = { ...draft, ...fields };
+        return draft;
+      },
+    },
+    '@/components/ui/BrandActivityIndicator': { BrandActivityIndicator: 'Loading' },
+    './calendarModel': { withCalendarRequestBudget: work => work() },
+  }, { AbortController }).default;
+  const props = { pharmacy: 4, pharmacyName: 'North Pharmacy', week: '2026-12-07', date: day,
+    members: [{ id: 41, label: 'Alex Smith' }, { id: 42, label: 'Sam Lee' }], directoryReady: true, isCurrent: () => true };
+  const find = async (type, label) => {
+    const nodes = await engine.settle(() => jsx(screen, props));
+    const control = nodes.find(node => node.type === type &&
+      (node.props.label === label || node.props.accessibilityLabel === label || text(node) === label));
+    assert.ok(control, label);
+    return control.props;
+  };
+  const press = async (label, type = 'Button') => {
+    const control = await find(type, label);
+    assert.notEqual(control.disabled, true);
+    control.onPress();
+  };
+  return { find, press, writes, unmount: engine.unmount };
+}
+
+test('Expo draft repeat end date is preserved when switching frequency, validated, and removable', async () => {
+  const h = plannerHarness();
+  const end = () => h.find('TextInput', 'Repeat until (optional) YYYY-MM-DD');
+  await h.press('Edit draft Count stock');
+  assert.equal((await end()).value, '2026-12-31');
+  await h.press('Daily', 'Chip');
+  assert.equal((await end()).value, '2026-12-31');
+  (await end()).onChangeText('2026-12-10');
+  assert.equal((await h.find('Button', 'Save draft')).disabled, true);
+  (await end()).onChangeText('2026-12-20');
+  await h.press('Save draft');
+  await h.press('Edit draft Count stock');
+  assert.equal((await end()).value, '2026-12-20');
+  (await end()).onChangeText('');
+  await h.press('Save draft');
+  await h.find('Button', 'Edit draft Count stock');
+  assert.deepEqual(h.writes.map(({ recurrence }) => JSON.parse(JSON.stringify(recurrence))), [
+    { freq: 'DAILY', interval: 2, byweekday: [4], until_date: '2026-12-20' },
+    { freq: 'DAILY', interval: 2, byweekday: [4] },
+  ]);
+  h.unmount();
+});
+
+test('Expo draft assignee rows expose labelled checkboxes and toggle their assignment', async () => {
+  const h = plannerHarness();
+  await h.press('Edit draft Count stock');
+  assert.equal((await h.find('Checkbox.Item', 'Alex Smith')).status, 'checked');
+  assert.equal((await h.find('Checkbox.Item', 'Sam Lee')).status, 'unchecked');
+  await h.press('Sam Lee', 'Checkbox.Item');
+  assert.equal((await h.find('Checkbox.Item', 'Sam Lee')).status, 'checked');
+  await h.press('Save draft');
+  assert.deepEqual(Array.from(h.writes[0].assignee_ids), [41, 42]);
   h.unmount();
 });

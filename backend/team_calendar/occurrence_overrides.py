@@ -21,7 +21,7 @@ class ReassignOccurrence(serializers.Serializer):
     occurrence_date = serializers.DateField()
     assignee_ids = serializers.ListField(child=serializers.IntegerField(min_value=1), min_length=1, max_length=50)
     confirm_roster_warning = serializers.BooleanField(required=False, default=False)
-    reviewed_roster_warning = serializers.CharField(required=False, max_length=500, trim_whitespace=False)
+    reviewed_roster_warning = serializers.CharField(required=False, max_length=8000, trim_whitespace=False)
 
     def validate_occurrence_date(self, value):
         if not 1900 <= value.year <= 9998:

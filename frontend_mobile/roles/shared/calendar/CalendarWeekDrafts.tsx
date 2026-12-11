@@ -55,6 +55,7 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [editor, setEditor] = useState<Editor | null>(null);
+  const recurrence = editor?.fields.recurrence;
   const [review, setReview] = useState<CalendarDraft[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [copyOpen, setCopyOpen] = useState(false);
@@ -401,13 +402,18 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
                       <Text variant="labelMedium">Repeat</Text>
                       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                         {(['None', 'DAILY', 'WEEKLY', 'MONTHLY'] as const).map((freq) => (
-                          <Chip key={freq} selected={(editor.fields.recurrence?.freq ?? 'None') === freq}
+                          <Chip key={freq} selected={(recurrence?.freq ?? 'None') === freq}
                             disabled={busy || (freq !== 'None' && editor.fields.requires_on_duty_pharmacist)}
-                            onPress={() => update({ recurrence: freq === 'None' ? null : { freq, interval: 1 } })}>
+                            onPress={() => update({ recurrence: freq === 'None' ? null : { ...recurrence, freq, interval: recurrence?.interval ?? 1 } })}>
                             {freq === 'None' ? 'Does not repeat' : freq[0] + freq.slice(1).toLowerCase()}
                           </Chip>
                         ))}
                       </View>
+                      {recurrence && <TextInput label="Repeat until (optional) YYYY-MM-DD" mode="outlined" value={recurrence.until_date ?? ''}
+                        disabled={busy} autoCapitalize="none" keyboardType="numbers-and-punctuation" onChangeText={(text) => {
+                          const { until_date: _previous, ...rule } = recurrence;
+                          update({ recurrence: text ? { ...rule, until_date: text } : rule });
+                        }} />}
                       <Checkbox.Item label="Remind staff at shift start" status={editor.fields.notify_on_shift_start ? 'checked' : 'unchecked'}
                         disabled={busy} onPress={() => update({ notify_on_shift_start: !editor.fields.notify_on_shift_start })} />
                       <Checkbox.Item label="Requires an on-duty pharmacist" status={editor.fields.requires_on_duty_pharmacist ? 'checked' : 'unchecked'}
@@ -427,14 +433,10 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
                     <View>
                       <Text variant="bodySmall" style={{ marginBottom: 4 }}>Assignees (optional in draft)</Text>
                       {members.map((member) => (
-                        <View key={member.id} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 40 }}>
-                          <Checkbox
-                            status={editor.fields.assignee_ids.includes(member.id) ? 'checked' : 'unchecked'}
-                            disabled={busy}
-                            onPress={() => toggleAssignee(member.id)}
-                          />
-                          <Text>{member.label}</Text>
-                        </View>
+                        <Checkbox.Item key={member.id} label={member.label} position="leading"
+                          style={{ minHeight: 44, paddingVertical: 4, paddingHorizontal: 0 }}
+                          status={editor.fields.assignee_ids.includes(member.id) ? 'checked' : 'unchecked'}
+                          disabled={busy} onPress={() => toggleAssignee(member.id)} />
                       ))}
                       {editor.fields.assignee_ids.filter((id) => !members.some((member) => member.id === id)).length > 0 && (
                         <HelperText type="info" visible>This draft includes staff who are no longer in the list.</HelperText>
@@ -457,7 +459,9 @@ export default function CalendarWeekDrafts({ pharmacy, pharmacyName, week, date,
                 void run(() => withCalendarRequestBudget(() => deleteCalendarDraft(pharmacy, source.id, source.revision)), 'Draft removed.');
               }}>Remove draft</Button>
             ) : editor && (
-              <Button mode="contained" disabled={busy || !editor.fields.title.trim() || !editor.fields.date || (!directoryReady && editor.fields.assignee_ids.length > 0)} onPress={() => {
+              <Button mode="contained" disabled={busy || !editor.fields.title.trim() || !editor.fields.date
+                || Boolean(recurrence?.until_date && recurrence.until_date < editor.fields.date)
+                || (!directoryReady && editor.fields.assignee_ids.length > 0)} onPress={() => {
                 const { fields, source } = editor;
                 void run(() => withCalendarRequestBudget(() => source ? updateCalendarDraft(pharmacy, source.id, { ...fields, revision: source.revision }) : createCalendarDraft(pharmacy, fields)), 'Draft saved privately.');
               }}>Save draft</Button>

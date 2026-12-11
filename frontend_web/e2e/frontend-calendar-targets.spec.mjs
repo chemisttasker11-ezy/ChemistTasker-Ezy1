@@ -38,23 +38,30 @@ test('manager can create a custom-period target without changing Calendar or Pla
     await page.getByRole('button', { name: 'Planner', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Weekly planner' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Pharmacy targets' })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Calendar', exact: true }).click();
+    await page.getByRole('group', { name: 'Calendar view' }).getByRole('button', { name: 'Calendar', exact: true }).click();
     await expect(page.getByRole('region', { name: 'Weekly planner' })).toHaveCount(0);
 });
 
-test('eligible staff retry a contribution using the same request and never see manager controls', async ({ page }) => {
+test('eligible staff can retry a dropped contribution after leaving KPIs', async ({ page }) => {
     const writes = [];
     const portfolioRequests = [];
-    await installApiFixture(page, roleUsers.pharmacist, (route, { path }) => {
+    await installApiFixture(page, roleUsers.pharmacist, async (route, { path }) => {
         if (path.endsWith('/calendar-scope/')) return json(route, [{ ...scope, can_manage: false }]);
         if (path.endsWith('/calendar-targets/portfolio/')) {
             portfolioRequests.push(path);
             return json(route, { detail: 'Forbidden' }, 403);
         }
-        if (path.endsWith('/calendar-targets/101/')) return json(route, { items: [{ ...row, total: writes.length >= 2 ? '2' : '1', mine: writes.length >= 2 ? '1' : '0' }], today, presets: [], can_manage: false });
+        if (path.endsWith('/calendar-targets/101/')) return json(route, { items: [
+            { ...row, total: writes.length >= 2 ? '3' : '1', mine: writes.length >= 2 ? '2' : '0' },
+            { ...row, id: 14, title: 'Second target', total: '0', mine: '0' },
+        ], today, presets: [], can_manage: false });
         if (path.endsWith('/calendar-targets/101/13/contributions/')) {
             writes.push(route.request().postDataJSON());
-            return writes.length === 1 ? json(route, { detail: 'Unavailable' }, 503) : json(route, { id: 1 }, 201);
+            if (writes.length === 1) {
+                await route.abort('connectionreset');
+                return true;
+            }
+            return json(route, { id: 1 }, 201);
         }
     });
     await page.goto(`/dashboard/pharmacist/calendar?pharmacy_id=101&date=${today}`);
@@ -62,15 +69,51 @@ test('eligible staff retry a contribution using the same request and never see m
     await expect(page.getByRole('button', { name: 'Set target' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Across stores' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Planner', exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: 'Record contribution' }).click();
+    await page.getByRole('button', { name: 'Record contribution' }).first().click();
+    await page.getByLabel('Quantity').fill('2');
     await page.getByRole('button', { name: 'Record', exact: true }).click();
+    await expect(page.getByText(/Retry uses the same request/)).toBeVisible();
+    await page.getByRole('button', { name: 'Close for now' }).click();
+    await expect(page.getByRole('button', { name: 'Record contribution' })).toBeEnabled();
+    await page.getByRole('group', { name: 'Calendar view' }).getByRole('button', { name: 'Calendar', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Pharmacy targets' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'KPIs', exact: true }).click();
+    await page.getByRole('button', { name: 'Resume pending contribution' }).click();
+    await expect(page.getByLabel('Quantity')).toHaveValue('2');
+    await expect(page.getByLabel('Quantity')).toBeDisabled();
     await page.getByRole('button', { name: 'Retry contribution' }).click();
-    await expect(page.getByText('2 / 5')).toBeVisible();
-    await expect(page.getByText('Recorded +1 for Customer app sign-ups.')).toBeVisible();
+    await expect(page.getByText('3 / 5')).toBeVisible();
+    await expect(page.getByText('Recorded +2 for Customer app sign-ups.')).toBeVisible();
     expect(writes).toHaveLength(2);
     expect(writes[0]).toEqual(writes[1]);
     expect(writes[0].period_start).toBe(today);
     expect(portfolioRequests).toEqual([]);
+});
+
+test('a rejected contribution shows the server message and allows a corrected amount with a new key', async ({ page }) => {
+    const writes = [];
+    await installApiFixture(page, roleUsers.pharmacist, (route, { path }) => {
+        if (path.endsWith('/calendar-scope/')) return json(route, [{ ...scope, can_manage: false }]);
+        if (path.endsWith('/calendar-targets/101/')) return json(route, {
+            items: [{ ...row, total: '1', mine: '0' }], today, presets: [], can_manage: false,
+        });
+        if (path.endsWith('/calendar-targets/101/13/contributions/')) {
+            writes.push(route.request().postDataJSON());
+            return writes.length === 1 ? json(route, { detail: 'Choose a smaller quantity.' }, 400) : json(route, { id: 1 }, 201);
+        }
+    });
+    await page.goto(`/dashboard/pharmacist/calendar?pharmacy_id=101&date=${today}`);
+    await page.getByRole('button', { name: 'KPIs', exact: true }).click();
+    await page.getByRole('button', { name: 'Record contribution' }).click();
+    await page.getByLabel('Quantity').fill('3');
+    await page.getByRole('button', { name: 'Record', exact: true }).click();
+    await expect(page.getByText('Choose a smaller quantity.')).toBeVisible();
+    await expect(page.getByLabel('Quantity')).toBeEnabled();
+    await page.getByLabel('Quantity').fill('2');
+    await page.getByRole('button', { name: 'Record', exact: true }).click();
+    await expect(page.getByText('Recorded +2 for Customer app sign-ups.')).toBeVisible();
+    expect(writes.map(request => request.value)).toEqual(['3', '2']);
+    expect(writes[1].request_id).not.toBe(writes[0].request_id);
 });
 
 test('an owner sets the same KPI at selected pharmacies and compares matching periods', async ({ page }) => {

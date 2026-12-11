@@ -147,6 +147,57 @@ class PlannerLifecycleTests(TestCase):
         self.assertNotEqual(refreshed['roster_warning'], draft['roster_warning'])
         self.assertEqual(self.publish(refreshed, confirm=True).status_code, 200)
 
+    def test_changed_unavailable_assignees_require_a_new_roster_confirmation(self):
+        for member, name in ((self.member, 'Alex Smith'), (self.second_member, 'Sam Lee')):
+            member.invited_name = name
+            member.save(update_fields=['invited_name'])
+        self.roster(self.second, 'ASSISTANT')
+        draft = self.add(assignee_ids=[self.second_member.pk, self.member.pk], due_time='10:00')
+        self.assertIn('Alex Smith', draft['roster_warning'])
+        self.assertNotIn('Sam Lee', draft['roster_warning'])
+
+        WorkforceLeaveRequest.objects.create(
+            pharmacy=self.pharmacy, user=self.second, membership=self.second_member, leave_type='ANNUAL',
+            status=WorkforceLeaveRequest.Status.APPROVED,
+            start_at=datetime.combine(self.day, time(9), tzinfo=ZONE), end_at=datetime.combine(self.day, time(11), tzinfo=ZONE),
+        )
+        rejected = self.publish(draft, confirm=True)
+        self.assertEqual(rejected.status_code, 400, rejected.data)
+        self.assertFalse(WorkNote.objects.exists())
+        refreshed = self.manager.get(self.drafts, {'week': self.monday}).data['items'][0]
+        self.assertRegex(refreshed['roster_warning'], r'Alex Smith.* and Sam Lee.* are not on the published roster')
+        published = self.publish(refreshed, confirm=True)
+        self.assertEqual(published.status_code, 200, published.data)
+
+    def test_series_keeps_reassigned_occurrence_when_editing_with_web_repeat_rule(self):
+        draft = self.add(recurrence={'freq': 'DAILY', 'interval': 1})
+        published = self.publish(draft, confirm=True)
+        self.assertEqual(published.status_code, 200, published.data)
+        series = WorkNote.objects.get(pk=published.data['published_note_ids'][0])
+        endpoint = f'/api/v1/work-notes/{series.pk}/'
+        occurrence = (self.day + timedelta(days=1)).isoformat()
+        reassignment = {'occurrence_date': occurrence, 'assignee_ids': [self.second_member.pk]}
+        preview = self.manager.post(endpoint + 'reassign-occurrence/', reassignment, format='json')
+        self.assertEqual(preview.status_code, 400, preview.data)
+        reassigned = self.manager.post(endpoint + 'reassign-occurrence/', {
+            **reassignment, 'confirm_roster_warning': True,
+            'reviewed_roster_warning': str(preview.data['reviewed_roster_warning']),
+        }, format='json')
+        self.assertEqual(reassigned.status_code, 201, reassigned.data)
+
+        edit = {'title': 'Renamed', 'date': self.day.isoformat(), 'assignee_membership_ids': [self.member.pk],
+                'recurrence': {'freq': 'DAILY', 'interval': 1, 'until_date': None}}
+        saved = self.manager.patch(endpoint, edit, format='json')
+        self.assertEqual(saved.status_code, 200, saved.data)
+        series.refresh_from_db()
+        self.assertEqual(series.title, 'Renamed')
+        self.assertEqual(series.recurrence, {'freq': 'DAILY', 'interval': 1, 'excluded_dates': [occurrence]})
+        for change in ({'recurrence': {**edit['recurrence'], 'freq': 'WEEKLY'}}, {'date': occurrence}):
+            with self.subTest(change=change):
+                rejected = self.manager.patch(endpoint, change, format='json')
+                self.assertEqual(rejected.status_code, 400, rejected.data)
+                self.assertIn('This series has individual changes', str(rejected.data['recurrence']))
+
     def test_reassign_one_future_occurrence_preserves_neighbours_and_reminder_receipt(self):
         start = self.day - timedelta(days=1)
         series = WorkNote.objects.create(pharmacy=self.pharmacy, title='Repeat work', date=start,

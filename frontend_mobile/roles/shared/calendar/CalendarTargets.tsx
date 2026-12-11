@@ -3,7 +3,7 @@ import { AccessibilityInfo, Platform, View } from 'react-native';
 import { Button, Card, Checkbox, HelperText, Menu, ProgressBar, Text, TextInput, useTheme } from 'react-native-paper';
 import { randomUUID } from 'expo-crypto';
 import {
-  createTarget, createTargetsForStores, groupTargetPortfolio, listTargets, listTargetContributions, listTargetPortfolio, manageTarget,
+  ApiError, createTarget, createTargetsForStores, groupTargetPortfolio, listTargets, listTargetContributions, listTargetPortfolio, manageTarget,
   newTarget, recordTargetContribution, targetAmount, targetDay,
   targetFormReady, targetPeriods, targetRoles, validTargetAmount, voidTargetContribution,
   type PharmacyTarget, type TargetEntry, type TargetFields, type TargetList, type TargetPeriod,
@@ -11,6 +11,9 @@ import {
 
 type Portfolio = Awaited<ReturnType<typeof listTargetPortfolio>>;
 type Management = { target: PharmacyTarget; action: 'adjust' | 'end'; goal: string; effective: 'current' | 'next' };
+
+const pendingContributions = new Map<string, { amount: string; key: string; period: string }>();
+const retryMessage = 'Couldn’t confirm the contribution. Retrying won’t count it twice.';
 
 const statusText = { active: 'Active', paused: 'Paused', ended: 'Ended', scheduled: 'Scheduled', completed: 'Completed' } as const;
 
@@ -46,7 +49,10 @@ export default function CalendarTargets({ pharmacy, name }: { pharmacy: number; 
   const [confirmVoid, setConfirmVoid] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const running = useRef(false);
-  const pending = useRef<{ id: number; amount: string; key: string; period: string } | null>(null);
+  const pending = recording && pendingContributions.get(`${pharmacy}:${recording.id}`);
+
+  // A new store or date must never show, or act on, the previous selection's targets.
+  useEffect(() => { setData(null); setError(''); }, [pharmacy, date]);
 
   useEffect(() => {
     const abort = new AbortController();
@@ -90,19 +96,28 @@ export default function CalendarTargets({ pharmacy, name }: { pharmacy: number; 
   }
 
   function record() {
-    if (!recording || !validTargetAmount(amount, recording.unit) || running.current || (!recording.can_record && !pending.current)) return;
-    pending.current ??= { id: recording.id, amount, key: randomUUID(), period: recording.period_start };
-    const request = pending.current;
-    if (request.id !== recording.id) return;
+    if (!recording || running.current) return;
+    const slot = `${pharmacy}:${recording.id}`;
+    const retry = pendingContributions.get(slot) ?? pending;
+    if (!retry && (!recording.can_record || !validTargetAmount(amount, recording.unit))) return;
+    const request = retry || { amount, key: randomUUID(), period: recording.period_start };
+    pendingContributions.set(slot, request);
     void action(async () => {
-      await recordTargetContribution(pharmacy, request.id, request.amount, request.key, request.period);
-      pending.current = null;
+      try {
+        await recordTargetContribution(pharmacy, recording.id, request.amount, request.key, request.period);
+      } catch (cause) {
+        if (!(cause instanceof ApiError) || cause.status < 400 || cause.status >= 500) throw cause;
+        if (pendingContributions.get(slot) === request) pendingContributions.delete(slot);
+        setMessage(cause.message);
+        return;
+      }
+      if (pendingContributions.get(slot) === request) pendingContributions.delete(slot);
       const confirmation = `Recorded +${targetAmount(request.amount, recording.unit)}`;
-      setReceipt({ target: request.id, period: request.period, text: confirmation });
+      setReceipt({ target: recording.id, period: request.period, text: confirmation });
       if (Platform.OS === 'ios') AccessibilityInfo.announceForAccessibility(confirmation);
       setRecording(null);
       refresh(value => value + 1);
-    }, 'Couldn’t confirm the contribution. Retrying won’t count it twice.');
+    }, retryMessage);
   }
 
   function applyManagement(target: PharmacyTarget, input: Parameters<typeof manageTarget>[2]) {
@@ -249,7 +264,7 @@ export default function CalendarTargets({ pharmacy, name }: { pharmacy: number; 
       const percent = percentComplete(target);
       const progress = Math.min(1, percent / 100);
       const managerActions = data.can_manage && target.can_manage;
-      const retrying = pending.current?.id === target.id;
+      const retry = pendingContributions.get(`${pharmacy}:${target.id}`);
       return <Card key={target.id} mode="outlined"><Card.Content style={{ gap: 10 }}>
         <Text variant="titleLarge" accessibilityRole="header">{target.title}</Text>
         <Text variant="bodyMedium">{targetDay(target.period_start)} – {targetDay(target.period_end)}</Text>
@@ -261,10 +276,10 @@ export default function CalendarTargets({ pharmacy, name }: { pharmacy: number; 
         </Text>}
         {receipt?.target === target.id && receipt.period === target.period_start && <Text style={{ color: theme.colors.primary }} accessibilityLiveRegion="polite">{receipt.text}</Text>}
         <View style={buttons}>
-          {(target.can_record || retrying) && <Button mode="contained" disabled={busy || Boolean(pending.current && !retrying)} onPress={() => {
-            setMessage(''); setReceipt(null); setRecording(target);
-            setAmount(pending.current?.id === target.id ? pending.current.amount : target.unit === 'aud' ? '' : '1');
-          }}>{retrying ? 'Resume pending contribution' : 'Record contribution'}</Button>}
+          {(target.can_record || retry) && <Button mode="contained" disabled={busy} onPress={() => {
+            setMessage(retry ? retryMessage : ''); setReceipt(null); setRecording(target);
+            setAmount(retry?.amount ?? (target.unit === 'aud' ? '' : '1'));
+          }}>{retry ? 'Resume pending contribution' : 'Record contribution'}</Button>}
           <Button mode="outlined" disabled={busy} onPress={() => void action(() => readHistory(target), 'Couldn’t load history. Try again.')}>
             {data.can_manage ? 'History' : 'My history'}
           </Button>
@@ -310,11 +325,11 @@ export default function CalendarTargets({ pharmacy, name }: { pharmacy: number; 
         </>}
         {recording?.id === target.id && <View style={{ gap: 8 }}>
           {message !== '' && <HelperText type="error" accessibilityRole="alert">{message}</HelperText>}
-          <TextInput label={target.unit === 'aud' ? 'Amount (AUD)' : 'Quantity'} mode="outlined" keyboardType={target.unit === 'aud' ? 'decimal-pad' : 'number-pad'} value={amount}
-            onChangeText={setAmount} disabled={busy || Boolean(pending.current)} />
+          <TextInput label={target.unit === 'aud' ? 'Amount (AUD)' : 'Quantity'} mode="outlined" keyboardType={target.unit === 'aud' ? 'decimal-pad' : 'number-pad'} value={pending?.amount ?? amount}
+            onChangeText={setAmount} disabled={busy || Boolean(pending)} />
           <View style={buttons}>
-            <Button disabled={busy} onPress={() => { setRecording(null); setMessage(''); }}>{pending.current ? 'Close for now' : 'Cancel'}</Button>
-            <Button mode="contained" disabled={busy || !validTargetAmount(amount, target.unit)} onPress={record}>{pending.current && !busy ? 'Retry contribution' : 'Record'}</Button>
+            <Button disabled={busy} onPress={() => { setRecording(null); setMessage(''); }}>{pending ? 'Close for now' : 'Cancel'}</Button>
+            <Button mode="contained" disabled={busy || (!pending && (!target.can_record || !validTargetAmount(amount, target.unit)))} onPress={record}>{pending && !busy ? 'Retry contribution' : 'Record'}</Button>
           </View>
         </View>}
         {history?.target.id === target.id && <View style={{ gap: 8 }}><Text variant="titleMedium">Contribution history</Text>
