@@ -62,6 +62,7 @@ import {
   formatTime,
   withCalendarRequestBudget,
   pickAllowedCalendarPharmacyId,
+  calendarFeedRange,
 } from './calendarModel';
 
 
@@ -88,6 +89,9 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [selectedDay, setSelectedDay] = useState<Date>(new Date());
   const [filterType, setFilterType] = useState<ItemType>('all');
+  const [planningWeek, setPlanningWeek] = useState(false);
+  const showWeek = planningWeek && scope.can_manage && scope.can_write_notes && scope.working_dates === null;
+  const canPlanWeek = scope.can_manage && scope.can_write_notes && scope.working_dates === null;
   const [pharmacyMembers, setPharmacyMembers] = useState<any[]>([]);
   const memberRequestGeneration = useRef(0);
   const feedRequestGeneration = useRef(0);
@@ -186,14 +190,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     currentMonthRef.current = currentMonth;
   }, [selectedDay, currentMonth]);
 
-  const dateRange = useMemo(() => {
-    const start = startOfMonth(currentMonth);
-    const end = endOfMonth(start);
-    return {
-      from: format(start, 'yyyy-MM-dd'),
-      to: format(end, 'yyyy-MM-dd'),
-    };
-  }, [currentMonth]);
+  const dateRange = useMemo(() => calendarFeedRange(showWeek, selectedDay, currentMonth), [currentMonth, selectedDay, showWeek]);
 
   const scopeKey = `${selectedPharmacyId ?? ''}:${dateRange.from}:${dateRange.to}`;
   const loadFeed = useCallback(async () => {
@@ -366,8 +363,10 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         if (filterType === 'notes') return item.type === 'note';
         if (filterType === 'birthdays') return item.type === 'birthday';
         return true;
-      });
-  }, [selectedDay, items, filterType, hasCurrentFeed]);
+      })
+      .sort((a, b) => !showWeek ? 0 :
+        (a.allDay ? '' : a.time ?? '').localeCompare(b.allDay ? '' : b.time ?? '') || a.title.localeCompare(b.title));
+  }, [selectedDay, items, filterType, hasCurrentFeed, showWeek]);
   const handlePrevMonth = () => {
     setCurrentMonth((prev) => subMonths(prev, 1));
     setSelectedDay((prev) => subMonths(prev, 1));
@@ -666,14 +665,32 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
           <Card style={[styles.card, isWide ? styles.calendarCardWide : null]}>
             <Card.Content>
             <View style={[styles.toolbarRow, compact && styles.compactToolbar]}>
-              <View style={styles.monthNav}>
-                <IconButton icon="chevron-left" accessibilityLabel="Previous month" onPress={handlePrevMonth} />
-                <Text style={styles.monthLabel}>{format(currentMonth, 'MMMM yyyy')}</Text>
-                <IconButton icon="chevron-right" accessibilityLabel="Next month" onPress={handleNextMonth} />
-              </View>
+              {showWeek ? (
+                <View style={styles.monthNav}>
+                  <IconButton icon="chevron-left" accessibilityLabel="Previous week" onPress={() => setSelectedDay((prev) => addDays(prev, -7))} />
+                  <View>
+                    <Text style={styles.monthLabel}>Weekly planner</Text>
+                    <Text style={styles.weekRangeLabel}>
+                      {format(startOfWeek(selectedDay, { weekStartsOn: 1 }), 'd MMM yyyy')} to {format(endOfWeek(selectedDay, { weekStartsOn: 1 }), 'd MMM yyyy')}
+                    </Text>
+                  </View>
+                  <IconButton icon="chevron-right" accessibilityLabel="Next week" onPress={() => setSelectedDay((prev) => addDays(prev, 7))} />
+                </View>
+              ) : (
+                <View style={styles.monthNav}>
+                  <IconButton icon="chevron-left" accessibilityLabel="Previous month" onPress={handlePrevMonth} />
+                  <Text style={styles.monthLabel}>{format(currentMonth, 'MMMM yyyy')}</Text>
+                  <IconButton icon="chevron-right" accessibilityLabel="Next month" onPress={handleNextMonth} />
+                </View>
+              )}
               <Button mode="outlined" onPress={handleToday}>
                 Today
               </Button>
+              {canPlanWeek && (
+                <Button mode={planningWeek ? 'contained' : 'outlined'} onPress={() => setPlanningWeek((value) => !value)}>
+                  {planningWeek ? 'Month' : 'Plan week'}
+                </Button>
+              )}
             </View>
 
             <View style={styles.selectorRow}>
@@ -708,6 +725,34 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
               </HelperText>
             )}
 
+            {showWeek && (
+              <View style={styles.weekStrip} accessibilityLabel="Days of the week">
+                {Array.from({ length: 7 }, (_, offset) => addDays(startOfWeek(selectedDay, { weekStartsOn: 1 }), offset)).map((entry) => {
+                  const count = hasCurrentFeed ? getEventsForDay(entry).length : 0;
+                  const isSelected = isSameDay(entry, selectedDay);
+                  return (
+                    <TouchableOpacity
+                      key={format(entry, 'yyyy-MM-dd')}
+                      accessibilityRole="button"
+                      accessibilityLabel={format(entry, 'EEEE d MMMM yyyy')}
+                      accessibilityState={{ selected: isSelected }}
+                      onPress={() => setSelectedDay(entry)}
+                      style={[styles.weekDayButton, isSelected && styles.weekDayButtonSelected]}
+                    >
+                      <Text style={[styles.weekDayLabel, isSelected && styles.weekDayTextSelected]}>{format(entry, 'EEE d')}</Text>
+                      {hasCurrentFeed && (
+                        <Text style={[styles.weekDayCount, isSelected && styles.weekDayTextSelected]}>
+                          {count} {count === 1 ? 'item' : 'items'}
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+
+            {!showWeek && (
+            <>
             <View style={styles.weekdayRow}>
               {WEEKDAYS.map((day) => (
                 <Text key={day} accessibilityLabel={day} style={styles.weekdayLabel}>
@@ -758,6 +803,10 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                 );
               })}
             </View>
+
+            </>
+            )}
+
 
             <Divider style={styles.sectionDivider} />
 
@@ -1439,6 +1488,42 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     color: themed('#374151', colors.textSecondary),
     fontWeight: '600',
+  },
+  weekRangeLabel: {
+    fontSize: 12,
+    opacity: 0.7,
+  },
+  weekStrip: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 12,
+  },
+  weekDayButton: {
+    flexGrow: 1,
+    minWidth: 72,
+    minHeight: 50,
+    borderWidth: 1,
+    borderColor: colors.inputBorder,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 6,
+  },
+  weekDayButtonSelected: {
+    backgroundColor: colors.accentStrong,
+    borderColor: colors.accentStrong,
+  },
+  weekDayLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  weekDayCount: {
+    fontSize: 11,
+    opacity: 0.8,
+  },
+  weekDayTextSelected: {
+    color: colors.onPrimary,
   },
   weekdayRow: {
     flexDirection: 'row',

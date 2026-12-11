@@ -1,4 +1,4 @@
-import { isValid } from 'date-fns';
+import { endOfMonth, endOfWeek, format, isValid, startOfMonth, startOfWeek } from 'date-fns';
 
 export type ItemType = 'all' | 'events' | 'notes' | 'birthdays';
 
@@ -20,6 +20,13 @@ export type CalendarItem = {
   description?: string;
   eventData?: any;
   noteData?: any;
+};
+
+/** Weekly planning loads the selected week (Monday start); the month view loads the whole month. */
+export const calendarFeedRange = (showWeek: boolean, selectedDay: Date, currentMonth: Date) => {
+  const start = showWeek ? startOfWeek(selectedDay, { weekStartsOn: 1 }) : startOfMonth(currentMonth);
+  const end = showWeek ? endOfWeek(selectedDay, { weekStartsOn: 1 }) : endOfMonth(start);
+  return { from: format(start, 'yyyy-MM-dd'), to: format(end, 'yyyy-MM-dd') };
 };
 
 /** The route may request a pharmacy, but membership scope always wins. */
