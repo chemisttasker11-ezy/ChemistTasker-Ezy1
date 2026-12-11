@@ -5,7 +5,7 @@ from rest_framework import serializers
 from django.utils import timezone
 
 from memberships.models import Membership
-from team_calendar.models import CalendarEvent, WorkNote, WorkNoteAssignee
+from team_calendar.models import CalendarEvent, WorkNote, WorkNoteAssignee, WorkNoteChecklistCompletion
 from team_calendar.scope import request_calendar_scope
 from django.utils.dateparse import parse_date
 
@@ -29,6 +29,21 @@ def valid_recurrence(value):
                                 any(type(day) is not int or not 0 <= day <= 6 for day in value['byweekday'])):
         raise serializers.ValidationError('Choose valid weekdays from 0 to 6.')
     return value
+
+
+def checklist_state(note, request, day):
+    """Per-line checklist state for the requesting member at one occurrence date."""
+    items = list(note.checklist_items.all())
+    if not items:
+        return []
+    done_ids = set()
+    if request is not None and getattr(request.user, 'is_authenticated', False):
+        membership = Membership.objects.filter(user=request.user, pharmacy_id=note.pharmacy_id, is_active=True).first()
+        if membership:
+            done_ids = set(WorkNoteChecklistCompletion.objects.filter(
+                item__in=[item.pk for item in items], membership=membership, occurrence_date=day,
+            ).values_list('item_id', flat=True))
+    return [{'id': item.pk, 'label': item.label, 'ordering': item.ordering, 'done': item.pk in done_ids} for item in items]
 
 
 def format_membership_display_name(membership):
@@ -73,6 +88,12 @@ class WorkNoteSerializer(serializers.ModelSerializer):
         help_text="List of membership IDs to assign this note to"
     )
     created_by_name = serializers.SerializerMethodField()
+    signed_off_by_name = serializers.SerializerMethodField()
+
+    def get_signed_off_by_name(self, obj):
+        if obj.signed_off_by:
+            return obj.signed_off_by.get_full_name() or obj.signed_off_by.email
+        return None
 
     def validate_recurrence(self, value):
         return valid_recurrence(value)
@@ -82,23 +103,27 @@ class WorkNoteSerializer(serializers.ModelSerializer):
         request = self.context.get('request')
         if request is not None:
             raw = request.query_params.get('occurrence_date')
-            occurrence = parse_date(raw) if raw else None
-            return request_calendar_scope(request).project(
+            occurrence = self.context.get('occurrence_date') or (parse_date(raw) if raw else None)
+            data = request_calendar_scope(request).project(
                 instance, data, occurrence,
                 parse_date(request.query_params['date_from']) if request.query_params.get('date_from') else None,
                 parse_date(request.query_params['date_to']) if request.query_params.get('date_to') else None,
             )
+            data['checklist_items'] = checklist_state(instance, request, occurrence or instance.date)
+            return data
+        data['checklist_items'] = checklist_state(instance, None, instance.date)
         return data
 
     class Meta:
         model = WorkNote
         fields = [
-            'id', 'pharmacy', 'date', 'title', 'body', 'status',
+            'id', 'pharmacy', 'date', 'due_time', 'title', 'body', 'status', 'requires_on_duty_pharmacist', 'planner_managed',
             'notify_on_shift_start', 'is_general', 'recurrence',
             'assignees', 'assignee_membership_ids',
+            'signed_off_at', 'signed_off_by_name',
             'created_by', 'created_by_name', 'created_at', 'updated_at',
         ]
-        read_only_fields = ['id', 'created_by', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'created_by', 'signed_off_at', 'signed_off_by_name', 'requires_on_duty_pharmacist', 'planner_managed', 'created_at', 'updated_at']
     
     def get_created_by_name(self, obj):
         if obj.created_by:

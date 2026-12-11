@@ -117,6 +117,9 @@ class WorkingDayCalendarTests(CalendarCloseoutBase):
         self.assertEqual(self.client.get(f'{BASE}work-notes/{private.pk}/').status_code, 404)
         self.assertEqual(self.client.patch(f'{BASE}work-notes/{public.pk}/', {'body': 'Changed'}, format='json').status_code, 403)
         self.assertEqual(self.client.post(f'{BASE}work-notes/{public.pk}/mark_done/').status_code, 403)
+        from team_calendar.models import WorkNoteChecklistItem
+        item = WorkNoteChecklistItem.objects.create(work_note=public, label='Restock', ordering=0)
+        self.assertEqual(self.client.post(f'{BASE}work-notes/{public.pk}/checklist/{item.pk}/toggle/').status_code, 403)
         self.assertEqual(self.client.post(BASE+'calendar-events/', {'pharmacy': self.pharmacy.pk, 'title': 'x', 'date': str(DAY)}, format='json').status_code, 403)
         self.assertEqual(self.client.get(BASE+'calendar-history/', {'pharmacy_id': self.pharmacy.pk}).status_code, 403)
 

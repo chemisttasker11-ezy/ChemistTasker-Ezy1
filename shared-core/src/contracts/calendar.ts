@@ -7,6 +7,13 @@ export interface WorkNoteAssigneeApi {
     notified_at: string | null;
     created_at: string;
 }
+export interface WorkNoteChecklistItemApi {
+    id: number;
+    label: string;
+    ordering: number;
+    done: boolean;
+    completed_by?: string[];
+}
 export interface WorkNoteApi {
     id: number;
     pharmacy: number;
@@ -15,9 +22,16 @@ export interface WorkNoteApi {
     body: string;
     status: string;
     notify_on_shift_start: boolean;
+    due_time?: string | null;
+    can_sign_off?: boolean;
+    planner_managed?: boolean;
+    requires_on_duty_pharmacist?: boolean;
+    signed_off_at?: string | null;
+    signed_off_by_name?: string | null;
     is_general: boolean;
     recurrence?: string;
     assignees: WorkNoteAssigneeApi[];
+    checklist_items?: WorkNoteChecklistItemApi[];
     created_by: number | null;
     created_by_name: string;
     created_at: string;

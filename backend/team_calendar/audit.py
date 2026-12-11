@@ -9,9 +9,11 @@ def snapshot(row):
     if isinstance(row, CalendarEvent):
         fields += ['organization_id', 'description', 'start_time', 'end_time', 'all_day', 'source', 'source_membership_id']
     else:
-        fields += ['body', 'status', 'notify_on_shift_start', 'is_general']
+        fields += ['body', 'due_time', 'requires_on_duty_pharmacist', 'status', 'notify_on_shift_start', 'is_general']
     data = {field: getattr(row, field) for field in fields}
     if not isinstance(row, CalendarEvent):
+        data['signed_off_at'] = row.signed_off_at
+        data['signed_off_by_id'] = row.signed_off_by_id
         data['assignee_membership_ids'] = sorted(row.assignees.values_list('membership_id', flat=True))
     return json.loads(json.dumps(data, cls=DjangoJSONEncoder))
 

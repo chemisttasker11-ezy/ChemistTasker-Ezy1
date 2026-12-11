@@ -23,12 +23,11 @@ const staffMember = {
 };
 
 async function setupCalendar(page, { feedEvents = [], feedNotes = [], onPostEvent, onPostNote, onToggleNote } = {}) {
-  const now = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
-  const todayStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  const monthFrom = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-01`;
-  const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const monthTo = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(lastDay)}`;
+  // Brisbane has rolled into Friday while the CI runner may still be on Thursday.
+  await page.clock.setFixedTime(new Date('2026-12-10T15:15:00Z'));
+  const todayStr = '2026-12-11';
+  const monthFrom = '2026-12-01';
+  const monthTo = '2026-12-31';
 
   let feedParams = null;
   await installApiFixture(page, roleUsers.owner);
@@ -166,9 +165,7 @@ test.describe('calendar wire interactions', () => {
     let capturedTogglePath = null;
     let capturedTogglePayload = null;
 
-    const now = new Date();
-    const pad = (n) => String(n).padStart(2, '0');
-    const noteDate = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+    const noteDate = '2026-12-11';
 
     const { todayStr } = await setupCalendar(page, {
       feedNotes: [
@@ -191,7 +188,7 @@ test.describe('calendar wire interactions', () => {
       },
     });
 
-    await expect(page.getByText('Daily Fridge Temp Log')).toBeVisible();
+    await page.getByRole('button', { name: 'Daily Fridge Temp Log' }).click();
     await page.getByRole('button', { name: 'Mark Done' }).click();
 
     await expect.poll(() => capturedTogglePayload).toEqual({

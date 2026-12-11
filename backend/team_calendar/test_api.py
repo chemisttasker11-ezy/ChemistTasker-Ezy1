@@ -245,7 +245,7 @@ class WorkNoteTests(CalendarBase):
         self.assertEqual(client_for(self.stranger).post(f"{NOTES}{n.id}/mark_done/").status_code, 404)
 
     def test_mark_done_is_per_occurrence_and_mark_open_reverses_it(self):
-        n = self.note(is_general=True)
+        n = self.note(is_general=True, recurrence={"freq": "DAILY"})
         c = client_for(self.staff)
         c.post(f"{NOTES}{n.id}/mark_done/", {"occurrence_date": "2026-03-14"}, format="json")
         c.post(f"{NOTES}{n.id}/mark_done/", {"occurrence_date": "2026-03-14"}, format="json")
@@ -420,3 +420,100 @@ class CalendarTenantIsolationContracts(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         titles = [row.get("title") for row in response.data["work_notes"]]
         self.assertNotIn("Private sibling note", titles)
+
+
+class WorkNoteChecklistTests(CalendarBase):
+    def note_with_items(self, **kw):
+        from team_calendar.models import WorkNoteChecklistItem
+        note = WorkNote.objects.create(pharmacy=self.pharmacy, title="n", date=date(2026, 3, 12), **kw)
+        first = WorkNoteChecklistItem.objects.create(work_note=note, label="Count safe", ordering=0)
+        second = WorkNoteChecklistItem.objects.create(work_note=note, label="Sign register", ordering=1)
+        return note, first, second
+
+    def test_toggle_rules_mirror_mark_done(self):
+        unassigned, item, _ = self.note_with_items()
+        general, general_item, _ = self.note_with_items(is_general=True)
+        assigned, assigned_item, _ = self.note_with_items()
+        WorkNoteAssignee.objects.create(work_note=assigned, membership=self.staff_membership)
+        c = client_for(self.staff)
+        self.assertEqual(c.post(f"{NOTES}{unassigned.id}/checklist/{item.id}/toggle/").status_code, 403)
+        self.assertEqual(c.post(f"{NOTES}{general.id}/checklist/{general_item.id}/toggle/", {"checked": True}, format="json").status_code, 200)
+        self.assertEqual(c.post(f"{NOTES}{assigned.id}/checklist/{assigned_item.id}/toggle/", {"checked": True}, format="json").status_code, 200)
+        from team_calendar.models import WorkNoteChecklistCompletion
+        self.assertEqual(WorkNoteChecklistCompletion.objects.count(), 2)
+        self.assertEqual(client_for(self.owner).post(f"{NOTES}{general.id}/checklist/{general_item.id}/toggle/").status_code, 403)
+        self.assertEqual(client_for(self.stranger).post(f"{NOTES}{general.id}/checklist/{general_item.id}/toggle/").status_code, 404)
+
+    def test_item_from_another_note_is_not_found(self):
+        from team_calendar.models import WorkNoteChecklistItem
+        first_note, _, _ = self.note_with_items(is_general=True)
+        second_note = WorkNote.objects.create(pharmacy=self.pharmacy, title="o", date=date(2026, 3, 12), is_general=True)
+        foreign_item = WorkNoteChecklistItem.objects.create(work_note=second_note, label="Other", ordering=0)
+        res = client_for(self.staff).post(f"{NOTES}{first_note.id}/checklist/{foreign_item.id}/toggle/")
+        self.assertEqual(res.status_code, 404)
+
+    def test_set_checklist_checked_is_per_occurrence_idempotent_and_reversible(self):
+        from team_calendar.models import WorkNoteChecklistCompletion
+        note, item, _ = self.note_with_items(is_general=True, recurrence={'freq': 'DAILY'})
+        c = client_for(self.staff)
+        url = f"{NOTES}{note.id}/checklist/{item.id}/toggle/"
+        for _ in range(2):
+            response = c.post(url, {"occurrence_date": "2026-03-14", "checked": True}, format="json")
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertTrue(response.data["checklist_items"][0]["done"])
+        row = WorkNoteChecklistCompletion.objects.get()
+        self.assertEqual(row.occurrence_date, date(2026, 3, 14))
+        self.assertEqual(row.completed_by, self.staff)
+        for _ in range(2):
+            response = c.post(url, {"occurrence_date": "2026-03-14", "checked": False}, format="json")
+            self.assertEqual(response.status_code, 200, response.data)
+            self.assertFalse(response.data["checklist_items"][0]["done"])
+        self.assertEqual(WorkNoteChecklistCompletion.objects.count(), 0)
+        self.assertEqual(c.post(url, {"occurrence_date": "2026-03-14"}, format="json").status_code, 400)
+
+    def test_checklist_rejects_date_outside_one_off_occurrence(self):
+        note, item, _ = self.note_with_items(is_general=True)
+        response = client_for(self.staff).post(f"{NOTES}{note.id}/checklist/{item.id}/toggle/",
+            {"occurrence_date": "2026-03-14", "checked": True}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("occurrence_date", response.data)
+
+    def test_bad_occurrence_date_is_400(self):
+        note, item, _ = self.note_with_items(is_general=True)
+        res = client_for(self.staff).post(f"{NOTES}{note.id}/checklist/{item.id}/toggle/", {"occurrence_date": "13/03/2026"}, format="json")
+        self.assertEqual(res.status_code, 400)
+
+    def test_toggle_writes_checklist_audit_entries(self):
+        from team_calendar.models import CalendarChange
+        note, item, _ = self.note_with_items(is_general=True)
+        c = client_for(self.staff)
+        c.post(f"{NOTES}{note.id}/checklist/{item.id}/toggle/", {"checked": True}, format="json")
+        c.post(f"{NOTES}{note.id}/checklist/{item.id}/toggle/", {"checked": False}, format="json")
+        rows = CalendarChange.objects.filter(entity_type='checklist', entity_id=note.id).order_by('created_at')
+        self.assertEqual([row.action for row in rows], ['complete', 'reopen'])
+        self.assertEqual(rows[0].before['completed'], False)
+        self.assertEqual(rows[0].after['completed'], True)
+        self.assertEqual(rows[0].after['item_id'], item.id)
+
+    def test_feed_exposes_per_requester_done_and_manager_names(self):
+        note, item, second = self.note_with_items(is_general=True)
+        from team_calendar.models import WorkNoteChecklistCompletion
+        WorkNoteChecklistCompletion.objects.create(
+            item=item, membership=self.staff_membership, occurrence_date=date(2026, 3, 12), completed_by=self.staff)
+        url = FEED + "?date_from=2026-03-01&date_to=2026-03-31"
+        staff_rows = client_for(self.staff).get(url).json()["work_notes"][0]["checklist_items"]
+        self.assertEqual([(row["label"], row["done"]) for row in staff_rows], [("Count safe", True), ("Sign register", False)])
+        self.assertNotIn("completed_by", staff_rows[0])
+        manager_rows = client_for(self.owner).get(url).json()["work_notes"][0]["checklist_items"]
+        self.assertEqual(len(manager_rows[0]["completed_by"]), 1)
+        self.assertEqual(manager_rows[1]["completed_by"], [])
+
+    def test_recurring_note_occurrences_carry_their_own_checklist_state(self):
+        from team_calendar.models import WorkNoteChecklistCompletion
+        note, item, _ = self.note_with_items(is_general=True, recurrence={"freq": "DAILY", "interval": 1, "until_date": "2026-03-13"})
+        WorkNoteChecklistCompletion.objects.create(
+            item=item, membership=self.staff_membership, occurrence_date=date(2026, 3, 13), completed_by=self.staff)
+        rows = client_for(self.staff).get(FEED + "?date_from=2026-03-01&date_to=2026-03-31").json()["work_notes"]
+        self.assertEqual(len(rows), 2)
+        by_date = {row["date"]: row["checklist_items"][0]["done"] for row in rows}
+        self.assertEqual(by_date, {"2026-03-12": False, "2026-03-13": True})

@@ -51,6 +51,7 @@ def expand_recurrence_dates(start_date, recurrence, from_date, to_date):
                 if occurrence >= max(start_date, from_date):
                     result.append(occurrence)
                 step += 1
-        return result
+        excluded = set(recurrence.get("excluded_dates") or [])
+        return [day for day in result if day.isoformat() not in excluded]
     except (TypeError, ValueError, OverflowError):
         return []

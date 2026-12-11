@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
+import { Checkbox,
     Alert,
     Box,
     Button,
@@ -38,7 +38,6 @@ import {
     format,
     isSameDay,
     isSameMonth,
-    isToday,
     startOfMonth,
     startOfWeek,
     subMonths,
@@ -51,7 +50,11 @@ import {
     deleteCalendarEvent,
     deleteWorkNote,
     fetchMembershipsByPharmacy,
+    getCalendarDraftReadiness,
+    pharmacyCalendarToday,
+    signOffCalendarWorkNote,
     getCalendarFeed,
+    toggleWorkNoteChecklistItem,
     updateCalendarEvent,
     updateWorkNote,
 } from "@chemisttasker/shared-core";
@@ -69,6 +72,10 @@ import {
 } from "./PharmacyCalendarPage.model";
 
 import PharmacyCalendarDialogs from "./PharmacyCalendarDialogs";
+import PharmacyCalendarWeek from "./PharmacyCalendarWeek";
+import CalendarTargets from "./CalendarTargets";
+import CalendarWeekDrafts, { type CalendarDraftEditor } from "./CalendarWeekDrafts";
+import PlannerOccurrenceDialog from "./PlannerOccurrenceDialog";
 import CalendarScopeGate, { type CalendarScopeProps } from "../../../features/calendar/CalendarScopeGate";
 import CalendarOperationsPanel from "../../../features/calendar/CalendarOperationsPanel";
 import { useAdminScope } from "../../../contexts/AdminScopeContext";
@@ -97,8 +104,8 @@ type CalendarAssignee = Awaited<ReturnType<typeof fetchMembershipsByPharmacy>>[n
 type AssigneeDirectory = { status: "loading" | "retryable" | "unavailable" } | { status: "ready"; members: CalendarAssignee[] };
 const NO_ASSIGNEES: CalendarAssignee[] = [];
 const NO_CALENDAR_ITEMS: CalendarItem[] = [];
-type CalendarFeedState = { month: string; status: "loading" | "failed" }
-    | { month: string; status: "ready"; items: CalendarItem[] };
+type CalendarFeedState = { range: string; status: "loading" | "failed" }
+    | { range: string; status: "ready"; items: CalendarItem[] };
 
 function CalendarContent({ scopes: memberships, scope, checking, select: setSelectedPharmacyId, refresh: refreshScope, delegated = false, ownerCalendar = false }: CalendarScopeProps & { delegated?: boolean; ownerCalendar?: boolean }) {
     const selectedPharmacyId = scope.pharmacy_id;
@@ -118,8 +125,8 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     const hoverBg = isDarkMode ? alpha(theme.palette.primary.light, 0.12) : alpha(theme.palette.primary.main, 0.08);
     const borderColor = isDarkMode ? alpha(theme.palette.common.white, 0.12) : "rgba(15, 23, 42, 0.10)";
     const [searchParams, setSearchParams] = useSearchParams();
-    const [localMonth, setCurrentMonth] = useState(new Date());
-    const [localDay, setSelectedDay] = useState<Date>(new Date());
+    const [localMonth, setCurrentMonth] = useState(() => pharmacyCalendarToday(scope.timezone));
+    const [localDay, setSelectedDay] = useState(() => pharmacyCalendarToday(scope.timezone));
     const dateParam = searchParams.get("date");
     // The link owns the selected civil day on the owner and delegated Calendar routes.
     // Other shared Calendar entry points keep their previous date navigation.
@@ -128,14 +135,26 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     const selectedDay = linkedDate ?? localDay;
     const currentMonth = dateFromUrl ? selectedDay : localMonth;
     const [filterType, setFilterType] = useState<ItemType>("all");
+    const [planningWeek, setPlanningWeek] = useState(false);
+    const [targetsOpen, setTargetsOpen] = useState(false);
+    const canOpenTargets = !checking && scope.working_dates === null && (canWriteNotes || canManage);
+    const showTargets = targetsOpen && canOpenTargets && selectedPharmacyId !== null;
+    const draftEditor = useRef<CalendarDraftEditor>(null);
+    const showWeek = planningWeek && scope.can_manage && scope.can_write_notes && scope.working_dates === null;
     const [assignees, setAssignees] = useState<AssigneeDirectory>({ status: "loading" });
     const memberGeneration = useRef(0);
     const [feed, setFeed] = useState<CalendarFeedState | null>(null);
+    const [feedVersion, setFeedVersion] = useState(0);
+    const [readiness, setReadiness] = useState<{ month: string; days: Record<string, { total: number; unassigned: number; rosterUnconfirmed?: number }> } | null>(null);
     const [changeError, setChangeError] = useState<string | null>(null);
     const [eventModalOpen, setEventModalOpen] = useState(false);
     const [noteModalOpen, setNoteModalOpen] = useState(false);
     const [eventSaving, setEventSaving] = useState(false);
     const [noteSaving, setNoteSaving] = useState(false);
+    const [signOffBusy, setSignOffBusy] = useState(false);
+    const [editingOccurrence, setEditingOccurrence] = useState<{ pharmacy: number; noteId: number; title: string; date: string; assigneeIds: number[] } | null>(null);
+    const checklistInFlight = useRef(new Set<string>());
+    const [pendingChecklist, setPendingChecklist] = useState<Set<string>>(() => new Set());
     const [eventError, setEventError] = useState<string | null>(null);
     const [noteError, setNoteError] = useState<string | null>(null);
     const [editingEventId, setEditingEventId] = useState<number | null>(null);
@@ -145,7 +164,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     const currentMonthRef = useRef(currentMonth);
   const [eventForm, setEventForm] = useState({
     title: "",
-    date: format(new Date(), "yyyy-MM-dd"),
+    date: format(selectedDay, "yyyy-MM-dd"),
     allDay: true,
     startTime: "",
     endTime: "",
@@ -159,7 +178,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
   const [noteForm, setNoteForm] = useState({
     title: "",
     body: "",
-    date: format(new Date(), "yyyy-MM-dd"),
+    date: format(selectedDay, "yyyy-MM-dd"),
     notify: false,
     isGeneral: false,
     assigneeIds: [] as number[],
@@ -228,16 +247,17 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     }, [selectedDay, currentMonth]);
 
     const dateRange = useMemo(() => {
-        const start = startOfMonth(currentMonth);
-        const end = endOfMonth(start);
+        const start = showWeek ? startOfWeek(selectedDay, { weekStartsOn: 1 }) : startOfMonth(currentMonth);
+        const end = showWeek ? endOfWeek(selectedDay, { weekStartsOn: 1 }) : endOfMonth(start);
         return {
             from: format(start, "yyyy-MM-dd"),
             to: format(end, "yyyy-MM-dd"),
         };
-    }, [currentMonth]);
+    }, [currentMonth, selectedDay, showWeek]);
 
-    // An empty day is known only after this pharmacy's current month has loaded.
-    const currentFeed = !checking && feed?.month === dateRange.from ? feed : null;
+    // An empty day is known only after this pharmacy's current range has loaded.
+    const range = `${dateRange.from}:${dateRange.to}`;
+    const currentFeed = !checking && feed?.range === range ? feed : null;
     const items = currentFeed?.status === "ready" ? currentFeed.items : NO_CALENDAR_ITEMS;
     const loading = !checking && (!currentFeed || currentFeed.status === "loading");
 
@@ -245,8 +265,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         const request = ++feedGeneration.current;
         const current = () => isCurrent() && request === feedGeneration.current;
         if (!selectedPharmacyId || checking || !isCurrent()) return;
-        const month = dateRange.from;
-        setFeed({ month, status: "loading" });
+        setFeed({ range, status: "loading" });
         setChangeError(null);
         try {
             const feed = await getCalendarFeed({
@@ -300,10 +319,17 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                     type: "note",
                     title: note.title,
                     date: dateObj,
-                    allDay: true,
+                    time: typeof note.due_time === "string" ? note.due_time.slice(0, 5) : undefined,
+                    allDay: !note.due_time,
                     source: "work_note",
                     assignees: assigneeNames,
                     completedBy: Array.isArray(note.completed_by) ? note.completed_by : [],
+                    checklistItems: ((note.checklist_items ?? note.checklistItems ?? []) as any[]).map((line: any) => ({
+                        id: line.id,
+                        label: line.label,
+                        done: Boolean(line.done),
+                        completedBy: Array.isArray(line.completed_by) ? line.completed_by : line.completedBy,
+                    })),
                     assigneeMembershipIds: (note.assignees ?? []).map((a: any) => a.membershipId ?? a.membership_id),
                     status: (note.status ?? "").toString().toUpperCase(),
                     noteData: note,
@@ -311,18 +337,49 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
             });
 
             const combined = [...mappedEvents, ...mappedNotes].filter(item => scope.working_dates === null || (item.type !== "birthday" && scope.working_dates.includes(format(item.date, "yyyy-MM-dd"))));
-            if (current()) setFeed({ month, status: "ready", items: combined });
+            if (current()) { setFeed({ range, status: "ready", items: combined }); setFeedVersion(value => value + 1); }
         } catch (e: any) {
             if (!current()) return;
-            setFeed({ month, status: "failed" });
+            setFeed({ range, status: "failed" });
             if (e?.status === 403) void refreshScope();
         }
-    }, [selectedPharmacyId, dateRange.from, dateRange.to, checking, session, refreshScope]);
+    }, [selectedPharmacyId, dateRange.from, dateRange.to, range, checking, session, refreshScope, scope.working_dates]);
 
     useEffect(() => {
         void loadFeed();
         return () => { feedGeneration.current++; };
     }, [loadFeed]);
+
+    const canPlan = scope.can_manage && scope.can_write_notes && scope.working_dates === null;
+    const readinessMonth = format(startOfMonth(currentMonth), "yyyy-MM-dd");
+    useEffect(() => {
+        if (!canPlan || !selectedPharmacyId || checking) { setReadiness(null); return; }
+        const controller = new AbortController();
+        getCalendarDraftReadiness(selectedPharmacyId, readinessMonth, controller.signal).then(result => {
+            if (controller.signal.aborted || !isCurrent()) return;
+            setReadiness({
+                month: readinessMonth,
+                days: Object.fromEntries(result.days.map(row => [row.date, { total: row.total, unassigned: row.unassigned, rosterUnconfirmed: row.roster_unconfirmed }])),
+            });
+        }).catch((cause: unknown) => {
+            if (controller.signal.aborted || !isCurrent()) return;
+            setReadiness(null);
+            if (cause instanceof ApiError && cause.status === 403) void refreshScope();
+        });
+        return () => controller.abort();
+    }, [canPlan, selectedPharmacyId, readinessMonth, checking, refreshScope]);
+
+    const readinessForDay = (day: Date): "ready" | "roster" | "needs" | null => {
+        if (!canPlan || checking || readiness?.month !== readinessMonth) return null;
+        const key = format(day, "yyyy-MM-dd");
+        const drafts = readiness.days[key] ?? { total: 0, unassigned: 0, rosterUnconfirmed: undefined };
+        const dayNotes = getEventsForDay(day).filter(item => item.type === "note" && !item.noteData?.is_general);
+        const planned = drafts.total + dayNotes.length;
+        if (!planned) return null;
+        const unassigned = drafts.unassigned + dayNotes.filter(item => (item.assigneeMembershipIds?.length ?? 0) === 0).length;
+        if (unassigned > 0) return "needs";
+        return drafts.total && !dayNotes.length && drafts.rosterUnconfirmed === 0 ? "ready" : "roster";
+    };
 
     const selectDay = (day: Date, openNote = false) => {
         if (!dateFromUrl) {
@@ -385,6 +442,25 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         return days;
     }, [currentMonth]);
 
+    const handleSignOff = async (item: CalendarItem) => {
+        const noteId = typeof item.id === "number" ? item.id : item.seriesId;
+        if (!noteId || signOffBusy || !isCurrent() || item.isOccurrence || item.noteData?.recurrence?.freq) return;
+        setSignOffBusy(true);
+        setChangeError(null);
+        try {
+            await signOffCalendarWorkNote(selectedPharmacyId, noteId);
+            if (isCurrent()) await loadFeed();
+        } catch (e: any) {
+            if (!isCurrent()) return;
+            if (e?.status === 403) void refreshScope();
+            setChangeError(e?.status === 400
+                ? "Only completed work can be signed off. Reload the calendar and check the note."
+                : "The sign-off was not confirmed. Reload to check the note before retrying.");
+        } finally {
+            if (isCurrent()) setSignOffBusy(false);
+        }
+    };
+
     const getEventsForDay = (day: Date) => (checking ? [] : items).filter(item => isSameDay(item.date, day));
 
     const filteredItems = useMemo(() => {
@@ -411,7 +487,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         setSelectedDay(prev => addMonths(prev, 1));
     };
     const handleToday = () => {
-        const today = new Date();
+        const today = pharmacyCalendarToday(scope.timezone);
         if (dateFromUrl) return selectDay(today);
         setCurrentMonth(today);
         setSelectedDay(today);
@@ -525,11 +601,45 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         }
     };
 
+    const checklistKey = (item: CalendarItem, lineId: number) =>
+        `${selectedPharmacyId}:${getBaseItemId(item)}:${format(item.date, "yyyy-MM-dd")}:${lineId}`;
+
+    const handleToggleChecklist = async (item: CalendarItem, lineId: number, checked: boolean) => {
+        if (!canWriteNotes || !isCurrent() || !item.noteData || currentFeed?.status !== "ready") return;
+        const baseId = getBaseItemId(item);
+        if (!baseId) return;
+        const key = checklistKey(item, lineId);
+        if (checklistInFlight.current.has(key)) return;
+        checklistInFlight.current.add(key);
+        setPendingChecklist(new Set(checklistInFlight.current));
+        setChangeError(null);
+        try {
+            await toggleWorkNoteChecklistItem(baseId, lineId, { occurrence_date: format(item.date, "yyyy-MM-dd"), checked });
+            if (isCurrent()) await loadFeed();
+        } catch {
+            if (isCurrent()) {
+                setChangeError("The checklist change wasn't confirmed. Check the latest state before trying again.");
+                await loadFeed();
+            }
+        } finally {
+            checklistInFlight.current.delete(key);
+            setPendingChecklist(new Set(checklistInFlight.current));
+        }
+    };
+
   const handleEditNote = (item: CalendarItem) => {
     if (!canWriteNotes || !isCurrent() || !item.noteData) return;
     const note = item.noteData;
+    if (note.planner_managed && !canManage) return;
     const baseId = getBaseItemId(item);
     if (!baseId) return;
+    if (item.isOccurrence) {
+        if (canManage && !note.is_general) setEditingOccurrence({
+            pharmacy: selectedPharmacyId, noteId: baseId, title: item.title, date: format(item.date, "yyyy-MM-dd"),
+            assigneeIds: item.assigneeMembershipIds?.filter(id => Number.isFinite(id)) ?? [],
+        });
+        return;
+    }
     setEditingNoteId(baseId);
     setNoteError(null);
     const rec = note.recurrence || {};
@@ -641,6 +751,9 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         return [name, ...details].join(" | ");
     };
 
+    const plannerMembers = pharmacyMembers.filter(member => member.status === "ACCEPTED" && member.role !== "CONTACT")
+        .map(member => ({ id: member.id, label: getMemberLabel(member) }));
+
     const getPharmacyId = (m: any) =>
         m?.pharmacyId ?? m?.pharmacy_id ?? m?.pharmacyDetail?.id ?? m?.pharmacy?.id ?? null;
 
@@ -700,7 +813,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                             </Typography>
                         </Box>
                     </Box>
-                    <Stack direction="row" spacing={1.5}>
+                    {!showTargets && <Stack direction="row" spacing={1.5}>
                         <Button
                             variant="outlined"
                             startIcon={<AddIcon />}
@@ -736,7 +849,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                         >
                             Add Work Note
                         </Button>
-                    </Stack>
+                    </Stack>}
                 </Stack>
 
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={2} mt={2} alignItems={{ xs: "flex-start", sm: "center" }}>
@@ -776,6 +889,22 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                 Read-only calendar for your confirmed working days: {scope.working_dates.join(", ") || "None"}. Other days, birthdays and staff details are not available.
             </Alert>}
             {!checking && scope.working_dates === null && !scope.can_manage && <Alert severity="info" sx={{ mb: 2 }}>Events are read-only. {scope.can_write_notes ? "You can manage work notes." : "Work notes are read-only."}</Alert>}
+            {canOpenTargets && <Stack direction="row" gap={1} flexWrap="wrap" mb={2} role="group" aria-label="Calendar view">
+                <Button aria-pressed={!showWeek && !showTargets} variant={!showWeek && !showTargets ? "contained" : "outlined"} onClick={() => { setTargetsOpen(false); setPlanningWeek(false); }} sx={{ minHeight: 44 }}>Calendar</Button>
+                {canManage && canWriteNotes && <Button aria-pressed={showWeek && !showTargets} variant={showWeek && !showTargets ? "contained" : "outlined"} onClick={() => { setTargetsOpen(false); setPlanningWeek(true); }} sx={{ minHeight: 44 }}>Planner</Button>}
+                <Button aria-pressed={showTargets} variant={showTargets ? "contained" : "outlined"} onClick={() => setTargetsOpen(true)} sx={{ minHeight: 44 }}>KPIs</Button>
+            </Stack>}
+            {showTargets && selectedPharmacyId !== null ? <CalendarTargets key={`${session}:${selectedPharmacyId}`} pharmacy={selectedPharmacyId} name={scope.name} /> : <>
+            {showWeek && !checking && <PharmacyCalendarWeek date={selectedDay} items={items} status={currentFeed?.status}
+                select={date => { selectDay(date); if (!dateFromUrl) setCurrentMonth(date); }} goToday={handleToday} addDraft={() => draftEditor.current?.open()} addEvent={handleOpenEventModal}
+                addNote={handleOpenNoteModal} editEvent={handleEditEvent} editNote={handleEditNote}
+                signOffNote={item => void handleSignOff(item)} signOffBusy={signOffBusy}
+                toggleChecklist={canWriteNotes ? (item, line, checked) => void handleToggleChecklist(item, line.id, checked) : undefined}
+                isChecklistPending={(item, line) => pendingChecklist.has(checklistKey(item, line.id))} />}
+            {showWeek && !checking && <CalendarWeekDrafts editorRef={draftEditor} key={`${selectedPharmacyId}:${dateRange.from}`} pharmacy={selectedPharmacyId} pharmacyName={scope.name}
+                week={dateRange.from} date={format(selectedDay, "yyyy-MM-dd")} members={plannerMembers}
+                directoryReady={assignees.status === "ready"} retryDirectory={() => void loadAssignees()}
+                isCurrent={isCurrent} onPublish={() => void loadFeed()} onDenied={() => void refreshScope()} activity={feedVersion} />}
             {!checking && <CalendarOperationsPanel scope={scope} date={format(selectedDay, "yyyy-MM-dd")} onDenied={refreshScope} />}
             {(currentFeed?.status === "failed" || (!checking && changeError)) && (
                 <Alert severity="error" action={<Button onClick={() => void loadFeed()}>Retry calendar</Button>} sx={{ mb: 3, borderRadius: 2 }}>
@@ -787,7 +916,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                 <Alert severity="info" sx={{ borderRadius: 2 }}>
                     You don't have any active pharmacy memberships, so the calendar is empty for now.
                 </Alert>
-            ) : (
+            ) : !showWeek ? (
                 <Stack direction={{ xs: "column", lg: "row" }} spacing={3}>
                     <Paper
                         elevation={0}
@@ -904,9 +1033,11 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                         >
                             {calendarDays.map((day, idx) => {
                                 const dayEvents = getEventsForDay(day);
+                                const dayReadiness = readinessForDay(day);
+                                const readinessLabel = dayReadiness === "ready" ? "Ready to publish" : dayReadiness === "roster" ? "Roster review needed" : "Needs assignment";
                                 const isCurrentMonth = isSameMonth(day, currentMonth);
                                 const isSelected = isSameDay(day, selectedDay);
-                                const isTodayDate = isToday(day);
+                                const isTodayDate = isSameDay(day, pharmacyCalendarToday(scope.timezone));
 
                                 return (
                                     <Box
@@ -950,6 +1081,24 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                             {format(day, "d")}
                                         </Typography>
 
+                                        {dayReadiness && (
+                                            <Box
+                                                component="span"
+                                                role="img"
+                                                aria-label={`${format(day, "MMMM d")}: ${readinessLabel.toLowerCase()}`}
+                                                title={readinessLabel}
+                                                sx={{
+                                                    position: "absolute",
+                                                    top: 5,
+                                                    right: 5,
+                                                    width: 8,
+                                                    height: 8,
+                                                    borderRadius: dayReadiness === "needs" ? 1 : "50%",
+                                                    bgcolor: dayReadiness === "ready" ? "success.main" : dayReadiness === "roster" ? "info.main" : "warning.main",
+                                                }}
+                                            />
+                                        )}
+
                                         {dayEvents.length > 0 && (
                                             <Stack
                                                 direction="row"
@@ -979,14 +1128,19 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                             })}
                         </Box>
 
-                        <Stack direction="row" spacing={3} mt={3} pt={2} borderTop="1px solid" sx={{ borderColor: "divider" }}>
-                            {[
-                                { label: "Events", color: theme.palette.primary.main },
-                                { label: "Work Notes", color: "#f59e0b" },
-                                { label: "Birthdays", color: "#10b981" },
-                            ].map(item => (
+                        <Stack direction="row" gap={{ xs: 1.25, sm: 2.5 }} flexWrap="wrap" mt={3} pt={2} borderTop="1px solid" sx={{ borderColor: "divider" }}>
+                            {([
+                                { label: "Events", color: theme.palette.primary.main, square: false },
+                                { label: "Work Notes", color: "#f59e0b", square: false },
+                                { label: "Birthdays", color: "#10b981", square: false },
+                                ...(canPlan ? [
+                                    { label: "Ready to publish", color: theme.palette.success.main, square: false },
+                                    { label: "Roster review needed", color: theme.palette.info.main, square: false },
+                                    { label: "Needs assignment", color: theme.palette.warning.main, square: true },
+                                ] : []),
+                            ]).map(item => (
                                 <Stack key={item.label} direction="row" alignItems="center" spacing={1}>
-                                    <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: item.color }} />
+                                    <Box sx={{ width: 8, height: 8, borderRadius: item.square ? 1 : "50%", bgcolor: item.color }} />
                                     <Typography
                                         variant="caption"
                                         sx={{ color: "text.secondary", fontFamily: '"Inter", sans-serif' }}
@@ -1054,6 +1208,8 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                             {filteredItems.map((item) => (
                                 <Card
                                     key={item.id}
+                                    component="article"
+                                    aria-label={item.title}
                                     variant="outlined"
                                     sx={{
                                         borderRadius: 2.5,
@@ -1087,16 +1243,30 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                             </Box>
                                             <Box sx={{ flex: 1, minWidth: 0 }}>
                                                 <Stack direction="row" justifyContent="space-between" alignItems="start" mb={0.5}>
-                                                    <Typography
-                                                        variant="subtitle2"
+                                                    <Box
+                                                        component="button"
+                                                        type="button"
+                                                        aria-expanded={expandedId === item.id}
+                                                        onClick={(event) => {
+                                                            event.stopPropagation();
+                                                            setExpandedId(expandedId === item.id ? null : item.id);
+                                                        }}
                                                         sx={{
+                                                            ...theme.typography.subtitle2,
+                                                            color: 'text.primary',
+                                                            background: 'none',
+                                                            border: 0,
+                                                            p: 0,
+                                                            textAlign: 'left',
+                                                            overflowWrap: 'anywhere',
+                                                            cursor: 'pointer',
                                                             fontWeight: 600,
-                                                            fontFamily: '"Inter", sans-serif',
                                                             lineHeight: 1.3,
+                                                            '&:focus-visible': { outline: '2px solid', outlineColor: 'primary.main', outlineOffset: 3 },
                                                         }}
                                                     >
                                                         {item.title}
-                                                    </Typography>
+                                                    </Box>
                                                     {item.readOnly && (
                                                         <Chip
                                                             label="Read-only"
@@ -1120,7 +1290,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                                         mb: item.assignees || item.status ? 1 : 0,
                                                     }}
                                                 >
-                                                    {item.allDay ? "All Day" : item.time || "â€”"}
+                                                    {item.allDay ? "All Day" : item.time || "Time not set"}
                                                 </Typography>
 
                                                 {item.assignees && (
@@ -1173,6 +1343,38 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                                             >
                                                                 {item.noteData.body}
                                                             </Typography>
+                                                        )}
+                                                        {Boolean(item.checklistItems?.length) && (
+                                                            <Box sx={{ mt: 0.5 }}>
+                                                                {item.checklistItems!.map((line) => (
+                                                                    <Stack key={line.id} direction="row" spacing={0.5} alignItems="flex-start"
+                                                                        onClick={(e) => e.stopPropagation()}>
+                                                                        <Checkbox
+                                                                            size="small"
+                                                                            checked={line.done}
+                                                                            disabled={!canWriteNotes || pendingChecklist.has(checklistKey(item, line.id))}
+                                                                            onChange={(_, checked) => void handleToggleChecklist(item, line.id, checked)}
+                                                                            inputProps={{ "aria-label": `${line.done ? "Untick" : "Tick"} ${line.label}` }}
+                                                                            sx={{ minHeight: 44, minWidth: 44 }}
+                                                                        />
+                                                                        <Typography
+                                                                            variant="body2"
+                                                                            sx={{
+                                                                                color: line.done ? "text.secondary" : "text.primary",
+                                                                                textDecoration: line.done ? "line-through" : "none",
+                                                                                fontFamily: '"Inter", sans-serif',
+                                                                            }}
+                                                                        >
+                                                                            {line.label}
+                                                                            {line.completedBy && line.completedBy.length > 0 && (
+                                                                                <Box component="span" sx={{ color: "text.secondary", fontSize: "0.75rem" }}>
+                                                                                    {` (${line.completedBy.length}/${(item.assignees ?? []).length || line.completedBy.length} - ${line.completedBy.join(", ")})`}
+                                                                                </Box>
+                                                                            )}
+                                                                        </Typography>
+                                                                    </Stack>
+                                                                ))}
+                                                            </Box>
                                                         )}
                                                         {item.completedBy && item.completedBy.length > 0 && (
                                                             <Box sx={{ mt: 0.5 }}>
@@ -1233,7 +1435,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                                     )}
                                                     {item.type === "note" && canWriteNotes && (
                                                         <>
-                                                            <Button
+                                                            {(!item.noteData?.planner_managed || canManage) && (!item.isOccurrence || (canManage && !item.noteData?.is_general)) && <Button
                                                                 size="small"
                                                                 variant="text"
                                                                 onClick={(e) => {
@@ -1241,15 +1443,15 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                                                     handleEditNote(item);
                                                                 }}
                                                             >
-                                                                Edit
-                                                            </Button>
-                                                            <Button
+                                                                {item.isOccurrence ? 'Change this occurrence' : 'Edit'}
+                                                            </Button>}
+                                                            {(!item.noteData?.planner_managed || canManage) && !item.isOccurrence && <Button
                                                                 size="small"
                                                                 variant="text"
                                                                 color="error"
                                                                 onClick={async (e) => {
                                                                     e.stopPropagation();
-                                                                    if (!canWriteNotes || !isCurrent() || !window.confirm("Delete this work note?")) return;
+                                                                    if (!canWriteNotes || (item.noteData?.planner_managed && !canManage) || !isCurrent() || !window.confirm("Delete this work note?")) return;
                                                                     try {
                                                                         const baseId = getBaseItemId(item);
                                                                         if (!baseId) return;
@@ -1261,7 +1463,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                                                 }}
                                                             >
                                                                 Delete
-                                                            </Button>
+                                                            </Button>}
                                                             {item.status && (
                                                                 <Button
                                                                     size="small"
@@ -1335,8 +1537,15 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                         </Stack>
                     </Paper>
                 </Stack>
-            )}
+            ) : null}
 
+            </>}
+            {!showTargets && editingOccurrence && editingOccurrence.pharmacy === selectedPharmacyId && canManage && canWriteNotes && <PlannerOccurrenceDialog
+                key={`${editingOccurrence.pharmacy}:${editingOccurrence.noteId}:${editingOccurrence.date}`}
+                noteId={editingOccurrence.noteId} title={editingOccurrence.title} date={editingOccurrence.date}
+                currentAssignees={editingOccurrence.assigneeIds} members={plannerMembers} directoryReady={assignees.status === "ready"}
+                retryDirectory={() => void loadAssignees()} isCurrent={isCurrent} onClose={() => setEditingOccurrence(null)}
+                onSaved={loadFeed} onDenied={() => void refreshScope()} />}
             <PharmacyCalendarDialogs
                 eventModalOpen={eventModalOpen && canManage}
                 setEventModalOpen={setEventModalOpen}

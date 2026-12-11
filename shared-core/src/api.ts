@@ -560,6 +560,8 @@ export {
   markWorkNoteOpen,
   markWorkNoteOpenService,
   actOnWorkNote,
+  toggleWorkNoteChecklistItem,
+  toggleWorkNoteChecklistItemService,
   getCalendarFeed,
   fetchCalendarFeed,
 } from './domains/calendar/api';
