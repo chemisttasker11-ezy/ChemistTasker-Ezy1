@@ -146,9 +146,9 @@ test('public header and landing use the canonical route registry and account wir
   assert.match(header, /<AccountControls\s*\/>/);
 });
 
-test('public landing keeps production app-store destinations and one app promo', () => {
+test('public landing keeps Australian app-store destinations and one app promo', () => {
   assert.match(routes, /googlePlay: 'https:\/\/play\.google\.com\/store\/apps\/details\?id=com\.chemisttasker\.app'/);
-  assert.match(routes, /appStore: 'https:\/\/apps\.apple\.com\/sb\/app\/chemisttasker\/id6759088580'/);
+  assert.match(routes, /appStore: 'https:\/\/apps\.apple\.com\/au\/app\/chemisttasker\/id6759088580'/);
   assert.match(landing, /mobileAppLinks\.googlePlay/);
   assert.match(landing, /mobileAppLinks\.appStore/);
 
