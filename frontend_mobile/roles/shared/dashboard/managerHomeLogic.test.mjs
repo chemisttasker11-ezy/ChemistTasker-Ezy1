@@ -22,6 +22,8 @@ function loadTs(path, imports) {
     exports: result,
     require: (name) => {
       if (name === '@/components/ui/BrandActivityIndicator') return { BrandActivityIndicator: 'ActivityIndicator' };
+      // Home re-reads on focus; in this harness the screen is always focused, so it behaves as an effect.
+      if (name === 'expo-router' && imports.react) return { useFocusEffect: (effect) => imports.react.useEffect(effect, [effect]), ...imports[name] };
       assert.ok(name in imports, `Unexpected import: ${name}`);
       return imports[name];
     },

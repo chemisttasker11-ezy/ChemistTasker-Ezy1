@@ -1,6 +1,6 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import DestinationSpot from '@/components/ui/DestinationSpot';
 import { colors, font, space, type } from '@/constants/tokens';
 import {
@@ -193,13 +193,14 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
   const refreshOwner = useRef<RefreshRequest | null>(null);
   const [refreshRequest, setRefreshRequest] = useState<RefreshRequest | null>(null);
   const refreshing = refreshRequest?.load === load;
-  useEffect(() => {
+  // Tabs stay mounted: re-read whenever Home regains focus, so a cancellation or roster edit elsewhere shows on return.
+  useFocusEffect(useCallback(() => {
     void load();
     return () => {
       generation.current += 1;
       refreshOwner.current = null;
     };
-  }, [load]);
+  }, [load]));
 
   const refresh = useCallback(async () => {
     if (scopeLoading || refreshOwner.current?.load === load) return;

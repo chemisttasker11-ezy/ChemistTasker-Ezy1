@@ -1,6 +1,6 @@
 import DestinationSpot from '@/components/ui/DestinationSpot';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'expo-router';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Text, View } from 'react-native';
 import { colors, space } from '@/constants/tokens';
 import { CalendarDays, CircleCheck, ClipboardCheck, CreditCard, Inbox, MailOpen, Plus, Store, UserCheck, UserRound, Users } from 'lucide-react-native';
@@ -151,10 +151,11 @@ export default function OwnerDashboard() {
     });
   }, [fetchDashboard, pharmacyId, pharmacyIds, scopeLoading, scopeKey]);
 
-  useEffect(() => {
+  // Tabs stay mounted: re-read whenever Home regains focus, so a cancellation or roster edit elsewhere shows on return.
+  useFocusEffect(useCallback(() => {
     void load();
     return () => { generation.current += 1; };
-  }, [load]);
+  }, [load]));
 
   const refresh = useCallback(async () => {
     setRefreshing(true);

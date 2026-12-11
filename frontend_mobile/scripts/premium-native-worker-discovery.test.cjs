@@ -26,7 +26,7 @@ function fixture(role = 'PHARMACIST', now = '2026-12-11T20:30Z') {
   const WorkerHome = load('roles/shared/dashboard/WorkerHome.tsx', {
     ...common,
     'react-native-paper': { Button: 'PaperButton' },
-    'expo-router': { useRouter: () => ({ push: route => routes.push(route) }) },
+    'expo-router': { useRouter: () => ({ push: route => routes.push(route) }), useFocusEffect: effect => engine.react.useEffect(effect, [effect]) },
     '@/constants/tokens': design,
     '@/components/ui/DestinationSpot': { __esModule: true, default: 'DestinationSpot' },
     'lucide-react-native': new Proxy({}, { get: (_, name) => String(name) }),

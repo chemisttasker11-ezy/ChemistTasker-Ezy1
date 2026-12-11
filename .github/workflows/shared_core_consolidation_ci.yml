@@ -263,6 +263,9 @@ jobs:
       - name: Expo dark mode scheme and raw colour guard
         run: node --test scripts/color-scheme.test.cjs scripts/no-raw-hex-colours.test.cjs
         working-directory: frontend_mobile
+      - name: Expo Home focus reload, root pharmacy routes and Home harnesses
+        run: node --test scripts/home-focus-reload.test.cjs scripts/root-pharmacy-layout.test.cjs scripts/premium-native-worker-discovery.test.cjs roles/shared/dashboard/managerHomeLogic.test.mjs
+        working-directory: frontend_mobile
       - name: Phase 1 location attendance and profile networking
         run: node --test scripts/location-attendance.test.cjs scripts/profile-qr*.test.cjs scripts/legacy-interests-routing.test.cjs scripts/membership-review-scope.test.cjs
         working-directory: frontend_mobile
