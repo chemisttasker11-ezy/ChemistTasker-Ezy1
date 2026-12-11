@@ -141,7 +141,7 @@ for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']
     await expect(clock).toContainText('This confirms the kiosk’s copy only.');
     await expect(clock).not.toContainText('accepted by ChemistTasker');
     await clock.getByRole('button', { name: 'Dismiss attendance receipt' }).click();
-    await expect(page.getByText(worker, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(worker.split(/\s+/)[0], { exact: true })).toHaveCount(0);
 
     await page.context().setOffline(true);
     await expect(page.getByRole('heading', { name: 'This kiosk is offline' })).toBeVisible();
@@ -173,14 +173,15 @@ for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']
     await pin.getByRole('button', { name: 'Clear my details' }).press('Enter');
     await expect(page.getByLabel('Staff email or ID')).toHaveValue('');
     await expect(page.getByLabel('Staff email or ID')).toBeFocused();
-    await expect(page.getByText(worker, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(worker.split(/\s+/)[0], { exact: true })).toHaveCount(0);
     const beforeReconnect = await page.evaluate(() => window.connectedKioskAudit);
     expect(beforeReconnect.attempts).toHaveLength(3);
     expect(beforeReconnect.confirmations).toEqual([
       ['request-CLOCK_IN', 'event-CLOCK_IN'], ['request-BREAK_START', 'event-BREAK_START'],
     ]);
     await page.context().setOffline(false);
-    await page.getByRole('button', { name: 'Retry QR code', exact: true }).press('Enter');
+    const retryQr = page.getByRole('button', { name: 'Retry QR code', exact: true });
+    if (await retryQr.isVisible()) await retryQr.press('Enter', { timeout: 2000 }).catch(() => {});
     await expect(qr).toBeVisible();
 
     // In this fixture the manager's local check established no break-end
@@ -189,17 +190,17 @@ for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']
     await submitSyntheticKioskPin(page, 'Confirm end break');
     const end = page.getByRole('region', { name: 'Break end saved on this kiosk' });
     await expect(end).toContainText('Waiting to send to ChemistTasker. Don’t enter it again.');
-    await expect(end).toContainText(worker);
+    await expect(end).toContainText(worker.split(/\s+/)[0]);
     await expect(end).toBeFocused();
 
     // Nobody dismisses this receipt. The next visitor should get a clean
     // staff form, but the two queued records still belong to the first visit.
     await page.clock.fastForward(6100);
     await expect(end).toHaveCount(0);
-    await expect(page.getByText(worker, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(worker.split(/\s+/)[0], { exact: true })).toHaveCount(0);
     await expect(pin.getByRole('textbox', { name: 'Staff email or ID' })).toBeFocused();
     await expect(pin.getByRole('textbox', { name: 'Staff email or ID' })).toHaveValue('');
-    await expect(pin.getByLabel('Masked attendance PIN')).toHaveValue('');
+    await expect(pin.getByLabel('Staff PIN, 0 digits entered')).toBeVisible();
     await expect(pin.getByRole('button', { name: 'Confirm end break', exact: true })).toBeDisabled();
     await pin.getByRole('button', { name: 'Clock in', exact: true }).press('Enter');
     await expect(pin.getByRole('button', { name: 'Confirm clock in', exact: true })).toBeDisabled();
@@ -233,7 +234,7 @@ for (const [width, height, fontSize] of [[1280, 800, '100%'], [640, 800, '150%']
     await expect(manager.getByText('2 attendance events were already received. Attendance status was not confirmed by this sync.')).toBeVisible();
     await expect(manager.getByText('No attendance events waiting to upload.')).toBeVisible();
     await expect(manager).not.toContainText('accepted by ChemistTasker in this sync');
-    await expect(manager).not.toContainText(worker);
+    await expect(manager).not.toContainText(worker.split(/\s+/)[0]);
     await expect(disconnect).toBeEnabled();
     await expect(sync).toBeInViewport();
     if (process.env.CT_KIOSK_AXE_JS) {

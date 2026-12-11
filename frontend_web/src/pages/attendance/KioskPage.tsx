@@ -351,6 +351,10 @@ export default function KioskPage() {
   const [actionReceipt, setActionReceipt] = useState<AttendanceReceipt | null>(null);
   const receiptRegion = useRef<HTMLElement | null>(null);
   const staffIdentifierInput = useRef<HTMLInputElement | null>(null);
+  const settingsPinInput = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (showSettingsUnlock && settingsError && !settingsBusy) settingsPinInput.current?.focus();
+  }, [showSettingsUnlock, settingsError, settingsBusy]);
   useEffect(() => {
     if (setupStep === "SETUP_REQUIRED") {
       setupOtpInput.current?.focus();
@@ -362,11 +366,18 @@ export default function KioskPage() {
   const publishReceipt = (receipt: AttendanceReceipt) => {
     if (clockScope.current === receipt.clockScope) setActionReceipt(receipt);
   };
+  const returnFromReceipt = useRef(false);
   const dismissReceipt = useCallback(() => {
-    if (receiptRegion.current?.contains(document.activeElement)) staffIdentifierInput.current?.focus();
+    returnFromReceipt.current = !!receiptRegion.current?.contains(document.activeElement);
     setActionReceipt(null);
   }, []);
   const visibleReceipt = actionReceipt?.clockScope === clockScope.current ? actionReceipt : null;
+  useEffect(() => {
+    if (!visibleReceipt && returnFromReceipt.current) {
+      returnFromReceipt.current = false;
+      staffIdentifierInput.current?.focus();
+    }
+  }, [visibleReceipt]);
 
   // Format the terminal's clock for the pharmacy without changing any attendance timestamps.
   const [clockInstant, setClockInstant] = useState(() => new Date().toISOString());
@@ -1378,8 +1389,8 @@ export default function KioskPage() {
             maxWidth: 1160, mx: "auto", px: { xs: 2, sm: 3 }, py: { xs: 1.25, md: 1.5 }, gap: 2,
             "@media (max-width: 400px)": {
               display: "grid",
-              gridTemplateColumns: "minmax(0, 1fr) auto",
-              gridTemplateAreas: "'site settings' 'time time'",
+              gridTemplateColumns: "minmax(0, 1fr) 56px",
+              gridTemplateAreas: "'site settings' 'time offline'",
               alignItems: "start",
               columnGap: 1,
               rowGap: 0.75,
@@ -1387,6 +1398,7 @@ export default function KioskPage() {
               "& .counter-meta": { display: "contents" },
               "& .counter-time": { gridArea: "time", maxWidth: "none", textAlign: "left" },
               "& .counter-settings": { gridArea: "settings" },
+              "& .counter-offline": { gridArea: "offline", fontSize: 14, px: 0.5, textAlign: "center" },
             },
           }}
         >
@@ -1397,7 +1409,7 @@ export default function KioskPage() {
             <Typography component="h1" sx={{
               overflowWrap: "anywhere",
               fontFamily: "'Outfit', sans-serif",
-              fontSize: { xs: "1.25rem", md: "1.375rem" }, fontWeight: 600, lineHeight: 1.25,
+              fontSize: { xs: "20px", md: "1.375rem" }, fontWeight: 600, lineHeight: 1.25,
             }}>
               {pharmacyName}
             </Typography>
@@ -1406,12 +1418,12 @@ export default function KioskPage() {
             <Typography className="counter-time" sx={{
               color: "#e2ebf4", textAlign: "right", fontWeight: 700, lineHeight: 1.25,
               maxWidth: { xs: "12ch", sm: "28ch", md: "none" },
-              fontSize: currentTime ? "1.625rem" : "0.75rem",
+              fontSize: currentTime ? { xs: "16px", sm: "1.625rem" } : "0.75rem",
               fontVariantNumeric: "tabular-nums",
             }}>
               {currentTime ?? "Pharmacy time unavailable"}
             </Typography>
-            {!online && <Box sx={{ bgcolor: "#ffda9a", color: "#613a12", px: 1.25, py: .5, borderRadius: 4, fontWeight: 700 }}>Offline</Box>}
+            {!online && <Box className="counter-offline" sx={{ bgcolor: "#ffda9a", color: "#613a12", px: 1.25, py: .5, borderRadius: 4, fontWeight: 700 }}>Offline</Box>}
             <IconButton
               className="counter-settings"
               aria-label="Kiosk settings"
@@ -1503,7 +1515,7 @@ export default function KioskPage() {
                   : <QrCode2Icon aria-hidden="true" sx={{ color: counter.accent, fontSize: 30 }} />}
                 <Typography id="counter-scan-title" component="h2" sx={{
                   fontFamily: "'Outfit', sans-serif", fontWeight: 600,
-                  fontSize: { xs: "1.4rem", md: "1.9rem" }, lineHeight: 1.16,
+                  fontSize: { xs: "20px", md: "1.9rem" }, lineHeight: 1.16,
                 }}>
                   {managerNeeded || desktopOffline ? scanMessage : "Scan in the ChemistTasker app"}
                 </Typography>
@@ -1536,7 +1548,7 @@ export default function KioskPage() {
                     )}
                     <Typography sx={{
                       color: desktopOffline ? "#613a12" : counter.muted,
-                      fontSize: desktopOffline ? "0.9375rem" : 15,
+                      fontSize: 15,
                       mt: managerNeeded || desktopOffline ? 0 : 0.5,
                     }}>
                       {qrRevoked
@@ -2051,7 +2063,7 @@ export default function KioskPage() {
                     <DialpadIcon aria-hidden="true" sx={{ color: counter.accent, fontSize: 27 }} />
                     <Typography component="h2" sx={{
                       fontFamily: "'Outfit', sans-serif", fontWeight: 600,
-                      fontSize: { xs: "1.4rem", md: "1.9rem" }, lineHeight: 1.16,
+                      fontSize: { xs: "20px", md: "1.9rem" }, lineHeight: 1.16,
                     }}>
                       Use your staff PIN
                     </Typography>
@@ -2462,6 +2474,7 @@ export default function KioskPage() {
             </Typography>
             <TextField
               autoFocus
+              inputRef={settingsPinInput}
               fullWidth
               label="Dashboard PIN"
               type="password"
@@ -2486,15 +2499,6 @@ export default function KioskPage() {
                 "& .MuiOutlinedInput-root.Mui-error .MuiOutlinedInput-notchedOutline": { borderColor: managerSettings.danger },
               }}
             />
-            <Box role="group" aria-label="Dashboard PIN keypad" sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 1.25 }}>
-              {["1", "2", "3", "4", "5", "6", "7", "8", "9", "Clear", "0", "Backspace"].map(key => (
-                <Button key={key} variant="outlined" disabled={settingsBusy} aria-label={key === "Backspace" ? "Delete last digit" : key === "Clear" ? "Clear PIN" : key}
-                  onClick={() => setSettingsPin(value => key === "Clear" ? "" : key === "Backspace" ? value.slice(0, -1) : (value + key).slice(0, 6))}
-                  sx={{ minHeight: 56, color: "#fff", borderColor: "#68819a", fontSize: 18, textTransform: "none" }}>
-                  {key === "Backspace" ? <BackspaceIcon /> : key}
-                </Button>
-              ))}
-            </Box>
             {settingsError && (
               <Alert
                 id="kiosk-manager-pin-error"
@@ -2510,6 +2514,15 @@ export default function KioskPage() {
                 {settingsError}
               </Alert>
             )}
+            <Box role="group" aria-label="Dashboard PIN keypad" sx={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 1.25 }}>
+              {["1", "2", "3", "4", "5", "6", "7", "8", "9", "Clear", "0", "Backspace"].map(key => (
+                <Button key={key} variant="outlined" disabled={settingsBusy} aria-label={key === "Backspace" ? "Delete last digit" : key === "Clear" ? "Clear PIN" : key}
+                  onClick={() => setSettingsPin(value => key === "Clear" ? "" : key === "Backspace" ? value.slice(0, -1) : (value + key).slice(0, 6))}
+                  sx={{ minHeight: 56, color: "#fff", borderColor: "#68819a", fontSize: 18, textTransform: "none" }}>
+                  {key === "Backspace" ? <BackspaceIcon /> : key}
+                </Button>
+              ))}
+            </Box>
           </Stack>
         </DialogContent>
         <DialogActions sx={{

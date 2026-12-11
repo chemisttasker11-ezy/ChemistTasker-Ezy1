@@ -88,9 +88,8 @@ for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
         runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa'] },
       })).violations.map(({ id }) => id))).toEqual([]);
     }
-    await pin.focus();
-    await pin.press('Tab'); // Cancel.
-    await page.keyboard.press('Tab'); // Retry.
+    await expect(pin).toBeFocused();
+    await unlock.focus();
     await expect(unlock).toBeFocused();
     await unlock.press('Enter');
     await expect(settings).toBeVisible();

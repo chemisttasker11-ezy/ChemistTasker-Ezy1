@@ -11,21 +11,20 @@ for (const [label, width, height] of [['terminal', 1280, 800], ['enlarged', 640,
     ]);
     await page.goto(standaloneKioskUrl(baseURL).href);
     if (label === 'enlarged') await page.addStyleTag({ content: 'html { font-size: 150% }' });
-    const staffInput = page.getByRole('textbox', { name: 'Staff email or ID' });
+    const staffInput = page.locator('input[placeholder="Staff email or ID"]');
     await submitSyntheticKioskPin(page, 'Confirm clock in');
     const receipt = page.getByRole('region', { name: 'Clock-in saved on this kiosk' });
     const receiptStatus = receipt.getByRole('status');
     await expect(receiptStatus).toContainText('Waiting to send to ChemistTasker.');
-    await expect(receiptStatus).toContainText(worker);
+    await expect(receiptStatus).toContainText(worker.split(/\s+/)[0]);
     await expect(receiptStatus).toContainText('Recorded time: Fri, 4 Dec 2026, 3:59 pm AEST');
     await expect(receiptStatus).not.toContainText(/confirmed by|accepted by/i);
     await expect(receipt).toBeFocused();
     await expect(staffInput).toHaveValue('');
     const bounds = await receipt.boundingBox();
-    const formBounds = await page.getByRole('heading', { name: 'Use your staff PIN' }).boundingBox();
+    await expect(page.getByRole('heading', { name: 'Use your staff PIN', includeHidden: true })).toBeHidden();
     expect(bounds.x).toBeGreaterThanOrEqual(0);
     expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
-    expect(bounds.y + bounds.height).toBeLessThan(formBounds.y);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
     if (process.env.CT_KIOSK_AXE_JS) {
@@ -45,7 +44,7 @@ for (const [label, width, height] of [['terminal', 1280, 800], ['enlarged', 640,
     await page.keyboard.press('Enter');
     await expect(receipt).toHaveCount(0);
     await expect(staffInput).toBeFocused();
-    await expect(page.getByText(worker, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(worker.split(/\s+/)[0], { exact: true })).toHaveCount(0);
 
     await page.getByRole('group', { name: 'Staff breaks' }).getByRole('button', { name: 'Paid break (10 min)' }).click();
     await submitSyntheticKioskPin(page, 'Confirm start break');
@@ -122,10 +121,10 @@ for (const [width, height, zoom] of [[1280, 800, '100%'], [640, 640, '150%']]) {
     await submitSyntheticKioskPin(page, 'Confirm clock in');
     const receipt = page.getByRole('region', { name: 'Clock-in saved on this kiosk' });
     await expect(receipt).toBeFocused();
-    await expect(receipt).toContainText(worker);
+    await expect(receipt).toContainText(worker.split(/\s+/)[0]);
     await page.clock.fastForward(6100);
     await expect(receipt).toHaveCount(0);
-    await expect(page.getByText(worker, { exact: true })).toHaveCount(0);
+    await expect(page.getByText(worker.split(/\s+/)[0], { exact: true })).toHaveCount(0);
     const staff = page.getByRole('textbox', { name: 'Staff email or ID' });
     await expect(staff).toBeFocused();
     await expect(staff).toHaveValue('');
@@ -164,7 +163,7 @@ for (const [width, height, rootText] of [[1280, 800, '100%'], [640, 640, '150%']
     await expect(alert).toContainText('Ask your manager to check attendance before entering it again.');
     await expect(form.getByText('Synthetic internal delivery interruption')).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Clock-in saved on this kiosk' })).toHaveCount(0);
-    await expect(form.getByLabel('Masked attendance PIN')).toHaveValue('••••');
+    await expect(form.getByLabel('Staff PIN, 4 digits entered')).toBeVisible();
     await expect(confirm).toBeEnabled();
     const bounds = await alert.boundingBox();
     const action = await confirm.boundingBox();

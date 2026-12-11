@@ -15,7 +15,6 @@ for (const [width, height, textSize] of [[320, 800, '150%'], [1280, 800, '100%']
     await page.addStyleTag({ content: `html { font-size: ${textSize} }` });
     const form = page.getByRole('region', { name: 'Staff PIN', exact: true });
     const identifier = form.getByRole('textbox', { name: 'Staff email or ID' });
-    const maskedPin = form.getByLabel('Masked attendance PIN');
     const ready = form.getByRole('button', { name: 'Confirm clock in', exact: true });
     const clear = form.getByRole('button', { name: 'Clear my details', exact: true });
     const snapshot = async (label) => {
@@ -33,7 +32,7 @@ for (const [width, height, textSize] of [[320, 800, '150%'], [1280, 800, '100%']
     await expect(form.getByText('Synthetic internal delivery interruption')).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Break start saved on this kiosk' })).toHaveCount(0);
     await expect(identifier).toHaveValue('synthetic.staff@example.test');
-    await expect(maskedPin).toHaveValue('••••');
+    await expect(form.getByLabel('Staff PIN, 4 digits entered')).toBeVisible();
     await snapshot('counter-unconfirmed');
     if (process.env.CT_KIOSK_CHARACTERIZE_BASELINE === '1') {
       await expect(clear).toHaveCount(0);
@@ -65,7 +64,7 @@ for (const [width, height, textSize] of [[320, 800, '150%'], [1280, 800, '100%']
     await expect(identifier).toBeFocused();
     await expect(identifier).toBeInViewport();
     await expect(identifier).toHaveValue('');
-    await expect(maskedPin).toHaveValue('');
+    await expect(form.getByLabel('Staff PIN, 0 digits entered')).toBeVisible();
     await expect(warning).toHaveCount(0);
     await expect(clear).toHaveCount(0);
     await expect(ready).toBeDisabled();

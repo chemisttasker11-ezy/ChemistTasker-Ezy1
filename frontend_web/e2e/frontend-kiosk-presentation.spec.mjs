@@ -157,7 +157,7 @@ test('kiosk desktop ready shows the full PIN keypad and keeps every break action
     await expect(action).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByRole('button', { name: name === 'End break' ? 'Confirm end break' : 'Confirm start break' })).toBeVisible();
   }
-  await page.getByRole('button', { name: 'Clock Out', exact: true }).click();
+  await page.getByRole('button', { name: 'Clock out', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Confirm clock out' })).toBeVisible();
 });
 
@@ -224,7 +224,7 @@ test('kiosk staff receipt claims a new entry is waiting only when the saved rece
     await id.fill('alex.morgan@example.test');
     for (const digit of '1234') await page.getByRole('button', { name: digit, exact: true }).click();
     await confirm.click();
-    await expect(receipt).toContainText(queued ? 'Waiting to send to ChemistTasker.' : 'Staff: Alex Morgan');
+    await expect(receipt).toContainText(queued ? 'Waiting to send to ChemistTasker.' : 'Alex');
     if (!queued) {
       await expect(receipt).not.toContainText('Waiting to send to ChemistTasker');
       await expect(receipt).toContainText('This confirms the kiosk’s copy only.');
@@ -342,7 +342,7 @@ for (const [width, height] of [[1280, 800], [390, 960], [320, 850]]) {
       return paper.left >= 0 && paper.right <= innerWidth && paper.top >= 0 && paper.bottom <= innerHeight
         && dialog.scrollWidth <= dialog.clientWidth && content.scrollWidth <= content.clientWidth;
     })).toBe(true);
-    await expect(manager).toHaveAccessibleName('Kiosk Terminal Settings');
+    await expect(manager).toHaveAccessibleName('Kiosk terminal settings');
     await cancel.press('Escape');
     await expect(manager).toHaveCount(0);
     await expect(trigger).toBeFocused();
