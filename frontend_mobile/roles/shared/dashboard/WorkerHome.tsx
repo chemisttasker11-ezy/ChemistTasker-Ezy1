@@ -21,7 +21,6 @@ import {
 import {
   attendance,
   fetchMyConfirmedShifts,
-  fetchRosterWorkerAssignments,
   fetchShiftOffersService,
   fetchWorkerShiftRequestsService,
   formatAttendanceMinutes,
@@ -29,6 +28,7 @@ import {
   getLeaveRequests,
   getOnboardingDetail,
   remainingWorkStartInstant,
+  rosterV2,
   workforce,
 } from '@chemisttasker/shared-core';
 import { Button as HomeButton, SectionCard, ViewAllLink } from '@/components/ui';
@@ -48,7 +48,7 @@ import {
   isRunning,
   isSoon,
   myRequests,
-  ownRosterAssignments,
+  personalPublishedRoster,
   type RequestRow,
   rosterShifts,
   startsIn,
@@ -141,13 +141,13 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
     const id = ++generation.current;
     const at = new Date();
     const internal = !platform;
-    const rosterQuery = { ...rosterDateWindow(at), ...(selectedPharmacyId != null ? { pharmacyId: selectedPharmacyId } : {}) };
+    const { startDate, endDate } = rosterDateWindow(at);
     const skip = Promise.resolve(null);
     const [dashboard, status, booked, roster, awaiting, onboarding, shiftRequests, leave, hours] = await Promise.allSettled([
       fetchDashboard(),
       attendance.getWorkerStatus(),
       fetchMyConfirmedShifts(),
-      internal ? fetchRosterWorkerAssignments(rosterQuery) : skip,
+      internal ? rosterV2.getWorkerRoster({ start_date: startDate, end_date: endDate }) : skip,
       fetchShiftOffersService({ status: 'ACCEPTED_AWAITING_PAYMENT' }),
       getOnboardingDetail(role === 'PHARMACIST' ? 'pharmacist' : 'other_staff'),
       internal ? fetchWorkerShiftRequestsService(selectedPharmacyId != null ? { pharmacyId: selectedPharmacyId } : {}) : skip,
@@ -158,7 +158,7 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
     const bookedOverview = booked.status === 'fulfilled'
       ? bookedShiftOverview(booked.value, at, remainingWorkStartInstant) : null;
     const bookedList = bookedOverview?.rows ?? null;
-    const ownRoster = valueOf(roster) ? ownRosterAssignments(asList<any>(valueOf(roster)), userId) : null;
+    const ownRoster = internal ? personalPublishedRoster(valueOf(roster), userId, selectedPharmacyId) : null;
     const rosterOverview = ownRoster ? rosterShifts(ownRoster, at, formatPharmacyWallMinute) : null;
     const rosterList = rosterOverview?.rows ?? null;
     const merged = bookedList || rosterList ? [...(bookedList ?? []), ...(rosterList ?? [])].sort((a, b) => a.start.getTime() - b.start.getTime()) : null;
@@ -168,7 +168,7 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       scopeKey,
       dashboard: valueOf(dashboard),
       status: valueOf(status) as ClockStatus | null,
-      shiftsFailed: booked.status === 'rejected' || (internal && roster.status === 'rejected'),
+      shiftsFailed: booked.status === 'rejected' || (internal && ownRoster == null),
       bookedTimingUnavailable: bookedOverview?.timingUnavailable === true,
       rosterTimingUnavailable: rosterOverview?.timingUnavailable === true,
       shifts: merged,
@@ -180,7 +180,7 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
           const assignment = ownRoster?.find((item) => item.id === row.slot_assignment);
           return {
             id: row.id, user: row.user, leaveType: row.leave_type, status: row.status, dateApplied: row.date_applied,
-            startAt: row.start_at, slotDate: row.slot_date ?? assignment?.slotDate ?? assignment?.slotDetail?.date,
+            startAt: row.start_at, slotDate: row.slot_date ?? assignment?.slotDate,
             pharmacyName: row.pharmacy_name ?? assignment?.shiftDetail?.pharmacyName,
           };
         }), userId)

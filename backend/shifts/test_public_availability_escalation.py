@@ -82,7 +82,7 @@ class PublicAvailabilityEscalationTests(TestCase):
         self.assertNotIn('Synthetic hidden street', mail.outbox[0].body)
         self.assertIn('/dashboard/pharmacist/shifts/', mail.outbox[0].body)
 
-    def test_scheduler_without_requests_respects_owner_due_time_and_is_repeat_safe(self):
+    def test_periodic_task_without_requests_respects_owner_due_time_and_is_repeat_safe(self):
         shift = self.shift()
         future = self.shift(escalate_to_platform=self.now + timedelta(hours=1))
         from core.celery import app
@@ -91,15 +91,16 @@ class PublicAvailabilityEscalationTests(TestCase):
         self.assertEqual((entry['task'], entry['schedule'], entry['options']['queue']), (TASK, 300.0, 'notifications'))
         from shifts import tasks
         with mock.patch.object(tasks.timezone, 'now', return_value=self.now):
-            app.tasks[TASK].run()
-            app.tasks[TASK].run()
-            auto_escalate_due_shifts(self.now)  # Request fallback has the same receipt.
-        shift.refresh_from_db()
-        future.refresh_from_db()
-        self.assertEqual(shift.visibility, 'PLATFORM')
-        self.assertEqual(future.visibility, 'LOCUM_CASUAL')
-        self.assertEqual(self.events(shift).count(), 1)
-        self.assertFalse(self.events(future).exists())
+            for attempt in (1, 2):
+                with self.subTest(attempt=attempt):
+                    app.tasks[TASK].run()
+                    # Assert after each task run, with no request-driven fallback.
+                    shift.refresh_from_db()
+                    future.refresh_from_db()
+                    self.assertEqual(shift.visibility, 'PLATFORM')
+                    self.assertEqual(future.visibility, 'LOCUM_CASUAL')
+                    self.assertEqual(self.events(shift).count(), 1)
+                    self.assertFalse(self.events(future).exists())
 
     def test_direct_public_post_keeps_existing_callback_without_escalation_receipt(self):
         shift = self.shift(visibility='PLATFORM')

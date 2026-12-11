@@ -16,6 +16,11 @@ class MyConfirmedShiftsViewSet(BaseShiftViewSet):
     serializer_class   = MyShiftSerializer
     permission_classes = [IsPharmacistOrOtherStaff]
 
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context['confirmed_roster_only'] = True
+        return context
+
     def get_queryset(self):
         user  = self.request.user
         now   = timezone.now()
