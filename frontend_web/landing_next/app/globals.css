@@ -640,3 +640,15 @@
 
 /* Fractional tracks must not inherit the min-content width of spaced text. */
 .landing-main .feature-card{min-width:0;overflow-wrap:anywhere}
+/* Capability lists folded into the feature cards (replaces the separate catalogue section). */
+.landing-main .feature-more{margin-top:18px}
+.landing-main .feature-more summary{border-top:1px solid var(--border);display:flex;align-items:center;gap:6px;min-height:44px;list-style:none;cursor:pointer;font-size:.875rem;font-weight:600;color:var(--purple)}
+.landing-main .feature-more summary::-webkit-details-marker{display:none}
+.landing-main .feature-more summary:hover{text-decoration:underline;text-underline-offset:3px}
+.landing-main .feature-more summary svg{transition:transform .2s}
+.landing-main .feature-more[open] summary svg{transform:rotate(180deg)}
+.landing-main .feature-more .show-less,.landing-main .feature-more[open] .show-more{display:none}
+.landing-main .feature-more[open] .show-less{display:inline}
+@media (prefers-reduced-motion:reduce){.landing-main .feature-more summary svg{transition:none}}
+.landing-main .feature-more ul{margin:4px 0 0;padding-left:18px;display:grid;gap:8px;color:var(--body);font-size:.875rem;line-height:1.6}
+.landing-main .catalogue-disclaimer{font-size:.8125rem;line-height:1.6}

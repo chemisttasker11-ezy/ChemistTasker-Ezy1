@@ -38,4 +38,4 @@ The 'first 999 / six months free' promotion, claimed savings, fill guarantees, a
 
 ## Catalogue interactions
 
-Six native details/summary accordions independently expand/collapse. Counts correspond to visible capability bullets. 'Explore all capabilities' scrolls to the catalogue; 'Watch the five-tier concept' scrolls to the motion section. Existing role tabs, FAQ, mobile menu and external platform destinations are mapped in README.md.
+Each of the six feature cards has a native details/summary list of its capabilities behind a "Show more" toggle (the former separate catalogue section). 'Watch the five-tier concept' scrolls to the motion section. Existing role tabs, FAQ, mobile menu and external platform destinations are mapped in README.md.

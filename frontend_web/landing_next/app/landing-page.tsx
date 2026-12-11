@@ -17,19 +17,25 @@ import AccountControls from '@/shared/account-controls';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MeasuringCylinder } from '@/features/paediatric-calculator/components/measuring-cylinder';
 import TierExplainer from './tier-explainer';
-import FeatureCatalogue from './feature-catalogue';
 import JournalTeaser from './journal-teaser';
-import { ArrowRight, ArrowUpRight, CalendarDays, Check, CheckCheck, Clock3, Building2, Users, MessageCircle, FileText, GraduationCap, Smartphone, ShieldCheck, Plus, BriefcaseBusiness, Bell, Pause, Play } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, CalendarDays, Check, CheckCheck, Clock3, Building2, Users, MessageCircle, FileText, GraduationCap, Smartphone, ShieldCheck, Plus, BriefcaseBusiness, Bell, Pause, Play, ChevronDown } from 'lucide-react';
 
 const roleDwellMs = 6000;
 
+// One section: each card's headline plus the full capability list it covers (was a separate catalogue).
 const features = [
-  { icon: CalendarDays, title: 'A calmer calendar.', text: 'Keep tasks, events and your pharmacy’s day-to-day plans in one place.', colour: 'purple' },
-  { icon: Clock3, title: 'Availability, aligned.', text: 'Publish availability and plan coverage around your team’s real capacity.', colour: 'cyan' },
-  { icon: BriefcaseBusiness, title: 'The right shift. The right fit.', text: 'Post opportunities or explore shifts by location, timing and preferences.', colour: 'pink' },
-  { icon: Users, title: 'Your team, connected.', text: 'Bring pharmacy owners, pharmacists and other staff into a shared workspace.', colour: 'blue' },
-  { icon: MessageCircle, title: 'Conversations with context.', text: 'Keep chat, announcements and team updates together in Pharmacy Hub.', colour: 'cyan' },
-  { icon: FileText, title: 'Less invoice admin.', text: 'Create and manage shift invoices with the details already close at hand.', colour: 'purple' },
+  { icon: BriefcaseBusiness, title: 'The right shift. The right fit.', text: 'Post opportunities or explore shifts by location, timing and preferences.', colour: 'pink',
+    items: ['Browse public pharmacy opportunities', 'Find shifts by location and dates', 'Apply for suitable shifts from your account', 'Manage active and confirmed shifts'] },
+  { icon: Clock3, title: 'Availability, aligned.', text: 'Publish availability and plan coverage around your team’s real capacity.', colour: 'cyan',
+    items: ['Discover pharmacy talent', 'Publish professional availability', 'Compare experience and work preferences', 'Keep your profile and onboarding up to date'] },
+  { icon: Users, title: 'Your team, connected.', text: 'Bring pharmacy owners, pharmacists and other staff into a shared workspace and calendar.', colour: 'blue',
+    items: ['Coordinate rosters and team availability', 'Keep tasks and events in a shared calendar', 'Manage pharmacy memberships', 'Work across authorised pharmacy locations'] },
+  { icon: MessageCircle, title: 'Conversations with context.', text: 'Keep chat, announcements and team updates together in Pharmacy Hub.', colour: 'cyan',
+    items: ['Six public platform hubs', 'Comments, reactions and community polls', 'Blog articles and pharmacy news', 'Private pharmacy and organisation discussions'] },
+  { icon: FileText, title: 'Less invoice admin.', text: 'Create and manage shift invoices with the details already close at hand.', colour: 'purple',
+    items: ['Prepare shift invoices', 'Keep invoice records together', 'Review work and payment status', 'Access administration tools according to your role'] },
+  { icon: ShieldCheck, title: 'One account, clear access.', text: 'Public pages for everyone, private spaces for your pharmacy, and the right tools for each role.', colour: 'purple',
+    items: ['Public pages and private dashboards', 'Owner, pharmacist, intern, pharmacy team and new-to-pharmacy communities', 'Separate editorial publishing responsibilities', 'Authorised organisation and internal staff spaces'] },
 ];
 const officialLinks = [
   ['LinkedIn', 'https://www.linkedin.com/company/chemisttasker/', LinkedInIcon],
@@ -339,12 +345,11 @@ export default function LandingPage({ focusPlatformSection = false }: { focusPla
         </div>
       </section>
 
-      <section id="features" tabIndex={-1} className="section container"><div className="section-heading"><div><p className="eyebrow">LESS JUGGLING. MORE CONNECTION.</p><h2>Everything your workforce needs.<br/><span className="muted-heading">Finally, in one place.</span></h2></div><p>From filling a shift to keeping your team in the loop.<br/>Make room for a more organised working day.</p></div><div className="feature-grid">{features.map(({icon:Icon,title,text,colour})=><article className="feature-card" key={title}><span className={`icon-box ${colour}`}><Icon size={23}/></span><h3>{title}</h3><p>{text}</p></article>)}</div><div className="clinical-utility"><Link className="hero-calculator" href={publicRoutes.calculator}><span className="hero-calculator-icon"><MeasuringCylinder/></span><span className="hero-calculator-copy"><span className="hero-calculator-kicker">CLINICAL UTILITY</span><strong>Children’s dose calculator</strong><span>Oral anti-infectives · Source-linked doses</span></span><ArrowUpRight size={18} aria-hidden="true"/></Link></div><div className="feature-jumps"><a className="text-link" href="#all-features">Explore all capabilities <ArrowRight size={18}/></a><a className="text-link" href="#escalation">Watch the five-tier concept <ArrowRight size={18}/></a></div></section>
+      <section id="features" tabIndex={-1} className="section container"><div className="section-heading"><div><p className="eyebrow">LESS JUGGLING. MORE CONNECTION.</p><h2>Everything your workforce needs.<br/><span className="muted-heading">Finally, in one place.</span></h2></div><p>From filling a shift to keeping your team in the loop.<br/>Make room for a more organised working day.</p></div><div className="feature-grid">{features.map(({icon:Icon,title,text,colour,items})=><article className="feature-card" key={title}><span className={`icon-box ${colour}`}><Icon size={23}/></span><h3>{title}</h3><p>{text}</p><details className="feature-more"><summary><span className="show-more">Show more</span><span className="show-less">Show less</span><ChevronDown size={18} aria-hidden="true"/></summary><ul>{items.map(item=><li key={item}>{item}</li>)}</ul></details></article>)}</div><p className="catalogue-disclaimer">Your available tools depend on your professional role, verification, memberships and plan. Public communities and private team spaces have different audiences.</p><div className="clinical-utility"><Link className="hero-calculator" href={publicRoutes.calculator}><span className="hero-calculator-icon"><MeasuringCylinder/></span><span className="hero-calculator-copy"><span className="hero-calculator-kicker">CLINICAL UTILITY</span><strong>Children’s dose calculator</strong><span>Oral anti-infectives · Source-linked doses</span></span><ArrowUpRight size={18} aria-hidden="true"/></Link></div><div className="feature-jumps"><a className="text-link" href="#escalation">Watch the five-tier concept <ArrowRight size={18}/></a></div></section>
       <TierExplainer/>
 
       <section id="how-it-works" tabIndex={-1} className="workflow-section"><div className="container workflow-grid"><div><p className="eyebrow">A LITTLE MORE ORDER. A LOT MORE EASE.</p><h2>Make space for<br/>a smoother day.</h2><p className="section-description">Keep the plan visible, the team informed and the next step clear. Your pharmacy’s everyday work deserves a place of its own.</p><ul className="check-list"><li><Check/> Plan tasks and events in a shared calendar</li><li><Check/> Stay across availability and coverage</li><li><Check/> Keep updates close to the work</li></ul><Link className="text-link" href={startPath}>Bring your team together <ArrowRight size={18}/></Link></div><div className="calendar-demo" aria-label="Illustrative pharmacy calendar"><div className="demo-top"><div><span className="demo-label">YOUR PHARMACY, AT A GLANCE</span><h3>The day ahead</h3></div><span className="demo-tag">Product preview</span></div><div className="calendar-heading"><strong>Monday, 7 September</strong><CalendarDays size={18}/></div><div className="week-row">{['MON','TUE','WED','THU','FRI'].map((d,i)=><div key={d} className={i===0?'selected':''}><span>{d}</span><strong>{7+i}</strong></div>)}</div><div className="task-row"><span className="task-time">08:30</span><span className="task-line purple-line"/><div><strong>Opening checklist</strong><span>Daily tasks · Pharmacy team</span></div><span className="status done">Done</span></div><div className="task-row"><span className="task-time">10:00</span><span className="task-line cyan-line"/><div><strong>Team handover</strong><span>Keep everyone in the loop</span></div><span className="status">Upcoming</span></div><div className="task-row"><span className="task-time">14:00</span><span className="task-line pink-line"/><div><strong>Stock review</strong><span>A little planning goes a long way</span></div><span className="status">Upcoming</span></div><div className="demo-bottom"><CheckCheck size={17}/> A shared plan. A connected team.</div></div></div></section>
 
-      <FeatureCatalogue/>
 
       <section className="container mobile-app-placement" aria-labelledby="mobile-app-title">
         <div className="mobile-app-promo">
