@@ -1003,7 +1003,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                             )}
 
                             {item.type === 'note' && item.noteData?.signed_off_at ? (
-                              <Chip compact mode="outlined" textStyle={{ color: '#6366F1' }}>
+                              <Chip compact mode="outlined" textStyle={{ color: colors.accentText }}>
                                 Signed off{item.noteData?.signed_off_by_name ? ` by ${item.noteData.signed_off_by_name}` : ''}
                               </Chip>
                             ) : item.type === 'note' && item.status === 'DONE' && canManage && canWriteNotes && (
