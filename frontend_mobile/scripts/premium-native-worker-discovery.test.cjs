@@ -6,11 +6,21 @@ const timing = load('../shared-core/src/domains/shifts/remainingWork.ts', {});
 const worker = load('roles/shared/dashboard/workerHomeLogic.ts', {});
 const manager = load('roles/shared/dashboard/managerHomeLogic.ts', {});
 
+const publishedRoster = (shifts = [], workerId = 41) => ({ worker_id: workerId, total_shifts: shifts.length, shifts });
+const rosterRow = (changes = {}) => ({
+  assignment_id: 3, pharmacy_id: 71, pharmacy_name: 'QLD Pharmacy', slot_date: '2026-12-12',
+  request_timing: { timezone: 'Australia/Brisbane', starts_at: '2026-12-12T09:00:00+10:00', ends_at: '2026-12-12T17:00:00+10:00' },
+  ...changes,
+});
+
 function fixture(role = 'PHARMACIST', now = '2026-12-11T20:30Z') {
   const FixedDate = class extends Date { constructor(...args) { super(...(args.length ? args : [now])); } };
   const engine = createHookScheduler();
-  const routes = [], rosterQueries = [];
-  const state = { scopeLoading: false, workspace: 'platform', response: { recommended_shifts: [] }, failure: false, requests: 0, roster: [] };
+  const routes = [], rosterQueries = [], teamRosterQueries = [];
+  const state = {
+    scopeLoading: false, workspace: 'platform', pharmacyId: 71, response: { recommended_shifts: [] },
+    failure: false, requests: 0, roster: publishedRoster(), booked: [], leave: [],
+  };
   const common = {
     react: engine.react,
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
@@ -33,9 +43,10 @@ function fixture(role = 'PHARMACIST', now = '2026-12-11T20:30Z') {
     '@chemisttasker/shared-core': {
       attendance: { getWorkerStatus: async () => ({ has_active_session: false }) },
       ...timing,
-      fetchMyConfirmedShifts: empty, fetchShiftOffersService: empty,
-      fetchRosterWorkerAssignments: async (query) => { rosterQueries.push(query); return state.roster; },
-      fetchWorkerShiftRequestsService: empty, getLeaveRequests: empty, workforce: { getMyHours: empty },
+      fetchMyConfirmedShifts: async () => state.booked, fetchShiftOffersService: empty,
+      fetchRosterWorkerAssignments: async query => { teamRosterQueries.push(query); return []; },
+      rosterV2: { getWorkerRoster: async query => { rosterQueries.push(query); return state.roster; } },
+      fetchWorkerShiftRequestsService: empty, getLeaveRequests: async () => state.leave, workforce: { getMyHours: empty },
       getOnboardingDetail: async () => ({ progress_percent: 100 }),
     },
     '@/components/ui': { ContentState: 'ContentState', SectionCard: 'SectionCard', ViewAllLink: 'ViewAllLink' },
@@ -46,7 +57,7 @@ function fixture(role = 'PHARMACIST', now = '2026-12-11T20:30Z') {
     './dashboardScope': {
       useScopedDashboard: () => ({
         fetchDashboard, isLoading: state.scopeLoading, workspace: state.workspace,
-        selectedPharmacyId: state.workspace === 'internal' ? 71 : null,
+        selectedPharmacyId: state.workspace === 'internal' ? state.pharmacyId : null,
       }),
     },
     './WorkerNextAction': { WorkerNextAction: 'WorkerNextAction' },
@@ -59,7 +70,7 @@ function fixture(role = 'PHARMACIST', now = '2026-12-11T20:30Z') {
   }, { Date: FixedDate }).default;
   const render = () => engine.settle(() => jsx(WorkerHome, { role }));
   const card = (nodes, title = 'Shifts for you') => nodes.find(n => n.type === 'SectionCard' && n.props.title === title);
-  return { routes, rosterQueries, state, render, card };
+  return { routes, rosterQueries, teamRosterQueries, state, render, card };
 }
 
 for (const [role, persona] of [['PHARMACIST', 'pharmacist'], ['OTHER_STAFF', 'otherstaff']]) {
@@ -126,10 +137,9 @@ test('worker Home keeps the recommendation rows and guarded board context across
 });
 
 test('Expo Worker Home uses scoped roster timing for its card and attendance shortcut', async () => {
-  const overnight = { id: 8, user: 41, slotDate: '2026-10-03', shiftDetail: { pharmacyName: 'NSW Pharmacy' },
-    requestTiming: { timezone: 'Australia/Sydney', startsAt: '2026-10-03T22:00:00+10:00', endsAt: '2026-10-04T06:00:00+11:00' } };
-  const day = { id: 3, user: 41, slotDate: '2026-12-12', shiftDetail: { pharmacyName: 'QLD Pharmacy' },
-    requestTiming: { timezone: 'Australia/Brisbane', startsAt: '2026-12-12T09:00:00+10:00', endsAt: '2026-12-12T17:00:00+10:00' } };
+  const overnight = rosterRow({ assignment_id: 8, slot_date: '2026-10-03', pharmacy_name: 'NSW Pharmacy',
+    request_timing: { timezone: 'Australia/Sydney', starts_at: '2026-10-03T22:00:00+10:00', ends_at: '2026-10-04T06:00:00+11:00' } });
+  const day = rosterRow();
   for (const [at, row, action, destination] of [
     ['2026-12-11T20:30Z', day, 'View shift', '/pharmacist/roster'],
     ['2026-12-11T21:00Z', day, 'Clock in', '/attendance/clock'],
@@ -137,11 +147,12 @@ test('Expo Worker Home uses scoped roster timing for its card and attendance sho
   ]) {
     const h = fixture('PHARMACIST', at);
     h.state.workspace = 'internal';
-    h.state.roster = [row];
+    h.state.roster = publishedRoster([row]);
     const nodes = await h.render();
     const hero = nodes.find(node => node.type === 'WorkerNextAction');
-    assert.equal(h.rosterQueries[0].pharmacyId, 71);
-    assert.ok(h.rosterQueries[0].startDate <= row.slotDate && h.rosterQueries[0].endDate >= row.slotDate);
+    assert.deepEqual(Object.keys(h.rosterQueries[0]).sort(), ['end_date', 'start_date']);
+    assert.ok(h.rosterQueries[0].start_date <= row.slot_date && h.rosterQueries[0].end_date >= row.slot_date);
+    assert.deepEqual(h.teamRosterQueries, []);
     assert.equal(hero.props.step.action, action);
     assert.match(hero.props.step.body, /pharmacy time/);
     hero.props.step.onPress();
@@ -152,11 +163,78 @@ test('Expo Worker Home uses scoped roster timing for its card and attendance sho
 test('Expo Worker Home keeps My roster available without guessing timing from a template', async () => {
   const h = fixture();
   h.state.workspace = 'internal';
-  h.state.roster = [{ id: 1, user: 41, slotDate: '2026-12-12', slotDetail: { startTime: '09:00', endTime: '17:00' } }];
+  h.state.roster = publishedRoster([rosterRow({ request_timing: null, start_time: '09:00', end_time: '17:00' })]);
   const nodes = await h.render();
   const note = nodes.find(node => node.type === 'BlockNote' && node.props.action === 'Open my roster');
   assert.match(note.props.text, /can’t verify the pharmacy time/);
   note.props.onAction();
   assert.deepEqual(h.routes, ['/pharmacist/roster']);
   assert.notEqual(nodes.find(node => node.type === 'WorkerNextAction').props.step.action, 'Clock in');
+});
+
+test('Expo Worker Home only shows the selected pharmacy’s published shifts and keeps the leave lookup', async () => {
+  const h = fixture();
+  h.state.workspace = 'internal';
+  h.state.roster = publishedRoster([
+    rosterRow(),
+    rosterRow({ assignment_id: 4, pharmacy_id: 72, pharmacy_name: 'Other pharmacy' }),
+    rosterRow({ assignment_id: 5, pharmacy_name: 'Released shift', cover_released_at: '2026-12-10T00:00Z' }),
+  ]);
+  h.state.leave = [{ id: 6, user: 41, leave_type: 'ANNUAL', status: 'APPROVED', slot_assignment: 3 }];
+  const nodes = await h.render();
+  const week = JSON.stringify(h.card(nodes, 'This week'));
+  assert.match(week, /QLD Pharmacy/);
+  assert.doesNotMatch(week, /Other pharmacy|Released shift/);
+  const requests = JSON.stringify(h.card(nodes, 'Requests'));
+  assert.match(requests, /QLD Pharmacy/);
+  assert.doesNotMatch(requests, /Pharmacy not supplied/);
+
+  h.state.pharmacyId = 72;
+  const switched = JSON.stringify(h.card(await h.render(), 'This week'));
+  assert.match(switched, /Other pharmacy/);
+  assert.doesNotMatch(switched, /QLD Pharmacy/);
+  assert.deepEqual(h.teamRosterQueries, []);
+});
+
+test('Expo Worker Home treats another worker’s response or malformed roster as unavailable, not empty', async () => {
+  const h = fixture();
+  h.state.workspace = 'internal';
+  h.state.roster = publishedRoster([rosterRow()], 99);
+  const failure = await h.render();
+  const note = h.card(failure, 'This week').props.children;
+  assert.equal(note.props.text, 'Your roster could not load.');
+  assert.doesNotMatch(JSON.stringify(failure), /QLD Pharmacy/);
+
+  h.state.roster = { worker_id: 41, total_shifts: 1, shifts: [] };
+  await note.props.onAction();
+  assert.equal(h.card(await h.render(), 'This week').props.children.props.text, 'Your roster could not load.');
+
+  h.state.roster = publishedRoster();
+  await h.card(await h.render(), 'This week').props.children.props.onAction();
+  assert.match(h.card(await h.render(), 'This week').props.children.props.text, /Nothing rostered/);
+});
+
+test('Expo Worker Home still routes a genuine confirmed booking separately from personal roster work', async () => {
+  const h = fixture();
+  h.state.workspace = 'internal';
+  h.state.roster = publishedRoster([rosterRow()]);
+  h.state.booked = [{
+    id: 22, pharmacyName: 'Locum Pharmacy',
+    assignedOccurrences: [{ slotId: 12, date: '2026-12-12', startTime: '08:45', endTime: '16:00', displayTimezone: 'Australia/Brisbane' }],
+  }];
+  const nodes = await h.render();
+  const hero = nodes.find(node => node.type === 'WorkerNextAction');
+  assert.match(hero.props.step.title, /Locum Pharmacy/);
+  assert.equal(hero.props.step.action, 'View shift');
+  hero.props.step.onPress();
+  assert.deepEqual(h.routes, ['/pharmacist/shifts/22']);
+  assert.match(JSON.stringify(h.card(nodes, 'This week')), /QLD Pharmacy/);
+
+  h.state.workspace = 'platform';
+  const count = h.rosterQueries.length;
+  const platformNodes = await h.render();
+  const publicHero = platformNodes.find(node => node.type === 'WorkerNextAction');
+  assert.match(publicHero.props.step.title, /Locum Pharmacy/);
+  assert.equal(h.rosterQueries.length, count, 'platform Home never requests the roster');
+  assert.deepEqual(h.teamRosterQueries, []);
 });

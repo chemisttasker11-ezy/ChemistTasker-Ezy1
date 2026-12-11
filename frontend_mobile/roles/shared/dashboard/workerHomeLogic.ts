@@ -48,9 +48,52 @@ export type RosterRowLike = {
   shiftDetail?: { id?: number | null; pharmacyName?: string | null; roleNeeded?: string | null } | null;
 };
 
+type PublishedRosterWireRow = {
+  assignment_id?: unknown;
+  pharmacy_id?: unknown;
+  pharmacy_name?: unknown;
+  slot_date?: unknown;
+  role?: unknown;
+  cover_released_at?: unknown;
+  request_timing?: { timezone?: unknown; starts_at?: unknown; ends_at?: unknown } | null;
+};
+
+const positiveId = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+const optionalString = (value: unknown) => typeof value === 'string' ? value : undefined;
+
+/** The published roster API returns only this worker. Still validate identity and scope before displaying Home. */
+export function personalPublishedRoster(value: unknown, workerId: number, pharmacyId?: number | null): RosterRowLike[] | null {
+  const result = value as { worker_id?: unknown; total_shifts?: unknown; shifts?: unknown } | null;
+  if (!positiveId(workerId) || result?.worker_id !== workerId || !Array.isArray(result.shifts)
+    || result.total_shifts !== result.shifts.length || (pharmacyId != null && !positiveId(pharmacyId))) return null;
+
+  const rows: RosterRowLike[] = [];
+  const seen = new Set<number>();
+  for (const item of result.shifts) {
+    const row = item as PublishedRosterWireRow | null;
+    if (!positiveId(row?.assignment_id) || !positiveId(row.pharmacy_id) || seen.has(row.assignment_id)) return null;
+    seen.add(row.assignment_id);
+    if (pharmacyId != null && row.pharmacy_id !== pharmacyId) continue;
+
+    rows.push({
+      id: row.assignment_id,
+      slotDate: optionalString(row.slot_date),
+      coverReleasedAt: optionalString(row.cover_released_at),
+      shiftDetail: { pharmacyName: optionalString(row.pharmacy_name), roleNeeded: optionalString(row.role) },
+      requestTiming: {
+        timezone: optionalString(row.request_timing?.timezone),
+        startsAt: optionalString(row.request_timing?.starts_at),
+        endsAt: optionalString(row.request_timing?.ends_at),
+      },
+    });
+  }
+  return rows;
+}
+
 type AssignmentOwner = { userId?: unknown; user_id?: unknown; user?: unknown; userDetail?: unknown; user_detail?: unknown };
 
-/** The roster endpoint includes colleagues. Match My roster's ID aliases and reject unknown ownership. */
+/** The older team roster endpoint includes colleagues. Match My roster's ID aliases and reject unknown ownership. */
 export function ownRosterAssignments<T extends AssignmentOwner>(rows: T[], userId: number | null | undefined): T[] {
   if (userId == null || !Number.isFinite(userId) || userId <= 0) return [];
   return rows.filter((row) => {

@@ -2247,7 +2247,7 @@
         },
         {
           "path": "shifts/serialization/projections.py",
-          "line": 109,
+          "line": 114,
           "import": "invoicing.services",
           "kind": "delayed"
         }
@@ -2375,6 +2375,12 @@
           "path": "shifts/pricing_data.py",
           "line": 108,
           "import": "workforce.award_rates",
+          "kind": "delayed"
+        },
+        {
+          "path": "shifts/selectors.py",
+          "line": 120,
+          "import": "workforce.models",
           "kind": "delayed"
         },
         {

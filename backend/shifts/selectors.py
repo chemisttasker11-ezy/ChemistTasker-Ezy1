@@ -115,6 +115,18 @@ def current_or_future_slots(*, now, today, pharmacies):
     return ShiftSlot.objects.filter(_future_or_current_slot_q(now, today, pharmacies=pharmacies))
 
 
+def published_roster_assignment_q():
+    """Guard confirmed reads without changing marketplace or legacy roster bookings."""
+    from workforce.models import RosterPeriod
+
+    # A copied roster has a DRAFT period even when unpublished_at is unset.
+    # Do not require a period for legacy assignments or reclassify non-roster bookings.
+    return Q(is_rostered=False) | (
+        Q(slot__unpublished_at__isnull=True)
+        & ~Q(slot__roster_period__status=RosterPeriod.Status.DRAFT)
+    )
+
+
 def _matching_shift_slot_exists(*, now, today, assigned_user_id=None, state='active'):
     slots = ShiftSlot.objects.filter(shift_id=OuterRef('pk'))
     slot_assignments = ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(
@@ -140,7 +152,10 @@ def _matching_shift_slot_exists(*, now, today, assigned_user_id=None, state='act
             Q(has_assignment=False) | Q(has_pending_payment=True)
         )
     elif state == 'confirmed':
-        scope = ShiftSlotAssignment.objects.filter(cover_released_at__isnull=True).filter(
+        slot_assignments = slot_assignments.filter(published_roster_assignment_q())
+        scope = ShiftSlotAssignment.objects.filter(
+            published_roster_assignment_q(), cover_released_at__isnull=True,
+        ).filter(
             Q(slot_date__gte=now.date() - timedelta(days=2))
             | Q(slot_date__isnull=True, slot__date__gte=now.date() - timedelta(days=2))
         )
