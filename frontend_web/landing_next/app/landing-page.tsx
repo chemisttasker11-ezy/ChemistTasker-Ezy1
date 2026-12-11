@@ -59,12 +59,6 @@ export default function LandingPage({ focusPlatformSection = false }: { focusPla
   const isManager = activeStaff.signupRole === null;
   const roleSignupLabel = activeStaff.signupRole === 'OWNER' ? 'Create a pharmacy owner account'
     : activeStaff.signupRole === 'PHARMACIST' ? 'Create a pharmacist account' : 'Create a pharmacy team account';
-  const orderedStaff = staffPersonas.map((_, position) => {
-    const offset = position - Math.floor(staffPersonas.length / 2);
-    const index = (staffRole + offset + staffPersonas.length) % staffPersonas.length;
-    return { persona: staffPersonas[index], index, distance: Math.abs(offset), active: offset === 0 };
-  });
-
   useEffect(() => {
     if (!focusPlatformSection) return;
     const section = window.location.hash.slice(1);
@@ -90,15 +84,18 @@ export default function LandingPage({ focusPlatformSection = false }: { focusPla
     const rail = staffRailRef.current;
     const selected = rail?.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (!rail || !selected || rail.scrollWidth <= rail.clientWidth) return;
+    const railBox = rail.getBoundingClientRect();
+    const selectedBox = selected.getBoundingClientRect();
+    if (selectedBox.left >= railBox.left + 8 && selectedBox.right <= railBox.right - 8) return;
     rail.scrollTo({
-      left: selected.offsetLeft - (rail.clientWidth - selected.offsetWidth) / 2,
+      left: rail.scrollLeft + selectedBox.left - railBox.left - (rail.clientWidth - selectedBox.width) / 2,
       behavior: reduceMotion ? 'auto' : 'smooth',
     });
   }, [staffRole, reduceMotion]);
 
   return <>
     <PublicHeader skipTarget="main" hasPlatformSections/>
-    <main id="main">
+    <main id="main" className="landing-main">
       <section className="hero">
         <div className="container hero-shell">
           <div className="hero-grid">
@@ -107,7 +104,7 @@ export default function LandingPage({ focusPlatformSection = false }: { focusPla
               <p className="hero-description">Find pharmacy work, discover talent and keep availability, teams and everyday workforce admin connected in one pharmacy-focused platform.</p>
               <div className="button-row"><LinkButton path={publicRoutes.publicShifts}>Find a Shift</LinkButton><LinkButton path={publicRoutes.publicTalent} secondary>Find Talent</LinkButton></div>
               <nav className="hero-personas" aria-label="Explore ChemistTasker workspaces">
-                <a href="#workspaces" data-persona="owner" onClick={()=>setStaffRole(0)}><i aria-hidden="true"/>Owner</a>
+                <a href="#workspaces" data-persona="owner" onClick={()=>setStaffRole(0)}><i aria-hidden="true"/>For pharmacy owners</a>
                 <a href="#workspaces" data-persona="pharmacist" onClick={()=>setStaffRole(2)}><i aria-hidden="true"/>Pharmacist</a>
                 <a href="#workspaces" data-persona="other-staff" onClick={()=>setStaffRole(4)}><i aria-hidden="true"/>Pharmacy team</a>
                 <Link href={user?publicRoutes.dashboard:`${publicRoutes.register}?role=EXPLORER`} data-persona="explorer"><i aria-hidden="true"/>New to pharmacy</Link>
@@ -147,46 +144,46 @@ export default function LandingPage({ focusPlatformSection = false }: { focusPla
       </section>
 
 
-      <section id="workspaces" tabIndex={-1} className="section container persona-showcase">
-        <div className="pharmacy-team-portrait">
-          <img src="/assets/personas/pharmacy-team.png" alt="A pharmacy team together in their workplace" loading="lazy" />
-        </div>
+      <section id="workspaces" tabIndex={-1} className="section container persona-showcase" aria-labelledby="workspaces-title">
         <div className="center-heading persona-heading">
-          <h2>See what ChemistTasker adds to your working day.</h2>
+          <h2 id="workspaces-title">See what ChemistTasker adds to your working day.</h2>
+          <p>Choose a role below to see the tools you’d use in a typical pharmacy day.</p>
         </div>
-        <div className="staff-persona-showcase" aria-label="Explore ChemistTasker for each pharmacy role">
-          <div ref={staffRailRef} className="staff-persona-rail" role="group" aria-label="Choose a pharmacy role">
-            {orderedStaff.map(({ persona, index, distance, active }) => (
+        <div className="pharmacy-team-portrait">
+          <Image src="/assets/personas/pharmacy-team.png" alt="The people who make up a pharmacy team" width={1672} height={941} sizes="(max-width: 780px) calc(100vw - 44px), (max-width: 1094px) calc(100vw - 64px), 1030px" />
+        </div>
+        <div className="staff-persona-showcase">
+          <p id="staff-role-label" className="staff-role-label">Choose your role</p>
+          <div ref={staffRailRef} className="staff-persona-rail" role="group" aria-labelledby="staff-role-label">
+            {staffPersonas.map((persona, index) => (
               <button
                 key={persona.label}
                 type="button"
                 className="staff-persona"
                 style={{ '--staff-accent': persona.accent } as React.CSSProperties}
-                data-active={active}
-                data-distance={distance}
-                aria-pressed={active}
+                aria-pressed={index === staffRole}
+                aria-controls="staff-workspace"
                 aria-label={`Show ${persona.label} benefits`}
                 onClick={() => setStaffRole(index)}
               >
                 <span className="staff-persona-figure">
-                  <img className="staff-persona-image" src={persona.image} alt="" aria-hidden="true" loading={distance < 2 ? 'eager' : 'lazy'} />
+                  <Image className="staff-persona-image" src={persona.image} alt="" fill sizes="(max-width: 780px) 6.75rem, 130px" />
                 </span>
                 <span className="staff-persona-role">{persona.label}</span>
-                <span className="staff-persona-summary">{persona.short}</span>
               </button>
             ))}
           </div>
-          <div className="staff-persona-detail" aria-live="polite" style={{ '--staff-accent': activeStaff.accent } as React.CSSProperties}>
-            <strong>{activeStaff.heading}</strong>
-            <p>{activeStaff.detail}</p>
-            <div className="staff-persona-tools" aria-label={`${activeStaff.label} ChemistTasker tools`}>
-              {activeStaff.tools.map(tool => <span key={tool}>{tool}</span>)}
-            </div>
-          </div>
         </div>
-        <div className="role-panel persona-board" data-accent={activeStaff.group} style={{ '--staff-accent': activeStaff.accent } as React.CSSProperties}>
+        <div id="staff-workspace" className="role-panel persona-board" data-accent={activeStaff.group} style={{ '--staff-accent': activeStaff.accent } as React.CSSProperties}>
           <div className="role-copy persona-copy" key={`copy-${staffRole}`}>
-            <h3>Made for your role.</h3>
+            <div className="staff-persona-detail">
+              <p className="staff-persona-current">{activeStaff.label}</p>
+              <h3>{activeStaff.heading}</h3>
+              <p>{activeStaff.detail}</p>
+              <ul className="staff-persona-tools" aria-label={`${activeStaff.label} tools`}>
+                {activeStaff.tools.map(tool => <li key={tool}>{tool}</li>)}
+              </ul>
+            </div>
             <ul className="check-list">{activeStaff.benefits.map(benefit => <li key={benefit}><Check/>{benefit}</li>)}</ul>
             {isManager && status === 'anonymous' &&
               <p>Manager access comes from your pharmacy owner’s invitation. Use the account they invited. <strong>No invitation yet?</strong> Ask your pharmacy owner to send one to the email you use for ChemistTasker.</p>}
@@ -219,9 +216,10 @@ export default function LandingPage({ focusPlatformSection = false }: { focusPla
             <p className="illustration-note">Illustrative workflow preview — available tools depend on role and permissions.</p>
           </div>
         </div>
+        <p className="staff-selection-status" role="status">{activeStaff.label} workspace selected</p>
       </section>
 
-      <section id="features" tabIndex={-1} className="section container"><div className="section-heading"><div><p className="eyebrow">LESS JUGGLING. MORE CONNECTION.</p><h2>Everything your workforce needs.<br/><span className="muted-heading">Finally, in one place.</span></h2></div><p>From filling a shift to keeping your team in the loop.<br/>Make room for a more organised working day.</p></div><div className="feature-grid">{features.map(({icon:Icon,title,text,colour})=><article className="feature-card" key={title}><span className={`icon-box ${colour}`}><Icon size={23}/></span><h3>{title}</h3><p>{text}</p></article>)}</div><div className="clinical-utility"><Link className="hero-calculator" href={publicRoutes.calculator} aria-label="Open children's dose calculator"><span className="hero-calculator-icon"><MeasuringCylinder/></span><span className="hero-calculator-copy"><span className="hero-calculator-kicker">CLINICAL UTILITY</span><strong>Children’s dose calculator</strong><span>Oral anti-infectives · Source-linked doses</span></span><ArrowUpRight size={18} aria-hidden="true"/></Link></div><div className="feature-jumps"><a className="text-link" href="#all-features">Explore all capabilities <ArrowRight size={18}/></a><a className="text-link" href="#escalation">Watch the five-tier concept <ArrowRight size={18}/></a></div></section>
+      <section id="features" tabIndex={-1} className="section container"><div className="section-heading"><div><p className="eyebrow">LESS JUGGLING. MORE CONNECTION.</p><h2>Everything your workforce needs.<br/><span className="muted-heading">Finally, in one place.</span></h2></div><p>From filling a shift to keeping your team in the loop.<br/>Make room for a more organised working day.</p></div><div className="feature-grid">{features.map(({icon:Icon,title,text,colour})=><article className="feature-card" key={title}><span className={`icon-box ${colour}`}><Icon size={23}/></span><h3>{title}</h3><p>{text}</p></article>)}</div><div className="clinical-utility"><Link className="hero-calculator" href={publicRoutes.calculator}><span className="hero-calculator-icon"><MeasuringCylinder/></span><span className="hero-calculator-copy"><span className="hero-calculator-kicker">CLINICAL UTILITY</span><strong>Children’s dose calculator</strong><span>Oral anti-infectives · Source-linked doses</span></span><ArrowUpRight size={18} aria-hidden="true"/></Link></div><div className="feature-jumps"><a className="text-link" href="#all-features">Explore all capabilities <ArrowRight size={18}/></a><a className="text-link" href="#escalation">Watch the five-tier concept <ArrowRight size={18}/></a></div></section>
       <TierExplainer/>
 
       <section id="how-it-works" tabIndex={-1} className="workflow-section"><div className="container workflow-grid"><div><p className="eyebrow">A LITTLE MORE ORDER. A LOT MORE EASE.</p><h2>Make space for<br/>a smoother day.</h2><p className="section-description">Keep the plan visible, the team informed and the next step clear. Your pharmacy’s everyday work deserves a place of its own.</p><ul className="check-list"><li><Check/> Plan tasks and events in a shared calendar</li><li><Check/> Stay across availability and coverage</li><li><Check/> Keep updates close to the work</li></ul><Link className="text-link" href={startPath}>Bring your team together <ArrowRight size={18}/></Link></div><div className="calendar-demo" aria-label="Illustrative pharmacy calendar"><div className="demo-top"><div><span className="demo-label">YOUR PHARMACY, AT A GLANCE</span><h3>The day ahead</h3></div><span className="demo-tag">Product preview</span></div><div className="calendar-heading"><strong>Monday, 7 September</strong><CalendarDays size={18}/></div><div className="week-row">{['MON','TUE','WED','THU','FRI'].map((d,i)=><div key={d} className={i===0?'selected':''}><span>{d}</span><strong>{7+i}</strong></div>)}</div><div className="task-row"><span className="task-time">08:30</span><span className="task-line purple-line"/><div><strong>Opening checklist</strong><span>Daily tasks · Pharmacy team</span></div><span className="status done">Done</span></div><div className="task-row"><span className="task-time">10:00</span><span className="task-line cyan-line"/><div><strong>Team handover</strong><span>Keep everyone in the loop</span></div><span className="status">Upcoming</span></div><div className="task-row"><span className="task-time">14:00</span><span className="task-line pink-line"/><div><strong>Stock review</strong><span>A little planning goes a long way</span></div><span className="status">Upcoming</span></div><div className="demo-bottom"><CheckCheck size={17}/> A shared plan. A connected team.</div></div></div></section>

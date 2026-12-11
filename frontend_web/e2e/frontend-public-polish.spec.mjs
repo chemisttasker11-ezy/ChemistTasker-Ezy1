@@ -26,7 +26,7 @@ test('public role choices keep the selected role and lead into real signup choic
   await page.clock.install();
   await page.clock.fastForward(8000);
   await expect(selected).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('link', { name: 'Owner', exact: true }).first().press('Enter');
+  await page.getByRole('link', { name: 'For pharmacy owners', exact: true }).first().press('Enter');
   const owner = workspaces.getByRole('link', { name: 'Create a pharmacy owner account' });
   await expect(owner).toHaveAttribute('href', '/register?role=OWNER');
   await owner.press('Enter');

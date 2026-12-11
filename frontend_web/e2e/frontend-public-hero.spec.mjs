@@ -47,7 +47,7 @@ for (const viewport of [
 
     const roles = hero.getByRole('navigation', { name: 'Explore ChemistTasker workspaces' });
     const links = roles.getByRole('link');
-    await expect(links).toHaveText(['Owner', 'Pharmacist', 'Pharmacy team', 'New to pharmacy']);
+    await expect(links).toHaveText(['For pharmacy owners', 'Pharmacist', 'Pharmacy team', 'New to pharmacy']);
     const boxes = await links.evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
     for (const box of boxes) {
       expect(box.width).toBeGreaterThanOrEqual(44);

@@ -68,7 +68,7 @@ async function capture(page, main, testInfo, name) {
 
 const modes = [
   { width: 320, height: 780, zoom: 1.3, userAgent: androidAgent, store: 'Open Google Play', storeUrl: 'https://play.google.com/store/apps/details?id=com.chemisttasker.app' },
-  { width: 390, height: 844, userAgent: iosAgent, store: 'Open the App Store', storeUrl: 'https://apps.apple.com/sb/app/chemisttasker/id6759088580' },
+  { width: 390, height: 844, userAgent: iosAgent, store: 'Open the App Store', storeUrl: 'https://apps.apple.com/au/app/chemisttasker/id6759088580' },
   defaults,
 ];
 

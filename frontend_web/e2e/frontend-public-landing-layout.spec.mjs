@@ -100,3 +100,59 @@ for (const [width, scale] of [[320, 2], [800, 1], [1440, 1]]) {
     await expect(page.locator('footer')).toHaveCSS('background-color', 'rgb(7, 21, 47)');
   });
 }
+
+for (const width of [320, 390, 720, 1440]) {
+  test(`workspaces stay next to the stable role chooser at ${width}px`, async ({ page }) => {
+    expect(new URL(origin).hostname).toBe('127.0.0.1');
+    await page.setViewportSize({ width, height: 850 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
+    await page.route('**/*', route => {
+      const request = route.request();
+      return new URL(request.url()).origin === origin && ['GET', 'HEAD'].includes(request.method())
+        ? route.continue() : route.abort();
+    });
+    await page.goto(origin);
+    await page.evaluate(() => document.fonts.ready);
+    const section = page.locator('#workspaces');
+    const roleRail = section.getByRole('group', { name: 'Choose your role' });
+    const buttons = roleRail.getByRole('button');
+    const panel = section.locator('#staff-workspace');
+    const labels = await buttons.allTextContents();
+    expect(labels).toHaveLength(9);
+    expect(labels[0]).toBe('Pharmacy Owner');
+    expect(labels[8]).toBe('Junior Pharmacy Staff');
+
+    const layout = await section.evaluate(el => {
+      const box = selector => el.querySelector(selector).getBoundingClientRect();
+      return {
+        title: box('.persona-heading').bottom,
+        portrait: box('.pharmacy-team-portrait').top,
+        gap: box('#staff-workspace').top - box('.staff-persona-rail').bottom,
+      };
+    });
+    expect(layout.title).toBeLessThan(layout.portrait);
+    expect(layout.gap).toBeGreaterThanOrEqual(0);
+    expect(layout.gap).toBeLessThan(24);
+
+    for (const [index, key, adjacent] of [[3, 'Enter', 4], [8, 'Space', 7]]) {
+      const current = buttons.nth(index);
+      await current.focus();
+      await page.keyboard.press(key);
+      await expect(current).toBeFocused();
+      await expect(current).toHaveCSS('outline-width', '3px');
+      await expect(current).toHaveAttribute('aria-pressed', 'true');
+      await expect(roleRail.locator('button[aria-pressed=true]')).toHaveCount(1);
+      await expect(panel.locator('.staff-persona-current')).toHaveText(labels[index]);
+      expect(await buttons.allTextContents()).toEqual(labels);
+      await page.keyboard.press(index === 8 ? 'Shift+Tab' : 'Tab');
+      await expect(buttons.nth(adjacent)).toBeFocused();
+    }
+
+    await page.addStyleTag({ content: `
+      .landing-main * { line-height: 1.5 !important; letter-spacing: .12em !important; word-spacing: .16em !important; }
+      .landing-main p { margin-bottom: 2em !important; }
+    ` });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  });
+}

@@ -195,49 +195,6 @@
 .persona-switcher .role-tabs button[data-accent="explorer"][aria-selected=true]{color:#008FA0;border:1px solid #00BDD230;background:#effcfd}
 
 
-/* Role portrait showcase: no card chrome, large people-first imagery above the four-workspace switcher. */
-.staff-persona-showcase{margin:2px auto 46px;max-width:1180px}
-.staff-persona-rail{display:flex;align-items:flex-end;justify-content:center;gap:4px;min-height:320px;padding:0 4px}
-.staff-persona{--staff-accent:var(--purple);appearance:none;border:0;background:transparent;color:var(--body);display:flex;flex:0 1 108px;min-width:0;flex-direction:column;align-items:center;justify-content:flex-end;padding:0 4px 8px;text-align:center;transition:flex-basis .32s ease,transform .28s ease,opacity .2s ease,color .2s ease}
-.staff-persona:hover,.staff-persona:focus-visible{transform:translateY(-5px);color:var(--navy)}
-.staff-persona[aria-pressed=true]{flex-basis:232px;color:var(--navy)}
-.staff-persona-figure{display:flex;width:100%;height:174px;align-items:flex-end;justify-content:center;overflow:visible}
-.staff-persona-image{width:100%;max-width:126px;height:174px;object-fit:contain;object-position:center bottom;mix-blend-mode:multiply;transform-origin:center bottom;transition:transform .28s ease,opacity .2s ease;opacity:.74}
-.staff-persona[aria-pressed=true] .staff-persona-figure{height:286px}
-.staff-persona[aria-pressed=true] .staff-persona-image{max-width:228px;height:286px;opacity:1;transform:translateY(2px)}
-.staff-persona-role{display:block;margin-top:9px;color:inherit;font-size:10px;font-weight:700;line-height:1.25}
-.staff-persona[aria-pressed=true] .staff-persona-role{font-size:13px;color:var(--staff-accent)}
-.staff-persona-summary{display:block;max-width:132px;margin-top:4px;color:#8190a3;font-size:8px;line-height:1.35}
-.staff-persona[aria-pressed=true] .staff-persona-summary{max-width:210px;color:#65738a;font-size:9px}
-.staff-persona-detail{--staff-accent:var(--purple);max-width:720px;margin:16px auto 0;text-align:center}
-.staff-persona-detail-role{display:block;color:var(--staff-accent);font-size:9px;font-weight:800;letter-spacing:1.35px;text-transform:uppercase}
-.staff-persona-detail>strong{display:block;margin-top:7px;color:var(--navy);font:500 24px/1.2 Outfit,sans-serif;letter-spacing:-.025em}
-.staff-persona-detail>p{max-width:630px;margin:10px auto 0;font-size:11px;line-height:1.75}
-.staff-persona-tools{display:flex;justify-content:center;flex-wrap:wrap;gap:7px;margin-top:13px}
-.staff-persona-tools span{border-bottom:2px solid color-mix(in srgb,var(--staff-accent) 38%,transparent);padding:3px 4px 4px;color:#66748a;font-size:8px;font-weight:700;letter-spacing:.45px;text-transform:uppercase}
-@media(max-width:980px){
-  .staff-persona-rail{justify-content:flex-start;overflow-x:auto;overscroll-behavior-inline:contain;scroll-snap-type:x proximity;margin-left:-32px;margin-right:-32px;padding:0 32px 12px;min-height:292px;scrollbar-width:thin}
-  .staff-persona{flex:0 0 112px;scroll-snap-align:center}
-  .staff-persona[aria-pressed=true]{flex-basis:205px}
-  .staff-persona[aria-pressed=true] .staff-persona-figure{height:252px}
-  .staff-persona[aria-pressed=true] .staff-persona-image{max-width:198px;height:252px}
-}
-@media(max-width:780px){
-  .staff-persona-showcase{margin-bottom:34px}
-  .staff-persona-rail{margin-left:-22px;margin-right:-22px;padding-left:22px;padding-right:22px;min-height:268px}
-  .staff-persona{flex-basis:102px}
-  .staff-persona[aria-pressed=true]{flex-basis:178px}
-  .staff-persona-figure{height:154px}
-  .staff-persona-image{height:154px;max-width:112px}
-  .staff-persona[aria-pressed=true] .staff-persona-figure{height:225px}
-  .staff-persona[aria-pressed=true] .staff-persona-image{max-width:174px;height:225px}
-  .staff-persona-detail>strong{font-size:21px}
-  .staff-persona-summary{font-size:7.5px}
-}
-@media(prefers-reduced-motion:reduce){
-  .staff-persona,.staff-persona-image{transition:none}
-}
-
 /* The portrait rail is the selector for the workspace below. */
 .pharmacy-team-portrait{margin:0 auto 48px;max-width:1030px}
 .pharmacy-team-portrait img{width:100%;height:auto}
@@ -254,29 +211,6 @@
 .mobile-app-promo-links a:focus-visible{outline:3px solid #0878B7;outline-offset:3px}
 .persona-heading{margin-bottom:36px}
 .persona-heading h2{max-width:780px;margin:0 auto}
-.staff-persona-showcase{margin-bottom:44px}
-.staff-persona-rail{min-height:356px;gap:0;overflow:hidden;align-items:flex-end;padding:0 12px 10px}
-.staff-persona{position:relative;flex:0 1 116px;min-height:228px;margin-left:-8px;padding:0 3px 9px;scroll-snap-align:center;transition:flex-basis .38s cubic-bezier(.2,.8,.2,1),transform .28s ease,opacity .28s ease}
-.staff-persona:first-child{margin-left:0}
-.staff-persona[data-distance="4"]{z-index:1;opacity:.58}
-.staff-persona[data-distance="3"]{z-index:2;opacity:.68}
-.staff-persona[data-distance="2"]{z-index:3;opacity:.78}
-.staff-persona[data-distance="1"]{z-index:4;opacity:.9}
-.staff-persona[data-active="true"]{z-index:5;flex-basis:224px;min-height:344px;opacity:1}
-.staff-persona-figure{height:158px}
-.staff-persona-image{height:158px;max-width:118px;object-fit:contain;mix-blend-mode:normal;opacity:1}
-.staff-persona[data-active="true"] .staff-persona-figure{height:290px}
-.staff-persona[data-active="true"] .staff-persona-image{height:290px;max-width:218px;transform:none}
-.staff-persona-role{margin-top:8px;font-size:11px}
-.staff-persona[data-active="true"] .staff-persona-role{font-size:14px}
-.staff-persona-summary{font-size:9px;line-height:1.4;color:#53627a}
-.staff-persona[data-active="true"] .staff-persona-summary{font-size:10px;color:#53627a}
-.staff-persona:focus-visible{outline:3px solid #0878B7;outline-offset:2px;border-radius:12px}
-.staff-persona-detail{margin-top:16px}
-.staff-persona-detail>strong{font-size:28px}
-.staff-persona-detail>p{font-size:13px;line-height:1.65}
-.staff-persona-tools{gap:11px;margin-top:16px}
-.staff-persona-tools span{font-size:10px;color:#4e5d74}
 .persona-board::before{background:var(--staff-accent)}
 .persona-board[data-accent] .persona-mark{background:#eef3f8;color:var(--staff-accent)}
 .persona-board[data-accent] .workspace-index{background:#eef3f8;color:var(--staff-accent)}
@@ -284,12 +218,6 @@
 .persona-board .persona-copy h3{margin-bottom:24px}
 .persona-board .persona-copy .check-list{margin-top:0}
 .persona-board .workspace-welcome h4{margin-top:0}
-@media(max-width:980px){
-  .staff-persona-rail{justify-content:flex-start;overflow-x:auto;min-height:336px;margin:0 -32px;padding:0 32px 14px;scrollbar-width:thin}
-  .staff-persona{flex:0 0 108px;min-height:216px}
-  .staff-persona[data-active="true"]{flex-basis:205px;min-height:326px}
-  .staff-persona[data-active="true"] .staff-persona-figure,.staff-persona[data-active="true"] .staff-persona-image{height:270px}
-}
 @media(max-width:620px){
   .pharmacy-team-portrait{margin-bottom:30px}
   .clinical-utility{justify-content:center;padding-top:0}
@@ -300,18 +228,7 @@
   .mobile-app-promo-links{gap:10px}
   .mobile-app-promo-links img{width:124px;height:38px}
   .persona-heading{margin-bottom:18px}
-  .staff-persona-rail{min-height:304px;margin:0 -22px;padding:0 22px 14px}
-  .staff-persona{flex-basis:92px;min-height:190px}
-  .staff-persona-figure,.staff-persona-image{height:132px}
-  .staff-persona-image{max-width:96px}
-  .staff-persona[data-active="true"]{flex-basis:180px;min-height:290px}
-  .staff-persona[data-active="true"] .staff-persona-figure,.staff-persona[data-active="true"] .staff-persona-image{height:236px}
-  .staff-persona[data-active="true"] .staff-persona-image{max-width:178px}
-  .staff-persona-role{font-size:9px}
-  .staff-persona[data-active="true"] .staff-persona-role{font-size:12px}
-  .staff-persona-summary{display:none}
-  .staff-persona-detail>strong{font-size:23px}
-  .staff-persona-detail>p{font-size:12px}
+
 }
 
 /* Hero composition */
@@ -584,3 +501,95 @@
   .landing-footer .footer-main { grid-template-columns:repeat(2,minmax(0,1fr)); gap:26px 18px; padding-bottom:24px; }
   .landing-footer .footer-main > div:first-child,.landing-footer .footer-main > div:last-child { grid-column:1/-1; }
 }
+
+/* Landing: supporting type, and a stable people-to-workspace sequence. */
+.landing-main .value-strip > div > span{font-size:.9375rem;line-height:1.45}
+.landing-main .value-strip strong,.landing-main .photo-caption{font-size:.875rem;line-height:1.45}
+.landing-main .eyebrow{font-size:.8125rem;line-height:1.4;letter-spacing:.075em}
+.landing-main .feature-card p,.landing-main .section-heading>p,.landing-main .section-description,
+.landing-main .mobile-app-promo-intro p{font-size:1rem;line-height:1.55}
+.landing-main .hero .button,.landing-main .persona-actions .button,.landing-main .final-cta .button{
+  max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center
+}
+.landing-main .hero-personas [data-persona="owner"]{color:var(--navy);font-weight:700}
+.landing-main .community-pill{max-width:calc(100% - 55px);white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+.landing-main .week-row{grid-template-columns:repeat(5,minmax(0,1fr))}
+.landing-main .week-row>div{padding-inline:2px}
+.landing-main .week-row span{font-size:.6875rem;letter-spacing:0;color:var(--body);overflow-wrap:anywhere}
+.landing-main .week-row .selected span{color:#fff}
+.landing-main .calendar-demo .task-time,.landing-main .calendar-demo .status{color:var(--body);font-size:.6875rem}
+.landing-main .calendar-demo .status.done{color:#086449}
+.landing-main .calendar-demo .status{white-space:normal;overflow-wrap:anywhere}
+.landing-main .persona-actions .button{font-size:.875rem}
+.landing-main .workspace-demo .illustration-note{font-size:.75rem;line-height:1.5}
+.landing-main .public-board-showcase{padding-bottom:clamp(2rem,4vw,4rem)}
+.landing-main .persona-showcase{padding-top:0}
+.landing-main .persona-heading{margin-bottom:clamp(1.5rem,3vw,2.5rem)}
+.landing-main .persona-heading h2{text-wrap:balance}
+.landing-main .persona-heading p{max-width:52ch;margin:.75rem auto 0;font-size:1rem;line-height:1.55}
+.landing-main .pharmacy-team-portrait{margin-bottom:clamp(1rem,2vw,1.75rem)}
+.landing-main .staff-persona-showcase{max-width:1180px;margin:0 auto .625rem}
+.landing-main .staff-role-label{text-align:center;color:var(--navy);font-size:1rem;font-weight:700}
+.landing-main .staff-persona-rail{
+  position:relative;display:flex;justify-content:flex-start;align-items:stretch;min-height:0;
+  margin:0;gap:6px;padding:8px 7px 9px;max-width:100%;overflow-x:auto;
+  overscroll-behavior-inline:contain;scroll-snap-type:x proximity;scroll-padding-inline:7px;
+  scrollbar-width:thin
+}
+.landing-main .staff-persona{
+  appearance:none;display:flex;flex:1 0 6.75rem;min-width:0;align-items:center;flex-direction:column;
+  padding:6px 4px 8px;text-align:center;scroll-snap-align:center;background:transparent;
+  border:1px solid transparent;border-radius:12px;color:var(--navy);transform:none;
+  transition:background-color .18s ease
+}
+.landing-main .staff-persona[aria-pressed=true]{
+  flex-basis:6.75rem;border-color:var(--staff-accent);background:color-mix(in srgb,var(--staff-accent) 6%,white)
+}
+.landing-main .staff-persona:focus-visible{outline:3px solid var(--ct-focus);outline-offset:2px}
+.landing-main .staff-persona:not([aria-pressed=true]):hover{background:var(--ct-surface-muted)}
+.landing-main .staff-persona .staff-persona-figure{
+  position:relative;display:block;width:100%;height:clamp(6.25rem,11vw,9rem)
+}
+.landing-main .staff-persona .staff-persona-image{
+  object-fit:contain;object-position:center bottom;transform-origin:center bottom;opacity:.88;transform:scale(.86);transition:transform .22s ease,opacity .18s ease
+}
+.landing-main .staff-persona[aria-pressed=true] .staff-persona-image{opacity:1;transform:scale(1)}
+.landing-main .staff-persona .staff-persona-role{
+  display:block;margin-top:6px;color:var(--navy);font-size:.8125rem;font-weight:700;line-height:1.35;overflow-wrap:anywhere
+}
+.landing-main .staff-persona[aria-pressed=true] .staff-persona-role::after{
+  content:"";display:block;width:1.4rem;height:3px;margin:5px auto 0;background:var(--staff-accent);border-radius:3px
+}
+.landing-main .staff-persona-detail{max-width:none;margin:0 0 1rem;text-align:left}
+.landing-main .persona-copy .staff-persona-detail h3{
+  margin:0 0 .5rem;font-size:clamp(1.5rem,3vw,2.125rem);line-height:1.17;text-wrap:balance
+}
+.landing-main .staff-persona-detail>p{margin:0;font-size:1rem;line-height:1.55}
+.landing-main .staff-persona-detail .staff-persona-current{
+  margin:0 0 .375rem;color:var(--navy);font-size:.875rem;font-weight:700
+}
+.landing-main .staff-persona-tools{display:flex;flex-wrap:wrap;justify-content:flex-start;list-style:none;gap:.375rem 1rem;padding:0;margin:.625rem 0 0}
+.landing-main .staff-persona-tools li{
+  border-bottom:2px solid color-mix(in srgb,var(--staff-accent) 38%,transparent);
+  padding:0 0 2px;color:var(--body);font-size:.8125rem;font-weight:600
+}
+@media(min-width:781px){
+  .landing-main .feature-card p,.landing-main .section-heading>p,.landing-main .section-description,
+  .landing-main .mobile-app-promo-intro p,.landing-main .persona-heading p,
+  .landing-main .staff-persona-detail>p{font-size:1.0625rem}
+}
+@media(max-width:540px){
+  .landing-main .feature-card{padding-inline:14px}
+  .landing-main .hero .button-row{flex-wrap:wrap}
+}
+@media(prefers-reduced-motion:reduce){
+  .landing-main .staff-persona,.landing-main .staff-persona .staff-persona-image{transition:none}
+}
+
+.landing-main .staff-selection-status{
+  position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+  clip-path:inset(50%);white-space:nowrap;border:0
+}
+
+/* Fractional tracks must not inherit the min-content width of spaced text. */
+.landing-main .feature-card{min-width:0;overflow-wrap:anywhere}
