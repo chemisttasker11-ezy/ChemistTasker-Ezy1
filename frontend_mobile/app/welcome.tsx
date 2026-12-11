@@ -1,20 +1,24 @@
-import React, { useState } from 'react';
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import React, { useLayoutEffect, useState } from 'react';
+import { Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { openWebPage } from '@/features/explore/webLinks';
-import { useRouter } from 'expo-router';
+import { useIsFocused, useNavigation, useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
+import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import Animated, { FadeIn, FadeInUp, useReducedMotion } from 'react-native-reanimated';
 import { ArrowRight, BookOpen, Building2, Check, LogIn, ShieldCheck, Smartphone, UserPlus, Users } from 'lucide-react-native';
 import { Button, IconTile, ScalePressable, type Tone } from '@/components/ui';
-import { AuthLink, BrandBand, BrandStatusStrip, useBrandTopRow } from '@/components/AuthLayout';
+import { AuthLink } from '@/components/AuthLayout';
 import { colors, font, radius, space, tokens, touch, type } from '@/constants/tokens';
 import { durations, easings } from '@/constants/motion';
 import type { RegisterRole } from '@/utils/registerRole';
 
 // Bundled mobile derivative of landing_next/public/assets/personas/pharmacy-team.png.
 const heroPhoto = require('../assets/images/landing/pharmacy-team.webp');
+// Full-colour public lockup, kept local for offline welcome screens.
+const welcomeLogo = require('../assets/images/landing/chemisttasker-logo.png');
 // The light sheet rides up over the band by this much (same as AuthLayout).
 const SHEET_OVERLAP = 24;
 
@@ -90,14 +94,43 @@ const VALUES: { icon: React.ReactElement; tone: Tone; title: string; line: strin
     { icon: <ShieldCheck />, tone: 'cyan', title: 'Role-aware access', line: 'The right tools for each person' },
 ];
 
+/** Match the public page hero’s white base with its cyan and pink washes. */
+function WelcomeBackdrop() {
+    return (
+        <View accessible={false} pointerEvents="none" style={StyleSheet.absoluteFill}>
+            <LinearGradient colors={['#FFFFFF', '#FBFCFF']} style={StyleSheet.absoluteFill} />
+            <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+                <Defs>
+                    <RadialGradient id="welcomeRose" cx="32%" cy="72%" rx="48%" ry="48%">
+                        <Stop offset="0" stopColor="#FCEFFC" />
+                        <Stop offset="1" stopColor="#FCEFFC" stopOpacity={0} />
+                    </RadialGradient>
+                    <RadialGradient id="welcomeCyan" cx="88%" cy="35%" rx="52%" ry="52%">
+                        <Stop offset="0" stopColor="#E7FAFF" />
+                        <Stop offset="1" stopColor="#E7FAFF" stopOpacity={0} />
+                    </RadialGradient>
+                </Defs>
+                <Rect width="100%" height="100%" fill="url(#welcomeRose)" />
+                <Rect width="100%" height="100%" fill="url(#welcomeCyan)" />
+            </Svg>
+        </View>
+    );
+}
+
 /** Signed-out landing. Keep the whole team visible and the account actions easy to reach. */
 export default function WelcomeScreen() {
     const router = useRouter();
+    const navigation = useNavigation();
+    const isFocused = useIsFocused();
     const { width, height, fontScale } = useWindowDimensions();
     const { bottom, left, right, top } = useSafeAreaInsets();
     const reduceMotion = useReducedMotion();
-    const { topRowEnd, onBandLayout } = useBrandTopRow();
     const [role, setRole] = useState<RegisterRole | null>(null);
+    useLayoutEffect(() => {
+        if (Platform.OS !== 'ios' || !isFocused) return;
+        navigation.setOptions({ statusBarStyle: 'dark' });
+        return () => navigation.setOptions({ statusBarStyle: undefined });
+    }, [isFocused, navigation]);
     const availableWidth = width - left - right;
     const compact = availableWidth < 380;
     const oneColumn = compact || fontScale >= 1.3;
@@ -134,25 +167,25 @@ export default function WelcomeScreen() {
 
     return (
         <View style={styles.container}>
-            <BrandStatusStrip topRowEnd={topRowEnd} />
+            {isFocused ? <StatusBar style="dark" /> : null}
+            <View style={{ height: top }} />
             <SafeAreaView style={styles.flex} edges={['left', 'right']}>
                 <ScrollView contentContainerStyle={[styles.scrollContent, !dockActions && { paddingBottom: bottom }]} showsVerticalScrollIndicator={false}>
-                    <BrandBand
-                        topRowEnd={topRowEnd}
-                        onLayout={onBandLayout}
-                        style={[styles.band, compact ? styles.gutterCompact : null]}
-                    >
+                    <View style={[styles.band, compact ? styles.gutterCompact : null]}>
+                        <WelcomeBackdrop />
                         <View style={styles.column}>
                             <Animated.View
                                 entering={reduceMotion ? undefined : FadeIn.duration(durations.slow).easing(easings.smoothOut)}
                                 style={styles.pitch}
                             >
-                                <View style={styles.brandLine}>
-                                    <View style={styles.brandRule} accessible={false} />
-                                    <Text style={styles.eyebrow} maxFontSizeMultiplier={1.6}>
-                                        ChemistTasker
-                                    </Text>
-                                </View>
+                                <Image
+                                    source={welcomeLogo}
+                                    style={styles.brandLogo}
+                                    contentFit="contain"
+                                    priority="high"
+                                    accessible
+                                    accessibilityLabel="ChemistTasker"
+                                />
                                 <Text accessibilityRole="header" style={[styles.headline, compact && styles.headlineCompact]} maxFontSizeMultiplier={1.6}>
                                     {'Locum shifts.\nPharmacy teams.\n'}
                                     <Text style={styles.headlineAccent}>Better together.</Text>
@@ -171,7 +204,7 @@ export default function WelcomeScreen() {
                                 style={styles.photoGroup}
                             >
                                 <LinearGradient
-                                    colors={['#F3F0FF', '#E4ECFF', '#DAD0FA']}
+                                    colors={['#F3F5FC', '#ECF6FC', '#EAE6F7']}
                                     start={{ x: 0, y: 0 }}
                                     end={{ x: 1, y: 1 }}
                                     style={styles.photo}
@@ -191,7 +224,7 @@ export default function WelcomeScreen() {
                                 </Text>
                             </Animated.View>
                         </View>
-                    </BrandBand>
+                    </View>
 
                     <View style={[styles.sheet, compact ? styles.gutterCompact : null]}>
                         <View style={[styles.column, styles.sheetColumn]}>
@@ -301,10 +334,11 @@ export default function WelcomeScreen() {
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.pageBg },
+    container: { flex: 1, backgroundColor: '#FFFFFF' },
     flex: { flex: 1 },
     scrollContent: { flexGrow: 1 },
     band: {
+        backgroundColor: '#FBFCFF',
         paddingHorizontal: space.xl,
         paddingTop: space.lg,
         paddingBottom: space.lg + SHEET_OVERLAP,
@@ -312,28 +346,18 @@ const styles = StyleSheet.create({
     gutterCompact: { paddingHorizontal: space.lg },
     column: { width: '100%', maxWidth: 520, alignSelf: 'center', gap: space.lg },
     pitch: { gap: space.sm },
-    brandLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-    brandRule: { width: 18, height: 2, borderRadius: radius.pill, backgroundColor: tokens.dark.secondary },
-    eyebrow: {
-        color: tokens.light.surfaceBg,
-        fontFamily: font.inter.semiBold,
-        fontSize: 12,
-        lineHeight: 16,
-        letterSpacing: 1.4,
-        textTransform: 'uppercase',
-    },
+    brandLogo: { width: 120, height: 50, marginBottom: space.xs },
     headlineCompact: { fontSize: 32, lineHeight: 36 },
     headline: {
-        color: tokens.light.surfaceBg,
+        color: tokens.light.textNavy,
         fontFamily: type.displayLarge.fontFamily,
         fontSize: type.displayLarge.fontSize,
         lineHeight: type.displayLarge.lineHeight,
         letterSpacing: type.displayLarge.letterSpacing,
     },
-    // Web hero accent: light magenta, >= 5.7:1 on every gradient stop.
-    headlineAccent: { color: tokens.dark.secondary },
+    headlineAccent: { color: tokens.light.accentStrong },
     lede: {
-        color: tokens.light.tone.violet.bg,
+        color: tokens.light.textSecondary,
         fontFamily: font.inter.regular,
         fontSize: type.bodyLarge.fontSize,
         lineHeight: type.bodyLarge.lineHeight,
@@ -346,10 +370,10 @@ const styles = StyleSheet.create({
         overflow: 'hidden',
         borderRadius: radius.card,
         borderCurve: 'continuous',
-        backgroundColor: '#E4ECFF',
+        backgroundColor: '#ECF6FC',
     },
     captionText: {
-        color: tokens.light.tone.violet.bg,
+        color: tokens.light.textSecondary,
         fontFamily: font.inter.semiBold,
         fontSize: type.labelMedium.fontSize,
         lineHeight: type.labelMedium.lineHeight,
