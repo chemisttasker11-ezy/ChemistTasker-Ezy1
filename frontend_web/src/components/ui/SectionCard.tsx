@@ -1,9 +1,11 @@
 import { Box, ButtonBase, Paper, Stack, Typography } from "@mui/material";
 import { useId, type ReactNode } from "react";
 import { ArrowRight } from "lucide-react";
+import DestinationSpot from "./DestinationSpot";
+import type { DestinationSpotName } from "./destinationSpots.generated";
 
 /** Figma "View all shifts →" style link: bold deep-violet text with an arrow. */
-export function ViewAllLink({ children, onClick }: { children: ReactNode; onClick: () => void }) {
+export function ViewAllLink({ children, onClick, destination }: { children: ReactNode; onClick: () => void; destination?: DestinationSpotName }) {
   return (
     <ButtonBase
       onClick={onClick}
@@ -16,14 +18,15 @@ export function ViewAllLink({ children, onClick }: { children: ReactNode; onClic
         color: "var(--ct-accent-strong)",
         fontSize: 13,
         fontWeight: 600,
-        "& svg": { width: 16, height: 16, transition: "transform 160ms ease" },
-        "&:hover svg": { transform: "translateX(2px)" },
+        "& > .destination-arrow": { width: 16, height: 16, transition: "transform 160ms ease" },
+        "&:hover > .destination-arrow": { transform: "translateX(2px)" },
         "&:focus-visible": { outline: "2px solid var(--ct-accent-strong)", outlineOffset: 2 },
-        "@media (prefers-reduced-motion: reduce)": { "& svg": { transition: "none" } },
+        "@media (prefers-reduced-motion: reduce)": { "& > .destination-arrow": { transition: "none" } },
       }}
     >
+      {destination && <DestinationSpot name={destination} size={18} />}
       {children}
-      <ArrowRight aria-hidden="true" />
+      {!destination && <ArrowRight className="destination-arrow" aria-hidden="true" />}
     </ButtonBase>
   );
 }
@@ -76,7 +79,7 @@ export default function SectionCard({
                     {icon}
                   </Box>
                 )}
-                <Typography component="h2" id={titleId} sx={{ color: "var(--ct-text-primary)", fontFamily: "var(--ct-font-display)", fontSize: 18, fontWeight: 500, letterSpacing: "-0.015em", lineHeight: 1.3 }}>
+                <Typography component="h2" id={titleId} sx={{ color: "var(--ct-text-heading)", fontFamily: "var(--ct-font-display)", fontSize: 18, fontWeight: 500, letterSpacing: "-0.015em", lineHeight: 1.3 }}>
                   {title}
                 </Typography>
               </Stack>

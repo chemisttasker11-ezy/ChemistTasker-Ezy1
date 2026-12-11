@@ -181,7 +181,7 @@ function worker(native) {
       '../../roles/shared/shifts/ShiftsBoard/components/ShiftEngagementTermsDialog':es('Terms')});
     Component=()=>jsx(mod.AttendanceParityScreen,{screen:'clock'});
   } else {
-    const imports={...h.common,'@mui/material':mui,moment,'react-router-dom':routing,
+    const imports={...h.common, '../../constants/brandTheme': { BRAND_COLORS: new Proxy({}, { get: () => '#421CAD' }) }, '@mui/material':mui,moment,'react-router-dom':routing,
       '../../contexts/AuthContext':auth,'lucide-react':names('CalendarCheck Clock Coffee FileText KeyRound LogOut Pause Play QrCode'),
       '../../../landing_next/shared/browser-session':{getSessionGeneration:()=>0},
       '../dashboard/sidebar/ShiftsBoard/components/ShiftEngagementTermsDialog':es('Terms'),

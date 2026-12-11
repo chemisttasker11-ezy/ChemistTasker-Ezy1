@@ -25,6 +25,7 @@ import {
 import { colors, font, radius, space, touch, type } from '@/constants/tokens';
 import { ContentState, PageHeader, Pill, ScalePressable, SectionCard } from '@/components/ui';
 import { alpha } from '@/components/ui/tone';
+import { usePharmacySwitchOptions } from '@/components/shell/WorkspaceSwitch';
 import { ShellContext } from '@/components/shell/ShellContext';
 import { statusToneFor } from './statusTone';
 import { useRootBackAction } from '@/components/RootPageHeader';
@@ -163,9 +164,10 @@ export function Section({
   );
 }
 
-type MetricTone = 'primary' | 'success' | 'warning' | 'danger';
+type MetricTone = 'primary' | 'success' | 'warning' | 'danger' | 'neutral';
 
 const metricTones: Record<MetricTone, { bg: string; fg: string }> = {
+  neutral: { bg: colors.surfaceBg, fg: colors.textPrimary },
   primary: colors.tone.violet,
   success: colors.status.green,
   warning: colors.status.amber,
@@ -357,9 +359,9 @@ function useStateChrome() {
   return { compact: inSection, style: inSection ? styles.empty : undefined };
 }
 
-export function EmptyState({ title, body, actionLabel, onAction }: { title: string; body: string; actionLabel?: string; onAction?: () => void }) {
+export function EmptyState({ title, body, actionLabel, onAction, icon }: { title: string; body: string; actionLabel?: string; onAction?: () => void; icon?: ReactNode }) {
   const chrome = useStateChrome();
-  return <ContentState kind="empty" title={title} description={body} actionLabel={actionLabel} onAction={onAction} {...chrome} />;
+  return <ContentState kind="empty" icon={icon} title={title} description={body} actionLabel={actionLabel} onAction={onAction} {...chrome} />;
 }
 
 export function Field({
@@ -440,17 +442,18 @@ export function ActionButtons({ children }: { children: ReactNode }) {
 
 export function PharmacyRequired({ onOpen }: { onOpen?: () => void }) {
   const chrome = useStateChrome();
-  return (
-    <ContentState
-      kind="empty"
-      icon={<Store />}
-      title="Select a pharmacy"
-      description="This workspace is pharmacy-scoped. Select a pharmacy from your internal workspace before continuing."
-      actionLabel={onOpen ? 'Go to dashboard' : undefined}
-      onAction={onOpen}
-      {...chrome}
-    />
-  );
+  const options = usePharmacySwitchOptions();
+  return <View style={{ gap: space.sm }}>
+    <ContentState kind="empty" icon={<Store />} title="Choose a pharmacy"
+      description="Pick the pharmacy you want to work on."
+      actionLabel={!options.length && onOpen ? 'Go to dashboard' : undefined}
+      onAction={!options.length ? onOpen : undefined} {...chrome} />
+    {options.map(option => <ScalePressable key={option.key} onPress={() => void option.onSelect()}
+      accessibilityRole="button" style={{ minHeight: touch.min, justifyContent: 'center', paddingHorizontal: space.md, borderWidth: 1, borderColor: colors.border, borderRadius: radius.control }}>
+      <Text style={{ color: colors.textPrimary }}>{option.label}</Text>
+      {option.helper ? <Text style={{ color: colors.textSecondary }}>{option.helper}</Text> : null}
+    </ScalePressable>)}
+  </View>;
 }
 
 // Paper (MaterialCommunityIcons) names the old API accepted, drawn in Lucide; any other name falls back to Paper.

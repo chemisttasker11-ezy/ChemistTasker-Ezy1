@@ -30,6 +30,10 @@ function loadModel(file, imports = {}) {
   return exports;
 }
 const confirmedTimezone = loadModel('confirmedShiftTimezone.ts');
+const homeLogicJs = ts.transpileModule(fs.readFileSync(path.resolve(__dirname, '../roles/shared/dashboard/managerHomeLogic.ts'), 'utf8'),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+const homeLogic = {};
+vm.runInNewContext(homeLogicJs, { exports: homeLogic, Date, Intl });
 const remainingWork = loadModel('../../../shared-core/src/domains/shifts/remainingWork.ts');
 const nextShiftModel = loadModel('nextShiftModel.ts', {
   './confirmedShiftTimezone': confirmedTimezone, '@chemisttasker/shared-core': remainingWork,
@@ -67,7 +71,8 @@ function mount(role, loading = false, fixtures = {}) {
     '@/utils/authSession': { getSessionGeneration: () => fixtures.generation ?? 0, watchSessionGeneration: () => () => {} },
     '@/constants/tokens': { colors: { pageBg: '', surfaceBg: '', textPrimary: '', textSecondary: '',
       primary: '', border: '', status: { amber: { fg: '' } } }, radius: { card: 1 },
-      space: { lg: 1, md: 1, sm: 1, '3xl': 1 } },
+      space: { lg: 1, md: 1, sm: 1, '3xl': 1 }, touch: { min: 48 } },
+    '@/roles/shared/dashboard/managerHomeLogic': homeLogic,
     '@/features/nextShift/nextShiftModel': nextShiftModel,
     '@/features/nextShift/confirmedShiftTimezone': confirmedTimezone,
     '@/features/nextShift/offlineConfirmedShifts': { readConfirmedShiftSnapshot: async () => {
@@ -123,7 +128,7 @@ test('D10 mounted Next keeps unknown-zone booked wall time and only opens direct
   await settle();
   let tree = h.render();
   const text = texts(tree);
-  assert.match(text, /8 Jan.*19:00–.*9 Jan.*08:00/);
+  assert.match(text, /8 Jan.*7pm\u2013.*9 Jan.*8am/);
   assert.match(text, /Pharmacy time zone unavailable/);
   assert.doesNotMatch(text, /Australia\/Brisbane|NEXT SHIFT|No upcoming confirmed shifts|Add to calendar|Location clock-in/);
   assert.equal(walk(tree, n => n?.type === 'ShiftEvidenceActions').length, 0);
@@ -146,7 +151,7 @@ test('D10 mounted Next prefers a known frozen display zone; newly unknown zone i
   h.runEffects();
   await settle();
   const tree = h.render();
-  assert.match(texts(tree), /NEXT SHIFT.*Pharmacy time zone: Australia\/Sydney/);
+  assert.match(texts(tree), /NEXT SHIFT.*Sydney time/);
   assert.doesNotMatch(texts(tree), /Australia\/Brisbane/);
   assert.ok(button(tree, 'Location clock-in / out'));
   assert.equal(walk(tree, n => n?.type === 'ShiftEvidenceActions').length, 1);
@@ -172,8 +177,8 @@ test('D10 mounted Next keeps a Sydney DST fold and gap visible without temporal 
   await settle();
   const tree = h.render();
   const text = texts(tree);
-  assert.match(text, /7 Apr.*02:30–04:00/);
-  assert.match(text, /6 Oct.*02:30–04:15/);
+  assert.match(text, /7 Apr.*2:30am\u20134am/);
+  assert.match(text, /6 Oct.*2:30am\u20134:15am/);
   assert.equal((text.match(/Booked time could not be verified in Australia\/Sydney/g) || []).length, 2);
   assert.doesNotMatch(text, /NEXT SHIFT|No upcoming confirmed shifts|Add to calendar|Location clock-in|Pharmacy time zone unavailable/);
   assert.equal(walk(tree, n => n?.type === 'ShiftEvidenceActions').length, 0);
@@ -246,13 +251,13 @@ test('failed current list keeps prior in-memory facts last-loaded with throwing 
  app.runEffects();
  await settle();
  let tree=app.render();
- assert.match(texts(tree), /Live shift list refreshed.*NEXT SHIFT.*Test site/);
+ assert.match(texts(tree), /Updated.*NEXT SHIFT.*Test site/);
  assert.equal(button(tree,'Location clock-in / out').props.disabled,false);
  refresh(tree); await settle();
  tree=app.render();
  assert.match(texts(tree), /Last loaded shift details, not a live confirmation/);
  assert.match(texts(tree), /Live shifts could not be verified.*Refresh confirmed shifts.*Test site.*10 Example Street/);
- assert.doesNotMatch(texts(tree), /NEXT SHIFT|Live shift list refreshed|No upcoming confirmed shifts/);
+ assert.doesNotMatch(texts(tree), /NEXT SHIFT|Updated|No upcoming confirmed shifts/);
  assert.equal(button(tree,'Location clock-in / out').props.disabled,true);
  assert.equal(button(tree,'Add to calendar').props.disabled,false, 'its own current-booking read is unchanged');
  assert.equal(button(tree,'Directions').props.disabled,false, 'its own current-booking read is unchanged');
@@ -265,7 +270,7 @@ test('failed current list keeps prior in-memory facts last-loaded with throwing 
  refresh(tree); await settle();
  tree=app.render();
  assert.equal(app.fetches,4);
- assert.match(texts(tree), /Live shift list refreshed.*NEXT SHIFT.*Refreshed pharmacy/);
+ assert.match(texts(tree), /Updated.*NEXT SHIFT.*Refreshed pharmacy/);
  assert.doesNotMatch(texts(tree), /not a live confirmation|could not be verified|Test site/);
  assert.equal(button(tree,'Location clock-in / out').props.disabled,false);
  assert.deepEqual(app.links,[]);
@@ -277,10 +282,10 @@ test('cold outage omits false empty while successful empty is authoritative', as
  app.runEffects(); await settle();
  let tree=app.render();
  assert.match(texts(tree), /Live shifts could not be verified/);
- assert.doesNotMatch(texts(tree), /No upcoming confirmed shifts|Last loaded shift details|Live shift list refreshed/);
+ assert.doesNotMatch(texts(tree), /No upcoming confirmed shifts|Last loaded shift details|Updated/);
  refresh(tree);await settle();
  tree=app.render();
- assert.match(texts(tree), /Live shift list refreshed.*No upcoming confirmed shifts/);
+ assert.match(texts(tree), /Updated.*No upcoming confirmed shifts/);
  assert.doesNotMatch(texts(tree), /could not be verified/);
 });
 
@@ -295,9 +300,9 @@ test('late older refresh and stale session cannot overwrite a newer Next shifts 
  // Mounted pull-to-refresh can supersede a pending request; it never replays an action.
  walk(app.render(), n=>n?.type==='ScrollView')[0].props.refreshControl.props.onRefresh();
  await settle();
- assert.match(texts(app.render()), /Live shift list refreshed.*Fresh scope/);
+ assert.match(texts(app.render()), /Updated.*Fresh scope/);
  stale.reject(Error('Late older outage'));await settle();
- assert.match(texts(app.render()), /Live shift list refreshed.*Fresh scope/);
+ assert.match(texts(app.render()), /Updated.*Fresh scope/);
  assert.doesNotMatch(texts(app.render()), /could not be verified/);
  const currentTree=app.render();
  fixtures.generation=1;
@@ -327,7 +332,7 @@ test('legitimate disk snapshot is display-only, and an older disk copy cannot re
  assert.equal(button(tree,'Location clock-in / out').props.disabled,true);
  refresh(tree);await settle();
  tree=app.render();
- assert.match(texts(tree), /Live shift list refreshed.*Fresher memory pharmacy/);
+ assert.match(texts(tree), /Updated.*Fresher memory pharmacy/);
  refresh(tree);await settle();
  tree=app.render();
  assert.match(texts(tree), /Last loaded shift details.*Fresher memory pharmacy/);
@@ -347,7 +352,7 @@ test('an incompatible live response cannot keep last-loaded attendance actionabl
  tree=app.render();
  assert.match(texts(tree), /Last loaded shift details/);
  assert.match(texts(tree), /Confirmed shift dates cannot be verified/);
- assert.doesNotMatch(texts(tree), /Live shift list refreshed|NEXT SHIFT|No upcoming confirmed shifts/);
+ assert.doesNotMatch(texts(tree), /Updated|NEXT SHIFT|No upcoming confirmed shifts/);
  assert.equal(button(tree,'Location clock-in / out').props.disabled,true);
  assert.deepEqual(app.links,[]);
 });

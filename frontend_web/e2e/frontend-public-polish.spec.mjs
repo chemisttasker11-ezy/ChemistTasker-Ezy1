@@ -3,30 +3,90 @@ import { installApiFixture, json } from './support/apiFixture.mjs';
 
 test.skip(process.env.CT_RUN_PUBLIC_POLISH !== '1', 'Run against the local Next public site');
 
-async function anonymous(page, extra = () => undefined) {
+async function anonymous(page, extra = () => undefined, accountStatus = () => 401) {
   const origin = new URL(process.env.CT_PUBLIC_POLISH_ORIGIN || 'http://127.0.0.1:43979').origin;
   // Keep these acceptance journeys synthetic, including embeds and third-party scripts.
   await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.fallback() : route.abort());
   await installApiFixture(page, null, (route, request) => {
     const { path, method } = request;
     if (path.endsWith('/users/me/') || path.endsWith('/users/token/refresh/') || path === '/api/v1/auth/session') {
-      return json(route, { detail: 'No active account' }, 401);
+      return json(route, { detail: 'No active account' }, accountStatus(path));
     }
     if (method !== 'GET' && method !== 'HEAD') return json(route, {});
     return extra(route, request);
   });
 }
 
+test('a missing public route uses the shared navigation and recovery links', async ({ page }) => {
+  await anonymous(page);
+  await page.goto('/missing-public-page');
+  const main = page.getByRole('main');
+  await expect(main.getByRole('heading', { name: "This page isn't here." })).toBeVisible();
+  await expect(page.getByRole('banner').getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#public-content');
+  await expect(page.getByRole('contentinfo').getByRole('navigation', { name: 'Explore' })).toBeVisible();
+  await expect(main.getByRole('link', { name: 'Back to home' })).toHaveAttribute('href', '/');
+  await expect(main.getByRole('link', { name: 'Find shifts' })).toHaveAttribute('href', '/shifts/public-board');
+});
+
+test('public prices and contact stay available during an account outage', async ({ page }) => {
+  let status = 503;
+  await anonymous(page, undefined, () => status);
+  await page.goto('/pricing');
+  const main = page.getByRole('main');
+  const reconnect = main.getByRole('button', { name: 'Reconnect', exact: true });
+  await expect(reconnect).toBeVisible();
+  await expect(main.getByText('$0 / month', { exact: true })).toBeVisible();
+  await expect(main.getByText('$30 / month', { exact: true })).toBeVisible();
+  await expect(main.getByRole('button', { name: 'Subscribe & save' })).toHaveCount(0);
+  status = 401;
+  await reconnect.click();
+  await main.getByRole('button', { name: 'Subscribe & save' }).click();
+  await expect(page).toHaveURL(/\/register$/);
+
+  status = 503;
+  await page.goto('/pricing/organization');
+  await expect(main.getByRole('heading', { name: 'What determines the plan?' })).toBeVisible();
+  await expect(main.getByRole('textbox', { name: 'Message' })).toBeVisible();
+  await page.goto('/contact');
+  await expect(main.getByRole('button', { name: 'Retry' })).toBeVisible();
+  await expect(main.getByRole('textbox', { name: 'Message' })).toBeEditable();
+  await expect(main.getByRole('link', { name: 'Email support' })).toHaveAttribute('href', 'mailto:info@chemisttasker.com');
+});
+
+test('registration retries an unavailable check and can continue with the selected role', async ({ page }) => {
+  let status = 503;
+  let accountChecks = 0;
+  await anonymous(page, undefined, path => {
+    if (path.endsWith('/users/me/')) accountChecks++;
+    return status;
+  });
+  await page.goto('/register?role=OWNER');
+  const main = page.getByRole('main');
+  await expect(main.getByText("We couldn't check your account.")).toBeVisible();
+  const before = accountChecks;
+  await main.getByRole('button', { name: 'Try again' }).click();
+  await expect.poll(() => accountChecks).toBeGreaterThan(before);
+  await main.getByRole('link', { name: 'Continue to sign up' }).click();
+  await expect(main.getByRole('radio', { name: /^Pharmacy owner/ })).toBeChecked();
+
+  await page.goto('/register?role=EXPLORER');
+  await expect(main.getByRole('button', { name: 'Try again' })).toBeVisible();
+  status = 401;
+  await main.getByRole('button', { name: 'Try again' }).click();
+  await expect(main.getByRole('radio', { name: /New to pharmacy in Australia/ })).toBeChecked();
+});
+
 test('public role choices keep the selected role and lead into real signup choices', async ({ page }) => {
   await anonymous(page);
   await page.goto('/');
   const workspaces = page.locator('#workspaces');
-  await expect(workspaces.getByRole('link', { name: 'Create a pharmacy team account' })).toBeVisible();
   const selected = workspaces.getByRole('button', { name: 'Show Pharmacy Assistant benefits' });
   await page.clock.install();
+  await selected.press('Enter');
+  await expect(workspaces.getByRole('link', { name: 'Create a pharmacy team account' })).toBeVisible();
   await page.clock.fastForward(8000);
   await expect(selected).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('link', { name: 'Owner', exact: true }).first().press('Enter');
+  await page.getByRole('link', { name: 'For pharmacy owners', exact: true }).first().press('Enter');
   const owner = workspaces.getByRole('link', { name: 'Create a pharmacy owner account' });
   await expect(owner).toHaveAttribute('href', '/register?role=OWNER');
   await owner.press('Enter');

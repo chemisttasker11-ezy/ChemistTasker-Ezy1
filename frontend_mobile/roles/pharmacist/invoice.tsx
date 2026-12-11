@@ -99,7 +99,7 @@ export default function PharmacistInvoiceScreen() {
             <IconButton icon="alert-circle" size={32} iconColor={themed('#EF4444', colors.status.red.fg)} />
             <Text variant="titleMedium" style={{ color: themed('#EF4444', colors.status.red.fg) }}>Error loading invoices</Text>
             <Text variant="bodyMedium" style={styles.muted}>{error}</Text>
-            <Button mode="contained" buttonColor="#6366F1" style={{ marginTop: 12 }} onPress={load}>
+            <Button mode="contained" buttonColor={colors.accent} style={{ marginTop: 12 }} onPress={load}>
               Retry
             </Button>
           </Card.Content>

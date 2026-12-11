@@ -1,6 +1,7 @@
 import React, { memo, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
+import { Button as PaperButton } from 'react-native-paper';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import { Button } from '@/components/ui/Button';
 import { alpha } from '@/components/ui/tone';
@@ -59,7 +60,7 @@ const PlannerArt = memo(function PlannerArt({ kind }: { kind: keyof typeof palet
   );
 });
 
-export function WorkerNextAction({ step }: { step: NextStep }) {
+export function WorkerNextAction({ step, onNextShifts }: { step: NextStep; onNextShifts?: () => void }) {
   const { width, fontScale } = useWindowDimensions();
   const [panelWidth, setPanelWidth] = useState(0);
   const kind = appearance(step.key);
@@ -96,6 +97,11 @@ export function WorkerNextAction({ step }: { step: NextStep }) {
         <Button label={step.action} icon={step.icon} onPress={step.onPress} haptic="medium" />
         {step.secondary ? (
           <Button variant="outlined" label={step.secondary.label} icon={step.secondary.icon} onPress={step.secondary.onPress} />
+        ) : null}
+        {onNextShifts ? (
+          <PaperButton mode="text" icon="calendar-check" accessibilityRole="link" accessibilityLabel="View my confirmed shifts" textColor={colors.primary} onPress={onNextShifts} style={{ minHeight: 48 }}>
+            My next shifts
+          </PaperButton>
         ) : null}
       </View>
     </LinearGradient>

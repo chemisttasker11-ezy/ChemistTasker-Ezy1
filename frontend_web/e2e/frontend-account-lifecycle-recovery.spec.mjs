@@ -45,13 +45,14 @@ test('an interrupted deletion can be checked without resending or falsely confir
   const deletion = page.getByRole('button', { name: 'Request deletion in 30 days', exact: true });
   await deletion.click();
 
-  await expect(page.getByText('Checking does not change your account.', { exact: false })).toBeVisible();
+  const statusError = panel.getByText("We couldn't check your account status. Check it again before making a change.", { exact: true });
+  await expect(statusError).toBeVisible();
   await expect(page.getByText(/Your deletion request is saved\./)).toHaveCount(0);
   await expect(deletion).toHaveCount(0);
   const checkStatus = page.getByRole('button', { name: 'Check account status', exact: true });
   await checkStatus.focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByText('Could not check your account.', { exact: false })).toBeVisible();
+  await expect(statusError).toBeVisible();
   await expect(deletion).toHaveCount(0);
   expect(writes).toHaveLength(1);
   await checkStatus.click();

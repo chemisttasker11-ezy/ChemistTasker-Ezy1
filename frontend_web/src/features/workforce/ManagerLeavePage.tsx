@@ -8,6 +8,7 @@ import PageHeader from '../../components/ui/PageHeader';
 import LeaveCoverActions, { formatLeaveWindow } from './LeaveCoverActions';
 import LeavePayTreatment from './LeavePayTreatment';
 import { LeaveBalanceAccounts, LeaveBalanceEstimate } from './LeaveBalanceSummary';
+import { leaveStatusName, leaveTypeName } from './leaveLabels';
 
 const message = (error: any, fallback: string) => {
   const status = error?.response?.status ?? error?.status;
@@ -16,8 +17,7 @@ const message = (error: any, fallback: string) => {
   const data = error?.response?.data ?? error?.payload;
   return data?.error || data?.detail || data?.staffing_decisions?.join?.(' ') || error?.message || fallback;
 };
-const statusNames: Record<string, string> = { PENDING: 'Pending', APPROVED: 'Approved', REJECTED: 'Rejected', CANCELLED: 'Cancelled' };
-const leaveType = (value: string) => value.toLowerCase().replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase());
+const leaveStatuses = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED'];
 
 export default function ManagerLeavePage() {
   const { user } = useAuth();
@@ -77,7 +77,7 @@ function ManagerLeaveAccount() {
       {slow && <Alert severity="info">Loading pharmacies is taking longer than usual.</Alert>}
       <Stack direction={{ xs: 'column', sm: 'row' }} gap={1}>
         <FormControl size="small" sx={{ minWidth: { xs: 0, sm: 240 } }}><InputLabel id="leave-pharmacy-label">Pharmacy</InputLabel><Select labelId="leave-pharmacy-label" label="Pharmacy" disabled={loading || !pharmacies.length} value={pharmacyId ?? ''} onChange={e => selectPharmacy(Number(e.target.value))}>{pharmacies.map(p => <MenuItem key={p.id} value={p.id}>{p.name}</MenuItem>)}</Select></FormControl>
-        <FormControl size="small" sx={{ minWidth: { xs: 0, sm: 180 } }}><InputLabel id="leave-status-label">Status</InputLabel><Select labelId="leave-status-label" label="Status" value={status} onChange={e => setStatus(String(e.target.value))}><MenuItem value="">All</MenuItem>{Object.entries(statusNames).map(([value, name]) => <MenuItem key={value} value={value}>{name}</MenuItem>)}</Select></FormControl>
+        <FormControl size="small" sx={{ minWidth: { xs: 0, sm: 180 } }}><InputLabel id="leave-status-label">Status</InputLabel><Select labelId="leave-status-label" label="Status" value={status} onChange={e => setStatus(String(e.target.value))}><MenuItem value="">All</MenuItem>{leaveStatuses.map(value => <MenuItem key={value} value={value}>{leaveStatusName(value)}</MenuItem>)}</Select></FormControl>
       </Stack>
       {pharmacyId && loadedLinkKey === linkedKey && hasCapability('MANAGE_ROSTER', pharmacyId) && !loading && !error
         ? <LeaveRequests key={`${pharmacyId}:${status}`} pharmacyId={pharmacyId} status={status} rosterHref={rosterHref} />
@@ -202,11 +202,11 @@ function LeaveRequests({ pharmacyId, status, rosterHref }: { pharmacyId: number;
             <Box sx={{ flex: 1, minWidth: 0 }}>
               <Stack direction="row" gap={1} flexWrap="wrap" alignItems="center">
                 <Typography component="h2" variant="h6" sx={{ overflowWrap: 'anywhere' }}>{String(row.worker_name || 'Worker')}</Typography>
-                <Chip size="small" label={statusNames[row.status] || row.status} />
+                <Chip size="small" label={leaveStatusName(row.status)} />
               </Stack>
               <Typography sx={{ color: 'var(--ct-text-primary)', fontWeight: 650, mt: 0.75, fontVariantNumeric: 'tabular-nums' }}>{windowLabel}</Typography>
               <Typography variant="body2" color="text.secondary">
-                {leaveType(row.leave_type)} leave{requested(row) ? ` · ${requested(row)} requested` : ''} · {affectedCount ? `${affectedCount} roster ${affectedCount === 1 ? 'shift' : 'shifts'} affected` : 'No roster shifts affected'}
+                {leaveTypeName(row.leave_type)}{requested(row) ? ` · ${requested(row)} requested` : ''} · {affectedCount ? `${affectedCount} roster ${affectedCount === 1 ? 'shift' : 'shifts'} affected` : 'No roster shifts affected'}
               </Typography>
               {row.note && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, overflowWrap: 'anywhere' }}>{row.note}</Typography>}
             </Box>
@@ -240,7 +240,7 @@ function LeaveRequests({ pharmacyId, status, rosterHref }: { pharmacyId: number;
               {formatLeaveWindow(selected.start_at, selected.end_at, selected.timezone)}
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              {leaveType(selected.leave_type)} leave{requested(selected) ? ` · ${requested(selected)} requested` : ''}
+              {leaveTypeName(selected.leave_type)}{requested(selected) ? ` · ${requested(selected)} requested` : ''}
             </Typography>
           </Box>}
           {balanceStale && <Alert ref={conflict} tabIndex={-1} severity="warning"

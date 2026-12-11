@@ -75,8 +75,8 @@ for (const [width, textSize] of [[640, '150%'], [1280, '100%']]) {
 
     await page.goto(url.href);
     const kioskSettings = page.getByRole('button', { name: 'Kiosk settings' });
-    const unlock = page.getByRole('dialog', { name: 'Manager Access' });
-    const pin = unlock.getByLabel('Dashboard PIN');
+    const unlock = page.getByRole('dialog', { name: 'Manager access' });
+    const pin = unlock.getByLabel('Dashboard PIN', { exact: true });
     const settings = page.getByRole('dialog', { name: 'Kiosk Terminal Settings' });
     const queueStatus = settings.getByRole('status');
     const sync = settings.getByRole('button', { name: 'Sync Now', exact: true });

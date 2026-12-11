@@ -6,7 +6,7 @@ import './network-motion.css';
 import { ArrowRight, Building2, CalendarDays, Check, Globe2, Pause, Play, RotateCcw, Star, Store, Users } from 'lucide-react';
 
 const tiers = [
-  { name: 'Store Team', short: 'Start close to home.', text: 'Offer the shift to the people at your own pharmacy first.', audience: 'Your immediate branch staff', icon: Store, colour: '#5222b8' },
+  { name: 'Store Team', short: 'Start close to home.', text: 'Offer the shift to the people at your own pharmacy first.', audience: 'Your immediate branch staff', icon: Store, colour: '#421cad' },
   { name: 'Selected Stores', short: 'Reach your sister stores.', text: 'If cover is still needed, extend the invitation to selected stores and regional staff.', audience: 'Your selected pharmacy network', icon: Building2, colour: '#006e87' },
   { name: 'Favourite Locums', short: 'Call on familiar faces.', text: 'Bring the opportunity to your curated network of trusted locum pharmacists.', audience: 'Your favourite casual professionals', icon: Star, colour: '#855000' },
   { name: 'All Organisation Staff', short: 'Connect the whole organisation.', text: 'Widen the search to eligible staff across your organisation’s pharmacy network.', audience: 'Your wider organisation', icon: Users, colour: '#a32678' },

@@ -51,7 +51,7 @@ for (const platform of ['vite', 'next']) {
     if (platform === 'vite') h.nodes.find(node => node.type === 'DashboardContentState' && node.props.kind === 'error').props.onAction();
     else {
       assert.ok(h.nodes.some(node => node.props.role === 'alert'));
-      assert.ok(h.nodes.some(node => node.props.href === '/blog' && text(node).includes('Browse the journal')));
+      assert.ok(h.nodes.some(node => node.props.href === '/' && text(node).includes('Back to home')));
       h.nodes.find(node => node.type === 'button' && text(node).includes('Try again')).props.onClick();
     }
     await h.settle(); assert.equal(h.calls[1].payload.topic, 'career'); await h.resolve(1, { results: [], next: null });

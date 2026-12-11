@@ -59,7 +59,7 @@ const inputTheme = {
     surface: LIGHT_SURFACE,
     onSurface: colors.textStrong,
     onSurfaceVariant: themed('#64748B', colors.textMuted),
-    primary: '#6366F1',
+    primary: colors.accent,
     outline: LIGHT_BORDER,
   },
 };
@@ -621,7 +621,7 @@ const styles = StyleSheet.create({
     borderColor: LIGHT_BORDER,
     borderRadius: 20,
     padding: 18,
-    shadowColor: '#6366F1',
+    shadowColor: colors.accent,
     shadowOpacity: 0.08,
     shadowOffset: { width: 0, height: 10 },
     shadowRadius: 24,

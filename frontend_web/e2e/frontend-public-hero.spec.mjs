@@ -26,6 +26,10 @@ for (const viewport of [
     await page.setViewportSize(viewport);
     await openLanding(page);
     const hero = page.locator('main > .hero');
+    await expect(hero).toHaveCSS('background-image', /radial-gradient.*rgb\(231, 250, 255\).*radial-gradient.*rgb\(252, 239, 252\)/);
+    const header = page.locator('header.site-header');
+    await expect(header).toHaveCSS('background-color', 'rgba(255, 255, 255, 0.93)');
+    await expect(header).toHaveCSS('position', 'sticky');
     const shifts = hero.getByRole('link', { name: 'Find a Shift', exact: true });
     const talent = hero.getByRole('link', { name: 'Find Talent', exact: true });
     await expect(shifts).toHaveAttribute('href', '/shifts/public-board');
@@ -47,7 +51,7 @@ for (const viewport of [
 
     const roles = hero.getByRole('navigation', { name: 'Explore ChemistTasker workspaces' });
     const links = roles.getByRole('link');
-    await expect(links).toHaveText(['Owner', 'Pharmacist', 'Pharmacy team', 'New to pharmacy']);
+    await expect(links).toHaveText(['For pharmacy owners', 'Pharmacist', 'Pharmacy team', 'New to pharmacy']);
     const boxes = await links.evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()));
     for (const box of boxes) {
       expect(box.width).toBeGreaterThanOrEqual(44);
@@ -61,12 +65,14 @@ for (const viewport of [
 
     const valueStrip = hero.locator('.value-strip');
     await expect(valueStrip).toContainText('Built around pharmacy work');
+    await expect(valueStrip).toContainText('A space for every role');
     const smallestDetail = await valueStrip.locator('strong').evaluateAll(items => Math.min(...items.map(item => parseFloat(getComputedStyle(item).fontSize))));
     expect(smallestDetail).toBeGreaterThanOrEqual(12);
 
     const figure = hero.getByRole('figure');
     const portraits = figure.getByRole('img');
     await expect(portraits).toHaveCount(2);
+    await expect(figure.getByRole('img', { name: 'Pharmacy assistant in a navy uniform' })).toHaveAttribute('src', /hero-pharmacy-assistant/);
     const figureCaption = await figure.locator('figcaption').boundingBox();
     expect(figureCaption).not.toBeNull();
     for (const image of await portraits.all()) {

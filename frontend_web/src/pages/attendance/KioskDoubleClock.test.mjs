@@ -275,11 +275,11 @@ async function kiosk({ desktop = false, paired = true, lastAction = 'CLOCK_IN', 
       const field = nodes(tree, 'TextField').find((props) => props.label === 'Dashboard PIN');
       assert.ok(field, 'Manager access requires dashboard PIN');
       field.onChange({ target: { value: '135790' } }); await flush();
-      await click(/^Unlock Settings$/);
+      await click(/^Unlock settings$/);
     },
     async sync() {
       await click(/^Sync Now$/);
-      const activeDialog = nodes(tree, 'Dialog').find((props) => /Kiosk Terminal Settings/.test(text(props.children)));
+      const activeDialog = nodes(tree, 'Dialog').find((props) => /Kiosk terminal settings/.test(text(props.children)));
       assert.ok(activeDialog);
       const [feedback] = nodes(activeDialog.children, 'Alert');
       const queue = nodes(activeDialog.children, 'Typography').find((props) => props.role === 'status');

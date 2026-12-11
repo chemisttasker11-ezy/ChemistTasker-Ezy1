@@ -111,14 +111,14 @@ export default function LearningPage() {
             <RefreshCw aria-hidden="true" />
             <div role="alert">
               <h3 id="learning-recovery-title">We couldn&apos;t load learning resources.</h3>
-              <p>Try again, or keep reading in the journal.</p>
+              <p>Try again, or return to the home page.</p>
             </div>
             <div className={styles.actions}>
               <button className="button primary" type="button" onClick={() => {
                 headingRef.current?.focus();
                 void loadArticles();
               }}>Try again</button>
-              <Link className="button secondary" href="/blog">Browse the journal</Link>
+              <Link className="button secondary" href="/">Back to home</Link>
             </div>
           </section>
         )}

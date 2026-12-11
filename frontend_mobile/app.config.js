@@ -60,12 +60,8 @@ module.exports = ({ config }) => {
         },
       },
     },
-    ios: {
-      ...(baseConfig.ios || {}),
-      config: {
-        ...((baseConfig.ios && baseConfig.ios.config) || {}),
-        googleMapsApiKey: iosMapsApiKey,
-      },
-    },
+    ios: baseConfig.ios,
+    // SDK 58 / react-native-maps 1.29 no longer wire the legacy googleMaps config keys; the maps plugin does.
+    plugins: [...(baseConfig.plugins || []), ['react-native-maps', { iosGoogleMapsApiKey: iosMapsApiKey, androidGoogleMapsApiKey: androidMapsApiKey }]],
   };
 };

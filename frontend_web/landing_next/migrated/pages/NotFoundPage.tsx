@@ -33,7 +33,7 @@ export default function NotFoundPage() {
           sx={{ 
             py: 1.5, 
             px: 5,
-            backgroundColor: '#5222B8',
+            backgroundColor: '#421CAD',
             '&:hover': {
                 backgroundColor: '#00877d'
             }

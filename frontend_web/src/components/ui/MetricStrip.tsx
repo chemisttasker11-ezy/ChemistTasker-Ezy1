@@ -34,6 +34,7 @@ export default function MetricStrip({ items, loading = false, label = "Key figur
       {items.map((item, index) => {
         const lastInRowXs = index % 2 === 1;
         const lastLg = index === count - 1;
+        const lastWordStart = item.label.lastIndexOf(" ") + 1;
         const content = (
           <>
             {compact
@@ -43,9 +44,15 @@ export default function MetricStrip({ items, loading = false, label = "Key figur
               <Typography
                 sx={{ color: "var(--ct-text-secondary)", fontSize: 12, lineHeight: 1.4 }}
               >
-                {item.label}
-                {/* Inline, so a wrapped label keeps the chevron right after its last word. */}
-                {compact && item.onClick && <ChevronRight size={14} aria-hidden="true" style={{ display: "inline-block", color: "var(--ct-accent-strong)", marginLeft: 2, verticalAlign: "-2px" }} />}
+                {compact && item.onClick ? (
+                  <>
+                    {item.label.slice(0, lastWordStart)}
+                    <Box component="span" sx={{ whiteSpace: "nowrap" }}>
+                      {item.label.slice(lastWordStart)}
+                      <ChevronRight size={14} aria-hidden="true" style={{ display: "inline-block", color: "var(--ct-accent-strong)", marginLeft: 2, verticalAlign: "-2px" }} />
+                    </Box>
+                  </>
+                ) : item.label}
               </Typography>
               {loading ? (
                 <Skeleton variant="text" width={48} sx={{ fontSize: 28 }} />

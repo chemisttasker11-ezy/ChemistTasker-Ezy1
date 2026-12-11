@@ -19,7 +19,7 @@ const planned = new Set(aliases.flatMap(name => ['light', 'dark'].flatMap(mode =
 
 function generateSpec() {
   const source = readFileSync(original, 'utf8').replace(/\r\n/g, '\n');
-  assert.equal(digest(source), '48c44385f9ce454cbb1c77d174970367bbfef0109b57d2ef83673b6c3ebb4857',
+  assert.equal(digest(source), '9c74f66ec62bfa9799863d167a4316ba472751dbcc9687dd714066d714b003a0',
     'Update the independently reviewed candidate capture mapping if the normal appearance fixture changed');
   const comparator = readFileSync(join(e2e, 'support/appearanceComparison.mjs'), 'utf8').replace(/\r\n/g, '\n');
   assert.equal(digest(comparator), 'b22914fc35ffff12af7db61dee935b0a8e89bf0771cff43f56699aa7bda01a9f',

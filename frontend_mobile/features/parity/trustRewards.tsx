@@ -24,10 +24,10 @@ export function TrustRewardsScreen(){
  const latestSharedLink=sharedReferralLinks[0];
  return <ParityPage title="Pill rewards" subtitle="Track every pill earned from referrals and every pill spent on eligible actions." loading={loading} error={error} onRetry={load} onRefresh={()=>{setRefreshing(true);void load();}} refreshing={refreshing}>
    <MetricGrid reflowText={reflowPillMetrics} items={[
-     {label:'Balance',value:balance?.balance??0,tone:'success'},
-     {label:'Earned',value:earned,tone:'success'},
+     {label:'Balance',value:balance?.balance??0,tone:(balance?.balance??0)>0?'success':'neutral'},
+     {label:'Earned',value:earned,tone:earned>0?'success':'neutral'},
      {label:'Spent',value:spent},
-     {label:'Shift post cost',value:balance?.shift_post_cost??0},
+     {label:'Shift post cost',value:`${balance?.shift_post_cost??0} pills`},
    ]}/>
    {referral?.referral_code?<InfoNote title="Referral code">{referral.referral_code}</InfoNote>:null}
    <Section title="Referral pipeline" description="Shared links, registered referrals awaiting verification, and completed rewards.">
@@ -35,7 +35,7 @@ export function TrustRewardsScreen(){
        {label:'Shift links shared',value:sharedShiftLinks.length},
        {label:'Friend links shared',value:sharedFriendLinks.length},
        {label:'Waiting verification',value:pendingReferrals.length},
-       {label:'Rewards awarded',value:awardedReferrals.length,tone:'success'},
+       {label:'Rewards awarded',value:awardedReferrals.length,tone:awardedReferrals.length>0?'success':'neutral'},
      ]}/>
      <InfoNote title="Latest shared link">{latestSharedLink?`${String(latestSharedLink.referral_type||'friend').toLowerCase()} referral${latestSharedLink.shift_id?` for Shift #${latestSharedLink.shift_id}`:''} · ${dateLabel(latestSharedLink.created_at)}`:'No referral links have been created yet.'}</InfoNote>
    </Section>

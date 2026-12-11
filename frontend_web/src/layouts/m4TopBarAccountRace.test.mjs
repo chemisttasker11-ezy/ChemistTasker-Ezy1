@@ -86,6 +86,7 @@ function mountBell() {
     '../features/notifications/marketplaceNotification': marketplace,
     '../features/notifications/invoiceAlertDestination': invoiceDestination,
     '../constants/api': { API_BASE_URL: 'https://test.example' },
+    '../constants/brandTheme': { BRAND_COLORS: { purple: '#421CAD' } },
     '../utils/tokenService': { fetchWsTicket: async () => 'ticket' },
     '../utils/displayName': { dashboardGreetingName: () => 'Current user' },
     '../utils/roleLabels': { adminAssignmentLabel: () => 'Admin', otherStaffRoleLabel: () => 'Staff', userRoleLabel: () => 'Pharmacist' },
@@ -93,6 +94,8 @@ function mountBell() {
       extend() {}, utc: () => ({ local: () => ({ toDate: () => new Date() }) }),
     })),
     'dayjs/plugin/utc': component(() => {}),
+    // Destination artwork is decoration here; the account-race assertions do not depend on it.
+    '../components/ui/DestinationSpot': { __esModule: true, default: 'DestinationSpot', destinationSpotName: () => null },
     './TopBarActions.model': {
       ADMIN_STAFF_ROLE_LABELS: {}, PROFILE_ROUTES: {},
       onboardingRoleForUserRole: () => null, profilePhotoFromSource: () => '',

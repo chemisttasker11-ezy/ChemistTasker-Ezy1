@@ -126,6 +126,8 @@ async function mount({ onboarding, source, preview, sharedSuperRate = SUPER_GUAR
     '@/utils/authSession': { getSessionGeneration: () => session.value, watchSessionGeneration: () => () => {} },
     '@/constants/tokens': { themed: light => light, colors: { tone: { violet: {} } }, space: {}, touch: { min: 44 } },
     '@chemisttasker/shared-core': api,
+    '@/components/security/GuardedModal': { GuardedDatePickerInput: 'GuardedDatePickerInput' },
+    '@/features/parity/utils': { dateFromIso: value => value ? new Date(...value.split('-').map((n, i) => Number(n) - (i === 1 ? 1 : 0))) : undefined, isoDate: date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` },
   };
   function load(filename) {
     const { outputText } = ts.transpileModule(fs.readFileSync(path.join(directory, filename), 'utf8'), {

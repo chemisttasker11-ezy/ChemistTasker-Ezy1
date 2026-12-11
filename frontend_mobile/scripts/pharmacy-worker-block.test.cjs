@@ -115,7 +115,7 @@ function fixture(platform) {
         'react-router-dom': { useNavigate: () => () => {}, useLocation: () => ({ pathname: '/dashboard/owner/shifts/history' }) },
         './CandidateProfile': { CandidateProfile: 'CandidateProfile' },
       });
-      Parent = load('../frontend_web/src/pages/dashboard/sidebar/HistoryShiftsPage.tsx', {
+      Parent = load('../frontend_web/src/pages/dashboard/sidebar/HistoryShiftsPage.tsx', { '../../../constants/brandTheme': { BRAND_COLORS: new Proxy({}, { get: () => '#421CAD' }) }, 
         ...shared, '@chemisttasker/shared-core': core, '@mui/utils': { visuallyHidden: {} },
         'react-router-dom': { useNavigate: () => () => {}, useLocation: () => ({ pathname: '/dashboard/owner/shifts/history' }) },
         '@mui/icons-material/Close': { default: 'CloseIcon' }, '../../../contexts/AuthContext': auth,

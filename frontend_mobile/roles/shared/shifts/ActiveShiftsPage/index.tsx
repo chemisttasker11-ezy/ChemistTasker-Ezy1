@@ -4,7 +4,7 @@
 import React, { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { Alert, View, ScrollView, Linking } from 'react-native';
 import { Plus } from 'lucide-react-native';
-import { Text, Snackbar } from 'react-native-paper';
+import { Button, Text, Snackbar } from 'react-native-paper';
 import { ScalePressable } from '@/components/ui';
 import { colors, space } from '@/constants/tokens';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -77,6 +77,7 @@ import {
     buildMemberSlotSignature,
     getCandidateUserId,
     buildActiveShiftsScopeKey,
+    shiftsAwaitingPayment,
     isCandidateLevelVisible,
     mergeSlotSignatures,
     unchangedSlotState,
@@ -132,6 +133,8 @@ type ShiftSurface = ReturnType<typeof useShiftSurface>;
 
 type ActiveShiftsPageProps = {
     shiftId?: number | null;
+    paymentQueue?: boolean;
+    onClearPaymentQueue?: () => void;
     title?: string;
 };
 
@@ -142,9 +145,11 @@ type ActiveShiftsCentreProps = {
     notificationKey: string | null;
     title: string;
     explicitDetail?: boolean;
+    paymentQueue?: boolean;
+    onClearPaymentQueue?: () => void;
 };
 
-const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftId, routeSlotId, notificationKey, title, explicitDetail = false }) => {
+const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftId, routeSlotId, notificationKey, title, explicitDetail = false, paymentQueue = false, onClearPaymentQueue }) => {
     const router = useRouter();
     const { user } = useAuth();
     const selectedPharmacyId = surface.scopedPharmacyId;
@@ -1192,14 +1197,14 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
     ]);
 
     const orderedShifts = useMemo(() => {
-        const list = [...shifts];
+        const list = paymentQueue ? shiftsAwaitingPayment(shifts) : [...shifts];
         list.sort((a, b) => {
             const aDedicated = isDedicatedShift(a) ? 1 : 0;
             const bDedicated = isDedicatedShift(b) ? 1 : 0;
             return bDedicated - aDedicated;
         });
         return list;
-    }, [shifts, isDedicatedShift]);
+    }, [shifts, isDedicatedShift, paymentQueue]);
 
     if (!surface.ready || (shiftsLoading && shifts.length === 0 && (!explicitDetail || surface.canManageShifts))
         || (explicitDetail && surface.canManageShifts && linked?.booked)) {
@@ -1263,15 +1268,17 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
         );
     }
 
-    if (shifts.length === 0) {
+    if (orderedShifts.length === 0) {
         return (
             <SafeAreaView style={styles.container} edges={['left', 'right']}>
                 <ContentState
                     kind="empty"
-                    title="No active shifts"
-                    description="Shifts you post appear here while they are being filled."
-                    actionLabel={postShiftPath ? 'Post a shift' : undefined}
-                    onAction={postShiftPath ? handlePostShift : undefined}
+                    title={paymentQueue ? 'No bookings waiting for payment' : 'No active shifts'}
+                    description={paymentQueue
+                        ? 'No accepted offers in this workspace are waiting for payment.'
+                        : 'Shifts you post appear here while they are being filled.'}
+                    actionLabel={paymentQueue ? 'View all active shifts' : postShiftPath ? 'Post a shift' : undefined}
+                    onAction={paymentQueue ? onClearPaymentQueue : postShiftPath ? handlePostShift : undefined}
                     style={styles.stateCard}
                 />
             </SafeAreaView>
@@ -1286,9 +1293,12 @@ const ActiveShiftsCentre: React.FC<ActiveShiftsCentreProps> = ({ surface, shiftI
                 onContentSizeChange={() => scrollToLinkedShift()}
             >
                 <View style={styles.pageHeader}>
-                    <Text style={styles.title}>{title}</Text>
-                    <Text style={styles.subtitle}>Manage and track your live shifts</Text>
-                    {postShiftPath ? (
+                    <Text accessibilityRole="header" style={styles.title}>{paymentQueue ? 'Bookings waiting for payment' : title}</Text>
+                    <Text style={styles.subtitle}>{paymentQueue ? 'Open a shift to review its accepted offers.' : 'Manage and track your live shifts'}</Text>
+                    {paymentQueue && onClearPaymentQueue ? (
+                        <Button mode="text" onPress={onClearPaymentQueue}>View all active shifts</Button>
+                    ) : null}
+                    {!paymentQueue && postShiftPath ? (
                         <ScalePressable
                             static
                             pressBg
@@ -1517,7 +1527,7 @@ function CheckoutReturnNotice({ shiftId, checkoutId }: { shiftId: number | null;
 }
 
 // GAP 1 FIX: Key the whole centre by surface.scopeKey + shiftId so cards and dialogs never survive scope/shift changes
-const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, title = 'Active Shifts' }) => {
+const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, title = 'Active Shifts', paymentQueue = false, onClearPaymentQueue }) => {
     const surface = useShiftSurface();
     const { user } = useAuth();
     const params = useLocalSearchParams<{ shift_id?: string; slot_id?: string; notification_id?: string; _ntf?: string; payment?: string; checkout_id?: string }>();
@@ -1534,6 +1544,8 @@ const ActiveShiftsPage: React.FC<ActiveShiftsPageProps> = ({ shiftId = null, tit
         notificationKey={notificationKey}
         title={title}
         explicitDetail={shiftId != null}
+        paymentQueue={paymentQueue && activeShiftId == null}
+        onClearPaymentQueue={onClearPaymentQueue}
     />;
     if (surface.ready && surface.canManageShifts && ['success', 'cancel', 'cancelled'].includes(params.payment ?? '')) {
         return <View style={{ flex: 1 }}>

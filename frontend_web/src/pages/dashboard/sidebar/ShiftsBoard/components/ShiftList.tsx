@@ -48,7 +48,7 @@ import {
   getShiftNegotiable,
   getShiftPharmacyId,
   getShiftPharmacyName,
-  getShiftRoleLabel,
+  getShiftRoleDisplay,
   getShiftState,
   getShiftUrgent,
 } from '../utils/shift';
@@ -321,7 +321,7 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
                     )}
                     <Stack direction="row" spacing={1} flexWrap="wrap" sx={{ mt: 1 }}>
                       {urgent && <Chip icon={<BoltIcon />} label="Urgent" size="small" sx={{ bgcolor: 'var(--ct-status-amber-bg)', color: 'var(--ct-status-amber-fg)', '& .MuiChip-icon': { color: 'inherit' } }} />}
-                      <Chip icon={<WorkOutlineIcon />} label={getShiftRoleLabel(shift)} size="small" sx={{ bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)', '& .MuiChip-icon': { color: 'inherit' } }} />
+                      <Chip icon={<WorkOutlineIcon />} label={getShiftRoleDisplay(shift)} size="small" sx={{ bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-tone-violet-fg)', '& .MuiChip-icon': { color: 'inherit' } }} />
                       {(shift.hasTravel || shift.hasAccommodation) && (
                         <Stack direction="row" spacing={0.5}>
                           {shift.hasTravel && <Chip icon={<FlightIcon />} label="Travel" size="small" />}
@@ -383,7 +383,7 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
                       <AccessTimeIcon fontSize="small" color="action" />
                       {showTimeText && <Typography variant="body2">{showTimeText}</Typography>}
                       {flexibleTime && (
-                        <Chip label="Flex" size="small" color="success" />
+                        <Chip label="Flex" size="small" />
                       )}
                     </Stack>
                   )}
@@ -409,7 +409,7 @@ const isPharmacistProvided = showPublishedRates && shift.rateType === 'PHARMACIS
               <Box sx={{ minWidth: 180, textAlign: { xs: 'left', md: 'right' } }}>
                 <Stack spacing={1} alignItems={{ xs: 'flex-start', md: 'flex-end' }}>
                   {showPublishedRates ? <Stack direction="row" spacing={0.5} alignItems="center">
-                    <AttachMoneyIcon fontSize="small" color="success" />
+                    <AttachMoneyIcon fontSize="small" sx={{ color: 'var(--ct-accent-strong)' }} />
                     <Typography variant="h6">
                       {rateSummary.display}
                       <Typography component="span" variant="caption" color="text.secondary">

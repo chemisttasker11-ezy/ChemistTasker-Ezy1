@@ -174,16 +174,17 @@ function PharmacistBasicInfoForm({ generation }: { generation: number }) {
         <Text variant="titleLarge" style={styles.title}>Basic Info</Text>
         <ProfileBasicActions persona="pharmacist" verified={isMobileVerified} phone={form.phone_number || ''} />
 
-        <TextInput mode="outlined" label="First Legal Name" value={form.first_name || ''} onChangeText={(v) => setField('first_name', v)} editable={!lockedNames.first} />
-        <TextInput mode="outlined" label="Last Legal Name" value={form.last_name || ''} onChangeText={(v) => setField('last_name', v)} editable={!lockedNames.last} />
+        <TextInput mode="outlined" label="First legal name" value={form.first_name || ''} onChangeText={(v) => setField('first_name', v)} editable={!lockedNames.first} />
+        <TextInput mode="outlined" label="Last legal name" value={form.last_name || ''} onChangeText={(v) => setField('last_name', v)} editable={!lockedNames.last} />
         <TextInput mode="outlined" label="Username" value={form.username || ''} onChangeText={(v) => setField('username', v)} />
-        <TextInput mode="outlined" label="Phone Number" value={form.phone_number || ''} onChangeText={(v) => setField('phone_number', v)} editable={!isMobileVerified} keyboardType="phone-pad" />
-        <TextInput mode="outlined" label="Date of Birth" value={form.date_of_birth || ''} onChangeText={(v) => setField('date_of_birth', v)} placeholder="YYYY-MM-DD" />
+        <TextInput mode="outlined" label="Phone number" value={form.phone_number || ''} onChangeText={(v) => setField('phone_number', v)} editable={!isMobileVerified} keyboardType="phone-pad" />
+        <TextInput mode="outlined" label="Date of birth" value={form.date_of_birth || ''} onChangeText={(v) => setField('date_of_birth', v)} placeholder="YYYY-MM-DD" />
         <WorkRightsMenu value={form.work_rights} onChange={(v) => setField('work_rights', v)} />
+        <Text>Gender</Text>
         <Menu
           visible={genderMenuVisible}
           onDismiss={() => setGenderMenuVisible(false)}
-          anchor={<Button mode="outlined" onPress={() => setGenderMenuVisible(true)}>{genderLabel}</Button>}
+          anchor={<Button mode="outlined" icon="chevron-down" style={{ borderColor: colors.border }} onPress={() => setGenderMenuVisible(true)}>{genderLabel}</Button>}
         >
           {GENDER_OPTIONS.map((opt) => (
             <Menu.Item key={opt.value} title={opt.label} onPress={() => { setField('gender', opt.value); setGenderMenuVisible(false); }} />

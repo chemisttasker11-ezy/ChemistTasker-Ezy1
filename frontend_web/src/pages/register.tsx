@@ -1,3 +1,4 @@
+import { BRAND_COLORS } from "../constants/brandTheme";
 import useLegalDocuments from "@chemisttasker/shared-ui/useLegalDocuments";
 import React, { useEffect, useState } from "react";
 import { useNavigate, useSearchParams, Link as RouterLink } from "react-router-dom";
@@ -162,8 +163,8 @@ export default function Register() {
         )}
         {isDuplicateEmail && (
           <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap", mb: 2 }}>
-            <Button component={RouterLink} to="/login" variant="contained" sx={{ bgcolor: "#5222B8", fontWeight: 800, minHeight: 44, textTransform: "none" }}>Log in</Button>
-            <Button component={RouterLink} to="/password-reset" variant="outlined" sx={{ color: "#5222B8", borderColor: "#5222B8", fontWeight: 800, minHeight: 44, textTransform: "none" }}>Reset password</Button>
+            <Button component={RouterLink} to="/login" variant="contained" sx={{ bgcolor: BRAND_COLORS.purple, fontWeight: 800, minHeight: 44, textTransform: "none" }}>Log in</Button>
+            <Button component={RouterLink} to="/password-reset" variant="outlined" sx={{ color: BRAND_COLORS.purple, borderColor: BRAND_COLORS.purple, fontWeight: 800, minHeight: 44, textTransform: "none" }}>Reset password</Button>
           </Box>
         )}
 

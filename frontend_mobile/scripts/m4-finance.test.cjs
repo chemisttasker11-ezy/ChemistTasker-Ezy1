@@ -40,6 +40,9 @@ function compile(relative, modules) {
       if (name === '@/components/ui' && !Object.prototype.hasOwnProperty.call(modules, name)) return { ContentState: 'ContentState' };
       if (name === 'react-native' && !Object.prototype.hasOwnProperty.call(modules, name)) return { useWindowDimensions: () => ({ width: 390, fontScale: 1 }) };
       if (name === '@/utils/authSession' && !Object.prototype.hasOwnProperty.call(modules, name)) return { getSessionGeneration: () => 0 };
+      if (name === '@/components/security/GuardedModal' && !Object.prototype.hasOwnProperty.call(modules, name)) return { GuardedModal: 'Modal', GuardedDatePickerInput: 'GuardedDatePickerInput' };
+      if (name === 'lucide-react-native' && !Object.prototype.hasOwnProperty.call(modules, name)) return new Proxy({}, { get: (_, key) => String(key) });
+      if (name === './utils' && Object.prototype.hasOwnProperty.call(modules, name)) return { dateFromIso: value => value ? new Date(...value.split('-').map((n, i) => Number(n) - (i === 1 ? 1 : 0))) : undefined, isoDate: date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`, ...modules[name] };
       if (!Object.prototype.hasOwnProperty.call(modules, name)) {
         throw Error('Unmocked finance import: ' + name + ' from ' + relative);
       }
@@ -1185,7 +1188,7 @@ test('R: parity BAS rejects results for edited period and basis and can recalcul
     let nodes = await app.render(); button(nodes, 'Calculate worksheet').props.onPress();
     nodes = await app.render();
     if (field === 'basis') nodes.find(n => n.type === 'ChoiceChips').props.onChange('accrual');
-    else nodes.find(n => n.type === 'Field' && n.props.label.startsWith(field === 'start' ? 'Start' : 'End')).props.onChangeText('2026-10-01');
+    else nodes.find(n => n.type === 'GuardedDatePickerInput' && n.props.label.startsWith(field === 'start' ? 'Start' : 'End')).props.onChange(new Date(2026, 9, 1));
     await app.render(); pending.resolve(result); await app.engine.flush(); nodes = await app.render();
     assert.equal(nodes.some(n => n.type === 'MetricGrid'), false, field);
     button(nodes, 'Calculate worksheet').props.onPress(); await app.engine.flush();

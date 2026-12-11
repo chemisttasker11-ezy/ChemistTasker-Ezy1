@@ -54,7 +54,7 @@ export default function ChatMuteControl({ roomId, onBlocksChanged }: { roomId?: 
   };
   const muted = state?.muted === true && (!state.muted_until || Date.parse(state.muted_until) > Date.now());
   return <>
-    <IconButton icon={muted ? 'bell-off-outline' : 'bell-outline'} accessibilityLabel={label} onPress={() => { setOpen(true); void load(); }} />
+    <IconButton icon={muted ? 'volume-off' : 'volume-high'} accessibilityLabel={label} onPress={() => { setOpen(true); void load(); }} />
     <Portal>
       <Dialog visible={open} dismissable={!busy} onDismiss={() => { if (!busy) setOpen(false); }}>
         <Dialog.Title>{label}</Dialog.Title>

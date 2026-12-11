@@ -16,7 +16,7 @@ import {
   type VerificationSummary,
 } from '@chemisttasker/shared-core';
 import { BADGE_SYMBOLS } from '../../../assets/skill-symbols';
-import { colors, themed, isDark, tokens } from '@/constants/tokens';
+import { colors, themed, isDark, tokens, touch } from '@/constants/tokens';
 
 type Mark = 'verified' | 'pending' | 'open';
 const markOf = (state: EvidenceState): Mark => (state === 'verified' ? 'verified' : state === 'pending' ? 'pending' : 'open');
@@ -146,7 +146,7 @@ export function BadgeGuideButton({ label = VERIFICATION_GUIDE.title }: { label?:
   const [visible, setVisible] = useState(false);
   return (
     <>
-      <Button mode="text" icon="information-outline" compact onPress={() => setVisible(true)} accessibilityLabel={label}>
+      <Button mode="text" icon="information-outline" compact contentStyle={{ minHeight: touch.min }} onPress={() => setVisible(true)} accessibilityLabel={label}>
         {label}
       </Button>
       <Portal>

@@ -74,7 +74,7 @@ export function useWorkerShell(persona: 'pharmacist' | 'otherstaff') {
     const p = `/${persona}`;
     return [
       {
-        title: 'This week',
+        title: 'Rosters & time',
         tone: 'violet',
         items: [
           { label: 'My roster', icon: CalendarCheck, route: tab3 === 'invoice' ? '/my-roster' : `${p}/roster` },

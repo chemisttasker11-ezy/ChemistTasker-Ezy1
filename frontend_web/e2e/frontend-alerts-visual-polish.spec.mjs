@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
 
+test.use({ timezoneId: 'Australia/Brisbane' });
+
 for (const [width, mode] of [[390, 'light'], [1440, 'dark']]) {
   test(`alerts and preferences stay readable at ${width}px in ${mode}`, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 940 });
@@ -32,6 +34,7 @@ for (const [width, mode] of [[390, 'light'], [1440, 'dark']]) {
     await expect(firstRow.getByRole('heading', { name: title, exact: true })).toBeVisible();
     await expect(firstRow.getByText('Unread', { exact: true })).toBeVisible();
     await expect(firstRow.getByText('Important', { exact: true })).toBeVisible();
+    await expect(firstRow.locator('time')).toHaveText('Thu, 3 Dec, 11:00 am');
     const geometry = await firstRow.evaluate(node => {
       const action = Array.from(node.querySelectorAll('button')).find(button => button.textContent.trim() === 'Open');
       const item = node.getBoundingClientRect(), control = action.getBoundingClientRect();

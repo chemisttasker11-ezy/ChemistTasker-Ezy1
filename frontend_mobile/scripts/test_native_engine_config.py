@@ -72,7 +72,7 @@ def require_flow(flow):
         'Posted: 10 fixture-hours', 'Available: 10 fixture-hours', 'Certified opening balance not yet recorded[.]',
         'Approval will reserve 7[.]5 fixture-hours from the displayed balance[.]',
         'Approved commitments: 7[.]5 fixture-hours', 'Available: 2[.]5 fixture-hours',
-        '^#[1-9][0-9]* · COMMITMENT · -7[.]5 fixture-hours$', 'Posted: 0 fixture-hours', 'Available: 0 fixture-hours',
+        '^#[1-9][0-9]* · Commitment · -7[.]5 fixture-hours$', 'Posted: 0 fixture-hours', 'Available: 0 fixture-hours',
         'Requested: 7[.]5 fixture-hours[.] Available entitlement is insufficient[.]']
     for value in required:
         assert f'- assertVisible: "{value}"' in flow, f'Mandatory actual observation missing: {value}'
@@ -141,20 +141,20 @@ class NativeEngineConfigurationTests(unittest.TestCase):
 
     def test_commitment_receipt_requires_identity_kind_signed_amount_and_unit(self):
         flow = FLOW.read_text()
-        selector = '^#[1-9][0-9]* · COMMITMENT · -7[.]5 fixture-hours$'
+        selector = '^#[1-9][0-9]* · Commitment · -7[.]5 fixture-hours$'
         self.assertEqual(flow.count(f'      text: "{selector}"'), 1)
         self.assertEqual(flow.count(f'- assertVisible: "{selector}"'), 1)
-        for observed in ('#3 · COMMITMENT · -7.5 fixture-hours',
-                         '#214 · COMMITMENT · -7.5 fixture-hours'):
+        for observed in ('#3 · Commitment · -7.5 fixture-hours',
+                         '#214 · Commitment · -7.5 fixture-hours'):
             with self.subTest(observed=observed):
                 self.assertIsNotNone(re.fullmatch(selector, observed))
         for changed in (
-            'COMMITMENT · -7.5 fixture-hours', '#0 · COMMITMENT · -7.5 fixture-hours',
-            '#-3 · COMMITMENT · -7.5 fixture-hours', '#03 · COMMITMENT · -7.5 fixture-hours',
-            '#3 · OPENING · -7.5 fixture-hours', '#3 · COMMITMENT REVERSAL · -7.5 fixture-hours',
-            '#3 · COMMITMENT · 7.5 fixture-hours', '#3 · COMMITMENT · -7.4 fixture-hours',
-            '#3 · COMMITMENT · -7.5 hours', '#3 · COMMITMENT -7.5 fixture-hours',
-            'Other #3 · COMMITMENT · -7.5 fixture-hours', '#3 · COMMITMENT · -7.5 fixture-hours stale',
+            'Commitment · -7.5 fixture-hours', '#0 · Commitment · -7.5 fixture-hours',
+            '#-3 · Commitment · -7.5 fixture-hours', '#03 · Commitment · -7.5 fixture-hours',
+            '#3 · Opening · -7.5 fixture-hours', '#3 · Commitment reversal · -7.5 fixture-hours',
+            '#3 · Commitment · 7.5 fixture-hours', '#3 · Commitment · -7.4 fixture-hours',
+            '#3 · Commitment · -7.5 hours', '#3 · Commitment -7.5 fixture-hours',
+            'Other #3 · Commitment · -7.5 fixture-hours', '#3 · Commitment · -7.5 fixture-hours stale',
         ):
             with self.subTest(changed=changed):
                 self.assertIsNone(re.fullmatch(selector, changed))

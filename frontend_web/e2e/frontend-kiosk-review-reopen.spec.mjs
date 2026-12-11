@@ -114,7 +114,7 @@ for (const [width, textSize, interruptedUpload] of [[640, '150%', false], [1280,
     await expect(page.getByRole('heading', { name: 'This kiosk is offline' })).toBeVisible();
     await page.clock.setFixedTime('2026-12-04T06:00:10Z');
     await page.getByRole('button', { name: 'Go to staff PIN', exact: true }).press('Enter');
-    await submitSyntheticKioskPin(page, 'Confirm Clock In');
+    await submitSyntheticKioskPin(page, 'Confirm clock in');
     const localReceipt = page.getByRole('region', { name: 'Clock-in saved on this kiosk' });
     await expect(localReceipt).toContainText('Waiting to send to ChemistTasker');
     await expect(localReceipt).not.toContainText(/accepted by|manager review/i);
@@ -123,7 +123,7 @@ for (const [width, textSize, interruptedUpload] of [[640, '150%', false], [1280,
     await page.clock.setFixedTime('2026-12-04T06:00:16Z');
     await page.getByRole('button', { name: 'Go to staff PIN', exact: true }).press('Enter');
     await page.getByRole('button', { name: 'Paid break (10 min)' }).click();
-    await submitSyntheticKioskPin(page, 'Confirm Start Break');
+    await submitSyntheticKioskPin(page, 'Confirm start break');
     const pin = page.getByRole('region', { name: 'Staff PIN', exact: true });
     await expect(pin.getByRole('alert')).toContainText('Ask your manager to check attendance before entering it again.');
     await expect(pin).not.toContainText('Synthetic transport failure');
@@ -139,9 +139,9 @@ for (const [width, textSize, interruptedUpload] of [[640, '150%', false], [1280,
     await expect(page.getByText(worker, { exact: true })).toHaveCount(0);
     await expect(page.getByLabel('Staff email or ID')).toHaveValue('');
     await page.getByRole('button', { name: 'Kiosk settings' }).press('Enter');
-    const gate = page.getByRole('dialog', { name: 'Manager Access' });
-    await gate.getByLabel('Dashboard PIN').fill('901234');
-    await gate.getByRole('button', { name: 'Unlock Settings' }).press('Enter');
+    const gate = page.getByRole('dialog', { name: 'Manager access' });
+    await gate.getByLabel('Dashboard PIN', { exact: true }).fill('901234');
+    await gate.getByRole('button', { name: 'Unlock settings' }).press('Enter');
     const settings = page.getByRole('dialog', { name: 'Kiosk Terminal Settings' });
     const sync = settings.getByRole('button', { name: 'Sync Now' });
     const disconnect = settings.getByRole('button', { name: 'Disconnect Device' });
@@ -169,9 +169,9 @@ for (const [width, textSize, interruptedUpload] of [[640, '150%', false], [1280,
       await expect(page.getByLabel('Staff email or ID')).toHaveValue('');
       expect(await page.evaluate(() => window.kioskReviewAudit().uploads)).toEqual(['synthetic-review-event']);
       await page.getByRole('button', { name: 'Kiosk settings' }).press('Enter');
-      await expect(gate.getByLabel('Dashboard PIN')).toHaveValue('');
-      await gate.getByLabel('Dashboard PIN').fill('901234');
-      await gate.getByRole('button', { name: 'Unlock Settings' }).press('Enter');
+      await expect(gate.getByLabel('Dashboard PIN', { exact: true })).toHaveValue('');
+      await gate.getByLabel('Dashboard PIN', { exact: true }).fill('901234');
+      await gate.getByRole('button', { name: 'Unlock settings' }).press('Enter');
       await expect(settings.getByRole('status')).toContainText('1 attendance event waiting to sync.');
       await expect(disconnect).toBeDisabled();
       expect(await page.evaluate(() => window.kioskReviewAudit().uploads)).toEqual(['synthetic-review-event']);

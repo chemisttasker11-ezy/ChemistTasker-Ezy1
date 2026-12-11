@@ -1,6 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'expo-router';
-import { CalendarDays, ClipboardCheck, CreditCard, Inbox, MailOpen, Plus, Store, UserCheck, UserRound, Users } from 'lucide-react-native';
+import DestinationSpot from '@/components/ui/DestinationSpot';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { Text, View } from 'react-native';
+import { colors, space } from '@/constants/tokens';
+import { CalendarDays, CircleCheck, ClipboardCheck, CreditCard, Inbox, MailOpen, Plus, Store, UserCheck, UserRound, Users } from 'lucide-react-native';
 import {
   fetchActiveShifts,
   fetchConfirmedShifts,
@@ -33,6 +36,7 @@ import {
 import {
   applicantCount,
   ownerStep,
+  ownerPaymentReviewRoute,
   type StepKey,
   formatDay,
   hoursUntil,
@@ -147,10 +151,11 @@ export default function OwnerDashboard() {
     });
   }, [fetchDashboard, pharmacyId, pharmacyIds, scopeLoading, scopeKey]);
 
-  useEffect(() => {
+  // Tabs stay mounted: re-read whenever Home regains focus, so a cancellation or roster edit elsewhere shows on return.
+  useFocusEffect(useCallback(() => {
     void load();
     return () => { generation.current += 1; };
-  }, [load]);
+  }, [load]));
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -190,7 +195,7 @@ export default function OwnerDashboard() {
     const steps: Partial<Record<StepKey, () => NextStep | null>> = {
       setup: () => ({
         key: 'setup',
-        title: 'Finish your owner profile',
+        title: `Owner profile ${data.progress}% complete`,
         body: `Your profile is ${data.progress}% complete. A few more details and you are ready to post shifts.`,
         action: 'Finish profile',
         icon: <UserRound />,
@@ -207,10 +212,12 @@ export default function OwnerDashboard() {
       payment: () => ({
         key: 'payment',
         title: data.awaiting.length > 1 ? `${data.awaiting.length} bookings waiting for payment` : `Pay to confirm ${offerStart ? formatDay(offerStart, now) : 'your booking'}`,
-        body: `A locum accepted${offer.shiftDetail?.pharmacyName ? ` at ${offer.shiftDetail.pharmacyName}` : ''}. The booking is confirmed once payment is verified.`,
+        body: data.awaiting.length > 1
+          ? 'Review the bookings that still need payment. Each booking is confirmed once payment is verified.'
+          : `A locum accepted${offer.shiftDetail?.pharmacyName ? ` at ${offer.shiftDetail.pharmacyName}` : ''}. The booking is confirmed once payment is verified.`,
         action: 'Review and pay',
         icon: <CreditCard />,
-        onPress: () => go('/owner/shifts'),
+        onPress: () => go(ownerPaymentReviewRoute(data.awaiting)),
       }),
       applicants: () => ({
         key: 'applicants',
@@ -261,6 +268,68 @@ export default function OwnerDashboard() {
     <HomeScroll refreshing={refreshing} onRefresh={refresh}>
       {step ? <OwnerNextAction step={step} /> : <NextStepCard step={null} loading={loading} />}
 
+      <SectionCard title="Needs you" icon={<Inbox />} flush>
+      {!loading && data && !applicantTotal && !data.awaiting.length && !inbox?.attendance?.count && !inbox?.timesheets?.count && !data?.queuesFailed && !inbox?.failed ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.md }}><CircleCheck size={20} color={colors.status.green.fg} /><Text>All caught up</Text></View>
+      ) : <>
+        {loading ? (
+          <BlockLoading />
+        ) : (
+          <Rows>
+            {applicantTotal > 0 ? (
+              <ItemRow
+                icon={<UserCheck />}
+                tone="violet"
+                label="Applicants"
+                detail={data!.applicants.length === 1 ? `${formatDay(data!.applicants[0].at.start, now)} at ${data!.applicants[0].at.pharmacyName}` : `Across ${data!.applicants.length} shifts`}
+                count={applicantTotal}
+                countLabel={plural(applicantTotal, 'applicant')}
+                onPress={() => go(data!.applicants.length === 1 ? `/owner/shifts/${data!.applicants[0].at.shiftId}/applications` : '/owner/shifts')}
+              />
+            ) : null}
+            {data!.awaiting.length ? (
+              <ItemRow
+                icon={<CreditCard />}
+                tone="magenta"
+                label="Waiting for payment"
+                detail="Confirmed once payment is verified"
+                count={data!.awaiting.length}
+                countLabel={plural(data!.awaiting.length, 'booking')}
+                onPress={() => go(ownerPaymentReviewRoute(data!.awaiting))}
+              />
+            ) : null}
+            {inbox?.attendance?.count ? (
+              <ItemRow
+                icon={<Users />}
+                tone="cyan"
+                label="Attendance to approve"
+                detail={namesLine(inbox.attendance.names)}
+                count={inbox.attendance.count}
+                countLabel={plural(inbox.attendance.count, 'attendance record')}
+                onPress={() => go('/attendance/reviews')}
+              />
+            ) : null}
+            {inbox?.timesheets?.count ? (
+              <ItemRow
+                icon={<DestinationSpot name="timesheets" size={22} />}
+                tone="blue"
+                label="Timesheets to review"
+                detail={namesLine(inbox.timesheets.names)}
+                count={inbox.timesheets.count}
+                countLabel={plural(inbox.timesheets.count, 'timesheet')}
+                onPress={() => go('/workforce-timesheets')}
+              />
+            ) : null}
+            <QueueNote
+              failed={Boolean(data?.queuesFailed || inbox?.failed)}
+              empty={!applicantTotal && !data!.awaiting.length && !inbox?.attendance?.count && !inbox?.timesheets?.count}
+              onRetry={refresh}
+            />
+          </Rows>
+        )}
+      </>}
+      </SectionCard>
+
       <SectionCard
         title="This week"
         icon={<CalendarDays />}
@@ -290,64 +359,6 @@ export default function OwnerDashboard() {
             {cover.length > WEEK_ROWS ? (
               <BlockNote text={`${plural(cover.length - WEEK_ROWS, 'more booking')} this week.`} action="See confirmed shifts" onAction={() => go('/owner/shifts')} />
             ) : null}
-          </Rows>
-        )}
-      </SectionCard>
-
-      <SectionCard title="Needs you" icon={<Inbox />} flush>
-        {loading ? (
-          <BlockLoading />
-        ) : (
-          <Rows>
-            {applicantTotal > 0 ? (
-              <ItemRow
-                icon={<UserCheck />}
-                tone="violet"
-                label="Applicants"
-                detail={data!.applicants.length === 1 ? `${formatDay(data!.applicants[0].at.start, now)} at ${data!.applicants[0].at.pharmacyName}` : `Across ${data!.applicants.length} shifts`}
-                count={applicantTotal}
-                countLabel={plural(applicantTotal, 'applicant')}
-                onPress={() => go(data!.applicants.length === 1 ? `/owner/shifts/${data!.applicants[0].at.shiftId}/applications` : '/owner/shifts')}
-              />
-            ) : null}
-            {data!.awaiting.length ? (
-              <ItemRow
-                icon={<CreditCard />}
-                tone="magenta"
-                label="Waiting for payment"
-                detail="Confirmed once payment is verified"
-                count={data!.awaiting.length}
-                countLabel={plural(data!.awaiting.length, 'booking')}
-                onPress={() => go('/owner/shifts')}
-              />
-            ) : null}
-            {inbox?.attendance?.count ? (
-              <ItemRow
-                icon={<Users />}
-                tone="cyan"
-                label="Attendance to approve"
-                detail={namesLine(inbox.attendance.names)}
-                count={inbox.attendance.count}
-                countLabel={plural(inbox.attendance.count, 'attendance record')}
-                onPress={() => go('/attendance/reviews')}
-              />
-            ) : null}
-            {inbox?.timesheets?.count ? (
-              <ItemRow
-                icon={<ClipboardCheck />}
-                tone="blue"
-                label="Timesheets to review"
-                detail={namesLine(inbox.timesheets.names)}
-                count={inbox.timesheets.count}
-                countLabel={plural(inbox.timesheets.count, 'timesheet')}
-                onPress={() => go('/workforce-timesheets')}
-              />
-            ) : null}
-            <QueueNote
-              failed={Boolean(data?.queuesFailed || inbox?.failed)}
-              empty={!applicantTotal && !data!.awaiting.length && !inbox?.attendance?.count && !inbox?.timesheets?.count}
-              onRetry={refresh}
-            />
           </Rows>
         )}
       </SectionCard>

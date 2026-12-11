@@ -5,7 +5,11 @@
 !frontend_mobile
 !frontend_mobile/**
 !shared-core
-!shared-core/chemisttasker-shared-core-1.0.0.tgz
+!shared-core/**
+shared-core/node_modules/
+shared-core/dist/
+!scripts
+!scripts/prepare-shared-core.mjs
 
 # Never upload local env/caches
 frontend_mobile/.env*

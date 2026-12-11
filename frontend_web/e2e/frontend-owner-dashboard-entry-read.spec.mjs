@@ -67,7 +67,8 @@ test('bare Owner dashboard safely retries staffing figures in the same selected 
   retryPressed = true;
   await reload.press('Enter');
   await expect(heading).toBeFocused();
-  await expect(main.getByText('Smoke Pharmacy', { exact: true })).toBeVisible();
+  // The roster outlook also names the site; the selected-pharmacy check is the page header.
+  await expect(main.locator('header').filter({ hasText: 'Pharmacy operations' }).getByText('Smoke Pharmacy', { exact: true })).toBeVisible();
   await expect(main.getByText('No upcoming shifts in this view.')).toBeVisible();
   await expect(main.getByText('No recent activity to show in this workspace.')).toBeVisible();
   await expect(page).toHaveURL(url => url.pathname === path && url.searchParams.get('pharmacy_id') === '101');

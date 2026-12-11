@@ -32,7 +32,7 @@ function paths(rows, parent = '') {
   return rows.flatMap(row => {
     if (!row.segment) return [];
     const path = [parent, row.segment].filter(Boolean).join('/');
-    return [...(row.title === 'Attendance Approvals' ? [`/${path}`] : []), ...paths(row.children ?? [], path)];
+    return [...(row.title === 'Attendance approvals' ? [`/${path}`] : []), ...paths(row.children ?? [], path)];
   });
 }
 

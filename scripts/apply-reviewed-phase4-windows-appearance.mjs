@@ -50,7 +50,7 @@ for (const name of approved) {
 }
 assert.equal(hash(readFileSync(join(e2e, 'reviewed-appearance', 'chat-20261130', retained))),
   manifest.retain.approved_sha256, 'The unchanged chat-light-390 reference must stay fixed');
-assert.equal(hash(normalized(sourceSpec)), '48c44385f9ce454cbb1c77d174970367bbfef0109b57d2ef83673b6c3ebb4857');
+assert.equal(hash(normalized(sourceSpec)), '9c74f66ec62bfa9799863d167a4316ba472751dbcc9687dd714066d714b003a0');
 const original = normalized(comparator);
 assert.equal(hash(original), 'b22914fc35ffff12af7db61dee935b0a8e89bf0771cff43f56699aa7bda01a9f',
   'All previous date comparator controls must be intact before applying exact reviewed coordinates');

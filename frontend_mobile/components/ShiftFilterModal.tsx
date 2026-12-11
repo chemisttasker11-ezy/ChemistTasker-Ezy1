@@ -265,7 +265,7 @@ export function ShiftFilterModal({ visible, filters, onClose, onApply, onClear }
                         <Button
                             mode="contained"
                             onPress={handleApply}
-                            buttonColor="#6366F1"
+                            buttonColor={colors.accent}
                             style={styles.applyButton}
                         >
                             Apply Filters
@@ -349,7 +349,7 @@ const styles = StyleSheet.create({
     },
     clearButton: {
         flex: 1,
-        borderColor: '#6366F1',
+        borderColor: colors.accent,
     },
     applyButton: {
         flex: 1,

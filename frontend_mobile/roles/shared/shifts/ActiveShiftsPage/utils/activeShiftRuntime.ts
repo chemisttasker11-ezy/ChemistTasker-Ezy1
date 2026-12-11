@@ -389,3 +389,8 @@ export const getLinkedShiftScrollY = (
 export function unchangedSlotState<T>(previous: T, next: T): T {
     return JSON.stringify(previous) === JSON.stringify(next) ? previous : next;
 }
+
+/** The poster API projects only offers still awaiting payment into paymentOptions. */
+export function shiftsAwaitingPayment<T extends { paymentOptions?: readonly { offerId: number }[] }>(shifts: readonly T[]): T[] {
+    return shifts.filter(shift => shift.paymentOptions?.some(option => Number.isSafeInteger(option.offerId) && option.offerId > 0));
+}

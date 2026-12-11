@@ -1,6 +1,6 @@
 # ChemistTasker design tokens
 
-The single machine-readable token source for Vite, Next and Expo, generated from the design decisions in `docs/frontend/VISUAL_SYSTEM.md` section 0.1: handbook-approved brand colours (UX & Frontend Handbook 2026), violet action and navy identity, OKLCH ramps around the exact brand colours, designed light and dark roles, type, radius, shadow and motion. Application rules: [`docs/frontend/VISUAL_SYSTEM.md`](../docs/frontend/VISUAL_SYSTEM.md).
+The single machine-readable token source for Vite, Next and Expo, generated from the design decisions in `docs/frontend/VISUAL_SYSTEM.md` section 0.1: the logo palette (owner decision 11 Dec 2026), violet action and navy identity, OKLCH ramps around the exact brand colours, designed light and dark roles, type, radius, shadow and motion. Application rules: [`docs/frontend/VISUAL_SYSTEM.md`](../docs/frontend/VISUAL_SYSTEM.md).
 
 | File | What it is |
 | --- | --- |
@@ -15,4 +15,4 @@ Method follows the brandkit skill (plugin87/ux-ui-agent-skills, MIT): primitive 
 
 Rollout (VISUAL_SYSTEM section 15): Vite maps these values onto its existing `--ct-*` variables in `sleekTheme.tsx`, Next imports `theme.css`, Expo derives `constants/tokens.ts`, and a contract test fails CI when a client drifts from this file.
 
-Ramp 500 steps pass 4.5:1 on white except magenta 500, which is the brand magenta itself (#D600C8, 4.47:1): an accent, not a text colour; magenta text uses #C000B4.
+Ramp 500 steps pass 4.5:1 on white. Brand blue and cyan are accents, not text colours: their text tokens are `#0369A1` and `#007486`.

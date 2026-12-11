@@ -11,7 +11,7 @@ export const BRAND_COLORS = {
   
   // Primary Interactive Actions & Active Controls
   purple: CHEMISTTASKER_BRAND.violet,
-  purpleHover: '#43199B',
+  purpleHover: '#31018C',
   purpleLight: '#F3EEFF',
 
   // Small Brand Accents & Attention Badges

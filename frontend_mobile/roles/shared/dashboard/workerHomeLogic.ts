@@ -1,7 +1,4 @@
-// Pure helpers for the worker Homes and shells (pharmacist, other staff, explorer). The node test loads it with
-// managerHomeLogic as its only import.
-import { slotStart } from './managerHomeLogic';
-
+// Pure helpers for the worker Homes and shells (pharmacist, other staff, explorer).
 export type Workspace = 'internal' | 'platform';
 
 /** Tab 3 follows the workspace switch: internal staff get their roster, platform locums their invoices. */
@@ -45,6 +42,8 @@ export type RosterRowLike = {
   shift?: number | null;
   slotDate?: string | null;
   isUnpublished?: boolean | null;
+  coverReleasedAt?: string | null;
+  requestTiming?: { timezone?: string; startsAt?: string; endsAt?: string } | null;
   slotDetail?: { date?: string | null; startTime?: string | null; endTime?: string | null } | null;
   shiftDetail?: { id?: number | null; pharmacyName?: string | null; roleNeeded?: string | null } | null;
 };
@@ -80,12 +79,6 @@ export type WorkerShift = {
 };
 
 const DAY_MS = 86_400_000;
-
-function endOf(date: string, start: Date, endTime?: string | null): Date {
-  const end = slotStart(date, endTime) ?? start;
-  // Overnight shifts end the next day.
-  return end <= start ? new Date(end.getTime() + DAY_MS) : end;
-}
 
 export const addressOf = (pharmacy?: PharmacyLike | null) =>
   [pharmacy?.streetAddress, pharmacy?.suburb, pharmacy?.state, pharmacy?.postcode].filter(Boolean).join(', ');
@@ -160,16 +153,53 @@ export function bookedDayLabel(date: string): string {
   }).format(new Date(`${date}T12:00:00Z`));
 }
 
-/** Rostered shifts that have not ended, soonest first; unpublished drafts are not the worker's yet. */
-export function rosterShifts(rows: RosterRowLike[], now: Date): WorkerShift[] {
+type PharmacyWallMinute = (instant: string, zone: string) => string;
+const ROSTER_DAYS = 7;
+const timestamp = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/;
+
+function rosterDayStamp(day: string) {
+  const stamp = /^\d{4}-\d\d-\d\d$/.test(day) ? Date.parse(`${day}T00:00:00Z`) : NaN;
+  return Number.isFinite(stamp) && new Date(stamp).toISOString().slice(0, 10) === day ? stamp : NaN;
+}
+
+/** A bounded read covers pharmacy-local today, the previous overnight and the next six days in either hemisphere. */
+export function rosterDateWindow(now: Date) {
+  const day = (offset: number) => new Date(now.getTime() + offset * DAY_MS).toISOString().slice(0, 10);
+  return { startDate: day(-2), endDate: day(ROSTER_DAYS) };
+}
+
+/** Use the server's occurrence instants (including the offset chosen at a DST fold). Never guess from the phone. */
+export function rosterShifts(rows: RosterRowLike[], now: Date, formatMinute: PharmacyWallMinute) {
   const list: WorkerShift[] = [];
+  const todayByZone = new Map<string, number>();
+  let timingUnavailable = false;
   for (const row of rows) {
-    if (row.isUnpublished) continue;
-    const date = row.slotDate ?? row.slotDetail?.date ?? null;
-    const start = slotStart(date, row.slotDetail?.startTime);
-    if (!date || !start) continue;
-    const end = endOf(date, start, row.slotDetail?.endTime);
-    if (end <= now) continue;
+    if (row.isUnpublished || row.coverReleasedAt) continue;
+    const date = row.slotDate ?? row.slotDetail?.date ?? '';
+    const { timezone, startsAt, endsAt } = row.requestTiming ?? {};
+    const day = rosterDayStamp(date);
+    const start = startsAt && timestamp.test(startsAt) ? Date.parse(startsAt) : NaN;
+    const end = endsAt && timestamp.test(endsAt) ? Date.parse(endsAt) : NaN;
+    if (!timezone || !startsAt || !endsAt || !Number.isFinite(day)
+      || !Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+      timingUnavailable = true;
+      continue;
+    }
+    // The server uses offset-bearing pharmacy wall times, including agreed times that differ from the slot template.
+    const localStart = formatMinute(startsAt, timezone);
+    const localEnd = formatMinute(endsAt, timezone);
+    const endDay = rosterDayStamp(localEnd.slice(0, 10));
+    if (localStart !== startsAt.slice(0, 16) || localEnd !== endsAt.slice(0, 16)
+      || localStart.slice(0, 10) !== date || (endDay !== day && endDay !== day + DAY_MS)) {
+      timingUnavailable = true;
+      continue;
+    }
+    if (end <= now.getTime()) continue;
+    if (!todayByZone.has(timezone)) {
+      todayByZone.set(timezone, rosterDayStamp(formatMinute(now.toISOString(), timezone).slice(0, 10)));
+    }
+    const daysAway = (day - todayByZone.get(timezone)!) / DAY_MS;
+    if (!(daysAway >= 0 && daysAway < ROSTER_DAYS) && !(daysAway === -1 && start <= now.getTime())) continue;
     list.push({
       key: `roster-${row.id}`,
       shiftId: row.shiftDetail?.id ?? row.shift ?? null,
@@ -177,14 +207,12 @@ export function rosterShifts(rows: RosterRowLike[], now: Date): WorkerShift[] {
       pharmacyName: row.shiftDetail?.pharmacyName || 'Pharmacy',
       address: '',
       role: row.shiftDetail?.roleNeeded ?? '',
-      date,
-      startTime: row.slotDetail?.startTime ?? '',
-      endTime: row.slotDetail?.endTime ?? '',
-      start,
-      end,
+      date, startTime: startsAt.slice(11, 19), endTime: endsAt.slice(11, 19),
+      start: new Date(start),
+      end: new Date(end),
     });
   }
-  return list.sort((a, b) => a.start.getTime() - b.start.getTime());
+  return { rows: list.sort((a, b) => a.start.getTime() - b.start.getTime()), timingUnavailable };
 }
 
 /** How long before the start the Now card offers Clock in (and how it reads "soon"). */
@@ -204,7 +232,7 @@ export function startsIn(start: Date, now: Date): string {
   if (minutes < 1) return 'Starts now';
   if (minutes < 60) return `Starts in ${minutes} min`;
   const hours = Math.round(minutes / 60);
-  return `Starts in ${hours} h`;
+  return `Starts in ${hours}h`;
 }
 
 export type WorkerStepKey = 'retry' | 'clockedIn' | 'soon' | 'payment' | 'profile' | 'upcoming' | 'availability' | 'publish';
@@ -322,6 +350,15 @@ function leaveWord(type?: string | null) {
   return words ? words[0].toUpperCase() + words.slice(1) : 'Your';
 }
 
-/** "2026-11-04" for the roster query, in the phone's calendar. */
-export const isoDay = (date: Date) =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+/** Worker Home uses the current workspace only; an Explorer fallback never supplies matches. */
+export function workerMatchSurface<T>(persona: string, community: boolean, dashboard?: {
+  discoveryFallback?: boolean;
+  recommended_shifts?: T[];
+} | null) {
+  return {
+    title: community ? 'Community matches' : 'Shifts for you',
+    browseLabel: community ? 'Browse community shifts' : 'Browse public shifts',
+    route: `/${persona}/shifts?section=${community ? 'community' : 'public'}`,
+    shifts: dashboard?.discoveryFallback === true ? undefined : dashboard?.recommended_shifts,
+  };
+}

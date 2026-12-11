@@ -357,10 +357,11 @@ function PaymentProfileEditor({ initialData, ownsScope, heading }: {
         {isABN ? (
           <>
             <TextInput mode="outlined" label="ABN" accessibilityLabel="ABN" value={abnInput} onChangeText={setAbnInput} />
+            <HelperText type="info">11-digit Australian Business Number</HelperText>
             {!abnValid && abnInput ? <HelperText type="error">ABN must be 11 digits.</HelperText> : null}
 
             <View style={styles.row}>
-              <Button mode="outlined" onPress={checkABN} loading={checkingABN} disabled={checkingABN || !abnInput.trim()} style={styles.flex}>
+              <Button mode={showsVerifiedABN ? "outlined" : "contained"} onPress={checkABN} loading={checkingABN} disabled={checkingABN || !abnInput.trim()} style={styles.flex}>
                 Check ABN
               </Button>
               <Button mode="contained" onPress={confirmABN} loading={saving} disabled={saving || !data.abn_entity_name || !matchesSavedABN || detailsForPreviousAbn || !!data.abn_verified} style={styles.flex}>
@@ -403,7 +404,7 @@ function PaymentProfileEditor({ initialData, ownsScope, heading }: {
               </>
             ) : null}
 
-            <Button mode="outlined" onPress={saveABN} loading={saving} disabled={saving || !abnInput.trim()}>
+            <Button mode={showsVerifiedABN ? "contained" : "outlined"} onPress={saveABN} loading={saving} disabled={saving || !abnInput.trim()}>
               Save
             </Button>
           </>

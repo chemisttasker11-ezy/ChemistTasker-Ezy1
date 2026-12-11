@@ -1,3 +1,4 @@
+import { BRAND_COLORS } from '../../constants/brandTheme';
 import { useEffect, useLayoutEffect, useRef, useState, type Ref } from 'react';
 import {
   Alert,
@@ -374,7 +375,7 @@ export default function WorkforceSettingsPage() {
                     <Stack spacing={1.5}>
                       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} alignItems={{ sm: 'center' }}>
                         <Box flex={1}>
-                          <Typography fontWeight={900} color="#06214A">{device.device_name || 'Kiosk terminal'}</Typography>
+                          <Typography fontWeight={900} color={BRAND_COLORS.navy}>{device.device_name || 'Kiosk terminal'}</Typography>
                           <Typography variant="body2" color="text.secondary">
                             {[
                               device.platform || 'Unknown platform',
@@ -397,7 +398,7 @@ export default function WorkforceSettingsPage() {
                         ].map(([label, value]) => (
                           <Box key={label} sx={{ flex: 1, p: 1.25, borderRadius: 2, bgcolor: '#F5F8FC' }}>
                             <Typography variant="caption" color="text.secondary" fontWeight={800}>{label}</Typography>
-                            <Typography variant="body2" fontWeight={800} color="#06214A">{value}</Typography>
+                            <Typography variant="body2" fontWeight={800} color={BRAND_COLORS.navy}>{value}</Typography>
                           </Box>
                         ))}
                       </Stack>

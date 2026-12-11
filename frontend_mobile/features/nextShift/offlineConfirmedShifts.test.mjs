@@ -85,7 +85,8 @@ function loadSequenceModule() {
       if (id === '@chemisttasker/shared-core') return { fetchMyConfirmedShifts: async () => [] };
       if (id === '@/context/AuthContext') return { useAuth: () => ({ user: null }) };
       if (id === '@/utils/authSession') return { getSessionGeneration: () => 0 };
-      if (id === '@/constants/tokens') return { colors: { status: { amber: { fg: '#000' } } }, radius: {}, space: {} };
+      if (id === '@/constants/tokens') return { colors: { status: { amber: { fg: '#000' } } }, radius: {}, space: {}, touch: { min: 48 } };
+      if (id === '@/roles/shared/dashboard/managerHomeLogic') return loadTimeModule('../../roles/shared/dashboard/managerHomeLogic.ts');
       if (id === 'react') return { useCallback: (f) => f, useEffect: () => {}, useRef: () => ({ current: 0 }), useState: () => [[], () => {}] };
       if (id === '@/components/RootPageHeader') return { RootPageHeader: () => null };
       if (id === 'react-native' || id === 'expo-router' || id === 'react-native-safe-area-context' || id === 'react-native-paper' || id === 'react/jsx-runtime' || id === '@/components/ui/BrandActivityIndicator') {

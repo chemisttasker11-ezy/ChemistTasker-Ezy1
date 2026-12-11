@@ -276,11 +276,11 @@ appId: com.chemisttasker.app
 - tapOn: "Show balance history"
 - scrollUntilVisible:
     element:
-      text: "^#[1-9][0-9]* · COMMITMENT · -7[.]5 fixture-hours$"
+      text: "^#[1-9][0-9]* · Commitment · -7[.]5 fixture-hours$"
     direction: DOWN
     timeout: 30000
     centerElement: true
-- assertVisible: "^#[1-9][0-9]* · COMMITMENT · -7[.]5 fixture-hours$"
+- assertVisible: "^#[1-9][0-9]* · Commitment · -7[.]5 fixture-hours$"
 - takeScreenshot: native-engine-signed-approval-reservation
 
 - openLink: "frontendmobile://workforce/leave-requests?pharmacy_id=__NATIVE_ENGINE_PHARMACY_B__"

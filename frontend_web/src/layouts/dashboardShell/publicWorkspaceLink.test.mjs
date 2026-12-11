@@ -7,6 +7,10 @@ import { createHookScheduler, deferred } from '../../../../frontend_mobile/scrip
 
 const source = readFileSync(new URL('./useDashboardWorkspaceScope.ts', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
+const ownerScope = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('./ownerPharmacyScope.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
+}).outputText, { exports: ownerScope });
 function mount({ path = '/dashboard/pharmacist/shifts/public', query = 'workspace=platform', workspace = 'platform', forceAdminScope = false } = {}) {
   const h = createHookScheduler(), reads = [], writes = [], selectedWrites = [], listeners = new Set();
   const env = { user: { id: 4, role: 'PHARMACIST', memberships: [{ pharmacy_id: 101 }] }, persona: 'staff',
@@ -38,6 +42,7 @@ function mount({ path = '/dashboard/pharmacist/shifts/public', query = 'workspac
       getSessionGeneration: () => env.generation,
       watchSession(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     },
+    './ownerPharmacyScope': ownerScope,
     './shellModel': { collectPharmacies: () => env.pharmacies },
     '@chemisttasker/shared-core': {
       getOnboardingDetail(role) { const read = deferred(); reads.push({ role, ...read }); return read.promise; },

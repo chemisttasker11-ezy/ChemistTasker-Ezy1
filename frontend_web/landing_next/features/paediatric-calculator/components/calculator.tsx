@@ -6,7 +6,7 @@ import { MeasuringCylinder } from './measuring-cylinder';
 
 import { MedicineBottle, MedicineSpoon } from './medicine-icons';
 
-import { ArrowUpRight, BookOpen, Check, ChevronRight, CircleHelp, Info, Layers3, LockKeyhole, Pill, RotateCcw, Search, ShieldCheck, Calculator as CalculatorIcon, Stethoscope, TriangleAlert, Weight } from 'lucide-react';
+import { ArrowUpRight, BookOpen, ChevronRight, CircleHelp, Info, Layers3, LockKeyhole, Pill, RotateCcw, Search, ShieldCheck, Calculator as CalculatorIcon, Stethoscope, TriangleAlert, Weight } from 'lucide-react';
 
 import { medicines, legacy } from '@/features/paediatric-calculator/data/medicines';
 
@@ -22,7 +22,7 @@ const initial:PatientInput={years:'',months:'',weight:'',organConcern:false,alle
 
 function SourceLink({id}:{id:string}) {const s=getSource(id);return <a className="source-link" href={s.url} target="_blank" rel="noreferrer">{s.title}<ArrowUpRight size={14}/></a>;}
 
-function Status({type}:{type:string}) {return <span className={`status ${type}`}>{type==='calculation'?<Check size={13}/>:type==='specialist'?<Stethoscope size={13}/>:<BookOpen size={13}/>} {type==='calculation'?'Calculation available':type==='specialist'?'Specialist guidance':'Reference only'}</span>;}
+function Status({type}:{type:string}) {return <span className={`status ${type}`}>{type==='calculation'?<CalculatorIcon size={13}/>:type==='specialist'?<Stethoscope size={13}/>:<BookOpen size={13}/>} {type==='calculation'?'Dose calculation':type==='specialist'?'Specialist guidance':'Reference only'}</span>;}
 
 function RegimenCard({regimen,input,form,customError,med}:{regimen:Regimen;input:PatientInput;form?:Formulation;customError:boolean;med:{name:string;specialist:boolean}}){
 

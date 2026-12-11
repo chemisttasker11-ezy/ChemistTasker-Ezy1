@@ -1,6 +1,6 @@
 import { fetchActiveShifts, fetchPillBalanceService, fetchRosterOwnerAssignments, getOwnerDashboard, getPendingPharmacyAdminInvitations } from '@chemisttasker/shared-core';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'expo-router';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { StyleSheet, Text, View } from 'react-native';
 import { CalendarClock, CalendarDays, ClipboardCheck, Inbox, MailOpen, MessageSquare, Pill, Plus, Users } from 'lucide-react-native';
 import { Button, ContentState, SectionCard, StatList, ViewAllLink } from '@/components/ui';
@@ -109,12 +109,13 @@ export default function AdminHomeScreen() {
     });
   }, [canAttendance, canRoster, pharmacyId, scopeKey]);
 
-  useEffect(() => {
+  // Tabs stay mounted: re-read whenever Home regains focus, so a cancellation or roster edit elsewhere shows on return.
+  useFocusEffect(useCallback(() => {
     setRefreshing(false);
     setRetrying({});
     void load();
     return () => { generation.current += 1; };
-  }, [load]);
+  }, [load]));
 
   const refresh = useCallback(async () => {
     if (pull.current?.generation === generation.current) return;

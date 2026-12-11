@@ -22,5 +22,5 @@ export const publicRoutes = {
 
 export const mobileAppLinks = {
   googlePlay: 'https://play.google.com/store/apps/details?id=com.chemisttasker.app',
-  appStore: 'https://apps.apple.com/sb/app/chemisttasker/id6759088580',
+  appStore: 'https://apps.apple.com/au/app/chemisttasker/id6759088580',
 } as const;

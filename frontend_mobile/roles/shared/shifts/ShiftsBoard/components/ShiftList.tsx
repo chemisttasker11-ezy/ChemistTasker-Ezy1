@@ -83,7 +83,7 @@ const ShiftList: React.FC<ShiftListProps> = ({
     disableActionGuards,
 }) => {
     if (loading) {
-        return <ContentState kind="loading" style={styles.state} />;
+        return <View style={styles.state}><ContentState kind="loading" /></View>;
     }
 
     if (processedShifts.length === 0) {
@@ -93,7 +93,7 @@ const ShiftList: React.FC<ShiftListProps> = ({
             actionLabel: 'Reset filters',
             onAction: clearAllFilters,
         };
-        return <ContentState kind="empty" {...empty} style={styles.state} />;
+        return <View style={styles.state}><ContentState kind="empty" {...empty} /></View>;
     }
 
     return (

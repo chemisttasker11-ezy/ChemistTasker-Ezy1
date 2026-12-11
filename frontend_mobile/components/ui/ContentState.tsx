@@ -17,6 +17,7 @@ export type ContentStateProps = {
   description?: string;
   /** The next step. Error and offline default to "Try again"; empty and forbidden show a button only when labelled. */
   actionLabel?: string;
+  actionVariant?: 'primary' | 'outlined';
   onAction?: () => void;
   secondaryAction?: { label: string; onAction: () => void };
   /** Lucide element replacing the default glyph. */
@@ -63,6 +64,7 @@ export function ContentState({
   title,
   description,
   actionLabel,
+  actionVariant,
   onAction,
   secondaryAction,
   icon,
@@ -109,7 +111,7 @@ export function ContentState({
       {line ? <Text style={styles.description}>{line}</Text> : null}
       {label && onAction ? (
         <Button
-          variant={kind === 'empty' ? 'primary' : 'outlined'}
+          variant={actionVariant ?? (kind === 'empty' ? 'primary' : 'outlined')}
           label={label}
           onPress={onAction}
           style={styles.action}

@@ -13,11 +13,11 @@ Companion to [`FRONTEND_GOLDEN_RULES.md`](FRONTEND_GOLDEN_RULES.md) (how the pro
 
 | # | Decision | Taken from | Why |
 | --- | --- | --- | --- |
-| D1 | **Brand colours are the handbook-approved values:** navy `#06214A`, violet `#5222B8`, magenta `#D600C8` (text `#C000B4`), cyan `#00BDD2`, blue `#008DDB` (text `#0369A1`). The logo artwork keeps its own pixel colours. | UX & Frontend Handbook 2026 (token layer) + current code | The handbook is the approved master contract; these values already ship in Vite, Next and Expo and are covered by a Shared Core test. The logo-pixel set (from the unaccepted brand branch) differs only subtly and would churn every client for no user benefit. |
-| D2 | **Violet is the action colour; navy is identity.** Primary buttons, selected controls and active tabs use violet `#5222B8`; navy carries headings, the logo, brand panels and the app chrome. | Current product + logo (the Rx violet) | Separates "this is ChemistTasker" (navy) from "you can act here" (violet), so the one primary action is always findable. All-navy buttons on a navy-led interface read as generic enterprise software and blur actions into chrome. It also keeps the product recognisable and avoids churning every screen Dot has already verified. Persona marks stay small (dots, chips), so violet doing both jobs does not confuse. |
+| D1 | **Brand colours are the logo palette** (owner, 11 Dec 2026, superseding the handbook values): navy `#021F4C`, violet `#421CAD`, magenta `#CD06BA`, cyan `#01C2D9`, blue `#028DE0` (blue/cyan text `#0369A1`/`#007486`). Green is a semantic success colour only, never a brand or decorative accent. | Logo kit `brand/logo-kit/01-lockup-primary/chemisttasker-lockup-transparent.svg` | One identity across logo and product. Magenta `#CD06BA` passes 4.5:1 on white as text; blue and cyan stay accents with darker text tokens. |
+| D2 | **Violet is the action colour; navy is identity.** Primary buttons, selected controls and active tabs use violet `#421CAD`; navy carries headings, the logo, brand panels and the app chrome. | Current product + logo (the Rx violet) | Separates "this is ChemistTasker" (navy) from "you can act here" (violet), so the one primary action is always findable. All-navy buttons on a navy-led interface read as generic enterprise software and blur actions into chrome. It also keeps the product recognisable and avoids churning every screen Dot has already verified. Persona marks stay small (dots, chips), so violet doing both jobs does not confuse. |
 | D3 | **Composition is navy and white, flat, one accent per section** (Set A's good idea): white cards on a flat light page, one navy summary panel per overview, one logo-quadrant colour per section. | Identity proposal | Calm, clinical and premium; gives colour meaning instead of decoration. |
 | D4 | **Gradient bands, ambient washes and orbit art are retired** on dashboards and mobile (including `BrandBanner` and the mobile `#061B54 → #361E82 → #60146D` band). | Identity proposal + agy review | They are the main source of the "AI look" agy flagged. |
-| D5 | **Text:** headings navy `#06214A`, body ink `#16283F`, secondary `#475569`, tertiary `#64748B`. **Links are blue `#0369A1`** (underline on hover). | Identity proposal | Body ink is easier on the eye than navy for long reading. Blue links stay distinct from violet buttons. |
+| D5 | **Text:** headings navy `#021F4C`, body ink `#16283F`, secondary `#475569`, tertiary `#64748B`. **Links are blue `#0369A1`** (underline on hover). | Identity proposal | Body ink is easier on the eye than navy for long reading. Blue links stay distinct from violet buttons. |
 | D6 | **Focus is a double ring:** 2 px white inner + 3 px `#0369A1` outer. | Identity proposal | It stays visible on white, navy panels and photos alike. |
 | D7 | **Type:** Inter (text) + Outfit (display). Outfit **600** for all product headings and titles; Outfit 700 only for marketing display on Next. | Code + identity | 600 holds hierarchy in dense dashboards without heaviness and loads one fewer weight in the app. |
 | D8 | **Shape:** controls 10 px, web cards 12 px, dialogs and panels 16 px, mobile cards 20 px, sheets 24 px. Cards have no shadow at rest; one soft shadow on hover or for floating layers. | Identity proposal | Tighter radii read precise and premium; the current 20 px web cards feel soft and templated. |
@@ -34,10 +34,10 @@ Navy and white, calm and practical: navy headings, navy logo and brand panels; w
 
 | Area | Value | Identity ref. |
 | --- | --- | --- |
-| Brand colours (D1) | Navy `#06214A`, Violet `#5222B8`, Magenta `#D600C8`, Cyan `#00BDD2`, Blue `#008DDB` | Handbook token layer |
-| Primary action (D2) | Violet `#5222B8`, hover `#43199B`, pressed `#370187`, white text (9.2:1) | — |
-| Secondary action | White, 1.5 px navy `#06214A` border, navy text | §8.1 |
-| Text | Headings navy `#06214A`; body ink `#16283F`; secondary `#475569`; tertiary `#64748B` | §4.1 |
+| Brand colours (D1) | Navy `#021F4C`, Violet `#421CAD`, Magenta `#CD06BA`, Cyan `#01C2D9`, Blue `#028DE0` | Logo palette (11 Dec 2026) |
+| Primary action (D2) | Violet `#421CAD`, hover `#31018C`, pressed `#1D0A56`, white text (10.5:1) | — |
+| Secondary action | White, 1.5 px navy `#021F4C` border, navy text | §8.1 |
+| Text | Headings navy `#021F4C`; body ink `#16283F`; secondary `#475569`; tertiary `#64748B` | §4.1 |
 | Links | Blue text `#0369A1`, underline on hover (dark mode `#7DD3FC`) | §3.3, §4.1 |
 | Surfaces | Page `#F7F9FC`, section `#F6F8FA`, card `#FFFFFF`, selected `#EAF0F7` | §4.1 |
 | Borders | Decorative `#D9E2EC`; seen dividers `#94A3B8`; **inputs `#64748B`** (3:1 boundary) | §4.1, §4.3 |
@@ -84,7 +84,7 @@ Use the identity's §8 component specs (buttons, text field, select, checkbox/ra
 
 **Phone masthead (Vite under 480 px).** One 56 px row (symbol or lockup at minimum size, menu, notifications, avatar) plus a 44 px full-width pharmacy/workspace strip; search and theme toggle move into the menu. The pharmacy name shows at least 16 characters.
 
-**Avatar.** Initials meet 4.5:1 in both themes: white on navy `#06214A` (light), `#08111F` on `#AA81E9` (dark), or the photo when available.
+**Avatar.** Initials meet 4.5:1 in both themes: white on navy `#021F4C` (light), `#08111F` on `#AA81E9` (dark), or the photo when available.
 
 **Skeletons and slow states.** Skeletons mirror the final layout; after 8 s show a plain "still working" message with a way out (S05).
 

@@ -52,13 +52,13 @@ export default function PublicTalentBoard() {
   const options = (key: 'roles'|'states'|'workTypes'|'skills', values: string[]) => {
     const current = filters[key];
     const label = {roles:'Role',states:'State',workTypes:'Work type',skills:'Skill'}[key];
-    return values.map(value => <Chip key={key + value}
+    return values.length ? values.map(value => <Chip key={key + value}
       accessibilityLabel={label + ' ' + value}
       selected={current.includes(value)}
       onPress={() => changeFilters(previous => ({
         ...previous, [key]: previous[key].includes(value)
           ? previous[key].filter(item => item !== value) : [...previous[key], value],
-      }))}>{key === 'skills' ? skillLabel(registry as any, value) : value}</Chip>);
+      }))}>{key === 'skills' ? skillLabel(registry as any, value) : value}</Chip>) : complete ? <Text style={styles.muted}>No options yet</Text> : null;
   };
   const workTypes = feed.facets.work_types;
   const skillOptions = [...new Set([...Object.values(feed.facets.role_skills).flat(), ...feed.facets.software])].sort();
@@ -88,6 +88,7 @@ export default function PublicTalentBoard() {
         {skillOptions.length ? options('skills', skillOptions)
           : complete ? <Chip accessibilityLabel="Skill filters unavailable" disabled>No skills to filter</Chip> : null}
       </View>
+      <Text accessibilityRole="header" style={styles.title}>Preferences</Text>
       <View style={styles.filters}>
         <Chip selected={filters.willingToTravel} onPress={() =>
           changeFilters(previous => ({ ...previous, willingToTravel: !previous.willingToTravel }))}>Travel</Chip>

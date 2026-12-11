@@ -38,9 +38,9 @@ async function setup(page, user, { ownerStatus = () => 200, listStatus = () => 2
 
 async function openMyPharmacies(page) {
   const navigation = page.getByRole('navigation', { name: 'Dashboard pages' });
-  const expand = navigation.getByRole('button', { name: 'Expand Manage Pharmacies subpages' });
+  const expand = navigation.getByRole('button', { name: 'Expand Manage pharmacies subpages' });
   if (await expand.isVisible()) await expand.click();
-  await navigation.getByRole('button', { name: 'My Pharmacies', exact: true }).click();
+  await navigation.getByRole('button', { name: 'My pharmacies', exact: true }).click();
 }
 
 test('owner retry must recheck the failed setup read before opening the scoped pharmacy list', async ({ page }) => {

@@ -5,6 +5,7 @@ import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { addDashboardScopeParams, isCancellationInvoiceRoute } from "../dashboardRouteScope";
 import { fetchAccessibleOrganizationPharmacies, getOnboardingDetail, getOrganizationMembership, hasFavoriteStaffMembership, hasOrganizationAccess, hasVerifiedWorkerProfile, isAdminPersonaAssignment, isInternalPharmacyMembership, fetchPharmaciesService } from "@chemisttasker/shared-core";
 import { collectPharmacies, type PharmacyOption } from "./shellModel";
+import { classifyOwnedPharmacyIds } from "./ownerPharmacyScope";
 import { getSessionGeneration, watchSession } from "../../../landing_next/shared/browser-session";
 
 type WorkerVerification = "pending" | "allowed" | "denied" | "unavailable";
@@ -124,22 +125,7 @@ export function useDashboardWorkspaceScope(forceAdminScope: boolean) {
     return () => { active = false; };
   }, [user?.id, user?.role]);
 
-  const ownedPharmacyIds = useMemo(() => {
-    const ids = new Set<number>();
-    const add = (id: unknown) => { const number = Number(id); if (Number.isFinite(number) && number > 0) ids.add(number); };
-    (user?.memberships ?? []).forEach((membership: any) => {
-      if (["OWNER", "PHARMACY_OWNER"].includes(String(membership?.role || "").toUpperCase()) || membership?.is_pharmacy_owner === true) {
-        add(membership.pharmacy_id ?? membership.pharmacyId ?? membership.pharmacy?.id);
-      }
-    });
-    adminAssignments.filter((assignment) => String(assignment.admin_level || "").toUpperCase() === "OWNER")
-      .forEach((assignment) => add(assignment.pharmacy_id));
-    for (const key of ["owned_pharmacies", "owner_pharmacies"]) {
-      const list = (user as any)?.[key];
-      if (Array.isArray(list)) list.forEach((item: any) => add(item?.id));
-    }
-    return ids;
-  }, [user, adminAssignments]);
+  const ownedPharmacyIds = useMemo(() => classifyOwnedPharmacyIds(user, adminAssignments), [user, adminAssignments]);
 
   const pharmacies = useMemo(() => {
     const byId = new Map(collectPharmacies(user, adminAssignments).map((item) => [item.id, item]));

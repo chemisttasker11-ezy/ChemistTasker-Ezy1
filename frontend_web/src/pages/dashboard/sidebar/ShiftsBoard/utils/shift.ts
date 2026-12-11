@@ -3,6 +3,12 @@ import { Shift } from '@chemisttasker/shared-core';
 import { ShiftSlot } from '../types';
 
 export const getShiftRoleLabel = (shift: Shift) => shift.roleLabel ?? shift.roleNeeded ?? 'Role';
+export const SHIFT_ROLE_LABELS: Record<string, string> = {
+  PHARMACIST: 'Pharmacist', INTERN: 'Intern Pharmacist', TECHNICIAN: 'Dispensary Technician',
+  ASSISTANT: 'Assistant', STUDENT: 'Pharmacy Student', EXPLORER: 'New to pharmacy',
+};
+/** Display only: filters keep matching on getShiftRoleLabel. */
+export const getShiftRoleDisplay = (shift: Shift) => SHIFT_ROLE_LABELS[getShiftRoleLabel(shift)] ?? getShiftRoleLabel(shift);
 export const normalizeRoleValue = (value?: string | null) => (value ?? '').toString().trim().toLowerCase();
 export const getShiftAddress = (shift: Shift) => shift.uiAddressLine ?? '';
 export const getShiftCity = (shift: Shift) => shift.uiLocationCity ?? '';

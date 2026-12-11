@@ -174,7 +174,7 @@ const styles = StyleSheet.create({
     padding: 10,
     marginBottom: 10,
   },
-  infoTitle: { color: themed('#4F46E5', colors.accent), fontWeight: '700' },
+  infoTitle: { color: colors.accent, fontWeight: '700' },
   infoText: { color: colors.textSubtle, fontSize: 12 },
   caption: { color: colors.textSubtle, fontSize: 12, marginBottom: 6 },
   weekHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },

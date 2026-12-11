@@ -132,7 +132,7 @@ function AdminLayoutInner() {
   const more = useMemo<MoreGroup[]>(
     () => [
       {
-        title: 'This week',
+        title: 'Rosters & time',
         tone: 'violet',
         items: [
           { label: 'Attendance approvals', icon: UserCheck, route: '/attendance/reviews', hidden: !canManageRoster },
