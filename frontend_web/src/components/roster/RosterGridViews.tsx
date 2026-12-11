@@ -1,7 +1,7 @@
 import PlannedBreakEditor from '../../features/workforce/PlannedBreakEditor';
 import PlannedBreakSummary from '../../features/workforce/PlannedBreakSummary';
 import type { PlannedRosterBreak, PlannedRosterBreakApi } from '@chemisttasker/shared-core';
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useEffect } from 'react';
 import {
   Alert,
   Avatar,
@@ -50,7 +50,7 @@ import SearchIcon from '@mui/icons-material/Search';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import moment from 'moment';
 import { rosterV2 } from '@chemisttasker/shared-core';
-import { type RosterGridViewsProps, getRoleStyle } from './RosterGridViews.model';
+import { type RosterGridViewsProps, getRoleStyle, groupRosterStaff } from './RosterGridViews.model';
 import RosterStackedDayView from './RosterStackedDayView';
 export type { StaffShiftItem, StaffMemberSummary, StackedShiftItem, DayStackedBucket, RosterGridViewsProps } from './RosterGridViews.model';
 
@@ -68,7 +68,10 @@ export default function RosterGridViews({
   // Search and Filter State
   const [searchTerm, setSearchTerm] = useState('');
   const [roleFilter, setRoleFilter] = useState('ALL');
+  const [openShiftsOnly, setOpenShiftsOnly] = useState(false);
+  const [groupByRole, setGroupByRole] = useState(false);
   const teamSearchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { setOpenShiftsOnly(false); setGroupByRole(false); }, [pharmacyId, weekStart]);
 
   // Drag and Drop State
   const [draggedShift, setDraggedShift] = useState<{
@@ -155,6 +158,10 @@ export default function RosterGridViews({
     });
   }, [staffViewData, searchTerm, roleFilter]);
   const noFilterMatches = staffViewData.length > 0 && filteredStaff.length === 0;
+  const desktopStaff = useMemo(() => groupByRole
+    ? groupRosterStaff(filteredStaff).flatMap(({ label, members }) =>
+      members.map((staff, index) => ({ staff, heading: index === 0 ? label : null, count: members.length })))
+    : filteredStaff.map(staff => ({ staff, heading: null, count: 0 })), [filteredStaff, groupByRole]);
 
 
   // 3. Unassigned / Vacant Shifts Grouped by Date
@@ -166,12 +173,13 @@ export default function RosterGridViews({
 
     vacantSlots.forEach((slot) => {
       const d = String(slot.date);
-      if (map[d]) {
+      if (map[d] && (!openShiftsOnly || roleFilter === 'ALL' || slot.role_needed === roleFilter)) {
         map[d].push(slot);
       }
     });
     return map;
-  }, [vacantSlots, weekDays]);
+  }, [vacantSlots, weekDays, openShiftsOnly, roleFilter]);
+  const visibleOpenCount = Object.values(vacantShiftsByDate).reduce((count, rows) => count + rows.length, 0);
 
   // 4. Calculate Daily Total Hours across all staff
   const dailyTotalHours = useMemo(() => {
@@ -543,10 +551,24 @@ export default function RosterGridViews({
               </FormControl>
             </Stack>
           </Stack>
+          <Stack direction="row" gap={1} flexWrap="wrap" sx={{ mt: 1.5 }}>
+            <Button size="small" variant={openShiftsOnly ? 'contained' : 'outlined'} aria-pressed={openShiftsOnly}
+              onClick={() => setOpenShiftsOnly(value => !value)} sx={{ minHeight: 40 }}>
+              Open shifts only
+            </Button>
+            <Button size="small" variant={groupByRole ? 'contained' : 'outlined'} aria-pressed={groupByRole}
+              onClick={() => setGroupByRole(value => !value)} disabled={openShiftsOnly}
+              sx={{ minHeight: 40, display: { xs: 'none', lg: 'inline-flex' } }}>
+              Group by role
+            </Button>
+          </Stack>
+          {openShiftsOnly && <Typography role="status" sx={{ mt: 1, color: 'var(--ct-text-secondary)', fontSize: 13 }}>
+            {visibleOpenCount ? `${visibleOpenCount} open ${visibleOpenCount === 1 ? 'shift' : 'shifts'}. Assigned shifts are hidden.` : 'No open shifts match this view.'}
+          </Typography>}
         </Card>
       )}
 
-      {viewMode === 'STAFF' && noFilterMatches && (
+      {viewMode === 'STAFF' && noFilterMatches && !openShiftsOnly && (
         <Alert severity="info" role="status" sx={{ mb: 1.5, alignItems: 'center', flexWrap: 'wrap', '& .MuiAlert-action': { alignSelf: 'center', pt: 0 } }}
           action={<Button type="button" color="inherit" onClick={() => {
             setSearchTerm('');
@@ -570,7 +592,7 @@ export default function RosterGridViews({
         <Stack spacing={1.5}>
           {weekDays.map((day) => {
             const dayVacancies = (vacantShiftsByDate[day.dateStr] || []).filter((slot) => roleFilter === 'ALL' || slot.role_needed === roleFilter);
-            const dayAssignments = filteredStaff.flatMap((staff) => staff.shifts
+            const dayAssignments = (openShiftsOnly ? [] : filteredStaff).flatMap((staff) => staff.shifts
               .filter((shift) => shift.date === day.dateStr)
               .map((shift) => ({ staff, shift })))
               .sort((a, b) => a.shift.start_time.localeCompare(b.shift.start_time));
@@ -579,7 +601,7 @@ export default function RosterGridViews({
                 <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1} sx={{ p: 1.75, bgcolor: day.isToday ? 'var(--ct-tone-violet-bg)' : 'var(--ct-subtle-bg)' }}>
                   <Box>
                     <Typography component="h4" sx={{ color: 'var(--ct-text-primary)', fontSize: 15, fontWeight: 800 }}>{day.momentObj.format('dddd D MMM')}</Typography>
-                    <Typography sx={{ color: 'var(--ct-text-secondary)', fontSize: 12.5 }}>{dayAssignments.length} assigned · {dayVacancies.length} open</Typography>
+                    <Typography sx={{ color: 'var(--ct-text-secondary)', fontSize: 12.5 }}>{!openShiftsOnly && `${dayAssignments.length} assigned · `}{dayVacancies.length} open</Typography>
                   </Box>
                   <Button
                     variant="outlined" size="small" startIcon={<AddIcon />}
@@ -592,7 +614,7 @@ export default function RosterGridViews({
                   </Button>
                 </Stack>
                 {dayVacancies.length === 0 && dayAssignments.length === 0 ? (
-                  <Typography sx={{ p: 2, color: 'var(--ct-text-secondary)', fontSize: 14 }}>No scheduled shifts for this day.</Typography>
+                  <Typography sx={{ p: 2, color: 'var(--ct-text-secondary)', fontSize: 14 }}>{openShiftsOnly ? 'No open shifts for this day.' : 'No scheduled shifts for this day.'}</Typography>
                 ) : (
                   <Stack spacing={0} sx={{ px: 1.75, pb: 1 }}>
                     {dayVacancies.map((slot) => (
@@ -812,7 +834,7 @@ export default function RosterGridViews({
                       Open / Vacant Shifts
                     </Typography>
                     <Typography variant="caption" sx={{ color: 'var(--ct-status-amber-fg)', fontWeight: 600 }}>
-                      {vacantSlots.length} Unassigned
+                      {visibleOpenCount} Unassigned
                     </Typography>
                   </Box>
                 </Stack>
@@ -977,7 +999,7 @@ export default function RosterGridViews({
             {/* ============================================================= */}
             {/* Rows 2 to N: Team Member Rows */}
             {/* ============================================================= */}
-            {filteredStaff.length === 0 ? (
+            {openShiftsOnly ? null : desktopStaff.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={8} align="center" sx={{ py: 6 }}>
                   <Typography variant="body1" sx={{ color: 'var(--ct-text-secondary)', fontWeight: 500 }}>
@@ -986,7 +1008,7 @@ export default function RosterGridViews({
                 </TableCell>
               </TableRow>
             ) : (
-              filteredStaff.map((staff) => {
+              desktopStaff.map(({ staff, heading, count }) => {
                 const staffInitials = staff.worker_name
                   .split(' ')
                   .map((n) => n[0])
@@ -998,8 +1020,13 @@ export default function RosterGridViews({
                 const isOvertime = staff.total_hours > 38.0;
 
                 return (
+                  <React.Fragment key={staff.worker_id}>
+                  {heading && <TableRow>
+                    <TableCell colSpan={8} sx={{ bgcolor: 'var(--ct-tone-violet-bg)', color: 'var(--ct-accent-strong)', fontWeight: 800 }}>
+                      {heading} · {count}
+                    </TableCell>
+                  </TableRow>}
                   <TableRow
-                    key={staff.worker_id}
                     hover
                     sx={{
                       '&:hover td': { bgcolor: 'color-mix(in srgb, var(--ct-hover-bg), var(--ct-surface-bg))' },
@@ -1091,7 +1118,7 @@ export default function RosterGridViews({
                             bgcolor: isDragOver ? 'var(--ct-tone-violet-bg)' : 'inherit',
                             outline: isDragOver ? '2px dashed var(--ct-accent-strong)' : 'none',
                             position: 'relative',
-                            '&:hover .add-shift-btn': { opacity: 1 },
+                            '&:hover .add-shift-btn, &:focus-within .add-shift-btn': { opacity: 1 },
                           }}
                         >
                           {dayShifts.length === 0 ? (
@@ -1110,15 +1137,16 @@ export default function RosterGridViews({
                                 <IconButton
                                   size="small"
                                   className="add-shift-btn"
+                                  aria-label={`Add draft shift for ${staff.worker_name} on ${day.momentObj.format('dddd D MMM')}`}
                                   onClick={() => openQuickAdd(day.dateStr, staff.worker_id, staff.role)}
                                   sx={{
                                     opacity: 0,
                                     color: 'var(--ct-accent-strong)',
                                     bgcolor: 'var(--ct-tone-violet-bg)',
                                     transition: 'opacity 0.2s',
-                                    '&:hover': { bgcolor: 'primary.main', color: 'primary.contrastText' },
-                                    width: 28,
-                                    height: 28,
+                                    '&:hover, &:focus-visible': { opacity: 1, bgcolor: 'primary.main', color: 'primary.contrastText' },
+                                    width: 44,
+                                    height: 44,
                                   }}
                                 >
                                   <AddIcon sx={{ fontSize: 16 }} />
@@ -1241,6 +1269,7 @@ export default function RosterGridViews({
                       );
                     })}
                   </TableRow>
+                  </React.Fragment>
                 );
               })
             )}

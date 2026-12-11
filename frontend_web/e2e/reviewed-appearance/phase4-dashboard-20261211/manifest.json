@@ -1,0 +1,245 @@
+{
+  "source": "054e0e0efad58f7f3ff90d3bb1f47a66296df7da",
+  "tree": "e9d6503fd6f2f149b3a43a0b4bc4debc9222f4a5",
+  "run": 48723895443,
+  "artifact": 16492301536,
+  "archive_sha256": "74ab9087c22aa3bd05f6f5bea9c89db50abc41c9c59f1eb6f41f1512ccbf7470",
+  "patches": {
+    "chat-dark-1440-chromium-win32.png": {
+      "previous_archive": "phase4-20261211",
+      "previous_sha256": "e682f317421dcaedbc1d10abca55b5dbd391914bf31245aab8ceb68900c31d6a",
+      "regions": [
+        {
+          "file": "f392826efc210c7949900c555c5205a6e36eaa7584f0b0923e0978b29f3c9ed2.png",
+          "x": 17,
+          "y": 143,
+          "width": 38,
+          "height": 798
+        }
+      ]
+    },
+    "chat-light-1440-chromium-win32.png": {
+      "previous_archive": "phase4-20261211",
+      "previous_sha256": "77af2c1681889f0c3d5c7eb395c7a259aef39ce2526a73818dee2fcd3afe3cd0",
+      "regions": [
+        {
+          "file": "3132d3a8667622c1dbe40b9aa264b7b0f2aa67d20f4cc89428dc7b3dafee1ab6.png",
+          "x": 17,
+          "y": 143,
+          "width": 38,
+          "height": 798
+        }
+      ]
+    },
+    "invoice-review-dark-1440-chromium-win32.png": {
+      "previous_archive": "phase4-20261211",
+      "previous_sha256": "9d8cc5997f559d833b0fc1afb242106b555d4dd902f419e887dcf56d942924b2",
+      "regions": [
+        {
+          "file": "0a3f6bcb59dfabcacbab883777c9b970883b58f51497b589c8cc533a4131b302.png",
+          "x": 17,
+          "y": 143,
+          "width": 38,
+          "height": 798
+        }
+      ]
+    },
+    "invoice-review-light-1440-chromium-win32.png": {
+      "previous_archive": "phase4-20261211",
+      "previous_sha256": "b66b3bfdcf3ad52de8e2e3e47f991336fbb8809dea82b8ef40cf6dac90675c67",
+      "regions": [
+        {
+          "file": "32d346e1dd4c8d112696432fbb231b6e33a2f1f77b18ab831fc7926aabcff737.png",
+          "x": 17,
+          "y": 143,
+          "width": 38,
+          "height": 798
+        }
+      ]
+    },
+    "invoices-dark-1440-chromium-win32.png": {
+      "previous_archive": "phase4-20261211",
+      "previous_sha256": "5fdb468ccd50465d20e6a172e9079ce652902a93ef4604f7b10cf437fd304b33",
+      "regions": [
+        {
+          "file": "aeac87b84f8bcb0b29eb7035d5162168797bae86fe61064ed3e2fbd0bc9a79b7.png",
+          "x": 17,
+          "y": 143,
+          "width": 38,
+          "height": 798
+        }
+      ]
+    },
+    "invoices-light-1440-chromium-win32.png": {
+      "previous_archive": "phase4-20261211",
+      "previous_sha256": "90074b63eca5187c9dc3a810342f09f73ca7e9962ca45e78587b4473f9cf3414",
+      "regions": [
+        {
+          "file": "f0c943ae325d65a2a80cc7ef10618dbabe0c58cb32b1d901622935dfc6cac99b.png",
+          "x": 17,
+          "y": 143,
+          "width": 38,
+          "height": 798
+        }
+      ]
+    },
+    "pharmacy-overview-dark-1440-chromium-win32.png": {
+      "previous_archive": "phase4-20261211",
+      "previous_sha256": "1735d03fd7d4b1e97490868969f7988393eab53cca96782ce86968328406bc4a",
+      "regions": [
+        {
+          "file": "d22e48801bb43e33f042b1ea5269bc5f67bcb17e8477e861d0e49d98f29a92ef.png",
+          "x": 17,
+          "y": 143,
+          "width": 38,
+          "height": 798
+        },
+        {
+          "file": "2e0f1c6f3e7a50b9af1e4164426f897477b8fca233a8d073483233d5a38ea4c2.png",
+          "x": 313,
+          "y": 239,
+          "width": 253,
+          "height": 19
+        }
+      ]
+    },
+    "pharmacy-overview-dark-390-chromium-win32.png": {
+      "previous_archive": "phase4-20261210",
+      "previous_sha256": "12c74d11b63185d5ffea962648e2152eec304c2d9da1d4e3281b69626ad08e74",
+      "regions": [
+        {
+          "file": "0ca9a0398ceb8ef20ac228a10a2a752d7afaae31636b42802fed9412957ba8b3.png",
+          "x": 10,
+          "y": 234,
+          "width": 254,
+          "height": 19
+        }
+      ]
+    },
+    "pharmacy-overview-light-1440-chromium-win32.png": {
+      "previous_archive": "phase4-20261211",
+      "previous_sha256": "2ff3f35c36fdaab7b93bfef7249947524a3efdb5c77f6b60c7d20711577547c1",
+      "regions": [
+        {
+          "file": "46d346bb4a58652d24c6765c7a5c4e97fc1d23eaab6f97468dbdf77a519882ec.png",
+          "x": 17,
+          "y": 143,
+          "width": 38,
+          "height": 798
+        },
+        {
+          "file": "6881ebb987938bf7179222f2c7855944b8a9eebd8656f83c1a01dc0221d4e8cb.png",
+          "x": 313,
+          "y": 239,
+          "width": 253,
+          "height": 19
+        }
+      ]
+    },
+    "pharmacy-overview-light-390-chromium-win32.png": {
+      "previous_archive": "phase4-20261210",
+      "previous_sha256": "006e837bba14e7f52e5f2cb1102e342f28ee0143a0344430b9b9e8db00296ee2",
+      "regions": [
+        {
+          "file": "4182b1947c7ffa78c37d189ed7f7e9c2f77cddcaba3d1c0d6a0feefd4509318b.png",
+          "x": 10,
+          "y": 234,
+          "width": 254,
+          "height": 19
+        }
+      ]
+    },
+    "pharmacy-settings-dark-1440-chromium-win32.png": {
+      "previous_archive": "phase4-20261211",
+      "previous_sha256": "092dee60eb27be35305ed366ebeb0f11b5898b33db1775c46d14f7c934c3ee4a",
+      "regions": [
+        {
+          "file": "d22e48801bb43e33f042b1ea5269bc5f67bcb17e8477e861d0e49d98f29a92ef.png",
+          "x": 17,
+          "y": 143,
+          "width": 38,
+          "height": 798
+        },
+        {
+          "file": "2e0f1c6f3e7a50b9af1e4164426f897477b8fca233a8d073483233d5a38ea4c2.png",
+          "x": 313,
+          "y": 239,
+          "width": 253,
+          "height": 19
+        }
+      ]
+    },
+    "pharmacy-settings-dark-390-chromium-win32.png": {
+      "previous_archive": "phase4-20261210",
+      "previous_sha256": "7763bf09adc6b0e756fa6b7bc0ec2cf7815b35c95fb6e597873307ece998c21f",
+      "regions": [
+        {
+          "file": "0ca9a0398ceb8ef20ac228a10a2a752d7afaae31636b42802fed9412957ba8b3.png",
+          "x": 10,
+          "y": 234,
+          "width": 254,
+          "height": 19
+        }
+      ]
+    },
+    "pharmacy-settings-light-1440-chromium-win32.png": {
+      "previous_archive": "phase4-20261211",
+      "previous_sha256": "690558d6fde81a24164aa4b9de69de3101e07c644dbdb7d72e49be8995c5c1ba",
+      "regions": [
+        {
+          "file": "46d346bb4a58652d24c6765c7a5c4e97fc1d23eaab6f97468dbdf77a519882ec.png",
+          "x": 17,
+          "y": 143,
+          "width": 38,
+          "height": 798
+        },
+        {
+          "file": "6881ebb987938bf7179222f2c7855944b8a9eebd8656f83c1a01dc0221d4e8cb.png",
+          "x": 313,
+          "y": 239,
+          "width": 253,
+          "height": 19
+        }
+      ]
+    },
+    "pharmacy-settings-light-390-chromium-win32.png": {
+      "previous_archive": "phase4-20261210",
+      "previous_sha256": "3c863b4ecb0eb360e86bb2c39bacb48ce97111d50f4ae0da9cdc25a993c31b5a",
+      "regions": [
+        {
+          "file": "4182b1947c7ffa78c37d189ed7f7e9c2f77cddcaba3d1c0d6a0feefd4509318b.png",
+          "x": 10,
+          "y": 234,
+          "width": 254,
+          "height": 19
+        }
+      ]
+    },
+    "shift-filters-dark-1440-chromium-win32.png": {
+      "previous_archive": "phase4-20261211",
+      "previous_sha256": "361c8f0b8692cb03e36a9bf7c9f9f84c58d6a2d7265b783bb5db8f72d67fee83",
+      "regions": [
+        {
+          "file": "efeea03a093884b0f2f3878bb69f150a9fc97e2986aa3813c1eab9bd22f918cd.png",
+          "x": 17,
+          "y": 143,
+          "width": 63,
+          "height": 798
+        }
+      ]
+    },
+    "shift-filters-light-1440-chromium-win32.png": {
+      "previous_archive": "phase4-20261211",
+      "previous_sha256": "8555278514aa8fb0c962079c763b11a5fafffab396d2ec8e6edb53826da78bb6",
+      "regions": [
+        {
+          "file": "ffd443deef6b19756ff6c282daaa2435f919dabb12c513f817bc916864966d62.png",
+          "x": 17,
+          "y": 143,
+          "width": 63,
+          "height": 798
+        }
+      ]
+    }
+  }
+}

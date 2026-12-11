@@ -1,9 +1,11 @@
+import DestinationSpot from "../../../components/ui/DestinationSpot";
 import { fetchPillBalanceService } from '@chemisttasker/shared-core';
-import { CalendarDays, MessageSquareText, SquarePlus, Store, UserCheck, UserPlus, Users } from "lucide-react";
+import { CalendarDays, MessageSquareText, Store, UserCheck, UserPlus, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Button, CircularProgress } from "@mui/material";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { getOrganizationDashboard, getOrganizationMembership } from "@chemisttasker/shared-core";
+import PharmacyRosterOutlook from "../../../components/dashboard/PharmacyRosterOutlook";
 import DashboardOverviewTemplate, {
   type DashboardAction,
   type DashboardMetric,
@@ -113,8 +115,8 @@ export default function OrganizationOverviewPage() {
   const actions: DashboardAction[] = [];
   if (canManageRoster) {
     actions.push(
-      { title: "Post Shift", description: "Cover an open workforce need", icon: <SquarePlus />, onClick: () => navigate("/dashboard/organization/post-shift"), tone: "pink" },
-      { title: "Shift Centre", description: "Review active and confirmed work", icon: <CalendarDays />, onClick: () => navigate("/dashboard/organization/shift-center"), tone: "cyan" },
+      { title: "Post Shift", description: "Cover an open workforce need", icon: <DestinationSpot name="post-shift" size={21} />, onClick: () => navigate("/dashboard/organization/post-shift"), tone: "pink" },
+      { title: "Shift Centre", description: "Review active and confirmed work", icon: <DestinationSpot name="shift-center" size={21} />, onClick: () => navigate("/dashboard/organization/shift-center"), tone: "cyan" },
     );
   }
   if (canInviteStaff) {
@@ -124,7 +126,7 @@ export default function OrganizationOverviewPage() {
   }
   if (canManagePharmacies) {
     actions.push(
-      { title: "Manage Pharmacies", description: "Stores, claims and organisation coverage", icon: <Store />, onClick: () => navigate("/dashboard/organization/manage-pharmacies"), tone: "purple" },
+      { title: "Manage Pharmacies", description: "Stores, claims and organisation coverage", icon: <DestinationSpot name="pharmacy" size={21} />, onClick: () => navigate("/dashboard/organization/manage-pharmacies"), tone: "purple" },
     );
   }
   if (canManageCommunications && actions.length < 4) {
@@ -217,6 +219,12 @@ export default function OrganizationOverviewPage() {
         onOpenShifts={canManageRoster ? () => navigate("/dashboard/organization/shift-center") : undefined}
         onOpenActivity={canManageRoster ? () => navigate("/dashboard/organization/shift-center") : undefined}
         mainExtra={<>
+          {canManageRoster && selectedPharmacy && Number(data?.organization?.id) === Number(orgId) && user?.id != null && <PharmacyRosterOutlook
+            pharmacyId={Number(selectedPharmacy.id)}
+            pharmacyName={selectedPharmacy.name}
+            scopeKey={`organisation:${user.id}:${orgId}`}
+            onOpenRoster={() => navigate(`/dashboard/organization/manage-pharmacies/roster?workspace=internal&pharmacy_id=${selectedPharmacy.id}`)}
+          />}
           {canManageBilling && <Button variant="outlined" sx={{ alignSelf: "flex-start", minHeight: 44 }} onClick={() => navigate('/dashboard/organization/overview?billing=1')}>
             Billing &amp; subscription
           </Button>}

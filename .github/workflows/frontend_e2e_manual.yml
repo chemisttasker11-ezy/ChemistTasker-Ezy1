@@ -163,6 +163,8 @@ jobs:
         run: node scripts/apply-reviewed-phase4-windows-appearance.mjs
       - name: Apply the reviewed Phase 4 dark-mode logo and avatar references
         run: node scripts/apply-reviewed-phase4-darklogo-appearance.mjs
+      - name: Apply reviewed dashboard artwork and pharmacy address regions
+        run: node scripts/apply-reviewed-dashboard-spots-appearance.mjs
       - name: Compare the existing mobile and desktop appearance
         id: appearance_compare
         working-directory: frontend_web/e2e

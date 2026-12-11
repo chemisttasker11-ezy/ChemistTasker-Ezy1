@@ -1,4 +1,4 @@
-import { ReactNode, useMemo, useState } from "react";
+import { cloneElement, isValidElement, ReactNode, useId, useMemo, useState } from "react";
 import {
   Box,
   ButtonBase,
@@ -22,6 +22,8 @@ import menuLogoOnDark from "../assets/chemisttasker-logo-on-dark.png";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useDashboardNavigation } from "../contexts/DashboardNavigationContext";
 import { addDashboardScopeParams, normalizeDashboardSegment } from "./dashboardRouteScope";
+import DestinationSpot, { destinationSpotName } from "../components/ui/DestinationSpot";
+import { dashboardSidebarTone, SIDEBAR_INK_ACCENT } from "./dashboardSidebarTone";
 import { publicSiteHomeUrl } from "../components/PublicRouteBridge";
 
 /**
@@ -156,7 +158,32 @@ export function useActiveDashboardPageLabel(): string | null {
   }, [navigation, location.pathname, location.search]);
 }
 
-function NavSymbol({ icon, active, small = false }: { icon?: ReactNode; active: boolean; small?: boolean }) {
+function NavSymbol({ icon, path, active, small = false }: {
+  icon?: ReactNode;
+  path: string;
+  active: boolean;
+  small?: boolean;
+}) {
+  const tone = dashboardSidebarTone(path);
+  const tinted = tone !== "neutral";
+  const fillId = `nav-ink-${useId()}`;
+  const size = small ? 20 : 24;
+  const spot = destinationSpotName(path);
+  const layeredFallback = !spot && tinted && isValidElement<{ children?: ReactNode }>(icon);
+  // Keep open strokes clear on the standard icons, so small details stay legible.
+  const closedShapes = "& > svg > :is(rect, circle, ellipse, polygon, path[d$='z' i])";
+  const glyph = spot
+    ? <DestinationSpot name={spot} size={size} inheritInk />
+    : layeredFallback ? cloneElement(icon, undefined, <>
+      {icon.props.children}
+      <defs>
+        <linearGradient id={fillId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0.50" stopColor="var(--ct-sidebar-spot-base)" />
+          <stop offset="0.50" stopColor="var(--ct-sidebar-spot-accent)" />
+        </linearGradient>
+      </defs>
+    </>)
+    : icon ?? <AppsRoundedIcon />;
   return (
     <Box
       component="span"
@@ -169,12 +196,28 @@ function NavSymbol({ icon, active, small = false }: { icon?: ReactNode; active: 
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
-        bgcolor: "transparent",
-        color: active ? "var(--ct-sidebar-accent)" : "var(--ct-text-secondary)",
-        "& svg": { width: small ? 16 : 18, height: small ? 16 : 18, fontSize: small ? 16 : 18, strokeWidth: 1.75 },
+        // Navigation's palette follows workflow, not the skills categories.
+        ...(tinted ? {
+          "--ct-sidebar-spot-base": `color-mix(in srgb, var(--ct-tone-${tone}-fg) 24%, var(--ct-tone-${tone}-bg))`,
+          "--ct-sidebar-spot-accent": `color-mix(in srgb, var(--ct-tone-${SIDEBAR_INK_ACCENT[tone]}-fg) 43%, var(--ct-tone-${tone}-bg))`,
+        } : {}),
+        bgcolor: active ? "var(--ct-sidebar-icon)" : tinted ? `var(--ct-tone-${tone}-bg)` : "transparent",
+        color: tinted ? "var(--ct-text-heading)" : "var(--ct-text-secondary)",
+        border: active ? "1px solid var(--ct-sidebar-accent)" : "1px solid transparent",
+        boxSizing: "border-box",
+        "& > svg": { width: size, height: size, fontSize: size, strokeWidth: active ? 2.25 : 2 },
+        ...(layeredFallback ? { [closedShapes]: { fill: `url(#${fillId})` } } : {}),
+        "@media (forced-colors: active)": {
+          "--ct-sidebar-spot-base": "transparent",
+          "--ct-sidebar-spot-accent": "transparent",
+          bgcolor: "transparent",
+          color: "ButtonText",
+          borderColor: active ? "Highlight" : "transparent",
+          [closedShapes]: { fill: "none" },
+        },
       }}
     >
-      {icon ?? <AppsRoundedIcon />}
+      {glyph}
     </Box>
   );
 }
@@ -238,12 +281,6 @@ export default function DashboardSideNav({
         <Stack direction="row" alignItems="center" sx={{
           position: "relative", gap: 0.25, minWidth: 0, borderRadius: "11px",
           bgcolor: sectionActive ? "var(--ct-sidebar-selected)" : "transparent",
-          "&::before": {
-            content: '""', display: "none",
-            position: "absolute", top: 11, bottom: 11, left: 0, width: 3,
-            borderRadius: "0 4px 4px 0", bgcolor: "var(--ct-sidebar-accent)",
-            pointerEvents: "none", zIndex: 1,
-          },
         }}>
           <Tooltip title={collapsed ? item.label : ""} placement="right" arrow disableInteractive>
             <Button
@@ -286,7 +323,7 @@ export default function DashboardSideNav({
                 },
               }}
             >
-              <NavSymbol icon={item.icon} active={sectionActive} />
+              <NavSymbol icon={item.icon} path={item.path} active={sectionActive} />
               {!collapsed && (
                 <Box component="span" sx={{
                   display: "flex",
@@ -378,7 +415,7 @@ export default function DashboardSideNav({
                       "&:focus-visible": { outline: "2px solid var(--ct-sidebar-accent)", outlineOffset: 1 },
                     }}
                   >
-                    <NavSymbol icon={child.icon} active={selected} small />
+                    <NavSymbol icon={child.icon} path={child.path} active={selected} small />
                     <Box component="span" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>{child.label}</Box>
                   </Button>
                 );
@@ -415,7 +452,7 @@ export default function DashboardSideNav({
             "&:focus-visible": { outline: "2px solid var(--ct-sidebar-accent)", outlineOffset: 2 },
           }}
         >
-          <NavSymbol icon={item.icon} active={active} />
+          <NavSymbol icon={item.icon} path={item.path} active={active} />
           {!collapsed && <Box component="span" sx={{ minWidth: 0 }}>{item.label}</Box>}
         </Button>
       </Tooltip>
@@ -630,9 +667,10 @@ export default function DashboardSideNav({
               color: item.path === activePath ? "var(--ct-sidebar-accent)" : "var(--ct-text-primary)",
               "&.Mui-selected": { bgcolor: "var(--ct-sidebar-selected)" },
               "&:hover": { bgcolor: "var(--ct-hover-bg)" },
+              "&.Mui-focusVisible": { outline: "2px solid var(--ct-sidebar-accent)", outlineOffset: -2 },
             }}
           >
-            <NavSymbol icon={item.icon} active={item.path === activePath} small />
+            <NavSymbol icon={item.icon} path={item.path} active={item.path === activePath} small />
             <Typography sx={{ minWidth: 0, fontSize: 13.5, fontWeight: item.path === activePath ? 800 : 650, lineHeight: 1.45, overflowWrap: "anywhere" }}>
               {item.label}
             </Typography>

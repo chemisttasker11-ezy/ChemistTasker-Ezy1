@@ -1,8 +1,10 @@
+import DestinationSpot from "../../../components/ui/DestinationSpot";
 import { fetchPillBalanceService, getOwnerDashboard } from "@chemisttasker/shared-core";
 import { Alert, Box, Button, Skeleton, Stack, Typography } from "@mui/material";
-import { CalendarCheck, CalendarDays, ClipboardList, MessageSquareText, Pill, SquarePlus, Store } from "lucide-react";
+import { CalendarCheck, CalendarDays, ClipboardList, MessageSquareText, Pill } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import PharmacyRosterOutlook from "../../../components/dashboard/PharmacyRosterOutlook";
 import ChooseAccountTypeCard from "../../../components/ChooseAccountTypeCard";
 import ActivityList, { type ActivityEntry } from "../../../components/ui/ActivityList";
 import MetricStrip, { type MetricItem } from "../../../components/ui/MetricStrip";
@@ -68,6 +70,7 @@ export default function AdminOverview() {
     <ScopedAdminOverview
       key={`${user?.id}:${assignment.id}:${pharmacyId}`}
       pharmacyId={pharmacyId}
+      rosterScopeKey={`admin:${user?.id}:${assignment.id}`}
       pharmacyName={assignment.pharmacy_name || `Pharmacy #${pharmacyId}`}
       canManageRoster={canManageRoster}
       canManageStaff={canManageStaff}
@@ -77,9 +80,10 @@ export default function AdminOverview() {
   );
 }
 
-function ScopedAdminOverview({ pharmacyId, pharmacyName, canManageRoster, canManageStaff, canManageCommunications, unreadCount }: {
+function ScopedAdminOverview({ pharmacyId, pharmacyName, rosterScopeKey, canManageRoster, canManageStaff, canManageCommunications, unreadCount }: {
   pharmacyId: number;
   pharmacyName: string;
+  rosterScopeKey: string;
   canManageRoster: boolean;
   canManageStaff: boolean;
   canManageCommunications: boolean;
@@ -113,12 +117,12 @@ function ScopedAdminOverview({ pharmacyId, pharmacyName, canManageRoster, canMan
   const loading = dashboard.state.status === "loading";
 
   const primary = canManageRoster
-    ? { label: "Post a shift", icon: <SquarePlus size={18} />, action: to("post-shift") }
+    ? { label: "Post a shift", icon: <DestinationSpot name="post-shift" size={20} inheritInk />, action: to("post-shift") }
     : canManageStaff
-      ? { label: "Manage pharmacy", icon: <Store size={18} />, action: to("manage-pharmacies") }
+      ? { label: "Manage pharmacy", icon: <DestinationSpot name="pharmacy" size={20} inheritInk />, action: to("manage-pharmacies") }
       : canManageCommunications
         ? { label: "Open Pharmacy Hub", icon: <MessageSquareText size={18} />, action: openHub }
-        : { label: "Open chat", icon: <MessageSquareText size={18} />, action: to("chat") };
+        : { label: "Open chat", icon: <DestinationSpot name="chat" size={20} inheritInk />, action: to("chat") };
 
   const metrics: MetricItem[] = [
     { label: "Open shifts", value: readableCount(shifts?.open_count), icon: <CalendarDays />, tone: "blue", onClick: openShifts },
@@ -228,6 +232,13 @@ function ScopedAdminOverview({ pharmacyId, pharmacyName, canManageRoster, canMan
           </Box>
         </Box>
       )}
+
+      {canManageRoster && overview && <PharmacyRosterOutlook
+        pharmacyId={pharmacyId}
+        pharmacyName={pharmacyName}
+        scopeKey={rosterScopeKey}
+        onOpenRoster={openRoster}
+      />}
 
       {canManageRoster && (
         <SectionCard title={<span ref={pillTitleRef} tabIndex={-1}>Your pill balance</span>} icon={<Pill />} dense

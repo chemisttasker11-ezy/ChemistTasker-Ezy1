@@ -153,6 +153,7 @@ for (const platform of ['web', 'native']) for (const caseName of ['worker', 'man
       '../../contexts/AuthContext': { useAuth: () => ({ user: { id: 9 } }) },
       '../../components/dashboard/DashboardContentState': { __esModule: true, default: 'DashboardContentState' },
       '../../components/ui/Pill': { Pill: 'Pill' }, './timesheetDisplay': display,
+      './timesheetCheckPlacement': load('../frontend_web/src/features/workforce/timesheetCheckPlacement.ts', {}),
       './TimesheetAdjustTimesDialog': { __esModule: true, default: 'TimesheetAdjustTimesDialog' },
       './TimesheetRosteredRecoveryDialog': { __esModule: true, default: 'TimesheetRosteredRecoveryDialog' },
       './TimesheetCorrectionRequests': { __esModule: true, default: 'TimesheetCorrectionRequests' },

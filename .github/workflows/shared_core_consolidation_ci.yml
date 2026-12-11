@@ -115,6 +115,16 @@ jobs:
       - name: Package C Explorer consent and current-audience sharing
         run: node --test scripts/explorer-invitation-consent.test.mjs scripts/shared-shift-audience.test.mjs
         working-directory: frontend_web
+      - name: Dashboard and workforce presentation tests
+        working-directory: frontend_web
+        run: >-
+          node --test
+          src/layouts/dashboardSidebarTone.test.mjs
+          src/layouts/dashboardShell/ownerPharmacyScope.test.mjs
+          src/components/dashboard/rosterOutlookModel.test.mjs
+          src/pages/dashboard/sidebar/workerSchedule.model.test.mjs
+          src/features/workforce/workforceFrontendRecovery.test.mjs
+          ../scripts/destination-spots.test.mjs
       - name: Package C private imported availability panel
         run: node --test scripts/personal-calendar-busy.test.mjs
         working-directory: frontend_web

@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ScalePressable } from '@/components/ui';
+import DestinationSpot, { destinationSpotName } from '@/components/ui/DestinationSpot';
 import { colors, font, radius, space, touch } from '@/constants/tokens';
 import { isTabRoute, type ShellTab } from './ShellContext';
 
@@ -68,6 +69,7 @@ export function ShellTabBar({ tabs, currentName, onNavigate }: ShellTabBarProps)
               else onNavigate(tab);
             };
             const Icon = tab.icon;
+            const spot = destinationSpotName(tab.name);
 
             if (tab.hero && hasHero) {
               return (
@@ -82,7 +84,8 @@ export function ShellTabBar({ tabs, currentName, onNavigate }: ShellTabBarProps)
                   style={[styles.item, itemStyle]}
                 >
                   <View style={[styles.heroCircle, active ? styles.heroCircleActive : null]}>
-                    <Icon size={26} color={colors.surfaceBg} strokeWidth={2} />
+                    {spot ? <DestinationSpot name={spot} size={26} onStrong selected={active} />
+                      : <Icon size={26} color={colors.surfaceBg} strokeWidth={2} />}
                   </View>
                   <Text style={[styles.label, styles.heroLabel, active ? styles.labelActive : null]}>
                     {tab.label}
@@ -105,11 +108,11 @@ export function ShellTabBar({ tabs, currentName, onNavigate }: ShellTabBarProps)
                 style={[styles.item, itemStyle, { marginTop: lift, flexGrow }]}
               >
                 <View style={[styles.iconPill, active ? styles.iconPillActive : null]}>
-                  <Icon
+                  {spot ? <DestinationSpot name={spot} size={22} selected={active} /> : <Icon
                     size={22}
                     color={active ? colors.accentStrong : colors.textSecondary}
                     strokeWidth={active ? 2 : 1.75}
-                  />
+                  />}
                 </View>
                 <Text style={[styles.label, active ? styles.labelActive : null]}>
                   {tab.label}

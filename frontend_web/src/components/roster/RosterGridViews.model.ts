@@ -69,3 +69,21 @@ export const getRoleStyle = (role: string) => {
   const normalized = (role || '').toUpperCase();
   return ROLE_BADGE_STYLES[normalized] || ROLE_BADGE_STYLES.DEFAULT;
 };
+
+const roleNames: Record<string, string> = {
+  PHARMACIST: 'Pharmacists',
+  INTERN: 'Interns',
+  TECHNICIAN: 'Dispensary technicians',
+  ASSISTANT: 'Pharmacy assistants',
+};
+
+export function rosterRoleGroup(role: string) {
+  const code = String(role || '').trim().toUpperCase();
+  return Object.prototype.hasOwnProperty.call(roleNames, code) ? roleNames[code] : 'Other team members';
+}
+
+export function groupRosterStaff(staff: StaffMemberSummary[]) {
+  const groups = new Map<string, StaffMemberSummary[]>([...Object.values(roleNames), 'Other team members'].map(label => [label, []]));
+  staff.forEach(worker => groups.get(rosterRoleGroup(worker.role))!.push(worker));
+  return Array.from(groups, ([label, members]) => ({ label, members })).filter(group => group.members.length);
+}
