@@ -51,6 +51,7 @@ import {
     deleteCalendarEvent,
     deleteWorkNote,
     fetchMembershipsByPharmacy,
+    getCalendarDraftReadiness,
     getCalendarFeed,
     updateCalendarEvent,
     updateWorkNote,
@@ -135,6 +136,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     const [assignees, setAssignees] = useState<AssigneeDirectory>({ status: "loading" });
     const memberGeneration = useRef(0);
     const [feed, setFeed] = useState<CalendarFeedState | null>(null);
+    const [readiness, setReadiness] = useState<{ month: string; days: Record<string, { total: number; unassigned: number }> } | null>(null);
     const [changeError, setChangeError] = useState<string | null>(null);
     const [eventModalOpen, setEventModalOpen] = useState(false);
     const [noteModalOpen, setNoteModalOpen] = useState(false);
@@ -327,6 +329,36 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         void loadFeed();
         return () => { feedGeneration.current++; };
     }, [loadFeed]);
+
+    const canPlan = scope.can_manage && scope.can_write_notes && scope.working_dates === null;
+    const readinessMonth = format(startOfMonth(currentMonth), "yyyy-MM-dd");
+    useEffect(() => {
+        if (!canPlan || !selectedPharmacyId || checking) { setReadiness(null); return; }
+        const controller = new AbortController();
+        getCalendarDraftReadiness(selectedPharmacyId, readinessMonth, controller.signal).then(result => {
+            if (controller.signal.aborted || !isCurrent()) return;
+            setReadiness({
+                month: readinessMonth,
+                days: Object.fromEntries(result.days.map(row => [row.date, { total: row.total, unassigned: row.unassigned }])),
+            });
+        }).catch((cause: unknown) => {
+            if (controller.signal.aborted || !isCurrent()) return;
+            setReadiness({ month: readinessMonth, days: {} });
+            if (cause instanceof ApiError && cause.status === 403) void refreshScope();
+        });
+        return () => controller.abort();
+    }, [canPlan, selectedPharmacyId, readinessMonth, checking, refreshScope]);
+
+    const readinessForDay = (day: Date): "ready" | "needs" | null => {
+        if (!canPlan || checking || readiness?.month !== readinessMonth) return null;
+        const key = format(day, "yyyy-MM-dd");
+        const drafts = readiness.days[key] ?? { total: 0, unassigned: 0 };
+        const dayNotes = getEventsForDay(day).filter(item => item.type === "note" && !item.noteData?.is_general);
+        const planned = drafts.total + dayNotes.length;
+        if (!planned) return null;
+        const unassigned = drafts.unassigned + dayNotes.filter(item => (item.assigneeMembershipIds?.length ?? 0) === 0).length;
+        return unassigned > 0 ? "needs" : "ready";
+    };
 
     const selectDay = (day: Date, openNote = false) => {
         if (!dateFromUrl) {
@@ -966,6 +998,24 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                                             {format(day, "d")}
                                         </Typography>
 
+                                        {readinessForDay(day) && (
+                                            <Box
+                                                component="span"
+                                                role="img"
+                                                aria-label={readinessForDay(day) === "ready" ? `${format(day, "MMMM d")}: ready` : `${format(day, "MMMM d")}: needs assignment`}
+                                                title={readinessForDay(day) === "ready" ? "Ready" : "Needs assignment"}
+                                                sx={{
+                                                    position: "absolute",
+                                                    top: 5,
+                                                    right: 5,
+                                                    width: 8,
+                                                    height: 8,
+                                                    borderRadius: readinessForDay(day) === "ready" ? "50%" : 1,
+                                                    bgcolor: readinessForDay(day) === "ready" ? "#10b981" : "#f59e0b",
+                                                }}
+                                            />
+                                        )}
+
                                         {dayEvents.length > 0 && (
                                             <Stack
                                                 direction="row"
@@ -996,13 +1046,17 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                         </Box>
 
                         <Stack direction="row" spacing={3} mt={3} pt={2} borderTop="1px solid" sx={{ borderColor: "divider" }}>
-                            {[
-                                { label: "Events", color: theme.palette.primary.main },
-                                { label: "Work Notes", color: "#f59e0b" },
-                                { label: "Birthdays", color: "#10b981" },
-                            ].map(item => (
+                            {([
+                                { label: "Events", color: theme.palette.primary.main, square: false },
+                                { label: "Work Notes", color: "#f59e0b", square: false },
+                                { label: "Birthdays", color: "#10b981", square: false },
+                                ...(canPlan ? [
+                                    { label: "Ready", color: "#10b981", square: false },
+                                    { label: "Needs assignment", color: "#f59e0b", square: true },
+                                ] : []),
+                            ]).map(item => (
                                 <Stack key={item.label} direction="row" alignItems="center" spacing={1}>
-                                    <Box sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: item.color }} />
+                                    <Box sx={{ width: 8, height: 8, borderRadius: item.square ? 1 : "50%", bgcolor: item.color }} />
                                     <Typography
                                         variant="caption"
                                         sx={{ color: "text.secondary", fontFamily: '"Inter", sans-serif' }}

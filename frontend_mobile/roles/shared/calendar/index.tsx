@@ -39,12 +39,14 @@ import {
   subMonths,
 } from 'date-fns';
 import {
+  ApiError,
   actOnWorkNote,
   createCalendarEvent,
   createWorkNote,
   deleteCalendarEvent,
   deleteWorkNote,
   fetchMembershipsByPharmacy,
+  getCalendarDraftReadiness,
   getCalendarFeed,
   updateCalendarEvent,
   updateWorkNote,
@@ -99,6 +101,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirmedFeedScope, setConfirmedFeedScope] = useState<string | null>(null);
+  const [readiness, setReadiness] = useState<{ month: string; days: Record<string, { total: number; unassigned: number }> } | null>(null);
 
   const [eventModalOpen, setEventModalOpen] = useState(false);
   const [noteModalOpen, setNoteModalOpen] = useState(false);
@@ -357,6 +360,36 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
 
   const hasCurrentFeed = !checking && confirmedFeedScope === scopeKey;
   const getEventsForDay = (day: Date) => (hasCurrentFeed ? items : []).filter((item) => isSameDay(item.date, day));
+
+  const canPlan = canManage && canWriteNotes && scope.working_dates === null;
+  const readinessMonth = format(startOfMonth(currentMonth), 'yyyy-MM-dd');
+  useEffect(() => {
+    if (!canPlan || !selectedPharmacyId || checking) { setReadiness(null); return; }
+    const controller = new AbortController();
+    getCalendarDraftReadiness(selectedPharmacyId, readinessMonth, controller.signal).then((result) => {
+      if (controller.signal.aborted || !isCurrent()) return;
+      setReadiness({
+        month: readinessMonth,
+        days: Object.fromEntries(result.days.map((row) => [row.date, { total: row.total, unassigned: row.unassigned }])),
+      });
+    }).catch((cause: unknown) => {
+      if (controller.signal.aborted || !isCurrent()) return;
+      setReadiness({ month: readinessMonth, days: {} });
+      if (cause instanceof ApiError && cause.status === 403) void refreshScope();
+    });
+    return () => controller.abort();
+  }, [canPlan, selectedPharmacyId, readinessMonth, checking, refreshScope]);
+
+  const readinessForDay = (day: Date): 'ready' | 'needs' | null => {
+    if (!canPlan || readiness?.month !== readinessMonth) return null;
+    const key = format(day, 'yyyy-MM-dd');
+    const drafts = readiness.days[key] ?? { total: 0, unassigned: 0 };
+    const dayNotes = getEventsForDay(day).filter((item) => item.type === 'note' && !item.noteData?.is_general);
+    const planned = drafts.total + dayNotes.length;
+    if (!planned) return null;
+    const unassigned = drafts.unassigned + dayNotes.filter((item) => (item.assigneeMembershipIds?.length ?? 0) === 0).length;
+    return unassigned > 0 ? 'needs' : 'ready';
+  };
 
   const filteredItems = useMemo(() => {
     if (!hasCurrentFeed || !selectedDay || !isValid(selectedDay)) return [];
@@ -743,6 +776,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                 const isSelected = isSameDay(day, selectedDay);
                 const isDayToday = isToday(day);
                 const types = Array.from(new Set(dayItems.map((item) => item.type)));
+                const readinessMark = readinessForDay(day);
 
                 return (
                   <TouchableOpacity
@@ -766,6 +800,12 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                     >
               {format(day, 'd')}
                     </Text>
+                    {readinessMark && (
+                      <View
+                        accessibilityLabel={readinessMark === 'ready' ? `${format(day, 'MMMM d')}: ready` : `${format(day, 'MMMM d')}: needs assignment`}
+                        style={[styles.readinessMarker, readinessMark === 'ready' ? styles.readinessReady : styles.readinessNeeds]}
+                      />
+                    )}
                     <View style={styles.dayDots}>
                       {types.map((type) => (
                         <View
@@ -778,6 +818,19 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                 );
               })}
             </View>
+
+            {canPlan && (
+              <View style={styles.readinessLegend}>
+                <View style={styles.readinessLegendItem}>
+                  <View style={[styles.readinessLegendDot, styles.readinessReady]} />
+                  <Text style={styles.readinessLegendText}>Ready</Text>
+                </View>
+                <View style={styles.readinessLegendItem}>
+                  <View style={[styles.readinessLegendDot, styles.readinessNeeds]} />
+                  <Text style={styles.readinessLegendText}>Needs assignment</Text>
+                </View>
+              </View>
+            )}
 
             <Divider style={styles.sectionDivider} />
 
@@ -1515,6 +1568,39 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
+  },
+  readinessMarker: {
+    position: 'absolute',
+    top: 5,
+    right: 5,
+    width: 8,
+    height: 8,
+  },
+  readinessReady: {
+    borderRadius: 4,
+    backgroundColor: colors.status.green.solid,
+  },
+  readinessNeeds: {
+    borderRadius: 1,
+    backgroundColor: colors.status.amber.solid,
+  },
+  readinessLegend: {
+    flexDirection: 'row',
+    gap: 16,
+    marginTop: 10,
+  },
+  readinessLegendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  readinessLegendDot: {
+    width: 8,
+    height: 8,
+  },
+  readinessLegendText: {
+    fontSize: 12,
+    color: colors.textSecondary,
   },
   sectionDivider: {
     marginVertical: 16,

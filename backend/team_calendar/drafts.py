@@ -176,3 +176,36 @@ class DraftPublishView(APIView):
                 row.save(update_fields=['published_note_id'])
             published.append(row.published_note_id)
         return private({'published_note_ids': published})
+
+
+class MonthQuery(serializers.Serializer):
+    month = serializers.DateField()
+
+    def validate_month(self, value):
+        if value.day != 1:
+            raise ValidationError('Choose the first day of the month.')
+        return value
+
+
+class DraftReadinessView(APIView):
+    """Manager-only monthly draft assignment summary. No note content crosses this endpoint."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request, pharmacy_id):
+        authorize(request, pharmacy_id)
+        month = clean(MonthQuery, request.query_params)['month']
+        end = (month.replace(year=month.year + 1, month=1) if month.month == 12
+               else month.replace(month=month.month + 1))
+        rows = (CalendarWorkDraft.objects.filter(pharmacy_id=pharmacy_id, published_note_id__isnull=True,
+                                                 date__gte=month, date__lt=end)
+                .values('date').order_by('date'))
+        days = {}
+        for row in rows.iterator():
+            key = row['date'].isoformat()
+            entry = days.setdefault(key, {'date': key, 'total': 0, 'unassigned': 0})
+            entry['total'] += 1
+        for row in (CalendarWorkDraft.objects.filter(pharmacy_id=pharmacy_id, published_note_id__isnull=True,
+                                                     date__gte=month, date__lt=end, assignee_ids=[])
+                    .values('date').iterator()):
+            days[row['date'].isoformat()]['unassigned'] += 1
+        return private({'month': month.isoformat(), 'days': sorted(days.values(), key=lambda row: row['date'])})
