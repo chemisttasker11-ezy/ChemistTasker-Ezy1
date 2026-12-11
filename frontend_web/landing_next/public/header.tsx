@@ -7,9 +7,9 @@ import { ArrowUpRight, ChevronDown, Menu, PackagePlus, X } from 'lucide-react';
 import { publicRoutes } from './routes';
 
 const primaryLinks = [
-  ['The platform', '/#features'],
-  ["Who it's for", '/#workspaces'],
-  ['How it works', '/#how-it-works'],
+  ['The platform', '#features'],
+  ["Who it's for", '#workspaces'],
+  ['How it works', '#how-it-works'],
   ['Pricing', publicRoutes.pricing],
 ] as const;
 
@@ -27,7 +27,7 @@ const resourceLinks = [
   ['Contact', publicRoutes.contact],
 ] as const;
 
-export default function PublicHeader({ skipTarget = 'public-content' }: { skipTarget?: string }) {
+export default function PublicHeader({ skipTarget = 'public-content', hasPlatformSections = false }: { skipTarget?: string; hasPlatformSections?: boolean }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const isFocusedExternalTask =
@@ -35,6 +35,10 @@ export default function PublicHeader({ skipTarget = 'public-content' }: { skipTa
     pathname.startsWith('/onboarding/referee-reject/');
 
   useEffect(() => setOpen(false), [pathname]);
+
+  const primaryDestination = (url: string) => url.startsWith('#') && !hasPlatformSections
+    ? publicRoutes.platformOverview + url
+    : url;
 
   const current = (url: string) => {
     if (url.includes('#')) return false;
@@ -52,7 +56,7 @@ export default function PublicHeader({ skipTarget = 'public-content' }: { skipTa
         {!isFocusedExternalTask && (
           <nav className="desktop-nav public-primary-nav" aria-label="Main navigation">
             {primaryLinks.map(([label, url]) => (
-              <Link key={url} href={url} aria-current={current(url) ? 'page' : undefined}>
+              <Link key={url} href={primaryDestination(url)} aria-current={current(url) ? 'page' : undefined}>
                 {label}
               </Link>
             ))}
@@ -101,7 +105,7 @@ export default function PublicHeader({ skipTarget = 'public-content' }: { skipTa
           <div className="public-mobile-group">
             <span>Explore ChemistTasker</span>
             {primaryLinks.map(([label, url]) => (
-              <Link key={url} href={url} aria-current={current(url) ? 'page' : undefined} onClick={() => setOpen(false)}>
+              <Link key={url} href={primaryDestination(url)} aria-current={current(url) ? 'page' : undefined} onClick={() => setOpen(false)}>
                 {label}<ArrowUpRight size={16} aria-hidden="true" />
               </Link>
             ))}

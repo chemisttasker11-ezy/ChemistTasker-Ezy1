@@ -522,3 +522,25 @@
 @media(max-width:780px){.floating-card strong{font-size:13px}.floating-card span:not(.icon-box){font-size:12px}.hero-personas>a{font-size:12px}}
 @media(max-width:380px){.floating-card strong{font-size:13px}.floating-card span:not(.icon-box){font-size:12px}}
 
+
+.landing-footer-links { display:flex; flex-wrap:wrap; gap:.5rem; padding:0 0 1rem; }
+.landing-footer-links a { display:inline-flex; align-items:center; gap:.45rem; min-height:44px; padding:.25rem .65rem; border:1px solid color-mix(in srgb,currentColor 24%,transparent); border-radius:8px; color:inherit; font-size:.875rem; font-weight:500; }
+.landing-footer-links a:hover { color:var(--purple); background:color-mix(in srgb,currentColor 10%,transparent); text-decoration:underline; text-underline-offset:.18em; }
+.landing-footer-links svg { flex:none; font-size:1.125rem; }
+
+/* Backport the existing main-branch mobile menu scroll bounds. */
+@media(max-width:1250px){
+  .public-site-header .public-mobile-nav{
+    max-height:calc(100vh - 85px);
+    max-height:calc(100dvh - 85px);
+    overflow-y:auto;
+    overscroll-behavior:contain;
+  }
+  .public-site-header .public-mobile-nav a{min-height:44px}
+}
+@media(max-width:760px){
+  .public-site-header .public-mobile-nav{
+    max-height:calc(100vh - 72px);
+    max-height:calc(100dvh - 72px);
+  }
+}
