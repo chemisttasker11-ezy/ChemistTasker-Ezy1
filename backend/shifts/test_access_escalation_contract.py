@@ -9,6 +9,7 @@ from datetime import date, time, timedelta
 
 from django.test import TestCase
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from client_profile.characterization_support import make_owner_with_pharmacy, make_user
 from onboarding.models import OtherStaffOnboarding
@@ -17,6 +18,7 @@ from organizations.serializers import user_can_view_full_pharmacy
 from shifts.base import BaseShiftViewSet, _shift_roles_visible_to_user, _user_can_perform_shift_role
 from shifts.models import Shift, ShiftInterest, ShiftOffer, ShiftSlot, ShiftSlotAssignment
 from shifts.serializers import ShiftSerializer
+from shifts.tasks import process_due_audience_escalations
 from users.models import OrganizationMembership
 
 
@@ -164,18 +166,34 @@ class EscalationRuleTests(TestCase):
         self.assertEqual((shift.visibility, shift.escalation_level), ("PLATFORM", 2))
         self.assertEqual((shift.escalate_to_locum_casual, shift.escalate_to_platform), (stamp, stamp))
 
-    def test_due_escalations_apply_when_the_queryset_is_read(self):
+    def test_due_escalations_apply_via_the_scheduled_task(self):
         # Decision 5: interest alone must never prevent audience escalation.
         now = timezone.now()
         due = self.shift(escalate_to_locum_casual=now - timedelta(minutes=1))
         not_due = self.shift(escalate_to_locum_casual=now + timedelta(hours=1))
         with_interest = self.shift(escalate_to_locum_casual=now - timedelta(minutes=1))
         ShiftInterest.objects.create(shift=with_interest, user=make_user("PHARMACIST"))
-        viewset = BaseShiftViewSet()
-        viewset._auto_escalate_shifts(now)
+        process_due_audience_escalations.run()
         for shift, expected in ((due, "LOCUM_CASUAL"), (not_due, "FULL_PART_TIME"), (with_interest, "LOCUM_CASUAL")):
             shift.refresh_from_db()
             self.assertEqual(shift.visibility, expected)
+
+    def test_shift_reads_do_not_escalate_due_work(self):
+        due = self.shift(escalate_to_locum_casual=timezone.now() - timedelta(minutes=1))
+        due.refresh_from_db()
+        initial_level = due.escalation_level
+        client = APIClient()
+        client.force_authenticate(user=self.owner)
+        for path in ("/api/v1/shifts/active/", f"/api/v1/shifts/{due.pk}/"):
+            with self.subTest(path=path):
+                response = client.get(path)
+                self.assertEqual(response.status_code, 200, response.data)
+                due.refresh_from_db()
+                self.assertEqual(due.visibility, "FULL_PART_TIME")
+                self.assertEqual(due.escalation_level, initial_level)
+        process_due_audience_escalations.run()
+        due.refresh_from_db()
+        self.assertEqual(due.visibility, "LOCUM_CASUAL")
 
     def test_pending_payment_and_partially_booked_work_can_escalate(self):
         now = timezone.now()
@@ -192,7 +210,7 @@ class EscalationRuleTests(TestCase):
                                              status=ShiftOffer.Status.ACCEPTED)
         ShiftSlotAssignment.objects.create(shift=partial, slot=first, slot_date=first.date, user=worker,
                                           is_rostered=True, source_offer=accepted)
-        BaseShiftViewSet()._auto_escalate_shifts(now)
+        process_due_audience_escalations.run()
         for shift in (pending, partial):
             shift.refresh_from_db()
             self.assertEqual(shift.visibility, "LOCUM_CASUAL")
@@ -212,7 +230,7 @@ class EscalationRuleTests(TestCase):
         draft = self.shift(escalate_to_locum_casual=due)
         draft.slots.update(unpublished_at=now)
         moderated = self.shift(escalate_to_platform=due, public_hidden_at=now)
-        BaseShiftViewSet()._auto_escalate_shifts(now)
+        process_due_audience_escalations.run()
         for shift in (filled, expired, dedicated, roster, draft, moderated):
             shift.refresh_from_db()
             self.assertEqual(shift.visibility, "FULL_PART_TIME")
