@@ -14,20 +14,28 @@ import { mobileAppLinks, publicRoutes } from '@/public/routes';
 import {useSession} from '@/shared/session-provider';
 import {loginHref} from '@/shared/browser-session';
 import AccountControls from '@/shared/account-controls';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MeasuringCylinder } from '@/features/paediatric-calculator/components/measuring-cylinder';
 import TierExplainer from './tier-explainer';
-import FeatureCatalogue from './feature-catalogue';
 import JournalTeaser from './journal-teaser';
-import { ArrowRight, ArrowUpRight, CalendarDays, Check, CheckCheck, Clock3, Building2, Users, MessageCircle, FileText, GraduationCap, Smartphone, ShieldCheck, Plus, BriefcaseBusiness, Bell } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, CalendarDays, Check, CheckCheck, Clock3, Building2, Users, MessageCircle, FileText, GraduationCap, Smartphone, ShieldCheck, Plus, BriefcaseBusiness, Bell, Pause, Play, ChevronDown } from 'lucide-react';
 
+const roleDwellMs = 6000;
+
+// One section: each card's headline plus the full capability list it covers (was a separate catalogue).
 const features = [
-  { icon: CalendarDays, title: 'A calmer calendar.', text: 'Keep tasks, events and your pharmacy’s day-to-day plans in one place.', colour: 'purple' },
-  { icon: Clock3, title: 'Availability, aligned.', text: 'Publish availability and plan coverage around your team’s real capacity.', colour: 'cyan' },
-  { icon: BriefcaseBusiness, title: 'The right shift. The right fit.', text: 'Post opportunities or explore shifts by location, timing and preferences.', colour: 'pink' },
-  { icon: Users, title: 'Your team, connected.', text: 'Bring pharmacy owners, pharmacists and other staff into a shared workspace.', colour: 'blue' },
-  { icon: MessageCircle, title: 'Conversations with context.', text: 'Keep chat, announcements and team updates together in Pharmacy Hub.', colour: 'cyan' },
-  { icon: FileText, title: 'Less invoice admin.', text: 'Create and manage shift invoices with the details already close at hand.', colour: 'purple' },
+  { icon: BriefcaseBusiness, title: 'The right shift. The right fit.', text: 'Post opportunities or explore shifts by location, timing and preferences.', colour: 'pink',
+    items: ['Browse public pharmacy opportunities', 'Find shifts by location and dates', 'Apply for suitable shifts from your account', 'Manage active and confirmed shifts'] },
+  { icon: Clock3, title: 'Availability, aligned.', text: 'Publish availability and plan coverage around your team’s real capacity.', colour: 'cyan',
+    items: ['Discover pharmacy talent', 'Publish professional availability', 'Compare experience and work preferences', 'Keep your profile and onboarding up to date'] },
+  { icon: Users, title: 'Your team, connected.', text: 'Bring pharmacy owners, pharmacists and other staff into a shared workspace and calendar.', colour: 'blue',
+    items: ['Coordinate rosters and team availability', 'Keep tasks and events in a shared calendar', 'Manage pharmacy memberships', 'Work across authorised pharmacy locations'] },
+  { icon: MessageCircle, title: 'Conversations with context.', text: 'Keep chat, announcements and team updates together in Pharmacy Hub.', colour: 'cyan',
+    items: ['Six public platform hubs', 'Comments, reactions and community polls', 'Blog articles and pharmacy news', 'Private pharmacy and organisation discussions'] },
+  { icon: FileText, title: 'Less invoice admin.', text: 'Create and manage shift invoices with the details already close at hand.', colour: 'purple',
+    items: ['Prepare shift invoices', 'Keep invoice records together', 'Review work and payment status', 'Access administration tools according to your role'] },
+  { icon: ShieldCheck, title: 'One account, clear access.', text: 'Public pages for everyone, private spaces for your pharmacy, and the right tools for each role.', colour: 'purple',
+    items: ['Public pages and private dashboards', 'Owner, pharmacist, intern, pharmacy team and new-to-pharmacy communities', 'Separate editorial publishing responsibilities', 'Authorised organisation and internal staff spaces'] },
 ];
 const officialLinks = [
   ['LinkedIn', 'https://www.linkedin.com/company/chemisttasker/', LinkedInIcon],
@@ -52,19 +60,84 @@ function LinkButton({ children, path, secondary = false }: { children: React.Rea
 export default function LandingPage({ focusPlatformSection = false }: { focusPlatformSection?: boolean }) {
   const {user,status,reload}=useSession();
   const startPath=user?publicRoutes.dashboard:publicRoutes.register;
-  const [reduceMotion, setReduceMotion] = useState(false);
-  const [staffRole, setStaffRole] = useState(4);
+  const [staffRole, setStaffRole] = useState(0);
+  const [rotationEnabled, setRotationEnabled] = useState(true);
+  const [railInView, setRailInView] = useState(false);
+  const [motionAllowed, setMotionAllowed] = useState(false);
+  const [pageVisible, setPageVisible] = useState(false);
+  const [roleHovered, setRoleHovered] = useState(false);
+  const [roleFocused, setRoleFocused] = useState(false);
+  const [roleAnnouncement, setRoleAnnouncement] = useState('');
   const staffRailRef = useRef<HTMLDivElement>(null);
+  const staffCarouselRef = useRef<HTMLDivElement>(null);
+  const previousRoleFrames = useRef(new Map<string, { x: number; photoHeight: number }>());
+  const roleAnimations = useRef<Animation[]>([]);
+  const refocusRole = useRef(false);
+  const centerIndex = Math.floor(staffPersonas.length / 2);
+  const orderedStaff = staffPersonas.map((_, position) => {
+    const index = (staffRole + position - centerIndex + staffPersonas.length) % staffPersonas.length;
+    return { persona: staffPersonas[index], index };
+  });
+
+  const selectStaffRole = useCallback((index: number, manual = true) => {
+    if (manual) {
+      setRotationEnabled(false);
+      setRoleAnnouncement(`${staffPersonas[index].label} workspace selected`);
+    }
+    if (index === staffRole) return;
+    const rail = staffRailRef.current;
+    refocusRole.current = !!rail?.contains(document.activeElement);
+    const before = new Map<string, { x: number; photoHeight: number }>();
+    if (rail && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const railX = rail.getBoundingClientRect().left;
+      rail.querySelectorAll<HTMLElement>('button[data-role-index]').forEach(button => {
+        const box = button.getBoundingClientRect();
+        const photo = button.querySelector('.staff-persona-figure')!.getBoundingClientRect();
+        before.set(button.dataset.roleIndex!, { x: box.left + box.width / 2 - railX, photoHeight: photo.height });
+      });
+    }
+    previousRoleFrames.current = before;
+    setStaffRole(index);
+  }, [staffRole]);
+
+  useEffect(() => {
+    const rail = staffRailRef.current;
+    if (!rail || !('IntersectionObserver' in window)) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      setRailInView(entry.isIntersecting && entry.intersectionRatio >= 0.6);
+    }, { threshold: 0.6 });
+    observer.observe(rail);
+
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const syncMotion = () => setMotionAllowed(!preference.matches);
+    const syncVisibility = () => setPageVisible(!document.hidden);
+    syncMotion();
+    syncVisibility();
+    preference.addEventListener('change', syncMotion);
+    document.addEventListener('visibilitychange', syncVisibility);
+    return () => {
+      observer.disconnect();
+      preference.removeEventListener('change', syncMotion);
+      document.removeEventListener('visibilitychange', syncVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!rotationEnabled || !railInView || !motionAllowed || !pageVisible || roleHovered || roleFocused) return;
+    const timer = window.setTimeout(() => {
+      const rail = staffRailRef.current?.getBoundingClientRect();
+      if (!rail || document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        || staffCarouselRef.current?.contains(document.activeElement)) return;
+      const visibleHeight = Math.min(rail.bottom, window.innerHeight) - Math.max(0, rail.top);
+      if (visibleHeight < rail.height * 0.6) return;
+      selectStaffRole((staffRole + 1) % staffPersonas.length, false);
+    }, roleDwellMs);
+    return () => window.clearTimeout(timer);
+  }, [rotationEnabled, railInView, motionAllowed, pageVisible, roleHovered, roleFocused, staffRole, selectStaffRole]);
   const activeStaff = staffPersonas[staffRole];
   const isManager = activeStaff.signupRole === null;
   const roleSignupLabel = activeStaff.signupRole === 'OWNER' ? 'Create a pharmacy owner account'
     : activeStaff.signupRole === 'PHARMACIST' ? 'Create a pharmacist account' : 'Create a pharmacy team account';
-  const orderedStaff = staffPersonas.map((_, position) => {
-    const offset = position - Math.floor(staffPersonas.length / 2);
-    const index = (staffRole + offset + staffPersonas.length) % staffPersonas.length;
-    return { persona: staffPersonas[index], index, distance: Math.abs(offset), active: offset === 0 };
-  });
-
   useEffect(() => {
     if (!focusPlatformSection) return;
     const section = window.location.hash.slice(1);
@@ -78,27 +151,60 @@ export default function LandingPage({ focusPlatformSection = false }: { focusPla
     return () => window.cancelAnimationFrame(frame);
   }, [focusPlatformSection]);
 
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const sync = () => setReduceMotion(media.matches);
-    sync();
-    media.addEventListener('change', sync);
-    return () => media.removeEventListener('change', sync);
-  }, []);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     const rail = staffRailRef.current;
     const selected = rail?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!rail || !selected || rail.scrollWidth <= rail.clientWidth) return;
+    if (!rail || !selected) return;
+    const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const stopRoleAnimations = () => {
+      roleAnimations.current.forEach(animation => animation.cancel());
+      roleAnimations.current = [];
+    };
+    stopRoleAnimations();
+    // Lay out the carousel at its destination, then animate only transforms.
+    // This keeps the selected portrait and its preview aligned without moving the page.
+    const railBox = rail.getBoundingClientRect();
+    const selectedBox = selected.getBoundingClientRect();
     rail.scrollTo({
-      left: selected.offsetLeft - (rail.clientWidth - selected.offsetWidth) / 2,
-      behavior: reduceMotion ? 'auto' : 'smooth',
+      left: rail.scrollLeft + selectedBox.left - railBox.left - (rail.clientWidth - selectedBox.width) / 2,
+      behavior: 'instant',
     });
-  }, [staffRole, reduceMotion]);
+    if (refocusRole.current && document.activeElement !== selected) selected.focus({ preventScroll: true });
+    refocusRole.current = false;
+    const before = previousRoleFrames.current;
+    previousRoleFrames.current = new Map();
+    if (motionPreference.matches || !before.size) return;
+    const animationOptions = { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' };
+    rail.querySelectorAll<HTMLElement>('button[data-role-index]').forEach(button => {
+      const previous = before.get(button.dataset.roleIndex!);
+      if (!previous) return;
+      const box = button.getBoundingClientRect();
+      const shift = previous.x - (box.left + box.width / 2 - railBox.left);
+      // Roles wrapping round the ends should not fly across the whole strip.
+      if (Math.abs(shift) > 1 && (button === selected || Math.abs(shift) < rail.clientWidth * .72)) {
+        roleAnimations.current.push(button.animate([
+          { transform: `translateX(${shift}px)` }, { transform: 'translateX(0)' },
+        ], animationOptions));
+      }
+      const figure = button.querySelector<HTMLElement>('.staff-persona-figure')!;
+      const height = figure.getBoundingClientRect().height;
+      if (height && Math.abs(height - previous.photoHeight) > 1) {
+        const scale = previous.photoHeight / height;
+        roleAnimations.current.push(figure.animate([
+          { transform: `scale(${scale})` }, { transform: 'scale(1)' },
+        ], animationOptions));
+      }
+    });
+    motionPreference.addEventListener('change', stopRoleAnimations);
+    return () => {
+      stopRoleAnimations();
+      motionPreference.removeEventListener('change', stopRoleAnimations);
+    };
+  }, [staffRole]);
 
   return <>
     <PublicHeader skipTarget="main" hasPlatformSections/>
-    <main id="main">
+    <main id="main" className="landing-main">
       <section className="hero">
         <div className="container hero-shell">
           <div className="hero-grid">
@@ -107,20 +213,20 @@ export default function LandingPage({ focusPlatformSection = false }: { focusPla
               <p className="hero-description">Find pharmacy work, discover talent and keep availability, teams and everyday workforce admin connected in one pharmacy-focused platform.</p>
               <div className="button-row"><LinkButton path={publicRoutes.publicShifts}>Find a Shift</LinkButton><LinkButton path={publicRoutes.publicTalent} secondary>Find Talent</LinkButton></div>
               <nav className="hero-personas" aria-label="Explore ChemistTasker workspaces">
-                <a href="#workspaces" data-persona="owner" onClick={()=>setStaffRole(0)}><i aria-hidden="true"/>Owner</a>
-                <a href="#workspaces" data-persona="pharmacist" onClick={()=>setStaffRole(2)}><i aria-hidden="true"/>Pharmacist</a>
-                <a href="#workspaces" data-persona="other-staff" onClick={()=>setStaffRole(4)}><i aria-hidden="true"/>Pharmacy team</a>
+                <a href="#workspaces" data-persona="owner" onClick={()=>selectStaffRole(0)}><i aria-hidden="true"/>For pharmacy owners</a>
+                <a href="#workspaces" data-persona="pharmacist" onClick={()=>selectStaffRole(2)}><i aria-hidden="true"/>Pharmacist</a>
+                <a href="#workspaces" data-persona="other-staff" onClick={()=>selectStaffRole(4)}><i aria-hidden="true"/>Pharmacy team</a>
                 <Link href={user?publicRoutes.dashboard:`${publicRoutes.register}?role=EXPLORER`} data-persona="explorer"><i aria-hidden="true"/>New to pharmacy</Link>
               </nav>
             </div>
             <figure className="hero-visual">
               <div className="photo-main"><Image src="/assets/pharmacist-priya.jpg" alt="Pharmacy professional in a bright community pharmacy" fill priority sizes="(max-width: 480px) 91vw, (max-width: 880px) 86vw, 44vw"/></div>
-              <div className="photo-small"><Image src="/assets/pharmacist-david.jpg" alt="Pharmacist in a community pharmacy" fill sizes="(max-width: 480px) 39vw, (max-width: 880px) 35vw, 19vw"/></div>
+              <div className="photo-small"><Image src="/assets/hero-pharmacy-assistant.webp" alt="Pharmacy assistant in a navy uniform" fill sizes="(max-width: 480px) 39vw, (max-width: 880px) 35vw, 19vw"/></div>
               <figcaption className="photo-caption"><span className="tiny-dot" aria-hidden="true"/>People at the heart of pharmacy.</figcaption>
             </figure>
           </div>
         </div>
-      <div className="container value-strip"><div><Building2/><span>Pharmacy-first<br/><strong>Built around pharmacy work</strong></span></div><div><Users/><span>One connected workforce<br/><strong>From your team to wider talent</strong></span></div><div><Smartphone/><span>Web &amp; mobile<br/><strong>Wherever work takes you</strong></span></div><div><ShieldCheck/><span>Role-aware access<br/><strong>The right tools for each person</strong></span></div></div></section>
+      <div className="container value-strip"><div><Building2/><span>Pharmacy-first<br/><strong>Built around pharmacy work</strong></span></div><div><Users/><span>A space for every role<br/><strong>From your team to wider talent</strong></span></div><div><Smartphone/><span>Web &amp; mobile<br/><strong>Wherever work takes you</strong></span></div><div><ShieldCheck/><span>Role-aware access<br/><strong>The right tools for each person</strong></span></div></div></section>
 
 
       <section className="container public-board-showcase" aria-labelledby="public-board-title">
@@ -147,86 +253,103 @@ export default function LandingPage({ focusPlatformSection = false }: { focusPla
       </section>
 
 
-      <section id="workspaces" tabIndex={-1} className="section container persona-showcase">
-        <div className="pharmacy-team-portrait">
-          <img src="/assets/personas/pharmacy-team.png" alt="A pharmacy team together in their workplace" loading="lazy" />
-        </div>
+      <section id="workspaces" tabIndex={-1} className="section container persona-showcase" aria-labelledby="workspaces-title">
         <div className="center-heading persona-heading">
-          <h2>See what ChemistTasker adds to your working day.</h2>
+          <h2 id="workspaces-title">See what ChemistTasker adds to your working day.</h2>
+          <p>Choose a role below to see the tools you’d use in a typical pharmacy day.</p>
         </div>
-        <div className="staff-persona-showcase" aria-label="Explore ChemistTasker for each pharmacy role">
-          <div ref={staffRailRef} className="staff-persona-rail" role="group" aria-label="Choose a pharmacy role">
-            {orderedStaff.map(({ persona, index, distance, active }) => (
-              <button
-                key={persona.label}
-                type="button"
-                className="staff-persona"
-                style={{ '--staff-accent': persona.accent } as React.CSSProperties}
-                data-active={active}
-                data-distance={distance}
-                aria-pressed={active}
-                aria-label={`Show ${persona.label} benefits`}
-                onClick={() => setStaffRole(index)}
+        <div className="pharmacy-team-portrait">
+          <Image src="/assets/personas/pharmacy-team.png" alt="The people who make up a pharmacy team" width={1672} height={941} sizes="(max-width: 780px) calc(100vw - 44px), (max-width: 1094px) calc(100vw - 64px), 1030px" />
+        </div>
+        <div ref={staffCarouselRef}
+          onPointerEnter={event => { if (event.pointerType === 'mouse') setRoleHovered(true); }}
+          onPointerLeave={event => { if (event.pointerType === 'mouse') setRoleHovered(false); }}
+          onFocus={() => setRoleFocused(true)}
+          onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setRoleFocused(false); }}
+        >
+          <div className="staff-persona-showcase">
+            <div className="staff-rail-controls">
+              <p id="staff-role-label" className="staff-role-label">Choose your role</p>
+              <button type="button" className="staff-rotation-button"
+                onClick={() => setRotationEnabled(enabled => !enabled)}
+                aria-controls="staff-portrait-rail staff-workspace"
               >
-                <span className="staff-persona-figure">
-                  <img className="staff-persona-image" src={persona.image} alt="" aria-hidden="true" loading={distance < 2 ? 'eager' : 'lazy'} />
-                </span>
-                <span className="staff-persona-role">{persona.label}</span>
-                <span className="staff-persona-summary">{persona.short}</span>
+                {rotationEnabled ? <Pause size={15} aria-hidden="true"/> : <Play size={15} aria-hidden="true"/>}
+                {rotationEnabled ? 'Pause rotation' : 'Start rotation'}
               </button>
-            ))}
-          </div>
-          <div className="staff-persona-detail" aria-live="polite" style={{ '--staff-accent': activeStaff.accent } as React.CSSProperties}>
-            <strong>{activeStaff.heading}</strong>
-            <p>{activeStaff.detail}</p>
-            <div className="staff-persona-tools" aria-label={`${activeStaff.label} ChemistTasker tools`}>
-              {activeStaff.tools.map(tool => <span key={tool}>{tool}</span>)}
+            </div>
+            <div id="staff-portrait-rail" ref={staffRailRef} className="staff-persona-rail" role="group" aria-labelledby="staff-role-label">
+              {orderedStaff.map(({ persona, index }) => (
+                <button
+                  key={persona.label}
+                  type="button"
+                  className="staff-persona"
+                  style={{ '--staff-accent': persona.accent } as React.CSSProperties}
+                  data-role-index={index}
+                  aria-pressed={index === staffRole}
+                  aria-controls="staff-workspace"
+                  aria-label={`Show ${persona.label} benefits`}
+                  onClick={() => selectStaffRole(index)}
+                >
+                  <span className="staff-persona-figure">
+                    <Image className="staff-persona-image" src={persona.image} alt="" fill sizes="(max-width: 620px) 180px, 224px" />
+                  </span>
+                  <span className="staff-persona-role">{persona.label}</span>
+                </button>
+              ))}
             </div>
           </div>
-        </div>
-        <div className="role-panel persona-board" data-accent={activeStaff.group} style={{ '--staff-accent': activeStaff.accent } as React.CSSProperties}>
-          <div className="role-copy persona-copy" key={`copy-${staffRole}`}>
-            <h3>Made for your role.</h3>
-            <ul className="check-list">{activeStaff.benefits.map(benefit => <li key={benefit}><Check/>{benefit}</li>)}</ul>
-            {isManager && status === 'anonymous' &&
-              <p>Manager access comes from your pharmacy owner’s invitation. Use the account they invited. <strong>No invitation yet?</strong> Ask your pharmacy owner to send one to the email you use for ChemistTasker.</p>}
-            <div className="persona-actions">
-              {status === 'authenticated' && <LinkButton path={publicRoutes.dashboard}>Open my workspace</LinkButton>}
-              {status === 'anonymous' && (isManager
-                ? <LinkButton path={loginHref(publicRoutes.adminInvitations)}>Sign in to check invitations</LinkButton>
-                : <LinkButton path={`${publicRoutes.register}?role=${activeStaff.signupRole}`}>{roleSignupLabel}</LinkButton>)}
-              {status === 'loading' && <span role="status">Checking your session…</span>}
-              {status === 'unavailable' && <button type="button" className="button secondary" onClick={() => void reload()}>Retry account check</button>}
-              <Link className="text-link persona-secondary" href={activeStaff.secondaryPath}>{activeStaff.secondary}<ArrowRight size={18}/></Link>
+          <div id="staff-workspace" className="role-panel persona-board" data-accent={activeStaff.group} style={{ '--staff-accent': activeStaff.accent } as React.CSSProperties}>
+            <div className="role-copy persona-copy" key={`copy-${staffRole}`}>
+              <div className="staff-persona-detail">
+                <p className="staff-persona-current">{activeStaff.label}</p>
+                <h3>{activeStaff.heading}</h3>
+                <p>{activeStaff.detail}</p>
+                <ul className="staff-persona-tools" aria-label={`${activeStaff.label} tools`}>
+                  {activeStaff.tools.map(tool => <li key={tool}>{tool}</li>)}
+                </ul>
+              </div>
+              <ul className="check-list">{activeStaff.benefits.map(benefit => <li key={benefit}><Check/>{benefit}</li>)}</ul>
+              {isManager && status === 'anonymous' &&
+                <p>Manager access comes from your pharmacy owner’s invitation. Use the account they invited. <strong>No invitation yet?</strong> Ask your pharmacy owner to send one to the email you use for ChemistTasker.</p>}
+              <div className="persona-actions">
+                {status === 'authenticated' && <LinkButton path={publicRoutes.dashboard}>Open my workspace</LinkButton>}
+                {status === 'anonymous' && (isManager
+                  ? <LinkButton path={loginHref(publicRoutes.adminInvitations)}>Sign in to check invitations</LinkButton>
+                  : <LinkButton path={`${publicRoutes.register}?role=${activeStaff.signupRole}`}>{roleSignupLabel}</LinkButton>)}
+                {status === 'loading' && <span role="status">Checking your session…</span>}
+                {status === 'unavailable' && <button type="button" className="button secondary" onClick={() => void reload()}>Retry account check</button>}
+                <Link className="text-link persona-secondary" href={activeStaff.secondaryPath}>{activeStaff.secondary}<ArrowRight size={18}/></Link>
+              </div>
+            </div>
+            <div className="workspace-demo persona-demo" key={`demo-${staffRole}`}>
+              <div className="workspace-top">
+                <span className="persona-mark"><Users size={20}/></span>
+                <strong>{activeStaff.label} workspace</strong>
+                <span className="demo-tag">Product pathway</span>
+              </div>
+              <div className="workspace-welcome">
+                <h4>{activeStaff.workspaceTitle}</h4>
+                <p>{activeStaff.workspaceDescription}</p>
+              </div>
+              <div className="workspace-items persona-steps">
+                {activeStaff.steps.map(([title, detail], i) => <div key={title}>
+                  <span className="workspace-index">0{i + 1}</span>
+                  <span className="workspace-step-copy"><strong>{title}</strong><small>{detail}</small></span>
+                </div>)}
+              </div>
+              <p className="illustration-note">Illustrative workflow preview — available tools depend on role and permissions.</p>
             </div>
           </div>
-          <div className="workspace-demo persona-demo" key={`demo-${staffRole}`}>
-            <div className="workspace-top">
-              <span className="persona-mark"><Users size={20}/></span>
-              <strong>{activeStaff.label} workspace</strong>
-              <span className="demo-tag">Product pathway</span>
-            </div>
-            <div className="workspace-welcome">
-              <h4>{activeStaff.workspaceTitle}</h4>
-              <p>{activeStaff.workspaceDescription}</p>
-            </div>
-            <div className="workspace-items persona-steps">
-              {activeStaff.steps.map(([title, detail], i) => <div key={title}>
-                <span className="workspace-index">0{i + 1}</span>
-                <span className="workspace-step-copy"><strong>{title}</strong><small>{detail}</small></span>
-              </div>)}
-            </div>
-            <p className="illustration-note">Illustrative workflow preview — available tools depend on role and permissions.</p>
-          </div>
+          <p className="staff-selection-status" role="status">{roleAnnouncement}</p>
         </div>
       </section>
 
-      <section id="features" tabIndex={-1} className="section container"><div className="section-heading"><div><p className="eyebrow">LESS JUGGLING. MORE CONNECTION.</p><h2>Everything your workforce needs.<br/><span className="muted-heading">Finally, in one place.</span></h2></div><p>From filling a shift to keeping your team in the loop.<br/>Make room for a more organised working day.</p></div><div className="feature-grid">{features.map(({icon:Icon,title,text,colour})=><article className="feature-card" key={title}><span className={`icon-box ${colour}`}><Icon size={23}/></span><h3>{title}</h3><p>{text}</p></article>)}</div><div className="clinical-utility"><Link className="hero-calculator" href={publicRoutes.calculator} aria-label="Open children's dose calculator"><span className="hero-calculator-icon"><MeasuringCylinder/></span><span className="hero-calculator-copy"><span className="hero-calculator-kicker">CLINICAL UTILITY</span><strong>Children’s dose calculator</strong><span>Oral anti-infectives · Source-linked doses</span></span><ArrowUpRight size={18} aria-hidden="true"/></Link></div><div className="feature-jumps"><a className="text-link" href="#all-features">Explore all capabilities <ArrowRight size={18}/></a><a className="text-link" href="#escalation">Watch the five-tier concept <ArrowRight size={18}/></a></div></section>
+      <section id="features" tabIndex={-1} className="section container"><div className="section-heading"><div><p className="eyebrow">LESS JUGGLING. MORE CONNECTION.</p><h2>Everything your workforce needs.<br/><span className="muted-heading">Finally, in one place.</span></h2></div><p>From filling a shift to keeping your team in the loop.<br/>Make room for a more organised working day.</p></div><div className="feature-grid">{features.map(({icon:Icon,title,text,colour,items})=><article className="feature-card" key={title}><span className={`icon-box ${colour}`}><Icon size={23}/></span><h3>{title}</h3><p>{text}</p><details className="feature-more"><summary><span className="show-more">Show more</span><span className="show-less">Show less</span><ChevronDown size={18} aria-hidden="true"/></summary><ul>{items.map(item=><li key={item}>{item}</li>)}</ul></details></article>)}</div><p className="catalogue-disclaimer">Your available tools depend on your professional role, verification, memberships and plan. Public communities and private team spaces have different audiences.</p><div className="clinical-utility"><Link className="hero-calculator" href={publicRoutes.calculator}><span className="hero-calculator-icon"><MeasuringCylinder/></span><span className="hero-calculator-copy"><span className="hero-calculator-kicker">CLINICAL UTILITY</span><strong>Children’s dose calculator</strong><span>Oral anti-infectives · Source-linked doses</span></span><ArrowUpRight size={18} aria-hidden="true"/></Link></div><div className="feature-jumps"><a className="text-link" href="#escalation">Watch the five-tier concept <ArrowRight size={18}/></a></div></section>
       <TierExplainer/>
 
       <section id="how-it-works" tabIndex={-1} className="workflow-section"><div className="container workflow-grid"><div><p className="eyebrow">A LITTLE MORE ORDER. A LOT MORE EASE.</p><h2>Make space for<br/>a smoother day.</h2><p className="section-description">Keep the plan visible, the team informed and the next step clear. Your pharmacy’s everyday work deserves a place of its own.</p><ul className="check-list"><li><Check/> Plan tasks and events in a shared calendar</li><li><Check/> Stay across availability and coverage</li><li><Check/> Keep updates close to the work</li></ul><Link className="text-link" href={startPath}>Bring your team together <ArrowRight size={18}/></Link></div><div className="calendar-demo" aria-label="Illustrative pharmacy calendar"><div className="demo-top"><div><span className="demo-label">YOUR PHARMACY, AT A GLANCE</span><h3>The day ahead</h3></div><span className="demo-tag">Product preview</span></div><div className="calendar-heading"><strong>Monday, 7 September</strong><CalendarDays size={18}/></div><div className="week-row">{['MON','TUE','WED','THU','FRI'].map((d,i)=><div key={d} className={i===0?'selected':''}><span>{d}</span><strong>{7+i}</strong></div>)}</div><div className="task-row"><span className="task-time">08:30</span><span className="task-line purple-line"/><div><strong>Opening checklist</strong><span>Daily tasks · Pharmacy team</span></div><span className="status done">Done</span></div><div className="task-row"><span className="task-time">10:00</span><span className="task-line cyan-line"/><div><strong>Team handover</strong><span>Keep everyone in the loop</span></div><span className="status">Upcoming</span></div><div className="task-row"><span className="task-time">14:00</span><span className="task-line pink-line"/><div><strong>Stock review</strong><span>A little planning goes a long way</span></div><span className="status">Upcoming</span></div><div className="demo-bottom"><CheckCheck size={17}/> A shared plan. A connected team.</div></div></div></section>
 
-      <FeatureCatalogue/>
 
       <section className="container mobile-app-placement" aria-labelledby="mobile-app-title">
         <div className="mobile-app-promo">
@@ -243,7 +366,7 @@ export default function LandingPage({ focusPlatformSection = false }: { focusPla
       <section className="container final-cta"><div><p className="eyebrow">YOUR NEXT CHAPTER STARTS HERE</p><h2>A more connected pharmacy.<br/>A better working day.</h2><p>Bring your people and your plans together with ChemistTasker.</p></div><LinkButton path={startPath}>{user?'Open my dashboard':'Create an account'}</LinkButton><div className="cta-circle" aria-hidden="true"/></section>
     </main>
     <footer className="landing-footer-shell"><div className="container footer landing-footer">
-      <div className="footer-main"><div><Logo footer/><p>The people behind every pharmacy.<br/>The platform bringing them together.</p></div><div><h2>Platform</h2><a href="#features">Features</a><Link href={publicRoutes.publicShifts}>Find a Shift</Link><Link href={publicRoutes.publicTalent}>Find Talent</Link><Link href={publicRoutes.pricing}>Pricing</Link><Link href={publicRoutes.organizationPricing}>Organisations</Link></div><div><h2>Your workspace</h2><a href="#workspaces" onClick={()=>setStaffRole(0)}>Owner</a><a href="#workspaces" onClick={()=>setStaffRole(2)}>Pharmacist</a><a href="#workspaces" onClick={()=>setStaffRole(4)}>Pharmacy team</a><Link href={user?publicRoutes.dashboard:`${publicRoutes.register}?role=EXPLORER`}>New to pharmacy</Link></div><div><h2>Ready when you are</h2><AccountControls/><span className="footer-caption">Made for Australian pharmacies.</span></div></div>
+      <div className="footer-main"><div><Logo footer/><p>The people behind every pharmacy.<br/>The platform bringing them together.</p></div><div><h2>Platform</h2><a href="#features">Features</a><Link href={publicRoutes.publicShifts}>Find a Shift</Link><Link href={publicRoutes.publicTalent}>Find Talent</Link><Link href={publicRoutes.pricing}>Pricing</Link><Link href={publicRoutes.organizationPricing}>Organisations</Link></div><div><h2>Your workspace</h2><a href="#workspaces" onClick={()=>selectStaffRole(0)}>Owner</a><a href="#workspaces" onClick={()=>selectStaffRole(2)}>Pharmacist</a><a href="#workspaces" onClick={()=>selectStaffRole(4)}>Pharmacy team</a><Link href={user?publicRoutes.dashboard:`${publicRoutes.register}?role=EXPLORER`}>New to pharmacy</Link></div><div><h2>Ready when you are</h2><AccountControls/><span className="footer-caption">Made for Australian pharmacies.</span></div></div>
       <nav className="landing-footer-links" aria-label="Official ChemistTasker links">
         {officialLinks.map(([label, url, Icon]) => (
           <a key={url} href={url}><Icon aria-hidden="true" focusable="false" fontSize="inherit" />{label}</a>

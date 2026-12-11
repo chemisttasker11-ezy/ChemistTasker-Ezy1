@@ -115,6 +115,16 @@ jobs:
       - name: Package C Explorer consent and current-audience sharing
         run: node --test scripts/explorer-invitation-consent.test.mjs scripts/shared-shift-audience.test.mjs
         working-directory: frontend_web
+      - name: Dashboard and workforce presentation tests
+        working-directory: frontend_web
+        run: >-
+          node --test
+          src/layouts/dashboardSidebarTone.test.mjs
+          src/layouts/dashboardShell/ownerPharmacyScope.test.mjs
+          src/components/dashboard/rosterOutlookModel.test.mjs
+          src/pages/dashboard/sidebar/workerSchedule.model.test.mjs
+          src/features/workforce/workforceFrontendRecovery.test.mjs
+          ../scripts/destination-spots.test.mjs
       - name: Package C private imported availability panel
         run: node --test scripts/personal-calendar-busy.test.mjs
         working-directory: frontend_web
@@ -252,6 +262,9 @@ jobs:
         working-directory: frontend_mobile
       - name: Expo dark mode scheme and raw colour guard
         run: node --test scripts/color-scheme.test.cjs scripts/no-raw-hex-colours.test.cjs
+        working-directory: frontend_mobile
+      - name: Expo Home focus reload, root pharmacy routes and Home harnesses
+        run: node --test scripts/home-focus-reload.test.cjs scripts/root-pharmacy-layout.test.cjs scripts/premium-native-worker-discovery.test.cjs roles/shared/dashboard/managerHomeLogic.test.mjs
         working-directory: frontend_mobile
       - name: Phase 1 location attendance and profile networking
         run: node --test scripts/location-attendance.test.cjs scripts/profile-qr*.test.cjs scripts/legacy-interests-routing.test.cjs scripts/membership-review-scope.test.cjs

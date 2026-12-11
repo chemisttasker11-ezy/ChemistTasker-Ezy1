@@ -413,7 +413,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false, 
     setForm({ title: kind === 'revise' ? 'Request invoice revision' : kind === 'paid' ? 'Mark invoice paid' : 'Approve for payment', fields: { note: '' }, booleans: needsFundConfirmation ? { fund_payment_confirmed: false } : {}, save: async (fields, flags) => {
       if (!canReviewReceived(invoice)) throw new Error('Reload received invoices and review the current invoice before continuing.');
       const note = fields.note.trim();
-      if (kind === 'revise' && !note) throw new Error('Add a revision note for the contractor.');
+      if (kind === 'revise' && !note) throw new Error('Add a revision note for the worker.');
       if (needsFundConfirmation && !flags.fund_payment_confirmed) throw new Error('Confirm the payment went to the super fund.');
       if (kind === 'revise') return finance.requestRevision(invoice.id, invoice.version, note);
       if (kind === 'paid') return finance.markReceivedPaid(invoice.id, invoice.version, note, flags.fund_payment_confirmed);
@@ -449,16 +449,16 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false, 
   const labels: Record<string, string> = { name: 'Name', legal_name: 'Legal entity name', abn: 'ABN', contact_name: 'Accounts contact', email: 'Invoice email', phone: 'Phone', address: 'Billing address', payment_terms_days: 'Payment terms (days)', notes: 'Notes', active: 'Active', code: 'Item code (optional)', category: 'Category', unit: 'Unit', unit_price: 'Unit price (AUD)', tax_code: 'Tax treatment', super_eligible: 'Include in reviewed super base', supplier: 'Supplier', description: 'Description', incurred_on: 'Incurred date (YYYY-MM-DD)', paid_on: 'Paid date (YYYY-MM-DD, optional)', amount: 'Amount (AUD)', gst_amount: 'Actual GST (AUD)', business_use_percent: 'Business use %', reference: 'Reference', gst_registered: 'I am registered for GST for this acquisition', evidence_confirmed: 'I hold the required tax invoice / evidence', reimbursable: 'Potentially reimbursable', fund_payment_confirmed: 'Payment went to the super fund', date: 'Payment date (YYYY-MM-DD)' };
   return <SafeAreaView edges={['top', 'bottom']} style={{ flex: 1, backgroundColor: theme.colors.background }}>
     <View style={{ padding: 16, flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><View ref={receivedMode ? receivedHeading : undefined} tabIndex={receivedMode && Platform.OS === 'web' ? -1 : undefined}
-        accessibilityRole={receivedMode ? "header" : undefined}><Text variant="titleLarge" style={{ fontFamily: font.outfit.medium, color: colors.textPrimary }}>{receivedMode ? 'Received invoices' : 'Invoices & finances'}</Text></View><Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{receivedMode ? 'Review contractor invoices, request corrections and record payment status.' : 'Create, revise, send and track invoices.'}</Text></View>{!receivedMode ? <IconButton icon="plus" accessibilityLabel="Create invoice" testID="invoice-create-toolbar" disabled={!issuedReady || loading || busy} onPress={() => setEditor({ key: key() })} /> : null}</View>
+        accessibilityRole={receivedMode ? "header" : undefined}><Text variant="titleLarge" style={{ fontFamily: font.outfit.medium, color: colors.textPrimary }}>{receivedMode ? 'Received invoices' : 'Invoices & finances'}</Text></View><Text variant="bodySmall" style={{ color: theme.colors.onSurfaceVariant }}>{receivedMode ? 'Review invoices sent to your pharmacy, ask for changes and record payments.' : 'Create, revise, send and track invoices.'}</Text></View>{!receivedMode ? <IconButton icon="plus" accessibilityLabel="Create invoice" testID="invoice-create-toolbar" disabled={!issuedReady || loading || busy} onPress={() => setEditor({ key: key() })} /> : null}</View>
     {tab === 'Existing tools' && existingTools ? existingTools(
-      <View style={{ padding: 16 }}><SegmentTabs tabs={tabs.filter(t => t !== 'Existing tools' || existingTools).map(t => ({ value: t, label: t }))} value={tab} onChange={t => { setTab(t); setSearch(''); }} label="Finance sections" idPrefix="finance-sections" mobileWrap /></View>
+      <View style={{ padding: 16 }}><SegmentTabs tabs={tabs.filter(t => t !== 'Existing tools' || existingTools).map(t => ({ value: t, label: t === 'Existing tools' ? 'More tools' : t }))} value={tab} onChange={t => { setTab(t); setSearch(''); }} label="Finance sections" idPrefix="finance-sections" mobileWrap /></View>
     ) : <ScrollView keyboardShouldPersistTaps="handled" refreshControl={receivedMode
       // React Native Web inserts this wrapper around the scroll content when provided;
       // keep it mounted so changing read state doesn't replace focused list/tab controls.
       ? (Platform.OS === 'web' || canPullReceived ? <RefreshControl refreshing={receivedRefreshing}
           onRefresh={canPullReceived ? () => reloadReceived() : undefined} /> : undefined)
       : <RefreshControl refreshing={busy} onRefresh={issuedDenied ? undefined : () => void run(load)} />} contentContainerStyle={{ padding: 16 }}>
-      <SegmentTabs tabs={tabs.filter(t => t !== 'Existing tools' || existingTools).map(t => ({ value: t, label: t }))} value={tab} onChange={t => { setTab(t); setSearch(''); }} label="Finance sections" idPrefix="finance-sections" mobileWrap />
+      <SegmentTabs tabs={tabs.filter(t => t !== 'Existing tools' || existingTools).map(t => ({ value: t, label: t === 'Existing tools' ? 'More tools' : t }))} value={tab} onChange={t => { setTab(t); setSearch(''); }} label="Finance sections" idPrefix="finance-sections" mobileWrap />
       <View {...tabPanelProps('finance-sections', tab)} style={{ marginTop: space.md }}>
       {!!reminderNotice && <Text accessibilityLiveRegion="polite" style={{ marginBottom: space.md }}>{reminderNotice}</Text>}
       {!!error && <Surface elevation={0} style={[panel, { backgroundColor: colors.status.red.bg, borderColor: colors.status.red.fg }]}>
@@ -477,24 +477,27 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false, 
         )}
       </Surface>}
       {!receivedMode && (loading || (tab === 'Invoices' && !issuedReady && !error)) ? <ActivityIndicator accessibilityLabel="Loading finance records" /> : <>
-      {tab !== 'GST / BAS' && (!receivedMode ? tab !== 'Invoices' || issuedReady : receivedReady || receivedInvoices.length > 0) && <Searchbar placeholder={`Search ${tab.toLowerCase()}`} value={search} onChangeText={setSearch} style={{ borderRadius: radius.control, marginBottom: space.lg, backgroundColor: colors.surfaceBg }} />}
+      {tab !== 'GST / BAS' && (!receivedMode ? tab !== 'Invoices' || (issuedReady && invoices.length > 0) : receivedReady || receivedInvoices.length > 0) && <Searchbar placeholder={`Search ${tab.toLowerCase()}`} value={search} onChangeText={setSearch} style={{ borderRadius: radius.control, marginBottom: space.lg, backgroundColor: colors.surfaceBg }} />}
       {/* A failed read does not establish a zero balance, a zero count or an empty export. */}
       {tab === 'Invoices' && issuedReady && <>
+        {invoices.length > 0 ? <>
         <Button mode="outlined" icon="file-delimited" disabled={csvBusy || loading} loading={csvBusy}
           onPress={() => void shareCsv('workspace-invoices.csv', invoiceCsvRows(visibleIssued))}>
           Export invoices CSV
         </Button>
-        <View style={{ flexDirection: 'row', gap: 24, marginBottom: 20 }}><View><Text variant="labelMedium">Balance due</Text><Text variant="titleLarge">{money(invoices.filter(i => !i.voided && i.kind === 'invoice').reduce((sum, i) => sum + Number(i.balance), 0))}</Text></View><View><Text variant="labelMedium">Saved</Text><Text variant="titleLarge">{invoices.filter(i => financeStatus(i) === 'Saved').length}</Text></View></View>
-        <ResponsiveSegmentedButtons accessibilityLabel="Invoice status" value={status} onValueChange={setStatus} buttons={['All', 'Saved', 'Sent', 'Approved for payment', 'Revision requested', 'Overdue', 'Part paid', 'Paid'].map(value => ({ value, label: value }))} />
+        </> : null}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 24, marginTop: space.md, marginBottom: space.lg }}><View><Text variant="labelMedium">Balance due</Text><Text variant="titleLarge">{money(invoices.filter(i => !i.voided && i.kind === 'invoice').reduce((sum, i) => sum + Number(i.balance), 0))}</Text></View><View><Text variant="labelMedium">Saved</Text><Text variant="titleLarge">{invoices.filter(i => financeStatus(i) === 'Saved').length}</Text></View></View>
+        {invoices.length > 0 ? <><ResponsiveSegmentedButtons accessibilityLabel="Invoice status" value={status} onValueChange={setStatus} buttons={['All', 'Saved', 'Sent', 'Approved for payment', 'Revision requested', 'Overdue', 'Part paid', 'Paid'].map(value => ({ value, label: value }))} />
+        </> : null}
         {visibleIssued.map(i => <Surface key={i.id} elevation={0} style={panel}><View style={{ flexDirection: 'row', alignItems: 'center' }}><View style={{ flex: 1 }}><Text variant="titleMedium">{i.number}</Text><Text>{i.payload.customer?.name}</Text></View><Chip compact>{financeStatus(i)}</Chip></View><View style={{ flexDirection: 'row', justifyContent: 'space-between', marginVertical: 16 }}><Text variant="bodySmall">Due {i.payload.due_date}</Text><Text variant="titleMedium">{money(i.balance)}</Text></View><Button mode="outlined" onPress={() => { setHistoryDocument(null); setHistoryError(''); setSelected(i); }}>View invoice</Button></Surface>)}
         {!error && invoices.length > 0 && !visibleIssued.length && <View style={{ ...panel, gap: space.sm }}>
           <Text accessibilityLiveRegion="polite" variant="titleMedium">No invoices match your filters</Text>
           <Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={clearInvoiceFilters}>Clear filters</Button>
         </View>}
-        {!error && !invoices.length && <View style={{ padding: space['2xl'], alignItems: 'center', gap: space.md }}><Text variant="titleMedium" style={{ alignSelf: 'stretch', textAlign: 'center' }}>Create your first invoice</Text><Text>Save a customer and an item, then bill your work.</Text><Button mode="contained" onPress={() => setEditor({ key: key() })}>Create invoice</Button></View>}
+        {!error && !invoices.length && <View style={{ padding: space['2xl'], alignItems: 'center', gap: space.md }}><Text variant="titleMedium" style={{ alignSelf: 'stretch', textAlign: 'center' }}>Create your first invoice</Text><Text style={{ textAlign: 'center' }}>Save a customer and an item, then bill your work.</Text><Button mode="contained" onPress={() => setEditor({ key: key() })}>Create invoice</Button></View>}
       </>}
       {tab === 'Received' && <>
-        {receivedReady ? <Text style={{ marginBottom: 12, color: theme.colors.onSurfaceVariant }}>Sent internal ABN invoices appear here. Request a revision when hours, finish time, rate, tax treatment or another detail needs correction.</Text> :
+        {receivedReady ? <Text style={{ marginBottom: 12, color: theme.colors.onSurfaceVariant }}>Invoices sent by pharmacists appear here. Request a revision when hours, finish time, rate, GST or another detail needs correction.</Text> :
           <Surface elevation={0} style={[panel, { gap: space.sm }]}>
             <View ref={receivedDenied ? denialHeading : undefined} tabIndex={receivedDenied && Platform.OS === 'web' ? -1 : undefined} accessibilityRole="header">
               <Text variant="titleMedium">
@@ -529,7 +532,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false, 
           <Text accessibilityLiveRegion="polite" variant="titleMedium">{receivedReady ? 'No received invoices match your search' : 'No last loaded invoices match your search'}</Text>
           <Button mode="outlined" contentStyle={{ minHeight: touch.min }} onPress={() => setSearch('')}>Clear search</Button>
         </View>}
-        {receivedReady && !error && !receivedInvoices.length && <View style={{ padding: space['2xl'], alignItems: 'center' }}><Text variant="titleMedium">No received invoices yet</Text><Text>Internal invoices will appear after the contractor sends them.</Text></View>}
+        {receivedReady && !error && !receivedInvoices.length && <View style={{ padding: space['2xl'], alignItems: 'center' }}><Text variant="titleMedium">No received invoices yet</Text><Text>Invoices will appear after the pharmacist sends them.</Text></View>}
       </>}
       {tab === 'Customers' && <><Button icon="plus" onPress={() => customerForm()} style={{ marginBottom: 16 }}>Create customer</Button>{customers.filter(c => matches(c.name, c.abn)).map(c => <Surface key={c.id} elevation={0} style={panel}><Text variant="titleMedium">{c.name}</Text><Text>{c.email || 'No invoice email'}</Text><Text variant="bodySmall">{c.payment_terms_days}-day terms · ABN {c.abn || 'not supplied'}</Text>{c.abn_checked_at && c.abn_result ? <View style={{ marginVertical: space.sm }}>
           <Text variant="bodyMedium">{String(c.abn_result.entity_name || 'ABR entity not provided')}</Text>
@@ -587,7 +590,7 @@ export default function FinanceWorkspace({ existingTools, receivedMode = false, 
             <Text>{receivedMode ? selected.payload.issuer_name : selected.payload.customer?.name}</Text>
             <Text variant="headlineMedium">{money(selected.calculation.payable)}</Text>
             <Text>Revision {selected.version} · GST {money(selected.calculation.gst)}</Text>
-            {selected.has_unsent_revision ? <Surface elevation={0} style={[panel, { backgroundColor: theme.colors.surfaceVariant }]}><Text variant="bodyMedium" style={{ fontWeight: '700' }}>Last delivered revision</Text><Text variant="bodySmall">The contractor has saved a newer revision but has not sent it yet. This delivered version stays available read-only until the replacement is sent.</Text></Surface> : null}
+            {selected.has_unsent_revision ? <Surface elevation={0} style={[panel, { backgroundColor: theme.colors.surfaceVariant }]}><Text variant="bodyMedium" style={{ fontWeight: '700' }}>Last delivered revision</Text><Text variant="bodySmall">The worker has saved a newer revision but has not sent it yet. This delivered version stays available read-only until the replacement is sent.</Text></Surface> : null}
             {selected.payload.lines.map((line, i) => <List.Item key={i} title={line.description}
               titleNumberOfLines={receivedMode ? 0 : undefined}
               description={line.quantity + ' ' + (line.unit || '') + ' × ' + money(line.unit_price)} />)}

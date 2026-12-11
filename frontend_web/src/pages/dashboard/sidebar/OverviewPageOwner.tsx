@@ -1,3 +1,4 @@
+import { BRAND_COLORS } from "../../../constants/brandTheme";
 import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
@@ -155,7 +156,7 @@ export default function OverviewPageOwner() {
         sx={{
           p: { xs: 3, md: 4 },
           borderRadius: { xs: 3, md: 4 },
-          backgroundImage: "var(--ct-dashboard-gradient, linear-gradient(135deg, #3C18A8 0%, #5222B8 52%, #EA0A8E 100%))",
+          backgroundImage: `var(--ct-dashboard-gradient, linear-gradient(135deg, #3C18A8 0%, ${BRAND_COLORS.purple} 52%, #EA0A8E 100%))`,
           color: "#fff",
           overflow: "hidden",
           boxShadow: "0 18px 44px rgba(6, 26, 61, 0.10)",

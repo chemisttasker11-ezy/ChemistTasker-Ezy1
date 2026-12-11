@@ -155,6 +155,7 @@ async function mount(platform, { rows = [cover], loadError = false, acceptError 
     '../../../landing_next/shared/browser-session': { getSessionGeneration: () => 1 },
     'expo-camera': { CameraView: 'CameraView', useCameraPermissions: () => [{ granted: true }, async () => ({ granted: true })] },
     '@/context/WorkspaceContext': { useWorkspace: () => ({ selectedPharmacyId: null }) },
+    '../../constants/brandTheme': { BRAND_COLORS: new Proxy({}, { get: () => '#421CAD' }) },
     [mobile ? '@/context/AuthContext' : '../../contexts/AuthContext']: { useAuth: () => ({ user: { id: 17, role } }) },
     '@chemisttasker/shared-core': {
       attendance: api, workforce: {}, canManageKioskDevices: () => false,

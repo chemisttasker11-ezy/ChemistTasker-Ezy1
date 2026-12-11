@@ -80,6 +80,7 @@ type AuthContextType = {
   login: (access: string, refresh: string, user: User, rememberMe?: boolean) => void;
   logout: () => Promise<boolean>;
   isLoading: boolean;
+  sessionError: string;
   setUser: Dispatch<SetStateAction<User | null>>;
   unreadCount: number;
   refreshUnreadCount: () => void;
@@ -103,6 +104,7 @@ export const AuthContext = createContext<AuthContextType>({
   login: () => { },
   logout: async () => false,
   isLoading: true,
+  sessionError: '',
   setUser: () => { },
   unreadCount: 0,
   refreshUnreadCount: () => { },
@@ -515,6 +517,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         login,
         logout,
         isLoading,
+        sessionError,
         setUser,
         unreadCount,
         refreshUnreadCount,
@@ -530,7 +533,7 @@ export function AuthProvider({ children }: AuthProviderProps) {
         setActivePersona,
       }}
     >
-      {sessionError?<div role="alert" style={{padding:24}}><p>{sessionError}</p><button onClick={()=>window.location.reload()}>Reconnect</button></div>:children}
+      {children}
     </AuthContext.Provider>
   );
 }

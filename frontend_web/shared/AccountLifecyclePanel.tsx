@@ -106,9 +106,16 @@ export default function AccountLifecyclePanel({ accountId, onSignedOut, onCancel
   const pending = status?.state === 'DELETION_PENDING';
   return <Stack spacing={2} sx={{ p: { xs: 2, sm: 3 }, border: 1, borderColor: 'divider', borderRadius: 2 }}>
     <Typography variant="h6">Pause or delete your account</Typography>
-    {error && <Alert severity="error" action={<Button disabled={busy} onClick={load}>Check account status</Button>}>
-      {error}
-      {needsReview.current && <Typography variant="body2">Check your current account status before making another change. Checking does not change your account.</Typography>}
+    {error && <Alert severity="error" action={<Button disabled={busy} onClick={load}>Check account status</Button>}
+      sx={(theme) => ({
+        [theme.breakpoints.down('sm')]: {
+          display: 'grid',
+          gridTemplateColumns: 'auto minmax(0, 1fr)',
+          '& .MuiAlert-icon': { alignSelf: 'start' },
+          '& .MuiAlert-action': { gridColumn: 2, m: 0, p: 0 },
+        },
+      })}>
+      {needsReview.current ? "We couldn't check your account status. Check it again before making a change." : error}
     </Alert>}
     {success && <Alert severity="success">{success}</Alert>}
     {!status || needsReview.current ? null : status.state === 'DELETED' ? <Alert severity="info">This account has been deleted.</Alert> : <>

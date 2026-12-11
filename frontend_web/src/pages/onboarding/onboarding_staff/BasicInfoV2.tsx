@@ -355,7 +355,16 @@ const resendMobileOtp = async () => {
   if (loading) return <Typography>Loading…</Typography>;
 
   return (
-    <Box sx={{ width: '100%' }}>
+    <Box sx={(theme) => ({
+      width: '100%',
+      [theme.breakpoints.down('sm')]: {
+        '& > .MuiBox-root > .MuiTextField-root': {
+          flexBasis: '100%',
+          minWidth: 0,
+          maxWidth: '100%',
+        },
+      },
+    })}>
 
       {error && (
         <Alert severity="error" sx={{ mb: 2, whiteSpace: 'pre-line' }}>
@@ -378,14 +387,14 @@ const resendMobileOtp = async () => {
 
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 2 }}>
         <TextField
-          label="First Legal Name"
+          label="First legal name"
           value={data.first_name || ''}
           onChange={e => setField('first_name', e.target.value)}
           disabled={lockedNames.first}
           sx={{ flex: '1 1 220px', minWidth: 200, maxWidth: 320 }}
         />
         <TextField
-          label="Last Legal Name"
+          label="Last legal name"
           value={data.last_name || ''}
           onChange={e => setField('last_name', e.target.value)}
           disabled={lockedNames.last}
@@ -398,7 +407,7 @@ const resendMobileOtp = async () => {
           sx={{ flex: '1 1 220px', minWidth: 200, maxWidth: 320 }}
         />
         <TextField
-          label="Phone Number"
+          label="Phone number"
           value={data.phone_number || ''}
           onChange={e => setField('phone_number', e.target.value)}
           required={!hasMembership}
@@ -430,7 +439,7 @@ const resendMobileOtp = async () => {
       </Box>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 2 }}>
         <TextField
-          label="Date of Birth"
+          label="Date of birth"
           type="date"
           value={data.date_of_birth || ''}
           onChange={e => setField('date_of_birth', e.target.value)}
@@ -463,17 +472,17 @@ const resendMobileOtp = async () => {
       </Box>
 
       <Typography variant="subtitle1" sx={{ mt: 1, mb: 1 }}>
-        Emergency Contact
+        Emergency contact
       </Typography>
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 2 }}>
         <TextField
-          label="Emergency Contact Number"
+          label="Emergency contact number"
           value={data.emergency_contact_number || ''}
           onChange={e => setField('emergency_contact_number', e.target.value)}
           sx={{ flex: '1 1 260px', minWidth: 220, maxWidth: 360 }}
         />
         <TextField
-          label="Relation to You"
+          label="Relation to you"
           value={data.emergency_contact_relation || ''}
           onChange={e => setField('emergency_contact_relation', e.target.value)}
           sx={{ flex: '1 1 260px', minWidth: 220, maxWidth: 360 }}
@@ -499,7 +508,7 @@ const resendMobileOtp = async () => {
           >
             <TextField
               fullWidth
-              label="Search Address"
+              label="Search address"
               value={addressDisplay}
               onChange={(e) => setAddressDisplay(e.target.value)}
             />
@@ -514,7 +523,7 @@ const resendMobileOtp = async () => {
       {/* Structured address parts */}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, mb: 2 }}>
         <TextField
-          label="Street Address"
+          label="Street address"
           value={data.street_address || ''}
           onChange={e => setField('street_address', e.target.value)}
           sx={{ flex: '2 1 360px', minWidth: 260, maxWidth: 560 }} />
@@ -545,7 +554,7 @@ const resendMobileOtp = async () => {
           {saving ? 'Saving…' : 'Save'}
         </Button>
       <Button variant="contained" disabled={saving || !canSubmit} onClick={() => save(true)}>
-        {saving ? 'Submitting…' : 'Submit & Verify Basic'}
+        {saving ? 'Submitting…' : 'Submit for verification'}
       </Button>
       </Box>
       <Dialog open={otpOpen} onClose={() => setOtpOpen(false)} maxWidth="xs" fullWidth>

@@ -76,7 +76,7 @@ export function TeamCoverPanel({ pharmacyId, onChanged, onExit }: TeamCoverProps
     catch (e: any) { if (ticket.isCurrent()) setError(e?.message || 'Unable to review this cover request. Refresh and contact the manager.'); }
   };
   return <Section title="Team cover" description="A colleague accepts their own staff terms, then a manager approves. The original worker stays assigned until replacement or an explicit manager release.">
-    {!readIssue ? <Button disabled={busy || loading} onPress={() => void load()}>Refresh team cover</Button> : null}
+    {!readIssue ? <Button mode="outlined" disabled={busy || loading} onPress={() => void load()}>Refresh team cover</Button> : null}
     {loading ? <ActivityIndicator accessibilityLabel="Loading team cover" /> : null}
     {readIssue ? <ContentState kind={readIssue === 'access' ? 'forbidden' : 'error'}
       title={readIssue === 'access' ? 'Team cover access unavailable' : 'Team cover did not load'}

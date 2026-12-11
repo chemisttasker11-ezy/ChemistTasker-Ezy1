@@ -12,7 +12,7 @@ export const filterColors = {
   border: 'var(--ct-border-color, #DFE5EF)',
   surface: 'var(--ct-surface-bg, #FFFFFF)',
   hover: 'var(--ct-hover-bg, #F5F1FC)',
-  accent: 'var(--ct-accent-strong, #3C18A8)',
+  accent: 'var(--ct-accent-strong, #421CAD)',
   accentBg: 'var(--ct-tone-violet-bg, #F1ECFC)',
   urgent: 'var(--ct-status-amber-fg, #A15C07)',
 } as const;

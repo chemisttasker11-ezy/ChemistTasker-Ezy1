@@ -26,6 +26,7 @@ function mountRoute() {
     '@/components/ui': { ContentState: 'ContentState' },
     './ParityUI': { DataRow: 'DataRow', EmptyState: 'EmptyState', ParityPage: 'ParityPage', Section: 'Section' },
     './utils': { money: amount => '$' + amount },
+    'lucide-react-native': { ReceiptText: 'ReceiptText' },
   }).default;
   const Screen = load('app/finance/received/index.tsx', {
     '@/features/parity/FinanceReceivedInvoices': { default: ReceivedInvoices, __esModule: true },

@@ -1,9 +1,11 @@
+import DestinationSpot from "../../../components/ui/DestinationSpot";
 import { fetchPillBalanceService } from '@chemisttasker/shared-core';
-import { CalendarDays, MessageSquareText, SquarePlus, Store, UserCheck, UserPlus, Users } from "lucide-react";
+import { CalendarDays, MessageSquareText, Store, UserCheck, UserPlus, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { Alert, Box, Button, CircularProgress } from "@mui/material";
+import { Alert, Button, CircularProgress } from "@mui/material";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { getOrganizationDashboard, getOrganizationMembership } from "@chemisttasker/shared-core";
+import PharmacyRosterOutlook from "../../../components/dashboard/PharmacyRosterOutlook";
 import DashboardOverviewTemplate, {
   type DashboardAction,
   type DashboardMetric,
@@ -113,23 +115,23 @@ export default function OrganizationOverviewPage() {
   const actions: DashboardAction[] = [];
   if (canManageRoster) {
     actions.push(
-      { title: "Post Shift", description: "Cover an open workforce need", icon: <SquarePlus />, onClick: () => navigate("/dashboard/organization/post-shift"), tone: "pink" },
-      { title: "Shift Centre", description: "Review active and confirmed work", icon: <CalendarDays />, onClick: () => navigate("/dashboard/organization/shift-center"), tone: "cyan" },
+      { title: "Post Shift", description: "Cover an open workforce need", icon: <DestinationSpot name="post-shift" size={21} />, onClick: () => navigate("/dashboard/organization/post-shift"), tone: "pink" },
+      { title: "Shift Centre", description: "Review active and confirmed work", icon: <DestinationSpot name="shift-center" size={21} />, onClick: () => navigate("/dashboard/organization/shift-center"), tone: "cyan" },
     );
   }
   if (canInviteStaff) {
     actions.push(
-      { title: "Invite Staff", description: "Add people within your organization authority", icon: <UserPlus />, onClick: () => navigate("/dashboard/organization/invite"), tone: "blue" },
+      { title: "Invite Staff", description: "Add people to the pharmacies you manage", icon: <UserPlus />, onClick: () => navigate("/dashboard/organization/invite"), tone: "blue" },
     );
   }
   if (canManagePharmacies) {
     actions.push(
-      { title: "Manage Pharmacies", description: "Stores, claims and organization coverage", icon: <Store />, onClick: () => navigate("/dashboard/organization/manage-pharmacies"), tone: "purple" },
+      { title: "Manage Pharmacies", description: "Stores, claims and organisation coverage", icon: <DestinationSpot name="pharmacy" size={21} />, onClick: () => navigate("/dashboard/organization/manage-pharmacies"), tone: "purple" },
     );
   }
   if (canManageCommunications && actions.length < 4) {
     actions.push(
-      { title: "Pharmacy Hub", description: "Open organization communication and updates", icon: <MessageSquareText />, onClick: () => navigate("/dashboard/pharmacy-hub"), tone: "blue" },
+      { title: "Pharmacy Hub", description: "Open organisation news and updates", icon: <MessageSquareText />, onClick: () => navigate("/dashboard/pharmacy-hub"), tone: "blue" },
     );
   }
 
@@ -149,43 +151,38 @@ export default function OrganizationOverviewPage() {
 
   const metrics: DashboardMetric[] = [
     { label: "Pending Claims", value: pendingClaims, helper: "Awaiting approval", icon: <UserCheck />, tone: "purple" },
-    { label: "Connected Pharmacies", value: acceptedClaims, helper: "Approved organization stores", icon: <Store />, tone: "blue" },
-    { label: "Open Shifts", value: data?.shift_summary?.open_count ?? 0, helper: selectedPharmacy ? scopeName : "All organization pharmacies", icon: <CalendarDays />, tone: "cyan" },
+    { label: "Connected Pharmacies", value: acceptedClaims, helper: "Approved stores", icon: <Store />, tone: "blue" },
+    { label: "Open Shifts", value: data?.shift_summary?.open_count ?? 0, helper: selectedPharmacy ? scopeName : "All organisation pharmacies", icon: <CalendarDays />, tone: "cyan" },
     { label: "Confirmed Shifts", value: data?.shift_summary?.confirmed_count ?? data?.confirmed_shifts_count ?? 0, helper: "Booked work", icon: <Users />, tone: "pink" },
   ];
   const activityItems = Array.isArray(data?.activity) ? data.activity : [];
 
   if (!orgId) {
-    return <Alert severity="warning">No organization membership was found for this account.</Alert>;
+    return <Alert severity="warning">We couldn’t find an organisation membership for this account. Ask your organisation admin to invite you.</Alert>;
   }
 
   if (searchParams.get('billing') === '1') {
-    if (!canManageBilling) return <Alert severity="warning">Only an Organization Admin can manage the subscription.</Alert>;
+    if (!canManageBilling) return <Alert severity="warning">Only an organisation admin can manage the subscription.</Alert>;
     if (!data && !error) return <CircularProgress size={24} />;
     if (error) return <Alert severity="error">{error}<Button onClick={retryDashboard}>Try again</Button></Alert>;
     if (Number(data?.organization?.id) !== Number(orgId)) return <CircularProgress size={24} />;
     const pharmacyId = selectedPharmacy?.id ?? data?.claimed_pharmacies?.[0]?.pharmacy_id;
-    if (!pharmacyId) return <Alert severity="info">Connect an organization pharmacy before managing its subscription.</Alert>;
+    if (!pharmacyId) return <Alert severity="info">Connect an organisation pharmacy before managing its subscription.</Alert>;
     return <OwnerBillingPage key={pharmacyId} pharmacyId={Number(pharmacyId)}
       totalPharmacies={data?.claimed_pharmacies?.length || 1}
       onBack={() => navigate('/dashboard/organization/overview')} />;
   }
 
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-      {orgId && ['ORG_ADMIN', 'CHIEF_ADMIN'].includes(orgMembership?.role || '') && <RegionalEscalationPolicy key={`${user?.id}:${orgId}`} organizationId={Number(orgId)} />}
-      {canManageBilling && <Button variant="outlined" onClick={() => navigate('/dashboard/organization/overview?billing=1')}>
-        Billing &amp; subscription
-      </Button>}
       <DashboardOverviewTemplate
-        title="Organization Dashboard"
-        badge={selectedPharmacy ? "Internal pharmacy" : "Organization workspace"}
-        subtitle="See organization-wide staffing, pharmacy coverage and exceptions"
+        title="Organisation Dashboard"
+        badge={selectedPharmacy ? "Internal pharmacy" : "Organisation workspace"}
+        subtitle="See staffing, pharmacy coverage and exceptions across your organisation"
         heroTitle={`Welcome back, ${dashboardGreetingName(user)}!`}
         heroSubtitle={
           canManageRoster
-            ? `Focus on staffing coverage, claims and shift activity across ${selectedPharmacy ? scopeName : "your organization"}.`
-            : `Focus on the organization tools and pharmacy scope available to your role across ${selectedPharmacy ? scopeName : "your organization"}.`
+            ? `Focus on staffing coverage, claims and shift activity across ${selectedPharmacy ? scopeName : "your organisation"}.`
+            : `Focus on the organisation tools and pharmacy scope available to your role across ${selectedPharmacy ? scopeName : "your organisation"}.`
         }
         primaryAction={primaryAction}
         secondaryAction={secondaryAction}
@@ -211,7 +208,7 @@ export default function OrganizationOverviewPage() {
             ? {
                 title: "Invoices",
                 total: data?.invoice_summary?.total_billed ?? data?.bills_summary?.total_billed ?? "$0.00",
-                totalLabel: selectedPharmacy ? `Invoice value for ${scopeName}` : "Invoice value across the organization",
+                totalLabel: selectedPharmacy ? `Invoice value for ${scopeName}` : "Invoice value across the organisation",
                 unpaidCount: data?.invoice_summary?.unpaid_count ?? 0,
                 unpaidTotal: data?.invoice_summary?.unpaid_total ?? "$0.00",
                 buttonLabel: "Review invoices",
@@ -221,7 +218,18 @@ export default function OrganizationOverviewPage() {
         }
         onOpenShifts={canManageRoster ? () => navigate("/dashboard/organization/shift-center") : undefined}
         onOpenActivity={canManageRoster ? () => navigate("/dashboard/organization/shift-center") : undefined}
+        mainExtra={<>
+          {canManageRoster && selectedPharmacy && Number(data?.organization?.id) === Number(orgId) && user?.id != null && <PharmacyRosterOutlook
+            pharmacyId={Number(selectedPharmacy.id)}
+            pharmacyName={selectedPharmacy.name}
+            scopeKey={`organisation:${user.id}:${orgId}`}
+            onOpenRoster={() => navigate(`/dashboard/organization/manage-pharmacies/roster?workspace=internal&pharmacy_id=${selectedPharmacy.id}`)}
+          />}
+          {canManageBilling && <Button variant="outlined" sx={{ alignSelf: "flex-start", minHeight: 44 }} onClick={() => navigate('/dashboard/organization/overview?billing=1')}>
+            Billing &amp; subscription
+          </Button>}
+          {['ORG_ADMIN', 'CHIEF_ADMIN'].includes(orgMembership?.role || '') && <RegionalEscalationPolicy key={`${user?.id}:${orgId}`} organizationId={Number(orgId)} />}
+        </>}
       />
-    </Box>
   );
 }

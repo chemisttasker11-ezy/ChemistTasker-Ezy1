@@ -349,7 +349,7 @@ export default function NewInvoiceScreen() {
                     onPress={handleGenerate}
                     loading={submitting}
                     disabled={submitting}
-                    buttonColor="#6366F1"
+                    buttonColor={colors.accent}
                     style={styles.generateButton}
                     contentStyle={styles.generateButtonContent}
                 >
@@ -408,7 +408,7 @@ const styles = StyleSheet.create({
         elevation: 0,
     },
     shiftCardSelected: {
-        borderColor: '#6366F1',
+        borderColor: colors.accent,
         backgroundColor: colors.accentSoftBg,
     },
     shiftCardContent: {

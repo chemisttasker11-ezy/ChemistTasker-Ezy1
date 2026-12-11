@@ -537,16 +537,16 @@ export default function NotificationsScreen() {
                 contentStyle={styles.retryTouch} onPress={() => {
                   if (router.canGoBack()) router.back();
                   else router.replace('/notifications');
-                }}>{canReturnFromSettings ? 'Go back' : 'Go to alerts'}</Button> : null}
+                }}>{canReturnFromSettings ? 'Go back' : 'Back to notifications'}</Button> : null}
               <Text accessibilityRole="header" variant="headlineMedium" style={styles.pageTitle}>
-                {settingsView ? 'Alert settings' : 'Alerts'}
+                {settingsView ? 'Notification settings' : 'Notifications'}
               </Text>
               <Text variant="bodyMedium" style={styles.message}>
                 {settingsView ? 'Choose how ChemistTasker keeps you up to date.' : 'Updates about your shifts, messages and account.'}
               </Text>
               {!settingsView && <View style={styles.headerActions}>
                 <Button mode="outlined" icon="cog-outline" style={styles.headerAction}
-                  contentStyle={styles.retryTouch} onPress={() => router.push("/alert-settings" as any)}>Alert settings</Button>
+                  contentStyle={styles.retryTouch} onPress={() => router.push("/alert-settings" as any)}>Notification settings</Button>
                 {shownNotifications.some((item) => !item.readAt) || nextPage != null ? (
                   <Button style={styles.headerAction} contentStyle={styles.retryTouch}
                     disabled={pendingReads.has('all')} onPress={() => void submitRead('all')}>Mark all as read</Button>
@@ -598,7 +598,7 @@ export default function NotificationsScreen() {
               </View>
               <Text accessibilityRole="header" variant="titleLarge" style={styles.emptyTitle}>No notifications</Text>
               <Text variant="bodyMedium" style={styles.emptyText}>
-                You’re all caught up. New alerts will appear here.
+                You’re all caught up. Shift offers, roster changes and messages will appear here.
               </Text>
             </View>
           )}
@@ -709,7 +709,7 @@ function AlertPreferencesSection({ isCurrentScope }: { isCurrentScope: () => boo
           <Text accessibilityRole="header" variant="titleMedium" style={styles.title}>{alertCategoryLabel(category, 'Hub tag emails')}</Text>
           {category === 'hub_tags' ? <Text variant="bodyMedium" style={styles.message}>In-app mentions stay on.</Text> : (
             <View style={styles.preferenceRow}>
-              <Text variant="bodyMedium" style={styles.preferenceRowLabel}>In app</Text>
+              <Text variant="bodyMedium" style={styles.preferenceRowLabel}>In-app</Text>
               <Switch disabled={disabled} accessibilityLabel={`${category} in app`} value={value.app_enabled}
                 onValueChange={next => change(category, 'app_enabled', next)} />
             </View>

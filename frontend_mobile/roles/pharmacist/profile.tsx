@@ -126,7 +126,7 @@ function ScopedProfile({ generation }: { generation: number }) {
   };
 
   const menuItems = [
-    { title: 'Profile QR', description: 'Share your profile or scan a pharmacy code', icon: 'qrcode-scan', route: '/profile/network' },
+    { title: 'Profile QR', description: 'Share your profile with a pharmacy or scan its code', icon: 'qrcode-scan', route: '/profile/network' },
     { title: 'Location attendance', description: 'Optional clock-in and clock-out for confirmed locum shifts', icon: 'map-marker-check-outline', route: '/attendance/location' },
     { title: 'Attendance PIN', description: 'Set a terminal PIN for each pharmacy', icon: 'dialpad', route: '/attendance-pin' },
     { title: 'My Hours', description: 'Review captured and approved hours', icon: 'clock-outline', route: '/my-hours' },
@@ -183,7 +183,7 @@ function ScopedProfile({ generation }: { generation: number }) {
       onPress: () => router.push('/notifications' as any),
     },
     {
-      title: 'App Settings',
+      title: 'App preferences',
       icon: 'cog',
       onPress: () => router.push('/app-preferences' as any),
     },
@@ -221,7 +221,7 @@ function ScopedProfile({ generation }: { generation: number }) {
 
         <Card style={styles.profileCard}>
           <LinearGradient
-            colors={colors.profileHero}
+            colors={[colors.persona.pharmacist.softBg, colors.persona.owner.softBg, colors.persona.pharmacist.softBg]}
             locations={[0, 0.58, 1]}
             start={{ x: 0, y: 0.1 }}
             end={{ x: 1, y: 1 }}
@@ -253,7 +253,7 @@ function ScopedProfile({ generation }: { generation: number }) {
             <Text variant="headlineSmall" style={styles.userName}>{displayName || 'Pharmacist'}</Text>
             <Text variant="bodyMedium" style={styles.userEmail}>{user?.email || 'email@example.com'}</Text>
             <View style={styles.roleChip}>
-              <Text variant="labelSmall" style={styles.roleText}>{user?.role || 'PHARMACIST'}</Text>
+              <Text variant="labelSmall" style={styles.roleText}>{(user?.role || 'PHARMACIST').replace(/_/g, ' ').toLowerCase().replace(/^./, c => c.toUpperCase())}</Text>
             </View>
           </LinearGradient>
         </Card>
@@ -261,6 +261,7 @@ function ScopedProfile({ generation }: { generation: number }) {
         <Button mode="outlined" icon="qrcode" accessibilityLabel="Show my public worker QR" onPress={() => router.push('/share/worker' as any)} style={{ marginHorizontal: 16, marginVertical: 8 }}>
           Public worker QR
         </Button>
+        <Text style={{ marginHorizontal: 16, marginBottom: 16, color: colors.textSecondary }}>Share a public worker code for a pharmacy to scan.</Text>
         <ProfileVerificationCard roleKey="pharmacist" role="PHARMACIST" routes={{ mobile: '/mobile-verify?source=profile', ahpra: '/pharmacist/profile-basic-info', gov_id: '/pharmacist/profile-identity', referees: '/pharmacist/profile-referees' }} />
 
         <View style={styles.menuContainer}>
@@ -358,8 +359,8 @@ const styles = StyleSheet.create({
   },
   cameraButton: {
     position: 'absolute',
-    bottom: -4,
-    right: -4,
+    bottom: -12,
+    right: -16,
     margin: 0,
     borderWidth: 1,
     borderColor: themed('#CBD5E1', colors.border),

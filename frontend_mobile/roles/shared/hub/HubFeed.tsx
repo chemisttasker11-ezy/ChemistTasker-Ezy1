@@ -1112,7 +1112,7 @@ const pollStyles = StyleSheet.create({
     marginBottom: 6,
     backgroundColor: colors.surfaceMuted,
   },
-  optionSelected: { borderColor: '#6366F1', backgroundColor: colors.accentSoftBg },
+  optionSelected: { borderColor: colors.accent, backgroundColor: colors.accentSoftBg },
   optionLabel: { fontWeight: '600', color: colors.textStrong },
   optionMeta: { color: colors.textSubtle, marginTop: 2, fontSize: 12 },
 });

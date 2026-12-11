@@ -1,13 +1,14 @@
 import type { PlannedRosterBreakApi } from '@chemisttasker/shared-core';
 import React, { useCallback, useRef, useState } from 'react';
+import { useWorkspace } from '@/context/WorkspaceContext';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { Button, Card, Chip, Text } from 'react-native-paper';
+import { Button, Card, Chip, Icon, Text } from 'react-native-paper';
 import { BrandActivityIndicator as ActivityIndicator } from '@/components/ui/BrandActivityIndicator';
 import { rosterV2 } from '@chemisttasker/shared-core';
 import { ContentState } from '@/components/ui/ContentState';
 import { useAuth } from '@/context/AuthContext';
-import { useRootBackAction } from '@/components/RootPageHeader';
+import { RootPageHeader, useRootBackAction } from '@/components/RootPageHeader';
 import { getSessionGeneration } from '@/utils/authSession';
 import { isPendingPublishedRoster } from '@/features/parity/PublishedRosterNotice';
 import { colors, radius, space, touch } from '@/constants/tokens';
@@ -103,6 +104,7 @@ function WorkerRosterForSession({ workerId, session }: { workerId: number; sessi
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<RosterProblem | null>(null);
+  const { selectedPharmacyName } = useWorkspace();
   const { handleBack } = useRootBackAction({ active: false });
   const [notice, setNotice] = useState<{ text: string; success: boolean } | null>(null);
   const [busyPeriod, setBusyPeriod] = useState<number | null>(null);
@@ -218,8 +220,8 @@ function WorkerRosterForSession({ workerId, session }: { workerId: number; sessi
   const receipt = pendingReceipt.current;
   const seenPeriods = new Set<number>();
 
-  return <ScrollView style={styles.page} contentContainerStyle={styles.content}>
-    <Text variant="headlineSmall" style={styles.title}>Published shifts</Text>
+  return <><RootPageHeader title="Published shifts" /><ScrollView style={styles.page} contentContainerStyle={styles.content}>
+    {selectedPharmacyName ? <Text style={styles.pharmacy}>{selectedPharmacyName}</Text> : null}
     <Text style={styles.subtext}>Review your published pharmacy shifts. Marking a roster as seen is optional. It does not confirm or change your shifts.</Text>
     {notice ? <Text accessibilityLiveRegion="polite" style={notice.success ? styles.success : styles.subtext}>{notice.text}</Text> : null}
     {problem === 'unavailable' ? <ContentState kind="error" title="Published roster unavailable"
@@ -232,7 +234,7 @@ function WorkerRosterForSession({ workerId, session }: { workerId: number; sessi
         actionLabel={problem === 'verify' ? 'Check roster status' : 'Try again'} onAction={refresh} />
       : null}
     {loading ? <View style={styles.loading}><ActivityIndicator color={colors.primary} /><Text style={styles.subtext}>Loading published shifts…</Text></View>
-      : !problem && snapshot && shifts.length === 0 ? <ContentState kind="empty" title="No published shifts" description="Your pharmacy's published roster will appear here." actionLabel="Refresh roster" onAction={refresh} />
+      : !problem && snapshot && shifts.length === 0 ? <ContentState kind="empty" icon={<Icon source="calendar" size={24} />} title="No published shifts" description="Your pharmacy's published roster will appear here." actionLabel="Refresh roster" onAction={refresh} />
       : snapshot?.rows.map(shift => {
         const period = shift.period_id;
         const publication = period == null ? undefined : snapshot.actionable.get(period);
@@ -258,7 +260,7 @@ function WorkerRosterForSession({ workerId, session }: { workerId: number; sessi
     {!loading && !problem && shifts.length > 0 ? (
       <Button mode="outlined" onPress={refresh} disabled={busyPeriod !== null} contentStyle={styles.action}>Refresh roster</Button>
     ) : null}
-  </ScrollView>;
+  </ScrollView></>;
 }
 
 const styles = StyleSheet.create({

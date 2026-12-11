@@ -1,3 +1,4 @@
+import { BRAND_COLORS } from '../constants/brandTheme';
 import { ReactNode, useMemo } from 'react';
 import {
   Container,
@@ -36,8 +37,8 @@ export default function AuthLayout({
           background: { default: '#F7F9FC', paper: '#FFFFFF' },
           text: { primary: '#06123A', secondary: '#5E6B8D' },
           divider: '#E5ECF7',
-          primary: { main: '#5222B8', dark: '#40168F' },
-          secondary: { main: '#D600C8' },
+          primary: { main: BRAND_COLORS.purple, dark: '#40168F' },
+          secondary: { main: BRAND_COLORS.magenta },
         },
         shape: { borderRadius: 12 },
         components: {

@@ -45,13 +45,13 @@ export default function PasswordResetRequestPage() {
       {message && <Alert severity="success" role="status" sx={{ mb: 2 }}>{message}</Alert>}
       <form onSubmit={handleSubmit}>
         <TextField fullWidth margin="normal" label="Email" type="email" value={email} autoComplete="email" onChange={e => setEmail(e.target.value)} required />
-        <Button fullWidth type="submit" variant="contained" disabled={loading} sx={{ mt: 2, py: 1.5, backgroundColor: '#5222B8', '&:hover': {backgroundColor: '#00877d'} }}>
+        <Button fullWidth type="submit" variant="contained" disabled={loading} sx={{ mt: 2, py: 1.5, backgroundColor: '#421CAD', '&:hover': {backgroundColor: '#00877d'} }}>
           {loading ? <CircularProgress size={24} color="inherit"/> : "Send Reset Link"}
         </Button>
       </form>
       <Box sx={{ mt: 2.5, textAlign: "center" }}>
         <Button component={RouterLink} to={authStepHref("/login", search)} startIcon={<ArrowBack />}
-          sx={{ minHeight: 44, px: 2, textTransform: "none", color: "#5222B8" }}>
+          sx={{ minHeight: 44, px: 2, textTransform: "none", color: "#421CAD" }}>
           Back to sign in
         </Button>
       </Box>

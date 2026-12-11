@@ -239,7 +239,7 @@ try{
       const reads=()=>page.evaluate(()=>window.calls);
       const destination='/'+persona+'/dashboard';
       await page.waitForURL(origin+destination);
-      await text('This week').waitFor();
+      await text('Rosters & time').waitFor();
       assert.deepEqual(await page.evaluate(()=>window.fixtureRoutes),[destination]);
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
       if(persona==='otherstaff'){

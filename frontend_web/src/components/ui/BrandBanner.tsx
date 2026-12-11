@@ -89,7 +89,8 @@ export default function BrandBanner({
             position: "relative",
             borderRadius: "18px",
             border: "1px solid rgba(255, 255, 255, 0.24)",
-            bgcolor: "rgba(255, 255, 255, 0.10)",
+            // Navy tint keeps the small labels AA where the banner gradient turns bright.
+            bgcolor: "rgba(2, 31, 76, 0.45)",
             backdropFilter: "blur(6px)",
             p: { xs: 2.25, md: 3 },
             minWidth: 0,

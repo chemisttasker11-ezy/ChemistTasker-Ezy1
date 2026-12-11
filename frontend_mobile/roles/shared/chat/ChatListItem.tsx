@@ -36,7 +36,8 @@ export default function ChatListItem({
   const lastMessage = (room as any)?.last_message;
   const subtitle = lastMessage?.body || 'No messages yet';
   const ts = lastMessage?.created_at || room.updated_at;
-  const timeLabel = ts ? formatDistanceToNow(new Date(ts), { addSuffix: true }) : '';
+  const relativeTime = ts ? formatDistanceToNow(new Date(ts), { addSuffix: true }) : '';
+  const timeLabel = relativeTime === 'less than a minute ago' ? 'Just now' : relativeTime;
   const [menuVisible, setMenuVisible] = React.useState(false);
 
   return (
@@ -53,7 +54,7 @@ export default function ChatListItem({
             <Menu
               visible={menuVisible}
               onDismiss={() => setMenuVisible(false)}
-              anchor={<IconButton icon="dots-vertical" size={18} onPress={() => setMenuVisible(true)} />}
+              anchor={<IconButton icon="dots-vertical" size={18} style={{ margin: 0 }} onPress={() => setMenuVisible(true)} />}
             >
               {canPin ? <Menu.Item leadingIcon={room.is_pinned ? 'pin-off' : 'pin'} onPress={() => { setMenuVisible(false); onTogglePin(room); }} title={room.is_pinned ? 'Unpin' : 'Pin'} /> : null}
               {canManageMembers ? <Menu.Item leadingIcon="account-multiple-outline" onPress={() => { setMenuVisible(false); onManageMembers?.(room); }} title="Manage members" /> : null}
@@ -121,7 +122,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   time: {
-    color: colors.textFaint,
+    color: colors.textSecondary,
   },
   pinAction: {
     display: 'none',

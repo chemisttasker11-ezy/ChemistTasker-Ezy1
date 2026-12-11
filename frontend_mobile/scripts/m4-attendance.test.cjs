@@ -1118,10 +1118,10 @@ function assertNoClockDirection(nodes) {
   assert.equal(nodes.some(node=>node.type==='MetricGrid'),false);
   assert.equal(nodes.some(node=>node.type==='Section'&&/^Scan to clock|Manual fallback|Breaks$/.test(node.props.title)),false);
   assert.equal(workerButton(nodes,'Open camera'),undefined);
-  assert.equal(workerButton(nodes,'Clock in with token'),undefined);
-  assert.equal(workerButton(nodes,'Clock out with token'),undefined);
+  assert.equal(workerButton(nodes,'Clock in with code'),undefined);
+  assert.equal(workerButton(nodes,'Clock out with code'),undefined);
   assert.equal(workerButton(nodes,'Paid break (10 min)'),undefined);
-  assert.equal(nodes.some(node=>node.type==='Field'&&node.props.label==='Kiosk QR token'),false);
+  assert.equal(nodes.some(node=>node.type==='Field'&&node.props.label==='Kiosk code'),false);
 }
 
 test('Expo clock distinguishes unreadable from idle, retries exactly one status GET and keeps the independently scoped GPS link', async()=>{
@@ -1141,7 +1141,7 @@ test('Expo clock distinguishes unreadable from idle, retries exactly one status 
   retry.resolve(activeWorkerClock);
   nodes=await settledClock(h);
   assert.equal(h.find(nodes,'MetricGrid').props.items[0].value,'Clocked in');
-  assert.ok(workerButton(nodes,'Open camera'));assert.ok(workerButton(nodes,'Clock out with token'));
+  assert.ok(workerButton(nodes,'Open camera'));assert.ok(workerButton(nodes,'Clock out with code'));
   assert.ok(workerButton(nodes,'Paid break (10 min)'));
   assert.equal(h.find(nodes,'ParityPage').props.onRetry,undefined);
   assert.deepEqual(h.io.workerActions,[]);assert.deepEqual(h.io.cameraRequests,[]);
@@ -1166,7 +1166,7 @@ test('Expo clock discards last verified direction on refocus, and old scanner an
   h.find(nodes,'ParityPage').props.onRetry();
   nodes=await settledClock(h);
   assert.equal(h.find(nodes,'MetricGrid').props.items[0].value,'Not clocked in');
-  assert.ok(workerButton(nodes,'Clock in with token'));
+  assert.ok(workerButton(nodes,'Clock in with code'));
   oldCamera();oldBreak();
   assert.deepEqual(h.io.workerActions,[]);assert.deepEqual(h.io.cameraRequests,[]);
   assert.equal(h.io.workerReads.length,3);

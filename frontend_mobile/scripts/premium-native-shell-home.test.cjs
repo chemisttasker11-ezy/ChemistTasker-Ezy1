@@ -20,10 +20,18 @@ function fixture({ width = 390, fontScale = 1, os = 'ios', ...safeArea } = {}) {
   };
   const design = load('constants/tokens.ts', common);
   const ui = { ScalePressable: 'Pressable', CountBadge: 'CountBadge', Pill: 'Pill', IconTile: 'IconTile' };
+  const destinationSpots = load('components/ui/destinationSpots.generated.ts', common);
+  const DestinationSpot = load('components/ui/DestinationSpot.tsx', {
+    ...common,
+    'react-native-svg': { default: 'Svg', G: 'G', Path: 'Path', Rect: 'Rect', Circle: 'Circle' },
+    '@/constants/tokens': design,
+    './destinationSpots.generated': destinationSpots,
+  });
   const ShellTabBar = load('components/shell/ShellTabBar.tsx', {
     ...common,
     'react-native-safe-area-context': { useSafeAreaInsets: () => insets },
     '@/components/ui': ui,
+    '@/components/ui/DestinationSpot': DestinationSpot,
     '@/constants/tokens': design,
     './ShellContext': load('components/shell/ShellContext.tsx', common),
   }).ShellTabBar;
@@ -72,6 +80,10 @@ for (const scenario of [
     assert.equal(items[1].props.accessibilityState.selected, true);
     assert.ok(items.every(t => t.props['aria-selected'] === t.props.accessibilityState.selected));
     assert.equal(items[2].props.haptic, scenario.raised ? 'medium' : 'selection');
+    const spots = nodes.filter(n => n.props.viewBox === '0 0 24 24');
+    assert.equal(spots.length, 4, 'home, shifts, pharmacies and chat have art, More keeps its icon');
+    assert.ok(spots.every(spot => spot.props.accessible === false));
+    assert.equal(spots[2].props.width, scenario.raised ? 26 : 22);
     if (!scenario.raised) assert.ok(flatten(items[2].props.style).flexGrow > flatten(items[0].props.style).flexGrow);
     for (const tab of items) {
       assert.equal(flatten(tab.props.style).minHeight, scenario.os === 'android' ? 48 : 44);

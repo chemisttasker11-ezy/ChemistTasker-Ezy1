@@ -156,10 +156,10 @@ test('changing repost from Public to a private audience cannot keep a hidden mat
 
 test('real screen clears private case data on denial and shows a recoverable offline/slow request state', async () => {
   const h = harness({ cases: [record()] }); let nodes = await h.settle();
-  h.network(false); nodes = await h.settle(); assert.equal(button(nodes, 'Refresh bookings and cases').props.disabled, true);
+  h.network(false); nodes = await h.settle(); assert.equal(button(nodes, 'Refresh').props.disabled, true);
   assert.ok(nodes.some(node => text(node).includes('You are offline')));
   h.network(true); nodes = await h.settle(); const waiting = deferred(); h.read(() => waiting.promise);
-  click(nodes, 'Refresh bookings and cases'); await h.scheduler.flush(); h.timers.at(-1)(); nodes = await h.settle();
+  click(nodes, 'Refresh'); await h.scheduler.flush(); h.timers.at(-1)(); nodes = await h.settle();
   assert.ok(nodes.some(node => text(node).includes('taking longer')));
   waiting.reject({ status: 403 }); nodes = await h.settle();
   assert.equal(nodes.some(node => text(node).includes('Synthetic reason')), false);
@@ -171,7 +171,7 @@ test('late reads and retained old actions cannot cross account, filter or logout
   h.change({ id: 22, role: 'PHARMACIST' }); h.read(() => Promise.resolve(board([]))); await h.settle();
   late.resolve(board([record({ reason: 'Old account private reason' })])); let nodes = await h.settle();
   assert.equal(nodes.some(node => text(node).includes('Old account private reason')), false);
-  const oldRefresh = button(nodes, 'Refresh bookings and cases'); const count = h.calls.length; h.expire(); oldRefresh.props.onPress(); await h.scheduler.flush();
+  const oldRefresh = button(nodes, 'Refresh'); const count = h.calls.length; h.expire(); oldRefresh.props.onPress(); await h.scheduler.flush();
   assert.equal(h.calls.length, count);
   h.params.pharmacy_id = 'evil'; nodes = await h.settle(); assert.ok(nodes.some(node => text(node).includes('invalid'))); h.scheduler.unmount();
 });
@@ -231,7 +231,7 @@ test('missing current manager authority cannot navigate a replacement and absent
   click(nodes, 'Review suggested replacement'); nodes = await h.settle();
   assert.equal(h.routes.length, 0);
   assert.ok(nodes.some(node => text(node).includes('unavailable in your current pharmacy role')));
-  h.read(() => Promise.resolve(board([record()]))); click(nodes, 'Refresh bookings and cases'); nodes = await h.settle();
+  h.read(() => Promise.resolve(board([record()]))); click(nodes, 'Refresh'); nodes = await h.settle();
   assert.equal(nodes.some(node => node.type === 'Button' && text(node) === 'Review suggested replacement'), false);
   h.scheduler.unmount();
 });
@@ -266,7 +266,7 @@ test('real screen and shared handoff select pharmacy B instead of a previously s
   assert.deepEqual(h.selections, [{ account: 22, assignmentId: 2 }]);
   assert.deepEqual(h.routes, ['/admin/shifts/31']);
   h.read(() => Promise.resolve(board([record({ pharmacy_id: 123, replacement_review_url: '/dashboard/admin/123/shifts/31' })])));
-  click(nodes, 'Refresh bookings and cases'); nodes = await h.settle();
+  click(nodes, 'Refresh'); nodes = await h.settle();
   click(nodes, 'Review suggested replacement'); nodes = await h.settle();
   assert.equal(h.selections.length, 1); assert.equal(h.routes.length, 1);
   assert.ok(nodes.some(node => text(node).includes('unavailable in your current pharmacy role')));
@@ -386,16 +386,16 @@ test('native uncertain preparation restores immutable pending fields after empty
   oldTime({ hours: 12, minutes: 45 }); nodes = await h.settle();
   assert.ok(nodes.some(node => text(node).replace(/\s+/g, ' ').includes('Remaining work time: 11:15')));
   assert.equal(nodes.find(node => node.type === 'TextInput' && node.props.label === 'Remaining unpaid break minutes').props.disabled, true);
-  h.read(() => Promise.resolve(board([]))); click(nodes, 'Refresh bookings and cases'); nodes = await h.settle();
+  h.read(() => Promise.resolve(board([]))); click(nodes, 'Refresh'); nodes = await h.settle();
   h.read(() => Promise.resolve(board([record({ can_prepare_remaining: false, remaining_work: null })])));
-  click(nodes, 'Refresh bookings and cases'); nodes = await h.settle();
+  click(nodes, 'Refresh'); nodes = await h.settle();
   assert.ok(nodes.some(node => text(node).includes('request is unconfirmed')));
   assert.equal(button(nodes, 'Confirm this action').props.disabled, false);
   click(nodes, 'Confirm this action'); nodes = await h.settle();
   assert.deepEqual(h.calls.filter(row => row.method === 'POST').at(-1).body, sent);
   h.read(() => Promise.resolve(board([record({ can_prepare_remaining: false, replacement_occurrences: [{ id: 2, original_assignment_id: 71, slot_id: 52,
     date: '2030-01-03', start_at: sent.remaining_start_at, end_at: occurrence.end_at, timezone: occurrence.timezone, unpaid_break_minutes: 0, request_key: sent.request_key }] })])));
-  click(nodes, 'Refresh bookings and cases'); nodes = await h.settle();
+  click(nodes, 'Refresh'); nodes = await h.settle();
   assert.equal(nodes.some(node => node.type === 'Button' && text(node) === 'Confirm this action'), false);
   assert.ok(nodes.some(node => text(node).replace(/\s+/g, ' ').includes('Unpaid break: 0 minutes'))); h.scheduler.unmount();
 });

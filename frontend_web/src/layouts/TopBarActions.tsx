@@ -1,3 +1,5 @@
+import DestinationSpot, { destinationSpotName } from "../components/ui/DestinationSpot";
+import { BRAND_COLORS } from "../constants/brandTheme";
 import * as React from "react";
 import Stack from "@mui/material/Stack";
 import Button from "@mui/material/Button";
@@ -951,15 +953,14 @@ export default function TopBarActions({
         isOptionEqualToValue={(option, value) => option.path === value.path}
         noOptionsText={query ? "No matches found" : "Start typing to search pages"}
         renderOption={(props, option) => (
-          <Box component="li" {...props} sx={{ display: "flex", flexDirection: "column", gap: 0.25 }}>
-            <Typography variant="body2" fontWeight={600}>
-              {option.label}
-            </Typography>
-            {option.description && (
-              <Typography variant="caption" color="text.secondary">
-                {option.description}
-              </Typography>
-            )}
+          <Box component="li" {...props} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            {destinationSpotName(option.path) && <DestinationSpot route={option.path} size={20} />}
+            <Box sx={{ minWidth: 0 }}>
+              <Typography variant="body2" fontWeight={600}>{option.label}</Typography>
+              {option.description && (
+                <Typography variant="caption" color="text.secondary">{option.description}</Typography>
+              )}
+            </Box>
           </Box>
         )}
         renderInput={(params) => (
@@ -1205,7 +1206,7 @@ export default function TopBarActions({
             height: { xs: 34, md: 40 },
             fontSize: { xs: 12, md: 14 },
             fontWeight: 900,
-            background: "linear-gradient(135deg, #5222B8, #3C18A8)", color: "primary.contrastText",
+            background: `linear-gradient(135deg, ${BRAND_COLORS.purple}, #3C18A8)`, color: "primary.contrastText",
           }}
         >
           {avatarInitials}
@@ -1241,7 +1242,7 @@ export default function TopBarActions({
         >
           <Avatar
             src={avatarSrc || undefined}
-            sx={{ width: 30, height: 30, fontSize: 11, fontWeight: 900, background: "linear-gradient(135deg, #5222B8, #3C18A8)", color: "primary.contrastText" }}
+            sx={{ width: 30, height: 30, fontSize: 11, fontWeight: 900, background: `linear-gradient(135deg, ${BRAND_COLORS.purple}, #3C18A8)`, color: "primary.contrastText" }}
           >
             {avatarInitials}
           </Avatar>
@@ -1269,7 +1270,7 @@ export default function TopBarActions({
         <Box sx={{ px: 2, py: 1.75, display: "flex", alignItems: "center", gap: 1.5 }}>
           <Avatar
             src={avatarSrc || undefined}
-            sx={{ width: 46, height: 46, fontWeight: 900, background: "linear-gradient(135deg, #5222B8, #3C18A8)", color: "primary.contrastText" }}
+            sx={{ width: 46, height: 46, fontWeight: 900, background: `linear-gradient(135deg, ${BRAND_COLORS.purple}, #3C18A8)`, color: "primary.contrastText" }}
           >
             {avatarInitials}
           </Avatar>

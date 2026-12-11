@@ -1,3 +1,4 @@
+import { BRAND_COLORS } from "../../constants/brandTheme";
 import { canAccessOrganizationPharmacies, isInternalPharmacyMembership } from "@chemisttasker/shared-core";
 import { adminAssignmentLabel } from "../../utils/roleLabels";
 
@@ -5,7 +6,7 @@ export const DNA = {
   navy: "#061A3D",
   navy2: "#02122C",
   blue: "#3C18A8",
-  violet: "#5222B8",
+  violet: BRAND_COLORS.purple,
   magenta: "#EA0A8E",
   cyan: "#08BEEA",
   ink: "#06123A",

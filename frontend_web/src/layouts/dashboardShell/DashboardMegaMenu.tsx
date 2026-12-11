@@ -1,6 +1,7 @@
 import { type ReactNode, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Box, Button, Divider, Menu, Stack, Typography, useTheme } from "@mui/material";
+import DestinationSpot, { destinationSpotName } from "../../components/ui/DestinationSpot";
 import { useDashboardNavigation } from "../../contexts/DashboardNavigationContext";
 import { addDashboardScopeParams, normalizeDashboardSegment } from "../dashboardRouteScope";
 
@@ -107,7 +108,7 @@ export default function DashboardMegaMenu({
                   <Button
                     key={`${group.title}-${item.path}-${item.label}`}
                     onClick={() => handleNavigate(item.path)}
-                    startIcon={item.icon}
+                    startIcon={destinationSpotName(item.path) ? <DestinationSpot route={item.path} inheritInk /> : item.icon}
                     endIcon={item.child ? undefined : null}
                     sx={{
                       width: { xs: "100%", sm: "auto" },

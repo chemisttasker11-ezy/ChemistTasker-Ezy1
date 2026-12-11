@@ -26,6 +26,8 @@ export type PharmacyOption = {
 };
 
 export type DashboardPayload = {
+  /** A denied worker dashboard may retain public Explorer discovery, never scoped worker recommendations. */
+  discoveryFallback?: true;
   user?: { first_name?: string; username?: string };
   selected_pharmacy?: { id?: number; name?: string };
   community_shifts_count?: number;
@@ -247,7 +249,7 @@ export function useScopedDashboard(roleOverride?: string | null) {
           try {
             const fallback = await getExplorerDashboard();
             if (isCurrentDashboardRequest(request, dashboardRequest.current)) {
-              return fallback as DashboardPayload;
+              return { ...(fallback as DashboardPayload), discoveryFallback: true } as const;
             }
             return null;
           } catch {
@@ -301,7 +303,7 @@ const toNumber = (value: unknown) => Number(value ?? 0) || 0;
 
 export function DashboardStatsOverview({ data }: { data: DashboardPayload | null }) {
   const cards = [
-    { label: 'This Week', value: toNumber(data?.upcoming_stats?.week), icon: 'calendar-week', color: themed('#4F46E5', colors.accent) },
+    { label: 'This Week', value: toNumber(data?.upcoming_stats?.week), icon: 'calendar-week', color: colors.accent },
     { label: 'This Month', value: toNumber(data?.upcoming_stats?.month), icon: 'calendar-range', color: themed('#DB2777', colors.tone.magenta.fg) },
     { label: 'Confirmed Shifts', value: toNumber(data?.shift_summary?.confirmed_count), icon: 'calendar-check', color: themed('#059669', colors.status.green.fg) },
   ];

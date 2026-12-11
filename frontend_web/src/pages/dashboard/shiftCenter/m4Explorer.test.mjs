@@ -81,6 +81,7 @@ function createHost(apiOverrides = {}) {
     react, 'react-router-dom': router, '../../contexts/AuthContext': auth,
     '../../contexts/WorkspaceContext': {}, '../dashboardRouteScope': {},
     '@chemisttasker/shared-core': core, './shellModel': {},
+    './ownerPharmacyScope': execute('../../../layouts/dashboardShell/ownerPharmacyScope.ts', {}),
     '../../../landing_next/shared/browser-session': {},
   });
   const tabPanelProps = execute('../../../components/ui/SegmentTabs.tsx', {
@@ -352,6 +353,7 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action 
       }
     },
   };
+  overviewReact.useSyncExternalStore = (_subscribe, read) => read();
   overviewReact.default = overviewReact;
   const overview = execute('../sidebar/OverviewPageStaff.tsx', {
     react: overviewReact, 'react/jsx-runtime': { jsx, jsxs: jsx },
@@ -379,6 +381,11 @@ test('R: real Next public entry -> Explorer overview -> real opportunity action 
     '../../../components/dashboard/DashboardOverviewTemplate': { __esModule: true, default: 'DashboardOverviewTemplate' },
     '../../../components/dashboard/DashboardContentState': { __esModule: true, default: 'DashboardContentState' },
     './WorkerOverviewWorkspace': { __esModule: true, default: 'UnexpectedWorkerOverview' },
+    './useWorkerSchedule': { useWorkerSchedule: scope => {
+      assert.equal(scope, null, 'Explorer overview never loads a personal work schedule');
+      return { read: null };
+    } },
+    '../../../../landing_next/shared/browser-session': { getSessionGeneration: () => 0, watchSession: () => () => {} },
   }, display);
   const overviewChild = jsx(overview.default);
   const waiting = guard.default({ requiredRole: 'EXPLORER', children: overviewChild });

@@ -67,6 +67,7 @@ function mount(record = row(), options = {}) {
     'lucide-react': { Bell: 'Bell', ChevronRight: 'ChevronRight', Settings2: 'Settings2', SlidersHorizontal: 'SlidersHorizontal' },
     '../components/ui/PageHeader': { default: ({ title, subtitle, actions }) => jsx('PageHeader', { children: [title, subtitle, actions] }) },
     '../components/ui/SectionCard': { default: ({ title, subtitle, action, children }) => jsx('SectionCard', { children: [title, subtitle, action, children] }) },
+    '../components/ui/Pill': { Pill: 'Pill' },
     'react-router-dom': { useLocation: () => ({ pathname: scope.pathname }), useNavigate: () => path => routes.push(path) },
     '../contexts/AuthContext': { useAuth: () => ({ user: scope.user }) },
     '../../landing_next/shared/browser-session': { getSessionGeneration: () => scope.session },

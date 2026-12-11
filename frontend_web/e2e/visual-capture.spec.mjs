@@ -1,4 +1,4 @@
-﻿import { mkdir } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { test, expect } from '@playwright/test';
 import { installApiFixture, json, roleUsers } from './support/apiFixture.mjs';
@@ -37,16 +37,54 @@ const hubContext = { pharmacies: [], organizations: [], community_groups: [], or
 const hubPost = { id: 184, scope_type: 'platform', scope_target_id: 1, body: hubText, visibility: 'PLATFORM', allow_comments: true,
   comment_count: 0, reaction_summary: {}, created_at: '2026-10-09T10:00:00+10:00',
   author: { id: 9100, role: 'PHARMACIST', user_details: { id: 9101, first_name: 'Casey', last_name: 'Example', username: 'fixture-casey' } } };
-const views = [
+const orgUser = { ...roleUsers.organization, memberships: roleUsers.organization.memberships.map(m => ({ ...m, capabilities: ['manage_roster', 'manage_communications'] })) };
+const orgDashboard = { organization: { id: 301, name: 'Harbour Health Group' }, selected_pharmacy: pharmacy,
+  shift_summary: { open_count: 7, confirmed_count: 3 }, upcoming_stats: { today: 2, week: 5, month: 8 },
+  invoice_summary: { total_billed: '$14,500.00', unpaid_count: 2, unpaid_total: '$3,100.00' },
+  activity: [{ title: 'Cover confirmed', description: pharmacy.name, time: 'Today' }] };
+const leaveAt = '2027-01-12T23:00:00Z';
+const leaveBalance = { account_id: 13, membership_id: 702, pharmacy_id: 101, pharmacy_name: pharmacy.name, worker_id: 4,
+  worker_name: 'Jordan Lee', account_code: 'ANNUAL', unit: 'hours', revision: 3, status: 'READY', as_of: leaveAt, opening_as_of: leaveAt,
+  posted: '38.000000', approved_commitments: '8.000000', available: '30.000000',
+  history: [{ id: 21, kind: 'OPENING', quantity: '38.000000', source_type: 'CERTIFIED_OPENING', source_key: 'payroll-import', effective_at: leaveAt, recorded_at: leaveAt }] };
+const leaveRequest = { id: 31, worker_name: 'Jordan Lee', pharmacy_name: pharmacy.name, leave_type: 'ANNUAL',
+  start_at: '2027-01-18T23:00:00Z', end_at: '2027-01-19T07:00:00Z', timezone: 'Australia/Brisbane', status: 'PENDING',
+  affected_assignments: [{ assignment_id: 901, start_at: '2027-01-19T09:00:00+10:00', end_at: '2027-01-19T17:00:00+10:00', timezone: 'Australia/Brisbane', can_request_cover: true, role: 'PHARMACIST', cover_audiences: ['PLATFORM'] }],
+  leave_balance: { status: 'READY', account: leaveBalance, requested_quantity: '8', unit: 'hours', approval_token: 'demo-token' } };
+const boardSlot = (id, day, start, end) => ({ id, date: `2027-01-${day}`, start_time: `${start}:00`, end_time: `${end}:00`, rate: '65.00' });
+const boardShift = { id: 825, role_needed: 'PHARMACIST', visibility: 'PLATFORM', eligibility: { eligible: true }, employment_type: 'LOCUM',
+  fixed_rate: '65.00', rate_type: 'FIXED', pharmacy_detail: { id: 99, name: 'Northbank Pharmacy', suburb: 'Redcliffe', state: 'QLD', timezone: 'Australia/Brisbane' },
+  slots: [boardSlot(826, '15', '09:00', '15:00'), boardSlot(827, '22', '11:00', '17:00')] };
+const boardList = results => ({ results, count: results.length, next: null, previous: null });
+const alertPrefs = { categories: { offers: { app_enabled: true, email_enabled: false }, hub_tags: { app_enabled: true, email_enabled: true } },
+  mandatory: ['money', 'security'], events: { offer_changed: { category: 'offers', label: 'Offer changed', channels: { app_enabled: null, email_enabled: false } } } };
+const alertRows = [{ id: 91, title: 'A change to your confirmed Friday evening booking', body: 'Review the revised dates in your workspace. Please check before confirming.',
+  read_at: null, created_at: '2026-10-10T01:00:00Z', action_url: '/dashboard/pharmacist/shifts', payload: { important: true } },
+  { id: 92, title: 'Your availability was updated', body: 'Your current availability is saved.', read_at: '2026-10-09T00:00:00Z', created_at: '2026-10-08T23:00:00Z', action_url: null, payload: {} }];
+const allViews = [
+  ['org-dashboard', orgUser, '/dashboard/organization?workspace=internal&pharmacy_id=101', 'Cover confirmed'],
+  ['my-leave', roleUsers.pharmacist, '/dashboard/my-leave', 'Leave balances'],
+  ['manager-leave', roleUsers.owner, '/dashboard/workforce/leave?pharmacy_id=101', 'Jordan Lee'],
+  ['my-attendance', roleUsers.pharmacist, '/dashboard/pharmacist/attendance', 'My attendance'],
+  ['public-board', { ...roleUsers.pharmacist, memberships: [], verified: true }, '/dashboard/pharmacist/shifts/public?workspace=platform', 'Northbank Pharmacy'],
+  ['shift-detail', { ...roleUsers.pharmacist, memberships: [], verified: true }, '/dashboard/pharmacist/shifts/825', 'Northbank Pharmacy'],
+  ['alerts', roleUsers.pharmacist, '/dashboard/alerts', 'Your availability was updated'],
+  ['alert-settings', roleUsers.pharmacist, '/dashboard/alerts/settings', 'Individual alerts'],
+  ['profile', roleUsers.pharmacist, '/dashboard/pharmacist/onboarding', 'Your profile'],
+  ['admin-overview', roleUsers.admin, '/dashboard/admin/101/overview?workspace=internal&pharmacy_id=101', 'Smoke Pharmacy'],
+  ['admin-pharmacies', roleUsers.admin, '/dashboard/admin/101/manage-pharmacies/my-pharmacies?workspace=internal&pharmacy_id=101', 'This pharmacy is unavailable.'],
   ['owner-dashboard', owner, '/dashboard/owner/overview?workspace=internal&pharmacy_id=101', 'Booked cover'],
   ['worker-dashboard', worker, '/dashboard/pharmacist/overview', workerSite],
   ['pharmacy-hub', { ...roleUsers.pharmacist, public_community_enabled: true }, '/dashboard/pharmacy-hub?scope=platform&platform_hub=pharmacist', hubText],
   ['invoices', roleUsers.pharmacist, '/dashboard/pharmacist/invoice?workspace=internal&pharmacy_id=101', 'Invoices'],
   ['shift-centre', roleUsers.pharmacist, '/dashboard/pharmacist/shifts/community?workspace=internal&pharmacy_id=101', 'No open shifts right now'],
 ];
+// CT_VISUAL_VIEWS=a,b limits a capture run to those families.
+const only = process.env.CT_VISUAL_VIEWS?.split(',');
+const views = only ? allViews.filter(([name]) => only.includes(name)) : allViews;
 const captures = views.flatMap(view => [390, 1440].flatMap(width => ['light', 'dark'].map(mode => ({ view, width, mode }))));
-for (const view of views.slice(0, 2)) captures.push({ view, width: 320, mode: 'light' });
-captures.push({ view: ['kiosk', null, '/kiosk', 'Use your staff PIN'], width: 1280, mode: 'light' });
+for (const view of views.filter(([name]) => name.endsWith('-dashboard'))) captures.push({ view, width: 320, mode: 'light' });
+if (!only || only.includes('kiosk')) captures.push({ view: ['kiosk', null, '/kiosk', 'Use your staff PIN'], width: 1280, mode: 'light' });
 
 for (const { view: [name, user, url, ready], width, mode } of captures) {
   test(`${name} ${mode} ${width}px`, async ({ page }) => {
@@ -70,6 +108,17 @@ for (const { view: [name, user, url, ready], width, mode } of captures) {
       const review = reviewApi();
       await installApiFixture(page, user, (route, ctx) => {
         const { path } = ctx;
+        if (name.startsWith('alert') && path.endsWith('/alert-preferences/')) return json(route, alertPrefs);
+        if (name.startsWith('alert') && path.endsWith('/alerts/')) return json(route, { next: null, results: alertRows });
+        if (path === '/api/v1/shifts/825/') return json(route, boardShift);
+        if (path === '/api/v1/public-shifts/') return json(route, boardList([boardShift, { ...boardShift, id: 830, pharmacy_detail: { ...boardShift.pharmacy_detail, id: 98, name: 'Bayside Family Pharmacy', suburb: 'Manly' } }]));
+        if (path === '/api/v1/shift-interests/') return json(route, boardList([]));
+        if (name.endsWith('-leave') && path.endsWith('/workforce/leave-balances/')) return json(route, [leaveBalance]);
+        if (name.endsWith('-leave') && path.endsWith('/workforce/leave/')) return json(route, ctx.url.searchParams.get('status') === 'APPROVED' ? [] : [leaveRequest]);
+        if (name === 'manager-leave' && path.endsWith('/pharmacies/')) return json(route, [{ ...pharmacy, payroll_enabled: false }]);
+        if (name === 'my-attendance' && path.endsWith('/attendance/worker/status/')) return json(route, { has_active_session: false, session_id: null, pharmacy_id: null, pharmacy_name: null });
+        if (name === 'org-dashboard' && path.endsWith('/dashboard/organization/301/')) return json(route, orgDashboard);
+        if (name === 'org-dashboard' && path.endsWith('/pill-rewards/balance/')) return json(route, { balance: 20, shift_post_cost: 5 });
         if (name === 'owner-dashboard' && path.endsWith('/dashboard/owner/')) return json(route, ownerDashboard);
         if (name === 'owner-dashboard' && path.endsWith('/pharmacies/')) return json(route, [pharmacy]);
         if (name === 'owner-dashboard' && path.endsWith('/pill-rewards/balance/')) return json(route, { balance: 46 });

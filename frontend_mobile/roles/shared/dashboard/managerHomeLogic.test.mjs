@@ -22,6 +22,8 @@ function loadTs(path, imports) {
     exports: result,
     require: (name) => {
       if (name === '@/components/ui/BrandActivityIndicator') return { BrandActivityIndicator: 'ActivityIndicator' };
+      // Home re-reads on focus; in this harness the screen is always focused, so it behaves as an effect.
+      if (name === 'expo-router' && imports.react) return { useFocusEffect: (effect) => imports.react.useEffect(effect, [effect]), ...imports[name] };
       assert.ok(name in imports, `Unexpected import: ${name}`);
       return imports[name];
     },
@@ -540,12 +542,14 @@ test('owner and organization render only the current pharmacy snapshot before ef
       },
       'react/jsx-runtime': { jsx, jsxs: jsx }, 'expo-router': { useRouter: () => ({ push: () => {} }) },
       'lucide-react-native': {}, '@chemisttasker/shared-core': { getOrganizationMembership: () => ({ organization_id: 7 }) },
-      '@/components/ui': {}, '@/context/AuthContext': { useAuth: () => ({ user: {} }) },
+      '@/components/ui': {}, '@/components/ui/DestinationSpot': { __esModule: true, default: 'DestinationSpot' }, '@/context/AuthContext': { useAuth: () => ({ user: {} }) },
       '@/roles/shared/dashboard/dashboardScope': { useScopedDashboard: () => ({
         workspace: 'internal', selectedPharmacyId: pharmacyId, pharmacies: [{ id: 1 }, { id: 2 }], isLoading,
       }) },
       '@/roles/shared/dashboard/managerHomeLogic': exports, '@/utils/ownerSetup': { ownerSetupPaths: {} },
       './OwnerNextAction': { __esModule: true, default: 'OwnerNextAction' },
+      'react-native': { ...native, Text: 'Text', View: 'View' }, '@/constants/tokens': tokens,
+      '@/constants/tokens': tokens,
       '@/roles/shared/dashboard/ManagerHome': {
         NextStepCard: 'NextStepCard', attendanceStep: (queue) => ({ key: 'attendance', count: queue.count }),
         namesLine: (names) => names.join(', '), orgCapabilities: () => fullAccess,
@@ -597,7 +601,7 @@ test('manager Home initial load and refresh each fetch the dashboard once withou
         useEffect: (effect, deps) => memo(() => { effects.push(effect); }, deps),
       },
       'react/jsx-runtime': { jsx, jsxs: jsx },
-      'expo-router': { useRouter: () => router }, 'lucide-react-native': {}, '@/components/ui': {},
+      'expo-router': { useRouter: () => router }, 'lucide-react-native': {}, '@/components/ui': {}, '@/components/ui/DestinationSpot': { __esModule: true, default: 'DestinationSpot' },
       'react-native': native, '@/constants/tokens': tokens, '@/roles/shared/dashboard/adminHomeMetrics': adminHomeMetrics,
       '@chemisttasker/shared-core': {
         getOnboardingDetail: read, getPendingPharmacyAdminInvitations: read, fetchShiftOffersService: read,
@@ -652,4 +656,58 @@ test('plain day and time words', () => {
   assert.equal(timeRange('09:00', '17:00'), '9am-5pm');
   assert.equal(roleWord('PHARMACY_ASSISTANT'), 'Pharmacy assistant');
   assert.equal(roleWord(null), '');
+});
+
+test('owner Home payment card and queue row both open the matching destination without taking payment', () => {
+  for (const [offers, expected] of [
+    [[{ shift: 42 }], '/owner/shifts/42'],
+    [[{ shift: 42 }, { shift: 74 }], '/owner/shifts?section=active&awaitingPayment=1'],
+    [[{ shift: 42 }, { shift: 42 }], '/owner/shifts?section=active&awaitingPayment=1'],
+  ]) {
+    const pushed = [];
+    const snapshot = {
+      scopeKey: 'platform:null:', progress: 100, invitations: [], awaiting: offers,
+      active: [], confirmed: [], pharmacies: [], applicants: [], queuesFailed: false, inbox: {},
+    };
+    const states = [snapshot, false, false, now];
+    const component = loadTs('../../owner/dashboard.tsx', {
+      react: {
+        useCallback: (callback) => callback,
+        useEffect: () => {},
+        useMemo: (factory) => factory(),
+        useRef: (current) => ({ current }),
+        useState: () => [states.shift(), () => {}],
+      },
+      'react/jsx-runtime': { jsx, jsxs: jsx },
+      'expo-router': { useRouter: () => ({ push: (route) => pushed.push(route) }) },
+      'lucide-react-native': {}, 'react-native': { ...native, Text: 'Text', View: 'View' }, '@/constants/tokens': tokens,
+      '@chemisttasker/shared-core': {},
+      '@/components/ui': {}, '@/components/ui/DestinationSpot': { __esModule: true, default: 'DestinationSpot' },
+      '@/roles/shared/dashboard/dashboardScope': {
+        useScopedDashboard: () => ({ selectedPharmacyId: null, pharmacies: [], workspace: 'platform' }),
+      },
+      '@/roles/shared/dashboard/ManagerHome': { ItemRow: 'ItemRow' },
+      '@/roles/shared/dashboard/managerHomeLogic': exports,
+      '@/utils/ownerSetup': {},
+      './OwnerNextAction': { __esModule: true, default: 'OwnerNextAction' },
+    }).default;
+    const walk = (node) => !node || typeof node !== 'object' ? []
+      : Array.isArray(node) ? node.flatMap(walk) : [node, ...walk(node.props.children)];
+    const nodes = walk(component());
+    const step = nodes.find((node) => node.type === 'OwnerNextAction')?.props.step;
+    const item = nodes.find((node) => node.type === 'ItemRow' && node.props.label === 'Waiting for payment');
+    assert.equal(step?.action, 'Review and pay');
+    assert.ok(item);
+    assert.deepEqual(pushed, []);
+    step.onPress();
+    item.props.onPress();
+    assert.deepEqual(pushed, [expected, expected]);
+  }
+});
+
+test('missing or malformed shift references fall back to the scoped payment queue', () => {
+  for (const value of [0, -1, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 1, '99', undefined]) {
+    assert.equal(exports.ownerPaymentReviewRoute([{ shift: value }]), '/owner/shifts?section=active&awaitingPayment=1');
+  }
+  assert.equal(exports.ownerPaymentReviewRoute([]), '/owner/shifts?section=active&awaitingPayment=1');
 });

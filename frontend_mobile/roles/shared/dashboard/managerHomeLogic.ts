@@ -207,3 +207,11 @@ export const roleWord = (role?: string | null) => {
 };
 
 export const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+
+/** Navigate to one shift, or to the live queue when the offer is ambiguous. */
+export function ownerPaymentReviewRoute(offers: ReadonlyArray<{ shift: number }>): string {
+  const shiftId = offers.length === 1 ? offers[0]?.shift : undefined;
+  return typeof shiftId === 'number' && Number.isSafeInteger(shiftId) && shiftId > 0
+    ? `/owner/shifts/${shiftId}`
+    : '/owner/shifts?section=active&awaitingPayment=1';
+}

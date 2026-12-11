@@ -10,7 +10,7 @@ const { PNG } = requireE2E('pngjs');
 const referenceE2E = path.resolve('fixed-independent-reference/frontend_web/e2e');
 const clone = value => JSON.parse(JSON.stringify(value));
 for (const [file, expected, before, after] of [
-  ['frontend-appearance.spec.mjs', '48c44385f9ce454cbb1c77d174970367bbfef0109b57d2ef83673b6c3ebb4857', 'maxDiffPixels: 0', 'maxDiffPixels: 1'],
+  ['frontend-appearance.spec.mjs', '9c74f66ec62bfa9799863d167a4316ba472751dbcc9687dd714066d714b003a0', 'maxDiffPixels: 0', 'maxDiffPixels: 1'],
   ['support/appearanceComparison.mjs', 'b22914fc35ffff12af7db61dee935b0a8e89bf0771cff43f56699aa7bda01a9f', 'threshold: 0.2', 'threshold: 0.3'],
 ]) test(`${file} source binding permits only Git CRLF conversion`, () => {
   const source = readFileSync(new URL(`../frontend_web/e2e/${file}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');

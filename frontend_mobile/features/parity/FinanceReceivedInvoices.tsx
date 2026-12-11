@@ -1,3 +1,4 @@
+import { ReceiptText } from 'lucide-react-native';
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -9,7 +10,7 @@ import { DataRow, EmptyState, ParityPage, Section } from './ParityUI';
 import { money } from './utils';
 
 const title = 'Received invoices';
-const subtitle = 'Review contractor invoices, request revision and record payment.';
+const subtitle = 'Review invoices sent to your pharmacy, ask for changes and record payments.';
 
 type ReadState =
   | { kind: 'loading' | 'denied' }
@@ -91,7 +92,7 @@ function ReceivedInvoices({ generation }: { generation: number }) {
       description={invoices.length ? 'Showing the last loaded invoices. Reload to open an invoice.' : 'Try loading your received invoices again.'}
       actionLabel="Reload invoices" onAction={() => void load()} /> : null}
     {state.kind === 'refreshing' ? <ContentState kind="loading" title="Checking for updates…" compact /> : null}
-    {invoices.length ? <Section title={title}>{invoices.map(invoice =>
+    {invoices.length ? <Section title="Invoices">{invoices.map(invoice =>
       <DataRow key={invoice.id} title={invoice.number}
         subtitle={`${invoice.payload.issuer_name} · revision ${invoice.version} · payable ${money(invoice.calculation.payable)}`}
         status={financeStatus(invoice)} wrapText={reflow} statusBelow={reflow}
@@ -101,8 +102,8 @@ function ReceivedInvoices({ generation }: { generation: number }) {
           }
         } : undefined} />
     )}</Section> : null}
-    {currentInvoices && !invoices.length ? <Section title={title}>
-      <EmptyState title="No received invoices" body="Invoices appear here after contractors send them."
+    {currentInvoices && !invoices.length ? <Section title="Invoices">
+      <EmptyState icon={<ReceiptText />} title="No received invoices" body="Invoices appear here after pharmacists send them."
         actionLabel="Open Finance" onAction={openFinance} />
     </Section> : null}
   </ParityPage>;

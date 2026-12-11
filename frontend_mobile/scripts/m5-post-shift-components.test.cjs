@@ -862,8 +862,8 @@ test('C header and progress: titles, step count, next label and jump-back rules 
   const fresh = mountPostShift(Date, { effects: true, pharmacies: [pharmacyA] });
   fresh.render();
   let tree = await fresh.flush();
-  assert.ok(tree.some(n => textOf(n) === 'Create a New Shift'));
-  assert.ok(tree.some(n => textOf(n) === 'Follow the steps to post a new shift opportunity.'));
+  assert.ok(tree.some(n => textOf(n) === 'Post a shift'));
+  assert.ok(tree.some(n => textOf(n) === 'Add the role, times and pay to post your shift.'));
   const progress = stepNode(tree, 'PostShiftProgress').props;
   assert.deepEqual(Array.from(progress.steps), ['details', 'skills', 'visibility', 'timetable', 'payrate', 'review']);
   progress.onSelect('payrate');
@@ -875,7 +875,7 @@ test('C header and progress: titles, step count, next label and jump-back rules 
     shift: id => editShift(id, pharmacyA, 'A notes') });
   edit.render();
   tree = await edit.flush();
-  assert.ok(tree.some(n => textOf(n) === 'Edit Shift'));
+  assert.ok(tree.some(n => textOf(n) === 'Edit shift'));
   stepNode(tree, 'PostShiftProgress').props.onSelect('review');
   assert.equal(stepNode(edit.render(), 'PostShiftProgress').props.active, 'review', 'editing may jump to any step');
 

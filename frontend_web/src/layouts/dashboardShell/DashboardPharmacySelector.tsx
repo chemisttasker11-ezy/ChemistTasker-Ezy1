@@ -1,3 +1,4 @@
+import { BRAND_COLORS } from "../../constants/brandTheme";
 import { useState } from "react";
 import { Box, Button, Menu, MenuItem, Typography, useTheme } from "@mui/material";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
@@ -70,7 +71,7 @@ export default function DashboardPharmacySelector({ scope }: { scope: Scope }) {
                 {pharmacies.map((pharmacy) => (
                   <MenuItem key={pharmacy.id} selected={selectedPharmacyId === pharmacy.id} onClick={() => { handleSelectPharmacy(pharmacy.id); setWorkspaceAnchor(null); }}
                     sx={{ gap: 1.5, py: 1.25, px: 2, whiteSpace: "normal", alignItems: "flex-start", borderRadius: 1, mx: 0.75, "&.Mui-selected": { bgcolor: "#F0ECFC" } }}>
-                    <StoreIcon sx={{ flexShrink: 0, mt: 0.35, color: "#5222B8" }} />
+                    <StoreIcon sx={{ flexShrink: 0, mt: 0.35, color: BRAND_COLORS.purple }} />
                     <Box sx={{ minWidth: 0, flex: 1 }}>
                       <Typography sx={{ fontWeight: 800, color: "#06123A", fontSize: 14, overflowWrap: "anywhere" }}>{pharmacy.name}</Typography>
                       <Typography sx={{ fontSize: 12.5, color: "#445474" }}>{pharmacy.helper ?? "Accessible pharmacy"}</Typography>

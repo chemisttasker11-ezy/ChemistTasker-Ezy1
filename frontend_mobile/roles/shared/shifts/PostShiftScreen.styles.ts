@@ -200,7 +200,8 @@ export const styles = StyleSheet.create({
     slotRecurringText: { color: colors.textSecondary, fontSize: 12 },
     hint: { color: colors.textSecondary },
     navRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 12 },
-    stickyFooter: { paddingHorizontal: space.lg, paddingVertical: space.sm, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surfaceBg },
+    // paddingBottom clears the tab bar's raised "+" (ShellTabBar HERO_LIFT, 12pt) so it never crowds Back/Next.
+    stickyFooter: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.sm + 12 + space.sm, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.surfaceBg },
     navBtnOutlined: {
         minHeight: touch.min,
         justifyContent: 'center',

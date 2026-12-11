@@ -38,3 +38,7 @@ const check = process.argv[2] === '--check';
 assert.equal(process.argv.length, check ? 3 : 2);
 if (!check) for (const [name, bytes] of files) writeFileSync(join(snapshotDir, name), bytes);
 console.log(`${check ? 'Validated' : 'Applied'} ${files.size} reviewed dark-logo/avatar Windows references.`);
+
+// Continue the established Windows reference sequence without changing its
+// CI trigger or any capture/comparison behavior.
+await import('./apply-reviewed-phase4-appearance-20261211.mjs');

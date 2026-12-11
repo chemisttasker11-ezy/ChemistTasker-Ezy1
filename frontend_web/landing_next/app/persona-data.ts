@@ -1,7 +1,7 @@
 export const staffPersonas = [
   {
     signupRole: 'OWNER',
-    label: 'Pharmacy Owner', image: '/assets/personas/pharmacy-owner.webp', accent: '#06214A', group: 'owner',
+    label: 'Pharmacy Owner', image: '/assets/personas/pharmacy-owner.webp', accent: '#021F4C', group: 'owner',
     short: 'People, rosters and cover.', heading: 'See the gap. Keep the pharmacy moving.',
     detail: 'Bring staffing, rosters and shift cover into one view, whether you run one pharmacy or several.',
     benefits: ['See open roster gaps alongside your team and pharmacy context.', 'Offer work to your own people before widening the search.', 'Keep attendance and invoices connected to the shift.'],
@@ -23,7 +23,7 @@ export const staffPersonas = [
   },
   {
     signupRole: 'PHARMACIST',
-    label: 'Pharmacist', image: '/assets/personas/pharmacist-photo.jpg', accent: '#5222B8', group: 'pharmacist',
+    label: 'Pharmacist', image: '/assets/personas/pharmacist-photo.jpg', accent: '#421CAD', group: 'pharmacist',
     short: 'Shifts and availability.', heading: 'Keep your next shift within reach.',
     detail: 'Find pharmacy work, show when you are available and keep confirmed work organised in one professional space.',
     benefits: ['Browse shifts by place and timing.', 'Keep your availability and professional profile ready.', 'Follow confirmed work through to its details and invoice.'],

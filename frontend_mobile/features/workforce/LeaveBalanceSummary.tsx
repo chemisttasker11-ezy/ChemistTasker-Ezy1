@@ -22,6 +22,8 @@ const recordedTime = (value: string | null) => value
   })
   : 'Not recorded';
 
+const entryKind = (kind: string) => kind.toLowerCase().replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase());
+
 function BalanceAccount({ account, manager }: { account: WorkforceLeaveBalanceAccount; manager: boolean }) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState(account);
@@ -53,9 +55,9 @@ function BalanceAccount({ account, manager }: { account: WorkforceLeaveBalanceAc
       </Button>
       {historyOpen && <View style={{ gap: 8 }}>
         {(history.history ?? []).map(entry => <View key={entry.id} style={{ gap: 2 }}>
-          <Text variant="bodySmall">#{entry.id} · {entry.kind.replaceAll('_', ' ')} · {leaveBalanceQuantity(entry.quantity, account.unit)}</Text>
+          <Text variant="bodySmall">#{entry.id} · {entryKind(entry.kind)} · {leaveBalanceQuantity(entry.quantity, account.unit)}</Text>
           <Text variant="bodySmall">Effective: {recordedTime(entry.effective_at)} · Recorded: {recordedTime(entry.recorded_at)}</Text>
-          <Text variant="bodySmall">Source: {entry.source_type} · {entry.source_key}{entry.leave_id != null ? ` · Leave #${entry.leave_id}` : ''}{entry.reverses_id != null ? ` · Reverses entry #${entry.reverses_id}` : ''}</Text>
+          <Text variant="bodySmall">Source: {entryKind(entry.source_type)} · {entry.source_key}{entry.leave_id != null ? ` · Leave #${entry.leave_id}` : ''}{entry.reverses_id != null ? ` · Reverses entry #${entry.reverses_id}` : ''}</Text>
         </View>)}
         {loading && <Text accessibilityRole="progressbar">Loading recorded history…</Text>}
         {error && <InfoNote title="History unavailable" tone="warning">{error}<Button disabled={loading} onPress={() => void loadHistory()}>Retry history</Button></InfoNote>}
@@ -73,10 +75,10 @@ export function LeaveBalanceAccounts({ accounts, loading, disabled, manager = fa
   onRefresh: () => void;
 }) {
   return <Section title="Leave balances">
-    <Button compact disabled={loading || disabled} onPress={onRefresh} accessibilityLabel="Refresh leave balances" style={{ alignSelf: 'flex-start' }} contentStyle={{ minHeight: touch.min }}>Refresh</Button>
+    <Button mode="outlined" icon="refresh" disabled={loading || disabled} onPress={onRefresh} accessibilityLabel="Refresh leave balances" style={{ alignSelf: 'flex-start' }} contentStyle={{ minHeight: touch.min }}>Refresh</Button>
     {loading ? <Text accessibilityRole="progressbar">Loading leave balances…</Text> : accounts.length
       ? accounts.map(account => <BalanceAccount key={`${account.pharmacy_id}:${account.membership_id}:${account.account_code}`} account={account} manager={manager} />)
-      : <InfoNote title="Balance unavailable">An authoritative leave balance is not available yet. An unavailable balance does not mean zero entitlement.</InfoNote>}
+      : <InfoNote title="Balance unavailable">Your leave balance isn't available yet. That doesn't mean you have no leave.</InfoNote>}
   </Section>;
 }
 

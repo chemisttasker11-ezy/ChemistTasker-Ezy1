@@ -1,3 +1,4 @@
+import { PharmacyRequired } from '@/features/parity/ParityUI';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -105,9 +106,8 @@ export default function ManageStaffScreen() {
     return (
         <SafeAreaView style={styles.container} edges={['left', 'right']}>
             <View style={styles.header}>
-                <Text variant="headlineSmall" style={styles.title}>Manage Staff</Text>
                 <Text variant="bodyMedium" style={styles.subtitle}>
-                    {selectedPharmacyName || (selectedPharmacyId ? 'Selected pharmacy' : 'No pharmacy selected')}
+                    {selectedPharmacyName || (selectedPharmacyId ? 'Selected pharmacy' : '')}
                 </Text>
             </View>
 
@@ -119,9 +119,9 @@ export default function ManageStaffScreen() {
             ) : null}
 
             {!selectedPharmacyId ? (
-                <Surface style={styles.errorBox} elevation={1}>
-                    <Text style={styles.errorText}>Choose a pharmacy to view staff.</Text>
-                    <Button onPress={() => router.push('/owner/pharmacies')}>My pharmacies</Button>
+                <Surface style={styles.promptBox} elevation={0}>
+                    <PharmacyRequired />
+                    <Button mode="outlined" contentStyle={{ minHeight: 48 }} onPress={() => router.push('/owner/pharmacies')}>My pharmacies</Button>
                 </Surface>
             ) : error || loadedScope !== String(selectedPharmacyId) ? null : (
                 <>
@@ -172,6 +172,7 @@ const styles = StyleSheet.create({
     managerSection: {
         flex: 1,
     },
+    promptBox: { marginHorizontal: 16, marginTop: 12, padding: 12, gap: 12, borderRadius: 12 },
     errorBox: {
         marginHorizontal: 16,
         marginTop: 12,

@@ -1,5 +1,5 @@
 import PlannedBreakSummary from './PlannedBreakSummary';
-import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import { Fragment, useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
   Alert,
   Dialog,
@@ -41,6 +41,7 @@ import { Pill } from '../../components/ui/Pill';
 import { type StatusTone } from '../../components/ui/tone';
 import { approveButtonLabel, formatHours, plural, timesheetStatus } from './timesheetDisplay';
 import type { TimesheetCheck, TimesheetDay, TimesheetDetail } from './types';
+import { isTimesheetCheckCleared, placeTimesheetChecks, timesheetDayKey } from './timesheetCheckPlacement';
 import TimesheetAdjustTimesDialog from './TimesheetAdjustTimesDialog';
 import TimesheetRosteredRecoveryDialog from './TimesheetRosteredRecoveryDialog';
 import TimesheetCorrectionRequests from './TimesheetCorrectionRequests';
@@ -76,7 +77,7 @@ function CheckCard({ check, onChanged, onFixSource }: { check: TimesheetCheck; o
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState<'' | 'RESOLVED' | 'WAIVED' | 'REOPENED'>('');
   const [failed, setFailed] = useState('');
-  const resolved = check.decision?.decision === 'RESOLVED' || check.decision?.decision === 'WAIVED';
+  const resolved = isTimesheetCheckCleared(check);
   const severity = SEVERITY[check.severity] ?? SEVERITY.INFO;
   const missingPunch = check.code === 'MISSING_CLOCK_IN' || check.code === 'MISSING_CLOCK_OUT';
   const sourceRequired = missingPunch || ['UNRESOLVED_PROVISIONAL_ATTENDANCE', 'UNLINKED_PAYROLL_CARRYOVER', 'CONTRADICTORY_PAYROLL_ROUTING'].includes(check.code);
@@ -144,12 +145,13 @@ type TimesheetDrawerProps = {
   onChanged?: () => void;
   onOpenTimesheet?: (id: number) => void;
   managerMode?: boolean;
+  expectedPharmacyId?: number;
 };
 
 export default function TimesheetDetailDrawer(props: TimesheetDrawerProps) {
   const { user } = useAuth();
   const accountKey = String(user?.id ?? user?.email ?? '');
-  return <TimesheetDetailContent key={`${accountKey}:${props.timesheetId}:${props.open}`} {...props} />;
+  return <TimesheetDetailContent key={`${accountKey}:${props.timesheetId}:${props.expectedPharmacyId}:${props.open}`} {...props} />;
 }
 
 function TimesheetDetailContent({
@@ -159,6 +161,7 @@ function TimesheetDetailContent({
   onChanged,
   onOpenTimesheet,
   managerMode = true,
+  expectedPharmacyId,
 }: TimesheetDrawerProps) {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -185,6 +188,9 @@ function TimesheetDetailContent({
 
   const readDetail = async (id: number) => {
     const result = await fetchTimesheetDetail(id, managerMode ? undefined : { ownOnly: true });
+    if (expectedPharmacyId !== undefined && result.pharmacy.id !== expectedPharmacyId) {
+      throw new Error('That timesheet belongs to a different pharmacy. Close this view to see the selected pharmacy.');
+    }
     if (!managerMode && (!user?.id || result.worker?.id !== user.id)) {
       throw new Error('That timesheet is not available in your own history.');
     }
@@ -211,6 +217,12 @@ function TimesheetDetailContent({
 
   const openBlockers = data?.effective_blocking_checks ?? data?.blocking_checks ?? 0;
   const days = useMemo(() => data?.snapshot?.days ?? [], [data]);
+  const checkPlacement = useMemo(() => placeTimesheetChecks(days, data?.checks ?? []), [data, days]);
+  const datedDayEnds = useMemo(() => new Map(days.map((day, index) => [day.date, index])), [days]);
+  const unmatchedDatedGroups = Array.from(checkPlacement.dated).filter(([date]) => !datedDayEnds.has(date));
+  const renderChecks = (checks: TimesheetCheck[]) => checks.map(check => (
+    <CheckCard key={check.id} check={check} onChanged={load} onFixSource={(next) => { setMissingPunchCheck(next); setMissingPunchAt(''); setMissingPunchReason(''); }} />
+  ));
 
   const [pending, setPending] = useState('');
   const run = async (kind: string, fn: () => Promise<any>) => {
@@ -329,8 +341,9 @@ function TimesheetDetailContent({
                 <Typography variant="body2" color="text.secondary">No rostered or worked days in this period.</Typography>
               ) : (
                 <Stack spacing={1.25}>
-                  {days.map((day) => (
-                    <Box key={`${day.date}-${day.session_id ?? 'roster'}-${day.assignment_id ?? 'none'}`} sx={{ ...boxSx, p: 2 }}>
+                  {days.map((day, index) => (
+                    <Fragment key={timesheetDayKey(day)}>
+                    <Box sx={{ ...boxSx, p: 2 }}>
                       <Stack direction="row" justifyContent="space-between" alignItems="baseline" spacing={1}>
                         <Typography sx={{ fontWeight: 600, color: 'var(--ct-text-primary)' }}>{dateLabel(day.date)}</Typography>
                         <Typography variant="body2" sx={{ fontWeight: 600, color: 'var(--ct-text-primary)', fontVariantNumeric: 'tabular-nums' }}>{formatHours(day.worked_minutes)} worked</Typography>
@@ -394,7 +407,17 @@ function TimesheetDetailContent({
                           disabled={loading || data.status === 'APPROVED' || data.period_status === 'LOCKED' || data.needs_rebuild || !data.revision_number}
                           onClick={() => setRecovery({ day, linkOnly: true })}>Link and keep clock times</Button>
                       )}
+                      {!!checkPlacement.rows.get(timesheetDayKey(day))?.length && (
+                        <Stack spacing={1.25} sx={{ mt: 1.5 }}>{renderChecks(checkPlacement.rows.get(timesheetDayKey(day)) ?? [])}</Stack>
+                      )}
                     </Box>
+                    {datedDayEnds.get(day.date) === index && !!checkPlacement.dated.get(day.date)?.length && (
+                      <Box component="section" sx={{ ...boxSx, p: 2 }}>
+                        <Typography component="h4" sx={sectionTitleSx}>Checks for {dateLabel(day.date)}</Typography>
+                        <Stack spacing={1.25}>{renderChecks(checkPlacement.dated.get(day.date) ?? [])}</Stack>
+                      </Box>
+                    )}
+                    </Fragment>
                   ))}
                 </Stack>
               )}
@@ -409,10 +432,25 @@ function TimesheetDetailContent({
             </Box>}
 
             <Box component="section">
-              <Typography component="h3" sx={sectionTitleSx}>Checks</Typography>
+              <Stack direction="row" spacing={1} alignItems="baseline" flexWrap="wrap" useFlexGap>
+                <Typography component="h3" sx={sectionTitleSx}>Checks</Typography>
+                {data.checks.length > 0 && <Pill outlined tone={checkPlacement.cleared === data.checks.length ? 'green' : 'neutral'}
+                  label={`${checkPlacement.cleared} of ${plural(data.checks.length, 'check')} cleared`} />}
+              </Stack>
               <Stack spacing={1.25}>
                 {data.checks.length === 0 && <Typography variant="body2" color="text.secondary">No checks on this version. Everything matches.</Typography>}
-                {data.checks.map((check) => <CheckCard key={check.id} check={check} onChanged={load} onFixSource={(next) => { setMissingPunchCheck(next); setMissingPunchAt(''); setMissingPunchReason(''); }} />)}
+                {data.checks.length > 0 && !unmatchedDatedGroups.length && !checkPlacement.undated.length &&
+                  <Typography variant="body2" color="text.secondary">All checks are shown with their days above.</Typography>}
+                {unmatchedDatedGroups.map(([date, checks]) => (
+                  <Stack key={date} spacing={1.25}>
+                    <Typography component="h4" sx={{ fontWeight: 700 }}>Checks for {dateLabel(date)}</Typography>
+                    {renderChecks(checks)}
+                  </Stack>
+                ))}
+                {!!checkPlacement.undated.length && <>
+                  <Typography component="h4" sx={{ fontWeight: 700 }}>Period-wide checks</Typography>
+                  {renderChecks(checkPlacement.undated)}
+                </>}
               </Stack>
             </Box>
 

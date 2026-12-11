@@ -21,7 +21,7 @@ const empty = {
   activity: [],
 };
 
-async function fixture(page, { role = 'pharmacist', width = 390, theme = 'light', reply = () => [populated, 200], hasMembership = true } = {}) {
+async function fixture(page, { role = 'pharmacist', width = 390, theme = 'light', reply = () => [populated, 200], hasMembership = true, scheduleReply } = {}) {
   const person = {
     ...roleUsers[role],
     first_name: 'Morgan',
@@ -29,6 +29,7 @@ async function fixture(page, { role = 'pharmacist', width = 390, theme = 'light'
     pharmacies: hasMembership ? [{ id: 101, name: site }] : [],
   };
   const reads = [];
+  const scheduleReads = [];
   const writes = [];
   await page.setViewportSize({ width, height: 960 });
   await page.addInitScript(value => localStorage.setItem('ct-theme-mode', value), theme);
@@ -43,13 +44,19 @@ async function fixture(page, { role = 'pharmacist', width = 390, theme = 'light'
       const [payload, status] = reply(reads);
       return json(route, payload, status);
     }
+    if (/\/(?:my-confirmed-shifts|attendance\/roster\/worker)\/$/.test(path)) {
+      scheduleReads.push(path);
+      const [payload, status] = (await scheduleReply?.(path, scheduleReads)) ??
+        (path.includes('/attendance/') ? [{ worker_id: person.id, shifts: [] }, 200] : [[], 200]);
+      return json(route, payload, status);
+    }
     if (path.endsWith('/pharmacies/')) return json(route, person.pharmacies);
   });
   await page.route('**/*', async route => {
     const url = new URL(route.request().url());
     return url.hostname === '127.0.0.1' ? route.fallback() : route.abort();
   });
-  return { reads, writes };
+  return { reads, scheduleReads, writes };
 }
 
 test('at 320 actual worker next work outranks applications and matches', async ({ page }) => {
@@ -97,7 +104,7 @@ test('genuine empty keeps zero and real availability route', async ({ page }) =>
   await expect(scope.getByText('No shifts currently match your availability and travel preferences.')).toBeVisible();
   await expect(scope.getByRole('region', { name: 'Invoices', exact: true })).toContainText('$0.00');
   await expect(scope.getByText('Not available', { exact: true })).toHaveCount(0);
-  await scope.getByRole('button', { name: 'Update availability', exact: true }).click();
+  await scope.getByRole('button', { name: 'Edit availability', exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\/pharmacist\/availability(?:[?#]|$)/);
   expect(writes).toEqual([]);
 });
@@ -298,3 +305,119 @@ for (const [role, paths] of [
     });
   }
 }
+
+const exactBooking = {
+  id: 37, pharmacy_name: site, role_needed: 'PHARMACIST', visibility: 'PLATFORM',
+  assigned_occurrences: [{
+    slot_id: 39, date: '2027-01-12', start_time: '09:00:00', end_time: '17:00:00',
+    display_timezone: 'Australia/Brisbane',
+  }],
+};
+const publishedRow = {
+  assignment_id: 78, pharmacy_id: 101, pharmacy_name: site,
+  slot_date: '2027-01-12', start_time: '09:00:00', end_time: '17:00:00',
+  request_timing: {
+    starts_at: '2027-01-12T09:00:00+10:00', ends_at: '2027-01-12T17:00:00+10:00', timezone: 'Australia/Brisbane',
+  },
+};
+
+test('worker Next shift and My week use exact bookings without promoting an application', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-11T22:00:00Z'));
+  const { scheduleReads, writes } = await fixture(page, {
+    width: 320, theme: 'dark',
+    scheduleReply: () => [[exactBooking], 200],
+  });
+  await page.goto('/dashboard/pharmacist/overview');
+  const next = page.getByRole('region', { name: 'Next shift', exact: true });
+  const week = page.getByRole('region', { name: 'My week', exact: true });
+  await expect(next).toContainText(site);
+  await expect(next).toContainText(/Tue,? 12 Jan/);
+  await expect(next).toContainText('09:00–17:00 (pharmacy time)');
+  await expect(next).not.toContainText('Rivergum Pharmacy');
+  await expect(week).toContainText(site);
+  const activity = page.getByRole('region', { name: 'My shifts', exact: true });
+  await expect(activity).toContainText('Rivergum Pharmacy');
+  await expect(activity).not.toContainText(site);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const action = next.getByRole('button', { name: 'View shift' });
+  await action.focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/\/dashboard\/pharmacist\/shifts\/37(?:[?#]|$)/);
+  expect(scheduleReads).toEqual(['/api/v1/my-confirmed-shifts/']);
+  expect(writes).toEqual([]);
+});
+
+test('worker Home shows a schedule read failure independently and recovers without claiming a template', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-11T22:00:00Z'));
+  const { scheduleReads, writes } = await fixture(page, {
+    scheduleReply: (_path, reads) => reads.length === 1 ? [{ detail: 'Schedule outage' }, 503] : [[{
+      ...exactBooking, assigned_occurrences: [],
+      slots: [{ id: 39, date: '2027-01-12', start_time: '09:00:00', end_time: '17:00:00' }],
+    }], 200],
+  });
+  await page.goto('/dashboard/pharmacist/overview');
+  const next = page.getByRole('region', { name: 'Next shift', exact: true });
+  await expect(next).toContainText('We couldn’t load your confirmed bookings.');
+  await expect(page.getByRole('region', { name: 'My shifts', exact: true })).toContainText('Confirmed work');
+  await next.getByRole('button', { name: 'Try again' }).click();
+  await expect(next).toContainText('Some shift times aren’t available here.');
+  await expect(next).not.toContainText('You don’t have any upcoming confirmed bookings.');
+  await expect(next.getByRole('button', { name: 'View shift' })).toHaveCount(0);
+  expect(scheduleReads).toEqual(Array(2).fill('/api/v1/my-confirmed-shifts/'));
+  expect(writes).toEqual([]);
+});
+
+test('internal worker schedule uses only own published shifts for the selected pharmacy', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-11T22:00:00Z'));
+  const { scheduleReads, writes } = await fixture(page, {
+    scheduleReply: path => path.includes('/attendance/')
+      ? [{ worker_id: roleUsers.pharmacist.id, shifts: [
+        publishedRow, { ...publishedRow, assignment_id: 79, pharmacy_id: 102, pharmacy_name: 'Sibling Pharmacy' },
+        { ...publishedRow, assignment_id: 80, pharmacy_name: 'Released shift', cover_released_at: '2027-01-11T06:00:00Z' },
+      ] }, 200]
+      : [[], 200],
+  });
+  await page.goto('/dashboard/pharmacist/overview');
+  await expect(page.getByRole('region', { name: 'Next shift', exact: true })).toContainText('You don’t have any upcoming confirmed bookings.');
+  await page.getByRole('button', { name: /Select pharmacy workspace/ }).click();
+  await page.getByRole('menu', { name: 'Available pharmacy workspaces' }).getByRole('menuitem', { name: /Harbourview/ }).click();
+  const next = page.getByRole('region', { name: 'Next shift', exact: true });
+  const week = page.getByRole('region', { name: 'My week', exact: true });
+  await expect(next).toContainText('Published roster');
+  await expect(next).toContainText(site);
+  await expect(week).toContainText('09:00–17:00');
+  await expect(next).not.toContainText('Sibling Pharmacy');
+  await expect(next).not.toContainText('Released shift');
+  await expect(next.getByRole('button', { name: /Clock in/ })).toHaveCount(0);
+  await next.getByRole('button', { name: 'Review this shift in my roster' }).click();
+  await expect(page).toHaveURL(/\/dashboard\/pharmacist\/shifts\/roster\?pharmacy=101/);
+  expect(scheduleReads).toEqual(['/api/v1/my-confirmed-shifts/', '/api/v1/attendance/roster/worker/']);
+  expect(writes).toEqual([]);
+});
+
+
+test('a late platform response cannot replace the current scoped worker schedule', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2027-01-11T22:00:00Z'));
+  let release;
+  const platform = new Promise(resolve => { release = resolve; });
+  const { scheduleReads } = await fixture(page, {
+    scheduleReply: path => path.includes('/attendance/')
+      ? [{ worker_id: roleUsers.pharmacist.id, shifts: [publishedRow] }, 200]
+      : platform,
+  });
+  try {
+    await page.goto('/dashboard/pharmacist/overview');
+    await expect.poll(() => scheduleReads.length).toBe(1);
+    await page.getByRole('button', { name: /Select pharmacy workspace/ }).click();
+    await page.getByRole('menu', { name: 'Available pharmacy workspaces' }).getByRole('menuitem', { name: /Harbourview/ }).click();
+    const next = page.getByRole('region', { name: 'Next shift', exact: true });
+    await expect(next).toContainText('Published roster');
+    const finished = page.waitForEvent('requestfinished', request => /my-confirmed-shifts/.test(request.url()));
+    release([[{ ...exactBooking, pharmacy_name: 'Old Platform Pharmacy' }], 200]);
+    await finished;
+    await expect(next).toContainText(site);
+    await expect(next).not.toContainText('Old Platform Pharmacy');
+  } finally {
+    release([[], 200]);
+  }
+});

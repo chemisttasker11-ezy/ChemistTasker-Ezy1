@@ -162,8 +162,8 @@ export default function Register() {
         )}
         {isDuplicateEmail && (
           <Box sx={{ display: "flex", gap: 1.25, flexWrap: "wrap", mb: 2 }}>
-            <Button component={RouterLink} to={authStepHref("/login", authSearch)} variant="contained" sx={{ bgcolor: "#5222B8", fontWeight: 800, minHeight: 44, textTransform: "none" }}>Log in</Button>
-            <Button component={RouterLink} to={authStepHref("/password-reset", authSearch)} variant="outlined" sx={{ color: "#5222B8", borderColor: "#5222B8", fontWeight: 800, minHeight: 44, textTransform: "none" }}>Reset password</Button>
+            <Button component={RouterLink} to={authStepHref("/login", authSearch)} variant="contained" sx={{ bgcolor: "#421CAD", fontWeight: 800, minHeight: 44, textTransform: "none" }}>Log in</Button>
+            <Button component={RouterLink} to={authStepHref("/password-reset", authSearch)} variant="outlined" sx={{ color: "#421CAD", borderColor: "#421CAD", fontWeight: 800, minHeight: 44, textTransform: "none" }}>Reset password</Button>
           </Box>
         )}
 
@@ -209,7 +209,7 @@ export default function Register() {
         {hasSubmitted && !acceptedTerms && ( <Alert severity="warning" sx={{ mt: 2 }}> You must accept the Terms of Service to register. </Alert> )}
         {hasSubmitted && !captchaValue && ( <Alert severity="warning" sx={{ mt: 2 }}> Please complete the CAPTCHA to register. </Alert> )}
         <Box mt={3}>
-          <Button type="submit" fullWidth variant="contained" disabled={loading || !legalVersions || !acceptedTerms || !captchaValue} sx={{ py: 1.5, mt: 1, backgroundColor: '#5222B8', '&:hover': {backgroundColor: '#00877d'} }} >
+          <Button type="submit" fullWidth variant="contained" disabled={loading || !legalVersions || !acceptedTerms || !captchaValue} sx={{ py: 1.5, mt: 1, backgroundColor: '#421CAD', '&:hover': {backgroundColor: '#00877d'} }} >
             {loading ? <CircularProgress size={24} color="inherit" /> : "Register"}
           </Button>
         </Box>
@@ -217,7 +217,7 @@ export default function Register() {
 
         <Typography variant="body2" mt={3} textAlign="center">
           Already have an account?{" "}
-          <Link component={RouterLink} to={authStepHref("/login", authSearch)} fontWeight="bold" color="#5222B8">
+          <Link component={RouterLink} to={authStepHref("/login", authSearch)} fontWeight="bold" color="#421CAD">
             Login
           </Link>
         </Typography>

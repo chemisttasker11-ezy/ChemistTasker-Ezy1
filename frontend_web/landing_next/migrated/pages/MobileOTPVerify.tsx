@@ -239,7 +239,7 @@ export default function MobileOTPVerify() {
                 onClick={requestCode}
                 variant="outlined"
                 disabled={loading || !mobile || !firstName || !lastName || !username}
-                sx={{ mt: 2, minHeight: 44, borderColor: '#5222B8', color: '#5222B8', width: { xs: '100%', sm: 'auto' } }}
+                sx={{ mt: 2, minHeight: 44, borderColor: '#421CAD', color: '#421CAD', width: { xs: '100%', sm: 'auto' } }}
               >
                 {loading ? <CircularProgress size={22} /> : 'Send Code'}
               </Button>
@@ -295,7 +295,7 @@ export default function MobileOTPVerify() {
 
         <Typography variant="body2" mt={3} textAlign="center">
           Back to{' '}
-          <Link component={RouterLink} to="/login" fontWeight="bold" color="#5222B8">
+          <Link component={RouterLink} to="/login" fontWeight="bold" color="#421CAD">
             Login
           </Link>
         </Typography>

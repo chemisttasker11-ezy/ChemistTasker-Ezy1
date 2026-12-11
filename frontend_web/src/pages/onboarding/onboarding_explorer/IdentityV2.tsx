@@ -1,4 +1,5 @@
 // src/pages/onboarding_explorer/IdentityV2.tsx
+import { BRAND_COLORS } from '../../../constants/brandTheme';
 import * as React from 'react';
 import { Box, Button, Link, TextField, Typography, MenuItem, Alert, Snackbar, Stack } from '@mui/material';
 import { Link as RouterLink } from 'react-router-dom';
@@ -45,7 +46,7 @@ type PhotoRead = 'loading' | 'retry' | 'unavailable' | 'ready';
 const recoveryAction = {
   minHeight: 44,
   alignSelf: 'flex-start',
-  '&.Mui-focusVisible': { outline: '2px solid var(--ct-accent-strong, #5222b8)', outlineOffset: 2 },
+  '&.Mui-focusVisible': { outline: `2px solid var(--ct-accent-strong, ${BRAND_COLORS.purple})`, outlineOffset: 2 },
 } as const;
 
 export default function IdentityV2() {

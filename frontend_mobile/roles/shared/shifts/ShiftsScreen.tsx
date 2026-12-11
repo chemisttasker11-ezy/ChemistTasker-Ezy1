@@ -28,7 +28,7 @@ const ID_PREFIX = 'shift-centre';
 export default function ShiftsScreen() {
   const surface = useShiftSurface();
   const router = useRouter();
-  const { tab } = useLocalSearchParams<{ tab?: string }>();
+  const { tab, awaitingPayment } = useLocalSearchParams<{ tab?: string; awaitingPayment?: string }>();
   const sections = useMemo(() => shiftSections(surface), [surface]);
   const [requested] = useShiftSection(sections);
   const tabParam = typeof tab === 'string' ? tab : null;
@@ -45,7 +45,8 @@ export default function ShiftsScreen() {
   const boardTab = incomingBoardTab(tabParam);
 
   // A tab tap drops the one-time ?tab= so coming back to the board does not reopen Offers.
-  const select = (next: ShiftSection) => router.setParams({ section: next, tab: undefined });
+  const select = (next: ShiftSection) => router.setParams({ section: next, tab: undefined, awaitingPayment: undefined });
+  const showPaymentQueue = surface.persona === 'owner' && section === 'active' && awaitingPayment === '1';
 
   if (!surface.ready) return <ContentState kind="loading" style={styles.state} />;
   if (!section) return <ContentState kind="forbidden" style={styles.state} />;
@@ -68,7 +69,10 @@ export default function ShiftsScreen() {
       case 'community':
         return <CommunityShiftsView activeTabOverride={boardTab} />;
       case 'active':
-        return <ActiveShiftsView />;
+        return <ActiveShiftsView
+          paymentQueue={showPaymentQueue}
+          onClearPaymentQueue={showPaymentQueue ? () => select('active') : undefined}
+        />;
       case 'confirmed':
         return worker ? <WorkerConfirmedShiftsView /> : <ConfirmedShiftsView />;
       case 'history':
@@ -83,12 +87,12 @@ export default function ShiftsScreen() {
       <View style={styles.top}>
         {posterSubtitle ? (
           <View style={styles.pageHeading}>
-            <Text accessibilityRole="header" style={styles.pageTitle}>Shift Centre</Text>
+            <Text accessibilityRole="header" style={styles.pageTitle}>Shift centre</Text>
             <Text style={styles.subtitle}>{posterSubtitle}</Text>
           </View>
         ) : null}
         <ShiftSectionTabs sections={sections} value={section} onChange={select} label="Shift Centre sections" idPrefix={ID_PREFIX} />
-        <Text style={styles.subtitle}>{shiftSectionSubtitle(section, surface.persona)}</Text>
+        {!(section === 'active' && !worker) ? <Text style={styles.subtitle}>{shiftSectionSubtitle(section, surface.persona)}</Text> : null}
         {surface.persona === 'explorer' ? (
           <Link href="/shifts/public-board" asChild>
             <ScalePressable

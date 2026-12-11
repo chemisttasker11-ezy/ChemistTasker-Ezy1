@@ -18,7 +18,7 @@ export function dashboardTitleForRole(role?: string | null, otherStaffRoleType?:
   if (normalized === "PHARMACIST") return "Pharmacist Dashboard";
   if (normalized === "OTHER_STAFF") return `${otherStaffRoleLabel(otherStaffRoleType)} Dashboard`;
   if (normalized === "EXPLORER") return "New to pharmacy dashboard";
-  if (normalized.includes("ORG") || normalized === "ORGANIZATION") return "Organization Dashboard";
+  if (normalized.includes("ORG") || normalized === "ORGANIZATION") return "Organisation Dashboard";
   return "Dashboard";
 }
 
@@ -26,7 +26,7 @@ export function userRoleLabel(role?: string | null, otherStaffRoleType?: string 
   const normalized = String(role || "").toUpperCase();
   if (normalized === "OTHER_STAFF") return otherStaffRoleLabel(otherStaffRoleType);
   if (normalized === "EXPLORER") return "New to pharmacy";
-  if (normalized.includes("ORG") || normalized === "ORGANIZATION") return "Organization";
+  if (normalized.includes("ORG") || normalized === "ORGANIZATION") return "Organisation";
   if (!normalized) return "Member";
   return normalized
     .toLowerCase()

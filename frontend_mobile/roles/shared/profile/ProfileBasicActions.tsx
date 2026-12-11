@@ -20,7 +20,7 @@ export default function ProfileBasicActions({ persona, verified, phone }: {
     <Surface elevation={0} style={styles.panel}>
       <Text variant="titleMedium" style={styles.title}>Photo & verification</Text>
       <Text variant="bodySmall" style={styles.hint}>
-        Your profile photo helps pharmacies recognise you in Hub and chat. Update it from your profile.
+        Your profile photo helps pharmacies recognise you in Hub and chat.
       </Text>
       <Button mode="outlined" icon="camera-outline"
         accessibilityLabel="Manage profile photo" contentStyle={styles.action}

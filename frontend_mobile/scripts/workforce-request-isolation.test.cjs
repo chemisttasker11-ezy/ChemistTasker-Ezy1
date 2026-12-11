@@ -237,6 +237,7 @@ test('my-roster production: scope transition does not deadlock, ignores stale co
       if (id === '@/context/WorkspaceContext') return { useWorkspace: () => ({ selectedPharmacyId: 1, isLoading: false }) };
       if (id === '@/components/ui') return { ContentState: 'ContentState' };
       if (id === '@/roles/shared/dashboard/workerHomeLogic') return { ownRosterAssignments: arr => arr };
+      if (id === '@/roles/shared/dashboard/managerHomeLogic') return { roleWord: role => role, timeRange: (start, end) => `${start}-${end}` };
       if (id === '@/features/parity/utils') return {
         asArray: a => Array.isArray(a) ? a : (a ? [a] : []),
         dateFromIso: d => new Date(d),

@@ -58,11 +58,11 @@ export function InvoiceRow({ invoice, busy, viewInvoice, onPdf, onMenu }: {
         {partPaid ? <Typography sx={{ ...rowMeta, fontSize: 12.5 }}>{dollars(invoice.balance)} still owed</Typography> : null}
       </Box>
       <Stack direction="row" spacing={0.75} justifyContent="flex-end">
-        <Button variant="outlined" disabled={busy} startIcon={isInvoice ? <Pencil size={15} /> : <Download size={15} />} onClick={() => { if (isInvoice) viewInvoice(invoice); else onPdf(invoice); }} sx={{ minHeight: 40, minWidth: 96 }}>
+        <Button variant="outlined" disabled={busy} startIcon={isInvoice ? <Pencil size={15} /> : <Download size={15} />} onClick={() => { if (isInvoice) viewInvoice(invoice); else onPdf(invoice); }} sx={{ minHeight: 44, minWidth: 96 }}>
           {isInvoice ? (financeStatus(invoice) === 'Revision requested' ? 'Fix' : 'Open') : 'PDF'}
         </Button>
         <Tooltip title="More actions">
-          <IconButton aria-label={`More actions for ${invoice.number}`} disabled={busy} onClick={event => onMenu(event.currentTarget, invoice)} sx={{ width: 40, height: 40, border: '1px solid var(--ct-border-color)', borderRadius: '12px' }}>
+          <IconButton aria-label={`More actions for ${invoice.number}`} disabled={busy} onClick={event => onMenu(event.currentTarget, invoice)} sx={{ width: 44, height: 44, border: '1px solid var(--ct-border-color)', borderRadius: '12px' }}>
             <MoreHorizontal size={18} />
           </IconButton>
         </Tooltip>

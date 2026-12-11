@@ -45,7 +45,7 @@ function harness(platform, manager, options = {}) {
   };
   const shared = { ...core, workforce, fetchPharmaciesService: async () => [{ id: 7, name: 'Current pharmacy' }, { id: 8, name: 'Next pharmacy' }] };
   const common = { react: engine.react, 'react/jsx-runtime': { jsx, jsxs: jsx }, '@chemisttasker/shared-core': shared };
-  const balanceView = load(platform === 'web' ? '../frontend_web/src/features/workforce/LeaveBalanceSummary.tsx' : 'features/workforce/LeaveBalanceSummary.tsx', {
+  const balanceView = load(platform === 'web' ? '../frontend_web/src/features/workforce/LeaveBalanceSummary.tsx' : 'features/workforce/LeaveBalanceSummary.tsx', { './leaveLabels': load('../frontend_web/src/features/workforce/leaveLabels.ts', {}), 
     ...common, '@mui/material': mui, 'react-native': { View: 'View' }, 'react-native-paper': paper,
     '@/features/parity/ParityUI': ui, '@/constants/tokens': { touch: { min: 48 } },
   });
@@ -56,7 +56,7 @@ function harness(platform, manager, options = {}) {
     const coverActions = load('../frontend_web/src/features/workforce/LeaveCoverActions.tsx', {
       ...common, '@mui/material': mui, 'react-router-dom': { Link: 'Link' },
     });
-    Component = load(`../frontend_web/src/features/workforce/${manager ? 'ManagerLeavePage' : 'MyLeavePage'}.tsx`, {
+    Component = load(`../frontend_web/src/features/workforce/${manager ? 'ManagerLeavePage' : 'MyLeavePage'}.tsx`, { '../../constants/brandTheme': { BRAND_COLORS: new Proxy({}, { get: () => '#421CAD' }) }, './leaveLabels': load('../frontend_web/src/features/workforce/leaveLabels.ts', {}), '../../components/ui/ConfirmDialog': { ConfirmDialog: () => null }, 
       ...common, '@mui/material': mui, './api': api,
       '../../contexts/AuthContext': { useAuth: () => ({ user: env.user, hasCapability }) },
       '../../utils/dashboardPath': load('../frontend_web/src/utils/dashboardPath.ts', {}),
@@ -186,7 +186,7 @@ test('actual Expo worker leave preserves a confirmed balance with unread request
   tree = await empty.engine.settle(empty.Page);
   assert.equal(tree.find(row => row.type === 'EmptyState').props.title, 'No leave requests');
   assert.equal(tree.find(row => row.type === 'ParityPage').props.error, '');
-  assert.match(text(tree), /An authoritative leave balance is not available yet/);
+  assert.match(text(tree), /Your leave balance isn't available yet/);
   empty.engine.unmount();
 });
 
@@ -243,7 +243,7 @@ for (const platform of ['web', 'native']) {
     assert.deepEqual(h.calls.balances.map(value => value && { ...value }), [manager ? { pharmacy_id: 7 } : undefined]);
     h.click(h.button(tree, 'Show balance history'));
     tree = await h.engine.settle(h.Page);
-    assert.ok(text(tree).includes('OPENING · 9007199254740993.123456 hours'));
+    assert.ok(text(tree).includes('Opening · 9007199254740993.123456 hours'));
     assert.ok(text(tree).includes('verified-opening'));
     assert.ok(text(tree).includes(`Effective: ${recordedTime} · Recorded: ${recordedTime}`));
     h.engine.unmount();

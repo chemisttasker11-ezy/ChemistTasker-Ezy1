@@ -38,7 +38,7 @@ import { TalentOfferDialog } from './components/TalentOfferDialog';
 import TalentCardV2 from './components/TalentCardV2';
 import { usePublicAvailabilityEligibility } from './publicAvailabilityEligibility';
 import { mobilePendingPitchStore, submitPendingPitch } from './pendingPitch';
-import { colors } from '@/constants/tokens';
+import { colors, touch } from '@/constants/tokens';
 
 const titleCase = (value: string) =>
   value
@@ -1150,13 +1150,13 @@ export function TalentBoardInner({
         ) : null}
         <View style={styles.headerRow}>
           <View style={{ flex: 1 }}>
-            <Text variant="headlineSmall" style={styles.title}>Find Talent</Text>
+            <Text variant="headlineSmall" style={styles.title}>Find talent</Text>
             {privateFeedFailure ? null : (
               <Text style={styles.subtitle}>{loading ? 'Loading...' : `Showing ${resultCount} active candidates matching your criteria`}</Text>
             )}
             <View style={{ alignSelf: 'flex-start', marginLeft: -8 }}><BadgeGuideButton /></View>
           </View>
-          <IconButton icon="tune" onPress={() => setIsSidebarOpen(true)} />
+          <IconButton icon="tune" accessibilityLabel="Open filters" style={{ minWidth: touch.min, minHeight: touch.min }} onPress={() => setIsSidebarOpen(true)} />
         </View>
         {activeFilterCount > 0 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chipsRow}>
@@ -1199,13 +1199,15 @@ export function TalentBoardInner({
               ? (
                 <View style={styles.emptyBox}>
                   <Text variant="titleMedium" style={{ fontWeight: '700' }}>No candidates found</Text>
-                  <Text style={styles.subtitle}>We could not find any staff profiles matching your criteria.</Text>
-                  <Button mode="outlined" onPress={clearAllFilters}>Reset Filters</Button>
+                  <Text style={styles.subtitle}>{activeFilterCount > 0 ? 'No staff profiles match these filters.' : 'There are no staff profiles to show yet.'}</Text>
+                  {activeFilterCount > 0 ? <Button mode="outlined" contentStyle={styles.readAction} onPress={clearAllFilters}>Reset filters</Button>
+                    : !publicMode && canRequestBooking ? <Button mode="outlined" contentStyle={styles.readAction} onPress={() => router.push(postShiftRoute as any)}>Post a shift</Button>
+                    : <Text style={styles.subtitle}>New profiles appear here as people join.</Text>}
                 </View>
                 )
               : null}
         </View>
-        {privateFeedFailure ? null : (
+        {privateFeedFailure || pageCount <= 1 ? null : (
           <View style={styles.paginationRow}>
             <Button mode="outlined" disabled={page <= 1} onPress={() => setPage((p) => Math.max(1, p - 1))}>Prev</Button>
             <Text style={styles.subtitle}>Page {page} / {pageCount}</Text>
@@ -1221,7 +1223,7 @@ export function TalentBoardInner({
           disabled={pitchDeleting || deleteConfirmState.open}
           onPress={() => setPitchOpen(true)}
         >
-          <Icon source="plus" size={24} color="#FFFFFF" />
+          <Icon source="plus" size={24} color={colors.onPrimary} />
         </TouchableOpacity>
       ) : null}
       <PitchDialog
@@ -1273,9 +1275,9 @@ const styles = StyleSheet.create({
   errorText: { color: colors.danger, marginBottom: 4 },
   chipsRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   emptyBox: { borderWidth: 1, borderColor: colors.divider, borderRadius: 12, backgroundColor: colors.surfaceBg, padding: 20, alignItems: 'center', gap: 8 },
-  readAction: { minHeight: 44 },
+  readAction: { minHeight: touch.min },
   paginationRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
-  fab: { position: 'absolute', right: 20, bottom: 24, width: 56, height: 56, borderRadius: 28, backgroundColor: '#6366F1', justifyContent: 'center', alignItems: 'center', elevation: 6 },
+  fab: { position: 'absolute', right: 20, bottom: 24, width: 56, height: 56, borderRadius: 28, backgroundColor: colors.accent, justifyContent: 'center', alignItems: 'center', elevation: 6 },
 });
 
 export default function TalentBoard(props: TalentBoardProps) {
