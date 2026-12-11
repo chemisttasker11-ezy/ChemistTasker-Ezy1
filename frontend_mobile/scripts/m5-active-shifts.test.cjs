@@ -55,7 +55,7 @@ const bookingReviewText = body => typeof body === 'string' ? body : collect(body
 
 function mount() {
   const state = { role: 'EXPLORER', id: 501, pathname: '/explorer/shifts',
-    section: 'confirmed', tab: null, workspace: 'platform' };
+    section: 'confirmed', tab: null, awaitingPayment: undefined, workspace: 'platform' };
   const mounted = [];
   const navigated = [];
   const slots = [];
@@ -77,10 +77,11 @@ function mount() {
     setParams(update) {
       if (Object.prototype.hasOwnProperty.call(update, 'section')) state.section = update.section;
       if (Object.prototype.hasOwnProperty.call(update, 'tab')) state.tab = update.tab;
+      if (Object.prototype.hasOwnProperty.call(update, 'awaitingPayment')) state.awaitingPayment = update.awaitingPayment;
     },
     push(url) { navigated.push(url); },
   };
-  const expo = { useLocalSearchParams: () => ({ section: state.section, tab: state.tab }),
+  const expo = { useLocalSearchParams: () => ({ section: state.section, tab: state.tab, awaitingPayment: state.awaitingPayment }),
     useRouter: () => router, usePathname: () => state.pathname };
   const core = load('roles/shared/shifts/shiftSurface.ts', {});
   const logic = load('roles/shared/shifts/shiftsScreenLogic.ts', { './shiftSurface': core });
@@ -108,7 +109,7 @@ function mount() {
       .map(key => [key, key])),
     '@/components/ui': ui, './shiftSurface': core,
   });
-  const panel = name => function Panel() { mounted.push(name); return jsx('Panel', { name }); };
+  const panel = name => function Panel(props) { mounted.push(name); return jsx('Panel', { name, ...props }); };
   const imports = {
     react, 'react/jsx-runtime': { jsx, jsxs: jsx }, 'expo-router': expo,
     'react-native': { View: 'View', Text: 'Text', StyleSheet: { create: styles => styles } },
@@ -174,6 +175,18 @@ test('C worker screen retains its existing sections without manager header', () 
   assert.deepEqual(app.render().mounted, ['personal-confirmed-api']);
 });
 
+
+test('owner pending-payment link opens the filtered Active panel and can return to the full list', () => {
+  const app = mount();
+  Object.assign(app.state, { role: 'OWNER', pathname: '/owner/shifts', section: 'active', awaitingPayment: '1' });
+  const readActive = () => collect(app.render().tree, node => node.type === 'Panel' && node.props.name === 'manager-active')[0]?.props;
+  const queue = readActive();
+  assert.equal(queue?.paymentQueue, true);
+  queue.onClearPaymentQueue();
+  assert.equal(readActive()?.paymentQueue, false);
+  Object.assign(app.state, { role: 'ORGANIZATION', pathname: '/organization/shifts', awaitingPayment: '1' });
+  assert.equal(readActive(), undefined, "an organization without shift authority does not mount the queue");
+});
 
 const deadlinePresentation = load('../shared-core/src/domains/shifts/paymentCountdown.ts', {});
 const clockStart = Date.parse('2026-11-19T10:00:00Z');
