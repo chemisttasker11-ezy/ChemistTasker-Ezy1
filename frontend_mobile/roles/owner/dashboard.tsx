@@ -33,6 +33,7 @@ import {
 import {
   applicantCount,
   ownerStep,
+  ownerPaymentReviewRoute,
   type StepKey,
   formatDay,
   hoursUntil,
@@ -207,10 +208,12 @@ export default function OwnerDashboard() {
       payment: () => ({
         key: 'payment',
         title: data.awaiting.length > 1 ? `${data.awaiting.length} bookings waiting for payment` : `Pay to confirm ${offerStart ? formatDay(offerStart, now) : 'your booking'}`,
-        body: `A locum accepted${offer.shiftDetail?.pharmacyName ? ` at ${offer.shiftDetail.pharmacyName}` : ''}. The booking is confirmed once payment is verified.`,
+        body: data.awaiting.length > 1
+          ? 'Review the bookings that still need payment. Each booking is confirmed once payment is verified.'
+          : `A locum accepted${offer.shiftDetail?.pharmacyName ? ` at ${offer.shiftDetail.pharmacyName}` : ''}. The booking is confirmed once payment is verified.`,
         action: 'Review and pay',
         icon: <CreditCard />,
-        onPress: () => go('/owner/shifts'),
+        onPress: () => go(ownerPaymentReviewRoute(data.awaiting)),
       }),
       applicants: () => ({
         key: 'applicants',
@@ -318,7 +321,7 @@ export default function OwnerDashboard() {
                 detail="Confirmed once payment is verified"
                 count={data!.awaiting.length}
                 countLabel={plural(data!.awaiting.length, 'booking')}
-                onPress={() => go('/owner/shifts')}
+                onPress={() => go(ownerPaymentReviewRoute(data!.awaiting))}
               />
             ) : null}
             {inbox?.attendance?.count ? (

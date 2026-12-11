@@ -341,3 +341,20 @@ import '../../../scripts/m5-post-shift-look.test.cjs';
 
 // Mounted same-render business-action regressions for M5-02 candidate workspace.
 import '../../../scripts/m5-shift-actions.test.cjs';
+
+test('payment queue uses fresh pending options and does not undo pharmacy scoping', () => {
+  const rows = [
+    { id: 1, pharmacyId: 7, paymentOptions: [{ offerId: 101 }] },
+    { id: 2, pharmacyId: 7, paymentOptions: [] },
+    { id: 3, pharmacyId: 8, paymentOptions: [{ offerId: 103 }] },
+    { id: 4, pharmacyId: 7, paymentOptions: [{ offerId: 0 }] },
+  ];
+  const queue = (source, pharmacy) => Array.from(
+    runtime.shiftsAwaitingPayment(runtime.filterShiftsByPharmacy(source, pharmacy)),
+    (shift) => shift.id,
+  );
+  assert.deepEqual(queue(rows, null), [1, 3]);
+  assert.deepEqual(queue(rows, 7), [1]);
+  assert.deepEqual(queue(rows, 8), [3]);
+  assert.deepEqual(queue(rows.map(({ paymentOptions, ...shift }) => shift), 7), []);
+});
