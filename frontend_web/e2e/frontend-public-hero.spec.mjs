@@ -72,6 +72,7 @@ for (const viewport of [
     const figure = hero.getByRole('figure');
     const portraits = figure.getByRole('img');
     await expect(portraits).toHaveCount(2);
+    await expect(figure.getByRole('img', { name: 'Pharmacy assistant in a black uniform' })).toHaveAttribute('src', /hero-pharmacy-assistant/);
     const figureCaption = await figure.locator('figcaption').boundingBox();
     expect(figureCaption).not.toBeNull();
     for (const image of await portraits.all()) {
