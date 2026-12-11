@@ -388,6 +388,7 @@ function TimesheetsContent({ initialPharmacy, invalidScope, isDelegated }: {
   const working = busy !== '';
   const spinner = (kind: Busy, icon: ReactElement) => (busy === kind ? <CircularProgress size={16} color="inherit" /> : icon);
 
+  const selectedPharmacyName = pharmacies.find(row => row.id === pharmacyId)?.name;
   const pharmacyPicker = !isDelegated && pharmacies.length > 1 ? (
     <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 240 } }}>
       <InputLabel id="timesheets-pharmacy">Pharmacy</InputLabel>
@@ -413,6 +414,11 @@ function TimesheetsContent({ initialPharmacy, invalidScope, isDelegated }: {
         {pharmacies.map((row) => <MenuItem key={row.id} value={row.id}>{row.name}</MenuItem>)}
       </Select>
     </FormControl>
+  ) : selectedPharmacyName ? (
+    // Without a picker (delegated or single site) still say whose timesheets these are.
+    <Typography variant="body2" sx={{ color: 'var(--ct-text-secondary)', overflowWrap: 'anywhere' }}>
+      Pharmacy: <Box component="strong" sx={{ color: 'var(--ct-text-primary)' }}>{selectedPharmacyName}</Box>
+    </Typography>
   ) : null;
 
   if (sessionChanged || getSessionGeneration() !== session) return <DashboardContentState kind="error"

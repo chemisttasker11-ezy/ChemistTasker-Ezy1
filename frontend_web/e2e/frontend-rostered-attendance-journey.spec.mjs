@@ -142,7 +142,9 @@ test('J07: delegated roster manager recovers one overnight row, reloads it, and 
   await expect(handoff).toHaveAttribute('href', timesheetsPage);
   await handoff.press('Enter');
   await expect(page).toHaveURL(`${baseURL}${timesheetsPage}`);
-  await expect(page.getByRole('combobox', { name: 'Pharmacy' })).toContainText(selectedPharmacy.name);
+  // A delegated Admin is pinned to the active site: no picker, but the page names it.
+  await expect(page.getByRole('combobox', { name: 'Pharmacy' })).toHaveCount(0);
+  await expect(page.getByRole('main')).toContainText(`Pharmacy: ${selectedPharmacy.name}`);
   await expect(page.getByRole('button', { name: `Review ${otherWorker.name}'s timesheet` })).toBeVisible();
   await openWorker(page);
   await expect(page.getByText('Version 3', { exact: true })).toBeVisible();

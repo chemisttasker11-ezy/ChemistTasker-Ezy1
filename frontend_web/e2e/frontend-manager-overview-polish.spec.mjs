@@ -59,6 +59,8 @@ async function fixture(page, {
   await page.evaluate(() => document.fonts.ready);
   return { screen, reads, walletReads, writes };
 }
+// The header quick action reads "Roster"; the roster outlook below has its own "Open roster" link.
+const rosterAction = screen => screen.getByRole('button', { name: 'Open roster', exact: true }).filter({ hasText: /^Roster$/ });
 const scopedRead = id => ({ method: 'GET', workspace: 'internal', pharmacy: String(id) });
 const caseWidths = [{ width: 390, mode: 'light' }, { width: 1440, mode: 'light' }, { width: 320, mode: 'dark' }];
 
@@ -73,11 +75,11 @@ for (const { width, mode } of caseWidths) {
     await expect(upcoming.getByText('9', { exact: true })).toBeVisible();
     await expect(upcoming.getByText('14', { exact: true })).toBeVisible();
     await expect(staffing).toBeInViewport();
-    await expect(screen.getByRole('button', { name: 'Open roster', exact: true })).toBeInViewport();
+    await expect(rosterAction(screen)).toBeInViewport();
     await expect(screen.getByRole('button', { name: 'Post a shift', exact: true })).toBeInViewport();
     await expect(upcoming).toBeInViewport();
     if (width === 390) {
-      const roster = await screen.getByRole('button', { name: 'Open roster', exact: true }).boundingBox();
+      const roster = await rosterAction(screen).boundingBox();
       const hub = await screen.getByRole('button', { name: 'Pharmacy Hub', exact: true }).boundingBox();
       expect(Math.abs(roster.y - hub.y)).toBeLessThan(1);
       expect(Math.min(roster.height, hub.height)).toBeGreaterThanOrEqual(44);
@@ -125,7 +127,7 @@ test('delegated dashboard and wallet outages retry their own read without showin
   await expect(screen.getByText('No recent activity yet.')).toHaveCount(0);
   await expect(screen.getByText('Internal diagnostics ignored')).toHaveCount(0);
   await expect(screen.getByRole('region', { name: 'Staffing figures' })).toHaveCount(0);
-  await expect(screen.getByRole('button', { name: 'Open roster', exact: true })).toBeInViewport();
+  await expect(rosterAction(screen)).toBeInViewport();
   await page.screenshot({ path: testInfo.outputPath('manager-390-outage.png'), animations: 'disabled' });
 
   if (process.env.CT_MANAGER_OVERVIEW_AXE) {
