@@ -30,7 +30,7 @@ test('staff tick a planner checklist line and the feed reflects the new state', 
         if (path.endsWith('/calendar-drafts/101/')) return json(route, { items: [], has_more: false });
     });
     await page.goto(`/dashboard/owner/calendar?pharmacy_id=101&date=${date}`);
-    await page.getByRole('button', { name: 'Plan week' }).click();
+    await page.getByRole('button', { name: 'Planner', exact: true }).click();
     const agenda = page.getByRole('region', { name: 'Weekly planner' }).getByRole('list', { name: 'Selected day agenda' });
     const checklist = agenda.getByRole('list', { name: 'Checklist for Opening duties' });
     await expect(checklist.getByText('Count safe')).toBeVisible();

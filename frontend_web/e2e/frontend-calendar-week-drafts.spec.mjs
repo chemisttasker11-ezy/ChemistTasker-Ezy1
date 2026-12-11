@@ -27,7 +27,7 @@ test('manager saves privately, sees assignee, and publishes only ready drafts', 
         }
     });
     await page.goto(`/dashboard/owner/calendar?pharmacy_id=101&date=${date}`);
-    await page.getByRole('button', { name: 'Plan week' }).click();
+    await page.getByRole('button', { name: 'Planner', exact: true }).click();
     await page.getByRole('button', { name: 'Add draft' }).click();
     const editor = page.getByRole('dialog', { name: 'Add private draft' });
     await editor.getByRole('textbox', { name: 'Title' }).fill('Stock check');

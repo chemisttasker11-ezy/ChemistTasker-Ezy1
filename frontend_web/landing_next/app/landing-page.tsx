@@ -3,6 +3,12 @@
 import PublicHeader from '@/public/header';
 import Link from 'next/link';
 import Image from 'next/image';
+import LinkedInIcon from '@mui/icons-material/LinkedIn';
+import FacebookIcon from '@mui/icons-material/Facebook';
+import InstagramIcon from '@mui/icons-material/Instagram';
+import YouTubeIcon from '@mui/icons-material/YouTube';
+import WhatsAppIcon from '@mui/icons-material/WhatsApp';
+import LanguageIcon from '@mui/icons-material/Language';
 import { staffPersonas } from './persona-data';
 import { mobileAppLinks, publicRoutes } from '@/public/routes';
 import {useSession} from '@/shared/session-provider';
@@ -23,6 +29,15 @@ const features = [
   { icon: MessageCircle, title: 'Conversations with context.', text: 'Keep chat, announcements and team updates together in Pharmacy Hub.', colour: 'cyan' },
   { icon: FileText, title: 'Less invoice admin.', text: 'Create and manage shift invoices with the details already close at hand.', colour: 'purple' },
 ];
+const officialLinks = [
+  ['LinkedIn', 'https://www.linkedin.com/company/chemisttasker/', LinkedInIcon],
+  ['Facebook', 'https://www.facebook.com/ChemistTasker', FacebookIcon],
+  ['Instagram', 'https://www.instagram.com/chemisttasker_au/', InstagramIcon],
+  ['YouTube', 'https://www.youtube.com/@ChemistTasker', YouTubeIcon],
+  ['WhatsApp Business', 'https://wa.me/61493012859', WhatsAppIcon],
+  ['Website', 'https://www.chemisttasker.com.au', LanguageIcon],
+] as const;
+
 const faqs = [
   ['Who is ChemistTasker for?', 'ChemistTasker brings together pharmacy owners, pharmacists, pharmacy assistants, technicians, other staff and organisations. Each role has a workspace suited to its needs.'],
   ['Can I manage more than one pharmacy?', 'The owner workspace includes multi-pharmacy management, so you can organise pharmacy locations and their teams from one account.'],
@@ -34,7 +49,7 @@ const faqs = [
 function Logo({ footer = false }: { footer?: boolean }) { return <Link href={publicRoutes.home} className={`logo ${footer ? 'footer-logo' : ''}`} aria-label="ChemistTasker home"><img src="/assets/calculator-wordmark.png" alt="ChemistTasker — Pharmacy Workforce Platform" /></Link>; }
 function LinkButton({ children, path, secondary = false }: { children: React.ReactNode; path: string; secondary?: boolean }) { return <Link className={`button ${secondary ? 'secondary' : 'primary'}`} href={path}>{children}<ArrowUpRight size={17} /></Link>; }
 
-export default function LandingPage() {
+export default function LandingPage({ focusPlatformSection = false }: { focusPlatformSection?: boolean }) {
   const {user,status,reload}=useSession();
   const startPath=user?publicRoutes.dashboard:publicRoutes.register;
   const [reduceMotion, setReduceMotion] = useState(false);
@@ -49,6 +64,19 @@ export default function LandingPage() {
     const index = (staffRole + offset + staffPersonas.length) % staffPersonas.length;
     return { persona: staffPersonas[index], index, distance: Math.abs(offset), active: offset === 0 };
   });
+
+  useEffect(() => {
+    if (!focusPlatformSection) return;
+    const section = window.location.hash.slice(1);
+    if (!['features', 'workspaces', 'how-it-works'].includes(section)) return;
+    // The explicit platform view may mount after Next first handles the hash.
+    const frame = window.requestAnimationFrame(() => {
+      const target = document.getElementById(section);
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusPlatformSection]);
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -69,7 +97,7 @@ export default function LandingPage() {
   }, [staffRole, reduceMotion]);
 
   return <>
-    <PublicHeader skipTarget="main"/>
+    <PublicHeader skipTarget="main" hasPlatformSections/>
     <main id="main">
       <section className="hero">
         <div className="container hero-shell">
@@ -119,7 +147,7 @@ export default function LandingPage() {
       </section>
 
 
-      <section id="workspaces" className="section container persona-showcase">
+      <section id="workspaces" tabIndex={-1} className="section container persona-showcase">
         <div className="pharmacy-team-portrait">
           <img src="/assets/personas/pharmacy-team.png" alt="A pharmacy team together in their workplace" loading="lazy" />
         </div>
@@ -193,10 +221,10 @@ export default function LandingPage() {
         </div>
       </section>
 
-      <section id="features" className="section container"><div className="section-heading"><div><p className="eyebrow">LESS JUGGLING. MORE CONNECTION.</p><h2>Everything your workforce needs.<br/><span className="muted-heading">Finally, in one place.</span></h2></div><p>From filling a shift to keeping your team in the loop.<br/>Make room for a more organised working day.</p></div><div className="feature-grid">{features.map(({icon:Icon,title,text,colour})=><article className="feature-card" key={title}><span className={`icon-box ${colour}`}><Icon size={23}/></span><h3>{title}</h3><p>{text}</p></article>)}</div><div className="clinical-utility"><Link className="hero-calculator" href={publicRoutes.calculator} aria-label="Open children's dose calculator"><span className="hero-calculator-icon"><MeasuringCylinder/></span><span className="hero-calculator-copy"><span className="hero-calculator-kicker">CLINICAL UTILITY</span><strong>Children’s dose calculator</strong><span>Oral anti-infectives · Source-linked doses</span></span><ArrowUpRight size={18} aria-hidden="true"/></Link></div><div className="feature-jumps"><a className="text-link" href="#all-features">Explore all capabilities <ArrowRight size={18}/></a><a className="text-link" href="#escalation">Watch the five-tier concept <ArrowRight size={18}/></a></div></section>
+      <section id="features" tabIndex={-1} className="section container"><div className="section-heading"><div><p className="eyebrow">LESS JUGGLING. MORE CONNECTION.</p><h2>Everything your workforce needs.<br/><span className="muted-heading">Finally, in one place.</span></h2></div><p>From filling a shift to keeping your team in the loop.<br/>Make room for a more organised working day.</p></div><div className="feature-grid">{features.map(({icon:Icon,title,text,colour})=><article className="feature-card" key={title}><span className={`icon-box ${colour}`}><Icon size={23}/></span><h3>{title}</h3><p>{text}</p></article>)}</div><div className="clinical-utility"><Link className="hero-calculator" href={publicRoutes.calculator} aria-label="Open children's dose calculator"><span className="hero-calculator-icon"><MeasuringCylinder/></span><span className="hero-calculator-copy"><span className="hero-calculator-kicker">CLINICAL UTILITY</span><strong>Children’s dose calculator</strong><span>Oral anti-infectives · Source-linked doses</span></span><ArrowUpRight size={18} aria-hidden="true"/></Link></div><div className="feature-jumps"><a className="text-link" href="#all-features">Explore all capabilities <ArrowRight size={18}/></a><a className="text-link" href="#escalation">Watch the five-tier concept <ArrowRight size={18}/></a></div></section>
       <TierExplainer/>
 
-      <section id="how-it-works" className="workflow-section"><div className="container workflow-grid"><div><p className="eyebrow">A LITTLE MORE ORDER. A LOT MORE EASE.</p><h2>Make space for<br/>a smoother day.</h2><p className="section-description">Keep the plan visible, the team informed and the next step clear. Your pharmacy’s everyday work deserves a place of its own.</p><ul className="check-list"><li><Check/> Plan tasks and events in a shared calendar</li><li><Check/> Stay across availability and coverage</li><li><Check/> Keep updates close to the work</li></ul><Link className="text-link" href={startPath}>Bring your team together <ArrowRight size={18}/></Link></div><div className="calendar-demo" aria-label="Illustrative pharmacy calendar"><div className="demo-top"><div><span className="demo-label">YOUR PHARMACY, AT A GLANCE</span><h3>The day ahead</h3></div><span className="demo-tag">Product preview</span></div><div className="calendar-heading"><strong>Monday, 7 September</strong><CalendarDays size={18}/></div><div className="week-row">{['MON','TUE','WED','THU','FRI'].map((d,i)=><div key={d} className={i===0?'selected':''}><span>{d}</span><strong>{7+i}</strong></div>)}</div><div className="task-row"><span className="task-time">08:30</span><span className="task-line purple-line"/><div><strong>Opening checklist</strong><span>Daily tasks · Pharmacy team</span></div><span className="status done">Done</span></div><div className="task-row"><span className="task-time">10:00</span><span className="task-line cyan-line"/><div><strong>Team handover</strong><span>Keep everyone in the loop</span></div><span className="status">Upcoming</span></div><div className="task-row"><span className="task-time">14:00</span><span className="task-line pink-line"/><div><strong>Stock review</strong><span>A little planning goes a long way</span></div><span className="status">Upcoming</span></div><div className="demo-bottom"><CheckCheck size={17}/> A shared plan. A connected team.</div></div></div></section>
+      <section id="how-it-works" tabIndex={-1} className="workflow-section"><div className="container workflow-grid"><div><p className="eyebrow">A LITTLE MORE ORDER. A LOT MORE EASE.</p><h2>Make space for<br/>a smoother day.</h2><p className="section-description">Keep the plan visible, the team informed and the next step clear. Your pharmacy’s everyday work deserves a place of its own.</p><ul className="check-list"><li><Check/> Plan tasks and events in a shared calendar</li><li><Check/> Stay across availability and coverage</li><li><Check/> Keep updates close to the work</li></ul><Link className="text-link" href={startPath}>Bring your team together <ArrowRight size={18}/></Link></div><div className="calendar-demo" aria-label="Illustrative pharmacy calendar"><div className="demo-top"><div><span className="demo-label">YOUR PHARMACY, AT A GLANCE</span><h3>The day ahead</h3></div><span className="demo-tag">Product preview</span></div><div className="calendar-heading"><strong>Monday, 7 September</strong><CalendarDays size={18}/></div><div className="week-row">{['MON','TUE','WED','THU','FRI'].map((d,i)=><div key={d} className={i===0?'selected':''}><span>{d}</span><strong>{7+i}</strong></div>)}</div><div className="task-row"><span className="task-time">08:30</span><span className="task-line purple-line"/><div><strong>Opening checklist</strong><span>Daily tasks · Pharmacy team</span></div><span className="status done">Done</span></div><div className="task-row"><span className="task-time">10:00</span><span className="task-line cyan-line"/><div><strong>Team handover</strong><span>Keep everyone in the loop</span></div><span className="status">Upcoming</span></div><div className="task-row"><span className="task-time">14:00</span><span className="task-line pink-line"/><div><strong>Stock review</strong><span>A little planning goes a long way</span></div><span className="status">Upcoming</span></div><div className="demo-bottom"><CheckCheck size={17}/> A shared plan. A connected team.</div></div></div></section>
 
       <FeatureCatalogue/>
 
@@ -214,6 +242,13 @@ export default function LandingPage() {
       <section className="section container faq-section"><div><p className="eyebrow">A FEW THINGS YOU MIGHT BE WONDERING</p><h2>Let’s clear things up.</h2><p>Getting started should feel simple.</p></div><div className="faq-list">{faqs.map(([q,a])=><details key={q}><summary>{q}<Plus size={19}/></summary><p>{a}</p></details>)}</div></section>
       <section className="container final-cta"><div><p className="eyebrow">YOUR NEXT CHAPTER STARTS HERE</p><h2>A more connected pharmacy.<br/>A better working day.</h2><p>Bring your people and your plans together with ChemistTasker.</p></div><LinkButton path={startPath}>{user?'Open my dashboard':'Create an account'}</LinkButton><div className="cta-circle" aria-hidden="true"/></section>
     </main>
-    <footer className="landing-footer-shell"><div className="container footer landing-footer"><div className="footer-main"><div><Logo footer/><p>The people behind every pharmacy.<br/>The platform bringing them together.</p></div><div><h2>Platform</h2><a href="#features">Features</a><Link href={publicRoutes.publicShifts}>Find a Shift</Link><Link href={publicRoutes.publicTalent}>Find Talent</Link><Link href={publicRoutes.pricing}>Pricing</Link><Link href={publicRoutes.organizationPricing}>Organisations</Link></div><div><h2>Your workspace</h2><a href="#workspaces" onClick={()=>setStaffRole(0)}>Owner</a><a href="#workspaces" onClick={()=>setStaffRole(2)}>Pharmacist</a><a href="#workspaces" onClick={()=>setStaffRole(4)}>Pharmacy team</a><Link href={user?publicRoutes.dashboard:`${publicRoutes.register}?role=EXPLORER`}>New to pharmacy</Link></div><div><h2>Ready when you are</h2><AccountControls/><span className="footer-caption">Made for Australian pharmacies.</span></div></div><div className="footer-bottom"><span>© {new Date().getFullYear()} ChemistTasker. All rights reserved.</span><div><Link href={publicRoutes.privacy}>Privacy policy</Link><Link href={publicRoutes.terms}>Terms of service</Link></div><span>People. Pharmacy. Possibility.</span></div></div></footer>
+    <footer className="landing-footer-shell"><div className="container footer landing-footer">
+      <div className="footer-main"><div><Logo footer/><p>The people behind every pharmacy.<br/>The platform bringing them together.</p></div><div><h2>Platform</h2><a href="#features">Features</a><Link href={publicRoutes.publicShifts}>Find a Shift</Link><Link href={publicRoutes.publicTalent}>Find Talent</Link><Link href={publicRoutes.pricing}>Pricing</Link><Link href={publicRoutes.organizationPricing}>Organisations</Link></div><div><h2>Your workspace</h2><a href="#workspaces" onClick={()=>setStaffRole(0)}>Owner</a><a href="#workspaces" onClick={()=>setStaffRole(2)}>Pharmacist</a><a href="#workspaces" onClick={()=>setStaffRole(4)}>Pharmacy team</a><Link href={user?publicRoutes.dashboard:`${publicRoutes.register}?role=EXPLORER`}>New to pharmacy</Link></div><div><h2>Ready when you are</h2><AccountControls/><span className="footer-caption">Made for Australian pharmacies.</span></div></div>
+      <nav className="landing-footer-links" aria-label="Official ChemistTasker links">
+        {officialLinks.map(([label, url, Icon]) => (
+          <a key={url} href={url}><Icon aria-hidden="true" focusable="false" fontSize="inherit" />{label}</a>
+        ))}
+      </nav>
+      <div className="footer-bottom"><span>© {new Date().getFullYear()} ChemistTasker. All rights reserved.</span><div><Link href={publicRoutes.privacy}>Privacy policy</Link><Link href={publicRoutes.terms}>Terms of service</Link></div><span>People. Pharmacy. Possibility.</span></div></div></footer>
   </>;
 }

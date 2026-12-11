@@ -46,6 +46,7 @@ function harness({ operationsOnly = false } = {}) {
   const model = load('roles/shared/calendar/calendarModel.ts', { 'date-fns': dates }, { AbortController, AbortSignal });
   const screen = load('roles/shared/calendar/index.tsx', { ...modules, './CalendarScopeGate': { default: gate, __esModule: true }, './CalendarOperationsPanel': { default: operations, __esModule: true },
     // This harness covers Calendar scope and operations, not Planner child internals.
+    './CalendarTargets': { default: 'CalendarTargets', __esModule: true },
     './CalendarWeekDrafts': { default: 'PlannerWeekDrafts', __esModule: true },
     './CalendarOccurrenceReassignment': { default: 'PlannerOccurrenceReassignment', __esModule: true },
     './calendarModel': model, 'date-fns': dates, 'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
@@ -78,6 +79,7 @@ test('actual native booked calendar uses server scope, filters working days and 
   assert.equal((await h.settle()).filter(node => String(node.type) === 'Dialog' && node.props.visible).length, 0);
   assert.equal(h.state.readiness.length, 0, 'read-only bookings must not request manager draft readiness');
   assert.equal(tree.some(node => node.type === 'PlannerWeekDrafts'), false);
+  assert.doesNotMatch(text(tree), /KPIs/);
   assert.equal(h.state.members.length, 0); assert.equal(h.state.daily.length, 0); assert.equal(h.state.history.length, 0); assert.equal(h.state.writes.length, 0);
   h.unmount();
 });
@@ -140,4 +142,18 @@ test('native daily data rechecks exact target/date and ignores the previous day 
   assert.match(text(await h.settle()), /could not be loaded/);
   await h.press('Retry daily overview'); h.state.daily[2].resolve(daily(701, h.state.date, { available_worker_count: 2 }));
   assert.match(text(await h.settle()), /2 available workers/); h.unmount();
+});
+
+test('native KPI entry shares the selected pharmacy but remains separate from the weekly planner', async () => {
+  const h = harness(); await h.focus();
+  h.state.scopes[0].resolve([scope(701)]); await h.settle();
+  h.state.members[0].resolve([]); h.state.feed[0].resolve({ events: [], work_notes: [] });
+  const kpis = await h.press('KPIs');
+  assert.equal(kpis.find(node => node.type === 'CalendarTargets')?.props.pharmacy, 701);
+  assert.equal(kpis.some(node => node.type === 'PlannerWeekDrafts'), false);
+  const planner = await h.press('Planner');
+  assert.equal(planner.some(node => node.type === 'CalendarTargets'), false);
+  assert.equal(planner.some(node => node.type === 'PlannerWeekDrafts'), true);
+  assert.equal((await h.press('Calendar')).some(node => node.type === 'PlannerWeekDrafts'), false);
+  h.unmount();
 });

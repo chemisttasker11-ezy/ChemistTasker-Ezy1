@@ -18,3 +18,9 @@ This feature is a planning and work-coordination tool. Do not put patient inform
 ## Release acceptance
 
 Run the backend Calendar suites with PostgreSQL, the Shared Core calendar contracts, the Web browser checks and the Expo Calendar checks. Rehearse a signed-in manager and staff workflow on a synthetic candidate: copy work at two scoped pharmacies, handle an assignee going on leave, change only the affected recurring occurrence, publish store by store, and verify staff visibility and safe retries. On installed Android and iOS, check large text, navigation back to Calendar, device/pharmacy time-zone differences, and the checklist after a lost connection.
+
+### Pharmacy KPIs
+
+Calendar, Planner and KPIs are separate views of the same pharmacy workspace. Targets do not create calendar events or work notes. Start from a preset or a custom target, choose a pharmacy-local daily, Monday–Sunday weekly, monthly, or exact date range, then select eligible roles for count targets. Daily, weekly and monthly targets can repeat; exact date ranges are one-off. The explicit start date may create a partial first period. Previous periods stay available by selecting a date.
+
+Presets suggest a name, unit and roles, never a quota. Scripts, customer app sign-ups, services and campaign activity are counted. Sales and gross profit are separate AUD measures visible only to managers. Contributions are manually recorded aggregate values; no patient information, dispensing integration, claims or staff rankings. Clinical count presets still require appropriate professional eligibility independently of the target. Eligible staff can see team progress and their own entries only. Managers can review and void an entry without deleting its audit history. Retry keys are scoped to the target and pinned to the original pharmacy-local period.

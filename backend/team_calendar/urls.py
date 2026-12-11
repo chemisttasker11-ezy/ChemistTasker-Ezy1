@@ -6,6 +6,7 @@ from team_calendar.starters import StarterDetailView, StarterListView
 from team_calendar.draft_copy import DraftCopyView
 from team_calendar.drafts import DraftDetailView, DraftListView, DraftPublishView, DraftReadinessView, DraftRosterView, SignOffView, WeekSummaryView
 from team_calendar.occurrence_overrides import OccurrenceReassignView
+from team_calendar.targets import TargetContributions, TargetList, TargetVoid
 from team_calendar.history import CalendarHistoryView
 from team_calendar.overview import CalendarScopeView, CalendarDailyView
 
@@ -18,6 +19,9 @@ router.register(r'calendar-feed', CalendarFeedView, basename='calendar-feed')
 
 urlpatterns = [path('calendar-scope/', CalendarScopeView.as_view()),
                path('calendar-daily/', CalendarDailyView.as_view()),
+               path('calendar-targets/<int:pharmacy_id>/', TargetList.as_view()),
+               path('calendar-targets/<int:pharmacy_id>/<int:target_id>/contributions/', TargetContributions.as_view()),
+               path('calendar-targets/<int:pharmacy_id>/<int:target_id>/contributions/<int:entry_id>/void/', TargetVoid.as_view()),
                path('calendar-history/', CalendarHistoryView.as_view()),
                path('calendar-drafts/<int:pharmacy_id>/', DraftListView.as_view()),
                path('calendar-drafts/<int:pharmacy_id>/starters/', StarterListView.as_view()),

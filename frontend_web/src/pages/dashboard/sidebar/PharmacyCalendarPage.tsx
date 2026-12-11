@@ -73,6 +73,7 @@ import {
 
 import PharmacyCalendarDialogs from "./PharmacyCalendarDialogs";
 import PharmacyCalendarWeek from "./PharmacyCalendarWeek";
+import CalendarTargets from "./CalendarTargets";
 import CalendarWeekDrafts, { type CalendarDraftEditor } from "./CalendarWeekDrafts";
 import PlannerOccurrenceDialog from "./PlannerOccurrenceDialog";
 import CalendarScopeGate, { type CalendarScopeProps } from "../../../features/calendar/CalendarScopeGate";
@@ -135,6 +136,9 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
     const currentMonth = dateFromUrl ? selectedDay : localMonth;
     const [filterType, setFilterType] = useState<ItemType>("all");
     const [planningWeek, setPlanningWeek] = useState(false);
+    const [targetsOpen, setTargetsOpen] = useState(false);
+    const canOpenTargets = !checking && scope.working_dates === null && (canWriteNotes || canManage);
+    const showTargets = targetsOpen && canOpenTargets && selectedPharmacyId !== null;
     const draftEditor = useRef<CalendarDraftEditor>(null);
     const showWeek = planningWeek && scope.can_manage && scope.can_write_notes && scope.working_dates === null;
     const [assignees, setAssignees] = useState<AssigneeDirectory>({ status: "loading" });
@@ -809,7 +813,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                             </Typography>
                         </Box>
                     </Box>
-                    <Stack direction="row" spacing={1.5}>
+                    {!showTargets && <Stack direction="row" spacing={1.5}>
                         <Button
                             variant="outlined"
                             startIcon={<AddIcon />}
@@ -845,7 +849,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                         >
                             Add Work Note
                         </Button>
-                    </Stack>
+                    </Stack>}
                 </Stack>
 
                 <Stack direction={{ xs: "column", sm: "row" }} spacing={2} mt={2} alignItems={{ xs: "flex-start", sm: "center" }}>
@@ -885,10 +889,12 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                 Read-only calendar for your confirmed working days: {scope.working_dates.join(", ") || "None"}. Other days, birthdays and staff details are not available.
             </Alert>}
             {!checking && scope.working_dates === null && !scope.can_manage && <Alert severity="info" sx={{ mb: 2 }}>Events are read-only. {scope.can_write_notes ? "You can manage work notes." : "Work notes are read-only."}</Alert>}
-            {canManage && canWriteNotes && scope.working_dates === null && <Stack direction="row" spacing={1} mb={2} role="group" aria-label="Calendar view">
-                <Button aria-pressed={!showWeek} variant={!showWeek ? "contained" : "outlined"} onClick={() => setPlanningWeek(false)} sx={{ minHeight: 44 }}>Month</Button>
-                <Button aria-pressed={showWeek} variant={showWeek ? "contained" : "outlined"} onClick={() => setPlanningWeek(true)} sx={{ minHeight: 44 }}>Plan week</Button>
+            {canOpenTargets && <Stack direction="row" gap={1} flexWrap="wrap" mb={2} role="group" aria-label="Calendar view">
+                <Button aria-pressed={!showWeek && !showTargets} variant={!showWeek && !showTargets ? "contained" : "outlined"} onClick={() => { setTargetsOpen(false); setPlanningWeek(false); }} sx={{ minHeight: 44 }}>Calendar</Button>
+                {canManage && canWriteNotes && <Button aria-pressed={showWeek && !showTargets} variant={showWeek && !showTargets ? "contained" : "outlined"} onClick={() => { setTargetsOpen(false); setPlanningWeek(true); }} sx={{ minHeight: 44 }}>Planner</Button>}
+                <Button aria-pressed={showTargets} variant={showTargets ? "contained" : "outlined"} onClick={() => setTargetsOpen(true)} sx={{ minHeight: 44 }}>KPIs</Button>
             </Stack>}
+            {showTargets && selectedPharmacyId !== null ? <CalendarTargets key={`${session}:${selectedPharmacyId}`} pharmacy={selectedPharmacyId} name={scope.name} /> : <>
             {showWeek && !checking && <PharmacyCalendarWeek date={selectedDay} items={items} status={currentFeed?.status}
                 select={date => { selectDay(date); if (!dateFromUrl) setCurrentMonth(date); }} goToday={handleToday} addDraft={() => draftEditor.current?.open()} addEvent={handleOpenEventModal}
                 addNote={handleOpenNoteModal} editEvent={handleEditEvent} editNote={handleEditNote}
@@ -1533,7 +1539,8 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
                 </Stack>
             ) : null}
 
-            {editingOccurrence && editingOccurrence.pharmacy === selectedPharmacyId && canManage && canWriteNotes && <PlannerOccurrenceDialog
+            </>}
+            {!showTargets && editingOccurrence && editingOccurrence.pharmacy === selectedPharmacyId && canManage && canWriteNotes && <PlannerOccurrenceDialog
                 key={`${editingOccurrence.pharmacy}:${editingOccurrence.noteId}:${editingOccurrence.date}`}
                 noteId={editingOccurrence.noteId} title={editingOccurrence.title} date={editingOccurrence.date}
                 currentAssignees={editingOccurrence.assigneeIds} members={plannerMembers} directoryReady={assignees.status === "ready"}

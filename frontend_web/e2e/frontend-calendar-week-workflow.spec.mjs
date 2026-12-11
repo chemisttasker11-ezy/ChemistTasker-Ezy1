@@ -41,7 +41,7 @@ test('desktop previews the week; draft roster suggestions and day copy remain pr
         }
     });
     await page.goto(`/dashboard/owner/calendar?pharmacy_id=101&date=${date}`);
-    await page.getByRole('button', { name: 'Plan week' }).click();
+    await page.getByRole('button', { name: 'Planner', exact: true }).click();
     const weekly = page.getByRole('region', { name: 'Weekly planner' });
     await expect(weekly.getByRole('group', { name: 'Days of the week' }).getByText('Stock room handover')).toBeVisible();
     await expect(weekly.getByRole('group', { name: 'Days of the week' }).getByText('Needs assignment')).toBeVisible();
@@ -104,7 +104,7 @@ test('an occurrence correction explicitly acknowledges a flexible roster warning
         if (path.endsWith('/calendar-drafts/101/')) return json(route, { items: [], has_more: false });
     });
     await page.goto(`/dashboard/owner/calendar?pharmacy_id=101&date=${date}`);
-    await page.getByRole('button', { name: 'Plan week' }).click();
+    await page.getByRole('button', { name: 'Planner', exact: true }).click();
     const agenda = page.getByRole('region', { name: 'Weekly planner' }).getByRole('list', { name: 'Selected day agenda' });
     await expect(agenda.getByRole('button', { name: 'Sign off Opening rounds' })).toHaveCount(0);
     await agenda.getByRole('button', { name: 'Change this occurrence of Opening rounds' }).click();
@@ -143,7 +143,7 @@ test('Planner Today follows the pharmacy clock even when the browser is across m
         if (path.endsWith('/calendar-drafts/101/')) return json(route, { items: [], has_more: false });
     });
     await page.goto(`/dashboard/owner/calendar?pharmacy_id=101&date=${date}`);
-    await page.getByRole('button', { name: 'Plan week' }).click();
+    await page.getByRole('button', { name: 'Planner', exact: true }).click();
     await page.getByRole('region', { name: 'Weekly planner' }).getByRole('button', { name: 'Today', exact: true }).click();
     await expect(page).toHaveURL(/date=2026-12-11/);
 });

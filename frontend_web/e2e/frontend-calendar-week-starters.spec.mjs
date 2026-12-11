@@ -31,7 +31,7 @@ test('manager saves a starter, starts a draft from it, and deletes it', async ({
         }
     });
     await page.goto(`/dashboard/owner/calendar?pharmacy_id=101&date=${date}`);
-    await page.getByRole('button', { name: 'Plan week' }).click();
+    await page.getByRole('button', { name: 'Planner', exact: true }).click();
     await page.getByRole('button', { name: 'Starters' }).click();
     const manager = page.getByRole('dialog', { name: 'Work starters' });
     await manager.getByRole('button', { name: 'New starter' }).click();

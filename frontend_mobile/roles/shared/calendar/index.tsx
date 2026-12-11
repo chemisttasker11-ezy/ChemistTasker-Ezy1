@@ -24,6 +24,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import CalendarScopeGate, { type CalendarScopeProps } from './CalendarScopeGate';
 import CalendarOperationsPanel from './CalendarOperationsPanel';
+import CalendarTargets from './CalendarTargets';
 import CalendarWeekDrafts from './CalendarWeekDrafts';
 import CalendarOccurrenceReassignment from './CalendarOccurrenceReassignment';
 import { getSessionGeneration } from '@/utils/authSession';
@@ -100,6 +101,9 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
   const [selectedDay, setSelectedDay] = useState<Date>(() => pharmacyCalendarToday(scope.timezone));
   const [filterType, setFilterType] = useState<ItemType>('all');
   const [planningWeek, setPlanningWeek] = useState(false);
+  const [targetsOpen, setTargetsOpen] = useState(false);
+  const canOpenTargets = !checking && scope.working_dates === null && (canWriteNotes || canManage);
+  const showTargets = targetsOpen && canOpenTargets && selectedPharmacyId !== null;
   const showWeek = planningWeek && scope.can_manage && scope.can_write_notes && scope.working_dates === null;
   const canPlanWeek = scope.can_manage && scope.can_write_notes && scope.working_dates === null;
   const [pharmacyMembers, setPharmacyMembers] = useState<any[]>([]);
@@ -759,6 +763,40 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         {checklistMessage && <HelperText accessibilityRole="alert" type="error" visible>{checklistMessage}</HelperText>}
         {!checking && scope.working_dates !== null && <Text>Read-only calendar for your confirmed working days: {scope.working_dates.join(', ') || 'None'}. Other days, birthdays and staff details are not available.</Text>}
         {!checking && scope.working_dates === null && !scope.can_manage && <Text>Events are read-only. {scope.can_write_notes ? 'You can manage work notes.' : 'Work notes are read-only.'}</Text>}
+            <View style={styles.selectorRow}>
+              <Text style={styles.selectorLabel}>Pharmacy</Text>
+              <Menu
+                visible={pharmacyMenuVisible}
+                onDismiss={() => setPharmacyMenuVisible(false)}
+                anchor={
+                  <Button mode="outlined" disabled={checking} onPress={() => setPharmacyMenuVisible(true)}>
+                    {selectedPharmacyId
+                      ? getPharmacyLabel(memberships.find((m) => getPharmacyId(m) === selectedPharmacyId) || {})
+                      : 'Select pharmacy'}
+                  </Button>
+                }
+              >
+                {memberships.map((m) => (
+                  <Menu.Item
+                    key={m.id}
+                    title={getPharmacyLabel(m)}
+                    onPress={() => {
+                      setSelectedPharmacyId(getPharmacyId(m));
+                      setPharmacyMenuVisible(false);
+                    }}
+                  />
+                ))}
+              </Menu>
+            </View>
+
+        {canOpenTargets && <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }} accessibilityLabel="Calendar view">
+          <Button mode={!showWeek && !showTargets ? 'contained' : 'outlined'} accessibilityState={{ selected: !showWeek && !showTargets }}
+            onPress={() => { setTargetsOpen(false); setPlanningWeek(false); }}>Calendar</Button>
+          {canPlanWeek && <Button mode={showWeek && !showTargets ? 'contained' : 'outlined'} accessibilityState={{ selected: showWeek && !showTargets }}
+            onPress={() => { setTargetsOpen(false); setPlanningWeek(true); }}>Planner</Button>}
+          <Button mode={showTargets ? 'contained' : 'outlined'} accessibilityState={{ selected: showTargets }} onPress={() => setTargetsOpen(true)}>KPIs</Button>
+        </View>}
+        {showTargets && selectedPharmacyId !== null ? <CalendarTargets key={`${session}:${selectedPharmacyId}`} pharmacy={selectedPharmacyId} name={scope.name} /> : <>
         {showWeek && !checking && selectedPharmacyId && (
           <CalendarWeekDrafts
             key={`${selectedPharmacyId}:${draftWeek}`}
@@ -803,37 +841,6 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
               <Button mode="outlined" onPress={handleToday}>
                 Today
               </Button>
-              {canPlanWeek && (
-                <Button mode={planningWeek ? 'contained' : 'outlined'} onPress={() => setPlanningWeek((value) => !value)}>
-                  {planningWeek ? 'Month' : 'Plan week'}
-                </Button>
-              )}
-            </View>
-
-            <View style={styles.selectorRow}>
-              <Text style={styles.selectorLabel}>Pharmacy</Text>
-              <Menu
-                visible={pharmacyMenuVisible}
-                onDismiss={() => setPharmacyMenuVisible(false)}
-                anchor={
-                  <Button mode="outlined" disabled={checking} onPress={() => setPharmacyMenuVisible(true)}>
-                    {selectedPharmacyId
-                      ? getPharmacyLabel(memberships.find((m) => getPharmacyId(m) === selectedPharmacyId) || {})
-                      : 'Select pharmacy'}
-                  </Button>
-                }
-              >
-                {memberships.map((m) => (
-                  <Menu.Item
-                    key={m.id}
-                    title={getPharmacyLabel(m)}
-                    onPress={() => {
-                      setSelectedPharmacyId(getPharmacyId(m));
-                      setPharmacyMenuVisible(false);
-                    }}
-                  />
-                ))}
-              </Menu>
             </View>
 
             {noPharmacies && (
@@ -1201,6 +1208,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
           </Card.Content>
           </Card>
         </View>
+        </>}
       </ScrollView>
       <Portal>
         {reassignItem && canManage && canWriteNotes && selectedPharmacyId && getBaseItemId(reassignItem) != null && (

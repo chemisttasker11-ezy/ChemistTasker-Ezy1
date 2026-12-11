@@ -31,7 +31,7 @@ test('manager sees weekly summary and signs off a completed note once', async ({
         if (path.endsWith('/calendar-drafts/101/')) return json(route, { items: [], has_more: false });
     });
     await page.goto(`/dashboard/owner/calendar?pharmacy_id=101&date=${date}`);
-    await page.getByRole('button', { name: 'Plan week' }).click();
+    await page.getByRole('button', { name: 'Planner', exact: true }).click();
     await expect(page.getByLabel('Weekly work summary')).toContainText('1 note');
     await expect(page.getByLabel('Weekly work summary')).toContainText('2 drafts open (1 needs assignment)');
     const agenda = page.getByRole('region', { name: 'Weekly planner' }).getByRole('list', { name: 'Selected day agenda' });

@@ -323,3 +323,48 @@ class WorkNoteChecklistCompletion(models.Model):
         unique_together = ('item', 'membership', 'occurrence_date')
         indexes = [models.Index(fields=['item', 'occurrence_date']),
                    models.Index(fields=['membership', 'occurrence_date'])]
+
+
+class PharmacyTarget(models.Model):
+    """A pharmacy-wide measure, independent of work notes and Calendar events."""
+
+    pharmacy = models.ForeignKey('client_profile.Pharmacy', on_delete=models.CASCADE)
+    title = models.CharField(max_length=100)
+    preset = models.CharField(max_length=30, blank=True)
+    unit = models.CharField(max_length=10)
+    goal = models.DecimalField(max_digits=12, decimal_places=2)
+    period = models.CharField(max_length=10)
+    starts_on = models.DateField()
+    ends_on = models.DateField(null=True, blank=True)
+    repeats = models.BooleanField(default=False)
+    roles = models.JSONField(default=list, blank=True)
+    managed_only = models.BooleanField(default=False)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                                   related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['pharmacy', 'starts_on'], name='calendar_target_pharm_idx')]
+        constraints = [models.CheckConstraint(condition=models.Q(goal__gt=0), name='calendar_target_positive')]
+
+
+class PharmacyTargetEntry(models.Model):
+    """Immutable contribution; a correction voids an entry without erasing it."""
+
+    target = models.ForeignKey(PharmacyTarget, on_delete=models.CASCADE, related_name='entries')
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
+                              related_name='+')
+    request_id = models.UUIDField()
+    period_start = models.DateField()
+    value = models.DecimalField(max_digits=12, decimal_places=2)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+    voided_at = models.DateTimeField(null=True, blank=True)
+    voided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                  related_name='+')
+
+    class Meta:
+        indexes = [models.Index(fields=['target', 'period_start'], name='calendar_target_entry_idx')]
+        constraints = [
+            models.UniqueConstraint(fields=['target', 'request_id'], name='calendar_target_entry_retry'),
+            models.CheckConstraint(condition=models.Q(value__gt=0), name='calendar_target_entry_positive'),
+        ]

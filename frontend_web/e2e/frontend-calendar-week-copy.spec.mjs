@@ -28,7 +28,7 @@ test('copy last week previews one-off notes and creates private drafts only', as
         }
     });
     await page.goto(`/dashboard/owner/calendar?pharmacy_id=101&date=${date}`);
-    await page.getByRole('button', { name: 'Plan week' }).click();
+    await page.getByRole('button', { name: 'Planner', exact: true }).click();
     await page.getByRole('button', { name: 'Copy last week' }).click();
     const dialog = page.getByRole('dialog', { name: 'Copy last week to draft?' });
     await expect(dialog.getByText(/2 one-off work notes found/)).toBeVisible();

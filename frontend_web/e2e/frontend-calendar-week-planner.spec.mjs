@@ -28,7 +28,7 @@ test('week mode loads both sides of a month boundary and preserves the selected 
     await page.setViewportSize({ width: 390, height: 844 });
     await fixture(page, roleUsers.owner, scope, feeds);
     await page.goto(`/dashboard/owner/calendar?pharmacy_id=101&date=${sunday}`);
-    await page.getByRole('button', { name: 'Plan week' }).click();
+    await page.getByRole('button', { name: 'Planner', exact: true }).click();
     const week = page.getByRole('region', { name: 'Weekly planner' });
     const agenda = week.getByRole('list', { name: 'Selected day agenda' });
     await expect(agenda.getByText('Sunday handover')).toBeVisible();
@@ -38,7 +38,7 @@ test('week mode loads both sides of a month boundary and preserves the selected 
     await expect(agenda.getByText('Planner Worker')).toBeVisible();
     await expect(agenda.getByText('Done', { exact: true })).toBeVisible();
     expect(feeds).toContainEqual([monday, sunday, '101']);
-    await page.getByRole('button', { name: 'Month', exact: true }).click();
+    await page.getByRole('button', { name: 'Calendar', exact: true }).click();
     await expect(week).toHaveCount(0);
     await expect(page).toHaveURL(/date=2026-11-30/);
     expect(feeds.every(feed => feed[2] === '101')).toBe(true);
@@ -49,5 +49,5 @@ test('booked-worker mode does not expose manager week planning', async ({ page }
         { ...scope, can_manage: false, can_write_notes: false, can_daily_overview: false, working_dates: [sunday] }, []);
     await page.goto(`/dashboard/pharmacist/calendar?pharmacy_id=101&date=${sunday}`);
     await expect(page.getByText(/Read-only calendar for your confirmed working days/)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Plan week' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'Planner', exact: true })).toHaveCount(0);
 });
