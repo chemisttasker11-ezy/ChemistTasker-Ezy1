@@ -1504,15 +1504,15 @@ const styles = StyleSheet.create({
     minWidth: 72,
     minHeight: 50,
     borderWidth: 1,
-    borderColor: '#D0D5DD',
+    borderColor: colors.inputBorder,
     borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
     paddingVertical: 6,
   },
   weekDayButtonSelected: {
-    backgroundColor: '#6366F1',
-    borderColor: '#6366F1',
+    backgroundColor: colors.accentStrong,
+    borderColor: colors.accentStrong,
   },
   weekDayLabel: {
     fontSize: 13,
@@ -1523,7 +1523,7 @@ const styles = StyleSheet.create({
     opacity: 0.8,
   },
   weekDayTextSelected: {
-    color: '#FFFFFF',
+    color: colors.onPrimary,
   },
   weekdayRow: {
     flexDirection: 'row',
