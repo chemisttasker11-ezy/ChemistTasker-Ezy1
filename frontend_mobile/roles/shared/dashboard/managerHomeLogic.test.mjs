@@ -540,13 +540,13 @@ test('owner and organization render only the current pharmacy snapshot before ef
       },
       'react/jsx-runtime': { jsx, jsxs: jsx }, 'expo-router': { useRouter: () => ({ push: () => {} }) },
       'lucide-react-native': {}, '@chemisttasker/shared-core': { getOrganizationMembership: () => ({ organization_id: 7 }) },
-      '@/components/ui': {}, '@/context/AuthContext': { useAuth: () => ({ user: {} }) },
+      '@/components/ui': {}, '@/components/ui/DestinationSpot': { __esModule: true, default: 'DestinationSpot' }, '@/context/AuthContext': { useAuth: () => ({ user: {} }) },
       '@/roles/shared/dashboard/dashboardScope': { useScopedDashboard: () => ({
         workspace: 'internal', selectedPharmacyId: pharmacyId, pharmacies: [{ id: 1 }, { id: 2 }], isLoading,
       }) },
       '@/roles/shared/dashboard/managerHomeLogic': exports, '@/utils/ownerSetup': { ownerSetupPaths: {} },
       './OwnerNextAction': { __esModule: true, default: 'OwnerNextAction' },
-      'react-native': { ...native, Text: 'Text', View: 'View' },
+      'react-native': { ...native, Text: 'Text', View: 'View' }, '@/constants/tokens': tokens,
       '@/constants/tokens': tokens,
       '@/roles/shared/dashboard/ManagerHome': {
         NextStepCard: 'NextStepCard', attendanceStep: (queue) => ({ key: 'attendance', count: queue.count }),
@@ -599,7 +599,7 @@ test('manager Home initial load and refresh each fetch the dashboard once withou
         useEffect: (effect, deps) => memo(() => { effects.push(effect); }, deps),
       },
       'react/jsx-runtime': { jsx, jsxs: jsx },
-      'expo-router': { useRouter: () => router }, 'lucide-react-native': {}, '@/components/ui': {},
+      'expo-router': { useRouter: () => router }, 'lucide-react-native': {}, '@/components/ui': {}, '@/components/ui/DestinationSpot': { __esModule: true, default: 'DestinationSpot' },
       'react-native': native, '@/constants/tokens': tokens, '@/roles/shared/dashboard/adminHomeMetrics': adminHomeMetrics,
       '@chemisttasker/shared-core': {
         getOnboardingDetail: read, getPendingPharmacyAdminInvitations: read, fetchShiftOffersService: read,
@@ -678,9 +678,9 @@ test('owner Home payment card and queue row both open the matching destination w
       },
       'react/jsx-runtime': { jsx, jsxs: jsx },
       'expo-router': { useRouter: () => ({ push: (route) => pushed.push(route) }) },
-      'lucide-react-native': {},
+      'lucide-react-native': {}, 'react-native': { ...native, Text: 'Text', View: 'View' }, '@/constants/tokens': tokens,
       '@chemisttasker/shared-core': {},
-      '@/components/ui': {},
+      '@/components/ui': {}, '@/components/ui/DestinationSpot': { __esModule: true, default: 'DestinationSpot' },
       '@/roles/shared/dashboard/dashboardScope': {
         useScopedDashboard: () => ({ selectedPharmacyId: null, pharmacies: [], workspace: 'platform' }),
       },

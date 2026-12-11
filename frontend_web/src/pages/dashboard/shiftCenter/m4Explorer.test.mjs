@@ -81,6 +81,7 @@ function createHost(apiOverrides = {}) {
     react, 'react-router-dom': router, '../../contexts/AuthContext': auth,
     '../../contexts/WorkspaceContext': {}, '../dashboardRouteScope': {},
     '@chemisttasker/shared-core': core, './shellModel': {},
+    './ownerPharmacyScope': execute('../../../layouts/dashboardShell/ownerPharmacyScope.ts', {}),
     '../../../landing_next/shared/browser-session': {},
   });
   const tabPanelProps = execute('../../../components/ui/SegmentTabs.tsx', {

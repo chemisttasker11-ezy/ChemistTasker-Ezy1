@@ -94,6 +94,8 @@ function mountBell() {
       extend() {}, utc: () => ({ local: () => ({ toDate: () => new Date() }) }),
     })),
     'dayjs/plugin/utc': component(() => {}),
+    // Destination artwork is decoration here; the account-race assertions do not depend on it.
+    '../components/ui/DestinationSpot': { __esModule: true, default: 'DestinationSpot', destinationSpotName: () => null },
     './TopBarActions.model': {
       ADMIN_STAFF_ROLE_LABELS: {}, PROFILE_ROUTES: {},
       onboardingRoleForUserRole: () => null, profilePhotoFromSource: () => '',

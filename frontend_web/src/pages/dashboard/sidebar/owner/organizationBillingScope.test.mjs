@@ -38,6 +38,8 @@ function harness(platform, role, read) {
     '../../../contexts/AuthContext': { useAuth: () => ({ user: { id: 4 } }) },
     '../../../contexts/WorkspaceContext': { useWorkspace: () => ({ workspace: 'internal', selectedPharmacyId: null }) },
     '../../../utils/displayName': { dashboardGreetingName: () => 'Admin' },
+    '../../../components/ui/DestinationSpot': { __esModule: true, default: 'DestinationSpot' },
+    '../../../components/dashboard/PharmacyRosterOutlook': { __esModule: true, default: 'PharmacyRosterOutlook' },
     '../../../components/dashboard/DashboardOverviewTemplate': { default: 'Dashboard', __esModule: true },
     '../../../features/pharmacies/RegionalEscalationPolicy': { default: 'RegionalEscalationPolicy', __esModule: true },
     '../sidebar/owner/OwnerBillingPage': { default: 'BillingScreen', __esModule: true },
