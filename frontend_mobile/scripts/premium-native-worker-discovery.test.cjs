@@ -2,10 +2,15 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { createHookScheduler, load, jsx } = require('./m4-notification-harness.cjs');
 
-function fixture(role = 'PHARMACIST') {
+const timing = load('../shared-core/src/domains/shifts/remainingWork.ts', {});
+const worker = load('roles/shared/dashboard/workerHomeLogic.ts', {});
+const manager = load('roles/shared/dashboard/managerHomeLogic.ts', {});
+
+function fixture(role = 'PHARMACIST', now = '2026-12-11T20:30Z') {
+  const FixedDate = class extends Date { constructor(...args) { super(...(args.length ? args : [now])); } };
   const engine = createHookScheduler();
-  const routes = [];
-  const state = { scopeLoading: false, workspace: 'platform', response: { recommended_shifts: [] }, failure: false, requests: 0 };
+  const routes = [], rosterQueries = [];
+  const state = { scopeLoading: false, workspace: 'platform', response: { recommended_shifts: [] }, failure: false, requests: 0, roster: [] };
   const common = {
     react: engine.react,
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
@@ -27,7 +32,9 @@ function fixture(role = 'PHARMACIST') {
     'lucide-react-native': new Proxy({}, { get: (_, name) => String(name) }),
     '@chemisttasker/shared-core': {
       attendance: { getWorkerStatus: async () => ({ has_active_session: false }) },
-      fetchMyConfirmedShifts: empty, fetchRosterWorkerAssignments: empty, fetchShiftOffersService: empty,
+      ...timing,
+      fetchMyConfirmedShifts: empty, fetchShiftOffersService: empty,
+      fetchRosterWorkerAssignments: async (query) => { rosterQueries.push(query); return state.roster; },
       fetchWorkerShiftRequestsService: empty, getLeaveRequests: empty, workforce: { getMyHours: empty },
       getOnboardingDetail: async () => ({ progress_percent: 100 }),
     },
@@ -47,19 +54,12 @@ function fixture(role = 'PHARMACIST') {
       HomeScroll: 'HomeScroll', NextStepCard: 'NextStepCard', BlockLoading: 'BlockLoading',
       BlockNote: 'BlockNote', ItemRow: 'ItemRow', Rows: 'Rows',
     },
-    './managerHomeLogic': { slotStart: () => null, roleWord: v => v ?? '', plural: (n, name) => `${n} ${name}` },
-    './workerHomeLogic': {
-      workerMatchSurface: load('roles/shared/dashboard/workerHomeLogic.ts', {
-        './managerHomeLogic': load('roles/shared/dashboard/managerHomeLogic.ts', {}),
-      }).workerMatchSurface,
-      isoDay: at => at.toISOString().slice(0, 10), bookedShiftOverview: () => ({ rows: [], timingUnavailable: false }),
-      workerStep: ({ platform }) => platform ? 'publish' : 'availability',
-      ownRosterAssignments: () => [], rosterShifts: () => [], myRequests: () => [],
-    },
-  }).default;
+    './managerHomeLogic': manager,
+    './workerHomeLogic': worker,
+  }, { Date: FixedDate }).default;
   const render = () => engine.settle(() => jsx(WorkerHome, { role }));
   const card = (nodes, title = 'Shifts for you') => nodes.find(n => n.type === 'SectionCard' && n.props.title === title);
-  return { routes, state, render, card };
+  return { routes, rosterQueries, state, render, card };
 }
 
 for (const [role, persona] of [['PHARMACIST', 'pharmacist'], ['OTHER_STAFF', 'otherstaff']]) {
@@ -123,4 +123,40 @@ test('worker Home keeps the recommendation rows and guarded board context across
   const fallback = h.card(await h.render());
   assert.equal(fallback.props.children.props.children[0].props.action, 'Try again');
   assert.doesNotMatch(JSON.stringify(fallback), /Bay Pharmacy/);
+});
+
+test('Expo Worker Home uses scoped roster timing for its card and attendance shortcut', async () => {
+  const overnight = { id: 8, user: 41, slotDate: '2026-10-03', shiftDetail: { pharmacyName: 'NSW Pharmacy' },
+    requestTiming: { timezone: 'Australia/Sydney', startsAt: '2026-10-03T22:00:00+10:00', endsAt: '2026-10-04T06:00:00+11:00' } };
+  const day = { id: 3, user: 41, slotDate: '2026-12-12', shiftDetail: { pharmacyName: 'QLD Pharmacy' },
+    requestTiming: { timezone: 'Australia/Brisbane', startsAt: '2026-12-12T09:00:00+10:00', endsAt: '2026-12-12T17:00:00+10:00' } };
+  for (const [at, row, action, destination] of [
+    ['2026-12-11T20:30Z', day, 'View shift', '/pharmacist/roster'],
+    ['2026-12-11T21:00Z', day, 'Clock in', '/attendance/clock'],
+    ['2026-10-03T16:00Z', overnight, 'Clock in', '/attendance/clock'],
+  ]) {
+    const h = fixture('PHARMACIST', at);
+    h.state.workspace = 'internal';
+    h.state.roster = [row];
+    const nodes = await h.render();
+    const hero = nodes.find(node => node.type === 'WorkerNextAction');
+    assert.equal(h.rosterQueries[0].pharmacyId, 71);
+    assert.ok(h.rosterQueries[0].startDate <= row.slotDate && h.rosterQueries[0].endDate >= row.slotDate);
+    assert.equal(hero.props.step.action, action);
+    assert.match(hero.props.step.body, /pharmacy time/);
+    hero.props.step.onPress();
+    assert.deepEqual(h.routes, [destination]);
+  }
+});
+
+test('Expo Worker Home keeps My roster available without guessing timing from a template', async () => {
+  const h = fixture();
+  h.state.workspace = 'internal';
+  h.state.roster = [{ id: 1, user: 41, slotDate: '2026-12-12', slotDetail: { startTime: '09:00', endTime: '17:00' } }];
+  const nodes = await h.render();
+  const note = nodes.find(node => node.type === 'BlockNote' && node.props.action === 'Open my roster');
+  assert.match(note.props.text, /can’t verify the pharmacy time/);
+  note.props.onAction();
+  assert.deepEqual(h.routes, ['/pharmacist/roster']);
+  assert.notEqual(nodes.find(node => node.type === 'WorkerNextAction').props.step.action, 'Clock in');
 });

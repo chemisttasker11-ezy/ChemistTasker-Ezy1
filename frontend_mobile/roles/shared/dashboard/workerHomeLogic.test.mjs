@@ -19,12 +19,11 @@ function load(path, imports = {}) {
   return result;
 }
 
-const manager = load('./managerHomeLogic.ts');
-const { remainingWorkStartInstant } = load('../../../../shared-core/src/domains/shifts/remainingWork.ts');
+const { remainingWorkStartInstant, formatPharmacyWallMinute } = load('../../../../shared-core/src/domains/shifts/remainingWork.ts');
 const {
   workerTab3, tab3Landing, bookedShiftOverview, bookedDayLabel, rosterShifts, canClockIn, isSoon, isRunning, startsIn, workerStep, explorerStep,
-  myRequests, requestStatus, addressOf, isoDay, ownRosterAssignments,
-} = load('./workerHomeLogic.ts', { './managerHomeLogic': manager });
+  myRequests, requestStatus, addressOf, rosterDateWindow, ownRosterAssignments,
+} = load('./workerHomeLogic.ts');
 const list = (rows, pick) => Array.from(rows, pick);
 
 const now = new Date(2026, 10, 4, 10, 0); // Wed 4 Nov 2026, 10am
@@ -105,12 +104,20 @@ test('the worker home keeps a direct Confirmed route independent of the pending 
   assert.match(source, /payment: offers\.length > 0/);
 });
 
+const rosterNow = new Date('2026-11-04T00:00Z');
+const dateAtBrisbane = (time) => new Date(`2026-11-04T${time}:00+10:00`);
+const assignment = (id, startsAt, endsAt, timezone = 'Australia/Brisbane', extra = {}) => ({
+  id, slotDate: startsAt.slice(0, 10), requestTiming: { startsAt, endsAt, timezone }, ...extra,
+});
+const overview = (rows, at = rosterNow) => rosterShifts(rows, at, formatPharmacyWallMinute);
+
 test('roster rows skip drafts and ended slots and carry no address', () => {
-  const rows = rosterShifts([
-    { id: 1, slotDate: '2026-11-04', slotDetail: { startTime: '11:00', endTime: '15:00' }, shiftDetail: { id: 9, pharmacyName: 'Corner Chemist' } },
-    { id: 2, slotDate: '2026-11-05', isUnpublished: true, slotDetail: { startTime: '09:00', endTime: '17:00' } },
-    { id: 3, slotDate: '2026-11-03', slotDetail: { startTime: '09:00', endTime: '17:00' } },
-  ], now);
+  const { rows } = overview([
+    assignment(1, '2026-11-04T11:00:00+10:00', '2026-11-04T15:00:00+10:00', undefined, { shiftDetail: { id: 9, pharmacyName: 'Corner Chemist' } }),
+    { id: 2, isUnpublished: true },
+    { id: 4, coverReleasedAt: '2026-11-03T00:00:00Z' },
+    assignment(3, '2026-11-03T09:00:00+10:00', '2026-11-03T17:00:00+10:00'),
+  ]);
   assert.deepEqual(list(rows, (row) => row.key), ['roster-1']);
   assert.equal(rows[0].address, '');
   assert.equal(rows[0].shiftId, 9);
@@ -127,20 +134,64 @@ test('personal roster excludes colleagues and unknown owners, matching My roster
   for (const userId of [null, undefined, 0, -1, NaN, Infinity]) {
     assert.equal(ownRosterAssignments(rows, userId).length, 0);
   }
-  const colleagues = rows.map(row => ({ ...row, slotDate: '2026-11-04', slotDetail: { startTime: '11:00', endTime: '15:00' } }));
-  assert.equal(rosterShifts(ownRosterAssignments(colleagues, 99), now).length, 0, 'colleagues cannot trigger Clock in');
-  assert.equal(rosterShifts(ownRosterAssignments(colleagues, 5), now).length, 7, 'own shifts stay visible');
+  const colleagues = rows.map(row => assignment(row.id, '2026-11-04T11:00:00+10:00', '2026-11-04T15:00:00+10:00', undefined, row));
+  assert.equal(overview(ownRosterAssignments(colleagues, 99)).rows.length, 0, 'colleagues cannot trigger Clock in');
+  assert.equal(overview(ownRosterAssignments(colleagues, 5)).rows.length, 7, 'own shifts stay visible');
 });
 
 test('clock in opens two hours before the start and closes at the end; the Now card takes 12 hours', () => {
-  const [row] = rosterShifts([{ id: 1, slotDate: '2026-11-04', slotDetail: { startTime: '11:30', endTime: '15:00' } }], now);
-  assert.equal(canClockIn(row, now), true);
-  assert.equal(canClockIn(row, new Date(2026, 10, 4, 9, 0)), false);
-  assert.equal(canClockIn(row, new Date(2026, 10, 4, 15, 0)), false);
-  assert.equal(isSoon(row, new Date(2026, 10, 3, 23, 30)), true);
-  assert.equal(isSoon(row, new Date(2026, 10, 3, 23, 0)), false);
-  assert.equal(startsIn(row.start, now), 'Starts in 2h');
-  assert.equal(startsIn(row.start, new Date(2026, 10, 4, 11, 0)), 'Starts in 30 min');
+  const { rows: [row] } = overview([assignment(1, '2026-11-04T11:30:00+10:00', '2026-11-04T15:00:00+10:00')]);
+  assert.equal(canClockIn(row, rosterNow), true);
+  assert.equal(canClockIn(row, dateAtBrisbane('09:00')), false);
+  assert.equal(canClockIn(row, dateAtBrisbane('15:00')), false);
+  assert.equal(isSoon(row, new Date('2026-11-03T23:30:00+10:00')), true);
+  assert.equal(isSoon(row, new Date('2026-11-03T23:00:00+10:00')), false);
+  assert.equal(startsIn(row.start, rosterNow), 'Starts in 2h');
+  assert.equal(startsIn(row.start, dateAtBrisbane('11:00')), 'Starts in 30 min');
+});
+
+test('Brisbane 9 am is not eligible at 6:30 am, regardless of the phone zone or template', () => {
+  const item = assignment(4, '2026-12-12T09:00:00+10:00', '2026-12-12T17:00:00+10:00', undefined,
+    { slotDetail: { startTime: '08:00', endTime: '16:00' } });
+  const at = new Date('2026-12-11T20:30Z');
+  const { rows: [shift] } = overview([item], at);
+  assert.equal(shift.start.toISOString(), '2026-12-11T23:00:00.000Z');
+  assert.equal(shift.startTime, '09:00:00');
+  assert.equal(canClockIn(shift, at), false);
+  assert.equal(canClockIn(shift, new Date('2026-12-11T21:00Z')), true);
+});
+
+test('last night remains visible after midnight; NSW overnight ends at the server’s DST-adjusted instant', () => {
+  for (const [item, at, end] of [
+    [assignment(1, '2026-12-13T22:00:00+10:00', '2026-12-14T06:00:00+10:00'), '2026-12-14T00:30:00+10:00', '2026-12-13T20:00:00.000Z'],
+    [assignment(2, '2026-10-03T22:00:00+10:00', '2026-10-04T06:00:00+11:00', 'Australia/Sydney'), '2026-10-04T00:30:00+10:00', '2026-10-03T19:00:00.000Z'],
+  ]) {
+    const { rows: [shift] } = overview([item], new Date(at));
+    assert.equal(isRunning(shift, new Date(at)), true);
+    assert.equal(shift.end.toISOString(), end);
+    assert.equal(overview([item], new Date(end)).rows.length, 0);
+  }
+});
+
+test('the seven-day range uses each pharmacy’s date, not UTC or the phone date', () => {
+  const at = new Date('2026-12-11T13:15Z'); // Already Saturday in NSW, still Friday in Queensland.
+  const result = overview([
+    assignment(1, '2026-12-18T09:00:00+11:00', '2026-12-18T17:00:00+11:00', 'Australia/Sydney'),
+    assignment(2, '2026-12-18T09:00:00+10:00', '2026-12-18T17:00:00+10:00'),
+  ], at);
+  assert.deepEqual(list(result.rows, shift => shift.key), ['roster-1']);
+});
+
+test('missing or inconsistent timing is reported without inventing times or hiding valid rows', () => {
+  const at = new Date('2026-10-03T10:00Z');
+  const items = [
+    { id: 1, slotDate: '2026-10-04', slotDetail: { startTime: '09:00', endTime: '17:00' } },
+    assignment(2, '2026-10-04T02:30:00+10:00', '2026-10-04T06:00:00+11:00', 'Australia/Sydney'),
+    assignment(3, '2026-10-04T09:00:00+11:00', '2026-10-04T17:00:00+11:00', 'Australia/Sydney'),
+  ];
+  const result = overview(items, at);
+  assert.equal(result.timingUnavailable, true);
+  assert.deepEqual(list(result.rows, shift => shift.key), ['roster-3']);
 });
 
 test('worker next step: each trigger beats every later one, and a swap of any neighbours fails', () => {
@@ -218,11 +269,11 @@ test('requests list only the worker’s own leave, newest first, in plain words'
 test('address and roster dates', () => {
   assert.equal(addressOf({ suburb: 'Parramatta', state: 'NSW' }), 'Parramatta, NSW');
   assert.equal(addressOf(null), '');
-  assert.equal(isoDay(new Date(2026, 0, 5)), '2026-01-05');
+  assert.deepEqual({ ...rosterDateWindow(new Date('2026-01-05T23:55Z')) }, { startDate: '2026-01-03', endDate: '2026-01-12' });
 });
 
 test('worker dashboard matches follow the active workspace and exclude Explorer fallback', () => {
-  const { workerMatchSurface } = load('./workerHomeLogic.ts', { './managerHomeLogic': manager });
+  const { workerMatchSurface } = load('./workerHomeLogic.ts');
   const internal = { recommended_shifts: [{ id: 42 }] };
   const platform = { recommended_shifts: [{ id: 74 }] };
   assert.equal(workerMatchSurface('pharmacist', true, internal).title, 'Community matches');

@@ -25,6 +25,7 @@ import {
   fetchShiftOffersService,
   fetchWorkerShiftRequestsService,
   formatAttendanceMinutes,
+  formatPharmacyWallMinute,
   getLeaveRequests,
   getOnboardingDetail,
   remainingWorkStartInstant,
@@ -43,7 +44,7 @@ import {
   bookedDayLabel,
   bookedShiftOverview,
   canClockIn,
-  isoDay,
+  rosterDateWindow,
   isRunning,
   isSoon,
   myRequests,
@@ -72,6 +73,7 @@ type HomeData = {
   status: ClockStatus | null;
   shiftsFailed: boolean;
   bookedTimingUnavailable: boolean;
+  rosterTimingUnavailable: boolean;
   /** Booked and rostered shifts that have not ended; null when neither source loaded. */
   shifts: WorkerShift[] | null;
   /** Internal workspace: this week's roster, null when it failed. */
@@ -86,7 +88,6 @@ const valueOf = <T,>(result: PromiseSettledResult<T>): T | null => (result.statu
 const asList = <T,>(value: unknown): T[] =>
   Array.isArray(value) ? value : Array.isArray((value as any)?.results) ? (value as any).results : [];
 const ROWS = 4;
-const WEEK_DAYS = 7;
 
 /** A dashboard shift's start, from its ISO datetime or its date. */
 function previewStart(shift: { date?: string; start_datetime?: string; startDatetime?: string }): Date | null {
@@ -140,8 +141,7 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
     const id = ++generation.current;
     const at = new Date();
     const internal = !platform;
-    const weekEnd = new Date(at.getFullYear(), at.getMonth(), at.getDate() + WEEK_DAYS);
-    const rosterQuery = { startDate: isoDay(at), endDate: isoDay(weekEnd), ...(selectedPharmacyId != null ? { pharmacyId: selectedPharmacyId } : {}) };
+    const rosterQuery = { ...rosterDateWindow(at), ...(selectedPharmacyId != null ? { pharmacyId: selectedPharmacyId } : {}) };
     const skip = Promise.resolve(null);
     const [dashboard, status, booked, roster, awaiting, onboarding, shiftRequests, leave, hours] = await Promise.allSettled([
       fetchDashboard(),
@@ -159,7 +159,8 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       ? bookedShiftOverview(booked.value, at, remainingWorkStartInstant) : null;
     const bookedList = bookedOverview?.rows ?? null;
     const ownRoster = valueOf(roster) ? ownRosterAssignments(asList<any>(valueOf(roster)), userId) : null;
-    const rosterList = ownRoster ? rosterShifts(ownRoster, at) : null;
+    const rosterOverview = ownRoster ? rosterShifts(ownRoster, at, formatPharmacyWallMinute) : null;
+    const rosterList = rosterOverview?.rows ?? null;
     const merged = bookedList || rosterList ? [...(bookedList ?? []), ...(rosterList ?? [])].sort((a, b) => a.start.getTime() - b.start.getTime()) : null;
     setNow(at);
     setFailedScope([dashboard, status, booked].every((result) => result.status === 'rejected') ? scopeKey : null);
@@ -169,6 +170,7 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       status: valueOf(status) as ClockStatus | null,
       shiftsFailed: booked.status === 'rejected' || (internal && roster.status === 'rejected'),
       bookedTimingUnavailable: bookedOverview?.timingUnavailable === true,
+      rosterTimingUnavailable: rosterOverview?.timingUnavailable === true,
       shifts: merged,
       week: internal ? rosterList : null,
       awaiting: awaiting.status === 'fulfilled' ? (awaiting.value as AwaitingOffer[]) : null,
@@ -240,9 +242,8 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
     const directions = next?.address
       ? { label: 'Directions', icon: <Navigation />, onPress: () => openMap(next.address) }
       : undefined;
-    const when = (shift: WorkerShift) => shift.source === 'booked'
-      ? `${bookedDayLabel(shift.date).replace(',', '')}, ${timeRange(shift.startTime, shift.endTime).replace('-', '–')} (pharmacy time)`
-      : `${formatDay(shift.start, now)} ${timeRange(shift.startTime, shift.endTime)}`;
+    const when = (shift: WorkerShift) =>
+      `${bookedDayLabel(shift.date).replace(',', '')}, ${timeRange(shift.startTime, shift.endTime).replace('-', '–')} (pharmacy time)`;
     const steps: Record<WorkerStepKey, () => NextStep> = {
       retry: () => ({
         key: 'retry',
@@ -296,7 +297,7 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
       }),
       upcoming: () => ({
         key: 'upcoming',
-        title: `${data.bookedTimingUnavailable ? 'Confirmed shift' : 'Next shift'} at ${next!.pharmacyName}`,
+        title: `${data.rosterTimingUnavailable ? 'Upcoming shift' : data.bookedTimingUnavailable ? 'Confirmed shift' : 'Next shift'} at ${next!.pharmacyName}`,
         body: `${roleWord(next!.role)} · ${when(next!)}`,
         action: 'View shift',
         icon: <CalendarDays />,
@@ -391,17 +392,21 @@ function ThisWeek({ data, loading, now, persona, go, onRetry }: BlockProps & { n
         <BlockLoading rows={3} />
       ) : week == null ? (
         <BlockNote text="Your roster could not load." action="Try again" onAction={onRetry} />
-      ) : week.length === 0 ? (
+      ) : week.length === 0 && !data?.rosterTimingUnavailable ? (
         <BlockNote text="Nothing rostered in the next 7 days." action="Set availability" onAction={() => go(`/${persona}/availability`)} />
       ) : (
         <Rows>
+          {data?.rosterTimingUnavailable ? (
+            <BlockNote text="We can’t verify the pharmacy time for some rostered shifts here."
+              action="Open my roster" onAction={() => go(`/${persona}/roster`)} />
+          ) : null}
           {week.slice(0, ROWS).map((shift) => (
             <ItemRow
               key={shift.key}
               icon={<CalendarDays />}
               tone={isRunning(shift, now) ? 'cyan' : 'violet'}
               label={shift.pharmacyName}
-              detail={[roleWord(shift.role), `${formatDay(shift.start, now)}, ${timeRange(shift.startTime, shift.endTime)}`].filter(Boolean).join(', ')}
+              detail={[roleWord(shift.role), `${bookedDayLabel(shift.date).replace(',', '')}, ${timeRange(shift.startTime, shift.endTime)} (pharmacy time)`].filter(Boolean).join(', ')}
               pill={isRunning(shift, now) ? { label: 'On now', tone: 'green' } : undefined}
               onPress={() => go(`/${persona}/roster`)}
             />
