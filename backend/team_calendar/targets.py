@@ -10,14 +10,14 @@ from rest_framework import permissions, serializers
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.views import APIView
 
-from organizations.access import can_manage_staff
+from organizations.access import admin_assignments_for
 from organizations.models import Pharmacy
 from organizations.timezone import get_known_pharmacy_timezone
 from team_calendar.drafts import clean, private
 from team_calendar.models import PharmacyTarget, PharmacyTargetEntry
 from team_calendar.planner_roster import PlannerRoster, eligible_staff
 from team_calendar.scope import refresh_mutation_scope, request_calendar_scope
-from users.org_roles import OrgCapability, membership_capabilities, membership_covers_pharmacy
+from users.org_roles import OrgCapability, membership_capabilities, membership_visible_pharmacy_ids
 
 ROLES = ('PHARMACIST', 'INTERN', 'TECHNICIAN', 'ASSISTANT', 'STUDENT')
 P = ('PHARMACIST',)
@@ -71,8 +71,8 @@ class TargetDate(serializers.DateField):
 
 
 class Amount(serializers.DecimalField):
-    def __init__(self):
-        super().__init__(max_digits=12, decimal_places=2, min_value=Decimal('0.01'))
+    def __init__(self, **kwargs):
+        super().__init__(max_digits=12, decimal_places=2, min_value=Decimal('0.01'), **kwargs)
 
 
 class TargetFields(serializers.Serializer):
@@ -119,22 +119,47 @@ class EntryFields(serializers.Serializer):
     period_start = TargetDate()
 
 
+def target_manager_ids(request):
+    """Intersect existing full calendar scope with full staff-management authority."""
+    if hasattr(request, '_target_manager_ids'):
+        return request._target_manager_ids
+    user = request.user
+    full = request_calendar_scope(request).full
+    managed = set(Pharmacy.objects.filter(pk__in=full, owner__user=user).values_list('pk', flat=True))
+    managed.update(
+        assignment.pharmacy_id
+        for assignment in admin_assignments_for(user).filter(pharmacy_id__in=full)
+        if assignment.has_capability(assignment.CAPABILITY_MANAGE_STAFF)
+    )
+    wide_orgs = set()
+    for membership in user.organization_memberships.select_related('user').prefetch_related('pharmacies'):
+        caps = membership_capabilities(membership)
+        if OrgCapability.MANAGE_STAFF not in caps:
+            continue
+        if OrgCapability.VIEW_ALL_PHARMACIES in caps:
+            wide_orgs.add(membership.organization_id)
+        else:
+            managed.update(membership_visible_pharmacy_ids(membership))
+    managed.update(
+        Pharmacy.objects.filter(pk__in=full, organization_id__in=wide_orgs).values_list('pk', flat=True)
+    )
+    request._target_manager_ids = managed & full
+    return request._target_manager_ids
+
+
+def refresh_target_scope(request):
+    refresh_mutation_scope(request)
+    if hasattr(request, '_target_manager_ids'):
+        del request._target_manager_ids
+
+
 def access(request, pharmacy_id, *, write=False):
     if write:
-        refresh_mutation_scope(request)
-    scope = request_calendar_scope(request)
-    if pharmacy_id not in scope.full:
+        refresh_target_scope(request)
+    if pharmacy_id not in request_calendar_scope(request).full:
         raise PermissionDenied('KPIs are available only for your own pharmacy team.')
-    pharmacy = Pharmacy.objects.select_related('owner').get(pk=pharmacy_id)
-    # Calendar date/edit capability is broader than business KPIs. A delegated
-    # communications or roster-only admin does not get pharmacy results.
-    manage = bool(pharmacy.owner_id and pharmacy.owner.user_id == request.user.pk)
-    manage = manage or can_manage_staff(request.user, pharmacy) or any(
-        OrgCapability.MANAGE_STAFF in membership_capabilities(row) and membership_covers_pharmacy(row, pharmacy)
-        for row in request.user.organization_memberships.filter(
-            organization_id=pharmacy.organization_id,
-        ).prefetch_related('pharmacies')
-    )
+    pharmacy = Pharmacy.objects.get(pk=pharmacy_id)
+    manage = pharmacy_id in target_manager_ids(request)
     member = eligible_staff(pharmacy_id).filter(user=request.user).select_related('user').order_by('pk').first()
     if not manage and not member:
         raise PermissionDenied('KPIs require current pharmacy team access.')
@@ -152,27 +177,97 @@ def can_contribute(target, pharmacy, manage, member, today):
     return target.preset not in REGISTERED or PlannerRoster(pharmacy, [today]).has_current_pharmacist_registration(member, today)
 
 
-def period_total(target, start, *, actor_id=None):
-    rows = target.entries.filter(period_start=start, voided_at__isnull=True)
-    if actor_id is not None:
-        rows = rows.filter(actor_id=actor_id)
-    return rows.aggregate(total=Sum('value'))['total'] or Decimal('0')
+def next_period_start(target, today):
+    if target.ended_on:
+        return None
+    if today < target.starts_on:
+        return target.starts_on
+    if not target.repeats:
+        return None
+    window = period_window(target, today)
+    if window and window[1].year < 9999:
+        candidate = window[1] + timedelta(days=1)
+        if candidate.year <= 9998 and period_window(target, candidate):
+            return candidate
+    return None
 
 
-def view_target(target, day, pharmacy, manage, member, today, user_id):
-    window = period_window(target, day)
+def goal_at(target, period_start):
+    latest = max(
+        (change for change in target.revisions.all()
+         if change.goal is not None and change.effective_on <= period_start),
+        key=lambda change: (change.effective_on, change.pk), default=None,
+    )
+    return latest.goal if latest else target.goal
+
+
+def target_projection(target, day, today, *, show_scheduled=False):
+    """Show dates from the original cadence, even when a target is ended mid-period."""
+    if day < target.starts_on:
+        if not show_scheduled:
+            return None
+        window = period_window(target, target.starts_on)
+    else:
+        window = period_window(target, day)
     if not window:
         return None
-    allowed = can_contribute(target, pharmacy, manage, member, today)
-    if not manage and not allowed:
-        return None
     start, end = window
+    if target.ended_on:
+        if target.ended_on < target.starts_on:
+            # A cancelled future target can only be acknowledged in the
+            # manager's default view, not shown as zero in a later period.
+            if not show_scheduled or day > target.starts_on:
+                return None
+        elif start > target.ended_on:
+            return None
+        status = 'ended' if end >= target.ended_on else 'completed'
+    elif end < today:
+        status = 'completed'
+    elif start > today:
+        status = 'scheduled'
+    elif target.paused_at:
+        status = 'paused'
+    else:
+        status = 'active'
+    return start, end, status
+
+
+def period_totals(target_ids, periods, user_id):
+    """Aggregate once per response; never produce per-staff rows in a comparison."""
+    records = PharmacyTargetEntry.objects.filter(
+        target_id__in=target_ids, period_start__in=periods, voided_at__isnull=True,
+    ).values('target_id', 'period_start').annotate(total=Sum('value'), mine=Sum('value', filter=Q(actor_id=user_id)))
+    return {(record['target_id'], record['period_start']): (record['total'], record['mine'] or Decimal('0'))
+            for record in records}
+
+
+def view_target(target, projection, *, manage, may_record, today, totals):
+    start, end, status = projection
+    total, mine = totals.get((target.pk, start), (Decimal('0'), Decimal('0')))
+    current_window = period_window(target, max(today, target.starts_on))
+    can_manage = bool(manage and status in {'active', 'paused', 'scheduled'} and current_window and current_window[0] == start)
+    following = next_period_start(target, today) if can_manage else None
+    next_goal = None
+    if following is not None and following > start:
+        if any(change.goal is not None and change.effective_on == following for change in target.revisions.all()):
+            next_goal = {'goal': str(goal_at(target, following)), 'effective_on': following.isoformat()}
     return {
-        'id': target.pk, 'title': target.title, 'goal': str(target.goal), 'unit': target.unit,
+        'id': target.pk, 'title': target.title, 'goal': str(goal_at(target, start)), 'unit': target.unit,
         'period': target.period, 'period_start': start.isoformat(), 'period_end': end.isoformat(),
-        'total': str(period_total(target, start)), 'mine': str(period_total(target, start, actor_id=user_id)),
-        'can_record': allowed and start <= today <= end,
+        'total': str(total), 'mine': str(mine),
+        'can_record': may_record and status == 'active' and start <= today <= end,
+        'status': status, 'can_manage': can_manage, 'can_adjust_next': following is not None,
+        'next_goal': next_goal,
     }
+
+
+def create_target(pharmacy, fields, today, user, *, cohort_id=None):
+    if fields['starts_on'] < today:
+        raise ValidationError({'starts_on': 'Use today or a future start date for every selected pharmacy.'})
+    if PharmacyTarget.objects.filter(pharmacy=pharmacy, starts_on=fields['starts_on'],
+                                     title__iexact=fields['title']).exists():
+        raise ValidationError({'title': 'A target with this name already starts that day in a selected pharmacy.'})
+    return PharmacyTarget.objects.create(pharmacy=pharmacy, created_by=user, cohort_id=cohort_id, **fields)
 
 
 class TargetList(APIView):
@@ -180,15 +275,23 @@ class TargetList(APIView):
 
     def get(self, request, pharmacy_id):
         pharmacy, manage, member, today = access(request, pharmacy_id)
-        day = clean(TargetQuery, request.query_params).get('date', today)
-        targets = PharmacyTarget.objects.filter(pharmacy=pharmacy, starts_on__lte=day).filter(
+        selected_day = clean(TargetQuery, request.query_params).get('date')
+        day = selected_day or today
+        targets = PharmacyTarget.objects.filter(pharmacy=pharmacy).filter(
             Q(ends_on__isnull=True) | Q(ends_on__gte=day),
-        ).order_by('title', 'pk')
-        items = []
+        ).order_by('title', 'pk').prefetch_related('revisions')
+        if selected_day or not manage:
+            targets = targets.filter(starts_on__lte=day)
+        rows = []
         for target in targets:
-            row = view_target(target, day, pharmacy, manage, member, today, request.user.pk)
-            if row:
-                items.append(row)
+            projection = target_projection(target, day, today, show_scheduled=manage and not selected_day)
+            if projection:
+                allowed = can_contribute(target, pharmacy, manage, member, today)
+                if manage or allowed:
+                    rows.append((target, projection, allowed))
+        totals = period_totals([t.pk for t, _, _ in rows], {row[0] for _, row, _ in rows}, request.user.pk)
+        items = [view_target(target, row, manage=manage, may_record=allowed, today=today, totals=totals)
+                 for target, row, allowed in rows]
         return private({
             'items': items, 'can_manage': manage, 'today': today.isoformat(),
             'presets': [{'id': key, 'title': title, 'unit': unit, 'roles': list(roles), 'roles_locked': key in REGISTERED}
@@ -207,12 +310,7 @@ class TargetList(APIView):
             pharmacy, manage, _, today = access(request, pharmacy_id, write=True)
             if not manage:
                 raise PermissionDenied('Only pharmacy managers can create KPIs.')
-            if fields['starts_on'] < today:
-                raise ValidationError({'starts_on': 'Use today or a future start date.'})
-            if PharmacyTarget.objects.filter(pharmacy=pharmacy, starts_on=fields['starts_on'],
-                                             title__iexact=fields['title']).exists():
-                raise ValidationError({'title': 'A target with this name already starts that day.'})
-            target = PharmacyTarget.objects.create(pharmacy=pharmacy, created_by=request.user, **fields)
+            target = create_target(pharmacy, fields, today, request.user)
         return private({'id': target.pk}, 201)
 
 
@@ -235,6 +333,8 @@ class TargetContributions(APIView):
                     raise ValidationError('This contribution reference is already in use.')
                 return private({'id': previous.pk, 'period_start': previous.period_start.isoformat()})
             period = period_window(target, today)
+            if target.ended_on or target.paused_at:
+                raise ValidationError('This target is not accepting contributions.')
             if not period or period[0] != fields['period_start']:
                 raise ValidationError('This target period is closed. Refresh to see the current target.')
             if target.unit == 'count' and fields['value'] % 1:
@@ -247,7 +347,8 @@ class TargetContributions(APIView):
         target = PharmacyTarget.objects.filter(pk=target_id, pharmacy=pharmacy).first()
         if not target or (not manage and not can_contribute(target, pharmacy, manage, member, today)):
             raise NotFound('This KPI is not available.')
-        period = period_window(target, clean(TargetQuery, request.query_params).get('date', today))
+        selected_day = clean(TargetQuery, request.query_params).get('date', today)
+        period = target_projection(target, selected_day, today)
         rows = target.entries.filter(period_start=period[0]).select_related('actor', 'voided_by') if period else target.entries.none()
         if not manage:
             rows = rows.filter(actor=request.user)

@@ -2,6 +2,7 @@ import { fetchApi } from '../../transport/application';
 
 export type TargetPeriod = 'daily' | 'weekly' | 'monthly' | 'custom';
 export type TargetUnit = 'count' | 'aud';
+export type TargetStatus = 'active' | 'paused' | 'ended' | 'scheduled' | 'completed';
 export const targetRoles = [
     ['PHARMACIST', 'Pharmacist'], ['INTERN', 'Intern'], ['TECHNICIAN', 'Technician'],
     ['ASSISTANT', 'Assistant'], ['STUDENT', 'Student'],
@@ -14,8 +15,16 @@ export type TargetPreset = { id: string; title: string; unit: TargetUnit; roles:
 export type PharmacyTarget = {
     id: number; title: string; goal: string; unit: TargetUnit; period: TargetPeriod; period_start: string;
     period_end: string; total: string; mine: string; can_record: boolean;
+    status?: TargetStatus; can_manage?: boolean; can_adjust_next?: boolean;
+    next_goal?: { goal: string; effective_on: string } | null;
 };
 export type TargetList = { items: PharmacyTarget[]; presets: TargetPreset[]; today: string; can_manage: boolean };
+export type TargetPortfolioStore = { id: number; name: string; today: string };
+export type TargetPortfolioRow = PharmacyTarget & { pharmacy_id: number; pharmacy_name: string; comparison_key: string };
+export type TargetPortfolio = { pharmacies: TargetPortfolioStore[]; items: TargetPortfolioRow[] };
+export type TargetManagement = { action: 'adjust'; goal: string; effective: 'current' | 'next' }
+    | { action: 'pause' | 'resume' | 'end' };
+export type TargetComparison = { id: string; title: string; period_start: string; period_end: string; rows: TargetPortfolioRow[] };
 export type TargetFields = {
     title: string; preset: string; unit: TargetUnit; goal: string; starts_on: string;
     ends_on: string | null; period: TargetPeriod; repeats: boolean; roles: string[];
@@ -70,4 +79,36 @@ export function listTargetContributions(pharmacy: number, id: number, date?: str
 
 export function voidTargetContribution(pharmacy: number, id: number, entry: number) {
     return fetchApi<{ id: number }>(`${entries(pharmacy, id)}${entry}/void/`, { method: 'POST', body: '{}' });
+}
+
+export async function listTargetPortfolio(date?: string, signal?: AbortSignal) {
+    const data = await fetchApi<TargetPortfolio>('/calendar-targets/portfolio/' + query(date), { signal });
+    if (!Array.isArray(data?.pharmacies) || !Array.isArray(data?.items)) throw new Error('Store comparison is unavailable.');
+    return data;
+}
+
+export function createTargetsForStores(pharmacy_ids: number[], target: TargetFields) {
+    return fetchApi<{ items: Array<{ id: number; pharmacy_id: number }> }>('/calendar-targets/portfolio/', {
+        method: 'POST', body: JSON.stringify({ pharmacy_ids, target }),
+    });
+}
+
+export function manageTarget(pharmacy: number, id: number, fields: TargetManagement) {
+    return fetchApi<{ id: number }>(`${base(pharmacy)}${id}/manage/`, { method: 'POST', body: JSON.stringify(fields) });
+}
+
+/** Compare only server-matched measures at equal period boundaries, once per store. */
+export function groupTargetPortfolio(items: readonly TargetPortfolioRow[]): TargetComparison[] {
+    const groups = new Map<string, TargetComparison>();
+    for (const row of items) {
+        if (!row.comparison_key) continue;
+        const id = JSON.stringify([row.comparison_key, row.unit, row.period, row.period_start, row.period_end]);
+        const group = groups.get(id);
+        if (group) group.rows.push(row);
+        else groups.set(id, { id, title: row.title, period_start: row.period_start, period_end: row.period_end, rows: [row] });
+    }
+    return [...groups.values()]
+        .filter(group => group.rows.length > 1 && group.rows.length === new Set(group.rows.map(row => row.pharmacy_id)).size)
+        .map(group => ({ ...group, rows: group.rows.sort((a, b) => a.pharmacy_name.localeCompare(b.pharmacy_name, 'en-AU') || a.pharmacy_id - b.pharmacy_id) }))
+        .sort((a, b) => a.title.localeCompare(b.title, 'en-AU') || b.period_start.localeCompare(a.period_start) || a.id.localeCompare(b.id));
 }

@@ -339,6 +339,9 @@ class PharmacyTarget(models.Model):
     repeats = models.BooleanField(default=False)
     roles = models.JSONField(default=list, blank=True)
     managed_only = models.BooleanField(default=False)
+    cohort_id = models.UUIDField(null=True, blank=True, editable=False)
+    paused_at = models.DateTimeField(null=True, blank=True)
+    ended_on = models.DateField(null=True, blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL,
                                    related_name='+')
     created_at = models.DateTimeField(auto_now_add=True)
@@ -346,6 +349,21 @@ class PharmacyTarget(models.Model):
     class Meta:
         indexes = [models.Index(fields=['pharmacy', 'starts_on'], name='calendar_target_pharm_idx')]
         constraints = [models.CheckConstraint(condition=models.Q(goal__gt=0), name='calendar_target_positive')]
+
+
+class PharmacyTargetRevision(models.Model):
+    """Append-only management audit; goal dates identify pharmacy-local periods."""
+
+    target = models.ForeignKey(PharmacyTarget, on_delete=models.CASCADE, related_name='revisions')
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name='+')
+    action = models.CharField(max_length=8)
+    effective_on = models.DateField()
+    previous_goal = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    goal = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['target', 'effective_on'], name='calendar_kpi_revision_idx')]
 
 
 class PharmacyTargetEntry(models.Model):
