@@ -54,7 +54,17 @@ for (const width of [390, 1440]) for (const mode of ['light', 'dark']) for (cons
     // This first capture renders the immutable older source using this same test.
     const shiftEmptyTitle = captureApproved ? 'No shifts match your search' : 'No open shifts right now';
     const readyText = name === 'shift-filters' && width === 390 ? shiftEmptyTitle : ready;
-    await expect(page.getByText(readyText, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    if (name === 'shift-filters' && width === 1440 && !captureApproved) {
+      // Job Role is a conditional facet. An empty result still has a usable
+      // filters panel and both date controls, with or without role options.
+      const filters = page.getByRole('complementary', { name: 'Shift filters' });
+      await expect(filters).toBeVisible();
+      await expect(filters.getByRole('textbox', { name: 'Search shifts' })).toBeVisible();
+      await expect(filters.getByLabel('From', { exact: true })).toBeVisible();
+      await expect(filters.getByLabel('To', { exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByText(readyText, { exact: true }).filter({ visible: true }).first()).toBeVisible();
+    }
     if (name === 'shift-filters') await expect(page.getByText(shiftEmptyTitle, { exact: true })).toBeVisible();
     if (name === 'shift-filters' && width === 390) {
       // PR171 intentionally added two navigation rows. Verify the five-item row

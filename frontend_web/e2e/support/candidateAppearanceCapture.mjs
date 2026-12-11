@@ -46,7 +46,9 @@ export async function captureCandidateAppearance(page, testInfo, name, mode, wid
     const dates = page.locator('input[type="date"]');
     for (let index = 0; index < 2; index++) {
       const field = dates.nth(index);
-      await field.scrollIntoViewIfNeeded();
+      // Centre each field explicitly: an automatic edge-aligned scroll can
+      // leave a fractional pixel clipped when a date falls just below the fold.
+      await field.evaluate(input => input.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' }));
       await expect(field).toBeInViewport({ ratio: 1 });
       const fieldPng = await stableScreenshot(page, testInfo, `date-${index + 1}.png`);
       const box = (await dateRects(page))[index];
