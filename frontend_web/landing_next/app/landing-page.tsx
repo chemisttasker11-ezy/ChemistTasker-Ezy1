@@ -14,12 +14,14 @@ import { mobileAppLinks, publicRoutes } from '@/public/routes';
 import {useSession} from '@/shared/session-provider';
 import {loginHref} from '@/shared/browser-session';
 import AccountControls from '@/shared/account-controls';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MeasuringCylinder } from '@/features/paediatric-calculator/components/measuring-cylinder';
 import TierExplainer from './tier-explainer';
 import FeatureCatalogue from './feature-catalogue';
 import JournalTeaser from './journal-teaser';
-import { ArrowRight, ArrowUpRight, CalendarDays, Check, CheckCheck, Clock3, Building2, Users, MessageCircle, FileText, GraduationCap, Smartphone, ShieldCheck, Plus, BriefcaseBusiness, Bell } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, CalendarDays, Check, CheckCheck, Clock3, Building2, Users, MessageCircle, FileText, GraduationCap, Smartphone, ShieldCheck, Plus, BriefcaseBusiness, Bell, Pause, Play } from 'lucide-react';
+
+const roleDwellMs = 6000;
 
 const features = [
   { icon: CalendarDays, title: 'A calmer calendar.', text: 'Keep tasks, events and your pharmacy’s day-to-day plans in one place.', colour: 'purple' },
@@ -52,8 +54,16 @@ function LinkButton({ children, path, secondary = false }: { children: React.Rea
 export default function LandingPage({ focusPlatformSection = false }: { focusPlatformSection?: boolean }) {
   const {user,status,reload}=useSession();
   const startPath=user?publicRoutes.dashboard:publicRoutes.register;
-  const [staffRole, setStaffRole] = useState(4);
+  const [staffRole, setStaffRole] = useState(0);
+  const [rotationEnabled, setRotationEnabled] = useState(true);
+  const [railInView, setRailInView] = useState(false);
+  const [motionAllowed, setMotionAllowed] = useState(false);
+  const [pageVisible, setPageVisible] = useState(false);
+  const [roleHovered, setRoleHovered] = useState(false);
+  const [roleFocused, setRoleFocused] = useState(false);
+  const [roleAnnouncement, setRoleAnnouncement] = useState('');
   const staffRailRef = useRef<HTMLDivElement>(null);
+  const staffCarouselRef = useRef<HTMLDivElement>(null);
   const previousRoleFrames = useRef(new Map<string, { x: number; photoHeight: number }>());
   const roleAnimations = useRef<Animation[]>([]);
   const refocusRole = useRef(false);
@@ -63,7 +73,11 @@ export default function LandingPage({ focusPlatformSection = false }: { focusPla
     return { persona: staffPersonas[index], index };
   });
 
-  function selectStaffRole(index: number) {
+  const selectStaffRole = useCallback((index: number, manual = true) => {
+    if (manual) {
+      setRotationEnabled(false);
+      setRoleAnnouncement(`${staffPersonas[index].label} workspace selected`);
+    }
     if (index === staffRole) return;
     const rail = staffRailRef.current;
     refocusRole.current = !!rail?.contains(document.activeElement);
@@ -78,7 +92,42 @@ export default function LandingPage({ focusPlatformSection = false }: { focusPla
     }
     previousRoleFrames.current = before;
     setStaffRole(index);
-  }
+  }, [staffRole]);
+
+  useEffect(() => {
+    const rail = staffRailRef.current;
+    if (!rail || !('IntersectionObserver' in window)) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      setRailInView(entry.isIntersecting && entry.intersectionRatio >= 0.6);
+    }, { threshold: 0.6 });
+    observer.observe(rail);
+
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const syncMotion = () => setMotionAllowed(!preference.matches);
+    const syncVisibility = () => setPageVisible(!document.hidden);
+    syncMotion();
+    syncVisibility();
+    preference.addEventListener('change', syncMotion);
+    document.addEventListener('visibilitychange', syncVisibility);
+    return () => {
+      observer.disconnect();
+      preference.removeEventListener('change', syncMotion);
+      document.removeEventListener('visibilitychange', syncVisibility);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!rotationEnabled || !railInView || !motionAllowed || !pageVisible || roleHovered || roleFocused) return;
+    const timer = window.setTimeout(() => {
+      const rail = staffRailRef.current?.getBoundingClientRect();
+      if (!rail || document.hidden || window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        || staffCarouselRef.current?.contains(document.activeElement)) return;
+      const visibleHeight = Math.min(rail.bottom, window.innerHeight) - Math.max(0, rail.top);
+      if (visibleHeight < rail.height * 0.6) return;
+      selectStaffRole((staffRole + 1) % staffPersonas.length, false);
+    }, roleDwellMs);
+    return () => window.clearTimeout(timer);
+  }, [rotationEnabled, railInView, motionAllowed, pageVisible, roleHovered, roleFocused, staffRole, selectStaffRole]);
   const activeStaff = staffPersonas[staffRole];
   const isManager = activeStaff.signupRole === null;
   const roleSignupLabel = activeStaff.signupRole === 'OWNER' ? 'Create a pharmacy owner account'
@@ -206,72 +255,88 @@ export default function LandingPage({ focusPlatformSection = false }: { focusPla
         <div className="pharmacy-team-portrait">
           <Image src="/assets/personas/pharmacy-team.png" alt="The people who make up a pharmacy team" width={1672} height={941} sizes="(max-width: 780px) calc(100vw - 44px), (max-width: 1094px) calc(100vw - 64px), 1030px" />
         </div>
-        <div className="staff-persona-showcase">
-          <p id="staff-role-label" className="staff-role-label">Choose your role</p>
-          <div ref={staffRailRef} className="staff-persona-rail" role="group" aria-labelledby="staff-role-label">
-            {orderedStaff.map(({ persona, index }) => (
-              <button
-                key={persona.label}
-                type="button"
-                className="staff-persona"
-                style={{ '--staff-accent': persona.accent } as React.CSSProperties}
-                data-role-index={index}
-                aria-pressed={index === staffRole}
-                aria-controls="staff-workspace"
-                aria-label={`Show ${persona.label} benefits`}
-                onClick={() => selectStaffRole(index)}
+        <div ref={staffCarouselRef}
+          onPointerEnter={event => { if (event.pointerType === 'mouse') setRoleHovered(true); }}
+          onPointerLeave={event => { if (event.pointerType === 'mouse') setRoleHovered(false); }}
+          onFocus={() => setRoleFocused(true)}
+          onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setRoleFocused(false); }}
+        >
+          <div className="staff-persona-showcase">
+            <div className="staff-rail-controls">
+              <p id="staff-role-label" className="staff-role-label">Choose your role</p>
+              <button type="button" className="staff-rotation-button"
+                onClick={() => setRotationEnabled(enabled => !enabled)}
+                aria-controls="staff-portrait-rail staff-workspace"
               >
-                <span className="staff-persona-figure">
-                  <Image className="staff-persona-image" src={persona.image} alt="" fill sizes="(max-width: 620px) 180px, 224px" />
-                </span>
-                <span className="staff-persona-role">{persona.label}</span>
+                {rotationEnabled ? <Pause size={15} aria-hidden="true"/> : <Play size={15} aria-hidden="true"/>}
+                {rotationEnabled ? 'Pause rotation' : 'Start rotation'}
               </button>
-            ))}
+            </div>
+            <div id="staff-portrait-rail" ref={staffRailRef} className="staff-persona-rail" role="group" aria-labelledby="staff-role-label">
+              {orderedStaff.map(({ persona, index }) => (
+                <button
+                  key={persona.label}
+                  type="button"
+                  className="staff-persona"
+                  style={{ '--staff-accent': persona.accent } as React.CSSProperties}
+                  data-role-index={index}
+                  aria-pressed={index === staffRole}
+                  aria-controls="staff-workspace"
+                  aria-label={`Show ${persona.label} benefits`}
+                  onClick={() => selectStaffRole(index)}
+                >
+                  <span className="staff-persona-figure">
+                    <Image className="staff-persona-image" src={persona.image} alt="" fill sizes="(max-width: 620px) 180px, 224px" />
+                  </span>
+                  <span className="staff-persona-role">{persona.label}</span>
+                </button>
+              ))}
+            </div>
           </div>
+          <div id="staff-workspace" className="role-panel persona-board" data-accent={activeStaff.group} style={{ '--staff-accent': activeStaff.accent } as React.CSSProperties}>
+            <div className="role-copy persona-copy" key={`copy-${staffRole}`}>
+              <div className="staff-persona-detail">
+                <p className="staff-persona-current">{activeStaff.label}</p>
+                <h3>{activeStaff.heading}</h3>
+                <p>{activeStaff.detail}</p>
+                <ul className="staff-persona-tools" aria-label={`${activeStaff.label} tools`}>
+                  {activeStaff.tools.map(tool => <li key={tool}>{tool}</li>)}
+                </ul>
+              </div>
+              <ul className="check-list">{activeStaff.benefits.map(benefit => <li key={benefit}><Check/>{benefit}</li>)}</ul>
+              {isManager && status === 'anonymous' &&
+                <p>Manager access comes from your pharmacy owner’s invitation. Use the account they invited. <strong>No invitation yet?</strong> Ask your pharmacy owner to send one to the email you use for ChemistTasker.</p>}
+              <div className="persona-actions">
+                {status === 'authenticated' && <LinkButton path={publicRoutes.dashboard}>Open my workspace</LinkButton>}
+                {status === 'anonymous' && (isManager
+                  ? <LinkButton path={loginHref(publicRoutes.adminInvitations)}>Sign in to check invitations</LinkButton>
+                  : <LinkButton path={`${publicRoutes.register}?role=${activeStaff.signupRole}`}>{roleSignupLabel}</LinkButton>)}
+                {status === 'loading' && <span role="status">Checking your session…</span>}
+                {status === 'unavailable' && <button type="button" className="button secondary" onClick={() => void reload()}>Retry account check</button>}
+                <Link className="text-link persona-secondary" href={activeStaff.secondaryPath}>{activeStaff.secondary}<ArrowRight size={18}/></Link>
+              </div>
+            </div>
+            <div className="workspace-demo persona-demo" key={`demo-${staffRole}`}>
+              <div className="workspace-top">
+                <span className="persona-mark"><Users size={20}/></span>
+                <strong>{activeStaff.label} workspace</strong>
+                <span className="demo-tag">Product pathway</span>
+              </div>
+              <div className="workspace-welcome">
+                <h4>{activeStaff.workspaceTitle}</h4>
+                <p>{activeStaff.workspaceDescription}</p>
+              </div>
+              <div className="workspace-items persona-steps">
+                {activeStaff.steps.map(([title, detail], i) => <div key={title}>
+                  <span className="workspace-index">0{i + 1}</span>
+                  <span className="workspace-step-copy"><strong>{title}</strong><small>{detail}</small></span>
+                </div>)}
+              </div>
+              <p className="illustration-note">Illustrative workflow preview — available tools depend on role and permissions.</p>
+            </div>
+          </div>
+          <p className="staff-selection-status" role="status">{roleAnnouncement}</p>
         </div>
-        <div id="staff-workspace" className="role-panel persona-board" data-accent={activeStaff.group} style={{ '--staff-accent': activeStaff.accent } as React.CSSProperties}>
-          <div className="role-copy persona-copy" key={`copy-${staffRole}`}>
-            <div className="staff-persona-detail">
-              <p className="staff-persona-current">{activeStaff.label}</p>
-              <h3>{activeStaff.heading}</h3>
-              <p>{activeStaff.detail}</p>
-              <ul className="staff-persona-tools" aria-label={`${activeStaff.label} tools`}>
-                {activeStaff.tools.map(tool => <li key={tool}>{tool}</li>)}
-              </ul>
-            </div>
-            <ul className="check-list">{activeStaff.benefits.map(benefit => <li key={benefit}><Check/>{benefit}</li>)}</ul>
-            {isManager && status === 'anonymous' &&
-              <p>Manager access comes from your pharmacy owner’s invitation. Use the account they invited. <strong>No invitation yet?</strong> Ask your pharmacy owner to send one to the email you use for ChemistTasker.</p>}
-            <div className="persona-actions">
-              {status === 'authenticated' && <LinkButton path={publicRoutes.dashboard}>Open my workspace</LinkButton>}
-              {status === 'anonymous' && (isManager
-                ? <LinkButton path={loginHref(publicRoutes.adminInvitations)}>Sign in to check invitations</LinkButton>
-                : <LinkButton path={`${publicRoutes.register}?role=${activeStaff.signupRole}`}>{roleSignupLabel}</LinkButton>)}
-              {status === 'loading' && <span role="status">Checking your session…</span>}
-              {status === 'unavailable' && <button type="button" className="button secondary" onClick={() => void reload()}>Retry account check</button>}
-              <Link className="text-link persona-secondary" href={activeStaff.secondaryPath}>{activeStaff.secondary}<ArrowRight size={18}/></Link>
-            </div>
-          </div>
-          <div className="workspace-demo persona-demo" key={`demo-${staffRole}`}>
-            <div className="workspace-top">
-              <span className="persona-mark"><Users size={20}/></span>
-              <strong>{activeStaff.label} workspace</strong>
-              <span className="demo-tag">Product pathway</span>
-            </div>
-            <div className="workspace-welcome">
-              <h4>{activeStaff.workspaceTitle}</h4>
-              <p>{activeStaff.workspaceDescription}</p>
-            </div>
-            <div className="workspace-items persona-steps">
-              {activeStaff.steps.map(([title, detail], i) => <div key={title}>
-                <span className="workspace-index">0{i + 1}</span>
-                <span className="workspace-step-copy"><strong>{title}</strong><small>{detail}</small></span>
-              </div>)}
-            </div>
-            <p className="illustration-note">Illustrative workflow preview — available tools depend on role and permissions.</p>
-          </div>
-        </div>
-        <p className="staff-selection-status" role="status">{activeStaff.label} workspace selected</p>
       </section>
 
       <section id="features" tabIndex={-1} className="section container"><div className="section-heading"><div><p className="eyebrow">LESS JUGGLING. MORE CONNECTION.</p><h2>Everything your workforce needs.<br/><span className="muted-heading">Finally, in one place.</span></h2></div><p>From filling a shift to keeping your team in the loop.<br/>Make room for a more organised working day.</p></div><div className="feature-grid">{features.map(({icon:Icon,title,text,colour})=><article className="feature-card" key={title}><span className={`icon-box ${colour}`}><Icon size={23}/></span><h3>{title}</h3><p>{text}</p></article>)}</div><div className="clinical-utility"><Link className="hero-calculator" href={publicRoutes.calculator}><span className="hero-calculator-icon"><MeasuringCylinder/></span><span className="hero-calculator-copy"><span className="hero-calculator-kicker">CLINICAL UTILITY</span><strong>Children’s dose calculator</strong><span>Oral anti-infectives · Source-linked doses</span></span><ArrowUpRight size={18} aria-hidden="true"/></Link></div><div className="feature-jumps"><a className="text-link" href="#all-features">Explore all capabilities <ArrowRight size={18}/></a><a className="text-link" href="#escalation">Watch the five-tier concept <ArrowRight size={18}/></a></div></section>

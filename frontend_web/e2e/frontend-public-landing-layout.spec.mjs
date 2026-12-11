@@ -120,8 +120,10 @@ for (const width of [320, 390, 720, 1440]) {
     const panel = section.locator('#staff-workspace');
     const labels = await buttons.allTextContents();
     expect(labels).toHaveLength(9);
-    expect(labels[0]).toBe('Pharmacy Owner');
-    expect(labels[8]).toBe('Junior Pharmacy Staff');
+    expect(labels[4]).toBe('Pharmacy Owner');
+    await expect(buttons.nth(4)).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel.locator('.staff-persona-current')).toHaveText('Pharmacy Owner');
+    await expect(section.getByRole('button', { name: 'Pause rotation' })).toBeHidden();
 
     const layout = await section.evaluate(el => {
       const box = selector => el.querySelector(selector).getBoundingClientRect();
@@ -201,3 +203,97 @@ for (const width of [390, 1440]) {
     await expect(page.locator('#staff-workspace .staff-persona-current')).toHaveText('Dispensary Technician');
   });
 }
+
+for (const width of [390, 1440]) {
+  test(`role rotation starts with Pharmacy Owner and waits for the viewport at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 880 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.clock.install();
+    await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
+    await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    await page.goto(origin);
+    const section = page.locator('#workspaces');
+    const rail = section.getByRole('group', { name: 'Choose your role' });
+    const active = rail.locator('[aria-pressed="true"]');
+    const panel = section.locator('.staff-persona-current');
+    const pause = section.getByRole('button', { name: 'Pause rotation' });
+    const start = section.getByRole('button', { name: 'Start rotation' });
+
+    await expect(rail).not.toBeInViewport();
+    await page.clock.fastForward(7000);
+    await expect(active).toHaveText('Pharmacy Owner');
+
+    await rail.scrollIntoViewIfNeeded();
+    await expect(rail).toBeInViewport({ ratio: 0.6 });
+    await page.clock.fastForward(4300);
+    await expect(active).toHaveText('Pharmacy Owner');
+    await expect(rail.getByRole('button').nth(4)).toHaveText('Pharmacy Owner');
+    const ownerFrame = await active.evaluate(button => {
+      const r = button.parentElement.getBoundingClientRect(), b = button.getBoundingClientRect();
+      return { offset: Math.abs(b.left + b.width / 2 - r.left - r.width / 2),
+        height: button.querySelector('.staff-persona-figure').getBoundingClientRect().height };
+    });
+    expect(ownerFrame.offset).toBeLessThan(2);
+    expect(ownerFrame.height).toBeGreaterThanOrEqual(width === 390 ? 236 : 290);
+    const scrollY = await page.evaluate(() => window.scrollY);
+    await page.clock.fastForward(2400);
+    await expect(active).toHaveText('Pharmacy Manager');
+    await expect(panel).toHaveText('Pharmacy Manager');
+    await expect(section.getByRole('status')).toHaveText('');
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+
+    await page.clock.fastForward(400);
+    await active.hover();
+    await page.clock.fastForward(7000);
+    await expect(active).toHaveText('Pharmacy Manager');
+    await page.mouse.move(2, 2);
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+    await expect(rail).not.toBeInViewport();
+    await page.clock.fastForward(7000);
+    await expect(active).toHaveText('Pharmacy Manager');
+
+    await pause.click();
+    await start.blur();
+    await page.mouse.move(2, 2);
+    await page.clock.fastForward(7000);
+    await expect(active).toHaveText('Pharmacy Manager');
+
+    await start.click();
+    await pause.blur();
+    await page.mouse.move(2, 2);
+    await rail.scrollIntoViewIfNeeded();
+    await expect(rail).toBeInViewport({ ratio: 0.6 });
+    await page.clock.fastForward(7000);
+    await expect(active).toHaveText('Pharmacist');
+
+    await active.focus();
+    await page.clock.fastForward(7000);
+    await expect(active).toHaveText('Pharmacist');
+    await page.keyboard.press('Enter');
+    await expect(active).toBeFocused();
+    await expect(section.getByRole('status')).toHaveText('Pharmacist workspace selected');
+    await expect(start).toBeVisible();
+    await active.blur();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(rail).not.toBeInViewport();
+    await rail.scrollIntoViewIfNeeded();
+    await expect(rail).toBeInViewport({ ratio: 0.6 });
+    await page.clock.fastForward(7000);
+    await expect(active).toHaveText('Pharmacist');
+  });
+}
+
+test('reduced motion stays on Pharmacy Owner even while the role chooser is visible', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.install();
+  await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
+  await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+  await page.goto(origin);
+  const rail = page.getByRole('group', { name: 'Choose your role' });
+  await rail.scrollIntoViewIfNeeded();
+  await expect(rail).toBeInViewport({ ratio: 0.6 });
+  await page.clock.fastForward(14000);
+  await expect(rail.locator('[aria-pressed="true"]')).toHaveText('Pharmacy Owner');
+  await expect(page.getByRole('button', { name: 'Pause rotation' })).toBeHidden();
+});

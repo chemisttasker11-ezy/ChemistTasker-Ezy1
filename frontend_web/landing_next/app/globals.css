@@ -530,6 +530,20 @@
 .landing-main .pharmacy-team-portrait{margin-bottom:clamp(1rem,2vw,1.75rem)}
 .landing-main .staff-persona-showcase{max-width:1180px;margin:0 auto .625rem}
 .landing-main .staff-role-label{text-align:center;color:var(--navy);font-size:1rem;font-weight:700}
+.landing-main .staff-rail-controls{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:.5rem;margin-bottom:.25rem}
+.landing-main .staff-rail-controls .staff-role-label{grid-column:2;margin:0}
+.landing-main .staff-rotation-button{
+  justify-self:end;display:inline-flex;align-items:center;gap:.375rem;min-height:44px;padding:.25rem .5rem;
+  background:transparent;border:1px solid transparent;border-radius:8px;color:var(--navy);
+  font:inherit;font-size:.8125rem;font-weight:650;text-align:left;cursor:pointer
+}
+.landing-main .staff-rotation-button svg{flex:none}
+.landing-main .staff-rotation-button:hover{background:var(--ct-surface-muted)}
+.landing-main .staff-rotation-button:focus-visible{outline:3px solid var(--ct-focus);outline-offset:2px}
+@media(max-width:540px){
+  .landing-main .staff-rail-controls{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .landing-main .staff-rail-controls .staff-role-label{grid-column:1;text-align:left}
+}
 .landing-main .staff-persona-rail{
   --portrait-slot:116px;
   --selected-slot:224px;
@@ -600,6 +614,7 @@
 }
 @media(prefers-reduced-motion:reduce){
   .landing-main .staff-persona,.landing-main .staff-persona .staff-persona-image{transition:none}
+  .landing-main .staff-rotation-button{display:none}
 }
 
 .landing-main .staff-selection-status{
