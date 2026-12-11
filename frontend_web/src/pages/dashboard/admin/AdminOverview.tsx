@@ -3,6 +3,7 @@ import { Alert, Box, Button, Skeleton, Stack, Typography } from "@mui/material";
 import { CalendarCheck, CalendarDays, ClipboardList, MessageSquareText, Pill, SquarePlus, Store } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import PharmacyRosterOutlook from "../../../components/dashboard/PharmacyRosterOutlook";
 import ChooseAccountTypeCard from "../../../components/ChooseAccountTypeCard";
 import ActivityList, { type ActivityEntry } from "../../../components/ui/ActivityList";
 import MetricStrip, { type MetricItem } from "../../../components/ui/MetricStrip";
@@ -68,6 +69,7 @@ export default function AdminOverview() {
     <ScopedAdminOverview
       key={`${user?.id}:${assignment.id}:${pharmacyId}`}
       pharmacyId={pharmacyId}
+      rosterScopeKey={`admin:${user?.id}:${assignment.id}`}
       pharmacyName={assignment.pharmacy_name || `Pharmacy #${pharmacyId}`}
       canManageRoster={canManageRoster}
       canManageStaff={canManageStaff}
@@ -77,9 +79,10 @@ export default function AdminOverview() {
   );
 }
 
-function ScopedAdminOverview({ pharmacyId, pharmacyName, canManageRoster, canManageStaff, canManageCommunications, unreadCount }: {
+function ScopedAdminOverview({ pharmacyId, pharmacyName, rosterScopeKey, canManageRoster, canManageStaff, canManageCommunications, unreadCount }: {
   pharmacyId: number;
   pharmacyName: string;
+  rosterScopeKey: string;
   canManageRoster: boolean;
   canManageStaff: boolean;
   canManageCommunications: boolean;
@@ -228,6 +231,13 @@ function ScopedAdminOverview({ pharmacyId, pharmacyName, canManageRoster, canMan
           </Box>
         </Box>
       )}
+
+      {canManageRoster && overview && <PharmacyRosterOutlook
+        pharmacyId={pharmacyId}
+        pharmacyName={pharmacyName}
+        scopeKey={rosterScopeKey}
+        onOpenRoster={openRoster}
+      />}
 
       {canManageRoster && (
         <SectionCard title={<span ref={pillTitleRef} tabIndex={-1}>Your pill balance</span>} icon={<Pill />} dense

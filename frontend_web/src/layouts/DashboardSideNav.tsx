@@ -1,4 +1,4 @@
-import { ReactNode, useMemo, useState } from "react";
+import { cloneElement, isValidElement, ReactNode, useId, useMemo, useState } from "react";
 import {
   Box,
   ButtonBase,
@@ -22,7 +22,8 @@ import menuLogoOnDark from "../assets/chemisttasker-logo-on-dark.png";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useDashboardNavigation } from "../contexts/DashboardNavigationContext";
 import { addDashboardScopeParams, normalizeDashboardSegment } from "./dashboardRouteScope";
-import { dashboardSidebarTone } from "./dashboardSidebarTone";
+import { dashboardSidebarSpot } from "./DashboardSidebarSpot";
+import { dashboardSidebarTone, SIDEBAR_INK_ACCENT } from "./dashboardSidebarTone";
 import { publicSiteHomeUrl } from "../components/PublicRouteBridge";
 
 /**
@@ -165,6 +166,25 @@ function NavSymbol({ icon, path, active, small = false }: {
 }) {
   const tone = dashboardSidebarTone(path);
   const tinted = tone !== "neutral";
+  const fillId = `nav-ink-${useId()}`;
+  const size = small ? 20 : 24;
+  const spot = dashboardSidebarSpot(path);
+  const layeredFallback = !spot && tinted && isValidElement<{ children?: ReactNode }>(icon);
+  // Keep open strokes clear on the standard icons, so small details stay legible.
+  const closedShapes = "& > svg > :is(rect, circle, ellipse, polygon, path[d$='z' i])";
+  const glyph = spot
+    ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"
+        aria-hidden="true" focusable="false">{spot}</svg>
+    : layeredFallback ? cloneElement(icon, undefined, <>
+      {icon.props.children}
+      <defs>
+        <linearGradient id={fillId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0.50" stopColor="var(--ct-sidebar-spot-base)" />
+          <stop offset="0.50" stopColor="var(--ct-sidebar-spot-accent)" />
+        </linearGradient>
+      </defs>
+    </>)
+    : icon ?? <AppsRoundedIcon />;
   return (
     <Box
       component="span"
@@ -177,20 +197,28 @@ function NavSymbol({ icon, path, active, small = false }: {
         display: "inline-flex",
         alignItems: "center",
         justifyContent: "center",
-        // Inactive tiles help users scan by work area; the outline and heavier
-        // stroke signal the current page without depending on hue alone.
+        // Navigation's palette follows workflow, not the skills categories.
+        ...(tinted ? {
+          "--ct-sidebar-spot-base": `color-mix(in srgb, var(--ct-tone-${tone}-fg) 24%, var(--ct-tone-${tone}-bg))`,
+          "--ct-sidebar-spot-accent": `color-mix(in srgb, var(--ct-tone-${SIDEBAR_INK_ACCENT[tone]}-fg) 43%, var(--ct-tone-${tone}-bg))`,
+        } : {}),
         bgcolor: active ? "var(--ct-sidebar-icon)" : tinted ? `var(--ct-tone-${tone}-bg)` : "transparent",
-        color: active ? "var(--ct-sidebar-accent)" : tinted ? `var(--ct-tone-${tone}-fg)` : "var(--ct-text-secondary)",
-        border: active ? "1px solid currentColor" : "1px solid transparent",
+        color: tinted ? "var(--ct-text-heading)" : "var(--ct-text-secondary)",
+        border: active ? "1px solid var(--ct-sidebar-accent)" : "1px solid transparent",
         boxSizing: "border-box",
-        "& svg": { width: small ? 16 : 18, height: small ? 16 : 18, fontSize: small ? 16 : 18, strokeWidth: active ? 2.25 : 1.85 },
+        "& > svg": { width: size, height: size, fontSize: size, strokeWidth: active ? 2.25 : 2 },
+        ...(layeredFallback ? { [closedShapes]: { fill: `url(#${fillId})` } } : {}),
         "@media (forced-colors: active)": {
+          "--ct-sidebar-spot-base": "transparent",
+          "--ct-sidebar-spot-accent": "transparent",
           bgcolor: "transparent",
-          color: active ? "Highlight" : "ButtonText",
+          color: "ButtonText",
+          borderColor: active ? "Highlight" : "transparent",
+          [closedShapes]: { fill: "none" },
         },
       }}
     >
-      {icon ?? <AppsRoundedIcon />}
+      {glyph}
     </Box>
   );
 }

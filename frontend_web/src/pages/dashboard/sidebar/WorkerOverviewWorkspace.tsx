@@ -5,6 +5,8 @@ import type { DashboardActivity, DashboardShiftPreview } from "../../../componen
 import ActivityList from "../../../components/ui/ActivityList";
 import SectionCard, { ViewAllLink } from "../../../components/ui/SectionCard";
 import { formatShiftDate, formatShiftTimeRange } from "../../../utils/shiftDisplay";
+import { NextWorkerShift, WorkerWeek, useScheduleNow } from "./WorkerScheduleCards";
+import type { ScheduleRead } from "./useWorkerSchedule";
 
 // The worker's masthead echoes the original ChemistTasker indigo/blue hero, but
 // keeps the schedule in sight. The drawn contour is not a control or status.
@@ -106,7 +108,7 @@ const workSummaryGrid = {
 } as const;
 
 export default function WorkerOverviewWorkspace({
-  context, firstName, internal, canChooseWorkspace, state, data, retry, browse, updateAvailability, publishAvailability, openShift, openConfirmed, openRoster, openInvoices, openActivity,
+  context, firstName, internal, canChooseWorkspace, state, data, schedule, retrySchedule, retry, browse, updateAvailability, publishAvailability, openShift, openConfirmed, openRoster, openInvoices, openActivity,
 }: {
   context: string;
   firstName?: string;
@@ -123,6 +125,8 @@ export default function WorkerOverviewWorkspace({
     invoices?: { count?: number; totalUnpaid?: string; totalBilled?: string };
     activity?: DashboardActivity[];
   } | null;
+  schedule: ScheduleRead | null;
+  retrySchedule: () => void;
   retry: () => void;
   browse: () => void;
   updateAvailability: () => void;
@@ -134,9 +138,19 @@ export default function WorkerOverviewWorkspace({
   openActivity: (path: string) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const now = useScheduleNow(state === "ready" && schedule?.kind === "ready");
+  const scheduleProps = schedule && {
+    read: schedule, internal, now, retry: retrySchedule,
+    openSchedule: internal && openRoster ? openRoster : openConfirmed,
+    openBooking: (id: number) => openShift({ id }),
+  };
+  // Established shift actions stay near the top when the separate schedule is empty or unavailable.
+  const nextScheduled = schedule?.kind === "ready" ? schedule.value.rows.find(row => row.end > now) : undefined;
   const shifts = data?.shifts;
   // Preserve the server's ordering within each group. Applied/committed are not confirmed.
-  const confirmed = shifts?.filter(shift => shift.status === "Confirmed") ?? [];
+  const confirmed = shifts?.filter(shift =>
+    shift.status === "Confirmed" && !(nextScheduled?.bookingId === shift.id && nextScheduled.date === shift.date?.slice(0, 10))
+  ) ?? [];
   const inProgress = shifts?.filter(shift => shift.status !== "Confirmed") ?? [];
   const recommendations = data?.recommendedShifts;
   const hasPeriodCounts = data?.upcoming && Object.values(data.upcoming).some(value => value !== undefined);
@@ -189,10 +203,13 @@ export default function WorkerOverviewWorkspace({
       ) : (
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1.55fr) minmax(0, 1fr)" }, gap: 2, alignItems: "start" }}>
           <Stack spacing={{ xs: 1.5, md: 2 }} sx={{ minWidth: 0 }}>
+            {scheduleProps && nextScheduled && <NextWorkerShift {...scheduleProps} />}
             <SectionCard title="My shifts" icon={<CalendarDays />} dense>
               {!shifts ? <Typography variant="body2" sx={muted}>Shift details aren’t available right now.</Typography>
                 : shifts.length === 0 ? <Typography variant="body2" sx={muted}>You don’t have any upcoming applications, offers or bookings in this workspace.</Typography>
-                  : (
+                  : confirmed.length === 0 && inProgress.length === 0
+                    ? <Typography variant="body2" sx={muted}>Your next confirmed booking is shown above.</Typography>
+                    : (
                     <Stack spacing={0.75}>
                       {confirmed.length > 0 && <Box
                         data-worker-confirmed-tray
@@ -218,6 +235,7 @@ export default function WorkerOverviewWorkspace({
                 {openRoster && <ViewAllLink onClick={openRoster}>Open my roster</ViewAllLink>}
               </Stack>
             </SectionCard>
+            {scheduleProps && !nextScheduled && <NextWorkerShift {...scheduleProps} />}
             <SectionCard title="Find work" icon={<Briefcase />} dense>
               {!recommendations ? <Typography variant="body2" sx={muted}>We don’t have your shift matches right now. You can still browse available work.</Typography>
                 : recommendations.length === 0 ? <Typography variant="body2" sx={muted}>No shifts currently match your availability and travel preferences.</Typography>
@@ -232,6 +250,7 @@ export default function WorkerOverviewWorkspace({
             </SectionCard>
           </Stack>
           <Stack spacing={2} sx={{ minWidth: 0 }}>
+            {scheduleProps && <WorkerWeek {...scheduleProps} />}
             <SectionCard title="Work summary" icon={<Clock />} dense>
               <Box component="dl" sx={workSummaryGrid}>
                 <KnownCount label="Active shifts" value={data?.activeCount} />

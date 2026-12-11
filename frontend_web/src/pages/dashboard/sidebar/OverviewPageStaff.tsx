@@ -1,5 +1,5 @@
 import { Briefcase, CalendarDays, CircleUserRound, Clock, Heart, ReceiptText, ShieldCheck } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Box, Grid, Skeleton } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import { useSearchParams } from "react-router-dom";
@@ -16,6 +16,8 @@ import DashboardOverviewTemplate, {
 } from "../../../components/dashboard/DashboardOverviewTemplate";
 import DashboardContentState from "../../../components/dashboard/DashboardContentState";
 import WorkerOverviewWorkspace from "./WorkerOverviewWorkspace";
+import { useWorkerSchedule } from "./useWorkerSchedule";
+import { getSessionGeneration, watchSession } from "../../../../landing_next/shared/browser-session";
 
 type User = {
   id: number;
@@ -57,12 +59,13 @@ export default function OverviewPageStaff() {
   const { user, activePersona } = useAuth() as { user: User; activePersona?: string };
   const { canUseInternal, selectedPharmacyId, workspace } = useWorkspace();
   const navigate = useNavigate();
+  const session = useSyncExternalStore(watchSession, getSessionGeneration);
   const [searchParams] = useSearchParams();
   const urlPharmacyId = Number(searchParams.get("pharmacy_id") ?? searchParams.get("pharmacy") ?? searchParams.get("pharmacyId"));
   const effectivePharmacyId =
     workspace === "internal" && selectedPharmacyId
       ? selectedPharmacyId
-      : workspace === "internal" && Number.isFinite(urlPharmacyId)
+      : workspace === "internal" && Number.isSafeInteger(urlPharmacyId) && urlPharmacyId > 0
         ? urlPharmacyId
         : null;
 
@@ -80,8 +83,8 @@ export default function OverviewPageStaff() {
   const [loadState, setLoadState] = useState<{ scope: string; state: "ready" | "error" | "denied" } | null>(null);
   const [retryToken, setRetryToken] = useState(0);
   const scope = isPharmacist || isOtherStaff
-    ? JSON.stringify([user?.id, user?.role, workspace, effectivePharmacyId, activePersona, retryToken])
-    : JSON.stringify([user?.id, user?.role, retryToken]);
+    ? JSON.stringify([user?.id, user?.role, session, workspace, effectivePharmacyId, activePersona, retryToken])
+    : JSON.stringify([user?.id, user?.role, session, retryToken]);
   const state = loadState?.scope === scope ? loadState.state : "loading";
   const [otherStaffRoleType, setOtherStaffRoleType] = useState<string | null>(
     () => (user as any)?.other_staff_profile?.role_type ?? (user as any)?.otherStaffProfile?.roleType ?? null
@@ -111,8 +114,10 @@ export default function OverviewPageStaff() {
 
   useEffect(() => {
     let cancelled = false;
+    const current = () => !cancelled && getSessionGeneration() === session;
 
     const load = async () => {
+      if (!current()) return;
       try {
         const dashboardParams =
           workspace === "internal" && selectedPharmacyId
@@ -125,7 +130,7 @@ export default function OverviewPageStaff() {
           : isOtherStaff
             ? await getOtherStaffDashboard(dashboardParams)
             : await getExplorerDashboard();
-        if (cancelled) return;
+        if (!current()) return;
         if (isExplorer && !hasExplorerOverview(result)) {
           setData(null);
           setLoadState({ scope, state: "error" });
@@ -137,7 +142,7 @@ export default function OverviewPageStaff() {
         if (!isExplorer && (err?.response?.status === 403 || err?.status === 403)) {
           try {
             const fallback = await getExplorerDashboard();
-            if (!cancelled) {
+            if (current()) {
               setData(fallback as any);
               setLoadState({ scope, state: "denied" });
             }
@@ -146,7 +151,7 @@ export default function OverviewPageStaff() {
             // fall through
           }
         }
-        if (!cancelled) {
+        if (current()) {
           setData(null);
           setLoadState({ scope, state: (err?.response?.status ?? err?.status) === 403 ? "denied" : "error" });
         }
@@ -157,7 +162,7 @@ export default function OverviewPageStaff() {
     return () => {
       cancelled = true;
     };
-  }, [isPharmacist, isOtherStaff, isExplorer, dashboardWorkspace, dashboardPharmacyId, scope]);
+  }, [isPharmacist, isOtherStaff, isExplorer, dashboardWorkspace, dashboardPharmacyId, scope, session]);
 
   const selectedPharmacyName = useMemo(() => {
     const memberships = Array.isArray((user as any)?.memberships) ? (user as any).memberships : [];
@@ -173,6 +178,17 @@ export default function OverviewPageStaff() {
     return `/dashboard/${roleSegment}/interests?${params.toString()}`;
   })();
 
+  const workerId = Number(user?.id);
+  const schedule = useWorkerSchedule(
+    (isPharmacist || isOtherStaff) && state === "ready" && activePersona !== "admin" &&
+      Number.isSafeInteger(workerId) && workerId > 0 && (workspace === "platform" || isInternalWorkspace)
+      ? { workerId, pharmacyId: isInternalWorkspace ? effectivePharmacyId : null, internal: isInternalWorkspace, session }
+      : null,
+  );
+  const openRoster = canUseInternal || isInternalWorkspace ? () => navigate(
+    `/dashboard/${roleSegment}/shifts/roster${isInternalWorkspace ? `?pharmacy=${effectivePharmacyId}` : ""}`
+  ) : undefined;
+
   if (isPharmacist || isOtherStaff) {
     const workerData = state === "ready" ? data : null;
     return (
@@ -182,6 +198,8 @@ export default function OverviewPageStaff() {
         internal={isInternalWorkspace}
         canChooseWorkspace={canUseInternal}
         state={state}
+        schedule={schedule.read}
+        retrySchedule={schedule.retry}
         data={workerData ? {
           shifts: Array.isArray(workerData.shifts) ? workerData.shifts : undefined,
           recommendedShifts: Array.isArray(workerData.recommended_shifts) ? workerData.recommended_shifts : undefined,
@@ -202,9 +220,7 @@ export default function OverviewPageStaff() {
         publishAvailability={() => navigate(publishAvailabilityPath)}
         openShift={shift => navigate(`/dashboard/${roleSegment}/shifts/${shift.id}`)}
         openConfirmed={() => navigate(`/dashboard/${roleSegment}/shifts/confirmed`)}
-        openRoster={canUseInternal || isInternalWorkspace ? () => navigate(
-          `/dashboard/${roleSegment}/shifts/roster${isInternalWorkspace ? `?pharmacy=${effectivePharmacyId}` : ""}`
-        ) : undefined}
+        openRoster={openRoster}
         openInvoices={activePersona === "admin" ? undefined : () => navigate(`/dashboard/${roleSegment}/invoice`)}
         openActivity={path => navigate(path)}
       />

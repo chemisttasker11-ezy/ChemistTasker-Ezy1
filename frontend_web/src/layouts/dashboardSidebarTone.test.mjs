@@ -9,7 +9,7 @@ const { outputText } = ts.transpileModule(
 );
 const exports = {};
 new Function("exports", outputText)(exports);
-const { dashboardSidebarTone } = exports;
+const { dashboardSidebarTone, SIDEBAR_INK_ACCENT } = exports;
 
 test("related destinations have the same brand tone across roles and pharmacy scopes", () => {
   for (const route of [
@@ -29,4 +29,14 @@ test("a shared route can distinguish a publishing shortcut and does not colour L
   assert.equal(dashboardSidebarTone("/dashboard/pharmacist/interests"), "magenta");
   assert.equal(dashboardSidebarTone("/dashboard/owner/logout"), "neutral");
   assert.equal(dashboardSidebarTone("/dashboard/new-destination"), "violet");
+});
+
+test("the four brand silhouettes have a distinct contrasting accent; Logout is never filled", () => {
+  const tones = ["violet", "blue", "cyan", "magenta"];
+  assert.deepEqual(Object.keys(SIDEBAR_INK_ACCENT).sort(), [...tones].sort());
+  for (const tone of tones) {
+    assert.ok(tones.includes(SIDEBAR_INK_ACCENT[tone]));
+    assert.notEqual(SIDEBAR_INK_ACCENT[tone], tone);
+  }
+  assert.equal(SIDEBAR_INK_ACCENT.neutral, undefined);
 });

@@ -16,8 +16,10 @@ import {
   fetchPharmacyAdminsService,
 } from "@chemisttasker/shared-core";
 import { fetchMembershipsForPharmacy } from "./membershipApi";
+import { classifyOwnedPharmacyIds, selectOverviewPharmacies } from "../../../../layouts/dashboardShell/ownerPharmacyScope";
 
 type View = "overview" | "pharmacies" | "pharmacy" | "billing";
+type OverviewPharmacy = PharmacyDTO & { resolvedTimezone?: string | null };
 
 const membershipIsVisibleCategoryMember = (membership: MembershipDTO) => {
   const status = String((membership as any).status || "").toUpperCase();
@@ -26,7 +28,7 @@ const membershipIsVisibleCategoryMember = (membership: MembershipDTO) => {
 
 export default function OwnerOverviewContainer() {
   const navigate = useNavigate();
-  const [pharmacies, setPharmacies] = useState<PharmacyDTO[]>([]);
+  const [pharmacies, setPharmacies] = useState<OverviewPharmacy[]>([]);
   const [pharmaciesLoaded, setPharmaciesLoaded] = useState(false);
   const [dashboardData, setDashboardData] = useState<any>(null);
   const [dashboardLoading, setDashboardLoading] = useState(true);
@@ -35,7 +37,8 @@ export default function OwnerOverviewContainer() {
   const [membershipsByPharmacy, setMembershipsByPharmacy] = useState<Record<string, MembershipDTO[]>>({});
   const [adminAssignmentsByPharmacy, setAdminAssignmentsByPharmacy] = useState<Record<string, PharmacyAdminDTO[]>>({});
   const [searchParams, setSearchParams] = useSearchParams();
-  const { activePersona, activeAdminPharmacyId, adminAssignments } = useAuth();
+  const { user, activePersona, activeAdminPharmacyId, adminAssignments } = useAuth();
+  const ownedPharmacyIds = useMemo(() => classifyOwnedPharmacyIds(user, adminAssignments), [user, adminAssignments]);
   const { selectedPharmacyId: workspacePharmacyId, workspace } = useWorkspace();
   const scopedPharmacyId =
     activePersona === "admin" && typeof activeAdminPharmacyId === "number"
@@ -72,29 +75,24 @@ export default function OwnerOverviewContainer() {
   // Fetch pharmacies + memberships (like your Pharmacy page)
   useEffect(() => {
     let mounted = true;
+    setPharmaciesLoaded(false);
+    setPharmacies([]);
+    setMembershipsByPharmacy({});
+    setAdminAssignmentsByPharmacy({});
     (async () => {
       try {
         const res = await fetchPharmaciesService({});
         if (!mounted) return;
 
-        // FIX: Extract the array from the 'results' property if it exists.
-        // The owner overview lists the pharmacies this owner owns (OWNER-level authority rows), not every pharmacy
-        // the account can open: a delegated MANAGER assignment elsewhere belongs to the Admin persona.
-        const ownedIds = new Set(
-          adminAssignments
-            .filter((assignment) => String(assignment.admin_level ?? "").toUpperCase() === "OWNER")
-            .map((assignment) => Number(assignment.pharmacy_id)),
-        );
-        const normalizedPharmacies: PharmacyDTO[] = res
-          .filter((item) => activePersona === "admin" || !ownedIds.size || ownedIds.has(Number(item.id)))
-          .map((item: any) => ({
-            ...item,
-            id: String(item.id),
-          }));
-        const scopedPharmacies =
-          scopedPharmacyId != null
-            ? normalizedPharmacies.filter((pharmacy) => Number(pharmacy.id) === scopedPharmacyId)
-            : normalizedPharmacies;
+        // The same ownership classification used by the header never expands
+        // the server-authorised list. Delegated persona views stay at one site.
+        const scopedPharmacies: OverviewPharmacy[] = activePersona === "admin" && scopedPharmacyId === null
+          ? []
+          : selectOverviewPharmacies(res, ownedPharmacyIds, scopedPharmacyId)
+            .map((item) => ({
+              ...item, id: String(item.id), street_address: item.streetAddress,
+              can_edit: item.canEdit, claim_status: item.claimStatus,
+            }));
         setPharmacies(scopedPharmacies);
         setPharmaciesLoaded(true);
 
@@ -121,7 +119,7 @@ export default function OwnerOverviewContainer() {
     return () => {
       mounted = false;
     };
-  }, [fetchMemberships, fetchAdmins, scopedPharmacyId, adminAssignments, activePersona]);
+  }, [fetchMemberships, fetchAdmins, scopedPharmacyId, ownedPharmacyIds, activePersona]);
 
   const setViewParam = useCallback(
     (nextView: View, options?: { pharmacyId?: string | null; replace?: boolean }) => {
@@ -175,6 +173,13 @@ export default function OwnerOverviewContainer() {
         : Number.isFinite(urlScopePharmacyId)
           ? urlScopePharmacyId
           : null;
+  // Never query a portfolio of stores. Use the explicitly selected, owned
+  // location (or an unambiguous single owned store) in this roster preview.
+  const outlookPharmacy = activePersona !== "admin" && pharmaciesLoaded && workspace === "internal"
+    ? overviewPharmacyId === null
+      ? (pharmacies.length === 1 ? pharmacies[0] : null)
+      : (pharmacies.find((item) => Number(item.id) === overviewPharmacyId) ?? null)
+    : null;
   const staffCounts = useMemo(
     () => Object.fromEntries(pharmacies.map((p) => [p.id, (membershipsByPharmacy[p.id] || []).length])),
     [pharmacies, membershipsByPharmacy]
@@ -225,13 +230,18 @@ export default function OwnerOverviewContainer() {
   const resolvePath = (suffix: string) =>
     adminBasePath ? `${adminBasePath}/${suffix}` : buildOwnerPath(suffix);
 
-  const goToRoster = () => navigate(resolvePath("manage-pharmacies/roster"));
+  const goToRoster = (pharmacyId?: number) => navigate(
+    `${resolvePath("manage-pharmacies/roster")}${pharmacyId == null ? "" : `?workspace=internal&pharmacy_id=${pharmacyId}`}`,
+  );
   const goToShifts = () => navigate(resolvePath("shift-center"));
   const goToConfirmedShifts = () => navigate(resolvePath("shift-center/confirmed"));
   const goToPostShift = () => navigate(resolvePath("post-shift"));
   const goToManagePharmacies = () => {
-    if (pharmacies.length === 1) {
-      const pharmacyId = pharmacies[0].id;
+    const selected = workspace === "internal" && overviewPharmacyId !== null
+      ? pharmacies.find((item) => Number(item.id) === overviewPharmacyId)
+      : pharmacies.length === 1 ? pharmacies[0] : undefined;
+    if (selected) {
+      const pharmacyId = selected.id;
       navigate(
         `${resolvePath("manage-pharmacies/my-pharmacies")}?workspace=internal&pharmacy_id=${pharmacyId}&view=detail&pharmacyId=${pharmacyId}`
       );
@@ -280,7 +290,14 @@ export default function OwnerOverviewContainer() {
             onRetryDashboard={() => setDashboardReloadToken((value) => value + 1)}
             workspace={workspace}
             onOpenManage={goToManagePharmacies}
-            onOpenRoster={goToRoster}
+            onOpenRoster={() => goToRoster()}
+            rosterOutlook={outlookPharmacy && user?.id != null ? {
+              pharmacyId: Number(outlookPharmacy.id),
+              pharmacyName: outlookPharmacy.name,
+              timezone: outlookPharmacy.resolvedTimezone,
+              scopeKey: `owner:${user.id}`,
+              onOpenRoster: () => goToRoster(Number(outlookPharmacy.id)),
+            } : null}
             onOpenShifts={goToShifts}
             onOpenConfirmed={goToConfirmedShifts}
             onPostShift={goToPostShift}

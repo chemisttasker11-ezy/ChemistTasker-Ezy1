@@ -1,5 +1,15 @@
 export type DashboardSidebarTone = "violet" | "blue" | "cyan" | "magenta" | "neutral";
 
+type SidebarInkTone = Exclude<DashboardSidebarTone, "neutral">;
+
+/** Use neighbouring brand colours in the same way as the skill symbol fills. */
+export const SIDEBAR_INK_ACCENT: Record<SidebarInkTone, SidebarInkTone> = {
+  violet: "cyan",
+  cyan: "blue",
+  blue: "violet",
+  magenta: "violet",
+};
+
 /** Presentation only: existing glyphs and destinations stay owned by navigation. */
 export function dashboardSidebarTone(path: string): DashboardSidebarTone {
   const [pathname, query] = path.split("?", 2);

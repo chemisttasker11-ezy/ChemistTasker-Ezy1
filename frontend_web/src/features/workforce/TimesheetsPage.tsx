@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -29,6 +29,9 @@ import DashboardContentState from '../../components/dashboard/DashboardContentSt
 import { InitialsAvatar } from '../../components/ui/InitialsAvatar';
 import { Pill } from '../../components/ui/Pill';
 import { useAuth } from '../../contexts/AuthContext';
+import { useWorkspace } from '../../contexts/WorkspaceContext';
+import { addDashboardScopeParams } from '../../layouts/dashboardRouteScope';
+import { workforcePageScope } from './workforcePageScope';
 import { resolveDashboardPath } from '../../utils/dashboardPath';
 import { getSessionGeneration, watchSession } from '../../../landing_next/shared/browser-session';
 import {
@@ -113,12 +116,28 @@ function TimesheetCard({ row, onOpen }: { row: TimesheetRow; onOpen: () => void 
 }
 
 export default function TimesheetsPage() {
+  const { user, activePersona, activeAdminPharmacyId } = useAuth();
+  const { selectedPharmacyId: workspacePharmacyId } = useWorkspace();
+  const location = useLocation();
+  const isDelegated = activePersona === 'admin';
+  // A notification may contain just a timesheet ID. Keep that direct route
+  // working; it is still read through the existing timesheet authority.
+  const params = new URLSearchParams(location.search);
+  const timesheet = params.get('timesheet');
+  const scope = workforcePageScope(location.search, isDelegated, activeAdminPharmacyId, timesheet ? null : workspacePharmacyId);
+  return <TimesheetsContent key={JSON.stringify([user?.id, activePersona, scope.pharmacyId, scope.invalid, timesheet])}
+    initialPharmacy={scope.pharmacyId} invalidScope={scope.invalid} isDelegated={isDelegated} />;
+}
+
+function TimesheetsContent({ initialPharmacy, invalidScope, isDelegated }: {
+  initialPharmacy: number | null; invalidScope: boolean; isDelegated: boolean;
+}) {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const openDashboard = () => navigate(resolveDashboardPath(user?.role));
-  const params = useMemo(() => new URLSearchParams(window.location.search), []);
-  const initialPharmacy = Number(params.get('pharmacy_id') || params.get('pharmacy') || '') || null;
-  const initialTimesheet = Number(params.get('timesheet') || '') || null;
+  const params = useMemo(() => new URLSearchParams(location.search), []);
+  const initialTimesheet = !invalidScope ? Number(params.get('timesheet') || '') || null : null;
   const [pharmacies, setPharmacies] = useState<Array<{ id: number; name: string }>>([]);
   const [pharmaciesState, setPharmaciesState] = useState<'loading' | 'ready' | 'error'>('loading');
   const [pharmacyId, setPharmacyId] = useState<number | null>(initialPharmacy);
@@ -158,19 +177,6 @@ export default function TimesheetsPage() {
     if (closeDetails) setSelectedTimesheetId(null);
   }, []);
 
-  const choosePharmacy = useCallback((next: number | null) => {
-    if (selection.current.pharmacyId === next) return;
-    selection.current.pharmacyId = next;
-    requests.current.periods++;
-    choosePeriod(null, true);
-    setSelectedTimesheetId(null);
-    setError(''); setFeedback('');
-    setPharmacyId(next);
-    setPeriods([]);
-    setPeriodsFailed(false);
-    setPeriodsLoading(Boolean(next));
-  }, [choosePeriod]);
-
   const changeFilters = (nextSearch: string, nextStatus: string) => {
     if (selection.current.search.trim() !== nextSearch.trim() || selection.current.status !== nextStatus) {
       requests.current.period++;
@@ -190,17 +196,18 @@ export default function TimesheetsPage() {
     try {
       const data = await fetchPharmaciesService({});
       if (!current()) return;
-      setPharmacies(data);
-      if (selection.current.pharmacyId === null) {
-        selection.current.pharmacyId = data[0]?.id ?? null;
+      const available = isDelegated ? data.filter(row => row.id === initialPharmacy) : data;
+      setPharmacies(available);
+      if (selection.current.pharmacyId === null && !invalidScope) {
+        selection.current.pharmacyId = available[0]?.id ?? null;
         setPharmacyId(selection.current.pharmacyId);
       }
-      setPeriodsLoading(data.some(row => row.id === selection.current.pharmacyId));
+      setPeriodsLoading(available.some(row => row.id === selection.current.pharmacyId));
       setPharmaciesState('ready');
     } catch {
       if (current()) setPharmaciesState('error');
     }
-  }, [sessionCurrent]);
+  }, [initialPharmacy, invalidScope, isDelegated, sessionCurrent]);
 
   useEffect(() => {
     mounted.current = true;
@@ -217,7 +224,7 @@ export default function TimesheetsPage() {
     };
   }, [loadPharmacies, sessionCurrent]);
 
-  const pharmacyKnown = pharmaciesState === 'ready' && pharmacies.some(row => row.id === pharmacyId);
+  const pharmacyKnown = !invalidScope && pharmaciesState === 'ready' && pharmacies.some(row => row.id === pharmacyId);
 
   const loadPeriods = useCallback(async (preferredId?: number) => {
     if (!pharmacyKnown || !pharmacyId || !sessionCurrent() || selection.current.pharmacyId !== pharmacyId) return;
@@ -381,7 +388,7 @@ export default function TimesheetsPage() {
   const working = busy !== '';
   const spinner = (kind: Busy, icon: ReactElement) => (busy === kind ? <CircularProgress size={16} color="inherit" /> : icon);
 
-  const pharmacyPicker = pharmacies.length > 1 ? (
+  const pharmacyPicker = !isDelegated && pharmacies.length > 1 ? (
     <FormControl size="small" sx={{ minWidth: { xs: '100%', sm: 240 } }}>
       <InputLabel id="timesheets-pharmacy">Pharmacy</InputLabel>
       <Select
@@ -389,7 +396,19 @@ export default function TimesheetsPage() {
         value={pharmacyId ?? ''}
         label="Pharmacy"
         disabled={working}
-        onChange={(event) => { if (!mutating.current) choosePharmacy(Number(event.target.value)); }}
+        onChange={(event) => {
+          const next = Number(event.target.value);
+          if (mutating.current || next === pharmacyId || !pharmacies.some(row => row.id === next)) return;
+          // The URL keys the next content instance. Invalidate old reads now,
+          // but let only that new instance request the target pharmacy.
+          requests.current.periods++;
+          requests.current.period++;
+          const search = new URLSearchParams(location.search);
+          search.delete('timesheet');
+          search.delete('pharmacy');
+          search.delete('admin_pharmacy_id');
+          navigate(addDashboardScopeParams(`${location.pathname}?${search}`, next) + location.hash, { replace: true });
+        }}
       >
         {pharmacies.map((row) => <MenuItem key={row.id} value={row.id}>{row.name}</MenuItem>)}
       </Select>
@@ -407,6 +426,9 @@ export default function TimesheetsPage() {
     content = (
       <DashboardContentState kind="error" title="We couldn't load your pharmacies" description="Check your connection and try again." actionLabel="Try again" onAction={loadPharmacies} />
     );
+  } else if (invalidScope) {
+    content = <DashboardContentState kind="error" title="Choose a pharmacy to see its timesheets"
+      description="This link doesn’t identify a pharmacy you can manage." actionLabel="Open dashboard" onAction={openDashboard} />;
   } else if (!pharmacyId) {
     content = (
       <DashboardContentState kind="empty" icon={<ClipboardList size={26} />} title="No pharmacies to manage" description="Timesheets appear here for pharmacies where you manage the roster." />
@@ -556,6 +578,7 @@ export default function TimesheetsPage() {
       <TimesheetDetailDrawer
         open={selectedTimesheetId != null}
         timesheetId={selectedTimesheetId}
+        expectedPharmacyId={initialPharmacy ?? undefined}
         onOpenTimesheet={setSelectedTimesheetId}
         onClose={() => setSelectedTimesheetId(null)}
         onChanged={() => { void loadPeriod(); }}

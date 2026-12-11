@@ -26,6 +26,8 @@ import { useAuth } from "../../../../contexts/AuthContext";
 import type { PharmacyDTO } from "./types";
 
 import { formatShiftDate } from "../../../../utils/shiftDisplay";
+import PharmacyRosterOutlook from "../../../../components/dashboard/PharmacyRosterOutlook";
+import type { ComponentProps } from "react";
 import ActivityList from "../../../../components/ui/ActivityList";
 import IconTile from "../../../../components/ui/IconTile";
 import MetricStrip, { type MetricItem } from "../../../../components/ui/MetricStrip";
@@ -89,6 +91,7 @@ export default function OwnerOverviewHome({
   onRetryDashboard,
   onOpenManage,
   onOpenRoster,
+  rosterOutlook,
   onOpenShifts,
   onOpenConfirmed,
   onPostShift,
@@ -104,6 +107,7 @@ export default function OwnerOverviewHome({
   onRetryDashboard: () => void;
   onOpenManage: () => void;
   onOpenRoster: () => void;
+  rosterOutlook?: ComponentProps<typeof PharmacyRosterOutlook> | null;
   onOpenShifts: () => void;
   onOpenConfirmed: () => void;
   onPostShift: () => void;
@@ -374,6 +378,8 @@ export default function OwnerOverviewHome({
               ]}
             />
           </SectionCard>
+
+          {rosterOutlook && <PharmacyRosterOutlook {...rosterOutlook} />}
 
           <SectionCard title="Workspace tools" icon={<Settings />} dense>
             <Stack direction="row" flexWrap="wrap" useFlexGap gap={1}>

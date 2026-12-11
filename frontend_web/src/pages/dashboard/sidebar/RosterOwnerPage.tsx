@@ -36,6 +36,9 @@ import 'react-big-calendar/lib/css/react-big-calendar.css';
 import { calendarViews, calendarMessages, getDateRangeForView, CalendarViewKey } from './calendarViews';
 
 import { useAuth } from '../../../contexts/AuthContext';
+import { useWorkspace } from '../../../contexts/WorkspaceContext';
+import { addDashboardScopeParams } from '../../../layouts/dashboardRouteScope';
+import { workforcePageScope } from '../../../features/workforce/workforcePageScope';
 import { ROSTER_COLORS } from '../../../constants/rosterColors';
 import { rosterEventForeground } from '../../../utils/rosterEventAppearance';
 import RosterPlanningToolbar from '../../../components/roster/RosterPlanningToolbar';
@@ -99,27 +102,55 @@ const RosterPageSkeleton = () => (
 
 
 export default function RosterOwnerPage() {
-  const { activePersona, activeAdminPharmacyId } = useAuth();
+  const { user, activePersona, activeAdminPharmacyId } = useAuth();
+  const { selectedPharmacyId: workspacePharmacyId } = useWorkspace();
+  const location = useLocation();
+  const isDelegated = activePersona === 'admin';
+  const scope = workforcePageScope(location.search, isDelegated, activeAdminPharmacyId, workspacePharmacyId);
+  const [calendarView, setCalendarView] = useState<CalendarViewKey>('week');
+  const [calendarDate, setCalendarDate] = useState<Date>(new Date());
+  const [calendarSubView, setCalendarSubView] = useState<'TIMELINE' | 'CLASSIC'>('TIMELINE');
+  const [rosterViewMode, setRosterViewMode] = useState<'CALENDAR' | 'STAFF' | 'STACKED'>('STAFF');
+  return <RosterOwnerContent key={JSON.stringify([user?.id, activePersona, scope.pharmacyId, scope.invalid])}
+    scope={scope} isDelegated={isDelegated} calendarView={calendarView} setCalendarView={setCalendarView}
+    calendarDate={calendarDate} setCalendarDate={setCalendarDate} calendarSubView={calendarSubView}
+    setCalendarSubView={setCalendarSubView} rosterViewMode={rosterViewMode} setRosterViewMode={setRosterViewMode} />;
+}
+
+type RosterViewMode = 'CALENDAR' | 'STAFF' | 'STACKED';
+type CalendarSubView = 'TIMELINE' | 'CLASSIC';
+
+function RosterOwnerContent({
+  scope, isDelegated, calendarView, setCalendarView, calendarDate, setCalendarDate, calendarSubView, setCalendarSubView,
+  rosterViewMode, setRosterViewMode,
+}: {
+  scope: ReturnType<typeof workforcePageScope>;
+  isDelegated: boolean;
+  calendarView: CalendarViewKey;
+  setCalendarView: (value: CalendarViewKey) => void;
+  calendarDate: Date;
+  setCalendarDate: (value: Date) => void;
+  calendarSubView: CalendarSubView;
+  setCalendarSubView: (value: CalendarSubView) => void;
+  rosterViewMode: RosterViewMode;
+  setRosterViewMode: (value: RosterViewMode) => void;
+}) {
   const navigate = useNavigate();
   const location = useLocation();
   const isOrganizationRoster = location.pathname.replace(/\/$/, '') === '/dashboard/organization/manage-pharmacies/roster';
   const startCalendarDragScroll = useCalendarDragScroll();
-  const scopedPharmacyId =
-    activePersona === 'admin' && typeof activeAdminPharmacyId === 'number'
-      ? activeAdminPharmacyId
-      : null;
-  const initialPharmacyFromUrl = useMemo(() => {
-    const params = new URLSearchParams(window.location.search);
-    const candidate = params.get('pharmacy') ?? params.get('admin_pharmacy_id');
-    const num = candidate ? Number(candidate) : null;
-    return Number.isFinite(num) ? num : null;
-  }, []);
+  const scopedPharmacyId = isDelegated ? scope.pharmacyId : null;
+  const requestedPharmacyId = scope.pharmacyId;
 
   // --- Component State ---
   const [pharmacies, setPharmacies] = useState<PharmacySummary[]>([]);
   const [selectedPharmacyId, setSelectedPharmacyId] = useState<number | null>(null);
   const [assignments, setAssignments] = useState<AssignmentViewModel[]>([]);
   const [openShifts, setOpenShifts] = useState<OpenShiftViewModel[]>([]); // NEW: State for open shifts
+  const rosterReadGeneration = useRef(0);
+  const rosterViewKey = JSON.stringify([calendarView, calendarDate]);
+  const currentRosterView = useRef(rosterViewKey);
+  currentRosterView.current = rosterViewKey;
   const [workerRequests, setWorkerRequests] = useState<WorkerShiftRequest[]>([]); // NEW: State for cover requests
   const [pharmacyMembers, setPharmacyMembers] = useState<RosterPharmacyMember[]>([]);
 
@@ -136,12 +167,6 @@ export default function RosterOwnerPage() {
   const [rosterLoadError, setRosterLoadError] = useState<string | null>(null);
   const [pageRetryToken, setPageRetryToken] = useState(0);
   const [coverageRefreshKey, setCoverageRefreshKey] = useState(0);
-
-  // --- Calendar State ---
-  const [calendarView, setCalendarView] = useState<CalendarViewKey>('week');
-  const [calendarDate, setCalendarDate] = useState<Date>(new Date());
-  const [calendarSubView, setCalendarSubView] = useState<'TIMELINE' | 'CLASSIC'>('TIMELINE');
-  const [rosterViewMode, setRosterViewMode] = useState<'CALENDAR' | 'STAFF' | 'STACKED'>('STAFF');
 
   // --- Dialogs and Forms State (Updated) ---
   const [isAddAssignmentDialogOpen, setIsAddAssignmentDialogOpen] = useState(false);
@@ -211,14 +236,11 @@ export default function RosterOwnerPage() {
   const [outsideCoverRate, setOutsideCoverRate] = useState('');
   const coverPending = useRef(false);
   const handleTabChange = useCallback((_: SyntheticEvent, val: number | boolean) => {
-    if (scopedPharmacyId != null) return;
-    if (typeof val === 'number') {
-      setAssignments([]);
-      setOpenShifts([]);
-      setWorkerRequests([]);
-      setSelectedPharmacyId(val);
-    }
-  }, [scopedPharmacyId]);
+    if (isDelegated || typeof val !== 'number' || !pharmacies.some(pharmacy => pharmacy.id === val)) return;
+    const search = new URLSearchParams(location.search);
+    search.delete('admin_pharmacy_id');
+    navigate(addDashboardScopeParams(`${location.pathname}?${search}`, val) + location.hash, { replace: true });
+  }, [isDelegated, location.hash, location.pathname, location.search, navigate, pharmacies]);
   const [isLeaveManageDialogOpen, setIsLeaveManageDialogOpen] = useState(false); // New dialog state
   const currentShiftDetail: RosterShiftDetail | undefined = selectedAssignment?.shiftDetail;
   const selectableEscalationLevels = useMemo(() => {
@@ -266,6 +288,8 @@ export default function RosterOwnerPage() {
   };
   const closeSnackbar = () => setSnackbarOpen(false);
 
+  useEffect(() => () => { rosterReadGeneration.current++; }, []);
+
   // --- DATA LOADING ---
   useEffect(() => {
     let current = true;
@@ -273,6 +297,7 @@ export default function RosterOwnerPage() {
       setIsPageLoading(true);
       setPageError(null);
       try {
+        if (scope.invalid) { setPageError('denied'); return; }
         const loadedPharmacies = await fetchPharmaciesService({});
         if (!current) return;
         // Normalize ids to numbers to mirror old behavior and keep tab selection stable
@@ -289,22 +314,14 @@ export default function RosterOwnerPage() {
 
         setPharmacies(availablePharmacies);
 
-        // A saved organization link must not silently fall back to a different
-        // pharmacy when the linked location is no longer available.
-        if (isOrganizationRoster && initialPharmacyFromUrl != null &&
-            !availablePharmacies.some((ph: PharmacySummary) => ph.id === initialPharmacyFromUrl)) {
+        // A linked location must not silently widen or fall back when unavailable.
+        if (requestedPharmacyId != null &&
+            !availablePharmacies.some((ph: PharmacySummary) => ph.id === requestedPharmacyId)) {
           setSelectedPharmacyId(null);
           setPageError('denied');
           return;
         }
-        const defaultPharmacyId: number | null =
-          scopedPharmacyId != null
-            ? (filteredByScope.length ? scopedPharmacyId : null)
-            : initialPharmacyFromUrl != null && availablePharmacies.some((ph: PharmacySummary) => Number(ph.id) === initialPharmacyFromUrl)
-            ? initialPharmacyFromUrl
-            : availablePharmacies.length > 0
-            ? Number(availablePharmacies[0].id)
-            : null;
+        const defaultPharmacyId = requestedPharmacyId ?? availablePharmacies[0]?.id ?? null;
 
         // For the organization entry do not mount editable planner sections,
         // or launch the selection refresh, before the initial read is confirmed.
@@ -343,7 +360,7 @@ export default function RosterOwnerPage() {
     };
     loadInitialData();
     return () => { current = false; };
-  }, [scopedPharmacyId, initialPharmacyFromUrl, pageRetryToken, isOrganizationRoster]);
+  }, [scopedPharmacyId, requestedPharmacyId, scope.invalid, pageRetryToken, isOrganizationRoster]);
 
   useEffect(() => {
     if (isOrganizationRoster && selectedPharmacyId != null && organizationLoadedSite.current === selectedPharmacyId) {
@@ -393,6 +410,11 @@ export default function RosterOwnerPage() {
   }, [postAsOpenShift]);
 
   const loadAssignments = async (pharmacyId: number, startDate?: string, endDate?: string) => {
+    const request = ++rosterReadGeneration.current;
+    const requestedView = currentRosterView.current;
+    const session = getSessionGeneration();
+    const isCurrent = () => request === rosterReadGeneration.current && currentRosterView.current === requestedView
+      && session === getSessionGeneration();
     setIsAssignmentsLoading(true);
     setRosterLoadError(null);
     try {
@@ -402,6 +424,7 @@ export default function RosterOwnerPage() {
         fetchWorkerShiftRequestsService({ pharmacyId, startDate, endDate }),
         fetchOwnerOpenShifts({ pharmacyId, startDate, endDate }),
       ]);
+      if (!isCurrent()) return;
       // Extra safety: filter by active pharmacy in case backend returns broader set
       const activePharmacyName = pharmacies.find(p => Number(p.id) === Number(pharmacyId))?.name;
       const filteredAssignments = activePharmacyName
@@ -419,10 +442,14 @@ export default function RosterOwnerPage() {
       setOpenShifts(filteredOpen);
       setCoverageRefreshKey((value) => value + 1);
     } catch (err) {
+      if (!isCurrent()) return;
       console.error("Failed to load roster assignments", err);
-      setRosterLoadError('Unable to refresh the roster. Existing shifts may be out of date.');
+      setAssignments([]);
+      setWorkerRequests([]);
+      setOpenShifts([]);
+      setRosterLoadError('Unable to refresh the roster. Try again to see this week.');
     }
-    finally { setIsAssignmentsLoading(false); }
+    finally { if (isCurrent()) setIsAssignmentsLoading(false); }
   };
 
   const loadMembersForRoster = async (pharmacyId: number) => {

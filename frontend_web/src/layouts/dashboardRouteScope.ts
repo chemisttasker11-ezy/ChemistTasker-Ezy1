@@ -9,8 +9,16 @@ export function addDashboardScopeParams(path: string, selectedPharmacyId: number
   const params = new URLSearchParams(query);
   const isRoster = pathname.includes("/manage-pharmacies/roster") || pathname.includes("/shifts/roster");
   const isCalendar = pathname.endsWith("/calendar");
+  const isTimesheets = pathname.replace(/\/$/, "") === "/dashboard/workforce/timesheets";
   const isPostShift = pathname.endsWith("/post-shift");
   const isMyPharmacies = pathname.includes("/manage-pharmacies/my-pharmacies");
+
+  if (isRoster || isTimesheets) params.delete("admin_pharmacy_id");
+  if (isTimesheets) {
+    const priorSite = params.get("pharmacy_id") ?? params.get("pharmacy");
+    if (priorSite && priorSite !== String(selectedPharmacyId)) params.delete("timesheet");
+    params.delete("pharmacy");
+  }
 
   if (!isCancellationInvoiceRoute(pathname)) params.set("workspace", "internal");
   params.set("pharmacy_id", String(selectedPharmacyId));

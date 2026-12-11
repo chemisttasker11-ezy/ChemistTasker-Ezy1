@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Alert, Button, CircularProgress } from "@mui/material";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { getOrganizationDashboard, getOrganizationMembership } from "@chemisttasker/shared-core";
+import PharmacyRosterOutlook from "../../../components/dashboard/PharmacyRosterOutlook";
 import DashboardOverviewTemplate, {
   type DashboardAction,
   type DashboardMetric,
@@ -217,6 +218,12 @@ export default function OrganizationOverviewPage() {
         onOpenShifts={canManageRoster ? () => navigate("/dashboard/organization/shift-center") : undefined}
         onOpenActivity={canManageRoster ? () => navigate("/dashboard/organization/shift-center") : undefined}
         mainExtra={<>
+          {canManageRoster && selectedPharmacy && Number(data?.organization?.id) === Number(orgId) && user?.id != null && <PharmacyRosterOutlook
+            pharmacyId={Number(selectedPharmacy.id)}
+            pharmacyName={selectedPharmacy.name}
+            scopeKey={`organisation:${user.id}:${orgId}`}
+            onOpenRoster={() => navigate(`/dashboard/organization/manage-pharmacies/roster?workspace=internal&pharmacy_id=${selectedPharmacy.id}`)}
+          />}
           {canManageBilling && <Button variant="outlined" sx={{ alignSelf: "flex-start", minHeight: 44 }} onClick={() => navigate('/dashboard/organization/overview?billing=1')}>
             Billing &amp; subscription
           </Button>}
