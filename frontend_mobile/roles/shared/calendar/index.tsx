@@ -1558,11 +1558,11 @@ const styles = StyleSheet.create({
   },
   readinessReady: {
     borderRadius: 4,
-    backgroundColor: '#10B981',
+    backgroundColor: colors.status.green.solid,
   },
   readinessNeeds: {
     borderRadius: 1,
-    backgroundColor: '#F59E0B',
+    backgroundColor: colors.status.amber.solid,
   },
   readinessLegend: {
     flexDirection: 'row',
@@ -1580,7 +1580,7 @@ const styles = StyleSheet.create({
   },
   readinessLegendText: {
     fontSize: 12,
-    color: colors.textFaint,
+    color: colors.textSecondary,
   },
   sectionDivider: {
     marginVertical: 16,

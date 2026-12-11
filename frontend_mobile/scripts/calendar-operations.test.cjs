@@ -20,6 +20,7 @@ function harness({ operationsOnly = false } = {}) {
     ...load('../shared-core/src/domains/calendar/presentation.ts', {}),
     getCalendarScopes: request('scopes'), getCalendarFeed: request('feed'), fetchMembershipsByPharmacy: request('members'),
     getCalendarDailyOverview: request('daily'), getCalendarHistory: request('history'),
+    getCalendarDraftReadiness: async (_pharmacy, month) => ({ month, days: [] }),
     createCalendarEvent: request('writes'), updateCalendarEvent: request('writes'), deleteCalendarEvent: request('writes'),
     createWorkNote: request('writes'), updateWorkNote: request('writes'), deleteWorkNote: request('writes'), actOnWorkNote: request('writes'),
   };
@@ -40,7 +41,7 @@ function harness({ operationsOnly = false } = {}) {
   const screen = load('roles/shared/calendar/index.tsx', { ...modules, './CalendarScopeGate': { default: gate, __esModule: true }, './CalendarOperationsPanel': { default: operations, __esModule: true },
     './calendarModel': model, 'date-fns': dates, 'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '@/components/security/GuardedModal': { GuardedDatePickerModal: 'DatePicker', GuardedTimePickerModal: 'TimePicker' },
-  }).default;
+  }, { AbortController }).default;
   const onDenied = async () => { state.denied++; };
   const component = operationsOnly ? () => jsx(operations, { scope: state.operationScope, date: state.date, onDenied }, `${state.session}:${JSON.stringify(state.operationScope)}`) : screen;
   const settle = () => engine.settle(component);
