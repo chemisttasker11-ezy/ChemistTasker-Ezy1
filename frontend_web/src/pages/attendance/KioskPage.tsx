@@ -1414,22 +1414,25 @@ export default function KioskPage() {
               {pharmacyName}
             </Typography>
           </Box>
-          <Stack className="counter-meta" direction="row" alignItems="center" spacing={{ xs: 1, md: 2 }} sx={{ flexShrink: 0 }}>
+          <Stack className="counter-meta" direction="row" alignItems="center" spacing={{ xs: 1, md: 2 }} sx={{
+            flexShrink: 0, maxWidth: { xs: "60%", md: "none" },
+          }}>
             <Typography className="counter-time" sx={{
               color: "#e2ebf4", textAlign: "right", fontWeight: 700, lineHeight: 1.25,
+              minWidth: 0, overflowWrap: "anywhere",
               maxWidth: { xs: "12ch", sm: "28ch", md: "none" },
               fontSize: currentTime ? { xs: "16px", sm: "1.625rem" } : "0.75rem",
               fontVariantNumeric: "tabular-nums",
             }}>
               {currentTime ?? "Pharmacy time unavailable"}
             </Typography>
-            {!online && <Box className="counter-offline" sx={{ bgcolor: "#ffda9a", color: "#613a12", px: 1.25, py: .5, borderRadius: 4, fontWeight: 700 }}>Offline</Box>}
+            {!online && <Box className="counter-offline" sx={{ flexShrink: 0, bgcolor: "#ffda9a", color: "#613a12", px: 1.25, py: .5, borderRadius: 4, fontWeight: 700 }}>Offline</Box>}
             <IconButton
               className="counter-settings"
               aria-label="Kiosk settings"
               onClick={() => void openKioskSettings()}
               sx={{
-                color: "#d2dfed", borderRadius: 2, width: 48, height: 56,
+                color: "#d2dfed", borderRadius: 2, width: 48, height: 56, flexShrink: 0,
                 "&:hover": { bgcolor: "#28415c", color: "#fff" },
                 "&.Mui-focusVisible": { outline: "2px solid #fff", outlineOffset: 2 },
               }}
