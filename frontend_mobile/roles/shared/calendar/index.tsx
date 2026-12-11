@@ -22,6 +22,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import CalendarScopeGate, { type CalendarScopeProps } from './CalendarScopeGate';
 import CalendarOperationsPanel from './CalendarOperationsPanel';
+import CalendarWeekDrafts from './CalendarWeekDrafts';
 import { getSessionGeneration } from '@/utils/authSession';
 import {
   addDays,
@@ -95,6 +96,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
   const feedRequestGeneration = useRef(0);
   const feedScopeRef = useRef('');
   const [membersLoading, setMembersLoading] = useState(false);
+  const [membersRefresh, setMembersRefresh] = useState(0);
   const [items, setItems] = useState<CalendarItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -176,7 +178,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         if (request === memberRequestGeneration.current && isCurrent()) setMembersLoading(false);
       });
     return () => { memberRequestGeneration.current += 1; };
-  }, [selectedPharmacyId, canWriteNotes, session]);
+  }, [selectedPharmacyId, canWriteNotes, session, membersRefresh]);
 
   useEffect(() => {
     const newDate = format(selectedDay, 'yyyy-MM-dd');
@@ -671,6 +673,7 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
   const noPharmacies = memberships.length === 0;
 
   const safeSelectedDay = isValid(selectedDay) ? selectedDay : new Date();
+  const draftWeek = format(startOfWeek(safeSelectedDay, { weekStartsOn: 1 }), 'yyyy-MM-dd');
 
   return (
     <SafeAreaView style={styles.container} edges={['left', 'right']}>
@@ -694,6 +697,23 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
         {checking && <Text accessibilityRole="alert">Checking calendar access…</Text>}
         {!checking && scope.working_dates !== null && <Text>Read-only calendar for your confirmed working days: {scope.working_dates.join(', ') || 'None'}. Other days, birthdays and staff details are not available.</Text>}
         {!checking && scope.working_dates === null && !scope.can_manage && <Text>Events are read-only. {scope.can_write_notes ? 'You can manage work notes.' : 'Work notes are read-only.'}</Text>}
+        {canManage && canWriteNotes && scope.working_dates === null && selectedPharmacyId && (
+          <CalendarWeekDrafts
+            key={draftWeek}
+            pharmacy={selectedPharmacyId}
+            pharmacyName={scope.name}
+            week={draftWeek}
+            date={format(safeSelectedDay, 'yyyy-MM-dd')}
+            members={pharmacyMembers
+              .filter((member) => member.status === 'ACCEPTED' && member.role !== 'CONTACT')
+              .map((member) => ({ id: member.id, label: getMemberLabel(member) }))}
+            directoryReady={!membersLoading}
+            retryDirectory={() => setMembersRefresh((value) => value + 1)}
+            isCurrent={isCurrent}
+            onPublish={() => void loadFeed()}
+            onDenied={() => void refreshScope()}
+          />
+        )}
         {!checking && <CalendarOperationsPanel scope={scope} date={format(safeSelectedDay, 'yyyy-MM-dd')} onDenied={refreshScope} />}
         <View style={[styles.mainGrid, isWide ? styles.mainGridWide : null]}>
           <Card style={[styles.card, isWide ? styles.calendarCardWide : null]}>

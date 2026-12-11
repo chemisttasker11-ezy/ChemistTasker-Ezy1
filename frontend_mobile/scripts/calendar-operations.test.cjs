@@ -39,6 +39,8 @@ function harness({ operationsOnly = false } = {}) {
   const operations = load('roles/shared/calendar/CalendarOperationsPanel.tsx', modules).default;
   const model = load('roles/shared/calendar/calendarModel.ts', { 'date-fns': dates }, { AbortController, AbortSignal });
   const screen = load('roles/shared/calendar/index.tsx', { ...modules, './CalendarScopeGate': { default: gate, __esModule: true }, './CalendarOperationsPanel': { default: operations, __esModule: true },
+    // Draft management has its own requests; these tests exercise the surrounding calendar.
+    './CalendarWeekDrafts': { default: () => null, __esModule: true },
     './calendarModel': model, 'date-fns': dates, 'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
     '@/components/security/GuardedModal': { GuardedDatePickerModal: 'DatePicker', GuardedTimePickerModal: 'TimePicker' },
   }, { AbortController }).default;
