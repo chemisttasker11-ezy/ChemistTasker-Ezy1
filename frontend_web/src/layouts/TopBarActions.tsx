@@ -1,3 +1,4 @@
+import DestinationSpot, { destinationSpotName } from "../components/ui/DestinationSpot";
 import { BRAND_COLORS } from "../constants/brandTheme";
 import * as React from "react";
 import Stack from "@mui/material/Stack";
@@ -952,15 +953,14 @@ export default function TopBarActions({
         isOptionEqualToValue={(option, value) => option.path === value.path}
         noOptionsText={query ? "No matches found" : "Start typing to search pages"}
         renderOption={(props, option) => (
-          <Box component="li" {...props} sx={{ display: "flex", flexDirection: "column", gap: 0.25 }}>
-            <Typography variant="body2" fontWeight={600}>
-              {option.label}
-            </Typography>
-            {option.description && (
-              <Typography variant="caption" color="text.secondary">
-                {option.description}
-              </Typography>
-            )}
+          <Box component="li" {...props} sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+            {destinationSpotName(option.path) && <DestinationSpot route={option.path} size={20} />}
+            <Box sx={{ minWidth: 0 }}>
+              <Typography variant="body2" fontWeight={600}>{option.label}</Typography>
+              {option.description && (
+                <Typography variant="caption" color="text.secondary">{option.description}</Typography>
+              )}
+            </Box>
           </Box>
         )}
         renderInput={(params) => (

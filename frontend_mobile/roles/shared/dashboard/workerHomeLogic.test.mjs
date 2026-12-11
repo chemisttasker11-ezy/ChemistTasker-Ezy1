@@ -220,3 +220,17 @@ test('address and roster dates', () => {
   assert.equal(addressOf(null), '');
   assert.equal(isoDay(new Date(2026, 0, 5)), '2026-01-05');
 });
+
+test('worker dashboard matches follow the active workspace and exclude Explorer fallback', () => {
+  const { workerMatchSurface } = load('./workerHomeLogic.ts', { './managerHomeLogic': manager });
+  const internal = { recommended_shifts: [{ id: 42 }] };
+  const platform = { recommended_shifts: [{ id: 74 }] };
+  assert.equal(workerMatchSurface('pharmacist', true, internal).title, 'Community matches');
+  assert.equal(workerMatchSurface('pharmacist', true, internal).route, '/pharmacist/shifts?section=community');
+  assert.deepEqual(workerMatchSurface('pharmacist', true, internal).shifts, internal.recommended_shifts);
+  assert.equal(workerMatchSurface('pharmacist', false, platform).route, '/pharmacist/shifts?section=public');
+  assert.deepEqual(workerMatchSurface('pharmacist', false, platform).shifts, platform.recommended_shifts);
+  assert.equal(workerMatchSurface('otherstaff', true, null).shifts, undefined);
+  assert.equal(workerMatchSurface('otherstaff', true, { ...platform, discoveryFallback: true }).shifts, undefined);
+  assert.equal(workerMatchSurface('otherstaff', false, { ...platform, discoveryFallback: true }).shifts, undefined);
+});

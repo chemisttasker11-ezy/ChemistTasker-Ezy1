@@ -325,3 +325,16 @@ function leaveWord(type?: string | null) {
 /** "2026-11-04" for the roster query, in the phone's calendar. */
 export const isoDay = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+
+/** Worker Home uses the current workspace only; an Explorer fallback never supplies matches. */
+export function workerMatchSurface<T>(persona: string, community: boolean, dashboard?: {
+  discoveryFallback?: boolean;
+  recommended_shifts?: T[];
+} | null) {
+  return {
+    title: community ? 'Community matches' : 'Shifts for you',
+    browseLabel: community ? 'Browse community shifts' : 'Browse public shifts',
+    route: `/${persona}/shifts?section=${community ? 'community' : 'public'}`,
+    shifts: dashboard?.discoveryFallback === true ? undefined : dashboard?.recommended_shifts,
+  };
+}

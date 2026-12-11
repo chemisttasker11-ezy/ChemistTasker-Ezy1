@@ -1,3 +1,4 @@
+import DestinationSpot from "../../../components/ui/DestinationSpot";
 import { Alert, Box, Button, ButtonBase, Chip, Skeleton, Stack, Typography } from "@mui/material";
 import { ArrowRight, Briefcase, CalendarDays, Clock, ReceiptText } from "lucide-react";
 import { useRef } from "react";
@@ -231,17 +232,17 @@ export default function WorkerOverviewWorkspace({
                     </Stack>
                   )}
               <Stack direction="row" columnGap={1.5} rowGap={{ xs: 0.5, md: 1.5 }} useFlexGap flexWrap="wrap" sx={{ mt: 0.75 }}>
-                <ViewAllLink onClick={openConfirmed}>View confirmed shifts</ViewAllLink>
-                {openRoster && <ViewAllLink onClick={openRoster}>Open my roster</ViewAllLink>}
+                <ViewAllLink onClick={openConfirmed} destination="shift-center">View confirmed shifts</ViewAllLink>
+                {openRoster && <ViewAllLink onClick={openRoster} destination="roster">Open my roster</ViewAllLink>}
               </Stack>
             </SectionCard>
             {scheduleProps && !nextScheduled && <NextWorkerShift {...scheduleProps} />}
-            <SectionCard title="Find work" icon={<Briefcase />} dense>
+            <SectionCard title="Find work" subtitle={internal ? "Eligible community matches for this pharmacy workspace" : "Public matches based on your availability and travel preferences"} icon={<Briefcase />} dense>
               {!recommendations ? <Typography variant="body2" sx={muted}>We don’t have your shift matches right now. You can still browse available work.</Typography>
                 : recommendations.length === 0 ? <Typography variant="body2" sx={muted}>No shifts currently match your availability and travel preferences.</Typography>
                   : <WorkRows shifts={recommendations.slice(0, 4)} open={openShift} recommendations />}
               <Stack alignItems="flex-start" gap={1} useFlexGap sx={{ mt: 1.25 }}>
-                <Button variant="contained" onClick={browse} sx={{ minHeight: 44 }}>{browseLabel}</Button>
+                <Button variant="contained" onClick={browse} startIcon={<DestinationSpot name="shift-center" size={20} inheritInk />} sx={{ minHeight: 44 }}>{browseLabel}</Button>
                 <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" useFlexGap>
                   <Button onClick={updateAvailability} sx={{ minHeight: 44 }}>Edit availability</Button>
                   <Button onClick={publishAvailability} sx={{ minHeight: 44 }}>Publish availability</Button>
@@ -272,7 +273,7 @@ export default function WorkerOverviewWorkspace({
                 </Box>
               </Box>
               {data?.invoices?.totalBilled && <Typography variant="body2" sx={{ ...muted, mt: 1.5 }}>Total billed: {data.invoices.totalBilled}</Typography>}
-              <Box sx={{ mt: 0.75 }}><ViewAllLink onClick={openInvoices}>Open invoices</ViewAllLink></Box>
+              <Box sx={{ mt: 0.75 }}><ViewAllLink onClick={openInvoices} destination="invoice">Open invoices</ViewAllLink></Box>
             </SectionCard>}
             <SectionCard title="Recent activity" dense>
               {!data?.activity ? <Typography variant="body2" sx={muted}>Recent activity isn’t available right now.</Typography>

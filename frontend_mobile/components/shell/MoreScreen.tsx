@@ -26,6 +26,7 @@ import {
   Star,
   Wallet,
 } from 'lucide-react-native';
+import DestinationSpot, { destinationSpotName } from '@/components/ui/DestinationSpot';
 import { ConfirmDialog, IconTile, ScalePressable, SectionCard, type Tone } from '@/components/ui';
 import { usePlatformTools } from '@/components/ParityToolsCard';
 import { chemistTaskerApi } from '@/config/api';
@@ -66,6 +67,7 @@ function Row({
   danger?: boolean;
 }) {
   const Icon = item.icon;
+  const spot = destinationSpotName(item.route ?? '');
   return (
     <ScalePressable static pressBg onPress={onPress} accessibilityLabel={item.label} style={styles.row}>
       {danger ? (
@@ -73,7 +75,7 @@ function Row({
           <Icon size={18} color={colors.status.red.fg} strokeWidth={1.75} />
         </View>
       ) : (
-        <IconTile icon={<Icon />} tone={tone} size={TILE} />
+        <IconTile icon={spot ? <DestinationSpot name={spot} /> : <Icon />} tone={tone} size={TILE} />
       )}
       <Text style={[styles.label, danger ? styles.dangerLabel : null]}>
         {item.label}

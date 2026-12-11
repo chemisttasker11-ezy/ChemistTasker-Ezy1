@@ -1,3 +1,4 @@
+import DestinationSpot from "../../../../components/ui/DestinationSpot";
 import { fetchPillBalanceService } from '@chemisttasker/shared-core';
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -18,8 +19,6 @@ import {
   ClipboardList,
   Settings,
   ShieldCheck,
-  SquarePlus,
-  Store,
 } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../../../contexts/AuthContext";
@@ -253,7 +252,7 @@ export default function OwnerOverviewHome({
             textShadow: "0 1px 3px #10214f",
           }}>{scopeName}</Typography>
         </Box>
-        <Button variant="contained" onClick={onPostShift} startIcon={<SquarePlus size={18} aria-hidden="true" />} sx={{
+        <Button variant="contained" onClick={onPostShift} startIcon={<DestinationSpot name="post-shift" size={20} inheritInk />} sx={{
           position: "relative",
           minHeight: 44,
           flexShrink: 0,
@@ -298,7 +297,7 @@ export default function OwnerOverviewHome({
           <SectionCard
             title="Upcoming shifts"
             dense
-            action={<ViewAllLink onClick={onOpenShifts}>Shift Centre</ViewAllLink>}
+            action={<ViewAllLink onClick={onOpenShifts} destination="shift-center">Shift Centre</ViewAllLink>}
           >
             {dashboardLoading && <Stack spacing={1.2}>{[1, 2, 3].map((n) => <Skeleton key={n} height={58} />)}</Stack>}
             {!dashboardLoading && !ready && <Typography sx={{ color: muted, fontSize: 14 }}>Shift details are unavailable.</Typography>}
@@ -366,7 +365,7 @@ export default function OwnerOverviewHome({
 
         <Stack spacing={2.5} sx={{ minWidth: 0 }}>
           <SectionCard title="Shift outlook" icon={<CalendarCheck />} dense
-            action={<ViewAllLink onClick={workspace === "internal" ? onOpenRoster : onOpenShifts}>
+            action={<ViewAllLink onClick={workspace === "internal" ? onOpenRoster : onOpenShifts} destination={workspace === "internal" ? "roster" : "shift-center"}>
               {workspace === "internal" ? "Open roster" : "Open Shift Centre"}
             </ViewAllLink>}
           >
@@ -383,7 +382,7 @@ export default function OwnerOverviewHome({
 
           <SectionCard title="Workspace tools" icon={<Settings />} dense>
             <Stack direction="row" flexWrap="wrap" useFlexGap gap={1}>
-              <Button onClick={onOpenManage} startIcon={<Store size={17} aria-hidden="true" />} sx={{ minHeight: 44 }}>Manage pharmacies</Button>
+              <Button onClick={onOpenManage} startIcon={<DestinationSpot name="pharmacy" size={21} />} sx={{ minHeight: 44 }}>Manage pharmacies</Button>
               {canSeeOwnerFinance && (
                 <Button onClick={onOpenSettings} startIcon={<Settings size={17} aria-hidden="true" />} sx={{ minHeight: 44 }}>Workforce settings</Button>
               )}

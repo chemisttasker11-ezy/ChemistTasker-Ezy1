@@ -119,7 +119,7 @@ function ScopedRosterOutlook({ pharmacyId, pharmacyName, timezone, onOpenRoster 
   }, [attempt, pharmacyId, timezone]);
 
   return <SectionCard title={<span ref={title} tabIndex={-1}>Roster outlook</span>} icon={result.status === "ready" ? <Users /> : <CalendarDays />} dense
-    action={<ViewAllLink onClick={onOpenRoster}>Open roster</ViewAllLink>}>
+    action={<ViewAllLink onClick={onOpenRoster} destination="roster">Open roster</ViewAllLink>}>
     <Typography sx={{ color: muted, fontSize: 12.5, mb: 1, overflowWrap: "anywhere" }}>{pharmacyName}</Typography>
     {result.status === "ready" ? <ResultView value={result.value} timezone={result.timezone} /> :
       result.status === "loading" ? <Typography role="status" sx={{ color: muted, fontSize: 13 }}>Checking the roster…</Typography> :

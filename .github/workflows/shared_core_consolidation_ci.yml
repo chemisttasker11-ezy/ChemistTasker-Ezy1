@@ -124,6 +124,7 @@ jobs:
           src/components/dashboard/rosterOutlookModel.test.mjs
           src/pages/dashboard/sidebar/workerSchedule.model.test.mjs
           src/features/workforce/workforceFrontendRecovery.test.mjs
+          ../scripts/destination-spots.test.mjs
       - name: Package C private imported availability panel
         run: node --test scripts/personal-calendar-busy.test.mjs
         working-directory: frontend_web

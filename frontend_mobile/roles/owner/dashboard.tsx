@@ -1,3 +1,4 @@
+import DestinationSpot from '@/components/ui/DestinationSpot';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Text, View } from 'react-native';
@@ -306,7 +307,7 @@ export default function OwnerDashboard() {
             ) : null}
             {inbox?.timesheets?.count ? (
               <ItemRow
-                icon={<ClipboardCheck />}
+                icon={<DestinationSpot name="timesheets" size={22} />}
                 tone="blue"
                 label="Timesheets to review"
                 detail={namesLine(inbox.timesheets.names)}

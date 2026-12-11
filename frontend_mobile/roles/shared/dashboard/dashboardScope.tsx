@@ -26,6 +26,8 @@ export type PharmacyOption = {
 };
 
 export type DashboardPayload = {
+  /** A denied worker dashboard may retain public Explorer discovery, never scoped worker recommendations. */
+  discoveryFallback?: true;
   user?: { first_name?: string; username?: string };
   selected_pharmacy?: { id?: number; name?: string };
   community_shifts_count?: number;
@@ -247,7 +249,7 @@ export function useScopedDashboard(roleOverride?: string | null) {
           try {
             const fallback = await getExplorerDashboard();
             if (isCurrentDashboardRequest(request, dashboardRequest.current)) {
-              return fallback as DashboardPayload;
+              return { ...(fallback as DashboardPayload), discoveryFallback: true } as const;
             }
             return null;
           } catch {

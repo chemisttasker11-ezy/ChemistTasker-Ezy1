@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
+import DestinationSpot from '@/components/ui/DestinationSpot';
 import { colors, font, space, type } from '@/constants/tokens';
 import {
   CalendarCheck,
@@ -13,7 +14,6 @@ import {
   Navigation,
   Plus,
   ReceiptText,
-  Search,
   Store,
   Timer,
   UserRound,
@@ -53,6 +53,7 @@ import {
   startsIn,
   type WorkerShift,
   workerStep,
+  workerMatchSurface,
   type WorkerStepKey,
 } from './workerHomeLogic';
 
@@ -357,6 +358,7 @@ export default function WorkerHome({ role }: { role: 'PHARMACIST' | 'OTHER_STAFF
           <ThisWeek data={data} loading={loading} now={now} persona={persona} go={go} onRetry={refresh} />
           <Requests data={data} loading={loading} now={now} go={go} persona={persona} onRetry={refresh} />
           <Hours data={data} loading={loading} go={go} onRetry={refresh} />
+          <ShiftsForYou data={data} loading={loading} now={now} persona={persona} go={go} onRetry={refresh} community />
         </>
       )}
     </HomeScroll>
@@ -474,19 +476,23 @@ function Hours({ data, loading, go, onRetry }: BlockProps) {
   );
 }
 
-function ShiftsForYou({ data, loading, now, persona, go, onRetry }: BlockProps & { now: Date; persona: string }) {
-  const shifts = data?.dashboard?.recommended_shifts;
-  const browse = () => go(`/${persona}/shifts?section=public`);
+function ShiftsForYou({ data, loading, now, persona, go, onRetry, community = false }: BlockProps & { now: Date; persona: string; community?: boolean }) {
+  // The compatibility fallback is public discovery, not a recommendation for the active workspace.
+  const { title, shifts, browseLabel, route } = workerMatchSurface(persona, community, data?.dashboard);
+  const browse = () => go(route);
   const hasRecommendations = Array.isArray(shifts) && shifts.length > 0;
   return (
-    <SectionCard title="Shifts for you" icon={<Search />} flush wrapHeaderAction
-      action={hasRecommendations ? <ViewAllLink onPress={browse}>Browse public shifts</ViewAllLink> : undefined}>
+    <SectionCard title={title} icon={<DestinationSpot name="shift-center" size={20} />} flush wrapHeaderAction
+      action={hasRecommendations ? <ViewAllLink onPress={browse}>{browseLabel}</ViewAllLink> : undefined}>
       {loading ? (
         <BlockLoading rows={3} />
       ) : !Array.isArray(shifts) ? (
-        <BlockNote text="Recommendations could not load." action="Try again" onAction={onRetry} />
+        <Rows>
+          <BlockNote text="Recommendations could not load." action="Try again" onAction={onRetry} />
+          <BlockNote text="You can still see eligible openings on the shift board." action={browseLabel} onAction={browse} />
+        </Rows>
       ) : shifts.length === 0 ? (
-        <BlockNote text="No recommended shifts right now." action="Browse public shifts" onAction={browse} />
+        <BlockNote text={community ? 'No community shifts currently match your availability.' : 'No recommended shifts right now.'} action={browseLabel} onAction={browse} />
       ) : (
         <Rows>
           {shifts.slice(0, ROWS).map((shift) => {

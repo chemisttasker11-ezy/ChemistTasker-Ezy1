@@ -1,3 +1,4 @@
+import DestinationSpot from '@/components/ui/DestinationSpot';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { CalendarDays, ClipboardCheck, Inbox, MailOpen, MessageSquare, Plus, Store, UserCheck, UserPlus, UserRound, Users } from 'lucide-react-native';
@@ -203,7 +204,7 @@ export default function OrganizationDashboard() {
       }),
       pharmacies: () => ({
         key: 'pharmacies', title: 'Your pharmacies', body: 'Open a pharmacy to see its details and team.',
-        action: 'Open pharmacies', icon: <Store />, onPress: () => go('/organization/pharmacies'),
+        action: 'Open pharmacies', icon: <DestinationSpot name="pharmacy" size={22} />, onPress: () => go('/organization/pharmacies'),
       }),
       invite: () => ({
         key: 'invite', title: 'Bring your team together', body: 'Invite staff to your organization.',
@@ -211,7 +212,7 @@ export default function OrganizationDashboard() {
       }),
       chat: () => ({
         key: 'chat', title: 'Keep in touch with your team', body: 'Open your pharmacy conversations.',
-        action: 'Open chat', icon: <MessageSquare />, onPress: () => go('/organization/chat'),
+        action: 'Open chat', icon: <DestinationSpot name="chat" size={22} />, onPress: () => go('/organization/chat'),
       }),
       profile: () => ({
         key: 'profile', title: 'Your organization workspace', body: 'Keep your contact details up to date.',

@@ -22,7 +22,7 @@ import menuLogoOnDark from "../assets/chemisttasker-logo-on-dark.png";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useDashboardNavigation } from "../contexts/DashboardNavigationContext";
 import { addDashboardScopeParams, normalizeDashboardSegment } from "./dashboardRouteScope";
-import { dashboardSidebarSpot } from "./DashboardSidebarSpot";
+import DestinationSpot, { destinationSpotName } from "../components/ui/DestinationSpot";
 import { dashboardSidebarTone, SIDEBAR_INK_ACCENT } from "./dashboardSidebarTone";
 import { publicSiteHomeUrl } from "../components/PublicRouteBridge";
 
@@ -168,13 +168,12 @@ function NavSymbol({ icon, path, active, small = false }: {
   const tinted = tone !== "neutral";
   const fillId = `nav-ink-${useId()}`;
   const size = small ? 20 : 24;
-  const spot = dashboardSidebarSpot(path);
+  const spot = destinationSpotName(path);
   const layeredFallback = !spot && tinted && isValidElement<{ children?: ReactNode }>(icon);
   // Keep open strokes clear on the standard icons, so small details stay legible.
   const closedShapes = "& > svg > :is(rect, circle, ellipse, polygon, path[d$='z' i])";
   const glyph = spot
-    ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"
-        aria-hidden="true" focusable="false">{spot}</svg>
+    ? <DestinationSpot name={spot} size={size} inheritInk />
     : layeredFallback ? cloneElement(icon, undefined, <>
       {icon.props.children}
       <defs>

@@ -1,6 +1,7 @@
+import DestinationSpot from "../../../components/ui/DestinationSpot";
 import { fetchPillBalanceService, getOwnerDashboard } from "@chemisttasker/shared-core";
 import { Alert, Box, Button, Skeleton, Stack, Typography } from "@mui/material";
-import { CalendarCheck, CalendarDays, ClipboardList, MessageSquareText, Pill, SquarePlus, Store } from "lucide-react";
+import { CalendarCheck, CalendarDays, ClipboardList, MessageSquareText, Pill } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import PharmacyRosterOutlook from "../../../components/dashboard/PharmacyRosterOutlook";
@@ -116,12 +117,12 @@ function ScopedAdminOverview({ pharmacyId, pharmacyName, rosterScopeKey, canMana
   const loading = dashboard.state.status === "loading";
 
   const primary = canManageRoster
-    ? { label: "Post a shift", icon: <SquarePlus size={18} />, action: to("post-shift") }
+    ? { label: "Post a shift", icon: <DestinationSpot name="post-shift" size={20} inheritInk />, action: to("post-shift") }
     : canManageStaff
-      ? { label: "Manage pharmacy", icon: <Store size={18} />, action: to("manage-pharmacies") }
+      ? { label: "Manage pharmacy", icon: <DestinationSpot name="pharmacy" size={20} inheritInk />, action: to("manage-pharmacies") }
       : canManageCommunications
         ? { label: "Open Pharmacy Hub", icon: <MessageSquareText size={18} />, action: openHub }
-        : { label: "Open chat", icon: <MessageSquareText size={18} />, action: to("chat") };
+        : { label: "Open chat", icon: <DestinationSpot name="chat" size={20} inheritInk />, action: to("chat") };
 
   const metrics: MetricItem[] = [
     { label: "Open shifts", value: readableCount(shifts?.open_count), icon: <CalendarDays />, tone: "blue", onClick: openShifts },
