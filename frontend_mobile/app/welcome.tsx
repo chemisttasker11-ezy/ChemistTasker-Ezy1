@@ -4,15 +4,17 @@ import { openWebPage } from '@/features/explore/webLinks';
 import { useRouter } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeIn, FadeInUp, useReducedMotion } from 'react-native-reanimated';
-import { BookOpen, Building2, Check, LogIn, Search, ShieldCheck, Smartphone, UserPlus, Users } from 'lucide-react-native';
+import { ArrowRight, BookOpen, Building2, Check, LogIn, ShieldCheck, Smartphone, UserPlus, Users } from 'lucide-react-native';
 import { Button, IconTile, ScalePressable, type Tone } from '@/components/ui';
 import { AuthLink, BrandBand, BrandStatusStrip, useBrandTopRow } from '@/components/AuthLayout';
 import { colors, font, radius, space, tokens, touch, type } from '@/constants/tokens';
 import { durations, easings } from '@/constants/motion';
 import type { RegisterRole } from '@/utils/registerRole';
 
-const heroPhoto = require('../assets/images/landing/pharmacist-priya.jpg');
+// Bundled mobile derivative of landing_next/public/assets/personas/pharmacy-team.png.
+const heroPhoto = require('../assets/images/landing/pharmacy-team.webp');
 // The light sheet rides up over the band by this much (same as AuthLayout).
 const SHEET_OVERLAP = 24;
 
@@ -88,23 +90,53 @@ const VALUES: { icon: React.ReactElement; tone: Tone; title: string; line: strin
     { icon: <ShieldCheck />, tone: 'cyan', title: 'Role-aware access', line: 'The right tools for each person' },
 ];
 
-/** Signed-out landing: brand hero with the web headline and photo, persona chips, value grid, sticky sign-up / sign-in bar. */
+/** Signed-out landing. Keep the whole team visible and the account actions easy to reach. */
 export default function WelcomeScreen() {
     const router = useRouter();
-    const { width, fontScale } = useWindowDimensions();
-    const { bottom } = useSafeAreaInsets();
+    const { width, height, fontScale } = useWindowDimensions();
+    const { bottom, left, right, top } = useSafeAreaInsets();
     const reduceMotion = useReducedMotion();
     const { topRowEnd, onBandLayout } = useBrandTopRow();
     const [role, setRole] = useState<RegisterRole | null>(null);
-    const compact = width < 380;
+    const availableWidth = width - left - right;
+    const compact = availableWidth < 380;
     const oneColumn = compact || fontScale >= 1.3;
+    const pairAccounts = availableWidth >= 360 && fontScale < 1.25;
+    // In landscape or at larger type sizes, let the actions scroll with the role chooser
+    // rather than pinning a tall footer over the welcome content.
+    const dockActions = height - top - bottom >= 580 && fontScale < 1.5;
     const persona = PERSONAS.find((item) => item.role === role);
+    const welcomeActions = (
+        <View style={styles.actions}>
+            <View style={[styles.accountActions, pairAccounts && styles.accountActionsRow]}>
+                <Button
+                    label="Create account"
+                    icon={<UserPlus />}
+                    haptic="medium"
+                    style={pairAccounts ? styles.createButton : undefined}
+                    onPress={() => router.push(role ? { pathname: '/register', params: { role } } : '/register')}
+                />
+                <Button variant="outlined" label="Sign in" icon={<LogIn />} style={pairAccounts ? styles.signInButton : undefined}
+                    onPress={() => router.push('/login')} />
+            </View>
+            <ScalePressable
+                pressBg
+                accessibilityRole="button"
+                accessibilityLabel="Browse shifts"
+                onPress={() => router.push('/shifts/public-board')}
+                style={styles.browseShifts}
+            >
+                <Text style={styles.browseShiftsText}>Browse shifts</Text>
+                <ArrowRight size={16} color={colors.accentStrong} />
+            </ScalePressable>
+        </View>
+    );
 
     return (
         <View style={styles.container}>
             <BrandStatusStrip topRowEnd={topRowEnd} />
             <SafeAreaView style={styles.flex} edges={['left', 'right']}>
-                <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+                <ScrollView contentContainerStyle={[styles.scrollContent, !dockActions && { paddingBottom: bottom }]} showsVerticalScrollIndicator={false}>
                     <BrandBand
                         topRowEnd={topRowEnd}
                         onLayout={onBandLayout}
@@ -115,10 +147,13 @@ export default function WelcomeScreen() {
                                 entering={reduceMotion ? undefined : FadeIn.duration(durations.slow).easing(easings.smoothOut)}
                                 style={styles.pitch}
                             >
-                                <Text style={styles.eyebrow} maxFontSizeMultiplier={1.6}>
-                                    ChemistTasker
-                                </Text>
-                                <Text accessibilityRole="header" style={styles.headline} maxFontSizeMultiplier={1.6}>
+                                <View style={styles.brandLine}>
+                                    <View style={styles.brandRule} accessible={false} />
+                                    <Text style={styles.eyebrow} maxFontSizeMultiplier={1.6}>
+                                        ChemistTasker
+                                    </Text>
+                                </View>
+                                <Text accessibilityRole="header" style={[styles.headline, compact && styles.headlineCompact]} maxFontSizeMultiplier={1.6}>
                                     {'Locum shifts.\nPharmacy teams.\n'}
                                     <Text style={styles.headlineAccent}>Better together.</Text>
                                 </Text>
@@ -133,24 +168,27 @@ export default function WelcomeScreen() {
                                         ? undefined
                                         : FadeInUp.duration(durations.slow).delay(durations.micro).easing(easings.smoothOut)
                                 }
-                                style={styles.photo}
+                                style={styles.photoGroup}
                             >
-                                <Image
-                                    source={heroPhoto}
-                                    style={StyleSheet.absoluteFill}
-                                    contentFit="cover"
-                                    contentPosition="top"
-                                    accessible
-                                    accessibilityLabel="Pharmacy professional in a bright community pharmacy"
-                                />
-                                <View style={styles.captionRow}>
-                                    <View style={styles.caption}>
-                                        <View style={styles.captionDot} />
-                                        <Text style={styles.captionText} maxFontSizeMultiplier={1.3}>
-                                            People at the heart of pharmacy.
-                                        </Text>
-                                    </View>
-                                </View>
+                                <LinearGradient
+                                    colors={['#F3F0FF', '#E4ECFF', '#DAD0FA']}
+                                    start={{ x: 0, y: 0 }}
+                                    end={{ x: 1, y: 1 }}
+                                    style={styles.photo}
+                                >
+                                    <Image
+                                        source={heroPhoto}
+                                        style={StyleSheet.absoluteFill}
+                                        contentFit="contain"
+                                        contentPosition="bottom center"
+                                        priority="high"
+                                        accessible
+                                        accessibilityLabel="A ChemistTasker pharmacy team"
+                                    />
+                                </LinearGradient>
+                                <Text style={styles.captionText} maxFontSizeMultiplier={1.6}>
+                                    People at the heart of pharmacy.
+                                </Text>
                             </Animated.View>
                         </View>
                     </BrandBand>
@@ -159,9 +197,10 @@ export default function WelcomeScreen() {
                         <View style={[styles.column, styles.sheetColumn]}>
                             <View style={styles.section}>
                                 <Text accessibilityRole="header" style={styles.sectionTitle}>
-                                    I am a...
+                                    Find your workspace
                                 </Text>
-                                <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="I am a">
+                                <Text style={styles.sectionIntro}>Choose your role to see what you can do.</Text>
+                                <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Choose your role">
                                     {PERSONAS.map((item) => {
                                         const selected = item.role === role;
                                         return (
@@ -194,7 +233,7 @@ export default function WelcomeScreen() {
                                         key={persona.role}
                                         entering={reduceMotion ? undefined : FadeIn.duration(durations.quick)}
                                         accessibilityLiveRegion="polite"
-                                        style={styles.personaCard}
+                                        style={[styles.personaCard, { backgroundColor: persona.bg }]}
                                     >
                                         <Text style={styles.personaHeading}>{persona.heading}</Text>
                                         {persona.benefits.map((benefit) => (
@@ -207,6 +246,9 @@ export default function WelcomeScreen() {
                                 ) : null}
                             </View>
 
+                            {!dockActions ? welcomeActions : null}
+
+                            <Text accessibilityRole="header" style={styles.sectionTitle}>Built around pharmacy work</Text>
                             <View style={styles.values}>
                                 {VALUES.map((value) => (
                                     <View
@@ -244,30 +286,15 @@ export default function WelcomeScreen() {
                     </View>
                 </ScrollView>
 
-                {/* Stacked full width so neither label wraps at the largest text size; terms live in the scroll. */}
-                <View
+                {dockActions ? <View
                     style={[
                         styles.bar,
                         compact ? styles.gutterCompact : null,
-                        { paddingBottom: bottom + space.md },
+                        { paddingBottom: bottom + space.xs },
                     ]}
                 >
-                    <View style={[styles.column, styles.actions]}>
-                        <Button
-                            label="Create account"
-                            icon={<UserPlus />}
-                            haptic="medium"
-                            onPress={() => router.push(role ? { pathname: '/register', params: { role } } : '/register')}
-                        />
-                        <Button variant="outlined" label="Sign in" icon={<LogIn />} onPress={() => router.push('/login')} />
-                        <Button
-                            variant="outlined"
-                            label="Browse shifts"
-                            icon={<Search />}
-                            onPress={() => router.push('/shifts/public-board')}
-                        />
-                    </View>
-                </View>
+                    <View style={styles.column}>{welcomeActions}</View>
+                </View> : null}
             </SafeAreaView>
         </View>
     );
@@ -279,12 +306,14 @@ const styles = StyleSheet.create({
     scrollContent: { flexGrow: 1 },
     band: {
         paddingHorizontal: space.xl,
-        paddingTop: space.md,
-        paddingBottom: space['2xl'] + SHEET_OVERLAP,
+        paddingTop: space.lg,
+        paddingBottom: space.lg + SHEET_OVERLAP,
     },
     gutterCompact: { paddingHorizontal: space.lg },
-    column: { width: '100%', maxWidth: 520, alignSelf: 'center', gap: space['2xl'] },
-    pitch: { gap: space.md },
+    column: { width: '100%', maxWidth: 520, alignSelf: 'center', gap: space.lg },
+    pitch: { gap: space.sm },
+    brandLine: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+    brandRule: { width: 18, height: 2, borderRadius: radius.pill, backgroundColor: tokens.dark.secondary },
     eyebrow: {
         color: tokens.light.surfaceBg,
         fontFamily: font.inter.semiBold,
@@ -293,6 +322,7 @@ const styles = StyleSheet.create({
         letterSpacing: 1.4,
         textTransform: 'uppercase',
     },
+    headlineCompact: { fontSize: 32, lineHeight: 36 },
     headline: {
         color: tokens.light.surfaceBg,
         fontFamily: type.displayLarge.fontFamily,
@@ -309,38 +339,21 @@ const styles = StyleSheet.create({
         lineHeight: type.bodyLarge.lineHeight,
         maxWidth: 420,
     },
+    photoGroup: { gap: space.sm },
     photo: {
         width: '100%',
-        aspectRatio: 16 / 11,
+        aspectRatio: 1672 / 941,
         overflow: 'hidden',
         borderRadius: radius.card,
         borderCurve: 'continuous',
-        backgroundColor: tokens.light.accentStrong,
-    },
-    // A row so the pill hugs its text instead of stretching between the insets.
-    captionRow: { position: 'absolute', left: space.md, right: space.md, bottom: space.md, flexDirection: 'row' },
-    caption: {
-        flexShrink: 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: space.sm,
-        paddingHorizontal: space.md,
-        paddingVertical: space.xs + space.xxs,
-        borderRadius: radius.pill,
-        backgroundColor: colors.surfaceBg,
-    },
-    captionDot: {
-        width: 8,
-        height: 8,
-        borderRadius: radius.pill,
-        backgroundColor: colors.secondary,
+        backgroundColor: '#E4ECFF',
     },
     captionText: {
-        flexShrink: 1,
-        color: colors.textPrimary,
+        color: tokens.light.tone.violet.bg,
         fontFamily: font.inter.semiBold,
         fontSize: type.labelMedium.fontSize,
         lineHeight: type.labelMedium.lineHeight,
+        paddingHorizontal: space.xs,
     },
     sheet: {
         flexGrow: 1,
@@ -355,6 +368,13 @@ const styles = StyleSheet.create({
     },
     sheetColumn: { gap: space['2xl'] },
     section: { gap: space.md },
+    sectionIntro: {
+        color: colors.textSecondary,
+        fontFamily: font.inter.regular,
+        fontSize: type.bodyLarge.fontSize,
+        lineHeight: type.bodyLarge.lineHeight,
+        marginTop: -space.xs,
+    },
     exploreLink: { minHeight: touch.min, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.card, backgroundColor: colors.surfaceBg, borderColor: colors.border, borderWidth: 1 },
     exploreText: { flex: 1, flexShrink: 1, color: colors.textPrimary, fontFamily: font.inter.semiBold, fontSize: 15 },
     sectionTitle: {
@@ -454,5 +474,26 @@ const styles = StyleSheet.create({
         borderTopColor: colors.border,
         backgroundColor: colors.surfaceBg,
     },
-    actions: { gap: space.md },
+    actions: { gap: space.xs },
+    accountActions: { gap: space.sm },
+    accountActionsRow: { flexDirection: 'row' },
+    createButton: { flex: 1.35 },
+    signInButton: { flex: 1 },
+    browseShifts: {
+        minHeight: touch.min,
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: space.sm,
+        padding: space.sm,
+        borderRadius: radius.control,
+    },
+    browseShiftsText: {
+        flexShrink: 1,
+        color: colors.accentStrong,
+        fontFamily: font.inter.semiBold,
+        fontSize: type.labelLarge.fontSize,
+        lineHeight: type.labelLarge.lineHeight,
+        textAlign: 'center',
+    },
 });
