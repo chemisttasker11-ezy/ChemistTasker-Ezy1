@@ -22,7 +22,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from organizations.access import pharmacies_user_admins
 from users.serializers import UserProfileSerializer
-from django.db.models import F, Q, Sum
+from django.db.models import Exists, F, OuterRef, Q, Subquery, Sum
 from django.db.models.functions import Coalesce
 from billing.utils import user_can_manage_billing_for_pharmacy
 from django.utils import timezone
@@ -33,7 +33,7 @@ from decimal import Decimal
 from urllib.parse import urlencode
 from users.org_roles import membership_visible_pharmacy_ids
 from shifts.access import _shift_roles_visible_to_user
-from shifts.selectors import slot_not_ended_q, slot_occurrence_ended
+from shifts.selectors import published_roster_assignment_q, slot_not_ended_q, slot_occurrence_ended
 from shifts.escalation import COMMUNITY_LEVELS
 from shifts.announcements import find_availability_matched_shifts
 from shifts.private_blocks import filter_shift_opportunities
@@ -97,12 +97,17 @@ def _user_confirmed_platform_shifts(user, today, now):
     ).filter(_future_shift_filter(today, now)).distinct()
 
 
-def _pharmacy_confirmed_shifts(pharmacy_ids):
-    return Shift.objects.filter(
-        pharmacy_id__in=pharmacy_ids,
-        slot_assignments__isnull=False,
-        slot_assignments__cover_released_at__isnull=True,
-    ).distinct()
+def _confirmed_assignment_rows(*, user=None):
+    rows = ShiftSlotAssignment.objects.filter(
+        published_roster_assignment_q(), cover_released_at__isnull=True,
+    )
+    return rows.filter(user=user) if user is not None else rows
+
+
+def _with_confirmed_assignment(shifts, *, user=None):
+    # The ownership, release and publication checks must match one assignment.
+    assignments = _confirmed_assignment_rows(user=user).filter(shift_id=OuterRef("pk"))
+    return shifts.filter(Exists(assignments)).distinct()
 
 
 def _open_active_shifts(shifts_qs, today, now):
@@ -205,7 +210,7 @@ def _future_slot_date_filter(today, now):
 
 def _worker_upcoming_activity(user, today, now):
     """Match a worker's action to its own upcoming slot, not another shift slot."""
-    assignments = ShiftSlotAssignment.objects.filter(user=user, cover_released_at__isnull=True).filter(
+    assignments = _confirmed_assignment_rows(user=user).filter(
         slot_not_ended_q(today, now, date="slot_date", start="slot__start_time", end="slot__end_time")
         | (Q(slot_date__isnull=True)
            & slot_not_ended_q(today, now, date="slot__date", start="slot__start_time", end="slot__end_time"))
@@ -430,9 +435,13 @@ def _dashboard_activity(*, shifts_qs, confirmed_qs, invoices_qs, pharmacy_name, 
             "created_at": latest_reveal.created_at.isoformat() if latest_reveal.created_at else None,
         })
 
-    latest_confirmed = confirmed_qs.select_related("pharmacy").order_by("-slot_assignments__assigned_at").first()
+    assignment_user = user if dashboard_role in ("pharmacist", "otherstaff", "explorer") else None
+    matching_assignments = _confirmed_assignment_rows(user=assignment_user).order_by("-assigned_at", "-pk")
+    latest_confirmed = confirmed_qs.select_related("pharmacy").annotate(
+        latest_confirmation_at=Subquery(matching_assignments.filter(shift_id=OuterRef("pk")).values("assigned_at")[:1])
+    ).order_by(F("latest_confirmation_at").desc(nulls_last=True), "pk").first()
     if latest_confirmed:
-        latest_assignment = latest_confirmed.slot_assignments.filter(cover_released_at__isnull=True).order_by("-assigned_at").first()
+        latest_assignment = matching_assignments.filter(shift_id=latest_confirmed.pk).first()
         activity.append({
             "title": "Shift confirmed",
             "description": latest_confirmed.pharmacy.name if latest_confirmed.pharmacy else pharmacy_name,
@@ -616,7 +625,7 @@ class OrganizationDashboardView(APIView):
         today = date.today()
         now = timezone.now().time()
         future_shifts = shifts_qs.filter(_future_shift_filter(today, now)).distinct()
-        confirmed_shifts = _user_confirmed_platform_shifts(request.user, today, now) if workspace == "platform" else shifts_qs.filter(slot_assignments__isnull=False, slot_assignments__cover_released_at__isnull=True).distinct()
+        confirmed_shifts = _user_confirmed_platform_shifts(request.user, today, now) if workspace == "platform" else _with_confirmed_assignment(shifts_qs)
         if workspace == "platform":
             invoices_qs = Invoice.objects.filter(user=request.user, pharmacy__isnull=True)
         elif membership.role == "ORG_ADMIN":
@@ -731,18 +740,10 @@ class OwnerDashboard(APIView):
         # Upcoming shifts
         upcoming_shifts = shifts_qs.filter(_future_shift_filter(today, now)).distinct()
 
-        # ---- Correct confirmed shifts logic ----
-        # Confirmed shifts: at least one assignment
-        confirmed_shifts = shifts_qs.filter(
-            slot_assignments__isnull=False,
-            slot_assignments__cover_released_at__isnull=True,
-            payment_status__in=['PAID', 'NOT_REQUIRED'],
-        ).distinct()
-        personal_confirmed_shifts = personal_shift_scope.filter(
-            slot_assignments__isnull=False,
-            slot_assignments__cover_released_at__isnull=True,
-            payment_status__in=['PAID', 'NOT_REQUIRED'],
-        ).distinct()
+        confirmed_shifts = _with_confirmed_assignment(
+            shifts_qs.filter(payment_status__in=['PAID', 'NOT_REQUIRED'])
+        )
+        personal_confirmed_shifts = confirmed_shifts.filter(created_by=user)
 
         # Build shift summary boxes, soonest first, dated by each shift's next upcoming slot
         # (a multi-slot shift whose first slot has passed shows when it next happens).
@@ -859,7 +860,7 @@ class PharmacistDashboard(APIView):
         recommended_shifts = find_availability_matched_shifts(user, open_shifts, limit=6)
         recommended_qs = Shift.objects.filter(id__in=[shift.id for shift in recommended_shifts])
 
-        confirmed_shifts = _pharmacy_confirmed_shifts(member_pharmacy_ids).filter(slot_assignments__user=user, slot_assignments__cover_released_at__isnull=True).distinct()
+        confirmed_shifts = _with_confirmed_assignment(Shift.objects.filter(pharmacy_id__in=member_pharmacy_ids), user=user)
 
         # Retained cover history is not the worker's current assignment.
         community_shifts = Shift.objects.filter(
@@ -978,7 +979,7 @@ class OtherStaffDashboard(APIView):
         open_shifts = _open_active_shifts(visible_shifts, today, now).exclude(id__in=related_shifts.values("id"))
         recommended_shifts = find_availability_matched_shifts(user, open_shifts, limit=6)
         recommended_qs = Shift.objects.filter(id__in=[shift.id for shift in recommended_shifts])
-        confirmed_shifts = _pharmacy_confirmed_shifts(member_pharmacy_ids).filter(slot_assignments__user=user, slot_assignments__cover_released_at__isnull=True).distinct()
+        confirmed_shifts = _with_confirmed_assignment(Shift.objects.filter(pharmacy_id__in=member_pharmacy_ids), user=user)
 
         community_shifts = Shift.objects.filter(
             pharmacy_id__in=member_pharmacy_ids,
