@@ -502,7 +502,7 @@
   .landing-footer .footer-main > div:first-child,.landing-footer .footer-main > div:last-child { grid-column:1/-1; }
 }
 
-/* Landing: supporting type, and a stable people-to-workspace sequence. */
+/* Landing: supporting type and the portrait-to-workspace sequence. */
 .landing-main .value-strip > div > span{font-size:.9375rem;line-height:1.45}
 .landing-main .value-strip strong,.landing-main .photo-caption{font-size:.875rem;line-height:1.45}
 .landing-main .eyebrow{font-size:.8125rem;line-height:1.4;letter-spacing:.075em}
@@ -531,29 +531,45 @@
 .landing-main .staff-persona-showcase{max-width:1180px;margin:0 auto .625rem}
 .landing-main .staff-role-label{text-align:center;color:var(--navy);font-size:1rem;font-weight:700}
 .landing-main .staff-persona-rail{
-  position:relative;display:flex;justify-content:flex-start;align-items:stretch;min-height:0;
-  margin:0;gap:6px;padding:8px 7px 9px;max-width:100%;overflow-x:auto;
-  overscroll-behavior-inline:contain;scroll-snap-type:x proximity;scroll-padding-inline:7px;
-  scrollbar-width:thin
+  --portrait-slot:116px;
+  --selected-slot:224px;
+  --portrait-height:158px;
+  --selected-height:290px;
+  position:relative;display:flex;justify-content:center;align-items:flex-end;
+  margin:0;gap:6px;padding:8px 7px 10px;max-width:100%;overflow-x:auto;
+  overscroll-behavior-inline:contain;overflow-anchor:none;scrollbar-width:thin
 }
 .landing-main .staff-persona{
-  appearance:none;display:flex;flex:1 0 6.75rem;min-width:0;align-items:center;flex-direction:column;
-  padding:6px 4px 8px;text-align:center;scroll-snap-align:center;background:transparent;
+  appearance:none;display:flex;flex:0 1 var(--portrait-slot);min-width:0;align-items:center;flex-direction:column;
+  padding:6px 3px 8px;text-align:center;background:transparent;
   border:1px solid transparent;border-radius:12px;color:var(--navy);transform:none;
   transition:background-color .18s ease
 }
 .landing-main .staff-persona[aria-pressed=true]{
-  flex-basis:6.75rem;border-color:var(--staff-accent);background:color-mix(in srgb,var(--staff-accent) 6%,white)
+  z-index:1;flex:0 0 var(--selected-slot);border-color:var(--staff-accent);
+  background:color-mix(in srgb,var(--staff-accent) 6%,white)
 }
-.landing-main .staff-persona:focus-visible{outline:3px solid var(--ct-focus);outline-offset:2px}
+.landing-main .staff-persona:focus-visible{z-index:2;outline:3px solid var(--ct-focus);outline-offset:2px}
 .landing-main .staff-persona:not([aria-pressed=true]):hover{background:var(--ct-surface-muted)}
 .landing-main .staff-persona .staff-persona-figure{
-  position:relative;display:block;width:100%;height:clamp(6.25rem,11vw,9rem)
+  position:relative;display:block;width:100%;height:var(--portrait-height);transform-origin:center bottom
 }
+.landing-main .staff-persona[aria-pressed=true] .staff-persona-figure{height:var(--selected-height)}
 .landing-main .staff-persona .staff-persona-image{
-  object-fit:contain;object-position:center bottom;transform-origin:center bottom;opacity:.88;transform:scale(.86);transition:transform .22s ease,opacity .18s ease
+  object-fit:contain;object-position:center bottom;opacity:.88;transition:opacity .18s ease
 }
-.landing-main .staff-persona[aria-pressed=true] .staff-persona-image{opacity:1;transform:scale(1)}
+.landing-main .staff-persona[aria-pressed=true] .staff-persona-image{opacity:1}
+@media(max-width:980px){
+  .landing-main .staff-persona-rail{
+    --portrait-slot:108px;--selected-slot:205px;--selected-height:270px;justify-content:flex-start
+  }
+  .landing-main .staff-persona{flex-shrink:0}
+}
+@media(max-width:620px){
+  .landing-main .staff-persona-rail{
+    --portrait-slot:92px;--selected-slot:180px;--portrait-height:132px;--selected-height:236px
+  }
+}
 .landing-main .staff-persona .staff-persona-role{
   display:block;margin-top:6px;color:var(--navy);font-size:.8125rem;font-weight:700;line-height:1.35;overflow-wrap:anywhere
 }

@@ -102,7 +102,7 @@ for (const [width, scale] of [[320, 2], [800, 1], [1440, 1]]) {
 }
 
 for (const width of [320, 390, 720, 1440]) {
-  test(`workspaces stay next to the stable role chooser at ${width}px`, async ({ page }) => {
+  test(`workspaces stay next to the centred role chooser at ${width}px`, async ({ page }) => {
     expect(new URL(origin).hostname).toBe('127.0.0.1');
     await page.setViewportSize({ width, height: 850 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -135,8 +135,8 @@ for (const width of [320, 390, 720, 1440]) {
     expect(layout.gap).toBeGreaterThanOrEqual(0);
     expect(layout.gap).toBeLessThan(24);
 
-    for (const [index, key, adjacent] of [[3, 'Enter', 4], [8, 'Space', 7]]) {
-      const current = buttons.nth(index);
+    for (const [index, key, step] of [[3, 'Enter', 1], [8, 'Space', -1]]) {
+      const current = roleRail.getByRole('button', { name: `Show ${labels[index]} benefits` });
       await current.focus();
       await page.keyboard.press(key);
       await expect(current).toBeFocused();
@@ -144,9 +144,27 @@ for (const width of [320, 390, 720, 1440]) {
       await expect(current).toHaveAttribute('aria-pressed', 'true');
       await expect(roleRail.locator('button[aria-pressed=true]')).toHaveCount(1);
       await expect(panel.locator('.staff-persona-current')).toHaveText(labels[index]);
-      expect(await buttons.allTextContents()).toEqual(labels);
-      await page.keyboard.press(index === 8 ? 'Shift+Tab' : 'Tab');
-      await expect(buttons.nth(adjacent)).toBeFocused();
+      expect((await buttons.allTextContents()).sort()).toEqual([...labels].sort());
+      await expect(buttons.nth(4)).toHaveText(labels[index]);
+      const frames = await current.evaluate(button => {
+        const rail = button.parentElement;
+        const selected = button.getBoundingClientRect();
+        const region = rail.getBoundingClientRect();
+        return {
+          centerOffset: Math.abs(selected.left + selected.width / 2 - region.left - region.width / 2),
+          selectedHeight: button.querySelector('.staff-persona-figure').getBoundingClientRect().height,
+          otherHeight: rail.querySelector('[aria-pressed=false] .staff-persona-figure').getBoundingClientRect().height,
+          running: rail.getAnimations({ subtree: true }).length,
+        };
+      });
+      expect(frames.centerOffset).toBeLessThan(2);
+      expect(frames.selectedHeight).toBeGreaterThan(frames.otherHeight * 1.5);
+      expect(frames.selectedHeight).toBeGreaterThanOrEqual(width <= 620 ? 236 : width <= 980 ? 270 : 290);
+      expect(frames.running).toBe(0);
+      await page.keyboard.press(step === -1 ? 'Shift+Tab' : 'Tab');
+      await expect(roleRail.getByRole('button', {
+        name: `Show ${labels[(index + step + labels.length) % labels.length]} benefits`,
+      })).toBeFocused();
     }
 
     await page.addStyleTag({ content: `
@@ -154,5 +172,32 @@ for (const width of [320, 390, 720, 1440]) {
       .landing-main p { margin-bottom: 2em !important; }
     ` });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  });
+}
+
+for (const width of [390, 1440]) {
+  test(`a new portrait slides and grows into the centre at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.addInitScript(() => localStorage.setItem('ct:signed-out', '1'));
+    await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
+    await page.goto(origin);
+    const rail = page.getByRole('group', { name: 'Choose your role' });
+    const next = rail.getByRole('button', { name: 'Show Dispensary Technician benefits' });
+    await next.scrollIntoViewIfNeeded();
+    const transformations = await next.evaluate(button => new Promise(resolve => {
+      const observer = new MutationObserver(() => {
+        if (button.getAttribute('aria-pressed') !== 'true') return;
+        observer.disconnect();
+        resolve(button.getAnimations({ subtree: true }).flatMap(animation =>
+          animation.effect?.getKeyframes().flatMap(frame => frame.transform || []) || []));
+      });
+      observer.observe(button, { attributes: true, attributeFilter: ['aria-pressed'] });
+      button.click();
+    }));
+    expect(transformations.some(frame => frame.startsWith('translateX('))).toBe(true);
+    expect(transformations.some(frame => /^scale\(0\./.test(frame))).toBe(true);
+    await expect(rail.getByRole('button').nth(4)).toHaveText('Dispensary Technician');
+    await expect(page.locator('#staff-workspace .staff-persona-current')).toHaveText('Dispensary Technician');
   });
 }

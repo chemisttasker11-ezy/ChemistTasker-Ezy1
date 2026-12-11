@@ -14,7 +14,7 @@ import { mobileAppLinks, publicRoutes } from '@/public/routes';
 import {useSession} from '@/shared/session-provider';
 import {loginHref} from '@/shared/browser-session';
 import AccountControls from '@/shared/account-controls';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MeasuringCylinder } from '@/features/paediatric-calculator/components/measuring-cylinder';
 import TierExplainer from './tier-explainer';
 import FeatureCatalogue from './feature-catalogue';
@@ -52,9 +52,33 @@ function LinkButton({ children, path, secondary = false }: { children: React.Rea
 export default function LandingPage({ focusPlatformSection = false }: { focusPlatformSection?: boolean }) {
   const {user,status,reload}=useSession();
   const startPath=user?publicRoutes.dashboard:publicRoutes.register;
-  const [reduceMotion, setReduceMotion] = useState(false);
   const [staffRole, setStaffRole] = useState(4);
   const staffRailRef = useRef<HTMLDivElement>(null);
+  const previousRoleFrames = useRef(new Map<string, { x: number; photoHeight: number }>());
+  const roleAnimations = useRef<Animation[]>([]);
+  const refocusRole = useRef(false);
+  const centerIndex = Math.floor(staffPersonas.length / 2);
+  const orderedStaff = staffPersonas.map((_, position) => {
+    const index = (staffRole + position - centerIndex + staffPersonas.length) % staffPersonas.length;
+    return { persona: staffPersonas[index], index };
+  });
+
+  function selectStaffRole(index: number) {
+    if (index === staffRole) return;
+    const rail = staffRailRef.current;
+    refocusRole.current = !!rail?.contains(document.activeElement);
+    const before = new Map<string, { x: number; photoHeight: number }>();
+    if (rail && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      const railX = rail.getBoundingClientRect().left;
+      rail.querySelectorAll<HTMLElement>('button[data-role-index]').forEach(button => {
+        const box = button.getBoundingClientRect();
+        const photo = button.querySelector('.staff-persona-figure')!.getBoundingClientRect();
+        before.set(button.dataset.roleIndex!, { x: box.left + box.width / 2 - railX, photoHeight: photo.height });
+      });
+    }
+    previousRoleFrames.current = before;
+    setStaffRole(index);
+  }
   const activeStaff = staffPersonas[staffRole];
   const isManager = activeStaff.signupRole === null;
   const roleSignupLabel = activeStaff.signupRole === 'OWNER' ? 'Create a pharmacy owner account'
@@ -72,26 +96,56 @@ export default function LandingPage({ focusPlatformSection = false }: { focusPla
     return () => window.cancelAnimationFrame(frame);
   }, [focusPlatformSection]);
 
-  useEffect(() => {
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const sync = () => setReduceMotion(media.matches);
-    sync();
-    media.addEventListener('change', sync);
-    return () => media.removeEventListener('change', sync);
-  }, []);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     const rail = staffRailRef.current;
     const selected = rail?.querySelector<HTMLElement>('[aria-pressed="true"]');
-    if (!rail || !selected || rail.scrollWidth <= rail.clientWidth) return;
+    if (!rail || !selected) return;
+    const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const stopRoleAnimations = () => {
+      roleAnimations.current.forEach(animation => animation.cancel());
+      roleAnimations.current = [];
+    };
+    stopRoleAnimations();
+    // Lay out the carousel at its destination, then animate only transforms.
+    // This keeps the selected portrait and its preview aligned without moving the page.
     const railBox = rail.getBoundingClientRect();
     const selectedBox = selected.getBoundingClientRect();
-    if (selectedBox.left >= railBox.left + 8 && selectedBox.right <= railBox.right - 8) return;
     rail.scrollTo({
       left: rail.scrollLeft + selectedBox.left - railBox.left - (rail.clientWidth - selectedBox.width) / 2,
-      behavior: reduceMotion ? 'auto' : 'smooth',
+      behavior: 'instant',
     });
-  }, [staffRole, reduceMotion]);
+    if (refocusRole.current && document.activeElement !== selected) selected.focus({ preventScroll: true });
+    refocusRole.current = false;
+    const before = previousRoleFrames.current;
+    previousRoleFrames.current = new Map();
+    if (motionPreference.matches || !before.size) return;
+    const animationOptions = { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' };
+    rail.querySelectorAll<HTMLElement>('button[data-role-index]').forEach(button => {
+      const previous = before.get(button.dataset.roleIndex!);
+      if (!previous) return;
+      const box = button.getBoundingClientRect();
+      const shift = previous.x - (box.left + box.width / 2 - railBox.left);
+      // Roles wrapping round the ends should not fly across the whole strip.
+      if (Math.abs(shift) > 1 && (button === selected || Math.abs(shift) < rail.clientWidth * .72)) {
+        roleAnimations.current.push(button.animate([
+          { transform: `translateX(${shift}px)` }, { transform: 'translateX(0)' },
+        ], animationOptions));
+      }
+      const figure = button.querySelector<HTMLElement>('.staff-persona-figure')!;
+      const height = figure.getBoundingClientRect().height;
+      if (height && Math.abs(height - previous.photoHeight) > 1) {
+        const scale = previous.photoHeight / height;
+        roleAnimations.current.push(figure.animate([
+          { transform: `scale(${scale})` }, { transform: 'scale(1)' },
+        ], animationOptions));
+      }
+    });
+    motionPreference.addEventListener('change', stopRoleAnimations);
+    return () => {
+      stopRoleAnimations();
+      motionPreference.removeEventListener('change', stopRoleAnimations);
+    };
+  }, [staffRole]);
 
   return <>
     <PublicHeader skipTarget="main" hasPlatformSections/>
@@ -104,9 +158,9 @@ export default function LandingPage({ focusPlatformSection = false }: { focusPla
               <p className="hero-description">Find pharmacy work, discover talent and keep availability, teams and everyday workforce admin connected in one pharmacy-focused platform.</p>
               <div className="button-row"><LinkButton path={publicRoutes.publicShifts}>Find a Shift</LinkButton><LinkButton path={publicRoutes.publicTalent} secondary>Find Talent</LinkButton></div>
               <nav className="hero-personas" aria-label="Explore ChemistTasker workspaces">
-                <a href="#workspaces" data-persona="owner" onClick={()=>setStaffRole(0)}><i aria-hidden="true"/>For pharmacy owners</a>
-                <a href="#workspaces" data-persona="pharmacist" onClick={()=>setStaffRole(2)}><i aria-hidden="true"/>Pharmacist</a>
-                <a href="#workspaces" data-persona="other-staff" onClick={()=>setStaffRole(4)}><i aria-hidden="true"/>Pharmacy team</a>
+                <a href="#workspaces" data-persona="owner" onClick={()=>selectStaffRole(0)}><i aria-hidden="true"/>For pharmacy owners</a>
+                <a href="#workspaces" data-persona="pharmacist" onClick={()=>selectStaffRole(2)}><i aria-hidden="true"/>Pharmacist</a>
+                <a href="#workspaces" data-persona="other-staff" onClick={()=>selectStaffRole(4)}><i aria-hidden="true"/>Pharmacy team</a>
                 <Link href={user?publicRoutes.dashboard:`${publicRoutes.register}?role=EXPLORER`} data-persona="explorer"><i aria-hidden="true"/>New to pharmacy</Link>
               </nav>
             </div>
@@ -155,19 +209,20 @@ export default function LandingPage({ focusPlatformSection = false }: { focusPla
         <div className="staff-persona-showcase">
           <p id="staff-role-label" className="staff-role-label">Choose your role</p>
           <div ref={staffRailRef} className="staff-persona-rail" role="group" aria-labelledby="staff-role-label">
-            {staffPersonas.map((persona, index) => (
+            {orderedStaff.map(({ persona, index }) => (
               <button
                 key={persona.label}
                 type="button"
                 className="staff-persona"
                 style={{ '--staff-accent': persona.accent } as React.CSSProperties}
+                data-role-index={index}
                 aria-pressed={index === staffRole}
                 aria-controls="staff-workspace"
                 aria-label={`Show ${persona.label} benefits`}
-                onClick={() => setStaffRole(index)}
+                onClick={() => selectStaffRole(index)}
               >
                 <span className="staff-persona-figure">
-                  <Image className="staff-persona-image" src={persona.image} alt="" fill sizes="(max-width: 780px) 6.75rem, 130px" />
+                  <Image className="staff-persona-image" src={persona.image} alt="" fill sizes="(max-width: 620px) 180px, 224px" />
                 </span>
                 <span className="staff-persona-role">{persona.label}</span>
               </button>
@@ -241,7 +296,7 @@ export default function LandingPage({ focusPlatformSection = false }: { focusPla
       <section className="container final-cta"><div><p className="eyebrow">YOUR NEXT CHAPTER STARTS HERE</p><h2>A more connected pharmacy.<br/>A better working day.</h2><p>Bring your people and your plans together with ChemistTasker.</p></div><LinkButton path={startPath}>{user?'Open my dashboard':'Create an account'}</LinkButton><div className="cta-circle" aria-hidden="true"/></section>
     </main>
     <footer className="landing-footer-shell"><div className="container footer landing-footer">
-      <div className="footer-main"><div><Logo footer/><p>The people behind every pharmacy.<br/>The platform bringing them together.</p></div><div><h2>Platform</h2><a href="#features">Features</a><Link href={publicRoutes.publicShifts}>Find a Shift</Link><Link href={publicRoutes.publicTalent}>Find Talent</Link><Link href={publicRoutes.pricing}>Pricing</Link><Link href={publicRoutes.organizationPricing}>Organisations</Link></div><div><h2>Your workspace</h2><a href="#workspaces" onClick={()=>setStaffRole(0)}>Owner</a><a href="#workspaces" onClick={()=>setStaffRole(2)}>Pharmacist</a><a href="#workspaces" onClick={()=>setStaffRole(4)}>Pharmacy team</a><Link href={user?publicRoutes.dashboard:`${publicRoutes.register}?role=EXPLORER`}>New to pharmacy</Link></div><div><h2>Ready when you are</h2><AccountControls/><span className="footer-caption">Made for Australian pharmacies.</span></div></div>
+      <div className="footer-main"><div><Logo footer/><p>The people behind every pharmacy.<br/>The platform bringing them together.</p></div><div><h2>Platform</h2><a href="#features">Features</a><Link href={publicRoutes.publicShifts}>Find a Shift</Link><Link href={publicRoutes.publicTalent}>Find Talent</Link><Link href={publicRoutes.pricing}>Pricing</Link><Link href={publicRoutes.organizationPricing}>Organisations</Link></div><div><h2>Your workspace</h2><a href="#workspaces" onClick={()=>selectStaffRole(0)}>Owner</a><a href="#workspaces" onClick={()=>selectStaffRole(2)}>Pharmacist</a><a href="#workspaces" onClick={()=>selectStaffRole(4)}>Pharmacy team</a><Link href={user?publicRoutes.dashboard:`${publicRoutes.register}?role=EXPLORER`}>New to pharmacy</Link></div><div><h2>Ready when you are</h2><AccountControls/><span className="footer-caption">Made for Australian pharmacies.</span></div></div>
       <nav className="landing-footer-links" aria-label="Official ChemistTasker links">
         {officialLinks.map(([label, url, Icon]) => (
           <a key={url} href={url}><Icon aria-hidden="true" focusable="false" fontSize="inherit" />{label}</a>
