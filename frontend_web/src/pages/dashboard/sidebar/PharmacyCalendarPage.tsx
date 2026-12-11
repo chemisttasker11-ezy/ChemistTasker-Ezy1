@@ -70,6 +70,7 @@ import {
 
 import PharmacyCalendarDialogs from "./PharmacyCalendarDialogs";
 import PharmacyCalendarWeek from "./PharmacyCalendarWeek";
+import CalendarWeekDrafts from "./CalendarWeekDrafts";
 import CalendarScopeGate, { type CalendarScopeProps } from "../../../features/calendar/CalendarScopeGate";
 import CalendarOperationsPanel from "../../../features/calendar/CalendarOperationsPanel";
 import { useAdminScope } from "../../../contexts/AdminScopeContext";
@@ -786,6 +787,11 @@ function CalendarContent({ scopes: memberships, scope, checking, select: setSele
             {showWeek && !checking && <PharmacyCalendarWeek date={selectedDay} items={items} status={currentFeed?.status}
                 select={date => { selectDay(date); if (!dateFromUrl) setCurrentMonth(date); }} addEvent={handleOpenEventModal}
                 addNote={handleOpenNoteModal} editEvent={handleEditEvent} editNote={handleEditNote} />}
+            {showWeek && !checking && <CalendarWeekDrafts key={dateRange.from} pharmacy={selectedPharmacyId} pharmacyName={scope.name}
+                week={dateRange.from} date={format(selectedDay, "yyyy-MM-dd")} members={pharmacyMembers.filter(member => member.status === "ACCEPTED" && member.role !== "CONTACT")
+                    .map(member => ({ id: member.id, label: getMemberLabel(member) }))}
+                directoryReady={assignees.status === "ready"} retryDirectory={() => void loadAssignees()}
+                isCurrent={isCurrent} onPublish={() => void loadFeed()} onDenied={() => void refreshScope()} />}
             {!checking && <CalendarOperationsPanel scope={scope} date={format(selectedDay, "yyyy-MM-dd")} onDenied={refreshScope} />}
             {(currentFeed?.status === "failed" || (!checking && changeError)) && (
                 <Alert severity="error" action={<Button onClick={() => void loadFeed()}>Retry calendar</Button>} sx={{ mb: 3, borderRadius: 2 }}>
